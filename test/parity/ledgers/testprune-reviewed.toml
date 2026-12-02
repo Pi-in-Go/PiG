@@ -118,3 +118,10 @@ commit = "d98f85fc51"
 class = "CITE"
 cite = "packages/codemode/src/remote/protocol.ts:1"
 reason = "Pi v1.10.0 requires pendingNamespaces: string[] on VmStartData even when empty."
+
+[[entry]]
+path = "coding/cli/self_update_windows_test.go"
+commit = "4b6e5a35429fefca93da1fadb748a262534a9a03"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "The D39 standalone-binary update is PiG's own mechanism: Pi self-updates only through the npm registry (package-manager-cli.ts) and has no standalone-binary replacement, so no Pi line governs these expectations. The commit turns the Windows refusal expectations (the unsupported-tier remediation and an untouched running executable) into the rename-aside replacement the mechanism now performs: the child update reports the new release, the replaced pig.exe holds the downloaded payload, exactly one pig.exe.old-<pid> holds the pre-update image, the receipt records the new release, and the next start removes the renamed-aside image."
