@@ -743,6 +743,14 @@
           "type": "string",
           "pattern": "^((0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)){0,2}|(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?)?$",
           "description": "Semantic Version; the Go parser also accepts the short forms 1 and 1.2."
+        },
+        "changelog": {
+          "type": "string",
+          "description": "Relative path to the Piglet's CHANGELOG.md (inlined into release.changelogContent on piglet build)."
+        },
+        "changelogContent": {
+          "type": "string",
+          "description": "Inlined CHANGELOG.md content baked into a Piglet Binary."
         }
       }
     },
@@ -778,6 +786,14 @@
           "enum": [
             "plain",
             "framed"
+          ]
+        },
+        "startupChangelogMode": {
+          "type": "string",
+          "enum": [
+            "default",
+            "summary",
+            "hidden"
           ]
         },
         "autocompleteStyle": {

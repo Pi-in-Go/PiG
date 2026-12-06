@@ -75,7 +75,7 @@ func compareSelectListProbesWithPi(t *testing.T, probes []selectListProbe) {
 		SetKeybindings(NewKeybindingsManager(TUIKeybindingDefinitionsFor(HostKeybindingPlatform()), probe.Bindings))
 		var items []SelectItem
 		for _, it := range probe.Items {
-			items = append(items, SelectItem(it))
+			items = append(items, SelectItem{Value: it.Value, Label: it.Label, Description: it.Description})
 		}
 		list := NewSelectList(items, probe.MaxVisible, theme, SelectListLayoutOptions{})
 		var events []string

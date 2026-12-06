@@ -10,6 +10,7 @@ import (
 )
 
 func pigletBaseSettingsDefaults(p *piglet.Piglet) *codingagent.Settings {
+	publishActivePigletChangelog(p)
 	if p == nil || p.Settings == nil {
 		return nil
 	}
@@ -42,6 +43,10 @@ func pigletBaseSettingsDefaults(p *piglet.Piglet) *codingagent.Settings {
 	}
 	if sd.StartupNoticeStyle != "" {
 		out.StartupNoticeStyle = sd.StartupNoticeStyle
+		changed = true
+	}
+	if sd.StartupChangelogMode != "" {
+		out.StartupChangelogMode = sd.StartupChangelogMode
 		changed = true
 	}
 	if sd.AutocompleteStyle != "" {
@@ -102,4 +107,29 @@ func pigletKeybindingDefaults(p *piglet.Piglet) map[string][]codingagent.KeyID {
 		out[action] = slices.Clone(keys)
 	}
 	return out
+}
+
+// publishActivePigletChangelog registers the running Piglet's name, version, and
+// changelog content in codingagent so startup What's New and /changelog report
+// the Piglet's own release notes instead of PiG's bundled changelog.
+func publishActivePigletChangelog(p *piglet.Piglet) {
+	if p == nil {
+		codingagent.SetActivePigletChangelog("", "", "")
+		return
+	}
+	version := PigletBinaryVersion
+	var content string
+	if p.Release != nil {
+		if version == "" {
+			version = p.Release.Version
+		}
+		if p.Release.ChangelogContent != "" {
+			content = p.Release.ChangelogContent
+		} else if p.Release.Changelog != "" {
+			if data, err := os.ReadFile(p.Release.Changelog); err == nil {
+				content = string(data)
+			}
+		}
+	}
+	codingagent.SetActivePigletChangelog(p.Name, version, content)
 }

@@ -164,7 +164,7 @@ func runMouseOracleWithPig(scenario mouseOracleScenario) mouseOracleRecord {
 	makeList := func() *SelectList {
 		items := make([]SelectItem, len(scenario.Items))
 		for i, item := range scenario.Items {
-			items[i] = SelectItem(item)
+			items[i] = SelectItem{Value: item.Value, Label: item.Label, Description: item.Description}
 		}
 		list := NewSelectList(items, scenario.MaxVisible, mouseOracleTheme())
 		list.OnSelect = func(item SelectItem) { calls = append(calls, "select:"+item.Value) }

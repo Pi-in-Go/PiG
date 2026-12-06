@@ -8,6 +8,7 @@ type SelectItem struct {
 	Value       string
 	Label       string
 	Description string
+	Icon        string
 }
 
 // SelectSubmenuOptions enables fuzzy search and overrides the primary-column layout.

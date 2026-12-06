@@ -2069,8 +2069,15 @@ func shouldSuppressHiddenNotice(p *Piglet) bool {
 		return true
 	}
 	if v, ok := p.QuietStartupDefault(); ok {
-		if b, isBool := v.(bool); isBool && b {
-			return true
+		switch q := v.(type) {
+		case bool:
+			if q {
+				return true
+			}
+		case string:
+			if q == "header" {
+				return true
+			}
 		}
 	}
 	return false

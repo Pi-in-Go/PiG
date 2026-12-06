@@ -561,7 +561,7 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	if activePiglet != nil {
 		// The Piglet's tool scope bounds the Session's tool registry, not only its active tools (pig additive, D23).
 		build.ToolScope = piglet.CompileToolScope(activePiglet, owner)
-		piglet.SetSuppressHiddenNotice(services.SettingsManager().Get().GetQuietStartup() == codingagent.QuietStartupTrue && !flags.Verbose)
+		piglet.SetSuppressHiddenNotice(services.SettingsManager().Get().GetQuietStartup() != codingagent.QuietStartupFalse && !flags.Verbose)
 	}
 	withPiglet := func(builtins []extension.Extension) []extension.Extension {
 		if activePiglet == nil {

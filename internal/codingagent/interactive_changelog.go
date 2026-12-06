@@ -112,8 +112,15 @@ func (m *InteractiveMode) sessionHasMessages() bool {
 
 // getChangelogForDisplay is interactive-mode.ts getChangelogForDisplay: the What's New entries of a Session without messages, recording the version
 // and sending the install-telemetry ping on a first start and on an update with new entries (startupChangelog).
+// When an active Piglet ships its own changelog, its version is tracked per Piglet name and its entries are returned instead of PiG's.
 func (m *InteractiveMode) getChangelogForDisplay() []ChangelogEntry {
-	if m.opts.SettingsManager == nil || m.opts.AppVersion == "" || m.sessionHasMessages() {
+	if m.opts.SettingsManager == nil || m.sessionHasMessages() {
+		return nil
+	}
+	if pigletName, pigletVersion, pigletContent := getActivePigletChangelog(); pigletName != "" && pigletVersion != "" && pigletContent != "" {
+		return recordPigletChangelogVersion(m.opts.SettingsManager, pigletName, pigletVersion, pigletContent)
+	}
+	if m.opts.AppVersion == "" {
 		return nil
 	}
 	return startupChangelog(m.opts.SettingsManager, m.opts.AppVersion)
@@ -132,37 +139,88 @@ func (m *InteractiveMode) getExtensionChangelogUpdates() []extensionChangelogUpd
 	return getExtensionChangelogUpdates(m.opts.SettingsManager, infos, m.sessionHasMessages())
 }
 
+var summaryChangelogCmdRE = lazyregexp.New(`/changelog(?: full)?`)
+
+func (m *InteractiveMode) startupChangelogMode() string {
+	if m.opts.SettingsManager != nil {
+		if mode := m.opts.SettingsManager.GetStartupChangelogMode(); mode != "" {
+			return mode
+		}
+	}
+	return m.opts.Settings.StartupChangelogMode
+}
+
+func (m *InteractiveMode) startupNoticeFramed() bool {
+	if m.opts.SettingsManager != nil {
+		if style := m.opts.SettingsManager.Get().StartupNoticeStyle; style != "" {
+			return style == "framed"
+		}
+	}
+	return m.opts.Settings.StartupNoticeStyle == "framed"
+}
+
+func (m *InteractiveMode) changelogBorder() tui.Component {
+	if m.startupNoticeFramed() {
+		return tui.NewDynamicBorderToken("borderMuted")
+	}
+	return tui.NewDynamicBorder()
+}
+
 // showStartupChangelog is showStartupNoticesIfNeeded's changelog block (interactive-mode.ts) for the entries newer than the last version seen, in file order with their links
 // normalized (getChangelogForDisplay), and the extension updates: a spacer when the chat is not empty, a border, Pi's own changelog as one condensed line (collapseChangelog) or the
-// title and padded Markdown, a spacer and the extension updates the same two ways when both are shown, and a closing border.
+// title and padded Markdown (or omp's compact summary when startupChangelogMode is "summary"), a spacer and the extension updates the same two ways when both are shown, and a closing border.
 func (m *InteractiveMode) showStartupChangelog(newEntries []ChangelogEntry, extensionUpdates []extensionChangelogUpdate) {
 	if len(newEntries) == 0 && len(extensionUpdates) == 0 {
 		return
+	}
+	mode := m.startupChangelogMode()
+	if mode == "hidden" {
+		if len(extensionUpdates) == 0 {
+			return
+		}
+		newEntries = nil
 	}
 	collapse := m.opts.SettingsManager != nil && m.opts.SettingsManager.GetCollapseChangelog()
 	if len(m.chatContainer.Children()) > 0 {
 		m.chatContainer.Add(tui.NewSpacer(1))
 	}
-	m.chatContainer.Add(tui.NewDynamicBorder())
+	m.chatContainer.Add(m.changelogBorder())
 	if len(newEntries) > 0 {
-		parts := make([]string, len(newEntries))
-		for i, entry := range newEntries {
-			parts[i] = NormalizeChangelogLinks(entry.Content, entry.Version())
-		}
-		changelog := strings.Join(parts, "\n\n")
-		if collapse {
-			latestVersion := m.opts.AppVersion
-			if match := changelogVersionRE.FindStringSubmatch(changelog); match != nil {
-				latestVersion = match[1]
+		if mode == "summary" {
+			fallbackVersion := m.opts.AppVersion
+			if _, pigletVersion, pigletContent := getActivePigletChangelog(); pigletVersion != "" && pigletContent != "" {
+				fallbackVersion = pigletVersion
 			}
-			m.chatContainer.Add(tui.NewPaddedText("Updated to v"+latestVersion+". Use "+tui.ChalkBold("/changelog")+" to view full changelog.", 1, 0, nil))
-		} else {
+			selection := BuildStartupChangelogSelection(newEntries, fallbackVersion)
+			summaryText := summaryChangelogCmdRE.ReplaceAllStringFunc(FormatStartupChangelogSummary(selection), func(cmd string) string {
+				return tui.ChalkBold(cmd)
+			})
 			m.chatContainer.Add(tui.NewThemedText(func() string {
 				return tui.ChalkBold(tui.ActiveTheme().Fg("accent", "What's New"))
 			}, 1, 0))
 			m.chatContainer.Add(tui.NewSpacer(1))
-			m.chatContainer.Add(m.newChangelogMarkdown(jsstring.Trim(changelog), 1, 0, nil))
+			m.chatContainer.Add(tui.NewPaddedText(summaryText, 1, 0, nil))
 			m.chatContainer.Add(tui.NewSpacer(1))
+		} else {
+			parts := make([]string, len(newEntries))
+			for i, entry := range newEntries {
+				parts[i] = NormalizeChangelogLinks(entry.Content, entry.Version())
+			}
+			changelog := strings.Join(parts, "\n\n")
+			if collapse {
+				latestVersion := m.opts.AppVersion
+				if match := changelogVersionRE.FindStringSubmatch(changelog); match != nil {
+					latestVersion = match[1]
+				}
+				m.chatContainer.Add(tui.NewPaddedText("Updated to v"+latestVersion+". Use "+tui.ChalkBold("/changelog")+" to view full changelog.", 1, 0, nil))
+			} else {
+				m.chatContainer.Add(tui.NewThemedText(func() string {
+					return tui.ChalkBold(tui.ActiveTheme().Fg("accent", "What's New"))
+				}, 1, 0))
+				m.chatContainer.Add(tui.NewSpacer(1))
+				m.chatContainer.Add(m.newChangelogMarkdown(jsstring.Trim(changelog), 1, 0, nil))
+				m.chatContainer.Add(tui.NewSpacer(1))
+			}
 		}
 	}
 	if len(extensionUpdates) > 0 {
@@ -188,24 +246,28 @@ func (m *InteractiveMode) showStartupChangelog(newEntries []ChangelogEntry, exte
 			m.chatContainer.Add(tui.NewSpacer(1))
 		}
 	}
-	m.chatContainer.Add(tui.NewDynamicBorder())
+	m.chatContainer.Add(m.changelogBorder())
 }
 
 // Ports packages/coding-agent/src/modes/interactive/interactive-mode.ts (handleChangelogCommand).
 // handleChangelogCommand appends every released entry oldest-first, with a separate title and borders. CollapseChangelog controls startup notices only.
 func (m *InteractiveMode) handleChangelogCommand() {
+	raw := bundledChangelog()
+	if _, _, pigletContent := getActivePigletChangelog(); pigletContent != "" {
+		raw = pigletContent
+	}
 	body := tui.NewPaddedBox(1, 1, nil)
-	changelogBody := m.newChangelogMarkdown(changelogMarkdown(ParseChangelog(bundledChangelog())), 0, 0, nil)
+	changelogBody := m.newChangelogMarkdown(changelogMarkdown(ParseChangelog(raw)), 0, 0, nil)
 	changelogBody.FinishStreaming()
 	body.AddChild(changelogBody)
 	m.chatContainer.Add(tui.NewSpacer(1))
-	m.chatContainer.Add(tui.NewDynamicBorder())
+	m.chatContainer.Add(m.changelogBorder())
 	m.chatContainer.Add(tui.NewThemedText(func() string {
 		return tui.ChalkBold(tui.ActiveTheme().Fg("accent", "What's New"))
 	}, 1, 0))
 	m.chatContainer.Add(tui.NewSpacer(1))
 	m.chatContainer.Add(body)
-	m.chatContainer.Add(tui.NewDynamicBorder())
+	m.chatContainer.Add(m.changelogBorder())
 	m.requestRender()
 }
 

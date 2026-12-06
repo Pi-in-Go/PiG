@@ -485,6 +485,7 @@ type imageSettingsWire struct {
 type settingsWire struct {
 	LastChangelogVersion       string                  `json:"lastChangelogVersion,omitempty"`
 	ExtensionChangelogVersions map[string]string       `json:"extensionChangelogVersions,omitzero"`
+	PigletChangelogVersions    map[string]string       `json:"pigletChangelogVersions,omitzero"`
 	DefaultProvider            *string                 `json:"defaultProvider,omitempty"`
 	DefaultModel               *string                 `json:"defaultModel,omitempty"`
 	DefaultThinkingLevel       string                  `json:"defaultThinkingLevel,omitempty"`
@@ -494,6 +495,7 @@ type settingsWire struct {
 	FollowUpMode               string                  `json:"followUpMode,omitempty"`
 	TuiMode                    string                  `json:"tuiMode,omitempty"`
 	StartupNoticeStyle         string                  `json:"startupNoticeStyle,omitempty"`
+	StartupChangelogMode       string                  `json:"startupChangelogMode,omitempty"`
 	AutocompleteStyle          string                  `json:"autocompleteStyle,omitempty"`
 	ClearOnStart               *bool                   `json:"clearOnStart,omitempty"`
 	FullscreenExitOutput       FullscreenExitOutput    `json:"fullscreenExitOutput,omitempty"`
@@ -737,6 +739,8 @@ type Settings struct {
 	// ExtensionChangelogVersions records the last changelog version seen per extension package, keyed by GetSourcePackageKey.
 	// Mirrors upstream settings.extensionChangelogVersions (settings-schema.ts).
 	ExtensionChangelogVersions map[string]string `json:"extensionChangelogVersions,omitzero"`
+	// PigletChangelogVersions records the last changelog version seen per Piglet, keyed by Piglet name.
+	PigletChangelogVersions map[string]string `json:"pigletChangelogVersions,omitzero"`
 
 	// Compaction mirrors upstream settings.compaction (settings-manager.ts:74).
 	// Nested to match upstream JSON schema:
@@ -781,6 +785,9 @@ type Settings struct {
 	// StartupNoticeStyle controls how startup resource notices and diagnostics are framed:
 	// "plain" (default Pi style) or "framed" (omp-style tight horizontal rules with 1-col padding).
 	StartupNoticeStyle string `json:"startupNoticeStyle,omitempty"`
+	// StartupChangelogMode controls how the startup What's New block is rendered:
+	// ""/"default" (default Pi style), "summary" (omp-style compact framed summary), or "hidden".
+	StartupChangelogMode string `json:"startupChangelogMode,omitempty"`
 	// AutocompleteStyle controls the autocomplete popup appearance:
 	// "classic" (default Pi style) or "modern" (omp-style prefix, icons, scrollbar).
 	AutocompleteStyle string `json:"autocompleteStyle,omitempty"`
@@ -1193,6 +1200,7 @@ func cloneSettings(s Settings) Settings {
 		ModelThinkingLevels:            maps.Clone(s.ModelThinkingLevels),
 		LastChangelogVersion:           s.LastChangelogVersion,
 		ExtensionChangelogVersions:     maps.Clone(s.ExtensionChangelogVersions),
+		PigletChangelogVersions:        maps.Clone(s.PigletChangelogVersions),
 		Compaction:                     cloneCompactionSettings(s.Compaction),
 		BranchSummary:                  cloneBranchSummary(s.BranchSummary),
 		DoubleEscapeAction:             s.DoubleEscapeAction,
@@ -1202,6 +1210,7 @@ func cloneSettings(s Settings) Settings {
 		FollowUpMode:                   s.FollowUpMode,
 		TuiMode:                        s.TuiMode,
 		StartupNoticeStyle:             s.StartupNoticeStyle,
+		StartupChangelogMode:           s.StartupChangelogMode,
 		AutocompleteStyle:              s.AutocompleteStyle,
 		ClearOnStart:                   cloneBoolPtr(s.ClearOnStart),
 		FullscreenExitOutput:           s.FullscreenExitOutput,
@@ -1270,6 +1279,7 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 		FollowUpMode:                s.FollowUpMode,
 		TuiMode:                     s.TuiMode,
 		StartupNoticeStyle:          s.StartupNoticeStyle,
+		StartupChangelogMode:        s.StartupChangelogMode,
 		AutocompleteStyle:           s.AutocompleteStyle,
 		ClearOnStart:                s.ClearOnStart,
 		FullscreenExitOutput:        s.FullscreenExitOutput,
@@ -1299,6 +1309,7 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 		DefaultTools:                s.DefaultTools,
 		ModelThinkingLevels:         s.ModelThinkingLevels,
 		ExtensionChangelogVersions:  s.ExtensionChangelogVersions,
+		PigletChangelogVersions:     s.PigletChangelogVersions,
 		DoubleEscapeAction:          s.DoubleEscapeAction,
 		TreeFilterMode:              s.TreeFilterMode,
 		DefaultProjectTrust:         s.DefaultProjectTrust,
@@ -1450,6 +1461,7 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	s.FollowUpMode = w.FollowUpMode
 	s.TuiMode = w.TuiMode
 	s.StartupNoticeStyle = w.StartupNoticeStyle
+	s.StartupChangelogMode = w.StartupChangelogMode
 	s.AutocompleteStyle = w.AutocompleteStyle
 	s.ClearOnStart = w.ClearOnStart
 	s.FullscreenExitOutput = w.FullscreenExitOutput
@@ -1537,6 +1549,7 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	s.DefaultTools = w.DefaultTools
 	s.ModelThinkingLevels = w.ModelThinkingLevels
 	s.ExtensionChangelogVersions = w.ExtensionChangelogVersions
+	s.PigletChangelogVersions = w.PigletChangelogVersions
 	s.DoubleEscapeAction = w.DoubleEscapeAction
 	s.TreeFilterMode = w.TreeFilterMode
 	s.DefaultProjectTrust = w.DefaultProjectTrust
@@ -2639,6 +2652,35 @@ func (sm *SettingsManager) SetExtensionChangelogVersion(key, version string) err
 		}
 		s.ExtensionChangelogVersions[key] = version
 	})
+}
+
+// GetPigletChangelogVersion returns the last changelog version seen for the named Piglet, if any.
+func (sm *SettingsManager) GetPigletChangelogVersion(name string) (string, bool) {
+	type seen struct {
+		version string
+		ok      bool
+	}
+	got := readMerged(sm, func(s *Settings) seen {
+		version, ok := s.PigletChangelogVersions[name]
+		return seen{version, ok}
+	})
+	return got.version, got.ok
+}
+
+// SetPigletChangelogVersion records that the user has seen the changelog of the named Piglet up to version.
+// Persists to global settings, changing only that key.
+func (sm *SettingsManager) SetPigletChangelogVersion(name, version string) error {
+	return sm.UpdateGlobal(func(s *Settings) {
+		if s.PigletChangelogVersions == nil {
+			s.PigletChangelogVersions = map[string]string{}
+		}
+		s.PigletChangelogVersions[name] = version
+	})
+}
+
+// GetStartupChangelogMode returns the configured startup changelog mode ("", "default", "summary", or "hidden").
+func (sm *SettingsManager) GetStartupChangelogMode() string {
+	return readMerged(sm, func(s *Settings) string { return s.StartupChangelogMode })
 }
 
 // GetSteeringMode returns the steering queue dispatch mode.
@@ -4449,6 +4491,14 @@ func mergeSettings(global, project Settings) Settings {
 		maps.Copy(merged, project.ExtensionChangelogVersions)
 		m.ExtensionChangelogVersions = merged
 	}
+	if project.PigletChangelogVersions != nil {
+		merged := maps.Clone(m.PigletChangelogVersions)
+		if merged == nil {
+			merged = map[string]string{}
+		}
+		maps.Copy(merged, project.PigletChangelogVersions)
+		m.PigletChangelogVersions = merged
+	}
 	if project.EnabledModels != nil {
 		m.EnabledModels = append([]string{}, project.EnabledModels...)
 	}
@@ -4535,6 +4585,9 @@ func mergeSettings(global, project Settings) Settings {
 	}
 	if project.StartupNoticeStyle != "" {
 		m.StartupNoticeStyle = project.StartupNoticeStyle
+	}
+	if project.StartupChangelogMode != "" {
+		m.StartupChangelogMode = project.StartupChangelogMode
 	}
 	if project.AutocompleteStyle != "" {
 		m.AutocompleteStyle = project.AutocompleteStyle

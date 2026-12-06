@@ -276,6 +276,7 @@ type AutocompleteItem struct {
 	Value       string `json:"value"`
 	Label       string `json:"label,omitempty"`
 	Description string `json:"description,omitempty"`
+	Icon        string `json:"icon,omitempty"`
 }
 
 // AutocompleteSuggestions mirrors @earendil-works/pi-tui AutocompleteSuggestions.

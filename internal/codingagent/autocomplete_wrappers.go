@@ -70,7 +70,7 @@ func extensionSuggestions(result *tui.AutocompleteSuggestions) *extension.Autoco
 	}
 	out := &extension.AutocompleteSuggestions{Prefix: result.Prefix, Items: make([]extension.AutocompleteItem, len(result.Items))}
 	for i, item := range result.Items {
-		out.Items[i] = extension.AutocompleteItem{Value: item.Value, Label: item.Label, Description: item.Description}
+		out.Items[i] = extension.AutocompleteItem{Value: item.Value, Label: item.Label, Description: item.Description, Icon: item.Icon}
 	}
 	return out
 }
@@ -80,7 +80,7 @@ func tuiSuggestions(result *extension.AutocompleteSuggestions) *tui.Autocomplete
 	}
 	out := &tui.AutocompleteSuggestions{Prefix: result.Prefix, Items: make([]tui.AutocompleteItem, len(result.Items))}
 	for i, item := range result.Items {
-		out.Items[i] = tui.AutocompleteItem{Value: item.Value, Label: item.Label, Description: item.Description}
+		out.Items[i] = tui.AutocompleteItem{Value: item.Value, Label: item.Label, Description: item.Description, Icon: item.Icon}
 	}
 	return out
 }
@@ -207,7 +207,7 @@ func (m *InteractiveMode) baseAutocompleteProvider(base tui.AutocompleteProvider
 		var result []string
 		var resultLine, resultCol int
 		err := m.autocompleteOnMain(ctx, func() {
-			result, resultLine, resultCol = base.ApplyCompletion(lines, line, col, tui.AutocompleteItem{Value: item.Value, Label: item.Label, Description: item.Description}, prefix)
+			result, resultLine, resultCol = base.ApplyCompletion(lines, line, col, tui.AutocompleteItem{Value: item.Value, Label: item.Label, Description: item.Description, Icon: item.Icon}, prefix)
 		})
 		return extension.AutocompleteCompletion{Lines: result, CursorLine: resultLine, CursorCol: utf16Column(autocompleteLine(result, resultLine), resultCol)}, err
 	}
@@ -227,7 +227,7 @@ func (m *InteractiveMode) asyncAutocompleteProvider(provider *extension.Autocomp
 		return tuiSuggestions(result), err
 	}
 	adapted.ApplyCompletion = func(ctx context.Context, lines []string, line, col int, item tui.AutocompleteItem, prefix string) ([]string, int, int, error) {
-		result, err := provider.ApplyCompletion(ctx, lines, line, utf16Column(autocompleteLine(lines, line), col), extension.AutocompleteItem{Value: item.Value, Label: item.Label, Description: item.Description}, prefix)
+		result, err := provider.ApplyCompletion(ctx, lines, line, utf16Column(autocompleteLine(lines, line), col), extension.AutocompleteItem{Value: item.Value, Label: item.Label, Description: item.Description, Icon: item.Icon}, prefix)
 		if err != nil {
 			return nil, 0, 0, err
 		}

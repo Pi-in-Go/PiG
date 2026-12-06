@@ -1212,7 +1212,7 @@ func (e *Editor) renderAutocomplete(width int) []string {
 	}
 	items := make([]SelectItem, len(e.autocompleteItems))
 	for i, item := range e.autocompleteItems {
-		items[i] = SelectItem{Value: item.Label, Label: item.Label, Description: item.Description}
+		items[i] = SelectItem{Value: item.Label, Label: item.Label, Description: item.Description, Icon: item.Icon}
 	}
 	var layout SelectListLayoutOptions
 	if strings.HasPrefix(e.autocompletePrefix, "/") {
@@ -1221,7 +1221,6 @@ func (e *Editor) renderAutocomplete(width int) []string {
 	maxVisible := e.popupMaxVisible()
 	if e.autocompleteStyle == "modern" {
 		layout.Style = "modern"
-		layout.SlashIcons = strings.HasPrefix(e.autocompletePrefix, "/")
 		if !e.autocompleteMaxSet && maxVisible == 5 {
 			maxVisible = 10
 		}

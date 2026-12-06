@@ -73,6 +73,7 @@ type SettingsDefaults struct {
 	TuiMode            string            `yaml:"tuiMode,omitempty"`      // "regular" | "fullscreen"
 	Theme              string            `yaml:"theme,omitempty"`
 	StartupNoticeStyle     string            `yaml:"startupNoticeStyle,omitempty"`     // "plain" | "framed"
+	StartupChangelogMode   string            `yaml:"startupChangelogMode,omitempty"`   // "default" | "summary" | "hidden"
 	AutocompleteStyle      string            `yaml:"autocompleteStyle,omitempty"`      // "classic" | "modern"
 	AutocompleteMaxVisible *int              `yaml:"autocompleteMaxVisible,omitempty"` // 3..20
 	ClearOnStart           *bool             `yaml:"clearOnStart,omitempty"`
@@ -455,7 +456,9 @@ const FusedReloadSource = "source"
 // ReleaseSpec carries Piglet release identity, separate from portable build
 // defaults. release.version is the distributed artifact's SemVer.
 type ReleaseSpec struct {
-	Version string `yaml:"version,omitempty"`
+	Version          string `yaml:"version,omitempty"`
+	Changelog        string `yaml:"changelog,omitempty"`
+	ChangelogContent string `yaml:"changelogContent,omitempty"`
 }
 
 // ModelConfig specifies the model to use.
@@ -858,6 +861,9 @@ func validateReleaseSpec(release *ReleaseSpec) error {
 	if release.Version != "" && !semver.IsValid("v"+release.Version) {
 		return fmt.Errorf("release.version %q must be valid SemVer", release.Version)
 	}
+	if release.Changelog != "" && strings.TrimSpace(release.Changelog) == "" {
+		return fmt.Errorf("release.changelog must not be blank")
+	}
 	return nil
 }
 
@@ -1130,6 +1136,9 @@ func validateSettingsDefaults(sd *SettingsDefaults) error {
 	}
 	if sd.StartupNoticeStyle != "" && sd.StartupNoticeStyle != "plain" && sd.StartupNoticeStyle != "framed" {
 		return fmt.Errorf(`settings.startupNoticeStyle: invalid value %q (must be "plain" or "framed")`, sd.StartupNoticeStyle)
+	}
+	if sd.StartupChangelogMode != "" && sd.StartupChangelogMode != "default" && sd.StartupChangelogMode != "summary" && sd.StartupChangelogMode != "hidden" {
+		return fmt.Errorf(`settings.startupChangelogMode: invalid value %q (must be "default", "summary", or "hidden")`, sd.StartupChangelogMode)
 	}
 	if sd.AutocompleteStyle != "" && sd.AutocompleteStyle != "classic" && sd.AutocompleteStyle != "modern" {
 		return fmt.Errorf(`settings.autocompleteStyle: invalid value %q (must be "classic" or "modern")`, sd.AutocompleteStyle)

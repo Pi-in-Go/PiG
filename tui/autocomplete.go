@@ -30,6 +30,7 @@ type AutocompleteItem struct {
 	Value       string // text inserted at cursor on accept
 	Label       string // displayed primary text
 	Description string // optional secondary text (dim)
+	Icon        string // optional leading icon glyph (modern select-list style)
 }
 
 // AutocompleteSuggestions is the provider return shape. Prefix is the

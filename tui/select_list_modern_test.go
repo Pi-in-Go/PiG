@@ -46,41 +46,37 @@ func TestSelectListClassicStyleUnchanged(t *testing.T) {
 
 func TestSelectListModernStyleRendering(t *testing.T) {
 	commands := []SelectItem{
-		{Value: "skill:brainstorm", Label: "skill:brainstorm", Description: "Brainstorm ideas"},
-		{Value: "compact", Label: "compact", Description: "Compact conversation history"},
-		{Value: "session", Label: "session", Description: "Session info"},
-		{Value: "tree", Label: "tree", Description: "Navigate session tree"},
-		{Value: "context", Label: "context", Description: "Inspect context usage"},
-		{Value: "settings", Label: "settings", Description: "Open settings"},
-		{Value: "resume", Label: "resume", Description: "Resume a previous session"},
-		{Value: "model", Label: "model", Description: "Switch model"},
-		{Value: "goal", Label: "goal", Description: "Set session goal"},
-		{Value: "fork", Label: "fork", Description: "Fork session"},
-		{Value: "plan", Label: "plan", Description: "Toggle plan mode"},
-		{Value: "dropin", Label: "dropin", Description: "Drop-in replacement"},
-		{Value: "help", Label: "help", Description: "Show help"},
-		{Value: "changelog", Label: "changelog", Description: "Show changelog"},
-		{Value: "clear", Label: "clear", Description: "Clear conversation"},
-		{Value: "quit", Label: "quit", Description: "Exit session"},
-		{Value: "custom", Label: "custom", Description: "Custom command"},
+		{Value: "skill:", Label: "skill:", Description: "30 skills", Icon: "✦"},
+		{Value: "compact", Label: "compact", Description: "Compact: context 2% used", Icon: "🗜"},
+		{Value: "session", Label: "session", Description: "Session management commands", Icon: "🆔"},
+		{Value: "tree", Label: "tree", Description: "Navigate session tree (switch branches)", Icon: "🌳"},
+		{Value: "context", Label: "context", Description: "Context: 2% (16,895/1,048,576)", Icon: "◫"},
+		{Value: "settings", Label: "settings", Description: "Open settings menu", Icon: "🎛"},
+		{Value: "resume", Label: "resume", Description: "Resume a different session", Icon: "🕘"},
+		{Value: "model", Label: "model", Description: "Model: github-copilot/gemini-4-neon-1m", Icon: "⬢"},
+		{Value: "goal", Label: "goal", Description: "Goal: off", Icon: "🎯"},
+		{Value: "fork", Label: "fork", Description: "Fork this session, or open it in a multiplexer pane or window", Icon: "⑂"},
+		{Value: "forget-approvals", Label: "forget-approvals", Description: "Forget every file and folder approval", Icon: "🗑"},
+		{Value: "plan", Label: "plan", Description: "Toggle plan mode", Icon: "🗺"},
+		{Value: "help", Label: "help", Description: "Show help", Icon: "?"},
+		{Value: "clear", Label: "clear", Description: "Clear conversation", Icon: "↺"},
+		{Value: "quit", Label: "quit", Description: "Exit session", Icon: "⏻"},
 	}
 
 	const (
-		accentStart = "\x1b[36m"
-		selStart    = "\x1b[1;36m"
-		descStart   = "\x1b[90m"
-		reset       = "\x1b[0m"
+		accentStart = "\x1b[38;2;0;180;255m"
+		mutedStart  = "\x1b[38;2;156;163;176m"
+		fgReset     = "\x1b[39m"
 	)
 	theme := SelectListTheme{
-		SelectedPrefix: func(s string) string { return accentStart + s + reset },
-		SelectedText:   func(s string) string { return selStart + s + reset },
-		Description:    func(s string) string { return descStart + s + reset },
-		ScrollInfo:     func(s string) string { return descStart + s + reset },
+		SelectedPrefix: func(s string) string { return accentStart + s + fgReset },
+		SelectedText:   func(s string) string { return accentStart + s + fgReset },
+		Description:    func(s string) string { return mutedStart + s + fgReset },
+		ScrollInfo:     func(s string) string { return mutedStart + s + fgReset },
 	}
 
 	list := NewSelectList(commands, 10, theme, SelectListLayoutOptions{
 		Style:                 "modern",
-		SlashIcons:            true,
 		MinPrimaryColumnWidth: 12,
 		MaxPrimaryColumnWidth: 32,
 	})
@@ -93,58 +89,68 @@ func TestSelectListModernStyleRendering(t *testing.T) {
 
 	var thumbCount, trackCount int
 	for i, line := range lines {
+		if strings.Contains(line, "\x1b[2m") {
+			t.Fatalf("row %d must not use SGR 2 dim: %q", i, line)
+		}
 		plain := stripANSI(line)
-		if strings.Contains(plain, "(1/") || strings.Contains(plain, "/17)") {
+		if strings.Contains(plain, "(1/") || strings.Contains(plain, "/15)") {
 			t.Fatalf("row %d unexpectedly contains classic scroll footer: %q", i, plain)
 		}
-		if w := widthx.VisibleWidth(line); w > width {
-			t.Fatalf("row %d visible width %d exceeds %d: %q", i, w, width, plain)
+		if w := widthx.VisibleWidth(line); w != width {
+			t.Fatalf("scrolling row %d should fill width %d for right-edge scrollbar, got %d: %q", i, width, w, plain)
 		}
-		if strings.HasSuffix(plain, "┃") {
+		if strings.HasSuffix(plain, "█") {
 			thumbCount++
 		} else if strings.HasSuffix(plain, "│") {
 			trackCount++
 		} else {
 			t.Fatalf("row %d missing right-edge scrollbar glyph: %q", i, plain)
 		}
-		if w := widthx.VisibleWidth(line); w != width {
-			t.Fatalf("scrolling row %d should fill width %d for right-edge scrollbar, got %d: %q", i, width, w, plain)
-		}
 	}
 	if thumbCount == 0 || trackCount == 0 {
-		t.Fatalf("expected both scrollbar thumb (┃) and track (│), got thumb=%d track=%d", thumbCount, trackCount)
+		t.Fatalf("expected both scrollbar thumb (█) and track (│), got thumb=%d track=%d", thumbCount, trackCount)
 	}
 
-	if !strings.HasPrefix(lines[0], accentStart+"› ✦ "+reset+selStart+"skill:brainstorm") {
-		t.Fatalf("row 0 expected modern selected prefix and skill icon, got %q", lines[0])
+	// Selected row: entire content is accent, prefix is "❯ ", icon is 2-cell + space.
+	if !strings.HasPrefix(lines[0], accentStart+"❯ ✦  skill:") {
+		t.Fatalf("row 0 expected whole-row accent with '❯ ✦  skill:', got %q", lines[0])
 	}
-	if !strings.Contains(lines[1], "  "+descStart+"🗜"+reset+"compact") && !strings.Contains(lines[1], "  "+descStart+"🗜 "+reset+"compact") {
-		t.Fatalf("row 1 expected unselected prefix and compact icon, got %q", lines[1])
+	// Unselected row: icon is muted, name is default foreground, description is muted.
+	if !strings.HasPrefix(lines[1], "  "+mutedStart+"🗜  "+fgReset+"compact"+mutedStart) {
+		t.Fatalf("row 1 expected muted icon + default name + muted desc, got %q", lines[1])
 	}
-	if !strings.Contains(lines[2], "  "+descStart+"◫ "+reset+"session") {
-		t.Fatalf("row 2 expected session icon, got %q", lines[2])
-	}
-	if !strings.Contains(lines[7], "  "+descStart+"● "+reset+"model") {
-		t.Fatalf("row 7 expected model icon, got %q", lines[7])
+	if !strings.HasPrefix(lines[2], "  "+mutedStart+"🆔 "+fgReset+"session"+mutedStart) {
+		t.Fatalf("row 2 expected 2-cell emoji + single space + default name, got %q", lines[2])
 	}
 
 	// Non-scrolling list omits the scrollbar altogether.
-	shortList := NewSelectList(commands[:4], 10, theme, SelectListLayoutOptions{
-		Style:      "modern",
-		SlashIcons: true,
-	})
+	shortList := NewSelectList(commands[:4], 10, theme, SelectListLayoutOptions{Style: "modern"})
 	shortLines := shortList.Render(width)
 	if len(shortLines) != 4 {
 		t.Fatalf("expected 4 rows for non-scrolling list, got %d", len(shortLines))
 	}
 	for i, line := range shortLines {
 		plain := stripANSI(line)
-		if strings.Contains(plain, "┃") || strings.Contains(plain, "│") {
+		if strings.Contains(plain, "█") || strings.Contains(plain, "│") {
 			t.Fatalf("non-scrolling row %d should not render scrollbar: %q", i, plain)
 		}
 		if w := widthx.VisibleWidth(line); w > width {
 			t.Fatalf("non-scrolling row %d width %d > %d", i, w, width)
 		}
+	}
+
+	// List with no icons renders no icon column.
+	noIconItems := []SelectItem{
+		{Value: "src/main.go", Label: "src/main.go", Description: "file"},
+		{Value: "README.md", Label: "README.md", Description: "docs"},
+	}
+	noIconList := NewSelectList(noIconItems, 10, theme, SelectListLayoutOptions{Style: "modern"})
+	noIconLines := noIconList.Render(width)
+	if got := stripANSI(noIconLines[0]); !strings.HasPrefix(got, "❯ src/main.go") {
+		t.Fatalf("no-icon selected row should have no icon column, got %q", got)
+	}
+	if got := stripANSI(noIconLines[1]); !strings.HasPrefix(got, "  README.md") {
+		t.Fatalf("no-icon unselected row should have no icon column, got %q", got)
 	}
 
 	// Narrow widths never exceed width bounds.
@@ -155,6 +161,78 @@ func TestSelectListModernStyleRendering(t *testing.T) {
 				t.Fatalf("narrow width %d row %d exceeded bound: got %d (%q)", narrow, i, w, stripANSI(line))
 			}
 		}
+	}
+}
+
+func TestSelectListModernMatchesOmpSlashCapture(t *testing.T) {
+	// Mirrors /tmp/omp-parity/cap/omp/slash.txt popup rows (width 120, 10 visible of 60+ items,
+	// with an 16-char longest command like "forget-approvals" setting primaryColumnWidth = 18).
+	items := []SelectItem{
+		{Value: "skill:", Label: "skill:", Description: "30 skills", Icon: "✦"},
+		{Value: "compact", Label: "compact", Description: "Compact: context 2% used", Icon: "🗜"},
+		{Value: "session", Label: "session", Description: "Session management commands", Icon: "🆔"},
+		{Value: "tree", Label: "tree", Description: "Navigate session tree (switch branches)", Icon: "🌳"},
+		{Value: "context", Label: "context", Description: "Context: 2% (16,895/1,048,576)", Icon: "◫"},
+		{Value: "settings", Label: "settings", Description: "Open settings menu", Icon: "🎛"},
+		{Value: "resume", Label: "resume", Description: "Resume a different session", Icon: "🕘"},
+		{Value: "model", Label: "model", Description: "Model: github-copilot/gemini-4-neon-1m", Icon: "⬢"},
+		{Value: "goal", Label: "goal", Description: "Goal: off", Icon: "🎯"},
+		{Value: "fork", Label: "fork", Description: "Fork this session, or open it in a multiplexer pane or window", Icon: "⑂"},
+	}
+	// Pad to 55 items including a 16-char name so primaryColumnWidth=18 and thumbSize=max(1, 100/55)=1.
+	items = append(items, SelectItem{Value: "forget-approvals", Label: "forget-approvals", Description: "Forget approvals", Icon: "🗑"})
+	for len(items) < 55 {
+		name := fmt.Sprintf("cmd-%02d", len(items))
+		items = append(items, SelectItem{Value: name, Label: name, Description: "Extra", Icon: "✎"})
+	}
+
+	want := []string{
+		"❯ ✦  skill:            30 skills                                                                                       █",
+		"  🗜  compact           Compact: context 2% used                                                                        │",
+		"  🆔 session           Session management commands                                                                     │",
+		"  🌳 tree              Navigate session tree (switch branches)                                                         │",
+		"  ◫  context           Context: 2% (16,895/1,048,576)                                                                  │",
+		"  🎛  settings          Open settings menu                                                                              │",
+		"  🕘 resume            Resume a different session                                                                      │",
+		"  ⬢  model             Model: github-copilot/gemini-4-neon-1m                                                          │",
+		"  🎯 goal              Goal: off                                                                                       │",
+		"  ⑂  fork              Fork this session, or open it in a multiplexer pane or window                                   │",
+	}
+
+	list := NewSelectList(items, 10, GetSelectListTheme(), SelectListLayoutOptions{
+		Style:                 "modern",
+		MinPrimaryColumnWidth: 12,
+		MaxPrimaryColumnWidth: 32,
+	})
+	got := list.Render(120)
+	if len(got) != len(want) {
+		t.Fatalf("got %d rows, want %d", len(got), len(want))
+	}
+	for i := range want {
+		plain := stripANSI(got[i])
+		if plain != want[i] {
+			t.Errorf("row %d mismatch:\ngot:  %q (w=%d)\nwant: %q (w=%d)", i, plain, widthx.VisibleWidth(plain), want[i], widthx.VisibleWidth(want[i]))
+		}
+	}
+
+	// Selection at index 3 (tree): window stays at 0, thumb stays on row 0, prefix moves to row 3.
+	list.SetSelectedIndex(3)
+	gotDown3 := list.Render(120)
+	if !strings.HasPrefix(stripANSI(gotDown3[0]), "  ✦  skill:") || !strings.HasSuffix(stripANSI(gotDown3[0]), "█") {
+		t.Fatalf("down3 row 0 mismatch: %q", stripANSI(gotDown3[0]))
+	}
+	if !strings.HasPrefix(stripANSI(gotDown3[3]), "❯ 🌳 tree") || !strings.HasSuffix(stripANSI(gotDown3[3]), "│") {
+		t.Fatalf("down3 row 3 mismatch: %q", stripANSI(gotDown3[3]))
+	}
+
+	// Selection at last item: thumb reaches bottom row.
+	list.SetSelectedIndex(len(items) - 1)
+	gotEnd := list.Render(120)
+	if !strings.HasSuffix(stripANSI(gotEnd[9]), "█") || !strings.HasPrefix(stripANSI(gotEnd[9]), "❯ ") {
+		t.Fatalf("end row 9 mismatch: %q", stripANSI(gotEnd[9]))
+	}
+	if !strings.HasSuffix(stripANSI(gotEnd[0]), "│") {
+		t.Fatalf("end row 0 should be track │: %q", stripANSI(gotEnd[0]))
 	}
 }
 
@@ -188,10 +266,10 @@ func TestEditorAutocompleteModernStyle(t *testing.T) {
 		t.Fatalf("expected 10 modern popup rows, got %d", len(popup))
 	}
 	firstPlain := stripANSI(popup[0])
-	if !strings.HasPrefix(firstPlain, "› ") {
-		t.Fatalf("expected modern selected prefix '› ', got %q", firstPlain)
+	if !strings.HasPrefix(firstPlain, "❯ ") {
+		t.Fatalf("expected modern selected prefix '❯ ', got %q", firstPlain)
 	}
-	if !strings.HasSuffix(firstPlain, "┃") && !strings.HasSuffix(firstPlain, "│") {
+	if !strings.HasSuffix(firstPlain, "█") && !strings.HasSuffix(firstPlain, "│") {
 		t.Fatalf("expected right-edge scrollbar on popup row 0, got %q", firstPlain)
 	}
 	for i, row := range popup {

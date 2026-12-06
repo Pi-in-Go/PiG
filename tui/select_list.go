@@ -47,10 +47,8 @@ type SelectListLayoutOptions struct {
 	MaxPrimaryColumnWidth int
 	// TruncatePrimary shortens the primary text; the result is clipped to the available width.
 	TruncatePrimary func(context SelectListTruncatePrimaryContext) string
-	// Style selects the visual layout: "" or "classic" uses the upstream Pi layout; "modern" uses › selection prefix, optional slash icons, and a right-edge scrollbar.
+	// Style selects the visual layout: "" or "classic" uses the upstream Pi layout; "modern" uses ❯ selection prefix, optional item icons, and a right-edge scrollbar.
 	Style string
-	// SlashIcons renders a 2-column command category icon before each primary label in modern style.
-	SlashIcons bool
 }
 
 // SelectList is a scrolling list of [SelectItem]s with a primary column and optional descriptions. The visible window is centered on the selection.
@@ -189,6 +187,15 @@ func (l *SelectList) renderModern(width int) []string {
 		thumbGlyph = l.styleScrollbarThumb()
 		trackGlyph = l.styleScrollbarTrack()
 	}
+	widestIcon := 0
+	for _, item := range l.filteredItems {
+		if item.Icon != "" {
+			widestIcon = max(widestIcon, widthx.VisibleWidth(item.Icon))
+		}
+	}
+	const cursorWidth = 2
+	iconColumn := min(widestIcon, max(0, contentWidth-cursorWidth-4))
+
 	lines := make([]string, 0, visible)
 	for rowIdx, i := 0, startIndex; i < endIndex; rowIdx, i = rowIdx+1, i+1 {
 		item := l.filteredItems[i]
@@ -196,7 +203,7 @@ func (l *SelectList) renderModern(width int) []string {
 		if item.Description != "" {
 			description = normalizeToSingleLine(item.Description)
 		}
-		row := l.renderModernItem(item, i == l.selectedIndex, contentWidth, description, primaryColumnWidth, scrolling)
+		row := l.renderModernItem(item, i == l.selectedIndex, contentWidth, description, primaryColumnWidth, iconColumn)
 		if rw := widthx.VisibleWidth(row); rw > contentWidth {
 			row = widthx.TruncateToWidth(row, contentWidth, "", false)
 		}
@@ -219,157 +226,95 @@ func modernScrollbarThumb(startIndex, visible, total int) (thumbStart, thumbSize
 	if visible <= 0 || total <= visible {
 		return 0, visible
 	}
-	thumbSize = max(1, (visible*visible+total/2)/total)
-	if visible > 1 && thumbSize >= visible {
-		thumbSize = visible - 1
-	}
+	thumbSize = max(1, (visible*visible)/total)
 	maxScroll := total - visible
 	maxThumbStart := visible - thumbSize
 	if maxThumbStart > 0 && maxScroll > 0 {
-		thumbStart = (startIndex*maxThumbStart + maxScroll/2) / maxScroll
+		ratio := min(1.0, float64(startIndex)/float64(maxScroll))
+		thumbStart = int(ratio*float64(maxThumbStart) + 0.5)
 		thumbStart = max(0, min(maxThumbStart, thumbStart))
 	}
 	return thumbStart, thumbSize
 }
 
 func (l *SelectList) styleScrollbarThumb() string {
-	if l.theme.SelectedPrefix != nil {
-		return l.theme.SelectedPrefix("┃")
-	}
 	if l.theme.SelectedText != nil {
-		return l.theme.SelectedText("┃")
+		return l.theme.SelectedText("█")
 	}
-	return "┃"
+	if l.theme.SelectedPrefix != nil {
+		return l.theme.SelectedPrefix("█")
+	}
+	return "█"
 }
 
 func (l *SelectList) styleScrollbarTrack() string {
-	if l.theme.SelectedPrefix == nil && l.theme.SelectedText == nil && l.theme.Description == nil && l.theme.ScrollInfo == nil {
-		return "│"
+	if l.theme.ScrollInfo != nil {
+		return l.theme.ScrollInfo("│")
 	}
-	if c := ActiveTheme().BorderMuted; c != "" {
-		return fg(c, "│")
+	if l.theme.Description != nil {
+		return l.theme.Description("│")
 	}
-	if c := ActiveTheme().Dim; c != "" {
-		return fg(c, "│")
-	}
-	return styled(l.theme.ScrollInfo, "│")
+	return "│"
 }
 
-func (l *SelectList) styleModernSelectedPrefix(text string) string {
-	if l.theme.SelectedPrefix != nil {
-		return l.theme.SelectedPrefix(text)
-	}
-	return styled(l.theme.SelectedText, text)
-}
-
-func slashCommandIcon(item SelectItem) string {
-	name := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(item.Value), "/"))
-	if name == "" {
-		name = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(item.Label), "/"))
-	}
-	if strings.HasPrefix(name, "skill:") {
-		return "✦"
-	}
-	switch name {
-	case "compact":
-		return "🗜"
-	case "session":
-		return "◫"
-	case "tree", "fork":
-		return "⑂"
-	case "context":
-		return "⊞"
-	case "settings":
-		return "⚙"
-	case "resume":
-		return "◷"
-	case "model":
-		return "●"
-	case "goal":
-		return "◎"
-	case "plan":
-		return "🗺"
-	case "dropin":
-		return "⇄"
-	case "help", "hotkeys":
-		return "?"
-	case "changelog":
-		return "★"
-	case "clear", "new":
-		return "↺"
-	case "quit", "exit":
-		return "⏻"
-	default:
-		return "·"
-	}
-}
-
-func slashCommandIconCell(item SelectItem) string {
-	icon := slashCommandIcon(item)
+func modernIconCell(icon string, iconColumn int) string {
 	w := widthx.VisibleWidth(icon)
-	if w < 2 {
-		return icon + strings.Repeat(" ", 2-w)
+	if w <= iconColumn {
+		return icon + strings.Repeat(" ", iconColumn-w+1)
 	}
-	if w > 2 {
-		return widthx.TruncateToWidth(icon, 2, "", false)
-	}
-	return icon
+	return widthx.TruncateToWidth(icon, iconColumn, "", false) + " "
 }
 
-func (l *SelectList) renderModernItem(item SelectItem, selected bool, width int, description string, primaryColumnWidth int, scrolling bool) string {
+func (l *SelectList) renderModernItem(item SelectItem, selected bool, width int, description string, primaryColumnWidth int, iconColumn int) string {
 	prefix := "  "
 	if selected {
-		prefix = "› "
+		prefix = "❯ "
 	}
 	prefixWidth := widthx.VisibleWidth(prefix)
 	iconCell := ""
-	iconWidth := 0
-	if l.layout.SlashIcons {
-		iconCell = slashCommandIconCell(item)
-		iconWidth = widthx.VisibleWidth(iconCell)
+	if iconColumn > 0 {
+		iconCell = modernIconCell(item.Icon, iconColumn)
+		prefixWidth += iconColumn + 1
 	}
-	leadWidth := prefixWidth + iconWidth
-	if width <= leadWidth {
+	if width <= prefixWidth {
 		plain := widthx.TruncateToWidth(prefix+iconCell, width, "", false)
 		if selected {
-			return l.styleModernSelectedPrefix(plain)
+			return styled(l.theme.SelectedText, plain)
 		}
 		return plain
 	}
-	styledLead := prefix
-	if selected {
-		styledLead = l.styleModernSelectedPrefix(prefix + iconCell)
-	} else if iconCell != "" {
-		styledLead = prefix + styled(l.theme.Description, iconCell)
-	}
-	rightMargin := 1
-	if !scrolling {
-		rightMargin = 2
-	}
 	if description != "" && width > 40 {
-		effective := max(1, min(primaryColumnWidth, width-leadWidth-4))
+		effective := max(1, min(primaryColumnWidth, width-prefixWidth-4))
 		maxPrimary := max(1, effective-selectListPrimaryColumnGap)
 		value := l.truncatePrimary(item, selected, maxPrimary, effective)
 		valueWidth := widthx.VisibleWidth(value)
 		spacing := strings.Repeat(" ", max(1, effective-valueWidth))
-		remaining := width - (leadWidth + valueWidth + len(spacing)) - rightMargin
+		remaining := width - (prefixWidth + valueWidth + len(spacing)) - 2
 		if remaining > selectListMinDescriptionWidth {
 			desc := widthx.TruncateToWidth(description, remaining, "", false)
 			if selected {
-				return styledLead + styled(l.theme.SelectedText, value+spacing+desc)
+				return styled(l.theme.SelectedText, prefix+iconCell+value+spacing+desc)
 			}
-			return styledLead + value + styled(l.theme.Description, spacing+desc)
+			lead := prefix
+			if iconCell != "" {
+				lead += styled(l.theme.Description, iconCell)
+			}
+			return lead + value + styled(l.theme.Description, spacing+desc)
 		}
 	}
-	maxWidth := max(0, width-leadWidth-rightMargin)
-	if maxWidth == 0 && width > leadWidth {
-		maxWidth = width - leadWidth
+	maxWidth := max(0, width-prefixWidth-2)
+	if maxWidth == 0 && width > prefixWidth {
+		maxWidth = width - prefixWidth
 	}
 	value := l.truncatePrimary(item, selected, maxWidth, maxWidth)
 	if selected {
-		return styledLead + styled(l.theme.SelectedText, value)
+		return styled(l.theme.SelectedText, prefix+iconCell+value)
 	}
-	return styledLead + value
+	lead := prefix
+	if iconCell != "" {
+		lead += styled(l.theme.Description, iconCell)
+	}
+	return lead + value
 }
 
 func (l *SelectList) notifySelectionChange() {

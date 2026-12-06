@@ -28,6 +28,15 @@ func Bake(p *Piglet, pigletDir string) ([]byte, error) {
 	// nothing to the Binary's own Piglet.
 	baked.Slots = nil
 	baked.Release = nil
+	if p.Release != nil {
+		changelogContent, err := bakeChangelog(p.Release, pigletDir)
+		if err != nil {
+			return nil, err
+		}
+		if changelogContent != "" {
+			baked.Release = &ReleaseSpec{ChangelogContent: changelogContent}
+		}
+	}
 	if baked.SystemPrompt != nil {
 		sp, err := bakePromptRef(*baked.SystemPrompt, pigletDir, "system prompt")
 		if err != nil {
@@ -145,4 +154,25 @@ func bakeThemes(p *Piglet) error {
 		p.Themes[i].Origins = nil
 	}
 	return nil
+}
+
+func bakeChangelog(release *ReleaseSpec, pigletDir string) (string, error) {
+	if release == nil {
+		return "", nil
+	}
+	if release.ChangelogContent != "" {
+		return release.ChangelogContent, nil
+	}
+	if release.Changelog == "" {
+		return "", nil
+	}
+	changelogPath := release.Changelog
+	if !filepath.IsAbs(changelogPath) {
+		changelogPath = filepath.Join(pigletDir, changelogPath)
+	}
+	data, err := os.ReadFile(changelogPath)
+	if err != nil {
+		return "", fmt.Errorf("bake release.changelog: %w", err)
+	}
+	return string(data), nil
 }

@@ -39,7 +39,7 @@ func (m *InteractiveMode) extensionCommandSlashEntry(command extension.ResolvedC
 				if label == "" {
 					label = item.Value
 				}
-				converted[i] = tui.AutocompleteItem{Value: item.Value, Label: label, Description: item.Description}
+				converted[i] = tui.AutocompleteItem{Value: item.Value, Label: label, Description: item.Description, Icon: item.Icon}
 			}
 			return converted, nil
 		}

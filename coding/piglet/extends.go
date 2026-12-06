@@ -785,6 +785,13 @@ func anchorPigletLocalPaths(p *Piglet, path, workspace string) error {
 		}
 		p.SystemPrompt.File = anchored
 	}
+	if p.Release != nil && p.Release.Changelog != "" {
+		anchored, err := anchorPigletPath(base, p.Release.Changelog)
+		if err != nil {
+			return fmt.Errorf("release.changelog: %w", err)
+		}
+		p.Release.Changelog = anchored
+	}
 	if p.Slots != nil && p.Slots.Frontend != nil {
 		anchored, err := anchorPigletPath(base, p.Slots.Frontend.Member)
 		if err != nil {
@@ -1134,6 +1141,9 @@ func mergeSettingsDefaults(base, child *SettingsDefaults) *SettingsDefaults {
 	}
 	if child.StartupNoticeStyle != "" {
 		out.StartupNoticeStyle = child.StartupNoticeStyle
+	}
+	if child.StartupChangelogMode != "" {
+		out.StartupChangelogMode = child.StartupChangelogMode
 	}
 	if child.AutocompleteStyle != "" {
 		out.AutocompleteStyle = child.AutocompleteStyle
