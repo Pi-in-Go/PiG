@@ -210,11 +210,39 @@ func (m *InteractiveMode) refreshToolsAfterReload() []error {
 // Ports packages/coding-agent/src/core/resource-loader.ts (reload, updateSkillsFromPaths, extendResources).
 // reloadSkillsFromPaths loads the paths already selected by the resolver, including explicit paths when automatic discovery is disabled.
 func (m *InteractiveMode) reloadSkillsFromPaths() {
+	_ = m.reloadSkills(context.Background(), false)
+}
+
+func (m *InteractiveMode) reloadSkills(ctx context.Context, await bool) error {
+	if loader := m.opts.LoadSkills; loader != nil {
+		paths := append([]string(nil), m.opts.SkillPaths...)
+		var (
+			loaded      []*SkillDef
+			diagnostics []extension.ResourceDiagnostic
+		)
+		load := func(context.Context) error {
+			var err error
+			loaded, diagnostics, err = loader(paths)
+			return err
+		}
+		if await {
+			if err := m.awaitReloadStep(ctx, load); err != nil {
+				return err
+			}
+		} else if err := load(ctx); err != nil {
+			return err
+		}
+		m.opts.SkillDiagnostics = diagnostics
+		catalog := SlashCommandCatalog{CWD: m.opts.CWD, AgentDir: m.opts.AgentDir, SourceInfo: m.resourceSourceInfo}
+		m.opts.Skills = catalog.WithSkillSources(loaded)
+		m.publishSlashCommandCatalog()
+		return nil
+	}
 	m.opts.SkillDiagnostics = nil
 	if len(m.opts.SkillPaths) == 0 {
 		m.opts.Skills = nil
 		m.publishSlashCommandCatalog()
-		return
+		return nil
 	}
 	var allSkills []*SkillDef
 	for _, skillPath := range m.opts.SkillPaths {
@@ -235,6 +263,7 @@ func (m *InteractiveMode) reloadSkillsFromPaths() {
 	catalog := SlashCommandCatalog{CWD: m.opts.CWD, AgentDir: m.opts.AgentDir, SourceInfo: m.resourceSourceInfo}
 	m.opts.Skills = catalog.WithSkillSources(m.opts.Skills)
 	m.publishSlashCommandCatalog()
+	return nil
 }
 
 func (m *InteractiveMode) rebuildSystemPromptFromResources() {
@@ -379,7 +408,9 @@ func (m *InteractiveMode) applyDiscoveredResources(agg *extension.ResourcesDisco
 	// upstream: resource-loader.ts extendResources (:476-499) reloads only the kinds the extensions returned: skills, then prompts, then
 	// themes.
 	if len(agg.SkillPaths) > 0 {
-		m.reloadSkillsFromPaths()
+		if err := m.reloadSkills(context.Background(), false); err != nil {
+			return err
+		}
 	}
 	if len(agg.PromptPaths) > 0 {
 		m.loadPromptTemplates()
