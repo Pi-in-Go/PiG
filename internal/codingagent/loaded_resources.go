@@ -29,13 +29,13 @@ type expandableText struct {
 	expanded  func() string
 }
 
-func newExpandableText(collapsed, expanded func() string, isExpanded bool) *expandableText {
+func newExpandableText(collapsed, expanded func() string, isExpanded bool, padX int) *expandableText {
 	text := &expandableText{collapsed: collapsed, expanded: expanded}
 	content := collapsed
 	if isExpanded {
 		content = expanded
 	}
-	text.Text = tui.NewPaddedText(content(), 0, 0, nil)
+	text.Text = tui.NewPaddedText(content(), padX, 0, nil)
 	return text
 }
 
@@ -83,9 +83,19 @@ func (m *InteractiveMode) showLoadedResources(force, showDiagnosticsWhenQuiet bo
 	if !showDiagnostics {
 		return
 	}
+	framed := m.opts.Settings.StartupNoticeStyle == "framed"
+	padX := 0
+	if framed {
+		padX = 1
+	}
 	theme := tui.ActiveTheme()
 	collator := localecompare.NewCollator()
-	sectionHeader := func(name string) string { return theme.Fg("mdHeading", "["+name+"]") }
+	sectionHeader := func(name string) string {
+		if framed {
+			return theme.Bold(theme.Fg("accent", name))
+		}
+		return theme.Fg("mdHeading", "["+name+"]")
+	}
 	formatCompactList := func(items []string, sorted bool) string {
 		labels := make([]string, 0, len(items))
 		for _, item := range items {
@@ -96,16 +106,25 @@ func (m *InteractiveMode) showLoadedResources(force, showDiagnosticsWhenQuiet bo
 		if sorted {
 			slices.SortStableFunc(labels, collator.CompareString)
 		}
+		if framed {
+			return theme.Fg("muted", strings.Join(labels, ", "))
+		}
 		return theme.Fg("dim", "  "+strings.Join(labels, ", "))
 	}
 	expanded := m.startupExpansionState()
+	var sections []tui.Component
 	addLoadedSection := func(name, collapsedBody, expandedBody string) {
 		section := newExpandableText(
 			func() string { return sectionHeader(name) + "\n" + collapsedBody },
 			func() string { return sectionHeader(name) + "\n" + expandedBody },
 			expanded,
+			padX,
 		)
 		m.loadedResourceSections = append(m.loadedResourceSections, section)
+		if framed {
+			sections = append(sections, section)
+			return
+		}
 		m.loadedResourcesContainer.Add(section)
 		m.loadedResourcesContainer.Add(tui.NewSpacer(1))
 	}
@@ -133,6 +152,13 @@ func (m *InteractiveMode) showLoadedResources(force, showDiagnosticsWhenQuiet bo
 		addDiagnostics := func(name string, diagnostics []extension.ResourceDiagnostic) {
 			if len(diagnostics) > 0 {
 				body := formatResourceDiagnostics(diagnostics, sourceInfos)
+				if framed {
+					sections = append(sections, tui.NewThemedText(func() string {
+						th := tui.ActiveTheme()
+						return th.Bold(th.Fg("warning", name)) + "\n" + body
+					}, padX, 0))
+					return
+				}
 				m.loadedResourcesContainer.Add(tui.NewThemedText(func() string { return tui.ActiveTheme().Fg("warning", "["+name+"]") + "\n" + body }, 0, 0))
 				m.loadedResourcesContainer.Add(tui.NewSpacer(1))
 			}
@@ -142,6 +168,20 @@ func (m *InteractiveMode) showLoadedResources(force, showDiagnosticsWhenQuiet bo
 		addDiagnostics("Extension issues", m.extensionDiagnostics())
 		addDiagnostics("Theme conflicts", m.themeDiagnostics)
 	}
+	if framed && len(sections) > 0 {
+		// Match omp's startup notice framing: two subtle full-width horizontal rules
+		// enclosing tightly spaced 1-col-padded sections (interactive-mode.ts:9358-9365).
+		m.loadedResourcesContainer.Add(tui.NewSpacer(1))
+		m.loadedResourcesContainer.Add(tui.NewDynamicBorderToken("borderMuted"))
+		for i, sec := range sections {
+			if i > 0 {
+				m.loadedResourcesContainer.Add(tui.NewSpacer(1))
+			}
+			m.loadedResourcesContainer.Add(sec)
+		}
+		m.loadedResourcesContainer.Add(tui.NewDynamicBorderToken("borderMuted"))
+		m.loadedResourcesContainer.Add(tui.NewSpacer(1))
+	}
 }
 
 // addLoadedListing appends the Context, Skills, Prompts and Extensions
@@ -150,7 +190,9 @@ func (m *InteractiveMode) showLoadedResources(force, showDiagnosticsWhenQuiet bo
 func (m *InteractiveMode) addLoadedListing(addLoadedSection func(name, collapsedBody, expandedBody string), formatCompactList func([]string, bool) string, theme *tui.Theme, collator *localecompare.Collator) {
 	contextPaths := append(slices.Clone(m.opts.SystemPromptSourcePaths), contextFilePaths(m.opts.ContextFiles)...)
 	if len(contextPaths) > 0 {
-		m.loadedResourcesContainer.Add(tui.NewSpacer(1))
+		if m.opts.Settings.StartupNoticeStyle != "framed" {
+			m.loadedResourcesContainer.Add(tui.NewSpacer(1))
+		}
 		expandedLines := make([]string, len(contextPaths))
 		compact := make([]string, len(contextPaths))
 		for i, path := range contextPaths {

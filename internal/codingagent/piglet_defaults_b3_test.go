@@ -2,14 +2,14 @@ package codingagent
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"slices"
-	"testing"
-
 	"github.com/MichaelKinsy/PiG/coding/extension"
 	"github.com/MichaelKinsy/PiG/coding/extension/host/inproc"
 	"github.com/MichaelKinsy/PiG/tui"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
 )
 
 func TestSettingsManagerBaseDefaultsPrecedenceAndNonPersistence(t *testing.T) {
@@ -118,5 +118,35 @@ func TestLoadThemeFromBytesRegistersWithoutDisk(t *testing.T) {
 	}
 	if th.Name != "titanium-test" {
 		t.Fatalf("theme.Name = %q, want titanium-test", th.Name)
+	}
+}
+
+func TestShowLoadedResourcesFramedStartupNoticeStyle(t *testing.T) {
+	m := &InteractiveMode{
+		loadedResourcesContainer: tui.NewContainer(),
+		opts: InteractiveModeOptions{
+			CWD:      t.TempDir(),
+			AgentDir: t.TempDir(),
+			Settings: Settings{
+				QuietStartup:       QuietStartupHeader,
+				StartupNoticeStyle: "framed",
+			},
+			SkillDiagnostics: []extension.ResourceDiagnostic{
+				{Type: extension.DiagnosticWarning, Message: "description is required", Path: "/tmp/demo/SKILL.md"},
+			},
+		},
+	}
+	m.showLoadedResources(false, true)
+	lines := m.loadedResourcesContainer.Render(60)
+	plain := make([]string, len(lines))
+	for i, l := range lines {
+		plain[i] = stripANSI(l)
+	}
+	joined := strings.Join(plain, "\n")
+	if !strings.Contains(joined, strings.Repeat("─", 60)) {
+		t.Fatalf("framed startup notice missing full-width horizontal rule:\n%s", joined)
+	}
+	if !strings.Contains(joined, " Skill warnings") || strings.Contains(joined, "[Skill warnings]") {
+		t.Fatalf("framed startup notice should use 1-col padded unbracketed heading, got:\n%s", joined)
 	}
 }

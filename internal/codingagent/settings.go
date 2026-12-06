@@ -493,6 +493,7 @@ type settingsWire struct {
 	SteeringMode               string                  `json:"steeringMode,omitempty"`
 	FollowUpMode               string                  `json:"followUpMode,omitempty"`
 	TuiMode                    string                  `json:"tuiMode,omitempty"`
+	StartupNoticeStyle         string                  `json:"startupNoticeStyle,omitempty"`
 	FullscreenExitOutput       FullscreenExitOutput    `json:"fullscreenExitOutput,omitempty"`
 	FullscreenScrollbar        string                  `json:"fullscreenScrollbar,omitempty"`
 	FullscreenCopyOnSelect     *bool                   `json:"fullscreenCopyOnSelect,omitempty"`
@@ -775,6 +776,9 @@ type Settings struct {
 	// TuiMode selects the regular or fullscreen terminal layout. Default: fullscreen.
 	TuiMode string `json:"tuiMode,omitempty"`
 
+	// StartupNoticeStyle controls how startup resource notices and diagnostics are framed:
+	// "plain" (default Pi style) or "framed" (omp-style tight horizontal rules with 1-col padding).
+	StartupNoticeStyle string `json:"startupNoticeStyle,omitempty"`
 	// FullscreenExitOutput controls whether fullscreen exit prints the transcript
 	// or restores the previous screen. Values: transcript, resume-hint. Default: transcript.
 	FullscreenExitOutput FullscreenExitOutput `json:"fullscreenExitOutput,omitempty"`
@@ -1190,6 +1194,7 @@ func cloneSettings(s Settings) Settings {
 		SteeringMode:                   s.SteeringMode,
 		FollowUpMode:                   s.FollowUpMode,
 		TuiMode:                        s.TuiMode,
+		StartupNoticeStyle:             s.StartupNoticeStyle,
 		FullscreenExitOutput:           s.FullscreenExitOutput,
 		FullscreenScrollbar:            s.FullscreenScrollbar,
 		FullscreenCopyOnSelect:         cloneBoolPtr(s.FullscreenCopyOnSelect),
@@ -1255,6 +1260,7 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 		SteeringMode:                s.SteeringMode,
 		FollowUpMode:                s.FollowUpMode,
 		TuiMode:                     s.TuiMode,
+		StartupNoticeStyle:          s.StartupNoticeStyle,
 		FullscreenExitOutput:        s.FullscreenExitOutput,
 		FullscreenScrollbar:         s.FullscreenScrollbar,
 		FullscreenCopyOnSelect:      s.FullscreenCopyOnSelect,
@@ -1432,6 +1438,7 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	s.SteeringMode = w.SteeringMode
 	s.FollowUpMode = w.FollowUpMode
 	s.TuiMode = w.TuiMode
+	s.StartupNoticeStyle = w.StartupNoticeStyle
 	s.FullscreenExitOutput = w.FullscreenExitOutput
 	s.FullscreenScrollbar = w.FullscreenScrollbar
 	s.FullscreenCopyOnSelect = w.FullscreenCopyOnSelect
@@ -4512,6 +4519,9 @@ func mergeSettings(global, project Settings) Settings {
 	}
 	if project.TuiMode != "" {
 		m.TuiMode = project.TuiMode
+	}
+	if project.StartupNoticeStyle != "" {
+		m.StartupNoticeStyle = project.StartupNoticeStyle
 	}
 	if project.FullscreenExitOutput != "" {
 		m.FullscreenExitOutput = project.FullscreenExitOutput

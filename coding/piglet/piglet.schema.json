@@ -773,6 +773,13 @@
         "theme": {
           "type": "string"
         },
+        "startupNoticeStyle": {
+          "type": "string",
+          "enum": [
+            "plain",
+            "framed"
+          ]
+        },
         "markdown": {
           "$ref": "#/$defs/markdownDefaults"
         }

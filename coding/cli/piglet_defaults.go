@@ -40,6 +40,10 @@ func pigletBaseSettingsDefaults(p *piglet.Piglet) *codingagent.Settings {
 		out.Theme = sd.Theme
 		changed = true
 	}
+	if sd.StartupNoticeStyle != "" {
+		out.StartupNoticeStyle = sd.StartupNoticeStyle
+		changed = true
+	}
 	if sd.Markdown != nil && sd.Markdown.CodeBlockIndent != nil {
 		indent := *sd.Markdown.CodeBlockIndent
 		out.Markdown = &codingagent.MarkdownSettings{CodeBlockIndent: &indent}

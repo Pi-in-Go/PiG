@@ -1116,6 +1116,9 @@ func mergeSettingsDefaults(base, child *SettingsDefaults) *SettingsDefaults {
 	if child.Theme != "" {
 		out.Theme = child.Theme
 	}
+	if child.StartupNoticeStyle != "" {
+		out.StartupNoticeStyle = child.StartupNoticeStyle
+	}
 	if child.Markdown != nil {
 		if out.Markdown == nil {
 			out.Markdown = &MarkdownDefaults{}

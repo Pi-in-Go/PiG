@@ -69,10 +69,11 @@ func knownYAMLKeys(t reflect.Type) map[string]bool {
 // global/project settings.json and CLI flags (never persisted).
 // pig additive (D665): Piglet manifest UX/display defaults, bundled themes, and keybindings.
 type SettingsDefaults struct {
-	QuietStartup any               `yaml:"quietStartup,omitempty"` // bool | "header"
-	TuiMode      string            `yaml:"tuiMode,omitempty"`      // "regular" | "fullscreen"
-	Theme        string            `yaml:"theme,omitempty"`
-	Markdown     *MarkdownDefaults `yaml:"markdown,omitempty"`
+	QuietStartup       any               `yaml:"quietStartup,omitempty"` // bool | "header"
+	TuiMode            string            `yaml:"tuiMode,omitempty"`      // "regular" | "fullscreen"
+	Theme              string            `yaml:"theme,omitempty"`
+	StartupNoticeStyle string            `yaml:"startupNoticeStyle,omitempty"` // "plain" | "framed"
+	Markdown           *MarkdownDefaults `yaml:"markdown,omitempty"`
 }
 
 // MarkdownDefaults declares Piglet-level default markdown settings.
@@ -1123,6 +1124,9 @@ func validateSettingsDefaults(sd *SettingsDefaults) error {
 	}
 	if sd.TuiMode != "" && sd.TuiMode != "regular" && sd.TuiMode != "fullscreen" {
 		return fmt.Errorf(`settings.tuiMode: invalid value %q (must be "regular" or "fullscreen")`, sd.TuiMode)
+	}
+	if sd.StartupNoticeStyle != "" && sd.StartupNoticeStyle != "plain" && sd.StartupNoticeStyle != "framed" {
+		return fmt.Errorf(`settings.startupNoticeStyle: invalid value %q (must be "plain" or "framed")`, sd.StartupNoticeStyle)
 	}
 	return nil
 }
