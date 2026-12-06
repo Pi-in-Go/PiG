@@ -450,6 +450,7 @@ func (m *InteractiveMode) markQuitEntered() {
 }
 
 func (m *InteractiveMode) finishInteractiveShutdown() error {
+	m.cancelActivePhase(errInteractiveShutdown)
 	m.markQuitEntered()
 	m.shutdownMu.Lock()
 	defer m.shutdownMu.Unlock()
@@ -1475,6 +1476,8 @@ func (m *InteractiveMode) settleRunAtQuit() {
 
 // serveOwnerLoopUntil runs wait on a goroutine of its own and meanwhile, on the owner loop, keeps handling Session events, posted UI tasks and scheduled frames, which a settling run needs. It returns wait's result, or an error when the mode shuts down first.
 func (m *InteractiveMode) serveOwnerLoopUntil(wait func(context.Context) error) error {
+	m.servingOwnerLoop.Store(true)
+	defer m.servingOwnerLoop.Store(false)
 	ctx, cancel := context.WithCancel(m.runCtx)
 	var workers sync.WaitGroup
 	idle := make(chan error, 1)
