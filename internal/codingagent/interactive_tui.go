@@ -102,6 +102,11 @@ func (m *InteractiveMode) mountInteractiveTui(start bool) {
 		if !start {
 			return
 		}
+		if m.opts.Settings.ClearOnStart != nil && *m.opts.Settings.ClearOnStart {
+			if term := m.tuiInst.Terminal(); term != nil {
+				term.Write("\x1b[2J\x1b[3J\x1b[H")
+			}
+		}
 		m.tuiInst.QueryCellSize()
 		// Pi's TUI.start paints even when quietStartup omits the header.
 		m.tuiInst.Render()
@@ -163,6 +168,11 @@ func (m *InteractiveMode) startInteractiveTui() {
 	case m.altScreen != nil:
 		m.altScreen.StartRequestingRender()
 	default:
+		if m.opts.Settings.ClearOnStart != nil && *m.opts.Settings.ClearOnStart {
+			if term := m.tuiInst.Terminal(); term != nil {
+				term.Write("\x1b[2J\x1b[3J\x1b[H")
+			}
+		}
 		m.tuiInst.QueryCellSize()
 		m.tuiInst.RequestImmediateRender()
 	}

@@ -72,8 +72,11 @@ type SettingsDefaults struct {
 	QuietStartup       any               `yaml:"quietStartup,omitempty"` // bool | "header"
 	TuiMode            string            `yaml:"tuiMode,omitempty"`      // "regular" | "fullscreen"
 	Theme              string            `yaml:"theme,omitempty"`
-	StartupNoticeStyle string            `yaml:"startupNoticeStyle,omitempty"` // "plain" | "framed"
-	Markdown           *MarkdownDefaults `yaml:"markdown,omitempty"`
+	StartupNoticeStyle     string            `yaml:"startupNoticeStyle,omitempty"`     // "plain" | "framed"
+	AutocompleteStyle      string            `yaml:"autocompleteStyle,omitempty"`      // "classic" | "modern"
+	AutocompleteMaxVisible *int              `yaml:"autocompleteMaxVisible,omitempty"` // 3..20
+	ClearOnStart           *bool             `yaml:"clearOnStart,omitempty"`
+	Markdown               *MarkdownDefaults `yaml:"markdown,omitempty"`
 }
 
 // MarkdownDefaults declares Piglet-level default markdown settings.
@@ -1127,6 +1130,12 @@ func validateSettingsDefaults(sd *SettingsDefaults) error {
 	}
 	if sd.StartupNoticeStyle != "" && sd.StartupNoticeStyle != "plain" && sd.StartupNoticeStyle != "framed" {
 		return fmt.Errorf(`settings.startupNoticeStyle: invalid value %q (must be "plain" or "framed")`, sd.StartupNoticeStyle)
+	}
+	if sd.AutocompleteStyle != "" && sd.AutocompleteStyle != "classic" && sd.AutocompleteStyle != "modern" {
+		return fmt.Errorf(`settings.autocompleteStyle: invalid value %q (must be "classic" or "modern")`, sd.AutocompleteStyle)
+	}
+	if sd.AutocompleteMaxVisible != nil && (*sd.AutocompleteMaxVisible < 3 || *sd.AutocompleteMaxVisible > 20) {
+		return fmt.Errorf("settings.autocompleteMaxVisible: invalid value %d (must be between 3 and 20)", *sd.AutocompleteMaxVisible)
 	}
 	return nil
 }

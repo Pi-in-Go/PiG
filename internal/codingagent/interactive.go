@@ -1985,6 +1985,12 @@ func (m *InteractiveMode) Init(ctx context.Context) (err error) {
 	mark("tui-layout-built")
 	editorPaddingX, autocompleteMaxVisible := m.opts.Settings.GetEditorPaddingX(), m.opts.Settings.GetAutocompleteMaxVisible()
 	m.editor = NewEditorWithOptions(CustomEditorOptions{UI: m.tuiInst, PaddingX: &editorPaddingX, AutocompleteMaxVisible: &autocompleteMaxVisible, EmbedWorkingStatus: true})
+	if m.opts.Settings.AutocompleteStyle != "" {
+		m.editor.SetAutocompleteStyle(m.opts.Settings.AutocompleteStyle)
+	}
+	if m.opts.Settings.AutocompleteMaxVisible != nil {
+		m.editor.SetAutocompleteMaxVisible(*m.opts.Settings.AutocompleteMaxVisible)
+	}
 	m.bindEditorSnapshot()
 	m.onStop(func() error { m.clearStatusIndicator(""); return nil })
 	m.editorContainer = tui.NewContainer()

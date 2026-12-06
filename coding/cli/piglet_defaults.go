@@ -44,6 +44,20 @@ func pigletBaseSettingsDefaults(p *piglet.Piglet) *codingagent.Settings {
 		out.StartupNoticeStyle = sd.StartupNoticeStyle
 		changed = true
 	}
+	if sd.AutocompleteStyle != "" {
+		out.AutocompleteStyle = sd.AutocompleteStyle
+		changed = true
+	}
+	if sd.AutocompleteMaxVisible != nil {
+		maxVisible := *sd.AutocompleteMaxVisible
+		out.AutocompleteMaxVisible = &maxVisible
+		changed = true
+	}
+	if sd.ClearOnStart != nil {
+		clearOnStart := *sd.ClearOnStart
+		out.ClearOnStart = &clearOnStart
+		changed = true
+	}
 	if sd.Markdown != nil && sd.Markdown.CodeBlockIndent != nil {
 		indent := *sd.Markdown.CodeBlockIndent
 		out.Markdown = &codingagent.MarkdownSettings{CodeBlockIndent: &indent}

@@ -977,6 +977,14 @@ func clonePiglet(p *Piglet) *Piglet {
 	var settingsDefaults *SettingsDefaults
 	if p.Settings != nil {
 		cp := *p.Settings
+		if cp.AutocompleteMaxVisible != nil {
+			maxVisible := *cp.AutocompleteMaxVisible
+			cp.AutocompleteMaxVisible = &maxVisible
+		}
+		if cp.ClearOnStart != nil {
+			clearOnStart := *cp.ClearOnStart
+			cp.ClearOnStart = &clearOnStart
+		}
 		if cp.Markdown != nil {
 			m := *cp.Markdown
 			if m.CodeBlockIndent != nil {
@@ -1095,6 +1103,14 @@ func mergeSettingsDefaults(base, child *SettingsDefaults) *SettingsDefaults {
 	out := &SettingsDefaults{}
 	if base != nil {
 		*out = *base
+		if base.AutocompleteMaxVisible != nil {
+			maxVisible := *base.AutocompleteMaxVisible
+			out.AutocompleteMaxVisible = &maxVisible
+		}
+		if base.ClearOnStart != nil {
+			clearOnStart := *base.ClearOnStart
+			out.ClearOnStart = &clearOnStart
+		}
 		if base.Markdown != nil {
 			m := *base.Markdown
 			if m.CodeBlockIndent != nil {
@@ -1118,6 +1134,17 @@ func mergeSettingsDefaults(base, child *SettingsDefaults) *SettingsDefaults {
 	}
 	if child.StartupNoticeStyle != "" {
 		out.StartupNoticeStyle = child.StartupNoticeStyle
+	}
+	if child.AutocompleteStyle != "" {
+		out.AutocompleteStyle = child.AutocompleteStyle
+	}
+	if child.AutocompleteMaxVisible != nil {
+		maxVisible := *child.AutocompleteMaxVisible
+		out.AutocompleteMaxVisible = &maxVisible
+	}
+	if child.ClearOnStart != nil {
+		clearOnStart := *child.ClearOnStart
+		out.ClearOnStart = &clearOnStart
 	}
 	if child.Markdown != nil {
 		if out.Markdown == nil {

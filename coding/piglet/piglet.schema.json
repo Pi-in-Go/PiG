@@ -780,6 +780,21 @@
             "framed"
           ]
         },
+        "autocompleteStyle": {
+          "type": "string",
+          "enum": [
+            "classic",
+            "modern"
+          ]
+        },
+        "autocompleteMaxVisible": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 20
+        },
+        "clearOnStart": {
+          "type": "boolean"
+        },
         "markdown": {
           "$ref": "#/$defs/markdownDefaults"
         }

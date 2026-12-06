@@ -90,8 +90,10 @@ type Editor struct {
 	// asked about.
 	autocompleteQueryCursor [2]int
 	autocompleteForced      bool
-	autocompleteMax         int // max visible rows (default 5)
-	autocompletePopupMax    int // the row limit the open popup was built with: Pi builds its SelectList once per suggestion update, so a later setAutocompleteMaxVisible only applies from the next one
+	autocompleteStyle       string
+	autocompleteMax         int  // max visible rows (default 5 classic, 10 modern)
+	autocompleteMaxSet      bool // true when explicitly configured via SetAutocompleteMaxVisible or EditorOptions
+	autocompletePopupMax    int  // the row limit the open popup was built with: Pi builds its SelectList once per suggestion update, so a later setAutocompleteMaxVisible only applies from the next one
 	paddingX                int
 
 	// Thinking-level border color.
@@ -236,6 +238,7 @@ func NewEditorWithTUI(ui TUI, theme EditorTheme, options EditorOptions) *Editor 
 	}
 	if options.AutocompleteMaxVisible != nil {
 		e.autocompleteMax = max(3, min(20, *options.AutocompleteMaxVisible))
+		e.autocompleteMaxSet = true
 	}
 	return e
 }
@@ -335,6 +338,9 @@ func (e *Editor) popupMaxVisible() int {
 }
 
 func (e *Editor) AutocompleteMaxVisible() int {
+	if e.autocompleteStyle == "modern" && !e.autocompleteMaxSet && (e.autocompleteMax == 0 || e.autocompleteMax == 5) {
+		return 10
+	}
 	if e.autocompleteMax == 0 {
 		return 5
 	}
@@ -344,15 +350,35 @@ func (e *Editor) AutocompleteMaxVisible() int {
 // SetAutocompleteMaxVisible changes the autocomplete row limit.
 func (e *Editor) SetAutocompleteMaxVisible(maxVisible int) {
 	maxVisible = max(3, min(20, maxVisible))
-	if e.AutocompleteMaxVisible() == maxVisible {
+	prev := e.AutocompleteMaxVisible()
+	e.autocompleteMax = maxVisible
+	e.autocompleteMaxSet = true
+	if prev == maxVisible {
 		return
 	}
-	e.autocompleteMax = maxVisible
 	e.Invalidate()
 	e.requestRender()
 	if e.remote != nil {
 		e.remote.remote.StateChanged()
 	}
+}
+
+// AutocompleteStyle returns the editor's autocomplete popup style ("classic" or "modern"; "" means classic).
+func (e *Editor) AutocompleteStyle() string {
+	return e.autocompleteStyle
+}
+
+// SetAutocompleteStyle sets the autocomplete popup style ("classic" or "modern").
+func (e *Editor) SetAutocompleteStyle(style string) {
+	if e.autocompleteStyle == style {
+		return
+	}
+	e.autocompleteStyle = style
+	if len(e.autocompleteItems) > 0 && !e.autocompleteMaxSet {
+		e.autocompletePopupMax = e.AutocompleteMaxVisible()
+	}
+	e.Invalidate()
+	e.requestRender()
 }
 
 // Text returns the editor content as a single string.
@@ -1192,11 +1218,19 @@ func (e *Editor) renderAutocomplete(width int) []string {
 	if strings.HasPrefix(e.autocompletePrefix, "/") {
 		layout.MinPrimaryColumnWidth, layout.MaxPrimaryColumnWidth = 12, 32
 	}
+	maxVisible := e.popupMaxVisible()
+	if e.autocompleteStyle == "modern" {
+		layout.Style = "modern"
+		layout.SlashIcons = strings.HasPrefix(e.autocompletePrefix, "/")
+		if !e.autocompleteMaxSet && maxVisible == 5 {
+			maxVisible = 10
+		}
+	}
 	listTheme := GetSelectListTheme()
 	if e.selectListTheme != nil {
 		listTheme = *e.selectListTheme
 	}
-	list := NewSelectList(items, e.popupMaxVisible(), listTheme, layout)
+	list := NewSelectList(items, maxVisible, listTheme, layout)
 	list.SetSelectedIndex(e.autocompleteCursor)
 	return list.Render(width)
 }

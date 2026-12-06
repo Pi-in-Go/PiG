@@ -18,29 +18,54 @@ func TestSettingsManagerBaseDefaultsPrecedenceAndNonPersistence(t *testing.T) {
 
 	sm := NewSettingsManager(cwd, agentDir)
 	empty := ""
+	maxVisible := 10
+	clearOnStart := true
 	sm.SetBaseDefaults(&Settings{
-		QuietStartup: QuietStartupTrue,
-		TuiMode:      "regular",
-		Theme:        "titanium",
-		Markdown:     &MarkdownSettings{CodeBlockIndent: &empty},
+		QuietStartup:           QuietStartupTrue,
+		TuiMode:                "regular",
+		Theme:                  "titanium",
+		AutocompleteStyle:      "modern",
+		AutocompleteMaxVisible: &maxVisible,
+		ClearOnStart:           &clearOnStart,
+		Markdown:               &MarkdownSettings{CodeBlockIndent: &empty},
 	})
 	got := sm.Get()
-	if got.GetQuietStartup() != QuietStartupTrue || got.TuiMode != "regular" || got.Theme != "titanium" || got.Markdown == nil || got.Markdown.CodeBlockIndent == nil || *got.Markdown.CodeBlockIndent != "" {
+	if got.GetQuietStartup() != QuietStartupTrue || got.TuiMode != "regular" || got.Theme != "titanium" ||
+		got.AutocompleteStyle != "modern" || got.GetAutocompleteMaxVisible() != 10 ||
+		got.ClearOnStart == nil || !*got.ClearOnStart ||
+		got.Markdown == nil || got.Markdown.CodeBlockIndent == nil || *got.Markdown.CodeBlockIndent != "" {
 		t.Fatalf("base defaults not applied: %+v", got)
 	}
 
 	// Global settings.json overrides base defaults.
-	if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"tuiMode":"fullscreen","theme":"dark"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"tuiMode":"fullscreen","theme":"dark","autocompleteStyle":"classic","autocompleteMaxVisible":7,"clearOnStart":false}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sm.Reload()
 	got = sm.Get()
-	if got.TuiMode != "fullscreen" || got.Theme != "dark" || got.GetQuietStartup() != QuietStartupTrue {
+	if got.TuiMode != "fullscreen" || got.Theme != "dark" || got.GetQuietStartup() != QuietStartupTrue ||
+		got.AutocompleteStyle != "classic" || got.GetAutocompleteMaxVisible() != 7 ||
+		got.ClearOnStart == nil || *got.ClearOnStart {
 		t.Fatalf("global override failed: %+v", got)
 	}
 	// Base defaults must never be written into global settings.json.
-	if sm.GetGlobalSettings().GetQuietStartup() != QuietStartupFalse {
-		t.Fatalf("base default leaked into global settings: %+v", sm.GetGlobalSettings())
+	global := sm.GetGlobalSettings()
+	if global.GetQuietStartup() != QuietStartupFalse {
+		t.Fatalf("base default leaked into global settings: %+v", global)
+	}
+
+	// Clearing global settings restores base defaults without leaking into global settings.
+	if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sm.Reload()
+	global = sm.GetGlobalSettings()
+	if global.AutocompleteStyle != "" || global.AutocompleteMaxVisible != nil || global.ClearOnStart != nil {
+		t.Fatalf("base defaults leaked into global settings: %+v", global)
+	}
+	got = sm.Get()
+	if got.AutocompleteStyle != "modern" || got.GetAutocompleteMaxVisible() != 10 || got.ClearOnStart == nil || !*got.ClearOnStart {
+		t.Fatalf("base defaults not preserved after reload: %+v", got)
 	}
 }
 
