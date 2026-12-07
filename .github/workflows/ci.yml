@@ -108,8 +108,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          # Shallow checkout: fetch-diff-range.sh fetches only BASE_SHA..HEAD_SHA on pull_request/merge_group
+          # instead of cloning full history (saves ~110s on the critical path of every run).
+          fetch-depth: 1
           persist-credentials: false
+      - name: Fetch diff range for pull request or merge group
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: automation/ci/fetch-diff-range.sh "$EVENT" "$BASE_SHA" "$HEAD_SHA"
       # On release/* and the integration branches (automation/ci/integration-branches.txt; the pull request's base, or the pushed or dispatched
       # ref) the compile gate, the Linux shards, the Node, Durable and Android jobs, and the Windows and macOS shards still wait for Bookkeeping
       # or the compile gate to finish, but they are not skipped when it fails, so one run shows every failure. main keeps the cheap-first order.
@@ -142,13 +153,15 @@ jobs:
       # (via changed-packages.py) can run `go list` offline without touching proxy.golang.org.
       # Skipped on non-PR events and docs-only PRs so scheduled/main/docs checks pay zero setup cost.
       - name: Set up Go for impact planner
-        if: ${{ github.event_name == 'pull_request' && steps.classify.outputs.product == 'true' }}
+        if: ${{ github.event_name == 'pull_request' && steps.classify.outputs.product == 'true' && steps.classify.outputs.go-changed != 'false' }}
+
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: .go-version
           cache: false
       - name: Restore Go module cache for impact planner
-        if: ${{ github.event_name == 'pull_request' && steps.classify.outputs.product == 'true' }}
+        if: ${{ github.event_name == 'pull_request' && steps.classify.outputs.product == 'true' && steps.classify.outputs.go-changed != 'false' }}
+
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/pkg/mod
