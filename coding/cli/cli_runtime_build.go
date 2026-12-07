@@ -671,7 +671,6 @@ func (b *cliRuntimeBuilder) loadPromptResources(build *cliBuild, agentToolNames 
 	// An inline Piglet skill has no file; every mode names the Piglet it comes from, so its invocation block carries a location.
 	slr.Defs = rpcResolvedSkills(slr.Defs, b.activePiglet)
 	build.SkillLoad = slr
-	build.SkillInputs = slr.Paths
 	build.SkillCatalog = codingagent.SlashCommandCatalog{CWD: cwd, AgentDir: b.agentDir, SourceInfo: sourceInfo}
 	skillDefs := build.SkillCatalog.WithSkillSources(slr.Defs)
 	build.SkillDefs = skillDefs

@@ -3,6 +3,7 @@ package codingagent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -483,5 +484,84 @@ func TestReloadDropsCommandsOfRemovedExtensions(t *testing.T) {
 	}
 	if _, ok := m.slashRegistry.Resolve("hello"); !ok {
 		t.Fatal("/hello was lost")
+	}
+}
+
+func TestReloadSkillsWithCustomLoader(t *testing.T) {
+	cwd, agentDir := t.TempDir(), t.TempDir()
+	extSkillDir := filepath.Join(cwd, "ext-skills", "extra")
+	extSkillPath := filepath.Join(extSkillDir, "SKILL.md")
+	if err := os.MkdirAll(extSkillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(extSkillPath, []byte("---\nname: extra\ndescription: Extension skill\n---\nbody\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotPaths [][]string
+	var failErr error
+	diag := extension.ResourceDiagnostic{Type: extension.DiagnosticWarning, Message: "sample warning", Path: "/tmp/warn"}
+	m := &InteractiveMode{
+		opts: InteractiveModeOptions{
+			CWD:      cwd,
+			AgentDir: agentDir,
+			LoadSkills: func(paths []string) ([]*SkillDef, []extension.ResourceDiagnostic, error) {
+				gotPaths = append(gotPaths, slices.Clone(paths))
+				if failErr != nil {
+					return nil, nil, failErr
+				}
+				defs := []*SkillDef{{Name: "inline", Description: "Inline skill", Body: "body"}}
+				for _, p := range paths {
+					loaded, err := LoadSkillsFromPath(p)
+					if err == nil {
+						defs = append(defs, loaded...)
+					}
+				}
+				return defs, []extension.ResourceDiagnostic{diag}, nil
+			},
+		},
+	}
+
+	// Empty SkillPaths still invokes LoadSkills so non-path (e.g. Piglet inline/declared) skills survive reload.
+	if err := m.reloadSkills(t.Context(), false); err != nil {
+		t.Fatalf("reloadSkills(empty paths) = %v", err)
+	}
+	if len(gotPaths) != 1 || len(gotPaths[0]) != 0 {
+		t.Fatalf("loader calls = %#v, want one call with empty paths", gotPaths)
+	}
+	if len(m.opts.Skills) != 1 || m.opts.Skills[0].Name != "inline" {
+		t.Fatalf("Skills = %#v, want [inline]", m.opts.Skills)
+	}
+	if !slices.Equal(m.opts.SkillDiagnostics, []extension.ResourceDiagnostic{diag}) {
+		t.Fatalf("SkillDiagnostics = %#v, want [%#v]", m.opts.SkillDiagnostics, diag)
+	}
+	if catalog := m.slashCatalog.Load(); catalog == nil || len(catalog.Skills) != 1 || catalog.Skills[0].Name != "inline" {
+		t.Fatalf("slashCatalog skills = %#v", catalog)
+	}
+
+	// Extension resources_discover passes the discovered path through LoadSkills and stamps extension provenance.
+	agg := &extension.ResourcesDiscoverAggregateResult{
+		SkillPaths: []extension.AttributedResourcePath{{Path: extSkillDir, ExtensionPath: "/probe.ts"}},
+	}
+	if err := m.applyDiscoveredResources(agg); err != nil {
+		t.Fatalf("applyDiscoveredResources = %v", err)
+	}
+	if len(m.opts.Skills) != 2 || m.opts.Skills[0].Name != "inline" || m.opts.Skills[1].Name != "extra" {
+		t.Fatalf("Skills after discovery = %#v, want [inline extra]", m.opts.Skills)
+	}
+	if got := m.opts.Skills[1].SourceInfo.Source; got != "extension:probe" {
+		t.Fatalf("extra skill source = %q, want %q", got, "extension:probe")
+	}
+
+	// A LoadSkills error propagates and leaves the previously loaded skills and diagnostics intact.
+	failErr = errors.New("resolve skill failed")
+	if err := m.reloadSkills(t.Context(), false); !errors.Is(err, failErr) {
+		t.Fatalf("reloadSkills error = %v, want %v", err, failErr)
+	}
+	if len(m.opts.Skills) != 2 || m.opts.Skills[0].Name != "inline" || m.opts.Skills[1].Name != "extra" {
+		t.Fatalf("failed reloadSkills mutated Skills: %#v", m.opts.Skills)
+	}
+	if !slices.Equal(m.opts.SkillDiagnostics, []extension.ResourceDiagnostic{diag}) {
+		t.Fatalf("failed reloadSkills mutated SkillDiagnostics: %#v", m.opts.SkillDiagnostics)
 	}
 }

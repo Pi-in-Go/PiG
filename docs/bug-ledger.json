@@ -4910,6 +4910,28 @@
       ]
     },
     {
+      "id": "BF-1643578",
+      "title": "Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as…",
+      "symptom": "Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as hiding an overlay or updating the editor) after the owner loop has entered shutdown (fixes #624).",
+      "rootCause": "finishInteractiveShutdown stops draining uiTaskCh on the owner loop before emitQuitShutdownAfterStop waits for session_shutdown handlers, deadlocking synchronous host UI calls queued back to the owner loop",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as hiding an overlay or updating the editor) after the owner loop has entered shutdown (fixes #624).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "6d8d05f166",
+          "date": "2026-12-06"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/interactive_quit_sync_ui_call_test.go::TestFinishInteractiveShutdownDoesNotDeadlockOnSyncHostUICalls"
+      ]
+    },
+    {
       "id": "BF-165cf58",
       "title": "`pig package publish --to npm` and `pig piglet publish --to npm` no longer run an `npm` that the published…",
       "symptom": "Windows' `cmd.exe` could pick a Package's own `npm.cmd` ahead of the author's npm, and a relative `npmCommand` was resolved inside the Package directory.",
@@ -53231,6 +53253,32 @@
         "tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownRendersOnlyChangedInlineText",
         "tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownWithAForeignTextColorCallsItAgain",
         "tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownWithAForeignThemeCallsItsStylesAgain"
+      ]
+    },
+    {
+      "id": "BF-c2c021f",
+      "title": "Interactive `/reload` and extension `resources_discover` now preserve and reload Piglet-declared file-origin…",
+      "symptom": "Interactive `/reload` and extension `resources_discover` now preserve and reload Piglet-declared file-origin and inline/baked skills (including after `/new`, `/resume`, and `/fork` session replacement), keeping `[Skills]`, `\u003cavailable_skills\u003e`, and `/skill:\u003cname\u003e` commands intact (#628).",
+      "rootCause": "Interactive /reload replaced m.opts.SkillPaths with the ambient-only snapshot from reloadResourceSnapshotProvider and reloaded skills only via LoadSkillsFromPath, dropping Piglet file-origin and inline skills.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Interactive `/reload` and extension `resources_discover` now preserve and reload Piglet-declared file-origin and inline/baked skills (including after `/new`, `/resume`, and `/fork` session replacement), keeping `[Skills]`, `\u003cavailable_skills\u003e`, and `/skill:\u003cname\u003e` commands intact (#628).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c2c021ff10",
+          "date": "2026-12-06"
+        }
+      ],
+      "tests": [
+        "coding/cli/piglet_skills_reload_pty_test.go::TestInteractiveReloadPreservesPigletSkills",
+        "coding/cli/piglet_skills_reload_test.go::TestInteractiveReplacementWiresPigletSkillLoaderAndCollectedSkillPaths",
+        "coding/cli/piglet_skills_reload_test.go::TestPigletSkillLoaderReloadsFileAndInlineSkillsAndWinsCollisions",
+        "internal/codingagent/reload_custom_skills_caller_test.go::TestSlashReloadAndRebindUseCustomLoadSkills",
+        "internal/codingagent/reload_resources_test.go::TestReloadSkillsWithCustomLoader"
       ]
     },
     {

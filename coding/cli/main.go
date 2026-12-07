@@ -1656,6 +1656,7 @@ func Main(cliArgs []string, options *MainOptions) {
 		RebuildSystemPrompt:        systemPromptRebuilder(cwd, agentDir, projectTrusted, flags, agentToolNames),
 		BridgeExtensionTools:       coding.BridgeNewRunnerTools,
 		SkillPaths:                 skillInputs,
+		LoadSkills:                 pigletSkillLoader(activePiglet, cwd, agentDir),
 		NoSkills:                   flags.NoSkills,
 		ContextFiles:               projectCtxFiles,
 		ContextFilesTrustedOnly:    flags.ContextFilesTrustedOnly,

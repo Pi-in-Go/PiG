@@ -210,6 +210,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-160d95a-2](#bf-160d95a-2) | In RPC mode, the Go, Python and Rust SDKs no longer let the host move on while a `notify`, `setStatus`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-1631753](#bf-1631753) | Queueing a steering or follow-up message while the agent streams prints no status line, as Pi does | PiG's own defect | All platforms | 0.5.0 |
 | [BF-163f7b7](#bf-163f7b7) | Empty quoted prompt-template arguments (`""` or `''`) are kept as empty arguments, so later positional… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-1643578](#bf-1643578) | Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as… | PiG's own defect | All platforms | Unreleased |
 | [BF-165cf58](#bf-165cf58) | `pig package publish --to npm` and `pig piglet publish --to npm` no longer run an `npm` that the published… | PiG's own defect | Windows | 0.5.0 |
 | [BF-165cf58-2](#bf-165cf58-2) | On Windows, publishing to npm now works when npm is an `npm.cmd` at a path with spaces, such as `C:\Program… | PiG's own defect | Windows | 0.5.0 |
 | [BF-1662063](#bf-1662063) | When a provider's server resets or closes the connection before it answers, the retry notice and the turn's… | PiG's own defect | All platforms | 0.8.0 |
@@ -1972,6 +1973,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c229e1c](#bf-c229e1c) | A Pi Durable SQLite file written by PiG can be read by Pi, and the reverse, when a task kind, request ID, or… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c28880a](#bf-c28880a) | Follows Pi 6aab551a79ba: `--mode json` dropped the events emitted by extension `session_start` handlers, such… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c2b2b8b](#bf-c2b2b8b) | fix(tui): the inline memo is used only with tui's own style functions | PiG's own defect | All platforms | Unreleased |
+| [BF-c2c021f](#bf-c2c021f) | Interactive `/reload` and extension `resources_discover` now preserve and reload Piglet-declared file-origin… | PiG's own defect | All platforms | Unreleased |
 | [BF-c2fd889](#bf-c2fd889) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-c30a73a](#bf-c30a73a) | fix(durable/core): revert the settings notice (ABI 12); the core resolves the settings from the snapshot the… | PiG's own defect | All platforms | Unreleased |
 | [BF-c350117](#bf-c350117) | Fixed incorrect MCP reconnect behavior after cancellation during transport cleanup | PiG's own defect | All platforms | 0.7.0 |
@@ -5248,6 +5250,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `163f7b719f` (2026-10-14)
 - **Tests:** `internal/codingagent/prompt_args_random_oracle_test.go::TestPromptArgumentHandlingMatchesPiOnRandomInputs`, `internal/codingagent/prompt_templates_oracle_test.go::TestPromptArgumentHandlingMatchesPi`, `internal/codingagent/upstream_prompt_templates_test.go::TestUpstreamPromptTemplatesArguments`
 - **Release note:** Empty quoted prompt-template arguments (`""` or `''`) are kept as empty arguments, so later positional arguments no longer shift and `${1:-default}` defaults apply (carried Pi fix, Pi 9fe3f371, #10867).
+
+### BF-1643578
+
+**Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as hiding an overlay or updating the editor) after the owner loop has entered shutdown (fixes #624).
+- **Root cause:** finishInteractiveShutdown stops draining uiTaskCh on the owner loop before emitQuitShutdownAfterStop waits for session_shutdown handlers, deadlocking synchronous host UI calls queued back to the owner loop
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `6d8d05f166` (2026-12-06)
+- **Tests:** `internal/codingagent/interactive_quit_sync_ui_call_test.go::TestFinishInteractiveShutdownDoesNotDeadlockOnSyncHostUICalls`
+- **Release note:** Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as hiding an overlay or updating the editor) after the owner loop has entered shutdown (fixes #624).
 
 ### BF-165cf58
 
@@ -29673,6 +29689,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `c2b2b8b860` (2026-10-10)
 - **Tests:** `tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownEqualsAFreshRender`, `tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownFollowsTheDefaultStyle`, `tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownRendersOnlyChangedInlineText`, `tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownWithAForeignTextColorCallsItAgain`, `tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownWithAForeignThemeCallsItsStylesAgain`
+
+### BF-c2c021f
+
+**Interactive `/reload` and extension `resources_discover` now preserve and reload Piglet-declared file-origin…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Interactive `/reload` and extension `resources_discover` now preserve and reload Piglet-declared file-origin and inline/baked skills (including after `/new`, `/resume`, and `/fork` session replacement), keeping `[Skills]`, `<available_skills>`, and `/skill:<name>` commands intact (#628).
+- **Root cause:** Interactive /reload replaced m.opts.SkillPaths with the ambient-only snapshot from reloadResourceSnapshotProvider and reloaded skills only via LoadSkillsFromPath, dropping Piglet file-origin and inline skills.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c2c021ff10` (2026-12-06)
+- **Tests:** `coding/cli/piglet_skills_reload_pty_test.go::TestInteractiveReloadPreservesPigletSkills`, `coding/cli/piglet_skills_reload_test.go::TestInteractiveReplacementWiresPigletSkillLoaderAndCollectedSkillPaths`, `coding/cli/piglet_skills_reload_test.go::TestPigletSkillLoaderReloadsFileAndInlineSkillsAndWinsCollisions`, `internal/codingagent/reload_custom_skills_caller_test.go::TestSlashReloadAndRebindUseCustomLoadSkills`, `internal/codingagent/reload_resources_test.go::TestReloadSkillsWithCustomLoader`
+- **Release note:** Interactive `/reload` and extension `resources_discover` now preserve and reload Piglet-declared file-origin and inline/baked skills (including after `/new`, `/resume`, and `/fork` session replacement), keeping `[Skills]`, `<available_skills>`, and `/skill:<name>` commands intact (#628).
 
 ### BF-c2fd889
 

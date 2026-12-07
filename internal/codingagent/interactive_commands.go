@@ -866,7 +866,9 @@ func (m *InteractiveMode) buildSlashContext(ctx context.Context) *SlashContext {
 			// 6b. Reload skills.
 			// Mirrors upstream session.reload() → resourceLoader.reload()
 			// which re-discovers skills from configured paths.
-			m.reloadSkillsFromPaths()
+			if err := m.reloadSkills(ctx, true); err != nil {
+				return err
+			}
 			m.rebuildSystemPromptFromResources()
 
 			// 6a. Reload subprocess extensions.

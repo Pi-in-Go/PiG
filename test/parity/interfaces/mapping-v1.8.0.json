@@ -202105,8 +202105,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/autocomplete_sync_error_caller_test.go#TestReloadWhoseInstalledEditorRefusesTheProviderIsReloadFailed",
-        "test:internal/codingagent/reload_notices_caller_test.go#TestExtensionReloadFailureIsShownAndResolves",
-        "test:internal/codingagent/reload_notices_caller_test.go#TestExtensionReloadShowsTheReloadStatus"
+        "test:internal/codingagent/reload_custom_skills_caller_test.go#TestSlashReloadAndRebindUseCustomLoadSkills",
+        "test:internal/codingagent/reload_notices_caller_test.go#TestExtensionReloadFailureIsShownAndResolves"
       ]
     },
     {

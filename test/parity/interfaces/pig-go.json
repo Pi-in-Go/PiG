@@ -101300,6 +101300,17 @@
       "shapeHash": "sha256:67d6be1e75059f17f9f5b7a94b433669426c4b128e13a443c6b5b2716e99a78d"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#mergePigletSkills",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "mergePigletSkills",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(p *github.com/Pi-in-Go/PiG/coding/piglet.Piglet, marketDefs []*github.com/Pi-in-Go/PiG/internal/codingagent.SkillDef, marketDiagnostics []github.com/Pi-in-Go/PiG/coding/extension.ResourceDiagnostic) ([]*github.com/Pi-in-Go/PiG/internal/codingagent.SkillDef, []string, []github.com/Pi-in-Go/PiG/coding/extension.ResourceDiagnostic, error)"
+      },
+      "shapeHash": "sha256:724afd99dfc3c9bde8b0282919e6a74ce31dbf3a21bcc93db3baab304860cbbd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#minExpiryPattern",
       "package": "github.com/Pi-in-Go/PiG/coding/cli",
       "name": "minExpiryPattern",
@@ -102629,6 +102640,17 @@
         "type": "func(p *github.com/Pi-in-Go/PiG/coding/piglet.Piglet) string"
       },
       "shapeHash": "sha256:b0a967ac31a802fce963adf85e0269968167af35c950f156580678b6ec9059a0"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#pigletSkillLoader",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "pigletSkillLoader",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(p *github.com/Pi-in-Go/PiG/coding/piglet.Piglet, cwd string, agentDir string) func([]string) ([]*github.com/Pi-in-Go/PiG/internal/codingagent.SkillDef, []github.com/Pi-in-Go/PiG/coding/extension.ResourceDiagnostic, error)"
+      },
+      "shapeHash": "sha256:8b3b30f622bbb2698722bca7f5965565e8e2970f70a08dee910ee8a73658cad3"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#pigletToolOwner",
@@ -276409,6 +276431,17 @@
       "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.cancelActivePhase",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.cancelActivePhase",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(cause error)"
+      },
+      "shapeHash": "sha256:ace0c60987e14b145ded62946e9f008719a4d01c9808e8427d9a6954121ed642"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.cancelFrontendForm",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "InteractiveMode.cancelFrontendForm",
@@ -280369,6 +280402,17 @@
       "shapeHash": "sha256:1308e2e58e033a63ea9692ed75c8c737d1759c4953f8048cc0018fe7148bf370"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.reloadSkills",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.reloadSkills",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, await bool) error"
+      },
+      "shapeHash": "sha256:98543415cbaa83906a3ccf6b7380e1ec6939db147af40e8f4c5243ec4b98103b"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.reloadSkillsFromPaths",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "InteractiveMode.reloadSkillsFromPaths",
@@ -282952,6 +282996,17 @@
         "type": "func() suspendOperations"
       },
       "shapeHash": "sha256:1a2db8b13ac784728a668f000584b4ab2db79682c0502080715076605b7d3c76"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.swapPhaseCancel",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.swapPhaseCancel",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(fn context.CancelCauseFunc) context.CancelCauseFunc"
+      },
+      "shapeHash": "sha256:f77a38804c152b969ae0dcc3a49d265150e4835cf63137c6317d666510411f0b"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.switchExtensionModel",
