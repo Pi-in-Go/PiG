@@ -98,7 +98,7 @@ func (m appMode) extensionMode() extension.ExtensionMode {
 }
 
 func normalizeRuntimeExtensionConfigs(configs []subprocess.ExtConfig) []subprocess.ExtConfig {
-	return withFusedExtensionConfigs(fusepack.FusedConfigs(), configs, fusepack.BakedSource)
+	return withFusedExtensionConfigs(fusepackFusedConfigs(), configs, fusepack.BakedSource)
 }
 
 // withFusedExtensionConfigs puts the Binary's fused extensions ahead of configs, less the ones an overlay removed (D202).

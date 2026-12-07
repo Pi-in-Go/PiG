@@ -50,6 +50,10 @@ type WorkerOptions struct {
 	Kinds []AppKindEntry
 	// WorkerKinds are the app's worker host kinds: the one of the address the server starts places the worker's route.
 	WorkerKinds []*contracts.HostKind
+	// Facets are facets the worker host loads beside the kit's own (same role as AppOptions.Facets on the server host): loaded on
+	// the worker's Go host after the kit's core facets and before the worker's plugins. Each is named; its name must not be one of
+	// the kit's (`chord.…`).
+	Facets []host.HostFacet
 	// Busy is the app's extra keep-alive counts (a record of numbers, all zero when idle).
 	Busy chord.Watchable[delta.JsonValue]
 	// OnError gets the worker host's errors (host.HostError) and a failed start's.
@@ -120,8 +124,9 @@ func runWorker(options WorkerOptions, start workers.WorkerStart, ctx context.Con
 	}
 	start.OnClose(func(closing context.Context) error { return opened.Close(closing) })
 	var recorder *telemetryingest.Recorder
+	address := start.Address
 	hostOptions := host.HostOptions{
-		Principal: kit.Principal, Store: opened, OnError: func(err host.HostError) { options.OnError(err) },
+		Address: &address, Principal: kit.Principal, Store: opened, OnError: func(err host.HostError) { options.OnError(err) },
 		CloseTimeout: kit.Timeouts.close(), ReadyTimeout: kit.Timeouts.ready(), ReloadDrainTimeout: kit.Timeouts.reloadDrain(),
 	}
 	if kit.Telemetry {
@@ -129,13 +134,13 @@ func runWorker(options WorkerOptions, start workers.WorkerStart, ctx context.Con
 		recorder = telemetryingest.NewRecorder(func() string { return scope }, workerQueue)
 		hostOptions.Telemetry = recorder
 	}
-	// The worker's host is a relay: the NodeHost serves the address (WorkerPlugins.Load routes it), so it has none.
+	// The worker's Go host has the worker's address so Go core facets (options.Facets) may serve remote types placed on it;
+	// WorkerPlugins.Load delegates every remote type the Go host does not serve to the NodeHost (D605), as the server host does.
 	relay, err := host.CreateHost(hostOptions)
 	if err != nil {
 		return nil, err
 	}
 	start.OnClose(func(closing context.Context) error { return relay.Close(closing) })
-	// First: the server sees the worker started, then the load runs.
 	if err := relay.Connect(start.Parent, host.LinkOptions{Principal: kit.Server, Trusted: true}, ctx); err != nil {
 		return nil, err
 	}
@@ -172,7 +177,7 @@ func runWorker(options WorkerOptions, start workers.WorkerStart, ctx context.Con
 		{Name: "chord.app.files", Facet: FilesFacet(files, kit.Files, kit.Uploads)},
 		{Name: "chord.app.data.export", Facet: HostDataFacet(kit.Dir, opened, token)},
 	}
-	// pig divergence (D460): Pi's worker loads `translationsFacet()` beside the data facet (`worker.ts:85`); `themesFacet()` is the server's only.
+	goCore = append(goCore, options.Facets...)
 	load := workers.WorkerLoad{
 		Kind: kit.Facet, HostKind: hostKind, Core: goCore,
 		NodeCore: []plugins.CoreFacet{{Name: "chord.app.data", Module: dataModule}, piTranslations},

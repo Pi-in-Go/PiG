@@ -125,6 +125,20 @@ func (e *Extension) SetRegisteredFlag(name string, flag ExtensionFlag) {
 	state.flags[name] = flag
 }
 
+// RemoveRegisteredFlag removes the named flag from the extension's declaration registry.
+// It updates both the synchronized registry (when initialized) and the construction
+// fields so readers using either view no longer see the removed flag.
+func (e *Extension) RemoveRegisteredFlag(name string) {
+	if state := e.declarationState; state != nil {
+		state.mu.Lock()
+		delete(state.flags, name)
+		state.flagOrder = slices.DeleteFunc(state.flagOrder, func(n string) bool { return n == name })
+		state.mu.Unlock()
+	}
+	delete(e.Flags, name)
+	e.FlagOrder = slices.DeleteFunc(e.FlagOrder, func(n string) bool { return n == name })
+}
+
 // SetRegisteredShortcut registers shortcut under key: a new key is appended in registration order and an existing one is replaced in place.
 func (e *Extension) SetRegisteredShortcut(key KeyID, shortcut ExtensionShortcut) {
 	state := e.declarationState

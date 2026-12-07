@@ -486,6 +486,7 @@ type settingsWire struct {
 	LastChangelogVersion       string                  `json:"lastChangelogVersion,omitempty"`
 	ExtensionChangelogVersions map[string]string       `json:"extensionChangelogVersions,omitzero"`
 	PigletChangelogVersions    map[string]string       `json:"pigletChangelogVersions,omitzero"`
+	PigletThemes               map[string]string       `json:"pigletThemes,omitzero"`
 	DefaultProvider            *string                 `json:"defaultProvider,omitempty"`
 	DefaultModel               *string                 `json:"defaultModel,omitempty"`
 	DefaultThinkingLevel       string                  `json:"defaultThinkingLevel,omitempty"`
@@ -741,6 +742,8 @@ type Settings struct {
 	ExtensionChangelogVersions map[string]string `json:"extensionChangelogVersions,omitzero"`
 	// PigletChangelogVersions records the last changelog version seen per Piglet, keyed by Piglet name.
 	PigletChangelogVersions map[string]string `json:"pigletChangelogVersions,omitzero"`
+	// PigletThemes records the selected theme per Piglet, keyed by Piglet name.
+	PigletThemes map[string]string `json:"pigletThemes,omitzero"`
 
 	// Compaction mirrors upstream settings.compaction (settings-manager.ts:74).
 	// Nested to match upstream JSON schema:
@@ -1201,6 +1204,7 @@ func cloneSettings(s Settings) Settings {
 		LastChangelogVersion:           s.LastChangelogVersion,
 		ExtensionChangelogVersions:     maps.Clone(s.ExtensionChangelogVersions),
 		PigletChangelogVersions:        maps.Clone(s.PigletChangelogVersions),
+		PigletThemes:                   maps.Clone(s.PigletThemes),
 		Compaction:                     cloneCompactionSettings(s.Compaction),
 		BranchSummary:                  cloneBranchSummary(s.BranchSummary),
 		DoubleEscapeAction:             s.DoubleEscapeAction,
@@ -1310,6 +1314,7 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 		ModelThinkingLevels:         s.ModelThinkingLevels,
 		ExtensionChangelogVersions:  s.ExtensionChangelogVersions,
 		PigletChangelogVersions:     s.PigletChangelogVersions,
+		PigletThemes:                s.PigletThemes,
 		DoubleEscapeAction:          s.DoubleEscapeAction,
 		TreeFilterMode:              s.TreeFilterMode,
 		DefaultProjectTrust:         s.DefaultProjectTrust,
@@ -1550,6 +1555,7 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	s.ModelThinkingLevels = w.ModelThinkingLevels
 	s.ExtensionChangelogVersions = w.ExtensionChangelogVersions
 	s.PigletChangelogVersions = w.PigletChangelogVersions
+	s.PigletThemes = w.PigletThemes
 	s.DoubleEscapeAction = w.DoubleEscapeAction
 	s.TreeFilterMode = w.TreeFilterMode
 	s.DefaultProjectTrust = w.DefaultProjectTrust
@@ -1998,8 +2004,12 @@ func (s Settings) GetBlockImages() bool { return s.BlockImages }
 type SettingsManager struct {
 	// mu guards the settings layers: a cache-warming refresh reads the mode
 	// from its own goroutine while /settings writes it.
-	mu             sync.RWMutex
-	baseDefaults   *Settings
+	mu           sync.RWMutex
+	baseDefaults *Settings
+	// activePiglet scopes theme reads and writes to PigletThemes[activePiglet]
+	// (falling back to baseDefaults.Theme) so piglets never share or overwrite
+	// the global `theme` key.
+	activePiglet   string
 	global         Settings
 	project        Settings
 	merged         Settings
@@ -2060,6 +2070,29 @@ func (sm *SettingsManager) SetBaseDefaults(defaults *Settings) {
 	sm.mu.Unlock()
 }
 
+// SetActivePiglet scopes theme reads and writes on this manager to the named
+// Piglet's entry in PigletThemes instead of the global theme key. Passing an
+// empty name restores plain PiG behavior.
+func (sm *SettingsManager) SetActivePiglet(name string) {
+	if sm == nil {
+		return
+	}
+	sm.mu.Lock()
+	sm.activePiglet = name
+	sm.remergeLocked()
+	sm.mu.Unlock()
+}
+
+// ActivePiglet returns the Piglet name scoping theme reads and writes, or "".
+func (sm *SettingsManager) ActivePiglet() string {
+	if sm == nil {
+		return ""
+	}
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	return sm.activePiglet
+}
+
 // globalWithBaseDefaultsLocked returns sm.global layered over Piglet base defaults when configured.
 func (sm *SettingsManager) globalWithBaseDefaultsLocked() Settings {
 	if sm.baseDefaults == nil {
@@ -2068,9 +2101,30 @@ func (sm *SettingsManager) globalWithBaseDefaultsLocked() Settings {
 	return mergeSettings(*sm.baseDefaults, sm.global)
 }
 
+// applyActivePigletThemeLocked projects the active Piglet's theme onto merged.Theme
+// so callers reading Settings.Theme / Settings.themeSetting() directly see the
+// piglet-scoped theme instead of the plain-PiG `theme` key.
+func (sm *SettingsManager) applyActivePigletThemeLocked(merged Settings) Settings {
+	if sm.activePiglet == "" {
+		return merged
+	}
+	merged.Theme = ""
+	merged.themeEmpty = false
+	merged.themeNonString = false
+	if theme, ok := merged.PigletThemes[sm.activePiglet]; ok {
+		merged.Theme = theme
+		merged.themeEmpty = theme == ""
+	} else if sm.baseDefaults != nil && (sm.baseDefaults.Theme != "" || sm.baseDefaults.themeEmpty) {
+		merged.Theme = sm.baseDefaults.Theme
+		merged.themeEmpty = sm.baseDefaults.themeEmpty
+	}
+	return merged
+}
+
 // remergeLocked makes deepMergeSettings(baseDefaults, global, project) the merged settings, as Pi's setters and reload do. The caller holds sm.mu for writing.
 func (sm *SettingsManager) remergeLocked() {
-	sm.setMergedLocked(mergeSettings(sm.globalWithBaseDefaultsLocked(), sm.project), mergeSettingsObjects(sm.globalObject, sm.projectObject))
+	merged := mergeSettings(sm.globalWithBaseDefaultsLocked(), sm.project)
+	sm.setMergedLocked(sm.applyActivePigletThemeLocked(merged), mergeSettingsObjects(sm.globalObject, sm.projectObject))
 }
 
 // SettingsStorage is Pi's SettingsStorage (settings-manager.ts:166): the backend of SettingsManager.fromStorage. WithLock runs fn on the current text of the scope's settings ("global" or "project", nil when there is none); fn returns the text to store, nil to leave it, or an error that WithLock returns.
@@ -2275,7 +2329,7 @@ func (sm *SettingsManager) Load() {
 			if sm.baseDefaults == nil {
 				base = cloneSettings(base)
 			}
-			sm.setMergedLocked(base, cloneSettingsObject(sm.globalObject))
+			sm.setMergedLocked(sm.applyActivePigletThemeLocked(base), cloneSettingsObject(sm.globalObject))
 			return
 		}
 		projectPath := filepath.Join(ProjectConfigDir(sm.cwd), "settings.json")
@@ -2292,7 +2346,8 @@ func (sm *SettingsManager) Load() {
 		}
 	}
 	// settings-manager.ts reload ends in this.settings = deepMergeSettings(this.globalSettings, this.projectSettings): the reviewed Load→mergeSettings edge.
-	sm.setMergedLocked(mergeSettings(sm.globalWithBaseDefaultsLocked(), sm.project), mergeSettingsObjects(sm.globalObject, sm.projectObject))
+	merged := mergeSettings(sm.globalWithBaseDefaultsLocked(), sm.project)
+	sm.setMergedLocked(sm.applyActivePigletThemeLocked(merged), mergeSettingsObjects(sm.globalObject, sm.projectObject))
 }
 
 // Get returns the merged settings.
@@ -3511,7 +3566,20 @@ func (sm *SettingsManager) SetMermaidRenderingMode(mode MermaidRenderingMode) er
 }
 
 // SetTheme stores an explicit default theme; an empty name is not an omitted setting.
+// When an active Piglet is set, the selection is stored in pigletThemes[activePiglet]
+// and the global `theme` key is left untouched.
 func (sm *SettingsManager) SetTheme(theme string) error {
+	sm.mu.RLock()
+	pigletName := sm.activePiglet
+	sm.mu.RUnlock()
+	if pigletName != "" {
+		return sm.UpdateGlobal(func(s *Settings) {
+			if s.PigletThemes == nil {
+				s.PigletThemes = map[string]string{}
+			}
+			s.PigletThemes[pigletName] = theme
+		})
+	}
 	return sm.UpdateGlobal(func(s *Settings) {
 		s.Theme = theme
 		s.themeEmpty = theme == ""
@@ -4498,6 +4566,14 @@ func mergeSettings(global, project Settings) Settings {
 		}
 		maps.Copy(merged, project.PigletChangelogVersions)
 		m.PigletChangelogVersions = merged
+	}
+	if project.PigletThemes != nil {
+		merged := maps.Clone(m.PigletThemes)
+		if merged == nil {
+			merged = map[string]string{}
+		}
+		maps.Copy(merged, project.PigletThemes)
+		m.PigletThemes = merged
 	}
 	if project.EnabledModels != nil {
 		m.EnabledModels = append([]string{}, project.EnabledModels...)

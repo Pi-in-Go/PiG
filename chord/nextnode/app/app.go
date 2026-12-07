@@ -23,6 +23,7 @@ import (
 	"github.com/MichaelKinsy/PiG/chord/next/data"
 	"github.com/MichaelKinsy/PiG/chord/next/host"
 	"github.com/MichaelKinsy/PiG/chord/next/registries"
+	"github.com/MichaelKinsy/PiG/chord/next/state"
 	"github.com/MichaelKinsy/PiG/chord/next/store"
 	"github.com/MichaelKinsy/PiG/chord/next/surfaces"
 	"github.com/MichaelKinsy/PiG/chord/next/telemetryingest"
@@ -116,8 +117,12 @@ type AppWorkerKind struct {
 	Facet string
 	// Start is the app's start data for the worker at address (JSON), before each start.
 	Start func(address contracts.Address, ctx context.Context) (delta.JsonValue, error)
-	// Authorize is whether principal may reach the worker at address.
+	// Authorize is whether principal may reach the worker at address (synchronous gate, run first on every hold).
 	Authorize func(principal data.Principal, address contracts.Address) bool
+	// Admit is the worker route's live admission (`host.RouteOptions.Admit`, forwarded to `workers.WorkersOptions.Admit`):
+	// runs after Authorize (both must allow; the server's own principal is always admitted by Authorize, and when Admit is set,
+	// Admit is bypassed for the server's own principal so kit objects such as HostData remain reachable). Nil: no live admission.
+	Admit host.RouteAdmit
 	// IdleMs is how long a worker idles before it stops: 5 minutes by default.
 	IdleMs func() time.Duration
 }
@@ -229,10 +234,15 @@ type AppOptions struct {
 	Facets []host.HostFacet
 	// Telemetry is the app's telemetry store; nil: none.
 	Telemetry AppTelemetry
+	// PrincipalKey is the key of a principal in identities (`host.HostOptions.PrincipalKey`): forwarded to the server's Go host
+	// and plugins NodeHost. Nil: canonical JSON.
+	PrincipalKey *data.PrincipalKeyFunction
 	// PrincipalAttributes is who a span was for (`createHost`'s `principalAttributes`): the server's hook, also stamped on the spans
 	// pages send (the principal of their link). Nil: none.
 	PrincipalAttributes func(principal data.Principal) telemetry.SpanAttributes
-	// Web is the web surface (slice 11): the app's web entry, its page template, the paths serving the page; the `web` facet kind.
+	// LinksOpened runs once a client link is accepted on `/chord` (`chordhttp.LinksOptions.Opened`), alongside the kit's own
+	// ephemeral sign-in tracking. Nil: none.
+	LinksOpened func(request chordhttp.HttpRequest, principal data.Principal, closeLink func()) (closed func(), err error)
 	// Nil: no web surface.
 	Web *AppWeb
 	// Tui is the terminal surface (slice 11): the app's terminal entry; the `tui` facet kind. Nil: no terminal clients.
@@ -502,6 +512,7 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 		Address: nil, Principal: options.Principal.Server, Store: opened.store,
 		CloseTimeout: options.Timeouts.close(), ReadyTimeout: options.Timeouts.ready(), ReloadDrainTimeout: options.Timeouts.reloadDrain(),
 		OnError:             func(err host.HostError) { a.report(AppErrorHost, err) },
+		PrincipalKey:        options.PrincipalKey,
 		PrincipalAttributes: options.PrincipalAttributes,
 	}
 	server := Server.Address(nil)
@@ -520,12 +531,32 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 	}
 	httpOptions := chordhttp.HttpOptions{
 		Listen: listen,
-		Links: &chordhttp.LinksOptions{Path: "/chord", Opened: func(request chordhttp.HttpRequest, _ data.Principal, _ func()) (func(), error) {
-			return signIns.Opened(request), nil
+		Links: &chordhttp.LinksOptions{Path: "/chord", Opened: func(request chordhttp.HttpRequest, principal data.Principal, closeLink func()) (func(), error) {
+			signInClosed := signIns.Opened(request)
+			if options.LinksOpened == nil {
+				return signInClosed, nil
+			}
+			appClosed, err := options.LinksOpened(request, principal, closeLink)
+			if err != nil {
+				if signInClosed != nil {
+					a.report(AppErrorHTTP, chordhttp.HttpError{Kind: chordhttp.ErrHookFailed, Hook: chordhttp.HookLinksOpened, Error: err})
+					return signInClosed, nil
+				}
+				return nil, err
+			}
+			if signInClosed == nil {
+				return appClosed, nil
+			}
+			if appClosed == nil {
+				return signInClosed, nil
+			}
+			return func() {
+				appClosed()
+				signInClosed()
+			}, nil
 		}},
 		OnError: func(err chordhttp.HttpError) { a.report(AppErrorHTTP, err) },
 	}
-	// The HTTP component records with the server host's adapter, as Pi's `createHttp` gets the app's `telemetry`: each request is a
 	// `chord.http` span. A nil store stays a nil adapter (a nil AppTelemetry is not a nil interface of the option's type).
 	if options.Telemetry != nil {
 		httpOptions.Telemetry = options.Telemetry
@@ -670,9 +701,9 @@ func (a *App) start(opened openedServer, ctx context.Context) error {
 	node, _, err := a.Plugins.Component.Load(plugins.PluginsLoad{
 		Kind: "server", Core: []plugins.CoreFacet{piThemes, piTranslations}, Modules: modules, Address: &server, Principal: options.Principal.Server, Peer: options.Principal.Server,
 		CloseTimeout: options.Timeouts.close(), ReadyTimeout: options.Timeouts.ready(), ReloadDrainTimeout: options.Timeouts.reloadDrain(), Telemetry: options.Telemetry,
+		PrincipalKey:        options.PrincipalKey,
 		PrincipalAttributes: options.PrincipalAttributes,
 		Store:               &plugins.StoreOptions{Path: pluginsStore},
-		// The delegation the other way: what the Go server host serves (the choices, the telemetry ingest, the app's Go facets) is
 		// bound there when a plugin holds it, as Pi's one server host binds it (D605).
 		ParentServes: h.Serves,
 		Bridged: []plugins.BridgedFacet{
@@ -861,6 +892,7 @@ func (a *App) workersOf(serverStore store.Store, kind AppWorkerKind, layout AppL
 		Authorize: func(principal data.Principal, address contracts.Address) (bool, error) {
 			return data.SamePrincipal(principal, server, chordctx.Background()) || kind.Authorize(principal, address), nil
 		},
+		Admit:     workerAdmit(kind.Admit, server),
 		Principal: func(address contracts.Address) (data.Principal, error) { return worker(address), nil },
 		Start: func(address contracts.Address, start context.Context) (delta.JsonValue, error) {
 			// pig divergence (D462): an address whose interrupted import or delete the start could not resolve fails its own start.
@@ -888,6 +920,20 @@ func (a *App) workersOf(serverStore store.Store, kind AppWorkerKind, layout AppL
 		OnError:   func(err workers.WorkersError) { a.report(AppErrorWorkers, err) },
 		Forgotten: func(address contracts.Address) { hosts.forget(address.Key) },
 	}, ctx)
+}
+
+// workerAdmit wraps a worker kind's live admission so the server's own principal is always admitted (the server reaches its
+// workers' kit objects such as HostData whatever the app admits). Returns nil when admit is nil.
+func workerAdmit(admit host.RouteAdmit, server data.Principal) host.RouteAdmit {
+	if admit == nil {
+		return nil
+	}
+	return func(principal data.Principal, address contracts.Address, self host.AdmitSelf) (any, error) {
+		if data.SamePrincipal(principal, server, chordctx.Background()) {
+			return state.NewConstant(host.Allow(nil)), nil
+		}
+		return admit(principal, address, self)
+	}
 }
 
 // unknownOutcome is whether a host data commit's rejection leaves its outcome unknown: the store stopped after or during `COMMIT`

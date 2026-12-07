@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/MichaelKinsy/PiG/coding/extension"
 )
@@ -112,6 +113,98 @@ func detectExtensionConflicts(exts []extension.Extension) ([]ExtensionConflict, 
 		}
 	}
 	return conflicts, toolConflicts
+}
+
+// ResolvePigletFusedConflicts drops any tool or flag registration from an ambient
+// extension (user, project, or settings package) that conflicts with an extension
+// fused into the active Piglet (identified by fusedPaths). The fused extension's
+// registration stays intact; the ambient extension keeps its other registrations.
+// Returns one warning per affected ambient extension naming the extension and the
+// clashing tool/flag names, in extension load order.
+//
+// Conflicts between two ambient extensions, CLI (-e) extensions, or any conflict
+// when fusedPaths is empty are left untouched so DetectExtensionConflicts reports
+// them as fatal errors, preserving upstream Pi behavior.
+func ResolvePigletFusedConflicts(exts []extension.Extension, fusedPaths map[string]bool) []ExtensionWarning {
+	if len(fusedPaths) == 0 {
+		return nil
+	}
+	fusedToolOwners := make(map[string]string)
+	fusedFlagOwners := make(map[string]string)
+	for _, ext := range exts {
+		path := ext.Path
+		if path == "" {
+			path = ext.Name
+		}
+		if !fusedPaths[path] {
+			continue
+		}
+		for _, name := range toolNamesInRegistrationOrder(ext) {
+			if _, exists := fusedToolOwners[name]; !exists {
+				fusedToolOwners[name] = path
+			}
+		}
+		for _, flag := range ext.RegisteredFlags() {
+			if _, exists := fusedFlagOwners[flag.Name]; !exists {
+				fusedFlagOwners[flag.Name] = path
+			}
+		}
+	}
+	if len(fusedToolOwners) == 0 && len(fusedFlagOwners) == 0 {
+		return nil
+	}
+	var warnings []ExtensionWarning
+	for i := range exts {
+		ext := &exts[i]
+		path := ext.Path
+		if path == "" {
+			path = ext.Name
+		}
+		if fusedPaths[path] || !isAmbientExtension(*ext) {
+			continue
+		}
+		var dropped []string
+		var owners []string
+		addOwner := func(owner string) {
+			if !slices.Contains(owners, owner) {
+				owners = append(owners, owner)
+			}
+		}
+		for _, name := range toolNamesInRegistrationOrder(*ext) {
+			if owner, exists := fusedToolOwners[name]; exists && owner != path {
+				ext.RemoveRegisteredTool(name)
+				dropped = append(dropped, fmt.Sprintf(`tool "%s"`, name))
+				addOwner(owner)
+			}
+		}
+		var flagNames []string
+		for _, flag := range ext.RegisteredFlags() {
+			flagNames = append(flagNames, flag.Name)
+		}
+		slices.Sort(flagNames)
+		for _, name := range flagNames {
+			if owner, exists := fusedFlagOwners[name]; exists && owner != path {
+				ext.RemoveRegisteredFlag(name)
+				dropped = append(dropped, fmt.Sprintf(`flag "--%s"`, name))
+				addOwner(owner)
+			}
+		}
+		if len(dropped) == 0 {
+			continue
+		}
+		warnings = append(warnings, ExtensionWarning{
+			Path:    path,
+			Warning: fmt.Sprintf("skipped %s (conflicts with %s)", strings.Join(dropped, ", "), strings.Join(owners, ", ")),
+		})
+	}
+	return warnings
+}
+
+// isAmbientExtension reports whether ext was discovered from ambient sources
+// (the user's agent directory, the workspace/project, or settings packages)
+// rather than passed explicitly via -e, built-in, or fused into the Piglet.
+func isAmbientExtension(ext extension.Extension) bool {
+	return ext.SourceInfo.Scope == "user" || ext.SourceInfo.Scope == "project"
 }
 
 // toolNamesInRegistrationOrder returns Tools keys in ToolOrder order, the Go form of upstream's insertion-ordered ext.tools Map. Keys absent from ToolOrder follow by name.

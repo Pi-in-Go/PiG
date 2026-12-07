@@ -350,20 +350,21 @@ var nodeHeartbeat = host.HeartbeatOptions{Ping: new(maxTimer), Close: new(maxTim
 
 const maxTimer = time.Duration(1<<31-1) * time.Millisecond
 
-// Load loads the app's Go core facets (options.Core) on h (a host without an address, not loaded yet), routes the worker's
-// address kind to the link of the NodeHost on h (`Route`, before `Load` of h), starts the NodeHost of the worker's address with
-// the start message's scripts of Kind, the JavaScript NodeCore and a proxy for each of options.Bridged (the Go core facets whose local types
-// the NodeHost's facets use; a BridgedFacet without a Host is h's), and returns the NodeHost's report. The Go host is loaded
-// first: the proxies ask for their Go objects as they activate, inside the NodeHost's own load. When the NodeHost ends before
-// the worker is told to stop, the worker ends with it: it exits with its exit code, or sends `fatal` with the exception it
-// died of. Its close is the worker's last: shutdown closes it after the app's closers, those registered after
-// Load too, so the app's host closes the link to the server before the NodeHost ends and fails a reload in flight (Pi's host
-// closer closes the link before its reload rejects).
+// Load loads the app's Go core facets (options.Core) on h, routes or delegates the worker's address kind to the link of the
+// NodeHost on h (before `Load` of h: `Delegate` when h has the worker's own address so Go core facets may serve remote types
+// placed on it, `Route` when h has no address), starts the NodeHost of the worker's address with the start message's scripts
+// of Kind, the JavaScript NodeCore and a proxy for each of options.Bridged (the Go core facets whose local types the NodeHost's
+// facets use; a BridgedFacet without a Host is h's), and returns the NodeHost's report. The Go host is loaded first: the proxies
+// ask for their Go objects as they activate, inside the NodeHost's own load, and any failed Go core facet fails the load. When
+// the NodeHost ends before the worker is told to stop, the worker ends with it: it exits with its exit code, or sends `fatal`
+// with the exception it died of. Its close is the worker's last: shutdown closes it after the app's closers, those registered
+// after Load too, so the app's host closes the link to the server before the NodeHost ends and fails a reload in flight (Pi's
+// host closer closes the link before its reload rejects).
 func (p *WorkerPlugins) Load(ctx context.Context, h host.Host, options WorkerLoad) (host.LoadReport, error) {
 	address := p.message.Address
 	ready := make(chan struct{})
 	var nodeLink atomic.Pointer[plugins.NodeHost]
-	if _, err := h.Route(options.HostKind, host.RouteOptions{
+	routeOptions := host.RouteOptions{
 		// The server authorized the hold before it reached this worker.
 		Authorize: func(data.Principal, contracts.Address) (bool, error) { return true, nil },
 		Resolve: func(_ contracts.Address, resolving context.Context) (host.ResolvedLink, error) {
@@ -377,11 +378,23 @@ func (p *WorkerPlugins) Load(ctx context.Context, h host.Host, options WorkerLoa
 			}
 			return host.ResolvedLink{Link: nodeLink.Load().Link(), Principal: options.Principal, Trusted: true}, nil
 		},
-	}, ctx); err != nil {
+	}
+	var routeErr error
+	if h.Address() != nil {
+		_, routeErr = h.Delegate(options.HostKind, routeOptions, ctx)
+	} else {
+		_, routeErr = h.Route(options.HostKind, routeOptions, ctx)
+	}
+	if routeErr != nil {
+		return host.LoadReport{}, routeErr
+	}
+	goReport, err := h.Load(options.Core, ctx)
+	if err != nil {
 		return host.LoadReport{}, err
 	}
-	if _, err := h.Load(options.Core, ctx); err != nil {
-		return host.LoadReport{}, err
+	if len(goReport.Failed) > 0 {
+		first := goReport.Failed[0]
+		return host.LoadReport{}, fmt.Errorf("plugin %q failed to load: %w", first.Plugin, first.Error)
 	}
 	bridged := slices.Clone(options.Bridged)
 	for i := range bridged {
@@ -389,13 +402,17 @@ func (p *WorkerPlugins) Load(ctx context.Context, h host.Host, options WorkerLoa
 			bridged[i].Host = h
 		}
 	}
-	node, report, err := p.runtime.Load(plugins.RuntimeLoad{
+	runtimeLoad := plugins.RuntimeLoad{
 		Kind: options.Kind, Core: options.NodeCore, Scripts: p.message.Scripts, Modules: p.worker.options.HostPackages,
 		Address: &address, Principal: options.Principal, Peer: options.Peer, Heartbeat: &nodeHeartbeat, Bridged: bridged,
 		Store: options.Store, CloseTimeout: options.CloseTimeout, ReadyTimeout: options.ReadyTimeout, ReloadDrainTimeout: options.ReloadDrainTimeout,
 		Telemetry:           options.Telemetry,
 		PrincipalAttributes: options.PrincipalAttributes,
-	}, ctx)
+	}
+	if h.Address() != nil {
+		runtimeLoad.ParentServes = h.Serves
+	}
+	node, report, err := p.runtime.Load(runtimeLoad, ctx)
 	if err != nil {
 		// A *plugins.PluginError comes with the loaded host (Pi's `host` is the caller's to stop): the worker ends instead.
 		if node != nil {

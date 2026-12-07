@@ -40,6 +40,12 @@ func TestMain(m *testing.M) {
 	case "worker":
 		StartWorker(workerOptions())
 		return
+	case "worker-facets":
+		StartWorker(workerFacetsOptions())
+		return
+	case "worker-facets-fail":
+		StartWorker(workerFacetsFailOptions())
+		return
 	case "importer":
 		runSeamChild()
 		return

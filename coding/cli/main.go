@@ -538,6 +538,10 @@ func overlayRemovedFrontend(p *piglet.Piglet) bool {
 	return overlay && !p.HasFrontend()
 }
 
+// fusepackFusedConfigs returns the fused extension configs compiled into this
+// binary; tests may swap it to simulate a forged Piglet Binary.
+var fusepackFusedConfigs = fusepack.FusedConfigs
+
 func fusedConfigsForPiglet(p *piglet.Piglet) []subprocess.ExtConfig {
 	if p == nil || len(p.Extensions) == 0 {
 		return nil
@@ -547,7 +551,7 @@ func fusedConfigsForPiglet(p *piglet.Piglet) []subprocess.ExtConfig {
 		wanted[ext.Name] = struct{}{}
 	}
 	var out []subprocess.ExtConfig
-	for _, cfg := range fusepack.FusedConfigs() {
+	for _, cfg := range fusepackFusedConfigs() {
 		if _, ok := wanted[cfg.Name]; ok {
 			out = append(out, cfg)
 		}
@@ -1108,6 +1112,9 @@ func Main(cliArgs []string, options *MainOptions) {
 	startupSettingsManager := codingagent.NewSettingsManager(cwd, agentDir)
 	if baseDefaults := pigletBaseSettingsDefaults(activePiglet); baseDefaults != nil {
 		startupSettingsManager.SetBaseDefaults(baseDefaults)
+	}
+	if name := activePigletName(activePiglet); name != "" {
+		startupSettingsManager.SetActivePiglet(name)
 	}
 	if err := ai.ApplyHTTPProxySettings(startupSettingsManager.GetGlobalSettings().HTTPProxy); err != nil {
 		printCLIError("%v", err)

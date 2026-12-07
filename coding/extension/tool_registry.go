@@ -58,6 +58,20 @@ func (e *Extension) SetRegisteredTools(tools []RegisteredTool) {
 	}
 }
 
+// RemoveRegisteredTool removes the named tool from the extension's tool registry.
+// It updates both the synchronized registry (when initialized) and the construction
+// fields so readers using either view no longer see the removed tool.
+func (e *Extension) RemoveRegisteredTool(name string) {
+	if state := e.toolState; state != nil {
+		state.mu.Lock()
+		delete(state.tools, name)
+		state.order = slices.DeleteFunc(state.order, func(n string) bool { return n == name })
+		state.mu.Unlock()
+	}
+	delete(e.Tools, name)
+	e.ToolOrder = slices.DeleteFunc(e.ToolOrder, func(n string) bool { return n == name })
+}
+
 // ReplaceRegisteredTools replaces the shared registry when the owning runtime restarts.
 func (e *Extension) ReplaceRegisteredTools(source *Extension) {
 	tools := source.RegisteredTools()

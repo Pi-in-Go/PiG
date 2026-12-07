@@ -547,6 +547,20 @@ func extensionConflictDiagnostics(conflicts []codingagent.ExtensionConflict) []c
 	return diagnostics
 }
 
+// pigletFusedConflictDiagnostics formats non-fatal warnings where an ambient
+// extension's tool or flag conflicted with an extension fused into the active
+// Piglet and was skipped. One warning diagnostic is emitted per extension.
+func pigletFusedConflictDiagnostics(warnings []codingagent.ExtensionWarning) []codingagent.AgentSessionRuntimeDiagnostic {
+	diagnostics := make([]codingagent.AgentSessionRuntimeDiagnostic, 0, len(warnings))
+	for _, warning := range warnings {
+		diagnostics = append(diagnostics, codingagent.AgentSessionRuntimeDiagnostic{
+			Type:    "warning",
+			Message: fmt.Sprintf(`Extension "%s": %s`, warning.Path, warning.Warning),
+		})
+	}
+	return diagnostics
+}
+
 // reportExtensionLoadFailures mirrors upstream main.ts on extension startup
 // errors: it reports the startup diagnostics, then the -ne hint in yellow when
 // one of them is a load failure (main.ts:912-914). A failed virtual-model

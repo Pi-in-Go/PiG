@@ -9,6 +9,13 @@ import (
 	"github.com/MichaelKinsy/PiG/tui"
 )
 
+func activePigletName(p *piglet.Piglet) string {
+	if p == nil {
+		return ""
+	}
+	return p.Name
+}
+
 func pigletBaseSettingsDefaults(p *piglet.Piglet) *codingagent.Settings {
 	publishActivePigletChangelog(p)
 	if p == nil || p.Settings == nil {

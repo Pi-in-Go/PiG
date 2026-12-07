@@ -221,6 +221,7 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 		AgentDir:             b.agentDir,
 		ProjectTrusted:       new(projectTrusted),
 		BaseSettingsDefaults: pigletBaseSettingsDefaults(b.activePiglet),
+		ActivePigletName:     activePigletName(b.activePiglet),
 		// main.ts:753-754: the model runtime lives as long as the run; extension flags are checked once the extensions load.
 		ModelRuntimeSignal:  ctx,
 		ExtensionFlagValues: flags.extensionFlagValues(),
@@ -433,12 +434,24 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	}
 	registry := services.Registry()
 
+	var fusedPaths map[string]bool
 	if b.activePiglet != nil {
 		pigletExtConfigs := resolvePigletExtConfigs(b.activePiglet)
 		if b.activePigletBaked && len(b.activePiglet.Extensions) > 0 {
 			// A Binary's own extensions are fused or embedded; an overlay's (D202) have origins and resolve like a stock --piglet's.
 			flags.NoExtensions = true
-			extraExtConfigs = mergeExtConfigs(append(append(fusedConfigsForPiglet(b.activePiglet), pigletExtConfigs...), extraExtConfigs...))
+			fusedConfigs := fusedConfigsForPiglet(b.activePiglet)
+			if len(fusedConfigs) > 0 {
+				fusedPaths = make(map[string]bool, len(fusedConfigs))
+				for _, cfg := range fusedConfigs {
+					path := cfg.Path
+					if path == "" {
+						path = cfg.Name
+					}
+					fusedPaths[path] = true
+				}
+			}
+			extraExtConfigs = mergeExtConfigs(append(append(fusedConfigs, pigletExtConfigs...), extraExtConfigs...))
 		} else if len(pigletExtConfigs) > 0 {
 			flags.NoExtensions = true
 			extraExtConfigs = mergeExtConfigs(append(pigletExtConfigs, extraExtConfigs...))
@@ -579,14 +592,16 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	}
 	build.ExplicitBuiltinPaths = explicitBuiltinPaths(flags)
 	build.Extensions = codingagent.ExtensionsInLoadOrderWithExplicit(build.SubprocessExtensions, build.BuiltinExtensions, build.ExplicitBuiltinPaths)
+	// When a Piglet Binary has fused extensions, an ambient extension registering the same tool or flag yields to the piglet's registration with one warning instead of failing startup.
+	fusedConflictWarnings := codingagent.ResolvePigletFusedConflicts(build.Extensions, fusedPaths)
 	// Pi lists the services' registration failures before the extension load errors (main.ts:789-800).
 	// agent-session-services.ts:184 applies the flag values once the extensions are loaded; main.ts:789 lists those diagnostics before the load errors.
 	var flagDiagnostics []codingagent.AgentSessionRuntimeDiagnostic
 	build.ExtensionFlagValues, flagDiagnostics = services.ApplyExtensionFlagValues(build.Extensions)
 	conflicts := codingagent.DetectExtensionConflicts(build.Extensions)
 	extensionWarnings := mergeExtensionWarnings(packageWarnings, replacementWarnings)
-	build.ExtensionWarnings = toCodingAgentWarnings(extensionWarnings)
-	build.ExtensionDiagnostics = slices.Concat(sdkDiagnostics, build.PreTrustExtensionDiagnostics, registrationDiagnostics, modelsJSONDiagnostics, flagDiagnostics, extensionLoadDiagnostics(withUpgradeHints(extensionLoadErrs, build.SDKDrift)), extensionErrorDiagnostics(builtinErrs), extensionConflictDiagnostics(conflicts), staleCopyDiagnostics(codingagent.DetectToolConflicts(build.Extensions), finalExtConfigs), extensionWarningDiagnostics(extensionWarnings))
+	build.ExtensionWarnings = append(toCodingAgentWarnings(extensionWarnings), fusedConflictWarnings...)
+	build.ExtensionDiagnostics = slices.Concat(sdkDiagnostics, build.PreTrustExtensionDiagnostics, registrationDiagnostics, modelsJSONDiagnostics, flagDiagnostics, extensionLoadDiagnostics(withUpgradeHints(extensionLoadErrs, build.SDKDrift)), extensionErrorDiagnostics(builtinErrs), extensionConflictDiagnostics(conflicts), pigletFusedConflictDiagnostics(fusedConflictWarnings), staleCopyDiagnostics(codingagent.DetectToolConflicts(build.Extensions), finalExtConfigs), extensionWarningDiagnostics(extensionWarnings))
 	trace.Mark("extensions-loaded")
 
 	build.Flags = flags

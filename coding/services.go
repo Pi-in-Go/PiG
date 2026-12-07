@@ -134,6 +134,8 @@ type CreateAgentSessionServicesOptions struct {
 	SettingsManager *SettingsManager
 	// BaseSettingsDefaults supplies lowest-precedence Piglet defaults merged beneath user/project settings.json (never persisted).
 	BaseSettingsDefaults *icodingagent.Settings
+	// ActivePigletName scopes theme reads and writes on the SettingsManager to pigletThemes[ActivePigletName].
+	ActivePigletName string
 
 	// ModelRuntime shares a caller-owned runtime instead of creating one over AgentDir; the Services then use its
 	// registry and credentials and never close it. Upstream CreateAgentSessionServicesOptions.modelRuntime.
@@ -213,6 +215,9 @@ func CreateAgentSessionServices(opts CreateAgentSessionServicesOptions) (*AgentS
 	}
 	if opts.BaseSettingsDefaults != nil {
 		sm.SetBaseDefaults(opts.BaseSettingsDefaults)
+	}
+	if opts.ActivePigletName != "" {
+		sm.SetActivePiglet(opts.ActivePigletName)
 	}
 
 	var services *AgentSessionServices
