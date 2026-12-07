@@ -101256,6 +101256,17 @@
       "shapeHash": "sha256:67d6be1e75059f17f9f5b7a94b433669426c4b128e13a443c6b5b2716e99a78d"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#mergePigletSkills",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "mergePigletSkills",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(p *github.com/MichaelKinsy/PiG/coding/piglet.Piglet, marketDefs []*github.com/MichaelKinsy/PiG/internal/codingagent.SkillDef, marketDiagnostics []github.com/MichaelKinsy/PiG/coding/extension.ResourceDiagnostic) ([]*github.com/MichaelKinsy/PiG/internal/codingagent.SkillDef, []string, []github.com/MichaelKinsy/PiG/coding/extension.ResourceDiagnostic, error)"
+      },
+      "shapeHash": "sha256:be6d13a3761174285681ac7d73d6c11a82a299f26e7884bebb5be5bee6f440f0"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#minExpiryPattern",
       "package": "github.com/MichaelKinsy/PiG/coding/cli",
       "name": "minExpiryPattern",
@@ -102585,6 +102596,17 @@
         "type": "func(p *github.com/MichaelKinsy/PiG/coding/piglet.Piglet) string"
       },
       "shapeHash": "sha256:eacc0493d95f13b7b1f04247b7c8974bf481d36b220160fab277463bdb9f93da"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#pigletSkillLoader",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "pigletSkillLoader",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(p *github.com/MichaelKinsy/PiG/coding/piglet.Piglet, cwd string, agentDir string) func([]string) ([]*github.com/MichaelKinsy/PiG/internal/codingagent.SkillDef, []github.com/MichaelKinsy/PiG/coding/extension.ResourceDiagnostic, error)"
+      },
+      "shapeHash": "sha256:2b62a0a65914c9112a7ef243991eadbfe849bb27d8ab4176b4666e5b36ddd3f0"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#pigletToolOwner",
@@ -280312,6 +280334,17 @@
         "type": "func(ctx context.Context) error"
       },
       "shapeHash": "sha256:1308e2e58e033a63ea9692ed75c8c737d1759c4953f8048cc0018fe7148bf370"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.reloadSkills",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.reloadSkills",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, await bool) error"
+      },
+      "shapeHash": "sha256:98543415cbaa83906a3ccf6b7380e1ec6939db147af40e8f4c5243ec4b98103b"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.reloadSkillsFromPaths",
