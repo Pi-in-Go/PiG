@@ -37,6 +37,9 @@ type RemoteOverlayOptions struct {
 	// Blocked mirrors upstream ui.custom()'s blocked option: while an inline component is visible the program status reports pi as
 	// blocked on it; an overlay reports it until it ends, also while hidden.
 	Blocked *CustomBlocked `json:"blocked,omitempty"`
+	// TimeoutMs auto-closes the overlay after this many milliseconds when > 0,
+	// returning a distinct timed-out outcome. Zero disables the timer.
+	TimeoutMs int `json:"timeoutMs,omitempty"`
 }
 
 // OverlayLayout is the serialisable subset of upstream pi-tui

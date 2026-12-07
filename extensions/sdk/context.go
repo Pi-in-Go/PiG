@@ -25,6 +25,10 @@ import (
 // boundary. The subprocess SDK cannot serialize those closures today.
 var ErrUnsupportedSubprocessUI = errors.New("unsupported in subprocess SDK")
 
+// ErrOverlayTimedOut is returned by [Context.Custom] when the host timer
+// configured by [RemoteOverlayOptions.TimeoutMs] closes the overlay.
+var ErrOverlayTimedOut = errors.New("overlay timed out")
+
 // WorkingIndicatorOptions mirrors upstream's loose shape. The host treats this
 // as an opaque JSON object.
 type WorkingIndicatorOptions = map[string]any
@@ -103,6 +107,9 @@ type RemoteOverlayOptions struct {
 	// OnHandle is upstream ui.custom()'s onHandle: it receives the mounted overlay's [OverlayHandle] (Overlay must be true). It stays in
 	// this process.
 	OnHandle OverlayHandleFunc `json:"-"`
+	// TimeoutMs auto-closes the overlay after this many milliseconds when > 0.
+	// When the timer closes the overlay, [Context.Custom] returns [ErrOverlayTimedOut].
+	TimeoutMs int `json:"timeoutMs,omitempty"`
 }
 
 // RemoteOverlayBlocked is upstream ui.custom()'s `blocked` option: Kind is "question", "permission" or "auth" and Message is the line the
@@ -2000,11 +2007,27 @@ func (c Context) GetTheme(name string) (Theme, error) {
 	return resp.Theme, nil
 }
 
-// SetTheme switches the current theme by name.
-func (c Context) SetTheme(name string) (bool, string) {
-	result, err := c.callHost("ui.setTheme", map[string]string{"theme": name})
+// SetThemeOptions configures [Context.SetTheme].
+type SetThemeOptions struct {
+	// NoPersist applies the theme for this process only without saving the
+	// theme name to settings. Default (false) persists the selection.
+	NoPersist bool
+}
+
+// SetTheme switches the current theme by name. By default the theme name is
+// persisted to settings; pass [SetThemeOptions]{NoPersist: true} to apply it
+// for this process only.
+func (c Context) SetTheme(name string, opts ...SetThemeOptions) (bool, string) {
+	args := map[string]any{"theme": name}
+	if len(opts) > 0 && opts[0].NoPersist {
+		args["persist"] = false
+	}
+	result, err := c.callHost("ui.setTheme", args)
 	if err != nil || result == nil {
-		return false, err.Error()
+		if err != nil {
+			return false, err.Error()
+		}
+		return false, "no response"
 	}
 	var resp struct {
 		Success bool   `json:"success"`
@@ -2210,11 +2233,15 @@ func (c Context) runRemoteComponent(component overlayComponent, options any) (_ 
 		return nil, nil
 	}
 	var response struct {
-		Result any  `json:"result"`
-		Ok     bool `json:"ok"`
+		Result   any  `json:"result"`
+		Ok       bool `json:"ok"`
+		TimedOut bool `json:"timedOut,omitempty"`
 	}
 	if err := json.Unmarshal(result.Result, &response); err != nil {
 		return nil, err
+	}
+	if response.TimedOut {
+		return nil, ErrOverlayTimedOut
 	}
 	if !response.Ok {
 		return nil, nil
@@ -2540,6 +2567,97 @@ func (c Context) Abort() {
 // HasPendingMessages returns whether there are queued messages waiting.
 func (c Context) HasPendingMessages() (bool, error) {
 	return hostRequired[bool](c, "hasPendingMessages", nil, "pending")
+}
+
+// GetSteeringMessages returns queued steering user messages in admission order.
+func (c Context) GetSteeringMessages() ([]string, error) {
+	list, err := hostRequired[[]string](c, "getSteeringMessages", nil, "messages")
+	if list == nil && err == nil {
+		list = []string{}
+	}
+	return list, err
+}
+
+// GetFollowUpMessages returns queued follow-up user messages in admission order.
+func (c Context) GetFollowUpMessages() ([]string, error) {
+	list, err := hostRequired[[]string](c, "getFollowUpMessages", nil, "messages")
+	if list == nil && err == nil {
+		list = []string{}
+	}
+	return list, err
+}
+
+// RemoveSteeringMessage removes the queued steering message at index.
+// Returns whether a message was removed.
+func (c Context) RemoveSteeringMessage(index int) (bool, error) {
+	return hostRequired[bool](c, "removeSteeringMessage", map[string]int{"index": index}, "removed")
+}
+
+// RemoveFollowUpMessage removes the queued follow-up message at index.
+// Returns whether a message was removed.
+func (c Context) RemoveFollowUpMessage(index int) (bool, error) {
+	return hostRequired[bool](c, "removeFollowUpMessage", map[string]int{"index": index}, "removed")
+}
+
+// ClearSteeringQueue removes all queued steering messages.
+func (c Context) ClearSteeringQueue() error {
+	result, err := c.callHost("clearSteeringQueue", nil)
+	return callResultError(result, err)
+}
+
+// ClearFollowUpQueue removes all queued follow-up messages.
+func (c Context) ClearFollowUpQueue() error {
+	result, err := c.callHost("clearFollowUpQueue", nil)
+	return callResultError(result, err)
+}
+
+// ReadClipboardImage reads an image from the system clipboard.
+// Returns (nil, "", nil) when the clipboard holds no image.
+func (c Context) ReadClipboardImage() ([]byte, string, error) {
+	result, err := c.callHost("readClipboardImage", nil)
+	if err := callResultError(result, err); err != nil {
+		return nil, "", err
+	}
+	if result == nil || len(result.Result) == 0 || string(result.Result) == "null" {
+		return nil, "", nil
+	}
+	var resp struct {
+		Data     []byte `json:"data"`
+		MimeType string `json:"mimeType"`
+	}
+	if err := json.Unmarshal(result.Result, &resp); err != nil {
+		return nil, "", err
+	}
+	if len(resp.Data) == 0 {
+		return nil, "", nil
+	}
+	return resp.Data, resp.MimeType, nil
+}
+
+// GetServiceTier returns the session-scoped provider service tier, or "" when unset.
+func (c Context) GetServiceTier() (string, error) {
+	return hostRequired[string](c, "getServiceTier", nil, "serviceTier")
+}
+
+// SetServiceTier sets the session-scoped provider service tier for subsequent
+// provider requests until changed or cleared ("").
+func (c Context) SetServiceTier(tier string) error {
+	result, err := c.callHost("setServiceTier", map[string]string{"serviceTier": tier})
+	return callResultError(result, err)
+}
+
+// SetMaxTurns caps the number of model requests in the current (or next) agent
+// run. Effective before the next provider request is sent; values <= 0 clear
+// the cap. The cap is automatically cleared when the run ends. When the cap
+// stops a run, the agent_end event carries endReason "max_turns".
+func (c Context) SetMaxTurns(limit int) error {
+	result, err := c.callHost("setRunMaxTurns", map[string]int{"maxTurns": limit})
+	return callResultError(result, err)
+}
+
+// GetMaxTurns returns the current per-run model request cap, or 0 when unset.
+func (c Context) GetMaxTurns() (int, error) {
+	return hostRequired[int](c, "getRunMaxTurns", nil, "maxTurns")
 }
 
 // Shutdown triggers a graceful agent shutdown and exit.

@@ -274,6 +274,28 @@ func BindSessionExtensionActions(runner *inproc.Runner, bridge *subprocess.UIBri
 		}
 		return ""
 	})
+	bridge.SetHostAction("getServiceTier", func() string {
+		if sess := current(); sess != nil {
+			return sess.ServiceTier()
+		}
+		return ""
+	})
+	bridge.SetHostAction("setServiceTier", func(tier string) {
+		if sess := current(); sess != nil {
+			sess.SetServiceTier(tier)
+		}
+	})
+	bridge.SetHostAction("setRunMaxTurns", func(limit int) {
+		if sess := current(); sess != nil {
+			sess.SetRunMaxTurns(limit)
+		}
+	})
+	bridge.SetHostAction("getRunMaxTurns", func() int {
+		if sess := current(); sess != nil {
+			return sess.RunMaxTurns()
+		}
+		return 0
+	})
 	bridge.SetHostAction("getContextUsage", sessionContext.GetContextUsage)
 	bridge.SetHostAction("getSignal", sessionContext.GetSignal)
 
@@ -325,6 +347,40 @@ func BindSessionExtensionActions(runner *inproc.Runner, bridge *subprocess.UIBri
 	bridge.SetHostAction("isIdle", sessionContext.IsIdle)
 	bridge.SetHostAction("abort", sessionContext.Abort)
 	bridge.SetHostAction("hasPendingMessages", sessionContext.HasPendingMessages)
+	bridge.SetHostAction("getSteeringMessages", func() []string {
+		if sess := current(); sess != nil {
+			return sess.GetSteeringMessages()
+		}
+		return nil
+	})
+	bridge.SetHostAction("getFollowUpMessages", func() []string {
+		if sess := current(); sess != nil {
+			return sess.GetFollowUpMessages()
+		}
+		return nil
+	})
+	bridge.SetHostAction("removeSteeringMessage", func(index int) bool {
+		if sess := current(); sess != nil {
+			return sess.RemoveSteeringMessage(index)
+		}
+		return false
+	})
+	bridge.SetHostAction("removeFollowUpMessage", func(index int) bool {
+		if sess := current(); sess != nil {
+			return sess.RemoveFollowUpMessage(index)
+		}
+		return false
+	})
+	bridge.SetHostAction("clearSteeringQueue", func() {
+		if sess := current(); sess != nil {
+			sess.ClearSteeringQueue()
+		}
+	})
+	bridge.SetHostAction("clearFollowUpQueue", func() {
+		if sess := current(); sess != nil {
+			sess.ClearFollowUpQueue()
+		}
+	})
 	// exec is mode-independent in upstream: loader.ts's createExtensionContext
 	// binds ExtensionContext.exec the same way for every mode (print, JSON,
 	// RPC, interactive). Bind it once here so print, JSON, and RPC mode share
@@ -338,6 +394,7 @@ func BindSessionExtensionActions(runner *inproc.Runner, bridge *subprocess.UIBri
 		}
 		return extension.ExecCommand(ctx, cwd, command, args, opts)
 	})
+	bridge.SetHostAction("readClipboardImage", icodingagent.ReadClipboardImageContext)
 	bridge.BindCommandActions(extension.CommandActions{
 		NewSessionContext: func(ctx context.Context, opts *extension.NewSessionOptions) (extension.CancelledResult, error) {
 			if sess := current(); sess != nil {

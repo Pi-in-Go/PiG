@@ -101,6 +101,29 @@ func (q *PendingMessageQueue) ClearUserMessages() []AgentMessage {
 	return cleared
 }
 
+// RemoveUserMessageAt removes the user message at the given 0-based index
+// among queued user messages, keeping non-user messages in place. Returns the
+// removed message and true, or the zero value and false if index is out of range.
+func (q *PendingMessageQueue) RemoveUserMessageAt(index int) (AgentMessage, bool) {
+	if index < 0 {
+		return AgentMessage{}, false
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	userIdx := 0
+	for i, message := range q.messages {
+		if message.User == nil {
+			continue
+		}
+		if userIdx == index {
+			q.messages = append(q.messages[:i], q.messages[i+1:]...)
+			return message, true
+		}
+		userIdx++
+	}
+	return AgentMessage{}, false
+}
+
 // SetMode changes the drain mode.
 func (q *PendingMessageQueue) SetMode(mode QueueMode) {
 	q.mu.Lock()

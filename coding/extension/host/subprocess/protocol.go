@@ -1144,6 +1144,8 @@ type RemoteOverlayOpenPayload struct {
 	OverlayOptions *extension.OverlayLayout `json:"overlayOptions,omitempty"`
 	// Blocked is upstream ui.custom()'s blocked option, the status an inline component reports while it is visible.
 	Blocked *extension.CustomBlocked `json:"blocked,omitempty"`
+	// TimeoutMs auto-closes the overlay after this many milliseconds when > 0.
+	TimeoutMs int `json:"timeoutMs,omitempty"`
 }
 
 type RemoteOverlayControlPayload struct {

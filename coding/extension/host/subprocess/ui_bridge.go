@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"weak"
 
 	"github.com/MichaelKinsy/PiG/extensions/sdk/json"
@@ -358,6 +359,16 @@ type HostCallbacks struct {
 	// SetThinkingLevel sets the thinking level.
 	// upstream: types.ts:1461
 	SetThinkingLevel func(level string)
+	// GetServiceTier returns the session-scoped provider service tier.
+	GetServiceTier func() string
+
+	// SetServiceTier sets the session-scoped provider service tier ("" clears).
+	SetServiceTier func(tier string)
+	// SetRunMaxTurns caps the number of model requests for the current/next run.
+	SetRunMaxTurns func(limit int)
+
+	// GetRunMaxTurns returns the current per-run model request cap (0 = unlimited).
+	GetRunMaxTurns func() int
 
 	// GetContextUsage returns context window utilization data.
 	// upstream: runner.ts:614-617
@@ -481,6 +492,23 @@ type HostCallbacks struct {
 	// HasPendingMessages returns whether there are queued messages waiting.
 	// upstream: types.ts:313
 	HasPendingMessages func() bool
+	// GetSteeringMessages returns queued steering user messages in admission order.
+	GetSteeringMessages func() []string
+
+	// GetFollowUpMessages returns queued follow-up user messages in admission order.
+	GetFollowUpMessages func() []string
+
+	// RemoveSteeringMessage removes one queued steering message by index.
+	RemoveSteeringMessage func(index int) bool
+
+	// RemoveFollowUpMessage removes one queued follow-up message by index.
+	RemoveFollowUpMessage func(index int) bool
+
+	// ClearSteeringQueue removes all queued steering messages.
+	ClearSteeringQueue func()
+
+	// ClearFollowUpQueue removes all queued follow-up messages.
+	ClearFollowUpQueue func()
 
 	// Shutdown triggers a graceful shutdown and exit.
 	// upstream: types.ts:315
@@ -489,6 +517,9 @@ type HostCallbacks struct {
 	// Compact triggers compaction without awaiting completion.
 	// upstream: types.ts:319
 	Compact func(context.Context, *extension.CompactOptions)
+	// ReadClipboardImage reads an image from the system clipboard.
+	// Returns (nil, "", nil) when the clipboard holds no image.
+	ReadClipboardImage func(context.Context) ([]byte, string, error)
 
 	// Command-only session control.
 
@@ -1352,6 +1383,14 @@ func (b *UIBridge) SetHostAction(key string, fn any) {
 		b.actions.GetThinkingLevel = fn.(func() string)
 	case "setThinkingLevel":
 		b.actions.SetThinkingLevel = fn.(func(string))
+	case "getServiceTier":
+		b.actions.GetServiceTier = fn.(func() string)
+	case "setServiceTier":
+		b.actions.SetServiceTier = fn.(func(string))
+	case "setRunMaxTurns":
+		b.actions.SetRunMaxTurns = fn.(func(int))
+	case "getRunMaxTurns":
+		b.actions.GetRunMaxTurns = fn.(func() int)
 	case "getContextUsage":
 		b.actions.GetContextUsage = fn.(func() *extension.ContextUsage)
 	case "getSystemPrompt":
@@ -1404,6 +1443,18 @@ func (b *UIBridge) SetHostAction(key string, fn any) {
 		b.actions.Abort = fn.(func())
 	case "hasPendingMessages":
 		b.actions.HasPendingMessages = fn.(func() bool)
+	case "getSteeringMessages":
+		b.actions.GetSteeringMessages = fn.(func() []string)
+	case "getFollowUpMessages":
+		b.actions.GetFollowUpMessages = fn.(func() []string)
+	case "removeSteeringMessage":
+		b.actions.RemoveSteeringMessage = fn.(func(int) bool)
+	case "removeFollowUpMessage":
+		b.actions.RemoveFollowUpMessage = fn.(func(int) bool)
+	case "clearSteeringQueue":
+		b.actions.ClearSteeringQueue = fn.(func())
+	case "clearFollowUpQueue":
+		b.actions.ClearFollowUpQueue = fn.(func())
 	case "shutdown":
 		b.actions.Shutdown = fn.(func())
 	case "compact":
@@ -1475,6 +1526,8 @@ func (b *UIBridge) SetHostAction(key string, fn any) {
 		b.actions.SessionRead = fn.(func(string, json.RawMessage) (any, error))
 	case "setSessionName":
 		b.actions.SetSessionName = fn.(func(string) error)
+	case "readClipboardImage":
+		b.actions.ReadClipboardImage = fn.(func(context.Context) ([]byte, string, error))
 	default:
 		b.mu.Unlock()
 		// Every key is a literal in pig's own startup wiring, so an unknown one
@@ -1733,6 +1786,14 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleGetThinkingLevel(actions)
 	case "setThinkingLevel":
 		return b.handleSetThinkingLevel(actions, call.Args)
+	case "getServiceTier":
+		return b.handleGetServiceTier(actions)
+	case "setRunMaxTurns":
+		return b.handleSetRunMaxTurns(actions, call.Args)
+	case "getRunMaxTurns":
+		return b.handleGetRunMaxTurns(actions)
+	case "setServiceTier":
+		return b.handleSetServiceTier(actions, call.Args)
 	case "getContextUsage":
 		return b.handleGetContextUsage(actions)
 	case "getSystemPrompt":
@@ -1784,10 +1845,24 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleAbort(actions)
 	case "hasPendingMessages":
 		return b.handleHasPendingMessages(actions)
+	case "getSteeringMessages":
+		return b.handleGetSteeringMessages(actions)
+	case "getFollowUpMessages":
+		return b.handleGetFollowUpMessages(actions)
+	case "removeSteeringMessage":
+		return b.handleRemoveSteeringMessage(actions, call.Args)
+	case "removeFollowUpMessage":
+		return b.handleRemoveFollowUpMessage(actions, call.Args)
+	case "clearSteeringQueue":
+		return b.handleClearSteeringQueue(actions)
+	case "clearFollowUpQueue":
+		return b.handleClearFollowUpQueue(actions)
 	case "shutdown":
 		return b.handleShutdown(actions)
 	case "compact":
 		return b.handleCompact(ctx, actions, call.Args)
+	case "readClipboardImage":
+		return b.handleReadClipboardImage(ctx, actions)
 
 	// Session control.
 	case "waitForIdle":
@@ -2737,6 +2812,138 @@ func (b *UIBridge) handleHasPendingMessages(actions *HostCallbacks) (*CallResult
 	return &CallResultPayload{Result: result}, nil
 }
 
+func (b *UIBridge) handleGetSteeringMessages(actions *HostCallbacks) (*CallResultPayload, error) {
+	var messages []string
+	if actions != nil && actions.GetSteeringMessages != nil {
+		messages = actions.GetSteeringMessages()
+	}
+	if messages == nil {
+		messages = []string{}
+	}
+	result, _ := json.Marshal(map[string]any{"messages": messages})
+	return &CallResultPayload{Result: result}, nil
+}
+
+func (b *UIBridge) handleGetFollowUpMessages(actions *HostCallbacks) (*CallResultPayload, error) {
+	var messages []string
+	if actions != nil && actions.GetFollowUpMessages != nil {
+		messages = actions.GetFollowUpMessages()
+	}
+	if messages == nil {
+		messages = []string{}
+	}
+	result, _ := json.Marshal(map[string]any{"messages": messages})
+	return &CallResultPayload{Result: result}, nil
+}
+
+func (b *UIBridge) handleRemoveSteeringMessage(actions *HostCallbacks, args json.RawMessage) (*CallResultPayload, error) {
+	var p struct {
+		Index int `json:"index"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return nil, fmt.Errorf("parse removeSteeringMessage args: %w", err)
+	}
+	removed := false
+	if actions != nil && actions.RemoveSteeringMessage != nil {
+		removed = actions.RemoveSteeringMessage(p.Index)
+	}
+	result, _ := json.Marshal(map[string]any{"removed": removed})
+	return &CallResultPayload{Result: result}, nil
+}
+
+func (b *UIBridge) handleRemoveFollowUpMessage(actions *HostCallbacks, args json.RawMessage) (*CallResultPayload, error) {
+	var p struct {
+		Index int `json:"index"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return nil, fmt.Errorf("parse removeFollowUpMessage args: %w", err)
+	}
+	removed := false
+	if actions != nil && actions.RemoveFollowUpMessage != nil {
+		removed = actions.RemoveFollowUpMessage(p.Index)
+	}
+	result, _ := json.Marshal(map[string]any{"removed": removed})
+	return &CallResultPayload{Result: result}, nil
+}
+
+func (b *UIBridge) handleClearSteeringQueue(actions *HostCallbacks) (*CallResultPayload, error) {
+	if actions != nil && actions.ClearSteeringQueue != nil {
+		actions.ClearSteeringQueue()
+	}
+	return &CallResultPayload{}, nil
+}
+
+func (b *UIBridge) handleClearFollowUpQueue(actions *HostCallbacks) (*CallResultPayload, error) {
+	if actions != nil && actions.ClearFollowUpQueue != nil {
+		actions.ClearFollowUpQueue()
+	}
+	return &CallResultPayload{}, nil
+}
+
+func (b *UIBridge) handleReadClipboardImage(ctx context.Context, actions *HostCallbacks) (*CallResultPayload, error) {
+	if actions == nil || actions.ReadClipboardImage == nil {
+		result, _ := json.Marshal(map[string]any{})
+		return &CallResultPayload{Result: result}, nil
+	}
+	data, mime, err := actions.ReadClipboardImage(ctx)
+	if err != nil {
+		return &CallResultPayload{Error: &ErrorInfo{Code: "clipboard_error", Message: err.Error()}}, nil
+	}
+	if len(data) == 0 {
+		result, _ := json.Marshal(map[string]any{})
+		return &CallResultPayload{Result: result}, nil
+	}
+	result, err := json.Marshal(map[string]any{"data": data, "mimeType": mime})
+	if err != nil {
+		return nil, err
+	}
+	return &CallResultPayload{Result: result}, nil
+}
+
+func (b *UIBridge) handleGetServiceTier(actions *HostCallbacks) (*CallResultPayload, error) {
+	tier := ""
+	if actions != nil && actions.GetServiceTier != nil {
+		tier = actions.GetServiceTier()
+	}
+	result, _ := json.Marshal(map[string]any{"serviceTier": tier})
+	return &CallResultPayload{Result: result}, nil
+}
+
+func (b *UIBridge) handleSetServiceTier(actions *HostCallbacks, args json.RawMessage) (*CallResultPayload, error) {
+	var p struct {
+		ServiceTier string `json:"serviceTier"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return nil, fmt.Errorf("parse setServiceTier args: %w", err)
+	}
+	if actions != nil && actions.SetServiceTier != nil {
+		actions.SetServiceTier(p.ServiceTier)
+	}
+	return &CallResultPayload{}, nil
+}
+
+func (b *UIBridge) handleSetRunMaxTurns(actions *HostCallbacks, args json.RawMessage) (*CallResultPayload, error) {
+	var p struct {
+		MaxTurns int `json:"maxTurns"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return nil, fmt.Errorf("parse setRunMaxTurns args: %w", err)
+	}
+	if actions != nil && actions.SetRunMaxTurns != nil {
+		actions.SetRunMaxTurns(p.MaxTurns)
+	}
+	return &CallResultPayload{}, nil
+}
+
+func (b *UIBridge) handleGetRunMaxTurns(actions *HostCallbacks) (*CallResultPayload, error) {
+	limit := 0
+	if actions != nil && actions.GetRunMaxTurns != nil {
+		limit = actions.GetRunMaxTurns()
+	}
+	result, _ := json.Marshal(map[string]any{"maxTurns": limit})
+	return &CallResultPayload{Result: result}, nil
+}
+
 func (b *UIBridge) handleShutdown(actions *HostCallbacks) (*CallResultPayload, error) {
 	if actions != nil && actions.Shutdown != nil {
 		actions.Shutdown()
@@ -3239,6 +3446,17 @@ func (b *UIBridge) handleCustom(ctx context.Context, extName string, owner *Conn
 	stopCancel := context.AfterFunc(ctx, func() { proxy.Close(nil) })
 	defer stopCancel()
 
+	type remoteOverlayTimedOut struct{}
+	var timeoutTimer *time.Timer
+	var timeoutMu sync.Mutex
+	defer func() {
+		timeoutMu.Lock()
+		if timeoutTimer != nil {
+			timeoutTimer.Stop()
+		}
+		timeoutMu.Unlock()
+	}()
+
 	host := &customOverlayHost{ctx: ctx, bridge: b, extName: extName, owner: owner, key: p.Key, ui: ui}
 	value, ok := ui.RunRemoteOverlay(
 		extension.RemoteOverlayOptions{
@@ -3248,10 +3466,20 @@ func (b *UIBridge) handleCustom(ctx context.Context, extName string, owner *Conn
 			Overlay:        p.Overlay,
 			Layout:         p.OverlayOptions,
 			Blocked:        p.Blocked,
+			TimeoutMs:      p.TimeoutMs,
 		},
 		host,
 		func(h extension.RemoteOverlayHandle) {
 			proxy.SetTarget(h)
+			if p.TimeoutMs > 0 {
+				timeoutMu.Lock()
+				if timeoutTimer == nil {
+					timeoutTimer = time.AfterFunc(time.Duration(p.TimeoutMs)*time.Millisecond, func() {
+						proxy.Close(remoteOverlayTimedOut{})
+					})
+				}
+				timeoutMu.Unlock()
+			}
 			extension.CallInitiated(ctx)
 			if p.HasHandle && p.Overlay && owner != nil {
 				if err := sendCustomOpened(ctx, owner, p.Key, proxy); err != nil {
@@ -3264,6 +3492,10 @@ func (b *UIBridge) handleCustom(ctx context.Context, extName string, owner *Conn
 		// rpc-mode.ts custom(): a UI without overlays resolves custom UI to undefined.
 		//portlint:allow mapkeyorder single-key map
 		result, _ := json.Marshal(map[string]any{"ok": false})
+		return &CallResultPayload{Result: result}, nil
+	}
+	if _, timedOut := value.(remoteOverlayTimedOut); timedOut {
+		result, _ := json.Marshal(map[string]any{"ok": true, "timedOut": true})
 		return &CallResultPayload{Result: result}, nil
 	}
 	if overlayErr, ok := value.(remoteOverlayError); ok {
@@ -3978,12 +4210,17 @@ func (b *UIBridge) handleGetTheme(ui extension.UIContext, args json.RawMessage) 
 
 func (b *UIBridge) handleSetTheme(ui extension.UIContext, args json.RawMessage) (*CallResultPayload, error) {
 	var p struct {
-		Theme string `json:"theme"`
+		Theme   string `json:"theme"`
+		Persist *bool  `json:"persist,omitempty"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return nil, fmt.Errorf("parse setTheme args: %w", err)
 	}
-	res := ui.SetTheme(extension.ThemeName(p.Theme))
+	var selection extension.ThemeSelection = extension.ThemeName(p.Theme)
+	if p.Persist != nil && !*p.Persist {
+		selection = extension.ThemeNameTransient(p.Theme)
+	}
+	res := ui.SetTheme(selection)
 	result, _ := json.Marshal(res)
 	return &CallResultPayload{Result: result}, nil
 }

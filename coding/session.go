@@ -2082,6 +2082,58 @@ func (s *Session) ClearQueue() (steering, followUp []string) {
 	return steering, followUp
 }
 
+// ClearSteeringQueue removes and returns all queued steering user-message text.
+func (s *Session) ClearSteeringQueue() []string {
+	s.agent.ClearQueuedSteeringUserMessages()
+	s.queueMu.Lock()
+	steering := append([]string{}, s.queuedSteering...)
+	s.queuedSteering = nil
+	s.queueMu.Unlock()
+	s.emitQueueUpdate()
+	return steering
+}
+
+// ClearFollowUpQueue removes and returns all queued follow-up user-message text.
+func (s *Session) ClearFollowUpQueue() []string {
+	s.agent.ClearQueuedFollowUpUserMessages()
+	s.queueMu.Lock()
+	followUp := append([]string{}, s.queuedFollowUp...)
+	s.queuedFollowUp = nil
+	s.queueMu.Unlock()
+	s.emitQueueUpdate()
+	return followUp
+}
+
+// RemoveSteeringMessage removes the queued steering user message at index.
+// Returns false if index is out of range.
+func (s *Session) RemoveSteeringMessage(index int) bool {
+	s.queueMu.Lock()
+	if index < 0 || index >= len(s.queuedSteering) {
+		s.queueMu.Unlock()
+		return false
+	}
+	s.queuedSteering = append(s.queuedSteering[:index], s.queuedSteering[index+1:]...)
+	s.queueMu.Unlock()
+	s.agent.RemoveQueuedSteeringUserMessage(index)
+	s.emitQueueUpdate()
+	return true
+}
+
+// RemoveFollowUpMessage removes the queued follow-up user message at index.
+// Returns false if index is out of range.
+func (s *Session) RemoveFollowUpMessage(index int) bool {
+	s.queueMu.Lock()
+	if index < 0 || index >= len(s.queuedFollowUp) {
+		s.queueMu.Unlock()
+		return false
+	}
+	s.queuedFollowUp = append(s.queuedFollowUp[:index], s.queuedFollowUp[index+1:]...)
+	s.queueMu.Unlock()
+	s.agent.RemoveQueuedFollowUpUserMessage(index)
+	s.emitQueueUpdate()
+	return true
+}
+
 // PendingMessageCount returns the number of queued steering and follow-up
 // messages.
 func (s *Session) PendingMessageCount() int {
@@ -2221,6 +2273,28 @@ func (s *Session) setThinkingLevelState(level ai.ModelThinkingLevel, options ...
 			})
 		}
 	}, nil
+}
+
+// ServiceTier returns the session-scoped provider service tier, or "" when unset.
+func (s *Session) ServiceTier() string {
+	return s.agent.ServiceTier()
+}
+
+// SetServiceTier sets the provider service tier for subsequent requests in this
+// session until changed or cleared ("").
+func (s *Session) SetServiceTier(tier string) {
+	s.agent.SetServiceTier(tier)
+}
+
+// SetRunMaxTurns caps the number of model requests for the current (or next)
+// agent run. Values <= 0 clear the cap; cleared automatically when the run ends.
+func (s *Session) SetRunMaxTurns(limit int) {
+	s.agent.SetRunMaxTurns(limit)
+}
+
+// RunMaxTurns returns the current per-run model request cap, or 0 when unset.
+func (s *Session) RunMaxTurns() int {
+	return s.agent.RunMaxTurns()
 }
 
 // ─── Direct bash execution ───────────────────────────────────────────────────

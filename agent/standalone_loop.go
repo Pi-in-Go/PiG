@@ -72,7 +72,11 @@ type loopHost struct {
 	streamFn func() StreamFn
 	// requestOptions adjusts the options of every request with state the owner may replace while the run is active.
 	requestOptions func(*ai.StreamOptions)
-	timings        *Recorder
+	// maxTurns returns the effective turn cap for the next provider request,
+	// combining any static AgentLoopConfig.MaxTurns with a live per-run cap.
+	// Nil falls back to cfg.MaxTurns.
+	maxTurns func() int
+	timings  *Recorder
 	// validated remembers the history values the run's requests have already validated, so a turn validates its new messages and not the history.
 	validated *ai.ValidationMemo
 	// llm converts the context for the provider when the owner remembers earlier conversions; nil converts every message.

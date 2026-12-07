@@ -609,6 +609,28 @@ func (m *InteractiveMode) wireSubprocessHostCallbacks() func() {
 	b.SetHostAction("refreshTools", func() error { return m.refreshSessionTools(true) })
 	b.SetHostAction("getThinkingLevel", func() string { return string(m.extensionThinkingLevel()) })
 	b.SetHostAction("setThinkingLevel", func(level string) { m.setExtensionThinkingLevel(ai.ModelThinkingLevel(level)) })
+	b.SetHostAction("getServiceTier", func() string {
+		if m.agent != nil {
+			return m.agent.ServiceTier()
+		}
+		return ""
+	})
+	b.SetHostAction("setServiceTier", func(tier string) {
+		if m.agent != nil {
+			m.agent.SetServiceTier(tier)
+		}
+	})
+	b.SetHostAction("setRunMaxTurns", func(limit int) {
+		if m.agent != nil {
+			m.agent.SetRunMaxTurns(limit)
+		}
+	})
+	b.SetHostAction("getRunMaxTurns", func() int {
+		if m.agent != nil {
+			return m.agent.RunMaxTurns()
+		}
+		return 0
+	})
 	b.SetHostAction("isIdle", m.extensionIsIdle)
 	b.SetHostAction("getSignal", m.extensionSignal)
 	b.SetHostAction("isProjectTrusted", func() bool { return m.projectTrusted() })
@@ -620,7 +642,14 @@ func (m *InteractiveMode) wireSubprocessHostCallbacks() func() {
 	b.SetHostAction("abort", m.extensionAbort)
 	b.SetHostAction("getScopedModels", m.extensionScopedModels)
 	b.SetHostAction("hasPendingMessages", m.extensionHasPendingMessages)
+	b.SetHostAction("getSteeringMessages", m.extensionGetSteeringMessages)
+	b.SetHostAction("getFollowUpMessages", m.extensionGetFollowUpMessages)
+	b.SetHostAction("removeSteeringMessage", m.extensionRemoveSteeringMessage)
+	b.SetHostAction("removeFollowUpMessage", m.extensionRemoveFollowUpMessage)
+	b.SetHostAction("clearSteeringQueue", m.extensionClearSteeringQueue)
+	b.SetHostAction("clearFollowUpQueue", m.extensionClearFollowUpQueue)
 	b.SetHostAction("shutdown", m.requestExtensionShutdown)
+	b.SetHostAction("readClipboardImage", ReadClipboardImageContext)
 	b.SetHostAction("waitForIdle", func(ctx context.Context) error {
 		extension.CallInitiated(ctx)
 		return m.waitForIdle(m.runCtx)
@@ -1920,4 +1949,74 @@ func (m *InteractiveMode) extensionHasPendingMessages() bool {
 		}
 	}
 	return false
+}
+
+func (m *InteractiveMode) extensionGetSteeringMessages() []string {
+	if m.agent == nil {
+		return []string{}
+	}
+	steering, _ := m.agent.PendingMessages()
+	out, _ := collectQueuedTexts(steering, nil, nil)
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+func (m *InteractiveMode) extensionGetFollowUpMessages() []string {
+	if m.agent == nil {
+		return []string{}
+	}
+	_, followUps := m.agent.PendingMessages()
+	_, out := collectQueuedTexts(nil, followUps, nil)
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+func (m *InteractiveMode) extensionRemoveSteeringMessage(index int) bool {
+	if m.agent == nil {
+		return false
+	}
+	if !m.agent.RemoveQueuedSteeringUserMessage(index) {
+		return false
+	}
+	m.refreshPendingDisplayAsync()
+	return true
+}
+
+func (m *InteractiveMode) extensionRemoveFollowUpMessage(index int) bool {
+	if m.agent == nil {
+		return false
+	}
+	if !m.agent.RemoveQueuedFollowUpUserMessage(index) {
+		return false
+	}
+	m.refreshPendingDisplayAsync()
+	return true
+}
+
+func (m *InteractiveMode) extensionClearSteeringQueue() {
+	if m.agent == nil {
+		return
+	}
+	m.agent.ClearQueuedSteeringUserMessages()
+	m.refreshPendingDisplayAsync()
+}
+
+func (m *InteractiveMode) extensionClearFollowUpQueue() {
+	if m.agent == nil {
+		return
+	}
+	m.agent.ClearQueuedFollowUpUserMessages()
+	m.refreshPendingDisplayAsync()
+}
+
+func (m *InteractiveMode) refreshPendingDisplayAsync() {
+	if m.runCtx == nil {
+		m.updatePendingMessagesDisplay()
+		return
+	}
+	_ = m.postToMain(m.runCtx, m.updatePendingMessagesDisplay)
 }

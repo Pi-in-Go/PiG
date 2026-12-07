@@ -278,7 +278,7 @@ func TestEmitHelpers_NilRunnerIsNoOp(t *testing.T) {
 	_ = emitBeforeAgentStart(nil, "x", extension.BuildSystemPromptOptions{})
 	_, _ = emitUserBash(t.Context(), nil, "ls", "/", false)
 	emitAgentStart(nil)
-	emitAgentEnd(nil, nil, false, nil)
+	emitAgentEnd(nil, nil, false, "", nil)
 	emitTurnStart(nil, 0)
 	emitTurnEnd(nil, agent.TurnEndEvent{}, nil)
 	emitMessageStart(nil, agent.MessageStartEvent{}, agent.AgentMessage{}, nil)
@@ -331,7 +331,7 @@ func TestEmitAgentStart_BridgesToRunner(t *testing.T) {
 func TestEmitAgentEnd_BridgesToRunner(t *testing.T) {
 	var fired atomic.Int32
 	fresh := makeFreshWithHandler(t, EventAgentEnd, func() { fired.Add(1) })
-	emitAgentEnd(fresh, nil, false, nil)
+	emitAgentEnd(fresh, nil, false, "", nil)
 	if got := fired.Load(); got != 1 {
 		t.Errorf("agent_end handler fired %d times, want 1", got)
 	}
@@ -355,7 +355,7 @@ func TestEmitAgentEnd_BridgesPayload(t *testing.T) {
 	}
 	fresh := inproc.NewRunner([]extension.Extension{ext}, ".")
 	msgs := []agent.AgentMessage{{}, {}}
-	emitAgentEnd(fresh, msgs, true, nil)
+	emitAgentEnd(fresh, msgs, true, "", nil)
 	got := captured.Load()
 	if got == nil {
 		t.Fatal("handler did not fire")

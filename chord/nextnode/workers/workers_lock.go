@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"time"
 )
 
 // Ports packages/chord/src/node/workers/lock.ts. Process locks (slice 10 §3, Chord v1's `processLock`): one live
@@ -232,12 +233,32 @@ func waitWhileHeld(location lockLocation, ctx context.Context) (bool, error) {
 	if ctx.Err() != nil {
 		return false, context.Cause(ctx)
 	}
-	conn, err := platformDialLock(location, ctx)
-	if err != nil {
+	// A concurrent binder on Unix creates the socket file in bind(2) before
+	// listen(2) runs, so a racing waiter can see ECONNREFUSED during that tiny
+	// window even though a live holder is about to listen. Probe once more after
+	// a brief pause before concluding the file is stale.
+	var conn net.Conn
+	var err error
+	for attempt := range 2 {
+		conn, err = platformDialLock(location, ctx)
+		if err == nil {
+			break
+		}
 		if ctx.Err() != nil {
 			return false, context.Cause(ctx)
 		}
-		return !lockRefused(err), nil
+		if !lockRefused(err) {
+			return true, nil
+		}
+		if attempt == 0 && location.kind == lockFile {
+			select {
+			case <-time.After(10 * time.Millisecond):
+				continue
+			case <-ctx.Done():
+				return false, context.Cause(ctx)
+			}
+		}
+		return false, nil
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	// The holder never answers: the read ends when it closes the connection.

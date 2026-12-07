@@ -503,6 +503,9 @@ type AgentStartEvent struct{}
 type AgentEndEvent struct {
 	Messages  []AgentMessage
 	WillRetry bool
+	// EndReason is non-empty when the run stopped due to a pig-additive
+	// control condition such as "max_turns". Empty for normal completion.
+	EndReason string
 }
 
 // AgentSettledEvent fires once an agent run has fully settled: no automatic
@@ -853,6 +856,7 @@ type AgentOptions struct {
 	ThinkingLevel   ai.ModelThinkingLevel
 	ThinkingBudgets *ai.ThinkingBudgets
 	Transport       ai.Transport
+	ServiceTier     string
 	// SessionID is forwarded to the provider for prompt caching
 	// (OpenAI prompt_cache_key). Set by the session wrapper when
 	// the session has a stable identifier.
@@ -1011,6 +1015,9 @@ type Agent struct {
 	streamingDeferred bool
 	pendingToolCalls  []string
 	errorMessage      string
+	// runMaxTurns is a per-run cap set via SetRunMaxTurns (0 = none). Cleared
+	// when the run finishes in releaseRun.
+	runMaxTurns int
 
 	// beforeProviderHook transforms the provider's final wire payload.
 	// Mirrors upstream before_provider_request via StreamOptions.OnPayload.
@@ -1253,6 +1260,7 @@ func (a *Agent) releaseRun() {
 	a.stopParentCancel = nil
 	close(a.runDone)
 	a.runDone = nil
+	a.runMaxTurns = 0
 	a.listeners = slices.DeleteFunc(a.listeners, func(listener *agentListener) bool { return listener.removed.Load() })
 }
 
@@ -1672,6 +1680,42 @@ func (a *Agent) SetIdentity(identity *ai.ClientIdentity) {
 	a.opts.Identity = identity
 }
 
+// ServiceTier returns the session-scoped service tier forwarded to provider
+// requests, or "" when unset.
+func (a *Agent) ServiceTier() string {
+	a.stateMu.RLock()
+	defer a.stateMu.RUnlock()
+	return a.opts.ServiceTier
+}
+
+// SetServiceTier sets the service tier forwarded to subsequent provider
+// requests until changed or cleared ("").
+func (a *Agent) SetServiceTier(tier string) {
+	a.stateMu.Lock()
+	defer a.stateMu.Unlock()
+	a.opts.ServiceTier = tier
+}
+
+// RunMaxTurns returns the per-run maximum number of model requests set via
+// SetRunMaxTurns, or 0 when unset.
+func (a *Agent) RunMaxTurns() int {
+	a.stateMu.RLock()
+	defer a.stateMu.RUnlock()
+	return a.runMaxTurns
+}
+
+// SetRunMaxTurns caps the number of model requests for the current (or next)
+// agent run. Effective before the next provider request is sent; values <= 0
+// clear the per-run cap. Automatically cleared when the run ends.
+func (a *Agent) SetRunMaxTurns(limit int) {
+	if limit < 0 {
+		limit = 0
+	}
+	a.stateMu.Lock()
+	defer a.stateMu.Unlock()
+	a.runMaxTurns = limit
+}
+
 // SetToolExecution replaces the batch strategy for assistant messages with several tool calls, for future runs. Mirrors assigning upstream Agent.toolExecution (agent.ts:191).
 func (a *Agent) SetToolExecution(mode ToolExecutionMode) {
 	a.stateMu.Lock()
@@ -1790,6 +1834,32 @@ func (a *Agent) ClearAllQueues() {
 func (a *Agent) ClearQueuedUserMessages() {
 	a.steeringQueue.ClearUserMessages()
 	a.followUpQueue.ClearUserMessages()
+}
+
+// ClearQueuedSteeringUserMessages removes queued user messages from the
+// steering queue and keeps queued custom messages in place.
+func (a *Agent) ClearQueuedSteeringUserMessages() {
+	a.steeringQueue.ClearUserMessages()
+}
+
+// ClearQueuedFollowUpUserMessages removes queued user messages from the
+// follow-up queue and keeps queued custom messages in place.
+func (a *Agent) ClearQueuedFollowUpUserMessages() {
+	a.followUpQueue.ClearUserMessages()
+}
+
+// RemoveQueuedSteeringUserMessage removes the user message at index in the
+// steering queue (0-based among user messages). Returns false if out of range.
+func (a *Agent) RemoveQueuedSteeringUserMessage(index int) bool {
+	_, ok := a.steeringQueue.RemoveUserMessageAt(index)
+	return ok
+}
+
+// RemoveQueuedFollowUpUserMessage removes the user message at index in the
+// follow-up queue (0-based among user messages). Returns false if out of range.
+func (a *Agent) RemoveQueuedFollowUpUserMessage(index int) bool {
+	_, ok := a.followUpQueue.RemoveUserMessageAt(index)
+	return ok
 }
 
 // PeekQueuedMessages previews the messages selected for the next turn without

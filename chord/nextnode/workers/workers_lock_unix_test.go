@@ -100,3 +100,56 @@ func TestLockSeamForcesSocketFileLocksOnUnix(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// On macOS two binders in one process racing on the same socket file can fail with EEXIST instead of EADDRINUSE;
+// lockInUse must treat both as in use so the second goroutine waits for the first rather than returning an error.
+func TestProcessLockSamePathConcurrentGoroutines(t *testing.T) {
+	if !lockInUse(&net.OpError{Op: "listen", Net: "unix", Err: os.NewSyscallError("bind", syscall.EEXIST)}) {
+		t.Fatal("lockInUse(EEXIST) = false, want true")
+	}
+	dir := shortLockDir(t)
+	restore := lockseam.ForceSocketFile(dir)
+	t.Cleanup(restore)
+
+	name := fmt.Sprintf("chord-race-test-%d-%d", os.Getpid(), time.Now().UnixNano())
+	start := make(chan struct{})
+	type outcome struct {
+		acquired time.Time
+		released time.Time
+		err      error
+	}
+	results := make(chan outcome, 2)
+	for range 2 {
+		go func() {
+			<-start
+			held, err := ProcessLock(name, chordctx.Background())
+			if err != nil {
+				results <- outcome{err: err}
+				return
+			}
+			acquired := time.Now()
+			time.Sleep(15 * time.Millisecond)
+			released := time.Now()
+			if err := held.Release(); err != nil {
+				results <- outcome{err: err}
+				return
+			}
+			results <- outcome{acquired: acquired, released: released}
+		}()
+	}
+	close(start)
+	first := <-results
+	second := <-results
+	if first.err != nil {
+		t.Fatalf("first binder failed: %v", first.err)
+	}
+	if second.err != nil {
+		t.Fatalf("second binder failed: %v", second.err)
+	}
+	if first.acquired.After(second.acquired) {
+		first, second = second, first
+	}
+	if second.acquired.Before(first.released) {
+		t.Fatalf("second binder acquired at %v before first released at %v", second.acquired, first.released)
+	}
+}

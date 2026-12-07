@@ -64,11 +64,16 @@ type ThemeSelection interface {
 // ThemeName selects a theme by name.
 type ThemeName string
 
+// ThemeNameTransient selects a theme by name for this process only, without
+// persisting the selection to settings.
+type ThemeNameTransient string
+
 // ThemeInstance selects a theme object, which has no name to look up and nothing to watch.
 type ThemeInstance struct{ Theme *tui.Theme }
 
-func (ThemeName) themeSelection()     {}
-func (ThemeInstance) themeSelection() {}
+func (ThemeName) themeSelection()          {}
+func (ThemeNameTransient) themeSelection() {}
+func (ThemeInstance) themeSelection()      {}
 
 // EditorFactory builds an extension's editor component (types.ts:143
 // `(tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager) => EditorComponent`). keybindings is the merged keybinding table

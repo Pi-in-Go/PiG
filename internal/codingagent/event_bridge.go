@@ -68,7 +68,7 @@ func withEventSequences(ctx context.Context, sequence MessageSequencer, sequence
 
 // emitAgentEnd dispatches an agent_end event.
 // upstream: agent-session.ts:618: includes messages.
-func emitAgentEnd(runner *inproc.Runner, messages []agent.AgentMessage, willRetry bool, sequence MessageSequencer) {
+func emitAgentEnd(runner *inproc.Runner, messages []agent.AgentMessage, willRetry bool, endReason string, sequence MessageSequencer) {
 	if runner != nil && runner.HasHandlers(EventAgentEnd) {
 		sequences := func() []uint64 {
 			sequences := make([]uint64, len(messages))
@@ -78,8 +78,9 @@ func emitAgentEnd(runner *inproc.Runner, messages []agent.AgentMessage, willRetr
 			return sequences
 		}
 		_, _ = runner.Emit(withEventSequences(context.Background(), sequence, sequences), extension.AgentEndEvent{
-			Type:     EventAgentEnd,
-			Messages: messages,
+			Type:      EventAgentEnd,
+			Messages:  messages,
+			EndReason: endReason,
 		})
 	}
 }
@@ -402,7 +403,7 @@ func DispatchAgentLoopEvent(runner *inproc.Runner, ev agent.AgentEvent, currentM
 	case agent.AgentStartEvent:
 		emitAgentStart(runner)
 	case agent.AgentEndEvent:
-		emitAgentEnd(runner, e.Messages, e.WillRetry, sequence)
+		emitAgentEnd(runner, e.Messages, e.WillRetry, e.EndReason, sequence)
 	case agent.AgentSettledEvent:
 		emitAgentSettled(runner, e.Aborted)
 	case agent.TurnStartEvent:

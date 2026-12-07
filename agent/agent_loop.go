@@ -35,6 +35,7 @@ func (a *Agent) createLoopConfig(skipInitialSteeringPoll bool) AgentLoopConfig {
 		OnPayload:             a.beforeProviderHook,
 		MaxRetryDelayMs:       a.opts.MaxRetryDelayMs,
 		Identity:              a.opts.Identity,
+		ServiceTier:           a.opts.ServiceTier,
 	}
 	convertToLlm, toolExecution := a.opts.ConvertToLlm, a.opts.ToolExecution
 	transformContext := a.transformContext
@@ -105,7 +106,20 @@ func (a *Agent) loopHost(cfg AgentLoopConfig) *loopHost {
 		requestOptions: func(options *ai.StreamOptions) {
 			a.stateMu.RLock()
 			options.TransformHeaders = a.transformHeaders
+			if a.opts.ServiceTier != "" || options.ServiceTier != "" {
+				options.ServiceTier = a.opts.ServiceTier
+			}
 			a.stateMu.RUnlock()
+		},
+		maxTurns: func() int {
+			a.stateMu.RLock()
+			runLimit := a.runMaxTurns
+			a.stateMu.RUnlock()
+			staticLimit := cfg.MaxTurns
+			if runLimit > 0 && (staticLimit <= 0 || runLimit < staticLimit) {
+				return runLimit
+			}
+			return staticLimit
 		},
 		timings:                a.timings,
 		toolUpdatesObserved:    a.toolUpdatesObserved,
@@ -230,11 +244,11 @@ func (r *loopRun) loop() error {
 		for hasMoreToolCalls || len(pendingMessages) > 0 {
 			// Another turn follows. Its preparation may await real work (a compaction, a credential, the request), which is where Pi's loop turns: the task the last response began ends here.
 			r.task.End()
-			if limit := r.h.cfg.MaxTurns; limit > 0 && r.turnIndex >= limit {
+			if limit := r.effectiveMaxTurns(); limit > 0 && r.turnIndex >= limit {
 				// A pig-only safety cap. Stopping here leaves tool results or
 				// queued messages unanswered, so it must not look like a
 				// finished task.
-				r.endRun()
+				r.endRunWithReason("max_turns")
 				return fmt.Errorf("%w (%d turns)", ErrMaxTurnsReached, limit)
 			}
 			var preparedMessages []AgentMessage
@@ -463,8 +477,19 @@ func (r *loopRun) emitTurnEnd(assistant *AssistantMessage, toolResults []ToolRes
 	r.turnIndex++
 }
 
+func (r *loopRun) effectiveMaxTurns() int {
+	if r.h.maxTurns != nil {
+		return r.h.maxTurns()
+	}
+	return r.h.cfg.MaxTurns
+}
+
 func (r *loopRun) endRun() {
-	r.h.emit(AgentEndEvent{Messages: slices.Clone(r.newMessages)})
+	r.endRunWithReason("")
+}
+
+func (r *loopRun) endRunWithReason(reason string) {
+	r.h.emit(AgentEndEvent{Messages: slices.Clone(r.newMessages), EndReason: reason})
 	r.task.End()
 }
 

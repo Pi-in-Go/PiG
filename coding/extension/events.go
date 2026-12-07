@@ -518,8 +518,9 @@ type UIPromptEndEvent struct {
 
 // AgentEndEvent: upstream types.ts AgentEndEvent.
 type AgentEndEvent struct {
-	Type     string         `json:"type"`
-	Messages []AgentMessage `json:"messages"`
+	Type      string         `json:"type"`
+	Messages  []AgentMessage `json:"messages"`
+	EndReason string         `json:"endReason,omitempty"`
 }
 
 // AgentActivityOutcome mirrors upstream's completed/aborted/error boundary state.

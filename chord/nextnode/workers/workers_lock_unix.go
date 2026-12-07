@@ -68,7 +68,9 @@ func platformDialLock(location lockLocation, ctx context.Context) (net.Conn, err
 	return dialer.DialContext(ctx, "unix", location.address)
 }
 
-func lockInUse(err error) bool { return errors.Is(err, syscall.EADDRINUSE) }
+func lockInUse(err error) bool {
+	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.EEXIST)
+}
 
 // lockRefused reports that nobody accepts on the lock's address: connect(2) fails with ECONNREFUSED to a socket file nothing listens on, and to a plain file (a crashed holder's leftover) with ECONNREFUSED on Linux and ENOTSOCK on macOS and the BSDs. Any other error means the holder is gone or going, so the waiter takes the lock again.
 func lockRefused(err error) bool {

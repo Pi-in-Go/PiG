@@ -1222,9 +1222,13 @@ func (u *ExtUIContext) SetTheme(selection extension.ThemeSelection) extension.Se
 		return extension.SetThemeResult{Success: false, Error: "no interactive UI is active"}
 	}
 	var name string
+	persist := true
 	switch selection := selection.(type) {
 	case extension.ThemeName:
 		name = string(selection)
+	case extension.ThemeNameTransient:
+		name = string(selection)
+		persist = false
 	case extension.ThemeInstance:
 		// upstream: interactive-mode.ts:2670 `themeOrName instanceof Theme` -> themeController.setThemeInstance
 		if selection.Theme == nil {
@@ -1247,10 +1251,12 @@ func (u *ExtUIContext) SetTheme(selection extension.ThemeSelection) extension.Se
 	// interactive-mode.ts:2675-2679: a theme that loaded is persisted when the settings manager holds another; the result is the theme
 	// controller's. Pi's setters queue the write and record a failure for the settings diagnostics (settings-manager.ts enqueueWrite), so a
 	// failed write does not fail setTheme.
-	if sm := u.m.opts.SettingsManager; sm != nil && sm.GetTheme() != name {
-		// upstream: packages/coding-agent/src/core/settings-manager.ts:enqueueWrite
-		_ = sm.SetTheme(name)
-		u.m.opts.Settings.Theme = name
+	if persist {
+		if sm := u.m.opts.SettingsManager; sm != nil && sm.GetTheme() != name {
+			// upstream: packages/coding-agent/src/core/settings-manager.ts:enqueueWrite
+			_ = sm.SetTheme(name)
+			u.m.opts.Settings.Theme = name
+		}
 	}
 	return extension.SetThemeResult{Success: true}
 }
