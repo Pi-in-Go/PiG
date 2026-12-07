@@ -956,7 +956,8 @@ func legacyGoSDKDirFor(legacyPath string) string {
 	if legacyPath == extsource.LegacyGoSDKModulePath {
 		return legacyGoSDKDir
 	}
-	return legacyGoSDKDir + "-org"
+	sum := sha256.Sum256([]byte(legacyPath))
+	return fmt.Sprintf("%s-%x", legacyGoSDKDir, sum[:6])
 }
 
 // requiredLegacyGoSDKPaths returns the legacy Go SDK module paths required by

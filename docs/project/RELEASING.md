@@ -277,6 +277,9 @@ provenance automatically. No npm token or GitHub secret is stored.
    `@pi-in-go/pig-android-arm64`, needs the same bootstrap and trusted-publisher
    setup before `npm-publish.yml` can publish it.
 
+
+> **Release ordering note (`install.sh` receipt):** `docs/site/public/install.sh` writes `update-source=https://github.com/Pi-in-Go/PiG/releases/latest/download/update.json`. Deploy the website (`pi-in-go.dev`) **after** the `v0.9.5` release is published so fresh `v0.9.0` installs do not receive a receipt carrying the new URL before `v0.9.5` is live.
+
 ### How the npm job runs
 
 `.github/workflows/npm-publish.yml` runs on the GitHub Release `published`

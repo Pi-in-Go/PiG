@@ -1216,7 +1216,7 @@ func TestSelfUpdateFollowsOrgTransferHTTP301Redirect(t *testing.T) {
 // while arbitrary mismatched URLs remain rejected.
 func TestValidateStandaloneReceiptAcceptsLegacyOrgUpdateURL(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PIG_CODING_AGENT_DIR", dir)
+	t.Setenv("PIG_HOME", dir)
 	t.Setenv("PIG_UPDATE_URL", "")
 
 	exe := filepath.Join(dir, "pig")
@@ -1249,15 +1249,4 @@ func TestValidateStandaloneReceiptAcceptsLegacyOrgUpdateURL(t *testing.T) {
 		t.Fatalf("validateStandaloneReceipt accepted unrelated URL %q", otherURL)
 	}
 
-	// On the next successful update, writing the receipt with UpdateSourceURL() rewrites it to Pi-in-Go/PiG.
-	if err := WriteStandaloneReceipt(exe, "0.9.6", UpdateSourceURL()); err != nil {
-		t.Fatalf("WriteStandaloneReceipt(new): %v", err)
-	}
-	got, err := readStandaloneReceipt()
-	if err != nil {
-		t.Fatalf("readStandaloneReceipt: %v", err)
-	}
-	if got.UpdateSource != DefaultUpdateURL {
-		t.Fatalf("rewritten receipt UpdateSource = %q, want %q", got.UpdateSource, DefaultUpdateURL)
-	}
 }

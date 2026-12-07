@@ -13,8 +13,8 @@ godebug winsymlink=0
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.1-0.20261206114032-0b6da132c27a
 	github.com/Microsoft/go-winio v0.6.4
+	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.1-0.20261207162017-607d3ec678c9
 	github.com/alecthomas/chroma/v2 v2.27.0
 	github.com/aws/aws-sdk-go-v2 v1.47.1
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.10

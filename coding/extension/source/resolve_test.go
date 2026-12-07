@@ -222,6 +222,8 @@ func TestResolveGoFactoryRecordsSDKModulePath(t *testing.T) {
 		{name: "legacy", imports: `import sdk "github.com/mainstai/pig/extensions/sdk"`, sdkModulePath: LegacyGoSDKModulePath},
 		{name: "legacy implicit name", imports: `import "github.com/mainstai/pig/extensions/sdk"`, sdkModulePath: LegacyGoSDKModulePath},
 		{name: "legacy alias", imports: "import (\n\t\"os\"\n\tpig \"github.com/mainstai/pig/extensions/sdk\"\n)\nvar _ = os.Getenv", sdkModulePath: LegacyGoSDKModulePath},
+		{name: "legacy michaelkinsy", imports: `import sdk "github.com/MichaelKinsy/PiG/extensions/sdk"`, sdkModulePath: LegacyMichaelKinsyGoSDKModulePath},
+		{name: "legacy michaelkinsy implicit name", imports: `import "github.com/MichaelKinsy/PiG/extensions/sdk"`, sdkModulePath: LegacyMichaelKinsyGoSDKModulePath},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -205,3 +205,35 @@ func Extension() *sdk.Extension { return sdk.New("legacy-org-ask") }
 		t.Fatalf("packed runner missing: %v", err)
 	}
 }
+
+func TestRenderGoModHandlesBothLegacySDKPathsWithoutCollision(t *testing.T) {
+	sdkRoot := t.TempDir()
+	ext1 := t.TempDir()
+	ext2 := t.TempDir()
+	for _, tc := range []struct{ dir, mod string }{
+		{ext1, extsource.LegacyGoSDKModulePath},
+		{ext2, extsource.LegacyMichaelKinsyGoSDKModulePath},
+	} {
+		content := "module example.com/ext\n\ngo 1.26\n\nrequire " + tc.mod + " v0.9.0\n"
+		if err := os.WriteFile(filepath.Join(tc.dir, "go.mod"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := renderGoMod([]GoExtension{
+		{Name: "a", Root: ext1, ModulePath: "example.com/a"},
+		{Name: "b", Root: ext2, ModulePath: "example.com/b"},
+	}, sdkRoot)
+	d1 := legacyGoSDKDirFor(extsource.LegacyGoSDKModulePath)
+	d2 := legacyGoSDKDirFor(extsource.LegacyMichaelKinsyGoSDKModulePath)
+	if d1 == d2 {
+		t.Fatalf("legacy SDK alias dirs collided: %q", d1)
+	}
+	for _, want := range []string{
+		"replace " + extsource.LegacyGoSDKModulePath + " => ./" + d1 + "\n",
+		"replace " + extsource.LegacyMichaelKinsyGoSDKModulePath + " => ./" + d2 + "\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("renderGoMod missing %q:\n%s", want, got)
+		}
+	}
+}

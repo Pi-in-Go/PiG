@@ -42,12 +42,7 @@ var LegacyGoSDKModulePaths = []string{
 
 // IsLegacyGoSDKModulePath reports whether path names a retired Go SDK module path.
 func IsLegacyGoSDKModulePath(path string) bool {
-	for _, legacy := range LegacyGoSDKModulePaths {
-		if path == legacy {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(LegacyGoSDKModulePaths, path)
 }
 
 // IsGoSDKModulePath reports whether path names the Go SDK module under its
