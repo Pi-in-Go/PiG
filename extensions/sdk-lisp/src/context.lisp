@@ -457,6 +457,7 @@ without setting."
   (sleep seconds)
   nil)
 (defun ctx-project-trusted-p (ctx) (eq (reply-field ctx "isProjectTrusted" "trusted") t))
+(defun ctx-project-trust-state (ctx) (reply-field ctx "projectTrustState" "state"))
 (defun host-session-id (ctx) (reply-field ctx "getSessionID" "sessionId"))
 (defun ctx-get-leaf-id (ctx) (optional-string-field ctx "getLeafID" "leafId"))
 (defun ctx-get-all-themes (ctx) (reply-field ctx "ui.getAllThemes" "themes"))

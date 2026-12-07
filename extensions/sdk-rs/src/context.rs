@@ -4898,6 +4898,11 @@ impl Context {
         self.required_field("isProjectTrusted", None, "trusted")
     }
 
+    /// Three-state trust decision for the current project: `"trusted"`, `"refused"`, or `"undecided"`.
+    pub fn project_trust_state(&self) -> io::Result<String> {
+        self.required_field("projectTrustState", None, "state")
+    }
+
     /// Whether the agent is idle. A host failure is an error, not an assumed idle state. After a
     /// `send_message` that triggers a turn this stays busy until the sending handler yields: a handler
     /// that polls `while !is_idle` must wait with `sleep` or `yield_now`, since a raw sleep keeps the

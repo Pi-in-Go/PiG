@@ -94,6 +94,10 @@ type ContextActions struct {
 	// upstream: types.ts:332
 	IsProjectTrusted func() bool
 
+	// ProjectTrustState backs Context.ProjectTrustState() (pig additive (D668)).
+	// Returns "trusted", "refused", or "undecided".
+	ProjectTrustState func() string
+
 	// GetSignal backs Context.Signal(). It returns the active run's cancellation, or nil while no run is active.
 	// upstream: types.ts:2158, runner.ts:917-920
 	GetSignal func() context.Context

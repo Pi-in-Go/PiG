@@ -94,6 +94,7 @@ build:
 | `systemPrompt` | Select one inline or file-based system prompt. |
 | `discovery` | Permit or reject ambient workspace and user Resources. |
 | `contextFiles` | Set `trusted-only` to load no project `AGENTS.md` or `CLAUDE.md` until the project is trusted. |
+| `projectTrust` | Declare extra project-relative `paths` (files or directories) that require a project-trust decision (D668). |
 | `viewClient` | Set `terminal` to let the TUI draw the views extensions mount (D614). |
 | `viewEndpoint` | Set `socket` to let other programs of the same user attach to an interactive session's views (D614). |
 | `secrets` | Declare logical secret requirements without storing values. |
@@ -295,6 +296,20 @@ contextFiles: trusted-only
 ```
 
 With `trusted-only`, a project that has a context file needs a trust decision. Until the project is trusted, PiG loads only the context file in the agent directory and the one in your home directory. PiG prints a notice that names each file it skipped. `contextFiles: all` is the default. A Piglet that extends a `trusted-only` Piglet and sets `all` widens its base, so it needs `allowWiden`.
+
+## Project trust paths
+
+By default, PiG asks for project trust only when the project contains `.pig/` resources or `.agents/skills`. A Piglet that reads product-specific project files can declare them under `projectTrust.paths`:
+
+```yaml
+projectTrust:
+  paths:
+    - .mcp.json
+    - opencode.json
+    - .omp
+```
+
+Each path is relative to the project root (forward slashes, no `..`). PiG looks for each declared path in the working directory and its ancestors up to the nearest `.git` repository root, excluding the user's home directory when it is a strict ancestor (outside a git repository, only the working directory is checked). When any declared path exists, the project needs a trust decision just like a project with `.pig/settings.json`: interactive mode asks and stores the answer; print, JSON, and RPC modes have no UI, so an undecided project under `defaultProjectTrust: "ask"` is untrusted until approved or saved. A Piglet that declares `projectTrust.paths` cannot strip `/trust`. Dropping a base Piglet's declared path in a derived Piglet requires `extends.allowWiden: true`.
 
 ## View client
 

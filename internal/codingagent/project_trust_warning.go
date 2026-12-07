@@ -18,7 +18,7 @@ func (m *InteractiveMode) renderProjectTrustWarningIfNeeded() {
 	if m.opts.ContextFilesTrustedOnly {
 		withheld = WithheldProjectContextFiles(m.opts.CWD, m.opts.AgentDir)
 	}
-	needsTrust := HasTrustRequiringProjectResources(m.opts.CWD)
+	needsTrust := HasTrustRequiringProjectResources(m.opts.CWD) || HasDeclaredProjectTrustPaths(m.opts.CWD, m.opts.ProjectTrustPaths)
 	if !needsTrust && len(withheld) == 0 {
 		return
 	}
@@ -52,7 +52,7 @@ func (m *InteractiveMode) maybeSaveImplicitProjectTrustAfterReload() bool {
 	if m.autoTrustOnReloadCwd == "" || m.autoTrustOnReloadCwd != cwd {
 		return false
 	}
-	if !m.projectTrusted() || !HasTrustRequiringProjectResources(cwd) {
+	if !m.projectTrusted() || (!HasTrustRequiringProjectResources(cwd) && !HasDeclaredProjectTrustPaths(cwd, m.opts.ProjectTrustPaths)) {
 		return false
 	}
 	store := NewProjectTrustStore(m.opts.AgentDir)

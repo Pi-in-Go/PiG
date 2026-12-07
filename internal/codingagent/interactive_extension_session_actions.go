@@ -40,6 +40,9 @@ func (m *InteractiveMode) setExtensionSessionName(name string) error {
 		m.statusLine.SetName(name)
 	}
 	m.updateSessionTerminalTitle(name)
+	if m.tuiInst != nil {
+		m.tuiInst.RequestRender()
+	}
 	return nil
 }
 

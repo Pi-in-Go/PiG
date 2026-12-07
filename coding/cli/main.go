@@ -1231,7 +1231,7 @@ func Main(cliArgs []string, options *MainOptions) {
 	cwd = startupSession.runtimeCWD
 	// upstream: packages/coding-agent/src/main.ts:autoTrustOnReloadCwd
 	autoTrustOnReloadCwd := ""
-	if flags.ProjectTrustOverride == nil && !codingagent.HasTrustRequiringProjectResources(cwd) {
+	if flags.ProjectTrustOverride == nil && !codingagent.HasTrustRequiringProjectResources(cwd) && !codingagent.HasDeclaredProjectTrustPaths(cwd, activePiglet.ProjectTrustPaths()) {
 		autoTrustOnReloadCwd = cwd
 	}
 	sessionDir = startupSession.sessionDir
@@ -1250,6 +1250,8 @@ func Main(cliArgs []string, options *MainOptions) {
 	flags.Name = sessionName
 	// pig additive (D211): the active Piglet decides whether an untrusted project loads its context files.
 	flags.ContextFilesTrustedOnly = activePiglet.WithholdsUntrustedContextFiles()
+	// pig additive (D668): the active Piglet may declare extra project paths that require project trust.
+	flags.ProjectTrustPaths = activePiglet.ProjectTrustPaths()
 	// pig additive (D614): the active Piglet decides whether the TUI draws the views extensions mount.
 	flags.TerminalViewClient = activePiglet.TerminalViewClient()
 	// pig additive (D614): the active Piglet decides whether an interactive session serves its view carrier on a Unix socket. Stock PiG has no Piglet key, so nothing listens.
@@ -1664,6 +1666,7 @@ func Main(cliArgs []string, options *MainOptions) {
 		NoSkills:                   flags.NoSkills,
 		ContextFiles:               projectCtxFiles,
 		ContextFilesTrustedOnly:    flags.ContextFilesTrustedOnly,
+		ProjectTrustPaths:          flags.ProjectTrustPaths,
 		SystemPromptSourcePaths:    resolvedPrompts.sourcePaths,
 		SessionHandle:              codingSess,
 		ResumePath:                 displayResumePath,

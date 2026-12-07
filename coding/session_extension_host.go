@@ -359,6 +359,16 @@ func BindSessionExtensionActions(runner *inproc.Runner, bridge *subprocess.UIBri
 		sess := current()
 		return sess != nil && sess.Services().SettingsManager().IsProjectTrusted()
 	})
+	bridge.SetHostAction("projectTrustState", func() string {
+		if contextActions.ProjectTrustState != nil {
+			return contextActions.ProjectTrustState()
+		}
+		sess := current()
+		if sess == nil {
+			return "undecided"
+		}
+		return sess.Services().SettingsManager().ProjectTrustState()
+	})
 	bridge.SetHostAction("compact", func(ctx context.Context, opts *extension.CompactOptions) {
 		extension.CallInitiated(ctx)
 		if sess := current(); sess != nil {

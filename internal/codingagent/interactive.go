@@ -557,17 +557,18 @@ type InteractiveMode struct {
 	// goroutine. evCurrentBlock/evTurnIndex are that handler's
 	// cross-event state (one assistant block per message; mirrors upstream's
 	// per-stream locals), only ever touched on the main goroutine.
-	eventCh              <-chan agent.AgentEvent
-	evCurrentBlock       *tui.AssistantMessageComponent
-	evLastUserBlock      *tui.UserMessageComponent
-	evTurnStartedAt      time.Time
-	evTurnFirstOutputAt  time.Time
-	evTurnMessageEndedAt time.Time
-	evTurnClock          func() time.Time // nil defaults to time.Now; tests may override
-	activeForms          map[string]*pendingFrontendForm
-	formSeq              uint64
-	activeHostModal      *hostModalDialogComponent
-	bugReportHintShown   bool
+	eventCh                 <-chan agent.AgentEvent
+	evCurrentBlock          *tui.AssistantMessageComponent
+	evLastUserBlock         *tui.UserMessageComponent
+	evTurnStartedAt         time.Time
+	evTurnFirstOutputAt     time.Time
+	evTurnMessageEndedAt    time.Time
+	evTurnStepFirstOutputAt time.Time
+	evTurnClock             func() time.Time // nil defaults to time.Now; tests may override
+	activeForms             map[string]*pendingFrontendForm
+	formSeq                 uint64
+	activeHostModal         *hostModalDialogComponent
+	bugReportHintShown      bool
 	// installChanges holds what this process recorded at startup; nil records nothing.
 	installChanges            *installchange.Tracker
 	installChangeWarningShown bool
@@ -1462,6 +1463,8 @@ type InteractiveModeOptions struct {
 	// ContextFilesTrustedOnly marks a run that withholds an untrusted project's context files, and that warns of them.
 	// pig additive (D211).
 	ContextFilesTrustedOnly bool
+	// ProjectTrustPaths lists extra project-relative paths that require project trust (D668).
+	ProjectTrustPaths []string
 
 	// ReplacementResources returns the cwd-bound options of the build that owns session.
 	ReplacementResources func(session InteractiveSessionHandle) InteractiveReplacement

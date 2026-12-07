@@ -432,6 +432,13 @@ func mergePiglets(base, child *Piglet) (*Piglet, error) {
 	if child.present["contextFiles"] {
 		result.ContextFiles = child.ContextFiles
 	}
+	if child.present["projectTrust"] {
+		if child.ProjectTrust != nil {
+			result.ProjectTrust = &ProjectTrustConfig{Paths: slices.Clone(child.ProjectTrust.Paths)}
+		} else {
+			result.ProjectTrust = nil
+		}
+	}
 	if child.present["viewClient"] {
 		result.ViewClient = child.ViewClient
 	}
@@ -650,6 +657,9 @@ func rejectUnsafeWidening(base, child *Piglet) error {
 	if child.present["contextFiles"] && base.ContextFiles == ContextFilesTrustedOnly && child.ContextFiles != ContextFilesTrustedOnly {
 		widened = append(widened, "contextFiles")
 	}
+	if child.present["projectTrust"] && projectTrustWidens(base.ProjectTrust, child.ProjectTrust) {
+		widened = append(widened, "projectTrust")
+	}
 	if child.present["agentEnv"] && agentEnvironmentWidens(base.AgentEnv, child.AgentEnv) {
 		widened = append(widened, "agentEnv")
 	}
@@ -716,6 +726,24 @@ func ambientIsolationWidens(base, child *AmbientIsolation) bool {
 		(base.Skills && !c.Skills) ||
 		(base.Prompts && !c.Prompts) ||
 		(base.Themes && !c.Themes)
+}
+
+// projectTrustWidens reports whether child drops any project-trust path that base requires.
+// pig additive (D668).
+func projectTrustWidens(base, child *ProjectTrustConfig) bool {
+	if base == nil || len(base.Paths) == 0 {
+		return false
+	}
+	var childPaths []string
+	if child != nil {
+		childPaths = child.Paths
+	}
+	for _, p := range base.Paths {
+		if !slices.Contains(childPaths, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func listAdds(child, base []string) bool {
@@ -1050,6 +1078,10 @@ func clonePiglet(p *Piglet) *Piglet {
 		value := *p.AmbientIsolation
 		ambientIsolation = &value
 	}
+	var projectTrust *ProjectTrustConfig
+	if p.ProjectTrust != nil {
+		projectTrust = &ProjectTrustConfig{Paths: slices.Clone(p.ProjectTrust.Paths)}
+	}
 	var prompt *PromptRef
 	if p.SystemPrompt != nil {
 		value := *p.SystemPrompt
@@ -1106,7 +1138,7 @@ func clonePiglet(p *Piglet) *Piglet {
 	return &Piglet{
 		Name: p.Name, Description: p.Description,
 		Extends: extends, BuiltinTools: cloneStringList(p.BuiltinTools), Packages: maps.Clone(p.Packages), Extensions: extensions, Skills: skills,
-		Discovery: discovery, AmbientIsolation: ambientIsolation, ContextFiles: p.ContextFiles, ViewClient: p.ViewClient, ViewEndpoint: p.ViewEndpoint, SystemPrompt: prompt, AgentEnv: environment, Model: model, Slots: slots,
+		Discovery: discovery, AmbientIsolation: ambientIsolation, ContextFiles: p.ContextFiles, ProjectTrust: projectTrust, ViewClient: p.ViewClient, ViewEndpoint: p.ViewEndpoint, SystemPrompt: prompt, AgentEnv: environment, Model: model, Slots: slots,
 		Build: build, Release: release, Secrets: slices.Clone(p.Secrets), Strip: cloneStrip(p.Strip),
 		Settings: settingsDefaults, Themes: themes, Keybindings: keybindings,
 		sourceDir: p.sourceDir, sourcePath: p.sourcePath, present: maps.Clone(p.present), nullFields: maps.Clone(p.nullFields),

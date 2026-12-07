@@ -321,6 +321,8 @@ func (g *GraphSettingsManager) Call(_ context.Context, method string, raw json.R
 		return settingsJSON(sm.GetProjectSettings())
 	case "isProjectTrusted":
 		return sm.IsProjectTrusted(), nil
+	case "projectTrustState":
+		return sm.ProjectTrustState(), nil
 	case "setProjectTrusted":
 		return nil, setBool(args, 0, func(v bool) error {
 			sm.SetProjectTrusted(v)

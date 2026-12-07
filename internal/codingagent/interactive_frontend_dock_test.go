@@ -403,3 +403,75 @@ func TestFrontendFooterReportsLastTurnTimingTelemetry(t *testing.T) {
 			got.LastTurnEndedAt, got.LastTurnFirstOutput, got.LastTurnTokensPerSec)
 	}
 }
+
+// TestFrontendFooterPreservesFirstOutputAcrossMultiStepToolTurn verifies that
+// LastTurnFirstOutput is not zeroed when a multi-step tool turn runs multiple
+// requests (TurnStart -> TurnEnd -> TurnStart -> TurnEnd -> AgentEnd).
+func TestFrontendFooterPreservesFirstOutputAcrossMultiStepToolTurn(t *testing.T) {
+	m, _, session := newFrontendEditorProbe(t)
+	now := time.Date(2026, 4, 10, 12, 0, 0, 0, time.UTC)
+	m.evTurnClock = func() time.Time { return now }
+
+	// Step 1: tool call turn starts at t=0, first output at t=1.5s, ends at t=4s.
+	m.handleAgentEvent(agent.TurnStartEvent{TurnIndex: 0})
+	step1 := &agent.AssistantMessage{Role: agent.RoleAssistant}
+	m.handleAgentEvent(agent.MessageStartEvent{Message: agent.AgentMessage{Assistant: step1}})
+	now = now.Add(1500 * time.Millisecond)
+	m.handleAgentEvent(agent.MessageUpdateEvent{
+		Message:               agent.AgentMessage{Assistant: step1},
+		AssistantMessageEvent: ai.ToolCallStartEvent{ContentIndex: 0},
+	})
+	now = now.Add(1500 * time.Millisecond)
+	step1.Usage = &ai.Usage{Input: 100, Output: 30}
+	m.handleAgentEvent(agent.MessageEndEvent{Message: agent.AgentMessage{Assistant: step1}})
+	now = now.Add(time.Second)
+	m.handleAgentEvent(agent.TurnEndEvent{TurnIndex: 0, Message: agent.AgentMessage{Assistant: step1}})
+
+	// Step 2: follow-up request in the same run (no AgentEnd between steps);
+	// even if step 2 produces a final message without streaming deltas,
+	// LastTurnFirstOutput must reflect step 1's first output (1.5s), not 0.
+	m.handleAgentEvent(agent.TurnStartEvent{TurnIndex: 1})
+	step2 := &agent.AssistantMessage{Role: agent.RoleAssistant, Usage: &ai.Usage{Input: 120, Output: 40}}
+	m.handleAgentEvent(agent.MessageStartEvent{Message: agent.AgentMessage{Assistant: step2}})
+	now = now.Add(2 * time.Second)
+	m.handleAgentEvent(agent.MessageEndEvent{Message: agent.AgentMessage{Assistant: step2}})
+	m.handleAgentEvent(agent.TurnEndEvent{TurnIndex: 1, Message: agent.AgentMessage{Assistant: step2}})
+	m.handleAgentEvent(agent.AgentEndEvent{})
+	m.tuiInst.Render()
+
+	node, ok := dockNode(t, session, "footer")
+	if !ok {
+		t.Fatal("missing footer dock node")
+	}
+	got := node.(frontend.Footer)
+	if got.LastTurnFirstOutput != 1500*time.Millisecond {
+		t.Fatalf("LastTurnFirstOutput after multi-step turn = %v, want 1.5s", got.LastTurnFirstOutput)
+	}
+}
+
+// TestFrontendFooterPublishesSessionNameImmediatelyOnSet verifies that setting
+// the session name via /name or extension setSessionName requests a render so
+// the frontend receives the updated Footer.SessionName immediately.
+func TestFrontendFooterPublishesSessionNameImmediatelyOnSet(t *testing.T) {
+	m, _, session := newFrontendEditorProbe(t)
+	m.tuiInst.Render()
+
+	// Via /name OnNameChange callback.
+	m.buildSlashContext(t.Context()).OnNameChange("alpha-name")
+	m.tuiInst.Render()
+	node, ok := dockNode(t, session, "footer")
+	if !ok {
+		t.Fatal("missing footer dock node")
+	}
+	if got := node.(frontend.Footer).SessionName; got != "alpha-name" {
+		t.Fatalf("after OnNameChange: SessionName = %q, want alpha-name", got)
+	}
+
+	// Via SessionInfoChangedEvent (emitted by Session.SetSessionName).
+	m.handleAgentEvent(agent.SessionInfoChangedEvent{Name: "beta-name"})
+	m.tuiInst.Render()
+	node, _ = dockNode(t, session, "footer")
+	if got := node.(frontend.Footer).SessionName; got != "beta-name" {
+		t.Fatalf("after SessionInfoChangedEvent: SessionName = %q, want beta-name", got)
+	}
+}

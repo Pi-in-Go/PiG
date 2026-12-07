@@ -667,6 +667,11 @@ func (t *TuiSurface) dockEntries(width int, capturing bool) []surfaceEntry {
 	if native == nil {
 		t.nativeComp, t.nativeIDText = nil, ""
 	}
+	var working frontend.Working
+	hasWorking := false
+	if t.hooks.Working != nil {
+		working, hasWorking = t.hooks.Working()
+	}
 	if capturing || (editor == nil && native == nil) {
 		lines := t.resolveFakeCursors(t.dock.Render(width))
 		node := frontend.Lines{Lines: surfaceLines(lines)}
@@ -675,12 +680,11 @@ func (t *TuiSurface) dockEntries(width int, capturing bool) []surfaceEntry {
 			// as an extension's ui.custom without overlay, keeps its view.
 			node.View = t.dockBlobView("dock", lines, width)
 		}
-		return []surfaceEntry{{id: "dock", node: node}}
-	}
-	var working frontend.Working
-	hasWorking := false
-	if t.hooks.Working != nil {
-		working, hasWorking = t.hooks.Working()
+		entries := []surfaceEntry{{id: "dock", node: node}}
+		if !capturing && hasWorking {
+			entries = append(entries, surfaceEntry{id: "working", node: working})
+		}
+		return entries
 	}
 	var footer frontend.Footer
 	hasFooter := false

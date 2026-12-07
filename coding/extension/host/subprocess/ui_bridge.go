@@ -494,6 +494,10 @@ type HostCallbacks struct {
 	// upstream: types.ts:332
 	IsProjectTrusted func() bool
 
+	// ProjectTrustState returns the three-state trust decision: "trusted", "refused", or "undecided".
+	// pig additive (D668).
+	ProjectTrustState func() string
+
 	// Footer data behind upstream's ReadonlyFooterDataProvider.
 	GetGitBranch              func() string
 	GetExtensionStatuses      func() map[string]string
@@ -1456,6 +1460,8 @@ func (b *UIBridge) SetHostAction(key string, fn any) {
 		b.actions.GetSignal = fn.(func() context.Context)
 	case "isProjectTrusted":
 		b.actions.IsProjectTrusted = fn.(func() bool)
+	case "projectTrustState":
+		b.actions.ProjectTrustState = fn.(func() string)
 	case "getGitBranch":
 		b.actions.GetGitBranch = fn.(func() string)
 	case "getExtensionStatuses":
@@ -1872,6 +1878,8 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleIsIdle(actions)
 	case "isProjectTrusted":
 		return b.handleIsProjectTrusted(actions)
+	case "projectTrustState":
+		return b.handleProjectTrustState(actions)
 	case "abort":
 		return b.handleAbort(actions)
 	case "hasPendingMessages":
@@ -2824,6 +2832,19 @@ func (b *UIBridge) handleIsProjectTrusted(actions *HostCallbacks) (*CallResultPa
 		trusted = actions.IsProjectTrusted()
 	}
 	result, _ := json.Marshal(map[string]any{"trusted": trusted})
+	return &CallResultPayload{Result: result}, nil
+}
+
+// handleProjectTrustState returns the three-state trust decision ("trusted",
+// "refused", or "undecided") (pig additive (D668)). Unbound defaults to "undecided".
+func (b *UIBridge) handleProjectTrustState(actions *HostCallbacks) (*CallResultPayload, error) {
+	state := "undecided"
+	if actions != nil && actions.ProjectTrustState != nil {
+		if got := actions.ProjectTrustState(); got != "" {
+			state = got
+		}
+	}
+	result, _ := json.Marshal(map[string]any{"state": state})
 	return &CallResultPayload{Result: result}, nil
 }
 

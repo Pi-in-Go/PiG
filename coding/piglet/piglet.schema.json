@@ -83,6 +83,9 @@
       ],
       "description": "Which project context files (AGENTS.md, CLAUDE.md) load. all is Pi's behaviour. trusted-only withholds the project's context files until the project is trusted, and makes a project that has one need a trust decision."
     },
+    "projectTrust": {
+      "$ref": "#/$defs/projectTrust"
+    },
     "viewClient": {
       "type": "string",
       "enum": [
@@ -508,6 +511,21 @@
         },
         "themes": {
           "type": "boolean"
+        }
+      }
+    },
+    "projectTrust": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Extra project-relative files or directories that require a project-trust decision (D668). Looked up in the working directory and its ancestors up to the nearest .git repository root, excluding the user's home directory when it is a strict ancestor.",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
         }
       }
     },

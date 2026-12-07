@@ -202,6 +202,10 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	if !hasTrustResources && flags.ContextFilesTrustedOnly {
 		hasTrustResources = codingagent.HasProjectContextFile(cwd)
 	}
+	// pig additive (D668): a Piglet's projectTrust.paths makes a project with any declared path need a decision.
+	if !hasTrustResources && len(flags.ProjectTrustPaths) > 0 {
+		hasTrustResources = codingagent.HasDeclaredProjectTrustPaths(cwd, flags.ProjectTrustPaths)
+	}
 	projectTrusted := flags.ProjectTrustOverride != nil && *flags.ProjectTrustOverride
 	if flags.ProjectTrustOverride == nil && !hasTrustResources {
 		saved, err := b.trustStore.Get(cwd)
@@ -357,6 +361,7 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 			Default:                 globalDefaultTrust,
 			ShadowedPiglet:          b.shadowedPiglet,
 			ContextFilesTrustedOnly: flags.ContextFilesTrustedOnly,
+			ProjectTrustPaths:       flags.ProjectTrustPaths,
 			Runner:                  trustRunner,
 			UI:                      trustUI,
 			Mode:                    trustMode,

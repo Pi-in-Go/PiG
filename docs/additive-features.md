@@ -2620,3 +2620,24 @@ Call-site markers: `coding/piglet/types.go` (`AmbientIsolation`), `internal/codi
 Locked by: `TestPigletAmbientIsolationAndUserOptIn` (`coding/cli`), `TestResolvePigletFusedConflicts` (`internal/codingagent`), `TestPigletFusedConflictWithAmbientExtensionSucceedsWithWarning` (`coding/cli`), `TestContextUnregisterToolRemovesOwnedAndRefusesUnowned` (`coding/extension/host/subprocess`), `TestNextRequestToolChoiceReachesOpenAIResponsesAndAnthropic` (`coding`), `TestEditorAutocompleteTriggerLayoutPerTrigger` (`tui`), `TestRenderedFrameStreamSubscribesReceivesAndUnsubscribes` (`coding/extension/host/subprocess`).
 
 Remove when: upstream Pi adds equivalent manifest isolation, runtime tool unregistration, per-request tool choice, per-trigger autocomplete layout, and rendered-frame streaming.
+
+## D668 Piglet declared project-trust paths (`projectTrust.paths`) and three-state `ProjectTrustState`
+
+Summary: A Piglet can declare extra project-relative files or directories that require a project-trust decision (`projectTrust.paths`), and extensions can read the three-state trust decision (`"trusted"`, `"refused"`, `"undecided"`) via `ProjectTrustState`.
+
+Audience: author
+
+Stock disposition: inert capability. Stock PiG and Piglets without `projectTrust.paths` behave identically to upstream Pi; `IsProjectTrusted()` is unchanged.
+
+What:
+
+- Manifest field `projectTrust: { paths: [...] }` (`coding/piglet`): relative forward-slash paths to files or directories. At startup and trust resolution, each path is checked in the working directory and its ancestors up to the nearest `.git` repository root (excluding the user's home directory when it is a strict ancestor; cwd-only outside a git repository). When any declared path exists, the project requires a trust decision exactly as if it had a `.pig` resource: interactive mode prompts and persists the answer; print, JSON, and RPC modes have no UI (`extension.NoopUIContext`), so an undecided project under `defaultProjectTrust: "ask"` resolves untrusted (`false`), while a saved decision or `defaultProjectTrust: "always"`/`"never"` or `--approve`/`--no-approve` applies. Removing a base path in a derived Piglet requires `extends.allowWiden: true`. Validation rejects manifests that declare `projectTrust.paths` and also strip `/trust`.
+- Three-state trust getter (`projectTrustState` wire call, `SettingsManager.ProjectTrustState()`, `sdk.Context.ProjectTrustState()`, plus Node `ctx.projectTrustState()`, Python `ctx.project_trust_state()`, Rust `ctx.project_trust_state()`, Lisp `pig:ctx-project-trust-state`): returns `"trusted"`, `"refused"`, or `"undecided"`, distinguishing an explicit stored decision (or `defaultProjectTrust: "always"`/`"never"` or runtime refusal) from an undecided project that auto-trusted.
+
+Why: Harness-port Piglets read product-specific project files (for example `opencode.json`, `.mcp.json`, `.omp`) outside `.pig/`. Declaring them in `projectTrust.paths` ensures untrusted repositories prompt before loading, and `ProjectTrustState()` lets extensions distinguish an explicit trust decision from auto-trust without reading `trust.json` directly.
+
+Call-site markers: `coding/piglet/types.go` (`ProjectTrustConfig`), `internal/codingagent/trust_manager.go` (`HasDeclaredProjectTrustPaths`), `internal/codingagent/settings.go` (`ProjectTrustState`), `extensions/sdk/context.go` (`Context.ProjectTrustState`).
+
+Locked by: `TestParse_ProjectTrust`, `TestProjectTrustStripTrustRejected`, `TestProjectTrustWideningNeedsAllowWiden` (`coding/piglet`), `TestHasDeclaredProjectTrustPaths` (`internal/codingagent`), `TestSettingsManagerProjectTrustState` (`internal/codingagent`), `TestResolveProjectTrustedWithDeclaredPaths` (`coding/cli`), `TestProjectTrustStateHostAction` (`coding/cli`).
+
+Remove when: upstream Pi adds manifest-declared project-trust paths and a three-state trust getter.

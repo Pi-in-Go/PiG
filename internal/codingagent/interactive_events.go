@@ -366,6 +366,7 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 		m.tuiInst.RequestRender()
 		m.evTurnStartedAt = time.Time{}
 		m.evTurnFirstOutputAt = time.Time{}
+		m.evTurnStepFirstOutputAt = time.Time{}
 		m.evTurnMessageEndedAt = time.Time{}
 
 	case agent.TurnStartEvent:
@@ -379,8 +380,10 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 		} else {
 			m.clearStatusIndicator("")
 		}
-		m.evTurnStartedAt = m.turnNow()
-		m.evTurnFirstOutputAt = time.Time{}
+		if m.evTurnStartedAt.IsZero() {
+			m.evTurnStartedAt = m.turnNow()
+		}
+		m.evTurnStepFirstOutputAt = time.Time{}
 		m.evTurnMessageEndedAt = time.Time{}
 		if m.statusLine != nil {
 			m.statusLine.ClearLastTurnEndedAt()
@@ -454,8 +457,14 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 		if m.evCurrentBlock == nil || e.Message.Assistant == nil {
 			break
 		}
-		if m.evTurnFirstOutputAt.IsZero() && isStreamedOutputEvent(e.AssistantMessageEvent) {
-			m.evTurnFirstOutputAt = m.turnNow()
+		if isStreamedOutputEvent(e.AssistantMessageEvent) {
+			now := m.turnNow()
+			if m.evTurnFirstOutputAt.IsZero() {
+				m.evTurnFirstOutputAt = now
+			}
+			if m.evTurnStepFirstOutputAt.IsZero() {
+				m.evTurnStepFirstOutputAt = now
+			}
 		}
 		updateAssistantMessageBlock(m.evCurrentBlock, e.Message.Assistant)
 		// pig additive (D625): while the adaptive policy paces the frames, a tool call delta that leaves its card's lines as the last frame drew them asks for no frame (unchanged, below): the frame would send the terminal nothing. Under Pi's interval every update asks for one here and one below, as Pi's handler does.
@@ -1016,8 +1025,12 @@ func (m *InteractiveMode) recordTurnEndTiming(assistant *agent.AssistantMessage)
 	}
 	endedAt := m.turnNow()
 	var firstOutput time.Duration
-	if !m.evTurnStartedAt.IsZero() && !m.evTurnFirstOutputAt.IsZero() {
-		if d := m.evTurnFirstOutputAt.Sub(m.evTurnStartedAt); d > 0 {
+	firstAt := m.evTurnFirstOutputAt
+	if firstAt.IsZero() {
+		firstAt = m.evTurnStepFirstOutputAt
+	}
+	if !m.evTurnStartedAt.IsZero() && !firstAt.IsZero() {
+		if d := firstAt.Sub(m.evTurnStartedAt); d > 0 {
 			firstOutput = d
 		}
 	}
@@ -1033,7 +1046,6 @@ func (m *InteractiveMode) recordTurnEndTiming(assistant *agent.AssistantMessage)
 		}
 	}
 	m.statusLine.SetLastTurnTiming(endedAt, firstOutput, tokensPerSec)
-	m.evTurnStartedAt = time.Time{}
-	m.evTurnFirstOutputAt = time.Time{}
+	m.evTurnStepFirstOutputAt = time.Time{}
 	m.evTurnMessageEndedAt = time.Time{}
 }

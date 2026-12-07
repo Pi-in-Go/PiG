@@ -30,6 +30,8 @@ type projectTrustResolutionOptions struct {
 	ShadowedPiglet string
 	// ContextFilesTrustedOnly is set when the Piglet withholds an untrusted project's context files (D211).
 	ContextFilesTrustedOnly bool
+	// ProjectTrustPaths lists extra project-relative paths that require project trust (D668).
+	ProjectTrustPaths []string
 }
 
 func resolveProjectTrusted(ctx context.Context, opts projectTrustResolutionOptions) (bool, error) {
@@ -40,6 +42,10 @@ func resolveProjectTrusted(ctx context.Context, opts projectTrustResolutionOptio
 	// pig additive (D211): a Piglet that withholds an untrusted project's context files makes a project that has one need a decision.
 	if !hasTrustResources && opts.ContextFilesTrustedOnly {
 		hasTrustResources = codingagent.HasProjectContextFile(opts.CWD)
+	}
+	// pig additive (D668): a Piglet's projectTrust.paths makes a project with any declared path need a decision.
+	if !hasTrustResources && len(opts.ProjectTrustPaths) > 0 {
+		hasTrustResources = codingagent.HasDeclaredProjectTrustPaths(opts.CWD, opts.ProjectTrustPaths)
 	}
 	if !hasTrustResources {
 		decision, err := opts.Store.Get(opts.CWD)

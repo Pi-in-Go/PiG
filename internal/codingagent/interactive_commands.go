@@ -438,6 +438,9 @@ func (m *InteractiveMode) buildSlashContext(ctx context.Context) *SlashContext {
 		OnNameChange: func(name string) {
 			m.updateSessionTerminalTitle(name)
 			m.statusLine.SetName(name)
+			if m.tuiInst != nil {
+				m.tuiInst.RequestRender()
+			}
 		},
 		FlushCompactionQueue: func() {
 			// Navigation runs on the input loop, so the flush and any turn it

@@ -177,3 +177,34 @@ func TestBundledThemePrimaryAndExtraTokensAndStrictDiskValidation(t *testing.T) 
 		t.Fatal("LoadThemeFromBytes accepted invalid hex extra token value")
 	}
 }
+
+// TestTuiSurfaceEmitsWorkingWhenInlineDialogReplacesEditor verifies that a
+// non-overlay inline dialog holding the editor's place mid-turn still emits the
+// "working" dock entry when the Working hook reports one.
+func TestTuiSurfaceEmitsWorkingWhenInlineDialogReplacesEditor(t *testing.T) {
+	inlineDialog := NewText("confirm action?")
+	surface, session := startedSurface(t, nil, NewContainer(inlineDialog))
+	wantWorking := frontend.Working{Kind: frontend.WorkingAgent, Message: "Running tool..."}
+	surface.SetHooks(SurfaceHooks{
+		Working: func() (frontend.Working, bool) { return wantWorking, true },
+	})
+	surface.RepaintAll()
+
+	var gotDock, gotWorking bool
+	var actualWorking frontend.Working
+	for _, entry := range session.tree[frontend.RegionDock] {
+		switch entry.id {
+		case "dock":
+			gotDock = true
+		case "working":
+			gotWorking = true
+			actualWorking, _ = entry.node.(frontend.Working)
+		}
+	}
+	if !gotDock {
+		t.Fatalf("missing dock node: %+v", session.tree[frontend.RegionDock])
+	}
+	if !gotWorking || actualWorking.Message != wantWorking.Message {
+		t.Fatalf("working node = (%v, %+v), want %+v", gotWorking, actualWorking, wantWorking)
+	}
+}

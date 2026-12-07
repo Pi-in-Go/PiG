@@ -166,6 +166,10 @@ When `ambientIsolation.extensions: true` is set, users can still opt specific na
 
 Ambient extensions skipped by isolation are reported in startup diagnostics, `pig diagnose`, and `pig status` (with `ignored: "piglet-isolation"`), naming the setting that would load them. Narrowing or removing `ambientIsolation` in a derived Piglet requires `extends.allowWiden: true`.
 
+## Project trust paths
+
+A Piglet may declare `projectTrust.paths` with relative forward-slash paths to project files or directories that require a project-trust decision (D668). Paths are checked in the working directory and its ancestors up to the nearest `.git` repository root (excluding the user's home directory when it is a strict ancestor; cwd-only outside a git repo). A Piglet that declares `projectTrust.paths` cannot strip `/trust`, and dropping an inherited path in a derived Piglet requires `extends.allowWiden: true`.
+
 ## Derivation
 
 `extends` owns source, version constraint, widening intent, and removals. `source` is optional only in an overlay on a Piglet Binary (D202), where it names the Binary. Depth is eight with cycle detection and exact source digests. Every base/child resolves its own paths before merge. Whole fields replace; named collections preserve base order, replace by identity, append new identities, and remove only existing identities. Unsafe widening and dangling Package aliases fail. Release/build/ derivation metadata does not inherit into effective composition.

@@ -2617,6 +2617,28 @@ func (c Context) IsProjectTrusted() (bool, error) {
 	return hostRequired[bool](c, "isProjectTrusted", nil, "trusted")
 }
 
+// ProjectTrustState values returned by Context.ProjectTrustState (pig additive (D668)).
+type ProjectTrustState string
+
+const (
+	ProjectTrustStateTrusted   ProjectTrustState = "trusted"
+	ProjectTrustStateRefused   ProjectTrustState = "refused"
+	ProjectTrustStateUndecided ProjectTrustState = "undecided"
+)
+
+// ProjectTrustState reports the three-state trust decision for the current
+// project: ProjectTrustStateTrusted ("trusted"), ProjectTrustStateRefused
+// ("refused"), or ProjectTrustStateUndecided ("undecided") (pig additive (D668)).
+// Unlike IsProjectTrusted, this distinguishes an explicit trust decision from an
+// undecided project that auto-trusted because it had no trust-requiring files.
+func (c Context) ProjectTrustState() (ProjectTrustState, error) {
+	state, err := hostRequired[string](c, "projectTrustState", nil, "state")
+	if err != nil {
+		return "", err
+	}
+	return ProjectTrustState(state), nil
+}
+
 // IsIdle returns whether the agent is currently idle (not streaming). A host or transport failure is returned rather than assumed idle. After a SendMessage with TriggerTurn the session reads busy until the handler yields: a handler that waits for the run it started (a poll `for !idle { sleep }`) must use [Context.Sleep] or [Context.Yield]; a raw time.Sleep keeps the hold until the handler returns.
 func (c Context) IsIdle() (bool, error) {
 	return hostRequired[bool](c, "isIdle", nil, "idle")

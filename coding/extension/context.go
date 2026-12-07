@@ -182,6 +182,21 @@ func (c *Context) IsProjectTrusted() (bool, error) {
 	return c.actions.IsProjectTrusted(), nil
 }
 
+// ProjectTrustState reports the three-state trust decision for the current
+// project: "trusted", "refused", or "undecided" (pig additive (D668)).
+// Returns an error if the runner has been invalidated.
+//
+// Default semantics when no actions injector is bound: returns "undecided".
+func (c *Context) ProjectTrustState() (string, error) {
+	if err := c.assertActive(); err != nil {
+		return "", err
+	}
+	if c.actions.ProjectTrustState == nil {
+		return "undecided", nil
+	}
+	return c.actions.ProjectTrustState(), nil
+}
+
 // HasPendingMessages reports whether queued messages are awaiting
 // processing. Returns an error if the runner has been invalidated.
 //

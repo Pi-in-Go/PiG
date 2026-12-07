@@ -131,7 +131,7 @@ func diffPiglets(base, child *Piglet) LinkChanges {
 	c.Slots = diffNamed(fieldsJSON(base.Slots), fieldsJSON(child.Slots))
 	c.Strip = diffNamed(fieldsJSON(base.Strip), fieldsJSON(child.Strip))
 	settings := func(p *Piglet) map[string]string {
-		return fieldsJSON(map[string]any{"discovery": p.Discovery, "ambientIsolation": p.AmbientIsolation, "contextFiles": p.ContextFiles, "viewClient": p.ViewClient, "viewEndpoint": p.ViewEndpoint, "model": p.Model, "systemPrompt": p.SystemPrompt})
+		return fieldsJSON(map[string]any{"discovery": p.Discovery, "ambientIsolation": p.AmbientIsolation, "contextFiles": p.ContextFiles, "projectTrust": p.ProjectTrust, "viewClient": p.ViewClient, "viewEndpoint": p.ViewEndpoint, "model": p.Model, "systemPrompt": p.SystemPrompt})
 	}
 	c.Settings = diffNamed(settings(base), settings(child))
 	return c

@@ -149,6 +149,7 @@ type Piglet struct {
 	Discovery        *Discovery          `yaml:"discovery,omitempty"`
 	AmbientIsolation *AmbientIsolation   `yaml:"ambientIsolation,omitempty"` // pig additive (D666): isolates the Piglet from ambient extensions/skills unless opted in by user settings.
 	ContextFiles     string              `yaml:"contextFiles,omitempty"`     // pig additive (D211): trusted-only withholds an untrusted project's context files.
+	ProjectTrust     *ProjectTrustConfig `yaml:"projectTrust,omitempty"`     // pig additive (D668): extra project paths that require project trust.
 	ViewClient       string              `yaml:"viewClient,omitempty"`       // pig additive (D614): terminal attaches the TUI as a view client of an interactive session.
 	ViewEndpoint     string              `yaml:"viewEndpoint,omitempty"`     // pig additive (D614): socket serves the view carrier of an interactive session on a Unix socket.
 	SystemPrompt     *PromptRef          `yaml:"systemPrompt,omitempty"`
@@ -359,6 +360,23 @@ func (p *Piglet) IsolatesAmbientPrompts() bool {
 // ambient themes.
 func (p *Piglet) IsolatesAmbientThemes() bool {
 	return p != nil && p.AmbientIsolation != nil && p.AmbientIsolation.Themes
+}
+
+// ProjectTrustConfig declares extra project-relative files or directories that
+// require a project-trust decision (pig additive (D668)). Each path is checked
+// in the working directory and its ancestors up to the nearest repository root
+// (.git), excluding the user's home directory when it is a strict ancestor.
+type ProjectTrustConfig struct {
+	Paths []string `yaml:"paths,omitempty"`
+}
+
+// ProjectTrustPaths returns a copy of the extra project-relative paths that
+// require project trust. A nil Piglet or unset ProjectTrust returns nil.
+func (p *Piglet) ProjectTrustPaths() []string {
+	if p == nil || p.ProjectTrust == nil || len(p.ProjectTrust.Paths) == 0 {
+		return nil
+	}
+	return slices.Clone(p.ProjectTrust.Paths)
 }
 
 // AgentEnvironment is a required whole-agent runtime when present. Exactly one
@@ -596,6 +614,9 @@ func (p *Piglet) Validate() error {
 	if err := validateContextFiles(p.ContextFiles); err != nil {
 		return err
 	}
+	if err := validateProjectTrust(p.ProjectTrust); err != nil {
+		return err
+	}
 	if err := validateViewClient(p.ViewClient); err != nil {
 		return err
 	}
@@ -607,6 +628,9 @@ func (p *Piglet) Validate() error {
 	}
 	if p.Strip.HasFeature("skills") && len(p.Skills) > 0 {
 		return fmt.Errorf("strip.features: %q disables the declared skills; remove them with extends.remove.skills or drop the skills entries", "skills")
+	}
+	if p.ProjectTrust != nil && len(p.ProjectTrust.Paths) > 0 && p.Strip != nil && slices.Contains(p.Strip.Commands, "/trust") {
+		return fmt.Errorf("strip.commands: cannot strip %q when projectTrust.paths is declared; users need /trust to record a project trust decision", "/trust")
 	}
 	if err := validateStripFloor(p.Strip); err != nil {
 		return err
@@ -820,6 +844,36 @@ func validateContextFiles(mode string) error {
 		return nil
 	}
 	return fmt.Errorf("contextFiles must be %q or %q, got %q", ContextFilesAll, ContextFilesTrustedOnly, mode)
+}
+
+// validateProjectTrust checks that projectTrust.paths contains unique, clean,
+// relative paths that do not escape the project root.
+// pig additive (D668).
+func validateProjectTrust(pt *ProjectTrustConfig) error {
+	if pt == nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(pt.Paths))
+	for i, raw := range pt.Paths {
+		if raw == "" || raw != strings.TrimSpace(raw) {
+			return fmt.Errorf("projectTrust.paths[%d] must be a non-empty relative path without surrounding whitespace", i)
+		}
+		if strings.Contains(raw, "\\") {
+			return fmt.Errorf("projectTrust.paths[%d] %q must use forward slashes", i, raw)
+		}
+		if filepath.IsAbs(raw) || strings.HasPrefix(raw, "/") || pigletWindowsPathPattern.MatchString(raw) || filepath.VolumeName(raw) != "" {
+			return fmt.Errorf("projectTrust.paths[%d] %q must be a relative path", i, raw)
+		}
+		clean := filepath.ToSlash(filepath.Clean(raw))
+		if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+			return fmt.Errorf("projectTrust.paths[%d] %q must stay within the project root", i, raw)
+		}
+		if _, exists := seen[clean]; exists {
+			return fmt.Errorf("projectTrust.paths[%d] duplicates %q", i, raw)
+		}
+		seen[clean] = struct{}{}
+	}
+	return nil
 }
 
 // View clients a Piglet may select. ViewClientNone is Stock PiG: an interactive session attaches no client to its view

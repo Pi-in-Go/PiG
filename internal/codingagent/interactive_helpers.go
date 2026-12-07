@@ -209,6 +209,15 @@ func (m *InteractiveMode) projectTrusted() bool {
 	return m.opts.SettingsManager.IsProjectTrusted()
 }
 
+// projectTrustState reports the three-state project trust decision ("trusted",
+// "refused", or "undecided") to extensions (pig additive (D668)).
+func (m *InteractiveMode) projectTrustState() string {
+	if m.opts.SettingsManager == nil {
+		return ProjectTrustStateUndecided
+	}
+	return m.opts.SettingsManager.ProjectTrustState()
+}
+
 // redactKeyChunk is the chunk PIG_DEBUG_KEYS may log. Escape and control sequences are what a keybinding diagnosis needs,
 // so they stay; typed or pasted text can be a secret entered at a masked login prompt, so it is replaced by its length.
 func redactKeyChunk(chunk string) string {

@@ -2425,6 +2425,52 @@ func (sm *SettingsManager) IsProjectTrusted() bool {
 	return sm.projectTrusted
 }
 
+// ProjectTrustState values report the three-state trust decision for a project
+// (pig additive (D668)).
+const (
+	ProjectTrustStateTrusted   = "trusted"
+	ProjectTrustStateRefused   = "refused"
+	ProjectTrustStateUndecided = "undecided"
+)
+
+// ProjectTrustState reports the three-state trust decision for this project:
+// "trusted", "refused", or "undecided" (pig additive (D668)). It reads the
+// nearest stored decision in <agentDir>/trust.json (or global
+// defaultProjectTrust: "always" / "never"), and respects an explicit false
+// runtime override (e.g. --no-approve) by returning "refused" when
+// IsProjectTrusted() is false and no stored decision says trusted.
+func (sm *SettingsManager) ProjectTrustState() string {
+	sm.mu.RLock()
+	cwd := sm.cwd
+	agentDir := sm.agentDir
+	trusted := sm.projectTrusted
+	defaultTrust := sm.global.DefaultProjectTrust
+	sm.mu.RUnlock()
+
+	if cwd != "" && agentDir != "" {
+		if decision, err := NewProjectTrustStore(agentDir).Get(cwd); err == nil && decision != nil {
+			if *decision {
+				if !trusted {
+					return ProjectTrustStateRefused
+				}
+				return ProjectTrustStateTrusted
+			}
+			return ProjectTrustStateRefused
+		}
+	}
+	if !trusted {
+		return ProjectTrustStateRefused
+	}
+	switch DefaultProjectTrust(defaultTrust) {
+	case DefaultProjectTrustAlways:
+		return ProjectTrustStateTrusted
+	case DefaultProjectTrustNever:
+		return ProjectTrustStateRefused
+	default:
+		return ProjectTrustStateUndecided
+	}
+}
+
 // SetProjectTrusted changes project-settings access without reloading global settings. Unchanged trust preserves the current merged view.
 // Ports packages/coding-agent/src/core/settings-manager.ts:515-537.
 func (sm *SettingsManager) SetProjectTrusted(trusted bool) {

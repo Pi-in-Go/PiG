@@ -1943,6 +1943,7 @@ class RuntimeContext {
     return this.runtime.callSync("isIdle")?.idle === true;
   }
   isProjectTrusted() { this.runtime.extensionRuntime.assertActive(); return this.runtime.state.projectTrusted; }
+  projectTrustState() { this.runtime.extensionRuntime.assertActive(); return this.runtime.callSync("projectTrustState")?.state ?? "undecided"; }
   abort() { this.runtime.extensionRuntime.assertActive(); this.runtime.abortRun(); }
   // Pi's hasPendingMessages is a live getter (agent-session.js:2728, `pendingMessageCount > 0`),
   // so a cached snapshot would hide a queue transition that happens while a handler is awaited.
@@ -6297,6 +6298,7 @@ export class Runtime {
     const read = (method) => this.conn.callSync(method, {}, parent());
     context.isIdle = () => read("isIdle")?.idle === true;
     context.isProjectTrusted = () => read("isProjectTrusted")?.trusted === true;
+    context.projectTrustState = () => read("projectTrustState")?.state ?? "undecided";
     context.hasPendingMessages = () => read("hasPendingMessages")?.pending === true;
     context.getContextUsage = () => read("getContextUsage") ?? undefined;
     context.getSystemPrompt = () => read("getSystemPrompt")?.prompt ?? "";

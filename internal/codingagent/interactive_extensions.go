@@ -253,6 +253,7 @@ func (m *InteractiveMode) wireInprocContextActions() {
 		IsIdle:             m.extensionIsIdle,
 		GetSignal:          m.extensionSignal,
 		IsProjectTrusted:   func() bool { return m.projectTrusted() },
+		ProjectTrustState:  func() string { return m.projectTrustState() },
 		HasPendingMessages: m.extensionHasPendingMessages,
 		Abort:              m.extensionAbort,
 		Shutdown:           m.requestExtensionShutdown,
@@ -652,6 +653,7 @@ func (m *InteractiveMode) wireSubprocessHostCallbacks() func() {
 	b.SetHostAction("isIdle", m.extensionIsIdle)
 	b.SetHostAction("getSignal", m.extensionSignal)
 	b.SetHostAction("isProjectTrusted", func() bool { return m.projectTrusted() })
+	b.SetHostAction("projectTrustState", func() string { return m.projectTrustState() })
 	if m.statusLine != nil {
 		b.SetHostAction("getGitBranch", func() string { return m.statusLine.GitBranch() })
 		b.SetHostAction("getExtensionStatuses", func() map[string]string { return m.statusLine.GetExtensionStatuses() })

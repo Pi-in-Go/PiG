@@ -4228,6 +4228,10 @@ class Context:
         """
         return bool(self._reply_field("isProjectTrusted", "trusted"))
 
+    def project_trust_state(self) -> str:
+        """Three-state trust decision for the current project: 'trusted', 'refused', or 'undecided'."""
+        return str(self._reply_field("projectTrustState", "state"))
+
     def is_idle(self) -> bool:
         """``ctx.isIdle()``: whether the session is idle.
 

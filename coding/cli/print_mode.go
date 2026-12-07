@@ -510,8 +510,9 @@ func runPrintModeIn(ctx context.Context, rt *coding.Runtime, opts printModeOptio
 		coding.BindSessionExtensionActions(runner, bridge, current, extension.ContextActions{
 			ModelRegistry: services.Registry(),
 			// upstream: agent-session.ts:3440 isProjectTrusted reads the Session's settings manager.
-			IsProjectTrusted: services.SettingsManager().IsProjectTrusted,
-			GetFlagValue:     func(name string) any { return flagValues[name] },
+			IsProjectTrusted:  services.SettingsManager().IsProjectTrusted,
+			ProjectTrustState: services.SettingsManager().ProjectTrustState,
+			GetFlagValue:      func(name string) any { return flagValues[name] },
 		}, nil, rt.ExtensionCommandActions)
 		commands := headlessCommandCatalog{
 			runner: runner, mode: string(extensionMode),

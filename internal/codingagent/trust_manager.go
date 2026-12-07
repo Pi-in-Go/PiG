@@ -164,6 +164,38 @@ func HasTrustRequiringProjectResources(cwd string) bool {
 	}
 }
 
+// HasDeclaredProjectTrustPaths reports whether any of the Piglet-declared
+// relative paths exists in cwd or in an ancestor up to the nearest repository
+// root (.git), excluding the user's home directory when it is a strict ancestor
+// (pig additive (D668)). When cwd is not inside a git repository, only cwd
+// itself is checked.
+func HasDeclaredProjectTrustPaths(cwd string, paths []string) bool {
+	if len(paths) == 0 {
+		return false
+	}
+	current := normalizeTrustCwd(cwd)
+	gitRoot := findGitRepoRoot(current)
+	home := userHomeDir()
+	var probe nodefs.PathProbe
+	for {
+		if !home.isAncestorHome(current, cwd) && !home.isAncestorHome(current, normalizeTrustCwd(cwd)) {
+			for _, rel := range paths {
+				if probe.Set(current, filepath.FromSlash(rel)).Exists() {
+					return true
+				}
+			}
+		}
+		if gitRoot == "" || current == gitRoot {
+			return false
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return false
+		}
+		current = parent
+	}
+}
+
 // osHomedir is Node's os.homedir(): libuv's uv_os_homedir reads HOME (USERPROFILE on Windows), and the user database when the
 // variable is unset or empty.
 func osHomedir() string {

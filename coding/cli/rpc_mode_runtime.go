@@ -488,6 +488,9 @@ func (h *rpcHost) bindExtensionActions(session *coding.Session, st *rpcModeSessi
 					// upstream: agent-session.ts:3440 isProjectTrusted reads the Session's settings manager.
 					return current().Services().SettingsManager().IsProjectTrusted()
 				},
+				ProjectTrustState: func() string {
+					return current().Services().SettingsManager().ProjectTrustState()
+				},
 				ModelRegistry: services.Registry(),
 				Shutdown:      h.requestShutdown,
 			}, h.extensionRunStage, h.rt.ExtensionCommandActions)
