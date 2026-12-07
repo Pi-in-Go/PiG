@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -372,26 +373,42 @@ func runScan(ctx context.Context, c check, d *data, ws workspace, log io.Writer)
 			return outcome{result: resultError, reason: fmt.Sprintf("prepare quarantined scan input: %v", err)}
 		}
 	}
-	out := filepath.Join(ws.dir, c.Name+".report")
 	runCtx, cancel := context.WithTimeout(ctx, scanTimeout)
 	defer cancel()
-	cmd, name := scanCommand(runCtx, s, files, ws, input, out)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	start := time.Now()
-	code, err := exitCode(cmd.Run())
-	if err != nil {
-		return outcome{result: resultError, reason: fmt.Sprintf("%s could not run: %v", name, err)}
-	}
-	logf(log, "scan %s: %s exited %d after %s", c.Name, name, code, time.Since(start).Round(time.Millisecond))
-	said := firstLines(stderr.String()+stdout.String(), 3)
-	findings := slices.Contains(s.Exit.Findings, code)
-	if !findings && !slices.Contains(s.Exit.Clean, code) {
-		return outcome{result: resultError, reason: fmt.Sprintf("%s exited %d: %s", name, code, said)}
-	}
-	found, err := readFindings(s.Report, out, stdout.Bytes())
-	if err != nil {
-		return outcome{result: resultError, reason: fmt.Sprintf("%s report: %v", name, err)}
+	var (
+		found    []finding
+		findings bool
+		name     string
+		code     int
+		err      error
+		said     string
+	)
+	if workers := chunkWorkers(s, len(files)); workers > 1 {
+		found, findings, name, code, said, err = runChunkedScan(runCtx, c, s, files, ws, input, workers, log)
+		if err != nil {
+			return outcome{result: resultError, reason: err.Error()}
+		}
+	} else {
+		out := filepath.Join(ws.dir, c.Name+".report")
+		var cmd *exec.Cmd
+		cmd, name = scanCommand(runCtx, s, files, ws, input, out)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		start := time.Now()
+		code, err = exitCode(cmd.Run())
+		if err != nil {
+			return outcome{result: resultError, reason: fmt.Sprintf("%s could not run: %v", name, err)}
+		}
+		logf(log, "scan %s: %s exited %d after %s", c.Name, name, code, time.Since(start).Round(time.Millisecond))
+		said = firstLines(stderr.String()+stdout.String(), 3)
+		findings = slices.Contains(s.Exit.Findings, code)
+		if !findings && !slices.Contains(s.Exit.Clean, code) {
+			return outcome{result: resultError, reason: fmt.Sprintf("%s exited %d: %s", name, code, said)}
+		}
+		found, err = readFindings(s.Report, out, stdout.Bytes())
+		if err != nil {
+			return outcome{result: resultError, reason: fmt.Sprintf("%s report: %v", name, err)}
+		}
 	}
 	for i := range found {
 		rel := relativeTo(found[i].file, []string{input, ws.added, ws.head, ws.tree})
@@ -829,4 +846,98 @@ func stageQuarantined(wsDir, checkName, input string, quarantine []string) (stag
 		}
 	}
 	return staged, unmap, nil
+}
+
+// scanChunkThreshold is the minimum file count before splitting a {files} scan across cores.
+const scanChunkThreshold = 64
+
+func chunkWorkers(s *scanSpec, n int) int {
+	if n < scanChunkThreshold || !slices.Contains(s.Run, "{files}") {
+		return 1
+	}
+	w := min(runtime.GOMAXPROCS(0), n/32)
+	if w < 2 {
+		return 1
+	}
+	return w
+}
+
+func runChunkedScan(ctx context.Context, c check, s *scanSpec, files []prFile, ws workspace, input string, workers int, log io.Writer) (found []finding, anyFindings bool, name string, code int, said string, err error) {
+	chunks := splitFileChunks(files, workers)
+	type chunkRes struct {
+		found    []finding
+		findings bool
+		name     string
+		code     int
+		said     string
+		err      error
+	}
+	results := make([]chunkRes, len(chunks))
+	start := time.Now()
+	var wg sync.WaitGroup
+	for i, chunk := range chunks {
+		wg.Go(func() {
+			out := filepath.Join(ws.dir, fmt.Sprintf("%s.chunk-%d.report", c.Name, i))
+			cmd, prog := scanCommand(ctx, s, chunk, ws, input, out)
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			rc, runErr := exitCode(cmd.Run())
+			if runErr != nil {
+				results[i] = chunkRes{name: prog, err: fmt.Errorf("%s could not run: %w", prog, runErr)}
+				return
+			}
+			chunkSaid := firstLines(stderr.String()+stdout.String(), 3)
+			chunkFindings := slices.Contains(s.Exit.Findings, rc)
+			if !chunkFindings && !slices.Contains(s.Exit.Clean, rc) {
+				results[i] = chunkRes{name: prog, code: rc, said: chunkSaid, err: fmt.Errorf("%s exited %d: %s", prog, rc, chunkSaid)}
+				return
+			}
+			f, readErr := readFindings(s.Report, out, stdout.Bytes())
+			if readErr != nil {
+				results[i] = chunkRes{name: prog, code: rc, said: chunkSaid, err: fmt.Errorf("%s report: %w", prog, readErr)}
+				return
+			}
+			results[i] = chunkRes{found: f, findings: chunkFindings, name: prog, code: rc, said: chunkSaid}
+		})
+	}
+	wg.Wait()
+	for _, r := range results {
+		if r.name != "" && name == "" {
+			name = r.name
+		}
+		if r.err != nil {
+			return nil, false, name, r.code, r.said, r.err
+		}
+		if r.findings {
+			anyFindings = true
+			code = r.code
+			if said == "" {
+				said = r.said
+			}
+		}
+		found = append(found, r.found...)
+	}
+	logf(log, "scan %s: %s (%d chunks, %d files) exited %d after %s", c.Name, name, len(chunks), len(files), code, time.Since(start).Round(time.Millisecond))
+	return found, anyFindings, name, code, said, nil
+}
+
+func splitFileChunks(files []prFile, parts int) [][]prFile {
+	if parts <= 1 || len(files) <= 1 {
+		return [][]prFile{files}
+	}
+	if parts > len(files) {
+		parts = len(files)
+	}
+	chunks := make([][]prFile, 0, parts)
+	base, rem := len(files)/parts, len(files)%parts
+	idx := 0
+	for i := range parts {
+		n := base
+		if i < rem {
+			n++
+		}
+		chunks = append(chunks, files[idx:idx+n])
+		idx += n
+	}
+	return chunks
 }

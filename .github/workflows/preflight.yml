@@ -74,12 +74,29 @@ jobs:
         with:
           go-version-file: .go-version
           cache: false
+      - name: Restore pre-flight binary and scanners cache
+        id: cache-preflight
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pig-preflight
+          key: preflight-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.go-version', 'go.mod', 'go.sum', 'automation/ci/preflight/**') }}
       - name: Build the pre-flight and install its scanners
         shell: bash
         run: |
           set -euo pipefail
-          go build -o "$RUNNER_TEMP/preflight/preflight" ./automation/ci/preflight
-          "$RUNNER_TEMP/preflight/preflight" install --bin "$RUNNER_TEMP/preflight/bin"
+          mkdir -p "$RUNNER_TEMP/preflight" ~/.cache/pig-preflight
+          if [ "${{ steps.cache-preflight.outputs.cache-hit }}" != "true" ] || [ ! -x ~/.cache/pig-preflight/preflight ]; then
+            go build -o ~/.cache/pig-preflight/preflight ./automation/ci/preflight
+            ~/.cache/pig-preflight/preflight install --bin ~/.cache/pig-preflight/bin
+          fi
+          cp -a ~/.cache/pig-preflight/preflight "$RUNNER_TEMP/preflight/preflight"
+          cp -a ~/.cache/pig-preflight/bin "$RUNNER_TEMP/preflight/bin"
+      - name: Save pre-flight binary and scanners cache
+        if: ${{ github.event_name != 'pull_request_target' && github.ref == 'refs/heads/main' && steps.cache-preflight.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pig-preflight
+          key: preflight-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.go-version', 'go.mod', 'go.sum', 'automation/ci/preflight/**') }}
       - name: Run the pre-flight over the PRs
         id: run
         shell: bash
@@ -159,12 +176,29 @@ jobs:
         with:
           go-version-file: .go-version
           cache: false
+      - name: Restore pre-flight binary and scanners cache
+        id: cache-preflight
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pig-preflight
+          key: preflight-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.go-version', 'go.mod', 'go.sum', 'automation/ci/preflight/**') }}
       - name: Build the pre-flight and install its scanners
         shell: bash
         run: |
           set -euo pipefail
-          go build -o "$RUNNER_TEMP/preflight/preflight" ./automation/ci/preflight
-          "$RUNNER_TEMP/preflight/preflight" install --bin "$RUNNER_TEMP/preflight/bin"
+          mkdir -p "$RUNNER_TEMP/preflight" ~/.cache/pig-preflight
+          if [ "${{ steps.cache-preflight.outputs.cache-hit }}" != "true" ] || [ ! -x ~/.cache/pig-preflight/preflight ]; then
+            go build -o ~/.cache/pig-preflight/preflight ./automation/ci/preflight
+            ~/.cache/pig-preflight/preflight install --bin ~/.cache/pig-preflight/bin
+          fi
+          cp -a ~/.cache/pig-preflight/preflight "$RUNNER_TEMP/preflight/preflight"
+          cp -a ~/.cache/pig-preflight/bin "$RUNNER_TEMP/preflight/bin"
+      - name: Save pre-flight binary and scanners cache
+        if: ${{ github.event_name != 'pull_request_target' && github.ref == 'refs/heads/main' && steps.cache-preflight.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pig-preflight
+          key: preflight-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.go-version', 'go.mod', 'go.sum', 'automation/ci/preflight/**') }}
       - name: Run the pre-flight over these PRs
         shell: bash
         env:
