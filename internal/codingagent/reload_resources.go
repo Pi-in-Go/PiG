@@ -210,7 +210,7 @@ func (m *InteractiveMode) refreshToolsAfterReload() []error {
 // Ports packages/coding-agent/src/core/resource-loader.ts (reload, updateSkillsFromPaths, extendResources).
 // reloadSkillsFromPaths loads the paths already selected by the resolver, including explicit paths when automatic discovery is disabled.
 func (m *InteractiveMode) reloadSkillsFromPaths() {
-	_ = m.reloadSkills(context.Background(), false)
+	_ = m.reloadSkills(m.runCtx, false)
 }
 
 func (m *InteractiveMode) reloadSkills(ctx context.Context, await bool) error {
@@ -408,7 +408,7 @@ func (m *InteractiveMode) applyDiscoveredResources(agg *extension.ResourcesDisco
 	// upstream: resource-loader.ts extendResources (:476-499) reloads only the kinds the extensions returned: skills, then prompts, then
 	// themes.
 	if len(agg.SkillPaths) > 0 {
-		if err := m.reloadSkills(context.Background(), false); err != nil {
+		if err := m.reloadSkills(m.runCtx, false); err != nil {
 			return err
 		}
 	}
