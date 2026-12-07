@@ -79,6 +79,7 @@ jobs:
       product: ${{ steps.classify.outputs.product }}
       os-specific: ${{ steps.classify.outputs.os-specific }}
       portmap: ${{ steps.classify.outputs.portmap }}
+      go-changed: ${{ steps.classify.outputs.go-changed || 'true' }}
       full: ${{ steps.plan.outputs.full }}
       full-required: ${{ steps.plan.outputs.full-required }}
       linux: ${{ steps.plan.outputs.linux }}
@@ -103,6 +104,7 @@ jobs:
       windows-impact: ${{ steps.impact.outputs.windows-impact || '[]' }}
       macos-impact: ${{ steps.impact.outputs.macos-impact || '[]' }}
       portmap-changed: ${{ steps.impact.outputs.portmap-changed || 'false' }}
+      portmap-impact: ${{ steps.impact.outputs.portmap-impact || '[]' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,19 +183,13 @@ jobs:
           BRANCH: ${{ github.base_ref || github.ref_name }}
           FULL_REQUESTED: ${{ github.event.pull_request.draft != true && (contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.action == 'ready_for_review' || steps.classify.outputs.os-specific == 'true' || steps.plan.outputs.full == 'true') }}
           PR_DRAFT: ${{ github.event.pull_request.draft == true }}
+          PORTMAP_REQUESTED: ${{ steps.classify.outputs.portmap }}
         shell: bash
         run: |
-          args=(--base "$BASE_SHA" --head "$HEAD_SHA" --event "$EVENT" --branch "$BRANCH" --portmap-packages-out build/portmap-packages.txt --github-output)
+          args=(--base "$BASE_SHA" --head "$HEAD_SHA" --event "$EVENT" --branch "$BRANCH" --portmap-requested "${PORTMAP_REQUESTED:-true}" --portmap-packages-out build/portmap-packages.txt --github-output)
           [ "$FULL_REQUESTED" = "true" ] && args+=(--full-requested)
           [ "$PR_DRAFT" = "true" ] && args+=(--draft)
           python3 automation/ci/impact-plan.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
-      - name: Upload portmap packages list
-        if: ${{ github.event_name == 'pull_request' && steps.impact.outputs.full == 'false' && steps.impact.outputs.portmap-changed == 'true' && hashFiles('build/portmap-packages.txt') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: portmap-packages
-          path: build/portmap-packages.txt
-          retention-days: 7
       # On a scheduled run ONLY (never workflow_dispatch, pull_request, push, or merge_group), skip
       # the redundant full CI suite when the newest completed full CI run for main's HEAD (either on
       # the same SHA or on a commit with the exact same git tree SHA, e.g. a squash-merged PR head)
@@ -492,7 +488,7 @@ jobs:
     # On release and integration branches (os-parallel) a failed Bookkeeping or preflight no longer skips them. !cancelled(), not
     # always(): a run that concurrency cancels must stop these jobs too.
     needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -541,7 +537,7 @@ jobs:
     # running in parallel with Bookkeeping instead of behind it so Windows, macOS and Node loader wait only for
     # Linux / preflight after Bookkeeping finishes (saving ~10-15 min of critical-path latency without dropping any gate).
     needs: [changes, verdict]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.verdict.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.verdict.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -1402,7 +1398,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -1505,13 +1501,17 @@ jobs:
         run: go test -count=1 -timeout 25m ${{ matrix.packages }}
 
   portmap-impact:
-    name: Linux / portmap-impact
+    name: Linux / ${{ matrix.shard }}
     needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.portmap-changed == 'true' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.portmap-changed == 'true' && needs.changes.outputs.portmap-impact != '[]' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       PIG_REQUIRE_PI_ORACLE: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.portmap-impact) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1613,15 +1613,22 @@ jobs:
             cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-
       - name: Prepare test prerequisites
         run: make test-prereqs interface-deps parity-deps durable-interop-deps
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: portmap-packages
-          path: build
       - name: Run affected PORT_MAP rows
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SHARD_PACKAGES: ${{ matrix.packages }}
+          DIFF_PORTMAP: ${{ matrix.diff_portmap }}
         shell: bash
-        run: go run ./test/parity/cmd/portmapcheck -packages build/portmap-packages.txt -diff-portmap "$BASE_SHA"
+        run: |
+          mkdir -p build
+          if [ -n "$SHARD_PACKAGES" ]; then
+            printf '%s\n' $SHARD_PACKAGES > build/portmap-shard-packages.txt
+          else
+            : > build/portmap-shard-packages.txt
+          fi
+          args=(-packages build/portmap-shard-packages.txt)
+          [ "$DIFF_PORTMAP" = "true" ] && args+=(-diff-portmap "$BASE_SHA")
+          go run ./test/parity/cmd/portmapcheck "${args[@]}"
 
   windows-impact:
     name: Windows / ${{ matrix.shard }}
@@ -2393,7 +2400,7 @@ jobs:
     needs: [changes, linux, windows, macos]
     # A fork's pull request gets a read-only token, so only same-repository events prune.
     # Also skip when an unchanged scheduled run saved no caches.
-    if: ${{ always() && !(github.event_name == 'schedule' && needs.changes.outputs.skip-unchanged == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ always() && ((github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/'))) && !(github.event_name == 'schedule' && needs.changes.outputs.skip-unchanged == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -2480,6 +2487,7 @@ jobs:
           NODE_LOADER: ${{ needs.node-loader.result }}
           DURABLE_CF_HOST: ${{ needs.durable-cf-host.result }}
           DURABLE_CONTRACT: ${{ needs.durable-contract.result }}
+          PREFLIGHT_PLANNED: ${{ needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false' }}
           PREFLIGHT: ${{ needs.preflight.result }}
           PREFLIGHT_PLATFORMS: ${{ needs.preflight-platforms.result }}
         shell: bash
@@ -2542,8 +2550,9 @@ jobs:
           expect "Project documents" "$DOCS" "$docs_skip"
           expect "Bookkeeping" "$BOOKKEEPING" false
           expect "Linux verification" "$VERIFY" false
-          expect "Linux preflight" "$PREFLIGHT" "$product_skip"
-          expect "Linux preflight-platforms" "$PREFLIGHT_PLATFORMS" "$product_skip"
+          preflight_skip=$product_skip; [ "${PREFLIGHT_PLANNED:-true}" = false ] && preflight_skip=true
+          expect "Linux preflight" "$PREFLIGHT" "$preflight_skip"
+          expect "Linux preflight-platforms" "$PREFLIGHT_PLATFORMS" "$preflight_skip"
           expect "Node extensions" "$NODE_RUNTIME" "$(skip_unless_planned "$RUN_NODE_RUNTIME")"
           expect "Chord surfaces" "$CHORD" "$(skip_unless_planned "$RUN_CHORD")"
           # The light run is one runner: all its Windows and macOS rows are queue rows, so it plans none.

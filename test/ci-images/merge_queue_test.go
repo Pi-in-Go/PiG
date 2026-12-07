@@ -604,7 +604,7 @@ func ciResultRun(t *testing.T, set map[string]string, liveHead string) (string, 
 		"RUN_NODE_RUNTIME": "true", "RUN_CHORD": "true", "RUN_NODE_LOADER": "true", "RUN_ANDROID": "true", "RUN_DURABLE_CF_HOST": "true", "RUN_DURABLE_CONTRACT": "true",
 		"CHANGES": "success", "DOCS": "skipped", "BOOKKEEPING": "success", "VERIFY": "success", "NODE_RUNTIME": "success", "CHORD": "success",
 		"WINDOWS": "success", "MACOS": "success", "ANDROID": "success", "NODE_LOADER": "success",
-		"DURABLE_CF_HOST": "success", "DURABLE_CONTRACT": "success", "PREFLIGHT": "success", "PREFLIGHT_PLATFORMS": "success",
+		"DURABLE_CF_HOST": "success", "DURABLE_CONTRACT": "success", "PREFLIGHT_PLANNED": "true", "PREFLIGHT": "success", "PREFLIGHT_PLATFORMS": "success",
 		"VERDICT": "success", "IMPACT_FULL": "true", "WINDOWS_PLANNED": "true", "MACOS_PLANNED": "true", "WINDOWS_IMPACT_PLANNED": "false", "MACOS_IMPACT_PLANNED": "false", "WINDOWS_IMPACT": "skipped", "MACOS_IMPACT": "skipped",
 	}
 	for name := range declared {
@@ -679,6 +679,7 @@ func TestCIResultRequiresEveryPlannedJob(t *testing.T) {
 		{"full pull request that planned Windows but skipped it", merge(pullRequest, map[string]string{"WINDOWS": "skipped"}), false},
 		{"full pull request that planned macOS but skipped it", merge(pullRequest, map[string]string{"MACOS": "skipped"}), false},
 		{"light pull request whose planned-away Windows job ran and failed", merge(pullRequest, lightPlanResults, map[string]string{"WINDOWS": "failure"}), false},
+		{"non-Go pull request skips preflight and preflight-platforms", merge(pullRequest, lightPlanResults, map[string]string{"PREFLIGHT_PLANNED": "false", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped"}), true},
 		{"docs-only merge group", map[string]string{"PRODUCT": "false", "DOCS": "success", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "WINDOWS": "skipped", "MACOS": "skipped", "ANDROID": "skipped", "NODE_LOADER": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT": "skipped"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -154,5 +154,47 @@ class ImpactPlanTest(unittest.TestCase):
         kv = dict(line.split("=", 1) for line in out.strip().splitlines())
         self.assertEqual(kv["full"], "true")
 
+    def test_portmap_honors_classify_flag_and_shards_above_15(self):
+        # Non-portmap Go PR (classify-changes portmap=false): skips portmap-impact
+        p_skip = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/ci-only",
+            changed_files=["automation/ci/foo.go"],
+            affected_packages=["github.com/Pi-in-Go/PiG/automation/ci"],
+            portmap_requested=False,
+        )
+        self.assertFalse(p_skip["portmap_changed"])
+        self.assertEqual(p_skip["portmap_shards"], [])
+
+        # Fail-closed default (portmap_requested=True) with 35 packages shards into [15, 15, 5]
+        pkgs = [f"github.com/Pi-in-Go/PiG/pkg{i:02d}" for i in range(35)]
+        p_shard = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/wide",
+            changed_files=["ai/models.go"],
+            affected_packages=pkgs,
+        )
+        self.assertTrue(p_shard["portmap_changed"])
+        self.assertEqual([len(s) for s in p_shard["portmap_shards"]], [15, 15, 5])
+        # PORT_MAP.md edited with 0 affected Go packages emits 1 shard with empty packages and diff_portmap=True
+        p_doc = impact_plan.compute_plan(
+            event="pull_request",
+            branch="docs/portmap",
+            changed_files=["docs/parity/PORT_MAP.md"],
+            affected_packages=[],
+            portmap_requested=True,
+        )
+        self.assertTrue(p_doc["portmap_changed"])
+        out_doc = dict(line.split("=", 1) for line in impact_plan.format_github_output(p_doc).strip().splitlines())
+        shards_doc = json.loads(out_doc["portmap-impact"])
+        self.assertEqual(shards_doc, [{"shard": "portmap-impact-1", "packages": "", "diff_portmap": True}])
+
+        # Multi-shard portmap-impact sets diff_portmap=True only on shard 1
+        out_multi = dict(line.split("=", 1) for line in impact_plan.format_github_output(p_shard).strip().splitlines())
+        shards_multi = json.loads(out_multi["portmap-impact"])
+        self.assertEqual([s["diff_portmap"] for s in shards_multi], [True, False, False])
+
+
+
 if __name__ == "__main__":
     unittest.main()
