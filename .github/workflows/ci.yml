@@ -889,7 +889,10 @@ jobs:
           # Opt-in hermetic pure-Go test-cache partition on pull_request test-fast runs (default enabled via vars.PIG_GO_HERMETIC_TEST_CACHE || '1'; set to '0' to disable).
           # test-grouped.sh strictly restricts this to pull_request (never main, release/*, schedule, merge_group, stress, or -race) and fails closed to -count=1 for all non-hermetic packages or on any classifier error.
           PIG_GO_HERMETIC_TEST_CACHE: ${{ matrix.shard == 'test-fast' && (vars.PIG_GO_HERMETIC_TEST_CACHE || '1') || '0' }}
-        run: make "$TARGET"
+        run: |
+          set -o pipefail
+          make "$TARGET" 2>&1 | tee "$RUNNER_TEMP/shard.log"
+          python3 automation/ci/check-toolchain-skips.py --plain "$RUNNER_TEMP/shard.log"
       - name: Save the golangci-lint cache
         if: ${{ !cancelled() && matrix.shard == 'build' && steps.lintcache.outputs.cache-hit != 'true' && env.CACHE_SAVE == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1442,38 +1445,54 @@ jobs:
           key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Determine required toolchains for affected packages
+        id: toolchains
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fail-closed: unknown packages or inspection errors install all toolchains.
+          # shellcheck disable=SC2086 # PACKAGES is a space-separated list of Go package paths
+          python3 automation/ci/impact-toolchains.py --github-output $PACKAGES | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.toolchains.outputs.need-oracle != 'false'
         with:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Restore the npm cache
+        if: steps.toolchains.outputs.need-oracle != 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: node-cache-${{ runner.os }}-${{ runner.arch }}-npm-${{ hashFiles('extensions/sdk-ts/package-lock.json', 'test/parity/interface-extractor/package-lock.json', 'automation/images/ci-parity/package-lock.json', 'automation/images/npm-runtime/package-lock.json') }}
           restore-keys: |
             node-cache-${{ runner.os }}-${{ runner.arch }}-npm-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
       - name: Install native test packages
+        if: steps.toolchains.outputs.need-native != 'false'
         shell: bash
         timeout-minutes: 10
         run: |
           set -euo pipefail
           automation/ci/install-native-test-packages.sh
       - name: Install parity toolchains
+        if: steps.toolchains.outputs.need-rust != 'false'
         shell: bash
         run: |
           set -euo pipefail
           rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt --component clippy
           rustup default "$RUST_VERSION"
       - name: Restore the pinned SBCL
+        if: steps.toolchains.outputs.need-sbcl != 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-sbcl
           key: sbcl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('automation/dev/toolchains.lock', 'automation/ci/install-sbcl.sh') }}
       - name: Install the pinned SBCL
+        if: steps.toolchains.outputs.need-sbcl != 'false'
         shell: bash
         run: |
           set -euo pipefail
@@ -1482,6 +1501,7 @@ jobs:
           echo "SBCL_HOME=$prefix/lib/sbcl" >> "$GITHUB_ENV"
           echo "$prefix/bin" >> "$GITHUB_PATH"
       - name: Install pinned npm
+        if: steps.toolchains.outputs.need-oracle != 'false'
         shell: bash
         run: |
           set -euo pipefail
@@ -1491,13 +1511,16 @@ jobs:
           export PATH="$bin:$PATH"
           test "$(npm --version)" = "$NPM_VERSION"
       - name: Restore the Pi oracle build
+        if: steps.toolchains.outputs.need-oracle != 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
           key: pi-oracle-${{ runner.os }}-${{ hashFiles('.upstream/pin', 'automation/pin/frozen/**', 'automation/pin/*.py', '.node-version', 'automation/ci/npm-toolchain/package-lock.json') }}
       - name: Prepare pinned Pi oracle
+        if: steps.toolchains.outputs.need-oracle != 'false'
         run: make upstream-mirror
       - name: Restore the Cargo registry and test targets
+        if: steps.toolchains.outputs.need-rust != 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1508,10 +1531,31 @@ jobs:
           restore-keys: |
             cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-
       - name: Prepare test prerequisites
-        run: make test-prereqs interface-deps parity-deps durable-interop-deps
+        if: steps.toolchains.outputs.need-oracle != 'false'
+        run: make interface-deps parity-deps durable-interop-deps
       - name: Run affected Go package tests
         shell: bash
-        run: go test -count=1 -timeout 25m ${{ matrix.packages }}
+        run: |
+          set -euo pipefail
+          # Run with -json so check-toolchain-skips.py fails closed if any test skips for a missing gated toolchain.
+          set +e
+          go test -count=1 -timeout 25m -json ${{ matrix.packages }} > "$RUNNER_TEMP/impact-test.jsonl"
+          rc=$?
+          set -e
+          python3 -c '
+          import json, sys
+          for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+              try:
+                  ev = json.loads(line)
+              except Exception:
+                  sys.stdout.write(line); continue
+              if ev.get("Action") == "output" and not ev.get("Test"):
+                  sys.stdout.write(ev.get("Output", ""))
+              elif ev.get("Action") == "fail" and ev.get("Test"):
+                  sys.stdout.write(f"--- FAIL: {ev.get("Package")} {ev.get("Test")}\n")
+          ' "$RUNNER_TEMP/impact-test.jsonl"
+          python3 automation/ci/check-toolchain-skips.py "$RUNNER_TEMP/impact-test.jsonl"
+          exit "$rc"
 
   portmap-impact:
     name: Linux / ${{ matrix.shard }}
