@@ -67,3 +67,19 @@ func TestPlanFunctionsAreTheUpgradeFunctions(t *testing.T) {
 		t.Errorf("Diff = %q, package upgrade gives %q", got, want)
 	}
 }
+
+func TestIsSDKPathRecognizesMichaelKinsyLegacyPath(t *testing.T) {
+	const mkPath = "github.com/MichaelKinsy/PiG/extensions/sdk"
+	if !upgrade.IsSDKPath(mkPath) {
+		t.Fatalf("upgrade.IsSDKPath(%q) = false, want true", mkPath)
+	}
+	src := `package ext
+import sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
+func f(ctx sdk.Context) { id, _ := ctx.GetSessionID(); _ = id }
+`
+	diags := []plan.Diagnostic{{File: "ext.go", Line: 3, Message: "assignment mismatch: 2 variables but ctx.GetSessionID returns 1 value"}}
+	drifts := plan.Classify(diags, func(string) ([]byte, error) { return []byte(src), nil })
+	if len(drifts) != 1 || drifts[0].Rule == "" {
+		t.Fatalf("plan.Classify on MichaelKinsy SDK import = %+v, want 1 classified drift", drifts)
+	}
+}
