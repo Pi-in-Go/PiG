@@ -112,7 +112,7 @@ def compute_plan(
     elif branch.startswith("release/"):
         full_reason = f"branch={branch}"
     elif full_label:
-        full_reason = "label=ci:full"
+        full_reason = "full-requested (ci:full, ready_for_review, os-specific, or ci-plan full)"
     elif module_wide:
         full_reason = "module-wide change"
     else:
@@ -213,6 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--event", required=True)
     parser.add_argument("--branch", default="")
     parser.add_argument("--full-label", action="store_true")
+    parser.add_argument("--full-requested", action="store_true")
     parser.add_argument("--max-per-shard", type=int, default=30)
     parser.add_argument("--portmap-packages-out", default="")
     parser.add_argument("--github-output", action="store_true")
@@ -230,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
         changed_files=changed_files,
         affected_packages=affected,
         module_wide=module_wide,
-        full_label=args.full_label,
+        full_label=args.full_label or args.full_requested,
         max_per_shard=args.max_per_shard,
     )
 

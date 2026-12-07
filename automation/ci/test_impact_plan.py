@@ -89,6 +89,36 @@ class ImpactPlanTest(unittest.TestCase):
         self.assertEqual(kv["windows-impact"], "[]")
         self.assertEqual(len(json.loads(kv["linux-impact"])), 1)
 
+    def test_full_reasons_are_recorded(self):
+        cases = [
+            ({"event": "schedule", "branch": "main", "changed_files": ["ai/models.go"], "affected_packages": ["ai"]}, "event=schedule"),
+            ({"event": "workflow_dispatch", "branch": "main", "changed_files": ["ai/models.go"], "affected_packages": ["ai"]}, "event=workflow_dispatch"),
+            ({"event": "pull_request", "branch": "release/0.9.5", "changed_files": ["ai/models.go"], "affected_packages": ["ai"]}, "branch=release/0.9.5"),
+            ({"event": "pull_request", "branch": "feat/x", "changed_files": ["ai/models.go"], "affected_packages": ["ai"], "full_label": True}, "full-requested"),
+            ({"event": "pull_request", "branch": "feat/x", "changed_files": ["go.mod"], "affected_packages": ["ai"]}, "global file=go.mod"),
+            ({"event": "pull_request", "branch": "feat/x", "changed_files": ["ai/models.go"], "affected_packages": ["ai"], "module_wide": True}, "module-wide change"),
+        ]
+        for kwargs, want_substr in cases:
+            plan = impact_plan.compute_plan(**kwargs)
+            self.assertTrue(plan["full"])
+            self.assertIn(want_substr, plan["full_reason"])
+
+
+    def test_cidag_full_without_label_forces_impact_full(self):
+        # When ci-plan/cidag prints full=true on a PR without ci:full label, ci.yml passes --full-requested
+        # so impact-plan.py agrees and emits full=true.
+        plan = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/no-label",
+            changed_files=["ai/models.go"],
+            affected_packages=["ai"],
+            full_label=True,
+        )
+        self.assertTrue(plan["full"])
+        self.assertIn("ci-plan full", plan["full_reason"])
+        out = impact_plan.format_github_output(plan)
+        kv = dict(line.split("=", 1) for line in out.strip().splitlines())
+        self.assertEqual(kv["full"], "true")
 
 if __name__ == "__main__":
     unittest.main()

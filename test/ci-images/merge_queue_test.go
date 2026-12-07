@@ -709,6 +709,28 @@ func TestLightRunCannotSatisfyCIResultWithoutAMergeQueue(t *testing.T) {
 	if output, err := ciResultRun(t, merge(labelPR, map[string]string{"WINDOWS": "failure"}), "aaaa"); err == nil {
 		t.Errorf("a full run with a failed job satisfied CI result\n%s", output)
 	}
+	// A run where ci-plan says FULL=true but impact-plan stayed IMPACT_FULL=false must not satisfy CI result in label mode.
+	if output, err := ciResultRun(t, merge(labelPR, map[string]string{"IMPACT_FULL": "false"}), "aaaa"); err == nil {
+		t.Errorf("a run with FULL=true and IMPACT_FULL=false satisfied CI result in label mode\n%s", output)
+	}
+	// Verify ci.yml feeds steps.plan.outputs.full == 'true' into the impact step so cidag full + no label forces impact full.
+	workflow := readWorkflow(t, "ci.yml")
+	foundImpact := false
+	for _, step := range workflow.Jobs["changes"].Steps {
+		if step.Name == "Compute impact-driven CI plan" {
+			foundImpact = true
+			fr := step.Env["FULL_REQUESTED"]
+			if !strings.Contains(fr, "steps.plan.outputs.full == 'true'") {
+				t.Errorf("changes.impact FULL_REQUESTED = %q, want steps.plan.outputs.full == 'true' so cidag full forces impact full", fr)
+			}
+			if !strings.Contains(step.Run, "--full-requested") {
+				t.Errorf("changes.impact run does not pass --full-requested: %s", step.Run)
+			}
+		}
+	}
+	if !foundImpact {
+		t.Fatal("ci.yml changes job has no impact step")
+	}
 }
 
 // A full run counts only for the head it ran on: a result computed for an older head fails once the pull request has moved on,
