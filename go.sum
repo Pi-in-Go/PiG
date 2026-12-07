@@ -79,8 +79,8 @@ github.com/MirrexOne/unqueryvet v1.5.4 h1:38QOxShO7JmMWT+eCdDMbcUgGCOeJphVkzzRgy
 github.com/MirrexOne/unqueryvet v1.5.4/go.mod h1:fs9Zq6eh1LRIhsDIsxf9PONVUjYdFHdtkHIgZdJnyPU=
 github.com/OpenPeeDeeP/depguard/v2 v2.2.1 h1:vckeWVESWp6Qog7UZSARNqfu/cZqvki8zsuj3piCMx4=
 github.com/OpenPeeDeeP/depguard/v2 v2.2.1/go.mod h1:q4DKzC4UcVaAvcfd41CZh0PWpGgzrVxUYBlgKNGquUo=
-github.com/Pi-in-Go/PiG/extensions/sdk v0.9.1-0.20261207162017-607d3ec678c9 h1:sJzOI3is55/J7/D0CwwqbOTnmpWE7SAy7B3Vjxp3WM0=
-github.com/Pi-in-Go/PiG/extensions/sdk v0.9.1-0.20261207162017-607d3ec678c9/go.mod h1:0aelEaPCwYIfgn6c8ao3V0rwTc0CddYg08OaQtBSKKE=
+github.com/Pi-in-Go/PiG/extensions/sdk v0.9.1-0.20261207163544-1213a97bbb07 h1:ujYn4dVZTu6SII67bLHDqtnB/SsCIE/tn7gnMiEZ1JQ=
+github.com/Pi-in-Go/PiG/extensions/sdk v0.9.1-0.20261207163544-1213a97bbb07/go.mod h1:0aelEaPCwYIfgn6c8ao3V0rwTc0CddYg08OaQtBSKKE=
 github.com/alecthomas/assert/v2 v2.11.0 h1:2Q9r3ki8+JYXvGsDyBXwH3LcJ+WK5D0gc5E8vS6K3D0=
 github.com/alecthomas/assert/v2 v2.11.0/go.mod h1:Bze95FyfUr7x34QZrjL+XP+0qgp/zg8yS+TtBj1WA3k=
 github.com/alecthomas/chroma/v2 v2.27.0 h1:FodwmyOBgJULFYmDqibcp9pvfDLWdtPRh9v/r5BXYZs=

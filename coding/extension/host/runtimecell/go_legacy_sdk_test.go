@@ -167,6 +167,14 @@ func TestPackedGoMichaelKinsyLegacySDKFactoryBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a Go extension runner")
 	}
+	currentSDK, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "extensions", "sdk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	testenv.SetHome(t, home)
+	t.Setenv("PIG_HOME", filepath.Join(home, ".pig"))
+	t.Setenv("PIG_SDK_GO_ROOT", currentSDK)
 	const oldOrgSDK = "github.com/MichaelKinsy/PiG/extensions/sdk"
 	root := t.TempDir()
 	oldSDK := filepath.Join(root, ".sdk")
@@ -229,11 +237,13 @@ func TestRenderGoModHandlesBothLegacySDKPathsWithoutCollision(t *testing.T) {
 		t.Fatalf("legacy SDK alias dirs collided: %q", d1)
 	}
 	for _, want := range []string{
+		"require " + extsource.LegacyGoSDKModulePath + " v0.9.0 // indirect\n",
+		"require " + extsource.LegacyMichaelKinsyGoSDKModulePath + " v0.9.0 // indirect\n",
 		"replace " + extsource.LegacyGoSDKModulePath + " => ./" + d1 + "\n",
 		"replace " + extsource.LegacyMichaelKinsyGoSDKModulePath + " => ./" + d2 + "\n",
 	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("renderGoMod missing %q:\n%s", want, got)
+		if count := strings.Count(got, want); count != 1 {
+			t.Fatalf("renderGoMod count(%q) = %d, want 1:\n%s", want, count, got)
 		}
 	}
 }
