@@ -600,7 +600,8 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	build.ExtensionFlagValues, flagDiagnostics = services.ApplyExtensionFlagValues(build.Extensions)
 	conflicts := codingagent.DetectExtensionConflicts(build.Extensions)
 	extensionWarnings := mergeExtensionWarnings(packageWarnings, replacementWarnings)
-	build.ExtensionWarnings = append(toCodingAgentWarnings(extensionWarnings), fusedConflictWarnings...)
+	// The fused-conflict warning is reported once, as a diagnostic line; listing it under the extension issues as well would show it twice at startup.
+	build.ExtensionWarnings = toCodingAgentWarnings(extensionWarnings)
 	build.ExtensionDiagnostics = slices.Concat(sdkDiagnostics, build.PreTrustExtensionDiagnostics, registrationDiagnostics, modelsJSONDiagnostics, flagDiagnostics, extensionLoadDiagnostics(withUpgradeHints(extensionLoadErrs, build.SDKDrift)), extensionErrorDiagnostics(builtinErrs), extensionConflictDiagnostics(conflicts), pigletFusedConflictDiagnostics(fusedConflictWarnings), staleCopyDiagnostics(codingagent.DetectToolConflicts(build.Extensions), finalExtConfigs), extensionWarningDiagnostics(extensionWarnings))
 	trace.Mark("extensions-loaded")
 
