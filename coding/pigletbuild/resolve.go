@@ -37,10 +37,10 @@ func extensionInputsFromCells(cells []subprocess.CellSpec) []ExtensionInput {
 	for _, cell := range cells {
 		fusible := cell.Strategy == subprocess.CellStrategyPackedGo
 		reason := reasonForStrategy(cell.Strategy, cell.Language)
-		if fusible && cell.SDK == extsource.LegacyGoSDKModulePath {
+		if fusible && extsource.IsLegacyGoSDKModulePath(cell.SDK) {
 			// Fused registration takes the current SDK's Factory type; a legacy
 			// SDK import is a distinct Go type, so the cell stays a subprocess.
-			fusible, reason = false, "go: legacy SDK module "+extsource.LegacyGoSDKModulePath
+			fusible, reason = false, "go: legacy SDK module "+cell.SDK
 		}
 		for _, cfg := range cell.Extensions {
 			out = append(out, ExtensionInput{

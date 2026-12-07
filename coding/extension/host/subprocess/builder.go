@@ -650,7 +650,7 @@ func goNeedsStagedSDK(srcDir, stagedDir string) bool {
 	required := false
 	for _, requirement := range file.Require {
 		// pig additive (D19): legacy imports use a build-local alias of the current SDK, not an obsolete authored replacement.
-		if requirement.Mod.Path == extsource.LegacyGoSDKModulePath {
+		if extsource.IsLegacyGoSDKModulePath(requirement.Mod.Path) {
 			return true
 		}
 		if requirement.Mod.Path == goSDKModule {
@@ -1145,30 +1145,34 @@ func stagedGoModFile(srcDir, stagedSDK string) (string, func(), error) {
 	if err := file.AddReplace(goSDKModule, "", filepath.ToSlash(stagedSDK), ""); err != nil {
 		return "", func() {}, fmt.Errorf("add staged SDK replacement: %w", err)
 	}
-	aliasDir := ""
-	for _, requirement := range file.Require {
-		if requirement.Mod.Path != extsource.LegacyGoSDKModulePath {
-			continue
-		}
-		aliasDir, err = os.MkdirTemp("", "pig-legacy-sdk-*")
-		if err != nil {
-			return "", func() {}, err
-		}
-		if err = runtimecell.StageLegacyGoSDK(stagedSDK, aliasDir); err == nil {
-			err = file.AddReplace(extsource.LegacyGoSDKModulePath, "", filepath.ToSlash(aliasDir), "")
-		}
-		if err != nil {
-			_ = os.RemoveAll(aliasDir)
-			return "", func() {}, err
-		}
-		break
-	}
+	var aliasDirs []string
 	keepAlias := false
 	defer func() {
-		if aliasDir != "" && !keepAlias {
-			_ = os.RemoveAll(aliasDir)
+		if !keepAlias {
+			for _, dir := range aliasDirs {
+				_ = os.RemoveAll(dir)
+			}
 		}
 	}()
+	stagedLegacy := map[string]bool{}
+	for _, requirement := range file.Require {
+		legacyPath := requirement.Mod.Path
+		if !extsource.IsLegacyGoSDKModulePath(legacyPath) || stagedLegacy[legacyPath] {
+			continue
+		}
+		stagedLegacy[legacyPath] = true
+		dir, err := os.MkdirTemp("", "pig-legacy-sdk-*")
+		if err != nil {
+			return "", func() {}, err
+		}
+		aliasDirs = append(aliasDirs, dir)
+		if err = runtimecell.StageLegacyGoSDKAs(stagedSDK, dir, legacyPath); err == nil {
+			err = file.AddReplace(legacyPath, "", filepath.ToSlash(dir), "")
+		}
+		if err != nil {
+			return "", func() {}, err
+		}
+	}
 	encoded, err := file.Format()
 	if err != nil {
 		return "", func() {}, fmt.Errorf("format build-local go.mod: %w", err)
@@ -1182,8 +1186,8 @@ func stagedGoModFile(srcDir, stagedSDK string) (string, func(), error) {
 	cleanup := func() {
 		_ = os.Remove(tempPath)
 		_ = os.Remove(sumPath)
-		if aliasDir != "" {
-			_ = os.RemoveAll(aliasDir)
+		for _, dir := range aliasDirs {
+			_ = os.RemoveAll(dir)
 		}
 	}
 	if _, err := temp.Write(encoded); err != nil {

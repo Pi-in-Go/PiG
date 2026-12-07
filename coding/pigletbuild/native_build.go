@@ -585,7 +585,7 @@ func isGoFactoryCell(cell subprocess.CellSpec) bool {
 // collectFused maps a Go-factory cell's extensions to fuse entries (no writes).
 func collectFused(cell subprocess.CellSpec) ([]fusedEntry, error) {
 	for _, cfg := range cell.Extensions {
-		if cfg.SDKName == extsource.LegacyGoSDKModulePath {
+		if extsource.IsLegacyGoSDKModulePath(cfg.SDKName) {
 			return nil, fmt.Errorf("fuse %q: legacy SDK module %s cannot register in-process; import %s", cfg.Name, cfg.SDKName, extsource.GoSDKModulePath)
 		}
 	}

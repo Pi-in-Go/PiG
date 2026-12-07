@@ -61,14 +61,18 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if fix {
-		_, _ = fmt.Fprintf(stdout, "pig doctor: migrated %d file(s) from %s to %s:\n", len(res.FixedFiles), legacySDKModulePath, currentSDKModulePath)
+		_, _ = fmt.Fprintf(stdout, "pig doctor: rewrote %s -> %s in %d file(s):\n", legacySDKModulePath, currentSDKModulePath, len(res.FixedFiles))
 		for _, f := range res.FixedFiles {
-			_, _ = fmt.Fprintf(stdout, "  fixed: %s\n", f)
+			_, _ = fmt.Fprintf(stdout, "  updated: %s\n", f)
 		}
+		_, _ = fmt.Fprintln(stdout, "pig doctor: next steps (not performed automatically):")
+		_, _ = fmt.Fprintln(stdout, "  - bump github.com/Pi-in-Go/PiG/extensions/sdk in go.mod to v0.9.5 or newer (v0.9.0 and earlier only exist under github.com/MichaelKinsy/PiG/extensions/sdk)")
+		_, _ = fmt.Fprintln(stdout, "  - run `go mod tidy` in each migrated module to update go.sum")
+		_, _ = fmt.Fprintln(stdout, "  - if a module also imports root github.com/MichaelKinsy/PiG packages outside /extensions/sdk, update those imports manually")
 		return 0
 	}
 
-	_, _ = fmt.Fprintf(stdout, "pig doctor: found %d file(s) importing legacy %s (run 'pig doctor --fix' to migrate):\n", len(res.FoundFiles), legacySDKModulePath)
+	_, _ = fmt.Fprintf(stdout, "pig doctor: found %d file(s) importing legacy %s (extensions continue loading via legacy alias; run 'pig doctor --fix' to rewrite paths):\n", len(res.FoundFiles), legacySDKModulePath)
 	for _, f := range res.FoundFiles {
 		_, _ = fmt.Fprintf(stdout, "  legacy: %s\n", f)
 	}

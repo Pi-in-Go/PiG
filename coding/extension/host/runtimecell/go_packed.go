@@ -331,8 +331,8 @@ func goPackedCellHashOfSDK(cacheRoot, key string, extensions []GoExtension, sdkH
 	hashBuildInput(h, "compiler", goCompilerRevision(goToolchain))
 	hashBuildInput(h, "buildflags", strings.Join(goPackedBuildFlags, " "))
 	hashBuildInput(h, "template", renderGoRunner(extensions))
-	if requiresLegacyGoSDK(extensions) {
-		hashBuildInput(h, "sdk-alias", extsource.LegacyGoSDKModulePath)
+	for _, legacyPath := range requiredLegacyGoSDKPaths(extensions) {
+		hashBuildInput(h, "sdk-alias", legacyPath)
 	}
 	for _, ext := range extensions {
 		for _, part := range []string{ext.Name, ext.ModulePath, ext.Package, ext.Factory, ext.Hash} {
@@ -790,9 +790,9 @@ func renderGoMod(extensions []GoExtension, sdkRoot string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "module pig.generated/packed-cell\n\ngo %s\n\n", goDirectiveFor(extensions))
 	fmt.Fprintf(&b, "require github.com/Pi-in-Go/PiG/extensions/sdk %s // indirect\n", sdkVersionFor(extensions))
-	legacySDK := requiresLegacyGoSDK(extensions)
-	if legacySDK {
-		fmt.Fprintf(&b, "require %s v0.0.0 // indirect\n", extsource.LegacyGoSDKModulePath)
+	legacySDKs := requiredLegacyGoSDKPaths(extensions)
+	for _, legacyPath := range legacySDKs {
+		fmt.Fprintf(&b, "require %s %s // indirect\n", legacyPath, legacySDKVersionFor(extensions, legacyPath))
 	}
 	modules := make(map[string]string, len(extensions))
 	for _, ext := range extensions {
@@ -845,8 +845,8 @@ func renderGoMod(extensions []GoExtension, sdkRoot string) string {
 	// (see StageLegacyGoSDK). The extension's own legacy replace is dropped with
 	// its other SDK lines: it names the SDK staged by an older Pig, whose wire
 	// may not match this host.
-	if legacySDK {
-		fmt.Fprintf(&b, "replace %s => ./%s\n", extsource.LegacyGoSDKModulePath, legacyGoSDKDir)
+	for _, legacyPath := range legacySDKs {
+		fmt.Fprintf(&b, "replace %s => ./%s\n", legacyPath, legacyGoSDKDirFor(legacyPath))
 	}
 	for _, modulePath := range modulePaths {
 		fmt.Fprintf(&b, "replace %s => %s\n", modulePath, modfile.AutoQuote(filepath.ToSlash(modules[modulePath])))
@@ -932,9 +932,8 @@ func sdkVersionFor(extensions []GoExtension) string {
 // paths, so the legacy path needs its own copy.
 const legacyGoSDKDir = "legacy-sdk"
 
-// requiresLegacyGoSDK reports whether any extension module (or one of its
-// workspace modules) requires the legacy Go SDK module path.
-func requiresLegacyGoSDK(extensions []GoExtension) bool {
+func legacySDKVersionFor(extensions []GoExtension, legacyPath string) string {
+	version := "v0.0.0"
 	for _, root := range goModuleRoots(extensions) {
 		data, err := os.ReadFile(filepath.Join(root, "go.mod"))
 		if err != nil {
@@ -945,17 +944,61 @@ func requiresLegacyGoSDK(extensions []GoExtension) bool {
 			continue
 		}
 		for _, requirement := range file.Require {
-			if requirement.Mod.Path == extsource.LegacyGoSDKModulePath {
-				return true
+			if requirement.Mod.Path == legacyPath && semver.Compare(requirement.Mod.Version, version) > 0 {
+				version = requirement.Mod.Version
 			}
 		}
 	}
-	return false
+	return version
 }
 
-// StageLegacyGoSDK copies the SDK module and its subpackages into dst under the legacy import path. Self-imports follow the alias, including internal packages. Authored SDK sources remain untouched.
+func legacyGoSDKDirFor(legacyPath string) string {
+	if legacyPath == extsource.LegacyGoSDKModulePath {
+		return legacyGoSDKDir
+	}
+	return legacyGoSDKDir + "-org"
+}
+
+// requiredLegacyGoSDKPaths returns the legacy Go SDK module paths required by
+// any extension module (or one of its workspace modules) in canonical order.
+func requiredLegacyGoSDKPaths(extensions []GoExtension) []string {
+	seen := map[string]bool{}
+	for _, root := range goModuleRoots(extensions) {
+		data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+		if err != nil {
+			continue
+		}
+		file, err := modfile.Parse(filepath.Join(root, "go.mod"), data, nil)
+		if err != nil {
+			continue
+		}
+		for _, requirement := range file.Require {
+			if extsource.IsLegacyGoSDKModulePath(requirement.Mod.Path) {
+				seen[requirement.Mod.Path] = true
+			}
+		}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	var out []string
+	for _, legacyPath := range extsource.LegacyGoSDKModulePaths {
+		if seen[legacyPath] {
+			out = append(out, legacyPath)
+		}
+	}
+	return out
+}
+
+// StageLegacyGoSDK copies the SDK module and its subpackages into dst under the legacy import path.
 // pig additive (D19): legacy Go imports use the running host's SDK contract.
 func StageLegacyGoSDK(sdkRoot, dst string) error {
+	return StageLegacyGoSDKAs(sdkRoot, dst, extsource.LegacyGoSDKModulePath)
+}
+
+// StageLegacyGoSDKAs copies the SDK module and its subpackages into dst under legacyModulePath.
+// Self-imports follow the alias, including internal packages. Authored SDK sources remain untouched.
+func StageLegacyGoSDKAs(sdkRoot, dst, legacyModulePath string) error {
 	return filepath.WalkDir(sdkRoot, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return fmt.Errorf("read Go SDK for legacy module path: %w", err)
@@ -979,14 +1022,14 @@ func StageLegacyGoSDK(sdkRoot, dst string) error {
 			if err != nil {
 				return fmt.Errorf("parse Go SDK module: %w", err)
 			}
-			if err := file.AddModuleStmt(extsource.LegacyGoSDKModulePath); err != nil {
+			if err := file.AddModuleStmt(legacyModulePath); err != nil {
 				return fmt.Errorf("declare legacy Go SDK module: %w", err)
 			}
 			if data, err = file.Format(); err != nil {
 				return fmt.Errorf("format legacy Go SDK module: %w", err)
 			}
 		} else if strings.HasSuffix(name, ".go") {
-			data, err = aliasGoSDKImports(path, data)
+			data, err = aliasGoSDKImportsAs(path, data, legacyModulePath)
 			if err != nil {
 				return err
 			}
@@ -999,6 +1042,10 @@ func StageLegacyGoSDK(sdkRoot, dst string) error {
 }
 
 func aliasGoSDKImports(path string, data []byte) ([]byte, error) {
+	return aliasGoSDKImportsAs(path, data, extsource.LegacyGoSDKModulePath)
+}
+
+func aliasGoSDKImportsAs(path string, data []byte, legacyModulePath string) ([]byte, error) {
 	positions := token.NewFileSet()
 	file, err := parser.ParseFile(positions, path, data, parser.ImportsOnly)
 	if err != nil {
@@ -1007,14 +1054,14 @@ func aliasGoSDKImports(path string, data []byte) ([]byte, error) {
 	// Replace from the end so import offsets remain valid. Do not rewrite strings or comments outside import declarations.
 	for _, spec := range slices.Backward(file.Imports) {
 		literal := spec.Path
-		path, err := strconv.Unquote(literal.Value)
+		importPath, err := strconv.Unquote(literal.Value)
 		if err != nil {
 			return nil, err
 		}
-		if path != extsource.GoSDKModulePath && !strings.HasPrefix(path, extsource.GoSDKModulePath+"/") {
+		if importPath != extsource.GoSDKModulePath && !strings.HasPrefix(importPath, extsource.GoSDKModulePath+"/") {
 			continue
 		}
-		replacement := strconv.Quote(extsource.LegacyGoSDKModulePath + strings.TrimPrefix(path, extsource.GoSDKModulePath))
+		replacement := strconv.Quote(legacyModulePath + strings.TrimPrefix(importPath, extsource.GoSDKModulePath))
 		start, end := positions.Position(literal.Pos()).Offset, positions.Position(literal.End()).Offset
 		data = append(append(append([]byte(nil), data[:start]...), replacement...), data[end:]...)
 	}
@@ -1040,10 +1087,10 @@ func renderGoRunner(extensions []GoExtension) string {
 	b.WriteString("package main\n\nimport (\n")
 	b.WriteString("\t\"bufio\"\n\t\"errors\"\n\t\"fmt\"\n\t\"net\"\n\t\"os\"\n\t\"runtime/debug\"\n\t\"slices\"\n\t\"strings\"\n\t\"sync\"\n\n")
 	// The SDK's ReportLoadFailure closes the connection a failed factory's host helpers dialled. An extension that imports the legacy SDK path runs the legacy copy, whose helper state is its own.
-	legacySDK := requiresLegacyGoSDK(extensions)
+	legacySDKs := requiredLegacyGoSDKPaths(extensions)
 	fmt.Fprintf(&b, "\tsdk %q\n", extsource.GoSDKModulePath)
-	if legacySDK {
-		fmt.Fprintf(&b, "\tlegacysdk %q\n", extsource.LegacyGoSDKModulePath)
+	for i, legacyPath := range legacySDKs {
+		fmt.Fprintf(&b, "\tlegacysdk%d %q\n", i, legacyPath)
 	}
 	for _, ext := range extensions {
 		pkgName := extPackageName(ext.Name)
@@ -1054,8 +1101,8 @@ func renderGoRunner(extensions []GoExtension) string {
 	b.WriteString("\ttype item struct { name string; env string; run func(string, func()) error }\n")
 	b.WriteString(goRunnerFactoryScope)
 	b.WriteString("\treportFailure := func(sock string) {\n\t\t_ = sdk.ReportLoadFailure(sock)\n")
-	if legacySDK {
-		b.WriteString("\t\t_ = legacysdk.ReportLoadFailure(sock)\n")
+	for i := range legacySDKs {
+		fmt.Fprintf(&b, "\t\t_ = legacysdk%d.ReportLoadFailure(sock)\n", i)
 	}
 	b.WriteString("\t}\n")
 	b.WriteString("\titems := []item{\n")
@@ -1315,8 +1362,8 @@ func CurrentGoPackedCellEntry(cacheRoot, key string, extensions []GoExtension) (
 
 // writeGoBuildDir writes the generated module a build of extensions compiles: its go.mod, merged go.sum, runner and, for a legacy SDK import, the staged SDK copy.
 func writeGoBuildDir(buildDir string, extensions []GoExtension, sdkRoot string) error {
-	if requiresLegacyGoSDK(extensions) {
-		if err := StageLegacyGoSDK(sdkRoot, filepath.Join(buildDir, legacyGoSDKDir)); err != nil {
+	for _, legacyPath := range requiredLegacyGoSDKPaths(extensions) {
+		if err := StageLegacyGoSDKAs(sdkRoot, filepath.Join(buildDir, legacyGoSDKDirFor(legacyPath)), legacyPath); err != nil {
 			return err
 		}
 	}

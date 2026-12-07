@@ -271,7 +271,7 @@ provenance automatically. No npm token or GitHub secret is stored.
    publishing.
 3. On each of the eight packages (`https://www.npmjs.com/package/<name>/access`),
    add a Trusted Publisher: GitHub Actions, organization or user
-   `MichaelKinsy`, repository `PiG`, workflow filename `npm-publish.yml`,
+   `Pi-in-Go`, repository `PiG`, workflow filename `npm-publish.yml`,
    environment empty. Optionally set publishing access to require 2FA and
    disallow tokens. A package that first ships in a later release, such as
    `@pi-in-go/pig-android-arm64`, needs the same bootstrap and trusted-publisher

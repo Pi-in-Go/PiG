@@ -336,4 +336,4 @@ Thank you to everyone who contributes to Pi and PiG. Maintainers are listed in [
 
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/chart?repos=Pi-in-Go/PiG&type=timeline&legend=top-left)](https://www.star-history.com/?repos=MichaelKinsy%2FPiG&type=timeline&legend=top-left)
+[![Star History Chart](https://api.star-history.com/chart?repos=Pi-in-Go/PiG&type=timeline&legend=top-left)](https://www.star-history.com/?repos=Pi-in-Go%2FPiG&type=timeline&legend=top-left)

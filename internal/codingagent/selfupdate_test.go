@@ -1209,3 +1209,55 @@ func TestSelfUpdateFollowsOrgTransferHTTP301Redirect(t *testing.T) {
 		t.Fatalf("expected at least 3 HTTP 301 redirects (manifest, sig, binary), got %d", redirects)
 	}
 }
+
+// TestValidateStandaloneReceiptAcceptsLegacyOrgUpdateURL verifies that a 0.9.0
+// standalone install receipt carrying the pre-transfer MichaelKinsy/PiG update
+// URL is accepted when the running binary embeds the Pi-in-Go/PiG default URL,
+// while arbitrary mismatched URLs remain rejected.
+func TestValidateStandaloneReceiptAcceptsLegacyOrgUpdateURL(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PIG_CODING_AGENT_DIR", dir)
+	t.Setenv("PIG_UPDATE_URL", "")
+
+	exe := filepath.Join(dir, "pig")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\necho 0.9.5\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	origVersion, origURL := InstalledPigVersion, DefaultUpdateURL
+	t.Cleanup(func() {
+		InstalledPigVersion = origVersion
+		DefaultUpdateURL = origURL
+	})
+	InstalledPigVersion = "0.9.5"
+	DefaultUpdateURL = "https://github.com/Pi-in-Go/PiG/releases/latest/download/update.json"
+
+	legacyURL := "https://github.com/MichaelKinsy/PiG/releases/latest/download/update.json"
+	if err := WriteStandaloneReceipt(exe, "0.9.5", legacyURL); err != nil {
+		t.Fatalf("WriteStandaloneReceipt(legacy): %v", err)
+	}
+	if err := validateStandaloneReceipt(exe); err != nil {
+		t.Fatalf("validateStandaloneReceipt rejected legacy org URL %q when DefaultUpdateURL=%q: %v", legacyURL, DefaultUpdateURL, err)
+	}
+
+	// Arbitrary unrelated URL must still fail closed.
+	otherURL := "https://evil.example.com/releases/latest/download/update.json"
+	if err := WriteStandaloneReceipt(exe, "0.9.5", otherURL); err != nil {
+		t.Fatalf("WriteStandaloneReceipt(other): %v", err)
+	}
+	if err := validateStandaloneReceipt(exe); err == nil {
+		t.Fatalf("validateStandaloneReceipt accepted unrelated URL %q", otherURL)
+	}
+
+	// On the next successful update, writing the receipt with UpdateSourceURL() rewrites it to Pi-in-Go/PiG.
+	if err := WriteStandaloneReceipt(exe, "0.9.6", UpdateSourceURL()); err != nil {
+		t.Fatalf("WriteStandaloneReceipt(new): %v", err)
+	}
+	got, err := readStandaloneReceipt()
+	if err != nil {
+		t.Fatalf("readStandaloneReceipt: %v", err)
+	}
+	if got.UpdateSource != DefaultUpdateURL {
+		t.Fatalf("rewritten receipt UpdateSource = %q, want %q", got.UpdateSource, DefaultUpdateURL)
+	}
+}

@@ -132485,6 +132485,17 @@
       "shapeHash": "sha256:f193c510d418b5366259f1cfa5e5391970fae3da1a8626e7250f00bd73771be9"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#StageLegacyGoSDKAs",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell",
+      "name": "StageLegacyGoSDKAs",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(sdkRoot string, dst string, legacyModulePath string) error"
+      },
+      "shapeHash": "sha256:c6f0e1e8eb128ad20e7bcf3b464d7883555bf62e0f544cc5c6ea0ae548e21396"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#StrippedSDKError",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell",
       "name": "StrippedSDKError",
@@ -132648,6 +132659,17 @@
         "type": "func(path string, data []byte) ([]byte, error)"
       },
       "shapeHash": "sha256:9ef2a5c6f1ac29586b787d48f3b7987cff958083bfe20f90033ddfcf194f4074"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#aliasGoSDKImportsAs",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell",
+      "name": "aliasGoSDKImportsAs",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(path string, data []byte, legacyModulePath string) ([]byte, error)"
+      },
+      "shapeHash": "sha256:338a2a2f078df8e8460ff884f3f11d97903def0f5005e16e8c7b789abcd33426"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#ambientStagedSDKDir",
@@ -134388,6 +134410,28 @@
       "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#legacyGoSDKDirFor",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell",
+      "name": "legacyGoSDKDirFor",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(legacyPath string) string"
+      },
+      "shapeHash": "sha256:1af7e8258d1204b7652639ae50623a08a4cbe83b93429f49ab348f5f9667fa6b"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#legacySDKVersionFor",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell",
+      "name": "legacySDKVersionFor",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(extensions []GoExtension, legacyPath string) string"
+      },
+      "shapeHash": "sha256:022e3f9bf038cfd8e2334f1feddd2602651b4f974c3f64073525c2988a1812b3"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#lispCellHash",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell",
       "name": "lispCellHash",
@@ -135939,15 +135983,15 @@
       "shapeHash": "sha256:e464e6de3ad35418f6e6dfe34abdf0de696ea4b2b49704e3c41e4184b74f805f"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#requiresLegacyGoSDK",
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#requiredLegacyGoSDKPaths",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell",
-      "name": "requiresLegacyGoSDK",
+      "name": "requiredLegacyGoSDKPaths",
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(extensions []GoExtension) bool"
+        "type": "func(extensions []GoExtension) []string"
       },
-      "shapeHash": "sha256:07613990b5a4f11eec933d8f6cdcc71fcf871a0f87dd04e7c8c9b4fe6806a690"
+      "shapeHash": "sha256:97c049acc18158179152f69fda98160151b36c5c5ab0e28728c2f4c68ed2d73d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell#resolveLispDependencies",
@@ -180038,9 +180082,42 @@
       "shapeHash": "sha256:3669eb7349cb8bcae461655862e7429d36ba1b77f74bc7b6eea72428d185bbe8"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/source#IsLegacyGoSDKModulePath",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/source",
+      "name": "IsLegacyGoSDKModulePath",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(path string) bool"
+      },
+      "shapeHash": "sha256:3669eb7349cb8bcae461655862e7429d36ba1b77f74bc7b6eea72428d185bbe8"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/source#LegacyGoSDKModulePath",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/source",
       "name": "LegacyGoSDKModulePath",
+      "kind": "constant",
+      "exported": true,
+      "shape": {
+        "type": "untyped string"
+      },
+      "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/source#LegacyGoSDKModulePaths",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/source",
+      "name": "LegacyGoSDKModulePaths",
+      "kind": "variable",
+      "exported": true,
+      "shape": {
+        "type": "[]string"
+      },
+      "shapeHash": "sha256:a1c330895d4124c2ac5e7956eaa7a61082b08546669578b38030562429ad3b1e"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/source#LegacyMichaelKinsyGoSDKModulePath",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/source",
+      "name": "LegacyMichaelKinsyGoSDKModulePath",
       "kind": "constant",
       "exported": true,
       "shape": {
@@ -305636,6 +305713,17 @@
       "shapeHash": "sha256:671cc276e4761a48074194a6b6574254d1c51fbaa649a4c295a0799d6e504c46"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#currentOrgUpdateURL",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "currentOrgUpdateURL",
+      "kind": "constant",
+      "exported": false,
+      "shape": {
+        "type": "untyped string"
+      },
+      "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#currentRendererTUI",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "currentRendererTUI",
@@ -314918,6 +315006,17 @@
         "type": "func() map[string]string"
       },
       "shapeHash": "sha256:22f41c934ea78ede7d40353ffae8120c47cfb3814041833b80a2d310cbdb0241"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#legacyOrgUpdateURL",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "legacyOrgUpdateURL",
+      "kind": "constant",
+      "exported": false,
+      "shape": {
+        "type": "untyped string"
+      },
+      "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#legacyProviderInput",
@@ -337644,6 +337743,17 @@
         "type": "*github.com/Pi-in-Go/PiG/internal/lazyregexp.Regexp"
       },
       "shapeHash": "sha256:c83659cd38f161f86b04d7f800e23e6ce0cf28d37bde7f2be234fec104f860ea"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#updateSourceMatches",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "updateSourceMatches",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(receiptSource string, configuredSource string) bool"
+      },
+      "shapeHash": "sha256:5ec3b4eb0ab2ffd2584e905e872b1d706266b3ef910d982294e9bf069cad783d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#updateTransportCASidecarName",

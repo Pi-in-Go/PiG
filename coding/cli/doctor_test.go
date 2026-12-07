@@ -49,6 +49,11 @@ func TestDoctorDetectsAndMigratesLegacySDKImports(t *testing.T) {
 	if code := runDoctor([]string{"--fix", extDir}, &out, &errBuf); code != 0 {
 		t.Fatalf("runDoctor --fix exit = %d, want 0 (stdout=%q stderr=%q)", code, out.String(), errBuf.String())
 	}
+	for _, want := range []string{"go mod tidy", "v0.9.5", "not performed automatically"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("runDoctor --fix output missing caveat %q:\n%s", want, out.String())
+		}
+	}
 	gotMod, err := os.ReadFile(goModPath)
 	if err != nil {
 		t.Fatal(err)
