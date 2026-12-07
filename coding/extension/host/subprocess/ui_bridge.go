@@ -329,6 +329,10 @@ type HostCallbacks struct {
 	// GetSettings' place: the host encodes the settings once per change, so a push does not encode them again. The bridge does not change the bytes.
 	GetSettingsJSON func() json.RawMessage
 
+	// ApplySetting reloads the host's settings from disk and applies the live
+	// runtime effect for the given /settings id and string value.
+	ApplySetting func(id, value string)
+
 	// GetCallableTools returns the tools a nested call can run. Backs ctx.tools.
 	// upstream: types.ts:2169 (getCallableTools)
 	GetCallableTools func() []extension.AgentTool
@@ -1384,6 +1388,8 @@ func (b *UIBridge) SetHostAction(key string, fn any) {
 		b.actions.GetSettings = fn.(func() extension.Settings)
 	case "getSettingsJSON":
 		b.actions.GetSettingsJSON = fn.(func() json.RawMessage)
+	case "applySetting":
+		b.actions.ApplySetting = fn.(func(string, string))
 	case "getCallableTools":
 		b.actions.GetCallableTools = fn.(func() []extension.AgentTool)
 	case "executeTool":
@@ -1817,6 +1823,8 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleSetNextRequestToolChoice(actions, call.Args)
 	case "setServiceTier":
 		return b.handleSetServiceTier(actions, call.Args)
+	case "applySetting":
+		return b.handleApplySetting(actions, call.Args)
 	case "getContextUsage":
 		return b.handleGetContextUsage(actions)
 	case "getSystemPrompt":
@@ -2976,6 +2984,23 @@ func (b *UIBridge) handleSetNextRequestToolChoice(actions *HostCallbacks, args j
 	}
 	if actions != nil && actions.SetNextRequestToolChoice != nil {
 		actions.SetNextRequestToolChoice(p.ToolChoice)
+	}
+	return &CallResultPayload{}, nil
+}
+
+func (b *UIBridge) handleApplySetting(actions *HostCallbacks, args json.RawMessage) (*CallResultPayload, error) {
+	var p struct {
+		ID    string `json:"id"`
+		Value string `json:"value"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return nil, fmt.Errorf("parse applySetting args: %w", err)
+	}
+	if actions != nil && actions.ApplySetting != nil {
+		actions.ApplySetting(p.ID, p.Value)
+	}
+	if b.onRuntimeStateMutated != nil {
+		b.onRuntimeStateMutated("")
 	}
 	return &CallResultPayload{}, nil
 }

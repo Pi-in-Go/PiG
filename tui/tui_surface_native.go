@@ -75,16 +75,36 @@ func (t *TuiSurface) NativeKeys(a *NativeAction) []string {
 	}
 	t.mu.Lock()
 	c, node := t.liveNative(a.action.Node)
+	capturingOverlay := c == nil && t.liveCapturingOverlay(a.action.Node)
 	t.mu.Unlock()
-	if c == nil || a.phase == nativeDone {
-		a.phase = nativeDone
+	if a.phase == nativeDone {
 		return nil
 	}
-	keys := a.step(c, node)
-	if len(keys) == 0 {
-		a.phase = nativeDone
+	if c != nil {
+		keys := a.step(c, node)
+		if len(keys) == 0 {
+			a.phase = nativeDone
+		}
+		return keys
 	}
-	return keys
+	if capturingOverlay {
+		// pig additive (D91): allow a native frontend's Close/Confirm button to
+		// dismiss or confirm a live capturing non-native overlay (such as an
+		// extension's custom overlay) via Env.Act without adding a raw key-injection
+		// escape hatch.
+		a.phase = nativeDone
+		switch a.action.Kind {
+		case frontend.Dismiss:
+			return keySequences(KBSelectCancel)
+		case frontend.Choose:
+			if a.action.Item == "" {
+				return keySequences(KBSelectConfirm)
+			}
+		}
+		return nil
+	}
+	a.phase = nativeDone
+	return nil
 }
 
 func (a *NativeAction) step(c NativeComponent, node frontend.Node) []string {
@@ -288,6 +308,23 @@ func (t *TuiSurface) liveNative(id string) (NativeComponent, frontend.Node) {
 		return nil, nil
 	}
 	return c, node
+}
+
+// liveCapturingOverlay reports whether id names a visible capturing overlay
+// currently shown in RegionOverlay (id form "overlay.<entryID>").
+// Caller holds t.mu.
+func (t *TuiSurface) liveCapturingOverlay(id string) bool {
+	if !strings.HasPrefix(id, "overlay.") {
+		return false
+	}
+	for _, entry := range t.overlays {
+		if entry.id != id {
+			continue
+		}
+		ov, ok := entry.node.(frontend.Overlay)
+		return ok && !ov.NonCapturing
+	}
+	return false
 }
 
 // plainText removes styling from text a native node carries.

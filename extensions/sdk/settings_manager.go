@@ -745,3 +745,14 @@ func (s SettingsManager) SetShowCacheMissNotices(show bool) error {
 	_, err := graphMethodCall[graphDone](s.object, "setShowCacheMissNotices", show)
 	return err
 }
+
+// GetMaskSecretInput returns whether login secret prompts mask input (default true).
+func (s SettingsManager) GetMaskSecretInput() (bool, error) {
+	return graphMethodCall[bool](s.object, "getMaskSecretInput")
+}
+
+// SetMaskSecretInput sets whether login secret prompts mask input.
+func (s SettingsManager) SetMaskSecretInput(enabled bool) error {
+	_, err := graphMethodCall[graphDone](s.object, "setMaskSecretInput", enabled)
+	return err
+}

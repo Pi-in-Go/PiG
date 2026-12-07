@@ -3856,6 +3856,11 @@ func (sm *SettingsManager) SetMaskSecretInput(enabled bool) error {
 	return sm.UpdateGlobal(func(s *Settings) { s.MaskSecretInput = &enabled })
 }
 
+// GetMaskSecretInput returns the PiG-only login-input privacy setting (default true).
+func (sm *SettingsManager) GetMaskSecretInput() bool {
+	return readMerged(sm, func(s *Settings) bool { return s.GetMaskSecretInput() })
+}
+
 // SetDoubleEscapeAction sets the double-escape action.
 func (sm *SettingsManager) SetDoubleEscapeAction(action string) error {
 	return sm.UpdateGlobal(func(s *Settings) { s.DoubleEscapeAction = action })

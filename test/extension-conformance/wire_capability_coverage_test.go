@@ -96,6 +96,12 @@ var knownCapabilityGaps = map[string]map[string]string{
 		"rust": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
 		"lisp": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
 	},
+	"applySetting": {
+		"node": "Go SDK additive (D667); Node, Python, Rust, and Lisp mirrors not yet added",
+		"py":   "Go SDK additive (D667); Node, Python, Rust, and Lisp mirrors not yet added",
+		"rust": "Go SDK additive (D667); Node, Python, Rust, and Lisp mirrors not yet added",
+		"lisp": "Go SDK additive (D667); Node, Python, Rust, and Lisp mirrors not yet added",
+	},
 	"ui.onRenderedFrame": {
 		"node": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
 		"py":   "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",

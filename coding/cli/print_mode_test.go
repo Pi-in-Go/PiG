@@ -474,3 +474,48 @@ func configureFauxAuth(t testing.TB, services *coding.AgentSessionServices, prov
 		t.Fatal(err)
 	}
 }
+
+// TestJSONModeEmitsContextUsageAfterMessageEnd verifies that JSON mode emits an
+// additive context_usage event after message_end when context usage is known,
+// without altering the message_end event itself.
+func TestJSONModeEmitsContextUsageAfterMessageEnd(t *testing.T) {
+	provider := ai.NewFauxProvider(ai.FauxConfig{})
+	provider.SetResponses(fauxSteps(fauxTextResponse("hello")))
+	host := printModeTestHost(t, provider)
+	host.Session.Model.Capabilities.ContextWindow = 100000
+	result := runPrintModeForTest(t, host, printModeOptions{Mode: "json", InitialMessage: "hi"})
+	if result.err != nil || result.stderr != "" {
+		t.Fatalf("run = %v, stderr %q", result.err, result.stderr)
+	}
+	var events []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(result.stdout), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var ev map[string]any
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			t.Fatalf("unmarshal json line %q: %v", line, err)
+		}
+		events = append(events, ev)
+	}
+	found := false
+	sawNonZeroUsed := false
+	for i, ev := range events {
+		if ev["type"] != "context_usage" {
+			continue
+		}
+		found = true
+		if i == 0 || events[i-1]["type"] != "message_end" {
+			t.Fatalf("context_usage at index %d not preceded by message_end (prev=%v)", i, events[max(0, i-1)])
+		}
+		if window, _ := ev["window"].(float64); int(window) != 100000 {
+			t.Fatalf("context_usage.window = %v, want 100000", ev["window"])
+		}
+		if used, _ := ev["used"].(float64); used > 0 {
+			sawNonZeroUsed = true
+		}
+	}
+	if !found || !sawNonZeroUsed {
+		t.Fatalf("expected context_usage event with used > 0 in JSON stream, found=%v sawNonZeroUsed=%v events=%v", found, sawNonZeroUsed, events)
+	}
+}

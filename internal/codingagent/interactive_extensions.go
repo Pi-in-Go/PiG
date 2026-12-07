@@ -587,6 +587,19 @@ func (m *InteractiveMode) wireSubprocessHostCallbacks() func() {
 		}
 		return m.opts.SettingsManager.ExtensionSettingsJSON()
 	})
+	b.SetHostAction("applySetting", func(id, value string) {
+		apply := func() {
+			if m.opts.SettingsManager != nil {
+				m.opts.SettingsManager.Reload()
+			}
+			m.applySettingLive(m.runCtx, id, value)
+		}
+		if m.uiTaskCh != nil {
+			_ = m.postToMain(m.runCtx, apply)
+			return
+		}
+		apply()
+	})
 	b.SetHostAction("getCallableTools", func() []extension.AgentTool {
 		if actions, ok := m.sessionToolActions(); ok {
 			return actions.GetCallableTools()

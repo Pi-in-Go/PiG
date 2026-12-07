@@ -101,6 +101,10 @@ type TuiSurface struct {
 	// markSent.
 	mark     frontend.Mark
 	markSent bool
+	// queuedMessages is the queued-messages snapshot the last frame that carried
+	// one reported, once queuedMessagesSent.
+	queuedMessages     frontend.QueuedMessages
+	queuedMessagesSent bool
 	// hardwareCursorShown tracks whether the host last showed the terminal
 	// hardware cursor for a HardwareCursorSession, so hide/suspend/stop only
 	// write when needed.
@@ -159,6 +163,9 @@ type SurfaceHooks struct {
 	// components, as Pi's fullscreen mode does; a click on an extension's
 	// view reaches its component only then (D91).
 	Mouse func() bool
+	// QueuedMessages returns the pending steering and follow-up messages for
+	// the frontend frame. Reported whenever the snapshot changes (D91).
+	QueuedMessages func() frontend.QueuedMessages
 }
 
 // SetHooks installs the hooks the next frame reads. The next frame rebuilds
@@ -509,6 +516,23 @@ func (t *TuiSurface) drawFrame(gate frameGate) bool {
 	}
 	palette := t.framePalette()
 	mark := t.frameMark()
+	var queued *frontend.QueuedMessages
+	if t.hooks.QueuedMessages != nil {
+		if next := t.hooks.QueuedMessages(); !t.queuedMessagesSent ||
+			!slices.Equal(next.Steering, t.queuedMessages.Steering) ||
+			!slices.Equal(next.FollowUps, t.queuedMessages.FollowUps) {
+			t.queuedMessages = frontend.QueuedMessages{
+				Steering:  slices.Clone(next.Steering),
+				FollowUps: slices.Clone(next.FollowUps),
+			}
+			t.queuedMessagesSent = true
+			cp := frontend.QueuedMessages{
+				Steering:  slices.Clone(next.Steering),
+				FollowUps: slices.Clone(next.FollowUps),
+			}
+			queued = &cp
+		}
+	}
 	t.hasRendered = true
 	t.prevWidth, t.prevHeight = width, height
 	t.prevMainCols, t.prevDockCols = mainCols, dockCols
@@ -524,9 +548,9 @@ func (t *TuiSurface) drawFrame(gate frameGate) bool {
 	session, onApplyError := t.session, t.onApplyError
 	t.unlockFrame()
 
-	if len(ops) > 0 || sessionFile != nil || palette != nil || mark != nil {
+	if len(ops) > 0 || sessionFile != nil || palette != nil || mark != nil || queued != nil {
 		var applyErr error
-		if applyErr = session.Apply(frontend.Frame{Ops: ops, SessionFile: sessionFile, Theme: palette, Mark: mark}); applyErr != nil && onApplyError != nil {
+		if applyErr = session.Apply(frontend.Frame{Ops: ops, SessionFile: sessionFile, Theme: palette, Mark: mark, QueuedMessages: queued}); applyErr != nil && onApplyError != nil {
 			onApplyError(applyErr)
 		}
 		if applyErr == nil {

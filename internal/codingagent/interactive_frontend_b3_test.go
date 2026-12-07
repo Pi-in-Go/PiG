@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MichaelKinsy/PiG/agent"
+	"github.com/MichaelKinsy/PiG/ai"
 	"github.com/MichaelKinsy/PiG/coding/extension"
 	"github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
 	"github.com/MichaelKinsy/PiG/tui"
@@ -334,4 +336,76 @@ func TestExtensionThemePaletteExposesExtraColors(t *testing.T) {
 	if _, ok := extra["primary"]; !ok {
 		t.Fatalf("extraColors missing primary: %#v", extra)
 	}
+}
+
+// TestFrontendFrameReportsQueuedMessages verifies that queued steering and
+// follow-up messages flow from InteractiveMode through TuiSurface into
+// frontend.Frame.QueuedMessages, only when changed, and clear when drained.
+func TestFrontendFrameReportsQueuedMessages(t *testing.T) {
+	m, _, _ := newSendMessageHarness(t, true)
+	m.editor = tui.NewEditor()
+	m.pendingMessagesContainer = tui.NewContainer()
+
+	var frames []frontend.Frame
+	fsess := &queuedFrontendSession{onApply: func(f frontend.Frame) { frames = append(frames, f) }}
+	surf := tui.NewTuiSurfaceWithSize(fsess, 80, 24, nil)
+	surf.SetLayout(tui.NewContainer(), tui.NewContainer(m.pendingMessagesContainer, m.editor))
+	surf.SetHooks(m.frontendSurfaceHooks())
+	surf.Start()
+	surf.Render()
+
+	if len(frames) == 0 || frames[0].QueuedMessages == nil {
+		t.Fatalf("initial frame missing QueuedMessages: %+v", frames)
+	}
+	if len(frames[0].QueuedMessages.Steering) != 0 || len(frames[0].QueuedMessages.FollowUps) != 0 {
+		t.Fatalf("initial QueuedMessages = %+v, want empty", frames[0].QueuedMessages)
+	}
+
+	// Queue a steering message and a follow-up message and re-render.
+	m.agent.Steer(agent.AgentMessage{User: &agent.UserMessage{Role: agent.RoleUser, Content: ai.UserText("steer-1")}})
+	m.agent.FollowUp(agent.AgentMessage{User: &agent.UserMessage{Role: agent.RoleUser, Content: ai.UserText("follow-1")}})
+	frames = nil
+	surf.Render()
+
+	if len(frames) != 1 || frames[0].QueuedMessages == nil {
+		t.Fatalf("expected 1 frame with QueuedMessages after enqueue, got %+v", frames)
+	}
+	if got := frames[0].QueuedMessages.Steering; len(got) != 1 || got[0] != "steer-1" {
+		t.Fatalf("Steering = %q, want [steer-1]", got)
+	}
+	if got := frames[0].QueuedMessages.FollowUps; len(got) != 1 || got[0] != "follow-1" {
+		t.Fatalf("FollowUps = %q, want [follow-1]", got)
+	}
+
+	// Re-rendering with unchanged queues does not resend QueuedMessages.
+	frames = nil
+	surf.Render()
+	for _, f := range frames {
+		if f.QueuedMessages != nil {
+			t.Fatalf("unexpected QueuedMessages resend on unchanged render: %+v", f.QueuedMessages)
+		}
+	}
+
+	// Clearing queues emits an empty QueuedMessages snapshot.
+	m.agent.ClearAllQueues()
+	frames = nil
+	surf.Render()
+	if len(frames) != 1 || frames[0].QueuedMessages == nil {
+		t.Fatalf("expected 1 frame with cleared QueuedMessages, got %+v", frames)
+	}
+	if len(frames[0].QueuedMessages.Steering) != 0 || len(frames[0].QueuedMessages.FollowUps) != 0 {
+		t.Fatalf("cleared QueuedMessages = %+v, want empty", frames[0].QueuedMessages)
+	}
+}
+
+type queuedFrontendSession struct {
+	b2FrontendSession
+	onApply func(frontend.Frame)
+}
+
+func (s *queuedFrontendSession) Apply(f frontend.Frame) error {
+	if s.onApply != nil {
+		s.onApply(f)
+	}
+	return s.b2FrontendSession.Apply(f)
 }

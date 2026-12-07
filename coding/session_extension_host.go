@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/MichaelKinsy/PiG/agent"
 	"github.com/MichaelKinsy/PiG/ai"
 	"github.com/MichaelKinsy/PiG/coding/extension"
 	"github.com/MichaelKinsy/PiG/coding/extension/host/inproc"
@@ -231,6 +232,23 @@ func BindSessionExtensionActions(runner *inproc.Runner, bridge *subprocess.UIBri
 	// upstream: agent-session.ts:3339, 3382-3383 bind getSettings, executeTool and getCallableTools to the session in every mode. A subprocess extension reaches them through these host actions.
 	bridge.SetHostAction("getSettings", actions.GetSettings)
 	bridge.SetHostAction("getSettingsJSON", sessionSettingsJSON(current))
+	bridge.SetHostAction("applySetting", func(id, value string) {
+		if sess := current(); sess != nil {
+			if sm := sess.SettingsManager(); sm != nil {
+				sm.Reload()
+			}
+			switch id {
+			case "steering-mode":
+				sess.Agent().SetSteeringMode(agent.QueueMode(value))
+			case "follow-up-mode":
+				sess.Agent().SetFollowUpMode(agent.QueueMode(value))
+			case "transport":
+				sess.Agent().SetTransport(ai.Transport(value))
+			case "cache-warming-mode":
+				_ = sess.SetCacheWarmingMode(icodingagent.CacheWarmingMode(value))
+			}
+		}
+	})
 	bridge.SetHostAction("getCallableTools", func() []extension.AgentTool {
 		if sess := current(); sess != nil {
 			return sess.ToolActions().GetCallableTools()

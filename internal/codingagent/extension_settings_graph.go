@@ -672,6 +672,10 @@ func (g *GraphSettingsManager) Call(_ context.Context, method string, raw json.R
 		return nil, setString(args, 0, func(key NoticeKey) error {
 			return setBool(args, 1, func(shown bool) error { return sm.SetNotice(key, shown) })
 		})
+	case "getMaskSecretInput":
+		return sm.GetMaskSecretInput(), nil
+	case "setMaskSecretInput":
+		return nil, setBool(args, 0, sm.SetMaskSecretInput)
 	}
 	return nil, errors.New("SettingsManager has no method " + method)
 }

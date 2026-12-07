@@ -184,11 +184,14 @@ const (
 	// Choose highlights Item, or keeps the selection when Item is "", and
 	// then presses the confirm key (Enter): a selector picks it, a list that
 	// toggles entries toggles it, a setting cycles to its next value or
-	// opens its submenu, and a [Selector] asking Confirm answers yes.
+	// opens its submenu, a [Selector] asking Confirm answers yes, and when
+	// Action.Node names a live capturing [Overlay] (with Item == "") it
+	// sends the confirm key to that overlay.
 	Choose ActionKind = "choose"
 	// Dismiss presses the cancel key (Escape). Most selectors close; a
-	// selector with a filter of its own may clear it first, and a Confirm
-	// question is answered no.
+	// selector with a filter of its own may clear it first, a Confirm
+	// question is answered no, and when Action.Node names a live capturing
+	// [Overlay] it sends the cancel key to that overlay.
 	Dismiss ActionKind = "dismiss"
 	// Filter makes Value the search text: it erases the end of the query
 	// that differs (Backspace) and types the rest. Only for a searchable
@@ -203,10 +206,12 @@ const (
 	SetValue ActionKind = "set"
 )
 
-// Action is a request on a selector node, performed as keys.
+// Action is a request on a selector node or a live capturing [Overlay],
+// performed as keys.
 type Action struct {
-	// Node is the id of the [Selector] or [Settings] node, or of the node
-	// whose [View] holds ViewNode.
+	// Node is the id of the [Selector] or [Settings] node, of the node
+	// whose [View] holds ViewNode, or of a live capturing [Overlay] (for
+	// Dismiss and Choose with empty Item).
 	Node string
 	// ViewNode is the ID of the focused list of Node's [View] (D107), or "".
 	// Item is then the select list item's Value or the setting's ID.
@@ -441,6 +446,20 @@ type Frame struct {
 	// switch changes the colors PiG draws it in; nil means it is unchanged. A
 	// frame may carry it and no ops. A zero Mark is no mark.
 	Mark *Mark
+	// QueuedMessages reports the user's queued steering and follow-up messages
+	// waiting to be delivered while the agent is busy or compacting. Nil means
+	// unchanged from the previous frame; a non-nil pointer carries the current
+	// snapshot (with empty slices when the queues are empty).
+	// pig additive (D91).
+	QueuedMessages *QueuedMessages
+}
+
+// QueuedMessages is the snapshot of pending steering and follow-up messages
+// shown in PiG's pending-messages area above the dock.
+// pig additive (D91).
+type QueuedMessages struct {
+	Steering  []string
+	FollowUps []string
 }
 
 // Mark is pixel art: a grid of Width by Height pixels, of which Pixels are

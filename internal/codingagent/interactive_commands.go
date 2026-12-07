@@ -1102,125 +1102,7 @@ func (m *InteractiveMode) buildSlashContext(ctx context.Context) *SlashContext {
 		// OnSettingApplied applies live state changes when /settings persists.
 		// Mirrors upstream settings-selector.ts per-field callbacks.
 		OnSettingApplied: func(id, value string) {
-			switch id {
-			case "skill-commands":
-				m.setAutocompleteUncaught(m.buildAutocompleteProvider())
-			case "transport":
-				m.agent.SetTransport(ai.Transport(value))
-			case "notices":
-				m.rebuildChatFromSession()
-			case "http-idle-timeout":
-				//portlint:allow numbers value is the millisecond string of a fixed HTTP_IDLE_TIMEOUT_CHOICES entry (settings-selector.ts:524-529), all ASCII digits, where parseInt and Atoi agree
-				if timeoutMs, err := strconv.Atoi(value); err == nil {
-					_ = ai.ConfigureHTTPDispatcher(timeoutMs)
-				}
-			case "cache-warming-mode":
-				if m.opts.SessionHandle != nil {
-					_ = m.opts.SessionHandle.SetCacheWarmingMode(CacheWarmingMode(value))
-				}
-			case "hide-thinking":
-				// Sync m.hideThinking with the new setting and update all
-				// visible thinking blocks: same as Ctrl+T toggleThinkingVisibility
-				// but driven by /settings instead of a keybind.
-				newVal := value == "true"
-				if m.hideThinking != newVal {
-					// toggleThinkingVisibility already flips + persists: use
-					// it only if the live state differs from the new setting.
-					m.toggleThinkingVisibility()
-				}
-			case "autocompact":
-				// Sync the session's auto-compaction flag via settings.
-				// The session reads compaction settings dynamically from the
-				// settings manager, so UpdateGlobal (already done in settingsHandler)
-				// is sufficient. Also update the footer indicator.
-				if m.statusLine != nil {
-					m.statusLine.SetAutoCompactEnabled(value == "true")
-				}
-			case "theme":
-				m.themeState.currentThemeSetting.Store(&value)
-				m.applyThemeFromSettings(ctx)
-			case "show-hardware-cursor":
-				m.tuiInst.SetShowHardwareCursor(value == "true")
-			case "tui-mode":
-				// The settings list switched through SwitchTuiMode before saving, so this switch is a no-op there.
-				// The fallback selector saves first; on refusal it restores the mode still in effect.
-				if !m.switchTuiMode(value, true, true) {
-					reverted := "regular"
-					if m.altScreen != nil {
-						reverted = "fullscreen"
-					}
-					if m.opts.SettingsManager != nil {
-						_ = m.opts.SettingsManager.SetTuiMode(tui.TuiMode(reverted))
-					}
-					m.showStatus("Close active overlays before changing TUI mode")
-					break
-				}
-				// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:onTuiModeChange
-				if m.activeStatusIndicator == nil {
-					m.statusContainer.Clear()
-				}
-				m.showStatus("TUI mode: " + value)
-			case "fullscreen-scrollbar":
-				// Apply the scrollbar mode live to the fullscreen transcript view;
-				// nil in regular mode (no-op). Mirrors upstream
-				// applyFullscreenScrollbarSetting() (interactive-mode.ts:1877).
-				if m.transcriptScrollView != nil {
-					m.transcriptScrollView.SetScrollbar(tui.ScrollViewScrollbar(value))
-				}
-			case "fullscreen-copy-on-select":
-				if m.altScreen != nil {
-					m.altScreen.SetCopyOnSelect(value == "true")
-				}
-			case "fullscreen-wheel-scroll-lines":
-				// interactive-mode.ts:5006-5008 (onFullscreenWheelScrollLinesChange).
-				if m.altScreen != nil {
-					m.altScreen.SetWheelScrollLines(tuiWheelScrollLines(parseWheelScrollLines(value)))
-				}
-			case "clear-on-shrink":
-				enabled := value == "true"
-				m.tuiInst.SetClearOnShrink(enabled)
-				if !enabled && m.statusContainer != nil && m.statusContainer.IsEmpty() {
-					m.statusContainer.Clear()
-				}
-			case "editor-padding":
-				//portlint:allow numbers value is one of the fixed digit options of the editor-padding item (settings-selector.ts:964), where parseInt(value, 10) and Atoi agree
-				if padding, err := strconv.Atoi(value); err == nil {
-					m.editor.SetPaddingX(padding)
-				}
-			case "output-padding":
-				//portlint:allow numbers value is "0" or "1", the fixed options of the output-padding item (settings-selector.ts:841-846), where parseInt and Atoi agree
-				if padding, err := strconv.Atoi(value); err == nil {
-					m.outputPad = max(0, min(1, padding))
-					// Every chat and pending-message child, and a queued `!` block, that has setOutputPad takes the new padding in place; nothing is
-					// rebuilt (interactive-mode.ts:5078-5088 onOutputPadChange).
-					m.applyOutputPad()
-				}
-			case "autocomplete-max-visible":
-				//portlint:allow numbers value is one of the fixed digit options "3".."20" of the autocomplete-max-visible item (settings-selector.ts:853-857), where parseInt(value, 10) and Atoi agree
-				if maxVisible, err := strconv.Atoi(value); err == nil {
-					m.editor.SetAutocompleteMaxVisible(maxVisible)
-				}
-			case "steering-mode":
-				m.agent.SetSteeringMode(agent.QueueMode(value))
-			case "follow-up-mode":
-				m.agent.SetFollowUpMode(agent.QueueMode(value))
-			case "show-images", "image-width-cells":
-				// Update all existing tool execution components with the new image display settings (interactive-mode.ts:4924-4939). blockImages
-				// only filters images sent to the model, so its change leaves the cards alone (onBlockImagesChange, interactive-mode.ts:4943-4945).
-				s := m.opts.SettingsManager.Get()
-				show := s.GetShowImages()
-				width := s.GetImageWidthCells()
-				m.toolMu.Lock()
-				for _, comp := range m.toolOrder {
-					comp.SetShowImages(show)
-					comp.SetImageWidthCells(width)
-				}
-				m.toolMu.Unlock()
-			}
-			// Refresh merged settings so subsequent accesses see the new value.
-			if m.opts.SettingsManager != nil {
-				m.opts.Settings = m.opts.SettingsManager.Get()
-			}
+			m.applySettingLive(ctx, id, value)
 		},
 		AgentDir:               m.opts.AgentDir,
 		ProbeClipboardRead:     m.probeClipboardRead,
@@ -1299,5 +1181,144 @@ func holdCommit(m *InteractiveMode, holds func(choice string) bool) func(choice 
 		if holds(choice) {
 			m.holdFrames()
 		}
+	}
+}
+
+// applySettingLive applies live runtime state changes for a persisted /settings id.
+// Shared by /settings (OnSettingApplied) and the extension host action applySetting.
+func (m *InteractiveMode) applySettingLive(ctx context.Context, id, value string) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	switch id {
+	case "skill-commands":
+		m.setAutocompleteUncaught(m.buildAutocompleteProvider())
+	case "transport":
+		if m.agent != nil {
+			m.agent.SetTransport(ai.Transport(value))
+		}
+	case "notices":
+		m.rebuildChatFromSession()
+	case "http-idle-timeout":
+		//portlint:allow numbers value is the millisecond string of a fixed HTTP_IDLE_TIMEOUT_CHOICES entry (settings-selector.ts:524-529), all ASCII digits, where parseInt and Atoi agree
+		if timeoutMs, err := strconv.Atoi(value); err == nil {
+			_ = ai.ConfigureHTTPDispatcher(timeoutMs)
+		}
+	case "cache-warming-mode":
+		if m.opts.SessionHandle != nil {
+			_ = m.opts.SessionHandle.SetCacheWarmingMode(CacheWarmingMode(value))
+		}
+	case "hide-thinking":
+		// Sync m.hideThinking with the new setting and update all
+		// visible thinking blocks: same as Ctrl+T toggleThinkingVisibility
+		// but driven by /settings instead of a keybind.
+		newVal := value == "true"
+		if m.hideThinking != newVal {
+			// toggleThinkingVisibility already flips + persists: use
+			// it only if the live state differs from the new setting.
+			m.toggleThinkingVisibility()
+		}
+	case "autocompact":
+		// Sync the session's auto-compaction flag via settings.
+		// The session reads compaction settings dynamically from the
+		// settings manager, so UpdateGlobal (already done in settingsHandler)
+		// is sufficient. Also update the footer indicator.
+		if m.statusLine != nil {
+			m.statusLine.SetAutoCompactEnabled(value == "true")
+		}
+	case "theme":
+		m.themeState.currentThemeSetting.Store(&value)
+		m.applyThemeFromSettings(ctx)
+	case "show-hardware-cursor":
+		if m.tuiInst != nil {
+			m.tuiInst.SetShowHardwareCursor(value == "true")
+		}
+	case "tui-mode":
+		// The settings list switched through SwitchTuiMode before saving, so this switch is a no-op there.
+		// The fallback selector saves first; on refusal it restores the mode still in effect.
+		if !m.switchTuiMode(value, true, true) {
+			reverted := "regular"
+			if m.altScreen != nil {
+				reverted = "fullscreen"
+			}
+			if m.opts.SettingsManager != nil {
+				_ = m.opts.SettingsManager.SetTuiMode(tui.TuiMode(reverted))
+			}
+			m.showStatus("Close active overlays before changing TUI mode")
+			break
+		}
+		// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:onTuiModeChange
+		if m.activeStatusIndicator == nil {
+			m.statusContainer.Clear()
+		}
+		m.showStatus("TUI mode: " + value)
+	case "fullscreen-scrollbar":
+		// Apply the scrollbar mode live to the fullscreen transcript view;
+		// nil in regular mode (no-op). Mirrors upstream
+		// applyFullscreenScrollbarSetting() (interactive-mode.ts:1877).
+		if m.transcriptScrollView != nil {
+			m.transcriptScrollView.SetScrollbar(tui.ScrollViewScrollbar(value))
+		}
+	case "fullscreen-copy-on-select":
+		if m.altScreen != nil {
+			m.altScreen.SetCopyOnSelect(value == "true")
+		}
+	case "fullscreen-wheel-scroll-lines":
+		// interactive-mode.ts:5006-5008 (onFullscreenWheelScrollLinesChange).
+		if m.altScreen != nil {
+			m.altScreen.SetWheelScrollLines(tuiWheelScrollLines(parseWheelScrollLines(value)))
+		}
+	case "clear-on-shrink":
+		enabled := value == "true"
+		if m.tuiInst != nil {
+			m.tuiInst.SetClearOnShrink(enabled)
+		}
+		if !enabled && m.statusContainer != nil && m.statusContainer.IsEmpty() {
+			m.statusContainer.Clear()
+		}
+	case "editor-padding":
+		//portlint:allow numbers value is one of the fixed digit options of the editor-padding item (settings-selector.ts:964), where parseInt(value, 10) and Atoi agree
+		if padding, err := strconv.Atoi(value); err == nil && m.editor != nil {
+			m.editor.SetPaddingX(padding)
+		}
+	case "output-padding":
+		//portlint:allow numbers value is "0" or "1", the fixed options of the output-padding item (settings-selector.ts:841-846), where parseInt and Atoi agree
+		if padding, err := strconv.Atoi(value); err == nil {
+			m.outputPad = max(0, min(1, padding))
+			// Every chat and pending-message child, and a queued `!` block, that has setOutputPad takes the new padding in place; nothing is
+			// rebuilt (interactive-mode.ts:5078-5088 onOutputPadChange).
+			m.applyOutputPad()
+		}
+	case "autocomplete-max-visible":
+		//portlint:allow numbers value is one of the fixed digit options "3".."20" of the autocomplete-max-visible item (settings-selector.ts:853-857), where parseInt(value, 10) and Atoi agree
+		if maxVisible, err := strconv.Atoi(value); err == nil && m.editor != nil {
+			m.editor.SetAutocompleteMaxVisible(maxVisible)
+		}
+	case "steering-mode":
+		if m.agent != nil {
+			m.agent.SetSteeringMode(agent.QueueMode(value))
+		}
+	case "follow-up-mode":
+		if m.agent != nil {
+			m.agent.SetFollowUpMode(agent.QueueMode(value))
+		}
+	case "show-images", "image-width-cells":
+		// Update all existing tool execution components with the new image display settings (interactive-mode.ts:4924-4939). blockImages
+		// only filters images sent to the model, so its change leaves the cards alone (onBlockImagesChange, interactive-mode.ts:4943-4945).
+		if m.opts.SettingsManager != nil {
+			s := m.opts.SettingsManager.Get()
+			show := s.GetShowImages()
+			width := s.GetImageWidthCells()
+			m.toolMu.Lock()
+			for _, comp := range m.toolOrder {
+				comp.SetShowImages(show)
+				comp.SetImageWidthCells(width)
+			}
+			m.toolMu.Unlock()
+		}
+	}
+	// Refresh merged settings so subsequent accesses see the new value.
+	if m.opts.SettingsManager != nil {
+		m.opts.Settings = m.opts.SettingsManager.Get()
 	}
 }

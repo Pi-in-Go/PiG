@@ -1608,3 +1608,63 @@ func TestTuiSurfaceDelegatedEditorNativeAutocompleteOptIn(t *testing.T) {
 		t.Fatalf("first item = %+v, want slate", gotEd.Autocomplete.Items[0])
 	}
 }
+
+// TestTuiSurfaceNativeKeysDismissAndConfirmCapturingOverlay verifies that
+// NativeKeys handles Dismiss and Choose (empty Item) on a live capturing
+// non-native overlay (id "overlay.<entryID>") and ignores non-capturing or
+// missing overlays.
+func TestTuiSurfaceNativeKeysDismissAndConfirmCapturingOverlay(t *testing.T) {
+	surface, session := startedSurface(t, NewText("bg"), nil)
+
+	capturingHandle := surface.ShowOverlay(NewText("custom"), OverlaySpec{Anchor: "center"}.Options())
+	nonCapturingHandle := surface.ShowOverlay(NewText("toast"), OverlaySpec{Anchor: "top-right", NonCapturing: true}.Options())
+	surface.Render()
+
+	var capturingID, nonCapturingID string
+	for _, entry := range session.tree[frontend.RegionOverlay] {
+		ov, ok := entry.node.(frontend.Overlay)
+		if !ok {
+			continue
+		}
+		if ov.NonCapturing {
+			nonCapturingID = entry.id
+		} else {
+			capturingID = entry.id
+		}
+	}
+	if capturingID == "" || nonCapturingID == "" {
+		t.Fatalf("overlay IDs capturing=%q nonCapturing=%q; want both", capturingID, nonCapturingID)
+	}
+
+	dismiss := NewNativeAction(frontend.Action{Node: capturingID, Kind: frontend.Dismiss})
+	if keys := surface.NativeKeys(dismiss); !slices.Equal(keys, keySequences(KBSelectCancel)) {
+		t.Fatalf("Dismiss keys on capturing overlay = %q, want %q", keys, keySequences(KBSelectCancel))
+	}
+	if again := surface.NativeKeys(dismiss); len(again) != 0 {
+		t.Fatalf("second NativeKeys call returned %q, want nil (done)", again)
+	}
+
+	confirm := NewNativeAction(frontend.Action{Node: capturingID, Kind: frontend.Choose})
+	if keys := surface.NativeKeys(confirm); !slices.Equal(keys, keySequences(KBSelectConfirm)) {
+		t.Fatalf("Choose(empty Item) keys on capturing overlay = %q, want %q", keys, keySequences(KBSelectConfirm))
+	}
+
+	chooseItem := NewNativeAction(frontend.Action{Node: capturingID, Kind: frontend.Choose, Item: "x"})
+	if keys := surface.NativeKeys(chooseItem); len(keys) != 0 {
+		t.Fatalf("Choose(non-empty Item) on non-native overlay = %q, want nil", keys)
+	}
+
+	ncDismiss := NewNativeAction(frontend.Action{Node: nonCapturingID, Kind: frontend.Dismiss})
+	if keys := surface.NativeKeys(ncDismiss); len(keys) != 0 {
+		t.Fatalf("Dismiss on non-capturing overlay = %q, want nil", keys)
+	}
+
+	capturingHandle.Hide()
+	nonCapturingHandle.Hide()
+	surface.Render()
+
+	gone := NewNativeAction(frontend.Action{Node: capturingID, Kind: frontend.Dismiss})
+	if keys := surface.NativeKeys(gone); len(keys) != 0 {
+		t.Fatalf("Dismiss after Hide = %q, want nil", keys)
+	}
+}

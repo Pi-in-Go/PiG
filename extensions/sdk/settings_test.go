@@ -81,3 +81,26 @@ func TestGetSettingsFailsWhenTheHostSentNone(t *testing.T) {
 		t.Fatal("no error")
 	}
 }
+
+func TestApplySettingCallsHost(t *testing.T) {
+	ext := New("settings")
+	ext.Command("apply", "", func(ctx Context, _ string) error {
+		return ctx.ApplySetting("show-hardware-cursor", "true")
+	})
+	host, _, done := surfaceHost(t, ext, &readyMsg{Cwd: "/tmp", Width: 80})
+	defer surfaceShutdown(t, host, done)
+	calls, resp := runSurfaceCommand(t, host, "apply", func(*callMsg) *callResultMsg { return &callResultMsg{} })
+	if resp.Error != nil {
+		t.Fatalf("command error: %+v", resp.Error)
+	}
+	if len(calls) != 1 || calls[0].Method != "applySetting" {
+		t.Fatalf("calls = %+v, want 1 applySetting call", calls)
+	}
+	var args struct {
+		ID    string `json:"id"`
+		Value string `json:"value"`
+	}
+	if err := json.Unmarshal(calls[0].Args, &args); err != nil || args.ID != "show-hardware-cursor" || args.Value != "true" {
+		t.Fatalf("args = %s (%v), want id=show-hardware-cursor value=true", calls[0].Args, err)
+	}
+}

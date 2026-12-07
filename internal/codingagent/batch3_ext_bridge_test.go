@@ -281,3 +281,87 @@ func TestDispatchAgentLoopEventForwardsEndReason(t *testing.T) {
 		t.Fatalf("extension.AgentEndEvent.EndReason = %q, want max_turns", got.EndReason)
 	}
 }
+
+// TestApplySettingAndMaskSecretInputLive verifies that writing settings through
+// the session-graph SettingsManager (including MaskSecretInput) and calling
+// applySetting through UIBridge reloads the host's SettingsManager and applies
+// live TUI/agent effects (ShowHardwareCursor, EditorPaddingX, SteeringMode,
+// MaskSecretInput) without restarting.
+func TestApplySettingAndMaskSecretInputLive(t *testing.T) {
+	agentDir := t.TempDir()
+	cwd := t.TempDir()
+	sm := NewSettingsManager(cwd, agentDir)
+	m, _, _ := newSendMessageHarness(t, true)
+	m.opts.SettingsManager = sm
+	m.opts.Settings = sm.Get()
+	m.uiTaskCh = nil // no owner loop running in this unit test; apply synchronously
+	m.editor = tui.NewEditor()
+	var out bytes.Buffer
+	m.tuiInst = tui.NewWithOutput(&out, 100, 30)
+	bridge := subprocess.NewUIBridge(func() {})
+	m.opts.SubprocessUIBridge = bridge
+	stop := m.wireSubprocessHostCallbacks()
+	defer stop()
+
+	// Construct a separate session-graph SettingsManager (as sdk.SettingsManagerCreate does).
+	rawArgs, _ := json.Marshal([]any{cwd, agentDir})
+	graphSM, err := NewGraphSettingsManager(nil, "create", rawArgs)
+	if err != nil {
+		t.Fatalf("NewGraphSettingsManager: %v", err)
+	}
+
+	// Set MaskSecretInput=false, ShowHardwareCursor=true, EditorPaddingX=2, SteeringMode="all"
+	// through the graph SettingsManager (the exact path sdk.SettingsManager uses).
+	for _, call := range []struct {
+		method string
+		args   string
+	}{
+		{"setMaskSecretInput", `[false]`},
+		{"setShowHardwareCursor", `[true]`},
+		{"setEditorPaddingX", `[2]`},
+		{"setSteeringMode", `["all"]`},
+	} {
+		if _, err := graphSM.Call(context.Background(), call.method, json.RawMessage(call.args)); err != nil {
+			t.Fatalf("graphSM.Call(%s): %v", call.method, err)
+		}
+	}
+	gotMask, err := graphSM.Call(context.Background(), "getMaskSecretInput", nil)
+	if err != nil || gotMask != false {
+		t.Fatalf("getMaskSecretInput = %v (%v), want false", gotMask, err)
+	}
+
+	// Without applySetting, the running InteractiveMode has not observed the live TUI/agent changes.
+	if m.tuiInst.GetShowHardwareCursor() {
+		t.Fatal("expected ShowHardwareCursor to remain false before applySetting")
+	}
+
+	// Now call applySetting through UIBridge (the path Context.ApplySetting uses).
+	for _, s := range []struct{ id, val string }{
+		{"mask-secret-input", "false"},
+		{"show-hardware-cursor", "true"},
+		{"editor-padding", "2"},
+		{"steering-mode", "all"},
+	} {
+		payload, _ := json.Marshal(map[string]string{"id": s.id, "value": s.val})
+		res, err := bridge.HandleCall("ext", &subprocess.CallPayload{Method: "applySetting", Args: payload})
+		if err != nil || (res != nil && res.Error != nil) {
+			t.Fatalf("applySetting(%s=%s): err=%v res=%+v", s.id, s.val, err, res)
+		}
+	}
+
+	if !m.tuiInst.GetShowHardwareCursor() {
+		t.Fatal("ShowHardwareCursor = false after applySetting, want true")
+	}
+	if got := m.editor.PaddingX(); got != 2 {
+		t.Fatalf("editor.PaddingX = %d after applySetting, want 2", got)
+	}
+	if got := m.agent.SteeringMode(); got != agent.QueueModeAll {
+		t.Fatalf("agent.SteeringMode = %q after applySetting, want all", got)
+	}
+	if got := m.opts.SettingsManager.GetMaskSecretInput(); got {
+		t.Fatal("host SettingsManager.GetMaskSecretInput = true after applySetting, want false")
+	}
+	if got := m.opts.Settings.GetMaskSecretInput(); got {
+		t.Fatal("m.opts.Settings.GetMaskSecretInput = true after applySetting, want false")
+	}
+}

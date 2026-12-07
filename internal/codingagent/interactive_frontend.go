@@ -185,7 +185,8 @@ func (m *InteractiveMode) frontendSurfaceHooks() tui.SurfaceHooks {
 		Mark: m.frontendMark.read,
 		// pig additive (D91): a click on an extension's view reaches its
 		// component only in the mode where Pi's terminal reports the mouse.
-		Mouse: func() bool { return m.opts.TuiMode == "fullscreen" },
+		Mouse:          func() bool { return m.opts.TuiMode == "fullscreen" },
+		QueuedMessages: m.frontendQueuedMessages,
 	}
 }
 
@@ -258,6 +259,20 @@ func (m *InteractiveMode) frontendWorking() (frontend.Working, bool) {
 		working.Frames = indicator.Frames
 	}
 	return working, true
+}
+
+// frontendQueuedMessages returns the pending steering and follow-up messages
+// displayed by updatePendingMessagesDisplay.
+func (m *InteractiveMode) frontendQueuedMessages() frontend.QueuedMessages {
+	if m.agent == nil {
+		return frontend.QueuedMessages{}
+	}
+	steering, followUps := m.agent.PendingMessages()
+	steeringTexts, followUpTexts := collectQueuedTexts(steering, followUps, m.compactionQueue)
+	return frontend.QueuedMessages{
+		Steering:  steeringTexts,
+		FollowUps: followUpTexts,
+	}
 }
 
 // frontendFooter reports the footer's data, and false while an extension's

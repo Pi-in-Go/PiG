@@ -405,6 +405,24 @@ func runPrintModeIn(ctx context.Context, rt *coding.Runtime, opts printModeOptio
 					return
 				}
 				frames, eventErr := opts.convertEvent(event)
+				// pig additive (D667): emit a separate context_usage event after
+				// message_end when context usage is known, leaving message_end
+				// bytes identical to upstream Pi.
+				if eventErr == nil {
+					if _, isMsgEnd := event.(agent.MessageEndEvent); isMsgEnd {
+						if usage := session.ContextUsage(); usage != nil && usage.Tokens != nil && usage.ContextWindow > 0 {
+							frames = append(frames, struct {
+								Type   string `json:"type"`
+								Used   int    `json:"used"`
+								Window int    `json:"window"`
+							}{
+								Type:   "context_usage",
+								Used:   *usage.Tokens,
+								Window: usage.ContextWindow,
+							})
+						}
+					}
+				}
 				var lines [][]byte
 				if eventErr == nil {
 					for _, frame := range frames {

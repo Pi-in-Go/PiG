@@ -34,6 +34,19 @@ func (c Context) GetSettings() (Settings, error) {
 	return settings, nil
 }
 
+// ApplySetting reloads the host's settings from disk and applies the live
+// runtime effect of the named /settings id (for example "theme",
+// "show-hardware-cursor", "editor-padding", "steering-mode", "follow-up-mode",
+// "autocompact", "hide-thinking", "clear-on-shrink", "tui-mode", "notices",
+// "skill-commands", "transport", "output-padding", "autocomplete-max-visible",
+// "show-images", "image-width-cells", "mask-secret-input") with its string
+// value (e.g. "true", "false", "light", "2"), matching the built-in /settings
+// selector.
+func (c Context) ApplySetting(id, value string) error {
+	_, err := c.callHost("applySetting", map[string]any{"id": id, "value": value})
+	return err
+}
+
 // applyReplicatedState installs the settings and MCP server list of a state update at frame position at (see mcpServersAt). A state without one of them keeps the last value, and a value that is JSON null is no value. The caller holds e.mu.
 func (e *Extension) applyReplicatedState(settings, mcpServers json.RawMessage, at uint64) {
 	present := func(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
