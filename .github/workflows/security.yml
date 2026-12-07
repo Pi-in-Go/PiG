@@ -33,6 +33,9 @@ jobs:
     timeout-minutes: 5
     outputs:
       product: ${{ steps.classify.outputs.product }}
+      codeql-go: ${{ steps.classify.outputs.codeql-go }}
+      codeql-js: ${{ steps.classify.outputs.codeql-js }}
+      codeql-py: ${{ steps.classify.outputs.codeql-py }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,7 +50,31 @@ jobs:
         shell: bash
         # Source analysis skips pull requests and merge groups that change only
         # project prose and repository metadata. Secret scanning always runs.
-        run: automation/ci/classify-changes.sh "$EVENT" "$BASE_SHA" "$HEAD_SHA" | tee -a "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          automation/ci/classify-changes.sh "$EVENT" "$BASE_SHA" "$HEAD_SHA" | tee -a "$GITHUB_OUTPUT"
+          codeql_go=true; codeql_js=true; codeql_py=true
+          if [ "$EVENT" = pull_request ] && [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ]; then
+            changed=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")
+            codeql_go=false; codeql_js=false; codeql_py=false
+            while IFS= read -r path; do
+              [ -n "$path" ] || continue
+              case "$path" in
+                *.go | go.mod | go.sum | go.work | go.work.sum | .go-version | .github/workflows/security.yml)
+                  codeql_go=true ;;
+              esac
+              case "$path" in
+                coding/extension/host/subprocess/runtime-node/shims/*) ;;
+                extensions/sdk-ts/* | coding/extension/host/subprocess/runtime-node/* | .github/workflows/security.yml)
+                  codeql_js=true ;;
+              esac
+              case "$path" in
+                extensions/sdk-py/* | .github/workflows/security.yml)
+                  codeql_py=true ;;
+              esac
+            done <<<"$changed"
+          fi
+          { echo "codeql-go=$codeql_go"; echo "codeql-js=$codeql_js"; echo "codeql-py=$codeql_py"; } | tee -a "$GITHUB_OUTPUT"
 
   source-assurance:
     name: Source assurance
@@ -458,16 +485,36 @@ jobs:
               paths:
                 - extensions/sdk-py
     steps:
+      - name: Decide whether this language changed on pull_request
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          LANG: ${{ matrix.language }}
+          GO_CHANGED: ${{ needs.changes.outputs.codeql-go }}
+          JS_CHANGED: ${{ needs.changes.outputs.codeql-js }}
+          PY_CHANGED: ${{ needs.changes.outputs.codeql-py }}
+        shell: bash
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            case "$LANG" in
+              go) [ "$GO_CHANGED" = false ] && run=false ;;
+              javascript-typescript) [ "$JS_CHANGED" = false ] && run=false ;;
+              python) [ "$PY_CHANGED" = false ] && run=false ;;
+            esac
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.run == 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        if: matrix.language == 'go'
+        if: steps.gate.outputs.run == 'true' && matrix.language == 'go'
         with:
           go-version-file: .go-version
           cache: false
       - name: Restore the Go module cache
-        if: matrix.language == 'go'
+        if: steps.gate.outputs.run == 'true' && matrix.language == 'go'
         id: cache-gomod
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -477,7 +524,7 @@ jobs:
             gomod-${{ runner.os }}-
       # A pull request restores the newest build cache of main (cache-warm.yml and the weekly run save it) and saves none.
       - name: Restore the Go build cache
-        if: matrix.language == 'go'
+        if: steps.gate.outputs.run == 'true' && matrix.language == 'go'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/go-build
@@ -485,17 +532,19 @@ jobs:
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
       - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        if: steps.gate.outputs.run == 'true'
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           config: ${{ matrix.config }}
-      - if: matrix.build-mode == 'manual'
+      - if: steps.gate.outputs.run == 'true' && matrix.build-mode == 'manual'
         run: go build ./...
       - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        if: steps.gate.outputs.run == 'true'
         with:
           category: /language:${{ matrix.language }}
       - name: Save the Go module cache
-        if: ${{ env.CACHE_SAVE == 'true' && steps.cache-gomod.outcome == 'success' && steps.cache-gomod.outputs.cache-hit != 'true' }}
+        if: ${{ steps.gate.outputs.run == 'true' && env.CACHE_SAVE == 'true' && steps.cache-gomod.outcome == 'success' && steps.cache-gomod.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/pkg/mod
