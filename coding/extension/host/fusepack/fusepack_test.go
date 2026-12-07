@@ -84,3 +84,19 @@ func TestRegisterSourceRecordsTheBakedDigest(t *testing.T) {
 	}
 	var _ subprocess.FusedSourceResolver = resolver{}
 }
+
+func TestFusedConfigsStampBuiltinPathAndSourceInfo(t *testing.T) {
+	orig := fusedServes
+	t.Cleanup(func() { fusedServes = orig })
+	fusedServes = map[string]func(net.Conn) error{}
+	registerFactory("pi-slate", func() *sdk.Extension { return sdk.New("pi-slate") })
+
+	cfgs := FusedConfigs()
+	if len(cfgs) != 1 {
+		t.Fatalf("FusedConfigs len = %d, want 1", len(cfgs))
+	}
+	got := cfgs[0]
+	if got.Name != "pi-slate" || got.Path != "builtin:pi-slate" || got.SourceInfo.Path != "builtin:pi-slate" || got.SourceInfo.Source != "builtin" {
+		t.Fatalf("FusedConfigs[0] = %#v, want Name=pi-slate Path=builtin:pi-slate SourceInfo.Source=builtin", got)
+	}
+}

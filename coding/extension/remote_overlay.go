@@ -52,6 +52,9 @@ type OverlayLayout struct {
 	Col          *OverlaySizeValue   `json:"col,omitempty"`
 	Margin       *OverlayMarginValue `json:"margin,omitempty"`
 	NonCapturing bool                `json:"nonCapturing,omitempty"`
+	// Backdrop requests how the renderer draws the background behind the
+	// overlay: "" (default), "dim", or "opaque". pig additive (D91).
+	Backdrop string `json:"backdrop,omitempty"`
 }
 
 // OverlaySizeValue is upstream SizeValue: a cell count or an "N%" string.

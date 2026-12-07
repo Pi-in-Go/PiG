@@ -84,6 +84,13 @@ func embeddedNodeConfigs(cells []EmbeddedCell) ([]ExtConfig, []EmbeddedCell) {
 			cfg, _, err := ResolveExtConfigWithIdentity(source, member.Name)
 			if err != nil {
 				cfg = UnresolvedExtConfig(source, err)
+			} else {
+				cfg.SourceInfo = extension.SourceInfo{
+					Path:   "builtin:" + member.Name,
+					Source: "builtin",
+					Scope:  "temporary",
+					Origin: "top-level",
+				}
 			}
 			configs = append(configs, cfg)
 		}
@@ -128,6 +135,12 @@ func embeddedCellConfigs(cells []EmbeddedCell) []ExtConfig {
 				Enabled:         true,
 				RuntimeKind:     "subprocess",
 				RuntimeLanguage: cell.Language,
+				SourceInfo: extension.SourceInfo{
+					Path:   "builtin:" + embedded.Name,
+					Source: "builtin",
+					Scope:  "temporary",
+					Origin: "top-level",
+				},
 			})
 		}
 	}
@@ -155,6 +168,12 @@ func (h *Host) stageEmbeddedCell(ctx context.Context, cell EmbeddedCell) ([]stag
 			Enabled:         true,
 			RuntimeKind:     "subprocess",
 			RuntimeLanguage: cell.Language,
+			SourceInfo: extension.SourceInfo{
+				Path:   "builtin:" + cell.Extensions[0].Name,
+				Source: "builtin",
+				Scope:  "temporary",
+				Origin: "top-level",
+			},
 		}
 		managed, ext, err := h.startManaged(ctx, cfg)
 		if err != nil {

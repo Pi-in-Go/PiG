@@ -557,13 +557,17 @@ type InteractiveMode struct {
 	// goroutine. evCurrentBlock/evTurnIndex are that handler's
 	// cross-event state (one assistant block per message; mirrors upstream's
 	// per-stream locals), only ever touched on the main goroutine.
-	eventCh            <-chan agent.AgentEvent
-	evCurrentBlock     *tui.AssistantMessageComponent
-	evLastUserBlock    *tui.UserMessageComponent
-	evTurnStartedAt    time.Time
-	activeForms        map[string]*pendingFrontendForm
-	formSeq            uint64
-	bugReportHintShown bool
+	eventCh              <-chan agent.AgentEvent
+	evCurrentBlock       *tui.AssistantMessageComponent
+	evLastUserBlock      *tui.UserMessageComponent
+	evTurnStartedAt      time.Time
+	evTurnFirstOutputAt  time.Time
+	evTurnMessageEndedAt time.Time
+	evTurnClock          func() time.Time // nil defaults to time.Now; tests may override
+	activeForms          map[string]*pendingFrontendForm
+	formSeq              uint64
+	activeHostModal      *hostModalDialogComponent
+	bugReportHintShown   bool
 	// installChanges holds what this process recorded at startup; nil records nothing.
 	installChanges            *installchange.Tracker
 	installChangeWarningShown bool
@@ -1983,13 +1987,15 @@ func (m *InteractiveMode) Init(ctx context.Context) (err error) {
 	m.chatContainer = tui.NewContainer()
 	m.extFooter = newSpecialLinesComponent(m.repaintSpecialLines)
 	mark("tui-layout-built")
-	editorPaddingX, autocompleteMaxVisible := m.opts.Settings.GetEditorPaddingX(), m.opts.Settings.GetAutocompleteMaxVisible()
-	m.editor = NewEditorWithOptions(CustomEditorOptions{UI: m.tuiInst, PaddingX: &editorPaddingX, AutocompleteMaxVisible: &autocompleteMaxVisible, EmbedWorkingStatus: true})
+	editorPaddingX := m.opts.Settings.GetEditorPaddingX()
+	editorOpts := CustomEditorOptions{UI: m.tuiInst, PaddingX: &editorPaddingX, EmbedWorkingStatus: true}
+	if m.opts.Settings.AutocompleteMaxVisible != nil {
+		maxVisible := m.opts.Settings.GetAutocompleteMaxVisible()
+		editorOpts.AutocompleteMaxVisible = &maxVisible
+	}
+	m.editor = NewEditorWithOptions(editorOpts)
 	if m.opts.Settings.AutocompleteStyle != "" {
 		m.editor.SetAutocompleteStyle(m.opts.Settings.AutocompleteStyle)
-	}
-	if m.opts.Settings.AutocompleteMaxVisible != nil {
-		m.editor.SetAutocompleteMaxVisible(*m.opts.Settings.AutocompleteMaxVisible)
 	}
 	m.bindEditorSnapshot()
 	m.onStop(func() error { m.clearStatusIndicator(""); return nil })

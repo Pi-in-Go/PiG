@@ -66,6 +66,11 @@ type CombinedProvider struct {
 // Interactive mode enables this so a slow tree walk cannot block keystrokes.
 func (p *CombinedProvider) SetAsyncFileSearch(v bool) { p.asyncFileSearch = v }
 
+// SetModernStyle enables or disables modern slash-command behavior on the
+// underlying slash provider (ranked filtering, `skill:` collapsing, icons, and
+// live descriptions). Classic behavior (false) is the default.
+func (p *CombinedProvider) SetModernStyle(v bool) { p.slash.SetModernStyle(v) }
+
 // NewCombinedProvider creates a provider for slash commands, attachment search, and direct paths. An empty fdPath disables attachment suggestions without affecting direct path completion.
 func NewCombinedProvider(cmds []SlashCommand, baseDir, fdPath string) *CombinedProvider {
 	return &CombinedProvider{
@@ -194,6 +199,10 @@ func (p *CombinedProvider) ApplyCompletion(lines []string, cursorLine, cursorCol
 	}
 	out := slices.Clone(lines)
 	if strings.HasPrefix(prefix, "/") && widthx.JSTrim(beforePrefix) == "" && !strings.Contains(prefix[1:], "/") {
+		if p.slash.modern && isSkillNamespaceCompletion(item, prefix) {
+			out[cursorLine] = beforePrefix + "/" + item.Value + afterCursor
+			return out, cursorLine, len(beforePrefix) + len(item.Value) + 1
+		}
 		out[cursorLine] = beforePrefix + "/" + item.Value + " " + afterCursor
 		return out, cursorLine, len(beforePrefix) + len(item.Value) + 2
 	}

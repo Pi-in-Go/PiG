@@ -39,6 +39,9 @@ type OverlaySpec struct {
 	Col          *OverlayValue
 	Margin       OverlayMarginOption
 	NonCapturing bool
+	// Backdrop requests how the renderer draws the background behind the
+	// overlay: "" (default), "dim", or "opaque". pig additive (D91).
+	Backdrop string
 	// Visible is upstream's visible(termWidth, termHeight) callback; nil is always visible.
 	Visible func(termWidth, termHeight int) bool
 }
@@ -62,6 +65,7 @@ func (s OverlaySpec) Options() OverlayOptions {
 		row:          s.Row.size(),
 		col:          s.Col.size(),
 		nonCapturing: s.NonCapturing,
+		Backdrop:     s.Backdrop,
 		visible:      s.Visible,
 	}
 	if s.MinWidth != nil {

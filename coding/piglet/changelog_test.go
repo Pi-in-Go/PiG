@@ -20,6 +20,7 @@ release:
 settings:
   startupNoticeStyle: framed
   startupChangelogMode: summary
+  showHardwareCursor: true
 `
 	pigletPath := filepath.Join(dir, "piglet.yaml")
 	if err := os.WriteFile(pigletPath, []byte(raw), 0o600); err != nil {
@@ -33,7 +34,7 @@ settings:
 	if p.Release == nil || p.Release.Changelog != "./CHANGELOG.md" {
 		t.Fatalf("Release = %+v", p.Release)
 	}
-	if p.Settings == nil || p.Settings.StartupChangelogMode != "summary" {
+	if p.Settings == nil || p.Settings.StartupChangelogMode != "summary" || p.Settings.ShowHardwareCursor == nil || !*p.Settings.ShowHardwareCursor {
 		t.Fatalf("Settings = %+v", p.Settings)
 	}
 
@@ -48,7 +49,7 @@ settings:
 	if baked.Release == nil || baked.Release.ChangelogContent != changelogBody || baked.Release.Changelog != "" || baked.Release.Version != "" {
 		t.Fatalf("baked.Release = %+v", baked.Release)
 	}
-	if baked.Settings == nil || baked.Settings.StartupChangelogMode != "summary" {
+	if baked.Settings == nil || baked.Settings.StartupChangelogMode != "summary" || baked.Settings.ShowHardwareCursor == nil || !*baked.Settings.ShowHardwareCursor {
 		t.Fatalf("baked.Settings = %+v", baked.Settings)
 	}
 
@@ -67,7 +68,7 @@ settings:
 	if err != nil {
 		t.Fatalf("ResolveEffective: %v", err)
 	}
-	if eff.Piglet.Settings == nil || eff.Piglet.Settings.StartupChangelogMode != "summary" || eff.Piglet.Settings.StartupNoticeStyle != "plain" {
+	if eff.Piglet.Settings == nil || eff.Piglet.Settings.StartupChangelogMode != "summary" || eff.Piglet.Settings.StartupNoticeStyle != "plain" || eff.Piglet.Settings.ShowHardwareCursor == nil || !*eff.Piglet.Settings.ShowHardwareCursor {
 		t.Fatalf("merged settings = %+v", eff.Piglet.Settings)
 	}
 }

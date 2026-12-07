@@ -1092,6 +1092,8 @@ const (
 	CallUIBell = "ui.bell"
 	// CallUIFormDialog presents a structured multi-field form dialog (pig additive, D91).
 	CallUIFormDialog = "ui.formDialog"
+	// CallUIShowDialog presents a host-rendered scrollable modal dialog (pig additive, D91).
+	CallUIShowDialog = "ui.showDialog"
 	// pig divergence (D2): an extension's sprite joins /sprite.
 	CallUIRegisterSprite = "ui.registerSprite"
 	NotifyUICustomInput  = "ui.custom.input"

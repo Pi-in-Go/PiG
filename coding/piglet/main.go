@@ -1884,6 +1884,7 @@ func buildExtensionWithOwner(initial *Piglet, owner func(extension.ToolInfo) str
 		Name:             "piglet",
 		Path:             "builtin:piglet",
 		ResolvedPath:     "builtin:piglet",
+		Hidden:           true,
 		Handlers:         map[string][]extension.HandlerFn{},
 		Tools:            map[string]extension.RegisteredTool{},
 		Commands:         map[string]extension.RegisteredCommand{},

@@ -119,13 +119,18 @@ set it in `~/.pig/agent/settings.json`:
 | `treeFilterMode` | string | `default` | Filter `/tree` opens with. |
 | `editorPaddingX` | number | `0` | Horizontal padding inside the editor. |
 | `outputPad` | number | `1` | Horizontal transcript padding for messages, tool output, `!` command output, and summary blocks: `0` or `1`. |
-| `autocompleteMaxVisible` | number | `5` | Rows shown in the autocomplete list. |
+| `autocompleteStyle` | string | `classic` | Look of the autocomplete list: `classic`, or `modern` (icons, scrollbar, live descriptions, ranked matches). |
+| `autocompleteMaxVisible` | number | `5` | Rows shown in the autocomplete list. `10` by default when `autocompleteStyle` is `modern`. |
+| `clearOnStart` | boolean | `false` | Clear the screen and the scrollback before the first frame. |
 | `showHardwareCursor` | boolean | `false` | Show the terminal's own cursor. |
 | `markdown` | object |  | Markdown rendering: `codeBlockIndent`, `mermaid`. |
 | `quietStartup` | boolean | `false` | Suppress the startup banner. |
+| `startupNoticeStyle` | string | `plain` | How startup listings and diagnostics are drawn: `plain`, or `framed` (between horizontal rules). |
+| `startupChangelogMode` | string | `default` | The What's New block at startup: `default`, `summary` (a short framed summary), or `hidden`. |
 | `collapseChangelog` | boolean | `false` | Show a condensed changelog. Also condenses extension Package changelogs to one line per Package. |
 | `lastChangelogVersion` | string |  | Last changelog version shown. PiG writes this. |
 | `extensionChangelogVersions` | object |  | Last seen changelog version per extension package, keyed by package source and scope. PiG writes this. |
+| `pigletChangelogVersions` | object |  | Last changelog version shown per Piglet, keyed by Piglet name. PiG writes this. |
 
 ## Images and terminal
 

@@ -1612,6 +1612,8 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleInput(ctx, ui, call.Args)
 	case CallUIFormDialog:
 		return b.handleFormDialog(ctx, ui, call.Args)
+	case CallUIShowDialog:
+		return b.handleShowDialog(ctx, ui, call.Args)
 	case CallUICustomControl:
 		return b.handleCustomControl(ctx, extName, owner, call.Args)
 	case CallTuiAlt:
@@ -3160,6 +3162,32 @@ func (b *UIBridge) handleFormDialog(ctx context.Context, ui extension.UIContext,
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			resp = extension.FormDialogResponse{Submitted: false, TimedOut: errors.Is(err, context.DeadlineExceeded)}
+		} else {
+			return nil, err
+		}
+	}
+	result, err := json.Marshal(resp)
+	return &CallResultPayload{Result: result}, err
+}
+
+func (b *UIBridge) handleShowDialog(ctx context.Context, ui extension.UIContext, args json.RawMessage) (*CallResultPayload, error) {
+	var req extension.ModalDialogRequest
+	if err := json.Unmarshal(args, &req); err != nil {
+		return nil, fmt.Errorf("parse showDialog args: %w", err)
+	}
+	if ui == nil || ui == extension.NoopUIContext {
+		result, err := json.Marshal(extension.ModalDialogResponse{Dismissed: false})
+		return &CallResultPayload{Result: result}, err
+	}
+	dialogUI, ok := ui.(extension.ModalDialogUI)
+	if !ok {
+		result, err := json.Marshal(extension.ModalDialogResponse{Dismissed: false})
+		return &CallResultPayload{Result: result}, err
+	}
+	resp, err := dialogUI.ShowDialog(ctx, req)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			resp = extension.ModalDialogResponse{Dismissed: false}
 		} else {
 			return nil, err
 		}

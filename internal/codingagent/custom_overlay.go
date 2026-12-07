@@ -341,6 +341,7 @@ func remoteOverlayTUIOptions(opts extension.RemoteOverlayOptions) tui.OverlayOpt
 		Row:          overlayValue(l.Row),
 		Col:          overlayValue(l.Col),
 		NonCapturing: l.NonCapturing,
+		Backdrop:     l.Backdrop,
 	}
 	if m := l.Margin; m != nil {
 		if m.All != nil {

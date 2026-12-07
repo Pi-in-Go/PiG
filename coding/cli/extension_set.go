@@ -59,8 +59,15 @@ func (l *extensionSetLoader) eventBus() extension.EventBus {
 // Ports .upstream/v0.99.1/packages/coding-agent/src/core/resource-loader.ts:703-735,772-778.
 func (l *extensionSetLoader) loadBuiltinsAfter(loaded []extension.Extension) (builtins []extension.Extension, errs []extensionSetError, warnings []extensionSetWarning) {
 	exts, errs := l.loadBuiltinExtensions(enabledBuiltinExtensionPaths(l.Settings, l.Flags, extensionset.BuiltinNames(l.Inline)))
+	if len(exts) == 0 {
+		return nil, errs, nil
+	}
+	loadedBuiltin := make(map[string]struct{}, len(exts))
+	for _, ext := range exts {
+		loadedBuiltin[ext.Path] = struct{}{}
+	}
 	for _, ext := range omitReplacedExtensions(slices.Concat(loaded, exts), &warnings) {
-		if strings.HasPrefix(ext.Path, codingagent.BuiltinPathPrefix) {
+		if _, ok := loadedBuiltin[ext.Path]; ok {
 			builtins = append(builtins, ext)
 		}
 	}

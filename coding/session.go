@@ -1894,6 +1894,25 @@ func (s *Session) ContextUsageDetail() (*SessionContextUsage, *int) {
 	return usage.clone(), pt
 }
 
+// ContextBaselineTokens returns a character-based token estimate (ceil(chars/4))
+// for the session's pre-turn baseline: the current system prompt plus active
+// tool definitions (name, description, and parameter schema). Returns 0 when
+// neither is present.
+func (s *Session) ContextBaselineTokens() int {
+	chars := len(s.SystemPrompt())
+	for _, tool := range s.Tools() {
+		schema := tool.Schema()
+		chars += len(schema.Name) + len(schema.Description)
+		if len(schema.Parameters) > 0 {
+			chars += ai.JSONStringifyLength(schema.Parameters)
+		}
+	}
+	if chars <= 0 {
+		return 0
+	}
+	return (chars + 3) / 4
+}
+
 // contextUsageMemo is the last estimate ContextUsage computed and the Session log state and window it was computed for. The estimate was computed after the revision was read, so it is never older than the state the key names.
 type contextUsageMemo struct {
 	log          *icodingagent.Session

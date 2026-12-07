@@ -69,14 +69,15 @@ func knownYAMLKeys(t reflect.Type) map[string]bool {
 // global/project settings.json and CLI flags (never persisted).
 // pig additive (D665): Piglet manifest UX/display defaults, bundled themes, and keybindings.
 type SettingsDefaults struct {
-	QuietStartup       any               `yaml:"quietStartup,omitempty"` // bool | "header"
-	TuiMode            string            `yaml:"tuiMode,omitempty"`      // "regular" | "fullscreen"
-	Theme              string            `yaml:"theme,omitempty"`
+	QuietStartup           any               `yaml:"quietStartup,omitempty"` // bool | "header"
+	TuiMode                string            `yaml:"tuiMode,omitempty"`      // "regular" | "fullscreen"
+	Theme                  string            `yaml:"theme,omitempty"`
 	StartupNoticeStyle     string            `yaml:"startupNoticeStyle,omitempty"`     // "plain" | "framed"
 	StartupChangelogMode   string            `yaml:"startupChangelogMode,omitempty"`   // "default" | "summary" | "hidden"
 	AutocompleteStyle      string            `yaml:"autocompleteStyle,omitempty"`      // "classic" | "modern"
 	AutocompleteMaxVisible *int              `yaml:"autocompleteMaxVisible,omitempty"` // 3..20
 	ClearOnStart           *bool             `yaml:"clearOnStart,omitempty"`
+	ShowHardwareCursor     *bool             `yaml:"showHardwareCursor,omitempty"`
 	Markdown               *MarkdownDefaults `yaml:"markdown,omitempty"`
 }
 

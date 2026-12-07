@@ -343,6 +343,26 @@ type ScreenSession interface {
 	Screen() (Screen, bool)
 }
 
+// HardwareCursorSession is an optional [Session] interface for a frontend that
+// delegates terminal hardware-cursor positioning and visibility to PiG's host.
+//
+// After each painted frame (when Apply returns nil), PiG asks HardwareCursor
+// for the 0-based terminal (row, col) cell where the caret sits. When ok is
+// true, PiG positions the terminal cursor there (CUP) and shows it (DECTCEM
+// ?25h) on Env.Out; when ok is false, PiG hides the terminal cursor (?25l).
+// While suspended or after Close, PiG writes no cursor sequences.
+//
+// A session implementing HardwareCursorSession does not need to emit CUP or
+// ?25h/?25l at the end of its own paint and should not draw a fake reverse-video
+// caret while reporting ok == true.
+// pig additive (D91).
+type HardwareCursorSession interface {
+	Session
+	// HardwareCursor reports the 0-based terminal (row, col) cell for the
+	// hardware cursor after the latest frame, or ok == false to hide it.
+	HardwareCursor() (row, col int, ok bool)
+}
+
 // ProgramStatusSession is a [Session] that shows what PiG is doing: Pi's
 // program status (OSC 7501, Program Status Protocol), which PiG otherwise
 // reports to a terminal that answers its support query. The session is the
@@ -544,6 +564,63 @@ type Editor struct {
 	// holding them and no exit requested. A frontend should send only
 	// while it is true.
 	Sendable bool
+	// Autocomplete is the open completion popup's structured state, or nil
+	// when no completion popup is open. The existing rendered lines still
+	// arrive in "dock.below" for frontends that do not inspect Autocomplete.
+	// pig additive (D91).
+	Autocomplete *Autocomplete
+}
+
+// AutocompleteKind classifies an open [Autocomplete] popup.
+// pig additive (D91).
+type AutocompleteKind string
+
+const (
+	// AutocompleteSlash is a slash-command name completion (prefix starts with "/").
+	AutocompleteSlash AutocompleteKind = "slash"
+	// AutocompleteMention is an @-mention / @-file completion (prefix starts with "@").
+	AutocompleteMention AutocompleteKind = "mention"
+	// AutocompleteArgument is a slash-command argument completion ("/<cmd> <arg>").
+	AutocompleteArgument AutocompleteKind = "argument"
+	// AutocompletePath is a naked path or other completion.
+	AutocompletePath AutocompleteKind = "path"
+)
+
+// AutocompleteItem is one entry of an open [Autocomplete] popup.
+// pig additive (D91).
+type AutocompleteItem struct {
+	// Value is the text inserted on accept.
+	Value string
+	// Label is the displayed primary text.
+	Label string
+	// Description is optional secondary text (plain).
+	Description string
+	// Icon is an optional leading icon glyph.
+	Icon string
+}
+
+// Autocomplete is the structured state of the editor's open autocomplete popup.
+// pig additive (D91).
+type Autocomplete struct {
+	// Items are the popup's items in display order.
+	Items []AutocompleteItem
+	// Selected is the 0-based index of the highlighted item in Items.
+	Selected int
+	// Total is the total number of matching items (equal to len(Items)).
+	Total int
+	// FirstVisible is the 0-based index of the first item in the host's
+	// visible scroll window.
+	FirstVisible int
+	// MaxVisible is the host's visible row limit for the popup.
+	MaxVisible int
+	// Prefix is the typed buffer slice the popup is matching against.
+	Prefix string
+	// Kind classifies the completion list: "slash", "mention", "argument", or "path".
+	Kind AutocompleteKind
+	// IsSlash reports whether this is a slash-command name list (Kind == AutocompleteSlash).
+	IsSlash bool
+	// IsMention reports whether this is an @-mention list (Kind == AutocompleteMention).
+	IsMention bool
 }
 
 // Selector is a list to pick from that takes the input editor's place in the
@@ -640,6 +717,13 @@ type Overlay struct {
 	// "top-center", "top-right", "left-center", "right-center",
 	// "bottom-left", "bottom-center" or "bottom-right".
 	Anchor string
+	// Backdrop requests how the background behind the overlay is rendered:
+	// "" (default, leave underlying content as-is), "dim" (dim background
+	// cells outside the overlay rect), or "opaque" (clear/mask background
+	// cells behind the overlay layer so sidebar or panel fragments do not
+	// show through).
+	// pig additive (D91).
+	Backdrop OverlayBackdrop
 	// NonCapturing reports an overlay that does not take the keys; the keys
 	// of any other overlay reach PiG, which hands them to the overlay.
 	NonCapturing bool
@@ -658,6 +742,17 @@ type Overlay struct {
 	// drew them (D107), or nil.
 	View *View
 }
+
+// OverlayBackdrop selects how a renderer treats background cells behind an
+// [Overlay]. The empty value is the default (leave underlying content as-is).
+// pig additive (D91).
+type OverlayBackdrop string
+
+const (
+	OverlayBackdropNone   OverlayBackdrop = ""
+	OverlayBackdropDim    OverlayBackdrop = "dim"
+	OverlayBackdropOpaque OverlayBackdrop = "opaque"
+)
 
 // Role is who wrote a message.
 type Role string
@@ -854,6 +949,26 @@ type Footer struct {
 	// order of their keys, each on one line with runs of white space
 	// collapsed. They may carry ANSI styling.
 	ExtensionStatuses []string
+	// LastTurnEndedAt is the wall-clock time the most recent completed turn
+	// ended. It is zero before any turn has ended and while a turn is running.
+	// Frontends that display elapsed time since the last turn compute it from
+	// this timestamp rather than receiving a ticking duration.
+	// pig additive (D91).
+	LastTurnEndedAt time.Time
+	// LastTurnFirstOutput is the elapsed time from the start of the most recent
+	// completed turn to its first streamed output (text, thinking, or tool-call
+	// delta/block). Zero before any turn has ended or when no streamed output
+	// was observed.
+	// pig additive (D91).
+	LastTurnFirstOutput time.Duration
+	// LastTurnTokensPerSec is the output token rate of the most recent
+	// completed turn: its output tokens divided by the time from the start of
+	// the turn to the end of the assistant message (the end of the turn when
+	// no message end was observed), so time spent before the first streamed
+	// output counts. Zero when unknown (no output tokens or non-positive
+	// duration).
+	// pig additive (D91).
+	LastTurnTokensPerSec float64
 }
 
 // UsageTotals counts tokens and cost.

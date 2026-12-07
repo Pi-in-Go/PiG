@@ -63,6 +63,11 @@ func pigletBaseSettingsDefaults(p *piglet.Piglet) *codingagent.Settings {
 		out.ClearOnStart = &clearOnStart
 		changed = true
 	}
+	if sd.ShowHardwareCursor != nil {
+		showHardwareCursor := *sd.ShowHardwareCursor
+		out.ShowHardwareCursor = &showHardwareCursor
+		changed = true
+	}
 	if sd.Markdown != nil && sd.Markdown.CodeBlockIndent != nil {
 		indent := *sd.Markdown.CodeBlockIndent
 		out.Markdown = &codingagent.MarkdownSettings{CodeBlockIndent: &indent}

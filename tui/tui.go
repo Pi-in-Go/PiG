@@ -998,6 +998,9 @@ type OverlayOptions struct {
 	// it as a fullscreen frontend.Overlay at the session's screen size; the
 	// terminal renderers lay it out by its other options.
 	Fullscreen bool
+	// Backdrop requests how the renderer draws the background behind the
+	// overlay: "" (default), "dim", or "opaque". pig additive (D91).
+	Backdrop string
 
 	// WidthFraction, HeightFraction, and Title configure the private built-in
 	// modal wrapper.

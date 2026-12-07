@@ -136,6 +136,9 @@ type OverlayOptions struct {
 	Margin *OverlayMargin `json:"margin,omitempty"`
 	// NonCapturing leaves keyboard focus where it is.
 	NonCapturing bool `json:"nonCapturing,omitempty"`
+	// Backdrop requests how the renderer draws the background behind the
+	// overlay: "" (default), "dim", or "opaque". pig additive (D91).
+	Backdrop string `json:"backdrop,omitempty"`
 }
 
 // OverlaySize is upstream SizeValue: a cell count or a percentage of the
@@ -988,9 +991,10 @@ func (c Context) GetCommands() ([]CommandInfo, error) {
 
 // ContextUsage reports context-window utilization. Tokens and Percent are nil while usage is unknown after compaction.
 type ContextUsage struct {
-	Tokens        *int     `json:"tokens"`
-	ContextWindow int      `json:"contextWindow"`
-	Percent       *float64 `json:"percent"`
+	Tokens         *int     `json:"tokens"`
+	ContextWindow  int      `json:"contextWindow"`
+	Percent        *float64 `json:"percent"`
+	BaselineTokens *int     `json:"baselineTokens,omitempty"`
 }
 
 // GetContextUsage returns context-window usage. Pi's getContextUsage is `ContextUsage | undefined`: nil means no usable model context window is available, and a host or transport failure is returned as an error.

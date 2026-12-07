@@ -349,3 +349,30 @@ func TestInlineExtensionBareFactoriesAreNamedByPosition(t *testing.T) {
 		t.Fatalf("hidden/replaceable: bare %+v named %+v", inline["<inline:1>"], inline["<inline:named>"])
 	}
 }
+
+func TestLoadBuiltinsAfterDoesNotDuplicateLoadedFusedExtension(t *testing.T) {
+	_, cwd, agentDir := resourceExtensionFixture(t)
+	loader := extensionSetLoader{
+		CWD:      cwd,
+		Settings: codingagent.NewSettingsManager(cwd, agentDir),
+		Inline: []extension.InlineExtension{
+			extension.NamedInlineExtension{Name: "alpha", Builtin: true, Factory: commandFactory("alpha", "alpha", nil)},
+		},
+	}
+	fused := extension.Extension{
+		Name:         "pi-slate",
+		Path:         "builtin:pi-slate",
+		ResolvedPath: "builtin:pi-slate",
+	}
+	builtins, errs, _ := loader.loadBuiltinsAfter([]extension.Extension{fused})
+	if len(errs) != 0 {
+		t.Fatalf("errs = %+v", errs)
+	}
+	var paths []string
+	for _, ext := range builtins {
+		paths = append(paths, ext.Path)
+	}
+	if !slices.Equal(paths, []string{"builtin:alpha"}) {
+		t.Fatalf("builtins = %q, want [builtin:alpha] (must not re-include fused builtin:pi-slate)", paths)
+	}
+}

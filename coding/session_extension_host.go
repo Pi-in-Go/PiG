@@ -98,7 +98,11 @@ func ExtensionHostSessionActions(current func() *Session, stage func() *Extensio
 			if usage == nil {
 				return nil
 			}
-			return &extension.ContextUsage{Tokens: usage.Tokens, ContextWindow: usage.ContextWindow, Percent: usage.Percent}
+			cu := &extension.ContextUsage{Tokens: usage.Tokens, ContextWindow: usage.ContextWindow, Percent: usage.Percent}
+			if baseline := sess.ContextBaselineTokens(); baseline > 0 {
+				cu.BaselineTokens = &baseline
+			}
+			return cu
 		},
 		GetSystemPromptOptions: func() *extension.BuildSystemPromptOptions {
 			if sess := current(); sess != nil {

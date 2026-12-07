@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -1123,6 +1125,11 @@ func TestTuiSurfaceReportsTheFooterAsTheLastDockNode(t *testing.T) {
 		},
 		func() { footer.ContextUsage = frontend.ContextUsage{Tokens: 96000, Percent: 75, ContextWindow: 128000} },
 		func() { footer.ExtensionStatuses = []string{"lint ok"} },
+		func() {
+			footer.LastTurnEndedAt = time.Date(2026, 4, 10, 12, 0, 0, 0, time.UTC)
+			footer.LastTurnFirstOutput = 1900 * time.Millisecond
+			footer.LastTurnTokensPerSec = 42.5
+		},
 	} {
 		change()
 		frames = len(session.frames)
@@ -1151,25 +1158,40 @@ func TestTuiSurfaceReportsTheFooterAsTheLastDockNode(t *testing.T) {
 // dock's diff neither misses a change nor repeats an unchanged node.
 func TestNodesEqualComparesWorkingAndFooterByValue(t *testing.T) {
 	low, high := 10.0, 20.0
-	base := frontend.Footer{Model: "m", LatestCacheHitRate: &low, ExtensionStatuses: []string{"a"}, UsageTotals: frontend.UsageTotals{Cost: math.NaN()}}
+	ended := time.Date(2026, 4, 10, 12, 0, 0, 0, time.UTC)
+	base := frontend.Footer{
+		Model:                "m",
+		LatestCacheHitRate:   &low,
+		ExtensionStatuses:    []string{"a"},
+		UsageTotals:          frontend.UsageTotals{Cost: math.NaN()},
+		LastTurnEndedAt:      ended,
+		LastTurnFirstOutput:  1500 * time.Millisecond,
+		LastTurnTokensPerSec: math.NaN(),
+	}
 	same := base
 	lowCopy := low
 	same.LatestCacheHitRate = &lowCopy
 	same.ExtensionStatuses = []string{"a"}
+	// Same instant in a different timezone must compare equal.
+	same.LastTurnEndedAt = ended.In(time.FixedZone("UTC+2", 2*3600))
 	if !nodesEqual(base, same) {
 		t.Fatal("equal footers differ")
 	}
 	for name, change := range map[string]func(*frontend.Footer){
-		"rate":     func(f *frontend.Footer) { f.LatestCacheHitRate = &high },
-		"no rate":  func(f *frontend.Footer) { f.LatestCacheHitRate = nil },
-		"statuses": func(f *frontend.Footer) { f.ExtensionStatuses = []string{"b"} },
-		"none":     func(f *frontend.Footer) { f.ExtensionStatuses = nil },
-		"cost":     func(f *frontend.Footer) { f.UsageTotals.Cost = 1 },
-		"tokens":   func(f *frontend.Footer) { f.UsageTotals.Input = 1 },
-		"context":  func(f *frontend.Footer) { f.ContextUsage.Unknown = true },
-		"routed":   func(f *frontend.Footer) { f.Routed.Model = "r" },
-		"cwd":      func(f *frontend.Footer) { f.Cwd = "~" },
-		"thinking": func(f *frontend.Footer) { f.ThinkingLevel = "low" },
+		"rate":        func(f *frontend.Footer) { f.LatestCacheHitRate = &high },
+		"no rate":     func(f *frontend.Footer) { f.LatestCacheHitRate = nil },
+		"statuses":    func(f *frontend.Footer) { f.ExtensionStatuses = []string{"b"} },
+		"none":        func(f *frontend.Footer) { f.ExtensionStatuses = nil },
+		"cost":        func(f *frontend.Footer) { f.UsageTotals.Cost = 1 },
+		"tokens":      func(f *frontend.Footer) { f.UsageTotals.Input = 1 },
+		"context":     func(f *frontend.Footer) { f.ContextUsage.Unknown = true },
+		"routed":      func(f *frontend.Footer) { f.Routed.Model = "r" },
+		"cwd":         func(f *frontend.Footer) { f.Cwd = "~" },
+		"thinking":    func(f *frontend.Footer) { f.ThinkingLevel = "low" },
+		"endedAt":     func(f *frontend.Footer) { f.LastTurnEndedAt = ended.Add(time.Second) },
+		"zeroEndedAt": func(f *frontend.Footer) { f.LastTurnEndedAt = time.Time{} },
+		"firstOutput": func(f *frontend.Footer) { f.LastTurnFirstOutput = 2 * time.Second },
+		"tps":         func(f *frontend.Footer) { f.LastTurnTokensPerSec = 12.5 },
 	} {
 		other := same
 		change(&other)
@@ -1308,5 +1330,281 @@ func TestTuiSurfaceResolvesTheFakeCursorOfDockLines(t *testing.T) {
 	joined := strings.Join(lines, "\n")
 	if strings.Contains(joined, "\x1b_pi:") || !strings.Contains(joined, "\x1b[7ma\x1b[27m") {
 		t.Fatalf("dock lines = %q", lines)
+	}
+}
+
+// hardwareCursorTestSession wraps recordingSession and implements frontend.HardwareCursorSession.
+type hardwareCursorTestSession struct {
+	*recordingSession
+	row, col int
+	visible  bool
+}
+
+func (s *hardwareCursorTestSession) HardwareCursor() (int, int, bool) {
+	return s.row, s.col, s.visible
+}
+
+// TestTuiSurfaceEditorStructuredAutocomplete verifies that an open autocomplete
+// popup populates Editor.Autocomplete with typed items, selection, scroll window,
+// prefix, and kind (slash, argument, mention) while preserving dock.below lines
+// and sending updates when selection moves or popup closes.
+func TestTuiSurfaceEditorStructuredAutocomplete(t *testing.T) {
+	ed := NewEditor()
+	ed.SetAutocompleteMaxVisible(3)
+	ed.SetAutocomplete(NewSlashOnlyProvider([]SlashCommand{
+		{Name: "alpha", Description: "first command"},
+		{Name: "beta", Description: "second command"},
+		{Name: "gamma", Description: "third command"},
+		{Name: "delta", Description: "fourth command"},
+		{Name: "skin", Description: "pick skin", GetArgumentCompletions: func(prefix string) []AutocompleteItem {
+			return []AutocompleteItem{
+				{Value: "poseidon", Label: "poseidon", Description: "ocean palette", Icon: "🌊"},
+				{Value: "ares", Label: "ares", Description: "crimson palette", Icon: "🔥"},
+			}
+		}},
+	}))
+	sendable := true
+	surface, session, _ := editorDock(t, ed, &sendable)
+
+	// Closed popup: Editor.Autocomplete must be nil.
+	if got := session.tree[frontend.RegionDock][1].node.(frontend.Editor); got.Autocomplete != nil {
+		t.Fatalf("closed popup Editor.Autocomplete = %#v, want nil", got.Autocomplete)
+	}
+
+	// Open slash-command popup.
+	ed.HandleInput("/")
+	ed.FlushAutocomplete()
+	surface.Render()
+
+	gotEd := session.tree[frontend.RegionDock][1].node.(frontend.Editor)
+	if gotEd.Autocomplete == nil {
+		t.Fatal("open slash popup: Editor.Autocomplete is nil")
+	}
+	ac := gotEd.Autocomplete
+	if ac.Kind != frontend.AutocompleteSlash || !ac.IsSlash || ac.IsMention {
+		t.Fatalf("slash popup kind = %q (isSlash=%v isMention=%v)", ac.Kind, ac.IsSlash, ac.IsMention)
+	}
+	if ac.Prefix != "/" || ac.Total != 5 || len(ac.Items) != 5 || ac.Selected != 0 || ac.FirstVisible != 0 || ac.MaxVisible != 3 {
+		t.Fatalf("slash popup state = %+v", ac)
+	}
+	if ac.Items[0].Label != "alpha" || ac.Items[0].Value != "alpha" || ac.Items[0].Description != "first command" {
+		t.Fatalf("first item = %+v", ac.Items[0])
+	}
+	// Existing dock.below rendered lines stay populated for legacy frontends.
+	if below := dockText(session, "dock.below"); !strings.Contains(below, "alpha") {
+		t.Fatalf("dock.below missing rendered autocomplete lines: %q", below)
+	}
+
+	// Moving selection updates Selected and FirstVisible and emits an Editor update op.
+	framesBefore := len(session.frames)
+	ed.AutocompleteMove(3)
+	surface.Render()
+	ac = session.tree[frontend.RegionDock][1].node.(frontend.Editor).Autocomplete
+	if ac == nil || ac.Selected != 3 || ac.FirstVisible != 2 {
+		t.Fatalf("after move(3): ac = %+v, want Selected=3 FirstVisible=2", ac)
+	}
+	if len(opsSince(session, framesBefore)) == 0 {
+		t.Fatal("moving autocomplete selection emitted no frame ops")
+	}
+
+	// Slash-command argument completion: Kind == argument, IsSlash == false, Icon preserved.
+	ed.SetText("/skin ")
+	ed.refreshAutocomplete()
+	ed.FlushAutocomplete()
+	surface.Render()
+	ac = session.tree[frontend.RegionDock][1].node.(frontend.Editor).Autocomplete
+	if ac == nil || ac.Kind != frontend.AutocompleteArgument || ac.IsSlash || ac.IsMention {
+		t.Fatalf("argument popup = %+v, want kind=argument isSlash=false isMention=false", ac)
+	}
+	if ac.Total != 2 || ac.Items[0].Value != "poseidon" || ac.Items[0].Icon != "🌊" {
+		t.Fatalf("argument items = %+v", ac.Items)
+	}
+
+	// @-mention completion: Kind == mention, IsMention == true.
+	ed.SetAutocomplete(&stubMentionProvider{})
+	ed.SetText("@ma")
+	ed.refreshAutocomplete()
+	ed.FlushAutocomplete()
+	surface.Render()
+	ac = session.tree[frontend.RegionDock][1].node.(frontend.Editor).Autocomplete
+	if ac == nil || ac.Kind != frontend.AutocompleteMention || !ac.IsMention || ac.IsSlash || ac.Prefix != "@ma" {
+		t.Fatalf("mention popup = %+v, want kind=mention isMention=true prefix=@ma", ac)
+	}
+
+	// Closing popup clears Editor.Autocomplete back to nil.
+	ed.AutocompleteCancel()
+	surface.Render()
+	if got := session.tree[frontend.RegionDock][1].node.(frontend.Editor); got.Autocomplete != nil {
+		t.Fatalf("after cancel: Editor.Autocomplete = %#v, want nil", got.Autocomplete)
+	}
+}
+
+type stubMentionProvider struct{}
+
+func (*stubMentionProvider) GetSuggestions(_ context.Context, lines []string, cursorLine, cursorCol int, _ AutocompleteSuggestionOptions) *AutocompleteSuggestions {
+	if cursorLine < 0 || cursorLine >= len(lines) {
+		return nil
+	}
+	prefix := lines[cursorLine][:min(cursorCol, len(lines[cursorLine]))]
+	if !strings.HasPrefix(prefix, "@") {
+		return nil
+	}
+	return &AutocompleteSuggestions{
+		Prefix: prefix,
+		Items:  []AutocompleteItem{{Value: "@main.go", Label: "main.go", Description: "file", Icon: "📄"}},
+	}
+}
+
+func (*stubMentionProvider) ApplyCompletion(lines []string, cursorLine, cursorCol int, item AutocompleteItem, _ string) ([]string, int, int) {
+	return lines, cursorLine, cursorCol
+}
+
+// TestTuiSurfaceHardwareCursorSession verifies that a frontend implementing
+// HardwareCursorSession has the host position and show/hide the terminal
+// hardware cursor on t.terminal after frames and hide it on Suspend/Stop.
+func TestTuiSurfaceHardwareCursorSession(t *testing.T) {
+	rec := newRecordingSession()
+	sess := &hardwareCursorTestSession{recordingSession: rec, row: 5, col: 12, visible: true}
+	var out bytes.Buffer
+	surface := NewTuiSurfaceWithSize(sess, 80, 24, nil)
+	renderOnlyWhenAsked(surface)
+	surface.SetTerminalOut(&out)
+	doc := NewContainer()
+	doc.Add(NewText("hello"))
+	surface.SetLayout(doc, nil)
+	surface.Start()
+
+	// Frame 1: 0-based (5, 12) -> 1-based CUP \x1b[6;13H + show \x1b[?25h.
+	if got, want := out.String(), "\x1b[6;13H\x1b[?25h"; got != want {
+		t.Fatalf("after visible cursor frame: terminal = %q, want %q", got, want)
+	}
+
+	// Frame 2: hide cursor -> \x1b[?25l.
+	out.Reset()
+	sess.visible = false
+	doc.Add(NewText("world"))
+	surface.Render()
+	if got, want := out.String(), "\x1b[?25l"; got != want {
+		t.Fatalf("after hidden cursor frame: terminal = %q, want %q", got, want)
+	}
+
+	// Frame 3: still hidden -> no redundant hide sequence.
+	out.Reset()
+	doc.Add(NewText("again"))
+	surface.Render()
+	if got := out.String(); got != "" {
+		t.Fatalf("already hidden cursor wrote %q, want empty", got)
+	}
+
+	// Frame 4: show again, then Suspend hides cursor.
+	out.Reset()
+	sess.row, sess.col, sess.visible = 2, 0, true
+	doc.Add(NewText("back"))
+	surface.Render()
+	if got, want := out.String(), "\x1b[3;1H\x1b[?25h"; got != want {
+		t.Fatalf("after re-show: terminal = %q, want %q", got, want)
+	}
+	out.Reset()
+	surface.Suspend()
+	if got, want := out.String(), "\x1b[?25l"; got != want {
+		t.Fatalf("on Suspend: terminal = %q, want %q", got, want)
+	}
+
+	// Out-of-bounds cell is treated as hidden.
+	surface.Resume()
+	out.Reset()
+	sess.row, sess.col, sess.visible = 24, 0, true
+	doc.Add(NewText("oob"))
+	surface.Render()
+	if got := out.String(); got != "" {
+		t.Fatalf("out-of-bounds cursor wrote %q, want empty", got)
+	}
+}
+
+// TestOverlayBackdropOptIn verifies that OverlayOptions.Backdrop ("dim" and
+// "opaque") is forwarded on frontend.Overlay, compared in overlaysEqual, and
+// dims/clears background viewport lines in composeOverlaySnapshotWithStats while
+// leaving the default "" backdrop byte-identical.
+func TestOverlayBackdropOptIn(t *testing.T) {
+	// 1. TuiSurface forwards Backdrop on frontend.Overlay.
+	surface, session := startedSurface(t, NewText("bg"), nil)
+	handle := surface.ShowOverlay(NewText("modal"), OverlaySpec{Anchor: "center", Backdrop: "dim"}.Options())
+	surface.Render()
+	if len(session.tree[frontend.RegionOverlay]) != 1 {
+		t.Fatalf("overlay count = %d, want 1", len(session.tree[frontend.RegionOverlay]))
+	}
+	ov := session.tree[frontend.RegionOverlay][0].node.(frontend.Overlay)
+	if ov.Backdrop != frontend.OverlayBackdropDim || ov.Anchor != "center" {
+		t.Fatalf("overlay = %+v, want backdrop=dim anchor=center", ov)
+	}
+	handle.Hide()
+	surface.Render()
+
+	// 2. Compositor applies dim/opaque and leaves default untouched.
+	bg := []string{"\x1b[31mleft-panel\x1b[0m", "second-row", "third-row"}
+	compose := func(backdrop string) []string {
+		var m overlayModel
+		m.mount(NewText("BOX"), OverlaySpec{Width: &OverlayValue{Value: 3}, Anchor: "center", Backdrop: backdrop}.Options(), 0, true)
+		out, _ := composeOverlaySnapshotWithStats(bg, m.snapshot(), 20, 3, false)
+		return out
+	}
+	plainOut := compose("")
+	if !strings.Contains(plainOut[0], "\x1b[31mleft-panel\x1b[0m") {
+		t.Fatalf("default backdrop altered bg row 0: %q", plainOut[0])
+	}
+	dimOut := compose("dim")
+	if dimOut[0] != "\x1b[2mleft-panel\x1b[0m" {
+		t.Fatalf("dim backdrop row 0 = %q, want dimmed plain text", dimOut[0])
+	}
+	opaqueOut := compose("opaque")
+	if opaqueOut[0] != "" || opaqueOut[2] != "" {
+		t.Fatalf("opaque backdrop rows = %q, want empty non-overlay rows", opaqueOut)
+	}
+	if !strings.Contains(widthx.StripAnsi(opaqueOut[1]), "BOX") {
+		t.Fatalf("opaque backdrop lost overlay content: %q", opaqueOut[1])
+	}
+}
+
+// TestTuiSurfaceDelegatedEditorNativeAutocompleteOptIn verifies that a
+// delegated remote editor keeps the default dock-as-Lines behavior unless it
+// opts into SetDelegatedNativeAutocomplete(true), in which case TuiSurface
+// continues emitting the structured frontend.Editor node (with its typed
+// Autocomplete popup) for `/` and `@` completions.
+func TestTuiSurfaceDelegatedEditorNativeAutocompleteOptIn(t *testing.T) {
+	ed := NewEditor()
+	ed.SetAutocomplete(NewSlashOnlyProvider([]SlashCommand{
+		{Name: "slate", Description: "Configure Slate"},
+		{Name: "model", Description: "Pick model"},
+	}))
+	sendable := true
+	surface, session, _ := editorDock(t, ed, &sendable)
+
+	remote := &recordingRemote{}
+	ed.SetDelegatedRemote(remote)
+	surface.Render()
+
+	// Default without opt-in: dock collapses to single "dock" Lines node.
+	if ids := dockIDs(session); !slices.Equal(ids, []string{"dock"}) {
+		t.Fatalf("delegated remote without opt-in dock IDs = %q, want [dock]", ids)
+	}
+
+	// Opt in: TuiSurface emits structured Editor + Autocomplete while delegated.
+	ed.SetDelegatedNativeAutocomplete(true)
+	ed.AsBase(func() { ed.HandleInput("/") })
+	ed.FlushAutocomplete()
+	surface.Render()
+
+	if ids := dockIDs(session); !slices.Equal(ids, []string{"dock", "editor", "dock.below"}) {
+		t.Fatalf("delegated remote with nativeAutocomplete dock IDs = %q, want [dock editor dock.below]", ids)
+	}
+	gotEd, ok := session.tree[frontend.RegionDock][1].node.(frontend.Editor)
+	if !ok {
+		t.Fatalf("dock[1] = %T, want frontend.Editor", session.tree[frontend.RegionDock][1].node)
+	}
+	if gotEd.Text != "/" || gotEd.Autocomplete == nil || !gotEd.Autocomplete.IsSlash || gotEd.Autocomplete.Total != 2 {
+		t.Fatalf("delegated Editor = %+v (ac=%+v), want Text=/ slash autocomplete with 2 items", gotEd, gotEd.Autocomplete)
+	}
+	if gotEd.Autocomplete.Items[0].Label != "slate" {
+		t.Fatalf("first item = %+v, want slate", gotEd.Autocomplete.Items[0])
 	}
 }

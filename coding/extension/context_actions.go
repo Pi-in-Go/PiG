@@ -17,9 +17,10 @@ import "context"
 //
 // upstream: types.ts:276-283
 type ContextUsage struct {
-	Tokens        *int     `json:"tokens"`
-	ContextWindow int      `json:"contextWindow"`
-	Percent       *float64 `json:"percent"`
+	Tokens         *int     `json:"tokens"`
+	ContextWindow  int      `json:"contextWindow"`
+	Percent        *float64 `json:"percent"`
+	BaselineTokens *int     `json:"baselineTokens,omitempty"`
 }
 
 // CompactOptions mirrors upstream `CompactOptions` (types.ts:284-288).

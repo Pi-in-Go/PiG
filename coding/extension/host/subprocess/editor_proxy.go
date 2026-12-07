@@ -55,6 +55,10 @@ type EditorPayload struct {
 	// CapturesViewportInput is the editor component's capturesViewportInput when the frame was drawn.
 	CapturesViewportInput bool `json:"capturesViewportInput,omitempty"`
 	EmbedWorkingStatus    bool `json:"embedWorkingStatus,omitempty"`
+	// NativeAutocomplete opts a delegated editor into keeping the host's
+	// native `/` and `@` autocomplete and structured frontend Editor node
+	// active. pig additive (D91).
+	NativeAutocomplete bool `json:"nativeAutocomplete,omitempty"`
 	// Delegated marks a component that subclasses the host's stock editor: its base calls arrive as ui.editor.base.
 	Delegated bool   `json:"delegated,omitempty"`
 	ID        uint64 `json:"id,omitempty"`
@@ -72,6 +76,7 @@ type editorProxy struct {
 	key                string
 	embedWorkingStatus bool
 	delegated          bool
+	nativeAutocomplete bool
 	// bound closes when the host binds the editor or it goes away: a delegated component's base calls wait for it.
 	bound     chan struct{}
 	boundOnce sync.Once
@@ -94,6 +99,14 @@ func (p *editorProxy) EmbedWorkingStatus() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.embedWorkingStatus
+}
+
+// NativeAutocomplete reports whether this delegated editor opted into keeping
+// the host's native autocomplete and structured frontend Editor node active.
+func (p *editorProxy) NativeAutocomplete() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.nativeAutocomplete
 }
 
 func (p *editorProxy) releaseBound() { p.boundOnce.Do(func() { close(p.bound) }) }
@@ -267,10 +280,14 @@ func (p *editorProxy) handle(method string, args json.RawMessage) {
 	case NotifyEditorOptions:
 		p.mu.Lock()
 		p.embedWorkingStatus = payload.EmbedWorkingStatus
+		p.nativeAutocomplete = payload.NativeAutocomplete
 		p.mu.Unlock()
 		p.deliver(func(host extension.RemoteEditorHost) {
 			if options, ok := host.(interface{ EditorEmbedWorkingStatusChanged() }); ok {
 				options.EditorEmbedWorkingStatusChanged()
+			}
+			if options, ok := host.(interface{ EditorNativeAutocompleteChanged(bool) }); ok {
+				options.EditorNativeAutocompleteChanged(payload.NativeAutocomplete)
 			}
 		})
 	case NotifyEditorChange:

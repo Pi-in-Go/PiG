@@ -101,7 +101,15 @@ func (m *InteractiveMode) writeDebugLog() (string, error) {
 
 // buildAutocompleteProvider constructs slash-command and @-file autocomplete in Pi's builtin, template, extension, then skill order. Equal fuzzy scores preserve that order.
 // Mirrors createBaseAutocompleteProvider (interactive-mode.ts:747-776).
+func (m *InteractiveMode) isModernAutocompleteStyle() bool {
+	if m.editor != nil && m.editor.AutocompleteStyle() != "" {
+		return m.editor.AutocompleteStyle() == "modern"
+	}
+	return m.opts.Settings.AutocompleteStyle == "modern"
+}
+
 func (m *InteractiveMode) buildAutocompleteProvider() tui.AutocompleteProvider {
+	modern := m.isModernAutocompleteStyle()
 	// pig additive (D92): a Piglet's stripped built-in commands are absent from autocomplete.
 	builtins := BuiltinSlashCommands()
 	cmds := make([]tui.SlashCommand, 0, len(builtins)+len(m.promptTemplates))
@@ -110,6 +118,16 @@ func (m *InteractiveMode) buildAutocompleteProvider() tui.AutocompleteProvider {
 			continue
 		}
 		sc := tui.SlashCommand{Name: b.Name, Description: b.Description, ArgumentHint: b.ArgumentHint}
+		if modern {
+			sc.Icon = b.Icon
+			sc.Aliases = b.Aliases
+			if b.LiveDescription != nil {
+				liveFn := b.LiveDescription
+				sc.LiveDescription = func() string {
+					return liveFn(m.slashLiveState())
+				}
+			}
+		}
 		if b.Name == "login" {
 			sc.GetArgumentCompletions = m.loginArgCompletions
 		}
@@ -138,8 +156,11 @@ func (m *InteractiveMode) buildAutocompleteProvider() tui.AutocompleteProvider {
 		}
 		sc := tui.SlashCommand{
 			Name:         pt.Name,
-			Description:  prefixAutocompleteDescription(pt.Description, info),
+			Description:  formatAutocompleteDescription(pt.Description, info, modern),
 			ArgumentHint: pt.ArgumentHint,
+		}
+		if modern {
+			sc.Icon = modernPromptIcon
 		}
 		cmds = append(cmds, sc)
 	}
@@ -152,7 +173,7 @@ func (m *InteractiveMode) buildAutocompleteProvider() tui.AutocompleteProvider {
 			if _, conflicts := builtinNames[rc.Name]; conflicts {
 				continue
 			}
-			cmds = append(cmds, m.extensionCommandSlashEntry(rc))
+			cmds = append(cmds, m.extensionCommandSlashEntry(rc, modern))
 		}
 	}
 
@@ -161,10 +182,14 @@ func (m *InteractiveMode) buildAutocompleteProvider() tui.AutocompleteProvider {
 	skillCommandsEnabled := m.opts.SettingsManager == nil || m.opts.SettingsManager.GetEnableSkillCommands()
 	if skillCommandsEnabled {
 		for _, s := range m.opts.Skills {
-			cmds = append(cmds, tui.SlashCommand{
+			sc := tui.SlashCommand{
 				Name:        "skill:" + s.Name,
-				Description: prefixAutocompleteDescription(s.Description, sourceInfoOf(s.SourceInfo)),
-			})
+				Description: formatAutocompleteDescription(s.Description, sourceInfoOf(s.SourceInfo), modern),
+			}
+			if modern {
+				sc.Icon = modernSkillIcon
+			}
+			cmds = append(cmds, sc)
 		}
 	}
 
@@ -176,6 +201,9 @@ func (m *InteractiveMode) buildAutocompleteProvider() tui.AutocompleteProvider {
 	// The base path is the session's cwd (this.sessionManager.getCwd(), interactive-mode.ts:820), which m.opts.CWD
 	// tracks across session replacement; rebindCurrentSession rebuilds the provider, as Pi's rebind does.
 	prov := tui.NewCombinedProvider(cmds, m.opts.CWD, fdPath)
+	if modern {
+		prov.SetModernStyle(true)
+	}
 	// Defer the fd subprocess off the keystroke path (parity with upstream's
 	// async getFuzzyFileSuggestions); only meaningful when fd is present.
 	prov.SetAsyncFileSearch(true)

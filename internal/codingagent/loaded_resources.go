@@ -262,16 +262,44 @@ func (m *InteractiveMode) loadedExtensionResources() []loadedResource {
 	sources := m.newRunner.ExtensionSources()
 	out := make([]loadedResource, 0, len(sources))
 	for _, source := range sources {
-		if source.ResolvedPath == "" || source.Hidden {
+		if source.Hidden {
+			continue
+		}
+		path := source.ResolvedPath
+		if isBundledExtensionSource(&source.SourceInfo) {
+			if name, ok := bundledExtensionName(source.Name, source.ResolvedPath, &source.SourceInfo); ok {
+				path = name
+			}
+		}
+		if path == "" {
 			continue
 		}
 		if info := source.SourceInfo; info != (PiSourceInfo{}) {
-			out = append(out, loadedResource{path: source.ResolvedPath, info: &info})
+			out = append(out, loadedResource{path: path, info: &info})
 			continue
 		}
-		out = append(out, m.loadedResourceFor(source.ResolvedPath, "extensions"))
+		out = append(out, m.loadedResourceFor(path, "extensions"))
 	}
 	return out
+}
+
+// bundledExtensionName returns the plain display name for a Piglet Binary's
+// fused or embedded extension, stripping any synthetic `builtin:` prefix so
+// startup listings show e.g. `pi-slate` instead of `builtin:pi-slate` or an
+// extracted temp path.
+func bundledExtensionName(name, resolvedPath string, info *PiSourceInfo) (string, bool) {
+	if info != nil {
+		if stripped, ok := strings.CutPrefix(info.Path, BuiltinPathPrefix); ok && stripped != "" {
+			return stripped, true
+		}
+	}
+	if stripped, ok := strings.CutPrefix(resolvedPath, BuiltinPathPrefix); ok && stripped != "" {
+		return stripped, true
+	}
+	if name != "" {
+		return name, true
+	}
+	return "", false
 }
 
 // loadedResourceFor returns path with its SourceInfo, as upstream
@@ -312,6 +340,7 @@ func getShortPathItem(item loadedResource) string { return getShortPath(item.pat
 
 func formatExtensionDisplayPath(path string) string {
 	result := formatDisplayPath(path)
+	result = strings.TrimPrefix(result, BuiltinPathPrefix)
 	result = strings.TrimSuffix(result, "/index.ts")
 	return strings.TrimSuffix(result, "/index.js")
 }
@@ -541,6 +570,8 @@ func scopeGroup(info *PiSourceInfo) string {
 		}
 	}
 	switch {
+	case source == "builtin" || source == "bundled":
+		return "builtin"
 	case source == "cli" || scope == "temporary":
 		return "path"
 	case scope == "user":
@@ -556,7 +587,7 @@ func scopeGroup(info *PiSourceInfo) string {
 // groups, each with plain paths and per-source package lists.
 func buildScopeGroups(items []loadedResource) []loadedScopeGroup {
 	groups := map[string]*loadedScopeGroup{}
-	for _, scope := range []string{"project", "user", "path"} {
+	for _, scope := range []string{"project", "user", "path", "builtin"} {
 		groups[scope] = &loadedScopeGroup{scope: scope, packages: map[string][]loadedResource{}}
 	}
 	for _, item := range items {
@@ -568,7 +599,7 @@ func buildScopeGroups(items []loadedResource) []loadedScopeGroup {
 		group.paths = append(group.paths, item)
 	}
 	var out []loadedScopeGroup
-	for _, scope := range []string{"project", "user", "path"} {
+	for _, scope := range []string{"project", "user", "path", "builtin"} {
 		if group := groups[scope]; len(group.paths) > 0 || len(group.packages) > 0 {
 			out = append(out, *group)
 		}

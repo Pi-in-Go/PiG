@@ -811,6 +811,9 @@
         "clearOnStart": {
           "type": "boolean"
         },
+        "showHardwareCursor": {
+          "type": "boolean"
+        },
         "markdown": {
           "$ref": "#/$defs/markdownDefaults"
         }

@@ -20,13 +20,19 @@ func callArgumentCompletions(complete extension.ArgumentCompletionsFunc, prefix 
 }
 
 // extensionCommandSlashEntry retains the command's awaited callback. Its first result is real, not a cache-miss stand-in followed by a second query.
-func (m *InteractiveMode) extensionCommandSlashEntry(command extension.ResolvedCommand) tui.SlashCommand {
+func (m *InteractiveMode) extensionCommandSlashEntry(command extension.ResolvedCommand, modern bool) tui.SlashCommand {
 	var info *PiSourceInfo
 	if command.SourceInfo != (PiSourceInfo{}) {
 		converted := command.SourceInfo
 		info = &converted
 	}
-	entry := tui.SlashCommand{Name: strings.TrimPrefix(command.InvocationName, "/"), Description: prefixAutocompleteDescription(command.Description, info)}
+	entry := tui.SlashCommand{
+		Name:        strings.TrimPrefix(command.InvocationName, "/"),
+		Description: formatAutocompleteDescription(command.Description, info, modern),
+	}
+	if modern {
+		entry.Icon = modernExtensionIcon
+	}
 	if command.GetArgumentCompletions != nil {
 		entry.AwaitArgumentCompletions = func(prefix string) ([]tui.AutocompleteItem, error) {
 			items, err := callArgumentCompletions(command.GetArgumentCompletions, prefix)

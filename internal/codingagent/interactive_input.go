@@ -745,6 +745,17 @@ func (m *InteractiveMode) dispatchKey(ctx context.Context, data string) error {
 // keystroke is handled, and handling resumes on the main loop with the verdict.
 // pig divergence (D105): the driver owns the terminal reader; extension input listeners run asynchronously around the renderer's listener chain.
 func (m *InteractiveMode) dispatchInputChunk(ctx context.Context, data string, ticket *inputTicket) error {
+	// pig additive (D91): a host-rendered modal dialog (ShowDialog) owns
+	// keyboard input directly while active, so custom frontends do not
+	// intercept its scroll/dismiss keys.
+	if m.activeHostModal != nil && m.tuiInst != nil {
+		if m.tuiInst.ConsumeCellSizeResponse(data) || m.tuiInst.ConsumeDebugKey(data) {
+			return nil
+		}
+		m.activeHostModal.HandleInput(data)
+		m.tuiInst.Render()
+		return nil
+	}
 	// pig additive (D91): frontend protocol replies and events never reach
 	// key handling.
 	if m.frontendInput(data) {
@@ -904,13 +915,20 @@ func (m *InteractiveMode) defaultCustomEditor() *CustomEditor {
 // newCustomEditor builds the CustomEditor over the current default editor, as interactive-mode.ts:645-651 constructs it, with no app handler bound.
 func (m *InteractiveMode) newCustomEditor() *CustomEditor {
 	// interactive-mode.ts:645-651 builds the editor from the settings' editorPaddingX and autocompleteMaxVisible.
-	paddingX, autocompleteMaxVisible := m.opts.Settings.GetEditorPaddingX(), m.opts.Settings.GetAutocompleteMaxVisible()
-	options := CustomEditorOptions{PaddingX: &paddingX, AutocompleteMaxVisible: &autocompleteMaxVisible, EmbedWorkingStatus: true}
+	paddingX := m.opts.Settings.GetEditorPaddingX()
+	options := CustomEditorOptions{PaddingX: &paddingX, EmbedWorkingStatus: true}
+	if m.opts.Settings.AutocompleteMaxVisible != nil {
+		maxVisible := m.opts.Settings.GetAutocompleteMaxVisible()
+		options.AutocompleteMaxVisible = &maxVisible
+	}
 	if m.editor == nil {
 		// interactive-mode.ts:645 `new CustomEditor(this.ui, getEditorTheme(), this.keybindings, {...})`: the default editor is the CustomEditor's own.
 		m.customEditor = NewCustomEditor(m.tuiInst, tui.EditorTheme{}, m.keybindings, options)
 		m.customEditor.superInput = m.editorSuperInput
 		m.editor = m.customEditor.Editor
+		if m.opts.Settings.AutocompleteStyle != "" {
+			m.editor.SetAutocompleteStyle(m.opts.Settings.AutocompleteStyle)
+		}
 	} else {
 		m.customEditor = wrapCustomEditor(m.editor, m.keybindings, m.editorSuperInput, options)
 	}

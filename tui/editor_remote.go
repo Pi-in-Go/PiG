@@ -50,6 +50,10 @@ type editorRemoteState struct {
 	// component sees keys and renders through [Editor.AsBase], and the text
 	// stays the editor's own.
 	delegated bool
+	// nativeAutocomplete opts a delegated remote editor into exposing the
+	// host's structured Editor + Autocomplete state to D91 frontends while
+	// still delegating key handling to the remote component.
+	nativeAutocomplete bool
 	// theme is the active theme the remote last drew with; a change invalidates the component.
 	theme *Theme
 }
@@ -149,6 +153,25 @@ func (e *Editor) loadInstance(s editorInstance) {
 // IsDelegated reports whether the installed remote reaches this editor's
 // editing through [Editor.AsBase].
 func (e *Editor) IsDelegated() bool { return e != nil && e.remote != nil && e.remote.delegated }
+
+// SetDelegatedNativeAutocomplete enables or disables the opt-in native
+// autocomplete mode on a delegated remote editor. When enabled, a D91
+// TuiSurface keeps reporting the structured frontend.Editor (including
+// Editor.Autocomplete) instead of collapsing the dock to flat Lines.
+// pig additive (D91).
+func (e *Editor) SetDelegatedNativeAutocomplete(enabled bool) {
+	if e == nil || e.remote == nil || !e.remote.delegated {
+		return
+	}
+	e.remote.nativeAutocomplete = enabled
+	e.Invalidate()
+}
+
+// DelegatedNativeAutocomplete reports whether a delegated remote editor opted
+// into host native autocomplete.
+func (e *Editor) DelegatedNativeAutocomplete() bool {
+	return e != nil && e.remote != nil && e.remote.delegated && e.remote.nativeAutocomplete
+}
 
 // AsBase runs fn with the editor's own editing, rendering and completion
 // state in place of the remote's, which is Pi's `super` call from a

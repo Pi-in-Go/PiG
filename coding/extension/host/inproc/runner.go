@@ -326,6 +326,7 @@ func (r *Runner) ExtensionPaths() []string {
 // ExtensionSource is one loaded extension's resolved path and SourceInfo. Hidden extensions are omitted from the
 // startup Extensions list (upstream extension.hidden, types.ts:2213).
 type ExtensionSource struct {
+	Name         string
 	ResolvedPath string
 	SourceInfo   extension.SourceInfo
 	Hidden       bool
@@ -337,7 +338,7 @@ type ExtensionSource struct {
 func (r *Runner) ExtensionSources() []ExtensionSource {
 	sources := make([]ExtensionSource, 0, len(r.extensions))
 	for _, ext := range r.extensions {
-		sources = append(sources, ExtensionSource{ResolvedPath: ext.ResolvedPath, SourceInfo: ext.SourceInfo, Hidden: ext.Hidden})
+		sources = append(sources, ExtensionSource{Name: ext.Name, ResolvedPath: ext.ResolvedPath, SourceInfo: ext.SourceInfo, Hidden: ext.Hidden})
 	}
 	return sources
 }

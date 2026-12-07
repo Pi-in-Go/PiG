@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MichaelKinsy/PiG/agent"
 	"github.com/MichaelKinsy/PiG/ai"
@@ -84,6 +85,11 @@ type FooterComponent struct {
 	// suppressedByExtFooter hides the standard footer. The custom footer owns
 	// keyed status presentation through its FooterData snapshot.
 	suppressedByExtFooter bool
+
+	// Per-turn timing telemetry exposed on frontend.Footer (D91).
+	lastTurnEndedAt      time.Time
+	lastTurnFirstOutput  time.Duration
+	lastTurnTokensPerSec float64
 }
 
 // NewFooterComponent creates a FooterComponent bound to the given model + agent.
@@ -281,6 +287,30 @@ func (s *FooterComponent) ResetContextUsage() {
 	s.Invalidate()
 }
 
+// SetLastTurnTiming records the last completed turn's end timestamp, latency to
+// first streamed output, and output token rate for frontend.Footer (D91).
+func (s *FooterComponent) SetLastTurnTiming(endedAt time.Time, firstOutput time.Duration, tokensPerSec float64) {
+	s.mu.Lock()
+	s.lastTurnEndedAt = endedAt
+	s.lastTurnFirstOutput = firstOutput
+	s.lastTurnTokensPerSec = tokensPerSec
+	s.mu.Unlock()
+	s.Invalidate()
+}
+
+// ClearLastTurnEndedAt clears the last-turn end timestamp while a turn is
+// running (D91).
+func (s *FooterComponent) ClearLastTurnEndedAt() {
+	s.mu.Lock()
+	if s.lastTurnEndedAt.IsZero() {
+		s.mu.Unlock()
+		return
+	}
+	s.lastTurnEndedAt = time.Time{}
+	s.mu.Unlock()
+	s.Invalidate()
+}
+
 // SetWorkingMessage sets a custom message shown during streaming.
 // Pass empty to restore the default spinner. Mirrors upstream
 // loadingAnimation.setMessage (interactive-mode.ts:1877-1885).
@@ -368,6 +398,9 @@ func (s *FooterComponent) footerDataLocked(totals footerUsageTotals, routed *Rou
 		providerCount:           snap.providerCount,
 		usingSubscription:       s.usingSubscription,
 		extensionStatuses:       snap.extensionStatuses,
+		lastTurnEndedAt:         s.lastTurnEndedAt,
+		lastTurnFirstOutput:     s.lastTurnFirstOutput,
+		lastTurnTokensPerSec:    s.lastTurnTokensPerSec,
 	}
 }
 
@@ -401,7 +434,10 @@ type footerData struct {
 	// extensionStatuses: keyed status text set by extensions via setStatus.
 	// Rendered as a third footer line (sorted by key). Mirrors upstream
 	// footer.ts:205-215.
-	extensionStatuses map[string]string
+	extensionStatuses    map[string]string
+	lastTurnEndedAt      time.Time
+	lastTurnFirstOutput  time.Duration
+	lastTurnTokensPerSec float64
 }
 
 // footerUsageTotals is upstream footer.ts's usageTotals over every session

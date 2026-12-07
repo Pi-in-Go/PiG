@@ -400,6 +400,15 @@ type EditorStatusEmbedder interface {
 	EmbedWorkingStatus() bool
 }
 
+// EditorNativeAutocomplete is an optional interface an [EditorComponent] may
+// implement to opt into keeping the host's native `/` and `@` autocomplete
+// popup and structured [frontend.Editor] dock node active on a D91 frontend
+// while the delegated component handles key hooks and plain-terminal rendering.
+// pig additive (D91).
+type EditorNativeAutocomplete interface {
+	NativeAutocomplete() bool
+}
+
 // installEditor installs the component the factory builds around the host's default editor. The host learns of the
 // editor before the factory runs, so the factory may already call the [Editor] it receives: such a call waits until
 // the host's editor is ready.
@@ -431,8 +440,18 @@ func (e *Extension) installEditor(factory EditorFactory) (err error) {
 	s.component = component
 	built = true
 	go s.run()
+	opts := map[string]any{"key": key}
+	sendOpts := false
 	if embedder, ok := component.(EditorStatusEmbedder); ok && embedder.EmbedWorkingStatus() {
-		return e.conn.notify("ui.editor.options", map[string]any{"key": key, "embedWorkingStatus": true})
+		opts["embedWorkingStatus"] = true
+		sendOpts = true
+	}
+	if nativeAC, ok := component.(EditorNativeAutocomplete); ok && nativeAC.NativeAutocomplete() {
+		opts["nativeAutocomplete"] = true
+		sendOpts = true
+	}
+	if sendOpts {
+		return e.conn.notify("ui.editor.options", opts)
 	}
 	return nil
 }

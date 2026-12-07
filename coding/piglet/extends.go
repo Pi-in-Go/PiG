@@ -992,6 +992,10 @@ func clonePiglet(p *Piglet) *Piglet {
 			clearOnStart := *cp.ClearOnStart
 			cp.ClearOnStart = &clearOnStart
 		}
+		if cp.ShowHardwareCursor != nil {
+			showHardwareCursor := *cp.ShowHardwareCursor
+			cp.ShowHardwareCursor = &showHardwareCursor
+		}
 		if cp.Markdown != nil {
 			m := *cp.Markdown
 			if m.CodeBlockIndent != nil {
@@ -1118,6 +1122,10 @@ func mergeSettingsDefaults(base, child *SettingsDefaults) *SettingsDefaults {
 			clearOnStart := *base.ClearOnStart
 			out.ClearOnStart = &clearOnStart
 		}
+		if base.ShowHardwareCursor != nil {
+			showHardwareCursor := *base.ShowHardwareCursor
+			out.ShowHardwareCursor = &showHardwareCursor
+		}
 		if base.Markdown != nil {
 			m := *base.Markdown
 			if m.CodeBlockIndent != nil {
@@ -1155,6 +1163,10 @@ func mergeSettingsDefaults(base, child *SettingsDefaults) *SettingsDefaults {
 	if child.ClearOnStart != nil {
 		clearOnStart := *child.ClearOnStart
 		out.ClearOnStart = &clearOnStart
+	}
+	if child.ShowHardwareCursor != nil {
+		showHardwareCursor := *child.ShowHardwareCursor
+		out.ShowHardwareCursor = &showHardwareCursor
 	}
 	if child.Markdown != nil {
 		if out.Markdown == nil {

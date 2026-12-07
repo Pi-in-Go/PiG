@@ -59,6 +59,11 @@ type BuiltinSlashCommand struct {
 	// ArgumentHint is shown after the command in autocomplete (e.g.
 	// "<provider/model>"). Optional. Mirrors upstream argumentHint.
 	ArgumentHint string
+	// Icon is the leading glyph shown for this command in modern autocomplete style.
+	Icon string
+	// LiveDescription computes a live description for modern autocomplete style
+	// from current session state. Returning "" falls back to Description.
+	LiveDescription func(SlashLiveState) string
 	// TakesArguments is true for the commands whose line interactive-mode.ts matches with `text === "/name" || text.startsWith("/name ")`.
 	// The others match only the exact text, so "/session x" is not /session but a prompt.
 	TakesArguments bool
@@ -663,37 +668,37 @@ func upstreamBuiltinCommandNames() map[string]struct{} {
 
 func defaultBuiltins() []BuiltinSlashCommand {
 	cmds := []BuiltinSlashCommand{
-		{Name: "settings", Description: "Open settings menu", Handler: settingsHandler},
-		{Name: "model", Description: "Select model (opens selector UI)", ArgumentHint: "<provider/model>", TakesArguments: true, Handler: modelHandler},
-		{Name: "tree", Description: "Navigate session tree (switch branches)", Handler: treeHandler},
-		{Name: "thinking", Description: "Set thinking level", ArgumentHint: "<level>", TakesArguments: true, Handler: thinkingHandler},
-		{Name: "scoped-models", Description: "Enable/disable models for Ctrl+P cycling", Handler: scopedModelsHandler},
-		{Name: "export", Description: "Export session (HTML default, or specify path: .html/.jsonl)", TakesArguments: true, Handler: exportHandler},
-		{Name: "import", Description: "Import a JSONL session, preserving its ID and working directory", TakesArguments: true, Handler: importHandler},
+		{Name: "settings", Description: "Open settings menu", Icon: "🎛", Handler: settingsHandler},
+		{Name: "model", Description: "Select model (opens selector UI)", ArgumentHint: "<provider/model>", Icon: "⬢", LiveDescription: liveModelDescription, TakesArguments: true, Handler: modelHandler},
+		{Name: "tree", Description: "Navigate session tree (switch branches)", Icon: "🌳", Handler: treeHandler},
+		{Name: "thinking", Description: "Set thinking level", ArgumentHint: "<level>", Icon: "⚡", LiveDescription: liveThinkingDescription, TakesArguments: true, Handler: thinkingHandler},
+		{Name: "scoped-models", Description: "Enable/disable models for Ctrl+P cycling", Icon: "⬢", LiveDescription: liveScopedModelsDescription, Handler: scopedModelsHandler},
+		{Name: "export", Description: "Export session (HTML default, or specify path: .html/.jsonl)", Icon: "📤", TakesArguments: true, Handler: exportHandler},
+		{Name: "import", Description: "Import a JSONL session, preserving its ID and working directory", Icon: "📥", TakesArguments: true, Handler: importHandler},
 		// pig divergence (D64): PiG shares through its own expiring gateway, not a GitHub gist.
-		{Name: "share", Description: "Share session with an unlisted 30-day link", Handler: shareHandler},
+		{Name: "share", Description: "Share session with an unlisted 30-day link", Icon: "↗", Handler: shareHandler},
 		// pig divergence (D62): /bug exports a local archive for a PiG issue; it never uploads.
-		{Name: "bug", Description: "Export a bug report to attach to a PiG issue", ArgumentHint: "<description>", TakesArguments: true, Handler: bugHandler},
-		{Name: "copy", Description: "Copy last agent message to clipboard", Handler: copyHandler},
-		{Name: "name", Description: "Set session display name", TakesArguments: true, Handler: nameHandler},
-		{Name: "session", Description: "Show session info and stats", Handler: sessionHandler},
-		{Name: "changelog", Description: "Show changelog entries", Handler: changelogHandler},
-		{Name: "hotkeys", Description: "Show all keyboard shortcuts", Handler: hotkeysHandler},
-		{Name: "fork", Description: "Create a new fork from a previous user message", AdditiveArguments: func(rest string, headless bool) bool { return headless && widthx.JSTrim(rest) != "" }, Handler: forkHandler},
-		{Name: "clone", Description: "Duplicate the current session at the current position", Handler: cloneHandler},
-		{Name: "trust", Description: "Save project trust decision for future sessions", Handler: trustHandler},
-		{Name: "login", Description: "Configure provider authentication", ArgumentHint: "<provider>", TakesArguments: true, Handler: loginHandler},
-		{Name: "logout", Description: "Remove provider authentication", Handler: logoutHandler},
-		{Name: "new", Description: "Start a new session", Handler: newHandler},
-		{Name: "compact", Description: "Manually compact the session context", TakesArguments: true, Handler: compactHandler},
-		{Name: "resume", Description: "Resume another session", Handler: resumeHandler},
-		{Name: "reload", Description: "Reload keybindings, extensions, skills, prompts, themes, and context files", AdditiveArguments: func(rest string, _ bool) bool { return reloadExplainRequested(rest) }, Handler: reloadHandler},
-		{Name: "quit", Description: "Quit " + AppName, Handler: quitHandler},
+		{Name: "bug", Description: "Export a bug report to attach to a PiG issue", ArgumentHint: "<description>", Icon: "🐛", TakesArguments: true, Handler: bugHandler},
+		{Name: "copy", Description: "Copy last agent message to clipboard", Icon: "⧉", Handler: copyHandler},
+		{Name: "name", Description: "Set session display name", Icon: "✏", LiveDescription: liveNameDescription, TakesArguments: true, Handler: nameHandler},
+		{Name: "session", Description: "Show session info and stats", Icon: "🆔", LiveDescription: liveSessionDescription, Handler: sessionHandler},
+		{Name: "changelog", Description: "Show changelog entries", Icon: "📰", Handler: changelogHandler},
+		{Name: "hotkeys", Description: "Show all keyboard shortcuts", Icon: "⌨", Handler: hotkeysHandler},
+		{Name: "fork", Description: "Create a new fork from a previous user message", Icon: "⑂", AdditiveArguments: func(rest string, headless bool) bool { return headless && widthx.JSTrim(rest) != "" }, Handler: forkHandler},
+		{Name: "clone", Description: "Duplicate the current session at the current position", Icon: "⧉", Handler: cloneHandler},
+		{Name: "trust", Description: "Save project trust decision for future sessions", Icon: "🛡", Handler: trustHandler},
+		{Name: "login", Description: "Configure provider authentication", ArgumentHint: "<provider>", Icon: "⤵", TakesArguments: true, Handler: loginHandler},
+		{Name: "logout", Description: "Remove provider authentication", Icon: "⤴", Handler: logoutHandler},
+		{Name: "new", Description: "Start a new session", Icon: "✚", Handler: newHandler},
+		{Name: "compact", Description: "Manually compact the session context", Icon: "🗜", LiveDescription: liveCompactDescription, TakesArguments: true, Handler: compactHandler},
+		{Name: "resume", Description: "Resume another session", Icon: "🕘", Handler: resumeHandler},
+		{Name: "reload", Description: "Reload keybindings, extensions, skills, prompts, themes, and context files", Icon: "↻", AdditiveArguments: func(rest string, _ bool) bool { return reloadExplainRequested(rest) }, Handler: reloadHandler},
+		{Name: "quit", Description: "Quit " + AppName, Icon: "⏻", Handler: quitHandler},
 		// Hidden: dispatchable but absent from /help and autocomplete, matching
 		// upstream (handled inline in the submit handler, not in the canonical
 		// slash-commands.js completion list). /debug writes a debug log; it is
 		// also bound to the ctrl+shift+d global hotkey.
-		{Name: "debug", Description: "Write a debug log", Handler: debugHandler, Hidden: true},
+		{Name: "debug", Description: "Write a debug log", Icon: "🐛", Handler: debugHandler, Hidden: true},
 	}
 	if parityHarnessEnabled() || os.Getenv("PIG_PARITY_HARNESS") == "1" {
 		cmds = append(cmds,

@@ -51,10 +51,17 @@ type AutocompleteSuggestions struct {
 type SlashCommand struct {
 	Name string
 	// Value and Label are the AutocompleteItem form of an entry: Value names the command when Name is empty.
-	Value                  string
-	Label                  string
-	Description            string
-	ArgumentHint           string
+	Value        string
+	Label        string
+	Description  string
+	ArgumentHint string
+	// Icon is the optional leading glyph shown in modern autocomplete style.
+	Icon string
+	// Aliases are optional alternate command names matched by modern ranking.
+	Aliases []string
+	// LiveDescription, when non-nil and returning a non-empty string, supplies
+	// the live description shown in modern autocomplete style.
+	LiveDescription        func() string
 	GetArgumentCompletions func(argPrefix string) []AutocompleteItem
 	// AwaitArgumentCompletions is the Promise-returning form. The editor invokes it on its owned query worker, not while reading/rendering input.
 	AwaitArgumentCompletions func(argPrefix string) ([]AutocompleteItem, error)
@@ -88,12 +95,18 @@ type AutocompleteProvider interface {
 // SlashOnlyProvider serves command names and their immediate or awaited argument completions. It does not perform path or attachment completion.
 type SlashOnlyProvider struct {
 	Commands []SlashCommand
+	modern   bool
 }
 
 // NewSlashOnlyProvider constructs a provider over the given command list.
 func NewSlashOnlyProvider(cmds []SlashCommand) *SlashOnlyProvider {
 	return &SlashOnlyProvider{Commands: cmds}
 }
+
+// SetModernStyle enables or disables modern slash-command behavior (ranked
+// filtering, `skill:` collapsing, icons, and live descriptions). When false
+// (the default), behavior stays byte-identical to classic upstream Pi.
+func (p *SlashOnlyProvider) SetModernStyle(v bool) { p.modern = v }
 
 // GetSuggestions implements AutocompleteProvider. Three cases:
 //
@@ -122,6 +135,13 @@ func (p *SlashOnlyProvider) GetSuggestions(ctx context.Context, lines []string, 
 	if !strings.Contains(before, " ") {
 		// `/partial`: name completion.
 		prefix := before[1:] // strip leading "/"
+		if p.modern {
+			out := rankModernSlashCommands(p.Commands, prefix)
+			if len(out) == 0 {
+				return nil
+			}
+			return &AutocompleteSuggestions{Items: out, Prefix: before}
+		}
 		type item struct {
 			cmd  SlashCommand
 			text string
@@ -265,6 +285,11 @@ func (p *SlashOnlyProvider) ApplyCompletion(lines []string, cursorLine, cursorCo
 		!strings.Contains(prefix[1:], "/") &&
 		widthx.JSTrim(beforePrefix) == ""
 	if isSlashName {
+		if p.modern && isSkillNamespaceCompletion(item, prefix) {
+			newLine := beforePrefix + "/" + item.Value + afterCursor
+			out[cursorLine] = newLine
+			return out, cursorLine, len(beforePrefix) + len(item.Value) + 1 // "/" + "skill:" without trailing space
+		}
 		newLine := beforePrefix + "/" + item.Value + " " + afterCursor
 		out[cursorLine] = newLine
 		return out, cursorLine, len(beforePrefix) + len(item.Value) + 2 // "/" + value + " "

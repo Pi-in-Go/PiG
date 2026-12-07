@@ -71,6 +71,9 @@ func (m *InteractiveMode) setRemoteEditor(editor extension.RemoteEditor) {
 		m.editor.SetAutocompleteChanged(m.autocompleteChangedCallback())
 		if delegated, ok := editor.(extension.DelegatedRemoteEditor); ok && delegated.Delegated() {
 			m.editor.SetDelegatedRemote(h)
+			if nativeAC, ok := editor.(extension.NativeAutocompleteRemoteEditor); ok && nativeAC.NativeAutocomplete() {
+				m.editor.SetDelegatedNativeAutocomplete(true)
+			}
 		} else {
 			m.editor.SetRemote(h)
 		}
@@ -121,6 +124,16 @@ func (h *remoteEditor) EditorEmbedWorkingStatusChanged() {
 	h.onLoop(func() {
 		h.m.placeActiveStatusIndicator()
 		h.m.reconfigureRemoteEditor()
+		h.m.requestRender()
+	})
+}
+
+// EditorNativeAutocompleteChanged applies a delegated component's
+// nativeAutocomplete opt-in (arriving via ui.editor.options after install).
+// pig additive (D91).
+func (h *remoteEditor) EditorNativeAutocompleteChanged(enabled bool) {
+	h.onLoop(func() {
+		h.m.editor.SetDelegatedNativeAutocomplete(enabled)
 		h.m.requestRender()
 	})
 }

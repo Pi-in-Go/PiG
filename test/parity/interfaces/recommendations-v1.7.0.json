@@ -404508,7 +404508,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "3 normalized-name Pig candidates are ambiguous."
+        "4 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -404520,6 +404520,7 @@
       "pigCandidates": [
         "go:github.com/MichaelKinsy/PiG/coding/extension#AutocompleteItem",
         "go:github.com/MichaelKinsy/PiG/extensions/sdk#AutocompleteItem",
+        "go:github.com/MichaelKinsy/PiG/extensions/sdk/frontend#AutocompleteItem",
         "go:github.com/MichaelKinsy/PiG/tui#AutocompleteItem"
       ],
       "missingClosure": [

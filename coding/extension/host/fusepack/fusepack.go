@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/MichaelKinsy/PiG/coding/extension"
 	"github.com/MichaelKinsy/PiG/coding/extension/host/subprocess"
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 	"github.com/MichaelKinsy/PiG/extensions/sdk/json"
@@ -190,7 +191,17 @@ func FusedConfigs() []subprocess.ExtConfig {
 	sort.Strings(names)
 	cfgs := make([]subprocess.ExtConfig, 0, len(names))
 	for _, name := range names {
-		cfgs = append(cfgs, subprocess.ExtConfig{Name: name, Enabled: true})
+		cfgs = append(cfgs, subprocess.ExtConfig{
+			Name:    name,
+			Path:    "builtin:" + name,
+			Enabled: true,
+			SourceInfo: extension.SourceInfo{
+				Path:   "builtin:" + name,
+				Source: "builtin",
+				Scope:  "temporary",
+				Origin: "top-level",
+			},
+		})
 	}
 	return cfgs
 }

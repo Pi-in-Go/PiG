@@ -14,7 +14,7 @@ import (
 // Built-in extension commands are untagged, like built-in commands.
 // upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:640-664
 func autocompleteSourceTag(info *PiSourceInfo) string {
-	if info == nil || info.Source == "builtin" {
+	if info == nil || isBundledExtensionSource(info) {
 		return ""
 	}
 	scopePrefix := "t"
@@ -60,4 +60,31 @@ func sourceInfoOf(info PiSourceInfo) *PiSourceInfo {
 		return nil
 	}
 	return &info
+}
+
+// isBundledExtensionSource reports whether info describes an extension bundled
+// into the running binary (a built-in extension such as `builtin:mcp`, or a
+// Piglet Binary fused/embedded extension with synthetic/no disk path).
+func isBundledExtensionSource(info *PiSourceInfo) bool {
+	if info == nil {
+		return false
+	}
+	if info.Source == "builtin" || info.Source == "bundled" {
+		return true
+	}
+	if strings.HasPrefix(info.Path, "builtin:") || strings.HasPrefix(info.Source, "piglet:") {
+		return true
+	}
+	return false
+}
+
+// formatAutocompleteDescription formats an autocomplete description according
+// to the active autocomplete style. Classic style matches upstream Pi
+// (`prefixAutocompleteDescription`). Modern style omits the `[t]`/`[u]`/`[p]`
+// provenance text tags (the icon column communicates kind instead).
+func formatAutocompleteDescription(description string, info *PiSourceInfo, modern bool) string {
+	if !modern {
+		return prefixAutocompleteDescription(description, info)
+	}
+	return description
 }

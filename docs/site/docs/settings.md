@@ -111,14 +111,19 @@ To turn cache warming off, choose `off` for **Cache warming** in `/settings`, or
 | `treeFilterMode` | string | `default` | Filter `/tree` opens with: `default`, `no-tools`, `user-only`, `labeled-only`, or `all`. |
 | `editorPaddingX` | number | `0` | Horizontal padding inside the editor. |
 | `outputPad` | `0` \| `1` | `1` | Horizontal transcript padding for messages, tool output, `!` command output, branch, compaction and skill summary blocks, and extension custom messages and entries. Changing it in `/settings` updates the transcript in place. |
-| `autocompleteMaxVisible` | number | `5` | Rows shown in the autocomplete list, from 3 to 20. |
+| `autocompleteStyle` | string | `classic` | PiG-only. Look of the autocomplete list: `classic` is Pi's list; `modern` adds an icon column, a scrollbar, live values in the descriptions of built-in commands (current model, thinking level, context use), ranked matches, and no source tags on commands a Piglet bundles. |
+| `autocompleteMaxVisible` | number | `5` | Rows shown in the autocomplete list, from 3 to 20. With `autocompleteStyle` `modern` the default is `10`. |
+| `clearOnStart` | boolean | `false` | PiG-only. Clear the screen and the scrollback before the first frame, so a session starts at the top of an empty terminal. |
 | `showHardwareCursor` | boolean | `false` | Use the terminal's own cursor in place of the drawn reverse-video cursor. PiG still positions it for input methods. Pi 1.1.0 drew both cursors. |
 | `markdown.codeBlockIndent` | string | `"  "` | Prefix that indents rendered code blocks. |
 | `markdown.mermaid` | string | `streaming` | Mermaid rendering mode: `off`, `final`, or `streaming`. |
 | `quietStartup` | boolean \| `"header"` | `false` | `true` hides the startup header and the loaded-resource listing. `"header"` keeps the header (version and key hints) but hides the model scope line and the loaded-resource listing. `--verbose` overrides both. |
+| `startupNoticeStyle` | string | `plain` | PiG-only. How the loaded-resource listing and startup diagnostics are drawn: `plain` is Pi's bracketed headings; `framed` puts them between horizontal rules with one column of padding. |
+| `startupChangelogMode` | string | `default` | PiG-only. The What's New block shown after an update: `default` is Pi's changelog, `summary` is a short framed summary of the changes by kind, `hidden` shows nothing. |
 | `collapseChangelog` | boolean | `false` | Show a condensed changelog after an update. Also condenses extension Package changelogs to one line per Package. |
 | `lastChangelogVersion` | string |  | Last changelog version shown. PiG writes this. |
 | `extensionChangelogVersions` | object |  | Last seen changelog version per extension package, keyed by package source and scope. PiG writes this. |
+| `pigletChangelogVersions` | object |  | PiG-only. Last changelog version shown per Piglet, keyed by Piglet name. PiG writes this. |
 
 ## Images and terminal
 

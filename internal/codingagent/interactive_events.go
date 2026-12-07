@@ -364,6 +364,9 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 		clear(m.pendingArgs)
 		m.toolMu.Unlock()
 		m.tuiInst.RequestRender()
+		m.evTurnStartedAt = time.Time{}
+		m.evTurnFirstOutputAt = time.Time{}
+		m.evTurnMessageEndedAt = time.Time{}
 
 	case agent.TurnStartEvent:
 		if m.opts.Settings.GetShowTerminalProgress() {
@@ -375,6 +378,12 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 			}
 		} else {
 			m.clearStatusIndicator("")
+		}
+		m.evTurnStartedAt = m.turnNow()
+		m.evTurnFirstOutputAt = time.Time{}
+		m.evTurnMessageEndedAt = time.Time{}
+		if m.statusLine != nil {
+			m.statusLine.ClearLastTurnEndedAt()
 		}
 		m.tuiInst.RequestRender()
 
@@ -397,6 +406,7 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 	case agent.TurnEndEvent:
 		m.evTurnIndex = e.TurnIndex + 1
 		_ = m.evTurnIndex // used for turn tracking
+		m.recordTurnEndTiming(e.Message.Assistant)
 
 	case agent.MessageStartEvent:
 		if e.Message.User != nil {
@@ -425,7 +435,9 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 		}
 		if e.Message.Assistant != nil {
 			// One block per assistant message: handles thinking + text.
-			m.evTurnStartedAt = time.Now() //portlint:allow clock D91 per-turn wall-clock duration for AssistantTurn.TurnUsage
+			if m.evTurnStartedAt.IsZero() {
+				m.evTurnStartedAt = m.turnNow()
+			}
 			var meta messageMeta
 			if e.Message.Assistant.Timestamp > 0 {
 				meta.Timestamp = time.UnixMilli(e.Message.Assistant.Timestamp).UTC().Format(time.RFC3339Nano)
@@ -441,6 +453,9 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 		// Pi's whole message_update handler runs only while a message streams.
 		if m.evCurrentBlock == nil || e.Message.Assistant == nil {
 			break
+		}
+		if m.evTurnFirstOutputAt.IsZero() && isStreamedOutputEvent(e.AssistantMessageEvent) {
+			m.evTurnFirstOutputAt = m.turnNow()
 		}
 		updateAssistantMessageBlock(m.evCurrentBlock, e.Message.Assistant)
 		// pig additive (D625): while the adaptive policy paces the frames, a tool call delta that leaves its card's lines as the last frame drew them asks for no frame (unchanged, below): the frame would send the terminal nothing. Under Pi's interval every update asks for one here and one below, as Pi's handler does.
@@ -558,7 +573,7 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 			if finished.Usage != nil {
 				var dur time.Duration
 				if !m.evTurnStartedAt.IsZero() {
-					dur = time.Since(m.evTurnStartedAt)
+					dur = m.turnNow().Sub(m.evTurnStartedAt)
 				}
 				m.evCurrentBlock.SetTurnUsage(&frontend.TurnUsage{
 					Input:      finished.Usage.Input,
@@ -569,6 +584,7 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 					Duration:   dur,
 				})
 			}
+			m.evTurnMessageEndedAt = m.turnNow()
 		}
 		// Mirrors upstream message_end (interactive-mode.ts:2774-2793):
 		// On abort/error → push the error into every pending tool component
@@ -975,4 +991,49 @@ func (m *InteractiveMode) latestLeafMeta(fallbackMillis int64) (string, time.Tim
 		}
 	}
 	return id, ts
+}
+
+func (m *InteractiveMode) turnNow() time.Time {
+	if m.evTurnClock != nil {
+		return m.evTurnClock()
+	}
+	return time.Now() //portlint:allow clock D91 per-turn wall-clock timing for AssistantTurn.TurnUsage and Footer
+}
+
+func isStreamedOutputEvent(ev ai.AssistantMessageEvent) bool {
+	switch ev.(type) {
+	case ai.TextDeltaEvent, ai.ThinkingDeltaEvent,
+		ai.ToolCallStartEvent, ai.ToolCallDeltaEvent, ai.ToolCallEndEvent:
+		return true
+	default:
+		return false
+	}
+}
+
+func (m *InteractiveMode) recordTurnEndTiming(assistant *agent.AssistantMessage) {
+	if m.statusLine == nil {
+		return
+	}
+	endedAt := m.turnNow()
+	var firstOutput time.Duration
+	if !m.evTurnStartedAt.IsZero() && !m.evTurnFirstOutputAt.IsZero() {
+		if d := m.evTurnFirstOutputAt.Sub(m.evTurnStartedAt); d > 0 {
+			firstOutput = d
+		}
+	}
+	// The rate spans the whole generation, turn start to message end: a model that reasons without streaming sends its counted output in a burst, and a rate over the burst alone is meaningless.
+	var tokensPerSec float64
+	if assistant != nil && assistant.Usage != nil && assistant.Usage.Output > 0 && !m.evTurnStartedAt.IsZero() {
+		generationEnd := m.evTurnMessageEndedAt
+		if generationEnd.IsZero() {
+			generationEnd = endedAt
+		}
+		if generation := generationEnd.Sub(m.evTurnStartedAt); generation > 0 {
+			tokensPerSec = float64(assistant.Usage.Output) / generation.Seconds()
+		}
+	}
+	m.statusLine.SetLastTurnTiming(endedAt, firstOutput, tokensPerSec)
+	m.evTurnStartedAt = time.Time{}
+	m.evTurnFirstOutputAt = time.Time{}
+	m.evTurnMessageEndedAt = time.Time{}
 }

@@ -101,6 +101,10 @@ type TuiSurface struct {
 	// markSent.
 	mark     frontend.Mark
 	markSent bool
+	// hardwareCursorShown tracks whether the host last showed the terminal
+	// hardware cursor for a HardwareCursorSession, so hide/suspend/stop only
+	// write when needed.
+	hardwareCursorShown bool
 }
 
 // Mode reports the regular mode: the surface stands in for Pi's main-screen
@@ -347,6 +351,9 @@ func (t *TuiSurface) StopWithOptions(StopOptions) {
 	if !wasStopped && t.colorSchemeNotificationsEnabled() {
 		writeColorSchemeNotifications(t.terminal, false)
 	}
+	if !wasStopped {
+		t.hideSessionHardwareCursor()
+	}
 	t.statusTerminal.pause()
 }
 
@@ -373,6 +380,7 @@ func (t *TuiSurface) Suspend() {
 	if t.colorSchemeNotificationsEnabled() {
 		writeColorSchemeNotifications(t.terminal, false)
 	}
+	t.hideSessionHardwareCursor()
 	t.statusTerminal.pause()
 	t.session.Suspend()
 	t.continues.end()
@@ -517,8 +525,12 @@ func (t *TuiSurface) drawFrame(gate frameGate) bool {
 	t.unlockFrame()
 
 	if len(ops) > 0 || sessionFile != nil || palette != nil || mark != nil {
-		if err := session.Apply(frontend.Frame{Ops: ops, SessionFile: sessionFile, Theme: palette, Mark: mark}); err != nil && onApplyError != nil {
-			onApplyError(err)
+		var applyErr error
+		if applyErr = session.Apply(frontend.Frame{Ops: ops, SessionFile: sessionFile, Theme: palette, Mark: mark}); applyErr != nil && onApplyError != nil {
+			onApplyError(applyErr)
+		}
+		if applyErr == nil {
+			t.syncSessionHardwareCursor(session, width, height)
 		}
 	}
 	return true
@@ -598,7 +610,7 @@ func (t *TuiSurface) dockEntries(width int, capturing bool) []surfaceEntry {
 	if t.hooks.Editor != nil {
 		editor = t.hooks.Editor()
 	}
-	if editor != nil && (editor.IsRemote() || !mountsEditor(t.dock, editor)) {
+	if editor != nil && ((editor.IsRemote() && !editor.DelegatedNativeAutocomplete()) || !mountsEditor(t.dock, editor)) {
 		editor = nil
 	}
 	var native NativeComponent
@@ -731,8 +743,8 @@ func (t *TuiSurface) overlayEntries(width, height int) (entries []surfaceEntry, 
 			anchor = string(overlayCenter)
 		}
 		node := frontend.Overlay{
-			Lines: surfaceLines(lines), Width: layout.width, Anchor: anchor, NonCapturing: entry.opts.nonCapturing,
-			Fullscreen: fullscreen, View: surfaceView(entry.component, layout.width, lines),
+			Lines: surfaceLines(lines), Width: layout.width, Anchor: anchor, Backdrop: frontend.OverlayBackdrop(entry.opts.Backdrop),
+			NonCapturing: entry.opts.nonCapturing, Fullscreen: fullscreen, View: surfaceView(entry.component, layout.width, lines),
 		}
 		if _, ok := entry.component.(MouseHandler); ok && fullscreen {
 			node.Click = &frontend.Area{Rows: len(lines), Columns: layout.width}
@@ -769,8 +781,122 @@ func mountsEditor(root Component, editor *Editor) bool {
 // text itself, so neither border is drawn; the working status that the top
 // border carries arrives as its own node.
 func (e *Editor) frontendParts(width int) (node frontend.Editor, below []string) {
-	lines := e.Render(width)
-	return frontend.Editor{Text: e.Text(), Cursor: e.cursorOffset()}, lines[2+e.renderedVisibleLineCount:]
+	var lines []string
+	if e.DelegatedNativeAutocomplete() {
+		e.AsBase(func() {
+			lines = e.Render(width)
+		})
+	} else {
+		lines = e.Render(width)
+	}
+	return frontend.Editor{
+		Text:         e.Text(),
+		Cursor:       e.cursorOffset(),
+		Autocomplete: e.frontendAutocomplete(),
+	}, lines[2+e.renderedVisibleLineCount:]
+}
+
+// frontendAutocomplete returns the open autocomplete popup's structured state,
+// or nil when no popup is open.
+// pig additive (D91).
+func (e *Editor) frontendAutocomplete() *frontend.Autocomplete {
+	if len(e.autocompleteItems) == 0 {
+		return nil
+	}
+	items := make([]frontend.AutocompleteItem, len(e.autocompleteItems))
+	for i, it := range e.autocompleteItems {
+		label := it.Label
+		if label == "" {
+			label = it.Value
+		}
+		items[i] = frontend.AutocompleteItem{
+			Value:       it.Value,
+			Label:       label,
+			Description: it.Description,
+			Icon:        it.Icon,
+		}
+	}
+	firstVisible, _ := e.autocompleteVisibleRange()
+	kind := e.autocompleteKind()
+	return &frontend.Autocomplete{
+		Items:        items,
+		Selected:     e.autocompleteCursor,
+		Total:        len(items),
+		FirstVisible: firstVisible,
+		MaxVisible:   e.popupMaxVisible(),
+		Prefix:       e.autocompletePrefix,
+		Kind:         kind,
+		IsSlash:      kind == frontend.AutocompleteSlash,
+		IsMention:    kind == frontend.AutocompleteMention,
+	}
+}
+
+// autocompleteKind classifies the active autocomplete popup from its prefix and
+// the current editor line before the cursor.
+func (e *Editor) autocompleteKind() frontend.AutocompleteKind {
+	if strings.HasPrefix(e.autocompletePrefix, "/") {
+		return frontend.AutocompleteSlash
+	}
+	if strings.HasPrefix(e.autocompletePrefix, "@") {
+		return frontend.AutocompleteMention
+	}
+	if e.cursor[0] >= 0 && e.cursor[0] < len(e.lines) {
+		line := e.lines[e.cursor[0]]
+		before := widthx.JSTrimStart(jsstring.Slice(line, 0, min(e.cursor[1], jsstring.Length(line))))
+		if strings.HasPrefix(before, "/") && strings.Contains(before, " ") {
+			return frontend.AutocompleteArgument
+		}
+	}
+	return frontend.AutocompletePath
+}
+
+// syncSessionHardwareCursor positions and shows (or hides) the terminal's
+// hardware cursor on t.terminal when session implements
+// [frontend.HardwareCursorSession].
+func (t *TuiSurface) syncSessionHardwareCursor(session frontend.Session, width, height int) {
+	hc, ok := session.(frontend.HardwareCursorSession)
+	if !ok {
+		return
+	}
+	t.mu.Lock()
+	out := t.terminal
+	stopped := t.stopped.Load() || !t.started
+	t.mu.Unlock()
+	if stopped || out == nil || out == io.Discard {
+		return
+	}
+	row, col, visible := hc.HardwareCursor()
+	if !visible || row < 0 || col < 0 || row >= height || col >= width {
+		t.mu.Lock()
+		wasShown := t.hardwareCursorShown
+		t.hardwareCursorShown = false
+		t.mu.Unlock()
+		if wasShown {
+			_, _ = io.WriteString(out, "\x1b[?25l")
+		}
+		return
+	}
+	seq := "\x1b[" + strconv.Itoa(row+1) + ";" + strconv.Itoa(col+1) + "H\x1b[?25h"
+	_, _ = io.WriteString(out, seq)
+	t.mu.Lock()
+	t.hardwareCursorShown = true
+	t.mu.Unlock()
+}
+
+// hideSessionHardwareCursor hides the hardware cursor when it was shown for a
+// [frontend.HardwareCursorSession] (on Suspend or Stop).
+func (t *TuiSurface) hideSessionHardwareCursor() {
+	if _, ok := t.session.(frontend.HardwareCursorSession); !ok {
+		return
+	}
+	t.mu.Lock()
+	wasShown := t.hardwareCursorShown
+	t.hardwareCursorShown = false
+	out := t.terminal
+	t.mu.Unlock()
+	if wasShown && out != nil && out != io.Discard {
+		_, _ = io.WriteString(out, "\x1b[?25l")
+	}
 }
 
 // cursorOffset is the cursor's offset in Text in UTF-16 code units.
@@ -1257,7 +1383,7 @@ func nodesEqual(a, b frontend.Node) bool {
 		return ok && a == b
 	case frontend.Editor:
 		b, ok := b.(frontend.Editor)
-		return ok && a == b
+		return ok && editorsEqual(a, b)
 	case frontend.Working:
 		b, ok := b.(frontend.Working)
 		return ok && a.Kind == b.Kind && a.Message == b.Message && a.Interval == b.Interval &&
@@ -1285,6 +1411,24 @@ func nodesEqual(a, b frontend.Node) bool {
 	return reflect.DeepEqual(a, b)
 }
 
+// editorsEqual compares two Editor nodes by value, including their optional
+// structured Autocomplete state, without reflection.
+func editorsEqual(a, b frontend.Editor) bool {
+	return a.Text == b.Text && a.Cursor == b.Cursor && a.Placeholder == b.Placeholder &&
+		a.Sendable == b.Sendable && autocompletesEqual(a.Autocomplete, b.Autocomplete)
+}
+
+func autocompletesEqual(a, b *frontend.Autocomplete) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Selected == b.Selected && a.Total == b.Total &&
+		a.FirstVisible == b.FirstVisible && a.MaxVisible == b.MaxVisible &&
+		a.Prefix == b.Prefix && a.Kind == b.Kind &&
+		a.IsSlash == b.IsSlash && a.IsMention == b.IsMention &&
+		slices.Equal(a.Items, b.Items)
+}
+
 // imagesEqual compares images by what a frontend draws: their bytes, which
 // Ref identifies, their MIME type and their bounds.
 func imagesEqual(a, b []frontend.ViewImage) bool {
@@ -1294,18 +1438,20 @@ func imagesEqual(a, b []frontend.ViewImage) bool {
 	})
 }
 
-// footersEqual compares two footers field by field; a NaN cost equals a NaN
-// cost, so it does not repeat an update every frame.
+// footersEqual compares two footers field by field; a NaN cost or rate equals
+// a NaN cost or rate, so it does not repeat an update every frame.
 func footersEqual(a, b frontend.Footer) bool {
 	sameCost := a.UsageTotals.Cost == b.UsageTotals.Cost || (math.IsNaN(a.UsageTotals.Cost) && math.IsNaN(b.UsageTotals.Cost))
 	sameRate := a.LatestCacheHitRate == b.LatestCacheHitRate ||
 		(a.LatestCacheHitRate != nil && b.LatestCacheHitRate != nil && *a.LatestCacheHitRate == *b.LatestCacheHitRate)
+	sameTPS := a.LastTurnTokensPerSec == b.LastTurnTokensPerSec || (math.IsNaN(a.LastTurnTokensPerSec) && math.IsNaN(b.LastTurnTokensPerSec))
 	a.UsageTotals.Cost, b.UsageTotals.Cost = 0, 0
-	return sameCost && sameRate &&
+	return sameCost && sameRate && sameTPS &&
 		a.Cwd == b.Cwd && a.GitBranch == b.GitBranch && a.SessionName == b.SessionName &&
 		a.UsageTotals == b.UsageTotals && a.UsingSubscription == b.UsingSubscription &&
 		a.ContextUsage == b.ContextUsage && a.AutoCompact == b.AutoCompact && a.Experimental == b.Experimental &&
 		a.Model == b.Model && a.Provider == b.Provider && a.ThinkingLevel == b.ThinkingLevel && a.Routed == b.Routed &&
+		a.LastTurnEndedAt.Equal(b.LastTurnEndedAt) && a.LastTurnFirstOutput == b.LastTurnFirstOutput &&
 		(a.ExtensionStatuses == nil) == (b.ExtensionStatuses == nil) && slices.Equal(a.ExtensionStatuses, b.ExtensionStatuses)
 }
 

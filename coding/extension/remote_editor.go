@@ -133,6 +133,14 @@ type DelegatedRemoteEditor interface {
 	Delegated() bool
 }
 
+// NativeAutocompleteRemoteEditor is an optional interface a
+// [DelegatedRemoteEditor] may implement to opt into keeping the host's native
+// autocomplete and structured frontend [frontend.Editor] dock node active.
+// pig additive (D91).
+type NativeAutocompleteRemoteEditor interface {
+	NativeAutocomplete() bool
+}
+
 // RemoteEditorInvalidator is a [RemoteEditor] whose component hears the TUI's invalidate(), which Pi sends every component it holds
 // when the theme changes, so a component that caches styled rows drops them.
 type RemoteEditorInvalidator interface {

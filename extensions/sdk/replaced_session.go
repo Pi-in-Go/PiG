@@ -24,6 +24,7 @@ type replacementState struct {
 	cwd           string
 	mode          string
 	hasUI         bool
+	frontend      bool
 	model         string
 	modelProvider string
 	sessionName   string
@@ -134,9 +135,10 @@ func (e *Extension) dispatchWithSession(ctx Context, args json.RawMessage) error
 			Cwd   string `json:"cwd"`
 			Mode  string `json:"mode"`
 			State *struct {
-				HasUI   *bool          `json:"hasUI"`
-				Model   map[string]any `json:"model"`
-				Session *struct {
+				HasUI    *bool          `json:"hasUI"`
+				Frontend bool           `json:"frontend"`
+				Model    map[string]any `json:"model"`
+				Session  *struct {
 					SessionName string `json:"sessionName"`
 				} `json:"session"`
 			} `json:"state"`
@@ -156,6 +158,7 @@ func (e *Extension) dispatchWithSession(ctx Context, args json.RawMessage) error
 			if ready.State.HasUI != nil {
 				state.hasUI = *ready.State.HasUI
 			}
+			state.frontend = ready.State.Frontend
 			state.model, state.modelProvider = modelIdentity(ready.State.Model)
 			if ready.State.Session != nil {
 				state.sessionName = ready.State.Session.SessionName

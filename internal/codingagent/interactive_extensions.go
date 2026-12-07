@@ -175,6 +175,11 @@ func (m *InteractiveMode) extensionContextUsage() *extension.ContextUsage {
 		percent := float64(*tokens) / float64(window) * 100
 		usage.Percent = &percent
 	}
+	if provider, ok := m.opts.SessionHandle.(interface{ ContextBaselineTokens() int }); ok {
+		if baseline := provider.ContextBaselineTokens(); baseline > 0 {
+			usage.BaselineTokens = &baseline
+		}
+	}
 	return usage
 }
 

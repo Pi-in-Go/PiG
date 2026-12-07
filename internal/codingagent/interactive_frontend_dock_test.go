@@ -149,6 +149,15 @@ func TestFooterNodeCarriesThePiFooterData(t *testing.T) {
 			return f.Model == "unknown" && f.Provider == "" && f.ThinkingLevel == "" && f.Cwd == "."
 		}},
 		"no statuses": {func(d *footerData) { d.extensionStatuses = map[string]string{"a": " "} }, func(f frontend.Footer) bool { return f.ExtensionStatuses == nil }},
+		"last turn timing": {func(d *footerData) {
+			d.lastTurnEndedAt = time.Date(2026, 4, 10, 12, 0, 5, 0, time.UTC)
+			d.lastTurnFirstOutput = 1900 * time.Millisecond
+			d.lastTurnTokensPerSec = 31.5
+		}, func(f frontend.Footer) bool {
+			return f.LastTurnEndedAt.Equal(time.Date(2026, 4, 10, 12, 0, 5, 0, time.UTC)) &&
+				f.LastTurnFirstOutput == 1900*time.Millisecond &&
+				f.LastTurnTokensPerSec == 31.5
+		}},
 	} {
 		changed := data
 		tc.change(&changed)
@@ -290,5 +299,107 @@ func TestFrontendDockReportsTheFooterUntilAnExtensionReplacesIt(t *testing.T) {
 	m.tuiInst.Render()
 	if _, ok := dockNode(t, session, "footer"); !ok || strings.Contains(dockLinesText(t, session), "custom footer") {
 		t.Fatalf("the footer did not come back: %q", dockLinesText(t, session))
+	}
+}
+
+func TestFrontendFooterReportsLastTurnTimingTelemetry(t *testing.T) {
+	m, _, session := newFrontendEditorProbe(t)
+	now := time.Date(2026, 4, 10, 12, 0, 0, 0, time.UTC)
+	m.evTurnClock = func() time.Time { return now }
+
+	// Before any turn, all three fields are zero.
+	m.tuiInst.Render()
+	node, ok := dockNode(t, session, "footer")
+	if !ok {
+		t.Fatal("missing footer dock node before any turn")
+	}
+	got := node.(frontend.Footer)
+	if !got.LastTurnEndedAt.IsZero() || got.LastTurnFirstOutput != 0 || got.LastTurnTokensPerSec != 0 {
+		t.Fatalf("before any turn: endedAt=%v firstOutput=%v tps=%v, want all zero",
+			got.LastTurnEndedAt, got.LastTurnFirstOutput, got.LastTurnTokensPerSec)
+	}
+
+	// Turn 1: starts at t=0, first streamed delta at t=1.9s, message ends at t=5.9s (118 output tokens over 5.9s of generation -> 20 t/s),
+	// tool runs until TurnEnd at t=7.9s.
+	m.handleAgentEvent(agent.TurnStartEvent{TurnIndex: 0})
+	assistant := &agent.AssistantMessage{Role: agent.RoleAssistant}
+	m.handleAgentEvent(agent.MessageStartEvent{Message: agent.AgentMessage{Assistant: assistant}})
+
+	// Non-output StartEvent does not mark first streamed output.
+	now = now.Add(500 * time.Millisecond)
+	m.handleAgentEvent(agent.MessageUpdateEvent{
+		Message:               agent.AgentMessage{Assistant: assistant},
+		AssistantMessageEvent: ai.StartEvent{},
+	})
+
+	// First text delta at t=1.9s.
+	now = now.Add(1400 * time.Millisecond)
+	assistant.Content = []ai.AssistantContentBlock{ai.TextContent{Text: "hi"}}
+	m.handleAgentEvent(agent.MessageUpdateEvent{
+		Message:               agent.AgentMessage{Assistant: assistant},
+		AssistantMessageEvent: ai.TextDeltaEvent{ContentIndex: 0, Delta: "hi"},
+	})
+
+	// Second delta at t=2.9s must not overwrite first output timestamp.
+	now = now.Add(time.Second)
+	assistant.Content = []ai.AssistantContentBlock{ai.TextContent{Text: "hi there"}}
+	m.handleAgentEvent(agent.MessageUpdateEvent{
+		Message:               agent.AgentMessage{Assistant: assistant},
+		AssistantMessageEvent: ai.TextDeltaEvent{ContentIndex: 0, Delta: " there"},
+	})
+
+	// Message end at t=5.9s.
+	now = now.Add(3 * time.Second)
+	assistant.Usage = &ai.Usage{Input: 100, Output: 118}
+	m.handleAgentEvent(agent.MessageEndEvent{Message: agent.AgentMessage{Assistant: assistant}})
+
+	// Turn end at t=7.9s (2.0s after message end, simulating tool execution).
+	now = now.Add(2 * time.Second)
+	turn1Ended := now
+	m.handleAgentEvent(agent.TurnEndEvent{TurnIndex: 0, Message: agent.AgentMessage{Assistant: assistant}})
+	m.handleAgentEvent(agent.AgentEndEvent{})
+	m.tuiInst.Render()
+
+	node, _ = dockNode(t, session, "footer")
+	got = node.(frontend.Footer)
+	if !got.LastTurnEndedAt.Equal(turn1Ended) {
+		t.Fatalf("LastTurnEndedAt = %v, want %v", got.LastTurnEndedAt, turn1Ended)
+	}
+	if got.LastTurnFirstOutput != 1900*time.Millisecond {
+		t.Fatalf("LastTurnFirstOutput = %v, want 1.9s", got.LastTurnFirstOutput)
+	}
+	if got.LastTurnTokensPerSec != 20 {
+		t.Fatalf("LastTurnTokensPerSec = %v, want 20", got.LastTurnTokensPerSec)
+	}
+
+	// An idle re-render with advancing clock must not emit a footer update.
+	now = now.Add(10 * time.Second)
+	frames := len(session.frames)
+	m.tuiInst.Render()
+	if ops := dockOpsSince(session, frames); len(ops) != 0 {
+		t.Fatalf("idle re-render emitted unexpected ops: %#v", ops)
+	}
+
+	// Starting turn 2 clears LastTurnEndedAt while running.
+	m.handleAgentEvent(agent.TurnStartEvent{TurnIndex: 1})
+	m.tuiInst.Render()
+	node, _ = dockNode(t, session, "footer")
+	got = node.(frontend.Footer)
+	if !got.LastTurnEndedAt.IsZero() {
+		t.Fatalf("LastTurnEndedAt during running turn = %v, want zero", got.LastTurnEndedAt)
+	}
+
+	// Turn 2 ends with no streamed output and zero output tokens -> firstOutput=0, tps=0.
+	now = now.Add(2 * time.Second)
+	turn2Ended := now
+	emptyAssistant := &agent.AssistantMessage{Role: agent.RoleAssistant, Usage: &ai.Usage{Input: 50, Output: 0}}
+	m.handleAgentEvent(agent.TurnEndEvent{TurnIndex: 1, Message: agent.AgentMessage{Assistant: emptyAssistant}})
+	m.handleAgentEvent(agent.AgentEndEvent{})
+	m.tuiInst.Render()
+	node, _ = dockNode(t, session, "footer")
+	got = node.(frontend.Footer)
+	if !got.LastTurnEndedAt.Equal(turn2Ended) || got.LastTurnFirstOutput != 0 || got.LastTurnTokensPerSec != 0 {
+		t.Fatalf("turn 2 without output: endedAt=%v firstOutput=%v tps=%v",
+			got.LastTurnEndedAt, got.LastTurnFirstOutput, got.LastTurnTokensPerSec)
 	}
 }

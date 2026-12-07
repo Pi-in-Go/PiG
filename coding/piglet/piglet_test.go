@@ -897,3 +897,10 @@ func TestScopeToolsReadOnlyRoleWithExtensionTools(t *testing.T) {
 		t.Fatalf("ScopeTools = %v, want %v", got, want)
 	}
 }
+
+func TestBuildExtensionMarksPigletHidden(t *testing.T) {
+	ext := BuildExtensionWithPiglet(&Piglet{Name: "pig-slate"})
+	if !ext.Hidden {
+		t.Fatalf("piglet extension Hidden = false, want true (Path=%q)", ext.Path)
+	}
+}

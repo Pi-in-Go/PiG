@@ -66,3 +66,72 @@ func TestShowLoadedResourcesOmitsHiddenExtensions(t *testing.T) {
 		t.Fatalf("a listing of hidden extensions only renders %q, want no Extensions section", lines)
 	}
 }
+
+func TestShowLoadedResourcesListsBundledPigletExtensionsByPlainName(t *testing.T) {
+	agentDir := t.TempDir()
+	tmpExtracted := filepath.Join(t.TempDir(), "cellpack-abc", "pi-embedded", "index.ts")
+	runner := inproc.NewRunner([]extension.Extension{
+		{
+			// Piglet's internal scoping extension is hidden.
+			Name: "piglet", Path: "builtin:piglet", ResolvedPath: "builtin:piglet", Hidden: true,
+		},
+		{
+			// Fused Go extension: Path/ResolvedPath is "builtin:pi-slate", SourceInfo is builtin.
+			Name: "pi-slate", Path: "builtin:pi-slate", ResolvedPath: "builtin:pi-slate",
+			SourceInfo: PiSourceInfo{Path: "builtin:pi-slate", Source: "builtin", Scope: "temporary", Origin: "top-level"},
+		},
+		{
+			// Embedded cell extension whose ResolvedPath is an extracted temp path, but SourceInfo is builtin.
+			Name: "pi-embedded", Path: tmpExtracted, ResolvedPath: tmpExtracted,
+			SourceInfo: PiSourceInfo{Path: "builtin:pi-embedded", Source: "builtin", Scope: "temporary", Origin: "top-level"},
+		},
+		{
+			// Fused extension without Path/ResolvedPath still lists via SourceInfo/Name.
+			Name:       "pi-nopath",
+			SourceInfo: PiSourceInfo{Path: "builtin:pi-nopath", Source: "builtin", Scope: "temporary", Origin: "top-level"},
+		},
+	}, agentDir)
+
+	for _, style := range []string{"plain", "framed"} {
+		t.Run(style, func(t *testing.T) {
+			m := &InteractiveMode{
+				opts: InteractiveModeOptions{
+					CWD: t.TempDir(), AgentDir: agentDir, NoThemes: true,
+					Settings: Settings{StartupNoticeStyle: style},
+				},
+				newRunner:                runner,
+				loadedResourcesContainer: tui.NewContainer(),
+				resourceSourceInfo:       map[string]ResourceSourceInfo{},
+			}
+			render := func() string {
+				lines := m.loadedResourcesContainer.Render(100)
+				for i, line := range lines {
+					lines[i] = strings.TrimRight(stripANSITest(line), " ")
+				}
+				return strings.Join(lines, "\n")
+			}
+			m.showLoadedResources(false, false)
+			collapsed := render()
+			if strings.Contains(collapsed, "piglet") || strings.Contains(collapsed, "builtin:") || strings.Contains(collapsed, "cellpack-") {
+				t.Fatalf("collapsed (%s) leaked internal/builtin/temp path:\n%s", style, collapsed)
+			}
+			if !strings.Contains(collapsed, "pi-embedded, pi-nopath, pi-slate") {
+				t.Fatalf("collapsed (%s) missing plain names:\n%s", style, collapsed)
+			}
+			if style == "plain" && collapsed != "[Extensions]\n  pi-embedded, pi-nopath, pi-slate\n" {
+				t.Fatalf("collapsed (plain) = %q", collapsed)
+			}
+
+			m.setAllToolsExpanded(true)
+			expanded := render()
+			if strings.Contains(expanded, "piglet") || strings.Contains(expanded, "builtin:") || strings.Contains(expanded, "cellpack-") {
+				t.Fatalf("expanded (%s) leaked internal/builtin/temp path:\n%s", style, expanded)
+			}
+			for _, want := range []string{"  builtin", "    pi-embedded", "    pi-nopath", "    pi-slate"} {
+				if !strings.Contains(expanded, want) {
+					t.Fatalf("expanded (%s) missing %q:\n%s", style, want, expanded)
+				}
+			}
+		})
+	}
+}

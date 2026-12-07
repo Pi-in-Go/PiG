@@ -437,6 +437,6 @@ func settingsEqual(a, b frontend.Settings) bool {
 }
 
 func overlaysEqual(a, b frontend.Overlay) bool {
-	return a.Width == b.Width && a.Anchor == b.Anchor && a.NonCapturing == b.NonCapturing && a.Fullscreen == b.Fullscreen &&
+	return a.Width == b.Width && a.Anchor == b.Anchor && a.Backdrop == b.Backdrop && a.NonCapturing == b.NonCapturing && a.Fullscreen == b.Fullscreen &&
 		areasEqual(a.Click, b.Click) && slices.Equal(a.Lines, b.Lines) && viewsEqual(a.View, b.View)
 }

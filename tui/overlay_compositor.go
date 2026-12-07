@@ -303,6 +303,7 @@ func composeOverlaySnapshotWithStats(background []string, snapshot overlayStateS
 		row, col int
 		width    int
 		opaque   bool
+		backdrop string
 	}
 	rendered := make([]renderedOverlay, 0, len(snapshot.Entries))
 	minimumLines := len(result)
@@ -316,7 +317,7 @@ func composeOverlaySnapshotWithStats(background []string, snapshot overlayStateS
 		final := resolveOverlayLayout(entry.opts, len(lines), termWidth, termHeight)
 		_, opaque := entry.component.(*modalOverlay)
 		rendered = append(rendered, renderedOverlay{
-			lines: lines, row: final.row, col: final.col, width: final.width, opaque: opaque,
+			lines: lines, row: final.row, col: final.col, width: final.width, opaque: opaque, backdrop: entry.opts.Backdrop,
 		})
 		stats.Layouts = append(stats.Layouts, renderedOverlayLayout{
 			id: entry.id, component: entry.component, focus: entry.focusComponent(),
@@ -331,6 +332,7 @@ func composeOverlaySnapshotWithStats(background []string, snapshot overlayStateS
 	viewportStart := max(0, workingHeight-termHeight)
 	// Composite each overlay, back to front. Hiding images per overlay also hides images drawn by overlays below it.
 	for _, overlay := range rendered {
+		applyOverlayBackdrop(result, viewportStart, termWidth, termHeight, overlay.backdrop)
 		hideImagesUnderOverlay(result, OverlayBounds{Row: overlay.row, Col: overlay.col, Width: overlay.width, Height: len(overlay.lines)}, viewportStart)
 		for row, line := range overlay.lines {
 			index := viewportStart + overlay.row + row
@@ -349,4 +351,31 @@ func composeOverlaySnapshotWithStats(background []string, snapshot overlayStateS
 		}
 	}
 	return result, stats
+}
+
+// applyOverlayBackdrop modifies the visible viewport background rows before
+// compositing an overlay when an opt-in backdrop ("dim" or "opaque") is set.
+// Default ("") leaves background rows byte-identical.
+// pig additive (D91).
+func applyOverlayBackdrop(lines []string, viewportStart, termWidth, termHeight int, backdrop string) {
+	if backdrop != "dim" && backdrop != "opaque" {
+		return
+	}
+	end := min(len(lines), viewportStart+termHeight)
+	for idx := viewportStart; idx < end; idx++ {
+		if widthx.IsImageLine(lines[idx]) {
+			lines[idx] = stripImageSequences(lines[idx])
+		}
+		switch backdrop {
+		case "opaque":
+			lines[idx] = ""
+		case "dim":
+			plain := widthx.StripAnsi(lines[idx])
+			if plain == "" {
+				lines[idx] = ""
+			} else {
+				lines[idx] = "\x1b[2m" + plain + "\x1b[0m"
+			}
+		}
+	}
 }
