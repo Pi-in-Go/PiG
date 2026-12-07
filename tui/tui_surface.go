@@ -549,12 +549,14 @@ func (t *TuiSurface) framePalette() *frontend.Theme {
 	}
 	t.paletteTheme, t.paletteTerminal = theme, terminal
 	next := surfacePalette(theme)
-	if prev := t.palette; prev != nil && prev.Name == next.Name && prev.Dark == next.Dark && maps.Equal(prev.Colors, next.Colors) {
+	if prev := t.palette; prev != nil && prev.Name == next.Name && prev.Dark == next.Dark &&
+		maps.Equal(prev.Colors, next.Colors) && maps.Equal(prev.ExtraColors, next.ExtraColors) {
 		return nil
 	}
 	t.palette = &next
 	sent := next
 	sent.Colors = maps.Clone(next.Colors)
+	sent.ExtraColors = maps.Clone(next.ExtraColors)
 	return &sent
 }
 
@@ -584,19 +586,39 @@ func (t *TuiSurface) frameMark() *frontend.Mark {
 // palette and is left out.
 func surfacePalette(theme *Theme) frontend.Theme {
 	values := theme.Colors()
-	colors := make(map[string]string, len(theme.concreteColors)+len(themeExportTokens))
+	colors := make(map[string]string, len(theme.concreteColors)+len(themeExportTokens)+1)
 	for token, concrete := range theme.concreteColors {
 		if indexed, ok := concrete.(IndexedColor); ok && indexed.Index < 16 {
 			continue
 		}
 		colors[token] = ColorToHex(values[token])
 	}
+	if theme.primaryColor != nil {
+		if indexed, ok := theme.primaryColor.(IndexedColor); !ok || indexed.Index >= 16 {
+			colors["primary"] = ColorToHex(theme.primaryColor)
+		}
+	} else if accentHex, ok := colors["accent"]; ok {
+		colors["primary"] = accentHex
+	}
 	for i, value := range []string{theme.ExportPageBg, theme.ExportCardBg, theme.ExportInfoBg} {
 		if color, err := ParseColor(value); err == nil {
 			colors[themeExportTokens[i]] = ColorToHex(color)
 		}
 	}
-	return frontend.Theme{Name: theme.Name, Dark: theme.Appearance() == "dark", Colors: colors}
+	var extraColors map[string]string
+	if len(theme.extraColors) > 0 {
+		extraColors = make(map[string]string, len(theme.extraColors))
+		for token, concrete := range theme.extraColors {
+			if indexed, ok := concrete.(IndexedColor); ok && indexed.Index < 16 {
+				continue
+			}
+			extraColors[token] = ColorToHex(concrete)
+		}
+		if len(extraColors) == 0 {
+			extraColors = nil
+		}
+	}
+	return frontend.Theme{Name: theme.Name, Dark: theme.Appearance() == "dark", Colors: colors, ExtraColors: extraColors}
 }
 
 // dockEntries reports the dock as one Lines node. While the input editor, or
@@ -793,6 +815,7 @@ func (e *Editor) frontendParts(width int) (node frontend.Editor, below []string)
 		Text:         e.Text(),
 		Cursor:       e.cursorOffset(),
 		Autocomplete: e.frontendAutocomplete(),
+		Pastes:       e.Pastes(),
 	}, lines[2+e.renderedVisibleLineCount:]
 }
 
@@ -1182,12 +1205,15 @@ func surfaceLines(lines []string) []string {
 func (c *ToolExecutionComponent) frontendTool(width int, toolDiff func(string, map[string]any, any) *frontend.Diff) frontend.ToolCard {
 	c.applyStreamedArgs()
 	tool := frontend.ToolCard{
-		Name:      c.Name,
-		Arguments: c.decodedArguments(),
-		Header:    widthx.StripAnsi(c.ArgsPreview),
-		Output:    c.Output,
-		Elapsed:   c.Elapsed,
-		Expanded:  !c.Collapsed,
+		Name:                 c.Name,
+		ToolCallID:           c.ToolCallID,
+		Arguments:            c.decodedArguments(),
+		Header:               widthx.StripAnsi(c.ArgsPreview),
+		WaitingForPermission: c.waitingForPermission,
+		PermissionRequestID:  c.permissionRequestID,
+		Output:               c.Output,
+		Elapsed:              c.Elapsed,
+		Expanded:             !c.Collapsed,
 	}
 	switch {
 	case c.State == ToolStateError && c.aborted:
@@ -1415,7 +1441,8 @@ func nodesEqual(a, b frontend.Node) bool {
 // structured Autocomplete state, without reflection.
 func editorsEqual(a, b frontend.Editor) bool {
 	return a.Text == b.Text && a.Cursor == b.Cursor && a.Placeholder == b.Placeholder &&
-		a.Sendable == b.Sendable && autocompletesEqual(a.Autocomplete, b.Autocomplete)
+		a.Sendable == b.Sendable && autocompletesEqual(a.Autocomplete, b.Autocomplete) &&
+		maps.Equal(a.Pastes, b.Pastes)
 }
 
 func autocompletesEqual(a, b *frontend.Autocomplete) bool {
@@ -1447,7 +1474,7 @@ func footersEqual(a, b frontend.Footer) bool {
 	sameTPS := a.LastTurnTokensPerSec == b.LastTurnTokensPerSec || (math.IsNaN(a.LastTurnTokensPerSec) && math.IsNaN(b.LastTurnTokensPerSec))
 	a.UsageTotals.Cost, b.UsageTotals.Cost = 0, 0
 	return sameCost && sameRate && sameTPS &&
-		a.Cwd == b.Cwd && a.GitBranch == b.GitBranch && a.SessionName == b.SessionName &&
+		a.Cwd == b.Cwd && a.GitBranch == b.GitBranch && a.SessionName == b.SessionName && a.SessionID == b.SessionID &&
 		a.UsageTotals == b.UsageTotals && a.UsingSubscription == b.UsingSubscription &&
 		a.ContextUsage == b.ContextUsage && a.AutoCompact == b.AutoCompact && a.Experimental == b.Experimental &&
 		a.Model == b.Model && a.Provider == b.Provider && a.ThinkingLevel == b.ThinkingLevel && a.Routed == b.Routed &&

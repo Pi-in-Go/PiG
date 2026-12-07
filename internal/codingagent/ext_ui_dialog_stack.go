@@ -114,12 +114,49 @@ func (m *InteractiveMode) showTopExtensionDialog() {
 	m.editorContainer.SetChildren(component)
 	m.tuiInst.SetFocus(component)
 	m.programStatusReporter().SetBlocked(extensionDialogStatusSource, blocked)
+	m.syncToolCardPermissionState(blocked)
 	if shown := m.shownExtensionDialog(); shown != nil {
 		m.setExtensionDialogViewMode(true, m.extensionDialogLines(shown.component))
 	} else {
 		m.setExtensionDialogViewMode(false, 0)
 	}
 	m.tuiInst.RequestRender()
+}
+
+// syncToolCardPermissionState marks active pending tool cards as waiting for
+// permission while a permission dialog is active at the top of the dialog stack,
+// and clears the flag when the permission dialog closes (D91).
+func (m *InteractiveMode) syncToolCardPermissionState(blocked *BlockedStatus) {
+	if len(m.toolByID) == 0 {
+		return
+	}
+	waiting := blocked != nil && blocked.Kind == tui.ProgramStatusKindPermission
+	var targetID string
+	if waiting {
+		// If exactly one pending tool call is active, attribute the permission
+		// prompt directly to it. When multiple calls are pending, mark each
+		// pending call that has not yet finished.
+		for id, comp := range m.toolByID {
+			if comp != nil && comp.State == tui.ToolStateRunning {
+				if targetID == "" {
+					targetID = id
+				} else {
+					targetID = ""
+					break
+				}
+			}
+		}
+	}
+	for id, comp := range m.toolByID {
+		if comp == nil {
+			continue
+		}
+		if waiting && comp.State == tui.ToolStateRunning && (targetID == "" || id == targetID) {
+			comp.SetWaitingForPermission(true, id)
+		} else {
+			comp.SetWaitingForPermission(false, "")
+		}
+	}
 }
 
 // topExtensionDialog is the visible entry of the stack, nil when the editor shows.

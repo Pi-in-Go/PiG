@@ -618,6 +618,11 @@ type InteractiveMode struct {
 	// drawTerminal is the terminal the renderer draws on and terminalGate its stop gate, kept by createInteractiveTui for writers that run on goroutines other than the owner loop; terminalGate is unset when that terminal has none.
 	drawTerminal atomic.Pointer[tui.Terminal]
 	terminalGate atomic.Pointer[tui.StopGate]
+	// frontendSurfaceActive is set while a native frontend owns the screen (m.surface != nil), so off-loop title writers observe it without taking rendererMu.
+	frontendSurfaceActive atomic.Bool
+	// extensionTitle holds the non-empty terminal title last set by an extension via ExtUIContext.SetTitle; empty means the host default applies.
+	extensionTitleMu sync.RWMutex
+	extensionTitle   string
 	// interruptExiting is set once a SIGINT's exit has begun to end the extension processes (handleInterruptSignal): a quit that the owner loop still serves prints no resume hint beside that exit.
 	interruptExiting atomic.Bool
 	// quitDisposing is set once a quit by keys hands the terminal back (stopInteractiveTui) or has stopped the TUI and begun its dispose (finishInteractiveShutdown), which holds shutdownMu until it returns. A SIGINT, SIGTERM or SIGHUP that arrives then has no shutdown event left to give: interruptShutdown does not wait for that lock, and ExitIfQuitting ends the process.

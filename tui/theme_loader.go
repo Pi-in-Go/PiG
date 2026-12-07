@@ -99,14 +99,23 @@ type BundledTheme struct {
 	Path string
 }
 
-// LoadThemeFromBytes parses, validates, and resolves a theme JSON payload in mode without writing a file to disk.
+// LoadThemeFromBytes parses, validates, and resolves a Piglet-bundled theme
+// JSON payload in mode without writing a file to disk. Unlike disk themes
+// loaded via LoadThemeFromPath (which enforce upstream's strict schema),
+// bundled themes may define optional "primary" and extra color tokens in
+// "colors", each validated as a ColorValue and preserved on the theme.
+// pig additive (D91).
 func LoadThemeFromBytes(raw []byte, label string, mode TerminalColorMode) (*Theme, error) {
+	return loadThemeFromBytes(raw, label, mode, true)
+}
+
+func loadThemeFromBytes(raw []byte, label string, mode TerminalColorMode, allowExtraColors bool) (*Theme, error) {
 	data := text.StripBomBytes(raw)
 	if err := jsonparse.Validate(data); err != nil {
 		return nil, fmt.Errorf("Failed to parse theme %s: SyntaxError: %w", label, err)
 	}
 	// Pi validates every user-authored theme before use (theme-schema.ts).
-	if err := ValidateThemeJSON(label, data); err != nil {
+	if err := validateThemeJSON(label, data, allowExtraColors); err != nil {
 		return nil, err
 	}
 	var tj ThemeJSON
@@ -123,7 +132,7 @@ func loadThemeLabeled(path, label string, mode TerminalColorMode) (*Theme, error
 	if err != nil {
 		return nil, fmt.Errorf("read theme %s: %w", path, err)
 	}
-	return LoadThemeFromBytes(raw, label, mode)
+	return loadThemeFromBytes(raw, label, mode, false)
 }
 
 // loadUnregisteredTheme mirrors theme.ts loadTheme for a name that is neither built in nor registered (loadThemeJson): the theme of <custom themes directory>/<name>.json.
@@ -347,10 +356,21 @@ func resolveThemeWithMode(tj *ThemeJSON, mode TerminalColorMode) (*Theme, error)
 	}
 	tj.colorKeys = keys
 
+	isStandard := func(token string) bool {
+		return slices.ContainsFunc(themeColorTokens, func(t themeColorToken) bool {
+			return t.name == token
+		})
+	}
+
 	foregrounds := make([]ThemeTokenValue, 0, len(keys))
 	backgrounds := make([]ThemeTokenValue, 0, len(keys))
+	var extraTokens []ThemeTokenValue
 	for _, token := range keys {
 		entry := ThemeTokenValue{Token: token, Value: resolved[token]}
+		if !isStandard(token) {
+			extraTokens = append(extraTokens, entry)
+			continue
+		}
 		if themeBackgroundTokens[token] {
 			backgrounds = append(backgrounds, entry)
 		} else {
@@ -361,10 +381,50 @@ func resolveThemeWithMode(tj *ThemeJSON, mode TerminalColorMode) (*Theme, error)
 	if err != nil {
 		return nil, err
 	}
+	if len(extraTokens) > 0 {
+		extraColors := make(map[string]Color, len(extraTokens))
+		for _, entry := range extraTokens {
+			c, ok, err := parseThemeColorValue(entry.Value)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+			if entry.Token == "primary" {
+				theme.primaryColor = c
+			}
+			extraColors[entry.Token] = c
+		}
+		if len(extraColors) > 0 {
+			theme.extraColors = extraColors
+		}
+	}
 	theme.source = source
 	exportColors := resolveThemeExportColors(tj)
 	theme.ExportPageBg, theme.ExportCardBg, theme.ExportInfoBg = exportColors["pageBg"], exportColors["cardBg"], exportColors["infoBg"]
 	return theme, nil
+}
+
+func parseThemeColorValue(value ThemeColorValue) (Color, bool, error) {
+	switch {
+	case !value.isSet:
+		return nil, false, fmt.Errorf("Invalid color value: undefined")
+	case !value.IsIndex && value.Text == "":
+		return nil, false, nil
+	case value.IsIndex:
+		indexed, err := NewIndexedColor(value.Index)
+		if err != nil {
+			return nil, false, err
+		}
+		return indexed, true, nil
+	default:
+		parsed, err := ParseColor(value.Text)
+		if err != nil {
+			return nil, false, err
+		}
+		return parsed, true, nil
+	}
 }
 
 func cloneThemeJSON(tj *ThemeJSON) *ThemeJSON {

@@ -120,6 +120,9 @@ func darkThemeTokens(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	tokens := slices.Concat(slices.Collect(maps.Keys(file.Colors)), slices.Collect(maps.Keys(file.Export)))
+	if _, ok := file.Colors["primary"]; !ok {
+		tokens = append(tokens, "primary")
+	}
 	slices.Sort(tokens)
 	return tokens
 }
@@ -235,8 +238,12 @@ func TestTuiSurfaceThemePaletteMixesFaintTokensAndOmitsDefaultOnes(t *testing.T)
 			t.Fatalf("default token %s = %q, want absent", token, value)
 		}
 	}
-	if len(palette.Colors) != len(theme.concreteColors) {
-		t.Fatalf("palette has %d colors, the theme sets %d and no export colors", len(palette.Colors), len(theme.concreteColors))
+	wantCount := len(theme.concreteColors)
+	if _, hasAccent := palette.Colors["accent"]; hasAccent {
+		wantCount++ // optional "primary" falls back to "accent"
+	}
+	if len(palette.Colors) != wantCount {
+		t.Fatalf("palette has %d colors, want %d (theme sets %d concrete tokens + primary fallback)", len(palette.Colors), wantCount, len(theme.concreteColors))
 	}
 }
 

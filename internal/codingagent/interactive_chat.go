@@ -427,14 +427,63 @@ func (m *InteractiveMode) finishPackageUpdateCheck(goos string, updates []string
 	}
 }
 
-// updateTerminalTitle sets the title from the session name and the cwd.
-// Mirrors upstream updateTerminalTitle (interactive-mode.ts).
+// updateTerminalTitle sets the title from the extension override (when set) or
+// from the session name and the cwd. Mirrors upstream updateTerminalTitle
+// (interactive-mode.ts).
 func (m *InteractiveMode) updateTerminalTitle() {
 	name := ""
 	if session := m.currentSession(); session != nil {
 		name = session.GetSessionName()
 	}
-	m.setTerminalTitle(tui.BuildTerminalTitle(name, m.opts.CWD))
+	m.updateSessionTerminalTitle(name)
+}
+
+// updateSessionTerminalTitle writes the host title for sessionName unless a
+// native frontend owns the screen (leaving the frontend's own title alone) or
+// an extension owns the title (re-applying the extension's title instead of
+// overwriting it with the host default).
+func (m *InteractiveMode) updateSessionTerminalTitle(sessionName string) {
+	if m.frontendOwnsScreen() {
+		return
+	}
+	if title := m.currentExtensionTitle(); title != "" {
+		m.setTerminalTitle(title)
+		return
+	}
+	m.setTerminalTitle(tui.BuildTerminalTitle(sessionName, m.opts.CWD))
+}
+
+// setExtensionTitle records an extension's title override and writes it to the
+// terminal. An empty title hands the title back to the host default. When a
+// native frontend owns the screen, the host writes no title of its own.
+func (m *InteractiveMode) setExtensionTitle(title string) {
+	m.extensionTitleMu.Lock()
+	m.extensionTitle = title
+	m.extensionTitleMu.Unlock()
+	if m.frontendOwnsScreen() {
+		return
+	}
+	if title == "" {
+		m.updateTerminalTitle()
+		return
+	}
+	m.setTerminalTitle(title)
+}
+
+func (m *InteractiveMode) currentExtensionTitle() string {
+	m.extensionTitleMu.RLock()
+	defer m.extensionTitleMu.RUnlock()
+	return m.extensionTitle
+}
+
+func (m *InteractiveMode) clearExtensionTitle() {
+	m.extensionTitleMu.Lock()
+	m.extensionTitle = ""
+	m.extensionTitleMu.Unlock()
+}
+
+func (m *InteractiveMode) frontendOwnsScreen() bool {
+	return m.frontendSurfaceActive.Load()
 }
 
 // setTerminalTitle writes title on the terminal the renderer draws on, as every title write of Pi's interactive mode does

@@ -475,6 +475,11 @@ type Theme struct {
 	// or sets to one of the terminal's sixteen ANSI colors, is absent: it
 	// follows the terminal's own palette.
 	Colors map[string]string
+	// ExtraColors maps any extra color tokens supplied by a theme (for example
+	// Piglet-bundled themes with custom tokens) to "#rrggbb". Nil when the theme
+	// defines no extra tokens.
+	// pig additive (D91).
+	ExtraColors map[string]string
 }
 
 // Region is where a node sits.
@@ -569,6 +574,11 @@ type Editor struct {
 	// arrive in "dock.below" for frontends that do not inspect Autocomplete.
 	// pig additive (D91).
 	Autocomplete *Autocomplete
+	// Pastes maps collapsed paste marker IDs (the N in "[paste #N ...]") to
+	// their full pasted text, so a frontend can expand or preview markers.
+	// Nil when the editor holds no collapsed pastes.
+	// pig additive (D91).
+	Pastes map[int]string
 }
 
 // AutocompleteKind classifies an open [Autocomplete] popup.
@@ -657,6 +667,11 @@ type Selector struct {
 	// before acting on it, such as deleting a session, or "". While it is
 	// asked, the confirm key answers yes and the cancel key no.
 	Confirm string
+	// Backdrop requests how the background behind the selector is rendered:
+	// "" (default, leave underlying content as-is), "dim" (dim background
+	// cells outside the selector), or "opaque" (clear/mask background cells).
+	// pig additive (D91).
+	Backdrop OverlayBackdrop
 }
 
 // SelectorItem is one entry of a [Selector].
@@ -826,6 +841,9 @@ const (
 type ToolCard struct {
 	// Name is the tool name.
 	Name string
+	// ToolCallID identifies the tool call this card represents, or "" when unset.
+	// pig additive (D91).
+	ToolCallID string
 	// Arguments is the call's argument object, nil while its JSON is still
 	// incomplete. It is shared with PiG and must not be modified.
 	Arguments map[string]any
@@ -833,6 +851,14 @@ type ToolCard struct {
 	// "$ ls -la" or "read src/main.go".
 	Header string
 	Status ToolStatus
+	// WaitingForPermission reports that this tool call is currently waiting on
+	// a permission prompt (for example a permission dialog or approval hook).
+	// pig additive (D91).
+	WaitingForPermission bool
+	// PermissionRequestID identifies the active permission request this tool
+	// call is waiting on, when known; empty otherwise.
+	// pig additive (D91).
+	PermissionRequestID string
 	// Output is the result's plain text so far.
 	Output string
 	// Elapsed is the finished call's duration, or zero.
@@ -918,6 +944,9 @@ type Footer struct {
 	GitBranch string
 	// SessionName is the name the user gave the session, or "".
 	SessionName string
+	// SessionID is the current session's unique identifier, or "" when none.
+	// pig additive (D91).
+	SessionID string
 	// UsageTotals sums the usage of every entry of the session file.
 	UsageTotals UsageTotals
 	// LatestCacheHitRate is the percentage, from 0 to 100, of the latest
@@ -1050,7 +1079,7 @@ type FormOption struct {
 // pig additive (D91).
 type FormField struct {
 	ID          string
-	Kind        string // "radio" | "checkbox" | "text" | "textarea" | "number" | "select"
+	Kind        string // "radio" | "checkbox" | "text" | "textarea" | "number" | "select" | "url"
 	Label       string
 	Description string
 	Required    bool
@@ -1058,6 +1087,9 @@ type FormField struct {
 	Placeholder string
 	AllowOther  bool
 	Options     []FormOption
+	// URL is the target address for a "url" field (a link the user opens,
+	// labeled by Label). Empty for non-url fields.
+	URL string
 }
 
 // FormSection groups related fields inside a [FormCard].

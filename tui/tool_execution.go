@@ -68,8 +68,12 @@ type ToolExecutionComponent struct {
 	// paths to absolute file:// URLs for OSC-8 hyperlinks in the header.
 	Cwd string
 
-	State  ToolExecutionState
-	Output string
+	State ToolExecutionState
+	// waitingForPermission and permissionRequestID track an active permission
+	// prompt belonging to this tool call for frontend.ToolCard (D91).
+	waitingForPermission bool
+	permissionRequestID  string
+	Output               string
 
 	// Collapsed controls the renderer's expanded state. New tool cards start
 	// collapsed to match upstream; final results may apply tool-specific rules.
@@ -583,6 +587,26 @@ func (c *ToolExecutionComponent) MarkAborted() { c.aborted = true }
 
 // Aborted reports whether MarkAborted or FinalizeAborted ended the call.
 func (c *ToolExecutionComponent) Aborted() bool { return c.aborted }
+
+// SetWaitingForPermission marks whether this tool call is waiting on an active
+// permission prompt and records its optional permission request id (D91).
+func (c *ToolExecutionComponent) SetWaitingForPermission(waiting bool, requestID string) {
+	if !waiting {
+		requestID = ""
+	}
+	if c.waitingForPermission == waiting && c.permissionRequestID == requestID {
+		return
+	}
+	c.waitingForPermission = waiting
+	c.permissionRequestID = requestID
+	c.Invalidate()
+}
+
+// WaitingForPermission reports whether this tool call is waiting on a
+// permission prompt and returns its optional permission request id (D91).
+func (c *ToolExecutionComponent) WaitingForPermission() (bool, string) {
+	return c.waitingForPermission, c.permissionRequestID
+}
 
 // SetExpanded forces the body open or closed and records the user's
 // intent so subsequent SetResult calls don't snap it back. Used by

@@ -178,6 +178,7 @@ func toFrontendFormCard(formID string, req extension.FormDialogRequest, timeoutA
 				Placeholder: f.Placeholder,
 				AllowOther:  f.AllowOther,
 				Options:     opts,
+				URL:         f.URL,
 			}
 		}
 		sections[i] = frontend.FormSection{
@@ -330,6 +331,29 @@ func (u *ExtUIContext) runFallbackFormDialog(ctx context.Context, req extension.
 				} else {
 					values[field.ID] = raw
 				}
+			case "url":
+				urlStr := field.URL
+				if urlStr == "" {
+					if def, ok := field.Default.(string); ok {
+						urlStr = def
+					}
+				}
+				display := title
+				if urlStr != "" {
+					link := tui.Hyperlink(urlStr, urlStr)
+					if display != "" {
+						display = display + "\n" + link
+					} else {
+						display = link
+					}
+				}
+				if _, err := u.Select(ctx, display, []string{"Continue"}, opts); err != nil {
+					if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+						return extension.FormDialogResponse{Submitted: false}, nil
+					}
+					return extension.FormDialogResponse{}, err
+				}
+				values[field.ID] = urlStr
 			default:
 				raw, err := u.Input(ctx, title, field.Placeholder, opts)
 				if err != nil {

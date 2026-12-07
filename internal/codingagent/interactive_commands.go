@@ -436,7 +436,7 @@ func (m *InteractiveMode) buildSlashContext(ctx context.Context) *SlashContext {
 		// Update terminal title + status-line name
 		// whenever /name sets a new session name.
 		OnNameChange: func(name string) {
-			m.setTerminalTitle(tui.BuildTerminalTitle(name, m.opts.CWD))
+			m.updateSessionTerminalTitle(name)
 			m.statusLine.SetName(name)
 		},
 		FlushCompactionQueue: func() {

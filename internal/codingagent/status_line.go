@@ -58,6 +58,8 @@ type FooterComponent struct {
 	// as upstream footer.ts sums every session entry's stored usage.
 	usageTotals func() footerUsageTotals
 	// routedModel reads, under a virtual model selection, the physical model of the latest response on each render (footer.ts reads session.routedModel).
+	// sessionID reads the current session's ID on each render for frontend.Footer (D91).
+	sessionID   func() string
 	routedModel func() *RoutedModelSelection
 	// subscriptionFor decides the "(sub)" marker for a newly bound model.
 	subscriptionFor func(*ai.Model) bool
@@ -189,7 +191,7 @@ type FooterSession interface {
 func (s *FooterComponent) SetSession(session FooterSession) {
 	s.mu.Lock()
 	if session == nil {
-		s.usageTotals, s.routedModel = nil, nil
+		s.usageTotals, s.routedModel, s.sessionID = nil, nil, nil
 	} else {
 		s.usageTotals = func() footerUsageTotals {
 			manager := session.SessionManager()
@@ -199,6 +201,13 @@ func (s *FooterComponent) SetSession(session FooterSession) {
 			return manager.FooterUsageTotals()
 		}
 		s.routedModel = session.RoutedModelSelection
+		s.sessionID = func() string {
+			manager := session.SessionManager()
+			if manager == nil {
+				return ""
+			}
+			return manager.ID()
+		}
 	}
 	s.mu.Unlock()
 	s.Invalidate()
@@ -355,7 +364,7 @@ func (s *FooterComponent) Render(width int) []string {
 // the session's locks, without holding s.mu.
 func (s *FooterComponent) footerSources() (footerUsageTotals, *RoutedModelSelection, footerSnapshot) {
 	s.mu.RLock()
-	source, routedSource := s.usageTotals, s.routedModel
+	source, routedSource, sessionIDSource := s.usageTotals, s.routedModel, s.sessionID
 	s.mu.RUnlock()
 	var totals footerUsageTotals
 	if source != nil {
@@ -365,8 +374,12 @@ func (s *FooterComponent) footerSources() (footerUsageTotals, *RoutedModelSelect
 	if routedSource != nil {
 		routed = routedSource()
 	}
+	var sessionID string
+	if sessionIDSource != nil {
+		sessionID = sessionIDSource()
+	}
 	cwd, gitBranch, providerCount, extensionStatuses := s.snapshot()
-	return totals, routed, footerSnapshot{cwd: cwd, gitBranch: gitBranch, providerCount: providerCount, extensionStatuses: extensionStatuses}
+	return totals, routed, footerSnapshot{cwd: cwd, gitBranch: gitBranch, providerCount: providerCount, extensionStatuses: extensionStatuses, sessionID: sessionID}
 }
 
 // footerSnapshot is the footer data provider's state, read together without holding s.mu.
@@ -374,6 +387,7 @@ type footerSnapshot struct {
 	cwd, gitBranch    string
 	providerCount     int
 	extensionStatuses map[string]string
+	sessionID         string
 }
 
 // footerDataLocked snapshots the footer's inputs; the caller holds s.mu.
@@ -382,6 +396,7 @@ func (s *FooterComponent) footerDataLocked(totals footerUsageTotals, routed *Rou
 		model:                   s.model,
 		agentName:               s.agentName,
 		sessionName:             s.name,
+		sessionID:               snap.sessionID,
 		cwd:                     snap.cwd,
 		gitBranch:               snap.gitBranch,
 		usage:                   totals,
@@ -410,6 +425,7 @@ type footerData struct {
 	model                   *ai.Model
 	agentName               string
 	sessionName             string
+	sessionID               string
 	cwd                     string
 	gitBranch               string
 	usage                   footerUsageTotals

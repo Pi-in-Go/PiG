@@ -230,6 +230,7 @@ type ExtensionUIContext struct {
 type ExtensionUIDialogOptions struct {
 	Timeout     *float64 `json:"timeout,omitempty"`
 	BlockedKind string   `json:"blockedKind,omitempty"`
+	Backdrop    string   `json:"backdrop,omitempty"`
 }
 
 // ExtensionWidgetOptions is Pi's ExtensionWidgetOptions: Placement is "aboveEditor" or "belowEditor".

@@ -102,6 +102,10 @@ type ExtensionUIDialogOptions struct {
 	// ("permission", "question", or "auth"). Empty uses the dialog's default ("permission"
 	// for confirm, "question" for select and input).
 	BlockedKind tui.ProgramStatusKind `json:"blockedKind,omitempty"`
+	// Backdrop requests how the background behind the dialog is rendered:
+	// "" (default), "dim", or "opaque".
+	// pig additive (D91).
+	Backdrop string `json:"backdrop,omitempty"`
 }
 
 // WorkingIndicatorOptions mirrors upstream WorkingIndicatorOptions.

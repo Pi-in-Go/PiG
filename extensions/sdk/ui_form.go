@@ -12,7 +12,7 @@ type FormOption struct {
 // pig additive (D91).
 type FormField struct {
 	ID          string       `json:"id"`
-	Kind        string       `json:"kind"` // "radio" | "checkbox" | "text" | "textarea" | "number" | "select"
+	Kind        string       `json:"kind"` // "radio" | "checkbox" | "text" | "textarea" | "number" | "select" | "url"
 	Label       string       `json:"label"`
 	Description string       `json:"description,omitempty"`
 	Required    bool         `json:"required,omitempty"`
@@ -20,6 +20,7 @@ type FormField struct {
 	Placeholder string       `json:"placeholder,omitempty"`
 	AllowOther  bool         `json:"allowOther,omitempty"`
 	Options     []FormOption `json:"options,omitempty"`
+	URL         string       `json:"url,omitempty"`
 }
 
 // FormSection groups related fields inside a [FormDialogRequest].

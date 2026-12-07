@@ -40,6 +40,7 @@ type UITheme struct {
 	mode        string
 	appearance  ThemeAppearance
 	colors      map[string]Color
+	extraColors map[string]Color
 }
 
 // themePalette is the wire shape of the host's theme palette.
@@ -52,6 +53,7 @@ type themePalette struct {
 	Mode        any            `json:"mode"`
 	Appearance  any            `json:"appearance"`
 	Colors      map[string]any `json:"colors"`
+	ExtraColors map[string]any `json:"extraColors"`
 	SourceInfo  *SourceInfo    `json:"sourceInfo"`
 }
 
@@ -73,6 +75,7 @@ func decodeUITheme(raw json.RawMessage) (UITheme, bool) {
 		noModifiers: palette.Modifiers != nil && !*palette.Modifiers,
 		mode:        "truecolor",
 		colors:      decodeThemeColors(palette.Colors),
+		extraColors: decodeThemeColors(palette.ExtraColors),
 	}
 	if appearance, ok := palette.Appearance.(string); ok && (appearance == "light" || appearance == "dark") {
 		theme.appearance = ThemeAppearance(appearance)
@@ -334,6 +337,17 @@ func (t UITheme) Appearance() ThemeAppearance { return t.appearance }
 
 // Colors returns a concrete color for every theme token (upstream Theme.colors). A token set to the terminal default carries the terminal's reported color, or the host's guess from the appearance, and a faint token is mixed toward the background. The host resolves them with the palette. The map is a copy.
 func (t UITheme) Colors() map[string]Color { return maps.Clone(t.colors) }
+
+// ExtraColors returns any extra color tokens supplied by the theme (such as
+// Piglet-bundled themes with custom tokens), or nil when none are defined.
+// The map is a copy.
+// pig additive (D91).
+func (t UITheme) ExtraColors() map[string]Color {
+	if len(t.extraColors) == 0 {
+		return nil
+	}
+	return maps.Clone(t.extraColors)
+}
 
 // Style renders text in style (upstream Theme.style). A token is accepted only in its own slot, because "" (terminal default) means the default foreground or background depending on the slot. An unknown token is upstream's "Unknown theme color" error. A color renders in the theme's color mode. Unlike [UITheme.Bold], the attributes are drawn whatever the host's chalk level is.
 func (t UITheme) Style(text string, style ThemeStyle) (string, error) {

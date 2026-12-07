@@ -156,6 +156,7 @@ func (m *InteractiveMode) resetExtensionUI() {
 	}
 	m.setRemoteEditor(nil)
 	m.resetAutocompleteWrappers()
+	m.clearExtensionTitle()
 	m.updateTerminalTitle()
 	m.resetWorkingStatus()
 	if m.hiddenThinkingLabel != nil {

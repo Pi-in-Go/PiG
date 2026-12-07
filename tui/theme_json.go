@@ -123,6 +123,19 @@ func (e *themeSchemaErrors) add(err themeSchemaError) {
 // validateThemeJson (theme-schema.ts): a name containing "/" is rejected before
 // the schema runs.
 func ValidateThemeJSON(label string, data []byte) error {
+	return validateThemeJSON(label, data, false)
+}
+
+// ValidateBundledThemeJSON validates one Piglet-bundled theme document. It
+// enforces all upstream required tokens and color value rules, while allowing
+// additional color tokens in "colors" (including optional "primary" and
+// piglet-defined extra tokens) and validating each extra token as a ColorValue.
+// pig additive (D91).
+func ValidateBundledThemeJSON(label string, data []byte) error {
+	return validateThemeJSON(label, data, true)
+}
+
+func validateThemeJSON(label string, data []byte, allowExtraColors bool) error {
 	var root any
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
@@ -135,7 +148,7 @@ func ValidateThemeJSON(label string, data []byte) error {
 		}
 	}
 	var errs themeSchemaErrors
-	checkThemeDocument(&errs, root, data)
+	checkThemeDocument(&errs, root, data, allowExtraColors)
 	if len(errs.list) > 0 {
 		return errors.New(formatThemeSchemaErrors(label, errs.list))
 	}
@@ -157,7 +170,7 @@ func checkAdditionalProperties(errs *themeSchemaErrors, path string, keys []stri
 	}
 }
 
-func checkThemeDocument(errs *themeSchemaErrors, root any, data []byte) {
+func checkThemeDocument(errs *themeSchemaErrors, root any, data []byte, allowExtraColors bool) {
 	object, ok := root.(map[string]any)
 	if !ok {
 		errs.add(themeSchemaError{path: "", message: "must be object"})
@@ -186,7 +199,7 @@ func checkThemeDocument(errs *themeSchemaErrors, root any, data []byte) {
 		}
 	}
 	if value, present := object["colors"]; present {
-		checkThemeColors(errs, value, themeObjectKeys(data, "colors"))
+		checkThemeColors(errs, value, themeObjectKeys(data, "colors"), allowExtraColors)
 	}
 	if value, present := object["export"]; present {
 		exports, ok := value.(map[string]any)
@@ -230,7 +243,7 @@ func checkThemeName(errs *themeSchemaErrors, value any) {
 	}
 }
 
-func checkThemeColors(errs *themeSchemaErrors, value any, keys []string) {
+func checkThemeColors(errs *themeSchemaErrors, value any, keys []string, allowExtraColors bool) {
 	colors, ok := value.(map[string]any)
 	if !ok {
 		errs.add(themeSchemaError{path: "/colors", message: "must be object"})
@@ -243,14 +256,27 @@ func checkThemeColors(errs *themeSchemaErrors, value any, keys []string) {
 		}
 	}
 	checkRequired(errs, "/colors", colors, required)
-	checkAdditionalProperties(errs, "/colors", keys, func(key string) bool {
+	isKnown := func(key string) bool {
 		return slices.ContainsFunc(themeColorTokens, func(token themeColorToken) bool {
 			return token.name == key
 		})
-	})
+	}
+	if !allowExtraColors {
+		checkAdditionalProperties(errs, "/colors", keys, isKnown)
+	}
 	for _, token := range themeColorTokens {
 		if value, present := colors[token.name]; present {
 			checkThemeColorValue(errs, "/colors/"+token.name, value)
+		}
+	}
+	if allowExtraColors {
+		for _, key := range jsPropertyOrder(keys) {
+			if isKnown(key) {
+				continue
+			}
+			if value, present := colors[key]; present {
+				checkThemeColorValue(errs, "/colors/"+key, value)
+			}
 		}
 	}
 }

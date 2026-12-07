@@ -472,6 +472,13 @@ func (e *Editor) ClearPastes() {
 	e.pasteCounter = 0
 }
 
+// Pastes returns a copy of the editor's collapsed paste store (marker ID to
+// full text), or nil when no collapsed pastes are present.
+// pig additive (D91).
+func (e *Editor) Pastes() map[int]string {
+	return clonePastes(e.pastes)
+}
+
 // AddToHistory trims JavaScript whitespace and adds a submitted prompt for Up/Down navigation.
 // A prompt already in history moves to the most recent position instead of being added twice; it skips empty strings and retains at most 100 entries.
 // upstream: packages/tui/src/components/editor.ts::addToHistory (Pi 06a20368a7, #12370).

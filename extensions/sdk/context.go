@@ -514,6 +514,10 @@ type DialogOptions struct {
 	// BlockedKind sets the kind of blocked program status (OSC 7501) the dialog reports
 	// ("permission", "question", or "auth"). Empty uses the dialog's default.
 	BlockedKind string `json:"blockedKind,omitempty"`
+	// Backdrop requests how the background behind the dialog is rendered:
+	// "" (default), "dim", or "opaque".
+	// pig additive (D91).
+	Backdrop string `json:"backdrop,omitempty"`
 }
 
 // SelectWithOptions is [Context.Select] with upstream's dialog options.

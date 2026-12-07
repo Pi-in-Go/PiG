@@ -378,6 +378,7 @@ func (e *ExtensionSelectorComponent) NativeNode() (frontend.Node, bool) {
 		Title:       plainText(title),
 		Description: plainText(description),
 		Items:       make([]frontend.SelectorItem, len(e.options)),
+		Backdrop:    frontend.OverlayBackdrop(e.backdrop),
 	}
 	for i, option := range e.options {
 		node.Items[i] = frontend.SelectorItem{ID: strconv.Itoa(i), Label: plainText(option)}
@@ -425,7 +426,8 @@ func (s *SettingsList) NativeNode() (frontend.Node, bool) {
 func selectorsEqual(a, b frontend.Selector) bool {
 	return a.Title == b.Title && a.Description == b.Description && a.Searchable == b.Searchable &&
 		a.Query == b.Query && a.Selected == b.Selected && a.Tab == b.Tab && a.Status == b.Status &&
-		a.Loading == b.Loading && a.Confirm == b.Confirm && slices.Equal(a.Items, b.Items) && slices.Equal(a.Tabs, b.Tabs)
+		a.Loading == b.Loading && a.Confirm == b.Confirm && a.Backdrop == b.Backdrop &&
+		slices.Equal(a.Items, b.Items) && slices.Equal(a.Tabs, b.Tabs)
 }
 
 func settingsEqual(a, b frontend.Settings) bool {

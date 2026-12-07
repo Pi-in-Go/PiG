@@ -404,7 +404,10 @@ func dialogBlockedKind(kind, fallback tui.ProgramStatusKind) tui.ProgramStatusKi
 }
 
 func (u *ExtUIContext) Select(ctx context.Context, title string, options []string, opts extension.ExtensionUIDialogOptions) (string, error) {
-	sel := tui.NewExtensionSelectorComponent(title, options, nil, nil, tui.ExtensionSelectorOptions{OnToggleToolsExpanded: u.m.toggleAllTools})
+	sel := tui.NewExtensionSelectorComponent(title, options, nil, nil, tui.ExtensionSelectorOptions{
+		OnToggleToolsExpanded: u.m.toggleAllTools,
+		Backdrop:              opts.Backdrop,
+	})
 	return u.runDialog(ctx, sel, sel.HandleInput, func() (string, bool, bool) {
 		return sel.SelectedValue(), sel.Done(), sel.Cancelled()
 	}, dialogCountdown{timeout: dialogTimeout(opts), start: sel.StartCountdown, dispose: sel.Dispose}, DialogBlockedStatus(dialogBlockedKind(opts.BlockedKind, tui.ProgramStatusKindQuestion), title))
@@ -702,7 +705,7 @@ func (m *InteractiveMode) setBuiltInHeader(expanded bool) {
 }
 
 func (u *ExtUIContext) SetTitle(title string) {
-	u.m.setTerminalTitle(title)
+	u.m.setExtensionTitle(title)
 }
 
 // RunRemoteOverlay mounts remote custom UI as an overlay or editor-slot replacement and waits for its result. The owner loop mounts the component and transfers renderer focus; this caller drains its modal input lease off-loop while the component has focus. Normal completion restores the editor slot and focus before returning.
@@ -1135,6 +1138,9 @@ func ExtensionThemePalette(theme *tui.Theme) extension.Theme {
 		// appearance and colors are upstream Theme.appearance and Theme.colors (theme.ts:311-336). The host resolves them: they depend on the terminal's reported colors, which the extension process cannot see.
 		"appearance": string(theme.Appearance()),
 		"colors":     extensionThemeColors(theme.Colors()),
+	}
+	if extra := theme.ExtraColors(); len(extra) > 0 {
+		palette["extraColors"] = extensionThemeColors(extra)
 	}
 	// sourcePath is upstream Theme.sourcePath: the file a custom theme was loaded from, absent for built-in themes. The theme's own field wins, so a theme that no registry holds still reports it; a theme the registry recorded a file for without carrying it falls back to the registry's record.
 	path := theme.SourcePath

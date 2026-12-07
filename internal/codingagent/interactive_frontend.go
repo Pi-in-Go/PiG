@@ -118,9 +118,11 @@ func (m *InteractiveMode) openFrontend() {
 	m.rendererMu.Lock()
 	defer m.rendererMu.Unlock()
 	m.surface = surface
+	m.frontendSurfaceActive.Store(true)
 	// The surface replaces the renderer and keeps its debug key, as a renderer switch carries onDebug (interactive-mode.ts:900, :920).
 	surface.SetOnDebug(m.tuiInst.OnDebug())
 	m.tuiInst = surface
+	m.rememberDrawTerminal()
 	// The fullscreen renderer built for this run never starts.
 	m.altScreen = nil
 	m.applyBaseRendererWiring()
@@ -307,6 +309,7 @@ func footerNode(d footerData) frontend.Footer {
 		Cwd:         footerCwd(d.cwd),
 		GitBranch:   d.gitBranch,
 		SessionName: d.sessionName,
+		SessionID:   d.sessionID,
 		UsageTotals: frontend.UsageTotals{
 			Input:      d.usage.input,
 			Output:     d.usage.output,
@@ -518,6 +521,7 @@ func (m *InteractiveMode) leaveFrontend(reason string) {
 		surface.HideOverlay()
 	}
 	m.surface = nil
+	m.frontendSurfaceActive.Store(false)
 	m.teardownCurrentTui()
 	m.createInteractiveTui(m.runCtx)
 	m.rewireRenderer()

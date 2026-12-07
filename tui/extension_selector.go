@@ -52,6 +52,9 @@ type ExtensionSelectorComponent struct {
 	// preview draws the right column beside the option rows for the highlighted option, or is nil for upstream's
 	// selector, which has no preview column.
 	preview func(selectedIndex int) []string
+	// backdrop requests how a native frontend renders the background behind the
+	// selector ("", "dim", or "opaque"). pig additive (D91).
+	backdrop string
 }
 
 // ExtensionSelectorOptions mirrors upstream ExtensionSelectorOptions (extension-selector.ts:12-17).
@@ -66,6 +69,9 @@ type ExtensionSelectorOptions struct {
 	Description string
 	// Dispatch runs each countdown second on the loop that owns the component; upstream's interval runs on its event loop. A nil Dispatch runs it on the timer goroutine.
 	Dispatch func(func())
+	// Backdrop requests how a native frontend renders the background behind the
+	// selector ("", "dim", or "opaque"). pig additive (D91).
+	Backdrop string
 }
 
 // NewExtensionSelectorComponent creates a generic selector overlay, as upstream's constructor does (extension-selector.ts:30-85).
@@ -87,6 +93,7 @@ func NewExtensionSelectorComponent(title string, options []string, onSelect func
 		titleText:             NewPaddedText(styledDialogTitle(title), 1, 0, nil),
 		listContainer:         NewContainer(),
 	}
+	e.backdrop = opts.Backdrop
 	if opts.Description != "" {
 		e.description = opts.Description
 		e.descriptionText = ActiveTheme().Fg("text", opts.Description)

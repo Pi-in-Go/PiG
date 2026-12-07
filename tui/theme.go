@@ -121,6 +121,14 @@ type Theme struct {
 	ownAppearance    ThemeAppearance
 	resolvedColorSet atomic.Pointer[resolvedThemeColors]
 
+	// extraColors holds resolved extra color tokens (e.g. from Piglet-bundled
+	// themes) that are outside upstream's standard ThemeColor/ThemeBg set.
+	// pig additive (D91).
+	extraColors map[string]Color
+	// primaryColor is the optional "primary" color token; nil when absent
+	// (in which case PrimaryColor / frontend.Theme.Colors["primary"] falls back to "accent").
+	// pig additive (D91).
+	primaryColor Color
 	// mode is the color mode the ANSI fields were built for (theme.ts
 	// Theme.mode). The zero value is truecolor.
 	mode TerminalColorMode
@@ -937,6 +945,31 @@ func (t *Theme) Colors() map[string]Color {
 	resolved := &resolvedThemeColors{terminal: terminal, colors: colors}
 	t.resolvedColorSet.Store(resolved)
 	return colors
+}
+
+// ExtraColors returns a copy of any extra color tokens defined by the theme
+// outside upstream's standard token set (for example Piglet-bundled themes),
+// or nil when the theme defines none.
+// pig additive (D91).
+func (t *Theme) ExtraColors() map[string]Color {
+	if t == nil || len(t.extraColors) == 0 {
+		return nil
+	}
+	return maps.Clone(t.extraColors)
+}
+
+// PrimaryColor returns the theme's optional "primary" color, falling back to
+// "accent" when "primary" was not explicitly defined.
+// pig additive (D91).
+func (t *Theme) PrimaryColor() (Color, bool) {
+	if t == nil {
+		return nil, false
+	}
+	if t.primaryColor != nil {
+		return t.primaryColor, true
+	}
+	c, ok := t.Colors()["accent"]
+	return c, ok
 }
 
 // createSystemTheme generates the system theme from the terminal's reported colors (grayscale while they are pending).

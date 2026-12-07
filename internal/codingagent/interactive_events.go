@@ -323,7 +323,7 @@ func (m *InteractiveMode) applyAgentEvent(ev agent.AgentEvent) {
 	}
 	switch e := ev.(type) {
 	case agent.SessionInfoChangedEvent:
-		m.setTerminalTitle(tui.BuildTerminalTitle(e.Name, m.opts.CWD))
+		m.updateSessionTerminalTitle(e.Name)
 		m.statusLine.SetName(e.Name)
 		m.tuiInst.RequestRender()
 
