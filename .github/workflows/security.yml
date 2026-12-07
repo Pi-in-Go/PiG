@@ -247,7 +247,7 @@ jobs:
       - name: Scan only the checked-out history
         shell: bash
         run: git for-each-ref --format='delete %(refname)' refs/remotes refs/tags | git update-ref --no-deref --stdin
-      # Use the checksum-pinned gitleaks CLI for every event (matching preflight's pinned 8.30.1 release):
+      # Use the checksum-pinned gitleaks CLI for every event (matching preflight's pinned release):
       # gitleaks-action requires a paid license on GitHub organizations.
       # Scan ranges:
       # - pull_request: secret-scan-range.sh "$BASE_SHA" "$HEAD_SHA" (--no-merges $range)

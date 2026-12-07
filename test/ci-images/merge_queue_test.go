@@ -911,9 +911,10 @@ func TestChangeClassifierReadsMergeGroups(t *testing.T) {
 	}
 }
 
-// gitleaks-action reports "event not yet supported" on merge_group and fails the job; the commits of a merge group are the pull
-// request's own, which its pull_request run scanned. TruffleHog runs in both and scans the commits the queue added. The two
-// scanners are separate jobs so each has its own timeout, and the result job requires both.
+// Gitleaks runs via the checksum-pinned CLI on pull_request (using secret-scan-range.sh), push, schedule, and
+// workflow_dispatch, and skips merge_group because the commits of a merge group are the pull request's own, which its
+// pull_request run scanned. TruffleHog runs on every event and scans the merge group's range. The two scanners are
+// separate jobs so each has its own timeout, and the result job requires both.
 func TestSecretScanRunsInTheMergeGroup(t *testing.T) {
 	workflow := readWorkflow(t, "security.yml")
 	var gitleaks, pullRequestGitleaks, trufflehog bool
@@ -928,21 +929,22 @@ func TestSecretScanRunsInTheMergeGroup(t *testing.T) {
 		for _, step := range job.Steps {
 			switch {
 			case strings.HasPrefix(step.Uses, "gitleaks/gitleaks-action@"):
+				t.Errorf("%s uses gitleaks-action, which requires a paid org license; use the checksum-pinned CLI", name)
+			case step.Name == "Gitleaks":
 				gitleaks = true
 				if name != "secret-scan-gitleaks" {
 					t.Errorf("%s runs Gitleaks", name)
 				}
-				if step.If != "github.event_name != 'merge_group' && github.event_name != 'pull_request'" {
-					t.Errorf("the Gitleaks step has if: %q, want it skipped on merge_group, which the action rejects, and on pull_request, which secret-scan-range.sh scans", step.If)
+				if step.If != "github.event_name != 'merge_group'" {
+					t.Errorf("the Gitleaks step has if: %q, want it skipped only on merge_group", step.If)
 				}
-			case step.Name == "Gitleaks (pull request)":
-				if name != "secret-scan-gitleaks" || step.If != "github.event_name == 'pull_request'" {
-					t.Errorf("the pull request Gitleaks step is in %s with if: %q", name, step.If)
+				if !strings.Contains(step.Run, "sha256sum --check") {
+					t.Errorf("the Gitleaks step must verify the CLI archive checksum: %s", step.Run)
 				}
 				if !strings.Contains(step.Run, "automation/ci/secret-scan-range.sh") || strings.Contains(step.Run, "--first-parent") {
-					t.Errorf("the pull request Gitleaks step must scan the range of secret-scan-range.sh without --first-parent, which hides merged member commits: %s", step.Run)
+					t.Errorf("the Gitleaks step must scan pull_request via secret-scan-range.sh without --first-parent, which hides merged member commits: %s", step.Run)
 				}
-				pullRequestGitleaks = true
+				pullRequestGitleaks = strings.Contains(step.Run, "pull_request)")
 			case strings.HasPrefix(step.Uses, "trufflesecurity/trufflehog@"):
 				trufflehog = true
 				if name != "secret-scan-trufflehog" {
