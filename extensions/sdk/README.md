@@ -96,3 +96,10 @@ An extension cannot set upstream's `Extension.replaceable`: the CLI sets it on i
 ## Child agent sessions
 
 `ctx.CreateAgentSession(sdk.CreateAgentSessionOptions{...})` is Pi's `createAgentSession`: a child agent session over the host's model runtime that your extension prompts (`Prompt`, `Steer`, `FollowUp`), observes (`Subscribe`), aborts (`Abort`) and disposes (`Dispose`), with `CustomTools` served by this extension. Calls block as Pi's Promises resolve; the session ends with the connection. See [Child agent sessions](../../docs/extension-authoring.md#child-agent-sessions-createagentsession).
+
+## Host and TUI extensions (PiG additive)
+
+- `Context.UnregisterTool(name string) error` / `Extension.UnregisterTool(name string) error`: removes a tool previously registered by the calling extension at run time and refreshes the host tool registry and active tool set; refuses tools the extension does not own.
+- `Context.SetNextRequestToolChoice(choice any) error`: overrides `tool_choice` (`"none"`, `"auto"`, `"any"`, or a provider-specific object) for the very next provider request only; adapters that do not support tool choice ignore it.
+- `AutocompleteProvider.TriggerLayouts map[string]AutocompleteTriggerLayout`: sets per-trigger-prefix `MinPrimaryColumnWidth`, `MaxPrimaryColumnWidth`, and `MaxVisible` for the editor autocomplete popup.
+- `Context.OnRenderedFrame(handler RenderedFrameHandler) (func(), error)`: subscribes to rendered frames (`RenderedFrame{Width, Height, Lines}`) emitted by the host TUI; zero overhead on the renderer when no extension subscribes.

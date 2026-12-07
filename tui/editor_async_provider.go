@@ -16,9 +16,20 @@ import (
 	"github.com/MichaelKinsy/PiG/tui/widthx"
 )
 
+// AutocompleteTriggerLayout customizes the autocomplete popup's primary-column
+// width bounds and visible row limit for one trigger prefix (such as "@").
+// Zero values leave the editor's defaults in effect.
+// pig additive (D666).
+type AutocompleteTriggerLayout struct {
+	MinPrimaryColumnWidth int `json:"minPrimaryColumnWidth,omitempty"`
+	MaxPrimaryColumnWidth int `json:"maxPrimaryColumnWidth,omitempty"`
+	MaxVisible            int `json:"maxVisible,omitempty"`
+}
+
 // AsyncAutocompleteProvider runs a complete provider chain off the editor loop. Provider columns are byte offsets; the native editor converts its UTF-16 positions at this boundary.
 type AsyncAutocompleteProvider struct {
 	TriggerCharacters           []string
+	TriggerLayouts              map[string]AutocompleteTriggerLayout
 	GetSuggestions              func(context.Context, []string, int, int, bool) (*AutocompleteSuggestions, error)
 	ApplyCompletion             func(context.Context, []string, int, int, AutocompleteItem, string) ([]string, int, int, error)
 	ShouldTriggerFileCompletion func(context.Context, []string, int, int) (bool, error)

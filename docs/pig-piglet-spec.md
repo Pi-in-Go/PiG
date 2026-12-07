@@ -141,6 +141,31 @@ Allowed sources initially are `workspace` and `user`. Empty or omitted lists in 
 
 External-harness adapters belong to the harness extension and its own namespaced config, not Piglet schema.
 
+## Ambient isolation
+
+A Piglet may declare `ambientIsolation` with per-kind booleans (`extensions`, `skills`, `prompts`, `themes`) to prevent ambient user/project resources from loading even when `discovery` would otherwise allow them. All fields default to `false` (unchanged behaviour):
+
+```yaml
+ambientIsolation:
+  extensions: true
+  skills: false
+  prompts: false
+  themes: false
+```
+
+When `ambientIsolation.extensions: true` is set, users can still opt specific named ambient extensions back in through global `settings.json` using `pigletAmbientExtensions`, keyed by Piglet name or `"*"` for all Piglets:
+
+```json
+{
+  "pigletAmbientExtensions": {
+    "*": ["safety-guard"],
+    "my-piglet": ["my-helper"]
+  }
+}
+```
+
+Ambient extensions skipped by isolation are reported in startup diagnostics, `pig diagnose`, and `pig status` (with `ignored: "piglet-isolation"`), naming the setting that would load them. Narrowing or removing `ambientIsolation` in a derived Piglet requires `extends.allowWiden: true`.
+
 ## Derivation
 
 `extends` owns source, version constraint, widening intent, and removals. `source` is optional only in an overlay on a Piglet Binary (D202), where it names the Binary. Depth is eight with cycle detection and exact source digests. Every base/child resolves its own paths before merge. Whole fields replace; named collections preserve base order, replace by identity, append new identities, and remove only existing identities. Unsafe widening and dangling Package aliases fail. Release/build/ derivation metadata does not inherit into effective composition.

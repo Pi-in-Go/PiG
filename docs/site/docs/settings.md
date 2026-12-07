@@ -124,6 +124,8 @@ To turn cache warming off, choose `off` for **Cache warming** in `/settings`, or
 | `lastChangelogVersion` | string |  | Last changelog version shown. PiG writes this. |
 | `extensionChangelogVersions` | object |  | Last seen changelog version per extension package, keyed by package source and scope. PiG writes this. |
 | `pigletChangelogVersions` | object |  | PiG-only. Last changelog version shown per Piglet, keyed by Piglet name. PiG writes this. |
+| `pigletThemes` | object |  | PiG-only. Selected theme per Piglet, keyed by Piglet name. PiG writes this. |
+| `pigletAmbientExtensions` | object |  | PiG-only (D666). Opts named ambient extensions back into isolated Piglets (`ambientIsolation.extensions: true`), keyed by Piglet name or `"*"` for all Piglets. Global setting only. |
 
 ## Images and terminal
 

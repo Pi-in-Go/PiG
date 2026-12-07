@@ -72,8 +72,17 @@ func TestPigletFusedConflictWithAmbientExtensionSucceedsWithWarning(t *testing.T
 		"web_search": "ambient web search",
 		"extra_tool": "ambient extra tool",
 	}, "search-flag")
+	// Also register a clashing slash command and a non-clashing slash command on the ambient extension.
+	ambientSrc, err := os.ReadFile(ambientEntry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ambientWithCmd := strings.Replace(string(ambientSrc), "\n}\n", "\n  pi.registerCommand(\"search\", { description: \"ambient search cmd\", handler: async () => {} });\n  pi.registerCommand(\"ambient-only\", { description: \"ambient only cmd\", handler: async () => {} });\n}\n", 1)
+	if err := os.WriteFile(ambientEntry, []byte(ambientWithCmd), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
-	// Simulate a fused piglet extension registering "web_search" and "--search-flag".
+	// Simulate a fused piglet extension registering "web_search", "--search-flag", and "/search".
 	const fusedName = "oh-my-pig"
 	fusedPath := "builtin:" + fusedName
 	fusedServe := func(conn net.Conn) error {
@@ -84,6 +93,7 @@ func TestPigletFusedConflictWithAmbientExtensionSucceedsWithWarning(t *testing.T
 				return "from-piglet", nil
 			})
 			ext.Flag("search-flag", sdk.FlagOptions{Type: sdk.FlagBoolean, Description: "piglet search flag"})
+			ext.Command("search", "piglet search cmd", func(_ sdk.Context, _ string) error { return nil })
 			return ext
 		})
 	}
@@ -156,7 +166,7 @@ func TestPigletFusedConflictWithAmbientExtensionSucceedsWithWarning(t *testing.T
 	if len(warnings) != 1 {
 		t.Fatalf("got %d warnings for %s, want 1; all diagnostics = %#v", len(warnings), ambientEntry, build.ExtensionDiagnostics)
 	}
-	for _, want := range []string{"web_search", "--search-flag", fusedPath} {
+	for _, want := range []string{"web_search", "--search-flag", `command "/search"`, fusedPath} {
 		if !strings.Contains(warnings[0].Message, want) {
 			t.Errorf("warning %q missing %q", warnings[0].Message, want)
 		}
@@ -187,6 +197,22 @@ func TestPigletFusedConflictWithAmbientExtensionSucceedsWithWarning(t *testing.T
 	}
 	if !slices.Equal(flagDescs, []string{"piglet search flag"}) {
 		t.Errorf("search-flag registrations = %q, want only piglet's", flagDescs)
+	}
+	// The piglet's /search command wins and the ambient extension's non-clashing /ambient-only stays.
+	var searchCmds, ambientOnlyCmds []string
+	for _, cmd := range runner.Commands() {
+		switch cmd.Name {
+		case "search":
+			searchCmds = append(searchCmds, cmd.Description)
+		case "ambient-only":
+			ambientOnlyCmds = append(ambientOnlyCmds, cmd.Description)
+		}
+	}
+	if !slices.Equal(searchCmds, []string{"piglet search cmd"}) {
+		t.Errorf("/search commands = %q, want only piglet's", searchCmds)
+	}
+	if !slices.Equal(ambientOnlyCmds, []string{"ambient only cmd"}) {
+		t.Errorf("/ambient-only commands = %q, want ambient's", ambientOnlyCmds)
 	}
 }
 

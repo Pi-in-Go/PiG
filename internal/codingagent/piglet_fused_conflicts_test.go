@@ -23,31 +23,44 @@ func TestResolvePigletFusedConflicts(t *testing.T) {
 		}
 		return m, slices.Clone(names)
 	}
+	cmd := func(names ...string) (map[string]extension.RegisteredCommand, []string) {
+		m := make(map[string]extension.RegisteredCommand, len(names))
+		for _, name := range names {
+			m[name] = extension.RegisteredCommand{Name: name, Description: "desc " + name}
+		}
+		return m, slices.Clone(names)
+	}
 
-	t.Run("ambient clashes with fused tool and flag: fused wins, ambient keeps rest, one warning per extension", func(t *testing.T) {
+	t.Run("ambient clashes with fused tool, flag, and command: fused wins, ambient keeps rest, one warning per extension", func(t *testing.T) {
 		fusedTools, fusedToolOrder := tool("web_search")
 		fusedFlags, fusedFlagOrder := flag("search-mode")
+		fusedCmds, fusedCmdOrder := cmd("search")
 		ambTools, ambToolOrder := tool("web_search", "extra_tool")
 		ambFlags, ambFlagOrder := flag("search-mode", "extra-flag")
+		ambCmds, ambCmdOrder := cmd("search", "extra-cmd")
 
 		exts := []extension.Extension{
 			{
-				Name:       "oh-my-pig",
-				Path:       "builtin:oh-my-pig",
-				SourceInfo: extension.SourceInfo{Path: "builtin:oh-my-pig", Source: "builtin", Scope: "temporary", Origin: "top-level"},
-				Tools:      fusedTools,
-				ToolOrder:  fusedToolOrder,
-				Flags:      fusedFlags,
-				FlagOrder:  fusedFlagOrder,
+				Name:         "oh-my-pig",
+				Path:         "builtin:oh-my-pig",
+				SourceInfo:   extension.SourceInfo{Path: "builtin:oh-my-pig", Source: "builtin", Scope: "temporary", Origin: "top-level"},
+				Tools:        fusedTools,
+				ToolOrder:    fusedToolOrder,
+				Flags:        fusedFlags,
+				FlagOrder:    fusedFlagOrder,
+				Commands:     fusedCmds,
+				CommandOrder: fusedCmdOrder,
 			},
 			{
-				Name:       "web-search",
-				Path:       "/agent/extensions/web-search/index.ts",
-				SourceInfo: extension.SourceInfo{Path: "/agent/extensions/web-search/index.ts", Source: "auto", Scope: "user", Origin: "top-level"},
-				Tools:      ambTools,
-				ToolOrder:  ambToolOrder,
-				Flags:      ambFlags,
-				FlagOrder:  ambFlagOrder,
+				Name:         "web-search",
+				Path:         "/agent/extensions/web-search/index.ts",
+				SourceInfo:   extension.SourceInfo{Path: "/agent/extensions/web-search/index.ts", Source: "auto", Scope: "user", Origin: "top-level"},
+				Tools:        ambTools,
+				ToolOrder:    ambToolOrder,
+				Flags:        ambFlags,
+				FlagOrder:    ambFlagOrder,
+				Commands:     ambCmds,
+				CommandOrder: ambCmdOrder,
 			},
 		}
 		exts[0].InitializeToolRegistry()
@@ -62,7 +75,7 @@ func TestResolvePigletFusedConflicts(t *testing.T) {
 		if warnings[0].Path != "/agent/extensions/web-search/index.ts" {
 			t.Errorf("warning path = %q, want ambient path", warnings[0].Path)
 		}
-		for _, want := range []string{`tool "web_search"`, `flag "--search-mode"`, "builtin:oh-my-pig"} {
+		for _, want := range []string{`tool "web_search"`, `flag "--search-mode"`, `command "/search"`, "builtin:oh-my-pig"} {
 			if !strings.Contains(warnings[0].Warning, want) {
 				t.Errorf("warning %q missing %q", warnings[0].Warning, want)
 			}
@@ -74,6 +87,9 @@ func TestResolvePigletFusedConflicts(t *testing.T) {
 		}
 		if _, ok := exts[0].RegisteredFlag("search-mode"); !ok {
 			t.Errorf("fused extension lost search-mode flag")
+		}
+		if _, ok := exts[0].Command("search"); !ok {
+			t.Errorf("fused extension lost search command")
 		}
 
 		// Ambient extension lost conflicting registrations and kept its non-conflicting ones.
@@ -88,6 +104,12 @@ func TestResolvePigletFusedConflicts(t *testing.T) {
 		}
 		if _, ok := exts[1].RegisteredFlag("extra-flag"); !ok {
 			t.Errorf("ambient extension lost non-conflicting extra-flag")
+		}
+		if _, ok := exts[1].Command("search"); ok {
+			t.Errorf("ambient extension still has conflicting search command")
+		}
+		if _, ok := exts[1].Command("extra-cmd"); !ok {
+			t.Errorf("ambient extension lost non-conflicting extra-cmd command")
 		}
 
 		// No fatal conflicts remain.

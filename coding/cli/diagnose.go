@@ -11,6 +11,7 @@ import (
 
 	"github.com/MichaelKinsy/PiG/ai"
 	"github.com/MichaelKinsy/PiG/coding/extension/pigsdk"
+	"github.com/MichaelKinsy/PiG/coding/packagecontent"
 	"github.com/MichaelKinsy/PiG/internal/codingagent"
 	"github.com/MichaelKinsy/PiG/internal/codingagent/tools"
 )
@@ -78,6 +79,26 @@ func runDiagnose(w io.Writer, binaryPath string) {
 		_, _ = fmt.Fprintf(w, "active Piglet:     %s (%v)\n", active.Source, active.Err)
 	default:
 		_, _ = fmt.Fprintf(w, "active Piglet:     %s (%s); its discovery excludes ambient extensions and skills it does not list\n", active.Name, active.Source)
+		if active.Piglet.IsolatesAmbientExtensions() {
+			sm := codingagent.NewSettingsManagerWithProjectTrust(workDir, agentDirForModel(), trust.Trusted())
+			if items, err := collectConfigResourceItems(workDir, agentDirForModel(), sm); err == nil {
+				for _, item := range items {
+					if item.ResourceType != "extensions" || !item.Enabled {
+						continue
+					}
+					if active.excludes("extensions", item.Scope) {
+						continue
+					}
+					name := item.DisplayName
+					if resolved, err := packagecontent.PublicName(packagecontent.Extensions, item.Path, ""); err == nil && resolved != "" {
+						name = resolved
+					}
+					if active.isolatesAmbientExtension(sm, name) {
+						_, _ = fmt.Fprintf(w, "                   extension %q (%s) not loaded (isolated); %s\n", name, item.Path, pigletAmbientIsolationHint(active.Name, name))
+					}
+				}
+			}
+		}
 	}
 	// pig additive (D102): where a vanished session leaves its trace.
 	_, _ = fmt.Fprintf(w, "crash log:         %s\n", codingagent.CrashLogPath(agentDirForModel()))

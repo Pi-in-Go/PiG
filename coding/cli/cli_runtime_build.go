@@ -53,6 +53,10 @@ func (b *cliRuntimeBuilder) ambientScopes(projectTrusted bool) (extensions, skil
 		extensions = trustedAmbientScopes(extensions)
 		skills = trustedAmbientScopes(skills)
 	}
+	if b.activePiglet.IsolatesAmbientSkills() {
+		empty := []string{}
+		skills = &empty
+	}
 	if b.activePigletBaked && !b.activePigletOpen {
 		empty := []string{}
 		extensions, skills = &empty, &empty
@@ -296,6 +300,7 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 		// Pi's pre-trust pass reads the user scope only. A Piglet narrows it further: its discovery decides, and a closed Binary discovers nothing.
 		preTrustScopes, _ := b.ambientScopes(false)
 		preTrustConfigs := collectExtensionConfigs(cwd, b.agentDir, services.SettingsManager(), resourceFlags, preTrustScopes, resolver.Resolve)
+		preTrustConfigs, _ = applyPigletAmbientExtensionIsolation(b.activePiglet, preTrustConfigs, pigletAmbientExtensionOptIns(b.activePiglet, services.SettingsManager()))
 		if err := cliPackageSourceError(preTrustConfigs); err != nil {
 			return nil, cliCLIError("%v", err)
 		}
@@ -399,8 +404,9 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	if err := validateConfiguredResourceEntries(cwd, b.agentDir, services.SettingsManager(), projectTrusted); err != nil {
 		return nil, cliCLIError("%v", err)
 	}
-	build.PromptPaths = collectPromptPaths(cwd, b.agentDir, services.SettingsManager(), resourceFlags, projectTrusted, resolver.Resolve)
-	build.ThemePaths = collectThemePaths(cwd, b.agentDir, services.SettingsManager(), resourceFlags, projectTrusted, resolver.Resolve)
+	promptThemeFlags := applyPigletAmbientResourceFlags(b.activePiglet, resourceFlags)
+	build.PromptPaths = collectPromptPaths(cwd, b.agentDir, services.SettingsManager(), promptThemeFlags, projectTrusted, resolver.Resolve)
+	build.ThemePaths = collectThemePaths(cwd, b.agentDir, services.SettingsManager(), promptThemeFlags, projectTrusted, resolver.Resolve)
 	extensionScopes, skillScopes := b.ambientScopes(projectTrusted)
 	build.ExtensionScopes, build.SkillScopes = extensionScopes, skillScopes
 	// pig additive (D202): a closed Piglet Binary loads no settings.extensions entry and says so.
@@ -420,6 +426,9 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	trace.Mark("extension-discovery-start")
 	cliExtensions := collectCLIExtensionConfigs(cwd, b.agentDir, services.SettingsManager(), b.packages, resourceFlags.Extensions, resolver.Resolve)
 	extraExtConfigs := collectExtensionConfigsWith(cliExtensions, cwd, b.agentDir, services.SettingsManager(), resourceFlags, extensionScopes, resolver.Resolve)
+	ambientOptIns := pigletAmbientExtensionOptIns(b.activePiglet, services.SettingsManager())
+	var isolatedAmbient []isolatedAmbientExtension
+	extraExtConfigs, isolatedAmbient = applyPigletAmbientExtensionIsolation(b.activePiglet, extraExtConfigs, ambientOptIns)
 	trace.Mark("extension-discovery-done")
 	if err := cliPackageSourceError(extraExtConfigs); err != nil {
 		return nil, cliCLIError("%v", err)
@@ -474,6 +483,7 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	activePiglet := b.activePiglet
 	build.ReloadExtensionConfigs = func() []subprocess.ExtConfig {
 		configs := collectExtensionConfigs(cwd, b.agentDir, services.SettingsManager(), resourceFlags, extensionScopes)
+		configs, _ = applyPigletAmbientExtensionIsolation(activePiglet, configs, pigletAmbientExtensionOptIns(activePiglet, services.SettingsManager()))
 		if activePiglet != nil {
 			configs = append(resolvePigletExtConfigs(activePiglet), configs...)
 		}
@@ -602,7 +612,11 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 	extensionWarnings := mergeExtensionWarnings(packageWarnings, replacementWarnings)
 	// The fused-conflict warning is reported once, as a diagnostic line; listing it under the extension issues as well would show it twice at startup.
 	build.ExtensionWarnings = toCodingAgentWarnings(extensionWarnings)
-	build.ExtensionDiagnostics = slices.Concat(sdkDiagnostics, build.PreTrustExtensionDiagnostics, registrationDiagnostics, modelsJSONDiagnostics, flagDiagnostics, extensionLoadDiagnostics(withUpgradeHints(extensionLoadErrs, build.SDKDrift)), extensionErrorDiagnostics(builtinErrs), extensionConflictDiagnostics(conflicts), pigletFusedConflictDiagnostics(fusedConflictWarnings), staleCopyDiagnostics(codingagent.DetectToolConflicts(build.Extensions), finalExtConfigs), extensionWarningDiagnostics(extensionWarnings))
+	var isolationDiagnostics []codingagent.AgentSessionRuntimeDiagnostic
+	if activePiglet != nil && len(isolatedAmbient) > 0 {
+		isolationDiagnostics = pigletAmbientIsolationDiagnostics(activePiglet.Name, isolatedAmbient)
+	}
+	build.ExtensionDiagnostics = slices.Concat(sdkDiagnostics, build.PreTrustExtensionDiagnostics, registrationDiagnostics, modelsJSONDiagnostics, flagDiagnostics, extensionLoadDiagnostics(withUpgradeHints(extensionLoadErrs, build.SDKDrift)), extensionErrorDiagnostics(builtinErrs), extensionConflictDiagnostics(conflicts), pigletFusedConflictDiagnostics(fusedConflictWarnings), isolationDiagnostics, staleCopyDiagnostics(codingagent.DetectToolConflicts(build.Extensions), finalExtConfigs), extensionWarningDiagnostics(extensionWarnings))
 	trace.Mark("extensions-loaded")
 
 	build.Flags = flags

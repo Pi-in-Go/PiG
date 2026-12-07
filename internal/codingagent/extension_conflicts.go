@@ -115,12 +115,12 @@ func detectExtensionConflicts(exts []extension.Extension) ([]ExtensionConflict, 
 	return conflicts, toolConflicts
 }
 
-// ResolvePigletFusedConflicts drops any tool or flag registration from an ambient
-// extension (user, project, or settings package) that conflicts with an extension
-// fused into the active Piglet (identified by fusedPaths). The fused extension's
-// registration stays intact; the ambient extension keeps its other registrations.
-// Returns one warning per affected ambient extension naming the extension and the
-// clashing tool/flag names, in extension load order.
+// ResolvePigletFusedConflicts drops any tool, flag, or slash-command registration
+// from an ambient extension (user, project, or settings package) that conflicts
+// with an extension fused into the active Piglet (identified by fusedPaths). The
+// fused extension's registration stays intact; the ambient extension keeps its
+// other registrations. Returns one warning per affected ambient extension naming
+// the extension and the clashing tool/flag/command names, in extension load order.
 //
 // Conflicts between two ambient extensions, CLI (-e) extensions, or any conflict
 // when fusedPaths is empty are left untouched so DetectExtensionConflicts reports
@@ -131,6 +131,7 @@ func ResolvePigletFusedConflicts(exts []extension.Extension, fusedPaths map[stri
 	}
 	fusedToolOwners := make(map[string]string)
 	fusedFlagOwners := make(map[string]string)
+	fusedCommandOwners := make(map[string]string)
 	for _, ext := range exts {
 		path := ext.Path
 		if path == "" {
@@ -149,8 +150,13 @@ func ResolvePigletFusedConflicts(exts []extension.Extension, fusedPaths map[stri
 				fusedFlagOwners[flag.Name] = path
 			}
 		}
+		for _, cmd := range ext.RegisteredCommands() {
+			if _, exists := fusedCommandOwners[cmd.Name]; !exists {
+				fusedCommandOwners[cmd.Name] = path
+			}
+		}
 	}
-	if len(fusedToolOwners) == 0 && len(fusedFlagOwners) == 0 {
+	if len(fusedToolOwners) == 0 && len(fusedFlagOwners) == 0 && len(fusedCommandOwners) == 0 {
 		return nil
 	}
 	var warnings []ExtensionWarning
@@ -186,6 +192,13 @@ func ResolvePigletFusedConflicts(exts []extension.Extension, fusedPaths map[stri
 			if owner, exists := fusedFlagOwners[name]; exists && owner != path {
 				ext.RemoveRegisteredFlag(name)
 				dropped = append(dropped, fmt.Sprintf(`flag "--%s"`, name))
+				addOwner(owner)
+			}
+		}
+		for _, cmd := range ext.RegisteredCommands() {
+			if owner, exists := fusedCommandOwners[cmd.Name]; exists && owner != path {
+				ext.RemoveRegisteredCommand(cmd.Name)
+				dropped = append(dropped, fmt.Sprintf(`command "/%s"`, cmd.Name))
 				addOwner(owner)
 			}
 		}

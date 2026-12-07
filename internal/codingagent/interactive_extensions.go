@@ -631,6 +631,11 @@ func (m *InteractiveMode) wireSubprocessHostCallbacks() func() {
 		}
 		return 0
 	})
+	b.SetHostAction("setNextRequestToolChoice", func(choice any) {
+		if m.agent != nil {
+			m.agent.SetNextRequestToolChoice(choice)
+		}
+	})
 	b.SetHostAction("isIdle", m.extensionIsIdle)
 	b.SetHostAction("getSignal", m.extensionSignal)
 	b.SetHostAction("isProjectTrusted", func() bool { return m.projectTrusted() })

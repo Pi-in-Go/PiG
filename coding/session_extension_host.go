@@ -296,6 +296,11 @@ func BindSessionExtensionActions(runner *inproc.Runner, bridge *subprocess.UIBri
 		}
 		return 0
 	})
+	bridge.SetHostAction("setNextRequestToolChoice", func(choice any) {
+		if sess := current(); sess != nil {
+			sess.SetNextRequestToolChoice(choice)
+		}
+	})
 	bridge.SetHostAction("getContextUsage", sessionContext.GetContextUsage)
 	bridge.SetHostAction("getSignal", sessionContext.GetSignal)
 

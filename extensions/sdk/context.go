@@ -290,6 +290,15 @@ func (c Context) RegisterTool(definition ToolDefinition) {
 	c.ext.RegisterTool(definition)
 }
 
+// UnregisterTool removes a tool previously registered by this extension and
+// refreshes the host registry and active tool set before returning. Returns an
+// error if the tool is not owned by this extension or if the host rejects the
+// call.
+// pig additive (D666).
+func (c Context) UnregisterTool(name string) error {
+	return c.ext.UnregisterTool(name)
+}
+
 // Done observes active request cancellation. After normal completion, later reads observe the captured runtime lifetime instead of normal request cleanup.
 func (c Context) Done() <-chan struct{} {
 	if c.parent != nil {
@@ -2453,6 +2462,64 @@ func (c Context) Height() int {
 	return c.ext.height
 }
 
+// RenderedFrame carries one rendered frame from the host TUI: terminal
+// dimensions and the rendered lines for that frame.
+// pig additive (D666).
+type RenderedFrame struct {
+	Width  int      `json:"width"`
+	Height int      `json:"height"`
+	Lines  []string `json:"lines"`
+}
+
+// RenderedFrameHandler receives rendered frames from the host TUI.
+type RenderedFrameHandler func(frame RenderedFrame)
+
+type renderedFrameSub struct {
+	id uint64
+	fn RenderedFrameHandler
+}
+
+// OnRenderedFrame subscribes to frames rendered by the host TUI. Returns an
+// unsubscribe function. When no extension subscribes, the host TUI does not
+// capture or send frames.
+// pig additive (D666).
+func (c Context) OnRenderedFrame(handler RenderedFrameHandler) (func(), error) {
+	if handler == nil {
+		return nil, errors.New("onRenderedFrame requires a handler")
+	}
+	if !c.HasUI() {
+		return func() {}, nil
+	}
+	e := c.ext
+	e.renderedFrameMu.Lock()
+	wasEmpty := len(e.renderedFrameFuncs) == 0
+	e.renderedFrameNextID++
+	id := e.renderedFrameNextID
+	e.renderedFrameFuncs = append(e.renderedFrameFuncs, renderedFrameSub{id: id, fn: handler})
+	e.renderedFrameMu.Unlock()
+	if wasEmpty {
+		result, err := c.callHost("ui.onRenderedFrame", nil)
+		if err := callResultError(result, err); err != nil {
+			e.renderedFrameMu.Lock()
+			e.renderedFrameFuncs = slices.DeleteFunc(e.renderedFrameFuncs, func(s renderedFrameSub) bool { return s.id == id })
+			e.renderedFrameMu.Unlock()
+			return nil, err
+		}
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			e.renderedFrameMu.Lock()
+			e.renderedFrameFuncs = slices.DeleteFunc(e.renderedFrameFuncs, func(s renderedFrameSub) bool { return s.id == id })
+			nowEmpty := len(e.renderedFrameFuncs) == 0
+			e.renderedFrameMu.Unlock()
+			if nowEmpty {
+				_, _ = c.callHost("ui.offRenderedFrame", nil)
+			}
+		})
+	}, nil
+}
+
 // Model returns the active model's ID: Pi's ctx.model.id, the identity every SDK reports (Python ctx.model and Rust ctx.model() return the
 // same ID). It is "" while the Session has no model. The host's state updates keep it current, and a model write (SetModel) is visible to the
 // next read.
@@ -2658,6 +2725,16 @@ func (c Context) SetMaxTurns(limit int) error {
 // GetMaxTurns returns the current per-run model request cap, or 0 when unset.
 func (c Context) GetMaxTurns() (int, error) {
 	return hostRequired[int](c, "getRunMaxTurns", nil, "maxTurns")
+}
+
+// SetNextRequestToolChoice overrides the provider request's tool choice for the
+// next provider request only (for example "none", "auto", "any", or a
+// provider-specific tool-choice object). Passing nil or "" clears any pending
+// override. Adapters that do not support tool choice ignore it.
+// pig additive (D666).
+func (c Context) SetNextRequestToolChoice(choice any) error {
+	result, err := c.callHost("setNextRequestToolChoice", map[string]any{"toolChoice": choice})
+	return callResultError(result, err)
 }
 
 // Shutdown triggers a graceful agent shutdown and exit.

@@ -6,6 +6,7 @@ import (
 
 	"github.com/MichaelKinsy/PiG/coding/piglet"
 	"github.com/MichaelKinsy/PiG/coding/pigletbuild/binarypiglet"
+	"github.com/MichaelKinsy/PiG/internal/codingagent"
 	"github.com/MichaelKinsy/PiG/internal/packagemanager"
 )
 
@@ -87,10 +88,34 @@ func (i *inspectedPiglet) ambientScopes(kind string) *[]string {
 	return pigletAmbientSources(i.Piglet, kind)
 }
 
-// excludes reports whether the active Piglet's discovery leaves out an ambient resource of kind in scope.
+// excludes reports whether the active Piglet's discovery or ambientIsolation
+// leaves out an ambient resource of kind in scope.
 func (i *inspectedPiglet) excludes(kind, scope string) bool {
-	if kind != "extensions" && kind != "skills" {
+	if i == nil || i.Err != nil {
 		return false
 	}
-	return !packagemanager.PackageScopeEnabled(i.ambientScopes(kind), scope)
+	switch kind {
+	case "extensions":
+		return !packagemanager.PackageScopeEnabled(i.ambientScopes(kind), scope)
+	case "skills":
+		if i.Piglet.IsolatesAmbientSkills() {
+			return true
+		}
+		return !packagemanager.PackageScopeEnabled(i.ambientScopes(kind), scope)
+	case "prompts":
+		return i.Piglet.IsolatesAmbientPrompts()
+	case "themes":
+		return i.Piglet.IsolatesAmbientThemes()
+	default:
+		return false
+	}
+}
+
+// isolatesAmbientExtension reports whether the active Piglet's ambientIsolation
+// skips an ambient extension named extName under sm's settings.
+func (i *inspectedPiglet) isolatesAmbientExtension(sm *codingagent.SettingsManager, extName string) bool {
+	if i == nil || i.Err != nil || !i.Piglet.IsolatesAmbientExtensions() {
+		return false
+	}
+	return !pigletAmbientExtensionOptedIn(i.Piglet, sm, extName)
 }

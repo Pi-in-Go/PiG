@@ -48,7 +48,7 @@ func (b *UIBridge) autocompleteReference(name string, owner *Conn, provider *ext
 			delete(b.autocompleteOrigins, key)
 		}
 	}
-	return autocompleteDescriptor{ID: id, LocalID: b.autocompleteOrigins[weak.Make(provider)].id, TriggerCharacters: provider.TriggerCharacters, HasFileTrigger: provider.ShouldTriggerFileCompletion != nil}
+	return autocompleteDescriptor{ID: id, LocalID: b.autocompleteOrigins[weak.Make(provider)].id, TriggerCharacters: provider.TriggerCharacters, TriggerLayouts: provider.TriggerLayouts, HasFileTrigger: provider.ShouldTriggerFileCompletion != nil}
 }
 
 func autocompleteInvoke(ctx context.Context, provider *extension.AutocompleteProvider, request autocompleteInvocation) (any, error) {
@@ -171,7 +171,7 @@ func (b *UIBridge) handleAddAutocompleteProvider(ctx context.Context, name strin
 		}
 		lease := &autocompleteRemoteLease{owner: owner, id: desc.ID}
 		runtime.AddCleanup(lease, releaseRemoteAutocomplete, autocompleteOrigin{owner: owner, id: desc.ID})
-		provider := &extension.AutocompleteProvider{TriggerCharacters: desc.TriggerCharacters}
+		provider := &extension.AutocompleteProvider{TriggerCharacters: desc.TriggerCharacters, TriggerLayouts: desc.TriggerLayouts}
 		provider.GetSuggestions = func(ctx context.Context, lines []string, line, col int, force bool) (*extension.AutocompleteSuggestions, error) {
 			var result *extension.AutocompleteSuggestions
 			// An editor request holds the host's input until its chain settles or announces that it awaits I/O; the runtime's

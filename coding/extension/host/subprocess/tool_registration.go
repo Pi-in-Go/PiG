@@ -42,3 +42,39 @@ func (h *Host) handleToolRegistration(ctx context.Context, me *managedExt, conn 
 	// The registry is read through getAllTools and getActiveTools, which every SDK answers with a host call, so the reply carries none of it: a registration costs the same at any catalog size.
 	return &CallResultPayload{}, nil
 }
+
+// handleToolUnregistration removes a tool owned by the calling extension and
+// refreshes the Session tool registry and active set before replying. Refuses
+// tools that the calling extension does not own.
+// pig additive (D666).
+func (h *Host) handleToolUnregistration(ctx context.Context, me *managedExt, conn *Conn, call *CallPayload) (*CallResultPayload, error) {
+	h.toolRegistrationMu.Lock()
+	defer h.toolRegistrationMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var payload UnregisterToolPayload
+	if err := json.Unmarshal(call.Args, &payload); err != nil {
+		return nil, fmt.Errorf("decode unregisterTool: %w", err)
+	}
+	if payload.Name == "" {
+		return nil, errors.New("unregisterTool: tool name is required")
+	}
+	h.mu.Lock()
+	registered := h.exts[me.config.Name]
+	h.mu.Unlock()
+	if registered != me || me.ext == nil {
+		return nil, errors.New("extension registration is no longer active")
+	}
+	if _, owned := me.ext.RegisteredTool(payload.Name); !owned {
+		return nil, fmt.Errorf("unregisterTool: tool %q is not owned by extension %q", payload.Name, me.config.Name)
+	}
+	me.ext.RemoveRegisteredTool(payload.Name)
+	if h.uiBridge == nil {
+		return &CallResultPayload{}, nil
+	}
+	if _, err := h.uiBridge.handleCall(ctx, me.config.Name, conn, &CallPayload{Method: "refreshTools"}); err != nil {
+		return nil, err
+	}
+	return &CallResultPayload{}, nil
+}

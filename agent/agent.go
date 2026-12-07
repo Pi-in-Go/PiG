@@ -1018,6 +1018,10 @@ type Agent struct {
 	// runMaxTurns is a per-run cap set via SetRunMaxTurns (0 = none). Cleared
 	// when the run finishes in releaseRun.
 	runMaxTurns int
+	// nextRequestToolChoice is a one-shot tool choice override set via
+	// SetNextRequestToolChoice and consumed by the very next provider request.
+	// pig additive (D666).
+	nextRequestToolChoice any
 
 	// beforeProviderHook transforms the provider's final wire payload.
 	// Mirrors upstream before_provider_request via StreamOptions.OnPayload.
@@ -1714,6 +1718,30 @@ func (a *Agent) SetRunMaxTurns(limit int) {
 	a.stateMu.Lock()
 	defer a.stateMu.Unlock()
 	a.runMaxTurns = limit
+}
+
+// SetNextRequestToolChoice overrides StreamOptions.ToolChoice for the very next
+// provider request only (for example "none", "auto", "any", or a provider
+// tool-choice object). Passing nil or "" clears any pending override. Consumed
+// automatically when the next provider request is built.
+// pig additive (D666).
+func (a *Agent) SetNextRequestToolChoice(choice any) {
+	if s, ok := choice.(string); ok && s == "" {
+		choice = nil
+	}
+	a.stateMu.Lock()
+	defer a.stateMu.Unlock()
+	a.nextRequestToolChoice = choice
+}
+
+// takeNextRequestToolChoice consumes and returns any pending one-shot tool
+// choice override.
+func (a *Agent) takeNextRequestToolChoice() any {
+	a.stateMu.Lock()
+	defer a.stateMu.Unlock()
+	choice := a.nextRequestToolChoice
+	a.nextRequestToolChoice = nil
+	return choice
 }
 
 // SetToolExecution replaces the batch strategy for assistant messages with several tool calls, for future runs. Mirrors assigning upstream Agent.toolExecution (agent.ts:191).

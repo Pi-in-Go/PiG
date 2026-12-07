@@ -147,9 +147,10 @@ type Piglet struct {
 	Extensions       []ExtensionEntry    `yaml:"extensions,omitempty"`
 	Skills           []SkillEntry        `yaml:"skills,omitempty"`
 	Discovery        *Discovery          `yaml:"discovery,omitempty"`
-	ContextFiles     string              `yaml:"contextFiles,omitempty"` // pig additive (D211): trusted-only withholds an untrusted project's context files.
-	ViewClient       string              `yaml:"viewClient,omitempty"`   // pig additive (D614): terminal attaches the TUI as a view client of an interactive session.
-	ViewEndpoint     string              `yaml:"viewEndpoint,omitempty"` // pig additive (D614): socket serves the view carrier of an interactive session on a Unix socket.
+	AmbientIsolation *AmbientIsolation   `yaml:"ambientIsolation,omitempty"` // pig additive (D666): isolates the Piglet from ambient extensions/skills unless opted in by user settings.
+	ContextFiles     string              `yaml:"contextFiles,omitempty"`     // pig additive (D211): trusted-only withholds an untrusted project's context files.
+	ViewClient       string              `yaml:"viewClient,omitempty"`       // pig additive (D614): terminal attaches the TUI as a view client of an interactive session.
+	ViewEndpoint     string              `yaml:"viewEndpoint,omitempty"`     // pig additive (D614): socket serves the view carrier of an interactive session on a Unix socket.
 	SystemPrompt     *PromptRef          `yaml:"systemPrompt,omitempty"`
 	AgentEnv         *AgentEnvironment   `yaml:"agentEnv,omitempty"`
 	Model            *ModelConfig        `yaml:"model,omitempty"`
@@ -321,6 +322,43 @@ func (e *ExtensionEntry) UnmarshalYAML(node *yaml.Node) error {
 type Discovery struct {
 	Extensions []string `yaml:"extensions,omitempty"`
 	Skills     []string `yaml:"skills,omitempty"`
+}
+
+// AmbientIsolation declares which ambient resource kinds this Piglet isolates
+// itself from. When a kind is true, ambient resources of that kind (user,
+// project, and settings packages) are skipped even when discovery would
+// otherwise allow them, unless the user explicitly opts named extensions back
+// in through settings.json (pigletAmbientExtensions). Default (nil or false)
+// preserves existing behaviour.
+type AmbientIsolation struct {
+	Extensions bool `yaml:"extensions,omitempty"`
+	Skills     bool `yaml:"skills,omitempty"`
+	Prompts    bool `yaml:"prompts,omitempty"`
+	Themes     bool `yaml:"themes,omitempty"`
+}
+
+// IsolatesAmbientExtensions reports whether this Piglet isolates itself from
+// ambient extensions unless the user opts specific extensions back in.
+func (p *Piglet) IsolatesAmbientExtensions() bool {
+	return p != nil && p.AmbientIsolation != nil && p.AmbientIsolation.Extensions
+}
+
+// IsolatesAmbientSkills reports whether this Piglet isolates itself from
+// ambient skills.
+func (p *Piglet) IsolatesAmbientSkills() bool {
+	return p != nil && p.AmbientIsolation != nil && p.AmbientIsolation.Skills
+}
+
+// IsolatesAmbientPrompts reports whether this Piglet isolates itself from
+// ambient prompt templates.
+func (p *Piglet) IsolatesAmbientPrompts() bool {
+	return p != nil && p.AmbientIsolation != nil && p.AmbientIsolation.Prompts
+}
+
+// IsolatesAmbientThemes reports whether this Piglet isolates itself from
+// ambient themes.
+func (p *Piglet) IsolatesAmbientThemes() bool {
+	return p != nil && p.AmbientIsolation != nil && p.AmbientIsolation.Themes
 }
 
 // AgentEnvironment is a required whole-agent runtime when present. Exactly one

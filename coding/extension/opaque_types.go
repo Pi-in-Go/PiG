@@ -176,9 +176,20 @@ type ThemeMeta struct {
 	Path string `json:"path,omitempty"`
 }
 
+// AutocompleteTriggerLayout customizes the autocomplete popup's primary-column
+// width bounds and visible row limit for one trigger prefix (for example "@").
+// Zero values leave the editor's defaults in effect.
+// pig additive (D666).
+type AutocompleteTriggerLayout struct {
+	MinPrimaryColumnWidth int `json:"minPrimaryColumnWidth,omitempty"`
+	MaxPrimaryColumnWidth int `json:"maxPrimaryColumnWidth,omitempty"`
+	MaxVisible            int `json:"maxVisible,omitempty"`
+}
+
 // AutocompleteProvider mirrors @earendil-works/pi-tui AutocompleteProvider.
 type AutocompleteProvider struct {
 	TriggerCharacters           []string
+	TriggerLayouts              map[string]AutocompleteTriggerLayout
 	GetSuggestions              func(context.Context, []string, int, int, bool) (*AutocompleteSuggestions, error)
 	ApplyCompletion             func(context.Context, []string, int, int, AutocompleteItem, string) (AutocompleteCompletion, error)
 	ShouldTriggerFileCompletion func(context.Context, []string, int, int) (bool, error)

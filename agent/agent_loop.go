@@ -110,6 +110,9 @@ func (a *Agent) loopHost(cfg AgentLoopConfig) *loopHost {
 				options.ServiceTier = a.opts.ServiceTier
 			}
 			a.stateMu.RUnlock()
+			if choice := a.takeNextRequestToolChoice(); choice != nil {
+				options.ToolChoice = choice
+			}
 		},
 		maxTurns: func() int {
 			a.stateMu.RLock()

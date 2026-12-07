@@ -1232,6 +1232,19 @@ func (e *Editor) renderAutocomplete(width int) []string {
 			maxVisible = 10
 		}
 	}
+	// pig additive (D666): allow autocomplete providers to customize popup
+	// primary-column width bounds and row limit per trigger prefix.
+	if custom, ok := e.triggerLayoutFor(e.autocompletePrefix); ok {
+		if custom.MinPrimaryColumnWidth > 0 {
+			layout.MinPrimaryColumnWidth = custom.MinPrimaryColumnWidth
+		}
+		if custom.MaxPrimaryColumnWidth > 0 {
+			layout.MaxPrimaryColumnWidth = custom.MaxPrimaryColumnWidth
+		}
+		if custom.MaxVisible > 0 {
+			maxVisible = custom.MaxVisible
+		}
+	}
 	listTheme := GetSelectListTheme()
 	if e.selectListTheme != nil {
 		listTheme = *e.selectListTheme
@@ -1239,6 +1252,35 @@ func (e *Editor) renderAutocomplete(width int) []string {
 	list := NewSelectList(items, maxVisible, listTheme, layout)
 	list.SetSelectedIndex(e.autocompleteCursor)
 	return list.Render(width)
+}
+
+// triggerLayoutFor returns the custom AutocompleteTriggerLayout for prefix from
+// the active async or sync autocomplete provider, if any.
+func (e *Editor) triggerLayoutFor(prefix string) (AutocompleteTriggerLayout, bool) {
+	if prefix == "" {
+		return AutocompleteTriggerLayout{}, false
+	}
+	var layouts map[string]AutocompleteTriggerLayout
+	if e.asyncAutocomplete != nil && len(e.asyncAutocomplete.TriggerLayouts) > 0 {
+		layouts = e.asyncAutocomplete.TriggerLayouts
+	} else if provider, ok := e.autocomplete.(interface {
+		TriggerLayouts() map[string]AutocompleteTriggerLayout
+	}); ok {
+		layouts = provider.TriggerLayouts()
+	}
+	if len(layouts) == 0 {
+		return AutocompleteTriggerLayout{}, false
+	}
+	// Longest matching trigger prefix wins (so exact multi-char triggers beat single-char ones).
+	bestLen := 0
+	var best AutocompleteTriggerLayout
+	for trigger, cfg := range layouts {
+		if trigger != "" && strings.HasPrefix(prefix, trigger) && len(trigger) > bestLen {
+			bestLen = len(trigger)
+			best = cfg
+		}
+	}
+	return best, bestLen > 0
 }
 
 // AsyncFileSearcher is an optional capability of the local autocomplete

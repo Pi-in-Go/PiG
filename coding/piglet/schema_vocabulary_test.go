@@ -166,6 +166,7 @@ func TestSchemaFieldsMatchParserFields(t *testing.T) {
 		{reflect.TypeFor[SettingsDefaults](), "$defs/settingsDefaults", false},
 		{reflect.TypeFor[MarkdownDefaults](), "$defs/markdownDefaults", false},
 		{reflect.TypeFor[Discovery](), "$defs/discovery", false},
+		{reflect.TypeFor[AmbientIsolation](), "$defs/ambientIsolation", false},
 		{reflect.TypeFor[PromptRef](), "$defs/promptRef", false},
 		{reflect.TypeFor[AgentEnvironment](), "$defs/agentEnvironment", false},
 		{reflect.TypeFor[AgentPigRuntime](), "$defs/agentPigRuntime", false},

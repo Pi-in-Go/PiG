@@ -139,6 +139,22 @@ func (e *Extension) RemoveRegisteredFlag(name string) {
 	e.FlagOrder = slices.DeleteFunc(e.FlagOrder, func(n string) bool { return n == name })
 }
 
+// RemoveRegisteredCommand removes the named slash command from the extension's
+// declaration registry. It updates both the synchronized registry (when
+// initialized) and the construction fields so readers using either view no
+// longer see the removed command.
+func (e *Extension) RemoveRegisteredCommand(name string) {
+	if state := e.declarationState; state != nil {
+		state.mu.Lock()
+		delete(state.commands, name)
+		state.commandOrder = slices.DeleteFunc(state.commandOrder, func(n string) bool { return n == name })
+		state.commandsVersion++
+		state.mu.Unlock()
+	}
+	delete(e.Commands, name)
+	e.CommandOrder = slices.DeleteFunc(e.CommandOrder, func(n string) bool { return n == name })
+}
+
 // SetRegisteredShortcut registers shortcut under key: a new key is appended in registration order and an existing one is replaced in place.
 func (e *Extension) SetRegisteredShortcut(key KeyID, shortcut ExtensionShortcut) {
 	state := e.declarationState

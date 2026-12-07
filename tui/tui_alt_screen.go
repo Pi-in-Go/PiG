@@ -869,6 +869,17 @@ func (t *TuiAltScreen) doRender() { t.drawFrame(frameGate{}) }
 //
 //perf:hot
 func (t *TuiAltScreen) drawFrame(gate frameGate) (began bool) {
+	var (
+		frameCallback func(int, int, []string)
+		frameWidth    int
+		frameHeight   int
+		frameLines    []string
+	)
+	defer func() {
+		if frameCallback != nil {
+			frameCallback(frameWidth, frameHeight, frameLines)
+		}
+	}()
 	t.lockFrame()
 	defer t.unlockFrame()
 	if t.stopped.Load() || !t.altScreenActive || t.frameSupersededLocked(gate) {
@@ -1056,6 +1067,10 @@ func (t *TuiAltScreen) drawFrame(gate frameGate) (began bool) {
 	t.previousScreenWidth = width
 	t.previousScreenHeight = height
 	t.currentLayout = &nextLayout
+	if t.hasFrameListener.Load() {
+		frameCallback, frameLines = t.takeRenderedFrameCallback(screen)
+		frameWidth, frameHeight = width, height
+	}
 	return true
 }
 

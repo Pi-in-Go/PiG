@@ -487,6 +487,7 @@ type settingsWire struct {
 	ExtensionChangelogVersions map[string]string       `json:"extensionChangelogVersions,omitzero"`
 	PigletChangelogVersions    map[string]string       `json:"pigletChangelogVersions,omitzero"`
 	PigletThemes               map[string]string       `json:"pigletThemes,omitzero"`
+	PigletAmbientExtensions    map[string][]string     `json:"pigletAmbientExtensions,omitzero"`
 	DefaultProvider            *string                 `json:"defaultProvider,omitempty"`
 	DefaultModel               *string                 `json:"defaultModel,omitempty"`
 	DefaultThinkingLevel       string                  `json:"defaultThinkingLevel,omitempty"`
@@ -744,6 +745,10 @@ type Settings struct {
 	PigletChangelogVersions map[string]string `json:"pigletChangelogVersions,omitzero"`
 	// PigletThemes records the selected theme per Piglet, keyed by Piglet name.
 	PigletThemes map[string]string `json:"pigletThemes,omitzero"`
+	// PigletAmbientExtensions opts named ambient extensions back in for isolated
+	// Piglets, keyed by Piglet name or "*" for all Piglets. Global setting only.
+	// pig additive (D666).
+	PigletAmbientExtensions map[string][]string `json:"pigletAmbientExtensions,omitzero"`
 
 	// Compaction mirrors upstream settings.compaction (settings-manager.ts:74).
 	// Nested to match upstream JSON schema:
@@ -1205,6 +1210,7 @@ func cloneSettings(s Settings) Settings {
 		ExtensionChangelogVersions:     maps.Clone(s.ExtensionChangelogVersions),
 		PigletChangelogVersions:        maps.Clone(s.PigletChangelogVersions),
 		PigletThemes:                   maps.Clone(s.PigletThemes),
+		PigletAmbientExtensions:        cloneStringSliceMap(s.PigletAmbientExtensions),
 		Compaction:                     cloneCompactionSettings(s.Compaction),
 		BranchSummary:                  cloneBranchSummary(s.BranchSummary),
 		DoubleEscapeAction:             s.DoubleEscapeAction,
@@ -1315,6 +1321,7 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 		ExtensionChangelogVersions:  s.ExtensionChangelogVersions,
 		PigletChangelogVersions:     s.PigletChangelogVersions,
 		PigletThemes:                s.PigletThemes,
+		PigletAmbientExtensions:     s.PigletAmbientExtensions,
 		DoubleEscapeAction:          s.DoubleEscapeAction,
 		TreeFilterMode:              s.TreeFilterMode,
 		DefaultProjectTrust:         s.DefaultProjectTrust,
@@ -1556,6 +1563,7 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	s.ExtensionChangelogVersions = w.ExtensionChangelogVersions
 	s.PigletChangelogVersions = w.PigletChangelogVersions
 	s.PigletThemes = w.PigletThemes
+	s.PigletAmbientExtensions = w.PigletAmbientExtensions
 	s.DoubleEscapeAction = w.DoubleEscapeAction
 	s.TreeFilterMode = w.TreeFilterMode
 	s.DefaultProjectTrust = w.DefaultProjectTrust
@@ -2731,6 +2739,50 @@ func (sm *SettingsManager) SetPigletChangelogVersion(name, version string) error
 		}
 		s.PigletChangelogVersions[name] = version
 	})
+}
+
+// GetPigletAmbientExtensions returns the ambient extension names opted back in
+// for the named Piglet from global settings: the union of the "*" (all piglets)
+// list and the piglet-specific list, preserving order and deduplicated.
+// pig additive (D666).
+func (sm *SettingsManager) GetPigletAmbientExtensions(pigletName string) []string {
+	return sm.GetGlobalSettings().GetPigletAmbientExtensions(pigletName)
+}
+
+// GetPigletAmbientExtensions returns the ambient extension names opted back in
+// for pigletName (the union of "*" and pigletName).
+func (s Settings) GetPigletAmbientExtensions(pigletName string) []string {
+	if len(s.PigletAmbientExtensions) == 0 {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(names []string) {
+		for _, raw := range names {
+			name := strings.TrimSpace(raw)
+			if name == "" || seen[name] {
+				continue
+			}
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	add(s.PigletAmbientExtensions["*"])
+	if pigletName != "" && pigletName != "*" {
+		add(s.PigletAmbientExtensions[pigletName])
+	}
+	return out
+}
+
+func cloneStringSliceMap(m map[string][]string) map[string][]string {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string][]string, len(m))
+	for k, v := range m {
+		out[k] = slices.Clone(v)
+	}
+	return out
 }
 
 // GetStartupChangelogMode returns the configured startup changelog mode ("", "default", "summary", or "hidden").

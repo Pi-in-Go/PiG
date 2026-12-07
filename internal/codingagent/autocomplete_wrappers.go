@@ -222,6 +222,16 @@ func (m *InteractiveMode) baseAutocompleteProvider(base tui.AutocompleteProvider
 
 func (m *InteractiveMode) asyncAutocompleteProvider(provider *extension.AutocompleteProvider) *tui.AsyncAutocompleteProvider {
 	adapted := &tui.AsyncAutocompleteProvider{TriggerCharacters: slices.Clone(provider.TriggerCharacters)}
+	if len(provider.TriggerLayouts) > 0 {
+		adapted.TriggerLayouts = make(map[string]tui.AutocompleteTriggerLayout, len(provider.TriggerLayouts))
+		for trigger, cfg := range provider.TriggerLayouts {
+			adapted.TriggerLayouts[trigger] = tui.AutocompleteTriggerLayout{
+				MinPrimaryColumnWidth: cfg.MinPrimaryColumnWidth,
+				MaxPrimaryColumnWidth: cfg.MaxPrimaryColumnWidth,
+				MaxVisible:            cfg.MaxVisible,
+			}
+		}
+	}
 	adapted.GetSuggestions = func(ctx context.Context, lines []string, line, col int, force bool) (*tui.AutocompleteSuggestions, error) {
 		result, err := provider.GetSuggestions(ctx, lines, line, utf16Column(autocompleteLine(lines, line), col), force)
 		return tuiSuggestions(result), err

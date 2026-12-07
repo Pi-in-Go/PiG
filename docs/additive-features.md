@@ -2595,3 +2595,28 @@ Remove when: upstream Pi adds equivalent tool hooks and profile defaults, or PiG
 
 Approval: owner approved 2026-11-29 for v0.9.0 (`TERN-CLAUDE-CHANNEL.md` 2026-11-29T02:11Z).
 SCRUTINIZED:approved 2026-11-29 text-sha256:478cf3c31def540b
+
+## D666 Piglet ambient isolation, fused slash-command conflict precedence, dynamic tool unregistration, per-request tool choice, autocomplete trigger layouts, and rendered-frame stream
+
+Summary: Additive host, manifest, and SDK capabilities for Piglets and extensions: ambient isolation with user opt-in, fused slash-command conflict precedence, runtime tool unregistration, one-shot per-request tool choice, per-trigger autocomplete layout, and rendered-frame subscription.
+
+Audience: author
+
+Stock disposition: inert capability. Stock PiG and existing Piglets/extensions behave identically unless they opt into the new manifest fields, settings keys, or SDK calls.
+
+What:
+
+- Piglet ambient isolation (`ambientIsolation.{extensions,skills,prompts,themes}`) and user opt-in setting `pigletAmbientExtensions` (per-piglet name or `"*"`), with discoverable notices in startup diagnostics, `pig diagnose`, and `pig status`.
+- Fused slash-command conflict resolution in `ResolvePigletFusedConflicts` (piglet fused command wins, ambient command dropped with warning).
+- `Context.UnregisterTool(name)` / `Extension.UnregisterTool(name)` (`unregisterTool` wire call) removing extension-owned tools and refreshing the host registry and active set.
+- `Context.SetNextRequestToolChoice(choice)` (`setNextRequestToolChoice` wire call) overriding `StreamOptions.ToolChoice` for the next provider request only.
+- `AutocompleteProvider.TriggerLayouts` (`AutocompleteTriggerLayout{MinPrimaryColumnWidth, MaxPrimaryColumnWidth, MaxVisible}`) customizing editor autocomplete popup layout per trigger prefix.
+- `Context.OnRenderedFrame(handler)` (`ui.onRenderedFrame` / `ui.offRenderedFrame` / `rendered_frame` notify) backed by `tui.TUI.SetOnRenderedFrame` with an `atomic.Bool` fast path when unsubscribed.
+
+Why: Enables harness-port Piglets and extensions to isolate ambient extensions, manage dynamic tools, suppress tools on step-limited requests, tune autocomplete popups per trigger, and record rendered TUI frames without patching PiG core.
+
+Call-site markers: `coding/piglet/types.go` (`AmbientIsolation`), `internal/codingagent/settings.go` (`PigletAmbientExtensions`), `coding/extension/host/subprocess/tool_registration.go` (`handleToolUnregistration`), `agent/agent.go` (`SetNextRequestToolChoice`), `tui/editor.go` (`triggerLayoutFor`), `tui/tui.go` (`SetOnRenderedFrame`).
+
+Locked by: `TestPigletAmbientIsolationAndUserOptIn` (`coding/cli`), `TestResolvePigletFusedConflicts` (`internal/codingagent`), `TestPigletFusedConflictWithAmbientExtensionSucceedsWithWarning` (`coding/cli`), `TestContextUnregisterToolRemovesOwnedAndRefusesUnowned` (`coding/extension/host/subprocess`), `TestNextRequestToolChoiceReachesOpenAIResponsesAndAnthropic` (`coding`), `TestEditorAutocompleteTriggerLayoutPerTrigger` (`tui`), `TestRenderedFrameStreamSubscribesReceivesAndUnsubscribes` (`coding/extension/host/subprocess`).
+
+Remove when: upstream Pi adds equivalent manifest isolation, runtime tool unregistration, per-request tool choice, per-trigger autocomplete layout, and rendered-frame streaming.

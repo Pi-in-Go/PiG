@@ -109,6 +109,13 @@ type UIBridge struct {
 	// terminalInputSubs holds the retire func for each extension's raw
 	// terminal-input subscription, keyed by extension name.
 	terminalInputSubs map[string]func()
+	// renderedFrameSubs holds the active connections subscribed to rendered
+	// frames, keyed by extension name. onRenderedFrameSubsChanged notifies the
+	// host TUI whenever the subscriber count transitions between 0 and >0 so
+	// the renderer keeps zero overhead when nobody subscribes.
+	// pig additive (D666).
+	renderedFrameSubs          map[string]*Conn
+	onRenderedFrameSubsChanged func(active bool)
 	// terminalCapabilities reports the host terminal's resolved capabilities.
 	terminalCapabilities func() TerminalCapabilitiesPayload
 	// theme reports the host's active theme palette for the state snapshot.
@@ -369,6 +376,9 @@ type HostCallbacks struct {
 
 	// GetRunMaxTurns returns the current per-run model request cap (0 = unlimited).
 	GetRunMaxTurns func() int
+
+	// SetNextRequestToolChoice overrides ToolChoice for the next provider request only (nil/"" clears).
+	SetNextRequestToolChoice func(choice any)
 
 	// GetContextUsage returns context window utilization data.
 	// upstream: runner.ts:614-617
@@ -1115,6 +1125,8 @@ func (b *UIBridge) ResetExtensionUI() {
 	}
 	listeners := b.terminalInputSubs
 	b.terminalInputSubs = nil
+	b.renderedFrameSubs = nil
+	frameSubsChanged := b.onRenderedFrameSubsChanged
 	b.mu.Unlock()
 	b.footerMu.Unlock()
 	b.headerMu.Unlock()
@@ -1130,6 +1142,9 @@ func (b *UIBridge) ResetExtensionUI() {
 	}
 	for _, retire := range listeners {
 		retire()
+	}
+	if frameSubsChanged != nil {
+		frameSubsChanged(false)
 	}
 	// Clear outside b.mu: it requests a render through b.Invalidate.
 	for _, proxy := range widgets {
@@ -1391,6 +1406,8 @@ func (b *UIBridge) SetHostAction(key string, fn any) {
 		b.actions.SetRunMaxTurns = fn.(func(int))
 	case "getRunMaxTurns":
 		b.actions.GetRunMaxTurns = fn.(func() int)
+	case "setNextRequestToolChoice":
+		b.actions.SetNextRequestToolChoice = fn.(func(any))
 	case "getContextUsage":
 		b.actions.GetContextUsage = fn.(func() *extension.ContextUsage)
 	case "getSystemPrompt":
@@ -1614,7 +1631,7 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 			"ui.setWorkingVisible", "ui.setHiddenThinkingLabel", "ui.setWidget", "ui.setFooter",
 			"ui.setHeader", "ui.setTitle", "ui.setEditorComponent", "ui.pasteToEditor",
 			"ui.setEditorText", "ui.setToolsExpanded", "ui.addAutocompleteProvider",
-			"ui.onTerminalInput", "ui.offTerminalInput", CallUIBell:
+			"ui.onTerminalInput", "ui.offTerminalInput", "ui.onRenderedFrame", "ui.offRenderedFrame", CallUIBell:
 			return &CallResultPayload{}, nil
 		case CallUICustom:
 			extension.CallInitiated(ctx)
@@ -1738,6 +1755,10 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleOnTerminalInput(extName, call.Args)
 	case "ui.offTerminalInput":
 		return b.handleOffTerminalInput(extName, call.Args)
+	case "ui.onRenderedFrame":
+		return b.handleOnRenderedFrame(extName)
+	case "ui.offRenderedFrame":
+		return b.handleOffRenderedFrame(extName)
 
 	// ── Category 8: Agent Actions (ExtensionActions) ─────────────────────
 	case "sendMessage":
@@ -1792,6 +1813,8 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleSetRunMaxTurns(actions, call.Args)
 	case "getRunMaxTurns":
 		return b.handleGetRunMaxTurns(actions)
+	case "setNextRequestToolChoice":
+		return b.handleSetNextRequestToolChoice(actions, call.Args)
 	case "setServiceTier":
 		return b.handleSetServiceTier(actions, call.Args)
 	case "getContextUsage":
@@ -2942,6 +2965,19 @@ func (b *UIBridge) handleGetRunMaxTurns(actions *HostCallbacks) (*CallResultPayl
 	}
 	result, _ := json.Marshal(map[string]any{"maxTurns": limit})
 	return &CallResultPayload{Result: result}, nil
+}
+
+func (b *UIBridge) handleSetNextRequestToolChoice(actions *HostCallbacks, args json.RawMessage) (*CallResultPayload, error) {
+	var p struct {
+		ToolChoice any `json:"toolChoice"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return nil, fmt.Errorf("parse setNextRequestToolChoice args: %w", err)
+	}
+	if actions != nil && actions.SetNextRequestToolChoice != nil {
+		actions.SetNextRequestToolChoice(p.ToolChoice)
+	}
+	return &CallResultPayload{}, nil
 }
 
 func (b *UIBridge) handleShutdown(actions *HostCallbacks) (*CallResultPayload, error) {
@@ -4326,6 +4362,90 @@ func (b *UIBridge) handleOffTerminalInput(extName string, _ json.RawMessage) (*C
 	b.mu.Unlock()
 	if retire != nil {
 		retire()
+	}
+	return &CallResultPayload{}, nil
+}
+
+// SetRenderedFrameSubObserver installs a callback invoked whenever the number
+// of extensions subscribed to rendered frames transitions between 0 and >0.
+// pig additive (D666).
+func (b *UIBridge) SetRenderedFrameSubObserver(fn func(active bool)) {
+	b.mu.Lock()
+	b.onRenderedFrameSubsChanged = fn
+	active := len(b.renderedFrameSubs) > 0
+	b.mu.Unlock()
+	if fn != nil {
+		fn(active)
+	}
+}
+
+// BroadcastRenderedFrame pushes a rendered-frame notification to every
+// subscribed extension connection. No-op with zero allocations when nobody is
+// subscribed.
+// pig additive (D666).
+func (b *UIBridge) BroadcastRenderedFrame(width, height int, lines []string) {
+	b.mu.RLock()
+	if len(b.renderedFrameSubs) == 0 {
+		b.mu.RUnlock()
+		return
+	}
+	conns := make([]*Conn, 0, len(b.renderedFrameSubs))
+	for _, conn := range b.renderedFrameSubs {
+		if conn != nil {
+			conns = append(conns, conn)
+		}
+	}
+	b.mu.RUnlock()
+	if len(conns) == 0 {
+		return
+	}
+	args, err := json.Marshal(struct {
+		Width  int      `json:"width"`
+		Height int      `json:"height"`
+		Lines  []string `json:"lines"`
+	}{Width: width, Height: height, Lines: lines})
+	if err != nil {
+		return
+	}
+	env := &Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: "rendered_frame", Args: args}}
+	for _, conn := range conns {
+		_ = conn.Send(env)
+	}
+}
+
+func (b *UIBridge) handleOnRenderedFrame(extName string) (*CallResultPayload, error) {
+	b.mu.Lock()
+	ui := b.uiCtx
+	conn := b.extConns[extName]
+	if ui == nil || conn == nil {
+		b.mu.Unlock()
+		return &CallResultPayload{Error: &ErrorInfo{
+			Code:    "unsupported",
+			Message: "onRenderedFrame requires an interactive UI and a connected extension",
+		}}, nil
+	}
+	wasEmpty := len(b.renderedFrameSubs) == 0
+	if b.renderedFrameSubs == nil {
+		b.renderedFrameSubs = map[string]*Conn{}
+	}
+	b.renderedFrameSubs[extName] = conn
+	notify := b.onRenderedFrameSubsChanged
+	b.mu.Unlock()
+	if wasEmpty && notify != nil {
+		notify(true)
+	}
+	return &CallResultPayload{}, nil
+}
+
+func (b *UIBridge) handleOffRenderedFrame(extName string) (*CallResultPayload, error) {
+	b.mu.Lock()
+	_, existed := b.renderedFrameSubs[extName]
+	delete(b.renderedFrameSubs, extName)
+	nowEmpty := existed && len(b.renderedFrameSubs) == 0
+	notify := b.onRenderedFrameSubsChanged
+	b.mu.Unlock()
+	if nowEmpty && notify != nil {
+		notify(false)
 	}
 	return &CallResultPayload{}, nil
 }

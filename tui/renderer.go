@@ -91,6 +91,11 @@ type TUI interface {
 
 	// SetOnHeightChange registers a terminal-height-change callback.
 	SetOnHeightChange(fn func(height int))
+	// SetOnRenderedFrame registers an optional observer invoked after each
+	// rendered frame with the terminal size and rendered lines. Passing nil
+	// clears the observer and incurs only an atomic check per frame.
+	// pig additive (D666).
+	SetOnRenderedFrame(fn func(width, height int, lines []string))
 	// SetRenderDispatcher marshals timer-scheduled renders onto the driver loop.
 	SetRenderDispatcher(dispatch func(render func()))
 	// SetRenderDeadline makes the driver loop keep the throttled-frame deadline; RunDueRender runs the frame once it passed.

@@ -131,6 +131,8 @@ set it in `~/.pig/agent/settings.json`:
 | `lastChangelogVersion` | string |  | Last changelog version shown. PiG writes this. |
 | `extensionChangelogVersions` | object |  | Last seen changelog version per extension package, keyed by package source and scope. PiG writes this. |
 | `pigletChangelogVersions` | object |  | Last changelog version shown per Piglet, keyed by Piglet name. PiG writes this. |
+| `pigletThemes` | object |  | Selected theme per Piglet, keyed by Piglet name. PiG writes this. |
+| `pigletAmbientExtensions` | object |  | Opts named ambient extensions back into isolated Piglets (`ambientIsolation.extensions: true`), keyed by Piglet name or `"*"` for all Piglets. Global setting only. |
 
 ## Images and terminal
 

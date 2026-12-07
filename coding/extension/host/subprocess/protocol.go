@@ -19,10 +19,11 @@ import (
 
 // pig additive (D19): autocomplete callback handles stay on their owner connection. ui.addAutocompleteProvider names a factoryId; autocomplete.sync wraps it around current, invokes apply/trigger, or tells an installed editor's runtime that the host rebuilt the provider chain (operation "changed", current the new descriptor, answered with no result; Pi's setupAutocompleteProvider calls setAutocompleteProvider on the installed editor after every rebuild), while autocomplete.suggest awaits getSuggestions. Captured references use ui.autocomplete.invoke and one-way release notifications. Columns are UTF-16. Parent cancellation owns handler calls; queryId also cancels editor-owned calls without a parent.
 type autocompleteDescriptor struct {
-	ID                string   `json:"id"`
-	LocalID           string   `json:"localId,omitempty"`
-	TriggerCharacters []string `json:"triggerCharacters"`
-	HasFileTrigger    bool     `json:"hasFileTrigger"`
+	ID                string                                         `json:"id"`
+	LocalID           string                                         `json:"localId,omitempty"`
+	TriggerCharacters []string                                       `json:"triggerCharacters"`
+	TriggerLayouts    map[string]extension.AutocompleteTriggerLayout `json:"triggerLayouts,omitempty"`
+	HasFileTrigger    bool                                           `json:"hasFileTrigger"`
 }
 
 type autocompleteInvocation struct {
@@ -212,6 +213,18 @@ func (p *RegisterPayload) UnmarshalJSON(data []byte) error {
 
 // CallRegisterTool carries one ToolDecl after the initial registration. The host validates and replaces the definition, refreshes the Session registry before replying, and replies with an empty result. The SDK reads the registry through getAllTools and getActiveTools, so the reply carries no catalog.
 const CallRegisterTool = "registerTool"
+
+// CallUnregisterTool removes a tool previously registered by the calling
+// extension. The host refuses to remove tools not owned by the calling
+// extension, refreshes the Session registry before replying, and replies with
+// an empty result.
+// pig additive (D666).
+const CallUnregisterTool = "unregisterTool"
+
+// UnregisterToolPayload is the CallUnregisterTool argument.
+type UnregisterToolPayload struct {
+	Name string `json:"name"`
+}
 
 // CallOwnThinkingRuns (ext→host) declares or withdraws the extension's ownership of thinking runs after the register frame. The host updates the extension's own flag and answers with an empty result; calls of one connection apply in arrival order.
 // pig additive (D214)

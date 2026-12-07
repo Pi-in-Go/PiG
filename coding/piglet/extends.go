@@ -421,6 +421,14 @@ func mergePiglets(base, child *Piglet) (*Piglet, error) {
 	if child.present["discovery"] {
 		result.Discovery = child.Discovery
 	}
+	if child.present["ambientIsolation"] {
+		if child.AmbientIsolation != nil {
+			value := *child.AmbientIsolation
+			result.AmbientIsolation = &value
+		} else {
+			result.AmbientIsolation = nil
+		}
+	}
 	if child.present["contextFiles"] {
 		result.ContextFiles = child.ContextFiles
 	}
@@ -636,6 +644,9 @@ func rejectUnsafeWidening(base, child *Piglet) error {
 	if child.present["discovery"] && discoveryWidens(base.Discovery, child.Discovery) {
 		widened = append(widened, "discovery")
 	}
+	if child.present["ambientIsolation"] && ambientIsolationWidens(base.AmbientIsolation, child.AmbientIsolation) {
+		widened = append(widened, "ambientIsolation")
+	}
 	if child.present["contextFiles"] && base.ContextFiles == ContextFilesTrustedOnly && child.ContextFiles != ContextFilesTrustedOnly {
 		widened = append(widened, "contextFiles")
 	}
@@ -691,6 +702,20 @@ func discoveryWidens(base, child *Discovery) bool {
 		return false
 	}
 	return listAdds(child.Extensions, baseExtensions) || listAdds(child.Skills, baseSkills)
+}
+
+func ambientIsolationWidens(base, child *AmbientIsolation) bool {
+	if base == nil {
+		return false
+	}
+	var c AmbientIsolation
+	if child != nil {
+		c = *child
+	}
+	return (base.Extensions && !c.Extensions) ||
+		(base.Skills && !c.Skills) ||
+		(base.Prompts && !c.Prompts) ||
+		(base.Themes && !c.Themes)
 }
 
 func listAdds(child, base []string) bool {
@@ -1020,6 +1045,11 @@ func clonePiglet(p *Piglet) *Piglet {
 		value.Skills = slices.Clone(value.Skills)
 		discovery = &value
 	}
+	var ambientIsolation *AmbientIsolation
+	if p.AmbientIsolation != nil {
+		value := *p.AmbientIsolation
+		ambientIsolation = &value
+	}
 	var prompt *PromptRef
 	if p.SystemPrompt != nil {
 		value := *p.SystemPrompt
@@ -1076,7 +1106,7 @@ func clonePiglet(p *Piglet) *Piglet {
 	return &Piglet{
 		Name: p.Name, Description: p.Description,
 		Extends: extends, BuiltinTools: cloneStringList(p.BuiltinTools), Packages: maps.Clone(p.Packages), Extensions: extensions, Skills: skills,
-		Discovery: discovery, ContextFiles: p.ContextFiles, ViewClient: p.ViewClient, ViewEndpoint: p.ViewEndpoint, SystemPrompt: prompt, AgentEnv: environment, Model: model, Slots: slots,
+		Discovery: discovery, AmbientIsolation: ambientIsolation, ContextFiles: p.ContextFiles, ViewClient: p.ViewClient, ViewEndpoint: p.ViewEndpoint, SystemPrompt: prompt, AgentEnv: environment, Model: model, Slots: slots,
 		Build: build, Release: release, Secrets: slices.Clone(p.Secrets), Strip: cloneStrip(p.Strip),
 		Settings: settingsDefaults, Themes: themes, Keybindings: keybindings,
 		sourceDir: p.sourceDir, sourcePath: p.sourcePath, present: maps.Clone(p.present), nullFields: maps.Clone(p.nullFields),

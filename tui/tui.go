@@ -902,6 +902,13 @@ type tuiBase struct {
 	// render height-dependent content (chain graphs, dashboards) would
 	// never know to reflow.
 	onHeightChange func(height int)
+
+	// onRenderedFrame is an optional observer invoked after each rendered frame
+	// with the terminal dimensions and rendered lines. Guarded by hasFrameListener
+	// so the common case (no subscriber) costs only an atomic bool load.
+	// pig additive (D666).
+	hasFrameListener atomic.Bool
+	onRenderedFrame  func(width, height int, lines []string)
 	// pendingWidth and pendingHeight are the sizes the geometry callbacks have not been given yet (0: none), and
 	// notifyingGeometry whether the one worker that calls them runs. The worker calls one callback at a time, in render
 	// order, so a slow callback cannot reorder resizes, and a size replaced before its turn is skipped: Pi's components
@@ -1760,6 +1767,30 @@ func (t *tuiBase) SetOnHeightChange(fn func(height int)) {
 	t.mu.Unlock()
 }
 
+// SetOnRenderedFrame installs an optional observer notified after each rendered
+// frame with the terminal size and a snapshot of the rendered lines. Passing
+// nil clears it. Cheap when unset (single atomic bool check per frame).
+// pig additive (D666).
+func (t *tuiBase) SetOnRenderedFrame(fn func(width, height int, lines []string)) {
+	t.mu.Lock()
+	t.onRenderedFrame = fn
+	t.hasFrameListener.Store(fn != nil)
+	t.mu.Unlock()
+}
+
+// takeRenderedFrameCallback snapshots the callback and lines when a rendered-
+// frame observer is installed. Caller holds t.mu.
+func (t *tuiBase) takeRenderedFrameCallback(lines []string) (func(int, int, []string), []string) {
+	if !t.hasFrameListener.Load() {
+		return nil, nil
+	}
+	fn := t.onRenderedFrame
+	if fn == nil {
+		return nil, nil
+	}
+	return fn, slices.Clone(lines)
+}
+
 // queueGeometryLocked records a width or height that changed in the frame being rendered (0: unchanged) for the geometry
 // callbacks and starts the worker that calls them unless it runs. The caller holds mu.
 func (t *tuiBase) queueGeometryLocked(width, height int) {
@@ -2531,8 +2562,25 @@ func (t *TuiMainScreen) doRender() { t.drawFrame(frameGate{}) }
 //
 //perf:hot
 func (t *TuiMainScreen) drawFrame(gate frameGate) (began bool) {
+	var (
+		frameCallback func(int, int, []string)
+		frameWidth    int
+		frameHeight   int
+		frameLines    []string
+	)
+	defer func() {
+		if frameCallback != nil {
+			frameCallback(frameWidth, frameHeight, frameLines)
+		}
+	}()
 	t.lockFrame()
-	defer t.unlockFrame()
+	defer func() {
+		if began && t.hasFrameListener.Load() {
+			frameCallback, frameLines = t.takeRenderedFrameCallback(t.prevLines)
+			frameWidth, frameHeight = t.prevWidth, t.prevHeight
+		}
+		t.unlockFrame()
+	}()
 	// A frame whose timer callback passed renderScheduled's check is not stopped by a Stop that runs before this lock: Stop has shown the cursor and parked it below the content, and a frame drawn now would hide it again. Stop sets stopped under mu, which the frame holds here, and Start clears it under mu (TuiAltScreen.drawFrame and TuiSurface.drawFrame make the same check). Pi runs its timer callback on the one event loop, where nothing runs between the callback's `stopped` check and its render (tui.ts:1075-1080).
 	if t.stopped.Load() || t.frameSupersededLocked(gate) {
 		return false

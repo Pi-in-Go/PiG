@@ -508,6 +508,8 @@ func (h *Host) runCallWithContext(me *managedExt, conn *Conn, callID string, cal
 		result, err = me.facetBridge.handleCall(callCtx, call)
 	case call.Method == CallRegisterTool:
 		result, err = h.handleToolRegistration(callCtx, me, conn, call)
+	case call.Method == CallUnregisterTool:
+		result, err = h.handleToolUnregistration(callCtx, me, conn, call)
 	case call.Method == CallRegisterDeclaration:
 		result, err = h.handleDeclarationRegistration(callCtx, me, call)
 	case call.Method == CallOwnThinkingRuns:

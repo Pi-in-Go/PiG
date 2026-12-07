@@ -2297,6 +2297,14 @@ func (s *Session) RunMaxTurns() int {
 	return s.agent.RunMaxTurns()
 }
 
+// SetNextRequestToolChoice overrides StreamOptions.ToolChoice for the next
+// provider request only (e.g. "none", "auto", "any", or a provider object).
+// Passing nil or "" clears any pending override.
+// pig additive (D666).
+func (s *Session) SetNextRequestToolChoice(choice any) {
+	s.agent.SetNextRequestToolChoice(choice)
+}
+
 // ─── Direct bash execution ───────────────────────────────────────────────────
 
 // BashResult is the result of a direct bash execution via ExecuteBash.

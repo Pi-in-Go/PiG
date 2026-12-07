@@ -72,6 +72,9 @@
     "discovery": {
       "$ref": "#/$defs/discovery"
     },
+    "ambientIsolation": {
+      "$ref": "#/$defs/ambientIsolation"
+    },
     "contextFiles": {
       "type": "string",
       "enum": [
@@ -486,6 +489,25 @@
             ]
           },
           "uniqueItems": true
+        }
+      }
+    },
+    "ambientIsolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Declares which ambient resource kinds this Piglet isolates itself from. True skips ambient resources of that kind unless the user opts named extensions back in via settings.json (pigletAmbientExtensions). False or omitted preserves default behaviour.",
+      "properties": {
+        "extensions": {
+          "type": "boolean"
+        },
+        "skills": {
+          "type": "boolean"
+        },
+        "prompts": {
+          "type": "boolean"
+        },
+        "themes": {
+          "type": "boolean"
         }
       }
     },

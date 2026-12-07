@@ -12,6 +12,7 @@ import (
 func SetupAutocompleteProvider(ctx context.Context, base *AutocompleteProvider, factories []AutocompleteProviderFactory) (*AutocompleteProvider, error) {
 	provider := base
 	triggers := []string{}
+	var layouts map[string]AutocompleteTriggerLayout
 	for _, factory := range factories {
 		next, err := factory(ctx, provider)
 		if err != nil {
@@ -26,9 +27,21 @@ func SetupAutocompleteProvider(ctx context.Context, base *AutocompleteProvider, 
 				triggers = append(triggers, character)
 			}
 		}
+		for trigger, cfg := range provider.TriggerLayouts {
+			if trigger == "" {
+				continue
+			}
+			if layouts == nil {
+				layouts = make(map[string]AutocompleteTriggerLayout)
+			}
+			layouts[trigger] = cfg
+		}
 	}
 	if len(triggers) > 0 {
 		provider.TriggerCharacters = triggers
+	}
+	if len(layouts) > 0 {
+		provider.TriggerLayouts = layouts
 	}
 	return provider, nil
 }

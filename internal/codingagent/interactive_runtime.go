@@ -326,6 +326,21 @@ func (m *InteractiveMode) attachSubprocess() {
 		m.detachModelRegistry = m.wireSubprocessHostCallbacks()
 		m.attachTerminalViewClient(bridge)
 		m.attachViewEndpoint(bridge)
+		if frameBridge, ok := bridge.(interface {
+			SetRenderedFrameSubObserver(func(active bool))
+			BroadcastRenderedFrame(width, height int, lines []string)
+		}); ok {
+			frameBridge.SetRenderedFrameSubObserver(func(active bool) {
+				if m.tuiInst == nil {
+					return
+				}
+				if active {
+					m.tuiInst.SetOnRenderedFrame(frameBridge.BroadcastRenderedFrame)
+				} else {
+					m.tuiInst.SetOnRenderedFrame(nil)
+				}
+			})
+		}
 	}
 	if host := m.opts.SubprocessHost; host != nil {
 		if resolved, ok := host.(interface{ SetToolRenderersResolvedFunc(func(string)) }); ok {
@@ -373,6 +388,12 @@ func (m *InteractiveMode) detachSubprocess() {
 		bridge.SetWidgetSyncFunc(func(map[string]*subprocess.PushProxy) {})
 		bridge.SetWidgetClearFunc(func(string) {})
 		bridge.SetInvalidate(func() {})
+		if frameBridge, ok := bridge.(interface{ SetRenderedFrameSubObserver(func(active bool)) }); ok {
+			frameBridge.SetRenderedFrameSubObserver(nil)
+		}
+		if m.tuiInst != nil {
+			m.tuiInst.SetOnRenderedFrame(nil)
+		}
 		bridge.SetNotifyFunc(func(string, string) {})
 	}
 	if host := m.opts.SubprocessHost; host != nil {

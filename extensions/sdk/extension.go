@@ -244,6 +244,13 @@ type Extension struct {
 	widthChangeFuncs  []widthChangeSub
 	widthChangeNextID uint64
 
+	// renderedFrameMu guards renderedFrameFuncs, notified on rendered_frame
+	// notifications from the host TUI when subscribed.
+	// pig additive (D666).
+	renderedFrameMu     sync.RWMutex
+	renderedFrameFuncs  []renderedFrameSub
+	renderedFrameNextID uint64
+
 	// widthMu guards the width deliveries waiting for their worker goroutine. A width handler can block on a host call, so it never runs on the message loop or the read loop (see notifyWidthChange).
 	widthMu         sync.Mutex
 	widthDeliveries []widthDelivery
@@ -2290,6 +2297,20 @@ func (e *Extension) handleNotifyAt(env envelope, at uint64) {
 			e.mu.Lock()
 			e.height = payload.Height
 			e.mu.Unlock()
+		}
+	case "rendered_frame":
+		var frame RenderedFrame
+		if err := unmarshalFrameMember(env.Notify.Args, &frame); err != nil {
+			return
+		}
+		e.renderedFrameMu.RLock()
+		subs := make([]renderedFrameSub, len(e.renderedFrameFuncs))
+		copy(subs, e.renderedFrameFuncs)
+		e.renderedFrameMu.RUnlock()
+		for _, sub := range subs {
+			if sub.fn != nil {
+				sub.fn(frame)
+			}
 		}
 	case "ui.editor.input", "ui.editor.mouse", "ui.editor.setText", "ui.editor.insertText", "ui.editor.addToHistory", "ui.editor.configure", "ui.editor.invalidate", "ui.editor.closed":
 		e.handleEditorNotify(env.Notify.Method, env.Notify.Args)

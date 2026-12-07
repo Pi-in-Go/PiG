@@ -23,9 +23,20 @@ type AutocompleteCompletion struct {
 	CursorCol  int      `json:"cursorCol"`
 }
 
+// AutocompleteTriggerLayout customizes the autocomplete popup's primary-column
+// width bounds and visible row limit for one trigger prefix (for example "@").
+// Zero values leave the editor's defaults in effect.
+// pig additive (D666).
+type AutocompleteTriggerLayout struct {
+	MinPrimaryColumnWidth int `json:"minPrimaryColumnWidth,omitempty"`
+	MaxPrimaryColumnWidth int `json:"maxPrimaryColumnWidth,omitempty"`
+	MaxVisible            int `json:"maxVisible,omitempty"`
+}
+
 // AutocompleteProvider wraps the current provider. Each callback receives its live request context; mutable provider state belongs to the returned instance.
 type AutocompleteProvider struct {
 	TriggerCharacters           []string
+	TriggerLayouts              map[string]AutocompleteTriggerLayout
 	GetSuggestions              func(Context, []string, int, int, bool) (*AutocompleteSuggestions, error)
 	ApplyCompletion             func(Context, []string, int, int, AutocompleteItem, string) (AutocompleteCompletion, error)
 	ShouldTriggerFileCompletion func(Context, []string, int, int) (bool, error)
@@ -42,9 +53,10 @@ type autocompleteRegistry struct {
 }
 
 type autocompleteDescriptor struct {
-	ID                string   `json:"id"`
-	TriggerCharacters []string `json:"triggerCharacters"`
-	HasFileTrigger    bool     `json:"hasFileTrigger"`
+	ID                string                               `json:"id"`
+	TriggerCharacters []string                             `json:"triggerCharacters"`
+	TriggerLayouts    map[string]AutocompleteTriggerLayout `json:"triggerLayouts,omitempty"`
+	HasFileTrigger    bool                                 `json:"hasFileTrigger"`
 }
 
 type autocompleteInvocation struct {
@@ -125,7 +137,7 @@ func autocompleteCall[T any](ctx Context, lease *autocompleteLease, request auto
 func autocompleteProxy(ctx Context, desc autocompleteDescriptor) *AutocompleteProvider {
 	lease := &autocompleteLease{owner: ctx.ext, id: desc.ID}
 	runtime.AddCleanup(lease, releaseAutocompleteLease, autocompleteLeaseCleanup{conn: ctx.ext.conn, id: desc.ID})
-	provider := &AutocompleteProvider{TriggerCharacters: desc.TriggerCharacters}
+	provider := &AutocompleteProvider{TriggerCharacters: desc.TriggerCharacters, TriggerLayouts: desc.TriggerLayouts}
 	provider.GetSuggestions = func(ctx Context, lines []string, line, col int, force bool) (*AutocompleteSuggestions, error) {
 		return autocompleteCall[*AutocompleteSuggestions](ctx, lease, autocompleteInvocation{Operation: "getSuggestions", Lines: lines, CursorLine: line, CursorCol: col, Force: force})
 	}
@@ -178,7 +190,7 @@ func (e *Extension) dispatchAutocomplete(ctx Context, raw json.RawMessage) (any,
 		}
 		registry.providers[id] = provider
 		registry.mu.Unlock()
-		return autocompleteDescriptor{ID: id, TriggerCharacters: provider.TriggerCharacters, HasFileTrigger: provider.ShouldTriggerFileCompletion != nil}, nil
+		return autocompleteDescriptor{ID: id, TriggerCharacters: provider.TriggerCharacters, TriggerLayouts: provider.TriggerLayouts, HasFileTrigger: provider.ShouldTriggerFileCompletion != nil}, nil
 	}
 	if provider == nil {
 		return nil, errors.New("autocomplete provider is no longer available")

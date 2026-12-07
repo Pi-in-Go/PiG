@@ -90,6 +90,24 @@ var knownCapabilityGaps = map[string]map[string]string{
 	"ui.editor.base": {
 		"node": "a Node editor component runs Pi's own pi-tui Editor in the extension process, so its super needs no host call",
 	},
+	"setNextRequestToolChoice": {
+		"node": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+		"py":   "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+		"rust": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+		"lisp": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+	},
+	"ui.onRenderedFrame": {
+		"node": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+		"py":   "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+		"rust": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+		"lisp": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+	},
+	"ui.offRenderedFrame": {
+		"node": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+		"py":   "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+		"rust": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+		"lisp": "Go SDK additive (D666); Node, Python, Rust, and Lisp mirrors not yet added",
+	},
 }
 
 // hostNotifyCapabilities are capabilities the host delivers as a notify

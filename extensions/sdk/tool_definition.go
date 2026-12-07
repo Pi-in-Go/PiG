@@ -221,6 +221,61 @@ func (e *Extension) changeTools(change func() []toolDef) {
 	}
 }
 
+// UnregisterTool removes a tool previously registered by this extension and
+// waits for the host registry and active tool set refresh when connected to a
+// running Session. Returns an error if name is empty, not owned by this
+// extension, or rejected by the host.
+// pig additive (D666).
+func (e *Extension) UnregisterTool(name string) error {
+	if name == "" {
+		return fmt.Errorf("unregisterTool: tool name is required")
+	}
+	e.toolPublishMu.Lock()
+	defer e.toolPublishMu.Unlock()
+	owned, host := func() (bool, *conn) {
+		e.toolMu.Lock()
+		defer e.toolMu.Unlock()
+		found := false
+		for i := range e.tools {
+			if e.tools[i].Name == name {
+				found = true
+				break
+			}
+		}
+		return found, e.toolConn
+	}()
+	if !owned {
+		return fmt.Errorf("unregisterTool: tool %q is not owned by extension %q", name, e.name)
+	}
+	if host != nil {
+		result, err := host.call("unregisterTool", map[string]string{"name": name})
+		if err != nil {
+			return fmt.Errorf("unregisterTool: %w", err)
+		}
+		if result != nil && result.Error != nil {
+			return fmt.Errorf("unregisterTool: %s", result.Error.Message)
+		}
+	}
+	e.toolMu.Lock()
+	for i := range e.tools {
+		if e.tools[i].Name == name {
+			e.tools = append(e.tools[:i], e.tools[i+1:]...)
+			break
+		}
+	}
+	delete(e.toolFuncs, name)
+	delete(e.toolPrepareFuncs, name)
+	delete(e.toolPrepareRawFuncs, name)
+	delete(e.toolPartialFuncs, name)
+	delete(e.toolLoadoutFuncs, name)
+	delete(e.toolReachFuncs, name)
+	e.toolRenderMu.Lock()
+	delete(e.toolRenderers, name)
+	e.toolRenderMu.Unlock()
+	e.toolMu.Unlock()
+	return nil
+}
+
 // ToolPrepareArgumentsRawFunc transforms raw JSON tool arguments directly without map decoding.
 type ToolPrepareArgumentsRawFunc func(raw json.RawMessage) (json.RawMessage, error)
 

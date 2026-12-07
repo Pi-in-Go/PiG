@@ -1,0 +1,5 @@
+### Added
+- Piglet manifest `ambientIsolation.{extensions,skills,prompts,themes}` to isolate a Piglet from ambient user/project resources by kind, with user opt-in via global `settings.json` `pigletAmbientExtensions` (per-Piglet name or `"*"`) and discoverable notices in startup diagnostics, `pig diagnose`, and `pig status` (D666).
+- `ResolvePigletFusedConflicts` now resolves slash-command clashes between fused Piglet extensions and ambient extensions in favour of the Piglet with a warning.
+- Go extension SDK (`extensions/sdk`): `Context.UnregisterTool(name)` / `Extension.UnregisterTool(name)`, `Context.SetNextRequestToolChoice(choice)`, `AutocompleteProvider.TriggerLayouts` (`AutocompleteTriggerLayout`), and `Context.OnRenderedFrame(handler)` (`RenderedFrame`).
+- Other-language SDK parity (`knownCapabilityGaps`): Python (`extensions/sdk-py`), Rust (`extensions/sdk-rs`), and TypeScript/Node (`extensions/sdk-ts` / `runtime-node`) do not yet expose `SetNextRequestToolChoice` (`setNextRequestToolChoice`), `OnRenderedFrame` (`ui.onRenderedFrame` / `ui.offRenderedFrame`), `UnregisterTool` (`unregisterTool`), or `AutocompleteProvider.TriggerLayouts`.

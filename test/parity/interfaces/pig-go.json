@@ -232,6 +232,28 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.ClearQueuedFollowUpUserMessages",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.ClearQueuedFollowUpUserMessages",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.ClearQueuedSteeringUserMessages",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.ClearQueuedSteeringUserMessages",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.ClearQueuedUserMessages",
       "package": "github.com/MichaelKinsy/PiG/agent",
       "name": "Agent.ClearQueuedUserMessages",
@@ -617,6 +639,28 @@
       "shapeHash": "sha256:80a274a1f97b4a52b966472fa8def45a494301651a21a983c2cb2450ec8944d4"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.RemoveQueuedFollowUpUserMessage",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.RemoveQueuedFollowUpUserMessage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(index int) bool"
+      },
+      "shapeHash": "sha256:bd9151493481f46225e9977f3992aa7777c22392b721f7e2e213f93551331618"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.RemoveQueuedSteeringUserMessage",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.RemoveQueuedSteeringUserMessage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(index int) bool"
+      },
+      "shapeHash": "sha256:bd9151493481f46225e9977f3992aa7777c22392b721f7e2e213f93551331618"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.Reset",
       "package": "github.com/MichaelKinsy/PiG/agent",
       "name": "Agent.Reset",
@@ -626,6 +670,17 @@
         "type": "func() error"
       },
       "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.RunMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.RunMaxTurns",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() int"
+      },
+      "shapeHash": "sha256:abda90b0a9dee566c1c4d8a5e69e5e1e0dc21a5f6a3f00ada27ad225d1a5f10b"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.Send",
@@ -659,6 +714,17 @@
         "type": "func(ctx context.Context, msgs []AgentMessage) ([]AgentMessage, error)"
       },
       "shapeHash": "sha256:464873e46dce4bc67cb05f8dec6a6e8e281f84b8cb09ed82d69fc8a7aefd1434"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.ServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.ServiceTier",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() string"
+      },
+      "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.SessionID",
@@ -782,6 +848,17 @@
       "shapeHash": "sha256:41c9b3800cac83f6c048ab89435ec27703b5761868b2b7b58d132c780e4c54c8"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.SetNextRequestToolChoice",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.SetNextRequestToolChoice",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(choice any)"
+      },
+      "shapeHash": "sha256:8fb49c44f1a8bc9fa14939d2806df84f59bc6a710d122ed0375f85f06e644f21"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.SetOnProviderStreamEvent",
       "package": "github.com/MichaelKinsy/PiG/agent",
       "name": "Agent.SetOnProviderStreamEvent",
@@ -857,6 +934,28 @@
         "type": "func(fn func(context.Context, AgentToolResult) AgentToolResult)"
       },
       "shapeHash": "sha256:3366d6755dc66e06e4713bdc9b9b85c2e61c61f2854206b18933c9053d0cdda0"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.SetRunMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.SetRunMaxTurns",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(limit int)"
+      },
+      "shapeHash": "sha256:266d0940a6edcbfb9d965cd5a05da86a102e1c1c2970fa4c11720c90c4b72ee5"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.SetServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.SetServiceTier",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(tier string)"
+      },
+      "shapeHash": "sha256:dc73068f822a9b7f467158d3ec77fe7a0ef39c6a476018c46f63c99cf3316bd5"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.SetSessionFile",
@@ -1517,6 +1616,17 @@
         "type": "func() *string"
       },
       "shapeHash": "sha256:1cac0973b9d440c21400206e60041c4a526f46c35189cbe1d75ff6da107c7ebe"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.takeNextRequestToolChoice",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "Agent.takeNextRequestToolChoice",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() any"
+      },
+      "shapeHash": "sha256:6b40cbb40507b7efce1d433d06fed509e653a5671897ef0381b72bf3dce3329e"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/agent#Agent.takePendingNextTurn",
@@ -3222,6 +3332,17 @@
         "type": "func() []AgentMessage"
       },
       "shapeHash": "sha256:273aaa867ac515842b78dbfed1f38a18de9cb3a0d64bbd31c1a348d641d4b44b"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#PendingMessageQueue.RemoveUserMessageAt",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "PendingMessageQueue.RemoveUserMessageAt",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(index int) (AgentMessage, bool)"
+      },
+      "shapeHash": "sha256:a712b778e1a3b470ed8454ca1059f27c5b217e272e985ac4e058df2836073267"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/agent#PendingMessageQueue.SetMode",
@@ -5732,6 +5853,17 @@
       "shapeHash": "sha256:e7c3fef45c7001af67f754504658cc9cc2cfd98afed8139caad818728d9ea473"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#loopRun.effectiveMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "loopRun.effectiveMaxTurns",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() int"
+      },
+      "shapeHash": "sha256:abda90b0a9dee566c1c4d8a5e69e5e1e0dc21a5f6a3f00ada27ad225d1a5f10b"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/agent#loopRun.emitTurnEnd",
       "package": "github.com/MichaelKinsy/PiG/agent",
       "name": "loopRun.emitTurnEnd",
@@ -5752,6 +5884,17 @@
         "type": "func()"
       },
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/agent#loopRun.endRunWithReason",
+      "package": "github.com/MichaelKinsy/PiG/agent",
+      "name": "loopRun.endRunWithReason",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(reason string)"
+      },
+      "shapeHash": "sha256:a91f5da78c7cf287305fc5d2791b56e167e37b6e8b76f09a87a1ea1d53f3ad45"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/agent#loopRun.execute",
@@ -79828,6 +79971,17 @@
       "shapeHash": "sha256:1308e2e58e033a63ea9692ed75c8c737d1759c4953f8048cc0018fe7148bf370"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding#Session.ClearFollowUpQueue",
+      "package": "github.com/MichaelKinsy/PiG/coding",
+      "name": "Session.ClearFollowUpQueue",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() []string"
+      },
+      "shapeHash": "sha256:9f921b0d645d262778fe26bdf2928fddc34adea94eefae075778b323fc6302de"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding#Session.ClearQueue",
       "package": "github.com/MichaelKinsy/PiG/coding",
       "name": "Session.ClearQueue",
@@ -79837,6 +79991,17 @@
         "type": "func() (steering []string, followUp []string)"
       },
       "shapeHash": "sha256:0bea42be6c241f87d333d1aabc8c6de755173ebb838d8f7c533edfa58b4c82e3"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding#Session.ClearSteeringQueue",
+      "package": "github.com/MichaelKinsy/PiG/coding",
+      "name": "Session.ClearSteeringQueue",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() []string"
+      },
+      "shapeHash": "sha256:9f921b0d645d262778fe26bdf2928fddc34adea94eefae075778b323fc6302de"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding#Session.Clone",
@@ -80862,6 +81027,28 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding#Session.RemoveFollowUpMessage",
+      "package": "github.com/MichaelKinsy/PiG/coding",
+      "name": "Session.RemoveFollowUpMessage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(index int) bool"
+      },
+      "shapeHash": "sha256:bd9151493481f46225e9977f3992aa7777c22392b721f7e2e213f93551331618"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding#Session.RemoveSteeringMessage",
+      "package": "github.com/MichaelKinsy/PiG/coding",
+      "name": "Session.RemoveSteeringMessage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(index int) bool"
+      },
+      "shapeHash": "sha256:bd9151493481f46225e9977f3992aa7777c22392b721f7e2e213f93551331618"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding#Session.ReplaceInner",
       "package": "github.com/MichaelKinsy/PiG/coding",
       "name": "Session.ReplaceInner",
@@ -80959,6 +81146,17 @@
         "type": "func(ctx context.Context, text string, images []github.com/MichaelKinsy/PiG/ai.ImageContent, source github.com/MichaelKinsy/PiG/coding/extension.InputSource, behavior string) (string, []github.com/MichaelKinsy/PiG/ai.ImageContent, bool, error)"
       },
       "shapeHash": "sha256:3744ef4d065ef3454e6f3bf908038d360e64a450d47dd0c5b993d2743b2ea49d"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding#Session.RunMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/coding",
+      "name": "Session.RunMaxTurns",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() int"
+      },
+      "shapeHash": "sha256:abda90b0a9dee566c1c4d8a5e69e5e1e0dc21a5f6a3f00ada27ad225d1a5f10b"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding#Session.ScopedModels",
@@ -81069,6 +81267,17 @@
         "type": "func(ctx context.Context, content any, options *github.com/MichaelKinsy/PiG/coding/extension.SendUserMessageOptions) error"
       },
       "shapeHash": "sha256:f11d1910950bcc804a2cffa3d8a27b8788e5f1954ed3a307fcea2fd44858b5f1"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding#Session.ServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/coding",
+      "name": "Session.ServiceTier",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() string"
+      },
+      "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding#Session.Services",
@@ -81214,6 +81423,17 @@
       "shapeHash": "sha256:b25caf8938e1b7dbb025b9cd153e92ba2446e1a67795a0284d2ace2f0d3cae4a"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding#Session.SetNextRequestToolChoice",
+      "package": "github.com/MichaelKinsy/PiG/coding",
+      "name": "Session.SetNextRequestToolChoice",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(choice any)"
+      },
+      "shapeHash": "sha256:8fb49c44f1a8bc9fa14939d2806df84f59bc6a710d122ed0375f85f06e644f21"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding#Session.SetPromptResources",
       "package": "github.com/MichaelKinsy/PiG/coding",
       "name": "Session.SetPromptResources",
@@ -81247,6 +81467,17 @@
       "shapeHash": "sha256:df624a6b9d9b140600b7bfd52eede45ba7af0d81a390d41fe543db810a19f2cc"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding#Session.SetRunMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/coding",
+      "name": "Session.SetRunMaxTurns",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(limit int)"
+      },
+      "shapeHash": "sha256:266d0940a6edcbfb9d965cd5a05da86a102e1c1c2970fa4c11720c90c4b72ee5"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding#Session.SetRunPrompt",
       "package": "github.com/MichaelKinsy/PiG/coding",
       "name": "Session.SetRunPrompt",
@@ -81267,6 +81498,17 @@
         "type": "func(models []ScopedModel)"
       },
       "shapeHash": "sha256:a7e6b72e6458861e5bb241c88ae7ecf42478a364071f10d4fa4e3bc2a7d7948b"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding#Session.SetServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/coding",
+      "name": "Session.SetServiceTier",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(tier string)"
+      },
+      "shapeHash": "sha256:dc73068f822a9b7f467158d3ec77fe7a0ef39c6a476018c46f63c99cf3316bd5"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding#Session.SetSessionName",
@@ -93798,6 +94040,17 @@
       "shapeHash": "sha256:fc0dd2d848a6581066bfa5c671132f84e440ea0bb1dc9d4dd705548b9f82b6e3"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#activePigletName",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "activePigletName",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(p *github.com/MichaelKinsy/PiG/coding/piglet.Piglet) string"
+      },
+      "shapeHash": "sha256:eacc0493d95f13b7b1f04247b7c8974bf481d36b220160fab277463bdb9f93da"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#activePigletOf",
       "package": "github.com/MichaelKinsy/PiG/coding/cli",
       "name": "activePigletOf",
@@ -93851,6 +94104,17 @@
         "type": "string"
       },
       "shapeHash": "sha256:00404e686415370f1711c4d7acfa2905444d3cf23cef2e10c47d445ebe690f96"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#ambientExtensionName",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "ambientExtensionName",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(cfg github.com/MichaelKinsy/PiG/coding/extension/host/subprocess.ExtConfig) string"
+      },
+      "shapeHash": "sha256:41c8c354c5f48d74bca81371d2074491e00bff286df617783e907b82f4b3490a"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#analysisDriver",
@@ -94159,6 +94423,28 @@
         "type": "func(cwd string, sm *github.com/MichaelKinsy/PiG/internal/codingagent.SettingsManager, item *github.com/MichaelKinsy/PiG/tui.ResourceItem, enabled bool) error"
       },
       "shapeHash": "sha256:0dfcfe4021cacab4e8cf7627a8843a65a01df92152f990e580326632ed69aa8b"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#applyPigletAmbientExtensionIsolation",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "applyPigletAmbientExtensionIsolation",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(p *github.com/MichaelKinsy/PiG/coding/piglet.Piglet, configs []github.com/MichaelKinsy/PiG/coding/extension/host/subprocess.ExtConfig, optIns map[string]bool) ([]github.com/MichaelKinsy/PiG/coding/extension/host/subprocess.ExtConfig, []isolatedAmbientExtension)"
+      },
+      "shapeHash": "sha256:ed7d2274d08b3fba82087aaa704e540306eccb286a968a96de6962705f37120d"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#applyPigletAmbientResourceFlags",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "applyPigletAmbientResourceFlags",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(p *github.com/MichaelKinsy/PiG/coding/piglet.Piglet, flags Args) Args"
+      },
+      "shapeHash": "sha256:3111019e7dd2c9248524e8cdda2fc5962932853fa06c99f0ce60d53897f4f354"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#applyPigletPreStart",
@@ -99067,6 +99353,17 @@
       "shapeHash": "sha256:bb9f2ea8836417f7e66d0a70442d77f7550dc10c6d9d8585a26cb0fedca70fbb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#fusepackFusedConfigs",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "fusepackFusedConfigs",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "func() []github.com/MichaelKinsy/PiG/coding/extension/host/subprocess.ExtConfig"
+      },
+      "shapeHash": "sha256:a9302a6d95adc4c415854c437056fa8f17888f40211fdfea0151d1ddcccb135f"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#gcPolicyFor",
       "package": "github.com/MichaelKinsy/PiG/coding/cli",
       "name": "gcPolicyFor",
@@ -99518,6 +99815,17 @@
       "shapeHash": "sha256:7b834351636410bb5f47e994b9f171b688945e3c1c2be4970e4b30f8a31d86e9"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#inspectedPiglet.isolatesAmbientExtension",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "inspectedPiglet.isolatesAmbientExtension",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(sm *github.com/MichaelKinsy/PiG/internal/codingagent.SettingsManager, extName string) bool"
+      },
+      "shapeHash": "sha256:2b5a56a3d183256045360c13bfe6ba2d9ae442aa6d6eb569f1ea8559d50e2075"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#installPackagesForLoad",
       "package": "github.com/MichaelKinsy/PiG/coding/cli",
       "name": "installPackagesForLoad",
@@ -99716,6 +100024,17 @@
       "shapeHash": "sha256:3fdc81c477138c5d57eb52c466f61de4ec0cd76706aa5c11850b6dad08a47854"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#isAmbientExtConfig",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "isAmbientExtConfig",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(cfg github.com/MichaelKinsy/PiG/coding/extension/host/subprocess.ExtConfig) bool"
+      },
+      "shapeHash": "sha256:07669cd613857fa41edcb4895dfb65db09a603e079bd888dcd5b2cfb97fe19dd"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#isEnabledByOverrides",
       "package": "github.com/MichaelKinsy/PiG/coding/cli",
       "name": "isEnabledByOverrides",
@@ -99813,6 +100132,17 @@
         "type": "func(id string) bool"
       },
       "shapeHash": "sha256:f1627669917a681a2d0de09c82296a20744a3daf51f53956333b1e782e2400d3"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#isolatedAmbientExtension",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "isolatedAmbientExtension",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "isolatedAmbientExtension"
+      },
+      "shapeHash": "sha256:32880b13fe88f01c080e94de58bbe1c5c5b6119c67c81ea32ba27ea5b819f5f8"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#isolatedPlacementPlan",
@@ -102389,6 +102719,50 @@
       "shapeHash": "sha256:90ccff9be5eb4e7fe87b8c975e46a4f0d3eaa02e3f7759fab6b5a0afbe311c6c"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#pigletAmbientExtensionOptIns",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "pigletAmbientExtensionOptIns",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(p *github.com/MichaelKinsy/PiG/coding/piglet.Piglet, sm *github.com/MichaelKinsy/PiG/internal/codingagent.SettingsManager) map[string]bool"
+      },
+      "shapeHash": "sha256:4866840e3d765828585624f41532408ba261babd6ede0fd79c595265ec1ff0b9"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#pigletAmbientExtensionOptedIn",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "pigletAmbientExtensionOptedIn",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(p *github.com/MichaelKinsy/PiG/coding/piglet.Piglet, sm *github.com/MichaelKinsy/PiG/internal/codingagent.SettingsManager, extName string) bool"
+      },
+      "shapeHash": "sha256:16fb6e6cd88fec8f2dfaaa5c56d84f7fafdf71657e619808d98c56a0687d2d5a"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#pigletAmbientIsolationDiagnostics",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "pigletAmbientIsolationDiagnostics",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(pigletName string, skipped []isolatedAmbientExtension) []github.com/MichaelKinsy/PiG/internal/codingagent.AgentSessionRuntimeDiagnostic"
+      },
+      "shapeHash": "sha256:6025c99257974ff582607746bf8ddce52454bdb427ee5c68daf9722f708c1cf5"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#pigletAmbientIsolationHint",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "pigletAmbientIsolationHint",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(pigletName string, extName string) string"
+      },
+      "shapeHash": "sha256:b76bd756ddfa60c6edee3ac30e84bab2fa2359d3805a5656bb9530f8ac4a8612"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#pigletAmbientSources",
       "package": "github.com/MichaelKinsy/PiG/coding/cli",
       "name": "pigletAmbientSources",
@@ -102541,6 +102915,17 @@
         "type": "func(p *github.com/MichaelKinsy/PiG/coding/piglet.Piglet) string"
       },
       "shapeHash": "sha256:eacc0493d95f13b7b1f04247b7c8974bf481d36b220160fab277463bdb9f93da"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#pigletFusedConflictDiagnostics",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "pigletFusedConflictDiagnostics",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(warnings []github.com/MichaelKinsy/PiG/internal/codingagent.ExtensionWarning) []github.com/MichaelKinsy/PiG/internal/codingagent.AgentSessionRuntimeDiagnostic"
+      },
+      "shapeHash": "sha256:e35f012c72e9d96dcdc6c18807b3d84b4c0acdafd7e6c04c74742827329256bd"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#pigletKeybindingDefaults",
@@ -110023,6 +110408,17 @@
       "shapeHash": "sha256:447c81bbfc8f1c4089d79c233040905f7f1a7e0e1b6ae9a7c92698e200a988fc"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/cli#statusIgnoredIsolated",
+      "package": "github.com/MichaelKinsy/PiG/coding/cli",
+      "name": "statusIgnoredIsolated",
+      "kind": "constant",
+      "exported": false,
+      "shape": {
+        "type": "untyped string"
+      },
+      "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#statusIgnoredPiglet",
       "package": "github.com/MichaelKinsy/PiG/coding/cli",
       "name": "statusIgnoredPiglet",
@@ -110040,9 +110436,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(active *inspectedPiglet, resource github.com/MichaelKinsy/PiG/tui.ResourceItem) string"
+        "type": "func(active *inspectedPiglet, sm *github.com/MichaelKinsy/PiG/internal/codingagent.SettingsManager, resource github.com/MichaelKinsy/PiG/tui.ResourceItem) string"
       },
-      "shapeHash": "sha256:7393f3558d3b10549f6b2ab32efd9c3e76d4e1733fa32ed24291803689896174"
+      "shapeHash": "sha256:9feb65dcd3ee43f85f15e953ab97d347345e2f2d6ca4d767ac7eb64ef2a65483"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/cli#statusIgnoredUntrusted",
@@ -112001,6 +112397,17 @@
         "type": "AutocompleteSuggestions"
       },
       "shapeHash": "sha256:7dc40448f4b11beabd0f2c64a3e3189716489637a6e917f34d7065596377b4c0"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension#AutocompleteTriggerLayout",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension",
+      "name": "AutocompleteTriggerLayout",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "AutocompleteTriggerLayout"
+      },
+      "shapeHash": "sha256:46c045f32c27899586b1f0fc2003dabc79508801d743a613761bc1b53d76faad"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension#BashOperations",
@@ -114740,6 +115147,39 @@
         "type": "func(event string, id int)"
       },
       "shapeHash": "sha256:bcc7095d8e90463e52ae71eaf6b4fc91e7a246abd0d3148f2eca39dea7557167"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension#Extension.RemoveRegisteredCommand",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension",
+      "name": "Extension.RemoveRegisteredCommand",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(name string)"
+      },
+      "shapeHash": "sha256:80e73a0482023402eb943957dc57b21735261a107e4f575d0d927266684a7e93"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension#Extension.RemoveRegisteredFlag",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension",
+      "name": "Extension.RemoveRegisteredFlag",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(name string)"
+      },
+      "shapeHash": "sha256:80e73a0482023402eb943957dc57b21735261a107e4f575d0d927266684a7e93"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension#Extension.RemoveRegisteredTool",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension",
+      "name": "Extension.RemoveRegisteredTool",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(name string)"
+      },
+      "shapeHash": "sha256:80e73a0482023402eb943957dc57b21735261a107e4f575d0d927266684a7e93"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension#Extension.ReplaceDeclarations",
@@ -120762,6 +121202,28 @@
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension#ThemeName.themeSelection",
       "package": "github.com/MichaelKinsy/PiG/coding/extension",
       "name": "ThemeName.themeSelection",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension#ThemeNameTransient",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension",
+      "name": "ThemeNameTransient",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "ThemeNameTransient"
+      },
+      "shapeHash": "sha256:27cee518edba8cea7a086e6e357e9e6093908d33151e4b3eb59bccb0b7ec7a10"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension#ThemeNameTransient.themeSelection",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension",
+      "name": "ThemeNameTransient.themeSelection",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -138370,6 +138832,17 @@
       "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#CallUnregisterTool",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "CallUnregisterTool",
+      "kind": "constant",
+      "exported": true,
+      "shape": {
+        "type": "untyped string"
+      },
+      "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#CallUnregisterVirtualModel",
       "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
       "name": "CallUnregisterVirtualModel",
@@ -143268,6 +143741,17 @@
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#Host.handleToolRegistration",
       "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
       "name": "Host.handleToolRegistration",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, me *managedExt, conn *Conn, call *CallPayload) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:b39f33e2aad92edb0e4e6e1bd9bb77766bf299b66ed2b99d1ddd82227c786237"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#Host.handleToolUnregistration",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "Host.handleToolUnregistration",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -149502,6 +149986,17 @@
       "shapeHash": "sha256:1df1c70875fcb9441b8ad13318917bf5d13f9700d35a20d5bb6ede7fe28639ee"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.BroadcastRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.BroadcastRenderedFrame",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(width int, height int, lines []string)"
+      },
+      "shapeHash": "sha256:5692f2aadcb0c2647114c5f6846671068114a9cf34b7000564137c20adba97f8"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.ChildSessionDepth",
       "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
       "name": "UIBridge.ChildSessionDepth",
@@ -149907,6 +150402,17 @@
         "type": "func(fn func(message string, level string))"
       },
       "shapeHash": "sha256:5520231dd1257ee9f2baab66fc598114660ab2f1a281acb70426389f1ea50d4b"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.SetRenderedFrameSubObserver",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.SetRenderedFrameSubObserver",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(fn func(active bool))"
+      },
+      "shapeHash": "sha256:d367c7aefd07532d1236a874fda1645395404e7dc6c15aaa715b1ef5aa189221"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.SetTerminalCapabilitiesFunc",
@@ -150393,6 +150899,28 @@
       "shapeHash": "sha256:b5b55586595cef6275b349dd5b15a694ffd6d01101a24ea1795f6ca02b52b08f"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleClearFollowUpQueue",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleClearFollowUpQueue",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:09d197b5047bc2420446916c494d51d74cf1585bfbc6cf7b238c1f421b9432c4"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleClearSteeringQueue",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleClearSteeringQueue",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:09d197b5047bc2420446916c494d51d74cf1585bfbc6cf7b238c1f421b9432c4"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleCompact",
       "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
       "name": "UIBridge.handleCompact",
@@ -150668,6 +151196,17 @@
       "shapeHash": "sha256:5684b111ff53fca440087b434ec6c1d2fe2cd87df0c9dba525865b198cd5a3bf"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleGetFollowUpMessages",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleGetFollowUpMessages",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:09d197b5047bc2420446916c494d51d74cf1585bfbc6cf7b238c1f421b9432c4"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleGetLeafID",
       "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
       "name": "UIBridge.handleGetLeafID",
@@ -150734,6 +151273,28 @@
       "shapeHash": "sha256:b5b55586595cef6275b349dd5b15a694ffd6d01101a24ea1795f6ca02b52b08f"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleGetRunMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleGetRunMaxTurns",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:09d197b5047bc2420446916c494d51d74cf1585bfbc6cf7b238c1f421b9432c4"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleGetServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleGetServiceTier",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:09d197b5047bc2420446916c494d51d74cf1585bfbc6cf7b238c1f421b9432c4"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleGetSessionFile",
       "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
       "name": "UIBridge.handleGetSessionFile",
@@ -150759,6 +151320,17 @@
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleGetSessionName",
       "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
       "name": "UIBridge.handleGetSessionName",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:09d197b5047bc2420446916c494d51d74cf1585bfbc6cf7b238c1f421b9432c4"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleGetSteeringMessages",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleGetSteeringMessages",
       "kind": "function",
       "exported": false,
       "shape": {
@@ -150910,6 +151482,17 @@
       "shapeHash": "sha256:28eb73aff61ce3ba0210ee31632630c838da1e648a76c87cd356930094861229"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleOffRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleOffRenderedFrame",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(extName string) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:c5f6f44baae084ca88985c0ff17e75bc0279a3276c5902b38fdf7d767e128f05"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleOffTerminalInput",
       "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
       "name": "UIBridge.handleOffTerminalInput",
@@ -150919,6 +151502,17 @@
         "type": "func(extName string, _ github.com/MichaelKinsy/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
       },
       "shapeHash": "sha256:9017a75271db3b7eb6d136887c4f3dd9929429463e3513ffc52c92f5f32e4ea1"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleOnRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleOnRenderedFrame",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(extName string) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:c5f6f44baae084ca88985c0ff17e75bc0279a3276c5902b38fdf7d767e128f05"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleOnTerminalInput",
@@ -150941,6 +151535,17 @@
         "type": "func(ui github.com/MichaelKinsy/PiG/coding/extension.UIContext, args github.com/MichaelKinsy/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
       },
       "shapeHash": "sha256:28eb73aff61ce3ba0210ee31632630c838da1e648a76c87cd356930094861229"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleReadClipboardImage",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleReadClipboardImage",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, actions *HostCallbacks) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:f07d94a134a50e7b40c6f822717ae7437ac33124a7013de36f9f0e35b9291272"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleRefreshModelRegistry",
@@ -150985,6 +151590,28 @@
         "type": "func(ctx context.Context, actions *HostCallbacks) (*CallResultPayload, error)"
       },
       "shapeHash": "sha256:f07d94a134a50e7b40c6f822717ae7437ac33124a7013de36f9f0e35b9291272"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleRemoveFollowUpMessage",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleRemoveFollowUpMessage",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks, args github.com/MichaelKinsy/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:c0d582035738c247c7aaa5c4753ed90d17fd474ce581f7e1e233dbe86365f051"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleRemoveSteeringMessage",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleRemoveSteeringMessage",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks, args github.com/MichaelKinsy/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:c0d582035738c247c7aaa5c4753ed90d17fd474ce581f7e1e233dbe86365f051"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleResolveModel",
@@ -151139,6 +151766,39 @@
         "type": "func(ctx context.Context, actions *HostCallbacks, args github.com/MichaelKinsy/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
       },
       "shapeHash": "sha256:b5b55586595cef6275b349dd5b15a694ffd6d01101a24ea1795f6ca02b52b08f"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleSetNextRequestToolChoice",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleSetNextRequestToolChoice",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks, args github.com/MichaelKinsy/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:c0d582035738c247c7aaa5c4753ed90d17fd474ce581f7e1e233dbe86365f051"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleSetRunMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleSetRunMaxTurns",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks, args github.com/MichaelKinsy/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:c0d582035738c247c7aaa5c4753ed90d17fd474ce581f7e1e233dbe86365f051"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleSetServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UIBridge.handleSetServiceTier",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(actions *HostCallbacks, args github.com/MichaelKinsy/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:c0d582035738c247c7aaa5c4753ed90d17fd474ce581f7e1e233dbe86365f051"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UIBridge.handleSetSessionName",
@@ -151722,6 +152382,17 @@
         "type": "func(callerID string, name string) github.com/MichaelKinsy/PiG/coding/extension.AgentToolCallOutcome"
       },
       "shapeHash": "sha256:57065b4f3efdd840e03e360713cf1d6553c0464f67a89e1b5f3e916ae7bd2220"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UnregisterToolPayload",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "UnregisterToolPayload",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "UnregisterToolPayload"
+      },
+      "shapeHash": "sha256:6988813ca0f337d1a400d3e3a9d362dd1ce41244d464bbac04e625a9347d6ebe"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#UnresolvedExtConfig",
@@ -172283,6 +172954,17 @@
       "shapeHash": "sha256:abda90b0a9dee566c1c4d8a5e69e5e1e0dc21a5f6a3f00ada27ad225d1a5f10b"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#viewEditorComponent.Pastes",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "viewEditorComponent.Pastes",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() map[int]string"
+      },
+      "shapeHash": "sha256:6eb76cfc7258a6092239b6ac57df072729552a2cde1650773976f7f4ef0691ae"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#viewEditorComponent.RefreshAutocomplete",
       "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
       "name": "viewEditorComponent.RefreshAutocomplete",
@@ -173656,6 +174338,17 @@
         "type": "func()"
       },
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#viewEditorComponent.triggerLayoutFor",
+      "package": "github.com/MichaelKinsy/PiG/coding/extension/host/subprocess",
+      "name": "viewEditorComponent.triggerLayoutFor",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(prefix string) (github.com/MichaelKinsy/PiG/tui.AutocompleteTriggerLayout, bool)"
+      },
+      "shapeHash": "sha256:b205b530242f06b38d9932f4e14db8fcc9ca80355fb7b4fd0e6e5cacc9a6e474"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/extension/host/subprocess#viewEditorComponent.typedCharacterOpensAutocomplete",
@@ -189861,6 +190554,17 @@
       "shapeHash": "sha256:ea385b032386f215d230eeaf0b51818c5e2f085c3aa0f8b3e8067919d3e53ed1"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/piglet#AmbientIsolation",
+      "package": "github.com/MichaelKinsy/PiG/coding/piglet",
+      "name": "AmbientIsolation",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "AmbientIsolation"
+      },
+      "shapeHash": "sha256:45161f93b1dfd38e5b6f40ba107609288a3bb92888310afa362ca5faebc24b59"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/coding/piglet#AmbientPigletPath",
       "package": "github.com/MichaelKinsy/PiG/coding/piglet",
       "name": "AmbientPigletPath",
@@ -190557,6 +191261,50 @@
       "id": "go:github.com/MichaelKinsy/PiG/coding/piglet#Piglet.HasFrontend",
       "package": "github.com/MichaelKinsy/PiG/coding/piglet",
       "name": "Piglet.HasFrontend",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() bool"
+      },
+      "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/piglet#Piglet.IsolatesAmbientExtensions",
+      "package": "github.com/MichaelKinsy/PiG/coding/piglet",
+      "name": "Piglet.IsolatesAmbientExtensions",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() bool"
+      },
+      "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/piglet#Piglet.IsolatesAmbientPrompts",
+      "package": "github.com/MichaelKinsy/PiG/coding/piglet",
+      "name": "Piglet.IsolatesAmbientPrompts",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() bool"
+      },
+      "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/piglet#Piglet.IsolatesAmbientSkills",
+      "package": "github.com/MichaelKinsy/PiG/coding/piglet",
+      "name": "Piglet.IsolatesAmbientSkills",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() bool"
+      },
+      "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/piglet#Piglet.IsolatesAmbientThemes",
+      "package": "github.com/MichaelKinsy/PiG/coding/piglet",
+      "name": "Piglet.IsolatesAmbientThemes",
       "kind": "function",
       "exported": true,
       "shape": {
@@ -192004,6 +192752,17 @@
         "type": "func(base *[]string, child *[]string) bool"
       },
       "shapeHash": "sha256:876dd5c14d66bcfdf287d67c69ea6b7f505924ec271734cabaf4e49d1823f45c"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/coding/piglet#ambientIsolationWidens",
+      "package": "github.com/MichaelKinsy/PiG/coding/piglet",
+      "name": "ambientIsolationWidens",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(base *AmbientIsolation, child *AmbientIsolation) bool"
+      },
+      "shapeHash": "sha256:e13eba3828e32987e5c5c3f2033a51d3ca85bc33916330381de8a86797ecf89b"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/coding/piglet#ambientPigletPathFor",
@@ -210332,6 +211091,17 @@
       "shapeHash": "sha256:7dc40448f4b11beabd0f2c64a3e3189716489637a6e917f34d7065596377b4c0"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#AutocompleteTriggerLayout",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "AutocompleteTriggerLayout",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "AutocompleteTriggerLayout"
+      },
+      "shapeHash": "sha256:46c045f32c27899586b1f0fc2003dabc79508801d743a613761bc1b53d76faad"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#BashExecOptions",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "BashExecOptions",
@@ -210948,6 +211718,17 @@
       "shapeHash": "sha256:b11c7eb3de4c678e5f54964610c839a5399807ed114141f6a7cc8dffbb2e68c2"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.ClearFollowUpQueue",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.ClearFollowUpQueue",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() error"
+      },
+      "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.ClearHiddenThinkingLabel",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "Context.ClearHiddenThinkingLabel",
@@ -210968,6 +211749,17 @@
         "type": "func(key string)"
       },
       "shapeHash": "sha256:2b119a8c2b3789503675e12eb91ee308275297a815a3d60e48a2059cb0c69f64"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.ClearSteeringQueue",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.ClearSteeringQueue",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() error"
+      },
+      "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.ClearWorkingMessage",
@@ -211388,6 +212180,17 @@
       "shapeHash": "sha256:697f382a31ec1eda9c1a01fab33dbe9adc6a0b35509aededd995512df8683f4f"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.GetFollowUpMessages",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.GetFollowUpMessages",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]string, error)"
+      },
+      "shapeHash": "sha256:34b2aa70ff5c7796966504aa03e6b3674b9ea322ae54af4e029f0e1afc55883f"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.GetLeafID",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "Context.GetLeafID",
@@ -211397,6 +212200,17 @@
         "type": "func() (*string, error)"
       },
       "shapeHash": "sha256:42a0c2a8210f1cecaa117211796afeb7fd773c5acc999c850896428dfe67db43"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.GetMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.GetMaxTurns",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() (int, error)"
+      },
+      "shapeHash": "sha256:3a238467b7959d02aba9159a41cff5ba224872f5051255cd87ecff5dc5fc4aa3"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.GetMcpServers",
@@ -211430,6 +212244,17 @@
         "type": "func() (*ModelInfo, error)"
       },
       "shapeHash": "sha256:6dd6c86d3f43fe1424b817c4442b695a30e10ec934860502dbe09f8589bb1305"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.GetServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.GetServiceTier",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() (string, error)"
+      },
+      "shapeHash": "sha256:60c06af2ab8dbe05a093fcda297ca37ab0155078bcee1a108937479e218ba9ff"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.GetSessionFile",
@@ -211474,6 +212299,17 @@
         "type": "func() (Settings, error)"
       },
       "shapeHash": "sha256:28f729d628e3e4a7338a1369d7eb8b49d6657030a8607e7fa37e0f719aea7455"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.GetSteeringMessages",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.GetSteeringMessages",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]string, error)"
+      },
+      "shapeHash": "sha256:34b2aa70ff5c7796966504aa03e6b3674b9ea322ae54af4e029f0e1afc55883f"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.GetSystemPrompt",
@@ -211784,6 +212620,17 @@
       "shapeHash": "sha256:43f77bf65bf28f78122eae366c151a1ff8dca6bee5735090b679096d45066d36"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.OnRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.OnRenderedFrame",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(handler RenderedFrameHandler) (func(), error)"
+      },
+      "shapeHash": "sha256:441f598c9d0af16221489a67e13a0681c6d02302f8c8b66bafb409ddc235d5a3"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.OnTerminalInput",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "Context.OnTerminalInput",
@@ -211883,6 +212730,17 @@
       "shapeHash": "sha256:bba7c91b8816e78c892b503474bf0f05fa0555bd0808440abfed2f04b1fc4d71"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.ReadClipboardImage",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.ReadClipboardImage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]byte, string, error)"
+      },
+      "shapeHash": "sha256:954332d481906a0880a866160def095146262ad44b6c7611990bb595e060c2ff"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.ReadMcpResource",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "Context.ReadMcpResource",
@@ -211958,6 +212816,28 @@
         "type": "func() error"
       },
       "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.RemoveFollowUpMessage",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.RemoveFollowUpMessage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(index int) (bool, error)"
+      },
+      "shapeHash": "sha256:7c802b221d53831bbc9daae2ff829638dc0f4c7537e4e3baeb30d421e2eed740"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.RemoveSteeringMessage",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.RemoveSteeringMessage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(index int) (bool, error)"
+      },
+      "shapeHash": "sha256:7c802b221d53831bbc9daae2ff829638dc0f4c7537e4e3baeb30d421e2eed740"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.RemoveView",
@@ -212224,6 +213104,17 @@
       "shapeHash": "sha256:2521e081992f3ffc30f8021e60ae2612eab284955194181a6eba6faf2d6ded7e"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.SetMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.SetMaxTurns",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(limit int) error"
+      },
+      "shapeHash": "sha256:e575c2721a9fd3a5205073f463d004b120d100847b677a6c5aa9d0a6ee52b434"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.SetModel",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "Context.SetModel",
@@ -212244,6 +213135,28 @@
         "type": "func(spec string) (bool, error)"
       },
       "shapeHash": "sha256:3ec8cf6bf02ccda0484c7231ea56e8cf349ae5fad35cc6a07c3f988e4cbcf220"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.SetNextRequestToolChoice",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.SetNextRequestToolChoice",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(choice any) error"
+      },
+      "shapeHash": "sha256:7a92791127e713afbcae50e2281f243681f5347cd7b0ffcaa62404b03f4ed48c"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.SetServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.SetServiceTier",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(tier string) error"
+      },
+      "shapeHash": "sha256:ba78405a170f5a189604a7fc8c44a00687a3e4ee867da3cb8f772421aebad1b4"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.SetSessionName",
@@ -212274,9 +213187,9 @@
       "kind": "function",
       "exported": true,
       "shape": {
-        "type": "func(name string) (bool, string)"
+        "type": "func(name string, opts ...SetThemeOptions) (bool, string)"
       },
-      "shapeHash": "sha256:db0e91bb2e34070bb29a05f729ea26ca04cc849f985b5644ebe7be8db9fdcb81"
+      "shapeHash": "sha256:c6f80afa165ea9398cd881b32fcc885bd90dc1b9059494c85b535b10b44d99ca"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.SetThinkingLevel",
@@ -212508,6 +213421,17 @@
         "type": "func(name string)"
       },
       "shapeHash": "sha256:80e73a0482023402eb943957dc57b21735261a107e4f575d0d927266684a7e93"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.UnregisterTool",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Context.UnregisterTool",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(name string) error"
+      },
+      "shapeHash": "sha256:b25caf8938e1b7dbb025b9cd153e92ba2446e1a67795a0284d2ace2f0d3cae4a"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Context.UnregisterVirtualModel",
@@ -214655,6 +215579,17 @@
       "shapeHash": "sha256:6320ac68bd22b44fdcc4619eb1bb6166e15ab5fc8e78dbf2401aeda8f9e49a1d"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ErrOverlayTimedOut",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ErrOverlayTimedOut",
+      "kind": "variable",
+      "exported": true,
+      "shape": {
+        "type": "error"
+      },
+      "shapeHash": "sha256:6320ac68bd22b44fdcc4619eb1bb6166e15ab5fc8e78dbf2401aeda8f9e49a1d"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ErrUnsupportedSubprocessUI",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "ErrUnsupportedSubprocessUI",
@@ -215731,6 +216666,17 @@
         "type": "func(name string)"
       },
       "shapeHash": "sha256:80e73a0482023402eb943957dc57b21735261a107e4f575d0d927266684a7e93"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Extension.UnregisterTool",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "Extension.UnregisterTool",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(name string) error"
+      },
+      "shapeHash": "sha256:b25caf8938e1b7dbb025b9cd153e92ba2446e1a67795a0284d2ace2f0d3cae4a"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Extension.UnregisterVirtualModel",
@@ -223499,6 +224445,28 @@
       "shapeHash": "sha256:62465a653e545d7c90375ddf3ec081d7da36362a000dd5908686b63049a07fef"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#RenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "RenderedFrame",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "RenderedFrame"
+      },
+      "shapeHash": "sha256:d2bda9e6f792b82c297139e8f2ae8816a8897ab9f626cb77f47b53e87cda6cf5"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#RenderedFrameHandler",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "RenderedFrameHandler",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "RenderedFrameHandler"
+      },
+      "shapeHash": "sha256:03d5a0d8405b570310464957f4e68f5e3b172e04bca530f47bce72388efc3684"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#RendererFunc",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "RendererFunc",
@@ -223587,6 +224555,17 @@
       "shapeHash": "sha256:b11c7eb3de4c678e5f54964610c839a5399807ed114141f6a7cc8dffbb2e68c2"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.ClearFollowUpQueue",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.ClearFollowUpQueue",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() error"
+      },
+      "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.ClearHiddenThinkingLabel",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "ReplacedSessionContext.ClearHiddenThinkingLabel",
@@ -223607,6 +224586,17 @@
         "type": "func(key string)"
       },
       "shapeHash": "sha256:2b119a8c2b3789503675e12eb91ee308275297a815a3d60e48a2059cb0c69f64"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.ClearSteeringQueue",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.ClearSteeringQueue",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() error"
+      },
+      "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.ClearWorkingMessage",
@@ -224027,6 +225017,17 @@
       "shapeHash": "sha256:697f382a31ec1eda9c1a01fab33dbe9adc6a0b35509aededd995512df8683f4f"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.GetFollowUpMessages",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.GetFollowUpMessages",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]string, error)"
+      },
+      "shapeHash": "sha256:34b2aa70ff5c7796966504aa03e6b3674b9ea322ae54af4e029f0e1afc55883f"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.GetLeafID",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "ReplacedSessionContext.GetLeafID",
@@ -224036,6 +225037,17 @@
         "type": "func() (*string, error)"
       },
       "shapeHash": "sha256:42a0c2a8210f1cecaa117211796afeb7fd773c5acc999c850896428dfe67db43"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.GetMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.GetMaxTurns",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() (int, error)"
+      },
+      "shapeHash": "sha256:3a238467b7959d02aba9159a41cff5ba224872f5051255cd87ecff5dc5fc4aa3"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.GetMcpServers",
@@ -224069,6 +225081,17 @@
         "type": "func() (*ModelInfo, error)"
       },
       "shapeHash": "sha256:6dd6c86d3f43fe1424b817c4442b695a30e10ec934860502dbe09f8589bb1305"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.GetServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.GetServiceTier",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() (string, error)"
+      },
+      "shapeHash": "sha256:60c06af2ab8dbe05a093fcda297ca37ab0155078bcee1a108937479e218ba9ff"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.GetSessionFile",
@@ -224113,6 +225136,17 @@
         "type": "func() (Settings, error)"
       },
       "shapeHash": "sha256:28f729d628e3e4a7338a1369d7eb8b49d6657030a8607e7fa37e0f719aea7455"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.GetSteeringMessages",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.GetSteeringMessages",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]string, error)"
+      },
+      "shapeHash": "sha256:34b2aa70ff5c7796966504aa03e6b3674b9ea322ae54af4e029f0e1afc55883f"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.GetSystemPrompt",
@@ -224423,6 +225457,17 @@
       "shapeHash": "sha256:43f77bf65bf28f78122eae366c151a1ff8dca6bee5735090b679096d45066d36"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.OnRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.OnRenderedFrame",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(handler RenderedFrameHandler) (func(), error)"
+      },
+      "shapeHash": "sha256:441f598c9d0af16221489a67e13a0681c6d02302f8c8b66bafb409ddc235d5a3"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.OnTerminalInput",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "ReplacedSessionContext.OnTerminalInput",
@@ -224522,6 +225567,17 @@
       "shapeHash": "sha256:bba7c91b8816e78c892b503474bf0f05fa0555bd0808440abfed2f04b1fc4d71"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.ReadClipboardImage",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.ReadClipboardImage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]byte, string, error)"
+      },
+      "shapeHash": "sha256:954332d481906a0880a866160def095146262ad44b6c7611990bb595e060c2ff"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.ReadMcpResource",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "ReplacedSessionContext.ReadMcpResource",
@@ -224597,6 +225653,28 @@
         "type": "func() error"
       },
       "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.RemoveFollowUpMessage",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.RemoveFollowUpMessage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(index int) (bool, error)"
+      },
+      "shapeHash": "sha256:7c802b221d53831bbc9daae2ff829638dc0f4c7537e4e3baeb30d421e2eed740"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.RemoveSteeringMessage",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.RemoveSteeringMessage",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(index int) (bool, error)"
+      },
+      "shapeHash": "sha256:7c802b221d53831bbc9daae2ff829638dc0f4c7537e4e3baeb30d421e2eed740"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.RemoveView",
@@ -224863,6 +225941,17 @@
       "shapeHash": "sha256:2521e081992f3ffc30f8021e60ae2612eab284955194181a6eba6faf2d6ded7e"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.SetMaxTurns",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.SetMaxTurns",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(limit int) error"
+      },
+      "shapeHash": "sha256:e575c2721a9fd3a5205073f463d004b120d100847b677a6c5aa9d0a6ee52b434"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.SetModel",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "ReplacedSessionContext.SetModel",
@@ -224883,6 +225972,28 @@
         "type": "func(spec string) (bool, error)"
       },
       "shapeHash": "sha256:3ec8cf6bf02ccda0484c7231ea56e8cf349ae5fad35cc6a07c3f988e4cbcf220"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.SetNextRequestToolChoice",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.SetNextRequestToolChoice",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(choice any) error"
+      },
+      "shapeHash": "sha256:7a92791127e713afbcae50e2281f243681f5347cd7b0ffcaa62404b03f4ed48c"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.SetServiceTier",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.SetServiceTier",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(tier string) error"
+      },
+      "shapeHash": "sha256:ba78405a170f5a189604a7fc8c44a00687a3e4ee867da3cb8f772421aebad1b4"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.SetSessionName",
@@ -224913,9 +226024,9 @@
       "kind": "function",
       "exported": true,
       "shape": {
-        "type": "func(name string) (bool, string)"
+        "type": "func(name string, opts ...SetThemeOptions) (bool, string)"
       },
-      "shapeHash": "sha256:db0e91bb2e34070bb29a05f729ea26ca04cc849f985b5644ebe7be8db9fdcb81"
+      "shapeHash": "sha256:c6f80afa165ea9398cd881b32fcc885bd90dc1b9059494c85b535b10b44d99ca"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.SetThinkingLevel",
@@ -225147,6 +226258,17 @@
         "type": "func(name string)"
       },
       "shapeHash": "sha256:80e73a0482023402eb943957dc57b21735261a107e4f575d0d927266684a7e93"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.UnregisterTool",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "ReplacedSessionContext.UnregisterTool",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(name string) error"
+      },
+      "shapeHash": "sha256:b25caf8938e1b7dbb025b9cd153e92ba2446e1a67795a0284d2ace2f0d3cae4a"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#ReplacedSessionContext.UnregisterVirtualModel",
@@ -226830,6 +227952,17 @@
         "type": "func(h *HostHelpers)"
       },
       "shapeHash": "sha256:4f1bb2bc78b80e45e87e6e6fc6608bf2f0456e5b8ba9dc02d6a1d734065b6614"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#SetThemeOptions",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "SetThemeOptions",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "SetThemeOptions"
+      },
+      "shapeHash": "sha256:5410911ac0f04ccf6f62de63c1deeeb1c1f6dd9672ee644620fc5f3cb3c69471"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#Settings",
@@ -232126,6 +233259,17 @@
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#UITheme.Colors",
       "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
       "name": "UITheme.Colors",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() map[string]Color"
+      },
+      "shapeHash": "sha256:529ab43f2163f57a56b8f9d1271ff2f4f1f6ae83e58d4b910a448ccf08778631"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#UITheme.ExtraColors",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "UITheme.ExtraColors",
       "kind": "function",
       "exported": true,
       "shape": {
@@ -240888,6 +242032,17 @@
         "type": "renderToolRequest"
       },
       "shapeHash": "sha256:de083ab1ac4ea395715900aef94cb48a2eaaab2d3ef7bb7f21a07790bdb1ca68"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#renderedFrameSub",
+      "package": "github.com/MichaelKinsy/PiG/extensions/sdk",
+      "name": "renderedFrameSub",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "renderedFrameSub"
+      },
+      "shapeHash": "sha256:3423e51b0f093b7ed6f93b20fbd93b230096377eb108767f8e2eb065afa74c09"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/extensions/sdk#rendererDef",
@@ -267246,6 +268401,17 @@
       "shapeHash": "sha256:abda90b0a9dee566c1c4d8a5e69e5e1e0dc21a5f6a3f00ada27ad225d1a5f10b"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#CustomEditor.Pastes",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "CustomEditor.Pastes",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() map[int]string"
+      },
+      "shapeHash": "sha256:6eb76cfc7258a6092239b6ac57df072729552a2cde1650773976f7f4ef0691ae"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#CustomEditor.RefreshAutocomplete",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "CustomEditor.RefreshAutocomplete",
@@ -268608,6 +269774,17 @@
         "type": "func() *github.com/MichaelKinsy/PiG/tui.invalidatable"
       },
       "shapeHash": "sha256:aa61d5c4d91917340d575bd14c8c71f60a0873df09c5594334cac9017b624203"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#CustomEditor.triggerLayoutFor",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "CustomEditor.triggerLayoutFor",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(prefix string) (github.com/MichaelKinsy/PiG/tui.AutocompleteTriggerLayout, bool)"
+      },
+      "shapeHash": "sha256:b205b530242f06b38d9932f4e14db8fcc9ca80355fb7b4fd0e6e5cacc9a6e474"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#CustomEditor.typedCharacterOpensAutocomplete",
@@ -277256,6 +278433,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.clearExtensionTitle",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.clearExtensionTitle",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.clearExtensionWidgets",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "InteractiveMode.clearExtensionWidgets",
@@ -277507,6 +278695,17 @@
         "type": "func() *github.com/MichaelKinsy/PiG/coding/extension.AutocompleteProvider"
       },
       "shapeHash": "sha256:ce728822be75eaa7cbba8611fa09e44343ee3d71854422e8bbadb397bb601822"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.currentExtensionTitle",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.currentExtensionTitle",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() string"
+      },
+      "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.currentSession",
@@ -278191,6 +279390,28 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.extensionClearFollowUpQueue",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.extensionClearFollowUpQueue",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.extensionClearSteeringQueue",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.extensionClearSteeringQueue",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.extensionCommandSlashEntry",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "InteractiveMode.extensionCommandSlashEntry",
@@ -278246,6 +279467,28 @@
       "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.extensionGetFollowUpMessages",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.extensionGetFollowUpMessages",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() []string"
+      },
+      "shapeHash": "sha256:9f921b0d645d262778fe26bdf2928fddc34adea94eefae075778b323fc6302de"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.extensionGetSteeringMessages",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.extensionGetSteeringMessages",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() []string"
+      },
+      "shapeHash": "sha256:9f921b0d645d262778fe26bdf2928fddc34adea94eefae075778b323fc6302de"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.extensionHasPendingMessages",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "InteractiveMode.extensionHasPendingMessages",
@@ -278288,6 +279531,28 @@
         "type": "func(ctx context.Context, targetID string, opts *github.com/MichaelKinsy/PiG/coding/extension.NavigateTreeOptions) (github.com/MichaelKinsy/PiG/coding/extension.CancelledResult, error)"
       },
       "shapeHash": "sha256:be2921481d8748067b474eb83cfc655ba1ebf6b1e5a0e0c92a246341f9c5fae6"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.extensionRemoveFollowUpMessage",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.extensionRemoveFollowUpMessage",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(index int) bool"
+      },
+      "shapeHash": "sha256:bd9151493481f46225e9977f3992aa7777c22392b721f7e2e213f93551331618"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.extensionRemoveSteeringMessage",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.extensionRemoveSteeringMessage",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(index int) bool"
+      },
+      "shapeHash": "sha256:bd9151493481f46225e9977f3992aa7777c22392b721f7e2e213f93551331618"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.extensionRenderersMounted",
@@ -278728,6 +279993,17 @@
         "type": "func()"
       },
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.frontendOwnsScreen",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.frontendOwnsScreen",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() bool"
+      },
+      "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.frontendSurfaceHooks",
@@ -281073,6 +282349,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.refreshPendingDisplayAsync",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.refreshPendingDisplayAsync",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.refreshRunPromptForNextTurn",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "InteractiveMode.refreshRunPromptForNextTurn",
@@ -282624,6 +283911,17 @@
       "shapeHash": "sha256:72def1a5610a353deb21f39780e1e947bf9d050ad06ee9af7910a5774fa56724"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.setExtensionTitle",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.setExtensionTitle",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(title string)"
+      },
+      "shapeHash": "sha256:f367e22391c4615b117f492599736bd0d634b874317e34b1da946fcd5646fef7"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.setExtensionWidget",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "InteractiveMode.setExtensionWidget",
@@ -283867,6 +285165,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.syncToolCardPermissionState",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.syncToolCardPermissionState",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(blocked *BlockedStatus)"
+      },
+      "shapeHash": "sha256:b2b1fb74b505bfe5804dc0911c4c6d5d3769a35b38777e3a7941bc91b217bc92"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.syncWidgets",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "InteractiveMode.syncWidgets",
@@ -284151,6 +285460,17 @@
         "type": "func()"
       },
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.updateSessionTerminalTitle",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.updateSessionTerminalTitle",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(sessionName string)"
+      },
+      "shapeHash": "sha256:62d9f2695094c21d25d7379c9fc180d48726b4b5ffb14680a389de08cd70a377"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.updateStatusOnOwner",
@@ -290709,6 +292029,17 @@
       "shapeHash": "sha256:8f65811142c3eb0b6bd4e4f9a38a373dddc00fd2dce3312183df20c8b7354746"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#ResolvePigletFusedConflicts",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "ResolvePigletFusedConflicts",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(exts []github.com/MichaelKinsy/PiG/coding/extension.Extension, fusedPaths map[string]bool) []ExtensionWarning"
+      },
+      "shapeHash": "sha256:5b00912d98a060ee8e8d3e8be77ac23a6c2b9561e128db9fbad943ce577c4fa3"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#ResolvePromptInput",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "ResolvePromptInput",
@@ -294757,6 +296088,17 @@
       "shapeHash": "sha256:f004d8c4d0288e865c43f81efe04bdf03fa3f899b06e3c98304479677ffdde6f"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#Settings.GetPigletAmbientExtensions",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "Settings.GetPigletAmbientExtensions",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(pigletName string) []string"
+      },
+      "shapeHash": "sha256:e433ebb97ad911ca0b65ff97ae7c2eb36fb9047f91b932f67ebb9e67adea797b"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#Settings.GetQuietStartup",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "Settings.GetQuietStartup",
@@ -294953,6 +296295,17 @@
         "type": "SettingsManager"
       },
       "shapeHash": "sha256:f3c12384192f261e67a6081224340fc9a2167ee7f8b97d81bb5b18dd6abffd51"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#SettingsManager.ActivePiglet",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "SettingsManager.ActivePiglet",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() string"
+      },
+      "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#SettingsManager.AgentDir",
@@ -295549,6 +296902,17 @@
       "shapeHash": "sha256:6710ee83a07f1c4a06e1970bf52299c25b531d8db49f37d89be435e761c6d946"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#SettingsManager.GetPigletAmbientExtensions",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "SettingsManager.GetPigletAmbientExtensions",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(pigletName string) []string"
+      },
+      "shapeHash": "sha256:e433ebb97ad911ca0b65ff97ae7c2eb36fb9047f91b932f67ebb9e67adea797b"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#SettingsManager.GetPigletChangelogVersion",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "SettingsManager.GetPigletChangelogVersion",
@@ -295998,6 +297362,17 @@
         "type": "func() []string"
       },
       "shapeHash": "sha256:9f921b0d645d262778fe26bdf2928fddc34adea94eefae075778b323fc6302de"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#SettingsManager.SetActivePiglet",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "SettingsManager.SetActivePiglet",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(name string)"
+      },
+      "shapeHash": "sha256:80e73a0482023402eb943957dc57b21735261a107e4f575d0d927266684a7e93"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#SettingsManager.SetAutocompleteMaxVisible",
@@ -296691,6 +298066,17 @@
         "type": "func(fn func(*Settings)) error"
       },
       "shapeHash": "sha256:037250df16d8f2f534361e4dfa6f2a271ae737d89659ccd0f0a1588a90a6ca29"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#SettingsManager.applyActivePigletThemeLocked",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "SettingsManager.applyActivePigletThemeLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(merged Settings) Settings"
+      },
+      "shapeHash": "sha256:a8e067a787dbe8c8f4f1d7934085a063b569db1f3cafd9e40fedac29427496bf"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#SettingsManager.changeGlobal",
@@ -305284,6 +306670,17 @@
       "shapeHash": "sha256:80d0080ec24c48fce9ef0d795ae03c29649b76e65bce65fc144dafb363475633"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#cloneStringSliceMap",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "cloneStringSliceMap",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(m map[string][]string) map[string][]string"
+      },
+      "shapeHash": "sha256:e005cff9c603b22f99250a721dd0f9de293496f12f02c4bf54369c271f5c2511"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#cloneThinkingBudgets",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "cloneThinkingBudgets",
@@ -307075,6 +308472,17 @@
         "type": "func(fn func(height int))"
       },
       "shapeHash": "sha256:d460d46fb1f17041cc88877bd6f2acb8afe375ce51b28b8d3be5eefd99ff824d"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#currentRendererTUI.SetOnRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "currentRendererTUI.SetOnRenderedFrame",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(fn func(width int, height int, lines []string))"
+      },
+      "shapeHash": "sha256:718e42f8686446405eabf384a3708919abdadf560dea9e184714a9475e40b1d6"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#currentRendererTUI.SetOnWidthChange",
@@ -309646,9 +311054,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(runner *github.com/MichaelKinsy/PiG/coding/extension/host/inproc.Runner, messages []github.com/MichaelKinsy/PiG/agent.AgentMessage, willRetry bool, sequence MessageSequencer)"
+        "type": "func(runner *github.com/MichaelKinsy/PiG/coding/extension/host/inproc.Runner, messages []github.com/MichaelKinsy/PiG/agent.AgentMessage, willRetry bool, endReason string, sequence MessageSequencer)"
       },
-      "shapeHash": "sha256:026e1b28f12c81f2e00013ec93dafea89c7d1714807ddc8965e6faf9eabf98f6"
+      "shapeHash": "sha256:5024ec338f845d7d4269984453f47b68548f52dd16b40b5e2d04119c40b4b46a"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#emitAgentSettled",
@@ -314478,6 +315886,17 @@
         "type": "func(id string) bool"
       },
       "shapeHash": "sha256:f1627669917a681a2d0de09c82296a20744a3daf51f53956333b1e782e2400d3"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#isAmbientExtension",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "isAmbientExtension",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ext github.com/MichaelKinsy/PiG/coding/extension.Extension) bool"
+      },
+      "shapeHash": "sha256:29ece7ef84d0dc015d7d8e4be52aaab2318f28ab5d6f3b72a9ef8a720c634aa1"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#isAnthropicSubscriptionAuthKey",
@@ -323916,6 +325335,17 @@
         "type": "func(fn func(height int))"
       },
       "shapeHash": "sha256:d460d46fb1f17041cc88877bd6f2acb8afe375ce51b28b8d3be5eefd99ff824d"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#ownerInvalidatingRenderer.SetOnRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "ownerInvalidatingRenderer.SetOnRenderedFrame",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(fn func(width int, height int, lines []string))"
+      },
+      "shapeHash": "sha256:718e42f8686446405eabf384a3708919abdadf560dea9e184714a9475e40b1d6"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#ownerInvalidatingRenderer.SetOnWidthChange",
@@ -358414,6 +359844,17 @@
       "shapeHash": "sha256:7dc40448f4b11beabd0f2c64a3e3189716489637a6e917f34d7065596377b4c0"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#AutocompleteTriggerLayout",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "AutocompleteTriggerLayout",
+      "kind": "type",
+      "exported": true,
+      "shape": {
+        "type": "AutocompleteTriggerLayout"
+      },
+      "shapeHash": "sha256:46c045f32c27899586b1f0fc2003dabc79508801d743a613761bc1b53d76faad"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/tui#AutocompleteUnhold",
       "package": "github.com/MichaelKinsy/PiG/tui",
       "name": "AutocompleteUnhold",
@@ -364475,6 +365916,17 @@
       "shapeHash": "sha256:abda90b0a9dee566c1c4d8a5e69e5e1e0dc21a5f6a3f00ada27ad225d1a5f10b"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#Editor.Pastes",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "Editor.Pastes",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() map[int]string"
+      },
+      "shapeHash": "sha256:6eb76cfc7258a6092239b6ac57df072729552a2cde1650773976f7f4ef0691ae"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/tui#Editor.RefreshAutocomplete",
       "package": "github.com/MichaelKinsy/PiG/tui",
       "name": "Editor.RefreshAutocomplete",
@@ -365837,6 +367289,17 @@
         "type": "func() *invalidatable"
       },
       "shapeHash": "sha256:deb652e2c386b2f7bbe2a3d20f7a94ca27a85b0e80bd235e59dd8d917a9391f3"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#Editor.triggerLayoutFor",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "Editor.triggerLayoutFor",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(prefix string) (AutocompleteTriggerLayout, bool)"
+      },
+      "shapeHash": "sha256:c1cbd8fd18bd0dddf7041a06c9c5691de2db1aab55394adea03e1ed16c921e25"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#Editor.typedCharacterOpensAutocomplete",
@@ -386332,6 +387795,17 @@
       "shapeHash": "sha256:529ab43f2163f57a56b8f9d1271ff2f4f1f6ae83e58d4b910a448ccf08778631"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#Theme.ExtraColors",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "Theme.ExtraColors",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() map[string]Color"
+      },
+      "shapeHash": "sha256:529ab43f2163f57a56b8f9d1271ff2f4f1f6ae83e58d4b910a448ccf08778631"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/tui#Theme.Fg",
       "package": "github.com/MichaelKinsy/PiG/tui",
       "name": "Theme.Fg",
@@ -386429,6 +387903,17 @@
         "type": "func(text string) string"
       },
       "shapeHash": "sha256:712aa1f912ed8b2a515afd3e016ad20e83192eda792ea2444cc3e25c00ffe2fd"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#Theme.PrimaryColor",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "Theme.PrimaryColor",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() (Color, bool)"
+      },
+      "shapeHash": "sha256:8a79e6256567bfc6c3a45934d7573909cf268012d100d923f3d57cbf7eb56656"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#Theme.Strikethrough",
@@ -388818,6 +390303,17 @@
       "shapeHash": "sha256:2ef73a49e1f6208f5a5b2ba18d3bbd6209880bba657cbc3a9988ca4f696eb1ea"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#ToolExecutionComponent.SetWaitingForPermission",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "ToolExecutionComponent.SetWaitingForPermission",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(waiting bool, requestID string)"
+      },
+      "shapeHash": "sha256:7f3e469d53d5cc29c44a0790fe38590f186d74a894afdc520491ff91ff338f78"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/tui#ToolExecutionComponent.Toggle",
       "package": "github.com/MichaelKinsy/PiG/tui",
       "name": "ToolExecutionComponent.Toggle",
@@ -388849,6 +390345,17 @@
         "type": "func(result ToolResultUpdate, isPartial ...bool)"
       },
       "shapeHash": "sha256:eca0ad0285565eb2580bcf6ac3ea1034e6911746e0d61c625a9307e35e09b74b"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#ToolExecutionComponent.WaitingForPermission",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "ToolExecutionComponent.WaitingForPermission",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() (bool, string)"
+      },
+      "shapeHash": "sha256:d3a50ffc9a1304507f80c7bf417ba3e32d1f15e4ab219fdd2bebed729e153ad0"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#ToolExecutionComponent.addChildren",
@@ -392239,6 +393746,17 @@
       "shapeHash": "sha256:d460d46fb1f17041cc88877bd6f2acb8afe375ce51b28b8d3be5eefd99ff824d"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#TuiAltScreen.SetOnRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "TuiAltScreen.SetOnRenderedFrame",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(fn func(width int, height int, lines []string))"
+      },
+      "shapeHash": "sha256:718e42f8686446405eabf384a3708919abdadf560dea9e184714a9475e40b1d6"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/tui#TuiAltScreen.SetOnWidthChange",
       "package": "github.com/MichaelKinsy/PiG/tui",
       "name": "TuiAltScreen.SetOnWidthChange",
@@ -394230,6 +395748,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#TuiAltScreen.takeRenderedFrameCallback",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "TuiAltScreen.takeRenderedFrameCallback",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(lines []string) (func(int, int, []string), []string)"
+      },
+      "shapeHash": "sha256:0ec2198cd9a196d16359326b4665c49a5db864e10d34af25a31273064a9ffe91"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/tui#TuiAltScreen.toggleSearch",
       "package": "github.com/MichaelKinsy/PiG/tui",
       "name": "TuiAltScreen.toggleSearch",
@@ -395174,6 +396703,17 @@
         "type": "func(fn func(height int))"
       },
       "shapeHash": "sha256:d460d46fb1f17041cc88877bd6f2acb8afe375ce51b28b8d3be5eefd99ff824d"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#TuiMainScreen.SetOnRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "TuiMainScreen.SetOnRenderedFrame",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(fn func(width int, height int, lines []string))"
+      },
+      "shapeHash": "sha256:718e42f8686446405eabf384a3708919abdadf560dea9e184714a9475e40b1d6"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#TuiMainScreen.SetOnWidthChange",
@@ -396496,6 +398036,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#TuiMainScreen.takeRenderedFrameCallback",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "TuiMainScreen.takeRenderedFrameCallback",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(lines []string) (func(int, int, []string), []string)"
+      },
+      "shapeHash": "sha256:0ec2198cd9a196d16359326b4665c49a5db864e10d34af25a31273064a9ffe91"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/tui#TuiMainScreen.trustKidLocked",
       "package": "github.com/MichaelKinsy/PiG/tui",
       "name": "TuiMainScreen.trustKidLocked",
@@ -397517,6 +399068,17 @@
         "type": "func(fn func(height int))"
       },
       "shapeHash": "sha256:d460d46fb1f17041cc88877bd6f2acb8afe375ce51b28b8d3be5eefd99ff824d"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#TuiSurface.SetOnRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "TuiSurface.SetOnRenderedFrame",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(fn func(width int, height int, lines []string))"
+      },
+      "shapeHash": "sha256:718e42f8686446405eabf384a3708919abdadf560dea9e184714a9475e40b1d6"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#TuiSurface.SetOnWidthChange",
@@ -399112,6 +400674,17 @@
         "type": "func()"
       },
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#TuiSurface.takeRenderedFrameCallback",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "TuiSurface.takeRenderedFrameCallback",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(lines []string) (func(int, int, []string), []string)"
+      },
+      "shapeHash": "sha256:0ec2198cd9a196d16359326b4665c49a5db864e10d34af25a31273064a9ffe91"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#TuiSurface.trackStreaming",
@@ -401422,6 +402995,17 @@
         "type": "func(kept int, recycle bool) []string"
       },
       "shapeHash": "sha256:a4dd400166ee079676020e2e775b00a79d947a1a693505ab7716ac793e6631ee"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#ValidateBundledThemeJSON",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "ValidateBundledThemeJSON",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(label string, data []byte) error"
+      },
+      "shapeHash": "sha256:5077156c99fbdc14ff151310cbcd235870bb256430c4a6aedbacf1222167ba33"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#ValidateThemeJSON",
@@ -403894,9 +405478,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(errs *themeSchemaErrors, value any, keys []string)"
+        "type": "func(errs *themeSchemaErrors, value any, keys []string, allowExtraColors bool)"
       },
-      "shapeHash": "sha256:38e813ba26ab6f8bcc7a27aa36c289d70da7fad7f5570098deac40f23a1a9769"
+      "shapeHash": "sha256:722aee05308f56233e61e8294971518ade8d23530ffe0dade692f997a5a3c3aa"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#checkThemeDocument",
@@ -403905,9 +405489,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(errs *themeSchemaErrors, root any, data []byte)"
+        "type": "func(errs *themeSchemaErrors, root any, data []byte, allowExtraColors bool)"
       },
-      "shapeHash": "sha256:9061654302f51989c9ae221d51abcdb324468b8da90a7010f21dc4cfd561b602"
+      "shapeHash": "sha256:30afc6c22eef5683cda07104994208971d57b65a6a5124ce65559c80a4ba63be"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#checkThemeName",
@@ -410310,6 +411894,17 @@
         "type": "func(name string, mode TerminalColorMode) (*Theme, error)"
       },
       "shapeHash": "sha256:3392656ea36f7f1ca4b3025fad445c1d1f0b7f06222d9420e18907358746f8ea"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#loadThemeFromBytes",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "loadThemeFromBytes",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(raw []byte, label string, mode TerminalColorMode, allowExtraColors bool) (*Theme, error)"
+      },
+      "shapeHash": "sha256:8fd80270433714003846ad4c6a3069acbea582a4fb35c38ba6d22582f5ca36ae"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#loadThemeLabeled",
@@ -416789,6 +418384,17 @@
         "type": "func(data string) *parsedKey"
       },
       "shapeHash": "sha256:0099aa2450fee8433a4de5956abb57ad49996a8a339b643eb6f269d22096b730"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#parseThemeColorValue",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "parseThemeColorValue",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(value ThemeColorValue) (Color, bool, error)"
+      },
+      "shapeHash": "sha256:78001f1acfbd4936607ba747abe07595ef40e90f6374741e12e5a97646ccea2b"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#parseUnmodifiedKittyPrintableCodepoint",
@@ -424018,6 +425624,17 @@
       "shapeHash": "sha256:d460d46fb1f17041cc88877bd6f2acb8afe375ce51b28b8d3be5eefd99ff824d"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#tuiBase.SetOnRenderedFrame",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "tuiBase.SetOnRenderedFrame",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(fn func(width int, height int, lines []string))"
+      },
+      "shapeHash": "sha256:718e42f8686446405eabf384a3708919abdadf560dea9e184714a9475e40b1d6"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/tui#tuiBase.SetOnWidthChange",
       "package": "github.com/MichaelKinsy/PiG/tui",
       "name": "tuiBase.SetOnWidthChange",
@@ -425129,6 +426746,17 @@
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#tuiBase.takeRenderedFrameCallback",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "tuiBase.takeRenderedFrameCallback",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(lines []string) (func(int, int, []string), []string)"
+      },
+      "shapeHash": "sha256:0ec2198cd9a196d16359326b4665c49a5db864e10d34af25a31273064a9ffe91"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/tui#tuiBase.trustKidLocked",
       "package": "github.com/MichaelKinsy/PiG/tui",
       "name": "tuiBase.trustKidLocked",
@@ -425677,6 +427305,17 @@
         "type": "func(lines []string, line int, col int) error"
       },
       "shapeHash": "sha256:5b1c6dac66a974ea5d79cd587ecc53203cc6cc5d404a536b51e1aa58bb48ae1f"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/tui#validateThemeJSON",
+      "package": "github.com/MichaelKinsy/PiG/tui",
+      "name": "validateThemeJSON",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(label string, data []byte, allowExtraColors bool) error"
+      },
+      "shapeHash": "sha256:12fe115da7c2d70de17dca125502a413e709741df223ad2974bcbdba84bfbc5b"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/tui#vector3",

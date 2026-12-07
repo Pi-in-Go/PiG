@@ -90,12 +90,25 @@ type statusResourceEntry struct {
 const (
 	statusIgnoredUntrusted = "untrusted"
 	statusIgnoredPiglet    = "piglet-discovery"
+	statusIgnoredIsolated  = "piglet-isolation"
 )
 
-// statusIgnoredReason reports why the active Piglet's discovery leaves resource out, or "".
-func statusIgnoredReason(active *inspectedPiglet, resource tui.ResourceItem) string {
+// statusIgnoredReason reports why the active Piglet leaves resource out, or "".
+func statusIgnoredReason(active *inspectedPiglet, sm *codingagent.SettingsManager, resource tui.ResourceItem) string {
 	if active.excludes(string(resource.ResourceType), resource.Scope) {
 		return statusIgnoredPiglet
+	}
+	if resource.ResourceType == "extensions" {
+		name := resource.DisplayName
+		if resolvedName, err := packagecontent.PublicName(packagecontent.Extensions, resource.Path, ""); err == nil && resolvedName != "" {
+			name = resolvedName
+		}
+		if name == "" {
+			name = filepath.Base(resource.Path)
+		}
+		if active.isolatesAmbientExtension(sm, name) {
+			return statusIgnoredIsolated
+		}
 	}
 	return ""
 }
@@ -238,7 +251,7 @@ func collectStatus() statusOutput {
 	} else {
 		entries := make([]statusResourceEntry, 0, len(resources))
 		for _, resource := range resources {
-			entries = append(entries, statusResourceEntry{ResourceItem: resource, ignored: statusIgnoredReason(active, resource)})
+			entries = append(entries, statusResourceEntry{ResourceItem: resource, ignored: statusIgnoredReason(active, settings, resource)})
 		}
 		if !trust.Trusted() {
 			ignoredProject, listErr := collectIgnoredProjectResources(cwd, agentDir)
@@ -361,7 +374,11 @@ func renderStatus(status statusOutput) {
 	fmt.Printf("  resources: %d (enabled=%d disabled=%d ignored=%d)\n", status.Resources.Total, status.Resources.Enabled, status.Resources.Disabled, status.Resources.Ignored)
 	for _, item := range status.Resources.Items {
 		if item.Ignored != "" {
-			fmt.Printf("    ignored (%s): %s %s (%s scope) %s\n", item.Ignored, item.Kind, item.Name, item.Scope, item.Path)
+			if item.Ignored == statusIgnoredIsolated && status.ActivePiglet != nil {
+				fmt.Printf("    ignored (%s): %s %s (%s scope) %s — %s\n", item.Ignored, item.Kind, item.Name, item.Scope, item.Path, pigletAmbientIsolationHint(status.ActivePiglet.Name, item.Name))
+			} else {
+				fmt.Printf("    ignored (%s): %s %s (%s scope) %s\n", item.Ignored, item.Kind, item.Name, item.Scope, item.Path)
+			}
 		}
 	}
 	fmt.Printf("  piglets: %d (source=%d binary=%d)\n", status.Piglets.Total, status.Piglets.WithSource, status.Piglets.WithBinary)
