@@ -1447,9 +1447,11 @@ type InteractiveModeOptions struct {
 	// agent.AgentTool values so /reload can refresh the live tool registry.
 	BridgeExtensionTools func([]extension.RegisteredTool) ([]agent.AgentTool, []error)
 	// SkillPaths are the source paths from which Skills were loaded.
-	// Used by /reload to re-discover skills from disk. If empty, skills
-	// are not reloaded (only the initial set from startup is used).
+	// Used by /reload to re-discover skills from disk.
 	SkillPaths []string
+	// LoadSkills, when non-nil, reloads skill definitions and diagnostics
+	// from SkillPaths instead of reading SkillPaths directly with LoadSkillsFromPath.
+	LoadSkills func(paths []string) ([]*SkillDef, []extension.ResourceDiagnostic, error)
 	// NoSkills disables automatic skill discovery; explicitly selected and extension-discovered paths still load on reload.
 	NoSkills bool
 

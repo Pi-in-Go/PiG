@@ -160,6 +160,7 @@ func (b *cliRuntimeBuilder) interactiveReplacement(build *cliBuild, session *cod
 		BundledThemes:           pigletBundledThemes(b.activePiglet),
 		KeybindingDefaults:      pigletKeybindingDefaults(b.activePiglet),
 		SkillPaths:              build.SkillInputs,
+		LoadSkills:              pigletSkillLoader(b.activePiglet, build.CWD, b.agentDir),
 		Skills:                  build.skills(),
 		SkillDiagnostics:        build.SkillLoad.Diagnostics,
 		ContextFiles:            build.ContextFiles,
