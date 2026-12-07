@@ -91,7 +91,11 @@ func (m *InteractiveMode) awaitExtensionUI(ctx context.Context, work func(contex
 	m.currentInputTicket.resume()
 	m.currentInputTicket.settle()
 	workCtx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
+	prevCancel := m.swapPhaseCancel(cancel)
+	defer func() {
+		m.swapPhaseCancel(prevCancel)
+		cancel(nil)
+	}()
 	done := make(chan struct{})
 	var result error
 	// Not in backgroundTasks, which Run joins: after shutdown the phase is abandoned at process exit.
@@ -113,5 +117,22 @@ func (m *InteractiveMode) awaitExtensionUI(ctx context.Context, work func(contex
 		return result
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+func (m *InteractiveMode) swapPhaseCancel(fn context.CancelCauseFunc) context.CancelCauseFunc {
+	m.phaseCancelMu.Lock()
+	prev := m.phaseCancel
+	m.phaseCancel = fn
+	m.phaseCancelMu.Unlock()
+	return prev
+}
+
+func (m *InteractiveMode) cancelActivePhase(cause error) {
+	m.phaseCancelMu.Lock()
+	fn := m.phaseCancel
+	m.phaseCancelMu.Unlock()
+	if fn != nil {
+		fn(cause)
 	}
 }

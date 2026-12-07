@@ -276365,6 +276365,17 @@
       "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
     },
     {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.cancelActivePhase",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.cancelActivePhase",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(cause error)"
+      },
+      "shapeHash": "sha256:ace0c60987e14b145ded62946e9f008719a4d01c9808e8427d9a6954121ed642"
+    },
+    {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.cancelFrontendForm",
       "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
       "name": "InteractiveMode.cancelFrontendForm",
@@ -282919,6 +282930,17 @@
         "type": "func() suspendOperations"
       },
       "shapeHash": "sha256:1a2db8b13ac784728a668f000584b4ab2db79682c0502080715076605b7d3c76"
+    },
+    {
+      "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.swapPhaseCancel",
+      "package": "github.com/MichaelKinsy/PiG/internal/codingagent",
+      "name": "InteractiveMode.swapPhaseCancel",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(fn context.CancelCauseFunc) context.CancelCauseFunc"
+      },
+      "shapeHash": "sha256:f77a38804c152b969ae0dcc3a49d265150e4835cf63137c6317d666510411f0b"
     },
     {
       "id": "go:github.com/MichaelKinsy/PiG/internal/codingagent#InteractiveMode.switchExtensionModel",
