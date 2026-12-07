@@ -103,7 +103,9 @@ def compute_plan(
     affected_packages: list[str],
     module_wide: bool = False,
     full_label: bool = False,
+    portmap_requested: bool = True,
     max_per_shard: int = 30,
+    max_portmap_per_shard: int = 15,
 ) -> dict:
     # Full fallback conditions
     full_reason = ""
@@ -130,6 +132,7 @@ def compute_plan(
             "windows_pkgs": [],
             "macos_pkgs": [],
             "portmap_changed": True,
+            "portmap_shards": [],
             "run_durable": True,
             "run_chord": True,
             "run_node_runtime": True,
@@ -147,10 +150,12 @@ def compute_plan(
     windows_pkgs = linux_pkgs if win_triggered else []
     macos_pkgs = linux_pkgs if mac_triggered else []
 
-    portmap_changed = bool(linux_pkgs) or any(
+    portmap_file_edited = any(
         f == "docs/parity/PORT_MAP.md" or f.startswith("test/parity/ledgers/portmap-")
         for f in changed_files
     )
+    portmap_changed = portmap_file_edited or (portmap_requested and bool(linux_pkgs))
+    portmap_shards = shard_packages(linux_pkgs, max_per_shard=max_portmap_per_shard) if portmap_changed else []
 
     subsystems: dict[str, bool] = {}
     for key, prefixes in SUBSYSTEM_RULES.items():
@@ -168,6 +173,7 @@ def compute_plan(
         "windows_pkgs": windows_pkgs,
         "macos_pkgs": macos_pkgs,
         "portmap_changed": portmap_changed,
+        "portmap_shards": portmap_shards,
         **subsystems,
     }
 
@@ -194,6 +200,7 @@ def format_github_output(plan: dict, portmap_packages_file: str = "") -> str:
         f"windows-impact={json.dumps(windows_matrix, separators=(',', ':'))}",
         f"macos-impact={json.dumps(macos_matrix, separators=(',', ':'))}",
         f"portmap-changed={'true' if plan['portmap_changed'] else 'false'}",
+        f"portmap-impact={json.dumps([{'shard': f'portmap-impact-{i+1}', 'packages': ' '.join(shard)} for i, shard in enumerate(plan.get('portmap_shards') or ([] if not plan['portmap_changed'] else [[]]))], separators=(',', ':'))}",
         f"portmap-packages-file={portmap_packages_file}",
         f"run-durable={'true' if plan['run_durable'] else 'false'}",
         f"run-chord={'true' if plan['run_chord'] else 'false'}",
@@ -214,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--branch", default="")
     parser.add_argument("--full-label", action="store_true")
     parser.add_argument("--max-per-shard", type=int, default=30)
+    parser.add_argument("--portmap-requested", default="true", help="true|false from classify-changes.sh; defaults to true (fail-closed)")
     parser.add_argument("--portmap-packages-out", default="")
     parser.add_argument("--github-output", action="store_true")
     args = parser.parse_args(argv)
@@ -231,6 +239,7 @@ def main(argv: list[str] | None = None) -> int:
         affected_packages=affected,
         module_wide=module_wide,
         full_label=args.full_label,
+        portmap_requested=(args.portmap_requested.lower() != "false"),
         max_per_shard=args.max_per_shard,
     )
 

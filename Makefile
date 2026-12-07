@@ -303,7 +303,7 @@ vet-native: ## Run native go vet, vet-tags checks, and tagged go vet
 	./automation/ci/go-vet.sh -tags "$$(./automation/ci/vet-tags.sh tags)"
 
 vet-platforms: ## Run cross-platform go vet for every platform declared in automation/ci/vet-tags.txt
-	./automation/ci/vet-tags.sh platforms | while read -r vars; do env $$vars ./automation/ci/go-vet.sh || exit 1; done
+	./automation/ci/vet-tags.sh platforms | xargs -P 3 -I{} sh -c 'env {} ./automation/ci/go-vet.sh'
 
 vet: vet-native vet-platforms ## Run go vet on every package: natively, once for each platform and once with every build tag the tree declares (automation/ci/vet-tags.txt; vet-tags.sh check fails on a tag or an operating system without a row)
 

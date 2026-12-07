@@ -89,6 +89,29 @@ class ImpactPlanTest(unittest.TestCase):
         self.assertEqual(kv["windows-impact"], "[]")
         self.assertEqual(len(json.loads(kv["linux-impact"])), 1)
 
+    def test_portmap_honors_classify_flag_and_shards_above_15(self):
+        # Non-portmap Go PR (classify-changes portmap=false): skips portmap-impact
+        p_skip = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/ci-only",
+            changed_files=["automation/ci/foo.go"],
+            affected_packages=["github.com/Pi-in-Go/PiG/automation/ci"],
+            portmap_requested=False,
+        )
+        self.assertFalse(p_skip["portmap_changed"])
+        self.assertEqual(p_skip["portmap_shards"], [])
+
+        # Fail-closed default (portmap_requested=True) with 35 packages shards into [15, 15, 5]
+        pkgs = [f"github.com/Pi-in-Go/PiG/pkg{i:02d}" for i in range(35)]
+        p_shard = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/wide",
+            changed_files=["ai/models.go"],
+            affected_packages=pkgs,
+        )
+        self.assertTrue(p_shard["portmap_changed"])
+        self.assertEqual([len(s) for s in p_shard["portmap_shards"]], [15, 15, 5])
+
 
 if __name__ == "__main__":
     unittest.main()

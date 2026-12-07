@@ -103,6 +103,7 @@ jobs:
       windows-impact: ${{ steps.impact.outputs.windows-impact || '[]' }}
       macos-impact: ${{ steps.impact.outputs.macos-impact || '[]' }}
       portmap-changed: ${{ steps.impact.outputs.portmap-changed || 'false' }}
+      portmap-impact: ${{ steps.impact.outputs.portmap-impact || '[]' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -183,9 +184,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BRANCH: ${{ github.base_ref || github.ref_name }}
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          PORTMAP_REQUESTED: ${{ steps.classify.outputs.portmap }}
         shell: bash
         run: |
-          args=(--base "$BASE_SHA" --head "$HEAD_SHA" --event "$EVENT" --branch "$BRANCH" --portmap-packages-out build/portmap-packages.txt --github-output)
+          args=(--base "$BASE_SHA" --head "$HEAD_SHA" --event "$EVENT" --branch "$BRANCH" --portmap-requested "${PORTMAP_REQUESTED:-true}" --portmap-packages-out build/portmap-packages.txt --github-output)
           [ "$FULL_LABEL" = "true" ] && args+=(--full-label)
           python3 automation/ci/impact-plan.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
       - name: Upload portmap packages list
@@ -1514,13 +1516,17 @@ jobs:
         run: go test -count=1 -timeout 25m ${{ matrix.packages }}
 
   portmap-impact:
-    name: Linux / portmap-impact
+    name: Linux / ${{ matrix.shard }}
     needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.portmap-changed == 'true' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.portmap-changed == 'true' && needs.changes.outputs.portmap-impact != '[]' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       PIG_REQUIRE_PI_ORACLE: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.portmap-impact) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1622,15 +1628,15 @@ jobs:
             cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-
       - name: Prepare test prerequisites
         run: make test-prereqs interface-deps parity-deps durable-interop-deps
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: portmap-packages
-          path: build
       - name: Run affected PORT_MAP rows
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SHARD_PACKAGES: ${{ matrix.packages }}
         shell: bash
-        run: go run ./test/parity/cmd/portmapcheck -packages build/portmap-packages.txt -diff-portmap "$BASE_SHA"
+        run: |
+          mkdir -p build
+          printf '%s\n' $SHARD_PACKAGES > build/portmap-shard-packages.txt
+          go run ./test/parity/cmd/portmapcheck -packages build/portmap-shard-packages.txt -diff-portmap "$BASE_SHA"
 
   windows-impact:
     name: Windows / ${{ matrix.shard }}
@@ -2372,7 +2378,7 @@ jobs:
     needs: [changes, linux, windows, macos]
     # A fork's pull request gets a read-only token, so only same-repository events prune.
     # Also skip when an unchanged scheduled run saved no caches.
-    if: ${{ always() && !(github.event_name == 'schedule' && needs.changes.outputs.skip-unchanged == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ always() && env.CACHE_SAVE == 'true' && !(github.event_name == 'schedule' && needs.changes.outputs.skip-unchanged == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
