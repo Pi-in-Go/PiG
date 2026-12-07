@@ -42,6 +42,11 @@ regexes = [
   '''^(?i)(?:(?:ctrl|shift|alt|meta|super|cmd)\+)*(?:escape|enter|tab|up|down|left|right|f\d{1,2}|[a-z0-9]|/)(?:/(?:(?:ctrl|shift|alt|meta|super|cmd)\+)*(?:escape|enter|tab|up|down|left|right|f\d{1,2}|[a-z0-9]|/))+$''',
   # The fake API token of automation/ci/preflight/record_status_retry_test.go before it became "test-token-fixed" (commit f73299a96d42). The file no longer holds it; a full-history scan still reads it there.
   '''^tok-SECRET-123$''',
+  # Public Kimi OAuth client ID published by upstream Pi in ai/oauth_kimi.go.
+  '''^17e5f671-d194-4dfb-9706-5516cb48c098$''',
+  # Synthetic masking fixtures in coding/cli/diagnose_test.go.
+  '''^sk-1234567890abcdef$''',
+  '''^tgt_1234567890abcdef$''',
 ]
 paths = [
   # Stored archive fixture: "key" fields are UUIDv7 document keys, not credentials.
