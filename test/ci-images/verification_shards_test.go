@@ -179,12 +179,25 @@ func TestLinuxShardsRetainEveryCheck(t *testing.T) {
 	}
 	runsBookkeeping := false
 	for _, step := range bookkeeping.Steps {
-		if strings.Contains(step.Run, "ci-bookkeeping") {
+		if strings.Contains(step.Run, "ci-bookkeeping-fast") {
 			runsBookkeeping = true
 		}
 	}
 	if !runsBookkeeping {
-		t.Fatal("the bookkeeping job does not run make ci-bookkeeping")
+		t.Fatal("the bookkeeping job does not run make ci-bookkeeping-fast")
+	}
+	bookkeepingHistory, ok := jobs["bookkeeping-history"]
+	if !ok {
+		t.Fatal("ci.yml has no bookkeeping-history job")
+	}
+	runsBookkeepingHistory := false
+	for _, step := range bookkeepingHistory.Steps {
+		if strings.Contains(step.Run, "ci-bookkeeping-deep") {
+			runsBookkeepingHistory = true
+		}
+	}
+	if !runsBookkeepingHistory {
+		t.Fatal("the bookkeeping-history job does not run make ci-bookkeeping-deep")
 	}
 	got = append(got, leaves("ci-bookkeeping")...)
 	for _, waiting := range []string{"preflight", "linux", "node-runtime", "chord", "durable-cf-host", "durable-contract", "android"} {
