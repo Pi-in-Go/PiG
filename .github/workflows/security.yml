@@ -87,7 +87,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Shallow checkout on push/schedule/workflow_dispatch; PR/merge_group fetch BASE..HEAD for npm audit diff check.
-          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 0 || 1 }}
+          fetch-depth: ${{ (github.event_name != 'pull_request' && github.event_name != 'merge_group') && 1 || 0 }}
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:

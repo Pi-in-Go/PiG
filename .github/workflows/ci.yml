@@ -1679,7 +1679,8 @@ jobs:
         run: |
           mkdir -p build
           if [ -n "$SHARD_PACKAGES" ]; then
-            printf '%s\n' $SHARD_PACKAGES > build/portmap-shard-packages.txt
+            read -ra shard_pkgs <<<"$SHARD_PACKAGES"
+            printf '%s\n' "${shard_pkgs[@]}" > build/portmap-shard-packages.txt
           else
             : > build/portmap-shard-packages.txt
           fi

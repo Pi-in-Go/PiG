@@ -82,10 +82,12 @@ jobs:
           key: preflight-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.go-version', 'go.mod', 'go.sum', 'automation/ci/preflight/**') }}
       - name: Build the pre-flight and install its scanners
         shell: bash
+        env:
+          CACHE_HIT: ${{ steps.cache-preflight.outputs.cache-hit }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/preflight" ~/.cache/pig-preflight
-          if [ "${{ steps.cache-preflight.outputs.cache-hit }}" != "true" ] || [ ! -x ~/.cache/pig-preflight/preflight ]; then
+          if [ "$CACHE_HIT" != "true" ] || [ ! -x ~/.cache/pig-preflight/preflight ]; then
             go build -o ~/.cache/pig-preflight/preflight ./automation/ci/preflight
             ~/.cache/pig-preflight/preflight install --bin ~/.cache/pig-preflight/bin
           fi
@@ -184,10 +186,12 @@ jobs:
           key: preflight-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.go-version', 'go.mod', 'go.sum', 'automation/ci/preflight/**') }}
       - name: Build the pre-flight and install its scanners
         shell: bash
+        env:
+          CACHE_HIT: ${{ steps.cache-preflight.outputs.cache-hit }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/preflight" ~/.cache/pig-preflight
-          if [ "${{ steps.cache-preflight.outputs.cache-hit }}" != "true" ] || [ ! -x ~/.cache/pig-preflight/preflight ]; then
+          if [ "$CACHE_HIT" != "true" ] || [ ! -x ~/.cache/pig-preflight/preflight ]; then
             go build -o ~/.cache/pig-preflight/preflight ./automation/ci/preflight
             ~/.cache/pig-preflight/preflight install --bin ~/.cache/pig-preflight/bin
           fi
