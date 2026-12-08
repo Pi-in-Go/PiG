@@ -179,10 +179,12 @@ func streamOversizedCustomLine(prefix []byte, reader *bufio.Reader) (prepared *p
 	if !ok || base.Type != typeCustom {
 		return nil, st.length, consumed, eof, errStreamFallback
 	}
+	slot := baseSlot(base)
+	slot.customType = st.customType()
 	p := preparedLine{
 		state: lineMessage,
 		base:  base,
-		slot:  baseSlot(base),
+		slot:  slot,
 		hash:  uint64(uint32(st.hash.Sum64())),
 	}
 	return &p, st.length, consumed, eof, nil
@@ -207,12 +209,13 @@ type streamCustomParser struct {
 	capturing bool
 	curKey    string
 
-	seenMask   uint8
-	dupOrWeird bool
-	rawType    []byte
-	rawID      []byte
-	rawParent  []byte
-	rawTime    []byte
+	seenMask      uint8
+	dupOrWeird    bool
+	rawType       []byte
+	rawID         []byte
+	rawParent     []byte
+	rawTime       []byte
+	rawCustomType []byte
 }
 
 const (
@@ -605,11 +608,18 @@ func (p *streamCustomParser) prepareTopValue() {
 		}
 		p.seenMask |= 1 << 3
 		p.capturing = true
+	case "customType":
+		if p.seenMask&(1<<4) != 0 {
+			p.dupOrWeird = true
+		}
+		p.seenMask |= 1 << 4
+		p.capturing = true
 	default:
 		if bytes.EqualFold([]byte(p.curKey), []byte("type")) ||
 			bytes.EqualFold([]byte(p.curKey), []byte("id")) ||
 			bytes.EqualFold([]byte(p.curKey), []byte("parentId")) ||
-			bytes.EqualFold([]byte(p.curKey), []byte("timestamp")) {
+			bytes.EqualFold([]byte(p.curKey), []byte("timestamp")) ||
+			bytes.EqualFold([]byte(p.curKey), []byte("customType")) {
 			p.dupOrWeird = true
 		}
 	}
@@ -622,7 +632,9 @@ func (p *streamCustomParser) startValue(c byte) {
 	switch {
 	case c == '{':
 		if p.capturing && p.stack.len == 1 {
-			p.dupOrWeird = true
+			if p.curKey != "customType" {
+				p.dupOrWeird = true
+			}
 			p.capturing = false
 		}
 		if !p.stack.push(true) {
@@ -632,7 +644,9 @@ func (p *streamCustomParser) startValue(c byte) {
 		p.state = spObjStart
 	case c == '[':
 		if p.capturing && p.stack.len == 1 {
-			p.dupOrWeird = true
+			if p.curKey != "customType" {
+				p.dupOrWeird = true
+			}
 			p.capturing = false
 		}
 		if !p.stack.push(false) {
@@ -674,6 +688,8 @@ func (p *streamCustomParser) endValue() {
 			p.rawParent = val
 		case "timestamp":
 			p.rawTime = val
+		case "customType":
+			p.rawCustomType = val
 		}
 		p.capturing = false
 	}
@@ -686,6 +702,10 @@ func (p *streamCustomParser) endValue() {
 
 func (p *streamCustomParser) appendVal(b []byte) {
 	if len(p.topValBuf)+len(b) > maxStreamMemberBytes {
+		if p.curKey == "customType" {
+			p.capturing = false
+			return
+		}
 		p.dupOrWeird = true
 		p.capturing = false
 		return
@@ -695,6 +715,10 @@ func (p *streamCustomParser) appendVal(b []byte) {
 
 func (p *streamCustomParser) appendValByte(c byte) {
 	if len(p.topValBuf)+1 > maxStreamMemberBytes {
+		if p.curKey == "customType" {
+			p.capturing = false
+			return
+		}
 		p.dupOrWeird = true
 		p.capturing = false
 		return
@@ -745,6 +769,17 @@ func (p *streamCustomParser) base() (SessionEntryBase, bool) {
 		base = sessionentry.WithJSValues(p.miniBaseJSON(), base)
 	}
 	return base, true
+}
+
+func (p *streamCustomParser) customType() string {
+	if len(p.rawCustomType) == 0 {
+		return ""
+	}
+	var ct string
+	if !probeString(p.rawCustomType, &ct, nil) {
+		return ""
+	}
+	return ct
 }
 
 func (p *streamCustomParser) miniBaseJSON() json.RawMessage {

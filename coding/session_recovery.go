@@ -59,7 +59,7 @@ func (s *Session) refreshReplacementContext() {
 
 func (s *Session) refreshProjectedContext(preserveInstructionBaseline bool) {
 	// The agent's transcript shares the messages of the kept projection, as the requests do: the history is held once, not once for the agent and once for the projection.
-	projection := s.inner.Load().BuildSessionProjectionView()
+	projection := s.inner.Load().BuildSessionContextProjectionView()
 	ids := make(map[any]string, len(projection.Messages))
 	for _, entry := range projection.Entries {
 		for _, message := range entry.Messages {
@@ -111,7 +111,7 @@ func (s *Session) findPersistedMessageEntryID(message agent.AgentMessage) (strin
 	in := s.inner.Load()
 	if message.ToolResult != nil {
 		// The newest projected entries are the turn's own: the kept projection extends by each append, so the lookup reads them without projecting the history, and a match ends the walk.
-		projection := in.BuildSessionProjectionView()
+		projection := in.BuildSessionContextProjectionView()
 		for _, entry := range slices.Backward(projection.Entries) {
 			for _, projected := range entry.Messages {
 				if projected.ToolResult != nil && projected.ToolResult.ToolCallID == message.ToolResult.ToolCallID {
@@ -127,7 +127,7 @@ func (s *Session) findPersistedMessageEntryID(message agent.AgentMessage) (strin
 	if messageIndex < 0 {
 		return "", false
 	}
-	projection := in.BuildSessionProjectionView()
+	projection := in.BuildSessionContextProjectionView()
 	// Restoring a transcript without a system entry prepends the current
 	// baseline. It has no persisted entry and shifts projected positions.
 	messages := s.agent.Messages()
@@ -468,10 +468,6 @@ func (s *Session) contextWindow() int {
 		return 0
 	}
 	return model.Capabilities.ContextWindow
-}
-
-func (s *Session) currentBranch() []icodingagent.SessionEntry {
-	return s.inner.Load().GetContextBranch()
 }
 
 // compactionSettings returns the compaction settings for the current model,

@@ -173,9 +173,10 @@ type Session struct {
 	backing  string
 	snapshot *sessionSnapshot
 	// branch is the slot path of the current leaf (branchLeaf, -1 when there is none) and ctxPath its contextPathIn, maintained as the leaf moves.
-	branch     []int32
-	branchLeaf int
-	ctxPath    []int32
+	branch        []int32
+	branchLeaf    int
+	logGeneration uint64 // changes when the slot table is replaced, not when its leaf moves
+	ctxPath       []int32
 	// ctxGen changes whenever ctxPath is replaced rather than extended at its leaf; projView, the view projection of ctxPath's first
 	// projCovered entries at generation projGen, is extended while it holds and built again when it moves. projMu guards the three, which
 	// BuildSessionProjectionView updates under a read lock of mu; a writer of mu touches them without it.
@@ -184,12 +185,17 @@ type Session struct {
 	projView    *sessionProjector
 	projGen     uint64
 	projCovered int
-	// ctxEntries holds the entries of ctxPath's first len(ctxEntries) slots, resident, at generation ctxEntriesGen: a read of the current branch (GetContextBranch)
-	// decodes each entry once and extends the list as the leaf's children are appended. mu held for writing guards both.
+	// ctxEntries holds the entries of ctxPath's first len(ctxEntries) slots, at generation ctxEntriesGen. Non-resident entries that are not
+	// eagerlyRetainedInTail (file-backed custom and branch_summary records) are left nil in ctxEntries and recorded in ctxOnDemand so
+	// GetContextBranch never pins unbounded custom payloads on the heap; they are read on demand for the caller's returned slice.
+	// mu held for writing guards all three.
 	ctxEntries    []SessionEntry
+	ctxOnDemand   []int
 	ctxEntriesGen uint64
 	// firstKept holds each compaction slot's firstKeptEntryId.
 	firstKept map[int]string
+	// virtualStateSlots indexes only the reserved router-state custom type. Ordinary extension names are not retained.
+	virtualStateSlots map[int32]struct{}
 	// labels is the label each entry carries, from the latest label entry that targets it (session-manager.ts labelsById,
 	// labelTimestampsById): a label entry with an empty or missing label clears it.
 	labels map[string]entryLabel
@@ -381,6 +387,8 @@ func entryWithoutRedundantRecord(entry SessionEntry, raw []byte) SessionEntry {
 	case CompactionEntry:
 		bare = typed.WithoutRecord()
 	case BranchSummaryEntry:
+		bare = typed.WithoutRecord()
+	case CustomEntry:
 		bare = typed.WithoutRecord()
 	case LabelEntry:
 		bare = typed.WithoutRecord()
@@ -1270,7 +1278,7 @@ func (s *Session) AppendCompactionEntry(members CompactionEntry) (string, error)
 	now := sessionClock().UTC()
 	// compactionSystemMessage only reads the context's latest system message, so it reads the kept projection rather than a copy of the
 	// whole context projected again.
-	systemMessage, err := compactionSystemMessage(s.BuildSessionProjectionView().Messages, now.UnixMilli())
+	systemMessage, err := compactionSystemMessage(s.BuildSessionContextProjectionView().Messages, now.UnixMilli())
 	if err != nil {
 		return "", err
 	}
@@ -1459,7 +1467,11 @@ func (s *Session) BuildContext(leafID *string) []agent.AgentMessage {
 	if target == nil {
 		return nil
 	}
-	return buildSessionProjection(s.contextPathToLocked(*target), s.messageFor, true).Messages
+	indexes := s.contextIndexesLocked(*target)
+	if indexes == nil {
+		return nil
+	}
+	return buildSessionProjection(s.entriesForProjectionLocked(indexes), s.messageFor, true).Messages
 }
 
 // BuildSessionProjection returns the provenance-preserving projection of the
@@ -1485,8 +1497,19 @@ func (s *Session) BuildSessionProjection() SessionProjection {
 // BuildSessionProjectionView is BuildSessionProjection with the entries' own messages in place of copies. The caller reads them and never modifies them or hands them to code that might: an estimate over a long conversation then costs a walk of the branch and not a deep copy of every message in it.
 // The projection of the current leaf is kept and extended by the entries appended to it, so a turn projects only its own entries; a
 // leaf move, a compaction or a context edit projects the branch again. Entries are immutable once appended, so the result equals a new
-// projection of the branch.
+// projection of the branch. Non-resident custom entries stay out of the kept projector and are read on demand into the returned copy.
 func (s *Session) BuildSessionProjectionView() SessionProjection {
+	return s.buildSessionProjectionView(true)
+}
+
+// BuildSessionContextProjectionView is BuildSessionProjectionView for context-level callers (agent context refresh, token estimation,
+// compaction, recovery) that read projected messages, settings, and entry bases without inspecting custom entry payloads. Non-resident
+// custom entries remain lightweight metadata stubs and are never read from disk or retained on the heap.
+func (s *Session) BuildSessionContextProjectionView() SessionProjection {
+	return s.buildSessionProjectionView(false)
+}
+
+func (s *Session) buildSessionProjectionView(materializeCustom bool) SessionProjection {
 	s.projectionCalls.Add(1)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1494,31 +1517,72 @@ func (s *Session) BuildSessionProjectionView() SessionProjection {
 		return SessionProjection{ThinkingLevel: "off"}
 	}
 	if s.branchLeaf < 0 || s.idAt(s.branchLeaf) != *s.leafID || s.slotOrZero(*s.leafID) != s.branchLeaf {
-		return buildSessionProjection(s.contextPathToLocked(*s.leafID), s.messageFor, false)
+		if materializeCustom {
+			return buildSessionProjection(s.contextPathToLocked(*s.leafID), s.messageFor, false)
+		}
+		indexes := s.contextIndexesLocked(*s.leafID)
+		if indexes == nil {
+			return buildSessionProjection(nil, s.messageFor, false)
+		}
+		return buildSessionProjection(s.entriesForProjectionLocked(indexes), s.messageFor, false)
 	}
 	s.projMu.Lock()
-	defer s.projMu.Unlock()
 	path := s.ctxPath
 	if s.projView != nil && s.projGen == s.ctxGen && s.projCovered <= len(path) &&
-		(s.projCovered == len(path) || s.projView.extend(s.entriesAtLocked(path[s.projCovered:]))) {
+		(s.projCovered == len(path) || s.projView.extend(s.entriesForProjectionLocked(path[s.projCovered:]))) {
 		s.projCovered = len(path)
-		return s.projView.view()
+	} else {
+		s.projView = newSessionProjector(s.entriesForProjectionLocked(path), s.messageFor, false, 0)
+		s.projGen, s.projCovered = s.ctxGen, len(path)
 	}
-	s.projView = newSessionProjector(s.entriesAtLocked(path), s.messageFor, false, 0)
-	s.projGen, s.projCovered = s.ctxGen, len(path)
-	return s.projView.view()
+	view := s.projView.view()
+	var stubs []projCustomStub
+	if materializeCustom && len(s.projView.customStubs) > 0 {
+		stubs = slices.Clone(s.projView.customStubs)
+	}
+	s.projMu.Unlock()
+	if len(stubs) == 0 {
+		return view
+	}
+	slotIndexes := make([]int32, len(stubs))
+	for i, stub := range stubs {
+		slotIndexes[i] = stub.slot
+	}
+	decoded := s.entriesAtLocked(slotIndexes)
+	entries := slices.Clone(view.Entries)
+	for i, stub := range stubs {
+		entries[stub.entryPos].SourceEntry = decoded[i]
+	}
+	view.Entries = entries[:len(entries):len(entries)]
+	return view
 }
 
-// contextReplacedLocked notes that ctxPath was replaced, not extended at its leaf, and drops the projection kept for it. The caller holds
+// contextReplacedLocked notes that ctxPath was replaced, not extended at its leaf, and drops the caches kept for it. The caller holds
 // s.mu for writing.
 func (s *Session) contextReplacedLocked() {
 	s.ctxGen++
 	s.projView = nil
+	s.ctxEntries = nil
+	s.ctxOnDemand = nil
 }
 
 // BuildSessionContext returns the messages, thinking level and model of the branch ending at the current leaf (session-manager.ts buildSessionContext). An unset leaf yields no messages.
 func (s *Session) BuildSessionContext() SessionContext {
-	projection := s.BuildSessionProjection()
+	s.projectionCalls.Add(1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.leafID == nil {
+		return SessionContext{Messages: []agent.AgentMessage{}, ThinkingLevel: "off"}
+	}
+	indexes := s.contextIndexesLocked(*s.leafID)
+	if indexes == nil {
+		return SessionContext{Messages: []agent.AgentMessage{}, ThinkingLevel: "off"}
+	}
+	entries := s.entriesForProjectionLocked(indexes)
+	if s.branchLeaf >= 0 && s.idAt(s.branchLeaf) == *s.leafID && s.slotOrZero(*s.leafID) == s.branchLeaf {
+		s.retainReadLocked(indexes, entries)
+	}
+	projection := buildSessionProjection(entries, s.messageFor, true)
 	messages := projection.Messages
 	if messages == nil {
 		messages = []agent.AgentMessage{}
@@ -1541,38 +1605,107 @@ func (s *Session) BuildContextEntries() []SessionEntry {
 // API. buildSessionProjection, getSessionContextSettings, prepareCompaction, the newest assistant usage and the newest compaction or model
 // selection read the same from it as from GetBranch, without reading history the context no longer holds. Nil when there is no leaf.
 func (s *Session) GetContextBranch() []SessionEntry {
+	return s.getContextBranch(true)
+}
+
+// ContextSettingsBranch is GetContextBranch for context-level callers (model/thinking restoration, compaction/token estimation) that read
+// messages and control entries (model_change, thinking_level_change, compaction, context_edit) without inspecting custom entry payloads.
+// Non-resident custom entries are returned as lightweight base-metadata stubs without reading them from disk.
+func (s *Session) ContextSettingsBranch() []SessionEntry {
+	return s.getContextBranch(false)
+}
+
+func (s *Session) getContextBranch(materializeCustom bool) []SessionEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.getContextBranchLocked(materializeCustom)
+}
+
+func (s *Session) getContextBranchLocked(materializeCustom bool) []SessionEntry {
 	if s.leafID == nil {
 		return nil
 	}
 	if s.branchLeaf >= 0 && s.idAt(s.branchLeaf) == *s.leafID && s.slotOrZero(*s.leafID) == s.branchLeaf {
-		return slices.Clone(s.currentContextEntriesLocked())
+		cached := s.currentContextEntriesLocked()
+		out := slices.Clone(cached)
+		if len(s.ctxOnDemand) == 0 {
+			return out
+		}
+		var needPos []int
+		var needIdx []int32
+		for _, pos := range s.ctxOnDemand {
+			idx := s.ctxPath[pos]
+			if !materializeCustom && s.slots[idx].typ() == typeCustom {
+				out[pos] = s.customStubLocked(idx).RawEntry
+				continue
+			}
+			needPos = append(needPos, pos)
+			needIdx = append(needIdx, idx)
+		}
+		if len(needIdx) > 0 {
+			decoded := s.entriesAtLocked(needIdx)
+			for i, pos := range needPos {
+				out[pos] = decoded[i]
+			}
+		}
+		return out
 	}
-	return s.contextPathToLocked(*s.leafID)
+	if materializeCustom {
+		return s.contextPathToLocked(*s.leafID)
+	}
+	indexes := s.contextIndexesLocked(*s.leafID)
+	if indexes == nil {
+		return nil
+	}
+	entries := s.entriesForProjectionLocked(indexes)
+	for i, entry := range entries {
+		if stub, ok := entry.(deferredCustomStub); ok {
+			entries[i] = stub.RawEntry
+		}
+	}
+	return entries
 }
 
-// currentContextEntriesLocked returns the entries of ctxPath, the current branch's context path. An entry is read from the backing file and made
-// resident the first time the branch is read, as a prompt's projection does (retainReadLocked), and the list is extended by the entries appended
-// to the leaf, so a turn on a resumed session reads only its own entries and not every record of the history again. The result is the cache's
-// own list, valid until s.mu is released. The caller holds s.mu for writing.
+// currentContextEntriesLocked maintains the resident prefix of ctxPath in s.ctxEntries. Eagerly retained entries (messages, custom_messages)
+// and non-evictable control entries are decoded once and kept resident; non-resident custom and branch_summary entries are left nil and
+// recorded in s.ctxOnDemand so they are read on demand without pinning unbounded payloads on the heap. The caller holds s.mu for writing.
 func (s *Session) currentContextEntriesLocked() []SessionEntry {
 	if s.ctxEntriesGen != s.ctxGen || len(s.ctxEntries) > len(s.ctxPath) {
-		s.ctxEntries, s.ctxEntriesGen = nil, s.ctxGen
+		s.ctxEntries, s.ctxOnDemand, s.ctxEntriesGen = nil, nil, s.ctxGen
 	}
 	covered := len(s.ctxEntries)
 	if covered == len(s.ctxPath) {
 		return s.ctxEntries
 	}
 	indexes := s.ctxPath[covered:]
-	entries := s.entriesAtLocked(indexes)
-	s.retainReadLocked(indexes, entries)
+	added := make([]SessionEntry, len(indexes))
+	var eagerPos []int
+	var eagerIdx []int32
 	for k, idx := range indexes {
 		if resident := s.resident.get(int(idx)); resident != nil {
-			entries[k] = resident
+			added[k] = resident
+			continue
+		}
+		slot := &s.slots[idx]
+		if slot.evictable() && !slot.eagerlyRetainedInTail() {
+			s.ctxOnDemand = append(s.ctxOnDemand, covered+k)
+			continue
+		}
+		eagerPos = append(eagerPos, k)
+		eagerIdx = append(eagerIdx, idx)
+	}
+	if len(eagerIdx) > 0 {
+		entries := s.entriesAtLocked(eagerIdx)
+		s.retainReadLocked(eagerIdx, entries)
+		for j, k := range eagerPos {
+			if resident := s.resident.get(int(eagerIdx[j])); resident != nil {
+				added[k] = resident
+			} else {
+				added[k] = entries[j]
+			}
 		}
 	}
-	s.ctxEntries = append(s.ctxEntries, entries...)
+	s.ctxEntries = append(s.ctxEntries, added...)
 	return s.ctxEntries
 }
 

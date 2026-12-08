@@ -451,7 +451,7 @@ func (s *Session) recordSelection() {
 	if in == nil {
 		return
 	}
-	branch := in.GetContextBranch()
+	branch := in.ContextSettingsBranch()
 	if s.modelRuntime != nil {
 		s.recordModelSelection(branch)
 	}
@@ -534,7 +534,7 @@ func (s *Session) routeRequest(ctx context.Context, model *ai.Model, thinking ai
 		reason = ModelRouteReasonUser
 	}
 	in := s.inner.Load()
-	options := ResolveModelOptions{Reason: reason, ThinkingLevel: thinking, State: GetVirtualModelState(in.GetContextBranch(), providerID(model), model.ID)}
+	options := ResolveModelOptions{Reason: reason, ThinkingLevel: thinking, State: GetVirtualModelState(icodingagent.VirtualRouterStateEntries(in), providerID(model), model.ID)}
 	if failed != nil {
 		response := failed.LLMMessage()
 		options.Failed = &response
