@@ -74,3 +74,53 @@ func TestBranchRefsExposeCustomTypeWithoutReadingBodies(t *testing.T) {
 	}
 	checkRefs("reopened", reopened)
 }
+
+func TestBranchRefCustomTypeFollowsSessionFileReplacement(t *testing.T) {
+	dir := t.TempDir()
+	manager := NewSessionManagerWithDir(dir, filepath.Join(dir, "sessions"))
+	old, err := manager.Create("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := manager.Create("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []struct {
+		s    *Session
+		kind string
+	}{{old, "example.before"}, {next, "example.after"}} {
+		if _, err := v.s.AppendMessage(mkUserMsg("hello")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.s.AppendCustomEntry(v.kind, "synthetic"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := old.SetSessionFile(next.Path()); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		before := old.EntryReads()
+		refs := old.BranchRefs()
+		if len(refs) == 0 || refs[len(refs)-1].CustomType != want || old.EntryReads() != before {
+			t.Fatalf("refs=%+v reads=%d; want final kind %q without entry reads", refs, old.EntryReads()-before, want)
+		}
+	}
+	check("example.after")
+	if _, err := old.AppendCustomEntry("example.appended", nil); err != nil {
+		t.Fatal(err)
+	}
+	check("example.appended")
+	if _, err := old.NewSession(nil); err != nil {
+		t.Fatal(err)
+	}
+	if refs := old.BranchRefs(); len(refs) != 0 {
+		t.Fatalf("new session has old refs: %+v", refs)
+	}
+	if _, err := old.AppendCustomEntry("example.fresh", nil); err != nil {
+		t.Fatal(err)
+	}
+	check("example.fresh")
+}

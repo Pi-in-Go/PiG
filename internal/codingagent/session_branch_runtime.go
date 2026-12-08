@@ -136,6 +136,7 @@ func (s *Session) replaceSessionLog(branched *Session) {
 	s.coldChunks, s.coldCount, s.oversizedSizes = branched.coldChunks, branched.coldCount, branched.oversizedSizes
 	s.backing, s.snapshot = branched.backing, branched.snapshot
 	s.firstKept = branched.firstKept
+	s.customTypeIDs, s.customTypeTable, s.slotCustomTypes = branched.customTypeIDs, branched.customTypeTable, branched.slotCustomTypes
 	s.labels = branched.labels
 	s.searchTexts = branched.searchTexts
 	s.oddTimestamps, s.blocks, s.blockList = branched.oddTimestamps, branched.blocks, branched.blockList

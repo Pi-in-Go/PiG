@@ -715,3 +715,28 @@ func (s *sizeSpyRecordSource) ReadRecords(ats []sessionentry.RecordAt, _ []json.
 	}
 	return 0, errRecordChanged
 }
+
+func TestStreamCustomTypeDoesNotDisableOversizedBodyStreaming(t *testing.T) {
+	longKind := strings.Repeat("kind", maxStreamMemberBytes)
+	for _, tc := range []struct{ name, fields, want string }{
+		{"long-kind", `"customType":"` + longKind + `"`, longKind},
+		{"duplicate-folded-and-null", `"customType":"first","CUSTOMTYPE":"last","customType":null`, "last"},
+		{"wrong-type-then-string", `"customType":{"ignored":true},"CUSTOMTYPE":"last"`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"type":"custom","id":"00000002","timestamp":"2026-01-01T00:00:00Z",` + tc.fields + `,"data":"` + strings.Repeat("x", streamLineLimit+32) + `"}`)
+			if want := rawCustomType(raw); want != tc.want {
+				t.Fatalf("ordinary decode kind length=%d, want %d", len(want), len(tc.want))
+			}
+			const split = 17
+			r := bufio.NewReaderSize(bytes.NewReader(raw[split:]), 127)
+			prep, _, _, _, err := streamOversizedCustomLine(raw[:split], r)
+			if err != nil || prep == nil {
+				t.Fatalf("streaming returned prep=%v, err=%v", prep != nil, err)
+			}
+			if got := prep.slot.customType; got != tc.want {
+				t.Fatalf("streamed kind length=%d, want %d", len(got), len(tc.want))
+			}
+		})
+	}
+}

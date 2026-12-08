@@ -209,13 +209,14 @@ type streamCustomParser struct {
 	capturing bool
 	curKey    string
 
-	seenMask   uint8
-	dupOrWeird bool
-	rawType       []byte
-	rawID         []byte
-	rawParent     []byte
-	rawTime       []byte
-	rawCustomType []byte
+	seenMask          uint8
+	dupOrWeird        bool
+	rawType           []byte
+	rawID             []byte
+	rawParent         []byte
+	rawTime           []byte
+	rawCustomType     []byte
+	invalidCustomType bool
 }
 
 const (
@@ -583,6 +584,12 @@ func (p *streamCustomParser) beginKey() {
 func (p *streamCustomParser) prepareTopValue() {
 	p.capturing = false
 	p.topValBuf = p.topValBuf[:0]
+	if bytes.EqualFold([]byte(p.curKey), []byte("customType")) {
+		// This is optional index metadata, not a base field that can disable streaming.
+		p.curKey = "customType"
+		p.capturing = true
+		return
+	}
 	switch p.curKey {
 	case "type":
 		if p.seenMask&(1<<0) != 0 {
@@ -608,24 +615,22 @@ func (p *streamCustomParser) prepareTopValue() {
 		}
 		p.seenMask |= 1 << 3
 		p.capturing = true
-	case "customType":
-		if p.seenMask&(1<<4) != 0 {
-			p.dupOrWeird = true
-		}
-		p.seenMask |= 1 << 4
-		p.capturing = true
 	default:
 		if bytes.EqualFold([]byte(p.curKey), []byte("type")) ||
 			bytes.EqualFold([]byte(p.curKey), []byte("id")) ||
 			bytes.EqualFold([]byte(p.curKey), []byte("parentId")) ||
-			bytes.EqualFold([]byte(p.curKey), []byte("timestamp")) ||
-			bytes.EqualFold([]byte(p.curKey), []byte("customType")) {
+			bytes.EqualFold([]byte(p.curKey), []byte("timestamp")) {
 			p.dupOrWeird = true
 		}
 	}
 }
 
 func (p *streamCustomParser) startValue(c byte) {
+	if p.capturing && p.curKey == "customType" && c != '"' && c != 'n' {
+		// The ordinary string decoder rejects any ill-typed instance, even if a later key repeats it.
+		p.invalidCustomType = true
+		p.capturing = false
+	}
 	if p.capturing && p.stack.len == 1 {
 		p.appendValByte(c)
 	}
@@ -673,6 +678,14 @@ func (p *streamCustomParser) startValue(c byte) {
 }
 
 func (p *streamCustomParser) endValue() {
+	if p.capturing && p.stack.len == 1 && p.curKey == "customType" {
+		// Null leaves the previous string unchanged. Otherwise transfer this buffer
+		// to its final owner so even a large kind does not retain a second copy.
+		if !bytes.Equal(p.topValBuf, []byte("null")) {
+			p.rawCustomType, p.topValBuf = p.topValBuf, nil
+		}
+		p.capturing = false
+	}
 	if p.capturing && p.stack.len == 1 {
 		val := bytes.Clone(p.topValBuf)
 		switch p.curKey {
@@ -684,8 +697,6 @@ func (p *streamCustomParser) endValue() {
 			p.rawParent = val
 		case "timestamp":
 			p.rawTime = val
-		case "customType":
-			p.rawCustomType = val
 		}
 		p.capturing = false
 	}
@@ -697,7 +708,7 @@ func (p *streamCustomParser) endValue() {
 }
 
 func (p *streamCustomParser) appendVal(b []byte) {
-	if len(p.topValBuf)+len(b) > maxStreamMemberBytes {
+	if p.curKey != "customType" && len(p.topValBuf)+len(b) > maxStreamMemberBytes {
 		p.dupOrWeird = true
 		p.capturing = false
 		return
@@ -706,7 +717,7 @@ func (p *streamCustomParser) appendVal(b []byte) {
 }
 
 func (p *streamCustomParser) appendValByte(c byte) {
-	if len(p.topValBuf)+1 > maxStreamMemberBytes {
+	if p.curKey != "customType" && len(p.topValBuf)+1 > maxStreamMemberBytes {
 		p.dupOrWeird = true
 		p.capturing = false
 		return
@@ -760,7 +771,7 @@ func (p *streamCustomParser) base() (SessionEntryBase, bool) {
 }
 
 func (p *streamCustomParser) customType() string {
-	if len(p.rawCustomType) == 0 {
+	if p.invalidCustomType || len(p.rawCustomType) == 0 {
 		return ""
 	}
 	var ct string
