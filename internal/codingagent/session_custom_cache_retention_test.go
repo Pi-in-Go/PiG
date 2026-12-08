@@ -177,3 +177,39 @@ func TestProjectionFirstKeptCustomEntryMatchesFresh(t *testing.T) {
 		t.Fatalf("BuildContext returned %d messages (want compaction summary + 2 kept messages)", len(msgs))
 	}
 }
+
+func TestContextSettingsBranchDoesNotRereadBranchSummary(t *testing.T) {
+	dir := t.TempDir()
+	manager := NewSessionManagerWithDir(dir, filepath.Join(dir, "sessions"))
+	s, err := manager.Create("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := s.AppendMessage(mkUserMsg("hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.BranchWithSummary(&parent, "synthetic branch summary", nil, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := manager.Open(s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := ContextSettingsBranch(reopened)
+	var found bool
+	for _, entry := range first {
+		if summary, ok := entry.(BranchSummaryEntry); ok && summary.ID == id && summary.Summary == "synthetic branch summary" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("missing branch summary")
+	}
+	before := reopened.EntryReads()
+	second := ContextSettingsBranch(reopened)
+	if got := reopened.EntryReads() - before; got != 0 || !reflect.DeepEqual(first, second) {
+		t.Fatalf("repeat context read decoded %d records; want no reads and unchanged entries", got)
+	}
+}

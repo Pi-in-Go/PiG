@@ -195,7 +195,7 @@ func selectStartupModel(ctx context.Context, options startupModelOptions, settin
 	}
 	if selected == nil && options.SessionManager != nil {
 		// sdk.ts:198-224 restores an authenticated saved model before consulting defaults.
-		branch := options.SessionManager.ContextSettingsBranch()
+		branch := codingagent.ContextSettingsBranch(options.SessionManager)
 		existing := options.SessionManager.BuildSessionContext()
 		// Assistant messages name the physical model that answered, so a virtual selection is only in model_change entries (sdk.ts:201-205).
 		sessionModel := coding.GetBranchSelection(branch, func(provider, modelID string) *ai.Model {
