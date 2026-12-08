@@ -147,6 +147,10 @@ func validateStdioFields(fields map[string]json.RawMessage) string {
 	if raw, ok := fields["cwd"]; ok && !isQuotedString(raw) {
 		return "cwd must be a string"
 	}
+	// pig additive (D669): inheritEnv (default true) controls whether a stdio server inherits the parent environment.
+	if raw, ok := fields["inheritEnv"]; ok && string(raw) != "true" && string(raw) != "false" {
+		return "inheritEnv must be a boolean"
+	}
 	return ""
 }
 

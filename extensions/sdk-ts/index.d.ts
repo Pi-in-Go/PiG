@@ -533,6 +533,18 @@ declare module "@earendil-works/pi-coding-agent" {
   }
 }
 
+declare module "pi-pin:@earendil-works/pi-coding-agent/dist/core/mcp-servers" {
+  interface McpStdioServerConfig {
+    /**
+     * Whether the stdio server inherits the parent process environment (PiG additive, D669).
+     * Default: true (nil/undefined and true inherit the parent environment with `env` overlaid).
+     * When false, the child receives only `env` (no `PATH` is implied on Unix; on Windows, libuv's
+     * process-startup variables such as `SYSTEMROOT` and `PATH` are still supplied when omitted).
+     */
+    inheritEnv?: boolean;
+  }
+}
+
 declare module "@earendil-works/pi-tui" {
   interface Component {
     /** On a surface's root component: token overrides for that surface (PiG only). */

@@ -242,6 +242,8 @@ export function apiAdditions(pi: ExtensionAPI): void {
   pi.ownThinkingRuns(false);
   const config: McpServerConfig = { url: "https://mcp.example.com/jira" };
   pi.registerMcpServer("jira", config);
+  const stdioConfig: McpServerConfig = { command: "/usr/bin/env", inheritEnv: false };
+  pi.registerMcpServer("stdio-isolated", stdioConfig);
   const servers: RegisteredMcpServer[] = pi.getMcpServers();
   void servers;
   pi.unregisterMcpServer("jira");

@@ -164,7 +164,8 @@ func CreateDefaultTransport(entry McpServerEntry, cwd string, authProvider mcp.A
 		dir = filepath.Join(cwd, dir)
 	}
 	return mcp.NewStdioTransport(mcp.StdioTransportOptions{
-		Command: expandHome(config.Command), Args: args, Cwd: filepath.Clean(dir), Env: env, Stderr: "pipe",
+		// pig additive (D669): honor McpServerConfig.InheritEnv (nil/true inherits parent env; false passes only Env).
+		Command: expandHome(config.Command), Args: args, Cwd: filepath.Clean(dir), Env: env, InheritEnv: config.InheritEnv, Stderr: "pipe",
 	}), nil
 }
 

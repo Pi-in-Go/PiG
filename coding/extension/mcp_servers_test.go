@@ -266,3 +266,25 @@ func TestValidateMcpServerConfigKeepsTheOrderOfHeadersAndEnvAndTheType(t *testin
 		t.Fatalf("stdio = %+v, %q", stdio, message)
 	}
 }
+
+// pig additive (D669): inheritEnv on stdio entries is validated as a boolean and decoded into McpServerConfig.InheritEnv.
+func TestValidateMcpServerConfigInheritEnv(t *testing.T) {
+	cfg, msg := ValidateMcpServerConfig("s", json.RawMessage(`{"command":"x","inheritEnv":false}`))
+	if msg != "" || cfg.InheritEnv == nil || *cfg.InheritEnv {
+		t.Fatalf("inheritEnv=false: cfg=%+v msg=%q", cfg, msg)
+	}
+	cfg, msg = ValidateMcpServerConfig("s", json.RawMessage(`{"command":"x","inheritEnv":true}`))
+	if msg != "" || cfg.InheritEnv == nil || !*cfg.InheritEnv {
+		t.Fatalf("inheritEnv=true: cfg=%+v msg=%q", cfg, msg)
+	}
+	cfg, msg = ValidateMcpServerConfig("s", json.RawMessage(`{"command":"x"}`))
+	if msg != "" || cfg.InheritEnv != nil {
+		t.Fatalf("inheritEnv omitted: cfg=%+v msg=%q", cfg, msg)
+	}
+	for _, bad := range []string{`"no"`, `0`, `null`, `[]`, `{}`} {
+		_, msg := ValidateMcpServerConfig("s", json.RawMessage(`{"command":"x","inheritEnv":`+bad+`}`))
+		if want := `server "s": inheritEnv must be a boolean`; msg != want {
+			t.Errorf("inheritEnv=%s: msg = %q, want %q", bad, msg, want)
+		}
+	}
+}

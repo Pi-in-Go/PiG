@@ -2641,3 +2641,26 @@ Call-site markers: `coding/piglet/types.go` (`ProjectTrustConfig`), `internal/co
 Locked by: `TestParse_ProjectTrust`, `TestProjectTrustStripTrustRejected`, `TestProjectTrustWideningNeedsAllowWiden` (`coding/piglet`), `TestHasDeclaredProjectTrustPaths` (`internal/codingagent`), `TestSettingsManagerProjectTrustState` (`internal/codingagent`), `TestResolveProjectTrustedWithDeclaredPaths` (`coding/cli`), `TestProjectTrustStateHostAction` (`coding/cli`).
 
 Remove when: upstream Pi adds manifest-declared project-trust paths and a three-state trust getter.
+
+## D669 Stdio MCP server `inheritEnv` opt-out
+
+Summary: Stdio `mcpServers` entries in `mcp.json` and `pi.registerMcpServer` accept an optional boolean `inheritEnv` field (`McpServerConfig.InheritEnv *bool`, default `true` / `nil`). Setting `inheritEnv: false` spawns the stdio server without inheriting the parent process environment (preventing ambient provider API keys and secrets from leaking to the server).
+
+Audience: author
+
+Stock disposition: inert capability. Stock PiG and existing `mcp.json` / extension registrations behave identically when `inheritEnv` is omitted or `true`.
+
+What:
+
+- `McpServerConfig.InheritEnv *bool` (`json:"inheritEnv,omitempty"`) on `coding/extension.McpServerConfig`, `extensions/sdk.McpServerConfig`, and `McpStdioServerConfig.inheritEnv?: boolean` in `extensions/sdk-ts`; untyped config objects/maps in Python (`sdk-py`), Rust (`sdk-rs`), Lisp (`sdk-lisp`), and Node (`runtime.mjs`) pass `inheritEnv` through untouched on the existing `registerMcpServer` wire contract.
+- `internal/mcpshared.ValidateMcpServerConfig` validates `inheritEnv` on stdio entries as a JSON boolean (`inheritEnv must be a boolean`).
+- `coding/mcpext.CreateDefaultTransport` forwards `config.InheritEnv` to `mcp.StdioTransportOptions.InheritEnv` (used by initial connect, reconnect, and `pig mcp list`).
+- Platform minimum when `inheritEnv` is `false`: on Unix, the child receives only the variables listed in `env` (`PATH` is not implied); on Windows, `internal/nodespawn` (matching libuv's `make_program_env` `required_vars`) fills any omitted process-startup variables (`HOMEDRIVE`, `HOMEPATH`, `LOGONSERVER`, `PATH`, `SYSTEMDRIVE`, `SYSTEMROOT`, `TEMP`, `USERDOMAIN`, `USERNAME`, `USERPROFILE`, `WINDIR`) from the parent so native executables and `cmd.exe` shims can start, while withholding all other parent variables including provider API keys.
+
+Why: Upstream Pi's `StdioTransport` already supports `inheritEnv: false`, but `McpServerConfig` and `createDefaultTransport` did not expose it, forcing every stdio MCP server to inherit the entire parent environment including provider API keys. Exposing `inheritEnv` lets users and harness-port Piglets isolate stdio MCP servers to an explicit allowlist.
+
+Call-site markers: `internal/mcpshared/config.go` (`validateStdioFields`), `coding/extension/mcp_servers.go` (`McpServerConfig.InheritEnv`), `extensions/sdk/mcp_servers.go` (`McpServerConfig.InheritEnv`), `coding/mcpext/runtime.go` (`CreateDefaultTransport`).
+
+Locked by: `TestCreateDefaultTransportHonorsInheritEnv` (`coding/mcpext`), `TestStdioTransportInheritEnvWithRealProcess` (`mcp`), `TestValidateMcpServerConfigInheritEnv` (`coding/extension`, `mcp`), `TestRegisterMcpServerPreservesInheritEnv` (`extensions/sdk`).
+
+Remove when: upstream Pi adds `inheritEnv` to `McpStdioServerConfig` and `createDefaultTransport`.

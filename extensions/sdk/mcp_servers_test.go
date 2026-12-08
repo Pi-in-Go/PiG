@@ -79,6 +79,28 @@ func TestRegisterMcpServerBeforeRunQueuesInRegisterPayload(t *testing.T) {
 	}
 }
 
+// pig additive (D669): McpServerConfig.InheritEnv round-trips through JSON and register payload.
+func TestRegisterMcpServerPreservesInheritEnv(t *testing.T) {
+	off := false
+	ext := New("plugin")
+	if err := ext.RegisterMcpServer("isolated", McpServerConfig{
+		Command:    "/usr/bin/env",
+		Env:        NewOrderedStrings("ONLY", "1"),
+		InheritEnv: &off,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	host, reg, done := surfaceHost(t, ext, nil)
+	defer surfaceShutdown(t, host, done)
+	if len(reg.McpServers) != 1 {
+		t.Fatalf("mcp_servers = %+v", reg.McpServers)
+	}
+	cfg := reg.McpServers[0].Config
+	if cfg.InheritEnv == nil || *cfg.InheritEnv {
+		t.Fatalf("InheritEnv = %v, want false", cfg.InheritEnv)
+	}
+}
+
 // Upstream loader.ts:456-478 after load: the call is applied at once, an invalid config or a foreign name is the caller's error, and the reply lists every registered server so getMcpServers sees the change without a host call.
 func TestRegisterMcpServerAtRuntimeCallsTheHostAndRefreshesTheReplicatedList(t *testing.T) {
 	ext := New("plugin")

@@ -145,6 +145,12 @@ type McpServerConfig struct {
 	Env *OrderedStrings `json:"env,omitempty"`
 	// Cwd is relative to the session working directory.
 	Cwd string `json:"cwd,omitempty"`
+	// InheritEnv controls whether the stdio server inherits the parent process
+	// environment. Nil and true inherit the parent environment (with Env overlaid
+	// on top); false passes only Env (plus platform-required process startup
+	// variables on Windows: libuv's required_vars).
+	// pig additive (D669): allow opting out of parent environment inheritance for stdio MCP servers.
+	InheritEnv *bool `json:"inheritEnv,omitempty"`
 
 	// HTTP servers.
 	URL string `json:"url,omitempty"`

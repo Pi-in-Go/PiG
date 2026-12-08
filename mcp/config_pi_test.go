@@ -76,6 +76,20 @@ func TestValidateMcpServerConfigReportsInvalidNamesAndFields(t *testing.T) {
 	}
 }
 
+// pig additive (D669): inheritEnv is validated as a boolean on stdio entries.
+func TestValidateMcpServerConfigInheritEnv(t *testing.T) {
+	for _, raw := range []string{`{"command":"x","inheritEnv":false}`, `{"command":"x","inheritEnv":true}`} {
+		if res := mcp.ValidateMcpServerConfig("s", json.RawMessage(raw), mcp.McpServerConfigOptions{}); res.Kind != mcp.McpServerConfigStdio {
+			t.Fatalf("%s: kind=%s err=%q", raw, res.Kind, res.Error)
+		}
+	}
+	for _, bad := range []string{`"false"`, `1`, `null`} {
+		if got := errorOfEntry("s", `{"command":"x","inheritEnv":`+bad+`}`, mcp.McpServerConfigOptions{}); got != `server "s": inheritEnv must be a boolean` {
+			t.Errorf("inheritEnv=%s: error = %q", bad, got)
+		}
+	}
+}
+
 func TestValidateMcpServerConfigChecksOAuthSettings(t *testing.T) {
 	oauth := func(settings string) string {
 		return errorOfEntry("s", `{"url":"https://a.example","oauth":`+settings+`}`, mcp.McpServerConfigOptions{})

@@ -33,6 +33,7 @@ These follow from Go, not from a decision to differ:
 - `killProcessTree` uses the process group on Unix and `taskkill` on Windows, as upstream does. Go has no process `exit` hook, so a host that exits without closing its transports calls `mcp.KillLiveProcessGroups()`.
 - Tool arguments and schemas stay `json.RawMessage` (or an ordered object) so their key order reaches the server and the provider unchanged.
 - A `Map`-like object with insertion order (`headers`, `env`, `toolExposure`) is an ordered type, because a Go map has no order. Environment variables of a stdio server are applied in sorted key order.
+- Stdio servers accept an optional `inheritEnv` boolean (PiG additive, D669; default `true`). When set to `false` in `mcp.json` or `registerMcpServer`, the child process receives only the configured `env` variables (no `PATH` is implied on Unix; on Windows, libuv's process-startup variables such as `SYSTEMROOT` and `PATH` are still filled when omitted so executables and `.cmd` shims can start), withholding parent secrets such as provider API keys.
 - Results of `tools/call` pass to codemode scripts as the server sent them (`CallToolResult.Raw`), without `_meta`.
 - The client name sent to servers is `pig`, not `pi`, and the OAuth `client_name` is `pig`. Upstream sends `pi`.
 

@@ -34,7 +34,13 @@ type StdioTransportOptions struct {
 	// InheritEnv is false. Go mechanic: a map has no insertion order, so
 	// entries are applied in sorted key order.
 	Env map[string]string
-	// InheritEnv is true by default.
+	// InheritEnv is true by default (nil and true inherit the parent environment
+	// with Env overlaid on top). When false, the child receives only Env (no
+	// PATH or other parent variables are implied on Unix; on Windows, libuv's
+	// required_vars — HOMEDRIVE, HOMEPATH, LOGONSERVER, PATH, SYSTEMDRIVE,
+	// SYSTEMROOT, TEMP, USERDOMAIN, USERNAME, USERPROFILE, WINDIR — are still
+	// filled from the parent by nodespawn/libuv when omitted so processes and
+	// cmd.exe shims can start).
 	InheritEnv *bool
 	// Stderr is "pipe" (the default) or "inherit".
 	Stderr          string
