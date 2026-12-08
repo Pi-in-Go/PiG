@@ -291,6 +291,31 @@ func TestDurableCodeModeOutputAndToolSearch(t *testing.T) {
 			t.Errorf("got %s", run.text)
 		}
 	})
+
+	// wave2-codemode-api: durable codemode exposes api() via codemode.Discover and omits namespace text when searching within a namespace.
+	t.Run("answers api() and leaves namespace text out when searching within a namespace", func(t *testing.T) {
+		chat := codemodeChatWith(t, ToolOptions{})
+		addNamespaced(t, chat.setup.registry, "mcp:github", durable.ToolNamespace{Name: "github", Description: "GitHub MCP server", Instructions: "Pass the repository as owner/name."}, tool("list_issues", func(context.Context, toolArgs, durable.ToolExecutionApi) (durable.ToolExecutionResult, error) {
+			return durable.ToolExecutionResult{}, nil
+		}, durable.ReplayUnsafe))
+		run := runScript(t, `return {
+			apiNs: await api("github"),
+			inNsByInstructions: await searchTools("owner name", { namespace: "github" }),
+		};`, chat)
+		var got struct {
+			ApiNs              string `json:"apiNs"`
+			InNsByInstructions []any  `json:"inNsByInstructions"`
+		}
+		if err := json.Unmarshal([]byte(scriptHeader.ReplaceAllString(run.text, "")), &got); err != nil {
+			t.Fatalf("%q: %v", run.text, err)
+		}
+		if !strings.Contains(got.ApiNs, "// github\n// Pass the repository as owner/name.") || !strings.Contains(got.ApiNs, "tools.list_issues(") {
+			t.Errorf("api(github) = %q", got.ApiNs)
+		}
+		if len(got.InNsByInstructions) != 0 {
+			t.Errorf("searchTools(owner name, github) = %v, want empty", got.InNsByInstructions)
+		}
+	})
 }
 
 func TestDiscoveryGlobalsCheckTheirArguments(t *testing.T) {

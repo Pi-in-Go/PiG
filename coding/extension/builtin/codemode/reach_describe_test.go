@@ -40,7 +40,7 @@ func TestDescribeOutputDescribesTheFieldsOfObjectFieldsOneLevelDeep(t *testing.T
 // Pi 24382bed tool.ts getScriptReach: every tool for a script that uses a discovery global, else the words of its source.
 func TestScriptReachIsAllForDiscoveryGlobalsAndTheWordsOfTheSourceOtherwise(t *testing.T) {
 	reach := func(input string) extension.ToolReach { return scriptReach(json.RawMessage(input)) }
-	for _, code := range []string{"await searchTools('x')", "describeNamespace('a')", "ALL_TOOLS.map(f)", "x = describeTool"} {
+	for _, code := range []string{"await api('x')", "await searchTools('x')", "describeNamespace('a')", "ALL_TOOLS.map(f)", "x = describeTool"} {
 		if got := reach(`{"code":` + string(mustJSON(t, code)) + `}`); !got.All {
 			t.Errorf("reach(%q) = %+v, want all", code, got)
 		}

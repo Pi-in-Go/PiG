@@ -1,8 +1,7 @@
 package codemode
 
 import (
-	"context"
-	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
@@ -12,12 +11,12 @@ import (
 // the script reads it through JSON.stringify or Object.keys, so the key order is model-visible.
 func TestSearchToolsEntriesKeepPisKeyOrder(t *testing.T) {
 	tools := []extension.AgentTool{{Name: "read_file", Description: "Read a file."}}
-	globals := discoveryGlobals(tools, map[string]string{"read_file": "read_file(input): Read a file."}, nil)
-	got, err := globals[0].Execute(context.Background(), json.RawMessage(`["read"]`))
+	globals := discoveryGlobals(tools, nil)
+	got, err := callGlobal(t, globals, "searchTools", `["read"]`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `[{"name":"read_file","description":"read_file(input): Read a file."}]`; string(got) != want {
-		t.Fatalf("searchTools = %s, want %s", got, want)
+	if !strings.HasPrefix(string(got), `[{"name":"read_file","description":"Read a file.`) {
+		t.Fatalf("searchTools = %s, want {name, description} key order", got)
 	}
 }
