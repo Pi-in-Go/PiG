@@ -277,7 +277,6 @@ func buildDivergenceCommitIndex(r repo, base, path string, want map[string]bool)
 				hasShipped = true
 			}
 		}
-		return
 	})
 	if err != nil {
 		return nil, err
