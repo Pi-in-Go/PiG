@@ -10,3 +10,4 @@ D18 editorial org cutover MichaelKinsy/PiG to Pi-in-Go/PiG in module path exampl
 D26 editorial org cutover MichaelKinsy/PiG to Pi-in-Go/PiG in attribution URL
 D91 editorial org cutover MichaelKinsy/PiG to Pi-in-Go/PiG in frontend SDK import path
 D653 editorial org cutover MichaelKinsy/PiG to Pi-in-Go/PiG in clihook SDK import path
+D667 new Opt-in MCP extension advertisement for Go embedding hosts (#601).
