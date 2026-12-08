@@ -21,9 +21,9 @@ import (
 
 // sourceKind is where a reference's source stands: never had a value (`unbound`: reads fail with what its reference has
 // instead), following an instance's member, holding its last value while pointing at nothing (`failure` while its target
-// is failed: new watches start with it; `told`: its watches got a failure since that value, so the next is whole), failed
-// (a member its target's live variant lacks, or its compute threw when it was held: reads fail, `last` is the last good
-// value) or ended with its reference (nothing kept).
+// is failed or denied: new watches start with it; `told`: its watches got a failure since that value, so the next is
+// whole), failed (a member its target's live variant lacks, or its compute threw when it was held: reads fail, `last` is
+// the last good value) or ended with its reference, keeping what a read gave then (`kept`: nil when it had no value).
 type sourceKind uint8
 
 const (
@@ -33,6 +33,21 @@ const (
 	sourceFailed
 	sourceEnded
 )
+
+type keptKind uint8
+
+const (
+	keptValue keptKind = iota
+	keptFailed
+)
+
+// keptState is what a read of a member gives, kept once its reference ended (its last state): its value, or the member's
+// own failure (a member not granted, a derive that threw), which reads fail with.
+type keptState struct {
+	kind  keptKind
+	value delta.JsonValue
+	err   error
+}
 
 type sourceState struct {
 	kind sourceKind
@@ -48,6 +63,8 @@ type sourceState struct {
 	// last is a failed source's last good value, when hasLast.
 	last    delta.JsonValue
 	hasLast bool
+	// kept is an ended source's last state (nil when it had no value).
+	kept *keptState
 }
 
 // sourceOwner is a reference owning its sources: what a read of one that never had a value fails with.
@@ -194,9 +211,15 @@ func (s *referenceSource) unseen(seen func() bool) { s.unseen_ = seen }
 // unbound is whether it never had a value (a watch waits for its reference's values first).
 func (s *referenceSource) unbound() bool { return s.state.kind == sourceUnbound }
 
-// Value is the bound member's value, the held one, or the failure.
+// Value is the bound member's value, the held one, the kept state once ended, or the failure.
 func (s *referenceSource) Value() (delta.JsonValue, error) {
-	if s.asleep() && s.state.kind != sourceEnded {
+	if s.state.kind == sourceEnded {
+		if s.state.kept == nil {
+			return nil, s.state.err
+		}
+		return readKept(s.state.kept)
+	}
+	if s.asleep() {
 		return nil, s.notFollowed()
 	}
 	switch s.state.kind {
@@ -209,6 +232,28 @@ func (s *referenceSource) Value() (delta.JsonValue, error) {
 		return nil, s.owner.none()
 	}
 	return nil, s.state.err
+}
+
+// kept is what a read gives now, to keep: the bound member's, its held value, its failure, its kept state once ended;
+// nil while it has no value (never had one, or a followed member nothing follows).
+func (s *referenceSource) kept() *keptState {
+	switch s.state.kind {
+	case sourceEnded:
+		return s.state.kept
+	case sourceUnbound:
+		return nil
+	}
+	if s.asleep() {
+		return nil
+	}
+	switch s.state.kind {
+	case sourceBound:
+		return keptOf(s.state.source)
+	case sourceHeld:
+		return &keptState{kind: keptValue, value: s.state.value}
+	default:
+		return &keptState{kind: keptFailed, err: s.state.err}
+	}
 }
 
 // Start is what a new watch starts at: the bound member's start, the held value (after its failure), or the failure;
@@ -234,6 +279,15 @@ func (s *referenceSource) Start() state.WatchStart {
 			return state.NoneStart
 		}
 		return state.WatchStart{Kind: state.StartFailed, Error: err}
+	case sourceEnded:
+		// Its last state, which never moves (a watch through a re-exposure opens at it); none: its end's error.
+		if current.kept != nil {
+			if current.kept.kind == keptValue {
+				return state.WatchStart{Kind: state.StartValue, Value: current.kept.value}
+			}
+			return state.WatchStart{Kind: state.StartFailed, Error: current.kept.err}
+		}
+		return state.WatchStart{Kind: state.StartFailed, Error: current.err}
 	}
 	return state.WatchStart{Kind: state.StartFailed, Error: current.err}
 }
@@ -394,17 +448,6 @@ func (s *referenceSource) vanish(err *data.ChordError, ctx context.Context) {
 	s.failWith(err, last, hasLast, ctx)
 }
 
-// deny: an admission refused its reference's caller (slice 14 §2.2), inside a batch: it keeps no value (reads throw err, a
-// watch opened now has nothing to start at); watches and subscribers get one failure call per denial and stay open, and
-// derives over it fail until the next allow brings a value (`[["r", value]]`). What application code already took from it
-// stays with that code.
-func (s *referenceSource) deny(err *data.ChordError, ctx context.Context) {
-	if s.state.kind == sourceEnded || (s.state.kind == sourceFailed && s.state.err == error(err)) { //nolint:errorlint // Pi compares by identity (reference-source.ts:235 `state.error === error`): a wrapping error is another denial
-		return
-	}
-	s.failWith(err, nil, false, ctx)
-}
-
 // failWith fails with err, keeping last as its last good value: one failure call, and its dependents marked.
 func (s *referenceSource) failWith(err *data.ChordError, last delta.JsonValue, hasLast bool, ctx context.Context) {
 	s.leave()
@@ -413,11 +456,13 @@ func (s *referenceSource) failWith(err *data.ChordError, last delta.JsonValue, h
 	s.Changed()
 }
 
-// end: its reference ended, inside a batch: reads fail with err, watches end `ended`, and derives over it are marked
-// (their next read fails with it, no cached value stays).
-func (s *referenceSource) end(err *data.ChordError) {
+// end: its reference ended, inside a batch: it keeps kept, what a read gave when its reference let go (taken before its
+// target could drop the member it reads: reads return it, nil fails with err), its watches and pass-through subscribers
+// end `ended`, and derives over it are marked (an admission over it learns of the end so, and fails closed).
+func (s *referenceSource) end(err *data.ChordError, kept *keptState) {
 	s.leave()
-	s.state = sourceState{kind: sourceEnded, err: err}
+	// Ended first: whatever stops following it now changes nothing (its reference told its object it left).
+	s.state = sourceState{kind: sourceEnded, err: err, kept: kept}
 	s.framed = nil
 	// A copy: an ending watch unsubscribes itself.
 	passed := slices.Clone(s.passed)
@@ -464,13 +509,28 @@ func (s *referenceSource) Deliver(ctx context.Context) error {
 }
 
 // keep stops following the bound member and keeps its value (failure: the failure it is held with); a member whose
-// value throws becomes failed, one with none keeps nothing. It reports whether it holds a value.
+// value throws becomes failed, one with none keeps nothing. It reports whether its watches are still to be told
+// failure: not when it keeps no value, nor when they had a failure of this episode already (a re-exposed reference's
+// member held through its own object's failure).
 func (s *referenceSource) keep(failure error) bool {
+	src := s.state.source
 	start := state.NoneStart
 	if !s.asleep() {
-		start = s.startOf(s.state.source)
+		start = s.startOf(src)
+	}
+	// Another reference's member held through its object's failure: its reads give its value (a failed member's
+	// fail), while its watches, which are ours too, had that failure (its start).
+	var held *keptState
+	if start.Kind == state.StartFailed {
+		if refSrc, ok := src.(*referenceSource); ok {
+			held = refSrc.kept()
+		}
 	}
 	s.leave()
+	if held != nil && held.kind == keptValue {
+		s.state = sourceState{kind: sourceHeld, value: held.value, failure: failure, told: true}
+		return false
+	}
 	switch start.Kind {
 	case state.StartValue:
 		s.state = sourceState{kind: sourceHeld, value: start.Value, failure: failure, told: failure != nil}
@@ -579,4 +639,37 @@ func (s *referenceSource) leave() {
 	if s.Followers() > 0 {
 		handle.Unfollow()
 	}
+}
+
+// readKept is a read of a kept state: its value, or its failure.
+func readKept(kept *keptState) (delta.JsonValue, error) {
+	if kept.kind == keptFailed {
+		return nil, kept.err
+	}
+	return kept.value, nil
+}
+
+// keptOf is what a read of source (an instance's member, or another reference's) gives now, to keep: its value as it has
+// it (a derive computes only when dirty), the member's own failure, or nil (a followed member nothing follows, one not
+// run yet). A reference's source answers as its reads do: its last value while its target is failed or denied.
+func keptOf(source state.DeriveSource) *keptState {
+	if refSrc, ok := source.(*referenceSource); ok {
+		return refSrc.kept()
+	}
+	handle, ok := source.(state.SourceHandle)
+	if !ok {
+		val, err := source.Value()
+		if err != nil {
+			return &keptState{kind: keptFailed, err: state.HandedOut(err)}
+		}
+		return &keptState{kind: keptValue, value: val}
+	}
+	start := handle.Start()
+	if start.Kind == state.StartValue {
+		return &keptState{kind: keptValue, value: start.Value}
+	}
+	if start.Kind == state.StartFailed {
+		return &keptState{kind: keptFailed, err: state.HandedOut(start.Error)}
+	}
+	return nil
 }

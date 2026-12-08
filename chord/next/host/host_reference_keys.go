@@ -169,11 +169,24 @@ func (k *referenceKeys) fail(err *data.ChordError, ctx context.Context) {
 	}
 }
 
-// end: its reference ended, inside a batch: every key ends with err and releases its pin.
-func (k *referenceKeys) end(err *data.ChordError) {
+// lastValues is what a read of each held key gives now, by its source: its reference takes it before it lets go of its
+// target, which may then drop the keys' documents.
+func (k *referenceKeys) lastValues() map[*referenceSource]*keptState {
+	last := make(map[*referenceSource]*keptState)
 	for _, byKey := range k.entries.values() {
 		for _, entry := range byKey.values() {
-			entry.source.end(err)
+			last[entry.source] = entry.source.kept()
+		}
+	}
+	return last
+}
+
+// end: its reference ended, inside a batch: every key ends with err, keeping what last (lastValues, taken before its
+// reference let go) has for it, and releases its pin.
+func (k *referenceKeys) end(err *data.ChordError, last map[*referenceSource]*keptState) {
+	for _, byKey := range k.entries.values() {
+		for _, entry := range byKey.values() {
+			entry.source.end(err, last[entry.source])
 			k.unpin(entry)
 		}
 	}
@@ -268,10 +281,15 @@ func (k *referenceKeys) release(entry *keyEntry) {
 		k.entries.delete(entry.member)
 	}
 	// Its source ends: it leaves the document, whose other holders would keep it and its reference (Astra, GC).
+	// A stopped key watch's source is dropped (nothing holds it any more), so keep nothing in it if unused, or kept if in use.
 	released := data.NewChordError(data.ChordErrorInit{
 		Code: data.CodeReleased, Message: fmt.Sprintf("%s.at(%s): released", entry.member, entry.key),
 	}, nil)
-	end := func() { entry.source.end(released) }
+	var kept *keptState
+	if entry.source.inUse() {
+		kept = entry.source.kept()
+	}
+	end := func() { entry.source.end(released, kept) }
 	if entry.source.inUse() {
 		_ = k.holder.keysBatch().Within(func() error { end(); return nil }, chordctx.Background())
 	} else {

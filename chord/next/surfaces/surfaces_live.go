@@ -24,7 +24,6 @@ func LiveGrant(ref LiveRef) map[string]bool {
 		return nil
 	}
 	kind := ref.State().Value().Kind
-	// Granted fails on a released reference: read only while live or loading.
 	if kind == host.RefStateLive || (kind == host.RefStateLoading && ref.WasLive()) {
 		granted, err := ref.Granted()
 		if err != nil {
