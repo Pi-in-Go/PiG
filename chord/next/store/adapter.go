@@ -34,7 +34,7 @@ type StoreOwnerTables struct {
 	tables   []*OwnerTable
 }
 
-// NewStoreOwnerTables are the tables of owner in store; owner is a restricted name (lowercase `[a-z0-9@/._~-]`): it
+// NewStoreOwnerTables are the tables of owner in store; owner is a restricted name (lowercase `[a-z0-9@/._-]`): it
 // becomes the first part of SQL names.
 func NewStoreOwnerTables(store *ChordStore, owner string, claimant Claimant) (*StoreOwnerTables, error) {
 	if err := contracts.CheckName(owner, "An owner name"); err != nil {

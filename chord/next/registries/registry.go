@@ -29,7 +29,7 @@ import (
 
 // Ports packages/chord/src/registries/registry.ts (tokens, tables, provider, value) and index.ts (designed out).
 
-// Registry is a registry token: its name (as type names, `[a-z0-9@/._~-]`), the version the bundling plugin was built
+// Registry is a registry token: its name (as type names, `[a-z0-9@/._-]`), the version the bundling plugin was built
 // against, the contribution type C and the composed value type V. Shared: every contributor and reader bundles its own
 // copy. C and V are type-level only (upstream's `~types`).
 type Registry[C, V any] struct {
