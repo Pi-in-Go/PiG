@@ -760,7 +760,7 @@ func prepareIndexLineAfter(line []byte, previous string) preparedLine {
 	if err == nil && isLazyIndexedType(probe.Type) {
 		if timestamp, ok := rawJSONString(probe.Timestamp); ok {
 			base := sessionentry.WithJSValues(line, SessionEntryBase{Type: probe.Type, ID: probe.ID, ParentID: probe.ParentID, Timestamp: timestamp})
-			return prepareMessageLine(base, probe.sessionAccountingEntry, true, line)
+			return prepareMessageLine(base, probe.CustomType, probe.sessionAccountingEntry, true, line)
 		}
 	}
 	// A record the probe read as another entry type decodes once, as that type: its type is not lazily indexed, and not the header's.
@@ -769,7 +769,11 @@ func prepareIndexLineAfter(line []byte, previous string) preparedLine {
 	if !other && json.Unmarshal(line, &base) == nil && isLazyIndexedType(base.Type) {
 		var account sessionAccountingEntry
 		decoded := json.Unmarshal(line, &account) == nil
-		return prepareMessageLine(sessionentry.WithJSValues(line, base), account, decoded, line)
+		var ct string
+		if base.Type == typeCustom || base.Type == typeCustomMessage {
+			ct = rawCustomType(line)
+		}
+		return prepareMessageLine(sessionentry.WithJSValues(line, base), ct, account, decoded, line)
 	}
 	var entry SessionEntry
 	if other {
@@ -793,8 +797,11 @@ func isLazyIndexedType(typ string) bool {
 
 // prepareMessageLine prepares a lazily indexed entry line (message, custom_message, custom, or branch_summary), which the index keeps without its body. account is its accounting decode,
 // when decoded. The /tree search text is read when /tree first needs it (indexSearchTexts, after the selector's first paint), not here.
-func prepareMessageLine(base SessionEntryBase, account sessionAccountingEntry, decoded bool, line []byte) preparedLine {
+func prepareMessageLine(base SessionEntryBase, customType string, account sessionAccountingEntry, decoded bool, line []byte) preparedLine {
 	p := preparedLine{state: lineMessage, base: base, slot: baseSlot(base), account: account, counted: decoded, hash: recordHash(line)}
+	if base.Type == typeCustom || base.Type == typeCustomMessage {
+		p.slot.customType = customType
+	}
 	if base.Type == "message" {
 		if decoded {
 			p.slot.setMessageKind(messageKindFrom(account.Message.Role, account.Message.API))

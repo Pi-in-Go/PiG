@@ -274550,6 +274550,17 @@
       "shapeHash": "sha256:2798df4d9cfe68ff15ab4a70066837cd01b7443cb216bae0ec1b02410fa78cb3"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.customTypeAtLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "HandleReads.customTypeAtLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(idx int) string"
+      },
+      "shapeHash": "sha256:deb5941948372b84d023a91a14682d95098d5e0e64f3755bda1643c1955644ae"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.detectCacheMiss",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "HandleReads.detectCacheMiss",
@@ -275054,6 +275065,17 @@
         "type": "func(slot *entrySlot, cold *slotCold, size int64)"
       },
       "shapeHash": "sha256:dbd3515aeb2a54fe06821298f334c64be0dd2d400044f05371a1b78e514cb910"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.setCustomTypeLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "HandleReads.setCustomTypeLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(idx int, customType string)"
+      },
+      "shapeHash": "sha256:1b403155a6055cd66177980ab9a6adb1b4dcbd67e5fd9c45b6ecb7c7b69dbadd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.setLeafInPlace",
@@ -291490,6 +291512,17 @@
       "shapeHash": "sha256:2798df4d9cfe68ff15ab4a70066837cd01b7443cb216bae0ec1b02410fa78cb3"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.customTypeAtLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "Session.customTypeAtLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(idx int) string"
+      },
+      "shapeHash": "sha256:deb5941948372b84d023a91a14682d95098d5e0e64f3755bda1643c1955644ae"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.detectCacheMiss",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "Session.detectCacheMiss",
@@ -291994,6 +292027,17 @@
         "type": "func(slot *entrySlot, cold *slotCold, size int64)"
       },
       "shapeHash": "sha256:dbd3515aeb2a54fe06821298f334c64be0dd2d400044f05371a1b78e514cb910"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.setCustomTypeLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "Session.setCustomTypeLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(idx int, customType string)"
+      },
+      "shapeHash": "sha256:1b403155a6055cd66177980ab9a6adb1b4dcbd67e5fd9c45b6ecb7c7b69dbadd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.setLeafInPlace",
@@ -324837,9 +324881,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(base SessionEntryBase, account sessionAccountingEntry, decoded bool, line []byte) preparedLine"
+        "type": "func(base SessionEntryBase, customType string, account sessionAccountingEntry, decoded bool, line []byte) preparedLine"
       },
-      "shapeHash": "sha256:ba0c7bbacc5c980c5a92754475e0a82ebf7f265a2f7b43eea2416373a22f607a"
+      "shapeHash": "sha256:16361ec2415532f5c612eb43f89c34c6454c5c01f440e3357e1686b3f920bb95"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#preparePackageManagerProbes",
@@ -326798,6 +326842,17 @@
         "type": "func(provider *github.com/Pi-in-Go/PiG/ai.RadiusProvider) []RuntimeModel"
       },
       "shapeHash": "sha256:91fcbc00be9d0a835b2fc86bc0b73eada65dda72623a53f933eb2c52250ca4fe"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#rawCustomType",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "rawCustomType",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(raw []byte) string"
+      },
+      "shapeHash": "sha256:3b58c1912b1210a24b70812e78efe9a7da493065ab9d00a070915d66bccddfe3"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#rawEntries",
@@ -334278,6 +334333,17 @@
         "type": "func()"
       },
       "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#streamCustomParser.customType",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "streamCustomParser.customType",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() string"
+      },
+      "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#streamCustomParser.endValue",
