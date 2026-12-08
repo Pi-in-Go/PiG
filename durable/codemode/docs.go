@@ -27,14 +27,6 @@ type declaredTool struct {
 	Hidden      bool   `json:"hidden,omitempty"`
 }
 
-// startNamespace is a namespace of the tools, as `describeNamespace()` and `searchTools()` see it.
-type startNamespace struct {
-	Name         string   `json:"name"`
-	Description  string   `json:"description"`
-	Instructions string   `json:"instructions,omitempty"`
-	Tools        []string `json:"tools"`
-}
-
 // declaredGlobal is one global a script may call.
 type declaredGlobal struct {
 	Name   string `json:"name"`
@@ -49,11 +41,9 @@ type start struct {
 	// Fingerprint is the VM's fingerprint, recorded by the first run before any call is admitted.
 	Fingerprint *string `json:"fingerprint,omitempty"`
 	// Deadline is `startedAt + timeout_ms` when the script set one.
-	Deadline *float64       `json:"deadline,omitempty"`
-	Tools    []declaredTool `json:"tools"`
-	// Namespaces are the namespaces of the tools, as `describeNamespace()` and `searchTools()` see them.
-	Namespaces []startNamespace `json:"namespaces"`
-	Globals    []declaredGlobal `json:"globals"`
+	Deadline *float64         `json:"deadline,omitempty"`
+	Tools    []declaredTool   `json:"tools"`
+	Globals  []declaredGlobal `json:"globals"`
 	// MaxOutputTokens is `max_output_tokens` of the script's options line, or the default.
 	MaxOutputTokens int                        `json:"maxOutputTokens"`
 	Store           map[string]json.RawMessage `json:"store"`

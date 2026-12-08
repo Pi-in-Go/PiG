@@ -362,7 +362,7 @@ func Definition(options Options) extension.ToolDefinition {
 
 // discoveryGlobalNames names the script globals that list or look up tools and namespaces, which the script may then call
 // by any name.
-var discoveryGlobalNames = lazyregexp.New(`\b(searchTools|describeNamespace|describeTool|ALL_TOOLS)\b`)
+var discoveryGlobalNames = lazyregexp.New(`\b(api|searchTools|describeNamespace|describeTool|ALL_TOOLS)\b`)
 
 // scriptWords are the words of a script's source (JavaScript's `\w+`).
 var scriptWords = lazyregexp.New(`\w+`)

@@ -10,18 +10,15 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"reflect"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	cm "github.com/Pi-in-Go/PiG/codemode"
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/harness"
-	"github.com/Pi-in-Go/PiG/durable/internal/search"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
-	"github.com/Pi-in-Go/PiG/internal/schemaref"
 )
 
 // ToolName is the name of the tool_search tool.
@@ -38,69 +35,6 @@ const parameters = `{"type":"object","properties":{"query":{"type":"string","des
 // Details are the details of a tool_search result: the tools it loaded.
 type Details struct {
 	Loaded []string `json:"loaded"`
-}
-
-// schemaText appends the descriptions and property names of a schema, recursively, following local `$ref`s into root. seen holds the subschemas
-// already reached through a reference, so recursive and shared definitions are read once, and definitions no property references are not read
-// (Pi 6d3e342b2, #11803).
-func schemaText(schema, root any, parts *[]string, seen map[uintptr]bool) {
-	object, ok := schema.(map[string]any)
-	if !ok {
-		return
-	}
-	if ref, ok := object["$ref"].(string); ok {
-		if target, ok := schemaref.Resolve(ref, root); ok {
-			if targetObject, isObject := target.(map[string]any); isObject && !seen[reflect.ValueOf(targetObject).Pointer()] {
-				seen[reflect.ValueOf(targetObject).Pointer()] = true
-				schemaText(target, root, parts, seen)
-			}
-		}
-	}
-	if text, ok := object["description"].(string); ok {
-		*parts = append(*parts, text)
-	}
-	if properties, ok := object["properties"].(map[string]any); ok {
-		names := make([]string, 0, len(properties))
-		for name := range properties {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			*parts = append(*parts, name)
-			schemaText(properties[name], root, parts, seen)
-		}
-	}
-	schemaText(object["items"], root, parts, seen)
-	for _, key := range []string{"anyOf", "oneOf", "allOf"} {
-		if variants, ok := object[key].([]any); ok {
-			for _, variant := range variants {
-				schemaText(variant, root, parts, seen)
-			}
-		}
-	}
-}
-
-// searchText is the search text of a tool: its description and its parameters' names and descriptions; the ranker reads the name.
-func searchText(tool *durable.ToolRegistration) string {
-	parts := []string{tool.Description}
-	var decoded any
-	//portlint:allow mapkeyorder the text only feeds BM25 (search.RankDocuments), whose term counts and lengths ignore the order of the parts
-	if encoded, err := json.Marshal(tool.Parameters); err == nil {
-		//portlint:allow jsonclone once per tool per tool_search call, which is a model turn; the parameters are walked as generic JSON
-		_ = json.Unmarshal(encoded, &decoded) //perf:ok once per tool per tool_search call, which is a model turn; the parameters are walked as generic JSON
-	}
-	seen := map[uintptr]bool{}
-	if root, ok := decoded.(map[string]any); ok {
-		seen[reflect.ValueOf(root).Pointer()] = true
-	}
-	schemaText(decoded, decoded, &parts, seen)
-	kept := parts[:0]
-	for _, part := range parts {
-		if jsstring.Trim(part) != "" {
-			kept = append(kept, part)
-		}
-	}
-	return strings.Join(kept, " ")
 }
 
 // firstLine is the first line of a trimmed description.
@@ -152,12 +86,24 @@ func CreateTool() *durable.ToolRegistration {
 				return durable.ToolExecutionResult{}, err
 			}
 			candidates := agent.Deferred
-			documents := make([]search.Document, len(candidates))
+			tools := make([]cm.DiscoveryTool, len(candidates))
 			for i, tool := range candidates {
-				documents[i] = search.Document{Name: tool.Name, Text: searchText(tool)}
+				params, err := tool.ParametersJSON()
+				if err != nil {
+					return durable.ToolExecutionResult{}, err
+				}
+				tools[i] = cm.DiscoveryTool{
+					Name:        tool.Name,
+					Description: tool.Description,
+					InputSchema: params,
+				}
 			}
-			//portlint:allow numbers limit is a positive integer decoded from JSON, so finite; rankDocuments' slice(0, limit) keeps every document past MaxInt32
-			loaded := search.RankDocuments(input.Query, documents, int(min(limit, math.MaxInt32)))
+			//portlint:allow numbers limit is a positive integer decoded from JSON, so finite; SearchCatalog's slice keeps every document past MaxInt32
+			found := cm.SearchCatalog(cm.DiscoveryCatalog{Tools: tools}, input.Query, int(min(limit, math.MaxInt32)), nil)
+			loaded := make([]string, len(found))
+			for i, tool := range found {
+				loaded[i] = tool.Name
+			}
 			text := "No matching tools found."
 			if len(loaded) > 0 {
 				plural := "s"
