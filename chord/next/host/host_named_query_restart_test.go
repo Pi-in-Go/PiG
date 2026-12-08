@@ -205,7 +205,9 @@ func TestNamedQueryProvidersRestartAWriteAdmittedBeforeTheSealAndPausedAcrossItP
 	<-held.Entered()
 	// No call is running: the reload seals the provider at once, with the write still in its step.
 	reloaded := h.reload(prProviderPlugin(true, nil), prOthers)
-	deliveredOn(h.Host)
+	// Do not call deliveredOn while held blocks the SQLite serialOperationQueue: the reload's SharedRead.rebound()
+	// spawns a store read task that waits on that queue, so waiting on storeseam.ReadTasks here deadlocks until held.Release().
+	flushed(h.Host)
 	if h.migrated() {
 		t.Fatal("the provider migrated while its admitted write was in its step")
 	}
