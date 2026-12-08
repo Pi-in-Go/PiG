@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Unit tests for bounded per-test flake retry and JSONL ledger."""
 
 import importlib.util

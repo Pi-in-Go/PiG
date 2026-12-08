@@ -723,17 +723,17 @@ jobs:
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
       - name: Configure optional S3/R2 GOCACHEPROG remote cache
         if: vars.PIG_GOCACHE_BUCKET != ''
-        uses: ./.github/actions/setup-gocacheprog
-        with:
-          mode: auto
-          bucket: ${{ vars.PIG_GOCACHE_BUCKET }}
-          endpoint: ${{ vars.PIG_GOCACHE_ENDPOINT }}
-          region: ${{ vars.PIG_GOCACHE_REGION }}
-          prefix: ${{ vars.PIG_GOCACHE_PREFIX }}
-          anonymous: ${{ vars.PIG_GOCACHE_ANONYMOUS }}
+        shell: bash
         env:
+          PIG_GOCACHE_MODE: auto
+          PIG_GOCACHE_BUCKET: ${{ vars.PIG_GOCACHE_BUCKET }}
+          PIG_GOCACHE_ENDPOINT: ${{ vars.PIG_GOCACHE_ENDPOINT }}
+          PIG_GOCACHE_REGION: ${{ vars.PIG_GOCACHE_REGION }}
+          PIG_GOCACHE_PREFIX: ${{ vars.PIG_GOCACHE_PREFIX }}
+          PIG_GOCACHE_ANONYMOUS: ${{ vars.PIG_GOCACHE_ANONYMOUS }}
           PIG_GOCACHE_ACCESS_KEY_ID: ${{ secrets.PIG_GOCACHE_ACCESS_KEY_ID }}
           PIG_GOCACHE_SECRET_ACCESS_KEY: ${{ secrets.PIG_GOCACHE_SECRET_ACCESS_KEY }}
+        run: bash automation/ci/setup-gocacheprog.sh
       # Go bumps an entry's mtime when a build reads it, at most once an hour (cmd/go/internal/cache mtimeInterval). Backdating
       # the restored entries by two hours lets the save step keep only what this job used, so the saved cache does not grow
       # with every commit.
