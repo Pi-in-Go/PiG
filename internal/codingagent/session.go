@@ -1278,7 +1278,7 @@ func (s *Session) AppendCompactionEntry(members CompactionEntry) (string, error)
 	now := sessionClock().UTC()
 	// compactionSystemMessage only reads the context's latest system message, so it reads the kept projection rather than a copy of the
 	// whole context projected again.
-	systemMessage, err := compactionSystemMessage(s.BuildSessionContextProjectionView().Messages, now.UnixMilli())
+	systemMessage, err := compactionSystemMessage(BuildSessionContextProjectionView(s).Messages, now.UnixMilli())
 	if err != nil {
 		return "", err
 	}
@@ -1505,7 +1505,7 @@ func (s *Session) BuildSessionProjectionView() SessionProjection {
 // BuildSessionContextProjectionView is BuildSessionProjectionView for context-level callers (agent context refresh, token estimation,
 // compaction, recovery) that read projected messages, settings, and entry bases without inspecting custom entry payloads. Non-resident
 // custom entries remain lightweight metadata stubs and are never read from disk or retained on the heap.
-func (s *Session) BuildSessionContextProjectionView() SessionProjection {
+func BuildSessionContextProjectionView(s *Session) SessionProjection {
 	return s.buildSessionProjectionView(false)
 }
 
@@ -1611,7 +1611,7 @@ func (s *Session) GetContextBranch() []SessionEntry {
 // ContextSettingsBranch is GetContextBranch for context-level callers (model/thinking restoration, compaction/token estimation) that read
 // messages and control entries (model_change, thinking_level_change, compaction, context_edit) without inspecting custom entry payloads.
 // Non-resident custom entries are returned as lightweight base-metadata stubs without reading them from disk.
-func (s *Session) ContextSettingsBranch() []SessionEntry {
+func ContextSettingsBranch(s *Session) []SessionEntry {
 	return s.getContextBranch(false)
 }
 
@@ -1667,7 +1667,7 @@ func (s *Session) getContextBranchLocked(materializeCustom bool) []SessionEntry 
 }
 
 // currentContextEntriesLocked maintains the resident prefix of ctxPath in s.ctxEntries. Eagerly retained entries (messages, custom_messages)
-// and non-evictable control entries are decoded once and kept resident; non-resident custom and branch_summary entries are left nil and
+// and control entries, including branch summaries, are decoded once and cached; non-resident plain custom entries are left nil and
 // recorded in s.ctxOnDemand so they are read on demand without pinning unbounded payloads on the heap. The caller holds s.mu for writing.
 func (s *Session) currentContextEntriesLocked() []SessionEntry {
 	if s.ctxEntriesGen != s.ctxGen || len(s.ctxEntries) > len(s.ctxPath) {
@@ -1687,7 +1687,7 @@ func (s *Session) currentContextEntriesLocked() []SessionEntry {
 			continue
 		}
 		slot := &s.slots[idx]
-		if slot.evictable() && !slot.eagerlyRetainedInTail() {
+		if slot.typ() == typeCustom {
 			s.ctxOnDemand = append(s.ctxOnDemand, covered+k)
 			continue
 		}

@@ -264969,6 +264969,17 @@
       "shapeHash": "sha256:7da68c8d4f888bfcf7c998dc138ee636666c0ebd9b84086b34f39448d115b0d5"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#BuildSessionContextProjectionView",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "BuildSessionContextProjectionView",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(s *Session) SessionProjection"
+      },
+      "shapeHash": "sha256:39e276689cc744330f952cd1f4824f05b6e4d611e45f0000c59ff6c3eb07afe4"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#BuildSessionProjection",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "BuildSessionProjection",
@@ -266001,6 +266012,17 @@
         "type": "func(paths []string) string"
       },
       "shapeHash": "sha256:b8c53f2da8328555b0e67f5392e7922ab7608e7bff766059fe0516b1f7091723"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ContextSettingsBranch",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ContextSettingsBranch",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(s *Session) []SessionEntry"
+      },
+      "shapeHash": "sha256:eaae290357e495f4981378031dc7a88324888807b7f399ede06a45fb64522ae2"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ConvertImageBytesToPng",
@@ -273769,17 +273791,6 @@
       "shapeHash": "sha256:774fb7d2028e4683fd18d45ace8b6dea65708668f315d4dff535b19932048c35"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.BuildSessionContextProjectionView",
-      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "HandleReads.BuildSessionContextProjectionView",
-      "kind": "function",
-      "exported": true,
-      "shape": {
-        "type": "func() SessionProjection"
-      },
-      "shapeHash": "sha256:16fcba1c0d56b10c65890f3046ad2441485981535de9666afefe92cfa1ff9f3e"
-    },
-    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.BuildSessionProjection",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "HandleReads.BuildSessionProjection",
@@ -273833,17 +273844,6 @@
         "type": "func() error"
       },
       "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
-    },
-    {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.ContextSettingsBranch",
-      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "HandleReads.ContextSettingsBranch",
-      "kind": "function",
-      "exported": true,
-      "shape": {
-        "type": "func() []SessionEntry"
-      },
-      "shapeHash": "sha256:3ecdc71f16dab0a1237ca48708d638a88d75bbe7eebcbce749aff846ee91e63c"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.CountEntriesOfType",
@@ -290786,17 +290786,6 @@
       "shapeHash": "sha256:774fb7d2028e4683fd18d45ace8b6dea65708668f315d4dff535b19932048c35"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.BuildSessionContextProjectionView",
-      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "Session.BuildSessionContextProjectionView",
-      "kind": "function",
-      "exported": true,
-      "shape": {
-        "type": "func() SessionProjection"
-      },
-      "shapeHash": "sha256:16fcba1c0d56b10c65890f3046ad2441485981535de9666afefe92cfa1ff9f3e"
-    },
-    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.BuildSessionProjection",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "Session.BuildSessionProjection",
@@ -290850,17 +290839,6 @@
         "type": "func() error"
       },
       "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
-    },
-    {
-      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.ContextSettingsBranch",
-      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
-      "name": "Session.ContextSettingsBranch",
-      "kind": "function",
-      "exported": true,
-      "shape": {
-        "type": "func() []SessionEntry"
-      },
-      "shapeHash": "sha256:3ecdc71f16dab0a1237ca48708d638a88d75bbe7eebcbce749aff846ee91e63c"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.CountEntriesOfType",

@@ -670,7 +670,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 				restoredThinking = opts.ThinkingLevel
 			}
 			agent.SetThinkingLevel(ai.ClampThinkingLevel(opts.Model, restoredThinking))
-			if !slices.ContainsFunc(inner.ContextSettingsBranch(), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
+			if !slices.ContainsFunc(icodingagent.ContextSettingsBranch(inner), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
 				if _, err := inner.AppendThinkingLevelChange(string(agent.ThinkingLevel())); err != nil {
 					return nil, err
 				}
@@ -717,7 +717,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 			if _, err := inner.AppendThinkingLevelChange(string(agent.ThinkingLevel())); err != nil {
 				return nil, err
 			}
-		} else if !slices.ContainsFunc(inner.ContextSettingsBranch(), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
+		} else if !slices.ContainsFunc(icodingagent.ContextSettingsBranch(inner), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
 			if _, err := inner.AppendThinkingLevelChange(string(agent.ThinkingLevel())); err != nil {
 				return nil, err
 			}
@@ -908,7 +908,7 @@ func restoreCreatedSessionState(inner *icodingagent.Session, services *AgentSess
 func restoreSessionRuntimeState(inner *icodingagent.Session, services *AgentSessionServices, fallbackModel *ai.Model, fallbackThinking ai.ModelThinkingLevel, restoreModel bool) (*ai.Model, ai.ModelThinkingLevel) {
 	model := fallbackModel
 	thinking := fallbackThinking
-	branch := inner.ContextSettingsBranch()
+	branch := icodingagent.ContextSettingsBranch(inner)
 	thinkingLevel, _ := icodingagent.GetSessionContextSettings(branch)
 	// Assistant messages name the physical model that answered, so a virtual selection is only in model_change entries. upstream: sdk.ts:201-205
 	// sdk.ts:224-231 keeps the saved model only while its provider has configured auth; otherwise the session keeps the model it had (none at startup).
@@ -1918,8 +1918,8 @@ func (s *Session) projectedContextUsage(log *icodingagent.Session, contextWindow
 }
 
 func (s *Session) projectedContextUsageDetail(log *icodingagent.Session, contextWindow int) (*SessionContextUsage, *int) {
-	projection := log.BuildSessionContextProjectionView()
-	branch := log.ContextSettingsBranch()
+	projection := icodingagent.BuildSessionContextProjectionView(log)
+	branch := icodingagent.ContextSettingsBranch(log)
 	latestCompaction := -1
 	for i, entry := range branch {
 		if entry.Base().Type == "compaction" {
@@ -3474,9 +3474,9 @@ func (s *Session) checkCompactionDecision(ctx context.Context, assistantMsg *age
 		contextWindow = messageModel.Capabilities.ContextWindow
 	}
 
-	branch := s.inner.Load().ContextSettingsBranch()
+	branch := icodingagent.ContextSettingsBranch(s.inner.Load())
 	// The decision reads the projection (entry ids, estimates) and keeps none of its messages.
-	projection := s.inner.Load().BuildSessionContextProjectionView()
+	projection := icodingagent.BuildSessionContextProjectionView(s.inner.Load())
 	// A message from before the latest compaction carries stale usage.
 	latestCompTS, hasCompaction := projectionCompactionTimestamp(projection)
 	if hasCompaction && assistantMsg.Timestamp <= latestCompTS {

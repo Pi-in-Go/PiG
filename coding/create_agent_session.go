@@ -243,7 +243,7 @@ func resolveSDKModel(services *AgentSessionServices, manager *SessionManager, gi
 	runtime := services.ModelRuntime()
 	models := runtime.RuntimeModels()
 	catalog := &sdkModelCatalog{models: models, available: runtime.AvailableRuntimeModels(models), hasAuth: runtime.HasConfiguredAuth}
-	branch := manager.ContextSettingsBranch()
+	branch := icodingagent.ContextSettingsBranch(manager)
 	existing := manager.BuildSessionContext()
 	hasExisting := len(existing.Messages) > 0
 	var fallback string
