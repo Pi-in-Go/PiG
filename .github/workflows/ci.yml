@@ -182,11 +182,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BRANCH: ${{ github.base_ref || github.ref_name }}
-          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          FULL_REQUESTED: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.action == 'ready_for_review' || steps.classify.outputs.os-specific == 'true' || steps.plan.outputs.full == 'true' }}
         shell: bash
         run: |
           args=(--base "$BASE_SHA" --head "$HEAD_SHA" --event "$EVENT" --branch "$BRANCH" --portmap-packages-out build/portmap-packages.txt --github-output)
-          [ "$FULL_LABEL" = "true" ] && args+=(--full-label)
+          [ "$FULL_REQUESTED" = "true" ] && args+=(--full-requested)
           python3 automation/ci/impact-plan.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
       - name: Upload portmap packages list
         if: ${{ github.event_name == 'pull_request' && steps.impact.outputs.full == 'false' && steps.impact.outputs.portmap-changed == 'true' && hashFiles('build/portmap-packages.txt') != '' }}
@@ -2512,7 +2512,7 @@ jobs:
               status=1
             fi
             # A docs-only change runs the same jobs in the light and the full run.
-            if [ "$FULL" != true ] && [ "$PRODUCT" != false ]; then
+            if { [ "$FULL" != true ] || [ "${IMPACT_FULL:-true}" != true ]; } && [ "$PRODUCT" != false ]; then
               echo "::error::full run required: add the ci:full label to this pull request (or mark it ready for review, or dispatch CI on its branch); the light run does not test enough to merge"
               status=1
             fi
