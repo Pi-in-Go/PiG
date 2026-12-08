@@ -17,14 +17,14 @@ import (
 // of the receiving end; Send returns once the receiving listeners have run.
 type InMemoryTransport struct {
 	mcp.TransportEvents
-	mu           sync.Mutex
-	peer         *InMemoryTransport
-	started      bool
-	closed       bool
-	queue        chan inMemoryDelivery
-	done         chan struct{}
-	once         sync.Once
-	loopDone     chan struct{}
+	mu      sync.Mutex
+	peer    *InMemoryTransport
+	started bool
+	closed  bool
+	queue   chan inMemoryDelivery
+	done    chan struct{}
+	once    sync.Once
+	wg      sync.WaitGroup
 }
 
 // inMemoryDelivery is one queued message. delivered closes once the peer's
@@ -58,15 +58,12 @@ func (t *InMemoryTransport) Start() error {
 	}
 	if !t.started {
 		t.started = true
-		loopDone := make(chan struct{})
-		t.loopDone = loopDone
-		go t.deliverLoop(loopDone)
+		t.wg.Go(t.deliverLoop)
 	}
 	return nil
 }
 
-func (t *InMemoryTransport) deliverLoop(loopDone chan struct{}) {
-	defer close(loopDone)
+func (t *InMemoryTransport) deliverLoop() {
 	for {
 		select {
 		case <-t.done:
@@ -145,7 +142,6 @@ func (t *InMemoryTransport) Close() error {
 	alreadyClosed := t.closed
 	t.closed = true
 	peer := t.peer
-	loopDone := t.loopDone
 	t.mu.Unlock()
 	if !alreadyClosed {
 		t.once.Do(func() { close(t.done) })
@@ -154,22 +150,11 @@ func (t *InMemoryTransport) Close() error {
 			_ = peer.Close()
 		}
 	}
-	if loopDone != nil {
-		<-loopDone
-	}
+	t.wg.Wait()
 	if peer != nil {
-		peer.waitLoopDone()
+		peer.wg.Wait()
 	}
 	return nil
-}
-
-func (t *InMemoryTransport) waitLoopDone() {
-	t.mu.Lock()
-	loopDone := t.loopDone
-	t.mu.Unlock()
-	if loopDone != nil {
-		<-loopDone
-	}
 }
 
 // EmitError lets tests simulate transport-level failures.

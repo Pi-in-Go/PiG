@@ -2000,11 +2000,6 @@ file = "internal/pilock/lock.go"
 func = "acquireWithProbe"
 snippet = "go lock.heartbeat(stale, update)"
 
-[[hit]]
-check = "golifetime"
-file = "mcp/mcptest/inmemory.go"
-func = "InMemoryTransport.Start"
-snippet = "go t.deliverLoop()"
 
 [[hit]]
 check = "golifetime"
