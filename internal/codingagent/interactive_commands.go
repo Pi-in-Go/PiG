@@ -1003,6 +1003,7 @@ func (m *InteractiveMode) buildSlashContext(ctx context.Context) *SlashContext {
 			// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:handleReloadCommand saves an implicit project trust, then reports a models.json error, before its status.
 			m.reloadSavedProjectTrust = m.maybeSaveImplicitProjectTrustAfterReload()
 			m.showModelsJSONError()
+			m.showKeybindingsLoadError()
 			return nil
 		},
 		ReloadSavedProjectTrust: func() bool {
@@ -1268,5 +1269,16 @@ func holdCommit(m *InteractiveMode, holds func(choice string) bool) func(choice 
 		if holds(choice) {
 			m.holdFrames()
 		}
+	}
+}
+
+// showKeybindingsLoadError reports a keybindings.json load error as upstream init and handleReloadCommand do.
+// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts
+func (m *InteractiveMode) showKeybindingsLoadError() {
+	if m.keybindings == nil {
+		return
+	}
+	if loadError := m.keybindings.GetLoadError(); loadError != "" {
+		m.showWarning(loadError)
 	}
 }
