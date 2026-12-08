@@ -21,8 +21,15 @@ settle_seconds = 1
 cwd = "../selectors/testdata/login-empty-project"
 
 [[tmux.steps]]
-keys = ["/login wiring-go", "Escape", "Enter"]
+# Wait for the /login argument-completion popup before sending Escape+Enter (the same barrier as 15-cloudflare-provider-login and 22-login-scoped-methods). Sending "/login wiring-go", Escape, Enter in one step races Pi's extension-provider completion popup: if Escape lands before the popup opens or Enter lands while the popup is still active, the command is not submitted.
+keys = ["/login wiring-go"]
+wait_visible_contains = ["Wiring Go · account/API key"]
+wait_timeout_seconds = 10
+
+[[tmux.steps]]
+keys = ["Escape", "Enter"]
 wait_contains = ["Select authentication method for Wiring Go:", "Wiring Go SSO", "Sign in with an API key"]
+wait_timeout_seconds = 10
 
 [[tmux.steps]]
 keys = ["Down", "Enter"]
@@ -37,8 +44,14 @@ keys = ["go-key", "Enter"]
 wait_contains = ["Saved API key for Wiring Go"]
 
 [[tmux.steps]]
-keys = ["/login wiring-go", "Escape", "Enter"]
+keys = ["/login wiring-go"]
+wait_visible_contains = ["Wiring Go · account/API key"]
+wait_timeout_seconds = 10
+
+[[tmux.steps]]
+keys = ["Escape", "Enter"]
 wait_visible_contains = ["Wiring Go SSO"]
+wait_timeout_seconds = 10
 
 [[tmux.steps]]
 keys = ["Enter"]
@@ -53,8 +66,14 @@ keys = ["go-code", "Enter"]
 wait_contains = ["Logged in to Wiring Go"]
 
 [[tmux.steps]]
-keys = ["/login wiring-node", "Escape", "Enter"]
+keys = ["/login wiring-node"]
+wait_visible_contains = ["Wiring Node · account/API key"]
+wait_timeout_seconds = 10
+
+[[tmux.steps]]
+keys = ["Escape", "Enter"]
 wait_visible_contains = ["Select authentication method for Wiring Node:", "Wiring Node SSO"]
+wait_timeout_seconds = 10
 
 [[tmux.steps]]
 keys = ["Enter"]
@@ -69,8 +88,14 @@ keys = ["node-code", "Enter"]
 wait_contains = ["Logged in to Wiring Node"]
 
 [[tmux.steps]]
-keys = ["/login wiring-node", "Escape", "Enter"]
+keys = ["/login wiring-node"]
+wait_visible_contains = ["Wiring Node · account/API key"]
+wait_timeout_seconds = 10
+
+[[tmux.steps]]
+keys = ["Escape", "Enter"]
 wait_visible_contains = ["Wiring Node SSO"]
+wait_timeout_seconds = 10
 
 [[tmux.steps]]
 keys = ["Down", "Enter"]
@@ -83,7 +108,6 @@ wait_visible_contains = ["Gateway key"]
 [[tmux.steps]]
 keys = ["node-key", "Enter"]
 wait_contains = ["Saved API key for Wiring Node"]
-
 [[tmux.steps]]
 # The printed markers differ from the typed command, so the capture starts at the output. Each binary reads its own agent directory variable.
 keys = ["!echo AUTH-JSON-$((1))BEGIN; cat \"$(printenv $WIRING_AGENT_ENV)/auth.json\"; echo AUTH-JSON-$((1))END", "Enter"]

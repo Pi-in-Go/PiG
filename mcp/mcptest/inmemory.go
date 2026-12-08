@@ -17,13 +17,14 @@ import (
 // of the receiving end; Send returns once the receiving listeners have run.
 type InMemoryTransport struct {
 	mcp.TransportEvents
-	mu      sync.Mutex
-	peer    *InMemoryTransport
-	started bool
-	closed  bool
-	queue   chan inMemoryDelivery
-	done    chan struct{}
-	once    sync.Once
+	mu           sync.Mutex
+	peer         *InMemoryTransport
+	started      bool
+	closed       bool
+	queue        chan inMemoryDelivery
+	done         chan struct{}
+	once         sync.Once
+	loopDone     chan struct{}
 }
 
 // inMemoryDelivery is one queued message. delivered closes once the peer's
@@ -57,13 +58,21 @@ func (t *InMemoryTransport) Start() error {
 	}
 	if !t.started {
 		t.started = true
-		go t.deliverLoop()
+		loopDone := make(chan struct{})
+		t.loopDone = loopDone
+		go t.deliverLoop(loopDone)
 	}
 	return nil
 }
 
-func (t *InMemoryTransport) deliverLoop() {
+func (t *InMemoryTransport) deliverLoop(loopDone chan struct{}) {
+	defer close(loopDone)
 	for {
+		select {
+		case <-t.done:
+			return
+		default:
+		}
 		select {
 		case delivery := <-t.queue:
 			t.mu.Lock()
@@ -129,22 +138,38 @@ func (t *InMemoryTransport) SendOrdered(_ context.Context, message mcp.JSONRPCMe
 	return nil
 }
 
-// Close closes both ends and notifies their close listeners.
+// Close closes both ends, notifies their close listeners, and waits for both
+// delivery loops to exit before returning.
 func (t *InMemoryTransport) Close() error {
 	t.mu.Lock()
-	if t.closed {
-		t.mu.Unlock()
-		return nil
-	}
+	alreadyClosed := t.closed
 	t.closed = true
 	peer := t.peer
+	loopDone := t.loopDone
 	t.mu.Unlock()
-	t.once.Do(func() { close(t.done) })
-	t.EmitClose()
+	if !alreadyClosed {
+		t.once.Do(func() { close(t.done) })
+		t.EmitClose()
+		if peer != nil {
+			_ = peer.Close()
+		}
+	}
+	if loopDone != nil {
+		<-loopDone
+	}
 	if peer != nil {
-		return peer.Close()
+		peer.waitLoopDone()
 	}
 	return nil
+}
+
+func (t *InMemoryTransport) waitLoopDone() {
+	t.mu.Lock()
+	loopDone := t.loopDone
+	t.mu.Unlock()
+	if loopDone != nil {
+		<-loopDone
+	}
 }
 
 // EmitError lets tests simulate transport-level failures.
