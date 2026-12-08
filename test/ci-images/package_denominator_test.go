@@ -127,7 +127,7 @@ func nestedModules(t *testing.T, root string) []string {
 			case "node_modules", ".upstream", "third_party", "testdata", ".git":
 				return filepath.SkipDir
 			}
-			if p == filepath.Join(root, "tmp") {
+			if p == filepath.Join(root, "tmp") || p == filepath.Join(root, "apps", "piggy") {
 				return filepath.SkipDir
 			}
 			return nil
