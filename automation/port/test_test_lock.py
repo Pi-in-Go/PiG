@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ import test_lock  # noqa: E402
 
 def _git(repo: Path, *args: str) -> str:
     proc = subprocess.run(
-        ["git", "-C", str(repo), *args],
+        ["git", "-c", "core.quotePath=false", "-C", str(repo), *args],
         text=True,
         capture_output=True,
         check=True,
@@ -57,6 +58,12 @@ class TestLockTests(unittest.TestCase):
                 "pkg/foo/testdata/case1.json": "{\"a\":1}\n",
                 "pkg/foo/fixtures/sample.txt": "hello\n",
                 "pkg/foo/expected.golden": "ok\n",
+                "internal/testenv/want.go": "package testenv\n\nconst Want = 1\n",
+                "test/parity/scenarios/case1.json": "{\"s\":1}\n",
+                "durable/oracle/turn.json": "{\"t\":1}\n",
+                "shared/expected.json": "{\"e\":1}\n",
+                "agent/naïve_test.go": "package agent\n",
+                "testdata/café.json": "{\"c\":1}\n",
             },
             "red commit",
         )
@@ -64,11 +71,20 @@ class TestLockTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _run_cli(self, red: str, head: str, repo: Path | None = None) -> tuple[int, str, str]:
+    def _run_cli(
+        self,
+        red: str,
+        head: str,
+        repo: Path | None = None,
+        order: Path | None = None,
+    ) -> tuple[int, str, str]:
         out = io.StringIO()
         err = io.StringIO()
+        args = [red, head, "--repo", str(repo or self.repo)]
+        if order is not None:
+            args.extend(["--order", str(order)])
         with redirect_stdout(out), redirect_stderr(err):
-            rc = test_lock.main([red, head, "--repo", str(repo or self.repo)])
+            rc = test_lock.main(args)
         return rc, out.getvalue(), err.getvalue()
 
     def test_pass_only_production_code_changed(self) -> None:
@@ -129,6 +145,84 @@ class TestLockTests(unittest.TestCase):
         rc, out, _ = self._run_cli(self.red, green)
         self.assertEqual(rc, 1)
         self.assertEqual(out.strip().splitlines(), ["pkg/foo/extra_test.go"])
+
+    # Finding 3: empty range (red == head) and non-ancestor red must fail closed.
+    def test_regression_f03_empty_range_fails_closed(self) -> None:
+        rc, _, err = self._run_cli(self.red, self.red)
+        self.assertEqual(rc, 2)
+        self.assertIn("empty range", err)
+
+    def test_regression_f03_non_ancestor_red_fails_closed(self) -> None:
+        _git(self.repo, "checkout", "-b", "branch-a")
+        head_a = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": "package foo\n\nfunc Foo() int { return 1 }\n"},
+            "a",
+        )
+        _git(self.repo, "checkout", "main")
+        _git(self.repo, "checkout", "-b", "branch-b")
+        head_b = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": "package foo\n\nfunc Foo() int { return 2 }\n"},
+            "b",
+        )
+        rc, _, err = self._run_cli(head_a, head_b)
+        self.assertEqual(rc, 2)
+        self.assertIn("not an ancestor", err)
+
+    # Finding 5: non-ASCII paths (UTF-8) must not be bypassed by git C-quoting.
+    def test_regression_f05_non_ascii_locked_paths(self) -> None:
+        green = _write_and_commit(
+            self.repo,
+            {
+                "agent/naïve_test.go": "package agent\n// changed\n",
+                "testdata/café.json": "{\"c\":2}\n",
+            },
+            "touch non-ascii test files",
+        )
+        rc, out, _ = self._run_cli(self.red, green)
+        self.assertEqual(rc, 1, msg=out)
+        self.assertEqual(
+            out.strip().splitlines(),
+            ["agent/naïve_test.go", "testdata/café.json"],
+        )
+
+    # Finding 9: internal/testenv/, test/, */oracle/, and order locked_paths must be locked.
+    def test_regression_f09_testenv_test_oracle_and_order_locked_paths(self) -> None:
+        order_path = self.root / "order.json"
+        order_path.write_text(
+            json.dumps({"targets": {"locked_paths": ["shared/expected.json"]}}),
+            encoding="utf-8",
+        )
+        green = _write_and_commit(
+            self.repo,
+            {
+                "internal/testenv/want.go": "package testenv\n\nconst Want = 2\n",
+                "test/parity/scenarios/case1.json": "{\"s\":2}\n",
+                "durable/oracle/turn.json": "{\"t\":2}\n",
+                "shared/expected.json": "{\"e\":2}\n",
+            },
+            "mutate oracle, testenv, parity scenario, and order-locked file",
+        )
+        rc, out, _ = self._run_cli(self.red, green, order=order_path)
+        self.assertEqual(rc, 1, msg=out)
+        self.assertEqual(
+            out.strip().splitlines(),
+            [
+                "durable/oracle/turn.json",
+                "internal/testenv/want.go",
+                "shared/expected.json",
+                "test/parity/scenarios/case1.json",
+            ],
+        )
+
+    def test_fail_rename_locked_file_out_of_test_suffix(self) -> None:
+        _git(self.repo, "mv", "pkg/foo/foo_test.go", "pkg/foo/foo_renamed.go")
+        _git(self.repo, "commit", "-m", "rename test file away")
+        green = _git(self.repo, "rev-parse", "HEAD")
+        rc, out, _ = self._run_cli(self.red, green)
+        self.assertEqual(rc, 1, msg=out)
+        self.assertEqual(out.strip().splitlines(), ["pkg/foo/foo_test.go -> pkg/foo/foo_renamed.go"])
 
     def test_fail_closed_bad_red_commit(self) -> None:
         rc, _, err = self._run_cli("deadbeefdeadbeef", self.red)

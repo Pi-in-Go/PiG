@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import shutil
-import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-
-import yaml
 
 PORT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(PORT_DIR))
@@ -22,7 +20,7 @@ import work_order  # noqa: E402
 
 def _git(repo: Path, *args: str) -> str:
     proc = subprocess.run(
-        ["git", "-C", str(repo), *args],
+        ["git", "-c", "core.quotePath=false", "-C", str(repo), *args],
         text=True,
         capture_output=True,
         check=True,
@@ -68,6 +66,9 @@ class WorkOrderTests(unittest.TestCase):
                     "|---|---|---|\n"
                     "| `packages/coding-agent/src/core/foo.ts` | `pkg/foo/foo.go` | ✅ |\n"
                     "| `packages/coding-agent/src/core/bar.ts` | `pkg/foo/bar.go` | 🟡 |\n"
+                    "| `packages/coding-agent/src/core/old-name.ts` | `pkg/foo/old.go` | ✅ |\n"
+                    "| `packages/coding-agent/src/core/prose.ts` | `pkg/foo/a.go + a_json.go (cases in a_upstream_test.go and ghost.go)` | ✅ |\n"
+                    "| `packages/coding-agent/src/core/opts.ts` | `pkg/foo/opts.go` | ✅ |\n"
                 ),
                 "test/parity/upstreampackages/packages.json": json.dumps(
                     {"packages": [{"key": "coding-agent", "root": "packages/coding-agent"}]}
@@ -75,6 +76,18 @@ class WorkOrderTests(unittest.TestCase):
                 "test/parity/interfaces/test-mapping-v1.8.0.json": json.dumps(
                     {
                         "upstreamVersion": "1.8.0",
+                        "entries": [
+                            {
+                                "path": "packages/coding-agent/test/foo.test.ts",
+                                "disposition": "ported",
+                                "evidence": ["pkg/foo/old_test.go#TestOld"],
+                            }
+                        ],
+                    }
+                ),
+                "test/parity/interfaces/test-mapping-v1.10.0.json": json.dumps(
+                    {
+                        "upstreamVersion": "1.10.0",
                         "entries": [
                             {
                                 "path": "packages/coding-agent/test/foo.test.ts",
@@ -90,6 +103,11 @@ class WorkOrderTests(unittest.TestCase):
                 "automation/ci/os-specific-paths.txt": "*_windows.go\n",
                 "pkg/foo/foo.go": "package foo\n\n// Ports packages/coding-agent/src/core/foo.ts\nfunc Foo() int { return 1 }\n",
                 "pkg/foo/bar.go": "package foo\n\nfunc Bar() int { return 2 }\n",
+                "pkg/foo/old.go": "package foo\n\nfunc Old() int { return 3 }\n",
+                "pkg/foo/a.go": "package foo\n\nfunc A() int { return 4 }\n",
+                "pkg/foo/a_json.go": "package foo\n\nfunc AJSON() int { return 5 }\n",
+                "pkg/foo/a_upstream_test.go": "package foo\n",
+                "pkg/foo/opts.go": "package foo\n\nfunc Opts() {}\n",
                 "pkg/foo/foo_test.go": "package foo\n\nimport \"testing\"\n\nfunc TestFoo(t *testing.T) {}\n",
                 "pkg/caller/caller.go": "package caller\n\nimport \"example.com/pig/pkg/foo\"\n\nfunc Call() int { return foo.Foo() }\n",
             },
@@ -102,6 +120,14 @@ class WorkOrderTests(unittest.TestCase):
             {
                 "packages/coding-agent/src/core/foo.ts": "export function foo(): number { return 1; }\n",
                 "packages/coding-agent/src/core/bar.ts": "export function bar(): number { return 2; }\n",
+                "packages/coding-agent/src/core/old-name.ts": "export function oldName(): number { return 3; }\n",
+                "packages/coding-agent/src/core/prose.ts": "export function prose(): number { return 4; }\n",
+                "packages/coding-agent/src/core/opts.ts": (
+                    "export interface Opts {\n"
+                    "  a: string;\n"
+                    "}\n"
+                    "export function gone(): void {}\n"
+                ),
                 "packages/coding-agent/test/foo.test.ts": "test('foo', () => expect(1).toBe(1));\n",
             },
             "initial upstream",
@@ -133,19 +159,20 @@ class WorkOrderTests(unittest.TestCase):
             "fix(coding-agent): review round 1 revert bar (ERNDL-9001)",
         )
 
-    def _with_stub_go_if_missing(self):
+    def _with_stub_go_if_missing(self, extra_json: str = "") -> str | None:
         """If `go` is absent on PATH, put a minimal stub `go list` on PATH for this test."""
-        if shutil.which("go") is not None:
+        if shutil.which("go") is not None and not extra_json:
             return None
         bin_dir = self.root / "stub-bin"
         bin_dir.mkdir(exist_ok=True)
         stub = bin_dir / "go"
-        stub.write_text(
-            "#!/usr/bin/env sh\n"
-            "cat <<'JSON'\n"
+        body = (
             '{"ImportPath":"example.com/pig/pkg/foo","Imports":[],"TestImports":[],"XTestImports":[]}\n'
             '{"ImportPath":"example.com/pig/pkg/caller","Imports":["example.com/pig/pkg/foo"],"TestImports":[],"XTestImports":[]}\n'
-            "JSON\n",
+            + extra_json
+        )
+        stub.write_text(
+            f"#!/usr/bin/env sh\ncat <<'JSON'\n{body}JSON\n",
             encoding="utf-8",
         )
         stub.chmod(0o755)
@@ -184,6 +211,7 @@ class WorkOrderTests(unittest.TestCase):
         self.assertTrue(src_files[0]["has_async_changes"])
         self.assertTrue(src_files[0]["is_public_api_change"])
 
+        # Semver sort picks test-mapping-v1.10.0.json over v1.8.0.json.
         test_files = order["upstream"]["changed_test_files"]
         self.assertEqual(len(test_files), 1)
         self.assertEqual(test_files[0]["path"], "packages/coding-agent/test/foo.test.ts")
@@ -193,6 +221,7 @@ class WorkOrderTests(unittest.TestCase):
         targets = order["targets"]
         self.assertEqual(targets["owned_go_files"], ["pkg/foo/foo.go"])
         self.assertEqual(targets["owned_test_files"], ["pkg/foo/foo_test.go"])
+        self.assertEqual(targets["locked_paths"], ["pkg/foo/foo_test.go"])
         self.assertEqual(targets["target_pkgs"], ["./pkg/foo"])
         self.assertEqual(targets["direct_caller_pkgs"], ["./pkg/caller"])
         self.assertIn("docs/parity/PORT_MAP.md", targets["forbidden_paths"])
@@ -205,17 +234,322 @@ class WorkOrderTests(unittest.TestCase):
         self.assertEqual(constraints["baseline_hits_in_scope"][0]["file"], "pkg/foo/foo.go")
         self.assertEqual(constraints["os_ci_tiers"], ["linux"])
 
+        # Finding 10: must emit `make interface-go-drift`, NOT `make interface-go`.
         cmds = order["commands"]
         self.assertIn("./pkg/foo", cmds["red_test_cmd"])
         self.assertTrue(any("-race" in c and "./pkg/foo" in c for c in cmds["green_test_cmds"]))
         self.assertTrue(any("./pkg/caller" in c for c in cmds["green_test_cmds"]))
-        self.assertTrue(any("interface-go" in c for c in cmds["gate_cmds"]))
+        self.assertTrue(any("interface-go-drift" in c for c in cmds["gate_cmds"]))
+        self.assertFalse(any(c.endswith("interface-go") for c in cmds["gate_cmds"]))
         self.assertTrue(any("port-lint" in c for c in cmds["gate_cmds"]))
 
-        # Round-trip YAML serialization check.
-        rendered = work_order.render_yaml(order)
-        parsed = yaml.safe_load(rendered)
+        # Finding 15: JSON serialization round-trip (no PyYAML).
+        rendered = work_order.render_json(order)
+        parsed = json.loads(rendered)
         self.assertEqual(parsed["work_order_id"], "ERNDL-9001")
+
+    # Finding 5: non-ASCII upstream file path must not be dropped by git C-quoting.
+    def test_regression_f05_non_ascii_upstream_path(self) -> None:
+        old_path = self._with_stub_go_if_missing()
+        if old_path is not None:
+            self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        c_utf8 = _write_and_commit(
+            self.upstream,
+            {"packages/coding-agent/src/core/naïve.ts": "export const x = 1;\n"},
+            "feat: add naïve.ts",
+        )
+        order = work_order.build_work_order(
+            repo_root=self.pig,
+            upstream_repo=self.upstream,
+            rev_range=None,
+            commits=[c_utf8],
+        )
+        paths = [f["path"] for f in order["upstream"]["changed_src_files"]]
+        self.assertEqual(paths, ["packages/coding-agent/src/core/naïve.ts"])
+        self.assertGreater(order["upstream"]["net_diff_lines"], 0)
+
+    # Finding 6: upstream rename old-name.ts -> new-name.ts preserves Go targets in both modes.
+    def test_regression_f06_rename_preserves_go_targets_range_and_commits(self) -> None:
+        old_path = self._with_stub_go_if_missing()
+        if old_path is not None:
+            self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        _git(
+            self.upstream,
+            "mv",
+            "packages/coding-agent/src/core/old-name.ts",
+            "packages/coding-agent/src/core/new-name.ts",
+        )
+        _git(self.upstream, "commit", "-m", "refactor: rename old-name to new-name")
+        c_ren = _git(self.upstream, "rev-parse", "HEAD")
+
+        for kwargs in (
+            {"rev_range": f"{self.up_c2}..{c_ren}", "commits": []},
+            {"rev_range": None, "commits": [c_ren]},
+        ):
+            order = work_order.build_work_order(
+                repo_root=self.pig,
+                upstream_repo=self.upstream,
+                **kwargs,
+            )
+            src = order["upstream"]["changed_src_files"]
+            self.assertEqual(len(src), 1, msg=kwargs)
+            self.assertEqual(src[0]["path"], "packages/coding-agent/src/core/new-name.ts")
+            self.assertEqual(src[0]["status"], "renamed")
+            self.assertEqual(src[0]["renamed_from"], "packages/coding-agent/src/core/old-name.ts")
+            self.assertEqual(src[0]["go_targets"], ["pkg/foo/old.go"])
+            self.assertIn("pkg/foo/old.go", order["targets"]["owned_go_files"])
+
+    # Finding 7: interleaved unlisted commit touching the same file must be excluded from net diff
+    # and recorded in `upstream.interleaved_commits`.
+    def test_regression_f07_interleaved_commit_excluded_and_recorded(self) -> None:
+        old_path = self._with_stub_go_if_missing()
+        if old_path is not None:
+            self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        # Setup clean multi-line file so patches apply cleanly without conflict.
+        base_f = _write_and_commit(
+            self.upstream,
+            {
+                "packages/coding-agent/src/core/foo.ts": (
+                    "export const line1 = 1;\n"
+                    "export const line2 = 2;\n"
+                    "export const line3 = 3;\n"
+                    "export const line4 = 4;\n"
+                    "export const line5 = 5;\n"
+                    "export const line6 = 6;\n"
+                    "export const line7 = 7;\n"
+                    "export const line8 = 8;\n"
+                    "export const line9 = 9;\n"
+                )
+            },
+            "setup multi-line foo.ts",
+        )
+        _ = base_f
+        c1 = _write_and_commit(
+            self.upstream,
+            {
+                "packages/coding-agent/src/core/foo.ts": (
+                    "export const line1 = 100;\n"
+                    "export const line2 = 2;\n"
+                    "export const line3 = 3;\n"
+                    "export const line4 = 4;\n"
+                    "export const line5 = 5;\n"
+                    "export const line6 = 6;\n"
+                    "export const line7 = 7;\n"
+                    "export const line8 = 8;\n"
+                    "export const line9 = 9;\n"
+                )
+            },
+            "feat: ticket A part 1 (ERNDL-777)",
+        )
+        u_interleaved = _write_and_commit(
+            self.upstream,
+            {
+                "packages/coding-agent/src/core/foo.ts": (
+                    "export const line1 = 100;\n"
+                    "export const line2 = 2;\n"
+                    "export const line3 = 3;\n"
+                    "export const line4 = 4;\n"
+                    "export const UNRELATED_OTHER_TICKET = 5;\n"
+                    "export const line6 = 6;\n"
+                    "export const line7 = 7;\n"
+                    "export const line8 = 8;\n"
+                    "export const line9 = 9;\n"
+                )
+            },
+            "chore: unrelated ticket B",
+        )
+        c2 = _write_and_commit(
+            self.upstream,
+            {
+                "packages/coding-agent/src/core/foo.ts": (
+                    "export const line1 = 100;\n"
+                    "export const line2 = 2;\n"
+                    "export const line3 = 3;\n"
+                    "export const line4 = 4;\n"
+                    "export const UNRELATED_OTHER_TICKET = 5;\n"
+                    "export const line6 = 6;\n"
+                    "export const line7 = 7;\n"
+                    "export const line8 = 8;\n"
+                    "export const line9 = 900;\n"
+                )
+            },
+            "feat: ticket A part 2 (ERNDL-777)",
+        )
+
+        diff_out = self.root / "interleaved.patch"
+        order = work_order.build_work_order(
+            repo_root=self.pig,
+            upstream_repo=self.upstream,
+            rev_range=None,
+            commits=[c2, c1],
+            diff_out=diff_out,
+        )
+        patch = diff_out.read_text(encoding="utf-8")
+        self.assertIn("line1 = 100", patch)
+        self.assertIn("line9 = 900", patch)
+        self.assertNotIn("UNRELATED_OTHER_TICKET", patch)
+        inter = order["upstream"]["interleaved_commits"]
+        self.assertEqual(len(inter), 1)
+        self.assertEqual(inter[0]["sha"], u_interleaved)
+
+    # Finding 8: bare filenames in PORT_MAP prose resolve against row dir or go to unresolved_targets.
+    def test_regression_f08_bare_filename_resolved_and_nonexistent_unresolved(self) -> None:
+        old_path = self._with_stub_go_if_missing()
+        if old_path is not None:
+            self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        c_prose = _write_and_commit(
+            self.upstream,
+            {"packages/coding-agent/src/core/prose.ts": "export function prose(): number { return 40; }\n"},
+            "fix: update prose.ts",
+        )
+        order = work_order.build_work_order(
+            repo_root=self.pig,
+            upstream_repo=self.upstream,
+            rev_range=None,
+            commits=[c_prose],
+        )
+        self.assertEqual(order["targets"]["owned_go_files"], ["pkg/foo/a.go", "pkg/foo/a_json.go"])
+        self.assertEqual(order["targets"]["owned_test_files"], ["pkg/foo/a_upstream_test.go"])
+        self.assertNotIn("a_json.go", order["targets"]["owned_go_files"])
+        self.assertNotIn("ghost.go", order["targets"]["owned_go_files"])
+        self.assertNotIn(".", order["targets"]["target_pkgs"])
+        self.assertEqual(
+            order["targets"]["unresolved_targets"],
+            [{"upstream_path": "packages/coding-agent/src/core/prose.ts", "token": "ghost.go"}],
+        )
+
+    # Finding 11: field added inside `export interface Opts` and deleted exported file both set pub=True.
+    def test_regression_f11_enclosing_export_and_deleted_export_detected(self) -> None:
+        old_path = self._with_stub_go_if_missing()
+        if old_path is not None:
+            self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        # Part A: add field inside `export interface Opts`
+        c_field = _write_and_commit(
+            self.upstream,
+            {
+                "packages/coding-agent/src/core/opts.ts": (
+                    "export interface Opts {\n"
+                    "  a: string;\n"
+                    "  b: number;\n"
+                    "}\n"
+                    "export function gone(): void {}\n"
+                ),
+            },
+            "feat: add b to Opts",
+        )
+        order_a = work_order.build_work_order(
+            repo_root=self.pig,
+            upstream_repo=self.upstream,
+            rev_range=None,
+            commits=[c_field],
+        )
+        self.assertTrue(order_a["constraints"]["has_public_api_changes"])
+        self.assertTrue(any("interface-go-drift" in c for c in order_a["commands"]["gate_cmds"]))
+
+        # Part B: delete file containing `export function gone()`
+        _git(self.upstream, "rm", "packages/coding-agent/src/core/opts.ts")
+        _git(self.upstream, "commit", "-m", "refactor: delete opts.ts")
+        c_del = _git(self.upstream, "rev-parse", "HEAD")
+        order_b = work_order.build_work_order(
+            repo_root=self.pig,
+            upstream_repo=self.upstream,
+            rev_range=None,
+            commits=[c_del],
+        )
+        self.assertTrue(order_b["constraints"]["has_public_api_changes"])
+        self.assertTrue(order_b["upstream"]["changed_src_files"][0]["is_public_api_change"])
+
+    # Finding 12: without --diff-out, `diff_file` is null (does not lie about unwritten file).
+    def test_regression_f12_diff_file_null_without_diff_out(self) -> None:
+        old_path = self._with_stub_go_if_missing()
+        if old_path is not None:
+            self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        order = work_order.build_work_order(
+            repo_root=self.pig,
+            upstream_repo=self.upstream,
+            rev_range=f"{self.up_base}..{self.up_c1}",
+            commits=[],
+            diff_out=None,
+        )
+        self.assertIsNone(order["upstream"]["diff_file"])
+
+    # Finding 13: extracted mirror at `.upstream/current` supported via --upstream-base-tree,
+    # and clear error message when --range/--commits is run against an extracted mirror.
+    def test_regression_f13_extracted_upstream_mirror_tree_diff_and_error(self) -> None:
+        old_path = self._with_stub_go_if_missing()
+        if old_path is not None:
+            self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        mirror_cur = self.pig / ".upstream" / "current"
+        (mirror_cur / "packages" / "coding-agent" / "src" / "core").mkdir(parents=True)
+        (mirror_cur / "packages" / "coding-agent" / "src" / "core" / "foo.ts").write_text(
+            "export async function foo(): Promise<number> { return 2; }\n",
+            encoding="utf-8",
+        )
+        # Running resolve_upstream_repo for git range/commits explains extracted mirror clearly.
+        with self.assertRaises(work_order.WorkOrderError) as ctx:
+            work_order.resolve_upstream_repo(self.pig, None)
+        self.assertIn("extracted upstream mirror", str(ctx.exception))
+        self.assertIn("--upstream-repo", str(ctx.exception))
+
+        # Diffing an older extracted tree against default `.upstream/current` succeeds.
+        mirror_old = self.root / "mirror-old"
+        (mirror_old / "packages" / "coding-agent" / "src" / "core").mkdir(parents=True)
+        (mirror_old / "packages" / "coding-agent" / "src" / "core" / "foo.ts").write_text(
+            "export function foo(): number { return 1; }\n",
+            encoding="utf-8",
+        )
+        order = work_order.build_work_order(
+            repo_root=self.pig,
+            upstream_base_tree=mirror_old,
+            upstream_head_tree=None,
+            group_id="MIRROR-1",
+        )
+        self.assertEqual(order["work_order_id"], "MIRROR-1")
+        self.assertEqual(order["targets"]["owned_go_files"], ["pkg/foo/foo.go"])
+        self.assertTrue(order["constraints"]["has_async_changes"])
+
+    # Finding 14: commit touching only out-of-scope files must fail closed.
+    def test_regression_f14_out_of_scope_only_commit_fails_closed(self) -> None:
+        c_oos = _write_and_commit(
+            self.upstream,
+            {"website/index.html": "<h1>hi</h1>\n"},
+            "docs: website tweak",
+        )
+        buf_err = io.StringIO()
+        with redirect_stderr(buf_err):
+            rc = work_order.main([
+                "--commits",
+                c_oos,
+                "--repo",
+                str(self.pig),
+                "--upstream-repo",
+                str(self.upstream),
+            ])
+        self.assertEqual(rc, 2)
+        self.assertIn("no in-scope upstream changes", buf_err.getvalue())
+
+    # Finding 15: no PyYAML import.
+    def test_regression_f15_no_yaml_import(self) -> None:
+        src = (PORT_DIR / "work_order.py").read_text(encoding="utf-8")
+        self.assertNotIn("import yaml", src)
+
+    # Finding 16: `go list -e` surfaces warnings instead of silently dropping callers.
+    def test_regression_f16_go_list_e_preserves_callers_and_reports_warnings(self) -> None:
+        broken_pkg = '{"ImportPath":"example.com/pig/pkg/broken","Error":{"Err":"broken build"}}\n'
+        old_path = self._with_stub_go_if_missing(extra_json=broken_pkg)
+        if old_path is not None:
+            self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+        order = work_order.build_work_order(
+            repo_root=self.pig,
+            upstream_repo=self.upstream,
+            rev_range=f"{self.up_base}..{self.up_c1}",
+            commits=[],
+        )
+        self.assertEqual(order["targets"]["direct_caller_pkgs"], ["./pkg/caller"])
+        self.assertTrue(
+            any("pkg/broken" in w for w in order["targets"]["caller_discovery_warnings"]),
+            msg=order["targets"]["caller_discovery_warnings"],
+        )
 
     def test_commits_list_mode_and_cli_stdout(self) -> None:
         old_path = self._with_stub_go_if_missing()
@@ -234,7 +568,7 @@ class WorkOrderTests(unittest.TestCase):
                 str(self.upstream),
             ])
         self.assertEqual(rc, 0, msg=buf_err.getvalue())
-        parsed = yaml.safe_load(buf_out.getvalue())
+        parsed = json.loads(buf_out.getvalue())
         self.assertEqual(parsed["upstream"]["commits"], [self.up_c1, self.up_c2])
         self.assertEqual(len(parsed["upstream"]["changed_src_files"]), 1)
 
@@ -247,6 +581,20 @@ class WorkOrderTests(unittest.TestCase):
         )
         resolved = work_order.resolve_upstream_repo(self.pig, None)
         self.assertEqual(resolved, mirror.resolve())
+
+    def test_fails_closed_on_empty_range(self) -> None:
+        buf_err = io.StringIO()
+        with redirect_stderr(buf_err):
+            rc = work_order.main([
+                "--range",
+                f"{self.up_base}..{self.up_base}",
+                "--repo",
+                str(self.pig),
+                "--upstream-repo",
+                str(self.upstream),
+            ])
+        self.assertEqual(rc, 2)
+        self.assertIn("empty commit range", buf_err.getvalue())
 
     def test_fails_closed_on_missing_range_and_commits(self) -> None:
         buf_err = io.StringIO()
@@ -321,10 +669,8 @@ class WorkOrderTests(unittest.TestCase):
         self.assertNotEqual(rc, 0)
         self.assertIn("PORT_MAP.md not found", buf_err.getvalue())
 
-
     def test_fails_closed_when_go_missing_on_path(self) -> None:
         old_path = os.environ.get("PATH", "")
-        # Keep git reachable (usually /usr/bin) while removing any directory containing `go`.
         filtered = [
             d for d in old_path.split(os.pathsep)
             if d and not (Path(d) / "go").exists()
@@ -343,6 +689,7 @@ class WorkOrderTests(unittest.TestCase):
             ])
         self.assertNotEqual(rc, 0)
         self.assertIn("'go'", buf_err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

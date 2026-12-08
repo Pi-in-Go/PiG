@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Build a deterministic port-factory work order from an upstream commit range or list.
+"""Build a deterministic JSON port-factory work order from an upstream commit range, commit list, or mirror trees.
 
 Computes (rather than asking a model to discover):
-  - the NET upstream diff of the ticket group,
-  - changed upstream source files with PORT_MAP status, Go targets, async marks,
-    and public export marks,
+  - the NET upstream diff of the ticket group (applying listed commits cleanly when
+    interleaved commits exist on the same files, and recording interleaved_commits),
+  - changed upstream source files with PORT_MAP status, validated Go targets (resolving
+    bare filenames against row directories or reporting unresolved_targets), async marks,
+    and public export marks (including inside exported declarations and deleted files),
   - changed upstream test files (with hashes and mapped Go test files),
-  - direct caller packages of the Go targets via `go list`,
-  - forbidden paths (integrator-only shared ledgers),
+  - direct caller packages of the Go targets via `go list -e`,
+  - forbidden paths (integrator-only shared ledgers) and locked_paths,
   - lint-baseline hits in scope, OS CI tiers, SDK parity requirements,
-  - exact red/green test and gate commands.
+  - exact red/green test and gate commands (including `make interface-go-drift`).
 
-Fails closed on missing or invalid inputs.
+Fails closed on missing/invalid inputs, empty diffs, or empty owned targets.
 """
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import hashlib
 import json
 import os
@@ -25,10 +26,9 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
-
-import yaml
 
 # Default in-scope upstream package roots when test/parity/upstreampackages/packages.json
 # is absent (e.g. minimal fixture repos in unit tests).
@@ -83,22 +83,79 @@ EXPORT_RE = re.compile(
 GO_PATH_RE = re.compile(r"[A-Za-z0-9_./*-]+\.go(?::\d+)?")
 TICKET_RE = re.compile(r"\b(ERNDL-\d+)\b|(?<![A-Za-z0-9_])(#\d+)\b")
 SDK_TARGETS_ALL = ["sdk", "sdk-ts", "sdk-py", "sdk-rs", "sdk-lisp"]
+_HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)")
+EMPTY_TREE_SHA = "4b825dc642cb6eb9a060e54bf8d69288f00904eb"
 
 
 class WorkOrderError(RuntimeError):
     """Raised when work-order inputs or git/repo state are invalid."""
 
 
+def _glob_to_regex(pattern: str) -> re.Pattern[str]:
+    """Convert a path glob to regex where `*` and `?` do NOT cross `/`."""
+    out: list[str] = ["^"]
+    i = 0
+    n = len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "*":
+            if i + 1 < n and pattern[i + 1] == "*":
+                if i + 2 < n and pattern[i + 2] == "/":
+                    out.append("(?:.*/)?")
+                    i += 3
+                else:
+                    out.append(".*")
+                    i += 2
+            else:
+                out.append("[^/]*")
+                i += 1
+        elif ch == "?":
+            out.append("[^/]")
+            i += 1
+        elif ch == "[":
+            j = i + 1
+            if j < n and pattern[j] in ("!", "^"):
+                j += 1
+            if j < n and pattern[j] == "]":
+                j += 1
+            while j < n and pattern[j] != "]":
+                j += 1
+            if j >= n:
+                out.append(re.escape(ch))
+                i += 1
+            else:
+                stuff = pattern[i + 1 : j].replace("\\", "\\\\")
+                if stuff.startswith("!"):
+                    stuff = "^" + stuff[1:]
+                out.append(f"[{stuff}]")
+                i = j + 1
+        else:
+            out.append(re.escape(ch))
+            i += 1
+    out.append("$")
+    return re.compile("".join(out))
+
+
+def _matches_glob(path: str, pattern: str) -> bool:
+    if any(ch in pattern for ch in "*?["):
+        return _glob_to_regex(pattern).match(path) is not None
+    return path == pattern
+
+
 def _run(
     cmd: list[str],
     *,
     cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    input_text: str | None = None,
     check: bool = True,
 ) -> subprocess.CompletedProcess[str]:
     try:
         proc = subprocess.run(
             cmd,
             cwd=str(cwd) if cwd is not None else None,
+            env=env,
+            input=input_text,
             text=True,
             capture_output=True,
             check=False,
@@ -114,20 +171,36 @@ def _run(
     return proc
 
 
-def _git_upstream(upstream_repo: Path, args: list[str]) -> str:
+def _git_cmd_for_upstream(upstream_repo: Path, args: list[str]) -> list[str]:
     if (upstream_repo / ".git").exists():
-        cmd = ["git", "-C", str(upstream_repo), *args]
-    else:
-        cmd = ["git", f"--git-dir={upstream_repo}", *args]
-    return _run(cmd).stdout
+        return ["git", "-c", "core.quotePath=false", "-C", str(upstream_repo), *args]
+    return ["git", "-c", "core.quotePath=false", f"--git-dir={upstream_repo}", *args]
+
+
+def _git_upstream(upstream_repo: Path, args: list[str]) -> str:
+    return _run(_git_cmd_for_upstream(upstream_repo, args)).stdout
 
 
 def _git_repo(repo_root: Path, args: list[str]) -> str:
-    return _run(["git", "-C", str(repo_root), *args]).stdout
+    return _run(["git", "-c", "core.quotePath=false", "-C", str(repo_root), *args]).stdout
+
+
+def _is_git_repo_dir(cand: Path) -> bool:
+    return (cand / ".git").exists() or ((cand / "HEAD").is_file() and (cand / "objects").is_dir())
+
+
+def _is_extracted_mirror_dir(cand: Path) -> bool:
+    return cand.is_dir() and not _is_git_repo_dir(cand) and (cand / "packages").is_dir()
 
 
 def resolve_upstream_repo(repo_root: Path, explicit: str | None) -> Path:
-    """Resolve the upstream git repository path without hard-coding machine-specific caches."""
+    """Resolve the upstream git repository path without hard-coding machine-specific caches.
+
+    If `.upstream/current` is an extracted mirror directory (not a git repo), raises a
+    clear error explaining that `--range`/`--commits` require a git repo (`--upstream-repo`
+    or `PIG_UPSTREAM_REPO`), while `--upstream-base-tree` / `--upstream-head-tree` can diff
+    extracted mirrors directly.
+    """
     candidates: list[Path] = []
     if explicit:
         candidates.append(Path(explicit).expanduser())
@@ -141,13 +214,22 @@ def resolve_upstream_repo(repo_root: Path, explicit: str | None) -> Path:
             repo_root / ".upstream",
         ])
 
+    extracted_mirrors: list[Path] = []
     for cand in candidates:
         if not cand.exists():
             continue
-        # Valid git repo if bare (HEAD + objects) or worktree (.git exists).
-        is_git = (cand / ".git").exists() or ((cand / "HEAD").is_file() and (cand / "objects").is_dir())
-        if is_git:
+        if _is_git_repo_dir(cand):
             return cand.resolve()
+        if _is_extracted_mirror_dir(cand):
+            extracted_mirrors.append(cand.resolve())
+
+    if extracted_mirrors:
+        mirror_str = str(extracted_mirrors[0])
+        raise WorkOrderError(
+            f"found extracted upstream mirror at {mirror_str} (not a git repository); "
+            f"--range/--commits require a git repository via --upstream-repo <path> or PIG_UPSTREAM_REPO, "
+            f"or use --upstream-base-tree <old-dir> [--upstream-head-tree <new-dir>] to diff extracted mirrors"
+        )
 
     tried = ", ".join(str(c) for c in candidates)
     raise WorkOrderError(
@@ -156,10 +238,23 @@ def resolve_upstream_repo(repo_root: Path, explicit: str | None) -> Path:
     )
 
 
+def resolve_upstream_mirror_tree(repo_root: Path, explicit: str | None) -> Path:
+    """Resolve an extracted upstream mirror directory (defaults to `.upstream/current`)."""
+    cand = Path(explicit).expanduser() if explicit else (repo_root / ".upstream" / "current")
+    if not cand.is_dir():
+        raise WorkOrderError(f"upstream mirror directory not found: {cand}")
+    return cand.resolve()
+
+
 def load_in_scope_dirs(repo_root: Path) -> list[str]:
     pkg_json = repo_root / "test" / "parity" / "upstreampackages" / "packages.json"
     if pkg_json.is_file():
-        data = json.loads(pkg_json.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(pkg_json.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise WorkOrderError(f"failed to parse {pkg_json}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise WorkOrderError(f"{pkg_json} must be a JSON object")
         dirs = [p["root"] for p in data.get("packages", []) if isinstance(p, dict) and p.get("root")]
         if dirs:
             return sorted(dirs)
@@ -181,8 +276,97 @@ def classify_file(path: str) -> str:
     return "src"
 
 
+def _list_tracked_repo_files(repo_root: Path) -> set[str]:
+    """Return set of tracked repo-relative file paths (falling back to filesystem walk if not git)."""
+    if (repo_root / ".git").exists():
+        proc = _run(
+            ["git", "-c", "core.quotePath=false", "-C", str(repo_root), "ls-files", "-z"],
+            check=False,
+        )
+        if proc.returncode == 0:
+            return {p for p in proc.stdout.split("\0") if p}
+    out: set[str] = set()
+    for p in repo_root.rglob("*.go"):
+        if p.is_file():
+            out.add(p.relative_to(repo_root).as_posix())
+    return out
+
+
+def _validate_and_resolve_go_targets(
+    raw_targets: list[str],
+    repo_root: Path,
+    tracked_files: set[str],
+) -> tuple[list[str], list[str]]:
+    """Validate Go target tokens from PORT_MAP.md against the actual repo tree.
+
+    Returns `(resolved_targets, unresolved_targets)`.
+    - A glob token is accepted ONLY if it matches at least one tracked file.
+    - A path with a directory separator is accepted ONLY if it exists in `tracked_files`
+      or as a file under `repo_root`.
+    - A bare filename (no `/`) is accepted if it exists at repo root, otherwise resolved
+      against the directories of the row's already-resolved targets; if still not found
+      it is reported in `unresolved_targets` and NEVER silently owned at the root.
+    """
+    resolved: list[str] = []
+    seen_resolved: set[str] = set()
+    bare_candidates: list[str] = []
+    unresolved: list[str] = []
+
+    def _exists(rel: str) -> bool:
+        return rel in tracked_files or (repo_root / rel).is_file()
+
+    def _add_resolved(rel: str) -> None:
+        if rel not in seen_resolved:
+            seen_resolved.add(rel)
+            resolved.append(rel)
+
+    # First pass: handle globs and explicit directory paths.
+    for tok in raw_targets:
+        clean = tok.strip()
+        while clean.startswith("./"):
+            clean = clean[2:]
+        if not clean:
+            continue
+        if any(ch in clean for ch in "*?["):
+            pat = _glob_to_regex(clean)
+            if any(pat.match(f) for f in tracked_files):
+                _add_resolved(clean)
+            else:
+                unresolved.append(clean)
+        elif "/" in clean:
+            if _exists(clean):
+                _add_resolved(clean)
+            else:
+                unresolved.append(clean)
+        else:
+            bare_candidates.append(clean)
+
+    # Collect directories from resolved targets in this row to resolve bare filenames.
+    row_dirs: list[str] = []
+    seen_dirs: set[str] = set()
+    for r in resolved:
+        parent = Path(r).parent.as_posix()
+        if parent and parent != "." and parent not in seen_dirs:
+            seen_dirs.add(parent)
+            row_dirs.append(parent)
+
+    # Second pass: resolve bare filenames.
+    for bare in bare_candidates:
+        if _exists(bare):
+            _add_resolved(bare)
+            continue
+        matched_in_row = [f"{d}/{bare}" for d in row_dirs if _exists(f"{d}/{bare}")]
+        if matched_in_row:
+            for cand in matched_in_row:
+                _add_resolved(cand)
+        else:
+            unresolved.append(bare)
+
+    return resolved, unresolved
+
+
 def parse_port_map(port_map_path: Path) -> dict[str, tuple[str, list[str]]]:
-    """Parse docs/parity/PORT_MAP.md into {upstream_path: (status, [go_paths])}."""
+    """Parse docs/parity/PORT_MAP.md into {upstream_path: (status, [raw_go_tokens])}."""
     if not port_map_path.is_file():
         raise WorkOrderError(f"PORT_MAP.md not found: {port_map_path}")
     mapping: dict[str, tuple[str, list[str]]] = {}
@@ -217,14 +401,15 @@ def find_ports_comment_targets(repo_root: Path, upstream_paths: list[str]) -> di
     if not upstream_paths:
         return result
     proc = _run(
-        ["git", "-C", str(repo_root), "grep", "-n", "// Ports "],
+        ["git", "-c", "core.quotePath=false", "-C", str(repo_root), "grep", "-z", "-n", "// Ports "],
         check=False,
     )
     if proc.returncode not in (0, 1):
         return result
     wanted = set(upstream_paths)
     for line in proc.stdout.splitlines():
-        parts = line.split(":", 2)
+        # With `git grep -z -n`, format is `<file>\0<lineno>\0<text>`
+        parts = line.split("\0", 2)
         if len(parts) < 3:
             continue
         go_file, _, text = parts
@@ -236,23 +421,41 @@ def find_ports_comment_targets(repo_root: Path, upstream_paths: list[str]) -> di
     return result
 
 
+def _semver_sort_key(path: Path) -> tuple[tuple[int, ...], str]:
+    m = re.search(r"v?(\d+(?:\.\d+)*)", path.name)
+    if m:
+        nums = tuple(int(x) for x in m.group(1).split("."))
+        return (nums, path.name)
+    return ((0,), path.name)
+
+
 def load_test_mapping(repo_root: Path) -> dict[str, list[str]]:
     """Load the latest test/parity/interfaces/test-mapping-*.json into {upstream_test: [go_test_files]}."""
     iface_dir = repo_root / "test" / "parity" / "interfaces"
     if not iface_dir.is_dir():
         return {}
-    candidates = sorted(iface_dir.glob("test-mapping-*.json"))
+    candidates = sorted(iface_dir.glob("test-mapping-*.json"), key=_semver_sort_key)
     if not candidates:
         return {}
-    data = json.loads(candidates[-1].read_text(encoding="utf-8"))
+    latest = candidates[-1]
+    try:
+        data = json.loads(latest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise WorkOrderError(f"failed to parse {latest}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise WorkOrderError(f"{latest} must be a JSON object")
     mapping: dict[str, list[str]] = {}
     for entry in data.get("entries", []):
+        if not isinstance(entry, dict):
+            continue
         up_path = entry.get("path")
         if not up_path:
             continue
         files: list[str] = []
         seen: set[str] = set()
         for ev in entry.get("evidence", []):
+            if not isinstance(ev, str):
+                continue
             go_file = ev.split("#", 1)[0]
             if go_file.endswith(".go") and go_file not in seen:
                 seen.add(go_file)
@@ -262,29 +465,60 @@ def load_test_mapping(repo_root: Path) -> dict[str, list[str]]:
     return mapping
 
 
+def _parse_name_status_z(output: str) -> list[tuple[str, str, str | None]]:
+    """Parse `git diff/diff-tree --name-status -z` output into [(status_code, p1, p2_or_None)]."""
+    tokens = output.split("\0")
+    entries: list[tuple[str, str, str | None]] = []
+    i = 0
+    n = len(tokens)
+    while i < n:
+        status = tokens[i]
+        if not status:
+            i += 1
+            continue
+        i += 1
+        if status.startswith(("R", "C")):
+            if i + 1 < n:
+                entries.append((status, tokens[i], tokens[i + 1]))
+                i += 2
+        else:
+            if i < n:
+                entries.append((status, tokens[i], None))
+                i += 1
+    return entries
+
+
+def _is_upstream_ancestor(upstream_repo: Path, a: str, b: str) -> bool:
+    return _run(
+        _git_cmd_for_upstream(upstream_repo, ["merge-base", "--is-ancestor", a, b]),
+        check=False,
+    ).returncode == 0
+
+
 def resolve_commits(
     upstream_repo: Path,
     *,
     rev_range: str | None,
     commits: list[str],
 ) -> tuple[list[str], str, str]:
-    """Return (ordered_full_shas, base_ref, head_ref) for the net diff.
-
-    Commits are ordered oldest-first. For a range `A..B`, base_ref is `A` and head_ref is `B`.
-    For an explicit commit list `[c1, ..., cn]`, commits are resolved and ordered oldest-first;
-    base_ref is `<first>^` and head_ref is `<last>`.
-    """
+    """Return (ordered_full_shas, base_ref, head_ref) for the net diff."""
     if bool(rev_range) == bool(commits):
         raise WorkOrderError("specify exactly one of --range or --commits")
 
     if rev_range:
-        if ".." not in rev_range:
+        if ".." not in rev_range or "..." in rev_range:
             raise WorkOrderError(f"--range must be of the form <base>..<head>, got: {rev_range!r}")
         base_spec, head_spec = rev_range.split("..", 1)
         if not base_spec or not head_spec:
             raise WorkOrderError(f"invalid --range: {rev_range!r}")
         base_sha = _git_upstream(upstream_repo, ["rev-parse", "--verify", f"{base_spec}^{{commit}}"]).strip()
         head_sha = _git_upstream(upstream_repo, ["rev-parse", "--verify", f"{head_spec}^{{commit}}"]).strip()
+        if base_sha == head_sha:
+            raise WorkOrderError(f"empty commit range: {rev_range!r} resolves to the same commit {head_sha}")
+        if not _is_upstream_ancestor(upstream_repo, base_sha, head_sha):
+            raise WorkOrderError(
+                f"base commit {base_spec} ({base_sha[:12]}) is not an ancestor of head {head_spec} ({head_sha[:12]})"
+            )
         log_out = _git_upstream(
             upstream_repo,
             ["rev-list", "--reverse", f"{base_sha}..{head_sha}"],
@@ -302,38 +536,26 @@ def resolve_commits(
     if not resolved:
         raise WorkOrderError("no valid commits resolved")
 
-    # Sort oldest-first using git ancestry (`merge-base --is-ancestor`), breaking ties
-    # by commit timestamp. This handles rebased commits that share the same committer
-    # timestamp (where `git rev-list --no-walk=sorted` does not distinguish ancestry).
     if len(resolved) > 1:
-        def _is_ancestor(a: str, b: str) -> bool:
-            cmd = (
-                ["git", "-C", str(upstream_repo), "merge-base", "--is-ancestor", a, b]
-                if (upstream_repo / ".git").exists()
-                else ["git", f"--git-dir={upstream_repo}", "merge-base", "--is-ancestor", a, b]
-            )
-            return _run(cmd, check=False).returncode == 0
-
         ts_out = _git_upstream(
             upstream_repo,
             ["show", "-s", "--format=%H %ct", *resolved],
         )
-        ts_map = {}
+        ts_map: dict[str, int] = {}
         for line in ts_out.splitlines():
             parts = line.split()
             if len(parts) == 2:
                 ts_map[parts[0]] = int(parts[1])
 
-        # Topological/ancestry insertion sort: oldest ancestor first.
         ordered: list[str] = []
         for sha in resolved:
             placed = False
             for i, existing in enumerate(ordered):
-                if _is_ancestor(sha, existing):
+                if _is_upstream_ancestor(upstream_repo, sha, existing):
                     ordered.insert(i, sha)
                     placed = True
                     break
-                if not _is_ancestor(existing, sha) and ts_map.get(sha, 0) < ts_map.get(existing, 0):
+                if not _is_upstream_ancestor(upstream_repo, existing, sha) and ts_map.get(sha, 0) < ts_map.get(existing, 0):
                     ordered.insert(i, sha)
                     placed = True
                     break
@@ -344,19 +566,171 @@ def resolve_commits(
     first_sha = resolved[0]
     last_sha = resolved[-1]
     parent_proc = _run(
-        (
-            ["git", "-C", str(upstream_repo), "rev-parse", "--verify", f"{first_sha}^"]
-            if (upstream_repo / ".git").exists()
-            else ["git", f"--git-dir={upstream_repo}", "rev-parse", "--verify", f"{first_sha}^"]
-        ),
+        _git_cmd_for_upstream(upstream_repo, ["rev-parse", "--verify", f"{first_sha}^"]),
         check=False,
     )
     if parent_proc.returncode == 0:
         base_sha = parent_proc.stdout.strip()
     else:
-        # Root commit: diff against empty tree.
-        base_sha = "4b825dc642cb6eb9a060e54bf8d69288f00904eb"
+        base_sha = EMPTY_TREE_SHA
     return resolved, base_sha, last_sha
+
+
+def _status_map_from_name_status(
+    entries: list[tuple[str, str, str | None]],
+    scope_prefixes: tuple[str, ...],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Return `(status_map, rename_from_map)` filtered to `scope_prefixes`.
+
+    `rename_from_map` maps `new_path -> old_path` whenever a rename/copy occurs so
+    PORT_MAP lookup can preserve Go targets from the old path as well as the new path.
+    """
+    status_words = {"A": "added", "M": "modified", "D": "deleted", "R": "renamed", "C": "copied", "T": "modified"}
+    status_map: dict[str, str] = {}
+    rename_from: dict[str, str] = {}
+    for code_full, p1, p2 in entries:
+        code = code_full[0]
+        if p2 is not None:
+            old_p, new_p = p1, p2
+            old_in = old_p.startswith(scope_prefixes)
+            new_in = new_p.startswith(scope_prefixes)
+            if not old_in and not new_in:
+                continue
+            if new_in:
+                status_map[new_p] = status_words.get(code, "renamed")
+                if old_in:
+                    rename_from[new_p] = old_p
+            elif old_in and code == "R":
+                # Renamed out of scope -> effectively deleted from in-scope tree.
+                status_map[old_p] = "deleted"
+        else:
+            if not p1.startswith(scope_prefixes):
+                continue
+            status_map[p1] = status_words.get(code, "modified")
+    return status_map, rename_from
+
+
+def _build_applied_commit_list_diff(
+    upstream_repo: Path,
+    *,
+    commits: list[str],
+    base_sha: str,
+    in_scope_dirs: list[str],
+) -> tuple[str, dict[str, str], dict[str, str]]:
+    """Build the net diff of an explicit commit list by applying ONLY those commits' patches
+    in order onto `base_sha` in a temporary index/worktree.
+
+    Guarantees unlisted interleaved commits touching the same files are NEVER included.
+    """
+    scope_prefixes = tuple(d.rstrip("/") + "/" for d in in_scope_dirs)
+
+    with tempfile.TemporaryDirectory(prefix="pig-work-order-apply-") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        tmp_repo = tmp_path / "work"
+        tmp_repo.mkdir()
+        _run(["git", "-C", str(tmp_repo), "init", "-q"])
+        _run(["git", "-C", str(tmp_repo), "config", "user.name", "work-order"])
+        _run(["git", "-C", str(tmp_repo), "config", "user.email", "work-order@local"])
+        _run(["git", "-C", str(tmp_repo), "config", "commit.gpgsign", "false"])
+
+        # Collect all paths touched by the listed commits (both sides of renames).
+        touched_paths: set[str] = set()
+        for sha in commits:
+            ns_out = _git_upstream(
+                upstream_repo,
+                ["diff-tree", "--no-commit-id", "-r", "--name-status", "-z", "-M", "--root", sha],
+            )
+            for _, p1, p2 in _parse_name_status_z(ns_out):
+                if p1.startswith(scope_prefixes):
+                    touched_paths.add(p1)
+                if p2 is not None and p2.startswith(scope_prefixes):
+                    touched_paths.add(p2)
+
+        if not touched_paths:
+            return "", {}, {}
+
+        # Materialize the base_sha state of all touched paths into tmp_repo.
+        if base_sha != EMPTY_TREE_SHA:
+            for rel in sorted(touched_paths):
+                proc = subprocess.run(
+                    _git_cmd_for_upstream(upstream_repo, ["show", f"{base_sha}:{rel}"]),
+                    capture_output=True,
+                    check=False,
+                )
+                if proc.returncode == 0:
+                    dest = tmp_repo / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(proc.stdout)
+
+        _run(["git", "-C", str(tmp_repo), "add", "-A"])
+        _run(["git", "-C", str(tmp_repo), "commit", "--allow-empty", "-q", "-m", "base"])
+        tmp_base = _run(["git", "-C", str(tmp_repo), "rev-parse", "HEAD"]).stdout.strip()
+
+        # Apply each listed commit's patch (restricted to in_scope_dirs) in order.
+        for sha in commits:
+            parent_proc = _run(
+                _git_cmd_for_upstream(upstream_repo, ["rev-parse", "--verify", f"{sha}^"]),
+                check=False,
+            )
+            parent_ref = parent_proc.stdout.strip() if parent_proc.returncode == 0 else EMPTY_TREE_SHA
+            patch_proc = _run(
+                _git_cmd_for_upstream(
+                    upstream_repo,
+                    ["diff", "--binary", "-M", parent_ref, sha, "--", *in_scope_dirs],
+                ),
+                check=True,
+            )
+            patch = patch_proc.stdout
+            if not patch.strip():
+                continue
+            apply_proc = _run(
+                ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "apply", "--3way", "--index"],
+                input_text=patch,
+                check=False,
+            )
+            if apply_proc.returncode != 0:
+                # Fallback without --3way (e.g. when blob ancestors aren't in tmp_repo).
+                apply_proc2 = _run(
+                    ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "apply", "--index"],
+                    input_text=patch,
+                    check=False,
+                )
+                if apply_proc2.returncode != 0:
+                    msg = apply_proc2.stderr.strip() or apply_proc.stderr.strip() or "git apply failed"
+                    raise WorkOrderError(
+                        f"failed to apply commit {sha[:12]} cleanly onto base {base_sha[:12]} "
+                        f"(likely conflict with interleaved commit): {msg}"
+                    )
+
+        _run(["git", "-C", str(tmp_repo), "commit", "--allow-empty", "-q", "-m", "applied"])
+        tmp_head = _run(["git", "-C", str(tmp_repo), "rev-parse", "HEAD"]).stdout.strip()
+
+        ns_out = _run(
+            ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "diff", "--name-status", "-z", "-M", tmp_base, tmp_head]
+        ).stdout
+        entries = _parse_name_status_z(ns_out)
+        status_map, rename_from = _status_map_from_name_status(entries, scope_prefixes)
+        if not status_map:
+            return "", {}, {}
+
+        diff_paths = sorted(set(status_map.keys()) | set(rename_from.values()))
+        diff_text = _run(
+            [
+                "git",
+                "-c",
+                "core.quotePath=false",
+                "-C",
+                str(tmp_repo),
+                "diff",
+                "--no-color",
+                "-M",
+                tmp_base,
+                tmp_head,
+                "--",
+                *diff_paths,
+            ]
+        ).stdout
+        return diff_text, status_map, rename_from
 
 
 def compute_net_diff(
@@ -367,113 +741,356 @@ def compute_net_diff(
     head_sha: str,
     in_scope_dirs: list[str],
     use_range_diff: bool,
-) -> tuple[str, dict[str, str]]:
+) -> tuple[str, dict[str, str], dict[str, str], list[dict[str, str]]]:
     """Compute the net diff across the group for in-scope files.
 
-    Returns (unified_diff_text, {path: status_word}).
-    If commits are contiguous (or came from --range), uses `git diff base..head`.
-    If commits are non-contiguous, restricts the net diff to paths touched by the
-    listed commits, diffing `base_sha..head_sha` over those paths so intermediate
-    rewrites cancel out while unrelated commits between them are excluded.
+    Returns `(unified_diff_text, status_map, rename_from_map, interleaved_commits)`.
     """
     scope_prefixes = tuple(d.rstrip("/") + "/" for d in in_scope_dirs)
+    interleaved_commits: list[dict[str, str]] = []
 
-    if use_range_diff or len(commits) == 1:
-        path_filter: list[str] = list(in_scope_dirs)
-    else:
-        # Collect exact in-scope paths touched by the listed commits.
-        touched: set[str] = set()
+    if not use_range_diff and len(commits) > 1:
+        # Check whether there are unlisted commits between first and last that touch
+        # any in-scope path touched by the listed commits.
+        listed_set = set(commits)
+        touched_by_group: set[str] = set()
         for sha in commits:
             ns = _git_upstream(
                 upstream_repo,
-                ["diff-tree", "--no-commit-id", "-r", "--name-only", "-M", sha],
+                ["diff-tree", "--no-commit-id", "-r", "--name-status", "-z", "-M", "--root", sha],
             )
-            for p in ns.splitlines():
-                if p.startswith(scope_prefixes):
-                    touched.add(p)
-        if not touched:
-            return "", {}
-        path_filter = sorted(touched)
+            for _, p1, p2 in _parse_name_status_z(ns):
+                if p1.startswith(scope_prefixes):
+                    touched_by_group.add(p1)
+                if p2 is not None and p2.startswith(scope_prefixes):
+                    touched_by_group.add(p2)
 
+        if not touched_by_group:
+            return "", {}, {}, []
+
+        # Find commits in base_sha..head_sha not in listed_set.
+        between_out = _git_upstream(
+            upstream_repo,
+            ["rev-list", "--reverse", f"{base_sha}..{head_sha}"],
+        )
+        unlisted = [s for s in between_out.splitlines() if s and s not in listed_set]
+        if unlisted:
+            for u_sha in unlisted:
+                u_ns = _git_upstream(
+                    upstream_repo,
+                    ["diff-tree", "--no-commit-id", "-r", "--name-status", "-z", "-M", "--root", u_sha],
+                )
+                u_paths: set[str] = set()
+                for _, p1, p2 in _parse_name_status_z(u_ns):
+                    u_paths.add(p1)
+                    if p2 is not None:
+                        u_paths.add(p2)
+                overlap = sorted(u_paths & touched_by_group)
+                if overlap:
+                    subj = _git_upstream(upstream_repo, ["show", "-s", "--format=%s", u_sha]).strip()
+                    interleaved_commits.append({
+                        "sha": u_sha,
+                        "subject": subj,
+                        "overlapping_paths": overlap,
+                    })
+
+        # Build the net diff by applying ONLY the listed commits' patches so
+        # unlisted commits (even interleaved on the same file) are excluded.
+        diff_text, status_map, rename_from = _build_applied_commit_list_diff(
+            upstream_repo,
+            commits=commits,
+            base_sha=base_sha,
+            in_scope_dirs=in_scope_dirs,
+        )
+        return diff_text, status_map, rename_from, interleaved_commits
+
+    # Range mode or single commit: direct git diff base_sha..head_sha.
     ns_out = _git_upstream(
         upstream_repo,
-        ["diff", "--name-status", "-M", base_sha, head_sha, "--", *path_filter],
+        ["diff", "--name-status", "-z", "-M", base_sha, head_sha, "--", *in_scope_dirs],
     )
-    status_map: dict[str, str] = {}
-    status_words = {"A": "added", "M": "modified", "D": "deleted", "R": "renamed", "C": "copied", "T": "modified"}
-    for line in ns_out.splitlines():
-        if not line.strip():
-            continue
-        parts = line.split("\t")
-        code = parts[0][0]
-        path = parts[-1]
-        if not path.startswith(scope_prefixes):
-            continue
-        status_map[path] = status_words.get(code, "modified")
-
+    entries = _parse_name_status_z(ns_out)
+    status_map, rename_from = _status_map_from_name_status(entries, scope_prefixes)
     if not status_map:
-        return "", {}
+        return "", {}, {}, []
 
+    diff_paths = sorted(set(status_map.keys()) | set(rename_from.values()))
     diff_text = _git_upstream(
         upstream_repo,
-        ["diff", "--no-color", "-M", base_sha, head_sha, "--", *sorted(status_map.keys())],
+        ["diff", "--no-color", "-M", base_sha, head_sha, "--", *diff_paths],
     )
-    return diff_text, status_map
+    return diff_text, status_map, rename_from, []
 
 
-def analyze_diff_marks(diff_text: str) -> dict[str, tuple[bool, bool]]:
+def compute_tree_diff(
+    base_tree: Path,
+    head_tree: Path,
+    in_scope_dirs: list[str],
+) -> tuple[str, dict[str, str], dict[str, str]]:
+    """Compute net diff between two extracted upstream mirror directories."""
+    scope_prefixes = tuple(d.rstrip("/") + "/" for d in in_scope_dirs)
+
+    def _collect_files(root: Path) -> dict[str, Path]:
+        out: dict[str, Path] = {}
+        for d in in_scope_dirs:
+            sub = root / d
+            if not sub.is_dir():
+                continue
+            for p in sub.rglob("*"):
+                if p.is_file():
+                    rel = p.relative_to(root).as_posix()
+                    if rel.startswith(scope_prefixes):
+                        out[rel] = p
+        return out
+
+    with tempfile.TemporaryDirectory(prefix="pig-work-order-tree-") as tmp_dir:
+        tmp_repo = Path(tmp_dir) / "work"
+        tmp_repo.mkdir()
+        _run(["git", "-C", str(tmp_repo), "init", "-q"])
+        _run(["git", "-C", str(tmp_repo), "config", "user.name", "work-order"])
+        _run(["git", "-C", str(tmp_repo), "config", "user.email", "work-order@local"])
+        _run(["git", "-C", str(tmp_repo), "config", "commit.gpgsign", "false"])
+
+        base_files = _collect_files(base_tree)
+        for rel, src in sorted(base_files.items()):
+            dest = tmp_repo / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+        _run(["git", "-C", str(tmp_repo), "add", "-A"])
+        _run(["git", "-C", str(tmp_repo), "commit", "--allow-empty", "-q", "-m", "base"])
+        tmp_base = _run(["git", "-C", str(tmp_repo), "rev-parse", "HEAD"]).stdout.strip()
+
+        # Clear in-scope files and copy head_tree.
+        for d in in_scope_dirs:
+            sub = tmp_repo / d
+            if sub.exists():
+                shutil.rmtree(sub)
+        head_files = _collect_files(head_tree)
+        for rel, src in sorted(head_files.items()):
+            dest = tmp_repo / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+        _run(["git", "-C", str(tmp_repo), "add", "-A"])
+        _run(["git", "-C", str(tmp_repo), "commit", "--allow-empty", "-q", "-m", "head"])
+        tmp_head = _run(["git", "-C", str(tmp_repo), "rev-parse", "HEAD"]).stdout.strip()
+
+        ns_out = _run(
+            ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "diff", "--name-status", "-z", "-M", tmp_base, tmp_head]
+        ).stdout
+        entries = _parse_name_status_z(ns_out)
+        status_map, rename_from = _status_map_from_name_status(entries, scope_prefixes)
+        if not status_map:
+            return "", {}, {}
+
+        diff_paths = sorted(set(status_map.keys()) | set(rename_from.values()))
+        diff_text = _run(
+            [
+                "git",
+                "-c",
+                "core.quotePath=false",
+                "-C",
+                str(tmp_repo),
+                "diff",
+                "--no-color",
+                "-M",
+                tmp_base,
+                tmp_head,
+                "--",
+                *diff_paths,
+            ]
+        ).stdout
+        return diff_text, status_map, rename_from
+
+
+def _file_has_enclosing_export(
+    source_text: str,
+    changed_lines_1based: set[int],
+) -> bool:
+    """Return True if any changed line sits inside an `export ...` declaration block
+    (e.g. adding a field `b: number;` inside `export interface Opts { ... }`)."""
+    if not source_text or not changed_lines_1based:
+        return False
+    lines = source_text.splitlines()
+    # Track top-level brace depth and whether the current top-level block started with `export`.
+    depth = 0
+    in_export_block = False
+    for idx, line in enumerate(lines, start=1):
+        if depth == 0:
+            in_export_block = bool(EXPORT_RE.match(line))
+        if idx in changed_lines_1based and in_export_block:
+            return True
+        # Update brace depth (approximate, ignoring braces in single-line comments).
+        code_part = line.split("//", 1)[0]
+        depth += code_part.count("{") - code_part.count("}")
+        if depth < 0:
+            depth = 0
+        if depth == 0:
+            in_export_block = False
+    return False
+
+
+def analyze_diff_marks(
+    diff_text: str,
+    *,
+    get_file_content: Any | None = None,
+) -> dict[str, tuple[bool, bool]]:
     """Scan unified diff hunks per file for async and public-export changes.
 
-    Returns {path: (has_async_changes, is_public_api_change)}.
+    Handles:
+      - hunk-counted parsing (never confused by `+++ /dev/null` in string literals),
+      - deleted files (`+++ /dev/null` falls back to `--- a/<path>` so deleting an
+        `export function gone()` is still flagged as `is_public_api_change=True`),
+      - edits inside an `export interface/type/class/enum/function` body (via hunk
+        context header and enclosing-block check on file content).
+
+    Returns `{path: (has_async_changes, is_public_api_change)}`.
     """
     marks: dict[str, list[bool]] = {}
+    changed_new_lines: dict[str, set[int]] = {}
+    changed_old_lines: dict[str, set[int]] = {}
+
+    lines = diff_text.splitlines()
+    i = 0
+    n = len(lines)
+    old_path: str | None = None
+    new_path: str | None = None
     current_path: str | None = None
-    for line in diff_text.splitlines():
+    in_header = False
+
+    while i < n:
+        line = lines[i]
         if line.startswith("diff --git "):
+            old_path = None
+            new_path = None
             current_path = None
+            in_header = True
+            i += 1
             continue
-        if line.startswith("+++ "):
-            raw = line[4:].strip()
-            if raw == "/dev/null":
-                current_path = None
+
+        if in_header:
+            if line.startswith("--- "):
+                raw = line[4:].strip()
+                if raw != "/dev/null":
+                    old_path = raw[2:] if raw.startswith("a/") else raw
+                i += 1
+                continue
+            if line.startswith("+++ "):
+                raw = line[4:].strip()
+                if raw == "/dev/null":
+                    new_path = None
+                    current_path = old_path
+                else:
+                    new_path = raw[2:] if raw.startswith("b/") else raw
+                    current_path = new_path
+                if current_path is not None:
+                    marks.setdefault(current_path, [False, False])
+                i += 1
+                continue
+            hm = _HUNK_RE.match(line)
+            if hm:
+                in_header = False
             else:
-                current_path = raw[2:] if raw.startswith("b/") else raw
-                marks.setdefault(current_path, [False, False])
+                i += 1
+                continue
+
+        hm = _HUNK_RE.match(line)
+        if hm:
+            old_line = int(hm.group(1))
+            old_rem = int(hm.group(2)) if hm.group(2) is not None else 1
+            new_line = int(hm.group(3))
+            new_rem = int(hm.group(4)) if hm.group(4) is not None else 1
+            hunk_ctx = hm.group(5).strip()
+            if current_path is not None and hunk_ctx and EXPORT_RE.match(hunk_ctx):
+                marks.setdefault(current_path, [False, False])[1] = True
+            i += 1
+            while i < n and (old_rem > 0 or new_rem > 0):
+                hline = lines[i]
+                if hline.startswith("\\"):
+                    i += 1
+                    continue
+                if hline.startswith("+"):
+                    body = hline[1:]
+                    if current_path is not None:
+                        m_entry = marks.setdefault(current_path, [False, False])
+                        if ASYNC_RE.search(body):
+                            m_entry[0] = True
+                        if EXPORT_RE.match(body):
+                            m_entry[1] = True
+                        changed_new_lines.setdefault(current_path, set()).add(new_line)
+                    new_line += 1
+                    new_rem -= 1
+                elif hline.startswith("-"):
+                    body = hline[1:]
+                    if current_path is not None:
+                        m_entry = marks.setdefault(current_path, [False, False])
+                        if ASYNC_RE.search(body):
+                            m_entry[0] = True
+                        if EXPORT_RE.match(body):
+                            m_entry[1] = True
+                        changed_old_lines.setdefault(current_path, set()).add(old_line)
+                    old_line += 1
+                    old_rem -= 1
+                else:
+                    old_line += 1
+                    old_rem -= 1
+                    new_line += 1
+                    new_rem -= 1
+                i += 1
             continue
-        if current_path is None:
-            continue
-        if line.startswith(("+", "-")) and not line.startswith(("+++", "---")):
-            body = line[1:]
-            if ASYNC_RE.search(body):
-                marks[current_path][0] = True
-            if EXPORT_RE.match(body):
-                marks[current_path][1] = True
+
+        i += 1
+
+    # Enclosing-export check for files not already marked public-API-changed.
+    if get_file_content is not None:
+        for path, m_entry in marks.items():
+            if m_entry[1]:
+                continue
+            new_lns = changed_new_lines.get(path)
+            if new_lns:
+                src = get_file_content("head", path)
+                if _file_has_enclosing_export(src, new_lns):
+                    m_entry[1] = True
+                    continue
+            old_lns = changed_old_lines.get(path)
+            if old_lns:
+                src = get_file_content("base", path)
+                if _file_has_enclosing_export(src, old_lns):
+                    m_entry[1] = True
+
     return {p: (v[0], v[1]) for p, v in marks.items()}
 
 
 def blob_sha256(upstream_repo: Path, rev: str, path: str) -> str:
     """Compute sha256:<hex> of path at rev in upstream_repo, or '' if absent."""
-    cmd = (
-        ["git", "-C", str(upstream_repo), "show", f"{rev}:{path}"]
-        if (upstream_repo / ".git").exists()
-        else ["git", f"--git-dir={upstream_repo}", "show", f"{rev}:{path}"]
+    proc = subprocess.run(
+        _git_cmd_for_upstream(upstream_repo, ["show", f"{rev}:{path}"]),
+        capture_output=True,
+        check=False,
     )
-    proc = subprocess.run(cmd, capture_output=True, check=False)
     if proc.returncode != 0:
         return ""
     return "sha256:" + hashlib.sha256(proc.stdout).hexdigest()
 
 
-def discover_direct_callers(repo_root: Path, go_files: list[str]) -> tuple[list[str], list[str]]:
-    """Given repo-relative Go file paths, return (target_pkgs, direct_caller_pkgs).
+def file_sha256(path: Path) -> str:
+    if not path.is_file():
+        return ""
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
-    Uses `go list` on the main module. Target packages are returned as `./pkg` relative
-    paths; direct caller packages are main-module packages whose Imports, TestImports,
-    or XTestImports directly reference any target package.
+
+def discover_direct_callers(
+    repo_root: Path,
+    go_files: list[str],
+    tracked_files: set[str],
+) -> tuple[list[str], list[str], list[str]]:
+    """Given repo-relative Go file paths, return `(target_pkgs, direct_caller_pkgs, caller_warnings)`.
+
+    Uses `go list -e` on the main module so one broken/OS-gated package does not
+    silently drop all callers; any package list errors are returned in `caller_warnings`.
     """
     go_mod = repo_root / "go.mod"
     if not go_mod.is_file() or not go_files:
-        return [], []
+        return [], [], []
 
     module_path = ""
     for line in go_mod.read_text(encoding="utf-8").splitlines():
@@ -482,21 +1099,28 @@ def discover_direct_callers(repo_root: Path, go_files: list[str]) -> tuple[list[
             module_path = m.group(1)
             break
     if not module_path:
-        return [], []
+        return [], [], []
 
     target_rel_dirs: set[str] = set()
     for gf in go_files:
-        if not gf.endswith(".go") or "*" in gf:
+        if any(ch in gf for ch in "*?["):
+            pat = _glob_to_regex(gf)
+            for tf in tracked_files:
+                if tf.endswith(".go") and pat.match(tf):
+                    parent = Path(tf).parent.as_posix()
+                    target_rel_dirs.add("." if parent == "." else parent)
             continue
-        p = Path(gf)
-        parent = p.parent.as_posix()
+        if not gf.endswith(".go"):
+            continue
+        parent = Path(gf).parent.as_posix()
         if parent == ".":
-            target_rel_dirs.add(".")
+            if (repo_root / gf).is_file():
+                target_rel_dirs.add(".")
         elif (repo_root / parent).is_dir():
             target_rel_dirs.add(parent)
 
     if not target_rel_dirs:
-        return [], []
+        return [], [], []
 
     target_import_paths = {
         module_path if d == "." else f"{module_path}/{d}" for d in target_rel_dirs
@@ -513,27 +1137,38 @@ def discover_direct_callers(repo_root: Path, go_files: list[str]) -> tuple[list[
         [
             go_bin,
             "list",
-            "-json=ImportPath,Imports,TestImports,XTestImports",
+            "-e",
+            "-json=ImportPath,Imports,TestImports,XTestImports,Error",
             "./...",
         ],
         cwd=repo_root,
         check=False,
     )
-    if proc.returncode != 0:
-        return target_pkgs, []
+    if proc.returncode != 0 and not proc.stdout.strip():
+        msg = proc.stderr.strip() or f"exit status {proc.returncode}"
+        raise WorkOrderError(f"`go list -e ./...` failed: {msg}")
 
     decoder = json.JSONDecoder()
     text = proc.stdout
     idx = 0
     n = len(text)
     callers: set[str] = set()
+    warnings: list[str] = []
     while idx < n:
         while idx < n and text[idx].isspace():
             idx += 1
         if idx >= n:
             break
-        obj, idx = decoder.raw_decode(text, idx)
+        try:
+            obj, idx = decoder.raw_decode(text, idx)
+        except json.JSONDecodeError as exc:
+            raise WorkOrderError(f"failed to parse `go list -e` JSON output: {exc}") from exc
         imp_path = obj.get("ImportPath", "")
+        if obj.get("Error"):
+            err_obj = obj["Error"]
+            err_msg = err_obj.get("Err") if isinstance(err_obj, dict) else str(err_obj)
+            if err_msg:
+                warnings.append(f"{imp_path or '<unknown>'}: {err_msg}")
         if not imp_path or imp_path in target_import_paths:
             continue
         all_imps = (
@@ -549,33 +1184,26 @@ def discover_direct_callers(repo_root: Path, go_files: list[str]) -> tuple[list[
             else:
                 callers.add(imp_path)
 
-    return target_pkgs, sorted(callers)
+    return target_pkgs, sorted(callers), warnings
 
 
 def find_baseline_hits(repo_root: Path, owned_go_files: list[str]) -> list[dict[str, Any]]:
     """Find existing baseline.toml entries mentioning any owned Go file (grouped per baseline/file)."""
     if not owned_go_files:
         return []
-    wanted = set(owned_go_files)
     grouped: dict[tuple[str, str, str], int] = {}
     file_re = re.compile(r'^\s*file\s*=\s*"([^"]+)"')
-    check_re = re.compile(r'^\s*check\s*=\s*"([^"]+)"')
     for tool_name, rel_path in BASELINE_FILES:
         p = repo_root / rel_path
         if not p.is_file():
             continue
-        cur_check = ""
         for raw in p.read_text(encoding="utf-8", errors="replace").splitlines():
-            if raw.strip().startswith("[["):
-                cur_check = ""
-                continue
-            cm = check_re.match(raw)
-            if cm:
-                cur_check = cm.group(1)
             fm = file_re.match(raw)
-            if fm and fm.group(1) in wanted:
-                key = (rel_path, tool_name, fm.group(1))
-                grouped[key] = grouped.get(key, 0) + 1
+            if fm:
+                hit_file = fm.group(1)
+                if any(_matches_glob(hit_file, owned) for owned in owned_go_files):
+                    key = (rel_path, tool_name, hit_file)
+                    grouped[key] = grouped.get(key, 0) + 1
     return [
         {"baseline": rel_path, "tool": tool_name, "file": go_file, "count": count}
         for (rel_path, tool_name, go_file), count in sorted(grouped.items())
@@ -596,7 +1224,7 @@ def compute_os_ci_tiers(repo_root: Path, owned_files: list[str]) -> list[str]:
         patterns.append(line)
     for f in owned_files:
         for pat in patterns:
-            if fnmatch.fnmatchcase(f, pat):
+            if _matches_glob(f, pat):
                 return ["linux", "macos", "windows"]
     return tiers
 
@@ -609,7 +1237,9 @@ def derive_group_id(explicit_id: str | None, subjects: list[str], commits: list[
         if m:
             raw = m.group(1) or m.group(2)
             return raw.lstrip("#")
-    return commits[0][:10]
+    if commits:
+        return commits[0][:10]
+    return "mirror-diff"
 
 
 def slugify(text: str) -> str:
@@ -620,14 +1250,17 @@ def slugify(text: str) -> str:
 def build_work_order(
     *,
     repo_root: Path,
-    upstream_repo: Path,
-    rev_range: str | None,
-    commits: list[str],
+    upstream_repo: Path | None = None,
+    rev_range: str | None = None,
+    commits: list[str] | None = None,
+    upstream_base_tree: Path | None = None,
+    upstream_head_tree: Path | None = None,
     group_id: str | None = None,
     diff_out: Path | None = None,
     repo_name: str = "PiG",
     env_wrapper: str = "automation/ci/with-isolated-pig-home.sh",
 ) -> dict[str, Any]:
+    commits = list(commits or [])
     repo_root = repo_root.resolve()
     if not (repo_root / ".git").exists() and not (repo_root / "go.mod").exists():
         raise WorkOrderError(f"repo root does not look like a git/Go repo: {repo_root}")
@@ -636,15 +1269,68 @@ def build_work_order(
     port_map = parse_port_map(port_map_path)
     in_scope_dirs = load_in_scope_dirs(repo_root)
     test_mapping = load_test_mapping(repo_root)
+    tracked_files = _list_tracked_repo_files(repo_root)
 
-    ordered_commits, base_up_sha, head_up_sha = resolve_commits(
-        upstream_repo, rev_range=rev_range, commits=commits
-    )
+    tree_mode = upstream_base_tree is not None or upstream_head_tree is not None
+    if tree_mode:
+        if rev_range or commits:
+            raise WorkOrderError("cannot combine --upstream-base-tree/--upstream-head-tree with --range/--commits")
+        if upstream_base_tree is None:
+            raise WorkOrderError("--upstream-base-tree is required when diffing extracted mirror trees")
+        base_tree = resolve_upstream_mirror_tree(repo_root, str(upstream_base_tree))
+        head_tree = resolve_upstream_mirror_tree(
+            repo_root, str(upstream_head_tree) if upstream_head_tree is not None else None
+        )
+        ordered_commits: list[str] = []
+        base_up_sha = str(base_tree)
+        head_up_sha = str(head_tree)
+        subjects: list[str] = []
+        interleaved_commits: list[dict[str, str]] = []
+        diff_text, status_map, rename_from = compute_tree_diff(base_tree, head_tree, in_scope_dirs)
 
-    subjects: list[str] = []
-    for sha in ordered_commits:
-        subj = _git_upstream(upstream_repo, ["show", "-s", "--format=%s", sha]).strip()
-        subjects.append(subj)
+        def _get_tree_content(side: str, rel: str) -> str:
+            root = head_tree if side == "head" else base_tree
+            p = root / rel
+            return p.read_text(encoding="utf-8", errors="replace") if p.is_file() else ""
+
+        def _get_test_hash(rel: str) -> str:
+            return file_sha256(head_tree / rel)
+    else:
+        if upstream_repo is None:
+            raise WorkOrderError("upstream_repo is required for --range/--commits")
+        ordered_commits, base_up_sha, head_up_sha = resolve_commits(
+            upstream_repo, rev_range=rev_range, commits=commits
+        )
+        subjects = [
+            _git_upstream(upstream_repo, ["show", "-s", "--format=%s", sha]).strip()
+            for sha in ordered_commits
+        ]
+        diff_text, status_map, rename_from, interleaved_commits = compute_net_diff(
+            upstream_repo,
+            commits=ordered_commits,
+            base_sha=base_up_sha,
+            head_sha=head_up_sha,
+            in_scope_dirs=in_scope_dirs,
+            use_range_diff=bool(rev_range),
+        )
+
+        def _get_tree_content(side: str, rel: str) -> str:
+            rev = head_up_sha if side == "head" else base_up_sha
+            if rev == EMPTY_TREE_SHA:
+                return ""
+            proc = subprocess.run(
+                _git_cmd_for_upstream(upstream_repo, ["show", f"{rev}:{rel}"]),
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            return proc.stdout if proc.returncode == 0 else ""
+
+        def _get_test_hash(rel: str) -> str:
+            return blob_sha256(upstream_repo, head_up_sha, rel)
+
+    if not status_map or not diff_text.strip():
+        raise WorkOrderError("no in-scope upstream changes found in the requested diff")
 
     work_id = derive_group_id(group_id, subjects, ordered_commits)
     slug = slugify(work_id)
@@ -652,40 +1338,52 @@ def build_work_order(
     base_branch = _git_repo(repo_root, ["rev-parse", "--abbrev-ref", "HEAD"]).strip()
     base_sha = _git_repo(repo_root, ["rev-parse", "HEAD"]).strip()
 
-    diff_text, status_map = compute_net_diff(
-        upstream_repo,
-        commits=ordered_commits,
-        base_sha=base_up_sha,
-        head_sha=head_up_sha,
-        in_scope_dirs=in_scope_dirs,
-        use_range_diff=bool(rev_range),
-    )
-    marks = analyze_diff_marks(diff_text)
+    marks = analyze_diff_marks(diff_text, get_file_content=_get_tree_content)
 
+    diff_file_value: str | None
     if diff_out is not None:
         diff_out.parent.mkdir(parents=True, exist_ok=True)
         diff_out.write_text(diff_text, encoding="utf-8")
         diff_file_value = str(diff_out)
     else:
-        diff_file_value = f"work-orders/{slug}.patch"
+        diff_file_value = None
 
     src_paths = sorted(p for p in status_map if classify_file(p) == "src")
     test_paths = sorted(p for p in status_map if classify_file(p) == "test")
     doc_paths = sorted(p for p in status_map if classify_file(p) == "doc")
 
-    ports_targets = find_ports_comment_targets(repo_root, src_paths)
+    lookup_src_paths = sorted(set(src_paths) | {rename_from[p] for p in src_paths if p in rename_from})
+    ports_targets = find_ports_comment_targets(repo_root, lookup_src_paths)
 
     changed_src_files: list[dict[str, Any]] = []
     owned_go_set: set[str] = set()
     owned_test_set: set[str] = set()
+    unresolved_targets: list[dict[str, str]] = []
     any_async = False
     any_public_api = False
 
     for p in src_paths:
-        pm_status, pm_go = port_map.get(p, ("UNMAPPED", []))
+        old_p = rename_from.get(p)
+        pm_status, pm_raw_go = port_map.get(p, ("UNMAPPED", []))
+        if pm_status == "UNMAPPED" and old_p and old_p in port_map:
+            pm_status, pm_raw_go = port_map[old_p]
+        elif old_p and old_p in port_map:
+            _, old_raw_go = port_map[old_p]
+            pm_raw_go = list(dict.fromkeys([*pm_raw_go, *old_raw_go]))
+
+        valid_pm_go, row_unresolved = _validate_and_resolve_go_targets(pm_raw_go, repo_root, tracked_files)
+        for u in row_unresolved:
+            unresolved_targets.append({"upstream_path": p, "token": u})
+
+        ports_list = list(ports_targets.get(p, []))
+        if old_p:
+            for gf in ports_targets.get(old_p, []):
+                if gf not in ports_list:
+                    ports_list.append(gf)
+
         combined_go: list[str] = []
         seen_go: set[str] = set()
-        for gf in [*pm_go, *ports_targets.get(p, [])]:
+        for gf in [*valid_pm_go, *ports_list]:
             if gf not in seen_go:
                 seen_go.add(gf)
                 combined_go.append(gf)
@@ -693,35 +1391,55 @@ def build_work_order(
                     owned_test_set.add(gf)
                 else:
                     owned_go_set.add(gf)
+
         has_async, is_pub = marks.get(p, (False, False))
+        if old_p and old_p in marks:
+            o_async, o_pub = marks[old_p]
+            has_async = has_async or o_async
+            is_pub = is_pub or o_pub
         any_async = any_async or has_async
         any_public_api = any_public_api or is_pub
-        changed_src_files.append({
+        entry: dict[str, Any] = {
             "path": p,
             "status": status_map[p],
             "port_map_status": pm_status,
             "go_targets": combined_go,
             "has_async_changes": has_async,
             "is_public_api_change": is_pub,
-        })
+        }
+        if old_p:
+            entry["renamed_from"] = old_p
+        if row_unresolved:
+            entry["unresolved_targets"] = row_unresolved
+        changed_src_files.append(entry)
 
     changed_test_files: list[dict[str, Any]] = []
     for p in test_paths:
-        go_tests = test_mapping.get(p, [])
+        old_p = rename_from.get(p)
+        go_tests = list(test_mapping.get(p, []))
+        if old_p:
+            for gt in test_mapping.get(old_p, []):
+                if gt not in go_tests:
+                    go_tests.append(gt)
         for gt in go_tests:
             owned_test_set.add(gt)
-        changed_test_files.append({
+        t_entry: dict[str, Any] = {
             "path": p,
             "status": status_map[p],
-            "upstream_hash": blob_sha256(upstream_repo, head_up_sha, p),
+            "upstream_hash": _get_test_hash(p),
             "mapped_go_tests": go_tests,
-        })
+        }
+        if old_p:
+            t_entry["renamed_from"] = old_p
+        changed_test_files.append(t_entry)
 
     owned_go_files = sorted(owned_go_set)
     owned_test_files = sorted(owned_test_set)
     all_owned = owned_go_files + owned_test_files
 
-    target_pkgs, direct_caller_pkgs = discover_direct_callers(repo_root, owned_go_files)
+    target_pkgs, direct_caller_pkgs, caller_warnings = discover_direct_callers(
+        repo_root, owned_go_files, tracked_files
+    )
     baseline_hits = find_baseline_hits(repo_root, owned_go_files)
     os_ci_tiers = compute_os_ci_tiers(repo_root, all_owned)
 
@@ -732,6 +1450,7 @@ def build_work_order(
     sdk_targets = list(SDK_TARGETS_ALL) if sdk_parity_required else []
 
     read_only_context = sorted(set(src_paths + test_paths + doc_paths))
+    locked_paths = sorted(owned_test_set)
 
     pkg_list = target_pkgs if target_pkgs else ["./..."]
     pkg_args = " ".join(pkg_list)
@@ -753,11 +1472,12 @@ def build_work_order(
         f"go fix -diff {pkg_args}",
     ]
     if any_public_api:
-        gate_cmds.append("PIG_GATE_CACHE=0 make interface-go")
+        gate_cmds.append("PIG_GATE_CACHE=0 make interface-go-drift")
     if baseline_hits:
         gate_cmds.append("PIG_GATE_CACHE=0 make port-lint perf-lint")
 
-    changelog_path = f"changelog.d/{slug}-{ordered_commits[-1][:10]}.md"
+    commit_suffix = ordered_commits[-1][:10] if ordered_commits else "mirror"
+    changelog_path = f"changelog.d/{slug}-{commit_suffix}.md"
     ledger_rows_path = f"handoffs/next/rows/{slug}.md"
 
     return {
@@ -769,10 +1489,11 @@ def build_work_order(
         "upstream": {
             "group": work_id,
             "commits": ordered_commits,
-            "commit_sha": ordered_commits[-1],
+            "commit_sha": ordered_commits[-1] if ordered_commits else head_up_sha,
             "base_sha": base_up_sha,
             "subject": subjects[0] if subjects else "",
             "subjects": subjects,
+            "interleaved_commits": interleaved_commits,
             "diff_file": diff_file_value,
             "net_diff_lines": len(diff_text.splitlines()),
             "changed_src_files": changed_src_files,
@@ -782,8 +1503,11 @@ def build_work_order(
         "targets": {
             "owned_go_files": owned_go_files,
             "owned_test_files": owned_test_files,
+            "unresolved_targets": unresolved_targets,
+            "locked_paths": locked_paths,
             "target_pkgs": target_pkgs,
             "direct_caller_pkgs": direct_caller_pkgs,
+            "caller_discovery_warnings": caller_warnings,
             "read_only_context": read_only_context,
             "forbidden_paths": list(FORBIDDEN_PATHS),
             "required_symbols": [],
@@ -820,13 +1544,13 @@ def build_work_order(
     }
 
 
-def render_yaml(order: dict[str, Any]) -> str:
-    return yaml.safe_dump(order, sort_keys=False, allow_unicode=True, width=120)
+def render_json(order: dict[str, Any]) -> str:
+    return json.dumps(order, indent=2, ensure_ascii=False) + "\n"
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="Build a YAML port-factory work order from an upstream commit range or list."
+        description="Build a JSON port-factory work order from an upstream commit range, commit list, or extracted mirror trees."
     )
     ap.add_argument(
         "--range",
@@ -839,6 +1563,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         nargs="+",
         default=[],
         help="One or more upstream commit SHAs belonging to the ticket group.",
+    )
+    ap.add_argument(
+        "--upstream-base-tree",
+        default=None,
+        help="Path to an older extracted upstream mirror directory to diff against --upstream-head-tree (or .upstream/current).",
+    )
+    ap.add_argument(
+        "--upstream-head-tree",
+        default=None,
+        help="Path to the newer extracted upstream mirror directory (defaults to .upstream/current when --upstream-base-tree is set).",
     )
     ap.add_argument(
         "--group",
@@ -858,13 +1592,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument(
         "--diff-out",
         default=None,
-        help="Optional file path to write the computed net upstream diff.",
+        help="Optional file path to write the computed net upstream diff (diff_file is null if omitted).",
     )
     ap.add_argument(
         "--output",
         "-o",
         default=None,
-        help="Optional file path to write the YAML work order (defaults to stdout).",
+        help="Optional file path to write the JSON work order (defaults to stdout).",
     )
     return ap.parse_args(argv)
 
@@ -875,17 +1609,28 @@ def main(argv: list[str] | None = None) -> int:
         repo_root = Path(ns.repo).expanduser().resolve()
         if not repo_root.is_dir():
             raise WorkOrderError(f"repo directory does not exist: {repo_root}")
-        upstream_repo = resolve_upstream_repo(repo_root, ns.upstream_repo)
         diff_out = Path(ns.diff_out).expanduser() if ns.diff_out else None
-        order = build_work_order(
-            repo_root=repo_root,
-            upstream_repo=upstream_repo,
-            rev_range=ns.rev_range,
-            commits=ns.commits,
-            group_id=ns.group,
-            diff_out=diff_out,
-        )
-        out_text = render_yaml(order)
+        if ns.upstream_base_tree or ns.upstream_head_tree:
+            base_tree = Path(ns.upstream_base_tree).expanduser() if ns.upstream_base_tree else None
+            head_tree = Path(ns.upstream_head_tree).expanduser() if ns.upstream_head_tree else None
+            order = build_work_order(
+                repo_root=repo_root,
+                upstream_base_tree=base_tree,
+                upstream_head_tree=head_tree,
+                group_id=ns.group,
+                diff_out=diff_out,
+            )
+        else:
+            upstream_repo = resolve_upstream_repo(repo_root, ns.upstream_repo)
+            order = build_work_order(
+                repo_root=repo_root,
+                upstream_repo=upstream_repo,
+                rev_range=ns.rev_range,
+                commits=ns.commits,
+                group_id=ns.group,
+                diff_out=diff_out,
+            )
+        out_text = render_json(order)
         if ns.output:
             out_path = Path(ns.output).expanduser()
             out_path.parent.mkdir(parents=True, exist_ok=True)
