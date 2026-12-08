@@ -294,18 +294,22 @@ func TestRequiredCheckWaitsForEveryJobOfItsWorkflow(t *testing.T) {
 
 func TestMergeGroupRunsTheFullPlan(t *testing.T) {
 	rows := tierRows(t)
-	for _, tc := range []struct{ event, mode, requested string }{
-		{"merge_group", "queue", ""},
-		{"merge_group", "label", ""},
-		{"merge_group", "", ""},
-		{"push", "queue", ""},
-		{"schedule", "label", ""},
-		{"workflow_dispatch", "label", ""},
+	for _, tc := range []struct {
+		event, mode, requested string
+		prTrimmedOS            bool
+	}{
+		{"merge_group", "queue", "", false},
+		{"merge_group", "label", "", false},
+		{"merge_group", "", "", false},
+		{"push", "queue", "", false},
+		{"schedule", "label", "", false},
+		{"workflow_dispatch", "label", "", false},
 		// A pull request runs the full set until the repository variable switches it to a light mode, and in either mode
-		// when the pull request asked for it.
-		{"pull_request", "", ""},
-		{"pull_request", "queue", "true"},
-		{"pull_request", "label", "true"},
+		// when the pull request asked for it. On non-release pull_request full runs (T1), Windows/macOS keep the OS-specific
+		// native shards + sdk-smoke while merge_group/push/schedule/workflow_dispatch/release/* run the full sweep.
+		{"pull_request", "", "", true},
+		{"pull_request", "queue", "true", true},
+		{"pull_request", "label", "true", true},
 	} {
 		t.Run(tc.event+"/"+tc.mode+"/"+tc.requested, func(t *testing.T) {
 			plan := planWith(t, tc.event, tc.mode, tc.requested)
@@ -315,12 +319,22 @@ func TestMergeGroupRunsTheFullPlan(t *testing.T) {
 			for _, job := range []string{"linux", "windows", "macos"} {
 				var want []string
 				for _, row := range rows {
-					if row.job == job {
-						want = append(want, row.shard)
+					if row.job != job {
+						continue
 					}
+					if tc.prTrimmedOS && job == "windows" && !strings.HasPrefix(row.shard, "native-") {
+						continue
+					}
+					if tc.prTrimmedOS && job == "macos" && row.shard != "native" {
+						continue
+					}
+					want = append(want, row.shard)
+				}
+				if tc.prTrimmedOS && (job == "windows" || job == "macos") {
+					want = append(want, "sdk-smoke")
 				}
 				if got := plan.shards(job); !slices.Equal(got, want) {
-					t.Errorf("%s shards = %v, want every table row %v", job, got, want)
+					t.Errorf("%s shards = %v, want %v", job, got, want)
 				}
 			}
 			for _, row := range rows {
@@ -768,8 +782,11 @@ func TestCIFullLabelStartsTheFullRun(t *testing.T) {
 	if !labeled.Full || !labeled.FullRequired {
 		t.Errorf("label mode with ci:full: full = %v, full-required = %v, want the full run", labeled.Full, labeled.FullRequired)
 	}
-	if got, want := labeled.shards("windows"), planFor(t, "merge_group", "").shards("windows"); !slices.Equal(got, want) {
-		t.Errorf("the labeled run's Windows shards = %v, want every shard %v", got, want)
+	if got, want := labeled.shards("windows"), []string{"native-3", "native-2", "native-1", "native-4", "sdk-smoke"}; !slices.Equal(got, want) {
+		t.Errorf("the labeled PR full run's Windows shards = %v, want OS-specific + sdk-smoke %v", got, want)
+	}
+	if got, want := labeled.shards("macos"), []string{"native", "sdk-smoke"}; !slices.Equal(got, want) {
+		t.Errorf("the labeled PR full run's macOS shards = %v, want OS-specific + sdk-smoke %v", got, want)
 	}
 	if queue := planWith(t, "pull_request", "queue", "false"); queue.Full || queue.FullRequired {
 		t.Errorf("queue mode: full = %v, full-required = %v, want a light run whose result may pass", queue.Full, queue.FullRequired)
@@ -1008,6 +1025,169 @@ func TestAgentsDocRendersTheTierTable(t *testing.T) {
 	for key, tier := range documented {
 		if !listed[key] {
 			t.Errorf(".github/AGENTS.md lists %s %q (%s), which ci-tiers.txt does not have", key[0], key[1], tier)
+		}
+	}
+}
+
+// T1: On pull_request full runs (non-release), Windows/macOS keep OS-specific native shards + 1 SDK smoke per SDK
+// instead of sweeping every OS-independent shard; merge_group, push, schedule, workflow_dispatch, and release/*
+// (PR_SWEEP_FULL=true) still run the full Windows/macOS matrices.
+// T3: Draft pull requests (PR_DRAFT=true) stay on the light plan even when MODE is empty or FULL_REQUESTED=true,
+// while non-draft / ready_for_review runs full when requested, and fail-fast: false stays on every matrix.
+func TestT1AndT3PRSweepTrimAndDraftSkip(t *testing.T) {
+	runPlanEnv := func(env []string, args ...string) ciPlan {
+		t.Helper()
+		cmd := testenv.ScriptCommand(t, filepath.Join(repoRoot(t), "automation", "ci", "ci-plan.sh"), args...)
+		cmd.Dir = repoRoot(t)
+		cmd.Env = append(os.Environ(), env...)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("ci-plan.sh %v (env %v): %v\n%s", args, env, err, output)
+		}
+		plan := ciPlan{Matrix: map[string][]planEntry{}, Run: map[string]bool{}}
+		for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
+			key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+			if !ok {
+				t.Fatalf("ci-plan.sh printed %q, want key=value lines", line)
+			}
+			switch {
+			case key == "full":
+				plan.Full = value == "true"
+			case key == "full-required":
+				plan.FullRequired = value == "true"
+			case strings.HasPrefix(key, "run-"):
+				plan.Run[strings.TrimPrefix(key, "run-")] = value == "true"
+			default:
+				var entries []planEntry
+				if err := json.Unmarshal([]byte(value), &entries); err != nil {
+					t.Fatalf("ci-plan.sh %s=%s: %v", key, value, err)
+				}
+				plan.Matrix[key] = entries
+			}
+		}
+		return plan
+	}
+
+	// T1: PR full run trims Windows/macOS to OS-specific native shards + sdk-smoke.
+	prFull := runPlanEnv(nil, "pull_request", "label", "true")
+	if !prFull.Full {
+		t.Fatal("non-draft PR full run must have full=true")
+	}
+	if got, want := prFull.shards("windows"), []string{"native-3", "native-2", "native-1", "native-4", "sdk-smoke"}; !slices.Equal(got, want) {
+		t.Errorf("PR full Windows shards = %v, want %v", got, want)
+	}
+	if got, want := prFull.shards("macos"), []string{"native", "sdk-smoke"}; !slices.Equal(got, want) {
+		t.Errorf("PR full macOS shards = %v, want %v", got, want)
+	}
+
+	// T1: release/* PR (PR_SWEEP_FULL=true) and merge_group/push/schedule/workflow_dispatch run full Windows/macOS matrices.
+	fullWin := planFor(t, "merge_group", "").shards("windows")
+	fullMac := planFor(t, "merge_group", "").shards("macos")
+	if len(fullWin) <= len(prFull.shards("windows")) || len(fullMac) <= len(prFull.shards("macos")) {
+		t.Fatalf("expected merge_group sweep to be larger than PR trimmed sweep (win %d vs %d, mac %d vs %d)", len(fullWin), len(prFull.shards("windows")), len(fullMac), len(prFull.shards("macos")))
+	}
+	releasePR := runPlanEnv([]string{"PR_SWEEP_FULL=true"}, "pull_request", "label", "true")
+	if !slices.Equal(releasePR.shards("windows"), fullWin) {
+		t.Errorf("release/* PR Windows shards = %v, want full %v", releasePR.shards("windows"), fullWin)
+	}
+	if !slices.Equal(releasePR.shards("macos"), fullMac) {
+		t.Errorf("release/* PR macOS shards = %v, want full %v", releasePR.shards("macos"), fullMac)
+	}
+	for _, ev := range []string{"merge_group", "push", "schedule", "workflow_dispatch"} {
+		evPlan := runPlanEnv([]string{"PR_DRAFT=true"}, ev, "label", "false")
+		if !evPlan.Full {
+			t.Errorf("%s must stay full=true even if PR_DRAFT=true", ev)
+		}
+		if !slices.Equal(evPlan.shards("windows"), fullWin) {
+			t.Errorf("%s Windows shards = %v, want full %v", ev, evPlan.shards("windows"), fullWin)
+		}
+		if !slices.Equal(evPlan.shards("macos"), fullMac) {
+			t.Errorf("%s macOS shards = %v, want full %v", ev, evPlan.shards("macos"), fullMac)
+		}
+	}
+
+	// T3: Draft PR stays on light plan even when MODE is empty or FULL_REQUESTED=true.
+	for _, tc := range []struct{ mode, req string }{
+		{"", ""},
+		{"", "true"},
+		{"queue", "true"},
+		{"label", "true"},
+	} {
+		draftPlan := runPlanEnv([]string{"PR_DRAFT=true"}, "pull_request", tc.mode, tc.req)
+		if draftPlan.Full {
+			t.Errorf("draft PR (mode=%q req=%q) planned full=true, want light plan (full=false)", tc.mode, tc.req)
+		}
+		if len(draftPlan.shards("windows")) != 0 || len(draftPlan.shards("macos")) != 0 {
+			t.Errorf("draft PR (mode=%q req=%q) scheduled Windows=%v macOS=%v, want none", tc.mode, tc.req, draftPlan.shards("windows"), draftPlan.shards("macos"))
+		}
+	}
+
+	// Verify ci.yml wires PR_DRAFT, PR_SWEEP_FULL, sdk-smoke steps, and fail-fast: false on every matrix job.
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Strategy struct {
+				FailFast *bool `yaml:"fail-fast"`
+				Matrix   any   `yaml:"matrix"`
+			} `yaml:"strategy"`
+			Steps []struct {
+				ID   string            `yaml:"id"`
+				Name string            `yaml:"name"`
+				If   string            `yaml:"if"`
+				Env  map[string]string `yaml:"env"`
+				Run  string            `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(data, &wf); err != nil {
+		t.Fatal(err)
+	}
+	for name, job := range wf.Jobs {
+		if job.Strategy.Matrix != nil {
+			if job.Strategy.FailFast == nil || *job.Strategy.FailFast {
+				t.Errorf("matrix job %s must set strategy.fail-fast: false", name)
+			}
+		}
+	}
+	var checkedPlan, checkedImpact bool
+	for _, step := range wf.Jobs["changes"].Steps {
+		switch step.ID {
+		case "plan":
+			checkedPlan = true
+			if !strings.Contains(step.Env["PR_DRAFT"], "github.event.pull_request.draft == true") {
+				t.Errorf("plan PR_DRAFT = %q, want github.event.pull_request.draft == true", step.Env["PR_DRAFT"])
+			}
+			if !strings.Contains(step.Env["FULL_REQUESTED"], "github.event.pull_request.draft != true") {
+				t.Errorf("plan FULL_REQUESTED = %q, want draft guard", step.Env["FULL_REQUESTED"])
+			}
+			if !strings.Contains(step.Env["PR_SWEEP_FULL"], "release/") {
+				t.Errorf("plan PR_SWEEP_FULL = %q, want release/ branch check", step.Env["PR_SWEEP_FULL"])
+			}
+		case "impact":
+			checkedImpact = true
+			if !strings.Contains(step.Env["PR_DRAFT"], "github.event.pull_request.draft == true") {
+				t.Errorf("impact PR_DRAFT = %q, want github.event.pull_request.draft == true", step.Env["PR_DRAFT"])
+			}
+			if !strings.Contains(step.Run, "--draft") {
+				t.Errorf("impact step does not pass --draft to impact-plan.py:\n%s", step.Run)
+			}
+		}
+	}
+	if !checkedPlan || !checkedImpact {
+		t.Fatalf("changes job missing plan (%v) or impact (%v) step", checkedPlan, checkedImpact)
+	}
+	for _, osJob := range []string{"windows", "macos"} {
+		foundSmoke := false
+		for _, step := range wf.Jobs[osJob].Steps {
+			if strings.Contains(step.If, "matrix.shard == 'sdk-smoke'") && strings.Contains(step.Run, "TestFlagValuesAcrossSDKs") && strings.Contains(step.Run, "./test/extension-conformance") {
+				foundSmoke = true
+			}
+		}
+		if !foundSmoke {
+			t.Errorf("%s job missing sdk-smoke step running TestFlagValuesAcrossSDKs", osJob)
 		}
 	}
 }

@@ -88,6 +88,40 @@ class ImpactPlanTest(unittest.TestCase):
         self.assertEqual(kv["portmap-changed"], "true")
         self.assertEqual(kv["windows-impact"], "[]")
         self.assertEqual(len(json.loads(kv["linux-impact"])), 1)
+    def test_draft_pr_stays_on_light_impact_plan(self):
+        # T3: Draft pull requests never launch the full matrix even with ci:full,
+        # module-wide, release branch, or global trigger files.
+        for kwargs in [
+            {"event": "pull_request", "branch": "feat/x", "changed_files": ["ai/models.go"], "affected_packages": ["ai"], "full_label": True, "draft": True},
+            {"event": "pull_request", "branch": "feat/x", "changed_files": ["go.mod"], "affected_packages": ["ai"], "draft": True},
+            {"event": "pull_request", "branch": "feat/x", "changed_files": ["ai/models.go"], "affected_packages": ["ai"], "module_wide": True, "draft": True},
+            {"event": "pull_request", "branch": "release/0.9.5", "changed_files": ["ai/models.go"], "affected_packages": ["ai"], "draft": True},
+        ]:
+            plan = impact_plan.compute_plan(**kwargs)
+            self.assertFalse(plan["full"], f"expected full=False for draft PR {kwargs}")
+            self.assertEqual(plan["full_reason"], "")
+
+        # Non-PR events ignore draft and still run full.
+        for ev in ("merge_group", "push", "schedule", "workflow_dispatch"):
+            plan = impact_plan.compute_plan(
+                event=ev,
+                branch="main",
+                changed_files=["ai/models.go"],
+                affected_packages=["ai"],
+                draft=True,
+            )
+            self.assertTrue(plan["full"], f"expected full=True for {ev} even with draft=True")
+
+        # Non-draft PR with ci:full still runs full.
+        ready_plan = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/x",
+            changed_files=["ai/models.go"],
+            affected_packages=["ai"],
+            full_label=True,
+            draft=False,
+        )
+        self.assertTrue(ready_plan["full"])
 
     def test_full_reasons_are_recorded(self):
         cases = [

@@ -103,12 +103,17 @@ def compute_plan(
     affected_packages: list[str],
     module_wide: bool = False,
     full_label: bool = False,
+    draft: bool = False,
     max_per_shard: int = 30,
 ) -> dict:
-    # Full fallback conditions
+    # Full fallback conditions. Draft pull requests stay on the light impact plan
+    # and never launch the full matrix even when ci:full, module-wide, or global
+    # files are touched (non-PR events ignore draft).
     full_reason = ""
     if event in ("schedule", "workflow_dispatch", "push", "merge_group"):
         full_reason = f"event={event}"
+    elif event == "pull_request" and draft:
+        full_reason = ""
     elif branch.startswith("release/"):
         full_reason = f"branch={branch}"
     elif full_label:
@@ -137,7 +142,6 @@ def compute_plan(
             "run_android": True,
             "run_toolchains": True,
         }
-
     linux_pkgs = sorted(set(affected_packages))
     linux_shards = shard_packages(linux_pkgs, max_per_shard=max_per_shard)
 
@@ -214,6 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--branch", default="")
     parser.add_argument("--full-label", action="store_true")
     parser.add_argument("--full-requested", action="store_true")
+    parser.add_argument("--draft", action="store_true")
     parser.add_argument("--max-per-shard", type=int, default=30)
     parser.add_argument("--portmap-packages-out", default="")
     parser.add_argument("--github-output", action="store_true")
@@ -232,9 +237,9 @@ def main(argv: list[str] | None = None) -> int:
         affected_packages=affected,
         module_wide=module_wide,
         full_label=args.full_label or args.full_requested,
+        draft=args.draft,
         max_per_shard=args.max_per_shard,
     )
-
     if args.portmap_packages_out:
         out_path = Path(args.portmap_packages_out)
         out_path.parent.mkdir(parents=True, exist_ok=True)

@@ -19,6 +19,14 @@
 # PORTMAP_REQUESTED (optional env var, default "true" — fail closed) controls whether the portmap-1..12 shards are included
 # on a pull_request full run. Every non-pull_request event (merge_group, schedule, workflow_dispatch, push) always includes
 # portmap-1..12 regardless of PORTMAP_REQUESTED.
+#
+# PR_DRAFT (optional env var, default "false"): when "true" on a pull_request event, the PR stays on the light plan and
+# never launches the full matrix (even when MODE is empty or FULL_REQUESTED is "true"). Non-PR events ignore PR_DRAFT.
+#
+# PR_SWEEP_FULL (optional env var, default "false"): on a pull_request full run (not release/* branches, merge_group, push,
+# schedule, or workflow_dispatch), Windows and macOS keep only the OS-specific native shards plus a single SDK smoke pass
+# (windows: native-1..4 + sdk-smoke; macos: native + sdk-smoke) instead of sweeping every OS-independent shard. Set
+# PR_SWEEP_FULL=true (e.g. for release/* PRs) to run the full Windows/macOS sweep on a pull_request.
 
 # Usage: ci-plan.sh <event> <mode> <full-requested> [tiers-file]
 set -euo pipefail
@@ -28,6 +36,8 @@ mode=${2-}
 requested=${3-}
 table=${4:-$(dirname "$0")/ci-tiers.txt}
 portmap_requested=${PORTMAP_REQUESTED:-true}
+pr_draft=${PR_DRAFT:-false}
+pr_sweep_full=${PR_SWEEP_FULL:-false}
 
 case "$mode" in
   "" | queue | label) ;;
@@ -45,12 +55,35 @@ case "$portmap_requested" in
     ;;
 esac
 
+case "$pr_draft" in
+  "" | false) pr_draft=false ;;
+  true) ;;
+  *)
+    echo "PR_DRAFT is \"$pr_draft\", want true or false" >&2
+    exit 1
+    ;;
+esac
+
+case "$pr_sweep_full" in
+  "" | false) pr_sweep_full=false ;;
+  true) ;;
+  *)
+    echo "PR_SWEEP_FULL is \"$pr_sweep_full\", want true or false" >&2
+    exit 1
+    ;;
+esac
+
 
 full=true
 required=false
-if [ "$event" = pull_request ] && [ -n "$mode" ]; then
-  [ "$requested" = true ] || full=false
-  [ "$mode" = label ] && required=true
+if [ "$event" = pull_request ]; then
+  if [ "$pr_draft" = true ]; then
+    full=false
+    [ "$mode" = label ] && required=true
+  elif [ -n "$mode" ]; then
+    [ "$requested" = true ] || full=false
+    [ "$mode" = label ] && required=true
+  fi
 fi
 
 include_portmap=true
@@ -58,9 +91,14 @@ if [ "$event" = pull_request ] && [ "$portmap_requested" = false ]; then
   include_portmap=false
 fi
 
+pr_os_trim=false
+if [ "$event" = pull_request ] && [ "$full" = true ] && [ "$pr_sweep_full" != true ]; then
+  pr_os_trim=true
+fi
+
 echo "full=$full"
 echo "full-required=$required"
-awk -F'|' -v full="$full" -v include_portmap="$include_portmap" '
+awk -F'|' -v full="$full" -v include_portmap="$include_portmap" -v pr_os_trim="$pr_os_trim" '
   function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
   /^[ \t]*(#|$)/ { next }
   {
@@ -75,6 +113,8 @@ awk -F'|' -v full="$full" -v include_portmap="$include_portmap" '
     if (seen[job SUBSEP shard]++) { printf "ci-tiers.txt line %d: duplicate row %s | %s\n", NR, job, shard > "/dev/stderr"; bad = 1; next }
     runs = (full == "true" || tier == "pr") ? 1 : 0
     if (job == "linux" && shard ~ /^portmap-/ && include_portmap == "false") runs = 0
+    if (pr_os_trim == "true" && job == "windows" && shard !~ /^native-/) runs = 0
+    if (pr_os_trim == "true" && job == "macos" && shard != "native") runs = 0
     if (job == "single") { single[shard] = runs; singles[++nsingle] = shard; next }
     if (!runs) next
     if (job == "linux") {
@@ -88,6 +128,10 @@ awk -F'|' -v full="$full" -v include_portmap="$include_portmap" '
   }
   END {
     if (bad) exit 1
+    if (pr_os_trim == "true") {
+      if ("windows" in list) list["windows"] = list["windows"] ",{\"shard\":\"sdk-smoke\"}"
+      if ("macos" in list) list["macos"] = list["macos"] ",{\"shard\":\"sdk-smoke\"}"
+    }
     n = split("linux windows macos", jobs, " ")
     for (i = 1; i <= n; i++) {
       # Linux always runs: it is the one runner of the light run. Windows and macOS rows are all queue rows, so the light run has none.
