@@ -9,8 +9,8 @@ autofix-check: ## Unit-test the derived-file autofix tool that the bookkeeping j
 
 # ci-bookkeeping ci-bookkeeping-fast ci-bookkeeping-deep splits into fast (shallow checkout, gates shards) and deep (full git history, runs in parallel with shards).
 # Running `make ci-bookkeeping` locally runs both.
-ci-bookkeeping-fast: autofix-check divergences-drift piglet-strip-ids-drift sdk-bundles-drift custom-factory-ledger-drift lint-scenarios port-map-drift coverage-drift divergence-consistency divergence-quality divergence-guard gui-import-guard test-provenance docs-drift perf-scoreboard-check
-ci-bookkeeping-deep: known-gaps-drift module-pins bug-ledger-check
+ci-bookkeeping-fast: autofix-check divergences-drift piglet-strip-ids-drift sdk-bundles-drift custom-factory-ledger-drift lint-scenarios port-map-drift coverage-drift divergence-consistency divergence-quality divergence-guard gui-import-guard test-provenance perf-scoreboard-check
+ci-bookkeeping-deep: known-gaps-drift module-pins docs-drift bug-ledger-check
 ci-bookkeeping: ci-bookkeeping-fast ci-bookkeeping-deep
 ci-startup: startup-proxies
 ci-build: module-publication lint go-fix-clean race-coverage model-data-check fixture-guard source-hygiene node-runtime-drift vendor-pi-dist-drift
