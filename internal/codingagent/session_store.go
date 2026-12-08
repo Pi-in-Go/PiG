@@ -308,7 +308,10 @@ func newSlot(entry SessionEntry) pendingSlot {
 	slot := baseSlot(entry.Base())
 	slot.entry = entry
 	slot.setMessageKind(messageKindOf(entry))
-	if typed, ok := entry.(CustomEntry); ok {
+	switch typed := entry.(type) {
+	case CustomEntry:
+		slot.customType = typed.CustomType
+	case CustomMessageEntry:
 		slot.customType = typed.CustomType
 	}
 	return slot
@@ -347,6 +350,15 @@ func (s *Session) appendSlotLocked(pending pendingSlot, parent *string, raw []by
 		s.resident.set(idx, pending.entry)
 	}
 	s.byID.set(s, idx)
+	if slot.typ() == typeCustom || slot.typ() == typeCustomMessage {
+		ct := pending.customType
+		if ct == "" && len(raw) > 0 {
+			ct = rawCustomType(raw)
+		}
+		if ct != "" {
+			s.setCustomTypeLocked(idx, ct)
+		}
+	}
 	if slot.typ() == typeCustom && pending.customType == extension.VirtualModelStateEntry {
 		if s.virtualStateSlots == nil {
 			s.virtualStateSlots = make(map[int32]struct{})
@@ -388,6 +400,36 @@ func rawCustomType(raw []byte) string {
 		return ""
 	}
 	return probe.CustomType
+}
+
+// setCustomTypeLocked records customType for slot idx using a session-local string table. The caller holds s.mu for writing.
+func (s *Session) setCustomTypeLocked(idx int, customType string) {
+	if customType == "" {
+		return
+	}
+	if s.customTypeIDs == nil {
+		s.customTypeIDs = map[string]uint32{}
+		s.slotCustomTypes = map[int32]uint32{}
+	}
+	code, ok := s.customTypeIDs[customType]
+	if !ok {
+		s.customTypeTable = append(s.customTypeTable, customType)
+		code = uint32(len(s.customTypeTable))
+		s.customTypeIDs[customType] = code
+	}
+	s.slotCustomTypes[int32(idx)] = code
+}
+
+// customTypeAtLocked returns the indexed customType for slot idx, or "" when none was recorded. The caller holds s.mu.
+func (s *Session) customTypeAtLocked(idx int) string {
+	if s.slotCustomTypes == nil {
+		return ""
+	}
+	code := s.slotCustomTypes[int32(idx)]
+	if code == 0 || int(code) > len(s.customTypeTable) {
+		return ""
+	}
+	return s.customTypeTable[code-1]
 }
 
 // VirtualRouterStateEntries reads only the reserved state records on the active context branch.
