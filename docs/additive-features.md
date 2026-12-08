@@ -2597,6 +2597,31 @@ Remove when: upstream Pi adds equivalent tool hooks and profile defaults, or PiG
 Approval: owner approved 2026-11-29 for v0.9.0 (`TERN-CLAUDE-CHANNEL.md` 2026-11-29T02:11Z).
 SCRUTINIZED:approved 2026-11-29 text-sha256:478cf3c31def540b
 
+## D667 Go hosts can advertise MCP extension capabilities
+
+Summary: An embedding Go host can advertise MCP extension settings on a connection and keep them across reconnects without changing the stock handshake.
+
+Audience: author
+
+Stock disposition: inert capability. Stock PiG does not populate the option and sends the same capabilities it sent before.
+
+What: `mcpext.ConnectionOptions.ClientExtensions` snapshots the settings for one
+connection. The MCP client advertises them in classic `initialize` and stateless
+request metadata. An empty option leaves existing capabilities unchanged.
+The host remains responsible for rendering, tool visibility and permissions.
+
+Why: An embedding host implementing MCP Apps should not need a transport wrapper
+that rewrites JSON-RPC requests or replaces PiG's connection management.
+
+Call-site markers: `coding/mcpext/runtime.go` (`ConnectionOptions.ClientExtensions`).
+
+Locked by: `TestConnectionClientExtensions`, `TestConnectionClientExtensionsIsolation`,
+and `TestConnectionClientExtensionsRejectInvalidSettings` in `coding/mcpext`.
+
+Remove when: the equivalent capability declaration is provided by the upstream connection factory.
+
+Approval: pending maintainer review of the Go embedding option tracked in #601.
+
 ## D670 Per-session command lookup for extensions that launch `pi`
 
 Summary: `--pi-shim=pig` lets extensions and tools that launch `pi` run this PiG binary without installing a system-wide alias.
