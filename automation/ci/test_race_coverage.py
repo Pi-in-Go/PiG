@@ -128,7 +128,7 @@ class RaceCoverageTests(unittest.TestCase):
 
     def test_nested_module_entry_covers_subpackages_and_no_subpackage_listed(self):
         # Verify real automation/ci/race-packages.txt has no entry pointing inside a nested module
-        # (e.g. ./automation/ci/cidag/cmd/cidag when ./automation/ci/cidag/go.mod exists),
+        # (e.g. ./automation/ci/gocacheprog/cmd when ./automation/ci/gocacheprog/go.mod exists),
         # because test-race-nightly.sh runs plain entries from the root module.
         repo_root = Path(__file__).resolve().parents[2]
         list_path = repo_root / "automation" / "ci" / "race-packages.txt"

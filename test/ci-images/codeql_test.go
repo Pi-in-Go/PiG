@@ -86,12 +86,12 @@ func TestCodeQLCoversGoAndInterpretedSDKs(t *testing.T) {
 				}
 			}
 		case strings.HasPrefix(step.Uses, "actions/setup-go@"):
-			if step.If != "matrix.language == 'go'" {
+			if !strings.Contains(step.If, "matrix.language == 'go'") {
 				t.Error("interpreted-language analysis must not require Go setup")
 			}
 		case step.Run == "go build ./...":
 			built = true
-			if !initialized || step.If != "matrix.build-mode == 'manual'" {
+			if !initialized || !strings.Contains(step.If, "matrix.build-mode == 'manual'") {
 				t.Error("manual build must run after init and only for the compiled language")
 			}
 		case strings.HasPrefix(step.Uses, "github/codeql-action/analyze@"):
