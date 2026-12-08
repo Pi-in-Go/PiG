@@ -7,16 +7,18 @@ Exits non-zero when any locked path changed between `red_commit` and `head`:
   - anything under `testdata/`, `test/`, `*/oracle/`, `fixtures/`, `fixture/`,
     or `internal/testenv/`
   - `*.golden`, `*.snap`, or `*fixture*` (non-markdown)
-  - any path or glob listed in the optional `--order <path>` JSON work order's
-    `targets.locked_paths` (or top-level `locked_paths`)
+  - any path, directory, or glob listed in the optional `--order <path>` JSON
+    work order's `targets.locked_paths` and/or top-level `locked_paths` (unioned)
 
 Fails closed on empty range (`red_commit == head`), non-ancestor `red_commit`,
-or missing/invalid inputs. Prints one changed path per line.
+duplicate JSON keys, or missing/invalid inputs. Prints one changed path per line.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -24,17 +26,27 @@ from pathlib import Path
 from typing import Any
 
 LOCKED_DIR_SEGMENTS = {"testdata", "fixtures", "fixture", "oracle"}
+_GIT_DIFF_SAFE_FLAGS = ("--no-ext-diff", "--no-textconv", "--text")
 
 
 class TestLockError(RuntimeError):
     """Raised when inputs or git revisions are missing or invalid."""
 
 
+def _git_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
 def _run_git(repo_root: Path, args: list[str]) -> str:
     proc = subprocess.run(
         ["git", "-c", "core.quotePath=false", "-C", str(repo_root), *args],
         text=True,
+        encoding="utf-8",
+        errors="replace",
         capture_output=True,
+        env=_git_env(),
         check=False,
     )
     if proc.returncode != 0:
@@ -48,16 +60,23 @@ def _is_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
         ["git", "-C", str(repo_root), "merge-base", "--is-ancestor", ancestor, descendant],
         text=True,
         capture_output=True,
+        env=_git_env(),
         check=False,
     )
     return proc.returncode == 0
 
 
 def _normalize_rel_path(path: str) -> str:
-    norm = path.strip()
+    """Normalize a repo-relative path: collapse // and /./, strip leading ./ and trailing /."""
+    raw = path.strip()
+    if not raw:
+        return ""
+    norm = posixpath.normpath(raw)
+    if norm == ".":
+        return ""
     while norm.startswith("./"):
         norm = norm[2:]
-    return norm
+    return norm.rstrip("/")
 
 
 def _glob_to_regex(pattern: str) -> re.Pattern[str]:
@@ -110,41 +129,70 @@ def _matches_rule(file_path: str, rule: str) -> bool:
     norm_rule = _normalize_rel_path(rule)
     if not norm_file or not norm_rule:
         return False
-    if norm_rule.endswith("/"):
-        return norm_file.startswith(norm_rule)
     if any(ch in norm_rule for ch in "*?["):
         return _glob_to_regex(norm_rule).match(norm_file) is not None
-    return norm_file == norm_rule
+    # Match exact file path OR any file under directory `norm_rule/...`
+    # (so `shared`, `shared/`, `shared//`, `expected/./sub` all match files beneath them).
+    return norm_file == norm_rule or norm_file.startswith(norm_rule + "/")
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, val in pairs:
+        if key in obj:
+            raise TestLockError(f"duplicate JSON key in work order: {key!r}")
+        obj[key] = val
+    return obj
+
+
+def _validate_locked_list(raw: Any, field_name: str) -> list[str]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise TestLockError(f"{field_name} must be a list")
+    out: list[str] = []
+    for idx, item in enumerate(raw):
+        if not isinstance(item, str) or not item.strip():
+            raise TestLockError(
+                f"{field_name}[{idx}] must be a non-empty string, got {type(item).__name__}: {item!r}"
+            )
+        norm = _normalize_rel_path(item)
+        if not norm:
+            raise TestLockError(f"{field_name}[{idx}] normalizes to empty path: {item!r}")
+        out.append(norm)
+    return out
 
 
 def load_order_locked_paths(order_path: Path) -> list[str]:
     if not order_path.is_file():
         raise TestLockError(f"work order file not found: {order_path}")
     try:
-        data: Any = json.loads(order_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        raw_text = order_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise TestLockError(f"failed to read work order JSON {order_path}: {exc}") from exc
+    try:
+        data: Any = json.loads(raw_text, object_pairs_hook=_reject_duplicate_json_keys)
+    except json.JSONDecodeError as exc:
         raise TestLockError(f"failed to parse work order JSON {order_path}: {exc}") from exc
     if not isinstance(data, dict):
         raise TestLockError(f"work order JSON must be an object: {order_path}")
 
     targets = data.get("targets")
-    raw: Any = None
-    if isinstance(targets, dict) and "locked_paths" in targets:
-        raw = targets.get("locked_paths")
-    elif "locked_paths" in data:
-        raw = data.get("locked_paths")
+    from_targets: list[str] = []
+    if targets is not None:
+        if not isinstance(targets, dict):
+            raise TestLockError("targets must be an object")
+        from_targets = _validate_locked_list(targets.get("locked_paths"), "targets.locked_paths")
+    from_top = _validate_locked_list(data.get("locked_paths"), "locked_paths")
 
-    if raw is None:
-        return []
-    if not isinstance(raw, list):
-        raise TestLockError("locked_paths must be a list")
+    # Union targets.locked_paths and top-level locked_paths so an empty list in one
+    # never silently shadows a non-empty list in the other.
     out: list[str] = []
-    for idx, item in enumerate(raw):
-        if not isinstance(item, str) or not item.strip():
-            raise TestLockError(
-                f"locked_paths[{idx}] must be a non-empty string, got {type(item).__name__}: {item!r}"
-            )
-        out.append(item.strip())
+    seen: set[str] = set()
+    for item in [*from_targets, *from_top]:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
     return out
 
 
@@ -228,7 +276,10 @@ def check_test_lock(
     # Check both old and new paths for renames/copies (-M with --name-status -z)
     # so renaming a locked test file out of *_test.go or out of testdata/ is caught,
     # and non-ASCII paths are never C-quoted.
-    ns_out = _run_git(repo_root, ["diff", "--name-status", "-z", "-M", f"{red_sha}..{head_sha}"])
+    ns_out = _run_git(
+        repo_root,
+        ["diff", *_GIT_DIFF_SAFE_FLAGS, "--name-status", "-z", "-M", f"{red_sha}..{head_sha}"],
+    )
     entries = _parse_name_status_z(ns_out)
     if not entries:
         raise TestLockError(f"empty diff between {red_sha[:12]} and {head_sha[:12]}")
@@ -261,7 +312,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--work-order",
         dest="order",
         default=None,
-        help="Optional JSON work order path whose targets.locked_paths are also locked.",
+        help="Optional JSON work order path whose locked_paths are also locked.",
     )
     return ap.parse_args(argv)
 

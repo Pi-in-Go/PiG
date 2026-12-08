@@ -690,6 +690,140 @@ class WorkOrderTests(unittest.TestCase):
         self.assertNotEqual(rc, 0)
         self.assertIn("'go'", buf_err.getvalue())
 
+    # --- Round-2 review regression tests (B6, C3, C4, C5, C7) ---
+
+    def test_regression_b6_bare_filename_single_dir_only_and_bare_globs(self) -> None:
+        tracked = {
+            "internal/codingagent/tools/shell_config.go",
+            "internal/codingagent/tools/bash_group_unix.go",
+            "internal/codingagent/tools/bash_group_windows.go",
+            "internal/codingagent/tools/find.go",
+            "internal/shellconfig/shellconfig.go",
+            "internal/shellconfig/find.go",
+            "internal/shellconfig/default_unix.go",
+            "internal/shellconfig/default_windows.go",
+        }
+        # Multi-directory row: bare `find.go` and bare globs are ambiguous -> unresolved_targets,
+        # NEVER silently owning `internal/codingagent/tools/find.go`.
+        res_multi, unres_multi = work_order._validate_and_resolve_go_targets(
+            [
+                "internal/codingagent/tools/shell_config.go",
+                "internal/shellconfig/shellconfig.go",
+                "find.go",
+                "bash_group_*.go",
+            ],
+            self.pig,
+            tracked,
+        )
+        self.assertEqual(
+            res_multi,
+            ["internal/codingagent/tools/shell_config.go", "internal/shellconfig/shellconfig.go"],
+        )
+        self.assertEqual(unres_multi, ["find.go", "bash_group_*.go"])
+        self.assertNotIn("internal/codingagent/tools/find.go", res_multi)
+
+        # Single-directory row: bare filename AND bare glob (`bash_group_*.go`) resolve against that dir.
+        res_single, unres_single = work_order._validate_and_resolve_go_targets(
+            [
+                "internal/codingagent/tools/shell_config.go",
+                "find.go",
+                "bash_group_*.go",
+            ],
+            self.pig,
+            tracked,
+        )
+        self.assertEqual(
+            res_single,
+            [
+                "internal/codingagent/tools/shell_config.go",
+                "internal/codingagent/tools/find.go",
+                "internal/codingagent/tools/bash_group_*.go",
+            ],
+        )
+        self.assertEqual(unres_single, [])
+
+    def test_regression_c3_c4_rejects_broad_globs_untracked_and_outside_repo(self) -> None:
+        # Create an untracked file inside repo and a file outside repo root.
+        (self.pig / "pkg/foo/untracked.go").write_text("package foo\n", encoding="utf-8")
+        outside = self.root / "outside.go"
+        outside.write_text("package outside\n", encoding="utf-8")
+        tracked = work_order._list_tracked_repo_files(self.pig)
+
+        res, unres = work_order._validate_and_resolve_go_targets(
+            [
+                "pkg/foo/foo.go",
+                "pkg/foo/untracked.go",
+                "../outside.go",
+                "**/*.go",
+                "**",
+                "*",
+                "*.go",
+                "pkg/foo/*",
+            ],
+            self.pig,
+            tracked,
+        )
+        self.assertEqual(res, ["pkg/foo/foo.go"])
+        self.assertEqual(
+            unres,
+            ["pkg/foo/untracked.go", "../outside.go", "**/*.go", "**", "*", "*.go", "pkg/foo/*"],
+        )
+
+    def test_regression_c5_ports_comment_exact_path_match(self) -> None:
+        _write_and_commit(
+            self.pig,
+            {
+                "pkg/foo/tsx_only.go": (
+                    "package foo\n\n"
+                    "// Ports packages/coding-agent/src/core/foo.tsx\n"
+                    "func TsxOnly() {}\n"
+                ),
+            },
+            "add tsx ports comment",
+        )
+        hits = work_order.find_ports_comment_targets(
+            self.pig,
+            ["packages/coding-agent/src/core/foo.ts"],
+        )
+        self.assertIn("pkg/foo/foo.go", hits["packages/coding-agent/src/core/foo.ts"])
+        self.assertNotIn("pkg/foo/tsx_only.go", hits["packages/coding-agent/src/core/foo.ts"])
+
+    def test_regression_c7_non_utf8_upstream_diff_does_not_crash(self) -> None:
+        # Commit a latin-1 (0xe9) byte in an upstream .ts file and test both --range and --commits.
+        latin1_path = self.upstream / "packages/coding-agent/src/core/foo.ts"
+        latin1_path.write_bytes(b"export function foo(): number { /* caf\xe9 */ return 99; }\n")
+        _git(self.upstream, "add", "packages/coding-agent/src/core/foo.ts")
+        _git(self.upstream, "commit", "-m", "latin1 byte in ts")
+        c_latin1 = _git(self.upstream, "rev-parse", "HEAD")
+
+        diff_r, status_r, _, _ = work_order.compute_net_diff(
+            self.upstream,
+            commits=[c_latin1],
+            base_sha=f"{c_latin1}^",
+            head_sha=c_latin1,
+            in_scope_dirs=["packages/coding-agent"],
+            use_range_diff=True,
+        )
+        self.assertIn("packages/coding-agent/src/core/foo.ts", status_r)
+        self.assertIn("caf\ufffd", diff_r)
+
+        # Also test multi-commit apply path (_build_applied_commit_list_diff) with latin-1 bytes.
+        latin1_path.write_bytes(b"export function foo(): number { /* caf\xe9 2 */ return 100; }\n")
+        _git(self.upstream, "add", "packages/coding-agent/src/core/foo.ts")
+        _git(self.upstream, "commit", "-m", "latin1 byte 2")
+        c_latin2 = _git(self.upstream, "rev-parse", "HEAD")
+
+        diff_c, status_c, _, _ = work_order.compute_net_diff(
+            self.upstream,
+            commits=[c_latin1, c_latin2],
+            base_sha=f"{c_latin1}^",
+            head_sha=c_latin2,
+            in_scope_dirs=["packages/coding-agent"],
+            use_range_diff=False,
+        )
+        self.assertIn("packages/coding-agent/src/core/foo.ts", status_c)
+        self.assertIn("caf\ufffd 2", diff_c)
+
 
 if __name__ == "__main__":
     unittest.main()

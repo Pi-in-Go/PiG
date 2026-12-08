@@ -239,6 +239,74 @@ class TestLockTests(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("repo directory does not exist", err)
 
+    # --- Round-2 review regression tests (B5, C2, C3) ---
+
+    def test_regression_b5_locked_paths_normalization_and_union(self) -> None:
+        # Directory entries without trailing slash, with `//`, and with `/./` must all match.
+        order_path = self.root / "order_b5_norm.json"
+        order_path.write_text(
+            json.dumps({
+                "targets": {
+                    "locked_paths": ["shared", "expected/./sub//", "shared//expected.json"],
+                }
+            }),
+            encoding="utf-8",
+        )
+        green = _write_and_commit(
+            self.repo,
+            {
+                "shared/expected.json": "{\"e\":2}\n",
+                "expected/sub/want.json": "{\"w\":2}\n",
+            },
+            "edit normalized locked paths",
+        )
+        rc, out, _ = self._run_cli(self.red, green, order=order_path)
+        self.assertEqual(rc, 1, msg=out)
+        self.assertEqual(
+            out.strip().splitlines(),
+            ["expected/sub/want.json", "shared/expected.json"],
+        )
+
+        # Empty targets.locked_paths must NOT shadow non-empty top-level locked_paths.
+        order_union = self.root / "order_b5_union.json"
+        order_union.write_text(
+            json.dumps({
+                "locked_paths": ["shared/"],
+                "targets": {"locked_paths": []},
+            }),
+            encoding="utf-8",
+        )
+        rc2, out2, _ = self._run_cli(self.red, green, order=order_union)
+        self.assertEqual(rc2, 1, msg=out2)
+        self.assertEqual(out2.strip().splitlines(), ["shared/expected.json"])
+
+    def test_regression_c2_ignores_replace_refs_and_ext_diff(self) -> None:
+        green = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo_test.go": "package foo\n// weakened\n"},
+            "weaken test",
+        )
+        _git(self.repo, "config", "diff.external", "/bin/true")
+        _git(self.repo, "replace", self.red, green)
+        rc, out, _ = self._run_cli(self.red, green)
+        self.assertEqual(rc, 1, msg=out)
+        self.assertEqual(out.strip().splitlines(), ["pkg/foo/foo_test.go"])
+
+    def test_regression_c3_rejects_duplicate_json_keys(self) -> None:
+        green = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": "package foo\nfunc Foo() int { return 99 }\n"},
+            "clean change",
+        )
+        dup_order = self.root / "dup_order.json"
+        dup_order.write_text(
+            '{"locked_paths": ["shared/"], "locked_paths": []}',
+            encoding="utf-8",
+        )
+        rc, _, err = self._run_cli(self.red, green, order=dup_order)
+        self.assertEqual(rc, 2, msg=err)
+        self.assertIn("duplicate JSON key", err)
+
 
 if __name__ == "__main__":
     unittest.main()

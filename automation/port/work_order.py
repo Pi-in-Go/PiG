@@ -142,6 +142,14 @@ def _matches_glob(path: str, pattern: str) -> bool:
     return path == pattern
 
 
+_GIT_DIFF_SAFE_FLAGS = ("--no-ext-diff", "--no-textconv", "--text")
+
+
+def _git_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+    env = (base_env if base_env is not None else os.environ).copy()
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
 def _run(
     cmd: list[str],
     *,
@@ -154,9 +162,11 @@ def _run(
         proc = subprocess.run(
             cmd,
             cwd=str(cwd) if cwd is not None else None,
-            env=env,
+            env=_git_env(env) if cmd and cmd[0] == "git" else env,
             input=input_text,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             capture_output=True,
             check=False,
         )
@@ -292,56 +302,95 @@ def _list_tracked_repo_files(repo_root: Path) -> set[str]:
     return out
 
 
+def _is_overly_broad_glob(pattern: str) -> bool:
+    """Return True if a glob is recursive (`**`), a bare root wildcard (`*`, `*.go`),
+    or a directory-wide catch-all (`dir/*`, `dir/`)."""
+    if "**" in pattern:
+        return True
+    stripped = pattern.rstrip("/")
+    if not stripped:
+        return True
+    if pattern.endswith("/") or stripped.endswith("/*"):
+        return True
+    if "/" not in stripped and any(ch in stripped for ch in "*?["):
+        return True
+    return False
+
+
+def _is_safe_repo_rel(rel: str) -> bool:
+    """Return True iff `rel` is a normalized, repo-relative path that does not escape repo root."""
+    if not rel or rel.startswith("/"):
+        return False
+    parts = rel.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return False
+    return True
+
+
 def _validate_and_resolve_go_targets(
     raw_targets: list[str],
     repo_root: Path,
     tracked_files: set[str],
 ) -> tuple[list[str], list[str]]:
-    """Validate Go target tokens from PORT_MAP.md against the actual repo tree.
+    """Validate Go target tokens from PORT_MAP.md against tracked repo files.
 
     Returns `(resolved_targets, unresolved_targets)`.
-    - A glob token is accepted ONLY if it matches at least one tracked file.
-    - A path with a directory separator is accepted ONLY if it exists in `tracked_files`
-      or as a file under `repo_root`.
-    - A bare filename (no `/`) is accepted if it exists at repo root, otherwise resolved
-      against the directories of the row's already-resolved targets; if still not found
-      it is reported in `unresolved_targets` and NEVER silently owned at the root.
+    - Only tracked files inside `repo_root` are accepted (never untracked files or `../...`).
+    - Overly broad globs (`**`, `*`, `*.go`, `dir/*`) are rejected into `unresolved_targets`.
+    - A directory-qualified glob token is accepted ONLY if it matches at least one tracked file.
+    - A path with a directory separator is accepted ONLY if it is in `tracked_files`.
+    - A bare filename or bare glob (no `/`, e.g. `bash_group_*.go`, `default_*.go`) is
+      accepted at repo root if tracked there; otherwise it is resolved ONLY when the row's
+      explicit targets all live in a SINGLE directory. If the row spans multiple directories
+      (ambiguous), the bare token is placed in `unresolved_targets` instead of guessing.
     """
     resolved: list[str] = []
     seen_resolved: set[str] = set()
     bare_candidates: list[str] = []
     unresolved: list[str] = []
 
-    def _exists(rel: str) -> bool:
-        return rel in tracked_files or (repo_root / rel).is_file()
+    def _is_tracked(rel: str) -> bool:
+        return _is_safe_repo_rel(rel) and rel in tracked_files
 
     def _add_resolved(rel: str) -> None:
         if rel not in seen_resolved:
             seen_resolved.add(rel)
             resolved.append(rel)
 
-    # First pass: handle globs and explicit directory paths.
+    # First pass: handle directory-qualified globs and explicit directory paths.
     for tok in raw_targets:
         clean = tok.strip()
         while clean.startswith("./"):
             clean = clean[2:]
         if not clean:
             continue
-        if any(ch in clean for ch in "*?["):
-            pat = _glob_to_regex(clean)
-            if any(pat.match(f) for f in tracked_files):
-                _add_resolved(clean)
-            else:
+        if clean.startswith("/") or ".." in clean.split("/"):
+            unresolved.append(clean)
+            continue
+        has_glob = any(ch in clean for ch in "*?[")
+        if "/" not in clean:
+            # Defer bare filenames AND bare globs (e.g. `bash_group_*.go`) to pass 2,
+            # rejecting recursive `**` or catch-all `*` / `*.go` immediately.
+            if has_glob and ("**" in clean or clean in ("*", "*.go")):
                 unresolved.append(clean)
-        elif "/" in clean:
-            if _exists(clean):
-                _add_resolved(clean)
             else:
+                bare_candidates.append(clean)
+        elif has_glob:
+            if _is_overly_broad_glob(clean):
                 unresolved.append(clean)
+            else:
+                pat = _glob_to_regex(clean)
+                if any(pat.match(f) for f in tracked_files):
+                    _add_resolved(clean)
+                else:
+                    unresolved.append(clean)
         else:
-            bare_candidates.append(clean)
+            if _is_tracked(clean):
+                _add_resolved(clean)
+            else:
+                unresolved.append(clean)
 
-    # Collect directories from resolved targets in this row to resolve bare filenames.
+    # Collect distinct directories from explicitly resolved targets in this row.
     row_dirs: list[str] = []
     seen_dirs: set[str] = set()
     for r in resolved:
@@ -350,17 +399,32 @@ def _validate_and_resolve_go_targets(
             seen_dirs.add(parent)
             row_dirs.append(parent)
 
-    # Second pass: resolve bare filenames.
+    single_row_dir = row_dirs[0] if len(row_dirs) == 1 else None
+
+    # Second pass: resolve bare filenames and bare globs ONLY against a single unambiguous row dir.
     for bare in bare_candidates:
-        if _exists(bare):
-            _add_resolved(bare)
-            continue
-        matched_in_row = [f"{d}/{bare}" for d in row_dirs if _exists(f"{d}/{bare}")]
-        if matched_in_row:
-            for cand in matched_in_row:
-                _add_resolved(cand)
+        has_glob = any(ch in bare for ch in "*?[")
+        if has_glob:
+            if single_row_dir is None:
+                unresolved.append(bare)
+                continue
+            qualified = f"{single_row_dir}/{bare}"
+            if _is_overly_broad_glob(qualified):
+                unresolved.append(bare)
+                continue
+            pat = _glob_to_regex(qualified)
+            if any(pat.match(f) for f in tracked_files):
+                _add_resolved(qualified)
+            else:
+                unresolved.append(bare)
         else:
-            unresolved.append(bare)
+            if _is_tracked(bare):
+                _add_resolved(bare)
+                continue
+            if single_row_dir is not None and _is_tracked(f"{single_row_dir}/{bare}"):
+                _add_resolved(f"{single_row_dir}/{bare}")
+            else:
+                unresolved.append(bare)
 
     return resolved, unresolved
 
@@ -415,8 +479,13 @@ def find_ports_comment_targets(repo_root: Path, upstream_paths: list[str]) -> di
         go_file, _, text = parts
         if not go_file.endswith(".go"):
             continue
+        # Extract exact path tokens following `// Ports` (do not match substrings like `a.ts` in `a.tsx`).
+        m_ports = re.search(r"//\s*Ports\b(.*)$", text)
+        if not m_ports:
+            continue
+        tokens = {tok.strip(".,;:()[]{}\"'`") for tok in m_ports.group(1).split()}
         for up in wanted:
-            if up in text and go_file not in result[up]:
+            if up in tokens and go_file not in result[up]:
                 result[up].append(go_file)
     return result
 
@@ -673,30 +742,43 @@ def _build_applied_commit_list_diff(
                 check=False,
             )
             parent_ref = parent_proc.stdout.strip() if parent_proc.returncode == 0 else EMPTY_TREE_SHA
-            patch_proc = _run(
+            patch_proc = subprocess.run(
                 _git_cmd_for_upstream(
                     upstream_repo,
-                    ["diff", "--binary", "-M", parent_ref, sha, "--", *in_scope_dirs],
+                    ["diff", *_GIT_DIFF_SAFE_FLAGS, "--binary", "-M", parent_ref, sha, "--", *in_scope_dirs],
                 ),
-                check=True,
+                capture_output=True,
+                env=_git_env(),
+                check=False,
             )
-            patch = patch_proc.stdout
-            if not patch.strip():
+            if patch_proc.returncode != 0:
+                msg = patch_proc.stderr.decode("utf-8", errors="replace").strip() or f"exit status {patch_proc.returncode}"
+                raise WorkOrderError(f"git diff for {sha[:12]} failed: {msg}")
+            patch_bytes = patch_proc.stdout
+            if not patch_bytes.strip():
                 continue
-            apply_proc = _run(
+            apply_proc = subprocess.run(
                 ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "apply", "--3way", "--index"],
-                input_text=patch,
+                input=patch_bytes,
+                capture_output=True,
+                env=_git_env(),
                 check=False,
             )
             if apply_proc.returncode != 0:
                 # Fallback without --3way (e.g. when blob ancestors aren't in tmp_repo).
-                apply_proc2 = _run(
+                apply_proc2 = subprocess.run(
                     ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "apply", "--index"],
-                    input_text=patch,
+                    input=patch_bytes,
+                    capture_output=True,
+                    env=_git_env(),
                     check=False,
                 )
                 if apply_proc2.returncode != 0:
-                    msg = apply_proc2.stderr.strip() or apply_proc.stderr.strip() or "git apply failed"
+                    msg = (
+                        apply_proc2.stderr.decode("utf-8", errors="replace").strip()
+                        or apply_proc.stderr.decode("utf-8", errors="replace").strip()
+                        or "git apply failed"
+                    )
                     raise WorkOrderError(
                         f"failed to apply commit {sha[:12]} cleanly onto base {base_sha[:12]} "
                         f"(likely conflict with interleaved commit): {msg}"
@@ -706,7 +788,7 @@ def _build_applied_commit_list_diff(
         tmp_head = _run(["git", "-C", str(tmp_repo), "rev-parse", "HEAD"]).stdout.strip()
 
         ns_out = _run(
-            ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "diff", "--name-status", "-z", "-M", tmp_base, tmp_head]
+            ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "diff", *_GIT_DIFF_SAFE_FLAGS, "--name-status", "-z", "-M", tmp_base, tmp_head]
         ).stdout
         entries = _parse_name_status_z(ns_out)
         status_map, rename_from = _status_map_from_name_status(entries, scope_prefixes)
@@ -722,6 +804,7 @@ def _build_applied_commit_list_diff(
                 "-C",
                 str(tmp_repo),
                 "diff",
+                *_GIT_DIFF_SAFE_FLAGS,
                 "--no-color",
                 "-M",
                 tmp_base,
@@ -807,7 +890,7 @@ def compute_net_diff(
     # Range mode or single commit: direct git diff base_sha..head_sha.
     ns_out = _git_upstream(
         upstream_repo,
-        ["diff", "--name-status", "-z", "-M", base_sha, head_sha, "--", *in_scope_dirs],
+        ["diff", *_GIT_DIFF_SAFE_FLAGS, "--name-status", "-z", "-M", base_sha, head_sha, "--", *in_scope_dirs],
     )
     entries = _parse_name_status_z(ns_out)
     status_map, rename_from = _status_map_from_name_status(entries, scope_prefixes)
@@ -817,7 +900,7 @@ def compute_net_diff(
     diff_paths = sorted(set(status_map.keys()) | set(rename_from.values()))
     diff_text = _git_upstream(
         upstream_repo,
-        ["diff", "--no-color", "-M", base_sha, head_sha, "--", *diff_paths],
+        ["diff", *_GIT_DIFF_SAFE_FLAGS, "--no-color", "-M", base_sha, head_sha, "--", *diff_paths],
     )
     return diff_text, status_map, rename_from, []
 
@@ -875,7 +958,7 @@ def compute_tree_diff(
         tmp_head = _run(["git", "-C", str(tmp_repo), "rev-parse", "HEAD"]).stdout.strip()
 
         ns_out = _run(
-            ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "diff", "--name-status", "-z", "-M", tmp_base, tmp_head]
+            ["git", "-c", "core.quotePath=false", "-C", str(tmp_repo), "diff", *_GIT_DIFF_SAFE_FLAGS, "--name-status", "-z", "-M", tmp_base, tmp_head]
         ).stdout
         entries = _parse_name_status_z(ns_out)
         status_map, rename_from = _status_map_from_name_status(entries, scope_prefixes)
@@ -891,6 +974,7 @@ def compute_tree_diff(
                 "-C",
                 str(tmp_repo),
                 "diff",
+                *_GIT_DIFF_SAFE_FLAGS,
                 "--no-color",
                 "-M",
                 tmp_base,
@@ -1321,7 +1405,10 @@ def build_work_order(
             proc = subprocess.run(
                 _git_cmd_for_upstream(upstream_repo, ["show", f"{rev}:{rel}"]),
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 capture_output=True,
+                env=_git_env(),
                 check=False,
             )
             return proc.stdout if proc.returncode == 0 else ""

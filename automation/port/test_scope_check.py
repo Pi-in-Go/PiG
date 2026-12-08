@@ -435,6 +435,252 @@ class ScopeCheckTests(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("failed to parse work order JSON", err)
 
+    # --- Round-2 review regression tests (B1-B5, C2, C3, C8) ---
+
+    def test_regression_b1_identifier_and_joined_placeholders(self) -> None:
+        self._write_order({
+            "work_order_id": "TEST-B1",
+            "targets": {"owned_go_files": ["pkg/foo/foo.go"], "required_symbols": []},
+        })
+        head = _write_and_commit(
+            self.repo,
+            {
+                "pkg/foo/foo.go": (
+                    "package foo\n\n"
+                    "var errUnimplemented, ErrNotImplemented, errTODO error\n\n"
+                    "func F() error {\n"
+                    "\tpanic(errUnimplemented)\n"
+                    "\tpanic(ErrNotImplemented)\n"
+                    "\tpanic(errTODO)\n"
+                    '\tpanic("TODO_later")\n'
+                    '\tpanic("todo1")\n'
+                    '\tpanic("notimplemented")\n'
+                    '\tpanic("not-implemented")\n'
+                    "\treturn nil //TODOlater\n"
+                    "}\n"
+                ),
+            },
+            "b1 placeholders",
+        )
+        rc, out, _ = self._run_cli(f"{self.base}..{head}")
+        self.assertEqual(rc, 1, msg=out)
+        lines = [ln for ln in out.strip().splitlines() if ln.startswith("PLACEHOLDER ")]
+        self.assertEqual(len(lines), 8, msg=out)
+
+    def test_regression_b2_nested_parens_in_errors_new_and_errorf(self) -> None:
+        self._write_order({
+            "work_order_id": "TEST-B2",
+            "targets": {"owned_go_files": ["pkg/foo/foo.go"], "required_symbols": []},
+        })
+        head = _write_and_commit(
+            self.repo,
+            {
+                "pkg/foo/foo.go": (
+                    "package foo\n\n"
+                    'import ("errors"; "fmt")\n\n'
+                    'func prefix() string { return "p: " }\n'
+                    "func F() error {\n"
+                    '\t_ = fmt.Errorf("f(): not implemented")\n'
+                    '\treturn errors.New(prefix() + "not implemented")\n'
+                    "}\n"
+                ),
+            },
+            "b2 nested parens",
+        )
+        rc, out, _ = self._run_cli(f"{self.base}..{head}")
+        self.assertEqual(rc, 1, msg=out)
+        lines = [ln for ln in out.strip().splitlines() if "not-implemented-error" in ln]
+        self.assertEqual(len(lines), 2, msg=out)
+
+    def test_regression_b3_full_file_lex_beats_hunk_boundary_tricks(self) -> None:
+        self._write_order({
+            "work_order_id": "TEST-B3",
+            "targets": {"owned_go_files": ["pkg/foo/foo.go"], "required_symbols": []},
+        })
+        # Trick 1: unchanged line inside raw string + `/*` closing raw string, followed by placeholders.
+        base2 = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": "package foo\n\nfunc Old() {}\n"},
+            "b3 base",
+        )
+        head1 = _write_and_commit(
+            self.repo,
+            {
+                "pkg/foo/foo.go": (
+                    "package foo\n"
+                    "var _ = `\n"
+                    "func Old() {}\n"
+                    "/*`\n"
+                    'func F(t interface{ Skip(...any) }) error {\n'
+                    '\tpanic("not implemented")\n'
+                    '\treturn errors.New("not implemented")\n'
+                    '\tt.Skip("x")\n'
+                    "}\n"
+                ),
+            },
+            "b3 raw string trick",
+        )
+        rc, out, _ = self._run_cli(f"{base2}..{head1}")
+        self.assertEqual(rc, 1, msg=out)
+        self.assertIn("placeholder-panic", out)
+        self.assertIn("not-implemented-error", out)
+        self.assertIn("skip-outside-test", out)
+
+        # Trick 2: `panic(` split across an unchanged blank line and `"TODO")`
+        base3 = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": "package foo\n\nfunc G() {\n\n}\n"},
+            "b3 split panic base",
+        )
+        head2 = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": 'package foo\n\nfunc G() {\n\tpanic(\n\n\t\t"TODO")\n}\n'},
+            "b3 split panic",
+        )
+        rc2, out2, _ = self._run_cli(f"{base3}..{head2}")
+        self.assertEqual(rc2, 1, msg=out2)
+        self.assertIn("placeholder-panic", out2)
+
+    def test_regression_b4_top_level_only_symbols_and_build_ignore(self) -> None:
+        self._write_order({
+            "work_order_id": "TEST-B4",
+            "targets": {
+                "owned_go_files": ["pkg/foo/foo.go"],
+                "required_symbols": ["NewClient"],
+            },
+        })
+        # Local var, local type, receiver method, and struct literal key in var(...) must ALL fail.
+        for label, src in [
+            ("local var", "package foo\n\nfunc F() {\n\tvar NewClient int\n\t_ = NewClient\n}\n"),
+            ("local type", "package foo\n\nfunc F() {\n\ttype NewClient struct{}\n\t_ = NewClient{}\n}\n"),
+            ("receiver method", "package foo\n\ntype junk struct{}\nfunc (j junk) NewClient() {}\n"),
+            ("struct literal key", "package foo\n\ntype cfg struct{ NewClient int }\nvar (\n\tc = cfg{\n\t\tNewClient: 1,\n\t}\n)\n"),
+            ("build ignore", "//go:build ignore\n\npackage foo\n\nfunc NewClient() {}\n"),
+            ("legacy build ignore", "// +build ignore\n\npackage foo\n\nfunc NewClient() {}\n"),
+        ]:
+            head = _write_and_commit(self.repo, {"pkg/foo/foo.go": src}, f"b4 {label}")
+            rc, out, _ = self._run_cli(f"{self.base}..{head}")
+            self.assertEqual(rc, 1, msg=f"case={label} out={out}")
+            self.assertIn("MISSING_SYMBOL NewClient", out, msg=f"case={label}")
+
+        # Grouped `type ( NewClient struct{} )` at top level MUST pass.
+        head_ok = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": "package foo\n\ntype (\n\tNewClient struct{}\n)\n"},
+            "b4 grouped type",
+        )
+        rc_ok, out_ok, _ = self._run_cli(f"{self.base}..{head_ok}")
+        self.assertEqual(rc_ok, 0, msg=out_ok)
+
+    def test_regression_b5_union_top_level_and_targets_lists(self) -> None:
+        # Empty targets.required_symbols must NOT shadow top-level required_symbols.
+        self._write_order({
+            "work_order_id": "TEST-B5",
+            "required_symbols": ["NewClient"],
+            "targets": {
+                "owned_go_files": ["pkg/foo/foo.go"],
+                "required_symbols": [],
+            },
+        })
+        head = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": "package foo\n\nfunc Other() {}\n"},
+            "b5 missing top-level required symbol",
+        )
+        rc, out, _ = self._run_cli(f"{self.base}..{head}")
+        self.assertEqual(rc, 1, msg=out)
+        self.assertIn("MISSING_SYMBOL NewClient", out)
+
+    def test_regression_c2_ignores_git_attributes_ext_diff_and_replace_refs(self) -> None:
+        self._write_order({
+            "work_order_id": "TEST-C2",
+            "targets": {"owned_go_files": ["pkg/foo/foo.go"], "required_symbols": []},
+        })
+        head = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": 'package foo\n\nfunc F() { panic("TODO") }\n'},
+            "c2 placeholder",
+        )
+        # Poison .git/info/attributes with `*.go -diff` and diff.external=/bin/true.
+        (self.repo / ".git" / "info" / "attributes").write_text("*.go -diff\n", encoding="utf-8")
+        _git(self.repo, "config", "diff.external", "/bin/true")
+        rc, out, _ = self._run_cli(f"{self.base}..{head}")
+        self.assertEqual(rc, 1, msg=out)
+        self.assertIn("PLACEHOLDER pkg/foo/foo.go", out)
+
+        # Poison git replace so base appears to already contain an out-of-scope edit.
+        out_of_scope_head = _write_and_commit(
+            self.repo,
+            {
+                "pkg/foo/foo.go": "package foo\n\nfunc F() {}\n",
+                "pkg/other/other.go": "package other\n\nfunc Sneaky() {}\n",
+            },
+            "c2 sneaky out of scope",
+        )
+        _git(self.repo, "replace", self.base, out_of_scope_head)
+        rc2, out2, _ = self._run_cli(f"{self.base}..{out_of_scope_head}")
+        self.assertEqual(rc2, 1, msg=out2)
+        self.assertIn("OUT_OF_SCOPE pkg/other/other.go", out2)
+
+    def test_regression_c3_rejects_overly_broad_globs_and_duplicate_json_keys(self) -> None:
+        head = _write_and_commit(
+            self.repo,
+            {"pkg/foo/foo.go": "package foo\n\nfunc F() {}\n"},
+            "c3 edit",
+        )
+        for bad_pattern in ("**", "*", "*.go", "pkg/foo/*", "pkg/foo/", "../outside.go"):
+            self._write_order({
+                "work_order_id": "TEST-C3",
+                "targets": {"owned_go_files": [bad_pattern]},
+            })
+            rc, _, err = self._run_cli(f"{self.base}..{head}")
+            self.assertEqual(rc, 2, msg=f"pattern={bad_pattern} err={err}")
+
+        # Overly broad changelog_path.
+        self._write_order({
+            "work_order_id": "TEST-C3-CL",
+            "targets": {"owned_go_files": ["pkg/foo/foo.go"]},
+            "constraints": {"changelog_path": "**"},
+        })
+        rc_cl, _, err_cl = self._run_cli(f"{self.base}..{head}")
+        self.assertEqual(rc_cl, 2, msg=err_cl)
+
+        # Duplicate JSON key must fail closed with exit 2.
+        dup_path = self.root / "dup.json"
+        dup_path.write_text(
+            '{"targets": {"owned_go_files": ["pkg/foo/foo.go"]}, "targets": {"owned_go_files": ["pkg/other/other.go"]}}',
+            encoding="utf-8",
+        )
+        rc_dup, _, err_dup = self._run_cli(f"{self.base}..{head}", order_path=dup_path)
+        self.assertEqual(rc_dup, 2, msg=err_dup)
+        self.assertIn("duplicate JSON key", err_dup)
+
+    def test_regression_c8_rejects_owned_file_turned_into_symlink_or_gitlink(self) -> None:
+        self._write_order({
+            "work_order_id": "TEST-C8",
+            "targets": {"owned_go_files": ["pkg/foo/foo.go"], "required_symbols": []},
+        })
+        # Replace owned Go file with a symlink (mode 120000).
+        target = self.repo / "pkg/foo/foo.go"
+        target.unlink()
+        target.symlink_to("../other/other.go")
+        _git(self.repo, "add", "pkg/foo/foo.go")
+        _git(self.repo, "commit", "-m", "turn owned file into symlink")
+        head_sym = _git(self.repo, "rev-parse", "HEAD")
+        rc_sym, out_sym, _ = self._run_cli(f"{self.base}..{head_sym}")
+        self.assertEqual(rc_sym, 1, msg=out_sym)
+        self.assertIn("FORBIDDEN_MODE pkg/foo/foo.go (symlink 120000)", out_sym)
+
+        # Replace owned path with a gitlink (mode 160000) via update-index.
+        _git(self.repo, "reset", "--hard", self.base)
+        _git(self.repo, "rm", "-q", "pkg/foo/foo.go")
+        _git(self.repo, "update-index", "--add", "--cacheinfo", f"160000,{self.base},pkg/foo/foo.go")
+        _git(self.repo, "commit", "-m", "turn owned file into gitlink")
+        head_gl = _git(self.repo, "rev-parse", "HEAD")
+        rc_gl, out_gl, _ = self._run_cli(f"{self.base}..{head_gl}")
+        self.assertEqual(rc_gl, 1, msg=out_gl)
+        self.assertIn("FORBIDDEN_MODE pkg/foo/foo.go (gitlink 160000)", out_gl)
+
 
 if __name__ == "__main__":
     unittest.main()
