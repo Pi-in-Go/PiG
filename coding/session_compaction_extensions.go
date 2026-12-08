@@ -26,13 +26,17 @@ type sessionCompactionData struct {
 func (s *Session) extensionCompaction(
 	ctx context.Context,
 	preparation *compaction.CompactionPreparation,
-	entries []icodingagent.SessionEntry,
+	hookBranch *icodingagent.CompactionBranchSnapshot,
 	customInstructions, reason string,
 	willRetry bool,
 ) (*sessionCompactionData, bool, error) {
 	runner := s.currentRunner()
 	if runner == nil || !runner.HasHandlers(icodingagent.EventSessionBeforeCompact) {
 		return nil, false, nil
+	}
+	entries, err := hookBranch.FullEntries(s.inner.Load())
+	if err != nil {
+		return nil, false, err
 	}
 	branchEntries := make([]extension.SessionEntry, len(entries))
 	copy(branchEntries, entries)

@@ -217,6 +217,12 @@ func (e CustomEntry) fileEntry() {}
 
 func (e CustomEntry) Raw() json.RawMessage { return rawOf(e.MarshalJSON) }
 
+// WithoutRecord is e without the record it was decoded from: it writes its fields.
+func (e CustomEntry) WithoutRecord() CustomEntry {
+	e.raw = nil
+	return e
+}
+
 func (e CustomEntry) MarshalJSON() ([]byte, error) {
 	if e.raw != nil {
 		return e.raw, nil
