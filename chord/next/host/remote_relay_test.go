@@ -158,6 +158,9 @@ func flushRelay(rel *relayed, workers *rawWorkers, extra ...*link.MemoryLink) {
 	for range 4 {
 		rel.Transported()
 		transported(extra...)
+		if rel.Server != nil {
+			flushed(rel.Server)
+		}
 		for _, peer := range workers.Peers() {
 			transported(peer.link.(*link.MemoryLink))
 		}
