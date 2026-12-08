@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	extsource "github.com/MichaelKinsy/PiG/coding/extension/source"
+	extsource "github.com/Pi-in-Go/PiG/coding/extension/source"
 )
 
 // writeLegacySDKAskModule writes a factory shaped like the owner's Pig 0.84
@@ -99,5 +99,78 @@ func TestHost_LegacySDKFactoryLoadsBesideCurrentSDKFactory(t *testing.T) {
 	}
 	if !found || h.ExtensionCount() != 2 {
 		t.Fatalf("legacy factory registered = %v, extension count = %d", found, h.ExtensionCount())
+	}
+}
+
+func TestHost_MichaelKinsyLegacySDKFactoryLoadsBesideCurrentSDKFactory(t *testing.T) {
+	home := t.TempDir()
+	isolateHome(t, home)
+	t.Setenv("PIG_HOME", filepath.Join(home, ".pig"))
+	root := t.TempDir()
+	extensionRoot := filepath.Join(root, "ask-mk")
+	for path, content := range map[string]string{
+		filepath.Join(root, ".sdk", "go.mod"):  "module " + extsource.LegacyMichaelKinsyGoSDKModulePath + "\n\ngo 1.26\n",
+		filepath.Join(root, ".sdk", "sdk.go"):  "package sdk\n\ntype Extension struct{}\ntype Context interface{}\ntype Schema map[string]any\nfunc New(string) *Extension { return &Extension{} }\nfunc (*Extension) Tool(string, string, Schema, func(Context, map[string]any) (any, error)) {}\n",
+		filepath.Join(extensionRoot, "go.mod"): "module example.com/legacy/ask-mk\n\ngo 1.26\n\nrequire " + extsource.LegacyMichaelKinsyGoSDKModulePath + " v0.9.0\n\nreplace " + extsource.LegacyMichaelKinsyGoSDKModulePath + " => ../.sdk\n",
+		filepath.Join(extensionRoot, "main.go"): `package askmk
+
+import "github.com/MichaelKinsy/PiG/extensions/sdk"
+
+func Extension() *sdk.Extension {
+	ext := sdk.New("ask-mk")
+	ext.Tool("ask_mk_tool", "ask mk", sdk.Schema{"type": "object"}, func(sdk.Context, map[string]any) (any, error) {
+		return map[string]any{"content": "legacy michaelkinsy ask ok"}, nil
+	})
+	return ext
+}
+`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	legacy, legacyDefinition, err := ResolveExtConfigWithIdentity(extensionRoot, "ask-mk")
+	if err != nil {
+		t.Fatalf("resolve michaelkinsy legacy factory: %v", err)
+	}
+	if legacyDefinition.SDKModulePath != extsource.LegacyMichaelKinsyGoSDKModulePath || legacy.SDKName != extsource.LegacyMichaelKinsyGoSDKModulePath {
+		t.Fatalf("legacy config = %+v definition = %+v", legacy, *legacyDefinition)
+	}
+	current, _, err := ResolveExtConfigWithIdentity(writePackedFactoryModule(t, "example.com/current/ext", "current", "current_tool"), "current")
+	if err != nil {
+		t.Fatalf("resolve current factory: %v", err)
+	}
+	cells := PlanCells([]ExtConfig{legacy, current}, nil)
+	if len(cells) != 2 || cells[0].SDK == cells[1].SDK {
+		t.Fatalf("michaelkinsy legacy and current SDK factories share a cell: %+v", cells)
+	}
+	h := NewHost(t.TempDir())
+	h.SetConfigLoader(func() ([]ExtConfig, error) { return []ExtConfig{legacy, current}, nil })
+	t.Cleanup(func() { h.Shutdown("test done") })
+	ctx, cancel := buildContext(t)
+	defer cancel()
+	if _, err := h.Reload(ctx); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	var found bool
+	for _, ext := range h.Extensions() {
+		tool, ok := ext.Tools["ask_mk_tool"]
+		if !ok {
+			continue
+		}
+		found = true
+		result, err := tool.Definition.Execute(ctx, "tc-mk", json.RawMessage(`{}`), nil)
+		if err != nil {
+			t.Fatalf("execute michaelkinsy legacy tool: %v", err)
+		}
+		if result.Text() != "legacy michaelkinsy ask ok" {
+			t.Fatalf("legacy tool result = %q", result.Text())
+		}
+	}
+	if !found || h.ExtensionCount() != 2 {
+		t.Fatalf("michaelkinsy legacy factory registered = %v, extension count = %d", found, h.ExtensionCount())
 	}
 }

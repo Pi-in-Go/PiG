@@ -10,8 +10,8 @@ import (
 
 	"golang.org/x/mod/modfile"
 
-	extsource "github.com/MichaelKinsy/PiG/coding/extension/source"
-	"github.com/MichaelKinsy/PiG/internal/testenv"
+	extsource "github.com/Pi-in-Go/PiG/coding/extension/source"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // writeLegacySDKFactory writes a factory module shaped like a Pig 0.84
@@ -160,5 +160,90 @@ func TestBuildGoPackedCellBuildsLegacySDKFactoryAgainstCurrentSDK(t *testing.T) 
 	}
 	if _, err := os.Stat(cell.BinaryPath); err != nil {
 		t.Fatalf("packed runner missing: %v", err)
+	}
+}
+
+func TestPackedGoMichaelKinsyLegacySDKFactoryBuilds(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds a Go extension runner")
+	}
+	currentSDK, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "extensions", "sdk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	testenv.SetHome(t, home)
+	t.Setenv("PIG_HOME", filepath.Join(home, ".pig"))
+	t.Setenv("PIG_SDK_GO_ROOT", currentSDK)
+	const oldOrgSDK = "github.com/MichaelKinsy/PiG/extensions/sdk"
+	root := t.TempDir()
+	oldSDK := filepath.Join(root, ".sdk")
+	extensionRoot := filepath.Join(root, "legacy-org-ask")
+	for path, content := range map[string]string{
+		filepath.Join(oldSDK, "go.mod"):        "module " + oldOrgSDK + "\n\ngo 1.26\n",
+		filepath.Join(oldSDK, "sdk.go"):        "package sdk\n\ntype Extension struct{}\nfunc New(string) *Extension { return &Extension{} }\n",
+		filepath.Join(extensionRoot, "go.mod"): "module example.com/legacy-org-ask\n\ngo 1.26\n\nrequire " + oldOrgSDK + " v0.9.0\n\nreplace " + oldOrgSDK + " => ../.sdk\n",
+		filepath.Join(extensionRoot, "main.go"): `package ask
+
+import sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
+
+func Extension() *sdk.Extension { return sdk.New("legacy-org-ask") }
+`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !extsource.IsGoSDKModulePath(oldOrgSDK) {
+		t.Fatalf("IsGoSDKModulePath(%q) = false, want true", oldOrgSDK)
+	}
+	if !extsource.IsLegacyGoSDKModulePath(oldOrgSDK) {
+		t.Fatalf("IsLegacyGoSDKModulePath(%q) = false, want true", oldOrgSDK)
+	}
+	cell, err := BuildGoPackedCell(t.Context(), t.TempDir(), "legacy-org-sdk", []GoExtension{{
+		Name: "legacy-org-ask", Root: extensionRoot, ModulePath: "example.com/legacy-org-ask", Package: "example.com/legacy-org-ask", Factory: "Extension", Hash: "legacy-org",
+	}})
+	if err != nil {
+		t.Fatalf("build MichaelKinsy legacy-SDK factory: %v", err)
+	}
+	if _, err := os.Stat(cell.BinaryPath); err != nil {
+		t.Fatalf("packed runner missing: %v", err)
+	}
+}
+
+func TestRenderGoModHandlesBothLegacySDKPathsWithoutCollision(t *testing.T) {
+	sdkRoot := t.TempDir()
+	ext1 := t.TempDir()
+	ext2 := t.TempDir()
+	for _, tc := range []struct{ dir, mod string }{
+		{ext1, extsource.LegacyGoSDKModulePath},
+		{ext2, extsource.LegacyMichaelKinsyGoSDKModulePath},
+	} {
+		content := "module example.com/ext\n\ngo 1.26\n\nrequire " + tc.mod + " v0.9.0\n"
+		if err := os.WriteFile(filepath.Join(tc.dir, "go.mod"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := renderGoMod([]GoExtension{
+		{Name: "a", Root: ext1, ModulePath: "example.com/a"},
+		{Name: "b", Root: ext2, ModulePath: "example.com/b"},
+	}, sdkRoot)
+	d1 := legacyGoSDKDirFor(extsource.LegacyGoSDKModulePath)
+	d2 := legacyGoSDKDirFor(extsource.LegacyMichaelKinsyGoSDKModulePath)
+	if d1 == d2 {
+		t.Fatalf("legacy SDK alias dirs collided: %q", d1)
+	}
+	for _, want := range []string{
+		"require " + extsource.LegacyGoSDKModulePath + " v0.9.0 // indirect\n",
+		"require " + extsource.LegacyMichaelKinsyGoSDKModulePath + " v0.9.0 // indirect\n",
+		"replace " + extsource.LegacyGoSDKModulePath + " => ./" + d1 + "\n",
+		"replace " + extsource.LegacyMichaelKinsyGoSDKModulePath + " => ./" + d2 + "\n",
+	} {
+		if count := strings.Count(got, want); count != 1 {
+			t.Fatalf("renderGoMod count(%q) = %d, want 1:\n%s", want, count, got)
+		}
 	}
 }

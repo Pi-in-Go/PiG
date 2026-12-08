@@ -11,7 +11,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/MichaelKinsy/PiG/internal/ownerfile"
+	"github.com/Pi-in-Go/PiG/internal/ownerfile"
 )
 
 const standaloneReceiptName = "install-receipt"
@@ -170,7 +170,7 @@ func validateStandaloneReceipt(exe string) error {
 	if receipt.PigVersion != InstalledPigVersion {
 		return fmt.Errorf("standalone receipt release %s does not match running PiG %s", receipt.PigVersion, InstalledPigVersion)
 	}
-	if receipt.UpdateSource != UpdateSourceURL() {
+	if !updateSourceMatches(receipt.UpdateSource, UpdateSourceURL()) {
 		return fmt.Errorf("standalone receipt update source %s does not match configured source %s", receipt.UpdateSource, UpdateSourceURL())
 	}
 	transportCA, err := readUpdateTransportCA()
@@ -218,4 +218,18 @@ func validateStandaloneReceipt(exe string) error {
 		return fmt.Errorf("standalone receipt executable digest does not match %s", exe)
 	}
 	return nil
+}
+
+const (
+	legacyOrgUpdateURL  = "https://github.com/MichaelKinsy/PiG/releases/latest/download/update.json"
+	currentOrgUpdateURL = "https://github.com/Pi-in-Go/PiG/releases/latest/download/update.json"
+)
+
+// updateSourceMatches reports whether a receipt's update-source matches the configured source,
+// treating the pre-transfer MichaelKinsy/PiG release URL as equivalent only to the Pi-in-Go/PiG default URL.
+func updateSourceMatches(receiptSource, configuredSource string) bool {
+	if receiptSource == configuredSource {
+		return true
+	}
+	return configuredSource == currentOrgUpdateURL && receiptSource == legacyOrgUpdateURL
 }

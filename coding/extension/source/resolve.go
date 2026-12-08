@@ -13,15 +13,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MichaelKinsy/PiG/internal/lazyregexp"
-	"github.com/MichaelKinsy/PiG/internal/sortx"
+	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 
 	"github.com/BurntSushi/toml"
 	"golang.org/x/mod/modfile"
 )
 
 // GoSDKModulePath is the Go SDK module path that current Pig scaffolds import.
-const GoSDKModulePath = "github.com/MichaelKinsy/PiG/extensions/sdk"
+const GoSDKModulePath = "github.com/Pi-in-Go/PiG/extensions/sdk"
 
 // LegacyGoSDKModulePath is the module path the same Go SDK carried in Pig
 // 0.84 and earlier. Factories written against it stay loadable: generated
@@ -29,10 +29,26 @@ const GoSDKModulePath = "github.com/MichaelKinsy/PiG/extensions/sdk"
 // against the SDK that speaks the running host's protocol.
 const LegacyGoSDKModulePath = "github.com/mainstai/pig/extensions/sdk"
 
+// LegacyMichaelKinsyGoSDKModulePath is the module path the Go SDK carried
+// before the Pi-in-Go organization transfer (Pig 0.2.0 through 0.9.0).
+const LegacyMichaelKinsyGoSDKModulePath = "github.com/MichaelKinsy/PiG/extensions/sdk"
+
+// LegacyGoSDKModulePaths lists every retired Go SDK module path that remains
+// loadable via a build-local alias of the running host's SDK.
+var LegacyGoSDKModulePaths = []string{
+	LegacyGoSDKModulePath,
+	LegacyMichaelKinsyGoSDKModulePath,
+}
+
+// IsLegacyGoSDKModulePath reports whether path names a retired Go SDK module path.
+func IsLegacyGoSDKModulePath(path string) bool {
+	return slices.Contains(LegacyGoSDKModulePaths, path)
+}
+
 // IsGoSDKModulePath reports whether path names the Go SDK module under its
-// current or legacy module path.
+// current or any legacy module path.
 func IsGoSDKModulePath(path string) bool {
-	return path == GoSDKModulePath || path == LegacyGoSDKModulePath
+	return path == GoSDKModulePath || IsLegacyGoSDKModulePath(path)
 }
 
 // Form is one supported author-facing extension execution form.

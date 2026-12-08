@@ -3,7 +3,7 @@
 # The core committee in docs/project/MAINTAINERS.md reviews general source. A code owner
 # needs write access to this repository. Samarth Boranna joins this list once
 # a GitHub account is recorded in docs/project/MAINTAINERS.md.
-* @MichaelKinsy @adwaraki @Element115 @zekdevs @nicholas-recht
+* @MichaelKinsy @adwaraki @ItsElement115 @zekdevs @nicholas-recht
 
 # Keep governance, release, security, provenance, and parity controls under
 # review by the release authority and security-response owner.
