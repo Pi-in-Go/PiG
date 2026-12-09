@@ -1677,7 +1677,7 @@
   {
    "file": "chord/next/contracts/names.go",
    "new": "c == '!'",
-   "old": "c == '~'"
+   "old": "c == '_'"
   }
  ],
  "packages/chord/src/contracts/params.ts": [

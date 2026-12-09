@@ -1990,8 +1990,7 @@ func TestAdmissionWhatADenialKeeps(t *testing.T) {
 				return contracts.MembersImplementation{
 					State: map[string]chord.Watchable[delta.JsonValue]{"open": self.Derive([]any{open}, func(v []any) (delta.JsonValue, error) { return v[0], nil })},
 					Methods: map[string]contracts.MethodFunction{"off": func(delta.JsonValue, context.Context) (delta.JsonValue, error) {
-						open.Set(false)
-						return nil, nil
+						return nil, open.Set(false)
 					}},
 				}, nil
 			}, ServeOptions{}); err != nil {

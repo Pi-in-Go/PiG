@@ -168,8 +168,7 @@ func TestReferencesKeepEachMemberAtReleaseAsTheirObjectHasIt(t *testing.T) {
 			return contracts.MembersImplementation{
 				State: map[string]chord.Watchable[delta.JsonValue]{"a": counted("a", 2), "b": counted("b", 3)},
 				Methods: map[string]contracts.MethodFunction{"set": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
-					n.Set(args)
-					return nil, nil
+					return nil, n.Set(args)
 				}},
 			}, nil
 		}, ServeOptions{})
@@ -858,8 +857,7 @@ func TestGivenMemberLastGrantLacksAtReferencesEnd(t *testing.T) {
 				return contracts.MembersImplementation{
 					State: map[string]chord.Watchable[delta.JsonValue]{"on": self.Derive([]any{on}, func(v []any) (delta.JsonValue, error) { return v[0], nil })},
 					Methods: map[string]contracts.MethodFunction{"off": func(delta.JsonValue, context.Context) (delta.JsonValue, error) {
-						on.Set(false)
-						return nil, nil
+						return nil, on.Set(false)
 					}},
 				}, nil
 			}, ServeOptions{}); err != nil {

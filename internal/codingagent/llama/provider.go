@@ -640,11 +640,11 @@ func (c *LlamaProviderController) refreshModels(refresh RefreshModelsContext) er
 		credential = refresh.Credential
 	}
 	// Refreshes get no AuthContext; Pi's default one, which resolve() reads, is process.env.
-	serverURL, err := configuredServerURL(credential, os.Getenv("LLAMA_BASE_URL"))
+	serverURL, err := configuredServerURL(credential, os.Getenv("LLAMA_BASE_URL")) //perf:ok cold network refresh path
 	if err != nil || serverURL == "" {
 		return err
 	}
-	apiKey := os.Getenv("LLAMA_API_KEY")
+	apiKey := os.Getenv("LLAMA_API_KEY") //perf:ok cold network refresh path
 	if credential != nil && credential.Key != "" {
 		apiKey = credential.Key
 	}
