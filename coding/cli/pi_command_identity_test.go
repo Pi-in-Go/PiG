@@ -20,7 +20,7 @@ import (
 var piCommandInstruction = regexp.MustCompile("(?:^|[\"'`(]|\\b(?:[Rr]un|[Uu]se|using|[Tt]ry) )pi (?:config|install|remove|uninstall|update|list|login|logout|mcp|-ne|-e|-c|-r|-p|--[a-z][a-z-]*)\\b")
 
 // publishedPiSchemaFile and publishedPiSchemaText name the one production string allowed to say `pi update`: the selfUpdateCommand
-// description of schemas/settings.schema.json, which the schema tests require byte-equal to the file Pi publishes
+// description of docs/schemas/settings.schema.json, which the schema tests require byte-equal to the file Pi publishes
 // (TestRenderedSchemasAreByteEqualToThePinnedPiPackage). A Pi-owned published artifact is not an instruction PiG prints; the help and
 // the update messages say `pig update`. The exemption is the whole literal in that file, nothing broader.
 const (

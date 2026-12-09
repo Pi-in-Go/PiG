@@ -118,7 +118,7 @@ func TestCommittedSchemasMatchTheRenderedArtifacts(t *testing.T) {
 		t.Fatalf("artifact paths = %v, want %v", got, want)
 	}
 	for path, expected := range renderedSchemas(t) {
-		committed, err := os.ReadFile(filepath.Join(repoRoot(t), path))
+		committed, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", path))
 		if err != nil {
 			t.Fatal(err)
 		}
