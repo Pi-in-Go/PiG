@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 package state
 
 // Ports packages/chord/src/state/first-outcomes.ts (ERNDL-1476, design §11 "Followed members and demand", §27):
