@@ -1,6 +1,7 @@
 package model
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -18,15 +19,11 @@ func ResolvePath(dir, path string) string {
 // a `..` component leaves it, a name starting with `..` (`..generated`) does not.
 func Inside(dir, path string) bool {
 	if runtime.GOOS == "windows" {
-		absDir, err := filepath.Abs(dir)
+		cwd, err := os.Getwd()
 		if err != nil {
 			return false
 		}
-		absPath, err := filepath.Abs(path)
-		if err != nil {
-			return false
-		}
-		return insideWin32(absDir, absPath)
+		return insideWin32(resolveWin32(cwd, dir), resolveWin32(cwd, path))
 	}
 	rest, err := Relative(dir, path)
 	return err == nil && rest != "" && !leavesRel(rest)
@@ -36,15 +33,11 @@ func Inside(dir, path string) bool {
 // or inside it.
 func Within(dir, path string) bool {
 	if runtime.GOOS == "windows" {
-		absDir, err := filepath.Abs(dir)
+		cwd, err := os.Getwd()
 		if err != nil {
 			return false
 		}
-		absPath, err := filepath.Abs(path)
-		if err != nil {
-			return false
-		}
-		return withinWin32(absDir, absPath)
+		return withinWin32(resolveWin32(cwd, dir), resolveWin32(cwd, path))
 	}
 	rest, err := Relative(dir, path)
 	return err == nil && !leavesRel(rest)
@@ -72,6 +65,23 @@ func Relative(from, to string) (string, error) {
 		rest = ""
 	}
 	return rest, err
+}
+
+// resolveWin32 resolves p against cwd lexically following Node's path.win32.resolve rules, without calling
+// Windows GetFullPathNameW (which strips trailing dots from segments such as `...`).
+func resolveWin32(cwd, p string) string {
+	norm := strings.ReplaceAll(p, "/", `\`)
+	if strings.HasPrefix(norm, `\\`) || (len(norm) >= 3 && isASCIIAlpha(norm[0]) && norm[1] == ':' && norm[2] == '\\') {
+		return norm
+	}
+	cwdRoot, _, ok := splitWin32Abs(cwd)
+	if !ok {
+		return norm
+	}
+	if strings.HasPrefix(norm, `\`) {
+		return cwdRoot + norm
+	}
+	return strings.ReplaceAll(cwd, "/", `\`) + `\` + norm
 }
 
 // insideWin32 implements Inside under Windows path rules (drive letters, UNC shares, case-insensitive comparison,

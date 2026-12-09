@@ -35,3 +35,22 @@ func TestInsideAndWithinWin32PathRulesERNDL1588(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveWin32PreservesDotDotDotAndDrivelessPathsERNDL1588(t *testing.T) {
+	cwd := `C:\work\project`
+	if !insideWin32(resolveWin32(cwd, "/r"), resolveWin32(cwd, "/r/...")) {
+		t.Fatalf("insideWin32(resolveWin32(/r), resolveWin32(/r/...)) = false, want true")
+	}
+	if !insideWin32(resolveWin32(cwd, "/r"), resolveWin32(cwd, "/r/..generated")) {
+		t.Fatalf("insideWin32(resolveWin32(/r), resolveWin32(/r/..generated)) = false, want true")
+	}
+	if !withinWin32(resolveWin32(cwd, "/r"), resolveWin32(cwd, "/r")) {
+		t.Fatalf("withinWin32(resolveWin32(/r), resolveWin32(/r)) = false, want true")
+	}
+	if insideWin32(resolveWin32(cwd, "/r"), resolveWin32(cwd, "/r")) {
+		t.Fatalf("insideWin32(resolveWin32(/r), resolveWin32(/r)) = true, want false")
+	}
+	if insideWin32(resolveWin32(cwd, "/r"), resolveWin32(cwd, "/r/..")) {
+		t.Fatalf("insideWin32(resolveWin32(/r), resolveWin32(/r/..)) = true, want false")
+	}
+}
