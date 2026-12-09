@@ -103,3 +103,39 @@ func TestDivergenceConsistencyRejectsWrongMarkerClass(t *testing.T) {
 		}
 	}
 }
+
+func TestDivergenceConsistencySkipsOnlyGitmodulesSubmodulePaths(t *testing.T) {
+	root := writeDivergenceFixture(t, "## D1 core\n", "", "// pig divergence (D"+"1): root\n")
+	// Declare apps/piggy as a submodule in .gitmodules; its markers must be skipped.
+	gitmodules := "[submodule \"apps/piggy\"]\n\tpath = apps/piggy\n\turl = https://example.com/piggy.git\n"
+	if err := os.WriteFile(filepath.Join(root, ".gitmodules"), []byte(gitmodules), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	subDir := filepath.Join(root, "apps", "piggy", "pkg")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(subDir, "sub.go"), []byte("package pkg\n// pig additive (D"+"481): submodule marker\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Passing case: only the submodule has D481, so consistency succeeds.
+	if output, err := runDivergenceScript(t, root); err != nil {
+		t.Fatalf("submodule marker caused failure:\n%s", output)
+	}
+
+	// Another directory in our own tree that happens to be named "piggy" MUST still be scanned.
+	otherDir := filepath.Join(root, "internal", "piggy")
+	if err := os.MkdirAll(otherDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(otherDir, "own.go"), []byte("package piggy\n// pig additive (D"+"999): unknown own marker\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	output, err := runDivergenceScript(t, root)
+	if err == nil {
+		t.Fatalf("marker in non-submodule piggy directory was silently skipped:\n%s", output)
+	}
+	if !strings.Contains(output, "D999") {
+		t.Fatalf("expected unknown marker D999 to be reported:\n%s", output)
+	}
+}

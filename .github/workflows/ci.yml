@@ -238,6 +238,7 @@ jobs:
         with:
           # The changelog fragment check resolves the commits fragments name against the history of HEAD.
           fetch-depth: 0
+          submodules: true
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -329,8 +330,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Shallow checkout: history-dependent gates (DCO, testprune, known-gaps, module-pins, bug-ledger) run in bookkeeping-history.
+          # Shallow checkout: history-dependent gates (DCO, testprune, known-gaps, module-pins, bug-ledger) run in bookkeeping-history; port-map-drift reads the apps/piggy/ submodule.
           fetch-depth: 1
+          submodules: true
           persist-credentials: false
       # Bookkeeping stays unconditional (no job-level if:), and reuses needs.changes.outputs.skip-unchanged
       # so Changes and Bookkeeping always agree on one unchanged-main decision.

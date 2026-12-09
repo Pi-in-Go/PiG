@@ -97,11 +97,15 @@ def range_findings(command, base, ref):
                 number += 1
 
 
-def findings(path, data):
+def path_findings(path):
     # Reviewed image identifiers, not credentials; content is still scanned.
     image_metadata = path in ('automation/images/ci-go/metadata.env', 'automation/images/ci-parity/metadata.env')
     if any(rule.search(path) for rule in (LANE, PRIVATE_DIR, UNCLEARED)) or (ENV.search(path) and not image_metadata):
         yield f"{path}: forbidden publication path"
+
+
+def findings(path, data):
+    yield from path_findings(path)
     # Match bytes too: an embedded private path is still private in a binary.
     for number, line in enumerate(data.decode('utf-8', errors='replace').splitlines(), 1):
         if PRIVATE.search(line):
@@ -111,6 +115,38 @@ def findings(path, data):
             for finding in provenance(line):
                 yield f"{path}:{number}: {finding}"
 
+
+def declared_submodule_paths(command, root, ref=None):
+    """Return submodule paths declared in .gitmodules (working tree or committed ref)."""
+    if ref is not None:
+        proc = subprocess.run(
+            command + ['cat-file', '-p', f'{ref}:.gitmodules'],
+            capture_output=True,
+        )
+        if proc.returncode != 0:
+            return frozenset()
+        config = subprocess.run(
+            ['git', 'config', '--file', '-', '--get-regexp', r'^submodule\..*\.path$'],
+            input=proc.stdout,
+            capture_output=True,
+        )
+    else:
+        gitmodules = root / '.gitmodules'
+        if not gitmodules.is_file():
+            return frozenset()
+        config = subprocess.run(
+            ['git', 'config', '--file', str(gitmodules), '--get-regexp', r'^submodule\..*\.path$'],
+            capture_output=True,
+        )
+    if config.returncode != 0:
+        return frozenset()
+    paths = set()
+    for line in config.stdout.decode('utf-8', errors='replace').splitlines():
+        _, _, value = line.partition(' ')
+        value = value.strip()
+        if value:
+            paths.add(value)
+    return frozenset(paths)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -126,6 +162,7 @@ def main():
             parser.error('--range takes BASE..REF')
         failures.extend(range_findings(command, base, ref))
     elif args.ref:
+        submodules = declared_submodule_paths(command, root, ref=args.ref)
         tree = subprocess.check_output(command + ['rev-parse', args.ref + '^{tree}'], text=True).strip()
         entries = subprocess.check_output(command + ['ls-tree', '-r', '-z', tree])
         # One batch process, not a Git subprocess per file in a release tree.
@@ -134,7 +171,15 @@ def main():
                 if not entry:
                     continue
                 metadata, raw_path = entry.split(b'\t', 1)
-                _, kind, oid = metadata.split()
+                mode, kind, oid = metadata.split()
+                path = raw_path.decode('utf-8')
+                if mode == b'160000' and kind == b'commit':
+                    # Gitlink (submodule pointer): accept only paths declared in .gitmodules.
+                    if path not in submodules:
+                        failures.append(f"{path}: unlisted gitlink entry is not declared in .gitmodules")
+                    else:
+                        failures.extend(path_findings(path))
+                    continue
                 if kind != b'blob':
                     raise RuntimeError('non-blob tree entry requires explicit publication review')
                 batch.stdin.write(oid + b'\n')
@@ -146,16 +191,25 @@ def main():
                 data = batch.stdout.read(size)
                 if len(data) != size or batch.stdout.read(1) != b'\n':
                     raise RuntimeError('truncated committed blob')
-                failures.extend(findings(raw_path.decode('utf-8'), data))
+                failures.extend(findings(path, data))
             batch.stdin.close()
             if batch.wait() != 0:
                 raise RuntimeError('Git blob reader failed')
     else:
-        names = subprocess.check_output(command + ['ls-files', '-z'])
-        for raw in names.split(b'\0'):
-            if not raw:
+        submodules = declared_submodule_paths(command, root)
+        entries = subprocess.check_output(command + ['ls-files', '--stage', '-z'])
+        for entry in entries.split(b'\0'):
+            if not entry:
                 continue
-            path = raw.decode('utf-8')
+            metadata, raw_path = entry.split(b'\t', 1)
+            mode = metadata.split(None, 1)[0]
+            path = raw_path.decode('utf-8')
+            if mode == b'160000':
+                if path not in submodules:
+                    failures.append(f"{path}: unlisted gitlink entry is not declared in .gitmodules")
+                else:
+                    failures.extend(path_findings(path))
+                continue
             target = root / path
             if not target.exists():  # tracked deletion in the candidate
                 continue
