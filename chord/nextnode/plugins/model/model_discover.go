@@ -544,13 +544,6 @@ func hasFacetFile(dir string, kinds []string) (bool, error) {
 	}), nil
 }
 
-// leaves is whether folder lies outside the package dir: its relative path starts with `..` or is absolute (a path on
-// another drive).
-func leaves(dir, folder string) bool {
-	rest, err := Relative(dir, folder)
-	return err != nil || HasDotDotPrefix(rest) || filepath.IsAbs(rest)
-}
-
 // manifestPlugins is the plugins `chord.plugins` (listed: folders of the package, as paths, globs and `!` exclusions, as
 // pi's `pi.extensions`) of the package in dir names: each a folder with a `package.json` (the package itself when listed as
 // `.`). A manifest that is no list of strings, an entry or a link leaving the package, a listed path that is no directory,
@@ -591,7 +584,7 @@ func manifestPlugins(dir string, listed any, at RootContext) ([]found, error) {
 			matched = []string{ResolvePath(dir, entry)}
 		}
 		for _, folder := range matched {
-			if leaves(dir, folder) {
+			if !Within(dir, folder) {
 				return problem(`"` + entry + `" leaves the package`)
 			}
 			rest, _ := Relative(dir, folder)
@@ -635,7 +628,7 @@ func manifestPlugins(dir string, listed any, at RootContext) ([]found, error) {
 		if err != nil {
 			return nil, err
 		}
-		if leaves(dir, real) {
+		if !Within(dir, real) {
 			result = append(result, found{path: folder, error: "listed in chord.plugins, links out of the package"})
 			continue
 		}
