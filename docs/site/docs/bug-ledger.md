@@ -1722,6 +1722,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a234831](#bf-a234831) | fix(chord): refuse links for suspended/closing routes, add RouteHandle.Recover, and coordinate worker… | PiG's own defect | All platforms | Unreleased |
 | [BF-a238095](#bf-a238095) | coding: fix session executor queue-prefix race and durable execMu waits | PiG's own defect | All platforms | Unreleased |
 | [BF-a24f919](#bf-a24f919) | chord: a client starts without its server (a page renders offline, from a service worker's kept page)… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-a25aa8a](#bf-a25aa8a) | `chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that… | PiG's own defect | macOS | Unreleased |
 | [BF-a280e22](#bf-a280e22) | fix(chord/next/store): seekable cursor bounds, list-lead CTE arms, and list lone-surrogate normalization (Pi… | PiG's own defect | All platforms | Unreleased |
 | [BF-a28d69b](#bf-a28d69b) | Fix merge-gate reds: anthropic thread normalization decodes through RawMessage (no any decode), drop stale… | PiG's own defect | All platforms | Unreleased |
 | [BF-a2fad25](#bf-a2fad25) | The footer's context percentage includes the prompt as soon as it is sent, for the whole reply, as Pi shows… | PiG's own defect | All platforms | 0.8.0 |
@@ -1744,6 +1745,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a4e084f](#bf-a4e084f) | Fullscreen mode no longer leaves the `Model scope: …` startup notice in the shell after exit; it shows in… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-a4e2637](#bf-a4e2637) | fix(durable/core): revert the settings notice (ABI 12); the core resolves the settings from the snapshot the… | PiG's own defect | All platforms | Unreleased |
 | [BF-a4e2af7](#bf-a4e2af7) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
+| [BF-a4f1948](#bf-a4f1948) | `chord/next/data`: `SameJson` now walks deeply nested values (>256 levels) iteratively instead of recursing… | PiG's own defect | All platforms | Unreleased |
 | [BF-a4f9a59](#bf-a4f9a59) | A reload that retries an object whose earlier restart is still parked behind a call running on its old… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-a53f72f](#bf-a53f72f) | A context an extension kept across a session replacement or reload now raises Pi's stale message from `cwd`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-a5524c8](#bf-a5524c8) | In print and JSON mode, an extension whose `session_shutdown` handler throws after SIGTERM or SIGHUP now has… | PiG's own defect | All platforms | 0.5.0 |
@@ -26232,6 +26234,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `chord/next/surfaces/surfaces_client_test.go::TestAppliesTheSetTheServerShowsWhenItStartsFollowingThoughNoFrameBroughtIt`, `chord/next/surfaces/surfaces_client_test.go::TestEndsTheWaitForStylesheetsAtTheClientsStopTheUpdateStopsThere`, `chord/next/surfaces/surfaces_client_test.go::TestStartClientReportsAnInitialScriptThatFailsAndStartsWithTheOthers`
 - **Release note:** chord: a client starts without its server (a page renders offline, from a service worker's kept page): `StartClient` follows the scripts object in the background, a failure reported as `update_failed`, and `Client.Stop` ends and joins it; the set the scripts object shows when following begins is applied too, so a set published while the client started is no longer missed (Pi 3c771bd18).
 
+### BF-a25aa8a
+
+**`chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that…**
+
+- **Source:** PiG's own defect
+- **Symptom:** `chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that release automatically when their holder exits, with `ProcessLockState` probing and one-release legacy socket waiting (`#12635`).
+- **Root cause:** Unix domain socket lock files on macOS/BSD stayed behind after a holder crashed instead of ending with the holder process.
+- **User impact:** Behavior differed from Pi
+- **Platform:** macOS
+- **Fixed in:** Unreleased
+- **Fix commits:** `a25aa8a21a` (2026-12-09, #12635)
+- **Tests:** `chord/nextnode/workers/workers_lock_test.go`, `chord/nextnode/workers/workers_lock_unix_test.go`
+- **Release note:** `chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that release automatically when their holder exits, with `ProcessLockState` probing and one-release legacy socket waiting (`#12635`).
+
 ### BF-a280e22
 
 **fix(chord/next/store): seekable cursor bounds, list-lead CTE arms, and list lone-surrogate normalization (Pi…**
@@ -26534,6 +26550,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `a4e2af7c62` (2026-12-03)
 - **Tests:** None recorded.
+
+### BF-a4f1948
+
+**`chord/next/data`: `SameJson` now walks deeply nested values (>256 levels) iteratively instead of recursing…**
+
+- **Source:** PiG's own defect
+- **Symptom:** `chord/next/data`: `SameJson` now walks deeply nested values (>256 levels) iteratively instead of recursing, preventing stack overflows on 5,000+ deep JSON structures (`4e761f8a8d`).
+- **Root cause:** Recursive SameJson comparison overflowed the stack on deeply nested JSON values past 256 levels.
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `a4f194806f` (2026-12-09)
+- **Tests:** `chord/next/data/plain_json_test.go::TestSameJson`
+- **Release note:** `chord/next/data`: `SameJson` now walks deeply nested values (>256 levels) iteratively instead of recursing, preventing stack overflows on 5,000+ deep JSON structures (`4e761f8a8d`).
 
 ### BF-a4f9a59
 
@@ -30174,7 +30204,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.8.0
 - **Fix commits:** `c60d6af727` (2026-11-08, #420)
-- **Tests:** `ai/js_date_parse_stack_test.go::TestDateParseInStackBufferMatchesUTF16`, `chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits`, `chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes`, `chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain`, `chord/nextnode/workers/workers_lock_test.go::TestSocketFileLocksFailClosedOnAKilledHoldersSocketFileAndOnARegularFile`, `coding/extension/exec_timeout_unix_test.go::TestExecCommandReportsKilledWhenTheDeadlineIsDueAtSettle`, `env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone`, `env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller` and 15 more in docs/bug-ledger.json
+- **Tests:** `ai/js_date_parse_stack_test.go::TestDateParseInStackBufferMatchesUTF16`, `chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits`, `coding/extension/exec_timeout_unix_test.go::TestExecCommandReportsKilledWhenTheDeadlineIsDueAtSettle`, `env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone`, `env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller`, `env/daemon/pollable_unix_test.go::TestWriteStderrWaitsOnAFullPipe`, `env/daemon_stdio_mode_test.go::TestDaemonGivesBackBlockingStdioOnEveryExit`, `internal/codingagent/session_clone_memory_allocs_norace_test.go::TestCloneOfAnInMemorySessionReusesItsDecodedMessages` and 12 more in docs/bug-ledger.json
 - **Release note:** Searching a long session in `/tree` allocates as many objects as in 0.7.0 again, 30% fewer than with the regression: lowercasing text with non-ASCII characters (the search text of every row, model ids and names, and other callers of `jsstring.ToLower`) made a second copy of each text, which raised `BenchmarkTreeRecompute` by 43%.
 
 ### BF-c60d6af-2
@@ -30188,7 +30218,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.8.0
 - **Fix commits:** `c60d6af727` (2026-11-08, #420)
-- **Tests:** `ai/js_date_parse_stack_test.go::TestDateParseInStackBufferMatchesUTF16`, `chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits`, `chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes`, `chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain`, `chord/nextnode/workers/workers_lock_test.go::TestSocketFileLocksFailClosedOnAKilledHoldersSocketFileAndOnARegularFile`, `coding/extension/exec_timeout_unix_test.go::TestExecCommandReportsKilledWhenTheDeadlineIsDueAtSettle`, `env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone`, `env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller` and 15 more in docs/bug-ledger.json
+- **Tests:** `ai/js_date_parse_stack_test.go::TestDateParseInStackBufferMatchesUTF16`, `chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits`, `coding/extension/exec_timeout_unix_test.go::TestExecCommandReportsKilledWhenTheDeadlineIsDueAtSettle`, `env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone`, `env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller`, `env/daemon/pollable_unix_test.go::TestWriteStderrWaitsOnAFullPipe`, `env/daemon_stdio_mode_test.go::TestDaemonGivesBackBlockingStdioOnEveryExit`, `internal/codingagent/session_clone_memory_allocs_norace_test.go::TestCloneOfAnInMemorySessionReusesItsDecodedMessages` and 12 more in docs/bug-ledger.json
 - **Release note:** `/fork` of a session that is not file-backed builds the clone's entries from the source's decoded messages again instead of decoding every record a second time, which doubled the allocations of that clone.
 
 ### BF-c60d6af-3
@@ -30202,7 +30232,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.8.0
 - **Fix commits:** `c60d6af727` (2026-11-08, #420)
-- **Tests:** `ai/js_date_parse_stack_test.go::TestDateParseInStackBufferMatchesUTF16`, `chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits`, `chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes`, `chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain`, `chord/nextnode/workers/workers_lock_test.go::TestSocketFileLocksFailClosedOnAKilledHoldersSocketFileAndOnARegularFile`, `coding/extension/exec_timeout_unix_test.go::TestExecCommandReportsKilledWhenTheDeadlineIsDueAtSettle`, `env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone`, `env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller` and 15 more in docs/bug-ledger.json
+- **Tests:** `ai/js_date_parse_stack_test.go::TestDateParseInStackBufferMatchesUTF16`, `chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits`, `coding/extension/exec_timeout_unix_test.go::TestExecCommandReportsKilledWhenTheDeadlineIsDueAtSettle`, `env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone`, `env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller`, `env/daemon/pollable_unix_test.go::TestWriteStderrWaitsOnAFullPipe`, `env/daemon_stdio_mode_test.go::TestDaemonGivesBackBlockingStdioOnEveryExit`, `internal/codingagent/session_clone_memory_allocs_norace_test.go::TestCloneOfAnInMemorySessionReusesItsDecodedMessages` and 12 more in docs/bug-ledger.json
 - **Release note:** Every frame the renderer paints allocates two fewer objects: the cursor's hide and show copied their escape sequence into a new slice, where they had copied it into a pooled buffer before dead-terminal handling routed them through `WriteToTerminal`.
 
 ### BF-c625bb4

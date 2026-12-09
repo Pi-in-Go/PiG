@@ -29,7 +29,7 @@ import (
 // on demand (the link made at the fork, `started` on `connect`, the start timer covering only the start), failures that
 // stay (a crash, a `fatal`, a failed start: no fork for a new hold, holders `failed { waiting }`) until `retry` or a
 // rollout, a running worker's lost link recovered from once a minute (workers_blocked_unix_test.go), idle stops and `busy`,
-// `stop` and its suspension, the per-address queue, `close`, stale lock files cleared, nothing kept of 1,000 addresses, and
+// `stop` and its suspension, the per-address queue, `close`, nothing kept of 1,000 addresses, and
 // the worker base (a private copy of the entry made by its build, which a start waits for and fails with while it failed). Each Pi test is the Go test of the same name's words, with the same inputs and expectations.
 
 func requireCode(t *testing.T, err error, code data.ChordErrorCode, reason data.ChordErrorReason) {
@@ -1132,25 +1132,5 @@ func TestTheWorkerBaseABrokenEntryFailsItsBuildAndEveryStartWorkerFailedThePubli
 	}
 	if state := f.stateOf("S1"); state == nil || state.Status != WorkerFailed {
 		t.Fatalf("state = %+v, want failed", state)
-	}
-}
-
-// Pi's `describe('stale lock files (macOS, the BSDs; decision "Stale lock files are cleared by the starter")')`: a start
-// clears the lock file a killed worker of an earlier server left: the worker runs.
-func TestStaleLockFilesAStartClearsTheLockFileAKilledWorkerOfAnEarlierServerLeftTheWorkerRuns(t *testing.T) {
-	f := newFleet(t, fleetOptions{})
-	// What an earlier server's worker SIGKILLed while holding the lock leaves (nothing on Linux: an abstract socket).
-	location, err := lockAddress("chord-test:" + f.root + ":" + session("S1").Key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if location.kind == lockFile {
-		leaveSocketFile(t, location.address)
-	}
-	notes := f.hold(fixtureNotes, "S1")
-	defer notes.Release()
-	until(t, func() bool { return refKind(notes) == host.RefStateLive })
-	if state := f.stateOf("S1"); state != nil && state.Status == WorkerFailed {
-		t.Fatalf("state = %+v, want not failed", state)
 	}
 }

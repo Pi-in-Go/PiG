@@ -1730,8 +1730,8 @@
  "packages/chord/src/data/plain-json.ts": [
   {
    "file": "chord/next/data/plain_json.go",
-   "new": "\treturn !sameJsonValue(kept, value, skip)",
-   "old": "\treturn sameJsonValue(kept, value, skip)"
+   "new": "\treturn !sameNode(kept, value, skip, recursionDepth, nil)",
+   "old": "\treturn sameNode(kept, value, skip, recursionDepth, nil)"
   }
  ],
  "packages/chord/src/data/principal.ts": [
