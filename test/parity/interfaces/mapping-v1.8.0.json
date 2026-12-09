@@ -109317,7 +109317,7 @@
       "evidence": [
         "test:chord/next/link/oracle_test.go#TestWireFormatsMatchPi",
         "test:chord/next/host/host_channel_test.go#TestACodecMismatchFailsTheFirstHelloAsAProtocolErrorNamingTheExpectedCodec",
-        "test:chord/next/host/host_example_67_test.go#TestExample67Events"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -112505,7 +112505,7 @@
       "evidence": [
         "test:chord/next/host/host_follow_test.go#TestHostFollowOverGCKeepsNoFirstValueOnceReplaced",
         "test:chord/next/host/host_host_test.go#TestHostStoreBelongsToOneOpenHostAtATime",
-        "test:chord/next/host/host_v170_test.go#TestFollowOverChangingSource"
+        "test:chord/next/host/host_reference_test.go#TestHoldDeclaredFollowSetERNDL1476"
       ]
     },
     {
@@ -112527,7 +112527,7 @@
       "evidence": [
         "test:chord/next/host/host_follow_test.go#TestHostFollowOverGCKeepsNoFirstValueOnceReplaced",
         "test:chord/next/host/host_host_test.go#TestHostStoreBelongsToOneOpenHostAtATime",
-        "test:chord/next/host/host_v170_test.go#TestFollowOverChangingSource"
+        "test:chord/next/host/host_reference_test.go#TestHoldDeclaredFollowSetERNDL1476"
       ]
     },
     {
@@ -119002,9 +119002,9 @@
         "call:chord/next/contracts/schema.go#ListOf"
       ],
       "evidence": [
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476",
         "test:chord/next/contracts/followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_ordered_erndl1317_test.go#TestOrderedListEndToEndERNDL1317"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -119029,9 +119029,9 @@
         "call:chord/next/contracts/schema.go#ListOf"
       ],
       "evidence": [
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476",
         "test:chord/next/contracts/followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_ordered_erndl1317_test.go#TestOrderedListEndToEndERNDL1317"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -119051,9 +119051,9 @@
         "call:chord/next/host/host_attempt.go#attempt.List"
       ],
       "evidence": [
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
         "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_list_test.go#TestListDeclarationAndMemory",
-        "test:chord/next/host/host_list_test.go#TestListPages"
+        "test:chord/next/host/host_list_test.go#TestListDeclarationAndMemory"
       ]
     },
     {
@@ -120460,9 +120460,9 @@
         "call:chord/next/host/host_admission.go#Decision.LiveQuery"
       ],
       "evidence": [
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
         "test:chord/next/host/host_example_69_test.go#TestExample69Admission",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_named_query_old_code_test.go#TestNamedQueryAPluginKeepsItsOldCodeWhenItsNewFactoryDeclaresAReadWrongly"
+        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -120938,7 +120938,7 @@
       "evidence": [
         "test:chord/nextnode/app/users_upstream_test.go#TestUsersKeepAccountsByIDWithTheAppsProfileListedUpdatedRemovedAndKeptAcrossStarts",
         "test:chord/next/contracts/cached_erndl1354_test.go#TestCachedFactsAndMemberERNDL1354",
-        "test:chord/next/contracts/existing_fingerprints_test.go#TestFingerprintsOfContractsWithoutQueriesMatchPi"
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476"
       ]
     },
     {
@@ -122375,8 +122375,8 @@
         "call:chord/next/host/host_named_query.go#OwnQuery.decode"
       ],
       "evidence": [
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
         "test:chord/next/host/host_example_69_test.go#TestExample69Admission",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
         "test:chord/next/host/host_named_query_test.go#TestNamedQueryTheMappingsProjectionGetsOnlyTheColumnsReadsAndPartnerReadsListAlsoWhenTheQueryOrdersOrMatchesByOthers"
       ]
     },
@@ -122811,7 +122811,7 @@
       "evidence": [
         "test:chord/next/contracts/proof_chord_test.go#TestQueriesMemberHoldsItsItemAndArgumentsAndRefusesAnOptionalItem",
         "test:chord/next/contracts/queries_fingerprint_test.go#TestQueriesFingerprintsMatchPi",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -122833,7 +122833,7 @@
       "evidence": [
         "test:chord/next/contracts/proof_chord_test.go#TestQueriesMemberHoldsItsItemAndArgumentsAndRefusesAnOptionalItem",
         "test:chord/next/contracts/queries_fingerprint_test.go#TestQueriesFingerprintsMatchPi",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -122933,9 +122933,9 @@
         "call:chord/next/host/host_attempt.go#attempt.Queries"
       ],
       "evidence": [
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
         "test:chord/next/host/host_example_69_test.go#TestExample69Admission",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_named_query_old_code_test.go#TestNamedQueryAPluginKeepsItsOldCodeWhenItsNewFactoryDeclaresAReadWrongly"
+        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
       ]
     },
     {
@@ -123191,8 +123191,8 @@
       ],
       "evidence": [
         "test:chord/next/documents/transaction_writes_test.go#TestTablesInATransactionUpdateAndUpdateWhereRunTheTablesExample",
-        "test:chord/next/host/host_example_20_test.go#TestExample20Tables",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
+        "test:chord/next/host/host_example_20_test.go#TestExample20Tables"
       ]
     },
     {
@@ -123213,8 +123213,8 @@
       ],
       "evidence": [
         "test:chord/next/documents/transaction_writes_test.go#TestTablesInATransactionUpdateAndUpdateWhereRunTheTablesExample",
-        "test:chord/next/host/host_example_20_test.go#TestExample20Tables",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
+        "test:chord/next/host/host_example_20_test.go#TestExample20Tables"
       ]
     },
     {
@@ -123257,8 +123257,8 @@
       ],
       "evidence": [
         "test:chord/next/documents/transaction_writes_test.go#TestTablesInATransactionUpdateAndUpdateWhereRunTheTablesExample",
-        "test:chord/next/host/host_example_20_test.go#TestExample20Tables",
-        "test:chord/next/host/host_example_66_test.go#TestExample66HostData"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
+        "test:chord/next/host/host_example_20_test.go#TestExample20Tables"
       ]
     },
     {
@@ -123279,8 +123279,8 @@
       ],
       "evidence": [
         "test:chord/next/documents/transaction_writes_test.go#TestTablesInATransactionUpdateAndUpdateWhereRunTheTablesExample",
-        "test:chord/next/host/host_example_20_test.go#TestExample20Tables",
-        "test:chord/next/host/host_example_66_test.go#TestExample66HostData"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
+        "test:chord/next/host/host_example_20_test.go#TestExample20Tables"
       ]
     },
     {
@@ -130927,6 +130927,7 @@
         "call:chord/next/contracts/schema.go#WhileFollowed"
       ],
       "evidence": [
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476",
         "test:chord/next/contracts/followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
         "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
       ]
@@ -130948,6 +130949,7 @@
         "call:chord/next/contracts/schema.go#WhileFollowed"
       ],
       "evidence": [
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476",
         "test:chord/next/contracts/followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
         "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
       ]

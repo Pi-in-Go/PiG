@@ -1323,15 +1323,6 @@ func (a *attempt) grantedSet() map[string]bool {
 	return contracts.NoGrants
 }
 
-// stateMembers are the state members, as Chord follows them.
-func (a *attempt) stateMembers() []stateMember {
-	listed := make([]stateMember, 0, a.members.state.Len())
-	for name, source := range a.members.state.All() {
-		listed = append(listed, stateMember{name: name, source: source})
-	}
-	return listed
-}
-
 // call calls a method for from, bound at version: a method outside the variant fails `invalid/member` first (for an older
 // version after its table's checks), then the arguments are checked against that version (L1) and, for an older one (Q10),
 // mapped forwards, the handler's result mapped back, or the provider's replacement of a removed method run instead; a
@@ -1745,6 +1736,9 @@ func (a *attempt) drainList() []*nativeWork {
 // mappings for older versions, its followed sources (their observers detached, their watches ended) and its writables
 // (their watches ended).
 func (a *attempt) detach() {
+	if a.members != nil && a.object.demand != nil {
+		a.object.demand.instanceDetached(demandInstance{contract: a.served.contract, stateMembers: a.members.state})
+	}
 	ended := a.object.ended()
 	for _, each := range a.adapted {
 		each.detach(ended)
