@@ -345775,6 +345775,17 @@
       "shapeHash": "sha256:e349519c296771ea97ead111ea12716de86f229ed923871883f6d9dc234e6d4d"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/llama#configuredServerURL",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent/llama",
+      "name": "configuredServerURL",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(credential *github.com/Pi-in-Go/PiG/ai.Credential, envServerURL string) (string, error)"
+      },
+      "shapeHash": "sha256:0e9ff091687c0bf9a088aa639f4e6b7681ae5096855df9a28f6ccfd4079aa40c"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/llama#connectionErrorDetail",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent/llama",
       "name": "connectionErrorDetail",
