@@ -279,6 +279,8 @@ type FauxModelDefinition struct {
 	Cost          *ModelCost
 	ContextWindow int
 	MaxTokens     int
+	Rank          float64
+	Label         string
 }
 
 type FauxConfig struct {
@@ -394,7 +396,7 @@ func NewFauxProvider(cfg FauxConfig) *FauxProviderHandle {
 		if tokens == 0 {
 			tokens = 16384
 		}
-		model := &Model{ID: definition.ID, DisplayName: name, Input: slices.Clone(input), Capabilities: ModelCapabilities{ContextWindow: window, MaxOutputTokens: tokens, SupportsImages: slices.Contains(input, "image"), SupportsToolUse: true}, ProviderMeta: ProviderMetadata{ProviderID: cfg.ProviderID, API: cfg.API, Reasoning: definition.Reasoning, BaseURL: "http://localhost:0"}, InputLimits: definition.InputLimits}
+		model := &Model{ID: definition.ID, DisplayName: name, Input: slices.Clone(input), Capabilities: ModelCapabilities{ContextWindow: window, MaxOutputTokens: tokens, SupportsImages: slices.Contains(input, "image"), SupportsToolUse: true}, ProviderMeta: ProviderMetadata{ProviderID: cfg.ProviderID, API: cfg.API, Reasoning: definition.Reasoning, BaseURL: "http://localhost:0"}, InputLimits: definition.InputLimits, Rank: definition.Rank, Label: definition.Label}
 		if cost := definition.Cost; cost != nil {
 			model.Capabilities.InputCostPer1M, model.Capabilities.OutputCostPer1M = cost.Input, cost.Output
 			model.Capabilities.CacheReadCostPer1M, model.Capabilities.CacheWriteCostPer1M = cost.CacheRead, cost.CacheWrite

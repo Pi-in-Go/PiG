@@ -32,7 +32,9 @@ type ModelSelectorItem struct {
 	// Name is the raw model display name (upstream model.name), empty when
 	// the source has none. Search text omits an empty name; the selected-model
 	// footer falls back to ID.
-	Name string
+	Name  string
+	Rank  float64
+	Label string
 }
 
 // FQ returns the "<provider>/<id>" form used for switch dispatch.
@@ -322,7 +324,11 @@ func (m *ModelSelectorComponent) updateList() {
 		if name := GetDistinctModelName(ModelSearchItem{ID: item.ID, Name: item.Name}); name != "" {
 			nameText = fg(th.Muted, " ("+name+")")
 		}
-		text(cursor + currentMarker + modelText + nameText + " " + fg(th.Muted, "["+item.Provider+"]") + defaultBadge)
+		labelText := ""
+		if item.Label != "" {
+			labelText = fg(th.Muted, " · "+item.Label)
+		}
+		text(cursor + currentMarker + modelText + nameText + labelText + " " + fg(th.Muted, "["+item.Provider+"]") + defaultBadge)
 	}
 	if startIdx > 0 || endIdx < count {
 		text(fg(th.Muted, fmt.Sprintf("  (%d/%d)", m.cursor+1, count)))
@@ -470,7 +476,9 @@ func (m *ModelSelectorComponent) applyFilterPreferring(preferred string) {
 		if m.isDefaultModel(item) {
 			defaultText = " default"
 		}
-		return GetModelSelectorSearchText(ModelSearchItem{ID: item.ID, Provider: item.Provider, Name: item.Name}) + defaultText
+		return GetModelSelectorSearchText(ModelSearchItem{ID: item.ID, Provider: item.Provider, Name: item.Name, Label: item.Label}) + defaultText
+	}, func(index int) float64 {
+		return GetModelSearchPenalty(m.active[index].Rank)
 	})
 	if isDefaultSearch(query) {
 		// Upstream lists the default model first for a "default" prefix query.

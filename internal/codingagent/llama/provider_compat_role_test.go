@@ -12,7 +12,7 @@ func TestToPiModelOmitsRedundantSupportsDeveloperRole(t *testing.T) {
 	info := LlamaModelInfo{
 		ID: "qwen3.8-27b",
 	}
-	model := toPiModel(info, "http://127.0.0.1:9931", nil, 0)
+	model := toPiModel(LlamaCatalogEntry{Model: info}, "http://127.0.0.1:9931", nil, 0)
 	data, err := json.Marshal(model)
 	if err != nil {
 		t.Fatalf("marshal model: %v", err)

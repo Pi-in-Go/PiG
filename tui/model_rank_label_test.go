@@ -26,7 +26,7 @@ func TestModelSearchLabelAndPenalty(t *testing.T) {
 func modelSelectorListedRows(selector *ModelSelectorComponent) []string {
 	var rows []string
 	for _, line := range selector.Render(160) {
-		clean := StripANSI(line)
+		clean := stripANSI(line)
 		if (strings.HasPrefix(clean, "→ ") || strings.HasPrefix(clean, "  ")) &&
 			len(clean) > 4 &&
 			strings.Contains(clean, " [") {
@@ -34,10 +34,10 @@ func modelSelectorListedRows(selector *ModelSelectorComponent) []string {
 			if rest == clean {
 				rest = strings.TrimPrefix(clean, "  ")
 			}
-			if strings.HasPrefix(rest, "✓ ") {
-				rest = strings.TrimPrefix(rest, "✓ ")
-			} else if strings.HasPrefix(rest, "  ") {
-				rest = strings.TrimPrefix(rest, "  ")
+			if after, ok := strings.CutPrefix(rest, "✓ "); ok {
+				rest = after
+			} else if after, ok := strings.CutPrefix(rest, "  "); ok {
+				rest = after
 			} else {
 				continue
 			}
@@ -113,7 +113,7 @@ func TestScopedModelsListShowsLabelsAndOrdersByRank(t *testing.T) {
 	}
 	var rows []string
 	for _, line := range list.Render(120) {
-		clean := StripANSI(line)
+		clean := stripANSI(line)
 		if !strings.Contains(clean, "[faux]") {
 			continue
 		}

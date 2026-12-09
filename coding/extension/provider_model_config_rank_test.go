@@ -12,7 +12,7 @@ import (
 func TestProviderModelConfigRankLabelAndClassifierCompat(t *testing.T) {
 	cost := `"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}`
 	cases := map[string]string{
-		"chat with rank and label": `{"id":"acme-chat-eu","name":"Acme Chat","reasoning":false,"input":["text"],` + cost + `,"contextWindow":128000,"maxTokens":4096,"rank":1,"label":"EU region"}`,
+		"chat with rank and label":                `{"id":"acme-chat-eu","name":"Acme Chat","reasoning":false,"input":["text"],` + cost + `,"contextWindow":128000,"maxTokens":4096,"rank":1,"label":"EU region"}`,
 		"classifier with compat, rank, and label": `{"id":"cls-1","name":"Classifier","type":"classifier","api":"typesafe-system-one","input":["text","image"],` + cost + `,"contextWindow":8192,"rank":2,"label":"hf cache · same repo as qwen","compat":{"imageInput":"images","sendImageOptInHeader":false}}`,
 	}
 	for name, input := range cases {

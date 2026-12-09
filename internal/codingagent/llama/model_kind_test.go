@@ -238,7 +238,7 @@ func TestLlamaViewShowModelsOrderAndKinds(t *testing.T) {
 
 	rendered := ansiPattern.ReplaceAllString(strings.Join(view.Render(140), "\n"), "")
 	var rows []string
-	for _, line := range strings.Split(rendered, "\n") {
+	for line := range strings.SplitSeq(rendered, "\n") {
 		if !rowRe.MatchString(line) || strings.Contains(line, "http://") {
 			continue
 		}

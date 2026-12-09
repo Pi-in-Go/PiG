@@ -44,8 +44,9 @@ func TestResolveModelReferencePrefersLowestRank(t *testing.T) {
 
 // Ports packages/coding-agent/src/modes/interactive/interactive-mode.ts: /model argument autocomplete shows label and ranks by penalty.
 func TestModelArgCompletionsShowsLabelAndRanksByPenalty(t *testing.T) {
-	reg := NewModelRegistry(t.TempDir())
-	reg.RegisterProvider("llama.cpp", extension.ProviderConfig{
+	dir := t.TempDir()
+	reg := NewModelRegistry(dir)
+	if err := reg.RegisterExtensionProvider("llama.cpp", extension.ProviderConfig{
 		BaseURL: "http://127.0.0.1:9931/v1",
 		APIKey:  "local",
 		API:     ai.APIOpenAICompletions,
@@ -54,8 +55,10 @@ func TestModelArgCompletionsShowsLabelAndRanksByPenalty(t *testing.T) {
 			{ID: "unsloth/Qwen3.8-27B-GGUF:Q4_K_M", Name: "unsloth/Qwen3.8-27B-GGUF:Q4_K_M", Input: []string{"text"}, ContextWindow: 8192, MaxTokens: 8192, Rank: 2, Label: "hf cache · same repo as qwen3.8-27b"},
 			{ID: "qwen3.8-27b", Name: "qwen3.8-27b", Input: []string{"text"}, ContextWindow: 8192, MaxTokens: 8192, Rank: 0, Label: "preset"},
 		},
-	})
-	m := &InteractiveMode{opts: InteractiveOptions{ModelRegistry: reg}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m := &InteractiveMode{opts: InteractiveModeOptions{ModelRegistry: reg, AgentDir: dir}}
 
 	// Ranking by penalty: 27b orders preset, same-repo, draft.
 	got27b := m.modelArgCompletions("27b")

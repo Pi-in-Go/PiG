@@ -42,7 +42,7 @@ type ResolveCliModelResult struct {
 type resolverRuntime struct{ runtime *ModelRuntime }
 
 func runtimeModelOf(model *ai.Model) icodingagent.RuntimeModel {
-	return icodingagent.RuntimeModel{NativeModel: model, Provider: model.ProviderMeta.ProviderID, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning || model.Capabilities.MaxThinking != "", Headers: ai.ProviderHeadersFromStrings(model.ProviderMeta.Headers)}
+	return icodingagent.RuntimeModel{NativeModel: model, Provider: model.ProviderMeta.ProviderID, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning || model.Capabilities.MaxThinking != "", Headers: ai.ProviderHeadersFromStrings(model.ProviderMeta.Headers), Rank: model.Rank, Label: model.Label}
 }
 
 func runtimeModelsOf(models []*ai.Model) []icodingagent.RuntimeModel {

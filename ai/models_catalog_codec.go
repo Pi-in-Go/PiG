@@ -40,6 +40,8 @@ type modelsCatalogRecord struct {
 	SamplingParamsByThinkingLevel SamplingParamsByThinkingLevel `json:"samplingParamsByThinkingLevel,omitempty"`
 	Headers                       map[string]string             `json:"headers,omitempty"`
 	Compat                        *ModelCompat                  `json:"compat,omitempty"`
+	Rank                          float64                       `json:"rank,omitempty"`
+	Label                         string                        `json:"label,omitempty"`
 }
 
 // imageModelRecord is the data-only ImageModel stored by provider publication.
@@ -55,6 +57,8 @@ type imageModelRecord struct {
 	Cost        ModelCost         `json:"cost"`
 	Headers     map[string]string `json:"headers,omitempty"`
 	Output      []string          `json:"output"`
+	Rank        float64           `json:"rank,omitempty"`
+	Label       string            `json:"label,omitempty"`
 }
 
 // classifierModelRecord is the data-only ClassifierModel stored by provider publication.
@@ -71,6 +75,8 @@ type classifierModelRecord struct {
 	Headers       map[string]string `json:"headers,omitempty"`
 	ContextWindow int               `json:"contextWindow"`
 	Compat        *SystemOneCompat  `json:"compat,omitempty"`
+	Rank          float64           `json:"rank,omitempty"`
+	Label         string            `json:"label,omitempty"`
 }
 
 // catalogShape remembers the persisted record a model was decoded from, so that re-encoding it is lossless: fields the typed model has no member for
@@ -127,11 +133,11 @@ func anyModelRecord(model AnyModel) (record any, shape **catalogShape, err error
 	switch typed := model.(type) {
 	case *Model:
 		caps := typed.Capabilities
-		return modelsCatalogRecord{Type: typed.Type, ID: typed.ID, Name: typed.DisplayName, API: typed.ProviderMeta.API, Provider: typed.ProviderMeta.ProviderID, BaseURL: typed.ProviderMeta.BaseURL, Reasoning: typed.ProviderMeta.Reasoning, ThinkingLevelMap: typed.ThinkingLevelMap, Input: typed.Input, InputLimits: typed.InputLimits, Cost: ModelCost{Input: caps.InputCostPer1M, Output: caps.OutputCostPer1M, CacheRead: caps.CacheReadCostPer1M, CacheWrite: caps.CacheWriteCostPer1M, Tiers: caps.CostTiers}, PromptCache: typed.PromptCache, ContextWindow: caps.ContextWindow, MaxTokens: caps.MaxOutputTokens, SamplingParams: typed.SamplingParams, SamplingParamsByThinkingLevel: typed.SamplingParamsByThinkingLevel, Headers: typed.ProviderMeta.Headers, Compat: typed.ProviderMeta.Compat}, &typed.catalog, nil
+		return modelsCatalogRecord{Type: typed.Type, ID: typed.ID, Name: typed.DisplayName, API: typed.ProviderMeta.API, Provider: typed.ProviderMeta.ProviderID, BaseURL: typed.ProviderMeta.BaseURL, Reasoning: typed.ProviderMeta.Reasoning, ThinkingLevelMap: typed.ThinkingLevelMap, Input: typed.Input, InputLimits: typed.InputLimits, Cost: ModelCost{Input: caps.InputCostPer1M, Output: caps.OutputCostPer1M, CacheRead: caps.CacheReadCostPer1M, CacheWrite: caps.CacheWriteCostPer1M, Tiers: caps.CostTiers}, PromptCache: typed.PromptCache, ContextWindow: caps.ContextWindow, MaxTokens: caps.MaxOutputTokens, SamplingParams: typed.SamplingParams, SamplingParamsByThinkingLevel: typed.SamplingParamsByThinkingLevel, Headers: typed.ProviderMeta.Headers, Compat: typed.ProviderMeta.Compat, Rank: typed.Rank, Label: typed.Label}, &typed.catalog, nil
 	case *ImageModel:
-		return imageModelRecord{Type: ModelTypeImage, ID: typed.ID, Name: typed.Name, API: typed.API, Provider: typed.Provider, BaseURL: typed.BaseURL, Input: typed.Input, InputLimits: typed.InputLimits, Cost: typed.Cost, Headers: typed.Headers, Output: typed.Output}, &typed.catalog, nil
+		return imageModelRecord{Type: ModelTypeImage, ID: typed.ID, Name: typed.Name, API: typed.API, Provider: typed.Provider, BaseURL: typed.BaseURL, Input: typed.Input, InputLimits: typed.InputLimits, Cost: typed.Cost, Headers: typed.Headers, Output: typed.Output, Rank: typed.Rank, Label: typed.Label}, &typed.catalog, nil
 	case *ClassifierModel:
-		return classifierModelRecord{Type: ModelTypeClassifier, ID: typed.ID, Name: typed.Name, API: typed.API, Provider: typed.Provider, BaseURL: typed.BaseURL, Input: typed.Input, InputLimits: typed.InputLimits, Cost: typed.Cost, Headers: typed.Headers, ContextWindow: typed.ContextWindow, Compat: typed.Compat}, &typed.catalog, nil
+		return classifierModelRecord{Type: ModelTypeClassifier, ID: typed.ID, Name: typed.Name, API: typed.API, Provider: typed.Provider, BaseURL: typed.BaseURL, Input: typed.Input, InputLimits: typed.InputLimits, Cost: typed.Cost, Headers: typed.Headers, ContextWindow: typed.ContextWindow, Compat: typed.Compat, Rank: typed.Rank, Label: typed.Label}, &typed.catalog, nil
 	}
 	return nil, nil, fmt.Errorf("encode model: unsupported model %T", model)
 }
@@ -529,13 +535,13 @@ func decodeCatalogTyped(data []byte) (model AnyModel, known bool, err error) {
 		if err := json.Unmarshal(typed, &record); err != nil {
 			return nil, false, fmt.Errorf("decode stored model: %w", err)
 		}
-		model = &ImageModel{ID: record.ID, Name: record.Name, API: record.API, Provider: record.Provider, BaseURL: record.BaseURL, Headers: record.Headers, Input: record.Input, InputLimits: record.InputLimits, Output: record.Output, Cost: record.Cost}
+		model = &ImageModel{ID: record.ID, Name: record.Name, API: record.API, Provider: record.Provider, BaseURL: record.BaseURL, Headers: record.Headers, Input: record.Input, InputLimits: record.InputLimits, Output: record.Output, Cost: record.Cost, Rank: record.Rank, Label: record.Label}
 	case ModelTypeClassifier:
 		var record classifierModelRecord
 		if err := json.Unmarshal(typed, &record); err != nil {
 			return nil, false, fmt.Errorf("decode stored model: %w", err)
 		}
-		model = &ClassifierModel{ID: record.ID, Name: record.Name, API: record.API, Provider: record.Provider, BaseURL: record.BaseURL, Headers: record.Headers, Input: record.Input, InputLimits: record.InputLimits, Cost: record.Cost, ContextWindow: record.ContextWindow, Compat: record.Compat}
+		model = &ClassifierModel{ID: record.ID, Name: record.Name, API: record.API, Provider: record.Provider, BaseURL: record.BaseURL, Headers: record.Headers, Input: record.Input, InputLimits: record.InputLimits, Cost: record.Cost, ContextWindow: record.ContextWindow, Compat: record.Compat, Rank: record.Rank, Label: record.Label}
 	default:
 		return nil, false, nil
 	}
@@ -591,7 +597,7 @@ func DecodeModelsCatalog(models []AnyModel, providerID string) ([]AnyModel, erro
 }
 
 func chatModelFromRecord(record modelsCatalogRecord) *Model {
-	return &Model{Type: record.Type, ID: record.ID, DisplayName: record.Name, ProviderMeta: ProviderMetadata{ProviderID: record.Provider, API: record.API, BaseURL: record.BaseURL, Headers: record.Headers, Compat: record.Compat, Reasoning: record.Reasoning}, Capabilities: ModelCapabilities{MaxThinking: thinkingMaxLevel(record.Reasoning, record.ThinkingLevelMap), ContextWindow: record.ContextWindow, MaxOutputTokens: record.MaxTokens, InputCostPer1M: record.Cost.Input, OutputCostPer1M: record.Cost.Output, CacheReadCostPer1M: record.Cost.CacheRead, CacheWriteCostPer1M: record.Cost.CacheWrite, CostTiers: record.Cost.Tiers}, ThinkingLevelMap: record.ThinkingLevelMap, Input: record.Input, InputLimits: record.InputLimits, PromptCache: record.PromptCache, SamplingParams: record.SamplingParams, SamplingParamsByThinkingLevel: record.SamplingParamsByThinkingLevel}
+	return &Model{Type: record.Type, ID: record.ID, DisplayName: record.Name, ProviderMeta: ProviderMetadata{ProviderID: record.Provider, API: record.API, BaseURL: record.BaseURL, Headers: record.Headers, Compat: record.Compat, Reasoning: record.Reasoning}, Capabilities: ModelCapabilities{MaxThinking: thinkingMaxLevel(record.Reasoning, record.ThinkingLevelMap), ContextWindow: record.ContextWindow, MaxOutputTokens: record.MaxTokens, InputCostPer1M: record.Cost.Input, OutputCostPer1M: record.Cost.Output, CacheReadCostPer1M: record.Cost.CacheRead, CacheWriteCostPer1M: record.Cost.CacheWrite, CostTiers: record.Cost.Tiers}, ThinkingLevelMap: record.ThinkingLevelMap, Input: record.Input, InputLimits: record.InputLimits, PromptCache: record.PromptCache, SamplingParams: record.SamplingParams, SamplingParamsByThinkingLevel: record.SamplingParamsByThinkingLevel, Rank: record.Rank, Label: record.Label}
 }
 
 // DecodeStoredModel restores one persisted catalog record as a typed model that keeps the fields it has no member for. known is false, with a nil
