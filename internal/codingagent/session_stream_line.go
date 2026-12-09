@@ -179,10 +179,12 @@ func streamOversizedCustomLine(prefix []byte, reader *bufio.Reader) (prepared *p
 	if !ok || base.Type != typeCustom {
 		return nil, st.length, consumed, eof, errStreamFallback
 	}
+	slot := baseSlot(base)
+	slot.customType = st.customType()
 	p := preparedLine{
 		state: lineMessage,
 		base:  base,
-		slot:  baseSlot(base),
+		slot:  slot,
 		hash:  uint64(uint32(st.hash.Sum64())),
 	}
 	return &p, st.length, consumed, eof, nil
@@ -207,12 +209,14 @@ type streamCustomParser struct {
 	capturing bool
 	curKey    string
 
-	seenMask   uint8
-	dupOrWeird bool
-	rawType    []byte
-	rawID      []byte
-	rawParent  []byte
-	rawTime    []byte
+	seenMask          uint8
+	dupOrWeird        bool
+	rawType           []byte
+	rawID             []byte
+	rawParent         []byte
+	rawTime           []byte
+	rawCustomType     []byte
+	invalidCustomType bool
 }
 
 const (
@@ -580,6 +584,12 @@ func (p *streamCustomParser) beginKey() {
 func (p *streamCustomParser) prepareTopValue() {
 	p.capturing = false
 	p.topValBuf = p.topValBuf[:0]
+	if bytes.EqualFold([]byte(p.curKey), []byte("customType")) {
+		// This is optional index metadata, not a base field that can disable streaming.
+		p.curKey = "customType"
+		p.capturing = true
+		return
+	}
 	switch p.curKey {
 	case "type":
 		if p.seenMask&(1<<0) != 0 {
@@ -616,6 +626,11 @@ func (p *streamCustomParser) prepareTopValue() {
 }
 
 func (p *streamCustomParser) startValue(c byte) {
+	if p.capturing && p.curKey == "customType" && c != '"' && c != 'n' {
+		// The ordinary string decoder rejects any ill-typed instance, even if a later key repeats it.
+		p.invalidCustomType = true
+		p.capturing = false
+	}
 	if p.capturing && p.stack.len == 1 {
 		p.appendValByte(c)
 	}
@@ -663,6 +678,14 @@ func (p *streamCustomParser) startValue(c byte) {
 }
 
 func (p *streamCustomParser) endValue() {
+	if p.capturing && p.stack.len == 1 && p.curKey == "customType" {
+		// Null leaves the previous string unchanged. Otherwise transfer this buffer
+		// to its final owner so even a large kind does not retain a second copy.
+		if !bytes.Equal(p.topValBuf, []byte("null")) {
+			p.rawCustomType, p.topValBuf = p.topValBuf, nil
+		}
+		p.capturing = false
+	}
 	if p.capturing && p.stack.len == 1 {
 		val := bytes.Clone(p.topValBuf)
 		switch p.curKey {
@@ -685,7 +708,7 @@ func (p *streamCustomParser) endValue() {
 }
 
 func (p *streamCustomParser) appendVal(b []byte) {
-	if len(p.topValBuf)+len(b) > maxStreamMemberBytes {
+	if p.curKey != "customType" && len(p.topValBuf)+len(b) > maxStreamMemberBytes {
 		p.dupOrWeird = true
 		p.capturing = false
 		return
@@ -694,7 +717,7 @@ func (p *streamCustomParser) appendVal(b []byte) {
 }
 
 func (p *streamCustomParser) appendValByte(c byte) {
-	if len(p.topValBuf)+1 > maxStreamMemberBytes {
+	if p.curKey != "customType" && len(p.topValBuf)+1 > maxStreamMemberBytes {
 		p.dupOrWeird = true
 		p.capturing = false
 		return
@@ -745,6 +768,17 @@ func (p *streamCustomParser) base() (SessionEntryBase, bool) {
 		base = sessionentry.WithJSValues(p.miniBaseJSON(), base)
 	}
 	return base, true
+}
+
+func (p *streamCustomParser) customType() string {
+	if p.invalidCustomType || len(p.rawCustomType) == 0 {
+		return ""
+	}
+	var ct string
+	if !probeString(p.rawCustomType, &ct, nil) {
+		return ""
+	}
+	return ct
 }
 
 func (p *streamCustomParser) miniBaseJSON() json.RawMessage {

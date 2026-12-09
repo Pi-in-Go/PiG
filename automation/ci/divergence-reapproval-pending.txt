@@ -10,3 +10,4 @@ D18 editorial org cutover MichaelKinsy/PiG to Pi-in-Go/PiG in module path exampl
 D26 editorial org cutover MichaelKinsy/PiG to Pi-in-Go/PiG in attribution URL
 D91 editorial org cutover MichaelKinsy/PiG to Pi-in-Go/PiG in frontend SDK import path
 D653 editorial org cutover MichaelKinsy/PiG to Pi-in-Go/PiG in clihook SDK import path
+D655 scope Expose existing custom-entry kind metadata on BranchRef for selective Go embedding reads.
