@@ -47195,6 +47195,44 @@
       ]
     },
     {
+      "id": "BF-a6dba1d",
+      "title": "Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock…",
+      "symptom": "Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock `fetch` option propagation (`tierA-12822`), `llama` provider request/error handling (`tierB-12903`), and `packagemanager` reconciliation edge cases (`tierA-12817`).",
+      "rootCause": "Parity drift against upstream Pi 1.8.0+ across chord/next/store, ai/providers/bedrock, internal/codingagent/llama, and internal/packagemanager.",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock `fetch` option propagation (`tierA-12822`), `llama` provider request/error handling (`tierB-12903`), and `packagemanager` reconciliation edge cases (`tierA-12817`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1891b7dac2",
+          "date": "2026-12-08"
+        },
+        {
+          "hash": "8d7f704129",
+          "date": "2026-12-08"
+        },
+        {
+          "hash": "9ec4237307",
+          "date": "2026-12-08"
+        },
+        {
+          "hash": "a6dba1de3d",
+          "date": "2026-12-08"
+        }
+      ],
+      "tests": [
+        "ai/fetch_option_upstream_test.go",
+        "chord/next/store/apply_batch_test.go",
+        "chord/next/store/import_test.go",
+        "coding/cli/package_reconcile_upstream_test.go",
+        "internal/codingagent/llama/client_test.go"
+      ]
+    },
+    {
       "id": "BF-a6e0ce8",
       "title": "fix(codingagent): session selector page keys keep the index valid (Pi #7680)",
       "symptom": "fix(codingagent): session selector page keys keep the index valid (Pi #7680)",

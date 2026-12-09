@@ -1752,6 +1752,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a58db60](#bf-a58db60) | Retry classification in `ai`, `durable/core/turn`, and all four extension SDKs (Go, Python, Rust, Common… | A fix Pi shipped that PiG ported | All platforms | 0.9.0 |
 | [BF-a690122](#bf-a690122) | `PIG_PROFILE=heap` and the `heap_live_bytes` of `PIG_PROFILE=metrics` count only memory PiG retains | PiG's own defect | All platforms | 0.5.0 |
 | [BF-a6932b4](#bf-a6932b4) | fix(coding): pass a Node extension request's client identity to the provider | PiG's own defect | All platforms | Unreleased |
+| [BF-a6dba1d](#bf-a6dba1d) | Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock… | PiG's own defect | All platforms | Unreleased |
 | [BF-a6e0ce8](#bf-a6e0ce8) | fix(codingagent): session selector page keys keep the index valid (Pi #7680) | PiG's own defect | All platforms | Unreleased |
 | [BF-a719838](#bf-a719838) | fix(cli): resolve auth print --model for env and models.json keys (Pi, #12783) | PiG's own defect | All platforms | Unreleased |
 | [BF-a739b6d](#bf-a739b6d) | The Bedrock endpoint region is read from the WHATWG hostname of the base URL, as Pi's `new URL` does… | PiG's own defect | All platforms | 0.5.0 |
@@ -26643,6 +26644,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `a6932b4c2b` (2026-10-21)
 - **Tests:** `internal/codingagent/subprocess_identity_options_test.go::TestSubprocessStreamOptionsCarryTheRequestIdentity`
+
+### BF-a6dba1d
+
+**Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock `fetch` option propagation (`tierA-12822`), `llama` provider request/error handling (`tierB-12903`), and `packagemanager` reconciliation edge cases (`tierA-12817`).
+- **Root cause:** Parity drift against upstream Pi 1.8.0+ across chord/next/store, ai/providers/bedrock, internal/codingagent/llama, and internal/packagemanager.
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `1891b7dac2` (2026-12-08), `8d7f704129` (2026-12-08), `9ec4237307` (2026-12-08), `a6dba1de3d` (2026-12-08)
+- **Tests:** `ai/fetch_option_upstream_test.go`, `chord/next/store/apply_batch_test.go`, `chord/next/store/import_test.go`, `coding/cli/package_reconcile_upstream_test.go`, `internal/codingagent/llama/client_test.go`
+- **Release note:** Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock `fetch` option propagation (`tierA-12822`), `llama` provider request/error handling (`tierB-12903`), and `packagemanager` reconciliation edge cases (`tierA-12817`).
 
 ### BF-a6e0ce8
 
