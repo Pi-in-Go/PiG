@@ -64,7 +64,7 @@ var pageNames = [...]string{
 // pageSizes holds the byte size of each page of pageNames.
 var pageSizes = [...]int{
 	12911,
-	7547,
+	7754,
 	3844,
 	2849,
 	8379,
@@ -121,4 +121,4 @@ var pageSizes = [...]int{
 }
 
 // contentDigest is the digest of the pages: sha256 over "name\x00size\x00contents" of each page in name order, in hex.
-const contentDigest = "918fe943d32ca47f7c8b046559b857bd95d081e6e5e730191fb19964e8e14d03"
+const contentDigest = "0ad760c6b09bf4d37d7cd433e02ee59ac35680628a4cd72f9d0a93131eee541f"
