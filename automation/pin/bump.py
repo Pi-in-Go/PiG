@@ -106,10 +106,15 @@ class Bump:
 
     # -- preflight -------------------------------------------------------------------------------------------------------------
     def preflight(self) -> None:
-        """Fail in a second, not an hour in: `make generate` (known-gaps) anchors the committed test baseline on public main."""
+        """Fail in a second, not an hour in: check public main ref and piggy submodule before running any step."""
+        if self.runner is not run_command:
+            return
         ref = self.env.get("PUBLIC_MAIN_REF") or PUBLIC_MAIN
-        if self.runner is run_command and git_text(self.root, "rev-parse", "--verify", "--quiet", ref) is None:
+        if git_text(self.root, "rev-parse", "--verify", "--quiet", ref) is None:
             raise PinError(f"this clone has no {ref}, which known-gaps-drift needs: fetch public main into it, or set PUBLIC_MAIN_REF=<remote-tracking ref of public main> and rerun `make pin-bump`")
+        piggy_inv = self.root / "apps" / "piggy" / "docs" / "parity" / "inventory"
+        if not piggy_inv.is_dir():
+            raise PinError(f"apps/piggy submodule is not initialized ({piggy_inv} missing): run `git submodule update --init apps/piggy` before `make pin-bump`")
 
     # -- steps -----------------------------------------------------------------------------------------------------------------
     def make(self, *targets: str, **variables: str) -> list[tuple[list[str], dict]]:
@@ -147,6 +152,9 @@ class Bump:
             rc = self.runner(["git", "rm", "-q", "--cached", "--", *outgoing], self.env, self.root)
             if rc:
                 return rc
+        rc = self.runner(["make", "--no-print-directory", "port-map-p4"], self.env, self.root)
+        if rc:
+            return rc
         return self.runner(["make", "--no-print-directory", "generate"], self.env, self.root)
 
     def run_step(self, name: str) -> int:
