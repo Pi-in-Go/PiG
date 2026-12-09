@@ -13,10 +13,11 @@ use pig_sdk::{
 };
 use pig_sdk::{EditorBase, EditorComponent, JsString};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::sync::{
-    Arc, Mutex,
+    Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 use std::{thread, time::Duration};
@@ -25,6 +26,89 @@ type RefineCheck = Box<dyn Fn(&Value) -> Result<bool, String> + Send + Sync>;
 type RefineMessage = Box<dyn Fn(&Value) -> Result<String, String> + Send + Sync>;
 type SeenRequest = (String, String, Option<String>, String);
 type ToolGuard = fn(&Value) -> bool;
+
+#[derive(Default)]
+struct SharedContextRoundState {
+    context: Option<pig_sdk::Context>,
+    released: bool,
+    users: usize,
+}
+
+#[derive(Default)]
+struct SharedContextRound {
+    state: Mutex<SharedContextRoundState>,
+    changed: Condvar,
+}
+
+impl SharedContextRound {
+    fn set_context(&self, ctx: &pig_sdk::Context) {
+        let mut state = self.state.lock().unwrap();
+        if state.context.is_none() {
+            state.context = Some(ctx.clone());
+            self.changed.notify_all();
+        }
+    }
+
+    fn wait_context(&self) -> pig_sdk::Context {
+        let mut state = self.state.lock().unwrap();
+        while state.context.is_none() {
+            state = self.changed.wait(state).unwrap();
+        }
+        state.context.clone().unwrap()
+    }
+
+    fn wait_release(&self) {
+        let mut state = self.state.lock().unwrap();
+        while !state.released {
+            state = self.changed.wait(state).unwrap();
+        }
+    }
+
+    fn release(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.released = true;
+        self.changed.notify_all();
+    }
+}
+
+#[derive(Default)]
+struct SharedContextRounds {
+    rounds: Mutex<HashMap<String, Arc<SharedContextRound>>>,
+}
+
+impl SharedContextRounds {
+    fn acquire(&self, token: &str) -> Arc<SharedContextRound> {
+        let mut rounds = self.rounds.lock().unwrap();
+        let round = rounds
+            .entry(token.to_string())
+            .or_insert_with(|| Arc::new(SharedContextRound::default()))
+            .clone();
+        round.state.lock().unwrap().users += 1;
+        round
+    }
+
+    fn done(&self, token: &str, round: &Arc<SharedContextRound>) {
+        let mut rounds = self.rounds.lock().unwrap();
+        let mut state = round.state.lock().unwrap();
+        state.users -= 1;
+        if state.users == 0
+            && rounds
+                .get(token)
+                .is_some_and(|held| Arc::ptr_eq(held, round))
+        {
+            rounds.remove(token);
+        }
+    }
+
+    fn release(&self, token: &str) -> Result<(), String> {
+        let round = self.rounds.lock().unwrap().get(token).cloned();
+        let Some(round) = round else {
+            return Err(format!("shared context round {token:?} is not running"));
+        };
+        round.release();
+        Ok(())
+    }
+}
 
 struct FocusedList {
     items: [&'static str; 3],
@@ -1136,6 +1220,7 @@ fn register_view_rows(ext: &mut pig_sdk::Extension) {
 
 fn main() {
     let mut ext = Extension::new("rust-sdk-fixture");
+    let shared_contexts = Arc::new(SharedContextRounds::default());
     // factory_agent_dir is get_agent_dir() while the factory runs, where Pi's extensions call it (TestConformance_HostConfigurationAgreesAcrossSDKs).
     let factory_agent_dir = pig_sdk::get_agent_dir().unwrap_or_else(|err| format!("error: {err}"));
     let schema_rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -3463,6 +3548,44 @@ fn main() {
                 Ok((selected, _)) => ToolResult::text(format!("dialog:{title}={selected}")),
                 Err(error) => ToolResult::Error(error.to_string()),
             }
+        },
+    );
+    // A Context carries its request's batch place. These tools call append_entry through B's Context from both handlers, after the test releases the handler that must pass B's place.
+    let shared_context_tool = shared_contexts.clone();
+    ext.tool(
+        "shared_context_order",
+        "Call the host through the later tool call's Context",
+        json!({"type": "object", "required": ["token", "shape", "role"], "properties": {"token": {"type": "string"}, "shape": {"type": "number"}, "role": {"type": "string"}}}),
+        move |ctx, params: Value| {
+            let token = params["token"].as_str().unwrap_or_default().to_string();
+            let role = params["role"].as_str().unwrap_or_default().to_string();
+            let shape = params["shape"].as_u64().unwrap_or_default();
+            let round = shared_context_tool.acquire(&token);
+            if role == "b" {
+                round.set_context(ctx);
+            }
+            let use_ctx = round.wait_context();
+            if (shape == 1 && role == "a") || (shape == 2 && role == "b") {
+                round.wait_release();
+            }
+            let result = use_ctx.append_entry(
+                "shared-context-order",
+                json!({"token": token, "shape": shape, "role": role}),
+            );
+            shared_context_tool.done(&token, &round);
+            match result {
+                Ok(()) => ToolResult::text(format!("shared-context:{shape}:{role}:done")),
+                Err(error) => ToolResult::Error(error.to_string()),
+            }
+        },
+    );
+    let shared_context_command = shared_contexts.clone();
+    ext.command(
+        "shared-context-release",
+        "Release the held handler of a shared Context ordering probe",
+        move |_ctx, token| match shared_context_command.release(token) {
+            Ok(()) => CommandResult::Ok,
+            Err(error) => CommandResult::Error(error),
         },
     );
     ext.tool(

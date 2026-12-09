@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 )
 
 // orderRecorder lists the names of the steps in the order they ran.
@@ -33,6 +34,15 @@ func parkedCounter() (hook func(), parked chan struct{}) {
 		default:
 		}
 	}, parked
+}
+
+func settles(t *testing.T, name string, done <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Errorf("%s is still parked after its place was passed and every request ended", name)
+	}
 }
 
 // Pi starts every call of a batch in source order and each reaches its first await, usually a dialog, before the next call starts, so the dialogs
@@ -96,6 +106,50 @@ func TestToolDialogOrderPassesAnEndedRequest(t *testing.T) {
 	if want := []string{"second", "third"}; !reflect.DeepEqual(rec.list(), want) {
 		t.Fatalf("dialogs opened in order %v, want %v", rec.list(), want)
 	}
+}
+
+// A place belongs to the Context that carries it, not to the handler goroutine that uses the Context. The later call's own first host call must resume when another handler passes that Context's place.
+func TestParkedFirstCallIsReleasedWhenAnotherHandlerCallsThroughItsContext(t *testing.T) {
+	var order toolStartOrder
+	hook, parked := parkedCounter()
+	order.parked = hook
+	a, b := order.reserve(), order.reserve()
+	a.begin()
+	b.begin()
+	bDone := make(chan struct{})
+	go func() {
+		b.beforeCall()
+		b.afterCall()
+		close(bDone)
+	}()
+	<-parked
+	b.beforeCall() // a's handler, through b's Context
+	b.afterCall()
+	a.release()
+	settles(t, "the later call's own first host call", bDone)
+	b.release()
+}
+
+// A host call through another request's Context takes that request's place. The caller must resume when the request that owns the Context passes the place.
+func TestCallThroughALaterContextIsReleasedWhenThatCallPassesItsPlace(t *testing.T) {
+	var order toolStartOrder
+	hook, parked := parkedCounter()
+	order.parked = hook
+	a, b := order.reserve(), order.reserve()
+	a.begin()
+	b.begin()
+	aDone := make(chan struct{})
+	go func() {
+		b.beforeCall()
+		b.afterCall()
+		close(aDone)
+	}() // a's handler, through b's Context
+	<-parked
+	b.beforeCall() // b's own handler
+	b.afterCall()
+	b.release()
+	settles(t, "the earlier call's host call through the later Context", aDone)
+	a.release()
 }
 
 // Pi's handler that awaits an exec before its first dialog has yielded the thread, so the later calls' dialogs open while its exec runs. The first host call of any kind

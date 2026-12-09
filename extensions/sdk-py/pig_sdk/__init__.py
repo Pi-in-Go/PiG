@@ -2609,6 +2609,10 @@ class _ToolStart:
             if self._dialog_passed:
                 return
             self._dialog_passed = True
+            # A second caller through this request's Context may wait for the place this caller gives up.
+            if self._dialog_waiting is not None:
+                self._dialog_waiting.set()
+                self._dialog_waiting = None
             order._dialog_queue.remove(self)
             if order._dialog_queue:
                 head = order._dialog_queue[0]

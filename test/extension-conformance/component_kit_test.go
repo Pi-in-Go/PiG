@@ -689,6 +689,56 @@ type wireTap struct {
 	calls []wireCall
 	// lone, when set, is handed every frame of both directions (lone_surrogate_passthrough_test.go).
 	lone atomic.Pointer[loneTap]
+	// requestState, when set, watches one tool request until it reports blocked on its first host call (tool_dialog_order_test.go).
+	requestState atomic.Pointer[requestStateWatch]
+}
+
+type requestStateWatch struct {
+	ext, tool, token string
+	mu               sync.Mutex
+	requestID        string
+	blocked          chan struct{}
+	once             sync.Once
+}
+
+func (w *requestStateWatch) outbound(extName string, frame []byte) {
+	if extName != w.ext {
+		return
+	}
+	var env subprocess.Envelope
+	if json.Unmarshal(frame, &env) != nil || env.Request == nil || env.Request.Method != subprocess.MethodToolCall || env.Request.Tool != w.tool {
+		return
+	}
+	var args struct {
+		Token string `json:"token"`
+		Role  string `json:"role"`
+	}
+	if json.Unmarshal(env.Request.Args, &args) != nil || args.Token != w.token || args.Role != "b" {
+		return
+	}
+	w.mu.Lock()
+	w.requestID = env.ID
+	w.mu.Unlock()
+}
+
+func (w *requestStateWatch) inbound(extName string, env *subprocess.Envelope) {
+	if extName != w.ext || env.RequestState == nil || env.RequestState.State != "blocked" || env.RequestState.Reason != "host_call" {
+		return
+	}
+	w.mu.Lock()
+	matches := w.requestID != "" && env.RequestState.RequestID == w.requestID
+	w.mu.Unlock()
+	if matches {
+		w.once.Do(func() { close(w.blocked) })
+	}
+}
+
+func (w *wireTap) watchToolBlocked(extName, tool, token string) (<-chan struct{}, func()) {
+	watch := &requestStateWatch{ext: extName, tool: tool, token: token, blocked: make(chan struct{})}
+	if !w.requestState.CompareAndSwap(nil, watch) {
+		panic("a tool request-state watch is already installed")
+	}
+	return watch.blocked, func() { w.requestState.CompareAndSwap(watch, nil) }
 }
 
 type wireCall struct {
@@ -705,6 +755,9 @@ func observeWire(t *testing.T, host *subprocess.Host) *wireTap {
 	host.SetInboundObserver(tap.observe)
 	tap.frames = checkOutboundFrames(t, host)
 	host.SetOutboundObserver(func(extName string, frame []byte) {
+		if watch := tap.requestState.Load(); watch != nil {
+			watch.outbound(extName, frame)
+		}
 		if tap.on.Load() {
 			tap.order.outbound(extName, frame)
 		}
@@ -719,6 +772,9 @@ func observeWire(t *testing.T, host *subprocess.Host) *wireTap {
 func (w *wireTap) observe(extName string, env *subprocess.Envelope) {
 	if d := w.stall.Load(); d > 0 {
 		time.Sleep(time.Duration(d))
+	}
+	if watch := w.requestState.Load(); watch != nil {
+		watch.inbound(extName, env)
 	}
 	if lone := w.lone.Load(); lone != nil {
 		lone.inbound(env)

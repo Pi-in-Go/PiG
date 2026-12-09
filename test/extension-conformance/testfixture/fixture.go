@@ -346,6 +346,87 @@ func modelConformanceOptions() map[string]any {
 	}
 }
 
+type sharedContextRound struct {
+	mu           sync.Mutex
+	context      sdk.Context
+	contextSet   bool
+	contextReady chan struct{}
+	release      chan struct{}
+	releaseOnce  sync.Once
+	users        int
+}
+
+type sharedContextRounds struct {
+	mu     sync.Mutex
+	rounds map[string]*sharedContextRound
+}
+
+func newSharedContextRounds() *sharedContextRounds {
+	return &sharedContextRounds{rounds: make(map[string]*sharedContextRound)}
+}
+
+func (s *sharedContextRounds) acquire(token string) *sharedContextRound {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	round := s.rounds[token]
+	if round == nil {
+		round = &sharedContextRound{contextReady: make(chan struct{}), release: make(chan struct{})}
+		s.rounds[token] = round
+	}
+	round.users++
+	return round
+}
+
+func (s *sharedContextRounds) done(token string, round *sharedContextRound) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	round.users--
+	if round.users == 0 && s.rounds[token] == round {
+		delete(s.rounds, token)
+	}
+}
+
+func (s *sharedContextRounds) release(token string) error {
+	s.mu.Lock()
+	round := s.rounds[token]
+	s.mu.Unlock()
+	if round == nil {
+		return fmt.Errorf("shared context round %q is not running", token)
+	}
+	round.releaseOnce.Do(func() { close(round.release) })
+	return nil
+}
+
+func (r *sharedContextRound) setContext(ctx sdk.Context) {
+	r.mu.Lock()
+	if !r.contextSet {
+		r.context = ctx
+		r.contextSet = true
+		close(r.contextReady)
+	}
+	r.mu.Unlock()
+}
+
+func (r *sharedContextRound) waitContext(ctx sdk.Context) (sdk.Context, error) {
+	select {
+	case <-r.contextReady:
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.context, nil
+	case <-ctx.Done():
+		return sdk.Context{}, ctx.Err()
+	}
+}
+
+func (r *sharedContextRound) waitRelease(ctx sdk.Context) error {
+	select {
+	case <-r.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // processFactoryCalls is a package-level counter the factory increments (D232): every generation in one Go process shares it.
 var processFactoryCalls atomic.Int64
 
@@ -353,6 +434,7 @@ var processFactoryCalls atomic.Int64
 // fused conformance harnesses.
 func Extension() *sdk.Extension {
 	ext := sdk.New("sdk-fixture")
+	sharedContexts := newSharedContextRounds()
 	processFactoryCalls.Add(1)
 	// factoryAgentDir is getAgentDir() while the factory runs, where Pi's extensions call it (TestConformance_HostConfigurationAgreesAcrossSDKs).
 	factoryAgentDir, factoryAgentDirErr := sdk.AgentDir()
@@ -1037,6 +1119,33 @@ func Extension() *sdk.Extension {
 			return nil, err
 		}
 		return map[string]string{"content": fmt.Sprintf("dialog:%v=%s", params["title"], selected)}, nil
+	})
+
+	// A Context carries its request's batch place. These tools call appendEntry through B's Context from both handlers, after the test releases the handler that must pass B's place.
+	ext.Tool("shared_context_order", "Call the host through the later tool call's Context", sdk.Schema{"type": "object", "required": []string{"token", "shape", "role"}, "properties": map[string]any{"token": map[string]any{"type": "string"}, "shape": map[string]any{"type": "number"}, "role": map[string]any{"type": "string"}}}, func(ctx sdk.Context, params map[string]any) (any, error) {
+		token, role := fmt.Sprint(params["token"]), fmt.Sprint(params["role"])
+		shape, _ := params["shape"].(float64)
+		round := sharedContexts.acquire(token)
+		defer sharedContexts.done(token, round)
+		if role == "b" {
+			round.setContext(ctx)
+		}
+		use, err := round.waitContext(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if (shape == 1 && role == "a") || (shape == 2 && role == "b") {
+			if err := round.waitRelease(ctx); err != nil {
+				return nil, err
+			}
+		}
+		if err := use.AppendEntry("shared-context-order", map[string]any{"token": token, "shape": shape, "role": role}); err != nil {
+			return nil, err
+		}
+		return map[string]string{"content": fmt.Sprintf("shared-context:%.0f:%s:done", shape, role)}, nil
+	})
+	ext.Command("shared-context-release", "Release the held handler of a shared Context ordering probe", func(_ sdk.Context, token string) error {
+		return sharedContexts.release(token)
 	})
 
 	// A tool that notifies inline and, from a goroutine timer_release releases, after its handler returned (D189).

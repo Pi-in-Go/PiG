@@ -25,6 +25,61 @@ import pig_sdk  # noqa: E402
 from pig_sdk import kit  # noqa: E402
 
 
+class SharedContextRound:
+    def __init__(self) -> None:
+        self.condition = threading.Condition()
+        self.context: pig_sdk.Context | None = None
+        self.released = False
+        self.users = 0
+
+    def set_context(self, ctx: pig_sdk.Context) -> None:
+        with self.condition:
+            if self.context is None:
+                self.context = ctx
+                self.condition.notify_all()
+
+    def wait_context(self) -> pig_sdk.Context:
+        with self.condition:
+            while self.context is None:
+                self.condition.wait()
+            return self.context
+
+    def wait_release(self) -> None:
+        with self.condition:
+            while not self.released:
+                self.condition.wait()
+
+    def release(self) -> None:
+        with self.condition:
+            self.released = True
+            self.condition.notify_all()
+
+
+class SharedContextRounds:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.rounds: dict[str, SharedContextRound] = {}
+
+    def acquire(self, token: str) -> SharedContextRound:
+        with self.lock:
+            round_ = self.rounds.setdefault(token, SharedContextRound())
+            round_.users += 1
+            return round_
+
+    def done(self, token: str, round_: SharedContextRound) -> None:
+        with self.lock:
+            round_.users -= 1
+            if round_.users == 0 and self.rounds.get(token) is round_:
+                del self.rounds[token]
+
+    def release(self, token: str) -> None:
+        with self.lock:
+            round_ = self.rounds.get(token)
+        if round_ is None:
+            raise RuntimeError(f"shared context round {token!r} is not running")
+        round_.release()
+
+
 def dumps_deep(value: Any, separators: tuple[str, str] = (", ", ": ")) -> str:
     """json.dumps of a payload, written with a stack of its own when its nesting passes what the interpreter's JSON writer takes (its recursion limit: about 990 levels on 3.11, and a lower C limit than Linux's on Windows)."""
     try:
@@ -580,6 +635,7 @@ def new_extension() -> pig_sdk.Extension:
         ctx.notify("ui_prompt:%s:%s:%s:%s" % (data.get("type"), data.get("reason"), data.get("kind"), title), "info")
 
     ext = pig_sdk.Extension("python-sdk-fixture")
+    shared_contexts = SharedContextRounds()
     schema_rejected = False
     try:
         ext.tool("schema-invalid", "Must not register", None, lambda ctx, args: {"content": "bad"})
@@ -2159,6 +2215,25 @@ def new_extension() -> pig_sdk.Extension:
         return {"content": f"dialog:{params.get('title')}={selected}"}
 
     ext.tool("dialog_order", "Open a select dialog titled by the call and report the answer", {"type": "object", "properties": {"title": {"type": "string"}, "exec": {"type": "boolean"}}}, dialog_order)
+
+    # A Context carries its request's batch place. These tools call append_entry through B's Context from both handlers, after the test releases the handler that must pass B's place.
+    def shared_context_order(ctx, params):
+        token, role = str(params["token"]), str(params["role"])
+        shape = int(params["shape"])
+        round_ = shared_contexts.acquire(token)
+        try:
+            if role == "b":
+                round_.set_context(ctx)
+            use = round_.wait_context()
+            if (shape == 1 and role == "a") or (shape == 2 and role == "b"):
+                round_.wait_release()
+            use.append_entry("shared-context-order", {"token": token, "shape": shape, "role": role})
+            return {"content": f"shared-context:{shape}:{role}:done"}
+        finally:
+            shared_contexts.done(token, round_)
+
+    ext.tool("shared_context_order", "Call the host through the later tool call's Context", {"type": "object", "required": ["token", "shape", "role"], "properties": {"token": {"type": "string"}, "shape": {"type": "number"}, "role": {"type": "string"}}}, shared_context_order)
+    ext.command("shared-context-release", "Release the held handler of a shared Context ordering probe", lambda _ctx, token: shared_contexts.release(token))
     ext.tool("tool_error", "Return a thrown tool error", {"type": "object"}, tool_error)
     ext.tool("tool_is_error", "Return a structured tool error result", {"type": "object"}, tool_is_error)
     ext.tool(
