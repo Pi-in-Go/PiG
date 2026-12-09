@@ -102,6 +102,7 @@ func cbLog(ctx host.Ctx) (string, error) {
 // its kind, so two guests of different sessions share one object (the plugin's factory ran once) and an owner has its own.
 // Without it (canonical JSON) the second guest would have an object of its own.
 func TestPrincipalKeyOfTheAppIsTheNodeHostsForIdentities(t *testing.T) {
+	t.Parallel()
 	byKind := data.NewPrincipalKeyFunction(func(principal data.Principal) string { return principal.Value("kind").(string) })
 	address := workerKind.Address(nil)
 	node, _, err := NewPluginRuntime(NodeOptions{}).Load(RuntimeLoad{
@@ -146,6 +147,7 @@ func TestPrincipalKeyOfTheAppIsTheNodeHostsForIdentities(t *testing.T) {
 // microseconds (BenchmarkNodeSyncCall), so the Node host keeps the answers by the principal's canonical JSON: three holds of
 // one principal (the second with its keys in another order) and one of another ask the Go function twice, not four times.
 func TestPrincipalKeyIsAskedOncePerCanonicalPrincipal(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	asked := map[string]int{}
 	counting := data.NewPrincipalKeyFunction(func(principal data.Principal) string {
@@ -181,6 +183,7 @@ func TestPrincipalKeyIsAskedOncePerCanonicalPrincipal(t *testing.T) {
 
 // The kept answers are bounded: the oldest is dropped first (the memo of node/callbacks.mjs, with a limit of 2).
 func TestPrincipalKeyMemoIsBounded(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	tree, err := extractNode(cache)
 	if err != nil {
@@ -255,6 +258,7 @@ func cbForbidden(chord *data.ChordError, err error) error {
 // gone forbidden/revoked; the owner's hold stays. `revokedBy` is the app's Go function, which the Node host calls once per
 // principal; `NodeHost.Revoke` forwards `host.revoke` to the Node host.
 func TestRevokeNodeHostEndsTheRevokedPrincipalsObjectsAndKeepsTheOwners(t *testing.T) {
+	t.Parallel()
 	node, server := cbRevocation(t)
 	err := cbAs(server, cbGuest1, func(ctx host.Ctx) error {
 		ref, err := cbHold(ctx)
@@ -291,6 +295,7 @@ func TestRevokeNodeHostEndsTheRevokedPrincipalsObjectsAndKeepsTheOwners(t *testi
 // (`host.Revoke`), which the Node host applies with its own `revokedBy` (a call to the Go function): the objects of the
 // revoked principal end there, though the Go host's own `RevokedBy` is none.
 func TestRevokeAGoHostsRevokeAppliesTheNodeHostsRevokedBy(t *testing.T) {
+	t.Parallel()
 	_, server := cbRevocation(t)
 	err := cbAs(server, cbGuest1, func(ctx host.Ctx) error {
 		ref, err := cbHold(ctx)
@@ -309,6 +314,7 @@ func TestRevokeAGoHostsRevokeAppliesTheNodeHostsRevokedBy(t *testing.T) {
 
 // An error of the app's `revokedBy` is Pi's throw: Revoke returns it.
 func TestRevokeAnErrorOfRevokedByIsReturned(t *testing.T) {
+	t.Parallel()
 	address := workerKind.Address(nil)
 	node, _, err := NewPluginRuntime(NodeOptions{}).Load(RuntimeLoad{
 		Kind: "worker", Scripts: []PluginScript{cbWhoPlugin(t)}, Address: &address, Principal: workerPrincipal, Peer: serverPrincipal,
@@ -397,6 +403,7 @@ func TestSyncACallbackCannotCallItsNodeHost(t *testing.T) {
 // A synchronous call of a name no Go function answers throws in the process, and so does an error of the Go function (the
 // message is the Go error's); the connection serves the next call.
 func TestSyncAnErrorOfTheGoFunctionIsThrownAndTheConnectionServesTheNext(t *testing.T) {
+	t.Parallel()
 	node, p := cbNestedProbe(t, "")
 	node.handleSync("test.fails", func(context.Context, json.RawMessage) (any, error) { return nil, errors.New("the callback failed") })
 	node.handleSync("test.ok", func(context.Context, json.RawMessage) (any, error) { return []any{1, "two"}, nil })

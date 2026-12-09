@@ -9,8 +9,11 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -113,61 +116,76 @@ func comparePhotonCorpus(t *testing.T, label, extension string, corpus []formatC
 	}
 
 	rows := readPhotonTable(t, label)
-	var decoded, failed, bad int
+	var decoded, failed, bad atomic.Int64
 	report := func(format string, args ...any) {
-		bad++
-		if bad <= 40 {
+		if bad.Add(1) <= 40 {
 			t.Errorf(format, args...)
 		}
 	}
-	names := map[string]bool{}
+	names := make(map[string]bool, len(corpus))
 	for _, c := range corpus {
 		names[c.name] = true
-		row, ok := rows[c.name]
-		if !ok {
-			report("%s: not in the table of Photon's results", c.name)
-			continue
-		}
-		data := c.bytes()
-		if row.length != len(data) || row.inputHash != sha256Hex(data) {
-			report("%s: the generated input is not the one the table was made from (length %d, table %d)", c.name, len(data), row.length)
-			continue
-		}
-
-		decodedImage, err := Decode(data)
-		if row.width == "error" {
-			failed++
-			if err == nil {
-				report("%s: Photon throws, Decode gives a %v image", c.name, decodedImage.Bounds().Size())
-			}
-			continue
-		}
-		decoded++
-		if err != nil {
-			report("%s: Photon decodes %sx%s, Decode fails: %v", c.name, row.width, row.height, err)
-			continue
-		}
-		nrgba, isNRGBA := decodedImage.(*image.NRGBA)
-		if !isNRGBA {
-			report("%s: Decode gives a %T, not an NRGBA", c.name, decodedImage)
-			continue
-		}
-		size := nrgba.Rect.Size()
-		if got := fmt.Sprintf("%dx%d", size.X, size.Y); got != row.width+"x"+row.height {
-			report("%s: size %s, Photon %sx%s", c.name, got, row.width, row.height)
-			continue
-		}
-		if got := sha256Hex(nrgba.Pix); got != row.pixels {
-			report("%s: %dx%d pixels differ from Photon's", c.name, size.X, size.Y)
-		}
 	}
 	for name := range rows {
 		if !names[name] {
 			report("%s: in the table but not in the corpus", name)
 		}
 	}
-	t.Logf("%d files: %d decode in Photon, %d throw; %d differences", len(corpus), decoded, failed, bad)
-	if bad > 0 {
-		t.Errorf("%d differences in %d files", bad, len(corpus))
+
+	workers := min(max(runtime.GOMAXPROCS(0), 1), max(len(corpus), 1))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for {
+				idx := int(next.Add(1) - 1)
+				if idx >= len(corpus) {
+					return
+				}
+				c := corpus[idx]
+				row, ok := rows[c.name]
+				if !ok {
+					report("%s: not in the table of Photon's results", c.name)
+					continue
+				}
+				data := c.bytes()
+				if row.length != len(data) || row.inputHash != sha256Hex(data) {
+					report("%s: the generated input is not the one the table was made from (length %d, table %d)", c.name, len(data), row.length)
+					continue
+				}
+
+				decodedImage, err := Decode(data)
+				if row.width == "error" {
+					failed.Add(1)
+					if err == nil {
+						report("%s: Photon throws, Decode gives a %v image", c.name, decodedImage.Bounds().Size())
+					}
+					continue
+				}
+				decoded.Add(1)
+				if err != nil {
+					report("%s: Photon decodes %sx%s, Decode fails: %v", c.name, row.width, row.height, err)
+					continue
+				}
+				nrgba, isNRGBA := decodedImage.(*image.NRGBA)
+				if !isNRGBA {
+					report("%s: Decode gives a %T, not an NRGBA", c.name, decodedImage)
+					continue
+				}
+				size := nrgba.Rect.Size()
+				if got := fmt.Sprintf("%dx%d", size.X, size.Y); got != row.width+"x"+row.height {
+					report("%s: size %s, Photon %sx%s", c.name, got, row.width, row.height)
+					continue
+				}
+				if got := sha256Hex(nrgba.Pix); got != row.pixels {
+					report("%s: %dx%d pixels differ from Photon's", c.name, size.X, size.Y)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	t.Logf("%d files: %d decode in Photon, %d throw; %d differences", len(corpus), decoded.Load(), failed.Load(), bad.Load())
+	if bad.Load() > 0 {
+		t.Errorf("%d differences in %d files", bad.Load(), len(corpus))
 	}
 }

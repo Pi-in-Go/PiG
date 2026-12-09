@@ -99,6 +99,7 @@ func stackSingle(t *testing.T, dir, text string) PluginScript {
 // stack.test.ts › mapStack › maps a plugin script's positions to the plugin's files and lines; other lines stay; nothing
 // global (read through the probe).
 func TestStackMapsAPluginScriptsPositionsToThePluginsFilesAndLines(t *testing.T) {
+	t.Parallel()
 	script := stackFailing(t)
 	p := evaluateProbe(t, stackOps)
 	got := asMap(t, p.must("mapped", evaluateArgs(t, script, "chord")))
@@ -127,6 +128,7 @@ func TestStackMapsAPluginScriptsPositionsToThePluginsFilesAndLines(t *testing.T)
 // stack.test.ts › mapStack › parses a script's map at the first position looked up in it, not when the script is evaluated
 // (read through the probe: the map that does not parse is a SyntaxError of the first lookup, never of the evaluation).
 func TestStackParsesAScriptsMapAtTheFirstPositionLookedUpInIt(t *testing.T) {
+	t.Parallel()
 	script := stackFailing(t)
 	p := evaluateProbe(t, stackOps)
 	got := asMap(t, p.must("lazy", evaluateArgs(t, script, "chord")))
@@ -140,6 +142,7 @@ func TestStackParsesAScriptsMapAtTheFirstPositionLookedUpInIt(t *testing.T) {
 
 // stack.test.ts › mapStack › lets a script's source map go with its facet (read through the probe, started with --expose-gc).
 func TestStackLetsAScriptsSourceMapGoWithItsFacet(t *testing.T) {
+	t.Parallel()
 	script := stackFailing(t)
 	p := evaluateProbe(t, stackOps, "--expose-gc")
 	got := asMap(t, p.must("released", evaluateArgs(t, script, "chord")))
@@ -157,6 +160,7 @@ func TestStackLetsAScriptsSourceMapGoWithItsFacet(t *testing.T) {
 // stack.test.ts › mapStack, fix round 1 › maps an import-time throw (the map is registered before the script runs) (Sol)
 // (read through the probe, and in the LoadReport's *NodeError.Stack).
 func TestStackMapsAnImportTimeThrow(t *testing.T) {
+	t.Parallel()
 	script := stackSingle(t, "evaluation", "// An import-time throw.\n\nthrow new Error(\"at import\");\nexport default { setup: () => {} };\n")
 	p := evaluateProbe(t, stackOps)
 	if got, _ := p.must("failed", evaluateArgs(t, script, "none")).(string); !strings.Contains(got, "evaluation/worker.ts:3:") {
@@ -170,6 +174,7 @@ func TestStackMapsAnImportTimeThrow(t *testing.T) {
 // stack.test.ts › mapStack, fix round 1 › maps a throw while its default export is read (a getter) (Sol) (read through the
 // probe, and in the LoadReport's *NodeError.Stack).
 func TestStackMapsAThrowWhileItsDefaultExportIsRead(t *testing.T) {
+	t.Parallel()
 	script := stackSingle(t, "getter", "// A getter failure.\nexport default {\n\tget setup() { throw new Error(\"getter boom\"); } };\n")
 	p := evaluateProbe(t, stackOps)
 	if got, _ := p.must("failed", evaluateArgs(t, script, "none")).(string); !strings.Contains(got, "getter/worker.ts:3:") {
@@ -183,6 +188,7 @@ func TestStackMapsAThrowWhileItsDefaultExportIsRead(t *testing.T) {
 // stack.test.ts › mapStack, fix round 1 › keeps a script's map while any evaluation of it lives: two hosts share it (Sol,
 // Opus N3) (read through the probe, started with --expose-gc).
 func TestStackKeepsAScriptsMapWhileAnyEvaluationOfItLives(t *testing.T) {
+	t.Parallel()
 	script := stackFailing(t)
 	p := evaluateProbe(t, stackOps, "--expose-gc")
 	got := asMap(t, p.must("shared", evaluateArgs(t, script, "chord")))

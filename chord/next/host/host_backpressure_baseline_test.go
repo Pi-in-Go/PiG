@@ -105,6 +105,7 @@ func bpRun(t *testing.T, n, ids int) {
 
 // TestBackpressureBaseline is the measuring harness for the reader / teardown backlog (BP_N=20000,100000 BP_IDS=1,100).
 func TestBackpressureBaseline(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("BP_N") == "" {
 		t.Skip("BP_N not set")
 	}

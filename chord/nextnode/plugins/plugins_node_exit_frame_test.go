@@ -20,6 +20,7 @@ import (
 // single-write cure; on Windows named pipes, two socket.write calls leave the payload in Node's Writable buffer and lose
 // the frame on process.exit(7), so this test fails before the cure and passes after.
 func TestFramedPortDeliversAFrameSentRightBeforeProcessExit(t *testing.T) {
+	t.Parallel()
 	node, err := discoverNode(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)

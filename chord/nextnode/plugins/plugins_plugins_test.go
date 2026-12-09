@@ -267,6 +267,7 @@ func pcEmpty() host.PluginChanges {
 // throws; loads the others and core. (`host.get(Good)` and `host.get(Item)` are local types of the subprocess: read with
 // the probe.)
 func TestPluginsPerPluginAtStartupLeavesOutAPluginWhoseBuildFailsWhoseEvaluationThrowsOrWhoseSetupThrowsLoadsTheOthersAndCore(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "good", "good")
 	pcPluginSource(t, root, "syntax", "export default {")
@@ -314,6 +315,7 @@ func pcLoadedABC(t *testing.T) (string, *pcComponent, pcLoaded) {
 // plugins.test.ts › per plugin at reload › rebuilds one plugin of three: only it changes; the others are passed as the same
 // facets, untouched.
 func TestPluginsPerPluginAtReloadRebuildsOnePluginOfThreeOnlyItChangesTheOthersArePassedAsTheSameFacetsUntouched(t *testing.T) {
+	t.Parallel()
 	root, c, h := pcLoadedABC(t)
 	pcItemPlugin(t, root, "b", "b2")
 	built := c.build(t, "@test/b")
@@ -349,6 +351,7 @@ func pcBuiltFacets(built *Built) [][2]string {
 // plugins.test.ts › per plugin at reload › keeps the loaded facet of a plugin whose build fails or whose evaluation throws;
 // the others apply.
 func TestPluginsPerPluginAtReloadKeepsTheLoadedFacetOfAPluginWhoseBuildFailsOrWhoseEvaluationThrowsTheOthersApply(t *testing.T) {
+	t.Parallel()
 	root, c, h := pcLoadedABC(t)
 	pcWrite(t, root, "a", "worker.ts", "export default {")
 	pcWrite(t, root, "b", "worker.ts", "throw new Error(\"at import\");\nexport default {};")
@@ -368,6 +371,7 @@ func TestPluginsPerPluginAtReloadKeepsTheLoadedFacetOfAPluginWhoseBuildFailsOrWh
 // plugins.test.ts › per plugin at reload › adds a plugin discovered since, removes one no longer there; an added plugin that
 // fails is left out.
 func TestPluginsPerPluginAtReloadAddsAPluginDiscoveredSinceRemovesOneNoLongerThereAnAddedPluginThatFailsIsLeftOut(t *testing.T) {
+	t.Parallel()
 	root, c, h := pcLoadedABC(t)
 	pcItemPlugin(t, root, "d", "d1")
 	pcPluginSource(t, root, "e", "export default {")
@@ -404,6 +408,7 @@ func pcLagBehind(t *testing.T, c *pcComponent) {
 // watcher runs on its own goroutine, so the lag is made exact: the events of the change are let through, then the watcher's
 // marks are cleared, which is the state of a build that came before them.)
 func TestPluginsPerPluginAtReloadDiscoversAgainForANamedPluginTheWatcherHasNotReportedYetRemovedOrNew(t *testing.T) {
+	t.Parallel()
 	root, c, h := pcLoadedABC(t)
 	if err := os.RemoveAll(filepath.Join(root, "c")); err != nil {
 		t.Fatal(err)
@@ -431,6 +436,7 @@ func TestPluginsPerPluginAtReloadDiscoversAgainForANamedPluginTheWatcherHasNotRe
 // closure rule through builds). Pi's `shown` is a held reference to the local `test.consumer`; the probe reads it with a
 // `ctx.get` of its own: the object lives on its old code, so the label is read from it the same.
 func TestPluginsPerPluginAtReloadKeepsAConsumerEditedTogetherWithAProviderWhoseNewBuildFailsTheClosureRuleThroughBuilds(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	provider := func(version string) string {
 		return strings.Join([]string{
@@ -516,6 +522,7 @@ func (c *pcComponent) rollout(t *testing.T, steps []RolloutStep, built *Built) R
 // plugins.test.ts › rollout › runs the steps in order, clears the marks of plugins applied on every step, keeps a plugin
 // failed on any. (No Node: fake steps over real builds.)
 func TestPluginsRolloutRunsTheStepsInOrderClearsTheMarksOfPluginsAppliedOnEveryStepKeepsAPluginFailedOnAny(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	pcItemPlugin(t, root, "b", "b1")
@@ -544,6 +551,7 @@ func TestPluginsRolloutRunsTheStepsInOrderClearsTheMarksOfPluginsAppliedOnEveryS
 // plugins.test.ts › rollout › counts a host's error as the step's built plugins failing there; a host stopped cleanly
 // dirties nothing (D12).
 func TestPluginsRolloutCountsAHostsErrorAsTheStepsBuiltPluginsFailingThereAHostStoppedCleanlyDirtiesNothing(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	pcItemPlugin(t, root, "b", "b1")
@@ -574,6 +582,7 @@ func TestPluginsRolloutCountsAHostsErrorAsTheStepsBuiltPluginsFailingThereAHostS
 
 // plugins.test.ts › rollout › keeps dirty a plugin whose built kind no step shipped.
 func TestPluginsRolloutKeepsDirtyAPluginWhoseBuiltKindNoStepShipped(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "a", "@test/a", map[string]string{"worker.ts": "export default { setup: () => {} };", "server.ts": ""}, nil)
 	c := pcNew(t, root)
@@ -597,6 +606,7 @@ func TestPluginsRolloutKeepsDirtyAPluginWhoseBuiltKindNoStepShipped(t *testing.T
 // D607: a step's Reload receives `applied`, the set of each of the step's kinds as this rollout left it (Pi's step reads `plugins.current(kind)` right after its ship, plugins.ts:274-283).
 // The argument holds exactly the step's kinds, and each is the built plugin's script, equal to what Current answers after the rollout.
 func TestPluginsRolloutHandsTheStepTheSetsItsRolloutLeftForItsKinds(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "a", "@test/a", map[string]string{"worker.ts": "export default { setup: () => {} };", "server.ts": "export default { setup: () => {} };"}, nil)
 	c := pcNew(t, root)
@@ -626,6 +636,7 @@ func TestPluginsRolloutHandsTheStepTheSetsItsRolloutLeftForItsKinds(t *testing.T
 
 // plugins.test.ts › rollout › stops at a step that rejects, clearing no mark; a change during the build keeps its mark.
 func TestPluginsRolloutStopsAtAStepThatRejectsClearingNoMarkAChangeDuringTheBuildKeepsItsMark(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	c := pcNew(t, root)
@@ -656,6 +667,7 @@ func TestPluginsRolloutStopsAtAStepThatRejectsClearingNoMarkAChangeDuringTheBuil
 // plugins.test.ts › current sets (slice 10 D11) › scripts(kind): built on first use; a build changes no set; a rollout
 // applies it right before a step of its kind.
 func TestPluginsCurrentSetsScriptsKindBuiltOnFirstUseABuildChangesNoSetARolloutAppliesItRightBeforeAStepOfItsKind(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	writePlugin(t, root, "b", "@test/b", map[string]string{"server.ts": "export default { setup: () => {} };"}, nil)
@@ -712,6 +724,7 @@ func pcNode(t *testing.T) string {
 
 // plugins.test.ts › installs through the component › clears the plugin's install mark and dirties it.
 func TestPluginsInstallsThroughTheComponentClearsThePluginsInstallMarkAndDirtiesIt(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	tools := tempRoot(t)
@@ -750,6 +763,7 @@ func (c *pcComponent) loadErr(t *testing.T, kind string, modules HostPackages) (
 // plugins.test.ts › the app's API, required roots and installs (slice 12 §1, §5) › checks plugins' imports against the app's
 // API, and its required root makes load reject.
 func TestPluginsTheAppsAPIRequiredRootsAndInstallsChecksPluginsImportsAgainstTheAppsAPIAndItsRequiredRootMakesLoadReject(t *testing.T) {
+	t.Parallel()
 	app := tempRoot(t)
 	user := tempRoot(t)
 	facet := func(version string) string {
@@ -783,6 +797,7 @@ func TestPluginsTheAppsAPIRequiredRootsAndInstallsChecksPluginsImportsAgainstThe
 // plugins.test.ts › the app's API, required roots and installs (slice 12 §1, §5) › rejects load when a required root is
 // missing, holds a broken package or loses a name to an earlier root (Opus M3).
 func TestPluginsTheAppsAPIRequiredRootsAndInstallsRejectsLoadWhenARequiredRootIsMissingHoldsABrokenPackageOrLosesANameToAnEarlierRootOpusM3(t *testing.T) {
+	t.Parallel()
 	facet := "import { defineFacet } from \"@earendil-works/chord\";\nexport default defineFacet(() => {});"
 	broken := tempRoot(t)
 	writePlugin(t, broken, "core", "@app/core", map[string]string{"server.ts": facet}, nil)
@@ -817,6 +832,7 @@ func TestPluginsTheAppsAPIRequiredRootsAndInstallsRejectsLoadWhenARequiredRootIs
 // plugins.test.ts › the app's API, required roots and installs (slice 12 §1, §5) › installs a plugin into one of its roots and
 // marks set; refuses a directory that is no root.
 func TestPluginsTheAppsAPIRequiredRootsAndInstallsInstallsAPluginIntoOneOfItsRootsAndMarksSetRefusesADirectoryThatIsNoRoot(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	repository := gitRepository(t, "hello", map[string]string{
 		"package.json": `{"name":"@bob/hello"}`, "worker.ts": "export default { setup: () => {} };",
@@ -858,6 +874,7 @@ func pcItemText(t *testing.T, name, label string) string {
 // plugins.test.ts › plugins whose files move, and removed plugins (slice 12 fix round 2, Sol) › rebuilds a single-file plugin
 // that gains a same-named directory (the directory wins) without being named. (The label is read with the probe.)
 func TestPluginsPluginsWhoseFilesMoveAndRemovedPluginsRebuildsASingleFilePluginThatGainsASameNamedDirectoryTheDirectoryWinsWithoutBeingNamed(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writeFiles(t, root, map[string]string{"hello.worker.ts": pcItemText(t, "hello", "from a file")})
 	c := pcNew(t, root)
@@ -884,6 +901,7 @@ func TestPluginsPluginsWhoseFilesMoveAndRemovedPluginsRebuildsASingleFilePluginT
 // plugins.test.ts › plugins whose files move, and removed plugins (slice 12 fix round 2, Sol) › forgets what a removed
 // plugin's builds read: a change there no longer dirties it.
 func TestPluginsPluginsWhoseFilesMoveAndRemovedPluginsForgetsWhatARemovedPluginsBuildsReadAChangeThereNoLongerDirtiesIt(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "contracts", "@test/contracts", map[string]string{"contract.ts": "export const c = 1;"}, nil)
 	writePlugin(t, root, "user", "@test/user", map[string]string{
@@ -970,6 +988,7 @@ func pcAllTrue(values []bool) bool {
 // plugins.test.ts › GC › collects old facets over 200 reloads; the heap stays flat after warm-up. The heap and the WeakRefs
 // are the subprocess's: read through the probe's ops (`settledHeap`, `expectCollected`).
 func TestPluginsGCCollectsOldFacetsOver200ReloadsTheHeapStaysFlatAfterWarmUp(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	source := func(label string) string {
 		return strings.Join([]string{
@@ -1014,6 +1033,7 @@ func TestPluginsGCCollectsOldFacetsOver200ReloadsTheHeapStaysFlatAfterWarmUp(t *
 // plugins.test.ts › fix round 1 › serializes reloads of one host: two started together keep both changes (Astra, Sol, Opus
 // S1). Goroutines start the two reloads together; each reports its own build whichever the component decided first.
 func TestPluginsFixRound1SerializesReloadsOfOneHostTwoStartedTogetherKeepBothChanges(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	pcItemPlugin(t, root, "b", "b1")
@@ -1047,6 +1067,7 @@ func TestPluginsFixRound1SerializesReloadsOfOneHostTwoStartedTogetherKeepBothCha
 
 // plugins.test.ts › fix round 1 › applies the removals of the build it was given, never a later discovery's (Astra).
 func TestPluginsFixRound1AppliesTheRemovalsOfTheBuildItWasGivenNeverALaterDiscoverys(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	pcItemPlugin(t, root, "b", "b1")
@@ -1107,6 +1128,7 @@ release: async () => {
 // the probe holds the report's wait (pcHoldOps) and Go cancels the reload's context once it is reached, after the commit. The
 // held `item` is read with fresh gets of the probe (the object is the plugin's served type either way).
 func TestPluginsFixRound1AdoptsWhatAReloadCommittedWhenItsWaitAbortsAfterTheCommitALaterReloadKeepsIt(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	pcItemPlugin(t, root, "b", "b1")
@@ -1150,6 +1172,7 @@ func TestPluginsFixRound1AdoptsWhatAReloadCommittedWhenItsWaitAbortsAfterTheComm
 // plugins.test.ts › fix round 1 › leaves a plugin out of a host whose kind its rebuilt facets no longer have (Opus recheck
 // R1).
 func TestPluginsFixRound1LeavesAPluginOutOfAHostWhoseKindItsRebuiltFacetsNoLongerHave(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	c := pcNew(t, root)
@@ -1190,6 +1213,7 @@ func pcClone(t *testing.T, built *Built) *Built {
 // plugins.test.ts › fix round 1 › reloads a structured clone of a build as the build itself: it is plain data (Astra). The
 // clone is a deep copy (another address, no shared slices or maps).
 func TestPluginsFixRound1ReloadsAStructuredCloneOfABuildAsTheBuildItselfItIsPlainData(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	c := pcNew(t, root)
@@ -1224,6 +1248,7 @@ func TestPluginsFixRound1ReloadsAStructuredCloneOfABuildAsTheBuildItselfItIsPlai
 // plugins.test.ts › fix round 1 › reads a changed package.json again at the next build: a new dependency is accepted (Astra,
 // Sol). No Node.
 func TestPluginsFixRound1ReadsAChangedPackageJSONAgainAtTheNextBuildANewDependencyIsAccepted(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	tools := tempRoot(t)
 	writeFiles(t, tools, map[string]string{"npm.mjs": "process.exit(0);"})
@@ -1264,6 +1289,7 @@ func TestPluginsFixRound1ReadsAChangedPackageJSONAgainAtTheNextBuildANewDependen
 // plugins.test.ts › the reload queues and garbage collection › lets a rejected new facet go once its report is dropped, the
 // kept old one live (Sol). The WeakRefs are the subprocess's: read through the probe.
 func TestPluginsTheReloadQueuesAndGarbageCollectionLetsARejectedNewFacetGoOnceItsReportIsDroppedTheKeptOldOneLive(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	source := func(bad string) string {
 		return strings.Join([]string{
@@ -1299,6 +1325,7 @@ func TestPluginsTheReloadQueuesAndGarbageCollectionLetsARejectedNewFacetGoOnceIt
 // Reload is the app's callback: its panic leaves Rollout (no RolloutHost, no StoppedStep, no mark cleared), and the
 // component stays usable.
 func TestPluginsAPanicInAnAppCallbackPropagatesAndIsNeverAPluginFailure(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	c := pcNew(t, root)
@@ -1355,6 +1382,7 @@ func (w discoveringComponent) ComparingBase() bool     { return w.c.ComparingBas
 // No Pi counterpart (Plugins.WatchTree is the barrier's of the Go tests; Pi's tests share the watcher's thread). The component's
 // discovery keeps the tree its barrier watches: the barrier returns with a discovery between its WatchTree and its directory.
 func TestAComponentsDiscoveryKeepsTheTreeItsBarrierWatches(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	c := pcNew(t, root)

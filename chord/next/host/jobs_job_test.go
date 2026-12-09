@@ -50,6 +50,7 @@ func echoJob(t *testing.T, implementation JobImplementation, options jobHostOpti
 
 // job.test.ts › start › checks the args against the definition (invalid/args) before anything is recorded
 func TestJobStartChecksTheArgsAgainstTheDefinitionBeforeAnythingIsRecorded(t *testing.T) {
+	t.Parallel()
 	fixture := echoJob(t, JobImplementation{Run: echoRun()}, jobHostOptions{})
 	job := fixture.Job
 	for _, wrong := range []any{jsonObject("text", float64(1)), jsonObject("text", "a", "more", true)} {
@@ -63,6 +64,7 @@ func TestJobStartChecksTheArgsAgainstTheDefinitionBeforeAnythingIsRecorded(t *te
 
 // job.test.ts › start › compiles the args check once per definition (cost guard)
 func TestJobStartCompilesTheArgsCheckOncePerDefinition(t *testing.T) {
+	t.Parallel()
 	telemetry, counting, counts := meteredHost(t)
 	fixture := echoJob(t, JobImplementation{Run: echoRun()}, jobHostOptions{Telemetry: telemetry})
 	before := counts()["chord.data.compilations"]
@@ -79,6 +81,7 @@ func TestJobStartCompilesTheArgsCheckOncePerDefinition(t *testing.T) {
 
 // job.test.ts › start › returns the unsettled run with the same key, across transactions, whatever its args
 func TestJobStartReturnsTheUnsettledRunWithTheSameKeyAcrossTransactionsWhateverItsArgs(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	fixture := echoJob(t, JobImplementation{Run: gated(g)}, jobHostOptions{})
 	job := fixture.Job
@@ -117,6 +120,7 @@ func TestJobStartReturnsTheUnsettledRunWithTheSameKeyAcrossTransactionsWhateverI
 // that only dedupes stages nothing in its transaction (`tx.StagedOf`), and no frame of `running` follows it.
 // Cites packages/chord/src/documents/transaction.ts:41 (Tx.start: a job's run staged with the transaction's writes).
 func TestJobStartCommitsNothingForAStartThatOnlyDedupes(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	fixture := echoJob(t, JobImplementation{Run: gated(g)}, jobHostOptions{})
 	job := fixture.Job
@@ -148,6 +152,7 @@ func TestJobStartCommitsNothingForAStartThatOnlyDedupes(t *testing.T) {
 
 // job.test.ts › start › returns the same run for a key started twice in one transaction
 func TestJobStartReturnsTheSameRunForAKeyStartedTwiceInOneTransaction(t *testing.T) {
+	t.Parallel()
 	fixture := echoJob(t, JobImplementation{Run: echoRun()}, jobHostOptions{})
 	job := fixture.Job
 	runs, err := fixture.Self.Tx(func(tx documents.Tx) (any, error) {
@@ -170,6 +175,7 @@ func TestJobStartReturnsTheSameRunForAKeyStartedTwiceInOneTransaction(t *testing
 
 // job.test.ts › start › at the concurrency limit › rejects unavailable/busy: running and finishing runs count
 func TestJobStartAtTheConcurrencyLimitRejectsUnavailableBusyRunningAndFinishingRunsCount(t *testing.T) {
+	t.Parallel()
 	loop := newVirtualLoop()
 	runGate := newJobGate()
 	var finishes int
@@ -211,6 +217,7 @@ func TestJobStartAtTheConcurrencyLimitRejectsUnavailableBusyRunningAndFinishingR
 
 // job.test.ts › start › counts runs started earlier in the same transaction
 func TestJobStartCountsRunsStartedEarlierInTheSameTransaction(t *testing.T) {
+	t.Parallel()
 	fixture := declaredJob(t, jobShell, func(Self, *singletonDoc) JobImplementation {
 		return JobImplementation{Run: func(any, JobCtx) (any, error) { return jsonObject("exit", float64(0)), nil }}
 	}, jobHostOptions{})
@@ -230,6 +237,7 @@ func TestJobStartCountsRunsStartedEarlierInTheSameTransaction(t *testing.T) {
 
 // job.test.ts › start › lets finish chain the same job at concurrency 1: its own run is not counted
 func TestJobStartLetsFinishChainTheSameJobAtConcurrency1ItsOwnRunIsNotCounted(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var done []string
 	var job JobHandle
@@ -270,6 +278,7 @@ func TestJobStartLetsFinishChainTheSameJobAtConcurrency1ItsOwnRunIsNotCounted(t 
 
 // job.test.ts › start › lets finish start the same job again with the same key: a new run, not the finishing one
 func TestJobStartLetsFinishStartTheSameJobAgainWithTheSameKeyANewRunNotTheFinishingOne(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	var successor Run
 	var job JobHandle
@@ -325,6 +334,7 @@ func TestJobStartLetsFinishStartTheSameJobAgainWithTheSameKeyANewRunNotTheFinish
 //
 // Pi: packages/chord/test/jobs/job.test.ts:261 (tx.start commits with the transaction's other writes, both or neither)
 func TestJobStartTxStartCommitsWithTheTransactionsOtherWritesBothOrNeither(t *testing.T) {
+	t.Parallel()
 	fixture := echoJob(t, JobImplementation{Run: echoRun()}, jobHostOptions{})
 	job, log := fixture.Job, fixture.Log
 	started, err := fixture.Self.Tx(func(tx documents.Tx) (any, error) {
@@ -364,6 +374,7 @@ func TestJobStartTxStartCommitsWithTheTransactionsOtherWritesBothOrNeither(t *te
 
 // job.test.ts › start › gives a short run's handle its outcome however late the caller waits
 func TestJobStartGivesAShortRunsHandleItsOutcomeHoweverLateTheCallerWaits(t *testing.T) {
+	t.Parallel()
 	fixture := echoJob(t, JobImplementation{Run: echoRun()}, jobHostOptions{})
 	run := jobStart(t, fixture.Job, textArgs("quick"), background)
 	eventually(t, "the run to settle", func() bool { return len(jobRunning(t, fixture.Job)) == 0 })
@@ -377,6 +388,7 @@ func TestJobStartGivesAShortRunsHandleItsOutcomeHoweverLateTheCallerWaits(t *tes
 //
 // Pi: packages/chord/test/jobs/job.test.ts:299 (waits by id for unsettled runs only: settled and unknown ids reject gone)
 func TestJobStartWaitsByIDForUnsettledRunsOnlySettledAndUnknownIDsRejectGone(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	fixture := echoJob(t, JobImplementation{Run: gated(g)}, jobHostOptions{})
 	job := fixture.Job
@@ -409,6 +421,7 @@ func TestJobStartWaitsByIDForUnsettledRunsOnlySettledAndUnknownIDsRejectGone(t *
 
 // job.test.ts › start › starts run after the commit, outside the batch, once the transaction settled
 func TestJobStartStartsRunAfterTheCommitOutsideTheBatchOnceTheTransactionSettled(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var seen []string
 	note := func(entry string) {
@@ -459,6 +472,7 @@ func joinStrings(items []any) string {
 
 // job.test.ts › start › an abort between the commit and the start is marked, then the signal fires; the abort joins run (D7)
 func TestJobStartAnAbortBetweenTheCommitAndTheStartIsMarkedThenTheSignalFiresTheAbortJoinsRun(t *testing.T) {
+	t.Parallel()
 	loop := newVirtualLoop()
 	var signalled bool
 	var mu sync.Mutex
@@ -529,6 +543,7 @@ func TestJobStartAnAbortBetweenTheCommitAndTheStartIsMarkedThenTheSignalFiresThe
 
 // job.test.ts › start › creates nothing for an aborted caller; a caller aborted after the commit does not cancel the run
 func TestJobStartCreatesNothingForAnAbortedCallerACallerAbortedAfterTheCommitDoesNotCancelTheRun(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	var signalled bool
 	var mu sync.Mutex
@@ -564,6 +579,7 @@ func TestJobStartCreatesNothingForAnAbortedCallerACallerAbortedAfterTheCommitDoe
 
 // job.test.ts › start › rolls back the transaction's other writes when the state's initial() fails, naming the definition
 func TestJobStartRollsBackTheTransactionsOtherWritesWhenTheStatesInitialFailsNamingTheDefinition(t *testing.T) {
+	t.Parallel()
 	bad := mustDefineState(documents.DefineDocument("app.bad-state", documents.DocumentOptions{
 		Schema:  contracts.Obj(contracts.Prop("output", contracts.Str())),
 		Version: 1,
@@ -594,6 +610,7 @@ func TestJobStartRollsBackTheTransactionsOtherWritesWhenTheStatesInitialFailsNam
 
 // job.test.ts › start › is refused before its object is live and once it ended
 func TestJobStartIsRefusedBeforeItsObjectIsLiveAndOnceItEnded(t *testing.T) {
+	t.Parallel()
 	var early error
 	var job JobHandle
 	host, _ := jobsLoaded(t, func(h FacetHost) error {

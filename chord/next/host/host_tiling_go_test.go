@@ -24,6 +24,7 @@ import (
 // cut run are given by the test: the rows are the pages' real rows, the pages the real ones of a list a screen holds.
 // pi: packages/chord/src/host/tiling.ts
 func TestTilingAPageThatBeginsAtACutRunsLastRowIsLoadedAgain(t *testing.T) {
+	t.Parallel()
 	w := tlHosted(t, 2, 5)
 	w.more()
 	w.more()
@@ -127,6 +128,7 @@ func tgPages(t *testing.T) (w *tlWorld, tiling *tiling, pages []*tilingPage) {
 // `patch`: a retired page's cut run must touch the pages it covers and not the page behind it, which a run that reads "through
 // == after" as an overlap would load again. The mutant `<= 0` -> `< 0` in `before` is killed by both parts.
 func TestTilingPagesThatMeetAtABoundDoNotOverlap(t *testing.T) {
+	t.Parallel()
 	w, tiling, pages := tgPages(t)
 	tiling.mu.Lock()
 	for index := 0; index+1 < len(pages); index++ {
@@ -160,6 +162,7 @@ func TestTilingPagesThatMeetAtABoundDoNotOverlap(t *testing.T) {
 // The page is made full by the test (its rows are the list's five, past the bounded limit of 2*first = 4); the real list is
 // closed afterwards without a further commit.
 func TestTilingAFailedPageThatGrewPastItsLimitIsNotCut(t *testing.T) {
+	t.Parallel()
 	w, tiling, pages := tgPages(t)
 	failed := errors.New("page failure")
 	tiling.mu.Lock()

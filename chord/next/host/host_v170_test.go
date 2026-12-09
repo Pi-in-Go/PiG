@@ -26,6 +26,7 @@ import (
 
 // Ports packages/chord/src/host/attempt.ts:192 (Self.follow over a changing source).
 func TestFollowOverChangingSource(t *testing.T) {
+	t.Parallel()
 	reg, err := registries.DefineRegistry[any, any]("app.follow.reg", registries.DefineRegistryOptions{Version: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -177,6 +178,7 @@ func TestFollowOverChangingSource(t *testing.T) {
 }
 
 func TestTransactionCancelledAttributionERNDL1190(t *testing.T) {
+	t.Parallel()
 	listDef, err := documents.DefineDocument("list", documents.DocumentOptions{
 		Schema:  exObj(exProp("items", contracts.Arr(exStr()))),
 		Version: 1,
@@ -303,6 +305,7 @@ func TestTransactionCancelledAttributionERNDL1190(t *testing.T) {
 }
 
 func TestNamedQueryJSONOnlyArgsAndLazyReferenceQueries(t *testing.T) {
+	t.Parallel()
 	items := mustTableDef("items", store.TableOptions{Version: 1, Columns: []store.ColumnProp{store.Col("id", store.Int())}, Key: []string{"id"}})
 	providerContract := exLocal("app.nq170.prov", contracts.Params{},
 		contracts.Mem("q", contracts.Queries(contracts.Unknown(), []contracts.Property{exProp("all", contracts.Unknown())})))

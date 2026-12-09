@@ -13,6 +13,7 @@ import (
 
 // Ports ERNDL-1304 host admission closure, member-name refusal, and older-consumer GrantedAt behavior (D149/D153).
 func TestHostTicksAdmissionAndOlderConsumerERNDL1304(t *testing.T) {
+	t.Parallel()
 	modeContract := mustContract(contracts.Local("test.ticks.mode", contracts.LocalDeclaration{
 		Version: 1,
 		Params:  contracts.Params{},
@@ -167,6 +168,7 @@ func TestHostTicksAdmissionAndOlderConsumerERNDL1304(t *testing.T) {
 // a removed method's replacement receives the attempt's current methods and state members (omitting ungranted
 // grantable members) and runs only for callers granted the removed method through an older tick.
 func TestMethodReplacementReceivesCurrentMembersAndRespectsGrantsERNDL1358(t *testing.T) {
+	t.Parallel()
 	v1 := mustContract(contracts.Remote("test.r1358.notes", contracts.RemoteDeclaration{
 		Version:     1,
 		Params:      contracts.Params{},

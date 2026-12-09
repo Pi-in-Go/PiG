@@ -159,6 +159,7 @@ func writeNpmPackage(t *testing.T, dir, name, file, text string) {
 
 // Ports build.test.ts "inlines the plugin's own files and another plugin's file (copied); keeps host packages external".
 func TestEsbuildBuildInlinesOwnFilesAndAnotherPluginsFileKeepsHostPackagesExternal(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "notes")
 	plugins, plugin := esbuildDiscovered(t, "@test/notes", root)
 	options := esbuildNode
@@ -204,6 +205,7 @@ func TestEsbuildBuildInlinesOwnFilesAndAnotherPluginsFileKeepsHostPackagesExtern
 
 // Ports build.test.ts "hashes each input as esbuild read it; the digest is the source's hash".
 func TestEsbuildBuildHashesEachInputAsEsbuildReadItTheDigestIsTheSourcesHash(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "notes")
 	plugins, plugin := esbuildDiscovered(t, "@test/notes", root)
 	options := esbuildNode
@@ -228,6 +230,7 @@ func TestEsbuildBuildHashesEachInputAsEsbuildReadItTheDigestIsTheSourcesHash(t *
 
 // Ports build.test.ts "gives the same script and digest from two checkout paths (relative source maps)".
 func TestEsbuildBuildGivesTheSameScriptAndDigestFromTwoCheckoutPaths(t *testing.T) {
+	t.Parallel()
 	roots := []string{tempRoot(t, "contracts", "notes"), tempRoot(t, "contracts", "notes")}
 	builds := make([]model.BuiltFacet, len(roots))
 	errs := make([]error, len(roots))
@@ -265,6 +268,7 @@ func TestEsbuildBuildGivesTheSameScriptAndDigestFromTwoCheckoutPaths(t *testing.
 
 // Ports build.test.ts "inlines a package of its dependencies; keeps chord.external packages and Node builtins external on Node".
 func TestEsbuildBuildInlinesADependencyKeepsExternalPackagesAndNodeBuiltinsExternalOnNode(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	dir := writePlugin(t, root, "deps", "@test/deps", map[string]string{
 		"worker.ts": strings.Join([]string{
@@ -300,6 +304,7 @@ func TestEsbuildBuildInlinesADependencyKeepsExternalPackagesAndNodeBuiltinsExter
 
 // Ports build.test.ts "refuses a chord.external package and a Node builtin in a browser build".
 func TestEsbuildBuildRefusesAChordExternalPackageAndANodeBuiltinInABrowserBuild(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	dir := writePlugin(t, root, "web", "@test/web", map[string]string{
 		"web.ts": "import native from \"native-dep\";\nimport { join } from \"node:path\";\nexport default { setup: () => [native, join] };",
@@ -314,6 +319,7 @@ func TestEsbuildBuildRefusesAChordExternalPackageAndANodeBuiltinInABrowserBuild(
 
 // Ports build.test.ts "collects a browser build's CSS into one stylesheet and its assets into content-hashed files".
 func TestEsbuildBuildCollectsABrowserBuildsCSSIntoOneStylesheetAndItsAssetsIntoContentHashedFiles(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "web", "@test/web", map[string]string{
 		"web.tsx": strings.Join([]string{
@@ -349,6 +355,7 @@ func TestEsbuildBuildCollectsABrowserBuildsCSSIntoOneStylesheetAndItsAssetsIntoC
 
 // Ports build.test.ts "refuses CSS and assets in a Node build".
 func TestEsbuildBuildRefusesCSSAndAssetsInANodeBuild(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "n", "@test/n", map[string]string{
 		"worker.ts": "import \"./a.css\";\nimport url from \"./icon.svg?url\";\nexport default { setup: () => url };",
@@ -364,6 +371,7 @@ func TestEsbuildBuildRefusesCSSAndAssetsInANodeBuild(t *testing.T) {
 
 // Ports build.test.ts "refuses import.meta.url, __dirname, __filename, a dynamic import() and top-level await, pointing to pluginFile".
 func TestEsbuildBuildRefusesImportMetaDirnameFilenameADynamicImportAndTopLevelAwaitPointingToPluginFile(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "bad", "@test/bad", map[string]string{
 		"worker.ts": "export const a = import.meta.url;\nexport default { setup: () => [__dirname, __filename] };",
@@ -399,6 +407,7 @@ func TestEsbuildBuildRefusesImportMetaDirnameFilenameADynamicImportAndTopLevelAw
 
 // Ports build.test.ts "refuses a path leaving the root, a file in no plugin, a package not in its dependencies, a package in a copied file".
 func TestEsbuildBuildRefusesAPathLeavingTheRootAFileInNoPluginAPackageNotInItsDependenciesAPackageInACopiedFile(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts")
 	away := tempRoot(t)
 	writeFiles(t, away, map[string]string{"far.ts": "export const far = 1;"})
@@ -433,6 +442,7 @@ func TestEsbuildBuildRefusesAPathLeavingTheRootAFileInNoPluginAPackageNotInItsDe
 
 // Ports build.test.ts "inlines another plugin's files of the same root by relative path; refuses one of another root and names by plugin name".
 func TestEsbuildBuildInlinesAnotherPluginsFilesOfTheSameRootByRelativePathRefusesOneOfAnotherRootAndNamesByPluginName(t *testing.T) {
+	t.Parallel()
 	first := tempRoot(t)
 	second := tempRoot(t)
 	writePlugin(t, first, "contracts", "@test/contracts", map[string]string{
@@ -474,6 +484,7 @@ func TestEsbuildBuildInlinesAnotherPluginsFilesOfTheSameRootByRelativePathRefuse
 
 // Ports build.test.ts "returns a syntax error and a missing facet as failed results, never a throw".
 func TestEsbuildBuildReturnsASyntaxErrorAndAMissingFacetAsFailedResultsNeverAThrow(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "syntax", "@test/syntax", map[string]string{"worker.ts": "export default {"}, nil)
 	_, plugin := esbuildDiscovered(t, "@test/syntax", root)
@@ -487,6 +498,7 @@ func TestEsbuildBuildReturnsASyntaxErrorAndAMissingFacetAsFailedResultsNeverAThr
 // Ports buildFacet's `context.abortSignal?.throwIfAborted()`: a build whose context was aborted before it returns the
 // abort's cause and builds nothing.
 func TestEsbuildBuildAnAbortedContextIsItsCause(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "notes")
 	plugins, plugin := esbuildDiscovered(t, "@test/notes", root)
 	options := esbuildNode
@@ -503,6 +515,7 @@ func TestEsbuildBuildAnAbortedContextIsItsCause(t *testing.T) {
 // A computed `import(x)` becomes a call of the script's `require` (`supported: { "dynamic-import": false }`): the script,
 // evaluated as `vm.Script` does with a `require` that answers, resolves it through that `require`.
 func TestEsbuildBuildAComputedImportRunsThroughRequire(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "computed", "@test/computed", map[string]string{
 		"worker.ts": "export default { setup: (name: string) => import(name) };",
@@ -536,6 +549,7 @@ module.exports.default.setup("some-package").then((value) => console.log(JSON.st
 // is "0-based, in bytes"), and a free `__dirname`'s is where the script's source map puts it, in UTF-16 code units, after
 // non-ASCII text on their line.
 func TestEsbuildBuildColumnsAreBytesForErrorsAndUTF16CodeUnitsForGlobals(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	prefix := `const s = "éé😀"; `
 	writePlugin(t, root, "wide", "@test/wide", map[string]string{
@@ -560,6 +574,7 @@ func TestEsbuildBuildColumnsAreBytesForErrorsAndUTF16CodeUnitsForGlobals(t *test
 // fixture plugins as they are at that commit (test/node/fixtures/plugins, the contract imported by relative path
 // `../contracts/contract.ts`), built with `hostPackages: ["@earendil-works/chord"]`, `platform: "node"`.
 func TestBuildMakesTheSameScriptsAsPisBuildFacetForTheFixtures(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "notes", "files")
 	discovery, err := model.DiscoverPlugins(plainRoots(root), model.DiscoveryOptions{Kinds: kinds}, background)
 	if err != nil {
@@ -673,6 +688,7 @@ func esbuildInputFiles(built model.BuiltFacet) []string {
 
 // Ports build.test.ts "keeps a listed version and the kind's module external, and the plugins component's pluginFile".
 func TestEsbuildBuildKeepsAListedVersionAndTheKindsModuleExternalAndThePluginsComponentsPluginFile(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "good", "@test/good", map[string]string{
 		"worker.ts": strings.Join([]string{
@@ -694,6 +710,7 @@ func TestEsbuildBuildKeepsAListedVersionAndTheKindsModuleExternalAndThePluginsCo
 
 // Ports build.test.ts "refuses an unlisted version, no version, another kind's module and Chord itself".
 func TestEsbuildBuildRefusesAnUnlistedVersionNoVersionAnotherKindsModuleAndChordItself(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "bad", "@test/bad", map[string]string{
 		"worker.ts": strings.Join([]string{
@@ -718,6 +735,7 @@ func TestEsbuildBuildRefusesAnUnlistedVersionNoVersionAnotherKindsModuleAndChord
 
 // Ports build.test.ts "refuses two versions in one facet, naming both with their importers".
 func TestEsbuildBuildRefusesTwoVersionsInOneFacetNamingBothWithTheirImporters(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "mixed", "@test/mixed", map[string]string{
 		"worker.ts": "import { a } from \"@acme/app/v3\";\nimport { b } from \"./old.ts\";\nexport default { setup: () => [a, b] };",
@@ -731,6 +749,7 @@ func TestEsbuildBuildRefusesTwoVersionsInOneFacetNamingBothWithTheirImporters(t 
 
 // Ports build.test.ts "names the app's API in the refusal of a path leaving the root".
 func TestEsbuildBuildNamesTheAppsAPIInTheRefusalOfAPathLeavingTheRoot(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	away := tempRoot(t)
 	writeFiles(t, away, map[string]string{"base.ts": "export const base = 1;"})
@@ -745,6 +764,7 @@ func TestEsbuildBuildNamesTheAppsAPIInTheRefusalOfAPathLeavingTheRoot(t *testing
 
 // Ports build.test.ts "allows a file of the facet's own kind; refuses one of another kind, naming the chain that reached it".
 func TestEsbuildBuildAllowsAFileOfTheFacetsOwnKindRefusesOneOfAnotherKindNamingTheChainThatReachedIt(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "notes", "@test/notes", map[string]string{
 		"contract.ts":        `export const shared = "shared";`,
@@ -767,6 +787,7 @@ func TestEsbuildBuildAllowsAFileOfTheFacetsOwnKindRefusesOneOfAnotherKindNamingT
 
 // Ports build.test.ts "checks another plugin's copied files; never a package's file names (pdfjs's pdf.worker.mjs)".
 func TestEsbuildBuildChecksAnotherPluginsCopiedFilesNeverAPackagesFileNames(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "notes", "@test/notes", map[string]string{"contract.web.tsx": `export const panel = "panel";`}, nil)
 	user := writePlugin(t, root, "user", "@test/user", map[string]string{
@@ -791,6 +812,7 @@ func TestEsbuildBuildChecksAnotherPluginsCopiedFilesNeverAPackagesFileNames(t *t
 
 // Ports build.test.ts "refuses another kind's facet file and a per-kind name of any case (Opus L1, M2)".
 func TestEsbuildBuildRefusesAnotherKindsFacetFileAndAPerKindNameOfAnyCase(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "f", "@test/f", map[string]string{
 		"worker.ts":       "import { a } from \"./web.tsx\";\nimport { b } from \"./contract.Web.ts\";\nexport default { setup: () => [a, b] };",
@@ -806,6 +828,7 @@ func TestEsbuildBuildRefusesAnotherKindsFacetFileAndAPerKindNameOfAnyCase(t *tes
 
 // Ports build.test.ts "names the chain of an import cycle without hanging (Sol)".
 func TestEsbuildBuildNamesTheChainOfAnImportCycleWithoutHanging(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "cycle", "@test/cycle", map[string]string{
 		"worker.ts":  "import { value } from \"./a.ts\";\nexport default { setup: () => value };",
@@ -821,6 +844,7 @@ func TestEsbuildBuildNamesTheChainOfAnImportCycleWithoutHanging(t *testing.T) {
 
 // Ports build.test.ts "builds a plugin of a root that lies under a node_modules (an app installed from npm with its plugins)".
 func TestEsbuildBuildBuildsAPluginOfARootThatLiesUnderANodeModules(t *testing.T) {
+	t.Parallel()
 	app := tempRoot(t)
 	root := filepath.Join(app, "node_modules", "@acme", "app", "plugins")
 	writePlugin(t, root, "notes", "@acme/notes", map[string]string{
@@ -838,6 +862,7 @@ func TestEsbuildBuildBuildsAPluginOfARootThatLiesUnderANodeModules(t *testing.T)
 
 // Ports build.test.ts "checks per-kind files in a package that is plugin code (a chord field), not in a library".
 func TestEsbuildBuildChecksPerKindFilesInAPackageThatIsPluginCodeNotInALibrary(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	user := writePlugin(t, root, "user", "@test/user", map[string]string{
 		"worker.ts": "import { panel } from \"@bob/plugins/notes/contract.web.tsx\";\nexport default { setup: () => panel };",
@@ -861,6 +886,7 @@ func TestEsbuildBuildChecksPerKindFilesInAPackageThatIsPluginCodeNotInALibrary(t
 
 // Ports build.test.ts "leaves a library unchecked by kind, also one nested in a plugin package's own node_modules".
 func TestEsbuildBuildLeavesALibraryUncheckedByKindAlsoOneNestedInAPluginPackagesOwnNodeModules(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	user := writePlugin(t, root, "p", "@test/p", map[string]string{
 		"server.ts": "import x from \"@bob/plugins/notes/contract.ts\";\nexport default { setup: () => x };",
@@ -879,6 +905,7 @@ func TestEsbuildBuildLeavesALibraryUncheckedByKindAlsoOneNestedInAPluginPackages
 
 // Ports build.test.ts "refuses a package file whose real path is outside the plugin's node_modules".
 func TestEsbuildBuildRefusesAPackageFileWhoseRealPathIsOutsideThePluginsNodeModules(t *testing.T) {
+	t.Parallel()
 	app := tempRoot(t)
 	writeFiles(t, app, map[string]string{
 		"src/core.ts":      "export const SECRET = 'base code';",
@@ -918,6 +945,7 @@ func TestEsbuildBuildRefusesAPackageFileWhoseRealPathIsOutsideThePluginsNodeModu
 
 // Ports build.test.ts "refuses a facet file linked out of its plugin, or to a file of another kind (Sol)".
 func TestEsbuildBuildRefusesAFacetFileLinkedOutOfItsPluginOrToAFileOfAnotherKind(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	away := tempRoot(t)
 	writeFiles(t, away, map[string]string{"facet.ts": "export default { setup: () => {} };"})
@@ -936,6 +964,7 @@ func TestEsbuildBuildRefusesAFacetFileLinkedOutOfItsPluginOrToAFileOfAnotherKind
 
 // Ports build.test.ts "refuses a Node builtin in a copied file (Sol)".
 func TestEsbuildBuildRefusesANodeBuiltinInACopiedFile(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "other", "@test/other", map[string]string{
 		"contract.ts": "import { basename } from \"node:path\";\nexport const value = basename(\"x/y\");",
@@ -953,6 +982,7 @@ func TestEsbuildBuildRefusesANodeBuiltinInACopiedFile(t *testing.T) {
 
 // Ports build.test.ts "inlines a dependency's shared and per-kind contract files as its exports map them".
 func TestEsbuildBuildInlinesADependencysSharedAndPerKindContractFilesAsItsExportsMapThem(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	dir := writePlugin(t, root, "stats", "@test/stats", map[string]string{
 		"worker.ts": "import { Notes } from \"@bob/notes\";\nexport default { setup: () => Notes };",
@@ -983,6 +1013,7 @@ func TestEsbuildBuildInlinesADependencysSharedAndPerKindContractFilesAsItsExport
 
 // Ports build.test.ts "allows host packages only, refusing other files, packages and builtins with a pointer to a directory".
 func TestEsbuildBuildAllowsHostPackagesOnlyRefusingOtherFilesPackagesAndBuiltinsWithAPointerToADirectory(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writeFiles(t, root, map[string]string{
 		"hello.server.ts": "import { defineFacet } from \"@earendil-works/chord\";\nexport default defineFacet(() => {});",
@@ -1016,6 +1047,7 @@ func TestEsbuildBuildAllowsHostPackagesOnlyRefusingOtherFilesPackagesAndBuiltins
 // what BuildFacet bundles): a script is the facet's file and what it imports at the time of the build, so an edit afterwards
 // changes neither the script nor its digest, and the inputs name the facet's file and the file it imports.
 func TestEsbuildBuildBundlesAFacetAndItsImportsOnceAnEditAfterTheBuildChangesNothingInputsNameBothFiles(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	dir := writePlugin(t, root, "snap", "@test/snap", map[string]string{
 		"worker.ts": "import { label } from \"./label.ts\";\nexport default { setup: () => label };",

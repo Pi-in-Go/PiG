@@ -19,6 +19,7 @@ import (
 // --- 05-errors.ts --------------------------------------------------------------------------------------------------
 
 func TestExample05Errors(t *testing.T) {
+	t.Parallel()
 	echo := exLocal("example.echo", contracts.Params{exProp("id", exInt())},
 		contracts.Mem("id", exInt()), contracts.Mem("echo", contracts.NewMethod(exObj(exProp("text", exStr())), exStr())))
 	ping := exLocal("example.ping", contracts.Params{}, contracts.Mem("n", exInt()))

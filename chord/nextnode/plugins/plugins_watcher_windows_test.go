@@ -14,6 +14,7 @@ import (
 // skipWhereAWatchedTreeCannotMove): Windows refuses to rename a directory that has a watched directory inside it, as it does for
 // a handle that `fs.watch` holds, and allows it once the watcher has closed its handles.
 func TestWindowsRefusesToRenameAWatchedTreeUntilTheWatcherCloses(t *testing.T) {
+	t.Parallel()
 	parent := realOf(t, tempRoot(t))
 	base := filepath.Join(parent, "app")
 	writeFiles(t, base, map[string]string{"core.ts": "v1", "sub/inner.ts": "inner"})

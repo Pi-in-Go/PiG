@@ -152,6 +152,7 @@ func pcFailedNames(failed []host.PluginFailure) []string {
 // runtime.test.ts › loading and reloading with complete sets › loads a set and leaves out a plugin whose build or
 // evaluation failed, reported with the host's report.
 func TestRuntimeLoadsASetAndLeavesOutAPluginWhoseBuildOrEvaluationFailedReportedWithTheHostsReport(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	pcPluginSource(t, root, "broken", "export const = ;")
@@ -168,6 +169,7 @@ func TestRuntimeLoadsASetAndLeavesOutAPluginWhoseBuildOrEvaluationFailedReported
 // runtime.test.ts › reloads a complete set: same digests unchanged, a changed one applied, a loaded one not shipped
 // removed.
 func TestRuntimeReloadsACompleteSetSameDigestsUnchangedAChangedOneAppliedALoadedOneNotShippedRemoved(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	pcItemPlugin(t, root, "b", "b1")
@@ -196,6 +198,7 @@ func TestRuntimeReloadsACompleteSetSameDigestsUnchangedAChangedOneAppliedALoaded
 // runtime.test.ts › keeps the loaded facet of a plugin whose new build or evaluation failed; an added failing one is left
 // out.
 func TestRuntimeKeepsTheLoadedFacetOfAPluginWhoseNewBuildOrEvaluationFailedAnAddedFailingOneIsLeftOut(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	h := pcRuntimeLoad(t, pcShipped(t, root), "")
@@ -220,6 +223,7 @@ func TestRuntimeKeepsTheLoadedFacetOfAPluginWhoseNewBuildOrEvaluationFailedAnAdd
 // runtime.test.ts › required roots at load (slice 12 §1) › rejects with a PluginError naming a required plugin that failed,
 // after the host's load settled.
 func TestRuntimeRequiredRootsAtLoadRejectsWithAPluginErrorNamingARequiredPluginThatFailedAfterTheHostsLoadSettled(t *testing.T) {
+	t.Parallel()
 	app := tempRoot(t)
 	user := tempRoot(t)
 	pcItemPlugin(t, app, "core", "core")
@@ -254,6 +258,7 @@ func TestRuntimeRequiredRootsAtLoadRejectsWithAPluginErrorNamingARequiredPluginT
 
 // runtime.test.ts › required roots at load (slice 12 §1) › only reports a failed plugin of a root that is not required.
 func TestRuntimeRequiredRootsAtLoadOnlyReportsAFailedPluginOfARootThatIsNotRequired(t *testing.T) {
+	t.Parallel()
 	user := tempRoot(t)
 	pcPluginSource(t, user, "flaky", `throw new Error("at import");`)
 	h := pcRuntimeLoad(t, pcShipped(t, user), "")
@@ -274,6 +279,7 @@ func fileURL(path string) string {
 // runtime.test.ts › the runtime's imports › loads no esbuild: a worker that only evaluates never imports it. Pi's script,
 // run on Node as Pi's test runs it, against the runtime.ts of the extracted tree (the file the subprocess runs).
 func TestRuntimeLoadsNoEsbuildAWorkerThatOnlyEvaluatesNeverImportsIt(t *testing.T) {
+	t.Parallel()
 	tree, err := extractNode(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -382,6 +388,7 @@ parks: async (_args, { ctx }) => {
 // The host's background reports arrive with every field of their kind, typed (Pi's `HostError`): a position, a member, the
 // object. The host is started with a close timeout of its own (RuntimeLoad.CloseTimeout), so a hanging close is reported.
 func TestRuntimeTheHostsBackgroundErrorsCarryEveryFieldOfTheirKind(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcPluginSource(t, root, "errors", hostErrorPlugin)
 	errs := newHostErrors()
@@ -413,6 +420,7 @@ func TestRuntimeTheHostsBackgroundErrorsCarryEveryFieldOfTheirKind(t *testing.T)
 // The host's `readyTimeout` is the one the app gave (RuntimeLoad.ReadyTimeout): an attempt parked longer than it is reported
 // as `parked_long`, with what it waits for.
 func TestRuntimeTheHostsReadyTimeoutIsTheAppsAndAParkedAttemptIsReportedWithWhatItWaitsFor(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcPluginSource(t, root, "errors", hostErrorPlugin)
 	errs := newHostErrors()

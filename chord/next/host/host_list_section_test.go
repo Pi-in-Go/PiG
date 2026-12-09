@@ -46,6 +46,7 @@ func newSeamedList(t *testing.T) (*seamedList, *lsWorld) {
 func (s *seamedList) hold() { s.held.Store(true) }
 
 func TestListRebindsNothingWhenANewerReadTookThePendingPlaceWhileItWaitedForItsSection(t *testing.T) {
+	t.Parallel()
 	s, w := newSeamedList(t)
 	l := s.l
 	l.mu.Lock()
@@ -81,6 +82,7 @@ func TestListRebindsNothingWhenANewerReadTookThePendingPlaceWhileItWaitedForItsS
 }
 
 func TestListOpenInstallsNoTilingOnAListDetachedWhileItsCheckWaitedForTheSection(t *testing.T) {
+	t.Parallel()
 	s, w := newSeamedList(t)
 	l := s.l
 	l.mu.Lock()

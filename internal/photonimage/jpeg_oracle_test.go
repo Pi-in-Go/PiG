@@ -135,6 +135,7 @@ func sha256Hex(data []byte) string {
 // images. Every length and SHA-256 must be Photon's, and where Photon panics (a coefficient the standard Huffman table cannot code)
 // EncodeJPEG must fail.
 func TestEncodeJPEGWritesPhotonsBytes(t *testing.T) {
+	t.Parallel()
 	file, err := os.Open("testdata/photon-jpeg-corpus.tsv")
 	if err != nil {
 		t.Fatal(err)
@@ -199,6 +200,7 @@ func TestEncodeJPEGWritesPhotonsBytes(t *testing.T) {
 // testdata/scene-photon-300x200-q80.jpg is Photon's own `get_bytes_jpeg(80)` of the pixels of testdata/scene-photon-300x200.png (see
 // durable/images/photon_differential_test.go): those pixels encode to it byte for byte.
 func TestEncodeJPEGWritesPhotonsBytesForTheScene(t *testing.T) {
+	t.Parallel()
 	pngBytes, err := os.ReadFile("testdata/scene-photon-300x200.png")
 	if err != nil {
 		t.Fatal(err)

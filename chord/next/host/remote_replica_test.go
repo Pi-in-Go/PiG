@@ -51,6 +51,7 @@ func replicaWatch(t *testing.T, source interface {
 }
 
 func TestReplicasAdoptAValueAndItsOpsInsideABatchOneFrameDerivesRecomputed(t *testing.T) {
+	t.Parallel()
 	batch, source, double, scheduler := replicaOfN(t)
 	frames := nexttest.FramesOf(replicaWatch(t, source))
 	doubles := nexttest.FramesOf(replicaWatch(t, double))
@@ -72,6 +73,7 @@ func TestReplicasAdoptAValueAndItsOpsInsideABatchOneFrameDerivesRecomputed(t *te
 }
 
 func TestReplicasFailReadsReturnTheErrorWatchesAndDerivesOverItGetOneFailureCallAndRecoverWithARootReplacement(t *testing.T) {
+	t.Parallel()
 	batch, source, double, scheduler := replicaOfN(t)
 	calls := nexttest.ChangesOf(replicaWatch(t, source))
 	derived := nexttest.ChangesOf(replicaWatch(t, double))
@@ -111,6 +113,7 @@ func TestReplicasFailReadsReturnTheErrorWatchesAndDerivesOverItGetOneFailureCall
 }
 
 func TestReplicasFailOncePerEpisodeASecondFailureWhileFailedGivesNoCallARetirementMeanwhileWaitsForTheValue(t *testing.T) {
+	t.Parallel()
 	batch, source, _, scheduler := replicaOfN(t)
 	calls := nexttest.ChangesOf(replicaWatch(t, source))
 	first := errors.New("first")
@@ -140,6 +143,7 @@ func TestReplicasFailOncePerEpisodeASecondFailureWhileFailedGivesNoCallARetireme
 }
 
 func TestReplicasOpenANewWatchWhileFailedAtTheLastValueTheFailureFirstWithNoValueYetRejectIt(t *testing.T) {
+	t.Parallel()
 	batch, source, _, scheduler := replicaOfN(t)
 	failure := errors.New("member failed")
 	replicaCommit(t, batch, func() { source.fail(failure) })
@@ -159,6 +163,7 @@ func TestReplicasOpenANewWatchWhileFailedAtTheLastValueTheFailureFirstWithNoValu
 }
 
 func TestReplicasEndWithTheirHoldReadsReturnItsErrorWatchesEnd(t *testing.T) {
+	t.Parallel()
 	_, source, _, _ := replicaOfN(t)
 	watch := replicaWatch(t, source)
 	ended := data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: "app.notes: ended"}, nil)
@@ -184,6 +189,7 @@ func jsonOps(ops []delta.Op) []any {
 // replica.test.ts: replicas › counts the values it takes: a snapshot's value, each adoption and recovery; failures and
 // vanishings count none (Pi main 47e9d74f9)
 func TestReplicasCountTheValuesTheyTakeASnapshotsValueEachAdoptionAndRecoveryFailuresAndVanishingsCountNone(t *testing.T) {
+	t.Parallel()
 	batch := state.NewBatch(func(state.BatchError) {}, nil)
 	failed := newReplica(batch, memberSnapshot{kind: "failed", err: errors.New("x")})
 	if failed.generation != 0 {
@@ -209,6 +215,7 @@ func TestReplicasCountTheValuesTheyTakeASnapshotsValueEachAdoptionAndRecoveryFai
 // replica.test.ts: replicas › forks with its state, last good value and count, on another batch, with a fresh decoder
 // (Pi main 47e9d74f9)
 func TestReplicasForkWithTheirStateLastGoodValueAndCountOnAnotherBatchWithAFreshDecoder(t *testing.T) {
+	t.Parallel()
 	batch, source, _, _ := replicaOfN(t)
 	down := errors.New("down")
 	replicaCommit(t, batch, func() { source.adopt(delta.JsonObjectOf("n", 2.0), []delta.Op{{"s", []any{"n"}, 2.0}}, false) })

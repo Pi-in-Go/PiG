@@ -92,6 +92,7 @@ func callAndSurvive(t *testing.T, ref *Reference, method string) error {
 // Pi's awaited handler that throws rejects its call and leaves the loop and the caller as they were: a handler that ends its
 // goroutine is that throw, and the goroutine it ends is its own.
 func TestMethodHandlerThatEndsItsGoroutineRejectsItsCallAndTheHostGoesOn(t *testing.T) {
+	t.Parallel()
 	for _, method := range []string{"exit", "exitParked"} {
 		t.Run(method, func(t *testing.T) {
 			ref := lendDeskRef(t)
@@ -116,6 +117,7 @@ func TestMethodHandlerThatEndsItsGoroutineRejectsItsCallAndTheHostGoesOn(t *test
 // A call from inside another handler's section (Reference.Call's admission runs in the caller's section, which then drives the
 // callee's handler) survives its callee's Goexit as well: the goroutine that would have ended is the caller handler's.
 func TestMethodHandlerThatEndsItsGoroutineLeavesTheHandlerThatCalledItRunning(t *testing.T) {
+	t.Parallel()
 	callee := mustContract(declareLocal("app.lend-callee", contracts.LocalDeclaration{Params: contracts.Params{},
 		Version: 1,
 		Members: []contracts.LocalEntry{contracts.Mem("exit", contracts.NewMethod())},
@@ -169,6 +171,7 @@ func errString(err error) string {
 // handler goes on to its own next wait. A Suspend, as any wait, on a goroutine the handler started is that await: it neither
 // ends the handler's synchronous part nor fails.
 func TestChordctxSuspendOnAGoroutineTheHandlerStartedLeavesTheHandlersSynchronousPartAlone(t *testing.T) {
+	t.Parallel()
 	ref := lendDeskRef(t)
 	got, err := ref.Call("startedSuspend", nil, background)
 	if err != nil {
@@ -182,6 +185,7 @@ func TestChordctxSuspendOnAGoroutineTheHandlerStartedLeavesTheHandlersSynchronou
 // Lend: what ends its goroutine inside a section, parked or not, leaves the section's goroutine and the loop as they were,
 // and fn is called once more with abandoned true, on the handler's goroutine.
 func TestLoopLendRunsAbandonedForAHandlerThatEndsItsGoroutine(t *testing.T) {
+	t.Parallel()
 	for _, parked := range []bool{false, true} {
 		for _, inSection := range []bool{true, false} {
 			loop := NewLoop()
@@ -237,6 +241,7 @@ func TestLoopLendRunsAbandonedForAHandlerThatEndsItsGoroutine(t *testing.T) {
 // it), run once, and never the goroutine that drove the handler nor the runtime's cleanup goroutine. The coroutine's stop is
 // replaced by one that counts and records its return; the real one ends the goroutine that runs it, as it does in the loop.
 func TestLoopLendStopsTheSpentCoroutineOfAHandlerThatEndedItsGoroutineOnceOnATaskTheLoopJoins(t *testing.T) {
+	t.Parallel()
 	for _, parked := range []bool{false, true} {
 		loop := NewLoop()
 		spent := newCoroutine()

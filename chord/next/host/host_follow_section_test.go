@@ -37,6 +37,7 @@ func sectionSource(t *testing.T, h *memberHarness, label string) (*followSource,
 }
 
 func TestFollowSectionRunsWorkOnceAsOneSectionOfTheLoopBeforeItReturnsAndInlineInsideOne(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	source, observer, section := sectionSource(t, h, "section")
 	// From outside the loop. What work may do is the same section: enter the loop itself, a Section in a Section, the advance.
@@ -74,6 +75,7 @@ func TestFollowSectionRunsWorkOnceAsOneSectionOfTheLoopBeforeItReturnsAndInlineI
 // Two goroutines tell of two changes at once: the first read its (older) value and is held before its advance. Its
 // Section holds the loop, so the second's read and advance come after it, and the source ends at the newer value.
 func TestFollowSectionKeepsTheReadsAndTheAdvancesOfTwoGoroutinesInOneOrder(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	source, observer, section := sectionSource(t, h, "two tellers")
 	var mu sync.Mutex
@@ -119,6 +121,7 @@ func TestFollowSectionKeepsTheReadsAndTheAdvancesOfTwoGoroutinesInOneOrder(t *te
 // After the source's attempt ended (the host closed, say) the loop still takes sections: work runs once, as before, and
 // the advance in it is dropped, as an Advance after the end is.
 func TestFollowSectionAfterItsSourceDetachedStillRunsWorkOnceAndTheAdvanceInItIsDropped(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	source, observer, section := sectionSource(t, h, "detached")
 	h.loop.Run(source.detach)

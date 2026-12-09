@@ -25,6 +25,7 @@ func chordCode(err error) (data.ChordErrorCode, data.ChordErrorReason) {
 }
 
 func TestUploadsUnderWayRefuseABeginPastTheCapBusyAnExpiredUploadFreesItsSlotAndItsFile(t *testing.T) {
+	t.Parallel()
 	run := filepath.Join(t.TempDir(), "run")
 	uploads := NewUploads[string](run, 1)
 	first, err := uploads.Begin("a")
@@ -70,6 +71,7 @@ func TestUploadsUnderWayRefuseABeginPastTheCapBusyAnExpiredUploadFreesItsSlotAnd
 }
 
 func TestUploadsFindAnUploadUnderWayByItsDataAndGiveTheDataBackWhenItFinishes(t *testing.T) {
+	t.Parallel()
 	type owner struct{ key string }
 	run := filepath.Join(t.TempDir(), "run")
 	uploads := NewUploads[owner](run, 4)

@@ -117,6 +117,7 @@ func TestNativeProbeReleaseWithoutCheckoutIsFetchableWithoutDownloading(t *testi
 }
 
 func TestNativeProbeCheckoutIsReadyWithoutFetch(t *testing.T) {
+	t.Parallel()
 	download := &fakeModDownload{}
 	readiness := releaseBuilder("v9.8.7", download).Probe(context.Background(), hostRequest())
 	if !readiness.Ready || readiness.Code != "" {
@@ -183,6 +184,7 @@ func TestResolveSourceFetchesExactlyTheRunningRelease(t *testing.T) {
 }
 
 func TestResolveSourceRevisionFallsBackToModuleVersion(t *testing.T) {
+	t.Parallel()
 	source := pigSource{Root: fakeModuleTree(t), ModuleVersion: "v9.8.7"}
 	revision, _, err := pigSourceIdentity(source)
 	if err != nil || revision != "v9.8.7" {
@@ -191,6 +193,7 @@ func TestResolveSourceRevisionFallsBackToModuleVersion(t *testing.T) {
 }
 
 func TestResolveSourcePrefersCheckout(t *testing.T) {
+	t.Parallel()
 	download := &fakeModDownload{}
 	var stderr bytes.Buffer
 	source, err := releaseBuilder("v9.8.7", download).resolveSource(context.Background(), &stderr)
@@ -457,6 +460,7 @@ func TestMaterializeModuleSourceReplacesAnUnpublishedTarget(t *testing.T) {
 // trusts. The test binary is a development build. Only a stamp equal to v<PigVersion> makes it
 // a release, so a stale or foreign stamp can never fetch another version's source.
 func TestRunningPigReleaseRequiresTheExactStampedVersion(t *testing.T) {
+	t.Parallel()
 	saved := releaseSourceVersion
 	t.Cleanup(func() { releaseSourceVersion = saved })
 	want := "v" + coding.PigVersion

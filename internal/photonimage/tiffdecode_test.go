@@ -15,6 +15,7 @@ import (
 // The pixels of a few small files, worked out by hand from tiff 0.9.1 and image 0.24.9 (the corpus of TestDecodeTIFFMatchesPhoton
 // compares thousands of files with Photon itself).
 func TestDecodeTIFFPixels(t *testing.T) {
+	t.Parallel()
 	for _, little := range []bool{true, false} {
 		for _, tc := range []struct {
 			name string
@@ -89,6 +90,7 @@ func TestDecodeTIFFPixels(t *testing.T) {
 
 // Photon refuses what tiff does not read: palettes, bilevel images, YCbCr, floating point samples, the floating point predictor.
 func TestDecodeTIFFRefusesWhatTiffRefuses(t *testing.T) {
+	t.Parallel()
 	base := tiffSpec{width: 4, height: 4, samples: 1, bits: 8, photometric: tiffBlackIsZero}
 	for name, mutate := range map[string]func(*tiffSpec){
 		"palette":    func(s *tiffSpec) { s.photometric = 3 },
@@ -124,6 +126,7 @@ func TestDecodeTIFFRefusesWhatTiffRefuses(t *testing.T) {
 
 // The LZW reader gives back what an encoder wrote, whatever the sizes of the reads, and ends at the end code.
 func TestTIFFLZWRoundTrip(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(1, 2))
 	for _, opt := range []tiffLZWOptions{{}, {clearAt: 4096}, {clearAt: 700}, {noInitialClear: true}} {
 		for _, n := range []int{1, 2, 255, 256, 5000, 70000} {
@@ -159,6 +162,7 @@ func TestTIFFLZWRoundTrip(t *testing.T) {
 
 // A zlib stream of several windows of 32 KiB, read in odd pieces, is the data that was compressed.
 func TestTIFFInflateRoundTrip(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(3, 4))
 	for _, n := range []int{1, 100, 32767, 32768, 32769, 100000} {
 		raw := make([]byte, n)

@@ -28,6 +28,7 @@ type exRoutes struct {
 }
 
 func TestExample29Registries(t *testing.T) {
+	t.Parallel()
 	// 1. The token, shared by every plugin (bundled like a contract): routes in, a router out.
 	http, err := registries.DefineRegistry[any, any]("example.http", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)

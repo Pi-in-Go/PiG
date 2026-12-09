@@ -122,6 +122,7 @@ var (
 // are in `CompareText` order whichever store they came from, the plugins' documents come by id and the kit's after them, numbered on from the
 // plugins' next id with their revisions, and its `end` counts what is between.
 func TestMergedArchiveHasOnePisShape(t *testing.T) {
+	t.Parallel()
 	path, err := mergedOf(t, pluginsForged, kitForged, 2)
 	if err != nil {
 		t.Fatal(err)
@@ -141,6 +142,7 @@ func TestMergedArchiveHasOnePisShape(t *testing.T) {
 
 // Splitting the merged archive by the kit's owners gives the two archives back, up to the kit's document ids.
 func TestSplittingAMergedArchiveGivesBothStoresBack(t *testing.T) {
+	t.Parallel()
 	merged, err := mergedOf(t, pluginsForged, kitForged, 2)
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +174,7 @@ func TestSplittingAMergedArchiveGivesBothStoresBack(t *testing.T) {
 // An archive of a host's data split by the owners the server's Go host serves: the Go host's half has its owners' tables, rows and
 // documents; the rest, the NodeHost's, has the others; the host in the manifest is kept.
 func TestAHostDataArchiveIsSplitByTheOwnersTheGoHostServes(t *testing.T) {
+	t.Parallel()
 	text := archiveText(
 		`{"kind":"manifest","format":1,"schema":3,"lastSeq":0,"nextId":6,"host":"doc|1"}`,
 		tableDef("test.go:rows"), putRow("test.go:rows"), tableDef("test.node:rows"), putRow("test.node:rows"), putRow("test.node:rows"),
@@ -211,6 +214,7 @@ func readText(t *testing.T, path string) string {
 // What a merge cannot make a valid archive of is refused, naming it: a table in both stores, a kit store that holds an owner the import
 // would send to the plugins' store, ids that would leave the numbers JavaScript holds.
 func TestAMergeRefusesWhatWouldNotBeOneArchive(t *testing.T) {
+	t.Parallel()
 	t.Run("a table in both stores", func(t *testing.T) {
 		both := archiveText(`{"kind":"manifest","format":1,"schema":3,"lastSeq":1,"nextId":2}`, tableDef("test.p:rows"), `{"kind":"end","writes":1}`)
 		_, err := mergedOf(t, pluginsForged, both, 0)

@@ -66,6 +66,7 @@ func scopedOf(evaluator *mappingEvaluator, css string) (sheet, mapping, failure 
 // lists integer-like keys first, ascending), without a `__proto__` key (a literal's prototype setter, which the spread drops),
 // for the names esbuild writes as a template literal, and as `JSON.stringify` writes them.
 func TestScopeCSSModuleGivesWhatPisScopeCssModuleGivesForEveryGoldenCase(t *testing.T) {
+	t.Parallel()
 	goldens := cssModuleGoldens(t)
 	if len(goldens) < 3000 {
 		t.Fatalf("%d golden cases, want 3000 or more", len(goldens))
@@ -90,6 +91,7 @@ func TestScopeCSSModuleGivesWhatPisScopeCssModuleGivesForEveryGoldenCase(t *test
 
 // The golden's modules after the 23 hand cases are the generator's: a differential over cssModuleCases is one over Pi's.
 func TestCSSModuleGoldensAreTheGeneratorsCases(t *testing.T) {
+	t.Parallel()
 	goldens := cssModuleGoldens(t)
 	generated := cssModuleCases(3000)
 	if len(goldens) != cssModuleHandCases+len(generated) {
@@ -107,6 +109,7 @@ const cssModuleHandCases = 23
 
 // ScopeCSSModule on its own starts a Node of its own for the one module and ends it.
 func TestScopeCSSModuleStartsANodeOfItsOwnForTheOneModule(t *testing.T) {
+	t.Parallel()
 	golden := cssModuleGoldens(t)[0]
 	own := newMappingEvaluator(NodeOptions{})
 	defer own.close()

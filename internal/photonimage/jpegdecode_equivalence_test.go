@@ -13,6 +13,7 @@ import (
 
 // TestJPEGYCbCrTableMatchesTheFormula checks the tabulated ycbcr_to_rgb against the formula for every (y, cb, cr).
 func TestJPEGYCbCrTableMatchesTheFormula(t *testing.T) {
+	t.Parallel()
 	table := jpegYCbCr()
 	for y := range 256 {
 		for cb := range 256 {
@@ -43,6 +44,7 @@ func jdeComponents(t *testing.T, w, h int, hv [][2]uint8) ([]jpegComponent, jpeg
 // TestComputeImageRGBAMatchesTheLiteralPipeline runs random planes of every sampling (every upsampler), size, and colour
 // conversion through the fused pipeline and the literal one, which goes through the interleaved buffer.
 func TestComputeImageRGBAMatchesTheLiteralPipeline(t *testing.T) {
+	t.Parallel()
 	rnd := corpusRNG(12345)
 	hvSets := [][][2]uint8{{{1, 1}}, {{2, 2}}, {{3, 1}}}
 	for _, f := range jdcSamplings {
@@ -95,6 +97,7 @@ func TestComputeImageRGBAMatchesTheLiteralPipeline(t *testing.T) {
 
 // TestJPEGUpsampleRowMatchesTheLiteralRow compares every upsampler's row with the literal one, for random planes and every row.
 func TestJPEGUpsampleRowMatchesTheLiteralRow(t *testing.T) {
+	t.Parallel()
 	rnd := corpusRNG(777)
 	for _, f := range jdcSamplings {
 		for _, sz := range [][2]int{{1, 1}, {2, 3}, {5, 9}, {16, 16}, {33, 31}, {65, 20}} {
@@ -130,6 +133,7 @@ func TestJPEGUpsampleRowMatchesTheLiteralRow(t *testing.T) {
 // stuffed bytes, fill bytes, markers, short tails and a random number of bits consumed between reads: the bits, the count, the
 // marker, the position and the errors must be the same after every read.
 func TestJPEGReadBitsMatchesTheByteLoop(t *testing.T) {
+	t.Parallel()
 	rnd := corpusRNG(2024)
 	special := []byte{0xFF, 0xFF, 0xFF, 0x00, 0x00, 0xD0, 0xD9, 0xC4, 0x01, 0x7F, 0x80}
 	for trial := range 20000 {
@@ -180,6 +184,7 @@ func ExampleDecodeJPEG() {
 // with the line-by-line port for every value of every single coefficient with three quantization tables, and for random blocks of
 // every density, with extreme coefficients and quantization values (idct.rs wraps in i32, and so does the Go code).
 func TestJPEGIDCTMatchesTheLiteralPort(t *testing.T) {
+	t.Parallel()
 	const stride = 11
 	var temp [64]int32
 	check := func(c *[64]int16, q *[64]uint16) {

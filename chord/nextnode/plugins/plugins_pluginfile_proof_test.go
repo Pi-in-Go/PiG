@@ -5,6 +5,7 @@ import "testing"
 // Proof of `pluginFile` outside a facet script (evaluate.ts): a Go program has no plugin file to give and gets Pi's error.
 
 func TestPluginFileOutsideAFacetScriptGivesNoFileAndPisError(t *testing.T) {
+	t.Parallel()
 	got, err := PluginFile("asset.txt")
 	if got != "" {
 		t.Fatalf("PluginFile returned the path %q, want none", got)

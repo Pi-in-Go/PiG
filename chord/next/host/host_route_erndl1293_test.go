@@ -20,6 +20,7 @@ import (
 // - a resolve under a lifted suspension (retry) takes its link, or re-resolves after rejection
 // - a resolve under a suspension lifted by last-holder release refuses its link when nobody holds it now (D131)
 func TestRouteRefusalAndRecoverERNDL1293(t *testing.T) {
+	t.Parallel()
 	t.Run("suspend returns whether held and recover leaves suspended address suspended", func(t *testing.T) {
 		r := relay(t, relayedOptions{})
 		address := Session.Address(jsonObject("id", "S1"))

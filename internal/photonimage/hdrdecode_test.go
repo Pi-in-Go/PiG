@@ -11,6 +11,7 @@ import (
 )
 
 func TestExp2fIsExactForTheExponentsOfRGBE(t *testing.T) {
+	t.Parallel()
 	for e := 1; e < 256; e++ {
 		x := float32(e) - 136
 		if got, want := exp2f(x), float32(math.Ldexp(1, e-136)); got != want {
@@ -22,6 +23,7 @@ func TestExp2fIsExactForTheExponentsOfRGBE(t *testing.T) {
 // TestHDRConversionTableIsLibms is the proof that math.Pow stands in for libm's powf: the decoder's table of 8-bit values equals the one
 // the literal port of libm's exp2f and powf gives, for every exponent and mantissa byte.
 func TestHDRConversionTableIsLibms(t *testing.T) {
+	t.Parallel()
 	ldr := hdrLDR()
 	var differ int
 	for e := 1; e < 256; e++ {
@@ -51,6 +53,7 @@ func TestHDRConversionTableIsLibms(t *testing.T) {
 }
 
 func TestDecodeHDRReadsBothRunLengthEncodingsAndFlatPixels(t *testing.T) {
+	t.Parallel()
 	row := []hdrPixel{{10, 20, 30, 136}, {200, 100, 50, 136}, {200, 100, 50, 136}, {200, 100, 50, 136}, {0, 0, 0, 0}}
 	header := hdrHeader("FORMAT=32-bit_rle_rgbe\n", len(row), 1)
 	ldr := hdrLDR()
@@ -74,6 +77,7 @@ func TestDecodeHDRReadsBothRunLengthEncodingsAndFlatPixels(t *testing.T) {
 }
 
 func TestDecodeHDRRefusesWhatImageRefuses(t *testing.T) {
+	t.Parallel()
 	good := hdrFlat(hdrHeader("", 2, 1), []hdrPixel{{9, 9, 9, 130}, {9, 9, 9, 130}})
 	if _, err := DecodeHDR(good); err != nil {
 		t.Fatal(err)
@@ -102,6 +106,7 @@ func TestDecodeHDRRefusesWhatImageRefuses(t *testing.T) {
 }
 
 func TestDecodeRoutesHDR(t *testing.T) {
+	t.Parallel()
 	img, err := Decode(hdrFlat(hdrHeader("", 1, 1), []hdrPixel{{255, 255, 255, 136}}))
 	if err != nil {
 		t.Fatal(err)

@@ -18,6 +18,7 @@ import (
 // --- 04-watches.ts -------------------------------------------------------------------------------------------------
 
 func TestExample04Watches(t *testing.T) {
+	t.Parallel()
 	countDoc := exDefineState("count", documents.DocumentOptions{
 		Schema:  exObj(exProp("n", exInt())),
 		Initial: func() *delta.JsonObject { return jsonObject("n", float64(0)) },

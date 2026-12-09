@@ -94,6 +94,7 @@ func editEcho(t testing.TB, root, text string) {
 }
 
 func TestAppAppliesChangesBuildsTheDirtyPluginsAndRollsThemOutToTheServer(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"echo": {"server.ts": echoServer}}, nil)
 	served, err := s.app.Node.Get(background, echo, delta.NewJsonObject(0), host.GetOptions{})
 	if err != nil {
@@ -121,6 +122,7 @@ func TestAppAppliesChangesBuildsTheDirtyPluginsAndRollsThemOutToTheServer(t *tes
 
 // Two ApplyChanges calls run one after another: the second builds after the first rolled out, so the newest build stays deployed.
 func TestAppAppliesChangesOneAfterAnotherSoTheNewestBuildStaysDeployed(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"echo": {"server.ts": echoServer}}, nil)
 	served, err := s.app.Node.Get(background, echo, delta.NewJsonObject(0), host.GetOptions{})
 	if err != nil {
@@ -207,6 +209,7 @@ func TestAppAppliesChangesOneAfterAnotherSoTheNewestBuildStaysDeployed(t *testin
 // `Base` names files and directories whose change marks `base` (the app's own code changed: restart), not a rewrite with the
 // same bytes (Pi's app.test.ts; its case for a worker kind's base file is below).
 func TestAppMarksBaseForAChangeOfBasesFilesAndDirectories(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"api/v1.ts", "start.ts"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -252,6 +255,7 @@ func TestAppMarksBaseForAChangeOfBasesFilesAndDirectories(t *testing.T) {
 // its entry executable's copy (a Go worker is a program, not a Node bundle), recorded with its bytes; the rewrite marks nothing, an edit marks `base`, and the app's
 // `BaseWatched` settles once the records' first comparisons ended.
 func TestAppMarksBaseForAChangeOfAWorkerKindsEntryNotForARewriteWithTheSameBytes(t *testing.T) {
+	t.Parallel()
 	// A small program: this test starts no worker, and a rewrite of a large file is read half written by the watcher on a slow disk.
 	original, err := os.Executable()
 	if err != nil {
@@ -324,6 +328,7 @@ func gitRepository(t *testing.T, name string, files map[string]string, tag strin
 }
 
 func TestAppInstallsAPluginFromGitIntoTheUsersRootApplyingChangesLoadsIt(t *testing.T) {
+	t.Parallel()
 	tools := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tools, "npm.mjs"), []byte("process.exit(0);"), 0o644); err != nil {
 		t.Fatal(err)

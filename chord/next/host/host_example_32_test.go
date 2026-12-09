@@ -18,6 +18,7 @@ import (
 // --- 32-startup.ts -------------------------------------------------------------------------------------------------
 
 func TestExample32Startup(t *testing.T) {
+	t.Parallel()
 	// On the server, a host-lifetime object (local, empty params): it starts at `load`.
 	bootstrap := exLocal("example.bootstrap", contracts.Params{}, contracts.Mem("agents", exInt()))
 	// On the session's worker.

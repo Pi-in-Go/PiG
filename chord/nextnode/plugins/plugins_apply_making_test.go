@@ -19,6 +19,7 @@ import (
 // - shared first-making of a kind's current set (ERNDL-1060, ERNDL-1061)
 
 func TestPluginsApplyOneAtATime(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeItemPlugin(t, root, "a", "a1")
 	var buildCalls atomic.Int32
@@ -89,6 +90,7 @@ func TestPluginsApplyOneAtATime(t *testing.T) {
 }
 
 func TestPluginsApplyQueuedCallerAbortBuildsNothing(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeItemPlugin(t, root, "a", "a1")
 	var buildCalls atomic.Int32
@@ -165,6 +167,7 @@ func TestPluginsApplyQueuedCallerAbortBuildsNothing(t *testing.T) {
 }
 
 func TestPluginsScriptsFirstUsesShareOneMaking(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, dir := range []string{"a", "b", "c"} {
 		writeItemPlugin(t, root, dir, dir)
@@ -211,6 +214,7 @@ func TestPluginsScriptsFirstUsesShareOneMaking(t *testing.T) {
 }
 
 func TestPluginsScriptsForgetsFailedFirstMaking(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeItemPlugin(t, root, "a", "a")
 	var fail atomic.Bool
@@ -240,6 +244,7 @@ func TestPluginsScriptsForgetsFailedFirstMaking(t *testing.T) {
 }
 
 func TestPluginsScriptsFirstUseAbortFailsOnlyItsOwnWait(t *testing.T) {
+	t.Parallel()
 	for _, firstAborts := range []bool{true, false} {
 		root := t.TempDir()
 		writeItemPlugin(t, root, "a", "a")
@@ -287,6 +292,7 @@ func TestPluginsScriptsFirstUseAbortFailsOnlyItsOwnWait(t *testing.T) {
 }
 
 func TestPluginsCloseAbortsFirstMakingUnderWay(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeItemPlugin(t, root, "a", "a")
 	started := make(chan struct{})
@@ -316,6 +322,7 @@ func TestPluginsCloseAbortsFirstMakingUnderWay(t *testing.T) {
 }
 
 func TestPluginsCloseAbortsFirstMakingWhenBuildsAlreadyDone(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeItemPlugin(t, root, "a", "a")
 	plugins := CreatePlugins(PluginsOptions{

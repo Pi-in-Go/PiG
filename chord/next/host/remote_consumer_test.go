@@ -1297,6 +1297,7 @@ func backCall(t *testing.T, side string, raised, dependentFirst bool) (string, t
 }
 
 func TestOldWorkAcrossHostsABackCallFromTheDependentOnTheWorkerRunsOnTheServerProvidersOpenOldAttempt(t *testing.T) {
+	t.Parallel()
 	// Without the flag, `x` would wait for the provider's new attempt, which waits for this very call's drain.
 	answer, took := backCall(t, "server", false, false)
 	if answer != "v1 work -> v2 ping -> v1 x" || took > time.Second {
@@ -1305,6 +1306,7 @@ func TestOldWorkAcrossHostsABackCallFromTheDependentOnTheWorkerRunsOnTheServerPr
 }
 
 func TestOldWorkAcrossHostsABackCallFromTheDependentOnTheServerRunsOnTheWorkerProvidersOpenOldAttempt(t *testing.T) {
+	t.Parallel()
 	answer, took := backCall(t, "worker", false, false)
 	if answer != "v1 work -> v2 ping -> v1 x" || took > time.Second {
 		t.Fatalf("answer = %q after %v, want \"v1 work -> v2 ping -> v1 x\" within a second", answer, took)
@@ -1312,6 +1314,7 @@ func TestOldWorkAcrossHostsABackCallFromTheDependentOnTheServerRunsOnTheWorkerPr
 }
 
 func TestOldWorkAcrossHostsTheProvidersVersionRaisedWhichTheDependentsNewCodeNeedsTheWorkRunsOnTheDependentsOldAttempt(t *testing.T) {
+	t.Parallel()
 	for _, side := range []string{"server", "worker"} {
 		answer, took := backCall(t, side, true, false)
 		// The dependent's successor waits for the provider's: its old attempt stays open for the work.
@@ -1390,6 +1393,7 @@ func sharedResult(t testing.TB, call int, value float64) *link.ResultMessage {
 // consumer.test.ts › cancelling one reference's calls on a shared hold (decision "References share one wire hold") › a
 // finite window: the released one's queued call leaves unsent, its sent one is aborted, the other's queued call goes out
 func TestCancellingOneReferencesCallsOnASharedHoldAFiniteWindowTheReleasedOnesQueuedCallLeavesUnsentItsSentOneIsAbortedTheOthersQueuedCallGoesOut(t *testing.T) {
+	t.Parallel()
 	s := sharedCallersOn(t, 1)
 	a1 := startCall(t, s.a, "add", jsonObject("text", "A1"), background)
 	a2 := startCall(t, s.a, "add", jsonObject("text", "A2"), background)
@@ -1437,6 +1441,7 @@ func TestCancellingOneReferencesCallsOnASharedHoldAFiniteWindowTheReleasedOnesQu
 // consumer.test.ts › cancelling one reference's calls on a shared hold (decision "References share one wire hold") ›
 // several sent calls are aborted newest first, a reply crossing the release is ignored, the last release sends release
 func TestCancellingOneReferencesCallsOnASharedHoldSeveralSentCallsAreAbortedNewestFirstAReplyCrossingTheReleaseIsIgnoredTheLastReleaseSendsRelease(t *testing.T) {
+	t.Parallel()
 	s := sharedCallersOn(t, 3)
 	type tracked struct {
 		tag    string

@@ -93,6 +93,7 @@ func pair(value delta.JsonValue) string {
 }
 
 func TestAdaptedEventsGetEachValueMappedByTheirVersionsMappingOncePerEmitForAllOfThem(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int64
 	k := newAdaptedTicker(t, func(current delta.JsonValue) (delta.JsonValue, error) {
 		calls.Add(1)
@@ -115,6 +116,7 @@ func TestAdaptedEventsGetEachValueMappedByTheirVersionsMappingOncePerEmitForAllO
 }
 
 func TestAdaptedEventsDropAnEmitOnlyForTheirVersionWhenTheMappingThrowsReportedOncePerFailureEpisodeTriedAgainNext(t *testing.T) {
+	t.Parallel()
 	k := newAdaptedTicker(t, func(current delta.JsonValue) (delta.JsonValue, error) {
 		y := current.(*delta.JsonObject).Value("y").(float64)
 		if y < 0 {
@@ -155,6 +157,7 @@ type mappingFailure struct{ message string }
 func (m *mappingFailure) Error() string { return m.message }
 
 func TestAdaptedEventsAreRefusedTheirBindingWhenTheProviderRefusesAChangedEventMember(t *testing.T) {
+	t.Parallel()
 	k := newAdaptedTicker(t, nil)
 	timeout := 20 * time.Millisecond
 	_, err := k.Host.Get(background, adaptedTickerV1, jsonObject(), GetOptions{ReadyTimeout: &timeout})
@@ -168,6 +171,7 @@ func TestAdaptedEventsAreRefusedTheirBindingWhenTheProviderRefusesAChangedEventM
 }
 
 func TestAdaptedEventsBindWithARemovedEventMemberAndReceiveNoneOfItTheUnchangedOnesAsTheyAre(t *testing.T) {
+	t.Parallel()
 	pulseV1 := mustContract(contracts.Local("app.pulse", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{
 			contracts.Mem("beat", contracts.Event(adaptedSample)), contracts.Mem("old", contracts.Event(adaptedSample)),
@@ -206,6 +210,7 @@ func TestAdaptedEventsBindWithARemovedEventMemberAndReceiveNoneOfItTheUnchangedO
 }
 
 func TestAdaptedEventsKeepNoMappingOnceTheirVersionsLastReferenceLeftGC(t *testing.T) {
+	t.Parallel()
 	k := newAdaptedTicker(t, yOnly)
 	node := func() weak.Pointer[eventNode] {
 		old := mustGet(t, k.Host, adaptedTickerV1, jsonObject())

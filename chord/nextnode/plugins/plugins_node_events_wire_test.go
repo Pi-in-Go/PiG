@@ -109,6 +109,7 @@ func returnsAtOnce(t *testing.T, channel *wireChannel, what string, work func())
 // Pi link/message.ts). A Go host's flush hands its message over inside its section, so handing over only queues: one
 // goroutine writes the queue in the order it was queued, and `flush` returns once what was queued before it is written.
 func TestTheBridgesEventSenderWritesWhatWasQueuedInOrderOnAGoroutineOfItsOwn(t *testing.T) {
+	t.Parallel()
 	channel := gatedChannel()
 	outbox := &eventOutbox{control: channel.control}
 	port := &wirePort{}
@@ -149,6 +150,7 @@ func TestTheBridgesEventSenderWritesWhatWasQueuedInOrderOnAGoroutineOfItsOwn(t *
 // as any other object emits. One whose mark is written already returns at once, under an ended context too, and what was
 // queued after a mark is waited for by a later mark.
 func TestAWaitOnTheBridgesEventSenderEndsWhenWhatWasQueuedBeforeItsMarkIsWrittenWhateverIsQueuedAfter(t *testing.T) {
+	t.Parallel()
 	first, second := make(chan struct{}), make(chan struct{})
 	entered := make(chan int, 2)
 	writes := 0
@@ -215,6 +217,7 @@ func TestAWaitOnTheBridgesEventSenderEndsWhenWhatWasQueuedBeforeItsMarkIsWritten
 // What is queued when the sender stops is dropped, never written: a wait for it ends with the stop, once the write that
 // was under way returned, and does not wait for a message that will not be written.
 func TestAWaitForAMessageDroppedWhenTheBridgesEventSenderStoppedReturns(t *testing.T) {
+	t.Parallel()
 	channel := gatedChannel()
 	outbox := &eventOutbox{control: channel.control}
 	outbox.ack(1)
@@ -258,6 +261,7 @@ func TestAWaitForAMessageDroppedWhenTheBridgesEventSenderStoppedReturns(t *testi
 // ticket for the rest and is ignored there (:682-683: `const ticket = this.#tickets.shift(); if (ticket === undefined)
 // break;`): no error, and no port is acknowledged what it did not send.
 func TestAnAckOfTheNodeHostFreesTheSlotsOfThePortsWhoseMessagesWereWrittenFirst(t *testing.T) {
+	t.Parallel()
 	channel := &wireChannel{}
 	h := &NodeHost{}
 	h.events.control = channel.control
@@ -291,6 +295,7 @@ func TestAnAckOfTheNodeHostFreesTheSlotsOfThePortsWhoseMessagesWereWrittenFirst(
 // Pi's consumer sends one ack per turn that counts the turn's messages, remote/consumer.ts:312-320), and never on the
 // goroutine that reads the channel: the reader returns while the channel takes nothing.
 func TestAnEventMessageOfTheNodeHostIsAcknowledgedThroughTheSenderNeverOnTheChannelsReader(t *testing.T) {
+	t.Parallel()
 	channel := gatedChannel()
 	h := &NodeHost{}
 	h.events.control = channel.control
@@ -321,6 +326,7 @@ func senderStacks() string {
 // The sender is owned by its NodeHost: when the process ended it is joined before Exited closes, whatever was queued,
 // so a NodeHost that ended has no goroutine of it left, and a message queued after that is dropped without one.
 func TestTheBridgesEventSenderHasReturnedWhenExitedClosesAndWritesNothingAfter(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"close", "kill"} {
 		t.Run(mode, func(t *testing.T) {
 			node := evNode(t)
@@ -376,6 +382,7 @@ func TestTheBridgesEventSenderHasReturnedWhenExitedClosesAndWritesNothingAfter(t
 // and acknowledged by count, one `ack` per inbound turn, and each acknowledged message frees a slot of its port: forty
 // messages are acknowledged as forty, never as more.
 func TestEventMessagesWrittenToTheNodeHostAreAcknowledgedByCountWhateverTheirHolds(t *testing.T) {
+	t.Parallel()
 	node := evNode(t)
 	first, second := &wirePort{}, &wirePort{}
 	for hold := range 40 {

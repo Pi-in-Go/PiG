@@ -46,6 +46,7 @@ func rsLinksTo(t testing.TB, what string, span telemetry.RecordedTelemetrySpan, 
 }
 
 func TestReferencesSharingOneWireHoldTelemetry(t *testing.T) {
+	t.Parallel()
 	// holdIn holds Notes of session on client inside a span named name of meter (Pi's `telemetry.startSpan({ name },
 	// async (span) => { client.hold(..., withTelemetry(span, context)) })`).
 	holdIn := func(t *testing.T, meter *telemetry.InMemoryTelemetryContext, name string, client Host, session string) {

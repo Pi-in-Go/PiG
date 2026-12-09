@@ -12,6 +12,7 @@ import (
 // the 65th refused `unavailable/busy`.
 
 func TestFilesFacetDefaultsTo64UploadsUnderWay(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	begin := func(index int) []any {
 		return []any{"space", "shared", "path", fmt.Sprintf("u%d", index), "mime", "x", "source", "test"}

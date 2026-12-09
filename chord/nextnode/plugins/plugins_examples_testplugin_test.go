@@ -23,6 +23,7 @@ import (
 // principal and as a user. The example's modules are example 49's app (`app/v3.ts`, `app/v3/worker.ts`) as the test writes them: Chord
 // re-exported, and the worker module's `Indexers` (the plugins' own imports are the same specifiers).
 func TestExample52TestPlugin(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	root := exCopy(t, "52-test-plugin", "plugins")
 

@@ -76,6 +76,7 @@ func wantBroken(t testing.TB, state *RefState, code data.ChordErrorCode, reason 
 
 // Mirrors "the dependency check › breaks a dependent off a cycle with the cycle's error: it would wait on a ring that never heals".
 func TestTheDependencyCheckBreaksADependentOffACycleWithTheCyclesError(t *testing.T) {
+	t.Parallel()
 	host, errs := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		for _, serve := range []func() error{
 			func() error {
@@ -129,6 +130,7 @@ func depClient(t *testing.T, options HostOptions) (Host, *hostErrors, *RawPeer, 
 
 // Mirrors "breaks a dependent whose dependency ended (gone): the request cannot come back".
 func TestTheDependencyCheckBreaksADependentWhoseDependencyEndedGone(t *testing.T) {
+	t.Parallel()
 	client, errs, peer, ends := depClient(t, HostOptions{})
 	defer closeHosts(t, client)
 	view, err := client.Hold(background, depView, jsonObject("id", float64(1)), GetOptions{})
@@ -146,6 +148,7 @@ func TestTheDependencyCheckBreaksADependentWhoseDependencyEndedGone(t *testing.T
 
 // Mirrors "goes live once every dependency is: one parked on two, the second binding last".
 func TestTheDependencyCheckGoesLiveOnceEveryDependencyIs(t *testing.T) {
+	t.Parallel()
 	client := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, client)
 	peer, ends := rawParentLinks(t, client)
@@ -183,6 +186,7 @@ func TestTheDependencyCheckGoesLiveOnceEveryDependencyIs(t *testing.T) {
 
 // Mirrors "breaks a dependent whose dependency a relay's authorize refused: forbidden heals only by retry() (fix round 1, Fable)".
 func TestTheDependencyCheckBreaksADependentWhoseDependencyARelaysAuthorizeRefused(t *testing.T) {
+	t.Parallel()
 	client, errs, peer, ends := depClient(t, HostOptions{})
 	defer closeHosts(t, client)
 	view, err := client.Hold(background, depView, jsonObject("id", float64(1)), GetOptions{})
@@ -204,6 +208,7 @@ func TestTheDependencyCheckBreaksADependentWhoseDependencyARelaysAuthorizeRefuse
 
 // Mirrors "settles a waiting ring across hosts after one round: the root cause kept (fix round 1, Opus F1)".
 func TestTheDependencyCheckSettlesAWaitingRingAcrossHostsAfterOneRound(t *testing.T) {
+	t.Parallel()
 	remoteN := func(name string, address func() contracts.Address) *contracts.Contract {
 		return mustContract(declareRemote(name, contracts.RemoteDeclaration{
 			Version:     1,
@@ -296,6 +301,7 @@ func serveViewOfMissing(h FacetHost, _ FacetSelf) error {
 
 // Mirrors "parked_long (dependency model §7, audit A11) › is reported once after readyTimeout whatever the blocker: a missing local provider; nothing fails".
 func TestParkedLongIsReportedOnceAfterReadyTimeoutWhateverTheBlockerAMissingLocalProviderNothingFails(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	ready := time.Second
 	host, errs := loaded(t, serveViewOfMissing, loadedOptions{Loop: loop, ReadyTimeout: &ready})
@@ -326,6 +332,7 @@ func TestParkedLongIsReportedOnceAfterReadyTimeoutWhateverTheBlockerAMissingLoca
 
 // Mirrors "names the first blocker in declaration order with its state; its clock runs from parking, with no link yet too".
 func TestParkedLongNamesTheFirstBlockerInDeclarationOrderWithItsStateItsClockRunsFromParkingWithNoLinkYetToo(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	errs := &hostErrors{}
 	ready := time.Second
@@ -356,6 +363,7 @@ func TestParkedLongNamesTheFirstBlockerInDeclarationOrderWithItsStateItsClockRun
 
 // Mirrors "keeps declaration order across registries and references: the parked cause and the report name the first (Astra)".
 func TestParkedLongKeepsDeclarationOrderAcrossRegistriesAndReferencesTheParkedCauseAndTheReportNameTheFirstAstra(t *testing.T) {
+	t.Parallel()
 	missingRegistry, err := registries.DefineRegistry[any, any]("app.missing-registry", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	loop := newScopeLoop()
@@ -386,6 +394,7 @@ func TestParkedLongKeepsDeclarationOrderAcrossRegistriesAndReferencesTheParkedCa
 // `ChordObject.prototype.pinKey` with a spy; Go has no such hook, so the pin is delayed where it waits for real: the
 // persisted key's cold load, held at the store (as reference-keys' "delayed keyed pin").
 func TestParkedLongNamesAReferenceWhosePinnedKeyStillLoadsTheEpisodesClockIncludesTheLoadSol(t *testing.T) {
+	t.Parallel()
 	keys := mustContract(declareLocal("app.keys", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{},
 		Members: []contracts.LocalEntry{contracts.Mem("notes", contracts.Keyed(kmSchema))},
@@ -440,6 +449,7 @@ func TestParkedLongNamesAReferenceWhosePinnedKeyStillLoadsTheEpisodesClockInclud
 
 // Mirrors "reports a ring across hosts whose member there waits on a failed dependency (it shows failed here)".
 func TestParkedLongReportsARingAcrossHostsWhoseMemberThereWaitsOnAFailedDependencyItShowsFailedHere(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	errs := &hostErrors{}
 	ready := time.Second
@@ -465,6 +475,7 @@ func TestParkedLongReportsARingAcrossHostsWhoseMemberThereWaitsOnAFailedDependen
 
 // Mirrors "is reported once per parking episode: again for an attempt that parks after leaving parking".
 func TestParkedLongIsReportedOncePerParkingEpisodeAgainForAnAttemptThatParksAfterLeavingParking(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	ready := time.Second
 	host, errs := loaded(t, serveViewOfMissing, loadedOptions{Loop: loop, ReadyTimeout: &ready})
@@ -494,6 +505,7 @@ func TestParkedLongIsReportedOncePerParkingEpisodeAgainForAnAttemptThatParksAfte
 
 // Mirrors "is not reported for an attempt that leaves parking within readyTimeout: its timer stops".
 func TestParkedLongIsNotReportedForAnAttemptThatLeavesParkingWithinReadyTimeoutItsTimerStops(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	errs := &hostErrors{}
 	ready := time.Second
@@ -518,6 +530,7 @@ func TestParkedLongIsNotReportedForAnAttemptThatLeavesParkingWithinReadyTimeoutI
 
 // Mirrors "a getter of a parked object (fix round 1, Astra 6) › rejects with the last parked cause after its dependency fell back to loading, the newest of several".
 func TestAGetterOfAParkedObjectRejectsWithTheLastParkedCauseAfterItsDependencyFellBackToLoading(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, host)
 	peer, ends := rawParentLinks(t, host)
@@ -541,6 +554,7 @@ func TestAGetterOfAParkedObjectRejectsWithTheLastParkedCauseAfterItsDependencyFe
 
 // Mirrors "a denied dependency (slice 14 §2.2) › parks its dependent showing the denial, not broken as an authority refusal: it goes on with the next bound".
 func TestADeniedDependencyParksItsDependentShowingTheDenialNotBrokenAsAnAuthorityRefusalItGoesOnWithTheNextBound(t *testing.T) {
+	t.Parallel()
 	client, errs, peer, ends := depClient(t, HostOptions{})
 	defer closeHosts(t, client)
 	view := mustHold(t, client, depView, jsonObject("id", float64(1)))
@@ -569,6 +583,7 @@ func TestADeniedDependencyParksItsDependentShowingTheDenialNotBrokenAsAnAuthorit
 
 // Mirrors "a denied dependency (slice 14 §2.2) › with timers › is no parked_long report, however long it stays denied".
 func TestADeniedDependencyWithTimersIsNoParkedLongReportHoweverLongItStaysDenied(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	ready := 50 * time.Millisecond
 	client, errs, peer, ends := depClient(t, HostOptions{ReadyTimeout: &ready, loop: loop})
@@ -591,6 +606,7 @@ func TestADeniedDependencyWithTimersIsNoParkedLongReportHoweverLongItStaysDenied
 // Own test of the registry dependencies (`self.registry` values): one served and composed is live, also at its last good
 // value while a later composition fails; one nobody serves parks the attempt, waiting, naming the registry.
 func TestTheDependencyCheckOfRegistryValues(t *testing.T) {
+	t.Parallel()
 	e := newModelsEnv(t)
 	live := dependency{kind: dependencyRegistry, value: e.source}
 	if got := checkDependencies([]dependency{live}); got.kind != checkLive {
@@ -619,6 +635,7 @@ func TestTheDependencyCheckOfRegistryValues(t *testing.T) {
 
 // Own test of `waitingOn`: a parked attempt's failed state, waiting, with no retry time, and a new object each time.
 func TestWaitingOnIsAFailedWaitingStateWithoutRetryAt(t *testing.T) {
+	t.Parallel()
 	err := data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: "offline"}, nil)
 	got := waitingOn("app.notes(S1)", err)
 	want := data.WaitingFor("app.notes(S1)", err)

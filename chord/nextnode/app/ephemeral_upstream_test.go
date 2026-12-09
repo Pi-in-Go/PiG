@@ -44,6 +44,7 @@ func logIn(t *testing.T, s started, name any) reply {
 }
 
 func TestEphemeralLoginSignsInUnderAPickedNameAsAFreshUserEachLoginItsOwn(t *testing.T) {
+	t.Parallel()
 	s := loginApp(t, nil)
 	first, second := logIn(t, s, "  ada  "), logIn(t, s, "ada")
 	principal, ok := mustDecode(t, first.body).(*delta.JsonObject)
@@ -75,6 +76,7 @@ func TestEphemeralLoginSignsInUnderAPickedNameAsAFreshUserEachLoginItsOwn(t *tes
 }
 
 func TestEphemeralLoginEndsItsSignInsWithTheServer(t *testing.T) {
+	t.Parallel()
 	first := loginApp(t, nil)
 	set := logIn(t, first, "ada").headers.Get("set-cookie")
 	if err := first.app.Close(background); err != nil {

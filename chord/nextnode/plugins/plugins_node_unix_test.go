@@ -130,6 +130,7 @@ func shellQuote(text string) string { return "'" + strings.ReplaceAll(text, "'",
 // (its `readFile`): `EACCES: permission denied, open '<path>'`, after the position of the import, where Pi puts the line of esbuild's own library (D222). (A user that can read every file reads this one too.) Unix only: on Windows `os.Chmod` only
 // toggles the read-only attribute, which does not make a file unreadable.
 func TestEsbuildBuildAForbiddenInputFailsTheBuildWithNodesText(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	dir := writePlugin(t, root, "locked", "@test/locked", map[string]string{
 		"worker.ts": "import { a } from \"./locked.ts\";\nexport default { setup: () => a };",
@@ -152,6 +153,7 @@ func TestEsbuildBuildAForbiddenInputFailsTheBuildWithNodesText(t *testing.T) {
 // A Value waiting when the process dies ends with the process's exit, not also with a cancellation nobody asked for (the
 // reads' context is the host's life, which ends right after the pending requests settle). A stopped process holds the read.
 func TestNodeMemberValueInFlightWhenTheProcessDiesReturnsItsExitOnly(t *testing.T) {
+	t.Parallel()
 	node := rfNode(t)
 	ref := rfGet(t, node)
 	if err := node.cmd.Process.Signal(syscall.SIGSTOP); err != nil {

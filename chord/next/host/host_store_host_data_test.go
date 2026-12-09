@@ -270,6 +270,7 @@ func shdStrings(values []string) []any {
 }
 
 func TestStoreHostDataExportHoldsOnlyTheAddressSRecordsAndRowsTablesWithAHostColumnTheirIndexesNoStringKeyedRecord(t *testing.T) {
+	t.Parallel()
 	parts := shdExported(t, shdPopulated(t), "S1")
 	manifest := parts[0].(*store.ManifestPart)
 	if manifest.Host == nil || *manifest.Host != "session|S1" {
@@ -312,6 +313,7 @@ func TestStoreHostDataExportHoldsOnlyTheAddressSRecordsAndRowsTablesWithAHostCol
 }
 
 func TestStoreHostDataImportMakesTheDataInAnEmptyStoreFreshIdsAndSeqsTheValuesAsBases(t *testing.T) {
+	t.Parallel()
 	archive := shdReadArchive(t, shdExported(t, shdPopulated(t), "S1"))
 	target := memoryStore(t)
 	counts, err := shdImportInto(target, archive, nil, "")
@@ -330,6 +332,7 @@ func TestStoreHostDataImportMakesTheDataInAnEmptyStoreFreshIdsAndSeqsTheValuesAs
 }
 
 func TestStoreHostDataImportRefusesAnAddressWithDataLeavingTheStoreAsItWasReplacesItWhenAsked(t *testing.T) {
+	t.Parallel()
 	archive := shdReadArchive(t, shdExported(t, shdPopulated(t), "S1"))
 	target := memoryStore(t)
 	shdUsing(t, target, func(ref *Reference) { shdWrite(t, ref, "S1", "old", []string{"z"}, "p9") })
@@ -348,6 +351,7 @@ func TestStoreHostDataImportRefusesAnAddressWithDataLeavingTheStoreAsItWasReplac
 }
 
 func TestStoreHostDataImportCopiesUnderANewAddressHostCellsAndKeysRewrittenAddressesInsideJSONUntouched(t *testing.T) {
+	t.Parallel()
 	source := shdPopulated(t)
 	archive := shdReadArchive(t, shdExported(t, source, "S1"))
 	var pins *store.HostTable
@@ -377,6 +381,7 @@ func TestStoreHostDataImportCopiesUnderANewAddressHostCellsAndKeysRewrittenAddre
 }
 
 func TestStoreHostDataImportRefusesAnotherKindATableAtAnotherVersionAndARowWhoseKeyHoldsAnotherAddressSRow(t *testing.T) {
+	t.Parallel()
 	source := shdPopulated(t)
 	archive := shdReadArchive(t, shdExported(t, source, "S1"))
 	_, err := shdImportInto(source, archive, &contracts.Address{Key: "user"}, "")
@@ -406,6 +411,7 @@ func TestStoreHostDataImportRefusesAnotherKindATableAtAnotherVersionAndARowWhose
 }
 
 func TestStoreHostDataImportIsRecordedInTheOutboxAsOrdinaryWrites(t *testing.T) {
+	t.Parallel()
 	source := shdPopulated(t)
 	archive := shdReadArchive(t, shdExported(t, source, "S1"))
 	_, err := shdImportInto(source, archive, nil, store.ExistingReplace)
@@ -420,6 +426,7 @@ func TestStoreHostDataImportIsRecordedInTheOutboxAsOrdinaryWrites(t *testing.T) 
 }
 
 func TestStoreHostDataDeleteRetiresTheAddressSRecordsAndDeletesItsRowsInOneCommitOtherAddressesUntouched(t *testing.T) {
+	t.Parallel()
 	chordStore := shdPopulated(t)
 	counts, err := hostdata.Delete(chordStore, "session|S1", hostdata.Commit{Fence: hostdata.Fence(openFence())}, nil, background)
 	must(t, err)
@@ -464,6 +471,7 @@ func shdKind(part any) string {
 }
 
 func TestStoreHostDataReviewRound2ChecksRowsByTheRecordedHostColumnWhateverTheArchiveSMetadataSaysAMovedHostAnnotation(t *testing.T) {
+	t.Parallel()
 	chordStore := shdPopulated(t)
 	parts := shdJSONParts(t, shdExported(t, chordStore, "S1"))
 	for _, part := range parts {
@@ -487,6 +495,7 @@ func TestStoreHostDataReviewRound2ChecksRowsByTheRecordedHostColumnWhateverTheAr
 }
 
 func TestStoreHostDataReviewRound2RefusesATableExportedDuringAMigrationWhenNoHistoryCanResumeIt(t *testing.T) {
+	t.Parallel()
 	chordStore := shdPopulated(t)
 	parts := shdJSONParts(t, shdExported(t, chordStore, "S1"))
 	for _, part := range parts {
@@ -501,6 +510,7 @@ func TestStoreHostDataReviewRound2RefusesATableExportedDuringAMigrationWhenNoHis
 }
 
 func TestStoreHostDataReviewRound2SelectsByTheCanonicalKeyALoneSurrogateInAnAddressIsUFFFDInCellsKeysAndTheExport(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	// A lone surrogate, as Go holds one: the bytes of its surrogate code point.
 	lone := "x\xed\xa0\x80"

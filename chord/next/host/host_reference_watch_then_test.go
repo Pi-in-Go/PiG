@@ -32,6 +32,7 @@ func afterTheBindOf(ref *Reference) <-chan int {
 // A watch of a member of a reference that is not bound yet is open when the turn that binds the reference ends, whether its caller
 // blocks for it (Watch, from a goroutine of its own) or goes on (WatchThen).
 func TestAMemberWatchOfAReferenceNotBoundYetIsOpenInTheTurnThatBindsIt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		watch func(ref *Reference, opened chan<- chord.WatchHandle[delta.JsonValue])
@@ -85,6 +86,7 @@ func TestAMemberWatchOfAReferenceNotBoundYetIsOpenInTheTurnThatBindsIt(t *testin
 // WatchThen's callback gets the error, as a microtask and with no watch, of a reference released before its first value (Pi's
 // `.then(start, () => {})` rejection reaction), and of a context aborted before it.
 func TestAMemberWatchThenOfAReferenceEndedBeforeItsFirstValueGetsTheError(t *testing.T) {
+	t.Parallel()
 	gate := make(chan struct{})
 	t.Cleanup(func() { close(gate) })
 	var closes, opens seenList[string]

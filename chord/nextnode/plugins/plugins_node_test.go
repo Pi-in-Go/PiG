@@ -128,6 +128,7 @@ func loadOn(t *testing.T, scripts ...PluginScript) (*NodeHost, host.LoadReport, 
 const emptyFacet = `(function (require, module, exports) { module.exports = { default: require("@earendil-works/chord").defineFacet(() => {}) }; })`
 
 func TestNodeLoadsAFacetAndClosesWhenAskedTo(t *testing.T) {
+	t.Parallel()
 	node, report, _ := loadOn(t, handmade(t, "@test/p", "worker", emptyFacet))
 	if len(report.Failed) != 0 {
 		t.Fatalf("failed = %v", report.Failed)
@@ -153,6 +154,7 @@ func TestNodeLoadsAFacetAndClosesWhenAskedTo(t *testing.T) {
 // evaluate.test.ts › throws an import-time throw, a non-facet export and a refused require, naming the facet (the handmade
 // script's refused require).
 func TestNodeReportsARefusedRequireOfAHandmadeScriptNamingTheFacet(t *testing.T) {
+	t.Parallel()
 	_, report, _ := loadOn(t, handmade(t, "@test/p", "worker", `(function (require, module, exports) { require("nope"); })`))
 	if len(report.Failed) != 1 || report.Failed[0].Plugin != "@test/p" {
 		t.Fatalf("failed = %+v", report.Failed)
@@ -168,6 +170,7 @@ func TestNodeReportsARefusedRequireOfAHandmadeScriptNamingTheFacet(t *testing.T)
 }
 
 func TestNodeAnEndedProcessFailsTheLoadWithItsExitAndStderr(t *testing.T) {
+	t.Parallel()
 	script := handmade(t, "@test/p", "worker", `(function (require, module, exports) { process.stderr.write("going down\n"); process.exit(3); })`)
 	_, _, err := NewPluginRuntime(NodeOptions{OnOutput: func(NodeStream, []byte) {}}).Load(RuntimeLoad{
 		Kind: "worker", Scripts: []PluginScript{script}, Principal: workerPrincipal, Peer: serverPrincipal,
@@ -182,6 +185,7 @@ func TestNodeAnEndedProcessFailsTheLoadWithItsExitAndStderr(t *testing.T) {
 }
 
 func TestNodeAReloadAfterTheProcessEndedFailsWithItsExit(t *testing.T) {
+	t.Parallel()
 	node, _, _ := loadOn(t, handmade(t, "@test/p", "worker", emptyFacet))
 	node.kill()
 	<-node.Exited()
@@ -196,6 +200,7 @@ func TestNodeAReloadAfterTheProcessEndedFailsWithItsExit(t *testing.T) {
 }
 
 func TestNodeGivesTheProcessesOutputToOnOutputByStream(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	got := map[NodeStream]string{}
 	script := handmade(t, "@test/p", "worker", `(function (require, module, exports) { console.log("to stdout"); console.error("to stderr"); module.exports = { default: require("@earendil-works/chord").defineFacet(() => {}) }; })`)
@@ -219,6 +224,7 @@ func TestNodeGivesTheProcessesOutputToOnOutputByStream(t *testing.T) {
 }
 
 func TestNodeAnUncaughtExceptionEndsTheProcessWithItsFatalAndClosesTheLink(t *testing.T) {
+	t.Parallel()
 	script := handmade(t, "@test/p", "worker", `(function (require, module, exports) {
 		module.exports = { default: require("@earendil-works/chord").defineFacet(() => { setTimeout(() => { throw new Error("late failure"); }, 0); }) };
 	})`)
@@ -238,6 +244,7 @@ func TestNodeAnUncaughtExceptionEndsTheProcessWithItsFatalAndClosesTheLink(t *te
 
 // NodeOptions.ExecArgv are Node's flags of the process: --expose-gc is how the tests that read the heap start it.
 func TestNodeExecArgvAreTheProcessesFlags(t *testing.T) {
+	t.Parallel()
 	script := handmade(t, "@test/p", "worker", `(function (require, module, exports) {
 		module.exports = { default: require("@earendil-works/chord").defineFacet(() => { if (typeof globalThis.gc !== "function") throw new Error("no gc"); }) };
 	})`)
@@ -267,6 +274,7 @@ func TestNodeLoadWithoutNodeNamesTheRequirement(t *testing.T) {
 }
 
 func TestNodeLoadNeedsThePeer(t *testing.T) {
+	t.Parallel()
 	_, _, err := NewPluginRuntime(NodeOptions{}).Load(RuntimeLoad{Kind: "worker"}, background)
 	if err == nil || !strings.Contains(err.Error(), "a Peer is required") {
 		t.Fatalf("error = %v", err)
@@ -274,6 +282,7 @@ func TestNodeLoadNeedsThePeer(t *testing.T) {
 }
 
 func TestNodeAbortedStartKillsTheProcess(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := chordctx.WithCancel(background)
 	cancel(errors.New("stop"))
 	_, _, err := NewPluginRuntime(NodeOptions{}).Load(RuntimeLoad{Kind: "worker", Principal: workerPrincipal, Peer: serverPrincipal}, ctx)
@@ -284,6 +293,7 @@ func TestNodeAbortedStartKillsTheProcess(t *testing.T) {
 
 // The runtime tree is extracted once per content: a second extraction finds the first's, whatever the process.
 func TestNodeTreeIsExtractedOncePerContent(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	first, err := extractNode(cache)
 	if err != nil {
@@ -311,6 +321,7 @@ func TestNodeTreeIsExtractedOncePerContent(t *testing.T) {
 // it (PI_CARRIED of automation/gen/vendor-chord-common.sh, as the client surfaces' copy records them): each is a full Pi commit
 // id, and `make vendor-chord-carried-check` rebuilds that tree and compares what it vendors with this manifest.
 func TestNodeVendoredFilesAreExactlyTheManifests(t *testing.T) {
+	t.Parallel()
 	text, err := nodeFiles.ReadFile("node/manifest.json")
 	if err != nil {
 		t.Fatal(err)
@@ -428,6 +439,7 @@ func probeNodeWith(t *testing.T, ops string, options NodeOptions, edit func(load
 // The link is the app's to attach, after Load returned: what the process's host sent before it (its hello) waits in the link,
 // and the control channel goes on meanwhile.
 func TestNodeALinkAttachedAfterLoadAndOtherRequestsStillCarriesTheHost(t *testing.T) {
+	t.Parallel()
 	runtime, node := probeNode(t, `echo: async (args) => args`, NodeOptions{}, nil)
 	if _, err := runtime.Reload(node, nil, background); err != nil {
 		t.Fatal(err)
@@ -445,6 +457,7 @@ func TestNodeALinkAttachedAfterLoadAndOtherRequestsStillCarriesTheHost(t *testin
 // (e0f6bd3215) cites Pi's eager `new ParentLink(...)` (workers/main.ts:114), which Pi did not change, and
 // test/parity/ledgers/testprune-reviewed.toml records it as NOBEHAVIOR.
 func TestNodeAnUnattachedHostStaysAliveWithNoClockAndClosesWhenAsked(t *testing.T) {
+	t.Parallel()
 	ping, closeAfter := 100*time.Millisecond, 300*time.Millisecond
 	runtime, node := probeNode(t, `echo: async (args) => args`, NodeOptions{}, &host.HeartbeatOptions{Ping: &ping, Close: &closeAfter})
 	select {
@@ -472,6 +485,7 @@ func TestNodeAnUnattachedHostStaysAliveWithNoClockAndClosesWhenAsked(t *testing.
 // other end is a Go end that never answers its pings, so the host closes the link and ends with it one heartbeat after it
 // was attached, not before.
 func TestNodeTheFirstUseOfTheLinkAttachesItAndStartsTheHostsHeartbeat(t *testing.T) {
+	t.Parallel()
 	hello, err := link.BinaryCodec.Encode(&link.HelloMessage{Protocol: data.ProtocolVersion, Incarnation: "00112233445566778899aabbccddeeff", Calls: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -540,6 +554,7 @@ func compileCacheFiles(t *testing.T, dir string) int {
 // entries before the exit, 17 after). The probe here loads 300 modules, so the write after the reply is long and a count that does not wait for it
 // fails on every run, not on the loaded ones.
 func TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	modules := t.TempDir()
 	var imports []string
@@ -601,6 +616,7 @@ func TestNodeALinkAttachedAfterManyHeartbeatWindowsCarriesTheHost(t *testing.T) 
 // A send after the channel ended but before the process exited returns the exit once it is known, not that the connection
 // is closed.
 func TestNodeASendAfterTheChannelEndedReturnsTheProcessesExit(t *testing.T) {
+	t.Parallel()
 	runtime, node := probeNode(t, `echo: async (args) => args`, NodeOptions{}, nil)
 	// The app closes the link: the connection is closed here at once, the process notices later.
 	node.Link().Close()
@@ -632,6 +648,7 @@ func (g *gatedLink) OnMessage(listener func([]byte)) {
 // A `fatal` the process sent before it exited is in the NodeExit also when the channel's reader reads it after the process was
 // waited for: the exit waits for the reader. The reader is held in a link listener until the process was seen gone.
 func TestNodeAFatalReadAfterTheProcessWasWaitedForIsInTheExit(t *testing.T) {
+	t.Parallel()
 	_, node := probeNode(t, `later: async () => { setTimeout(() => { throw new Error("late failure"); }, 0); return null; }`, NodeOptions{}, nil)
 	gate := &gatedLink{Link: node.Link(), blocked: make(chan struct{}), release: make(chan struct{})}
 	h, err := host.CreateHost(host.HostOptions{Principal: serverPrincipal, OnError: func(host.HostError) {}})
@@ -666,6 +683,7 @@ func TestNodeAFatalReadAfterTheProcessWasWaitedForIsInTheExit(t *testing.T) {
 }
 
 func TestNodeTreeIsRepairedWhenItIsPartialOrHasNoMarker(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	dir, err := extractNode(cache)
 	if err != nil {
@@ -714,6 +732,7 @@ func markerNamesTree(t *testing.T, dir string) bool {
 
 // Many processes (here goroutines) extracting into one cache at once: each gets the one directory, and the tree is complete.
 func TestNodeConcurrentExtractionsShareOneCompleteTree(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	const extractors = 16
 	dirs := make([]string, extractors)
@@ -748,6 +767,7 @@ func TestNodeConcurrentExtractionsShareOneCompleteTree(t *testing.T) {
 // The decoder of the host's reports: each kind of upstream's `HostError` (host.ts, the batch's and the registries'), as
 // host.mjs sends it (every field of the JS value, errors as wire errors, a failure as its kind and ChordError JSON).
 func TestNodeDecodesEveryKindOfHostErrorWithItsFields(t *testing.T) {
+	t.Parallel()
 	const wired = `{"name":"Error","message":"boom","stack":"Error: boom\n    at x"}`
 	const failure = `{"kind":"broken","error":{"code":"unavailable","message":"not here"}}`
 	cases := []struct {
@@ -813,6 +833,7 @@ func TestNodeDecodesEveryKindOfHostErrorWithItsFields(t *testing.T) {
 // An error's `cause` chain crosses (a cause that is no Error as an error of its string), errors.As finds a ChordError
 // anywhere in it, and a cycle ends the chain.
 func TestNodeAnUncaughtExceptionKeepsItsCauseChain(t *testing.T) {
+	t.Parallel()
 	script := handmade(t, "@test/p", "worker", `(function (require, module, exports) {
 		const next = require("@earendil-works/chord");
 		module.exports = { default: next.defineFacet(() => { setTimeout(() => {
@@ -843,6 +864,7 @@ func TestNodeAnUncaughtExceptionKeepsItsCauseChain(t *testing.T) {
 }
 
 func TestNodeACauseThatIsItsOwnCauseEndsTheChain(t *testing.T) {
+	t.Parallel()
 	script := handmade(t, "@test/p", "worker", `(function (require, module, exports) {
 		module.exports = { default: require("@earendil-works/chord").defineFacet(() => { setTimeout(() => {
 			const cycle = new Error("cycle");
@@ -886,6 +908,7 @@ func (c *countingLink) OnMessage(listener func([]byte)) {
 // A part above 16 KiB crosses deflated when the app asks for compression (RuntimeLoad.Compression on the Node host,
 // host.HostOptions.Compression on the Go host); without it the same call crosses whole.
 func TestNodeAPartOver16KiBCrossesTheLinkDeflatedWhenTheAppAsksForCompression(t *testing.T) {
+	t.Parallel()
 	const size = 256 << 10
 	cross := func(compressed bool) (sent, received int64) {
 		_, node := probeNodeWith(t, `echo: async (args) => args`, NodeOptions{}, func(load *RuntimeLoad) { load.Compression = compressed })
@@ -931,6 +954,7 @@ func TestNodeAPartOver16KiBCrossesTheLinkDeflatedWhenTheAppAsksForCompression(t 
 // The host's keep-alive counts reach the app (NodeOptions.OnActivity, NodeHost.Activity): a hold arriving over the link and
 // served there is a reference until it is released. A Go host that only routes to the NodeHost counts none of this.
 func TestNodeTheHostsKeepAliveCountsReachTheApp(t *testing.T) {
+	t.Parallel()
 	counts := make(chan host.ActivityCounts, 64)
 	_, node := probeNode(t, `echo: async (args) => args`, NodeOptions{OnActivity: func(c host.ActivityCounts) { counts <- c }}, nil)
 	waitFor := func(what string, ok func(host.ActivityCounts) bool) {
@@ -962,6 +986,7 @@ func TestNodeTheHostsKeepAliveCountsReachTheApp(t *testing.T) {
 
 // An app's own core module imports Pi's chord by its package name: the host answers it with the copy it runs.
 func TestNodeACoreModuleImportsChordByItsPackageName(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	module := filepath.Join(t.TempDir(), "core.mjs")
 	source := `import { defineFacet, hostKind, method, remote, str } from "@earendil-works/chord";
@@ -1018,6 +1043,7 @@ func holdingNode(t *testing.T) *NodeHost {
 // process and holds them; the host's exit must not wait for it, as `exec.Cmd.Wait` does without a WaitDelay, and the exit is a
 // clean one: the process exited with code 0.
 func TestNodeAProcessTheHostStartedThatHoldsItsPipesDoesNotHoldItsExit(t *testing.T) {
+	t.Parallel()
 	node := holdingNode(t)
 	done := make(chan error, 1)
 	go func() { done <- node.Close(background) }()
@@ -1043,6 +1069,7 @@ func TestNodeAProcessTheHostStartedThatHoldsItsPipesDoesNotHoldItsExit(t *testin
 // before the exit is seen (the exit waits for the pipes up to the grace after the process ended), kills nothing and the exit says
 // no kill happened: it is a clean one that nobody asked for, not "its link closed and it did not exit within the grace".
 func TestNodeAProcessThatExitedByItselfAfterItsLinkClosedWhileAChildHeldItsPipesIsNotReportedKilled(t *testing.T) {
+	t.Parallel()
 	node := holdingNode(t)
 	node.Link().Close()
 	select {

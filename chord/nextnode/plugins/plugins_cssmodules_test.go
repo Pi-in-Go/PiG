@@ -21,6 +21,7 @@ import (
 
 // Ports build.test.ts "scopes a CSS module's class names to its file, the import giving the mapping (slice 11 §4b)".
 func TestEsbuildBuildScopesACSSModulesClassNamesToItsFileTheImportGivingTheMapping(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "web", "@test/web", map[string]string{
 		"web.ts":           "import styles from \"./notes.module.css\";\nexport default { setup: () => styles.card };",
@@ -55,6 +56,7 @@ func TestEsbuildBuildScopesACSSModulesClassNamesToItsFileTheImportGivingTheMappi
 
 // Ports build.test.ts "gives a CSS module's url() assets, its @import, composes and escaped class names (Opus L1)".
 func TestEsbuildBuildGivesACSSModulesURLAssetsItsImportComposesAndEscapedClassNames(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "web", "@test/web", map[string]string{
 		"web.ts": "import styles from \"./notes.module.css\";\nexport default { setup: () => styles };",
@@ -98,6 +100,7 @@ func TestEsbuildBuildGivesACSSModulesURLAssetsItsImportComposesAndEscapedClassNa
 
 // Ports build.test.ts "gives a plain stylesheet's url() an asset".
 func TestEsbuildBuildGivesAPlainStylesheetsURLAnAsset(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "web", "@test/web", map[string]string{
 		"web.ts": "import \"./a.css\";\nexport default { setup: () => {} };",
@@ -118,6 +121,7 @@ func TestEsbuildBuildGivesAPlainStylesheetsURLAnAsset(t *testing.T) {
 // a byte that is not UTF-8 is U+FFFD before the class names are scoped (the review of this slice: `.a<0xFF>b{}` is the class
 // `a\ufffdb`, esbuild writes it `a\fffd b` with the space that ends the escape, and the mapping names it).
 func TestEsbuildBuildReadsACSSModuleAsUTF8LikeTextDecoderInvalidBytesAreU_FFFDBeforeScoping(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "web", "@test/web", map[string]string{
 		"web.ts":           "import styles from \"./notes.module.css\";\nexport default { setup: () => styles };",
@@ -141,6 +145,7 @@ func TestEsbuildBuildReadsACSSModuleAsUTF8LikeTextDecoderInvalidBytesAreU_FFFDBe
 // The evaluator a build is given starts one Node subprocess for the mappings of its CSS modules, started with NodeOptions.Command,
 // and ends it when it is closed: a build with no CSS module starts none, and no process is left.
 func TestEsbuildBuildEndsTheNodeSubprocessThatReadsCSSModuleMappings(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var started []*exec.Cmd
 	options := esbuildBrowser
@@ -193,6 +198,7 @@ func TestEsbuildBuildEndsTheNodeSubprocessThatReadsCSSModuleMappings(t *testing.
 // Builds that share an evaluator (the component's) start one Node subprocess between them, however many facets with CSS modules
 // they build at once, and it runs until the evaluator is closed.
 func TestEsbuildBuildsThatShareAnEvaluatorStartOneNodeSubprocessBetweenThem(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var started []*exec.Cmd
 	options := esbuildBrowser
@@ -238,6 +244,7 @@ func TestEsbuildBuildsThatShareAnEvaluatorStartOneNodeSubprocessBetweenThem(t *t
 // The component's builds share one Node subprocess for the mappings of their CSS modules (buildOne passes the component's
 // evaluator), and Close ends it.
 func TestPluginsBuildsShareOneEvaluatorProcessAndCloseEndsIt(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var started []*exec.Cmd
 	node := NodeOptions{CacheDir: t.TempDir(), Command: func(ctx context.Context, name string, args ...string) *exec.Cmd {

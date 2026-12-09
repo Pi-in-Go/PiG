@@ -19,6 +19,7 @@ func f2f(x float32, bits uint) int32 {
 }
 
 func TestJPEGDecodeFixedPointConstants(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		x    float32
 		bits uint
@@ -43,6 +44,7 @@ func TestJPEGDecodeFixedPointConstants(t *testing.T) {
 // TestJPEGNearFarRowsMatchTheF32Formula compares jpegNearFarRows with the f32 evaluation of upsampler.rs:172-177 for every row of
 // every image height up to 4000 and for the tallest ones.
 func TestJPEGNearFarRowsMatchTheF32Formula(t *testing.T) {
+	t.Parallel()
 	check := func(outputHeight int) {
 		inputHeight := (outputHeight + 1) / 2
 		for row := range outputHeight {
@@ -72,6 +74,7 @@ func TestJPEGNearFarRowsMatchTheF32Formula(t *testing.T) {
 // (every script, with and without restart intervals): the pixels must be the same, which tests the progressive writer, the
 // refinement decoding and the plane assembly together.
 func TestJPEGWriterProgressiveEqualsSequential(t *testing.T) {
+	t.Parallel()
 	var b jdcBuilder
 	for _, name := range []string{"444", "420", "422", "440", "411", "mixed", "h3"} {
 		for _, sz := range [][2]int{{9, 17}, {33, 31}, {65, 20}} {
@@ -104,6 +107,7 @@ func TestJPEGWriterProgressiveEqualsSequential(t *testing.T) {
 // JPEG files, and the pixels of the two decoders agree to within the rounding of their IDCTs, for grayscale and 4:4:4, where the
 // two decoders do no upsampling.
 func TestJPEGWriterBaselineMatchesGo(t *testing.T) {
+	t.Parallel()
 	var b jdcBuilder
 	for _, c := range []struct {
 		name  string
@@ -143,6 +147,7 @@ func TestJPEGWriterBaselineMatchesGo(t *testing.T) {
 // TestDecodeJPEGLimits: an image whose width * height * bytes per pixel is over the 512 MiB of image 0.24.9's default limits is
 // refused before any scan is read.
 func TestDecodeJPEGLimits(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		w, h    int
 		hv      [][2]uint8
@@ -170,6 +175,7 @@ func TestDecodeJPEGLimits(t *testing.T) {
 
 // TestDecodeJPEGOutputIsNRGBA: grayscale, colour and CMYK streams give opaque NRGBA images of the frame's size.
 func TestDecodeJPEGOutputIsNRGBA(t *testing.T) {
+	t.Parallel()
 	var b jdcBuilder
 	s := jdcNewSpec(5, 3, [][2]uint8{{1, 1}}, []uint8{1}, 90)
 	s.fillImage(b.image("hgrad", 5, 3), "gray")

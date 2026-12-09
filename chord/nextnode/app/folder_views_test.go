@@ -45,6 +45,7 @@ func (r *recorder) all() []delta.JsonValue {
 }
 
 func TestFolderViewsAttachWithTheListingNowAChangeOfItsSpaceReadsEachWatchedFolderOnce(t *testing.T) {
+	t.Parallel()
 	views := NewFolderViews()
 	var reads []string
 	views.Bind(func(space, folder string, _ context.Context) (FolderListing, error) {
@@ -76,6 +77,7 @@ func TestFolderViewsAttachWithTheListingNowAChangeOfItsSpaceReadsEachWatchedFold
 }
 
 func TestFolderViewsReadAgainWhenItsSpaceChangesWhileItAttaches(t *testing.T) {
+	t.Parallel()
 	views := NewFolderViews()
 	reads := 0
 	change := func() error { return views.Changed("s", background) }
@@ -101,6 +103,7 @@ func TestFolderViewsReadAgainWhenItsSpaceChangesWhileItAttaches(t *testing.T) {
 }
 
 func TestFolderViewsNeverReadOrTellADetachedViewAgain(t *testing.T) {
+	t.Parallel()
 	views := NewFolderViews()
 	reads := 0
 	views.Bind(func(string, string, context.Context) (FolderListing, error) { reads++; return listing(reads), nil })
@@ -119,6 +122,7 @@ func TestFolderViewsNeverReadOrTellADetachedViewAgain(t *testing.T) {
 }
 
 func TestFolderViewsKeepNothingOfAViewWhoseFirstReadFails(t *testing.T) {
+	t.Parallel()
 	views := NewFolderViews()
 	fail := true
 	reads := 0

@@ -203,6 +203,7 @@ func sameDump(t *testing.T, what string, got, want map[string]string) {
 // former `kit.archive` and `kit-server.archive` entries are refused by Pi's `unpackEntries`, `node/app/archive.ts:216`: "the archive
 // holds X, which an address archive does not".)
 func TestPisOwnUnpackStagingAcceptsAPiGArchive(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	address := projectAddress("p1")
 	p1 := holdNotes(t, s, "p1")
@@ -236,6 +237,7 @@ func TestPisOwnUnpackStagingAcceptsAPiGArchive(t *testing.T) {
 // `importHostData` takes: Pi's host imports it and Pi's export of the address holds the rows the archive held. The Go host's row of the
 // address (an owner Pi's one host does not serve) travels in the same `server.archive`.
 func TestPisOwnImportOfHostDataAcceptsAPiGArchivesServerPart(t *testing.T) {
+	t.Parallel()
 	_, _, archive := piGProject(t, true)
 	pi := runPiOracle(t, "hostdata", archive, t.TempDir(), piManifestOf(projectAddress("p1")), "p1")
 	if pi.Error != "" {
@@ -271,6 +273,7 @@ func (h *servingHost) Serves(name string) bool {
 // PiG -> PiG: an archive PiG made, imported by PiG as another address, leaves the worker's two stores and the server's records and rows
 // of the copy as the original's, table by table and document by document (everything but the allocator's ids and the seqs).
 func TestAPiGArchiveRoundTripsThroughPiGWithEverythingTheStoresHold(t *testing.T) {
+	t.Parallel()
 	s, meta, archive := piGProject(t, true)
 	s.app.Host = &servingHost{Host: s.app.Host, owners: []string{"test.go"}}
 	if err := s.app.ImportData(archive, projectAddress("p2"), background); err != nil {
@@ -301,6 +304,7 @@ func TestAPiGArchiveRoundTripsThroughPiGWithEverythingTheStoresHold(t *testing.T
 // Pi -> PiG -> Pi: an archive Pi made, imported by PiG and exported by PiG again, is accepted by Pi's own `unpackStaging` and holds the
 // rows Pi's own export of the host held.
 func TestAPiMadeArchiveRoundTripsThroughPiGBackIntoPi(t *testing.T) {
+	t.Parallel()
 	archive, pi := piPacks(t)
 	s := startTestApp(t, nil, projectOptions(t))
 	address := projectAddress("p9")
@@ -326,6 +330,7 @@ func TestAPiMadeArchiveRoundTripsThroughPiGBackIntoPi(t *testing.T) {
 // PiG -> Pi -> PiG: an archive PiG made, taken and packed again by Pi's own `unpackStaging` and `packData`, is imported by PiG with every
 // row the original held.
 func TestAPiGArchiveRoundTripsThroughPiBackIntoPiG(t *testing.T) {
+	t.Parallel()
 	s, meta, archive := piGProject(t, false)
 	repacked := filepath.Join(t.TempDir(), "repacked.tar")
 	pi := runPiOracle(t, "repack", archive, t.TempDir(), piManifestOf(projectAddress("p1")), repacked)

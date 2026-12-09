@@ -71,6 +71,7 @@ func manifestText(t *testing.T, fields map[string]any) string {
 }
 
 func TestDiscoveryNamesAPluginByItsPackageJSONListsItsFacetFilesByKindItsDependenciesAndExternals(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "notes")
 	dir := writePlugin(t, root, "deps-dir", "@test/deps", map[string]string{"worker.ts": "", "store.ts": ""}, map[string]any{
 		"dependencies": map[string]any{"marked": "1.0.0"},
@@ -117,6 +118,7 @@ func TestDiscoveryNamesAPluginByItsPackageJSONListsItsFacetFilesByKindItsDepende
 }
 
 func TestDiscoveryReportsADirectoryWithoutPackageJSONWithAnInvalidOneAnInvalidNameOrTwoFilesOfAKind(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	if err := os.Mkdir(filepath.Join(root, "bare"), 0o755); err != nil {
 		t.Fatal(err)
@@ -170,6 +172,7 @@ func TestDiscoveryReportsADirectoryWithoutPackageJSONWithAnInvalidOneAnInvalidNa
 }
 
 func TestDiscoveryKeepsTheFirstRootsPluginOfADuplicateNameAndReportsTheOtherAMissingRootIsEmpty(t *testing.T) {
+	t.Parallel()
 	first := tempRoot(t)
 	second := tempRoot(t)
 	writePlugin(t, first, "a", "@test/same", map[string]string{"worker.ts": ""}, nil)
@@ -195,6 +198,7 @@ func TestDiscoveryKeepsTheFirstRootsPluginOfADuplicateNameAndReportsTheOtherAMis
 }
 
 func TestDiscoveryFollowsASymlinkedPluginDirectoryToItsRealPath(t *testing.T) {
+	t.Parallel()
 	elsewhere := tempRoot(t)
 	root := tempRoot(t)
 	dir := writePlugin(t, elsewhere, "linked", "@test/linked", map[string]string{"worker.ts": ""}, nil)
@@ -213,6 +217,7 @@ func TestDiscoveryFollowsASymlinkedPluginDirectoryToItsRealPath(t *testing.T) {
 
 // Not upstream's: the abort `context.abortSignal?.throwIfAborted()` throws before each directory (never at entry).
 func TestDiscoveryReturnsTheAbortsReasonBeforeEachDirectoryAndNothingForNoDirectory(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts")
 	aborted, cancel := chordctx.WithCancel(background)
 	stop := errors.New("stop")
@@ -227,6 +232,7 @@ func TestDiscoveryReturnsTheAbortsReasonBeforeEachDirectoryAndNothingForNoDirect
 }
 
 func TestDiscoveryMarksThePluginsOfARequiredRootAndRecordsEachPluginsRoot(t *testing.T) {
+	t.Parallel()
 	app := tempRoot(t)
 	user := tempRoot(t)
 	writePlugin(t, app, "core", "@test/core", map[string]string{"server.ts": ""}, nil)
@@ -247,6 +253,7 @@ func TestDiscoveryMarksThePluginsOfARequiredRootAndRecordsEachPluginsRoot(t *tes
 }
 
 func TestDiscoveryListsThePluginsOfACheckoutOfSeveralADirectoryWithoutPackageJSONWithinItsRoot(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, filepath.Join(root, "repo"), "notes", "@test/notes", map[string]string{"worker.ts": ""}, nil)
 	writePlugin(t, filepath.Join(root, "repo"), "search", "@test/search", map[string]string{"worker.ts": ""}, nil)
@@ -273,6 +280,7 @@ func TestDiscoveryListsThePluginsOfACheckoutOfSeveralADirectoryWithoutPackageJSO
 }
 
 func TestDiscoveryListsTheFoldersChordPluginsNamesPathsGlobsAndExclusions(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writeFiles(t, filepath.Join(root, "bob"), map[string]string{
 		"package.json": manifestText(t, map[string]any{
@@ -302,6 +310,7 @@ func TestDiscoveryListsTheFoldersChordPluginsNamesPathsGlobsAndExclusions(t *tes
 }
 
 func TestDiscoveryListsThePackageItselfAsDotAndReportsAListedFolderInsideAnotherListedOneOpusN5(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writeFiles(t, filepath.Join(root, "one"), map[string]string{
 		"package.json": manifestText(t, map[string]any{"name": "@bob/one", "chord": map[string]any{"plugins": []any{"."}}}),
@@ -325,6 +334,7 @@ func TestDiscoveryListsThePackageItselfAsDotAndReportsAListedFolderInsideAnother
 }
 
 func TestDiscoveryReportsAManifestThatIsNoListListsNothingLeavesThePackageOrNamesNoDirectory(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	manifest := func(plugins any) string {
 		return manifestText(t, map[string]any{"name": "@bob/x", "chord": map[string]any{"plugins": plugins}})
@@ -357,6 +367,7 @@ func TestDiscoveryReportsAManifestThatIsNoListListsNothingLeavesThePackageOrName
 }
 
 func TestDiscoveryByConventionAPackageWithFacetFilesAtItsTopIsOnePluginElseItsSubfoldersWithAPackageJSON(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "single", "@test/single", map[string]string{"worker.ts": "", "fixtures/package.json": "{}"}, nil)
 	writeFiles(t, filepath.Join(root, "repo"), map[string]string{"package.json": manifestText(t, map[string]any{"name": "@test/repo"})})
@@ -372,6 +383,7 @@ func TestDiscoveryByConventionAPackageWithFacetFilesAtItsTopIsOnePluginElseItsSu
 }
 
 func TestDiscoveryReportsARequiredRootThatDoesNotExistAndRecordsEachProblemsRoot(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writeFiles(t, filepath.Join(root, "broken"), map[string]string{"package.json": "{ not json"})
 	missing := filepath.Join(root, "missing")
@@ -391,6 +403,7 @@ func TestDiscoveryReportsARequiredRootThatDoesNotExistAndRecordsEachProblemsRoot
 }
 
 func TestDiscoveryGroupsNameKindExtFilesAtARootsTopByNameOneFacetPerFileWithoutPackageJSON(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writeFiles(t, root, map[string]string{
 		"hello.server.ts":  "",
@@ -415,6 +428,7 @@ func TestDiscoveryGroupsNameKindExtFilesAtARootsTopByNameOneFacetPerFileWithoutP
 }
 
 func TestDiscoveryReportsAnInvalidNameAndTwoFilesOfAKindADirectoryPluginOfTheSameNameWins(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writeFiles(t, root, map[string]string{
 		"Bad.server.ts":   "",
@@ -449,6 +463,7 @@ func TestDiscoveryReportsAnInvalidNameAndTwoFilesOfAKindADirectoryPluginOfTheSam
 
 // Not upstream's: sameFiles compares directory, layout and facet files (not the other fields).
 func TestSameFilesComparesDirectoryLayoutAndFacetFiles(t *testing.T) {
+	t.Parallel()
 	base := model.Plugin{Name: "a", Dir: "/d", Root: "/r", Layout: model.LayoutDirectory, Facets: map[string]string{"server": "/d/server.ts"}}
 	same := model.Plugin{Name: "b", Dir: "/d", Root: "/other", Required: true, Layout: model.LayoutDirectory, Facets: map[string]string{"server": "/d/server.ts"}}
 	if !model.SameFiles(base, same) {

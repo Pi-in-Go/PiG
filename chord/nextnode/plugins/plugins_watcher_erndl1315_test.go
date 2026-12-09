@@ -15,6 +15,7 @@ import (
 // Ports ERNDL-1315 watcher tests: PluginsState.Base names changed base files in sorted order, shares the slice across
 // non-base mark changes, clears when restored, and changedBase after close returns what the watcher knew at close.
 func TestWatcherBaseNamesChangedFilesERNDL1315(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	base := t.TempDir()
 	aPath := filepath.Join(base, "a.ts")

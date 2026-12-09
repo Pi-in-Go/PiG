@@ -14,6 +14,7 @@ import (
 // input carries the effective strip list in canonical order, and nothing
 // without one.
 func TestBinaryStripEntriesRecordTheEffectiveStrip(t *testing.T) {
+	t.Parallel()
 	if got := binaryStripEntries(&piglet.Piglet{Name: "plain"}); got != nil {
 		t.Fatalf("no strip list recorded %v", got)
 	}
@@ -37,6 +38,7 @@ func TestBinaryStripEntriesRecordTheEffectiveStrip(t *testing.T) {
 // TestBakePigletKeepsStrip pins that the baked runtime Piglet keeps the strip
 // list, so the Binary disables the same built-ins at startup.
 func TestBakePigletKeepsStrip(t *testing.T) {
+	t.Parallel()
 	p, err := piglet.ParseBytes([]byte("name: lean\nstrip:\n  extensions: [mcp]\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +55,7 @@ func TestBakePigletKeepsStrip(t *testing.T) {
 // TestPigletBinaryBuildArgsPassStripTags pins that the native builder passes
 // the effective strip list's build tags to go build, and none without one.
 func TestPigletBinaryBuildArgsPassStripTags(t *testing.T) {
+	t.Parallel()
 	p, err := piglet.ParseBytes([]byte("name: lean\nstrip:\n  tools: [grep]\n  extensions: [mcp, llama.cpp]\n  apis: [bedrock-converse-stream]\n  features: [themes, node-extensions]\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +79,7 @@ func TestPigletBinaryBuildArgsPassStripTags(t *testing.T) {
 // Node and Python cells always need theirs; a Go or Rust cell needs its SDK
 // only when the Binary builds it at runtime instead of embedding it.
 func TestStripRuntimeConflictRefusesARuntimeTheBinaryNeeds(t *testing.T) {
+	t.Parallel()
 	p, err := piglet.ParseBytes([]byte("name: lean\nstrip:\n  features: [node-extensions, extension-sdk-python, extension-sdk-go]\n"))
 	if err != nil {
 		t.Fatal(err)

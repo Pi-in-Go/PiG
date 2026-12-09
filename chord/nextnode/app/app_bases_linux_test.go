@@ -93,6 +93,7 @@ func untilReading(t *testing.T, pipe string) *os.File {
 }
 
 func TestAppAnswersItsOwnerPageBeforeTheWebBaseIsBuiltAPageRequestWaitsForItsBase(t *testing.T) {
+	t.Parallel()
 	entry, pipe := heldWebEntry(t)
 	s := startUnbuilt(t, nil, withPublicWeb(entry, plainPage))
 	if got := surfaceGet(t, s.port, "/_chord/owner", nil).status; got != 200 {
@@ -153,6 +154,7 @@ func closesAtOnce(t *testing.T, app *App, ctx context.Context) error {
 // no error, the build still stalled, and what the build finishes later publishes and reports nothing. Wait (Go's ownership of the
 // build's goroutine, no Pi counterpart) then joins it.
 func TestAppCloseDoesNotWaitForABaseBuildStalledOnAReadItsLateResultIsDroppedAndWaitReturnsNil(t *testing.T) {
+	t.Parallel()
 	s, held := startWithAStalledBuild(t)
 	ctx, cancel := context.WithTimeout(background, time.Minute)
 	defer cancel()
@@ -225,6 +227,7 @@ func letBuildGo(t *testing.T, held *os.File) {
 // As Pi's `#close`, the data directory's lock is released when the close returns, the build still running (it writes nothing under
 // the data directory): the lock is held until then, and a second server starts right after.
 func TestAppCloseReleasesTheDataDirectorysLockAtOnceWhileABuildIsStalled(t *testing.T) {
+	t.Parallel()
 	s, held := startWithAStalledBuild(t)
 	refusedWhileLocked(t, s)
 	if err := closesAtOnce(t, s.app, background); err != nil {
@@ -242,6 +245,7 @@ func TestAppCloseReleasesTheDataDirectorysLockAtOnceWhileABuildIsStalled(t *test
 
 // A repeated Close returns the first call's result (Pi's one memoised promise), at once, the build still stalled.
 func TestAppARepeatedCloseWhileABuildIsStalledReturnsTheFirstResultAtOnce(t *testing.T) {
+	t.Parallel()
 	s, held := startWithAStalledBuild(t)
 	if err := closesAtOnce(t, s.app, background); err != nil {
 		t.Fatal(err)
@@ -258,6 +262,7 @@ func TestAppARepeatedCloseWhileABuildIsStalledReturnsTheFirstResultAtOnce(t *tes
 // Wait is Go's join of the builds and the scan the app started: it returns the context's error while a stalled build outlives the
 // context (the build goes on), and nil once the builds ended.
 func TestAppWaitReturnsTheContextsErrorWhileAStalledBuildOutlivesItAndNilOnceItEnded(t *testing.T) {
+	t.Parallel()
 	s, held := startWithAStalledBuild(t)
 	ctx, cancel := context.WithCancel(background)
 	cancel()
@@ -283,6 +288,7 @@ func TestAppWaitReturnsTheContextsErrorWhileAStalledBuildOutlivesItAndNilOnceItE
 
 // Without a build or a scan started, Wait returns nil at once (a context that ended is no error).
 func TestAppWaitWithoutAnyBuildStartedReturnsNilAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(background)
 	cancel()
 	if err := (&App{}).Wait(ctx); err != nil {
@@ -291,6 +297,7 @@ func TestAppWaitWithoutAnyBuildStartedReturnsNilAtOnce(t *testing.T) {
 }
 
 func TestAppAnAbortedApplyWaitingAtTheWebStepForTheInitialBuildStopsThereTheBuildGoesOn(t *testing.T) {
+	t.Parallel()
 	entry, pipe := heldWebEntry(t)
 	s := startUnbuilt(t, nil, withPublicWeb(entry, func(chordhttp.HttpRequest, nodesurfaces.PageAssets) (string, error) { return "<p>page</p>", nil }))
 	ctx, cancel := context.WithCancelCause(background)
@@ -323,6 +330,7 @@ func TestAppAnAbortedApplyWaitingAtTheWebStepForTheInitialBuildStopsThereTheBuil
 
 // A link's upgrade is not held for the bases: it connects at once while they are still being built, as Pi's does.
 func TestAppConnectsALinkAtOnceWhileTheBasesAreBuilding(t *testing.T) {
+	t.Parallel()
 	entry, pipe := heldWebEntry(t)
 	s := startUnbuilt(t, nil, withPublicWeb(entry, plainPage))
 	headers := ownerHeaders(t, s.app)
@@ -374,6 +382,7 @@ func upgradeLink(port int, headers map[string]string) (int, error) {
 // is none a page runs, so a page whose reconnect comes then calls `outdated` and reloads (client.ts `#apply`). Links are asked
 // from the listen on, each connects and finds the empty set until the build ends; the built set follows.
 func TestAppShowsALinkTheEmptySetWhileTheBasesAreBuildingThenTheBuiltOne(t *testing.T) {
+	t.Parallel()
 	entry, pipe := heldWebEntry(t)
 	s := startUnbuilt(t, nil, withPublicWeb(entry, plainPage))
 	headers := ownerHeaders(t, s.app)

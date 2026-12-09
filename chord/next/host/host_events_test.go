@@ -43,6 +43,7 @@ func failLiveOf(self Self) {
 
 // pi: packages/chord/src/host/events.ts
 func TestEventFlushDeliversATurnsEmitsInOneFlushInOrderStampedWithTheEmitsNow(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	type seenEvent struct {
@@ -74,6 +75,7 @@ func TestEventFlushDeliversATurnsEmitsInOneFlushInOrderStampedWithTheEmitsNow(t 
 }
 
 func TestEventFlushPutsWhatAListenerEmitsIntoTheNextFlush(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	var seen []any
@@ -90,6 +92,7 @@ func TestEventFlushPutsWhatAListenerEmitsIntoTheNextFlush(t *testing.T) {
 }
 
 func TestEventFlushCallsListenersInEntryOrderThenSubscriptionOrderAcrossReferences(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	one := mustGet(t, k.Host, Ticker, jsonObject())
 	two := mustGet(t, k.Host, Ticker, jsonObject())
@@ -106,6 +109,7 @@ func TestEventFlushCallsListenersInEntryOrderThenSubscriptionOrderAcrossReferenc
 }
 
 func TestEventFlushLetsAListenerStopReleaseSubscribeStartATransactionAndEmitACallDueWhenItStoppedIsSkipped(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	one := mustGet(t, k.Host, Ticker, jsonObject())
 	two := mustGet(t, k.Host, Ticker, jsonObject())
@@ -136,6 +140,7 @@ func TestEventFlushLetsAListenerStopReleaseSubscribeStartATransactionAndEmitACal
 }
 
 func TestEventFlushReportsAThrowingListenerAndEndsOnlyItsSubscription(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	var seen []any
@@ -160,6 +165,7 @@ func (listenerError) Error() string { return "listener" }
 var errListener = listenerError{}
 
 func TestEventFlushThrowsReleasedForAnEmitAfterItsAttemptsSeal(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ref := mustGet(t, k.Host, NamedTicker, jsonObject("name", "a"))
 	source := k.Probe.lastNamed()
@@ -177,6 +183,7 @@ func TestEventFlushThrowsReleasedForAnEmitAfterItsAttemptsSeal(t *testing.T) {
 }
 
 func TestEventFlushDeliversAnEmitMadeInsideATransactionThatFailsEmitIsNoTransactionWork(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	var seen []any
@@ -195,6 +202,7 @@ func TestEventFlushDeliversAnEmitMadeInsideATransactionThatFailsEmitIsNoTransact
 }
 
 func TestEventFlushLetsTheOwnerListenToItsOwnSourceFromItsSubscriptionOn(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	mustGet(t, k.Host, Ticker, jsonObject())
 	var seen []any
@@ -216,6 +224,7 @@ func TestEventFlushLetsTheOwnerListenToItsOwnSourceFromItsSubscriptionOn(t *test
 // --- who gets an event ---------------------------------------------------------------------------------------------
 
 func TestEventsWhoGetsNothingForAReferenceBoundAfterTheEmitAlsoBeforeTheFlush(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	mustGet(t, k.Host, Ticker, jsonObject())
 	var late *Reference
@@ -235,6 +244,7 @@ func TestEventsWhoGetsNothingForAReferenceBoundAfterTheEmitAlsoBeforeTheFlush(t 
 }
 
 func TestEventsWhoGetsAnEventForAReferenceBoundBeforeTheEmitAndSubscribedAfterItBeforeTheFlush(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	var seen []any
@@ -247,6 +257,7 @@ func TestEventsWhoGetsAnEventForAReferenceBoundBeforeTheEmitAndSubscribedAfterIt
 }
 
 func TestEventsWhoGetsNothingForABindingMadeAtTheEmitsCounterValueASameHostReferenceAndAReexposingView(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	named, err := k.Host.Hold(background, NamedTicker, jsonObject("name", "a"), GetOptions{})
 	must(t, err)
@@ -273,6 +284,7 @@ func TestEventsWhoGetsNothingForABindingMadeAtTheEmitsCounterValueASameHostRefer
 }
 
 func TestEventsWhoGetsNothingForAReferenceReleasedBeforeTheFlush(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	var seen []any
@@ -286,6 +298,7 @@ func TestEventsWhoGetsNothingForAReferenceReleasedBeforeTheFlush(t *testing.T) {
 }
 
 func TestEventsWhoGetsNothingOnceItsObjectFailedBeforeTheFlushAndAgainOnceARetryIsLive(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	var seen []any
@@ -308,6 +321,7 @@ func TestEventsWhoGetsNothingOnceItsObjectFailedBeforeTheFlushAndAgainOnceARetry
 }
 
 func TestEventsWhoGetsNothingThroughAReexposingViewOnceTheSourceFailedBeforeTheFlush(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	view := mustGet(t, k.Host, TickerView, jsonObject("name", "a"))
 	var seen []any
@@ -323,6 +337,7 @@ func TestEventsWhoGetsNothingThroughAReexposingViewOnceTheSourceFailedBeforeTheF
 // --- GC ------------------------------------------------------------------------------------------------------------
 
 func TestEventsGCStoppedSubscriptionsReleasedReferencesAndAFlushedListKeepNothing(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	type refs struct {
 		listener, kept   weak.Pointer[int]
@@ -363,6 +378,7 @@ func TestEventsGCStoppedSubscriptionsReleasedReferencesAndAFlushedListKeepNothin
 }
 
 func TestEventsGCASubscriptionKeepsNoAbortListenerOnceStopped(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	ctx, cancel := context.WithCancel(background)
@@ -380,6 +396,7 @@ func TestEventsGCASubscriptionKeepsNoAbortListenerOnceStopped(t *testing.T) {
 }
 
 func TestEventsGCAStoppedSubscriptionKeptByItsHolderKeepsNeitherItsSourceNorItsReference(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	owner := &eventSourceOwner{events: newHostEvents(loop, chordtelemetry.Metrics(nil), func(error) {}), sealed: func() error { return nil }}
 	var kept []contracts.EventSubscription
@@ -410,6 +427,7 @@ func TestEventsGCAStoppedSubscriptionKeptByItsHolderKeepsNeitherItsSourceNorItsR
 // --- cost ----------------------------------------------------------------------------------------------------------
 
 func TestEventsCostAContractWithoutEventMembersCostsNoEventBookkeepingPerBindingHereOrOverALink(t *testing.T) {
+	t.Parallel()
 	l := linked(t, func(host FacetHost) error { _, err := serveNotes(host, nil); return err }, linkedOptions{})
 	notes, err := l.Client.Get(background, Notes, jsonObject("session", "S1"), GetOptions{})
 	must(t, err)
@@ -446,6 +464,7 @@ func TestEventsCostAContractWithoutEventMembersCostsNoEventBookkeepingPerBinding
 }
 
 func TestEventsCostAnEmitWithNoHolderEncodesNothingWalksAndCopiesNothingItIsCountedEmitted(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	k := ticking(t, loadedOptions{Telemetry: recorder})
 	mustGet(t, k.Host, Ticker, jsonObject())

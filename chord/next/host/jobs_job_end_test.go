@@ -242,6 +242,7 @@ func TestObjectEndDrainsARunThatEndsItsOwnObjectBeforeItsFirstAwaitItsNativesSta
 
 // job.test.ts › object end › host.close: signals fire, close waits for the run (drain), no finish, waiters rejected released
 func TestObjectEndHostCloseSignalsFireCloseWaitsForTheRunDrainNoFinishWaitersRejectedReleased(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var finished []string
 	started := newJobGate()
@@ -278,6 +279,7 @@ func TestObjectEndHostCloseSignalsFireCloseWaitsForTheRunDrainNoFinishWaitersRej
 
 // job.test.ts › GC › finished and dropped runs leave nothing on their object: finished runs
 func TestGCFinishedAndDroppedRunsLeaveNothingOnTheirObject(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var args []weak.Pointer[delta.JsonObject]
 	var ctxs []weak.Pointer[jobContext]
@@ -299,6 +301,7 @@ func TestGCFinishedAndDroppedRunsLeaveNothingOnTheirObject(t *testing.T) {
 
 // job.test.ts › GC › of dropped runs › a dropped blocked run leaves nothing on its object
 func TestGCOfDroppedRunsADroppedBlockedRunLeavesNothingOnItsObject(t *testing.T) {
+	t.Parallel()
 	loop := newVirtualLoop()
 	var mu sync.Mutex
 	var args []weak.Pointer[delta.JsonObject]
@@ -338,6 +341,7 @@ func TestGCOfDroppedRunsADroppedBlockedRunLeavesNothingOnItsObject(t *testing.T)
 // Pi checks the aborted signals of the cancelled waits are collected; the registration of a wait is what would keep one
 // in Go, so the test checks the run's waiters hold none once the waits were cancelled.
 func TestGCKeepsNothingOfACancelledWaitWhileItsRunStillRuns(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	fixture := echoJob(t, JobImplementation{Run: gated(g)}, jobHostOptions{})
 	job := fixture.Job
@@ -370,6 +374,7 @@ func TestGCKeepsNothingOfACancelledWaitWhileItsRunStillRuns(t *testing.T) {
 
 // job.test.ts › GC › keeps no ended run's args or state in a job handle kept after its object ended
 func TestGCKeepsNoEndedRunsArgsOrStateInAJobHandleKeptAfterItsObjectEnded(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var args, states []weak.Pointer[delta.JsonObject]
 	started := newJobGate()
@@ -405,6 +410,7 @@ func TestGCKeepsNoEndedRunsArgsOrStateInAJobHandleKeptAfterItsObjectEnded(t *tes
 
 // job.test.ts › GC › an ended object releases its runs, their documents and waiters
 func TestGCAnEndedObjectReleasesItsRunsTheirDocumentsAndWaiters(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var args, states []weak.Pointer[delta.JsonObject]
 	var ctxs []weak.Pointer[jobContext]

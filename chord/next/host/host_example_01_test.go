@@ -17,6 +17,7 @@ import (
 // --- 01-objects.ts -------------------------------------------------------------------------------------------------
 
 func TestExample01Objects(t *testing.T) {
+	t.Parallel()
 	greeter := exLocal("example.greeter", contracts.Params{exProp("language", exStr())},
 		contracts.Mem("language", exStr()),
 		contracts.Mem("greet", contracts.NewMethod(exObj(exProp("name", exStr())), exStr())))

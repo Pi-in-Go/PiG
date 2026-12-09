@@ -15,6 +15,7 @@ import (
 // The model profile replaces individual image-resize-core.ts defaults, preserving
 // the other dimensions and the source aspect ratio.
 func TestResizeModelInputLimits(t *testing.T) {
+	t.Parallel()
 	input := makePNGImage(t, 320, 160, color.RGBA{10, 20, 30, 255})
 	for _, tc := range []struct {
 		name          string
@@ -42,6 +43,7 @@ func TestResizeModelInputLimits(t *testing.T) {
 }
 
 func TestResizeModelInputLimitImpossibleEncodedSize(t *testing.T) {
+	t.Parallel()
 	input := makePNGImage(t, 8, 8, color.RGBA{10, 20, 30, 255})
 	if _, err := resizeDetected(input, &ai.ModelImageResizeOptions{MaxBytes: 1}); !errors.Is(err, ErrImageTooLarge) {
 		t.Fatalf("error=%v, want ErrImageTooLarge", err)
@@ -49,6 +51,7 @@ func TestResizeModelInputLimitImpossibleEncodedSize(t *testing.T) {
 }
 
 func TestProcessImageModelProfileAndDisabledResize(t *testing.T) {
+	t.Parallel()
 	input := makeBMPImage(t, 320, 160, color.RGBA{10, 20, 30, 255})
 	options := &ai.ModelImageResizeOptions{MaxWidth: 100, MaxHeight: 40}
 	for _, autoResize := range []bool{true, false} {
@@ -77,6 +80,7 @@ func TestProcessImageModelProfileAndDisabledResize(t *testing.T) {
 }
 
 func TestProcessImageOmissionHints(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ mime, want string }{
 		{"image/unknown", "[Image omitted: could not be converted to a supported inline image format.]"},
 		{"image/png", "[Image omitted: could not be resized below the inline image size limit.]"},
@@ -89,6 +93,7 @@ func TestProcessImageOmissionHints(t *testing.T) {
 }
 
 func TestResizeModelProfileRoundsAspectRatio(t *testing.T) {
+	t.Parallel()
 	result, err := resizeDetected(makePNGImage(t, 30, 17, color.RGBA{10, 20, 30, 255}), &ai.ModelImageResizeOptions{MaxWidth: 10})
 	if err != nil {
 		t.Fatal(err)
@@ -99,6 +104,7 @@ func TestResizeModelProfileRoundsAspectRatio(t *testing.T) {
 }
 
 func TestResizeModelProfileJPEGQualityAndSizeOnlyHint(t *testing.T) {
+	t.Parallel()
 	source := image.NewRGBA(image.Rect(0, 0, 96, 96))
 	random := rand.New(rand.NewPCG(1, 2))
 	for y := range 96 {
@@ -146,6 +152,7 @@ func BenchmarkProcessImageModelProfile(b *testing.B) {
 }
 
 func TestProcessImagePreservesNormalizedDeclaredMIMEWithoutResize(t *testing.T) {
+	t.Parallel()
 	input := makePNGImage(t, 8, 8, color.RGBA{10, 20, 30, 255})
 	data, mime, hint, err := ProcessImage(input, " IMAGE/JPG; charset=binary ", true, nil)
 	if err != nil {
@@ -164,6 +171,7 @@ func resizeDetected(in []byte, options *ai.ModelImageResizeOptions) (ResizedImag
 // upstream: packages/coding-agent/src/utils/image-resize-core.ts:80 returns the caller's mimeType (image/png when none)
 // for an image already within every limit, and the encoder's type once it has to resize.
 func TestResizeImageReportsTheDeclaredMimeType(t *testing.T) {
+	t.Parallel()
 	input := makePNGImage(t, 8, 8, color.RGBA{10, 20, 30, 255})
 	for _, tc := range []struct{ declared, want string }{
 		{"image/webp", "image/webp"},

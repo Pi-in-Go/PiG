@@ -10,6 +10,7 @@ import (
 // budget; paused time does not count; a cleared deadline never expires.
 
 func TestDeadlineExpiresOnceAfterItsBudget(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	expired := 0
 	newDeadline(loop, 100*time.Millisecond, func() { expired++ })
@@ -24,6 +25,7 @@ func TestDeadlineExpiresOnceAfterItsBudget(t *testing.T) {
 }
 
 func TestDeadlinePausedTimeDoesNotCountResumedWithTheBudgetItHadLeft(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	expired := 0
 	deadline := newDeadline(loop, 100*time.Millisecond, func() { expired++ })
@@ -42,6 +44,7 @@ func TestDeadlinePausedTimeDoesNotCountResumedWithTheBudgetItHadLeft(t *testing.
 }
 
 func TestDeadlineAClearedDeadlineNeverExpiresAlsoWhenResumed(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	expired := 0
 	deadline := newDeadline(loop, 100*time.Millisecond, func() { expired++ })

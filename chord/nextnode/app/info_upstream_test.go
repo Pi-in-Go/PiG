@@ -13,6 +13,7 @@ import (
 // made for it).
 
 func TestAppInfoServesTheDataDirectoryNameVersionAndOwner(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	owner := delta.JsonObjectOf("kind", "owner")
 	k := newKitHost(t, dir, host.HostOptions{}, host.HostFacet{Name: "chord.app.info", Facet: AppInfoFacet(AppInfoValues{
@@ -38,6 +39,7 @@ func TestAppInfoServesTheDataDirectoryNameVersionAndOwner(t *testing.T) {
 }
 
 func TestWorkerInfoServesItsAddressAndItsStartData(t *testing.T) {
+	t.Parallel()
 	k := newKitHost(t, t.TempDir(), host.HostOptions{}, host.HostFacet{Name: "chord.app.worker-info", Facet: WorkerInfoFacet(WorkerInfoValues{
 		Kind: "project", Key: "project|p7", Params: delta.JsonObjectOf("id", "p7"), Start: delta.JsonObjectOf("project", "project|p7"),
 	})})

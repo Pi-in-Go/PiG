@@ -8,6 +8,7 @@ import (
 
 // RootOptions.Anonymous wins over a Principal given with it (Pi's explicit `principal: undefined` is no choice of a principal).
 func TestHostRootAnonymousWinsOverAPrincipalGivenWithIt(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{Principal: serverPrincipal(), OnError: func(HostError) {}})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load(nil, background))

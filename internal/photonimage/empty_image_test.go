@@ -16,6 +16,7 @@ import (
 // `get_bytes()` throws, `get_bytes_jpeg(q)` returns 625 bytes (the SHA-256 prefixes below), `resize` of it gives transparent black.
 
 func TestEncodePNGOfAnImageWithNoPixelsFails(t *testing.T) {
+	t.Parallel()
 	for _, size := range [][2]int{{0, 4}, {4, 0}, {0, 0}} {
 		if _, err := EncodePNG(image.NewNRGBA(image.Rect(0, 0, size[0], size[1]))); !errors.Is(err, ErrPNGNoPixels) {
 			t.Errorf("%dx%d: err = %v, want ErrPNGNoPixels", size[0], size[1], err)
@@ -24,6 +25,7 @@ func TestEncodePNGOfAnImageWithNoPixelsFails(t *testing.T) {
 }
 
 func TestEncodeJPEGOfAnImageWithNoPixelsIsPhotons(t *testing.T) {
+	t.Parallel()
 	qualities := []uint8{1, 40, 55, 70, 80, 100}
 	for _, tc := range []struct {
 		width, height int
@@ -53,6 +55,7 @@ func TestEncodeJPEGOfAnImageWithNoPixelsIsPhotons(t *testing.T) {
 }
 
 func TestResizeLanczos3OfAnImageWithNoPixelsIsTransparentBlack(t *testing.T) {
+	t.Parallel()
 	for _, src := range [][2]int{{0, 4}, {4, 0}, {0, 0}} {
 		for _, dst := range [][2]int{{1, 4}, {4, 1}, {1, 1}, {2, 2}, {7, 3}} {
 			got := ResizeLanczos3(image.NewNRGBA(image.Rect(0, 0, src[0], src[1])), dst[0], dst[1])

@@ -70,6 +70,7 @@ func rgbaHex(img image.Image) string {
 
 // Each want is Photon 0.3.4's get_raw_pixels() (RGBA, top row first) from PhotonImage.new_from_byteslice on the same bytes, measured with the pinned @silvia-odwyer/photon-node 0.3.4 WASM; "" means Photon throws, so Pi's convertImageBytesToPng returns null. Photon decodes with the image 0.24.9 crate.
 func TestDecodeImageMatchesPhotonBitfieldBMP(t *testing.T) {
+	t.Parallel()
 	rgb := []uint32{0xff0000, 0xff00, 0xff}
 	tenBit := []uint32{0x3ff00000, 0x000ffc00, 0x000003ff}
 	argb := []uint32{0xff0000, 0xff00, 0xff, 0xff000000}
@@ -116,6 +117,7 @@ func setBMPHeaderSize(bmp []byte, size uint32) []byte {
 // ("" means Photon throws), measured with the pinned @silvia-odwyer/photon-node 0.3.4 WASM. A pixel array offset inside the header is not an error
 // to image 0.24.9's BMP decoder: it reads the pixels from there.
 func TestDecodeImageMatchesPhotonOnMalformedBitfieldBMP(t *testing.T) {
+	t.Parallel()
 	good := bitfieldBMP(40, 32, 3, []uint32{0xff0000, 0xff00, 0xff}, 2, 2, nil)
 	for _, tc := range []struct {
 		name   string
@@ -154,6 +156,7 @@ func TestDecodeImageMatchesPhotonOnMalformedBitfieldBMP(t *testing.T) {
 // Pi's read tool and tool-result normalization convert image/bmp through convertImageBytesToPng, the same Photon decode as clipboard paste, so a 16-bit bitmap file reaches the model as PNG.
 // upstream: packages/coding-agent/src/utils/image-process.ts:normalizeImage
 func TestNormalizeToolResultImagesConvertsBitfieldBMP(t *testing.T) {
+	t.Parallel()
 	bmp := bitfieldBMP(40, 16, 3, []uint32{0xf800, 0x07e0, 0x001f}, 4, 1, []uint32{0x0800, 0x4000, 0x07e0, 0x0400})
 	result := agent.AgentToolResult{
 		Content: []ai.ToolResultMessageContent{ai.TextContent{Text: "shot"}, ai.ImageContent{MimeType: "image/bmp", Data: base64.StdEncoding.EncodeToString(bmp)}},

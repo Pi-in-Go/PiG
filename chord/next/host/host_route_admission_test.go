@@ -622,6 +622,7 @@ func (d *decisionTracker) count() int {
 // Pi: "one decision per principal and address › is shared by its holds and released with the last (GC)". Covers
 // (host_route_admission.go): joined's shared decision, left's release. Mutation target: decision.release not called at the last holder.
 func TestRouteAdmissionOneDecisionPerPrincipalAndAddressIsSharedByItsHoldsAndReleasedWithTheLastGC(t *testing.T) {
+	t.Parallel()
 	g := routeGated(t, relayedOptions{}, nil)
 	defer closeHosts(t, g.Tab, g.Server)
 	g.set("yes")

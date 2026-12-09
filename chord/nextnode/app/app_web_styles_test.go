@@ -112,7 +112,7 @@ type styleBrowser struct {
 }
 
 func newStyleBrowser(t *testing.T) *styleBrowser {
-	return &styleBrowser{t: t, browser: browsertest.Start(t)}
+	return &styleBrowser{t: t, browser: sharedBrowser.NewPage(t)}
 }
 
 // call is a DevTools call that failing is no failure of the test (a request already gone).
@@ -292,6 +292,7 @@ func count(values []string, value string) int {
 }
 
 func TestAPagesPluginStylesheetsLoadASlowNewStylesheetBeforeTheReloadARenamedClassIsStyledInItsFirstFrameTheOldOneNeverMissing(t *testing.T) {
+	t.Parallel()
 	s := newStyleBrowser(t)
 	app := s.started(map[string]map[string]string{"box": partPlugin("part", "v1", ".box { color: rgb(1, 2, 3); }")})
 	s.browser.Wait(color("part") + ` === "rgb(1, 2, 3)"`)
@@ -311,6 +312,7 @@ func TestAPagesPluginStylesheetsLoadASlowNewStylesheetBeforeTheReloadARenamedCla
 }
 
 func TestAPagesPluginStylesheetsInsertAPluginsNewStylesheetBesideItsOldOneTheCascadeBetweenPluginsStays(t *testing.T) {
+	t.Parallel()
 	s := newStyleBrowser(t)
 	app := s.started(map[string]map[string]string{
 		"a": sharedPlugin("part-a", ".shared { color: rgb(200, 0, 0); }"),
@@ -331,6 +333,7 @@ func TestAPagesPluginStylesheetsInsertAPluginsNewStylesheetBesideItsOldOneTheCas
 }
 
 func TestAPagesPluginStylesheetsNeverShowTheNewStylesheetOfAPluginWhoseNewScriptFailsNotWhileAnotherPluginsLoadsEither(t *testing.T) {
+	t.Parallel()
 	s := newStyleBrowser(t)
 	app := s.started(map[string]map[string]string{
 		"c": partPlugin("part-c", "v1", ".c { color: rgb(7, 7, 7); }"),
@@ -358,6 +361,7 @@ func TestAPagesPluginStylesheetsNeverShowTheNewStylesheetOfAPluginWhoseNewScript
 }
 
 func TestAPagesPluginStylesheetsReportAStylesheetThatFailsApplyTheNewCodeAndLoadTheStylesheetAgainWithTheNextUpdate(t *testing.T) {
+	t.Parallel()
 	s := newStyleBrowser(t)
 	app := s.started(map[string]map[string]string{
 		"e": partPlugin("part-e", "v1", ".e { color: rgb(1, 1, 1); }"),
@@ -386,6 +390,7 @@ func TestAPagesPluginStylesheetsReportAStylesheetThatFailsApplyTheNewCodeAndLoad
 }
 
 func TestAPagesPluginStylesheetsLoadAStylesheetThatFailedAtThePagesFirstLoadHTTP503AgainWithTheNextUpdate(t *testing.T) {
+	t.Parallel()
 	s := newStyleBrowser(t)
 	s.hold("@test~m.", holding{kind: "status", status: 503})
 	app := s.started(map[string]map[string]string{
@@ -403,6 +408,7 @@ func TestAPagesPluginStylesheetsLoadAStylesheetThatFailedAtThePagesFirstLoadHTTP
 }
 
 func TestAPagesPluginStylesheetsApplyAStylesheetThatLoadsAfterItsTenSecondsWithoutAnotherUpdate(t *testing.T) {
+	t.Parallel()
 	s := newStyleBrowser(t)
 	app := s.started(map[string]map[string]string{"g": partPlugin("part-g", "v1", ".g { color: rgb(1, 1, 1); }")})
 	s.hold("@test~g.", holding{kind: "delay", delay: 12 * time.Second})
@@ -416,6 +422,7 @@ func TestAPagesPluginStylesheetsApplyAStylesheetThatLoadsAfterItsTenSecondsWitho
 }
 
 func TestAPagesPluginStylesheetsEndTheWaitForAStalledStylesheetAfterTenSecondsAndAtTheClientsStopWhichRemovesWhatItPrepared(t *testing.T) {
+	t.Parallel()
 	s := newStyleBrowser(t)
 	app := s.started(map[string]map[string]string{"h": partPlugin("part-h", "v1", ".h { color: rgb(3, 3, 3); }")})
 	s.hold("@test~h.", holding{kind: "stall"})
@@ -488,6 +495,7 @@ func TestAPagesPluginStylesheetsTryAFailedPluginsScriptAgainAtAReconnectWithItsS
 // stylesheet is retired once the page drew a frame after the reload. If this starts failing because the old part stays styled,
 // retirement learned when a plugin's restarts end: update the README, design §21 and this test.
 func TestAPagesPluginStylesheetsShowUIAnObjectContributesUnstyledWhileThatObjectRestartsKnownLimitation(t *testing.T) {
+	t.Parallel()
 	s := newStyleBrowser(t)
 	app := s.started(map[string]map[string]string{"obj": objectPlugin("part-o", "v1", ".old { color: rgb(1, 2, 3); }")})
 	s.browser.Wait(color("part-o") + ` === "rgb(1, 2, 3)"`)

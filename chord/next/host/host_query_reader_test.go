@@ -248,6 +248,7 @@ func qrWant(t *testing.T, what, got, want string) {
 }
 
 func TestQueryReaderOpen(t *testing.T) {
+	t.Parallel()
 	t.Run("reads another object's named query before the reader is live, and counts it", func(t *testing.T) {
 		chordStore := memoryStore(t)
 		first := qrHost(t, chordStore, nil)
@@ -295,6 +296,7 @@ func TestQueryReaderOpen(t *testing.T) {
 }
 
 func TestQueryReaderProjection(t *testing.T) {
+	t.Parallel()
 	t.Run("hands the mapping only the declared columns; an unlisted column's update changes no item", func(t *testing.T) {
 		probe := &qrProbe{}
 		h := qrHost(t, memoryStore(t), probe)
@@ -384,6 +386,7 @@ func qrRows(t *testing.T, view *Reference) string {
 }
 
 func TestQueryReaderArgumentsThatFollowAValue(t *testing.T) {
+	t.Parallel()
 	t.Run("shows the old rows until the read for the new arguments ran, then switches in one frame", func(t *testing.T) {
 		host, _, notes := qrFilteredHost(t, nil)
 		qrPut(t, notes, 1, "a", "a1")
@@ -415,6 +418,7 @@ func TestQueryReaderArgumentsThatFollowAValue(t *testing.T) {
 }
 
 func TestQueryReaderArgumentsTheBuilderRefuses(t *testing.T) {
+	t.Parallel()
 	t.Run("fail the member; a write to the previous arguments' rows neither heals it nor publishes them", func(t *testing.T) {
 		host, _, notes := qrFilteredHost(t, nil)
 		qrPut(t, notes, 1, "a", "first")
@@ -450,6 +454,7 @@ func TestQueryReaderArgumentsTheBuilderRefuses(t *testing.T) {
 }
 
 func TestQueryReaderFailures(t *testing.T) {
+	t.Parallel()
 	t.Run("arguments the contract's schema refuses break the reader", func(t *testing.T) {
 		chordStore := memoryStore(t)
 		errs := &hostErrors{}
@@ -620,6 +625,7 @@ func qrState(t *testing.T, view *Reference) *RefState {
 }
 
 func TestQueryReaderAColumnSetNobodyServes(t *testing.T) {
+	t.Parallel()
 	t.Run("parks the reader failed { waiting } and heals when the set is served; the other owner's commit then reaches it", func(t *testing.T) {
 		chordStore := memoryStore(t)
 		errs := &hostErrors{}
@@ -674,6 +680,7 @@ func TestQueryReaderAColumnSetNobodyServes(t *testing.T) {
 }
 
 func TestQueryReaderReadersBeforeNatives(t *testing.T) {
+	t.Parallel()
 	t.Run("an attempt that waits on its reader holds no native: it opens when the read ran", func(t *testing.T) {
 		// Opus S3, Fable S9: a waiting attempt keeps nothing open that a native holds (a socket, a process).
 		chordStore := memoryStore(t)
@@ -722,6 +729,7 @@ func TestQueryReaderReadersBeforeNatives(t *testing.T) {
 }
 
 func TestQueryReaderArgumentsThatHaveNoValueWhenTheReaderOpens(t *testing.T) {
+	t.Parallel()
 	t.Run("break the attempt, naming the rule: a followed source attaches after the readers, so waiting would never end", func(t *testing.T) {
 		// Opus S1: the argument's derive threw `not_ready`, the reader waited, and nothing could wake the attempt.
 		chordStore := memoryStore(t)
@@ -759,6 +767,7 @@ func TestQueryReaderArgumentsThatHaveNoValueWhenTheReaderOpens(t *testing.T) {
 }
 
 func TestQueryReaderAProvidersRestart(t *testing.T) {
+	t.Parallel()
 	t.Run("does not restart its readers: they read the successor's query and give one frame, none when equal", func(t *testing.T) {
 		var factories []string
 		chordStore := memoryStore(t)
@@ -802,6 +811,7 @@ func TestQueryReaderAProvidersRestart(t *testing.T) {
 }
 
 func TestQueryReaderCount(t *testing.T) {
+	t.Parallel()
 	t.Run("is exact and uncapped; skipped only by an update of no condition column", func(t *testing.T) {
 		h := qrHost(t, memoryStore(t), nil)
 		for id := 1; id <= 300; id++ {
@@ -822,6 +832,7 @@ func TestQueryReaderCount(t *testing.T) {
 }
 
 func TestQueryReaderMemory(t *testing.T) {
+	t.Parallel()
 	t.Run("collects a reader's live query once its object ended", func(t *testing.T) {
 		chordStore := memoryStore(t)
 		h := qrHost(t, chordStore, nil)
@@ -855,6 +866,7 @@ func qrSettled(host Host) {
 }
 
 func TestQueryReaderTheCommitStepChoosesItsReads(t *testing.T) {
+	t.Parallel()
 	t.Run("a read opened while a commit waits in the queue is refreshed by it", func(t *testing.T) {
 		chordStore, _, holdNextCommit := faultyStore(t)
 		h := qrHost(t, chordStore, nil)

@@ -75,6 +75,7 @@ func cbStart(t *testing.T, ops string, change func(*RuntimeLoad)) (*NodeHost, *p
 // A plugin `require`s a GoPackage: it calls a Go function with JSON arguments and reads the result, and reads a value (a
 // number, and an object whose keys keep their order) and a function of a package it shares with a HostPackages file.
 func TestGoPackageAPluginCallsAGoFunctionAndReadsAValue(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file.mjs")
 	if err := os.WriteFile(file, []byte(`export const fromFile = "a file's value";`), 0o644); err != nil {
 		t.Fatal(err)
@@ -117,6 +118,7 @@ nothing: async () => go().nothing,
 // An app's own module imports the GoPackage by its specifier and gets the same functions and values the plugins `require`: its
 // top-level code calls a Go function and checks a value, so the load fails unless both worked.
 func TestGoPackageAnAppModuleImportsItBySpecifier(t *testing.T) {
+	t.Parallel()
 	module := filepath.Join(t.TempDir(), "core.mjs")
 	if err := os.WriteFile(module, []byte(`import { answer, twice } from "@acme/go";
 import * as next from "@earendil-works/chord";
@@ -151,6 +153,7 @@ export default next.defineFacet(() => {});
 // A Go error crosses as a thrown Error (its message), a *data.ChordError as a ChordError with its code and reason, and a result
 // that is not JSON as an error too; an unknown export is the plugin's own undefined.
 func TestGoPackageAGoErrorIsAThrownError(t *testing.T) {
+	t.Parallel()
 	_, p := cbStart(t, `
 fail: async (_a, ctx) => {
 	try { await go().fail(null, ctx); } catch (error) {
@@ -226,6 +229,7 @@ func (b *cbBlocker) awaitEnd(t *testing.T, what string) error {
 // A call the plugin aborts (an AbortSignal, the call's context argument) rejects at once with the abort's reason and cancels the
 // Go function's context.
 func TestGoPackageACancelledCallRejectsAndCancelsTheGoContext(t *testing.T) {
+	t.Parallel()
 	blocker := newCbBlocker()
 	_, p := cbStart(t, `
 abort: async () => {
@@ -261,6 +265,7 @@ alreadyAborted: async () => {
 // The abort of the request a plugin's call belongs to (the Go caller's context of the probe's `call`, which the host hands the
 // handler as its `ctx.abortSignal`) cancels the Go function's context.
 func TestGoPackageTheAbortOfThePluginsRequestCancelsTheGoContext(t *testing.T) {
+	t.Parallel()
 	blocker := newCbBlocker()
 	_, p := cbStart(t, `
 block: async (_a, ctx) => go().block(null, ctx).then(() => "resolved", (error) => error.name),
@@ -296,6 +301,7 @@ block: async (_a, ctx) => go().block(null, ctx).then(() => "resolved", (error) =
 // The calls of one plugin run concurrently and are answered in any order: `slow` waits in Go until the plugin asks for
 // `release`, which it does only after `fast` was answered, so the answers come in the opposite order to the calls.
 func TestGoPackageCallsRunConcurrentlyAndAnswerInAnyOrder(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	_, p := cbStart(t, `
 both: async () => {
@@ -328,6 +334,7 @@ both: async () => {
 
 // A Go function still running when the process ends has its context cancelled.
 func TestGoPackageTheProcessEndingCancelsARunningGoFunction(t *testing.T) {
+	t.Parallel()
 	blocker := newCbBlocker()
 	node, p := cbStart(t, `block: async () => go().block(null).then(() => "resolved", () => "rejected"),`, func(load *RuntimeLoad) {
 		load.GoPackages = []GoPackage{{Specifier: "@acme/go", Exports: map[string]GoExport{"block": blocker.function()}}}
@@ -347,6 +354,7 @@ func TestGoPackageTheProcessEndingCancelsARunningGoFunction(t *testing.T) {
 
 // A GoPackage that cannot be offered fails the load before a process starts.
 func TestGoPackageThatCannotBeOfferedFailsTheLoad(t *testing.T) {
+	t.Parallel()
 	function := GoFunc(func(context.Context, delta.JsonValue) (delta.JsonValue, error) { return nil, nil })
 	for name, test := range map[string]struct {
 		packages []GoPackage

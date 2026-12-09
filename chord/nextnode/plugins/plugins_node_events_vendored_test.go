@@ -62,6 +62,7 @@ const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => 
 // undefined`). The messages of one inbound turn are acknowledged by one `ack` that counts them, sent after the flush
 // delivered what they carried (Pi remote/consumer.ts:312-320), whatever became of their entries.
 func TestNodeEventsOfTheGoSideReachTheProxysSourceWithTheEmittersStampAndAreAcknowledgedOncePerInboundTurn(t *testing.T) {
+	t.Parallel()
 	runVendored(t, func(pi func(string) string) string {
 		return evScript(pi, `
 const host = await hostOf();
@@ -98,6 +99,7 @@ await host.close(BACKGROUND_CONTEXT);`)
 // A tap gets what is emitted after it (the host's counter at the bind, as a hold's: Pi remote/hold.ts:590-594), and what
 // ended it stops it.
 func TestNodeEventsOfAFlushCrossAsOneMessageInEntryOrderBeforeTheListenersFromTheBindUntilUntapped(t *testing.T) {
+	t.Parallel()
 	runVendored(t, func(pi func(string) string) string {
 		return evScript(pi, `
 const host = await hostOf();
@@ -147,6 +149,7 @@ await host.close(BACKGROUND_CONTEXT);`)
 // written, the 33rd is dropped as visited (Pi remote/provider.ts:369-372): never blocked, never refused, never queued.
 // One ack frees one slot.
 func TestNodeEventsWriteThe32ndUnacknowledgedMessageAndDropThe33rd(t *testing.T) {
+	t.Parallel()
 	runVendored(t, func(pi func(string) string) string {
 		return evScript(pi, `
 const host = await hostOf();
@@ -169,6 +172,7 @@ await host.close(BACKGROUND_CONTEXT);`)
 // unacknowledged, and the window never grows past the host's `eventWindow` (Pi remote/provider.ts:681-684), with the
 // numbers of TestAnEventAckForMessagesNeverSentOrCountedTwiceIsIgnoredAndOpensNoSlot.
 func TestNodeEventsAckForMessagesNeverWrittenOrCountedTwiceIsIgnoredAndOpensNoSlot(t *testing.T) {
+	t.Parallel()
 	runVendored(t, func(pi func(string) string) string {
 		return evScript(pi, `
 async function open() {
@@ -211,6 +215,7 @@ async function open() {
 // they emit goes into the next flush"). With 31 messages unacknowledged the flush of 32 is the 32nd message and is
 // written; the flush of the 33, which the listener emitted for the 32, finds the window full and is dropped.
 func TestNodeEventsAListenersEmitCrossesInTheNextFlushsMessageAndTakesItsOwnSlot(t *testing.T) {
+	t.Parallel()
 	runVendored(t, func(pi func(string) string) string {
 		return evScript(pi, `
 const host = await hostOf();
@@ -244,6 +249,7 @@ await host.close(BACKGROUND_CONTEXT);`)
 // (:112, :116, :121, :136); `ReferenceEvents.binding` (host/reference-events.ts:23); `Binding.forwardEvents(member, node)`,
 // `unforwardEvents(member, node)` (host/reference.ts:609, :614); `jsonPart`, `parsePart` (link/values.ts:12, :48).
 func TestNodeEventsSayWhichMemberOfTheVendoredHostIsMissingOrHasAnotherArity(t *testing.T) {
+	t.Parallel()
 	runVendored(t, func(pi func(string) string) string {
 		return evScript(pi, `
 const host = await hostOf();

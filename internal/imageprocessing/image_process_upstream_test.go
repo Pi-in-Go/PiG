@@ -36,6 +36,7 @@ func expectPNGMagic(t *testing.T, data []byte) {
 
 // Upstream "detects the complete %s signature" (GIF87a, GIF89a) and "detects BMP files from magic bytes".
 func TestImageProcessPipelineDetectsSignatures(t *testing.T) {
+	t.Parallel()
 	for _, signature := range []string{"GIF87a", "GIF89a"} {
 		if got := DetectSupportedImageMimeType([]byte(signature)); got != "image/gif" {
 			t.Errorf("DetectSupportedImageMimeType(%q) = %q, want image/gif", signature, got)
@@ -48,6 +49,7 @@ func TestImageProcessPipelineDetectsSignatures(t *testing.T) {
 
 // Upstream "converts BMP files to PNG attachments when auto-resize is disabled" and "converts BMP files before auto-resizing".
 func TestImageProcessPipelineConvertsBMPToPNG(t *testing.T) {
+	t.Parallel()
 	for _, autoResize := range []bool{false, true} {
 		data, mimeType, hints, err := ProcessImage(tinyBMP1x1Red24bpp(), "image/bmp", autoResize, nil)
 		if err != nil {

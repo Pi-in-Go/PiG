@@ -27,6 +27,7 @@ func provServe(h FacetHost, _ FacetSelf) error {
 
 // Mirrors "providers › one per host: a second serve leaves its plugin out at load, reported".
 func TestProvidersOnePerHostASecondServeLeavesItsPluginOutAtLoadReported(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	report, err := host.Load([]HostFacet{rvPlugin("@app/a", provServe), rvPlugin("@app/b", provServe)}, background)
 	must(t, err)
@@ -39,6 +40,7 @@ func TestProvidersOnePerHostASecondServeLeavesItsPluginOutAtLoadReported(t *test
 
 // Mirrors "providers › a provider without compose leaves its plugin out at load (plugin code is not type-checked)".
 func TestProvidersAProviderWithoutComposeLeavesItsPluginOutAtLoad(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	report, err := host.Load([]HostFacet{rvPlugin("@app/a", func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(provNames, registries.RegistryProvider[any, any]{}, ServeOptions{})
@@ -53,6 +55,7 @@ func TestProvidersAProviderWithoutComposeLeavesItsPluginOutAtLoad(t *testing.T) 
 
 // Mirrors "providers › a registry whose provider comes with `load` gives `host.registry` its value".
 func TestProvidersARegistryWhoseProviderComesWithLoadGivesHostRegistryItsValue(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	mustLoad(t)(host.Load([]HostFacet{rvPlugin("@app/a", provServe)}, background))
 	value, err := host.Registry(background, provNames, GetOptions{})
@@ -65,6 +68,7 @@ func TestProvidersARegistryWhoseProviderComesWithLoadGivesHostRegistryItsValue(t
 
 // Mirrors "providers › are served only while the setup runs".
 func TestProvidersAreServedOnlyWhileTheSetupRuns(t *testing.T) {
+	t.Parallel()
 	var later FacetHost
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	mustLoad(t)(host.Load([]HostFacet{rvPlugin("@app/a", func(h FacetHost, _ FacetSelf) error {
@@ -80,6 +84,7 @@ func TestProvidersAreServedOnlyWhileTheSetupRuns(t *testing.T) {
 
 // Mirrors "the table's memory › keeps nothing of a closed host: records, tables and followed contributions go with it".
 func TestTheTablesMemoryKeepsNothingOfAClosedHostRecordsTablesAndFollowedContributionsGoWithIt(t *testing.T) {
+	t.Parallel()
 	doc, err := documents.DefineDocument("app.kept", documents.DocumentOptions{
 		Schema:  contracts.Obj(contracts.Prop("on", contracts.Bool())),
 		Version: 1,

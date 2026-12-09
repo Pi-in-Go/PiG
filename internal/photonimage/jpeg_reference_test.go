@@ -3,6 +3,7 @@ package photonimage
 import (
 	"math"
 	"math/bits"
+	"os"
 	"testing"
 )
 
@@ -57,6 +58,7 @@ func referenceEncodeCoefficient(coefficient int32) (uint8, uint16) {
 
 // TestColorTablesMatchRgbToYCbCr compares the lookups of loadBlock with rgb_to_ycbcr for all 2^24 colours.
 func TestColorTablesMatchRgbToYCbCr(t *testing.T) {
+	t.Parallel()
 	c := jpegColor()
 	for r := range 256 {
 		for g := range 256 {
@@ -77,14 +79,23 @@ func TestColorTablesMatchRgbToYCbCr(t *testing.T) {
 // table entry and every DCT coefficient |d| < 2^17 (the DCT of a block of bytes stays within |d| <= 8192), including the ones the
 // division by 8 truncates.
 func TestQuantizeMatchesFloat32(t *testing.T) {
-	for q := 1; q <= 255; q++ {
+	t.Parallel()
+	exhaustive := !testing.Short() && os.Getenv("PIG_PHOTON_EXHAUSTIVE") == "1"
+	qStep := 1
+	lo, hi := int32(-8192), int32(8192)
+	if exhaustive {
+		lo, hi = int32(-1<<17), int32(1<<17)
+	} else if testing.Short() {
+		qStep = 17
+	}
+	for q := 1; q <= 255; q += qStep {
 		var table [64]uint8
 		for i := range table {
 			table[i] = uint8(q)
 		}
 		qt := newQuantTable(&table)
 		var dct, original [64]int32
-		for d := int32(-1 << 17); d < 1<<17; d += 64 {
+		for d := lo; d < hi; d += 64 {
 			for i := range dct {
 				dct[i] = d + int32(i)
 			}
@@ -108,6 +119,7 @@ func TestQuantizeMatchesFloat32(t *testing.T) {
 
 // TestQuantizeKeepsTruncatingTheDCTBy8 checks the division by 8 that precedes the quantization truncates toward zero as Rust's does.
 func TestQuantizeKeepsTruncatingTheDCTBy8(t *testing.T) {
+	t.Parallel()
 	var table [64]uint8
 	for i := range table {
 		table[i] = 1
@@ -125,6 +137,7 @@ func TestQuantizeKeepsTruncatingTheDCTBy8(t *testing.T) {
 
 // TestCoefficientBitsMatchEncodeCoefficient compares writeBlock's inline size and value with encode_coefficient.
 func TestCoefficientBitsMatchEncodeCoefficient(t *testing.T) {
+	t.Parallel()
 	for c := int32(-4095); c <= 4095; c++ {
 		size, value := referenceEncodeCoefficient(c)
 		gotSize := uint8(bits.Len32(uint32(max(c, -c))))

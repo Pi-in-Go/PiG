@@ -128,6 +128,7 @@ func (s *ex67Seen) samples() ([]float64, []float64) {
 }
 
 func TestExample67Events(t *testing.T) {
+	t.Parallel()
 	// A paddle sample: `t` the sender's sample time, `y` the position.
 	sampleSchema := exObj(exProp("t", contracts.Num()), exProp("y", contracts.Num()))
 	// The server's clock: its tick count (state) and its paddle (an event member, the local marker `event(...)`).

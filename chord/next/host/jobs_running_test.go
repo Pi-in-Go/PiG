@@ -41,6 +41,7 @@ func sameList(a, b []any) bool {
 
 // running.test.ts: running's list copies the list per change, keeps other entries identical, and frames apply to the previous value
 func TestRunningsListCopiesTheListPerChangeKeepsOtherEntriesIdenticalAndFramesApplyToThePreviousValue(t *testing.T) {
+	t.Parallel()
 	batch, scheduler, list := newRunningList(t)
 	a := jsonObject("id", "a", "phase", "running", "state", jsonObject("output", ""))
 	b := jsonObject("id", "b", "phase", "running", "state", jsonObject("output", ""))
@@ -94,6 +95,7 @@ func TestRunningsListCopiesTheListPerChangeKeepsOtherEntriesIdenticalAndFramesAp
 
 // running.test.ts: running's list re-paths every kind of state op under its entry; a replacement becomes a set
 func TestRunningsListRePathsEveryKindOfStateOpUnderItsEntryAReplacementBecomesASet(t *testing.T) {
+	t.Parallel()
 	batch, scheduler, list := newRunningList(t)
 	entry := jsonObject("id", "a", "state", jsonObject("list", []any{float64(1)}, "text", "", "n", float64(0)))
 	commitRunning(t, batch, func() { list.add(entry) })
@@ -130,6 +132,7 @@ func TestRunningsListRePathsEveryKindOfStateOpUnderItsEntryAReplacementBecomesAS
 
 // running.test.ts: running's list builds no op for a state change while unwatched (cost guard: the ops are not even walked)
 func TestRunningsListBuildsNoOpForAStateChangeWhileUnwatched(t *testing.T) {
+	t.Parallel()
 	batch, _, list := newRunningList(t)
 	entry := jsonObject("id", "a", "state", jsonObject("output", ""))
 	commitRunning(t, batch, func() { list.add(entry) })
@@ -142,6 +145,7 @@ func TestRunningsListBuildsNoOpForAStateChangeWhileUnwatched(t *testing.T) {
 
 // running.test.ts: running's list keeps nothing once ended: reads throw released
 func TestRunningsListKeepsNothingOnceEndedReadsReturnReleased(t *testing.T) {
+	t.Parallel()
 	batch, _, list := newRunningList(t)
 	commitRunning(t, batch, func() { list.add(jsonObject("id", "a")) })
 	watch, err := list.Watch(background)
@@ -160,6 +164,7 @@ func TestRunningsListKeepsNothingOnceEndedReadsReturnReleased(t *testing.T) {
 
 // running.test.ts: running's list records no ops while unwatched, and marks derives over it at every change
 func TestRunningsListRecordsNoOpsWhileUnwatchedAndMarksDerivesOverItAtEveryChange(t *testing.T) {
+	t.Parallel()
 	batch, _, list := newRunningList(t)
 	count := state.NewDerive([]any{list}, func(values []any) (delta.JsonValue, error) {
 		return float64(len(values[0].([]any))), nil

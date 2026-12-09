@@ -112,6 +112,7 @@ func (labelOnly) Watch(context.Context) (chord.WatchHandle[delta.JsonValue], err
 }
 
 func TestAttemptFailureKindsFailBrokenReportedTheGetRejectsAtOnceWithAChordErrorNothingIsLeft(t *testing.T) {
+	t.Parallel()
 	bad, err := documents.DefineDocument("bad", documents.DocumentOptions{
 		Schema:  contracts.Obj(contracts.Prop("n", contracts.Int())),
 		Version: 1,
@@ -196,6 +197,7 @@ func TestAttemptFailureKindsFailBrokenReportedTheGetRejectsAtOnceWithAChordError
 }
 
 func TestAttemptAnOpenThatThrowsFailsTransientReportedTheGetWaitsThroughRetries(t *testing.T) {
+	t.Parallel()
 	// The getter's deadline is the host's fake clock: it moves only once the first activation has failed (its report), so
 	// the get ends with that failure on any scheduler; the retry's 1 s backoff is far past the 10 ms.
 	loop := newScopeLoop()
@@ -226,6 +228,7 @@ func TestAttemptAnOpenThatThrowsFailsTransientReportedTheGetWaitsThroughRetries(
 }
 
 func TestAttemptAnAttemptNotLiveWithinReadyTimeoutIsAbandonedAndFailsTransientTheOpenersContextAbortedWhatOpenedClosed(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var mu sync.Mutex
 	var opener context.Context
@@ -277,6 +280,7 @@ func TestAttemptAnAttemptNotLiveWithinReadyTimeoutIsAbandonedAndFailsTransientTh
 }
 
 func TestAttemptAnAttemptWaitingForItsPreviousInstancesTeardownIsBoundedByReadyTimeoutTooAbandonedTransientWithoutRunningItsFactoryRetriedAfterIt(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	closing := newSignal()
 	var factories atomic.Int32
@@ -315,6 +319,7 @@ func TestAttemptAnAttemptWaitingForItsPreviousInstancesTeardownIsBoundedByReadyT
 }
 
 func TestAttemptAKeyedDocumentsInitialFailingItsSchemaFailsThatTransactionNotTheObject(t *testing.T) {
+	t.Parallel()
 	keys, err := documents.DefineDocument("keys", documents.DocumentOptions{
 		Schema:  contracts.Obj(contracts.Prop("n", contracts.Int())),
 		Version: 1,
@@ -348,6 +353,7 @@ func TestAttemptAKeyedDocumentsInitialFailingItsSchemaFailsThatTransactionNotThe
 }
 
 func TestAttemptReleasesTheReferencesItAcquired(t *testing.T) {
+	t.Parallel()
 	var pages atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := h.Serve(attemptBroken, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -383,6 +389,7 @@ func TestAttemptReleasesTheReferencesItAcquired(t *testing.T) {
 // --- ending ---------------------------------------------------------------------------------------------------------------
 
 func TestAttemptEndingRejectsTheirCallersAtOnceTheHandlerRunsOnWithItsContextAbortedAndCannotCommit(t *testing.T) {
+	t.Parallel()
 	started, proceed := newSignal(), newSignal()
 	type outcome struct {
 		aborted bool
@@ -422,6 +429,7 @@ func TestAttemptEndingRejectsTheirCallersAtOnceTheHandlerRunsOnWithItsContextAbo
 }
 
 func TestAttemptEndingRejectsACallWhoseCallersContextIsAlreadyAbortedBeforeTheHandlerRuns(t *testing.T) {
+	t.Parallel()
 	var slow atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(attemptPage, func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) {
@@ -449,6 +457,7 @@ func TestAttemptEndingRejectsACallWhoseCallersContextIsAlreadyAbortedBeforeTheHa
 }
 
 func TestAttemptEndingWaitsForTheRunningHandlersOwnPromisesTheDrainBeforeTheNativesClose(t *testing.T) {
+	t.Parallel()
 	var events strs
 	started, proceed := newSignal(), newSignal()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -488,6 +497,7 @@ func TestAttemptEndingWaitsForTheRunningHandlersOwnPromisesTheDrainBeforeTheNati
 }
 
 func TestAttemptEndingDrainsAHandlerThatReleasesItsObjectsLastReferenceBeforeItReturnsItsPromise(t *testing.T) {
+	t.Parallel()
 	var events strs
 	proceed := newSignal()
 	var page *Reference
@@ -523,6 +533,7 @@ func TestAttemptEndingDrainsAHandlerThatReleasesItsObjectsLastReferenceBeforeItR
 }
 
 func TestAttemptEndingRefusesTransactionsAtOnceDocumentsStayReadableUntilTheClosesAreDone(t *testing.T) {
+	t.Parallel()
 	type seenAtClose struct {
 		items any
 		err   error
@@ -560,6 +571,7 @@ func TestAttemptEndingRefusesTransactionsAtOnceDocumentsStayReadableUntilTheClos
 }
 
 func TestAttemptTheDrainIsBoundedByCloseTimeoutAHandlerStillRunningThenSeesItsNativesCloseWhichIsReported(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var closed atomic.Int32
 	forever := make(chan struct{})
@@ -599,6 +611,7 @@ func TestAttemptTheDrainIsBoundedByCloseTimeoutAHandlerStillRunningThenSeesItsNa
 }
 
 func TestAttemptTheDrainAHandlerStuckPastItNoLongerCountsAsACallNorHoldsItsCtxGetReferences(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	item := mustContract(contracts.Local("app.item", contracts.LocalDeclaration{
 		Version: 1,
@@ -669,6 +682,7 @@ func panicText(work func()) (text string) {
 }
 
 func TestAttemptDeclarationsAreValidOnlyWhileTheFactoryRuns(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var later Self
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -710,6 +724,7 @@ func TestAttemptDeclarationsAreValidOnlyWhileTheFactoryRuns(t *testing.T) {
 }
 
 func TestAttemptDeclarationsContributeOnlyInHostLifetimeObjectsR21SelfHasNoContributeADeclarationErrorAtRuntime(t *testing.T) {
+	t.Parallel()
 	// Carries "expectTypeOf<Self>().not.toHaveProperty("contribute")": the Go mechanism is the method sets.
 	if _, has := reflect.TypeFor[Self]().MethodByName("Contribute"); has {
 		t.Error("Self has Contribute")
@@ -752,6 +767,7 @@ func TestAttemptDeclarationsContributeOnlyInHostLifetimeObjectsR21SelfHasNoContr
 }
 
 func TestAttemptDeclarationsRefuseADocumentDefinitionDeclaredTwice(t *testing.T) {
+	t.Parallel()
 	twice := mustContract(contracts.Local("app.twice", contracts.LocalDeclaration{Members: []contracts.LocalEntry{},
 		Version: 1, Params: contracts.Params{contracts.Prop("n", contracts.Int())},
 	}))
@@ -771,6 +787,7 @@ func TestAttemptDeclarationsRefuseADocumentDefinitionDeclaredTwice(t *testing.T)
 // --- calls ----------------------------------------------------------------------------------------------------------------
 
 func TestAttemptCallsCheckArgumentsWithL1AndPassArgumentsAndResultsByReference(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var seen []any
 	result := jsonObject("items", []any{})
@@ -824,6 +841,7 @@ func TestAttemptCallsCheckArgumentsWithL1AndPassArgumentsAndResultsByReference(t
 }
 
 func TestAttemptCallsTakeAPlainValueOrASynchronousThrowFromAHandlerThatIsNoAsyncFunction(t *testing.T) {
+	t.Parallel()
 	plain := mustContract(contracts.Local("app.plain", contracts.LocalDeclaration{Params: contracts.Params{},
 		Version: 1,
 		Members: []contracts.LocalEntry{
@@ -850,6 +868,7 @@ func TestAttemptCallsTakeAPlainValueOrASynchronousThrowFromAHandlerThatIsNoAsync
 }
 
 func TestAttemptCallsCostOneValidationPerCallAndOneCompilationPerMethod(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	// A fresh declaration: compiled checks are cached per contract.
 	fresh := mustContract(contracts.Local("app.store", contracts.LocalDeclaration{Params: contracts.Params{},
@@ -878,6 +897,7 @@ func TestAttemptCallsCostOneValidationPerCallAndOneCompilationPerMethod(t *testi
 // host's loop (a settled call's cleanup and its result): the drain's admission and the cleanup share one, and the guard is
 // that a call queues at most two.
 func TestAttemptTheCallPathsCostAtMostTwoMicrotasksPerLocalCallTheDrainAndTheCleanupsShareOneReaction(t *testing.T) {
+	t.Parallel()
 	loop := &countingSectionLoop{scopeLoop: newScopeLoop()}
 	touch := mustContract(contracts.Local("app.touch", contracts.LocalDeclaration{Params: contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("touch", contracts.NewMethod())},
@@ -932,6 +952,7 @@ func two(t *testing.T, implementation contracts.MembersImplementation) (Host, *h
 }
 
 func TestAttemptRemoteVariantsTheFactoryChoosesOneTheReferenceNarrowsOnItsVariant(t *testing.T) {
+	t.Parallel()
 	host, _ := two(t, contracts.MembersImplementation{
 		State:   map[string]chord.Watchable[delta.JsonValue]{"n": constant(1.0)},
 		Methods: map[string]contracts.MethodFunction{"bump": func(delta.JsonValue, context.Context) (delta.JsonValue, error) { return nil, nil }},
@@ -949,6 +970,7 @@ func TestAttemptRemoteVariantsTheFactoryChoosesOneTheReferenceNarrowsOnItsVarian
 }
 
 func TestAttemptRemoteVariantsFailTheActivationBroken(t *testing.T) {
+	t.Parallel()
 	for _, each := range []struct {
 		name           string
 		implementation contracts.MembersImplementation
@@ -971,6 +993,7 @@ func TestAttemptRemoteVariantsFailTheActivationBroken(t *testing.T) {
 }
 
 func TestAttemptRemoteVariantsAMemberOutsideTheBoundVariantFailsInvalidMember(t *testing.T) {
+	t.Parallel()
 	host, _ := two(t, contracts.MembersImplementation{
 		State:   map[string]chord.Watchable[delta.JsonValue]{"n": constant(1.0)},
 		Methods: map[string]contracts.MethodFunction{"bump": func(delta.JsonValue, context.Context) (delta.JsonValue, error) { return nil, nil }},
@@ -1005,6 +1028,7 @@ func storeImplementation() contracts.MembersImplementation {
 // Ports packages/chord/test/host/attempt.test.ts:645 ("a fresh table is created at activation at its version, with
 // its indexes, in one commit"): the factory declares the table with `self.table(Edits)` (attempt.test.ts:650, StoreSelf.Table).
 func TestAttemptTablesAFreshTableIsCreatedAtActivationAtItsVersionWithItsIndexesInOneCommit(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t, true)
 	edits := attemptEdits(t)
 	serve := func(h FacetHost, _ FacetSelf) error {
@@ -1043,6 +1067,7 @@ func TestAttemptTablesAFreshTableIsCreatedAtActivationAtItsVersionWithItsIndexes
 }
 
 func TestAttemptTablesFailTheActivationBroken(t *testing.T) {
+	t.Parallel()
 	for _, each := range []struct {
 		name    string
 		declare func(t *testing.T, self StoreSelf, edits *store.TableDefinition)
@@ -1095,6 +1120,7 @@ func TestAttemptTablesFailTheActivationBroken(t *testing.T) {
 func hasText(text, part string) bool { return strings.Contains(text, part) }
 
 func TestAttemptTablesNeedALocalTypeWithEmptyParamsP3AndAHostWithAStore(t *testing.T) {
+	t.Parallel()
 	edits := attemptEdits(t)
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := h.Serve(attemptPage, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -1172,6 +1198,7 @@ func evolved(t testing.TB, each func(id string) error) *store.TableDefinition {
 }
 
 func TestAttemptEagerMigrationsPauseTheReadyTimeoutDeadlineAndResumeItWithTheBudgetLeft(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	chordStore := seeded(t, 250)
 	forever := make(chan struct{})
@@ -1231,6 +1258,7 @@ func TestAttemptEagerMigrationsPauseTheReadyTimeoutDeadlineAndResumeItWithTheBud
 }
 
 func TestAttemptEagerMigrationsATimerFiringDuringALongMigrationAnotherActivationsDeadlineKeepsItsBound(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	chordStore := seeded(t, 250)
 	forever := make(chan struct{})
@@ -1276,6 +1304,7 @@ func TestAttemptEagerMigrationsATimerFiringDuringALongMigrationAnotherActivation
 }
 
 func TestAttemptEagerMigrationsAThrowingRowsFailsTheObjectBrokenTheTableMigratingARetryResumesAfterTheCommittedChunks(t *testing.T) {
+	t.Parallel()
 	chordStore := seeded(t, 250)
 	var crash atomic.Bool
 	crash.Store(true)
@@ -1334,6 +1363,7 @@ var (
 )
 
 func TestAttemptParkedAttemptsRunNoTimerWhileParkedButTheReportsNoDependencyDeadlineNoBackoffTheFactoryRunOnce(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var factories atomic.Int32
 	host, errs := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -1369,6 +1399,7 @@ func TestAttemptParkedAttemptsRunNoTimerWhileParkedButTheReportsNoDependencyDead
 }
 
 func TestAttemptParkedAttemptsPauseTheReadyTimeoutDeadlineWhileParkedTheOwnStepsGetTheBudgetLeft(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	slowType := mustContract(contracts.Local("app.slow", contracts.LocalDeclaration{
 		Version: 1,
@@ -1420,6 +1451,7 @@ func TestAttemptParkedAttemptsPauseTheReadyTimeoutDeadlineWhileParkedTheOwnSteps
 }
 
 func TestAttemptParkedAttemptsGoOnPastTheDependencyCheckADependencyLeavingLiveDuringTheOwnStepsChangesNothingR18(t *testing.T) {
+	t.Parallel()
 	dependencyType := mustContract(contracts.Local("app.dependency", contracts.LocalDeclaration{Params: contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -1504,6 +1536,7 @@ func pageActivations(recorder *telemetry.InMemoryTelemetryContext) []telemetry.R
 // attempt.test.ts › activation spans (slice 9) › a transient failure and its retry › is a root of the host's adapter, linked
 // to its first trigger; a retry's links to the attempt before
 func TestActivationSpansATransientFailureAndItsRetryIsARootOfTheHostsAdapterLinkedToItsFirstTriggerARetrysLinksToTheAttemptBefore(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	loop := newScopeLoop()
 	var fail atomic.Bool
@@ -1562,6 +1595,7 @@ func TestActivationSpansATransientFailureAndItsRetryIsARootOfTheHostsAdapterLink
 
 // › ends `parked` with the cause, records the park's duration, and resumes in a new span linked to it
 func TestActivationSpansEndParkedWithTheCauseRecordTheParksDurationAndResumeInANewSpanLinkedToIt(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	opened := make(chan struct{})
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return serveDepAndPage(h, opened) }, loadedOptions{Telemetry: recorder})
@@ -1605,6 +1639,7 @@ func TestActivationSpansEndParkedWithTheCauseRecordTheParksDurationAndResumeInAN
 
 // › records how a parked attempt ended in a short span linked to the parked one (review L4)
 func TestActivationSpansRecordHowAParkedAttemptEndedInAShortSpanLinkedToTheParkedOne(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	never := make(chan struct{})
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return serveDepAndPage(h, never) }, loadedOptions{Telemetry: recorder})
@@ -1645,6 +1680,7 @@ func pageActivationSpan(host Host) (span telemetry.TelemetrySpan, found bool) {
 // attempt.test.ts › activation spans (slice 9) › starts nothing without an adapter that records. A host recording to an
 // adapter is the control: the same read finds the span there.
 func TestActivationSpansStartNothingWithoutAnAdapterThatRecords(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	for _, options := range []loadedOptions{{}, {Telemetry: recorder}} {
 		host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return servePage(h, nil) }, options)

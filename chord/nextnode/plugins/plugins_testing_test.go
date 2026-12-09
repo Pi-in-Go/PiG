@@ -163,6 +163,7 @@ func tpStatsPlugin(t *testing.T) string {
 // testing.test.ts › testPlugin › loads the plugin built against the API beside a stub; collects its contributions and lists what
 // it waits for.
 func TestTestPluginLoadsThePluginBuiltAgainstTheAPIBesideAStubCollectsItsContributionsAndListsWhatItWaitsFor(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	options := tpOpts(t, cache)
 	options.Stubs = []TestStub{tpNotesStub}
@@ -194,6 +195,7 @@ func TestTestPluginLoadsThePluginBuiltAgainstTheAPIBesideAStubCollectsItsContrib
 
 // testing.test.ts › testPlugin › rejects a build production would refuse, and a setup that throws.
 func TestTestPluginRejectsABuildProductionWouldRefuseAndASetupThatThrows(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	root := t.TempDir()
 	old := writePlugin(t, root, "old", "@acme/old", map[string]string{
@@ -215,6 +217,7 @@ func TestTestPluginRejectsABuildProductionWouldRefuseAndASetupThatThrows(t *test
 // testing.test.ts › testPlugin › builds as production by default: the per-kind check active, api required with versioned modules
 // (Opus M5).
 func TestTestPluginBuildsAsProductionByDefaultThePerKindCheckActiveAPIRequiredWithVersionedModules(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	dir := writePlugin(t, t.TempDir(), "peek", "@acme/peek", map[string]string{
 		"worker.ts":       "import { defineFacet } from \"@acme/app/v3\";\nimport { panel } from \"./contract.web.ts\";\nexport default defineFacet(() => console.log(panel));",
@@ -242,6 +245,7 @@ var tpFailingStub = TestStub{
 // in the given order); a failure of either alone is the message with that failure only. Go loads the stubs on a host of their
 // own (D502), so it joins the two lists to the same message.
 func TestTestPluginJoinsAGoStubsSetupFailureAndThePluginsOwnAsOneSetupFailed(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	root := t.TempDir()
 	throwing := writePlugin(t, root, "throwing", "@acme/throwing", map[string]string{
@@ -288,6 +292,7 @@ func tpOne(name, member string) *contracts.Contract {
 
 // testing.test.ts › testPlugin › tests a single-file plugin and a plugin in a checkout of several (Opus L4).
 func TestTestPluginTestsASingleFilePluginAndAPluginInACheckoutOfSeveralOpusL4(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{"hello.worker.ts": strings.Join([]string{
@@ -320,6 +325,7 @@ func TestTestPluginTestsASingleFilePluginAndAPluginInACheckoutOfSeveralOpusL4(t 
 // testing.test.ts › testPlugin › collects until no new registry appears: an object live after the first collection contributes
 // too (Sol).
 func TestTestPluginCollectsUntilNoNewRegistryAppearsAnObjectLiveAfterTheFirstCollectionContributesTooSol(t *testing.T) {
+	t.Parallel()
 	dir := writePlugin(t, t.TempDir(), "chain", "@acme/chain", map[string]string{"worker.ts": strings.Join([]string{
 		`import { constant, defineFacet, defineRegistry, local, str } from "@acme/app/v3";`,
 		`const A = defineRegistry("acme.a", { version: 1 });`,
@@ -338,6 +344,7 @@ func TestTestPluginCollectsUntilNoNewRegistryAppearsAnObjectLiveAfterTheFirstCol
 
 // testing.test.ts › testPlugin › waits for slow activations a collection woke before it looks again (Opus R1).
 func TestTestPluginWaitsForSlowActivationsACollectionWokeBeforeItLooksAgainOpusR1(t *testing.T) {
+	t.Parallel()
 	dir := writePlugin(t, t.TempDir(), "slow", "@acme/slow", map[string]string{"worker.ts": strings.Join([]string{
 		`import { constant, defineFacet, defineRegistry, local, str } from "@acme/app/v3";`,
 		`const A = defineRegistry("acme.a", { version: 1 });`,
@@ -368,6 +375,7 @@ func TestTestPluginWaitsForSlowActivationsACollectionWokeBeforeItLooksAgainOpusR
 // which no scheduler changes: the registry is collected at its high version end to end, and `olderAs` of that version holds
 // none of the adapters of the versions below it however many are looked up.
 func TestTestPluginServesARegistryContributedAtAHighVersionWithoutAnAdapterPerOlderVersionSol(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	options := tpOpts(t, cache)
 	dir := writePlugin(t, t.TempDir(), "high", "@acme/high", map[string]string{
@@ -413,6 +421,7 @@ console.log(JSON.stringify({ held: Reflect.ownKeys(accepts).length, answers, ada
 
 // testing.test.ts › testPlugin › takes no kind from test and declaration files (Opus N6).
 func TestTestPluginTakesNoKindFromTestAndDeclarationFilesOpusN6(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"hello.worker.ts": "import { defineFacet } from \"@acme/app/v3\";\nexport default defineFacet(() => {});",
@@ -433,6 +442,7 @@ func TestTestPluginTakesNoKindFromTestAndDeclarationFilesOpusN6(t *testing.T) {
 // with that error as it is, where a setup that throws is `testPlugin: setup failed: ...` (the case above). D502 had the first
 // wrapped too; the evaluation's own error is returned, as a *NodeError of the Node host's throw.
 func TestTestPluginRejectsAScriptThatThrowsWhileItEvaluatesWithItsOwnError(t *testing.T) {
+	t.Parallel()
 	dir := writePlugin(t, t.TempDir(), "boom", "@acme/boom", map[string]string{
 		"worker.ts": "import { defineFacet } from \"@acme/app/v3\";\nthrow new Error(\"boom\");\nexport default defineFacet(() => {});",
 	}, nil)

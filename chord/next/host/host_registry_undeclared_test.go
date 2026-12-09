@@ -36,6 +36,7 @@ func servingNames() HostFacet {
 
 // Mirrors "registry_undeclared › reports at load's publication a registry with contributions and no provider, naming its contributors".
 func TestRegistryUndeclaredReportsAtLoadsPublicationARegistryWithContributionsAndNoProviderNamingItsContributors(t *testing.T) {
+	t.Parallel()
 	host, errs := rvPlugins(t, HostOptions{}, contributingPlugin("b"), contributingPlugin("a"))
 	want := [][2]any{{"app.names", []string{"a", "b"}}}
 	if got := undeclaredReports(errs); !reflect.DeepEqual(got, want) {
@@ -46,6 +47,7 @@ func TestRegistryUndeclaredReportsAtLoadsPublicationARegistryWithContributionsAn
 
 // Mirrors "registry_undeclared › reports again at a reload only when the contributors change; a provider ends the episode".
 func TestRegistryUndeclaredReportsAgainAtAReloadOnlyWhenTheContributorsChangeAProviderEndsTheEpisode(t *testing.T) {
+	t.Parallel()
 	host, errs := rvPlugins(t, HostOptions{}, contributingPlugin("a"))
 	reload := func(plugins ...HostFacet) {
 		t.Helper()
@@ -87,6 +89,7 @@ func namesSetter(initial string) func(h FacetHost, _ FacetSelf) error {
 
 // Mirrors "registry_undeclared › reports a host-lifetime object's contribution entering a registry nobody serves, once across its restarts".
 func TestRegistryUndeclaredReportsAHostLifetimeObjectsContributionEnteringARegistryNobodyServesOnceAcrossItsRestarts(t *testing.T) {
+	t.Parallel()
 	host, errs := rvPlugins(t, HostOptions{}, rvPlugin("@app/setter", namesSetter("x")))
 	want := [][2]any{{"app.names", []string{"@app/setter"}}}
 	if got := undeclaredReports(errs); !reflect.DeepEqual(got, want) {
@@ -103,6 +106,7 @@ func TestRegistryUndeclaredReportsAHostLifetimeObjectsContributionEnteringARegis
 
 // Mirrors "registry_undeclared › reports nothing for a served registry or one without contributions".
 func TestRegistryUndeclaredReportsNothingForAServedRegistryOrOneWithoutContributions(t *testing.T) {
+	t.Parallel()
 	host, errs := rvPlugins(t, HostOptions{}, contributingPlugin("a"), servingNames())
 	_, err := host.Reload([]HostFacet{servingNames()}, background, ReloadOptions{})
 	must(t, err)

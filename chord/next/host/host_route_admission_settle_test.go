@@ -97,6 +97,7 @@ func constantAdmit(verdict delta.JsonValue) RouteAdmit {
 }
 
 func TestRouteAdmissionTheVerdictOfAReleasedOrCancelledDecisionTellsNobody(t *testing.T) {
+	t.Parallel()
 	t.Run("control: a settled denial is told to the hold", func(t *testing.T) {
 		r := newSettleRig(t, constantAdmit(Deny("no access")))
 		r.join(nil)
@@ -131,6 +132,7 @@ func TestRouteAdmissionTheVerdictOfAReleasedOrCancelledDecisionTellsNobody(t *te
 }
 
 func TestRouteAdmissionAGenuinelyBrokenDecisionIsTold(t *testing.T) {
+	t.Parallel()
 	t.Run("an admit that throws fails the hold broken", func(t *testing.T) {
 		r := newSettleRig(t, func(data.Principal, contracts.Address, AdmitSelf) (any, error) {
 			return nil, errors.New("the admit threw")

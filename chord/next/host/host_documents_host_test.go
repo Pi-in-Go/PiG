@@ -60,6 +60,7 @@ func restartableGet(t testing.TB, run *restartableRunner) error {
 
 // slot.test.ts "across attempts › keep them across a throwing factory: only a factory that returns drops what it does not declare".
 func TestSlotAcrossAttemptsKeepThemAcrossAThrowingFactoryOnlyAFactoryThatReturnsDropsWhatItDoesNotDeclare(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var handles []*singletonDoc
 	run := restartable(t, func(attempt int, self Self) {
@@ -94,6 +95,7 @@ func TestSlotAcrossAttemptsKeepThemAcrossAThrowingFactoryOnlyAFactoryThatReturns
 
 // slot.test.ts "across attempts › fail the attempt broken for a flipped keyed, an older version or a schema changed without a bump".
 func TestSlotAcrossAttemptsFailTheAttemptBrokenForAFlippedKeyedAnOlderVersionOrASchemaChangedWithoutABump(t *testing.T) {
+	t.Parallel()
 	strItems := contracts.Obj(contracts.Prop("items", contracts.Arr(contracts.Str())))
 	listV1 := listDefinition(t, 1, false, strItems, nil)
 	keyedList := listDefinition(t, 1, true, strItems, nil)
@@ -142,6 +144,7 @@ func prefsDefinition(t testing.TB, version int, schema contracts.Schema, persist
 
 // slot.test.ts "persisted singletons › fail the activation broken for a newer stored version or another fingerprint at the same version (D9)".
 func TestSlotPersistedSingletonsFailTheActivationBrokenForANewerStoredVersionOrAnotherFingerprintAtTheSameVersionD9(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	themeN := contracts.Obj(contracts.Prop("theme", contracts.Str()), contracts.Prop("n", contracts.Int()))
 	light := func() *delta.JsonObject { return jsonObject("theme", "light", "n", 0.0) }
@@ -188,6 +191,7 @@ func TestSlotPersistedSingletonsFailTheActivationBrokenForANewerStoredVersionOrA
 
 // slot.test.ts "persisted singletons › refuse persisting without a stable identity or a store, and a flipped persist".
 func TestSlotPersistedSingletonsRefusePersistingWithoutAStableIdentityOrAStoreAndAFlippedPersist(t *testing.T) {
+	t.Parallel()
 	themeN := contracts.Obj(contracts.Prop("theme", contracts.Str()), contracts.Prop("n", contracts.Int()))
 	light := func() *delta.JsonObject { return jsonObject("theme", "light", "n", 0.0) }
 	prefs := prefsDefinition(t, 1, themeN, true, light)
@@ -245,6 +249,7 @@ var objCounterPersisted = func() *documents.DocumentDefinition {
 }()
 
 func TestObjectALiveObjectFailingLetsACommitAdmittedBeforeTheFailureAdoptAndPublishOnceDerivesAndDependentsIncluded(t *testing.T) {
+	t.Parallel()
 	doubled := mustContract(contracts.Local("app.doubled", contracts.LocalDeclaration{Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("double", contracts.Int())}}))
 	viewerType := mustContract(contracts.Local("app.double-viewer", contracts.LocalDeclaration{Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("tens", contracts.Int())}}))
 	chordStore, _, holdNextCommit := faultyStore(t)
@@ -316,6 +321,7 @@ func TestObjectALiveObjectFailingLetsACommitAdmittedBeforeTheFailureAdoptAndPubl
 }
 
 func TestObjectALiveObjectFailingStartsARetrysFactoryOnlyOnceACommitAdmittedBeforeTheFailureAdopted(t *testing.T) {
+	t.Parallel()
 	chordStore, _, holdNextCommit := faultyStore(t)
 	counterV1 := objCounterPersisted
 	counterV2, err := documents.DefineDocument("counter", documents.DocumentOptions{
@@ -373,6 +379,7 @@ func TestObjectALiveObjectFailingStartsARetrysFactoryOnlyOnceACommitAdmittedBefo
 }
 
 func TestObjectALiveObjectFailingKeepsItsStateMembersLastValuesForSameHostReadsALiveDependentsDeriveOverThemStaysLive(t *testing.T) {
+	t.Parallel()
 	viewerType := mustContract(contracts.Local("app.count-viewer", contracts.LocalDeclaration{Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("tens", contracts.Int())}}))
 	var mu sync.Mutex
 	var storeSelf Self
@@ -437,6 +444,7 @@ func TestObjectALiveObjectFailingKeepsItsStateMembersLastValuesForSameHostReadsA
 // transaction.test.ts "persisted documents in a transaction › a handler's commit held in the SQL past closeTimeout still adopts
 // before the object ends; the store stays usable".
 func TestTransactionPersistedDocumentsAHandlersCommitHeldInTheSQLPastCloseTimeoutStillAdoptsBeforeTheObjectEndsTheStoreStaysUsable(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	writer := mustContract(contracts.Local("app.writer", contracts.LocalDeclaration{Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("write", contracts.NewMethod())}}))
 	chordStore, _, holdNextCommit := faultyStore(t, true)

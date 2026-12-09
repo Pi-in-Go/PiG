@@ -34,6 +34,7 @@ func (r *recordingTB) Fatal(args ...any) {
 }
 
 func TestReceiveStopsTheTestAtTheGuardAndGoesOnWithNoZeroValue(t *testing.T) {
+	t.Parallel()
 	recorder := &recordingTB{}
 	never := make(chan *Reference)
 	done := make(chan struct{})
@@ -52,6 +53,7 @@ func TestReceiveStopsTheTestAtTheGuardAndGoesOnWithNoZeroValue(t *testing.T) {
 }
 
 func TestReceiveReturnsTheValueThatCame(t *testing.T) {
+	t.Parallel()
 	recorder := &recordingTB{}
 	came := make(chan int, 1)
 	came <- 7

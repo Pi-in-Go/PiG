@@ -29,6 +29,7 @@ func fusedReloadFixture(t *testing.T) []fusedEntry {
 // A Piglet without `build.fusedReload` bakes no source digest: the generated registry is byte-equal to the one a build wrote before the
 // key existed, so the Binary has nothing to compare and loads its fused members as it did.
 func TestFuseRegistryWithoutFusedReloadIsUnchanged(t *testing.T) {
+	t.Parallel()
 	for name, p := range map[string]*piglet.Piglet{
 		"no build section": {Name: "x"},
 		"build without it": {Name: "x", Build: &piglet.BuildSpec{ExtensionRealization: "fused"}},
@@ -50,6 +51,7 @@ func TestFuseRegistryWithoutFusedReloadIsUnchanged(t *testing.T) {
 
 // `build.fusedReload: source` bakes, for each fused member, the digest the host computes of the same source.
 func TestFuseRegistryWithFusedReloadSourceBakesTheSourceDigest(t *testing.T) {
+	t.Parallel()
 	entries := fusedReloadFixture(t)
 	if err := bakeFusedSourceDigests(&piglet.Piglet{Name: "x", Build: &piglet.BuildSpec{FusedReload: piglet.FusedReloadSource}}, entries); err != nil {
 		t.Fatal(err)

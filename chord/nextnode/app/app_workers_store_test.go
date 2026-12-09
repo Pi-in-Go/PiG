@@ -16,6 +16,7 @@ import (
 // resolve until that commit has landed. With the server's store not given to the workers, the exit is published at once: the stop
 // resolves while the commit is held. No other store has such a commit, so the test passes only with this store.
 func TestAppGivesItsWorkersTheServersStoreAWorkersExitIsPublishedAfterTheCommitsQueuedThere(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	notes := holdNotes(t, s, "p1")
 	defer notes.Release()

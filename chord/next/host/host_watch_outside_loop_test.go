@@ -131,6 +131,7 @@ func (h *gapHost) landing(t *testing.T) (committed func()) {
 }
 
 func TestAWatchOpenedFromOutsideTheLoopIsToldOfAChangeCommittedWhileItOpened(t *testing.T) {
+	t.Parallel()
 	h := newGapHost(t)
 	committed := h.landing(t)
 	watch, err := h.source.Watch(memberBackground)
@@ -158,6 +159,7 @@ func TestAWatchOpenedFromOutsideTheLoopIsToldOfAChangeCommittedWhileItOpened(t *
 }
 
 func TestAnObserverAttachedFromOutsideTheLoopIsToldOfAChangeCommittedWhileItAttached(t *testing.T) {
+	t.Parallel()
 	h := newGapHost(t)
 	committed := h.landing(t)
 	observer := &gapObserver{}
@@ -175,6 +177,7 @@ func TestAnObserverAttachedFromOutsideTheLoopIsToldOfAChangeCommittedWhileItAtta
 }
 
 func TestASubscriberAddedFromOutsideTheLoopIsToldOfAChangeCommittedWhileItWasAdded(t *testing.T) {
+	t.Parallel()
 	h := newGapHost(t)
 	committed := h.landing(t)
 	observer := &gapObserver{}
@@ -188,6 +191,7 @@ func TestASubscriberAddedFromOutsideTheLoopIsToldOfAChangeCommittedWhileItWasAdd
 // A caller in a section (a factory, a method handler) opens its watch inline, without waiting for the loop it holds; a
 // watch opened once the source ended is ended, from outside the loop too.
 func TestAWatchOpenedInsideASectionOpensInlineAndOneOpenedAfterTheSourceEndedIsEnded(t *testing.T) {
+	t.Parallel()
 	h := newGapHost(t)
 	var watch chord.NativeWatchHandle[any]
 	var err error

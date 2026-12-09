@@ -46,6 +46,7 @@ func unboundLogsOf(requests ...*recordingRequest) [][]string {
 }
 
 func TestTheIndexWakesEveryRequestAtThePublicationOutOfTheIndexFirstADeletedOneIsNotWoken(t *testing.T) {
+	t.Parallel()
 	index := newUnboundIndex(newUnboundClock(nil, func(unboundLong) {}))
 	a, b, c := unboundRequestOf(nil), unboundRequestOf(nil), unboundRequestOf(nil)
 	index.add("app.a", a, nil)
@@ -64,6 +65,7 @@ func TestTheIndexWakesEveryRequestAtThePublicationOutOfTheIndexFirstADeletedOneI
 }
 
 func TestTheIndexWakesTheRequestsOfTheNamesAReloadServesOnlyCarryOverPublicationsWakePerName(t *testing.T) {
+	t.Parallel()
 	index := newUnboundIndex(newUnboundClock(nil, func(unboundLong) {}))
 	a, b, c := unboundRequestOf(nil), unboundRequestOf(nil), unboundRequestOf(nil)
 	index.add("app.a", a, nil)
@@ -86,6 +88,7 @@ func TestTheIndexWakesTheRequestsOfTheNamesAReloadServesOnlyCarryOverPublication
 }
 
 func TestTheIndexEndsTheRequestsOfARevokedPrincipalOnlyAndEveryRequestAtTheHostsClose(t *testing.T) {
+	t.Parallel()
 	index := newUnboundIndex(newUnboundClock(nil, func(unboundLong) {}))
 	guest := unboundRequestOf(unboundGuest("guest"))
 	owner := unboundRequestOf(unboundGuest("owner"))
@@ -107,6 +110,7 @@ func TestTheIndexEndsTheRequestsOfARevokedPrincipalOnlyAndEveryRequestAtTheHosts
 // Own test, mirroring the wake order Pi's `Map` of names gives (insertion order of the names, the requests of a name in the
 // order they were added): a name that left the index and came back is woken last.
 func TestTheIndexWakesInInsertionOrderOfNamesAndRequests(t *testing.T) {
+	t.Parallel()
 	index := newUnboundIndex(newUnboundClock(nil, func(unboundLong) {}))
 	var order []string
 	named := func(name string) *funcRequest {
@@ -130,6 +134,7 @@ func TestTheIndexWakesInInsertionOrderOfNamesAndRequests(t *testing.T) {
 // Own test, mirroring `revoke`: a request an earlier end removed from the index is not visited again, though it was in
 // the index under two names when the walk began.
 func TestTheIndexRevokeSkipsARequestAnEarlierEndRemoved(t *testing.T) {
+	t.Parallel()
 	index := newUnboundIndex(newUnboundClock(nil, func(unboundLong) {}))
 	var ends []string
 	var shared *funcRequest
@@ -222,6 +227,7 @@ func indexedHolds(host Host) []weak.Pointer[hold] {
 
 // Mirrors unbound.test.ts "references waiting in the index › after the publication: a type served binds; one not served waits failed { waiting }".
 func TestHostReferencesWaitingInTheIndexAfterThePublicationATypeServedBindsOneNotServedWaitsFailedWaiting(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@test/a", Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error { return serveInfo(h) })}}, background))
 	info, err := host.Hold(background, unboundInfo, jsonObject(), GetOptions{})
@@ -250,6 +256,7 @@ func TestHostReferencesWaitingInTheIndexAfterThePublicationATypeServedBindsOneNo
 
 // Mirrors "references waiting in the index › leave nothing behind once released, before and after the publication (GC)".
 func TestHostReferencesWaitingInTheIndexLeaveNothingBehindOnceReleased(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, host)
 	var weaks []weak.Pointer[binding]
@@ -349,6 +356,7 @@ func early(t *testing.T) (Host, *RawPeer, *link.MemoryLink, *link.MemoryLink) {
 
 // Mirrors "holds waiting in the index › wait for the publication without a word, then are refused failed { waiting } and kept".
 func TestHostHoldsWaitingInTheIndexWaitForThePublicationWithoutAWordThenAreRefused(t *testing.T) {
+	t.Parallel()
 	host, peer, _, _ := early(t)
 	if kinds := peer.Kinds(); !reflect.DeepEqual(kinds, []string{"hello"}) {
 		t.Fatalf("kinds = %v, want [hello]", kinds)
@@ -366,6 +374,7 @@ func TestHostHoldsWaitingInTheIndexWaitForThePublicationWithoutAWordThenAreRefus
 
 // Mirrors "holds waiting in the index › leave nothing behind once their link closed, before and after the publication (GC)".
 func TestHostHoldsWaitingInTheIndexLeaveNothingBehindOnceTheirLinkClosed(t *testing.T) {
+	t.Parallel()
 	before, _, beforeLink, beforePeer := early(t)
 	var weaks []weak.Pointer[hold]
 	weaks = append(weaks, indexedHolds(before)...)
@@ -391,6 +400,7 @@ func TestHostHoldsWaitingInTheIndexLeaveNothingBehindOnceTheirLinkClosed(t *test
 // Ports unbound.test.ts `describe("what waits unserved (slice 12 §6, testPlugin)")`: lists the index's names sorted, and
 // the host the names no plugin serves.
 func TestWhatWaitsUnservedListsTheIndexsNamesSortedAndTheHostTheNamesNoPluginServes(t *testing.T) {
+	t.Parallel()
 	index := newUnboundIndex(newUnboundClock(nil, func(unboundLong) {}))
 	index.add("b", unboundRequestOf(nil), nil)
 	index.add("a", unboundRequestOf(nil), nil)

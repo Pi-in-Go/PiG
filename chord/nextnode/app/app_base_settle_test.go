@@ -15,6 +15,7 @@ import (
 // second event's comparison sees the original bytes again; Settle must not return while that comparison is still in
 // flight.
 func TestAppBaseMarkIsWithdrawnAfterTruncateAndSameBytesRewriteOnceSettled(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for file, text := range map[string]string{"api/v1.ts": "export {};", "start.ts": "export {};"} {
 		path := filepath.Join(dir, file)

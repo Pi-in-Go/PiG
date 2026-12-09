@@ -13,6 +13,7 @@ import (
 // staging directory; packStore writes to a staging file and renames it last, so an ended context leaves no target either.
 
 func TestUnpackDataStopsAtTheEntryAfterTheContextEndsLeavingNothing(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	if err := PackData(background, hostDirectory(t, base), archiveManifest, serverPart(t, base), filepath.Join(base, "out.tar")); err != nil {
 		t.Fatal(err)
@@ -29,6 +30,7 @@ func TestUnpackDataStopsAtTheEntryAfterTheContextEndsLeavingNothing(t *testing.T
 }
 
 func TestPackDataWithAnEndedContextLeavesNeitherATargetNorAStagingDirectory(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	dir := hostDirectory(t, base)
 	ctx, cancel := context.WithCancel(background)

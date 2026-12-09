@@ -73,6 +73,7 @@ func blobNames(t *testing.T, dir string) []string {
 }
 
 func TestCopyCopiesARunningHostsIndexAndBlobsAndNothingElseOfItsStore(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	facet, notes := notesFacet(t)
 	source := filesOf(t, fixtureOptions{Dir: filepath.Join(base, "source"), Extra: []host.HostFacet{facet}})
@@ -147,6 +148,7 @@ func TestCopyCopiesARunningHostsIndexAndBlobsAndNothingElseOfItsStore(t *testing
 }
 
 func TestCopyRefusesATargetThatExistsAFailedCopyLeavesNothing(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	source := filesOf(t, fixtureOptions{Dir: filepath.Join(base, "source")})
 	file := source.putIn("s", "a", "a", "mime", "x")

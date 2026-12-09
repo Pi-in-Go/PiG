@@ -79,6 +79,7 @@ func metaGet(t *testing.T, meta *plugins.NodeReference, id string) (string, []st
 }
 
 func TestAppCarriesTheServersRecordsAndRowsOfTheAddressCopiedRefusedReplacedAndDeletedWithIt(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin, "meta": metaPlugin}, projectOptions(t))
 	// A local type a plugin serves is the NodeHost's (Pi's `app.host.get`: one host; D462, as the echo plugin's test gets it).
 	meta, err := s.app.Node.Get(background, metaStore, delta.NewJsonObject(0), host.GetOptions{})
@@ -173,6 +174,7 @@ func (n *refusingNode) DeleteHostData(address contracts.Address, ctx context.Con
 }
 
 func TestAppOrdersAnImportAndADeleteAroundTheServersCommitUndoneBeforeItKeptAfterAnUnknownOutcome(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin, "meta": metaPlugin}, projectOptions(t))
 	projects := filepath.Join(s.dataDir, "workers", "project")
 	textOf := func(id string) string {
@@ -254,6 +256,7 @@ func TestAppOrdersAnImportAndADeleteAroundTheServersCommitUndoneBeforeItKeptAfte
 }
 
 func TestAppRefusesAnArchiveOfFormat1WithPisMessage(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	old := ArchiveManifest{Format: 1, App: "chord-test", API: "v1", Address: ArchiveAddress{Kind: "project", Key: "project|p1"}}
 	archive := filepath.Join(t.TempDir(), "old.tar")
@@ -265,6 +268,7 @@ func TestAppRefusesAnArchiveOfFormat1WithPisMessage(t *testing.T) {
 }
 
 func TestAppRefusesAnArchiveOfAnotherKindOfAddress(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	other := ArchiveManifest{Format: 2, App: "chord-test", API: "v1", Address: ArchiveAddress{Kind: "team", Key: "team|t1"}}
 	archive := filepath.Join(t.TempDir(), "team.tar")
@@ -273,6 +277,7 @@ func TestAppRefusesAnArchiveOfAnotherKindOfAddress(t *testing.T) {
 }
 
 func TestAppRefusesAnExistingDirectoryUnlessReplacedBeforeUnpackingAnything(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	if err := os.MkdirAll(filepath.Join(s.dataDir, "workers", "project", "project%7Cp2"), 0o700); err != nil {
 		t.Fatal(err)
@@ -282,6 +287,7 @@ func TestAppRefusesAnExistingDirectoryUnlessReplacedBeforeUnpackingAnything(t *t
 
 // unknownImportError keeps the commit's rejection as its cause, not in its message.
 func TestUnknownImportErrorKeepsTheCommitsRejectionAsItsCause(t *testing.T) {
+	t.Parallel()
 	cause := errors.New("storage")
 	err := (&App{}).unknownImport(projectAddress("p2"), "", cause)
 	if !errors.Is(err, cause) || strings.Contains(err.Error(), "storage") {
@@ -326,6 +332,7 @@ func exportedProject(t *testing.T, s started) string {
 // ends as Pi's undo flow leaves a refused one: the old directory back, the new one gone, the NodeHost's data of the address as before
 // (a refused import deletes what it put; a replace puts the old part back).
 func TestAppUndoesTheNodeHostsCommitWhenTheGoHostsFailsDefinitely(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin, "meta": metaPlugin}, projectOptions(t))
 	meta, err := s.app.Node.Get(background, metaStore, delta.NewJsonObject(0), host.GetOptions{})
 	if err != nil {
@@ -379,6 +386,7 @@ func TestAppUndoesTheNodeHostsCommitWhenTheGoHostsFailsDefinitely(t *testing.T) 
 
 // The rollback of the NodeHost's commit fails too: both errors are reported and the directories stay as after an unknown outcome.
 func TestAppReportsBothErrorsWhenTheNodeHostsRollbackFailsToo(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	archive := exportedProject(t, s)
 	rollback := data.Invalid(data.ReasonArgs, "the rollback is refused")
@@ -397,6 +405,7 @@ func TestAppReportsBothErrorsWhenTheNodeHostsRollbackFailsToo(t *testing.T) {
 
 // An unknown outcome of the Go host's commit keeps the unknown-outcome message and undoes nothing.
 func TestAppKeepsTheNewDirectoryWhenTheGoHostsCommitHasAnUnknownOutcome(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	archive := exportedProject(t, s)
 	unknown := data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Reason: data.ReasonStorageFailed, Message: "store: storage failed"}, nil)
@@ -426,6 +435,7 @@ func textOfProject(t *testing.T, s started, id string) string {
 // An archive with no records of the Go host's owners replaces the Go host's data of the address by nothing under replace: Pi's replace
 // removes the address's data. Without replace the Go host's refusal is asked all the same (the next test).
 func TestAppReplacesTheGoHostsDataByNothingWhenTheArchiveHasNoPartOfIt(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	archive := exportedProject(t, s)
 	address := projectAddress("p2")
@@ -480,6 +490,7 @@ func goHostHolds(t *testing.T, s started, address contracts.Address) {
 // made (its `server.archive` has no record of an owner the Go host serves) still has the Go host's refusal asked, and when it refuses after
 // the NodeHost's part was imported the NodeHost is rolled back (its data of the address as before, the old directory back).
 func TestAppRefusesAPiMadeArchiveWhenTheGoHostHoldsDataOfTheAddressAndRollsTheNodeHostBack(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin, "meta": metaPlugin}, projectOptions(t))
 	meta, err := s.app.Node.Get(background, metaStore, delta.NewJsonObject(0), host.GetOptions{})
 	if err != nil {
@@ -500,6 +511,7 @@ func TestAppRefusesAPiMadeArchiveWhenTheGoHostHoldsDataOfTheAddressAndRollsTheNo
 }
 
 func TestUnknownOutcomeIsTheNodeHostsStorageFailedToo(t *testing.T) {
+	t.Parallel()
 	chord := data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Reason: data.ReasonStorageFailed, Message: "store: storage failed"}, nil)
 	if !unknownOutcome(chord) || !unknownOutcome(&plugins.NodeError{Name: "ChordError", Message: chord.Message, Chord: chord}) {
 		t.Fatal("storage_failed is not an unknown outcome")

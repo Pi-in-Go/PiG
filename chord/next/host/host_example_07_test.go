@@ -21,6 +21,7 @@ import (
 // --- 07-failures.ts ------------------------------------------------------------------------------------------------
 
 func TestExample07Failures(t *testing.T) {
+	t.Parallel()
 	remote := exLocal("example.remote", contracts.Params{}, contracts.Mem("status", exStr()))
 	inbox := exLocal("example.inbox", contracts.Params{exProp("user", exStr())}, contracts.Mem("status", exStr()))
 	mirror := exLocal("example.mirror", contracts.Params{exProp("id", exInt())}, contracts.Mem("status", exStr()))

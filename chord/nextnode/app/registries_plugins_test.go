@@ -121,6 +121,7 @@ func workerReader(t testing.TB, s started, contract *contracts.Contract) interfa
 
 // Pi translations.test.ts:68 on the server (`app.ts:386`): the registry a plugin's object reads lists what another plugin contributed.
 func TestAppServerPluginReadsAnotherServerPluginsTranslationsFromItsRegistry(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{
 		"french": contributesCatalog("server.ts", "fr"),
 		"reader": {"server.ts": registryRead("Translations", localesOf, "server")},
@@ -130,6 +131,7 @@ func TestAppServerPluginReadsAnotherServerPluginsTranslationsFromItsRegistry(t *
 
 // Pi translations.test.ts:68 on a worker (`worker.ts:85`).
 func TestAppWorkerPluginReadsAnotherWorkerPluginsTranslationsFromItsRegistry(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{
 		"french": contributesCatalog("worker.ts", "fr"),
 		"reader": {"worker.ts": registryRead("Translations", localesOf, "worker")},
@@ -142,6 +144,7 @@ func TestAppWorkerPluginReadsAnotherWorkerPluginsTranslationsFromItsRegistry(t *
 
 // The same through `Themes` (`themes.ts:35`, served on the server by `app.ts:384`).
 func TestAppServerPluginReadsAnotherServerPluginsThemesFromItsRegistry(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{
 		"dusk":   contributesTheme("server.ts", "dusk"),
 		"reader": {"server.ts": registryRead("Themes", themesOf, "server")},
@@ -153,6 +156,7 @@ func TestAppServerPluginReadsAnotherServerPluginsThemesFromItsRegistry(t *testin
 // reads `Themes` gets what Pi's gets, a failed registry, `registry chord.themes: no plugin serves it here` (`registries/record.ts:199`),
 // not a registry some other host serves.
 func TestAppWorkerPluginReadingThemesGetsNoPluginServesItHereAsPiWorkerHasNoThemesFacet(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{
 		"dusk":   contributesTheme("worker.ts", "dusk"),
 		"reader": {"worker.ts": registryRead("Themes", themesOf, "worker")},
@@ -173,6 +177,7 @@ func TestAppWorkerPluginReadingThemesGetsNoPluginServesItHereAsPiWorkerHasNoThem
 
 // Unloading the contributing plugin removes its catalog from the registry the reader reads (the Node record's `remove`).
 func TestAppRemovingTheContributingPluginRemovesItsCatalogFromTheReadersRegistry(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{
 		"french": contributesCatalog("server.ts", "fr"),
 		"reader": {"server.ts": registryRead("Translations", localesOf, "server")},
@@ -187,6 +192,7 @@ func TestAppRemovingTheContributingPluginRemovesItsCatalogFromTheReadersRegistry
 
 // A reload of the plugins keeps the contributions true: the contributing plugin reloaded with another catalog, then the reader reloaded.
 func TestAppReloadingThePluginsKeepsTheReadersTranslationsTrue(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{
 		"french": contributesCatalog("server.ts", "fr"),
 		"reader": {"server.ts": registryRead("Translations", localesOf, "server")},
@@ -207,6 +213,7 @@ func TestAppReloadingThePluginsKeepsTheReadersTranslationsTrue(t *testing.T) {
 // contribution to `Translations` is read by a Go reader of the Go host and not by a plugin; a plugin's is read by a plugin and not
 // by the Go host's reader. (Pi's one host serves both to both; no facet of the kit itself contributes to either registry.)
 func TestAppGoFacetsAndPluginsEachReadOnlyTheirOwnHostsTranslations(t *testing.T) {
+	t.Parallel()
 	german := host.HostFacet{Name: "go-catalog", Facet: host.DefineFacet(func(_ host.FacetHost, self host.FacetSelf) error {
 		return self.Contribute(registries.Registry[any, any](surfaces.Translations), []surfaces.Translation{{Namespace: "go.page", Locale: "de", Messages: surfaces.Catalog{"hello": "hallo"}}})
 	})}
@@ -235,6 +242,7 @@ func TestAppGoFacetsAndPluginsEachReadOnlyTheirOwnHostsTranslations(t *testing.T
 // (`translationsFacet()`) beside the one the app loads fails its load as in Pi (`registries/record.ts`), `registry chord.translations
 // is served twice (plugin "chord.translations")`: it is the Node host's rule, not a clash with the Go host's facet of the same name.
 func TestAppFailsAPluginThatServesTranslationsAgainBesideTheAppsFacetAsPiDoes(t *testing.T) {
+	t.Parallel()
 	options, _ := testOptions(t, nil)
 	writePlugin(t, options.Root, "again", "@test/again", map[string]string{"server.ts": `import { translationsFacet } from "@test/app/v1";
 export default translationsFacet();`})

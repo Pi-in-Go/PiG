@@ -12,6 +12,7 @@ import (
 // The container builder bakes the localized Piglet inside the container, so the localized Piglet must carry
 // build.closed (D202) and nothing else of build.
 func TestContainerLocalizedPigletKeepsClosed(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		build string

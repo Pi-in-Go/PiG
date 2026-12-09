@@ -55,6 +55,7 @@ func fileSystemOf(path string) string {
 // none either. The directories are made in two places: Go's temporary directory (a tmpfs in some images) and beside the test, in the
 // working tree (the file system of the checkout), and the file system of each is logged.
 func TestIdentityOfADirectoryCarriesItsBirthTimeWhereTheSystemHasOneAndARemadeDirectoryDiffers(t *testing.T) {
+	t.Parallel()
 	tree, err := os.MkdirTemp(".", ".identity-birth-")
 	if err != nil {
 		t.Fatal(err)

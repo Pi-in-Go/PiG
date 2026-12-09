@@ -9,6 +9,7 @@ import (
 // The test seam of an attempt's admission hop (internal/admitseam): unset, the hop is exactly a Queue call; held, it waits for
 // the test.
 func TestAdmitseamHold(t *testing.T) {
+	t.Parallel()
 	newAttempt := func(t *testing.T) (*chordHost, *attempt) {
 		t.Helper()
 		h := newHost(t, HostOptions{OnError: func(HostError) {}}).(*chordHost)

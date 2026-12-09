@@ -63,6 +63,7 @@ func expectLog(t *testing.T, got []string, want ...string) {
 
 // path.test.ts: a path › asks for a link when it gets a holder without one; holds every holder on each link it gets
 func TestPathAsksForALinkAndHoldsEveryHolderOnEachLink(t *testing.T) {
+	t.Parallel()
 	rig := newPathRig()
 	changes := 0
 	p := newPath(func(pathEvent) { changes++ }, nil, nil)
@@ -85,6 +86,7 @@ func TestPathAsksForALinkAndHoldsEveryHolderOnEachLink(t *testing.T) {
 
 // path.test.ts: a path › tells every holder when its link drops, then asks for the next; a stale link's drop is ignored
 func TestPathTellsHoldersWhenItsLinkDrops(t *testing.T) {
+	t.Parallel()
 	rig := newPathRig()
 	changes := 0
 	p := newPath(func(pathEvent) { changes++ }, nil, nil)
@@ -112,6 +114,7 @@ func TestPathTellsHoldersWhenItsLinkDrops(t *testing.T) {
 
 // path.test.ts: a path › reports its last holder's detach: no later link holds it
 func TestPathReportsItsLastHoldersDetach(t *testing.T) {
+	t.Parallel()
 	rig := newPathRig()
 	changes := 0
 	p := newPath(func(pathEvent) { changes++ }, nil, nil)
@@ -136,6 +139,7 @@ func TestPathReportsItsLastHoldersDetach(t *testing.T) {
 
 // path.test.ts: a path › says what changed: a holder attached without a link, a drop, the last release; fails its holders waiting
 func TestPathSaysWhatChangedAHolderAttachedWithoutALinkADropTheLastReleaseFailsItsHoldersWaiting(t *testing.T) {
+	t.Parallel()
 	rig := newPathRig()
 	var events []pathEventKind
 	p := newPath(func(event pathEvent) { events = append(events, event.kind) }, nil, nil)
@@ -155,6 +159,7 @@ func TestPathSaysWhatChangedAHolderAttachedWithoutALinkADropTheLastReleaseFailsI
 // path.test.ts: a path › counts a join to a held holder as a request without a link (a failed route resolves again),
 // none with one (Pi main 47e9d74f9)
 func TestPathCountsAJoinToAHeldHolderAsARequestWithoutALinkNoneWithOne(t *testing.T) {
+	t.Parallel()
 	rig := newPathRig()
 	var events []pathEventKind
 	p := newPath(func(event pathEvent) { events = append(events, event.kind) }, nil, nil)
@@ -283,6 +288,7 @@ var deniedCause = data.FailureCause{Kind: data.FailureDenied, Error: data.NewCho
 
 // path.test.ts: a gated path (slice 14 §2.3) › holds only what its gate admits on its links, and wants a link only for those
 func TestGatedPathHoldsOnlyWhatItsGateAdmitsOnItsLinksAndWantsALinkOnlyForThose(t *testing.T) {
+	t.Parallel()
 	g := gatedPathRig(t, "a")
 	a, b := g.holder("a"), g.holder("b")
 	first := g.newLink("1")
@@ -316,6 +322,7 @@ func TestGatedPathHoldsOnlyWhatItsGateAdmitsOnItsLinksAndWantsALinkOnlyForThose(
 
 // path.test.ts: a gated path (slice 14 §2.3) › forwards a holder a denial released on the link only behind a fence; one never forwarded needs none
 func TestGatedPathForwardsAHolderADenialReleasedOnTheLinkOnlyBehindAFenceOneNeverForwardedNeedsNone(t *testing.T) {
+	t.Parallel()
 	g := gatedPathRig(t, "a")
 	a, b := g.holder("a"), g.holder("b")
 	first := g.newLink("1")
@@ -346,6 +353,7 @@ func TestGatedPathForwardsAHolderADenialReleasedOnTheLinkOnlyBehindAFenceOneNeve
 
 // path.test.ts: a gated path (slice 14 §2.3) › a holder its gate takes back when the link is lost wants no link, and is on none until it is forwarded again
 func TestGatedPathAHolderItsGateTakesBackWhenTheLinkIsLostWantsNoLinkAndIsOnNoneUntilItIsForwardedAgain(t *testing.T) {
+	t.Parallel()
 	g := gatedPathRig(t, "a")
 	a := g.holder("a")
 	first, second := g.newLink("1"), g.newLink("2")
@@ -376,6 +384,7 @@ func TestGatedPathAHolderItsGateTakesBackWhenTheLinkIsLostWantsNoLinkAndIsOnNone
 
 // path.test.ts: a gated path (slice 14 §2.3) › a denial before the fence ran cancels it; a lost link drops it, and the next link holds what is admitted
 func TestGatedPathADenialBeforeTheFenceRanCancelsItALostLinkDropsItAndTheNextLinkHoldsWhatIsAdmitted(t *testing.T) {
+	t.Parallel()
 	g := gatedPathRig(t, "a")
 	a := g.holder("a")
 	first, second := g.newLink("1"), g.newLink("2")

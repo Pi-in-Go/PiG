@@ -15,6 +15,7 @@ import (
 // --- 21-persisted-documents.ts -------------------------------------------------------------------------------------
 
 func TestExample21PersistedDocuments(t *testing.T) {
+	t.Parallel()
 	// A persisted singleton: loaded once when its object activates; every 20th stored change is a new base.
 	tags := exDefineState("tags", documents.DocumentOptions{
 		Schema:  exObj(exProp("tags", exArr(exStr()))),

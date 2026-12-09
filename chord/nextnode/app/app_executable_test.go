@@ -84,6 +84,7 @@ func TestAppComparesTheServersOwnCodeFromItsExecutableWithNoBaseGivenMarkedAndCl
 }
 
 func TestAppStartsWhenItsExecutableCannotBeReadReportedNotCompared(t *testing.T) {
+	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "no-such-server")
 	s := startTestApp(t, nil, func(o *AppOptions) { o.executable = func() (string, error) { return missing, nil } })
 	s.errors.expect()
@@ -99,6 +100,7 @@ func TestAppStartsWhenItsExecutableCannotBeReadReportedNotCompared(t *testing.T)
 // The programs `go run` and `go test` build lie under a go-build work directory: never compared, as Pi never compares an entry under
 // `node_modules` (an npm-installed app, a test runner); the tests of this package run as such a program.
 func TestAppDoesNotCompareAnExecutableUnderTheGoBuildCache(t *testing.T) {
+	t.Parallel()
 	for path, want := range map[string]bool{
 		"/tmp/go-build123456/b001/exe/server":       true,
 		"/var/folders/x/T/go-build99/b001/app.test": true,
@@ -182,6 +184,7 @@ func startWithExecutable(t *testing.T, modified, began time.Time) started {
 // Pi's `marks a file of its own code edited right after the start, before the scan read it (Node loaded the old)`: the executable's
 // bytes read now may not be the running process's, as its timestamps are after the process started.
 func TestAppMarksAnExecutableEditedAfterTheProcessStartedBeforeItWasRead(t *testing.T) {
+	t.Parallel()
 	// The mtime is now (the file was just written), the process started an hour ago; the ctime is now too.
 	s := startWithExecutable(t, time.Now(), time.Now().Add(-time.Hour))
 	if len(s.app.Plugins.Component.Marks().Base) == 0 {
@@ -193,6 +196,7 @@ func TestAppMarksAnExecutableEditedAfterTheProcessStartedBeforeItWasRead(t *test
 // the slack is no edit since the start (the ctime, which a rewrite sets, is the one of the file's creation here: now, but the
 // process started after it).
 func TestAppDoesNotMarkAnExecutableStampedInTheFutureComparedByItsBytes(t *testing.T) {
+	t.Parallel()
 	// mtime tomorrow, process started in an hour (so the ctime, now, is before the start too): neither timestamp is in range.
 	s := startWithExecutable(t, time.Now().Add(24*time.Hour), time.Now().Add(time.Hour))
 	if len(s.app.Plugins.Component.Marks().Base) > 0 {
@@ -203,6 +207,7 @@ func TestAppDoesNotMarkAnExecutableStampedInTheFutureComparedByItsBytes(t *testi
 // A program under the go-build cache is skipped before it is read: one the process cannot read is not the server's code that cannot
 // be read, so nothing is reported for it (the skip needs no bytes).
 func TestAppSkipsAGoBuildProgramBeforeReadingIt(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("the file's mode does not keep this user from reading it")
 	}
@@ -228,6 +233,7 @@ func TestAppSkipsAGoBuildProgramBeforeReadingIt(t *testing.T) {
 // import) and the server starts with the app's own plugins running; only the app's root (required) stops a start (see
 // TestAppFailsWhenAPluginOfTheAppsRootFailsWithEverythingClosed).
 func TestAppStartsWhenAnOptionalPluginsFacetImportsAFileThatIsNotThereItsBuildFailsAndTheRestRuns(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, func(o *AppOptions) {
 		writePlugin(t, filepath.Join(o.DataDir, "plugins"), "optional", "@test/optional", map[string]string{
 			"server.ts": "import { missing } from \"./missing.ts\";\nexport default { setup: () => missing };",

@@ -127,6 +127,7 @@ func cdContracts(t *testing.T) map[string]*contracts.Contract {
 // ContractDataOf is the normal form the fingerprint hashes: the data hashes to the contract's fingerprint in Go, without a
 // Node host.
 func TestContractDataIsTheNormalFormTheFingerprintHashes(t *testing.T) {
+	t.Parallel()
 	for name, contract := range cdContracts(t) {
 		data, err := ContractDataOf(contract)
 		if err != nil {
@@ -146,6 +147,7 @@ func TestContractDataIsTheNormalFormTheFingerprintHashes(t *testing.T) {
 }
 
 func TestContractDataRefusesAValueThatIsNoDeclaredContract(t *testing.T) {
+	t.Parallel()
 	copied := *pcIndexContract
 	if _, err := ContractDataOf(&copied); err == nil {
 		t.Fatal("a copy of a contract was accepted")
@@ -158,6 +160,7 @@ func TestContractDataRefusesAValueThatIsNoDeclaredContract(t *testing.T) {
 // The Node host rebuilds every contract (control `describe`, node/contracts.mjs `contractOf`) with the same kind, name,
 // version and fingerprint: its Pi's `materialize` and the Go package's hash one normal form.
 func TestNodeRebuildsEveryContractWithTheSameFingerprint(t *testing.T) {
+	t.Parallel()
 	node, _, _ := loadOn(t, handmade(t, "@test/p", "worker", emptyFacet))
 	for name, contract := range cdContracts(t) {
 		got, err := node.Describe(contract, background)

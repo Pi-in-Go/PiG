@@ -37,6 +37,7 @@ func begunOf(t *testing.T, r reply) pairBegun {
 func anonymous(address string) PairingStarter { return PairingStarter{Address: address} }
 
 func TestPairsAClientCodeOwnerApprovalOneStatusPollWithTheTokenThenNothing(t *testing.T) {
+	t.Parallel()
 	s := pairServer(t, ownerPrincipal(), PairingLimits{})
 	defer s.close()
 	_, ownerToken, _ := s.issue(ownerPrincipal(), "owner", "device")
@@ -82,6 +83,7 @@ func TestPairsAClientCodeOwnerApprovalOneStatusPollWithTheTokenThenNothing(t *te
 }
 
 func TestRefusesAnUnknownPollSecret(t *testing.T) {
+	t.Parallel()
 	s := pairServer(t, ownerPrincipal(), PairingLimits{})
 	defer s.close()
 	if status := postJSON(s, PairPath+"/poll", map[string]any{"poll": "nope"}, nil).status; status != 404 {
@@ -93,6 +95,7 @@ func TestRefusesAnUnknownPollSecret(t *testing.T) {
 }
 
 func TestAnOwnerTheAppChoosesAloneApprovesGetsTheDeviceSignInAndIsNotCounted(t *testing.T) {
+	t.Parallel()
 	ada := adaUser()
 	s := pairServer(t, ada, PairingLimits{MaxPending: 1, PerAddress: 1})
 	defer s.close()
@@ -127,6 +130,7 @@ func TestAnOwnerTheAppChoosesAloneApprovesGetsTheDeviceSignInAndIsNotCounted(t *
 }
 
 func TestRefusesPairingsPastTheLimitPerClientAddressAndInAllWith429(t *testing.T) {
+	t.Parallel()
 	s := pairServer(t, ownerPrincipal(), PairingLimits{MaxPending: 5, PerAddress: 3})
 	var statuses []int
 	for range 4 {
@@ -148,6 +152,7 @@ func TestRefusesPairingsPastTheLimitPerClientAddressAndInAllWith429(t *testing.T
 }
 
 func TestFreesAClientAddressesPlaceOnceItsPairingEnds(t *testing.T) {
+	t.Parallel()
 	pairings := NewPairings(PairingLimits{PerAddress: 1})
 	first, ok := pairings.Begin("x", anonymous("a"))
 	if !ok {
@@ -170,6 +175,7 @@ func TestFreesAClientAddressesPlaceOnceItsPairingEnds(t *testing.T) {
 }
 
 func TestLetsTheSignedInOwnerPairPastTheCapsWithoutCountingIt(t *testing.T) {
+	t.Parallel()
 	s := pairServer(t, ownerPrincipal(), PairingLimits{MaxPending: 1, PerAddress: 1})
 	_, ownerToken, _ := s.issue(ownerPrincipal(), "owner", "device")
 	owner := bearer(ownerToken)
@@ -215,6 +221,7 @@ func TestPairingCodesExpireAfter10MinutesForTheOwnerAndThePollAlike(t *testing.T
 }
 
 func TestPairingCodesAreDistinct(t *testing.T) {
+	t.Parallel()
 	pairings := NewPairings(PairingLimits{MaxPending: 200})
 	codes := map[string]struct{}{}
 	for index := range 200 {
@@ -231,6 +238,7 @@ func TestPairingCodesAreDistinct(t *testing.T) {
 
 // Beyond Pi's tests: the address a pairing is counted against is the connection's peer address (HttpRequest.RemoteAddress).
 func TestPairingsOfOneAddressShareItsLimitAndTheLabelComesFromTheBody(t *testing.T) {
+	t.Parallel()
 	s := pairServer(t, ownerPrincipal(), PairingLimits{PerAddress: 1})
 	defer s.close()
 	_, ownerToken, _ := s.issue(ownerPrincipal(), "owner", "device")

@@ -84,6 +84,7 @@ func TestBuildNativeArtifactPrintsNoVetScopeNoteWithoutExternalModules(t *testin
 // links. Local member and workspace modules, Pig itself, and the SDK are
 // vetted or host source and are not listed.
 func TestMergeFusedModulesNamesUnvettedModulesAtTheSelectedVersion(t *testing.T) {
+	t.Parallel()
 	parent := t.TempDir()
 	alpha, beta, ws := filepath.Join(parent, "a-member"), filepath.Join(parent, "b-member"), filepath.Join(parent, "ws")
 	// alpha sorts first and requires the higher example.com/dep.
@@ -120,6 +121,7 @@ func TestMergeFusedModulesNamesUnvettedModulesAtTheSelectedVersion(t *testing.T)
 // The frontend member is fused and vetted like an extension member, so its
 // external modules are named too.
 func TestOverlayFuseNamesTheFrontendMembersUnvettedModules(t *testing.T) {
+	t.Parallel()
 	pigRoot := t.TempDir()
 	writeFixtureFile(t, filepath.Join(pigRoot, "go.mod"), "module example.com/pig\n\ngo 1.26\n")
 	member := t.TempDir()
@@ -138,6 +140,7 @@ func TestOverlayFuseNamesTheFrontendMembersUnvettedModules(t *testing.T) {
 }
 
 func TestFusedVetScopeNote(t *testing.T) {
+	t.Parallel()
 	if note := fusedVetScopeNote(nil); note != "" {
 		t.Fatalf("note without modules = %q", note)
 	}

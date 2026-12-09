@@ -66,6 +66,7 @@ func rsTooLarge(t testing.TB, what string, ref *Reference) {
 }
 
 func TestReferencesSharingOneWireHoldRetryAlone(t *testing.T) {
+	t.Parallel()
 	placed := func(t *testing.T, rig *rawProviderHost) *Reference {
 		t.Helper()
 		return rhHoldRef(t, rig.Client, rsPlaced, jsonObject())

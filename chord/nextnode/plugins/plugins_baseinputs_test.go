@@ -22,6 +22,7 @@ import (
 
 // Ports base-inputs.test.ts "hashes bytes with SHA-256, and records a file's bytes as it reads them".
 func TestBaseInputsHashBytesWithSHA256AndRecordAFilesBytesAsItReadsThem(t *testing.T) {
+	t.Parallel()
 	if got := model.ContentHash([]byte("abc")); got != sha256Hex("abc") {
 		t.Fatalf("ContentHash = %s", got)
 	}
@@ -43,6 +44,7 @@ func TestBaseInputsHashBytesWithSHA256AndRecordAFilesBytesAsItReadsThem(t *testi
 
 // Ports base-inputs.test.ts "loads every file of a build with esbuild's own loader and records each one's bytes".
 func TestBaseInputsRecordedSourcesLoadEveryFileWithEsbuildsOwnLoaderAndRecordEachOnesBytes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	files := map[string]string{
 		"main.ts":      "import data from \"./d.json\";\nimport styles from \"./s.module.css\";\nimport \"./g.css\";\nconsole.log(data.k, styles.x);\n",
@@ -118,6 +120,7 @@ func TestBaseInputsRecordedSourcesLoadEveryFileWithEsbuildsOwnLoaderAndRecordEac
 
 // hashFiles gives each file's hash in the order of the files, "" for one that cannot be read, however many there are.
 func TestHashFilesGivesEachFilesHashInOrderAndNothingForAnUnreadableOne(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	var files, want []string
 	for i := range 3*model.MaxComparers + 1 {

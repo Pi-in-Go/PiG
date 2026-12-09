@@ -88,6 +88,7 @@ func presenceTab(t testing.TB, server Host) (Host, *link.MemoryLink) {
 
 // presence.test.ts › host.references › lists every reference with the object's params, its principal and its incarnation.
 func TestHostReferencesListsEveryReferenceWithTheObjectsParamsItsPrincipalAndItsIncarnation(t *testing.T) {
+	t.Parallel()
 	hosts := linked(t, presenceServe, linkedOptions{Child: guestPrincipal("S1")})
 	server, client := hosts.Server, hosts.Client
 	notes := server.References(Notes)
@@ -114,6 +115,7 @@ func TestHostReferencesListsEveryReferenceWithTheObjectsParamsItsPrincipalAndIts
 
 // presence.test.ts › host.references › is made for the first ask with the references that exist then, and kept.
 func TestHostReferencesIsMadeForTheFirstAskWithTheReferencesThatExistThenAndKept(t *testing.T) {
+	t.Parallel()
 	hosts := linked(t, presenceServe, linkedOptions{})
 	_, err := hosts.Client.Get(background, Notes, jsonObject("session", "S1"), GetOptions{})
 	must(t, err)
@@ -128,6 +130,7 @@ func TestHostReferencesIsMadeForTheFirstAskWithTheReferencesThatExistThenAndKept
 
 // presence.test.ts › host.references › changes in the batch where a reference binds or ends: a watch gets one splice per change.
 func TestHostReferencesChangesInTheBatchWhereAReferenceBindsOrEndsAWatchGetsOneSplicePerChange(t *testing.T) {
+	t.Parallel()
 	hosts := linked(t, presenceServe, linkedOptions{})
 	server, client := hosts.Server, hosts.Client
 	watch, err := server.References(Notes).Watch(background)
@@ -241,6 +244,7 @@ func rawViewedTab(t testing.TB, server Host, viewed *contracts.Contract, drop *a
 // presence.test.ts › host.references › puts a departure discovered while a commit sends into the next batch: one state
 // message per commit (race 9).
 func TestHostReferencesPutsADepartureDiscoveredWhileACommitSendsIntoTheNextBatchOneStateMessagePerCommitRace9(t *testing.T) {
+	t.Parallel()
 	viewed := presenceViewed("count", "viewers")
 	server := presenceServer(t, func(h FacetHost) error {
 		if _, err := serveNotes(h, nil); err != nil {
@@ -302,6 +306,7 @@ func TestHostReferencesPutsADepartureDiscoveredWhileACommitSendsIntoTheNextBatch
 // presence.test.ts › host.references › completes a hold's bookkeeping before its presence entry publishes: a link closing
 // then leaks nothing.
 func TestHostReferencesCompletesAHoldsBookkeepingBeforeItsPresenceEntryPublishesALinkClosingThenLeaksNothing(t *testing.T) {
+	t.Parallel()
 	viewed := presenceViewed("viewers")
 	linger := 60 * time.Second
 	server := presenceServer(t, func(h FacetHost) error {
@@ -337,6 +342,7 @@ func TestHostReferencesCompletesAHoldsBookkeepingBeforeItsPresenceEntryPublishes
 // presence.test.ts › host.references › completes a release's bookkeeping before its departure publishes: a link closing
 // then leaves no lingering. The 50 ms linger runs on the host's virtual timers.
 func TestHostReferencesCompletesAReleasesBookkeepingBeforeItsDeparturePublishesALinkClosingThenLeavesNoLingering(t *testing.T) {
+	t.Parallel()
 	viewed := presenceViewed("viewers")
 	linger := 50 * time.Millisecond
 	timers := newScopeLoop()
@@ -432,6 +438,7 @@ func TestHostReferencesCountsTwoTabsThroughARelayAsTwoIncarnationsOnTheWorker(t 
 
 // presence.test.ts › host.references › has no entries for lingering objects.
 func TestHostReferencesHasNoEntriesForLingeringObjects(t *testing.T) {
+	t.Parallel()
 	kept := mustContract(contracts.Remote("app.kept", contracts.RemoteDeclaration{
 		Version:     1,
 		Params:      contracts.Params{},
@@ -462,6 +469,7 @@ func TestHostReferencesHasNoEntriesForLingeringObjects(t *testing.T) {
 
 // presence.test.ts › host.references › keeps no released reference (GC).
 func TestHostReferencesKeepsNoReleasedReferenceGC(t *testing.T) {
+	t.Parallel()
 	hosts := linked(t, presenceServe, linkedOptions{})
 	server := hosts.Server
 	server.References(Notes)
@@ -531,6 +539,7 @@ func (h *referencesHarness) list() []any {
 // presence.ts `remove`: `if (entry === undefined) continue`. A holder that has no entry (it was never listed, or already
 // gone) changes nothing, and does not stop the walk over the holders after it.
 func TestReferencesRemoveSkipsAHolderWithNoEntryAndGoesOnWithTheRest(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, Notes)
 	frames := h.watch()
 	h.scheduler.Wait()
@@ -557,6 +566,7 @@ func TestReferencesRemoveSkipsAHolderWithNoEntryAndGoesOnWithTheRest(t *testing.
 // presence.ts `remove`: an entry added in the same batch is spliced out of the pending additions, so the batch publishes
 // neither its addition nor its removal.
 func TestReferencesAnEntryAddedAndRemovedInOneBatchIsNeverPublished(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, Notes)
 	frames := h.watch()
 	h.scheduler.Wait()
@@ -590,6 +600,7 @@ func TestReferencesAnEntryAddedAndRemovedInOneBatchIsNeverPublished(t *testing.T
 
 // presence.ts `record`: a `Map.set` of a holder that is listed already keeps its place and takes the new entry.
 func TestReferencesRecordingAHolderAgainKeepsItsPlaceWithTheNewEntry(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, Notes)
 	first, second := h.holder("S1"), h.holder("S2")
 	h.refs.add(h.object, first, background)
@@ -605,6 +616,7 @@ func TestReferencesRecordingAHolderAgainKeepsItsPlaceWithTheNewEntry(t *testing.
 // presence.ts `#follows`: while nobody watches, a change is not folded: the list is dropped, nothing is kept of the change,
 // and the next read builds the list from the entries.
 func TestReferencesChangesWhileNobodyWatchesKeepNothingToFold(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, Notes)
 	first, second := h.holder("S1"), h.holder("S2")
 	h.refs.add(h.object, first, background)
@@ -619,6 +631,7 @@ func TestReferencesChangesWhileNobodyWatchesKeepNothingToFold(t *testing.T) {
 
 // presence.ts `record`: an entry has the principal only for a remote type; a local type's has none.
 func TestReferencesAnEntryOfALocalTypeHasNoPrincipal(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, NoteStore)
 	h.refs.add(h.object, h.holder("S1"), background)
 	nexttest.RequireJSONEqual(t, h.list(), []any{presenceEntry("S1", nil, "inc-S1")})
@@ -626,6 +639,7 @@ func TestReferencesAnEntryOfALocalTypeHasNoPrincipal(t *testing.T) {
 
 // presence.ts `deliver`: a frame of the list is a value, never a retirement of the source.
 func TestReferencesFramesAreNotRetirements(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, Notes)
 	watch, err := h.refs.Watch(background)
 	must(t, err)
@@ -657,6 +671,7 @@ func TestReferencesFramesAreNotRetirements(t *testing.T) {
 // presence.ts `#follows`: a list that was read (built) while nobody watches is dropped by the next change, and the change
 // is not recorded for a fold; and a fold clears what it folded, a removal's entries included.
 func TestReferencesALatelyReadListIsDroppedByTheNextChangeWhileNobodyWatches(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, Notes)
 	first := h.holder("S1")
 	h.refs.add(h.object, first, background)
@@ -687,6 +702,7 @@ func TestReferencesALatelyReadListIsDroppedByTheNextChangeWhileNobodyWatches(t *
 // removals, ops) is not folded again. A watch that stops in the middle of a batch leaves such changes, and the next change
 // drops the list, which the batch's delivery builds again from the entries.
 func TestReferencesAListBuiltFromTheEntriesForgetsTheChangesPendingForTheOldOne(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, Notes)
 	gone, stays, later, last := h.holder("S0"), h.holder("S1"), h.holder("S2"), h.holder("S3")
 	h.refs.add(h.object, gone, background)
@@ -729,6 +745,7 @@ func TestReferencesAListBuiltFromTheEntriesForgetsTheChangesPendingForTheOldOne(
 // presence.ts `#fold` with no list: the list is built from the entries and what was pending for the list that is gone
 // (additions, removals, ops) is dropped with it, in the one fold that builds it.
 func TestReferencesFoldingWithNoListBuildsItFromTheEntriesAndDropsWhatWasPending(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, Notes)
 	h.refs.add(h.object, h.holder("S1"), background)
 	stale := presenceEntry("S9", guestPrincipal("S9"), "inc-S9")
@@ -746,6 +763,7 @@ func TestReferencesFoldingWithNoListBuildsItFromTheEntriesAndDropsWhatWasPending
 
 // presence.ts `remove`: holders that end while nobody watches are all removed from the entries, not only the first.
 func TestReferencesRemovingSeveralHoldersWhileNobodyWatchesRemovesEachOfThem(t *testing.T) {
+	t.Parallel()
 	h := newReferencesHarness(t, Notes)
 	first, second, third := h.holder("S1"), h.holder("S2"), h.holder("S3")
 	for _, each := range []*referenceHolder{first, second, third} {

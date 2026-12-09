@@ -54,6 +54,7 @@ func unservedDecision(t *testing.T, h *chordHost) *Decision {
 }
 
 func TestDecisionSettleWait(t *testing.T) {
+	t.Parallel()
 	made := func(t *testing.T) (*chordHost, *Decision) {
 		s := admServed(t, admDocCode{Built: &admLog{}}, admOptions{Mode: "write"})
 		h := s.h.(*chordHost)
