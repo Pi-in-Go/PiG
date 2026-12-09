@@ -1,5 +1,5 @@
 // Command generate-schemas writes the JSON Schema artifacts of the configuration files (models.json, settings.json, keybindings.json and
-// themes) to schemas/, and the reference page of the models.json fields to docs/site/docs/. It is the counterpart of
+// themes) to docs/schemas/, and the reference page of the models.json fields to docs/site/docs/. It is the counterpart of
 // packages/coding-agent/scripts/generate-schemas.ts and generate-references.ts.
 package main
 
@@ -14,7 +14,7 @@ import (
 )
 
 func main() {
-	out := flag.String("out", ".", "directory that receives schemas/*.schema.json")
+	out := flag.String("out", ".", "directory that receives docs/schemas/*.schema.json")
 	flag.Parse()
 	rendered, err := configschema.Render(codingagent.KeybindingsSchemaArtifact())
 	if err != nil {
@@ -22,7 +22,7 @@ func main() {
 		os.Exit(1)
 	}
 	for _, path := range configschema.ArtifactPaths() {
-		target := filepath.Join(*out, path)
+		target := filepath.Join(*out, "docs", path)
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			fmt.Fprintln(os.Stderr, "generate-schemas:", err)
 			os.Exit(1)
@@ -31,7 +31,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "generate-schemas:", err)
 			os.Exit(1)
 		}
-		fmt.Println("Generated", path)
+		fmt.Println("Generated", filepath.Join("docs", path))
 	}
 	for name, page := range configschema.RenderReferences() {
 		target := filepath.Join(*out, "docs", "site", "docs", name)

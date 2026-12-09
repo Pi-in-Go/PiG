@@ -935,7 +935,7 @@ vendor-chord-surfaces-client: parity-deps upstream-mirror ## Regenerate chord/ne
 vendor-chord-carried-check: parity-deps ## Prove both vendored chord trees are their manifest's Pi commit plus its carried commits, from PI_REPO=<a Pi clone>
 	@./automation/gen/vendor-chord-carried-check.sh
 
-generate-schemas: ## Regenerate schemas/*.schema.json, the JSON Schemas of models.json, settings.json, keybindings.json and themes, and docs/site/docs/models-configuration.md (Pi scripts/generate-schemas.ts and generate-references.ts)
+generate-schemas: ## Regenerate docs/schemas/*.schema.json, the JSON Schemas of models.json, settings.json, keybindings.json and themes, and docs/site/docs/models-configuration.md (Pi scripts/generate-schemas.ts and generate-references.ts)
 	@go run ./cmd/generate-schemas
 
 model-catalogs: parity-deps ## Regenerate the model catalogs offline from the committed catalog source (automation/gen/catalog-source) and the oracle Pi's data made from it

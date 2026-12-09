@@ -159,13 +159,13 @@ provider captures out of the repository: fixtures are minimal synthetic shapes
 made in the test.
 
 `mandatory.yaml` lists what a changed file must contain. A pattern may name a
-version of `variables/versions.yaml` as `{{ versions.<key> }}`, with the filters
+version of `automation/variables/versions.yaml` as `{{ versions.<key> }}`, with the filters
 `| minor` and `| url`; such a rule also runs over every file it matches when
 `versions.yaml` changes. `listed-in` requires each matching changed file to be
 named by a glob in another file (golden files in
 `test/testdata-provenance.toml`).
 
-`variables/versions.yaml` is the one source of the toolchain versions; the
+`automation/variables/versions.yaml` is the one source of the toolchain versions; the
 copies elsewhere are `mandatory.yaml` rules.
 
 Private terms (FG006) are words that must never appear in the repository but
