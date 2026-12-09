@@ -101,11 +101,20 @@ func TestCIRunsTheDurableContractGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	refJob, ok := workflowJob(string(workflow), "durable-contract-ref")
+	if !ok {
+		t.Fatal("ci.yml has no durable-contract-ref job")
+	}
+	for _, want := range []string{"make ci-durable-contract", "DURABLE_CONTRACT_ARGS: --impls pi", "actions/upload-artifact@", "durable-contract-pi-ref", "durable/contract/.cache"} {
+		if !strings.Contains(refJob, want) {
+			t.Errorf("the durable-contract-ref job lacks %q", want)
+		}
+	}
 	job, ok := workflowJob(string(workflow), "durable-contract")
 	if !ok {
 		t.Fatal("ci.yml has no durable-contract job")
 	}
-	for _, want := range []string{"make ci-durable-contract", "make ci-durable-contract-test", "DURABLE_CONTRACT_ARGS: --impls ${{ matrix.impl }}", "impl: [pi, wasm-tinygo, native, tooling]", "durable/contract/.cache"} {
+	for _, want := range []string{"make ci-durable-contract", "make ci-durable-contract-test", "DURABLE_CONTRACT_ARGS: --impls ${{ matrix.impl }} --ref-dir", "impl: [wasm-tinygo, native, tooling]", "actions/download-artifact@", "durable-contract-pi-ref", "durable/contract/.cache"} {
 		if !strings.Contains(job, want) {
 			t.Errorf("the durable-contract job lacks %q", want)
 		}

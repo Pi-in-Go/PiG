@@ -497,11 +497,17 @@ interface-gaps: ## Decide NOT-A-GAP or GAP(reason) for every interface ID with f
 portmap-check: test-prereqs interface-deps parity-deps durable-interop-deps ## Derive the PORT_MAP ticks from the interface ledger; fail on a tick the ledger does not prove that the committed baseline does not list (PORTMAP_SHARD=N/M checks one shard; PORTMAP_COLD=1 ignores build/portmap-coverage)
 	@go run ./test/parity/cmd/portmapcheck $(if $(PORTMAP_SHARD),-shard $(PORTMAP_SHARD)) $(if $(filter 1 true yes,$(PORTMAP_COLD)),-no-cache)
 
+portmap-check-static: ## Fast static PORT_MAP ledger, symbol, marker, and mutant-entry check (<5s; no test/mutation replay)
+	@go run ./test/parity/cmd/portmapcheck -static
+
 portmap-check-update: ## Rewrite the unproven-tick baseline after a reviewed shrink
 	@go run ./test/parity/cmd/portmapcheck -update-baseline
 
 portmap-report: ## List every PORT_MAP tick the interface ledger does not prove
 	@go run ./test/parity/cmd/portmapcheck -report
+
+gremlins-diff: ## Diff-scoped Go mutation testing via pinned gremlins on changed Go packages (GREMLINS_BASE, default origin/main)
+	@./automation/ci/gremlins-diff.sh $(or $(GREMLINS_BASE),origin/main)
 
 interface-gaps-update: ## Rewrite the committed interface gap baseline: drop the closed gaps, refuse a gap it does not list (ALLOW_NEW="reason" lists new gaps on purpose)
 	@go run ./test/parity/interface-closure/autobind -update $(if $(ALLOW_NEW),-allow-new '$(ALLOW_NEW)') -out build/interface-gaps

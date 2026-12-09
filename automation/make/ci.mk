@@ -9,7 +9,7 @@ autofix-check: ## Unit-test the derived-file autofix tool that the bookkeeping j
 
 # ci-bookkeeping ci-bookkeeping-fast ci-bookkeeping-deep splits into fast (shallow checkout, gates shards) and deep (full git history, runs in parallel with shards).
 # Running `make ci-bookkeeping` locally runs both.
-ci-bookkeeping-fast: autofix-check divergences-drift piglet-strip-ids-drift sdk-bundles-drift custom-factory-ledger-drift lint-scenarios port-map-drift coverage-drift divergence-consistency divergence-quality divergence-guard gui-import-guard test-provenance perf-scoreboard-check
+ci-bookkeeping-fast: autofix-check divergences-drift piglet-strip-ids-drift sdk-bundles-drift custom-factory-ledger-drift lint-scenarios port-map-drift coverage-drift divergence-consistency divergence-quality divergence-guard gui-import-guard test-provenance perf-scoreboard-check portmap-check-static
 ci-bookkeeping-deep: known-gaps-drift module-pins docs-drift bug-ledger-check
 ci-bookkeeping: ci-bookkeeping-fast ci-bookkeeping-deep
 ci-startup: startup-proxies
@@ -140,7 +140,7 @@ ci-node-runtime:
 		-args -pig-parity.results="$$results" && \
 		$(MAKE) -s require-parity-ran RESULTS="$$results"
 
-.PHONY: ci-node-runtime ci-chord-tui ci-chord-web
+.PHONY: ci-node-runtime ci-chord-tui ci-chord-web portmap-check-static gremlins-diff
 
 test-fast: test-prereqs interface-deps parity-deps durable-interop-deps
 	@./automation/ci/test-grouped.sh fast
@@ -196,4 +196,4 @@ test-expectation-lint: ## Fail on test expectations edited with their code and n
 
 TEST_EXPECT_BASE ?= main
 
-.PHONY: sdk-vectors-changed ci-durable-contract ci-durable-contract-test test-provenance test-expectation-lint ci-preflight ci-test-changed ci-bookkeeping autofix-check ci-startup ci-build ci-build-pr ci-checks ci-checks-pr ci-toolchains ci-test-fast ci-test-fast-sharded test-fast-sharded-1 test-fast-sharded-2 ci-test-fast-sharded-2 ci-test-cli-1 ci-test-cli-2 ci-test-subprocess ci-test-conformance-1 ci-test-conformance-2 ci-test-conformance-3 ci-test-conformance-4 ci-sdk ci-extensions ci-race ci-term-engines ci-integration ci-parity ci-parity-1 ci-parity-2 parity-fast-1 parity-fast-2 ci-drift ci-drift-pr ci-contracts ci-portmap-1 ci-portmap-2 ci-portmap-3 ci-portmap-4 ci-portmap-5 ci-portmap-6 ci-portmap-7 ci-portmap-8 ci-portmap-9 ci-portmap-10 ci-portmap-11 ci-portmap-12 portmap-check-1 portmap-check-2 portmap-check-3 portmap-check-4 portmap-check-5 portmap-check-6 portmap-check-7 portmap-check-8 portmap-check-9 portmap-check-10 portmap-check-11 portmap-check-12 ci-closure test-fast test-fast-parallel test-fast-sharded test-cli test-cli-1 test-cli-2 test-subprocess test-conformance test-conformance-1 test-conformance-2 test-conformance-3 test-conformance-4
+.PHONY: sdk-vectors-changed ci-durable-contract ci-durable-contract-test test-provenance test-expectation-lint ci-preflight ci-test-changed ci-bookkeeping autofix-check ci-startup ci-build ci-build-pr ci-checks ci-checks-pr ci-toolchains ci-test-fast ci-test-fast-sharded test-fast-sharded-1 test-fast-sharded-2 ci-test-fast-sharded-2 ci-test-cli-1 ci-test-cli-2 ci-test-subprocess ci-test-conformance-1 ci-test-conformance-2 ci-test-conformance-3 ci-test-conformance-4 ci-sdk ci-extensions ci-race ci-term-engines ci-integration ci-parity ci-parity-1 ci-parity-2 parity-fast-1 parity-fast-2 ci-drift ci-drift-pr ci-contracts ci-portmap-1 ci-portmap-2 ci-portmap-3 ci-portmap-4 ci-portmap-5 ci-portmap-6 ci-portmap-7 ci-portmap-8 ci-portmap-9 ci-portmap-10 ci-portmap-11 ci-portmap-12 portmap-check-1 portmap-check-2 portmap-check-3 portmap-check-4 portmap-check-5 portmap-check-6 portmap-check-7 portmap-check-8 portmap-check-9 portmap-check-10 portmap-check-11 portmap-check-12 ci-closure test-fast test-fast-parallel test-fast-sharded test-cli test-cli-1 test-cli-2 test-subprocess test-conformance test-conformance-1 test-conformance-2 test-conformance-3 test-conformance-4 portmap-check-static gremlins-diff

@@ -55,7 +55,8 @@ MACOS_PATTERNS = (
 )
 
 SUBSYSTEM_RULES = {
-    "run_durable": ("durable/",),
+    "run_durable": ("durable/", "go.mod", ".upstream/pin"),
+    "run_conformance": ("coding/extension/", "extensions/", "test/extension-conformance/", "go.mod"),
     "run_chord": ("chord/", "examples/chord-todo/"),
     "run_node_runtime": ("coding/extension/host/subprocess/", "extensions/sdk-ts/"),
     "run_node_loader": ("coding/extension/host/subprocess/runtime-node/", "extensions/sdk-ts/"),
@@ -139,6 +140,7 @@ def compute_plan(
             "portmap_changed": True,
             "portmap_shards": [],
             "run_durable": True,
+            "run_conformance": True,
             "run_chord": True,
             "run_node_runtime": True,
             "run_node_loader": True,
@@ -207,6 +209,7 @@ def format_github_output(plan: dict, portmap_packages_file: str = "") -> str:
         f"portmap-impact={json.dumps([{'shard': f'portmap-impact-{i+1}', 'packages': ' '.join(shard), 'diff_portmap': (i == 0)} for i, shard in enumerate(plan.get('portmap_shards') or ([] if not plan['portmap_changed'] else [[]]))], separators=(',', ':'))}",
         f"portmap-packages-file={portmap_packages_file}",
         f"run-durable={'true' if plan['run_durable'] else 'false'}",
+        f"run-conformance={'true' if plan['run_conformance'] else 'false'}",
         f"run-chord={'true' if plan['run_chord'] else 'false'}",
         f"run-node-runtime={'true' if plan['run_node_runtime'] else 'false'}",
         f"run-node-loader={'true' if plan['run_node_loader'] else 'false'}",
