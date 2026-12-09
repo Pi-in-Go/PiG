@@ -200,6 +200,10 @@ func TestObjectIdentityDropsAnEndedObjectsDocumentsAndDetachesItsDerivesFromOthe
 	must(t, err)
 	page.Release()
 	<-watch.Closed()
+	// Wait for the ended page's background teardown (tearDownAfter) to finish releasing its references
+	// before mutating store; otherwise takeLastState() on the page's store reference can read store.count
+	// after store.Call("add") dirties it (mirrors JS microtask settling on await watch.closed).
+	quiesce(host.(*chordHost).loop())
 	before := meter.Counts()["chord.derive.computes"]
 	_, err = store.Call("add", jsonObject("text", "x"), background)
 	must(t, err)

@@ -169,8 +169,12 @@ func TestCtxGetReferencesAreReleasedWhenTheHandlerSettles(t *testing.T) {
 	seen.mu.Lock()
 	item := seen.item
 	seen.mu.Unlock()
-	if _, err := item.Member("id").Value(); err == nil || err.Error() != "app.item: released" {
-		t.Fatalf("a released reference's read = %v, want app.item: released", err)
+	// Released, it keeps its last state (never read by the handler: every member of its binding).
+	if st := item.State().Value(); st.Kind != RefStateEnded || st.Error == nil || st.Error.Code != data.CodeReleased {
+		t.Fatalf("a released reference's state = %+v, want ended released", st)
+	}
+	if got, err := item.Member("id").Value(); err != nil || got != float64(2) {
+		t.Fatalf("a released reference's read = %v, %v; want 2", got, err)
 	}
 	// The object ended with its last reference: a new get creates it anew.
 	if _, err := ref.Call("use", nil, background); err != nil {

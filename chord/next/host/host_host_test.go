@@ -919,8 +919,15 @@ func TestHostCloseEndsEveryObjectTheLastToGoLiveFirstAndRejectsNewCalls(t *testi
 	}
 	_, err = host.Get(background, hostInfo, jsonObject(), GetOptions{})
 	wantChordError(t, err, data.CodeReleased, data.ReasonClosed, "the host is closed")
-	if _, err := info.Member("title").Value(); err == nil || err.Error() != "app.info: ended" {
-		t.Fatalf("a read after the close = %v, want app.info: ended", err)
+	// Its references keep their last state (their objects ended with the host).
+	if got, err := info.Member("title").Value(); err != nil || got != "t" {
+		t.Fatalf("info.title after close = %v, %v; want t", got, err)
+	}
+	if got, err := outer.Member("title").Value(); err != nil || got != "t" {
+		t.Fatalf("outer.title after close = %v, %v; want t", got, err)
+	}
+	if st := info.State().Value(); st.Kind != RefStateEnded || st.Error == nil || st.Error.Message != "app.info: ended" {
+		t.Fatalf("info.state after close = %+v, want ended app.info: ended", st)
 	}
 }
 
