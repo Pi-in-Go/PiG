@@ -51,7 +51,7 @@ class StepTests(unittest.TestCase):
         b = make_bump(self.root, runner)
         self.assertEqual(b.run(), 0)
         joined = "\n".join(runner.calls)
-        order = [joined.index(marker) for marker in ("upstream-mirror", "interface-proposals", "pin-ledgers PIN_FROM=v1.1.0", "vendor-pi-packs", "regenerate-observation-oracles.sh", "pin.py gaps --updates 2", "sdksurface", "make --no-print-directory generate")]
+        order = [joined.index(marker) for marker in ("upstream-mirror", "interface-proposals", "pin-ledgers PIN_FROM=v1.1.0", "vendor-pi-packs", "regenerate-observation-oracles.sh", "pin.py gaps --updates 2", "sdksurface", "make --no-print-directory port-map-p4", "make --no-print-directory generate")]
         self.assertEqual(order, sorted(order))
         state = json.loads((self.root / "tmp/pin-bump" / ("b" * 8 + ".json")).read_text())
         self.assertEqual([s["name"] for s in state["steps"]], bump.Bump.ORDER)
@@ -144,6 +144,19 @@ class StepTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         b = bump.Bump(self.root, NEW, OLD, retire_fn=lambda pin: {}, move_fn=lambda pin: 0, env={}, out=io.StringIO())
         with self.assertRaisesRegex(pinlib.PinError, r"no refs/remotes/origin/main.*set PUBLIC_MAIN_REF="):
+            b.run()
+        self.assertFalse((self.root / "tmp").exists(), "nothing ran")
+
+    def test_uninitialized_piggy_submodule_fails_in_preflight(self):
+        git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=self.root, check=True, capture_output=True)  # noqa: E731
+        git("init", "-q")
+        (self.root / "README.md").write_text("x\n")
+        git("add", "README.md")
+        git("-c", "commit.gpgsign=false", "commit", "-qm", "init")
+        sha = git("rev-parse", "HEAD").stdout.decode().strip()
+        git("update-ref", "refs/remotes/origin/main", sha)
+        b = bump.Bump(self.root, NEW, OLD, retire_fn=lambda pin: {}, move_fn=lambda pin: 0, env={}, out=io.StringIO())
+        with self.assertRaisesRegex(pinlib.PinError, r"apps/piggy submodule is not initialized.*git submodule update --init apps/piggy"):
             b.run()
         self.assertFalse((self.root / "tmp").exists(), "nothing ran")
 

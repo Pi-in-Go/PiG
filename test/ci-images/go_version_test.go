@@ -83,6 +83,11 @@ func TestGoVersionPolicy(t *testing.T) {
 			case "tmp":
 				// Scratch that git ignores (`tmp/` in .gitignore), not the repository's code.
 				return filepath.SkipDir
+			case "piggy":
+				// Separate git submodule (Pi-in-Go/piggy), not wired into PiG's Go build yet.
+				if path == filepath.Join(root, "apps", "piggy") {
+					return filepath.SkipDir
+				}
 			}
 		}
 		if entry.IsDir() || entry.Name() != "go.mod" {

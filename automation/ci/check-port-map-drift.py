@@ -55,16 +55,26 @@ def package_list_problems(upstream_root: pathlib.Path, roots: tuple[str, ...]) -
 
 @dataclass(frozen=True)
 class App:
-    """One of Pi's directories under apps/. They are outside the packages and the map has no rows for them; the "Package scope" section of
-    docs/parity/PORT_MAP.md records each one. An app with docs is recorded as design documents only: every path it holds is under docs
-    and has one of the document extensions in kinds. An app without docs is ported on a line of its own."""
+    """One of Pi's directories under apps/. The "Package scope" section of docs/parity/PORT_MAP.md records each one.
+    An app with docs is recorded as design documents only: every path it holds is under docs and has one of the document
+    extensions in kinds. An app with port_map has file-level rows checked in that map (e.g. apps/p4 via apps/piggy/)."""
 
     root: str
     docs: str = ""
     kinds: frozenset[str] = frozenset()
+    port_map: str = ""
 
 
-APPS = (App("apps/p2"), App("apps/p2-mac"), App("apps/p3"), App("apps/p3-mac"), App("apps/p3-windows"), App("apps/p4"))
+# apps/p3, apps/p3-mac, and apps/p3-windows still exist in .upstream/current/apps/ at the current pin
+# (upstream deleted them in a later release); drop them here when .upstream/pin advances past them.
+APPS = (
+    App("apps/p2"),
+    App("apps/p2-mac"),
+    App("apps/p3"),
+    App("apps/p3-mac"),
+    App("apps/p3-windows"),
+    App("apps/p4", port_map="PORT_MAP_P4.md"),
+)
 APPS_RECORD = 'docs/parity/PORT_MAP.md "Package scope" and APPS in automation/ci/check-port-map-drift.py'
 
 
@@ -153,10 +163,13 @@ class Row:
     line: int
 
 
-def parse_rows(port_map: pathlib.Path) -> dict[str, Row]:
+P4_ROW_RE = re.compile(r"^\|\s+`(?P<up>apps/p4/[^`]+)`\s+\|\s+(?:`(?P<go>[^`]+(?:`,\s*`[^`]+)*)`)?[^|]*\|\s*(?P<status>[^|]+?)\s*\|")
+
+
+def parse_rows(port_map: pathlib.Path, pattern: re.Pattern[str] = ROW_RE) -> dict[str, Row]:
     rows: dict[str, Row] = {}
     for line_no, line in enumerate(port_map.read_text(encoding="utf-8").splitlines(), 1):
-        match = ROW_RE.match(line)
+        match = pattern.match(line)
         if not match:
             continue
         upstream = match.group("up")
@@ -165,6 +178,43 @@ def parse_rows(port_map: pathlib.Path) -> dict[str, Row]:
             raise SystemExit(f"{port_map}:{line_no}: duplicate PORT_MAP row for {upstream} (first at line {rows[upstream].line})")
         rows[upstream] = Row(upstream, match.group("go") or "", status, line_no)
     return rows
+
+
+def discover_app_sources(upstream_root: pathlib.Path, app_root: str) -> set[str]:
+    base = upstream_root / app_root
+    if not base.is_dir():
+        return set()
+    out: set[str] = set()
+    for path in base.rglob("*"):
+        if not path.is_file():
+            continue
+        if path.suffix not in {".ts", ".tsx"} and not path.name.endswith(".d.ts"):
+            continue
+        rel = path.relative_to(upstream_root).as_posix()
+        if should_ignore_source(rel):
+            continue
+        out.add(rel)
+    return out
+
+
+def check_p4_port_map(upstream_root: pathlib.Path, p4_port_map: pathlib.Path) -> tuple[list[str], list[Row], list[Row], int]:
+    upstream_files = discover_app_sources(upstream_root, "apps/p4")
+    if not p4_port_map.is_file():
+        raise SystemExit(f"port-map-drift: apps/p4 port map not found: {p4_port_map}")
+    rows = parse_rows(p4_port_map, pattern=P4_ROW_RE)
+    if not upstream_files and not rows:
+        return [], [], [], 0
+    missing = sorted(upstream_files - set(rows))
+    stale: list[Row] = []
+    unknown_status: list[Row] = []
+    for row in rows.values():
+        token = status_token(row.status)
+        if token not in PORTABLE_STATUSES | NON_LIVE_STATUSES:
+            unknown_status.append(row)
+            continue
+        if not (upstream_root / row.upstream).is_file():
+            stale.append(row)
+    return missing, stale, unknown_status, len(upstream_files | set(rows))
 
 
 def should_ignore_source(rel: str) -> bool:
@@ -263,6 +313,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--upstream", default=".upstream/current", help="current upstream tree")
     parser.add_argument("--port-map", default="docs/parity/PORT_MAP.md", help="docs/parity/PORT_MAP.md path")
+    parser.add_argument("--p4-port-map", default=None, help="docs/parity/PORT_MAP_P4.md path (checked when apps/p4 exists in upstream)")
     parser.add_argument("--reconcile", action="store_true", help="add ⬜ rows for new files and retire rows for removed files, then recheck")
     parser.add_argument("--packages", default=str(PACKAGES_JSON), help="shared upstream package list")
     parser.add_argument("--apps", action="store_true", help="check only Pi's apps/ directories in the mirror (make upstream-mirror)")
@@ -321,9 +372,18 @@ def main() -> int:
         missing = sorted(upstream_files - set(rows))
         stale = [row for row in rows.values() if not (upstream_root / row.upstream).is_file()]
 
+    p4_missing: list[str] = []
+    p4_stale: list[Row] = []
+    p4_unknown: list[Row] = []
+    p4_count = 0
+    p4_app = next((app for app in APPS if app.root == "apps/p4" and app.port_map), None)
+    p4_map_path = pathlib.Path(args.p4_port_map) if args.p4_port_map else port_map.with_name(p4_app.port_map if p4_app else "PORT_MAP_P4.md")
+    if (p4_app is not None and (upstream_root / p4_app.root).is_dir()) or args.p4_port_map is not None:
+        p4_missing, p4_stale, p4_unknown, p4_count = check_p4_port_map(upstream_root, p4_map_path)
     conflicts = implementation_conflicts(port_map, rows)
-    if not missing and not stale and not unknown_status and not conflicts:
-        print(f"port-map-drift: clean ({len(upstream_files | set(rows))} upstream source files accounted for)")
+    if not missing and not stale and not unknown_status and not conflicts and not p4_missing and not p4_stale and not p4_unknown:
+        extra = f", {p4_count} apps/p4 source files in {p4_map_path.name}" if p4_count else ""
+        print(f"port-map-drift: clean ({len(upstream_files | set(rows))} upstream source files accounted for{extra})")
         return 0
 
     for conflict in conflicts:
@@ -340,6 +400,18 @@ def main() -> int:
     if unknown_status:
         print("port-map-drift: PORT_MAP rows with unknown status token:", file=sys.stderr)
         for row in unknown_status:
+            print(f"  ? line {row.line}: {row.upstream} [{row.status}]", file=sys.stderr)
+    if p4_missing:
+        print(f"port-map-drift: apps/p4 source files missing from {p4_map_path}:", file=sys.stderr)
+        for rel in p4_missing:
+            print(f"  + {rel}", file=sys.stderr)
+    if p4_stale:
+        print(f"port-map-drift: {p4_map_path} rows whose upstream file no longer exists:", file=sys.stderr)
+        for row in p4_stale:
+            print(f"  - line {row.line}: {row.upstream} [{row.status}]", file=sys.stderr)
+    if p4_unknown:
+        print(f"port-map-drift: {p4_map_path} rows with unknown status token:", file=sys.stderr)
+        for row in p4_unknown:
             print(f"  ? line {row.line}: {row.upstream} [{row.status}]", file=sys.stderr)
     return 1
 

@@ -17,13 +17,37 @@ headings() {
   grep -oE '^## D[0-9]+' "$path" | grep -oE 'D[0-9]+' || true
 }
 
+# Read exact submodule paths declared in .gitmodules so external submodules
+# (e.g. apps/piggy) are skipped without hiding any identically named directory
+# elsewhere in this repository.
+submodule_paths=()
+if [[ -f .gitmodules ]]; then
+  while IFS= read -r sm_path; do
+    sm_path="${sm_path#./}"
+    sm_path="${sm_path%/}"
+    [[ -n "$sm_path" ]] && submodule_paths+=("$sm_path")
+  done < <(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' 2>/dev/null | awk '{$1=""; sub(/^ /, ""); print}')
+fi
+
+source_files() {
+  local include_tests=$1
+  local find_args=(.)
+  local prune_expr=(-path '*/.git' -o -path '*/.upstream' -o -path '*/.next' -o -path '*/node_modules' -o -path '*/out')
+  local sm
+  for sm in "${submodule_paths[@]}"; do
+    prune_expr+=(-o -path "./${sm}")
+  done
+  find_args+=(\( "${prune_expr[@]}" \) -prune -o -type f \( -name '*.go' -o -name '*.js' -o -name '*.mjs' -o -name '*.py' -o -name '*.rs' \))
+  if [[ "$include_tests" == "no" ]]; then
+    find_args+=(! -name '*_test.go')
+  fi
+  find_args+=(-print0)
+  find "${find_args[@]}"
+}
+
 markers() {
   local kind=$1
-  grep -rohE "pig ${kind} \(D[0-9]+\)" \
-    --include='*.go' --include='*.js' --include='*.mjs' --include='*.py' --include='*.rs' \
-    --exclude='*_test.go' --exclude-dir=.git --exclude-dir=.upstream \
-    --exclude-dir=.next --exclude-dir=node_modules --exclude-dir=out . \
-    | grep -oE 'D[0-9]+' | sort -u || true
+  source_files no | xargs -0 -r grep -ohE "pig ${kind} \(D[0-9]+\)" 2>/dev/null     | grep -oE 'D[0-9]+' | sort -u || true
 }
 
 core=$(headings docs/parity/DIVERGENCES.md | sort -u)
@@ -31,10 +55,7 @@ additive=$(headings docs/additive-features.md | sort -u)
 all=$(printf '%s\n%s\n' "$core" "$additive" | sed '/^$/d' | sort)
 divergence_refs=$(markers divergence)
 additive_refs=$(markers additive)
-untyped_markers=$(grep -RInE '^[[:space:]]*(//|#).*pig (divergence|additive)(:| [^(])' \
-  --include='*.go' --include='*.js' --include='*.mjs' --include='*.py' --include='*.rs' \
-  --exclude-dir=.git --exclude-dir=.upstream --exclude-dir=.next \
-  --exclude-dir=node_modules --exclude-dir=out . || true)
+untyped_markers=$(source_files yes | xargs -0 -r grep -HnE '^[[:space:]]*(//|#).*pig (divergence|additive)(:| [^(])' 2>/dev/null || true)
 
 duplicates=$(printf '%s\n' "$all" | uniq -d)
 missing_divergence=$(comm -23 <(printf '%s\n' "$core") <(printf '%s\n' "$divergence_refs"))
