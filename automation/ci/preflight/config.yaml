@@ -213,7 +213,7 @@ checks:
     main: [automation/ci/preflight/forbidden.yaml, automation/ci/preflight/mandatory.yaml]
     scan:
       input: changed
-      checkout: [variables/versions.yaml, test/testdata-provenance.toml]
+      checkout: [automation/variables/versions.yaml, test/testdata-provenance.toml]
       run: ['{self}', content, --data, '{data}', --head, '{head}', --out, '{out}']
       exit: {clean: [0], findings: [1]}
       report: {in: out, format: json, file: file, line: line, message: message}

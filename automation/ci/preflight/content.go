@@ -153,7 +153,7 @@ type contentRules struct {
 	Mandatory []mandatoryRule
 }
 
-const versionsPath = "variables/versions.yaml"
+const versionsPath = "automation/variables/versions.yaml"
 
 var versionRefRE = regexp.MustCompile(`\{\{\s*versions\.([A-Za-z0-9_.-]+)\s*(?:\|\s*(minor|url)\s*)?\}\}`)
 

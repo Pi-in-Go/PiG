@@ -49,7 +49,6 @@ skip:LICENSES/*
 skip:NOTICE
 skip:THIRD_PARTY_NOTICES.md
 skip:REUSE.toml
-skip:ISSUE-147-PR.md
 skip:AGENTS.md
 skip:changelog.d/*
 skip:docs/bug-ledger.json
@@ -94,8 +93,8 @@ skip:flake.nix
 skip:flake.lock
 skip:bench/*
 skip:examples/*
-skip:schemas/*
-skip:variables/*
+skip:docs/schemas/*
+skip:automation/variables/*
 skip:third_party/*
 
 # Non-portmap test suites (CI workflow tests, docs drift, journeys, integration, term-engines, extension-conformance)

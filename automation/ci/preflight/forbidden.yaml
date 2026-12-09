@@ -87,7 +87,7 @@
 
 - id: go-stray
   code: PIN
-  description: a Go release other than the one of variables/versions.yaml
+  description: a Go release other than the one of automation/variables/versions.yaml
   path-pattern: '(^|/)(Dockerfile[^/]*|Makefile|go\.mod|go\.work|devcontainer\.json|toolchains\.lock|metadata\.env|[^/]+\.(sh|mk|ya?ml|toml|env))$'
   exclude-pattern: '(^|/)(\.upstream|node_modules|testdata|evidence)/|(^|/)[^/]*_test\.[^/]+$|^automation/ci/preflight/'
   pattern: '\bgo(1\.\d+\.\d+)\b|\bgolang:(1\.\d+\.\d+)\b|(?i:\bgo[-_]?version)\s*[=:]\s*[''"]?(1\.\d+\.\d+)'
