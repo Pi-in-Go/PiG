@@ -14,6 +14,11 @@ set -euo pipefail
 # never depends on a mirror. That is why the C toolchain is named by its members (libc6-dev, gcc, g++, make, dpkg-dev) and not
 # by the build-essential metapackage, which the runner image's package list does not name.
 
+if [ "${PIG_CI_PREBAKED:-}" = "1" ] && [ -f /opt/pig-ci/manifest.env ]; then
+  echo "install-native-test-packages.sh: pre-baked CI container detected, skipping apt" >&2
+  exit 0
+fi
+
 here="$(dirname "${BASH_SOURCE[0]}")"
 "${here}/install-apt-packages.sh" tmux fd-find ripgrep libc6-dev gcc g++ make dpkg-dev xvfb xclip pkg-config libxcb1-dev xcb-proto python3-xcbgen libxau-dev libxdmcp-dev python3 "$@"
 

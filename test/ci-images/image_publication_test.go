@@ -66,7 +66,7 @@ func TestCIImagePublicationIsEnvironmentProtected(t *testing.T) {
 		}
 	}
 	for job, config := range workflow.Jobs {
-		if job == "publish" {
+		if job == "publish" || job == "prebaked-ci-publish" {
 			continue
 		}
 		for scope, permission := range config.Permissions {
@@ -99,6 +99,13 @@ func TestCIImagePublicationIsEnvironmentProtected(t *testing.T) {
 	}
 	if upload.With["if-no-files-found"] != "error" {
 		t.Fatal("missing image archive must fail the build")
+	}
+	prebaked := workflow.Jobs["prebaked-ci-publish"]
+	if prebaked.Environment.Name != "release" || prebaked.Permissions["packages"] != "write" || !slices.Equal(needsOf(prebaked.Needs), []string{"prebaked-ci-verify"}) {
+		t.Fatal("prebaked-ci-publish must depend on prebaked-ci-verify and own packages: write behind the release environment")
+	}
+	if !strings.Contains(prebaked.If, "github.ref == 'refs/heads/main'") {
+		t.Fatalf("prebaked-ci-publish gate must require refs/heads/main, got %q", prebaked.If)
 	}
 }
 

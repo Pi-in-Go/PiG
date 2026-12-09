@@ -84,7 +84,7 @@ func ReadGolden(t testing.TB, goldenPath string, output any) {
 		t.Fatalf("pioracle: golden %s is for Pi %s (%s), want %s (%s); run with -update-pi-oracle to regenerate",
 			goldenPath, env.Upstream, env.Commit, pigversion.UpstreamPackageVersion, pigversion.UpstreamCommit)
 	}
-	if err := json.Unmarshal(env.Data, output); err != nil {
+	if err := decodeGolden(env.Data, output); err != nil {
 		t.Fatalf("pioracle: decode golden data %s: %v", goldenPath, err)
 	}
 }
@@ -159,10 +159,14 @@ func RunScriptGolden(t testing.TB, goldenPath, scriptPath string, input, output 
 	if err != nil {
 		t.Fatalf("pioracle: node %s failed: %v\n%s", scriptPath, err, stderr.String())
 	}
-	if err := json.Unmarshal(raw, output); err != nil {
+	if err := decodeGolden(raw, output); err != nil {
 		t.Fatalf("pioracle: undecodable output from %s: %v", scriptPath, err)
 	}
 	if Update() {
 		WriteGolden(t, goldenPath, output)
 	}
+}
+
+func decodeGolden(raw []byte, output any) error {
+	return json.Unmarshal(raw, output)
 }

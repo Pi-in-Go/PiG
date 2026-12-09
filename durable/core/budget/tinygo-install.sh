@@ -22,6 +22,10 @@ version=$(printf '%s\n' "$row" | cut -f2)
 url=$(printf '%s\n' "$row" | cut -f6)
 want=$(printf '%s\n' "$row" | cut -f7)
 
+if [ "${PIG_CI_PREBAKED:-}" = "1" ] && [ -x /opt/pig-ci/tinygo/bin/tinygo ] && /opt/pig-ci/tinygo/bin/tinygo version 2>/dev/null | grep -q "tinygo version $version "; then
+	printf '%s\n' /opt/pig-ci/tinygo/bin/tinygo
+	exit 0
+fi
 bin=$cache/$version/tinygo/bin/tinygo
 if [ ! -x "$bin" ]; then
 	command -v curl >/dev/null 2>&1 || die "curl is needed to download $url"

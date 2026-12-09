@@ -21,6 +21,11 @@ if [ "$#" -ne 0 ]; then
   exit 2
 fi
 
+if [ "${PIG_CI_PREBAKED:-}" = "1" ] && prebaked="$(command -v gremlins 2>/dev/null || true)" && [ -n "$prebaked" ] && [ -x "$prebaked" ]; then
+  echo "$prebaked"
+  exit 0
+fi
+
 case "$(uname -s)/$(uname -m)" in
   Linux/x86_64)   os=linux;  arch=amd64; expected=$sha256_linux_amd64 ;;
   Linux/aarch64 | Linux/arm64) os=linux;  arch=arm64; expected=$sha256_linux_arm64 ;;

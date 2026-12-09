@@ -570,6 +570,7 @@ func (s *Shared) ensureStarted(ctx context.Context) error {
 			close(s.exited)
 		}()
 
+		//portlint:allow ctxbackground shared Chromium process outlives the first caller's test context until Shared.Close
 		startCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		portFile := filepath.Join(profile, "DevToolsActivePort")
@@ -625,6 +626,7 @@ func (s *Shared) ensureStarted(ctx context.Context) error {
 		}
 		sock.SetReadLimit(64 << 20)
 		ctrl := &Browser{
+			//portlint:allow ctxbackground shared control connection outlives individual test contexts until Shared.Close
 			base: context.Background(), socket: sock, pending: map[int]chan answer{},
 			loaded: map[string]bool{}, listeners: map[string]func(json.RawMessage){}, done: make(chan struct{}),
 			stderr: stderr,
@@ -722,6 +724,7 @@ func (s *Shared) disposeContext(targetID, browserContextID string) {
 	if closed || ctrl == nil {
 		return
 	}
+	//portlint:allow ctxbackground cleanup runs in t.Cleanup after the test context may be canceled
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if targetID != "" {
@@ -746,6 +749,7 @@ func (s *Shared) Close() {
 	profile := s.profile
 	s.mu.Unlock()
 	if ctrl != nil {
+		//portlint:allow ctxbackground TestMain teardown has no request context
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_, _ = ctrl.Call(ctx, "Browser.close", nil)
 		cancel()

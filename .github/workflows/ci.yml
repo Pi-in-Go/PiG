@@ -75,6 +75,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      packages: read
     outputs:
       product: ${{ steps.classify.outputs.product }}
       os-specific: ${{ steps.classify.outputs.os-specific }}
@@ -107,6 +108,7 @@ jobs:
       macos-impact: ${{ steps.impact.outputs.macos-impact || '[]' }}
       portmap-changed: ${{ steps.impact.outputs.portmap-changed || 'false' }}
       portmap-impact: ${{ steps.impact.outputs.portmap-impact || '[]' }}
+      prebaked-image: ${{ steps.prebaked.outputs.image || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -231,6 +233,26 @@ jobs:
           tree_sha="$(git rev-parse 'HEAD^{tree}')"
           python3 automation/ci/check-unchanged-main.py ci             --event "$EVENT"             --repo "$REPO"             --head-sha "$HEAD_SHA"             --head-tree-sha "$tree_sha"             --current-run-id "$RUN_ID"             --cache-refresh-days 5
 
+      - name: Resolve pre-baked CI container image
+        id: prebaked
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          hash="$(./automation/ci/ci-image-inputs.sh ci)"
+          ref="ghcr.io/pi-in-go/pig-ci:${hash:0:16}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin >/dev/null 2>&1 || true
+          if docker manifest inspect "$ref" >/dev/null 2>&1; then
+            echo "image=$ref" >> "$GITHUB_OUTPUT"
+            echo "Using pre-baked CI image: $ref"
+          else
+            echo "image=" >> "$GITHUB_OUTPUT"
+            echo "Pre-baked CI image not published for $ref; falling back to ubuntu-24.04 setup"
+          fi
+          docker logout ghcr.io >/dev/null 2>&1 || true
+
   docs:
     name: Project documents
     needs: [changes]
@@ -324,6 +346,9 @@ jobs:
     outputs:
       shards-blocked: ${{ steps.shards.outputs.blocked }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
     # Fast shallow bookkeeping gates (history gates run in parallel in bookkeeping-history).
     timeout-minutes: 20
     permissions:
@@ -341,7 +366,7 @@ jobs:
       # Bookkeeping stays unconditional (no job-level if:), and reuses needs.changes.outputs.skip-unchanged
       # so Changes and Bookkeeping always agree on one unchanged-main decision.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        if: needs.changes.outputs.skip-unchanged != 'true'
+        if: (needs.changes.outputs.skip-unchanged != 'true') && needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           # The job restores its own Go build cache below; setup-go's copy would download a second, older one.
@@ -358,7 +383,7 @@ jobs:
       # The regeneration of stale frames (the changelog, the SDK bundles, the docs pages) needs the zstd the committed frames were written with; see the linux job.
       - name: Restore the pinned zstd
         id: cache-pinned-zstd
-        if: needs.changes.outputs.skip-unchanged != 'true'
+        if: (needs.changes.outputs.skip-unchanged != 'true') && needs.changes.outputs.prebaked-image == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-zstd
@@ -371,7 +396,7 @@ jobs:
           echo "PIG_ZSTD=$(automation/ci/install-zstd.sh)" >> "$GITHUB_ENV"
           echo "PIG_REQUIRE_ZSTD=1" >> "$GITHUB_ENV"
       - name: Save the pinned zstd
-        if: ${{ needs.changes.outputs.skip-unchanged != 'true' && env.CACHE_SAVE == 'true' && steps.cache-pinned-zstd.outputs.cache-hit != 'true' }}
+        if: ${{ (needs.changes.outputs.skip-unchanged != 'true' && env.CACHE_SAVE == 'true' && steps.cache-pinned-zstd.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-zstd
@@ -390,7 +415,7 @@ jobs:
       # port-map-drift, coverage-drift and divergence-guard read Pi's source mirror, and a commit pin's mirror takes its generated
       # provider data from the oracle build, so this prepares the oracle as the Linux shards do (the build is cached by pin).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: needs.changes.outputs.skip-unchanged != 'true'
+        if: (needs.changes.outputs.skip-unchanged != 'true') && needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
       - name: Restore the npm cache
@@ -414,7 +439,7 @@ jobs:
           test "$(npm --version)" = "$NPM_VERSION"
       - name: Restore the Pi oracle build
         id: cache-pi-oracle-build
-        if: needs.changes.outputs.skip-unchanged != 'true'
+        if: (needs.changes.outputs.skip-unchanged != 'true') && needs.changes.outputs.prebaked-image == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
@@ -478,7 +503,7 @@ jobs:
           path: ~/.npm
           key: node-cache-${{ runner.os }}-${{ runner.arch }}-npm-${{ hashFiles('extensions/sdk-ts/package-lock.json', 'test/parity/interface-extractor/package-lock.json', 'automation/images/ci-parity/package-lock.json', 'automation/images/npm-runtime/package-lock.json') }}
       - name: Save the Pi oracle build
-        if: ${{ needs.changes.outputs.skip-unchanged != 'true' && env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true' }}
+        if: ${{ (needs.changes.outputs.skip-unchanged != 'true' && env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
@@ -663,6 +688,9 @@ jobs:
     needs: [changes, bookkeeping]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'true' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
     # Applies to every shard of the Linux matrix (conformance, portmap, test-fast and the rest);
     # slowest leg is Linux / test-fast across three dispatched runs (45131680807, 45061942294, 45034549861):
     # 41:27, 34:07, 28:54 (worst 41:27, 69% of 60; 3x = 124:21 -> 125).
@@ -685,6 +713,7 @@ jobs:
           fetch-depth: ${{ (matrix.shard == 'build' || matrix.shard == 'test-fast' || matrix.shard == 'alloc-ratchet' || matrix.shard == 'contracts') && '0' || '1' }}
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           # The job restores its own Go build cache below; setup-go's copy would download a second, older one.
@@ -702,6 +731,7 @@ jobs:
       # another version and compresses the same input to different bytes. install-zstd.sh builds the checksummed release source into ~/.cache/pig-zstd, which the cache keeps for the pin.
       # The frame tests fail, not skip, here (PIG_REQUIRE_ZSTD=1) so a job that loses the command stops checking the frames.
       - name: Restore the pinned zstd
+        if: needs.changes.outputs.prebaked-image == ''
         id: cache-pinned-zstd
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -714,7 +744,7 @@ jobs:
           echo "PIG_ZSTD=$(automation/ci/install-zstd.sh)" >> "$GITHUB_ENV"
           echo "PIG_REQUIRE_ZSTD=1" >> "$GITHUB_ENV"
       - name: Save the pinned zstd
-        if: ${{ env.CACHE_SAVE == 'true' && steps.cache-pinned-zstd.outputs.cache-hit != 'true' }}
+        if: ${{ (env.CACHE_SAVE == 'true' && steps.cache-pinned-zstd.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-zstd
@@ -758,6 +788,7 @@ jobs:
           path: build/portmap-coverage
           key: portmap-coverage-${{ matrix.shard }}-${{ github.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
       - name: Restore the npm cache
@@ -824,12 +855,16 @@ jobs:
         run: |
           set -euo pipefail
           # rustfmt and clippy: make lint-rust (ci-sdk) checks every Rust crate with them.
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt --component clippy
-          rustup default "$RUST_VERSION"
+          if [ "${PIG_CI_PREBAKED:-}" = "1" ] && [ "$(rustc --version 2>/dev/null | cut -d' ' -f2)" = "$RUST_VERSION" ]; then
+            echo "Pre-baked Rust $RUST_VERSION detected; skipping rustup install"
+          else
+            rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt --component clippy
+            rustup default "$RUST_VERSION"
+          fi
       # The pinned SBCL (automation/dev/toolchains.lock) builds and runs Lisp extension images; the conformance rows, make test-sdk-lisp, the portmap shards (portmap-check requires it through test-prereqs) and the parity shards (the Lisp robust-notes scenario, 75-robust-notes-lisp, which either parity shard can run)
       # fail without it. install-sbcl.sh installs the checksummed official binary, and the cache keeps the prefix for the pin.
       - name: Restore the pinned SBCL
-        if: startsWith(matrix.shard, 'test-') || startsWith(matrix.shard, 'portmap-') || startsWith(matrix.shard, 'parity-') || matrix.shard == 'toolchains'
+        if: (startsWith(matrix.shard, 'test-') || startsWith(matrix.shard, 'portmap-') || startsWith(matrix.shard, 'parity-') || matrix.shard == 'toolchains') && needs.changes.outputs.prebaked-image == ''
         id: cache-pinned-sbcl
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -856,6 +891,7 @@ jobs:
           test "$(npm --version)" = "$NPM_VERSION"
       # The oracle build is the same for every job of a pin; oracle.py reuses a restored build whose stamp matches.
       - name: Restore the Pi oracle build
+        if: needs.changes.outputs.prebaked-image == ''
         id: cache-pi-oracle-build
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1045,13 +1081,13 @@ jobs:
           path: ~/.cache/pig-term-engines
           key: term-engines-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ env.RUST_VERSION }}-${{ hashFiles('test/term-engines/alacritty/Cargo.lock', 'test/term-engines/alacritty/Cargo.toml', 'test/term-engines/alacritty/src/**', 'test/term-engines/wezterm/Cargo.lock', 'test/term-engines/wezterm/Cargo.toml', 'test/term-engines/wezterm/src/**', 'test/term-engines/libvterm/run.c', 'test/term-engines/pyte/requirements.txt', 'automation/dev/toolchains.lock', 'automation/ci/test-term-engines.sh') }}
       - name: Save the pinned SBCL
-        if: ${{ (startsWith(matrix.shard, 'test-') || startsWith(matrix.shard, 'portmap-') || startsWith(matrix.shard, 'parity-') || matrix.shard == 'toolchains') && env.CACHE_SAVE == 'true' && steps.cache-pinned-sbcl.outputs.cache-hit != 'true' }}
+        if: ${{ ((startsWith(matrix.shard, 'test-') || startsWith(matrix.shard, 'portmap-') || startsWith(matrix.shard, 'parity-') || matrix.shard == 'toolchains') && env.CACHE_SAVE == 'true' && steps.cache-pinned-sbcl.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-sbcl
           key: sbcl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('automation/dev/toolchains.lock', 'automation/ci/install-sbcl.sh') }}
       - name: Save the Pi oracle build
-        if: ${{ env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true' }}
+        if: ${{ (env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
@@ -1061,6 +1097,9 @@ jobs:
     needs: [changes, bookkeeping]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-node-runtime == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-node-runtime == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
     timeout-minutes: 40
     # The job installs the Pi oracle (make upstream-mirror): a test that cannot find its Pi source fails here instead of skipping (internal/pioracle.Missing).
     env:
@@ -1070,6 +1109,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: false
@@ -1092,6 +1132,7 @@ jobs:
       # Install the oracle with the qualified npm runtime before selecting the
       # test runtime: pinned npm itself requires a newer Node than Pi's floor.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
       - name: Restore the npm cache
@@ -1131,7 +1172,7 @@ jobs:
           node --version
           automation/ci/with-isolated-pig-home.sh make ci-node-runtime
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: ${{ !cancelled() && steps.oracle.outcome == 'success' }}
+        if: ${{ (!cancelled() && steps.oracle.outcome == 'success') && needs.changes.outputs.prebaked-image == '' }}
         with:
           node-version-file: .node-version
       - name: Test Node extension runtime and TypeScript parity on the qualified Node
@@ -1290,6 +1331,9 @@ jobs:
     needs: [changes, bookkeeping]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-cf-host == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
     # Four dispatched runs (45131680807, 45061942294, 45034549861, 45005979260): 29:23, 27:58, 28:15, 31:08 (worst 31:08, 69% of 45; 3x = 93:24 -> 95).
     timeout-minutes: 95
     steps:
@@ -1297,6 +1341,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: false
@@ -1317,6 +1362,7 @@ jobs:
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
       - name: Install pinned npm
@@ -1332,6 +1378,7 @@ jobs:
       # published release), as every other parity check does; make durable-core-host-deps links them. The oracle build is the same
       # for every job of a pin; oracle.py reuses a restored build whose stamp matches.
       - name: Restore the Pi oracle build
+        if: needs.changes.outputs.prebaked-image == ''
         id: cache-pi-oracle-build
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1340,6 +1387,7 @@ jobs:
       # TinyGo (the tinygo row of automation/dev/toolchains.lock, digest-checked) builds the codemode module and the
       # TinyGo pass's core; the Pi reference the conformance tests read is the checkout durable/contract/PIN names.
       - name: Restore TinyGo and the Pi reference
+        if: needs.changes.outputs.prebaked-image == ''
         id: cache-tinygo-and-the-pi-reference
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1369,7 +1417,7 @@ jobs:
           path: ~/go/pkg/mod
           key: gomod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
       - name: Save TinyGo and the Pi reference
-        if: ${{ env.CACHE_SAVE == 'true' && steps.cache-tinygo-and-the-pi-reference.outcome == 'success' && steps.cache-tinygo-and-the-pi-reference.outputs.cache-hit != 'true' }}
+        if: ${{ (env.CACHE_SAVE == 'true' && steps.cache-tinygo-and-the-pi-reference.outcome == 'success' && steps.cache-tinygo-and-the-pi-reference.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1377,7 +1425,7 @@ jobs:
             durable/contract/.cache
           key: durable-cf-host-${{ runner.os }}-${{ hashFiles('automation/dev/toolchains.lock', 'durable/contract/PIN') }}
       - name: Save the Pi oracle build
-        if: ${{ env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true' }}
+        if: ${{ (env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
@@ -1388,12 +1436,16 @@ jobs:
     needs: [changes, bookkeeping]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: false
@@ -1406,6 +1458,7 @@ jobs:
           restore-keys: |
             gomod-${{ runner.os }}-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -1419,12 +1472,14 @@ jobs:
           export PATH="$bin:$PATH"
           test "$(npm --version)" = "$NPM_VERSION"
       - name: Restore the Pi oracle build
+        if: needs.changes.outputs.prebaked-image == ''
         id: cache-pi-oracle-build
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
           key: pi-oracle-${{ runner.os }}-${{ hashFiles('.upstream/pin', 'automation/pin/frozen/**', 'automation/pin/*.py', '.node-version', 'automation/ci/npm-toolchain/package-lock.json') }}
       - name: Restore TinyGo and the Pi reference
+        if: needs.changes.outputs.prebaked-image == ''
         id: cache-tinygo-and-the-pi-reference
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1450,7 +1505,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Save TinyGo and the Pi reference
-        if: ${{ env.CACHE_SAVE == 'true' && steps.cache-tinygo-and-the-pi-reference.outcome == 'success' && steps.cache-tinygo-and-the-pi-reference.outputs.cache-hit != 'true' }}
+        if: ${{ (env.CACHE_SAVE == 'true' && steps.cache-tinygo-and-the-pi-reference.outcome == 'success' && steps.cache-tinygo-and-the-pi-reference.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1458,7 +1513,7 @@ jobs:
             durable/contract/.cache
           key: durable-cf-host-${{ runner.os }}-${{ hashFiles('automation/dev/toolchains.lock', 'durable/contract/PIN') }}
       - name: Save the Pi oracle build
-        if: ${{ env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true' }}
+        if: ${{ (env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
@@ -1469,6 +1524,9 @@ jobs:
     needs: [changes, bookkeeping, durable-contract-ref]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) && (needs.durable-contract-ref.result == 'success' || needs.changes.outputs.os-parallel == 'true') }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -1482,6 +1540,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: false
@@ -1502,6 +1561,7 @@ jobs:
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
       - name: Install pinned npm
@@ -1516,12 +1576,14 @@ jobs:
       # The same Pi oracle build, TinyGo and reference checkout as the Cloudflare host job; the cache keys are shared with it, so
       # whichever job runs first warms the other.
       - name: Restore the Pi oracle build
+        if: needs.changes.outputs.prebaked-image == ''
         id: cache-pi-oracle-build
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
           key: pi-oracle-${{ runner.os }}-${{ hashFiles('.upstream/pin', 'automation/pin/frozen/**', 'automation/pin/*.py', '.node-version', 'automation/ci/npm-toolchain/package-lock.json') }}
       - name: Restore TinyGo and the Pi reference
+        if: needs.changes.outputs.prebaked-image == ''
         id: cache-tinygo-and-the-pi-reference
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1560,7 +1622,7 @@ jobs:
           path: ~/go/pkg/mod
           key: gomod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
       - name: Save TinyGo and the Pi reference
-        if: ${{ env.CACHE_SAVE == 'true' && steps.cache-tinygo-and-the-pi-reference.outcome == 'success' && steps.cache-tinygo-and-the-pi-reference.outputs.cache-hit != 'true' }}
+        if: ${{ (env.CACHE_SAVE == 'true' && steps.cache-tinygo-and-the-pi-reference.outcome == 'success' && steps.cache-tinygo-and-the-pi-reference.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1568,7 +1630,7 @@ jobs:
             durable/contract/.cache
           key: durable-cf-host-${{ runner.os }}-${{ hashFiles('automation/dev/toolchains.lock', 'durable/contract/PIN') }}
       - name: Save the Pi oracle build
-        if: ${{ env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true' }}
+        if: ${{ (env.CACHE_SAVE == 'true' && steps.cache-pi-oracle-build.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
@@ -1579,6 +1641,9 @@ jobs:
     needs: [changes, bookkeeping]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.linux-impact != '[]' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
     timeout-minutes: 45
     env:
       PIG_REQUIRE_PI_ORACLE: "1"
@@ -1592,6 +1657,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: false
@@ -1603,6 +1669,7 @@ jobs:
           restore-keys: |
             gomod-${{ runner.os }}-
       - name: Restore the pinned zstd
+        if: needs.changes.outputs.prebaked-image == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-zstd
@@ -1634,7 +1701,7 @@ jobs:
           # shellcheck disable=SC2086 # PACKAGES is a space-separated list of Go package paths
           python3 automation/ci/impact-toolchains.py --github-output $PACKAGES | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: steps.toolchains.outputs.need-oracle != 'false'
+        if: (steps.toolchains.outputs.need-oracle != 'false') && needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -1658,10 +1725,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt --component clippy
-          rustup default "$RUST_VERSION"
+          if [ "${PIG_CI_PREBAKED:-}" = "1" ] && [ "$(rustc --version 2>/dev/null | cut -d' ' -f2)" = "$RUST_VERSION" ]; then
+            echo "Pre-baked Rust $RUST_VERSION detected; skipping rustup install"
+          else
+            rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt --component clippy
+            rustup default "$RUST_VERSION"
+          fi
       - name: Restore the pinned SBCL
-        if: steps.toolchains.outputs.need-sbcl != 'false'
+        if: (steps.toolchains.outputs.need-sbcl != 'false') && needs.changes.outputs.prebaked-image == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-sbcl
@@ -1686,7 +1757,7 @@ jobs:
           export PATH="$bin:$PATH"
           test "$(npm --version)" = "$NPM_VERSION"
       - name: Restore the Pi oracle build
-        if: steps.toolchains.outputs.need-oracle != 'false'
+        if: (steps.toolchains.outputs.need-oracle != 'false') && needs.changes.outputs.prebaked-image == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-dev/pi-builds
@@ -1737,6 +1808,9 @@ jobs:
     needs: [changes, bookkeeping]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.go-changed != 'false' && needs.changes.outputs.portmap-impact != '[]' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -1748,6 +1822,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: false
@@ -1766,6 +1841,7 @@ jobs:
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
       - name: Restore pinned gremlins
+        if: needs.changes.outputs.prebaked-image == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-gremlins

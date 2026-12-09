@@ -21,6 +21,11 @@ version=$(cut -f2 <<<"$row") url=$(cut -f6 <<<"$row") digest=$(cut -f7 <<<"$row"
 prefix=${1:-${PIG_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}}/pig-zstd/$version}
 bin="$prefix/bin/zstd"
 
+if [ "${PIG_CI_PREBAKED:-}" = "1" ] && [ -x /opt/pig-ci/zstd/bin/zstd ] && /opt/pig-ci/zstd/bin/zstd --version 2>/dev/null | grep -q " v$version,"; then
+  echo "/opt/pig-ci/zstd/bin/zstd"; exit 0
+fi
+
+
 if [ -x "$bin" ] && [ -f "$prefix/.pin" ] && [ "$(cat "$prefix/.pin")" = "$digest" ] && "$bin" --version 2>/dev/null | grep -q " v$version,"; then
   echo "$bin"; exit 0
 fi
