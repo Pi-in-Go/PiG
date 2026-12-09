@@ -12,10 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -107,6 +109,8 @@ type builder struct {
 	lanes  map[string][]laneCommit
 	// files caches the number of files each commit touches.
 	files map[string]int
+	// meta caches commitInfo by full commit hash.
+	meta map[string]commitInfo
 	// replaced maps the full sha a Fix-Commit trailer of HEAD's history names to the commit that carries it; see replacedCommits.
 	replaced map[string]string
 }
@@ -219,8 +223,208 @@ func (b *builder) squashError(e *Entry, hash string, files int) error {
 	return fmt.Errorf("%s: commit %s touches %d files, more than the %d a fix commit may touch: it is a squash or a merge, and attributing its tests would credit this entry with the tests of everything the commit carries; %s", label, hash[:min(len(hash), 10)], files, maxCommitFiles, fix)
 }
 
-func (b *builder) commitRef(hash string) (Commit, error) {
+// preloadCommits populates b.meta and b.files for every non-merge commit in b.base..HEAD in a single git log pass,
+// avoiding thousands of per-commit `git show` subprocesses.
+func (b *builder) preloadCommits() error {
+	var (
+		cur      commitInfo
+		haveCur  bool
+		fileCnt  int
+		inBody   bool
+		bodyBuf  strings.Builder
+		parseErr error
+	)
+	flush := func() {
+		if !haveCur {
+			return
+		}
+		cur.Body = strings.TrimSpace(bodyBuf.String())
+		b.meta[cur.Hash] = cur
+		b.files[cur.Hash] = fileCnt
+		haveCur = false
+		fileCnt = 0
+		inBody = false
+		bodyBuf.Reset()
+	}
+	err := b.r.gitLines([]string{"log", "--no-merges", "--name-only", "--no-renames", "--date=short", "--format=@@META@@%H%x00%ad%x00%at%x00%s%x00%b%x01", b.base + "..HEAD"}, func(line string) {
+		if parseErr != nil {
+			return
+		}
+		if rest, ok := strings.CutPrefix(line, "@@META@@"); ok {
+			flush()
+			parts := strings.SplitN(rest, "\x00", 5)
+			if len(parts) != 5 {
+				return
+			}
+			secs, err := strconv.ParseInt(parts[2], 10, 64)
+			if err != nil {
+				parseErr = fmt.Errorf("git log: author time %q of %s: %w", parts[2], parts[0], err)
+				return
+			}
+			cur = commitInfo{Hash: parts[0], Date: parts[1], At: time.Unix(secs, 0).UTC(), Subject: parts[3]}
+			haveCur = true
+			bodyPart := parts[4]
+			if before, _, closed := strings.Cut(bodyPart, "\x01"); closed {
+				bodyBuf.WriteString(before)
+				inBody = false
+			} else {
+				bodyBuf.WriteString(bodyPart)
+				inBody = true
+			}
+			return
+		}
+		if !haveCur {
+			return
+		}
+		if inBody {
+			if before, _, closed := strings.Cut(line, "\x01"); closed {
+				bodyBuf.WriteByte('\n')
+				bodyBuf.WriteString(before)
+				inBody = false
+			} else {
+				bodyBuf.WriteByte('\n')
+				bodyBuf.WriteString(line)
+			}
+			return
+		}
+		if line != "" {
+			fileCnt++
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if parseErr != nil {
+		return parseErr
+	}
+	flush()
+	return nil
+}
+
+func (b *builder) commitInfo(hash string) (commitInfo, error) {
+	if ci, ok := b.meta[hash]; ok {
+		return ci, nil
+	}
 	ci, err := b.r.commit(hash)
+	if err != nil {
+		return commitInfo{}, err
+	}
+	b.meta[ci.Hash] = ci
+	if hash != ci.Hash {
+		b.meta[hash] = ci
+	}
+	return ci, nil
+}
+
+type testPrefetchItem struct {
+	hash    string
+	message string
+}
+
+// prefetchTests warms b.tests concurrently for unique commits whose file count is within maxCommitFiles.
+// Results are stored in b.tests; any error is deferred to the sequential testsOf call so error order stays deterministic.
+func (b *builder) prefetchTests(items []testPrefetchItem) {
+	var todo []testPrefetchItem
+	seen := map[string]bool{}
+	for _, it := range items {
+		if it.hash == "" || seen[it.hash] {
+			continue
+		}
+		if _, ok := b.tests[it.hash]; ok {
+			continue
+		}
+		if n, ok := b.files[it.hash]; !ok || n > maxCommitFiles {
+			continue
+		}
+		seen[it.hash] = true
+		todo = append(todo, it)
+	}
+	if len(todo) <= 1 {
+		return
+	}
+	workers := min(min(max(runtime.GOMAXPROCS(0), 2), len(todo)), 16)
+	results := make([][]string, len(todo))
+	errs := make([]error, len(todo))
+	jobs := make(chan int, len(todo))
+	for i := range todo {
+		jobs <- i
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for i := range jobs {
+				it := todo[i]
+				t, err := testsOfCommit(b.r, b.idx, b.moved, it.hash, it.message)
+				if err != nil {
+					errs[i] = err
+					continue
+				}
+				for commit, refs := range b.uncredited {
+					if sameCommit(it.hash, commit) {
+						t = slices.DeleteFunc(t, func(ref string) bool { return slices.Contains(refs, ref) })
+					}
+				}
+				results[i] = t
+			}
+		})
+	}
+	wg.Wait()
+	for i, it := range todo {
+		if errs[i] == nil {
+			b.tests[it.hash] = results[i]
+		}
+	}
+}
+
+// prefetchLanes warms b.lanes concurrently for unique anchor commits in located.
+func (b *builder) prefetchLanes(hashes []string) {
+	var todo []string
+	seen := map[string]bool{}
+	for _, h := range hashes {
+		if h == "" || seen[h] {
+			continue
+		}
+		if _, ok := b.lanes[h]; ok {
+			continue
+		}
+		seen[h] = true
+		todo = append(todo, h)
+	}
+	if len(todo) <= 1 {
+		return
+	}
+	workers := min(min(max(runtime.GOMAXPROCS(0), 2), len(todo)), 16)
+	results := make([][]laneCommit, len(todo))
+	errs := make([]error, len(todo))
+	jobs := make(chan int, len(todo))
+	for i := range todo {
+		jobs <- i
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for i := range jobs {
+				lane, err := b.computeLane(todo[i])
+				if err != nil {
+					errs[i] = err
+					continue
+				}
+				results[i] = lane
+			}
+		})
+	}
+	wg.Wait()
+	for i, h := range todo {
+		if errs[i] == nil {
+			b.lanes[h] = results[i]
+		}
+	}
+}
+
+func (b *builder) commitRef(hash string) (Commit, error) {
+	ci, err := b.commitInfo(hash)
 	if err != nil {
 		return Commit{}, err
 	}
@@ -232,7 +436,7 @@ func (b *builder) commitRef(hash string) (Commit, error) {
 }
 
 func (b *builder) message(hash string) (string, error) {
-	ci, err := b.r.commit(hash)
+	ci, err := b.commitInfo(hash)
 	if err != nil {
 		return "", err
 	}
@@ -281,7 +485,7 @@ func build(root, since string) (*Ledger, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &builder{r: r, root: root, since: since, base: base, rank: map[*Entry]int{}, kept: map[*Entry]bool{}, anchor: map[*Entry]string{}, tests: map[string][]string{}, files: map[string]int{}, lanes: map[string][]laneCommit{}}
+	b := &builder{r: r, root: root, since: since, base: base, rank: map[*Entry]int{}, kept: map[*Entry]bool{}, anchor: map[*Entry]string{}, tests: map[string][]string{}, files: map[string]int{}, meta: map[string]commitInfo{}, lanes: map[string][]laneCommit{}}
 	if b.idx, err = buildTestIndex(root); err != nil {
 		return nil, err
 	}
@@ -309,6 +513,9 @@ func build(root, since string) (*Ledger, error) {
 		return nil, err
 	}
 	b.order = map[string]int{}
+	if err := b.preloadCommits(); err != nil {
+		return nil, err
+	}
 	for l := range strings.SplitSeq(list, "\n") {
 		h, at, ok := strings.Cut(l, " ")
 		if !ok {
@@ -394,26 +601,45 @@ func (b *builder) divergenceRefs(divs map[string]divergence, path string, entrie
 	return refs, nil
 }
 
+type fragEntry struct {
+	text  string
+	hash  string
+	words map[string]bool
+}
+
+func buildFragIndex(first map[string]intro) []fragEntry {
+	keys := make([]string, 0, len(first))
+	for k, in := range first {
+		if in.Fragment {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	frags := make([]fragEntry, 0, len(keys))
+	for _, k := range keys {
+		frags = append(frags, fragEntry{text: k, hash: first[k].Hash, words: wordSet(k)})
+	}
+	return frags
+}
+
 // locate finds the commit that wrote a release note. A note the fold into CHANGELOG.md reworded matches its fragment by word overlap. A fragment is preferred to the fold because a fragment is written by the commit that fixes the bug.
 func (b *builder) locate(first map[string]intro, text string) string {
+	return b.locateIndexed(first, buildFragIndex(first), text)
+}
+
+func (b *builder) locateIndexed(first map[string]intro, frags []fragEntry, text string) string {
 	if in, ok := first[text]; ok && in.Fragment {
 		return in.Hash
 	}
 	words := wordSet(text)
 	best, bestScore := "", 0.0
 	// Two fragments that score alike and were written in the same second are told apart by their text, not by the order a map lists them in.
-	keys := make([]string, 0, len(first))
-	for k := range first {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
-		in := first[k]
-		if !in.Fragment || k == text {
+	for _, f := range frags {
+		if f.text == text {
 			continue
 		}
-		if s := jaccard(words, wordSet(k)); s > bestScore || (s == bestScore && best != "" && b.rankOf(in.Hash) < b.rankOf(best)) {
-			best, bestScore = in.Hash, s
+		if s := jaccard(words, f.words); s > bestScore || (s == bestScore && best != "" && b.rankOf(f.hash) < b.rankOf(best)) {
+			best, bestScore = f.hash, s
 		}
 	}
 	if bestScore >= 0.6 {
@@ -470,16 +696,61 @@ func (b *builder) releaseNoteEntries(cur []bullet, first map[string]intro) error
 			claimed[d] = true
 		}
 	}
+	frags := buildFragIndex(first)
 	located := map[string]string{}
 	notesAt := map[string]int{}
 	for _, bl := range uniq {
 		if len(bl.Fix) == 0 {
-			if h := b.locate(first, bl.Text); h != "" {
+			if h := b.locateIndexed(first, frags, bl.Text); h != "" {
 				located[bl.Text] = h
 				notesAt[h]++
 			}
 		}
 	}
+	// Warm testsOfCommit concurrently for explicit-fix release notes that do not declare tests.
+	var notePrefetch []testPrefetchItem
+	for _, bl := range uniq {
+		if len(bl.Fix) == 0 || len(bl.Tests) > 0 {
+			continue
+		}
+		for _, h := range bl.Fix {
+			if full, ok := b.reach.find(h); ok {
+				if msg, err := b.message(full); err == nil {
+					notePrefetch = append(notePrefetch, testPrefetchItem{hash: full, message: msg})
+				}
+			}
+		}
+	}
+	// Warm lanes concurrently for all located release-note anchor commits.
+	var laneHashes []string
+	for _, bl := range uniq {
+		if len(bl.Fix) == 0 {
+			if h := located[bl.Text]; h != "" {
+				laneHashes = append(laneHashes, h)
+			}
+		}
+	}
+	b.prefetchLanes(laneHashes)
+	for _, bl := range uniq {
+		if len(bl.Fix) != 0 || len(bl.Tests) > 0 {
+			continue
+		}
+		h := located[bl.Text]
+		if h == "" {
+			continue
+		}
+		if lane, ok := b.lanes[h]; ok {
+			fix, testers, _ := pickLane(lane, h, bl.Text, generic, claimed, notesAt[h] > 1)
+			for _, c := range fix {
+				notePrefetch = append(notePrefetch, testPrefetchItem{hash: c.Hash, message: c.Message})
+			}
+			for _, c := range testers {
+				notePrefetch = append(notePrefetch, testPrefetchItem{hash: c.Hash, message: c.Message})
+			}
+		}
+	}
+	b.prefetchTests(notePrefetch)
+
 	for _, bl := range uniq {
 		kept, err := b.keptNote(bl)
 		if err != nil {
@@ -893,19 +1164,30 @@ func (b *builder) divergenceEntries(divs map[string]divergence, path string) err
 		}
 	}
 	slices.Sort(ids)
-	for _, id := range ids {
-		d := divs[id]
-		inRange, err := b.addedSinceBase(path, id)
-		if err != nil {
-			return err
+	// Read the base divergence file once instead of spawning `git show` per divergence.
+	baseDivText := ""
+	for _, p := range divergencePaths {
+		if out, err := b.r.git("show", b.base+":"+p); err == nil {
+			baseDivText = out
+			break
 		}
-		if !inRange {
+	}
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if baseDivText == "" || !strings.Contains(baseDivText, "## "+id+" ") {
+			want[id] = true
+		}
+	}
+	divIdx, err := buildDivergenceCommitIndex(b.r, b.base, path, want)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if !want[id] {
 			continue
 		}
-		hashes, err := divergenceCommits(b.r, b.base, id, path)
-		if err != nil {
-			return err
-		}
+		d := divs[id]
+		hashes := divIdx.commits(id)
 		if hashes, err = b.withoutExempt(hashes, exempt); err != nil {
 			return err
 		}
@@ -1041,6 +1323,19 @@ func (b *builder) commitEntries() (map[string]int, error) {
 			counts[strings.TrimSpace(category)]++
 		}
 	}
+	// Warm testsOfCommit concurrently for all non-covered shipped candidates.
+	var prefetch []testPrefetchItem
+	for _, c := range cands {
+		short := c.hash[:10]
+		if covered[short] || !c.prod {
+			continue
+		}
+		if msg, err := b.message(c.hash); err == nil {
+			prefetch = append(prefetch, testPrefetchItem{hash: c.hash, message: msg})
+		}
+	}
+	b.prefetchTests(prefetch)
+
 	// A follow-up joins its target's entry after every entry exists: history order does not put a target before its follow-up when the follow-up landed on another branch first.
 	type link struct{ target, hash string }
 	var links []link

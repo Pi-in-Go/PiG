@@ -319,8 +319,8 @@ jobs:
     outputs:
       shards-blocked: ${{ steps.shards.outputs.blocked }}
     runs-on: ubuntu-24.04
-    # Three dispatched runs (45131680807, 45123318918, 45061942294): 9:51, 15:16 (cancelled at limit), 9:02 (worst 15:16; 3x = 45:48 -> 50).
-    timeout-minutes: 50
+    # Fast shallow bookkeeping gates (history gates run in parallel in bookkeeping-history).
+    timeout-minutes: 20
     permissions:
       contents: read
     # The job installs the Pi oracle (make upstream-mirror): a test that cannot find its Pi source fails here instead of skipping (internal/pioracle.Missing).
@@ -329,8 +329,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The bug ledger and the DCO check read the history.
-          fetch-depth: 0
+          # Shallow checkout: history-dependent gates (DCO, testprune, known-gaps, module-pins, bug-ledger) run in bookkeeping-history.
+          fetch-depth: 1
           persist-credentials: false
       # Bookkeeping stays unconditional (no job-level if:), and reuses needs.changes.outputs.skip-unchanged
       # so Changes and Bookkeeping always agree on one unchanged-main decision.
@@ -378,25 +378,9 @@ jobs:
           key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
-      # Dependabot commits carry no Signed-off-by trailer; the maintainer's signed-off squash merge records the DCO for them.
-      - name: Test the sign-off check
-        if: needs.changes.outputs.skip-unchanged != 'true'
-        run: python3 -B -m unittest automation/ci/test_check_dco.py
       - name: Test the shard verdict
         if: needs.changes.outputs.skip-unchanged != 'true'
         run: python3 -B -m unittest automation/ci/test_bookkeeping_shards.py
-      - name: Check commit sign-offs
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: ./automation/ci/check-dco.sh "$BASE_SHA" "$HEAD_SHA"
-      - name: Check test expectations edited with their code
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: go run ./test/parity/cmd/testprune lint -base "$BASE_SHA" -head "$HEAD_SHA"
       # port-map-drift, coverage-drift and divergence-guard read Pi's source mirror, and a commit pin's mirror takes its generated
       # provider data from the oracle build, so this prepares the oracle as the Linux shards do (the build is cached by pin).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -442,7 +426,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          make -k -j4 -O ci-bookkeeping 2>&1 | tee "$RUNNER_TEMP/bookkeeping.log"
+          make -k -j4 -O ci-bookkeeping-fast 2>&1 | tee "$RUNNER_TEMP/bookkeeping.log"
       - name: Decide whether the shards wait for these gates
         id: shards
         if: steps.gates.outcome == 'success' || steps.gates.outcome == 'failure'
@@ -493,6 +477,92 @@ jobs:
         with:
           path: ~/.cache/pig-dev/pi-builds
           key: pi-oracle-${{ runner.os }}-${{ hashFiles('.upstream/pin', 'automation/pin/frozen/**', 'automation/pin/*.py', '.node-version', 'automation/ci/npm-toolchain/package-lock.json') }}
+
+  bookkeeping-history:
+    name: Bookkeeping (history)
+    needs: [verdict, changes]
+    # History-dependent bookkeeping gates (DCO sign-off, testprune expectation lint, known-gaps-drift, module-pins, bug-ledger-check).
+    # Runs in parallel with Bookkeeping and the verification shards so fetch-depth: 0 and full-history scans stay off the shard-gating
+    # critical path while still blocking CI result.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The bug ledger, module-pins, known-gaps-drift, DCO and testprune checks read git history.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.skip-unchanged != 'true'
+        with:
+          go-version-file: .go-version
+          cache: false
+      - name: Restore the Go module cache
+        id: cache-the-go-module-cache
+        if: needs.changes.outputs.skip-unchanged != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: gomod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-
+      - name: Restore the Go build cache
+        if: needs.changes.outputs.skip-unchanged != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+      # Dependabot commits carry no Signed-off-by trailer; the maintainer's signed-off squash merge records the DCO for them.
+      - name: Test the sign-off check
+        if: needs.changes.outputs.skip-unchanged != 'true'
+        run: python3 -B -m unittest automation/ci/test_check_dco.py
+      - name: Check commit sign-offs
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: ./automation/ci/check-dco.sh "$BASE_SHA" "$HEAD_SHA"
+      - name: Check test expectations edited with their code
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: go run ./test/parity/cmd/testprune lint -base "$BASE_SHA" -head "$HEAD_SHA"
+      - name: Run the history bookkeeping gates
+        id: gates
+        if: needs.changes.outputs.skip-unchanged != 'true'
+        continue-on-error: true
+        env:
+          CI: '1'
+        shell: bash
+        run: |
+          set -o pipefail
+          make -k -j4 -O ci-bookkeeping-deep 2>&1 | tee "$RUNNER_TEMP/bookkeeping-history.log"
+      - name: Regenerate stale derived files
+        id: autofix
+        if: steps.gates.outcome == 'failure' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_name != github.event.repository.default_branch))
+        env:
+          LOG: ${{ runner.temp }}/bookkeeping-history.log
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ARTIFACT: ${{ runner.temp }}/autofix
+        run: python3 automation/ci/autofix.py prepare --log "$LOG" --out "$ARTIFACT" --head-sha "$HEAD_SHA"
+      - name: Keep the regenerated files for the autofix workflow
+        if: steps.autofix.outputs.eligible == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: autofix
+          path: ${{ runner.temp }}/autofix/
+          if-no-files-found: error
+          retention-days: 3
+      - name: Fail the job when a gate failed
+        if: steps.gates.outcome == 'failure'
+        run: |
+          echo "::error::history bookkeeping gates failed; see the Run the history bookkeeping gates step"
+          exit 1
 
   preflight:
     name: Linux / preflight
@@ -651,6 +721,19 @@ jobs:
           key: gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+      - name: Configure optional S3/R2 GOCACHEPROG remote cache
+        if: vars.PIG_GOCACHE_BUCKET != ''
+        shell: bash
+        env:
+          PIG_GOCACHE_MODE: auto
+          PIG_GOCACHE_BUCKET: ${{ vars.PIG_GOCACHE_BUCKET }}
+          PIG_GOCACHE_ENDPOINT: ${{ vars.PIG_GOCACHE_ENDPOINT }}
+          PIG_GOCACHE_REGION: ${{ vars.PIG_GOCACHE_REGION }}
+          PIG_GOCACHE_PREFIX: ${{ vars.PIG_GOCACHE_PREFIX }}
+          PIG_GOCACHE_ANONYMOUS: ${{ vars.PIG_GOCACHE_ANONYMOUS }}
+          PIG_GOCACHE_ACCESS_KEY_ID: ${{ secrets.PIG_GOCACHE_ACCESS_KEY_ID }}
+          PIG_GOCACHE_SECRET_ACCESS_KEY: ${{ secrets.PIG_GOCACHE_SECRET_ACCESS_KEY }}
+        run: bash automation/ci/setup-gocacheprog.sh
       # Go bumps an entry's mtime when a build reads it, at most once an hour (cmd/go/internal/cache mtimeInterval). Backdating
       # the restored entries by two hours lets the save step keep only what this job used, so the saved cache does not grow
       # with every commit.
@@ -2499,7 +2582,7 @@ jobs:
     # is label) a pull request's result fails unless this run is the full run
     # on the pull request's current head, so a head that only the light run
     # tested can never satisfy the required check.
-    needs: [changes, verdict, bookkeeping, docs, preflight, preflight-platforms, linux-impact, portmap-impact, verify, node-runtime, chord, windows, macos, windows-impact, macos-impact, android, node-loader, durable-cf-host, durable-contract]
+    needs: [changes, verdict, bookkeeping, bookkeeping-history, docs, preflight, preflight-platforms, linux-impact, portmap-impact, verify, node-runtime, chord, windows, macos, windows-impact, macos-impact, android, node-loader, durable-cf-host, durable-contract]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -2536,6 +2619,7 @@ jobs:
           MACOS_IMPACT: ${{ needs.macos-impact.result }}
           DOCS: ${{ needs.docs.result }}
           BOOKKEEPING: ${{ needs.bookkeeping.result }}
+          BOOKKEEPING_HISTORY: ${{ needs.bookkeeping-history.result }}
           VERIFY: ${{ needs.verify.result }}
           NODE_RUNTIME: ${{ needs.node-runtime.result }}
           CHORD: ${{ needs.chord.result }}
@@ -2573,8 +2657,12 @@ jobs:
           # Every job that spends real minutes waits for bookkeeping, and on main it skips when bookkeeping fails; on a release or
           # integration branch it still runs, so this message names the failure and the other jobs' own results follow in the log.
           if [ "$BOOKKEEPING" != success ]; then
-            echo "::error::Bookkeeping: $BOOKKEEPING; the jobs that wait for it did not run, or ran regardless on a release or integration branch or when known-gaps-drift was the only failed gate (see the Bookkeeping job's log)"
+            echo "::error::Bookkeeping: $BOOKKEEPING; the jobs that wait for it did not run, or ran regardless on a release or integration branch (see the Bookkeeping job's log)"
             exit 1
+          fi
+          if [ "$BOOKKEEPING_HISTORY" != success ]; then
+            echo "::error::Bookkeeping (history): $BOOKKEEPING_HISTORY; see the Bookkeeping (history) job's log"
+            status=1
           fi
           product_skip=false; docs_skip=false
           [ "$PRODUCT" = false ] && product_skip=true

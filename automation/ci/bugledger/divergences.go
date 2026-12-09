@@ -125,40 +125,178 @@ func citesOnly(note, id string) bool {
 	return true
 }
 
-// divergenceCommits returns the commit that adds a divergence record and the commits that name it in their message and change shipped code, oldest first. A commit that names it only in documentation or tooling is not part of the fix.
-func divergenceCommits(r repo, base, id, path string) ([]string, error) {
+// divergenceCommitIndex pre-indexes, in two single git-log passes over base..HEAD,
+// both the first commit that adds each "## D<N> " heading in path and every non-merge
+// commit that names D<N> in its commit message while modifying shipped code.
+// This replaces O(N) per-divergence git log -S / --grep invocations with O(1) passes.
+type divergenceCommitIndex struct {
+	firstAdded map[string]string
+	named      map[string][]string
+}
+
+var (
+	divAddedLineRE = regexp.MustCompile(`^\+## (D\d+) `)
+	divMsgTokenRE  = regexp.MustCompile(`D\d+`)
+)
+
+func buildDivergenceCommitIndex(r repo, base, path string, want map[string]bool) (*divergenceCommitIndex, error) {
+	idx := &divergenceCommitIndex{
+		firstAdded: make(map[string]string, len(want)),
+		named:      make(map[string][]string, len(want)),
+	}
+	if len(want) == 0 {
+		return idx, nil
+	}
+
+	// Pass 1: first commit that changes the occurrence count of "## D<N> " in path
+	// (mirrors git log -m --reverse --format=%H -S"## D<N> " base..HEAD -- path).
+	if path != "" {
+		var (
+			curHash string
+			added   map[string]int
+			removed map[string]int
+		)
+		flushP1 := func() {
+			if curHash == "" {
+				return
+			}
+			for id, n := range added {
+				if n != removed[id] && want[id] && idx.firstAdded[id] == "" {
+					idx.firstAdded[id] = curHash
+				}
+			}
+			for id, n := range removed {
+				if n != added[id] && want[id] && idx.firstAdded[id] == "" {
+					idx.firstAdded[id] = curHash
+				}
+			}
+			added, removed = nil, nil
+		}
+		err := r.gitLines([]string{"log", "-m", "--reverse", "--format=@@DIVCOMMIT@@%H", "-p", "-U0", base + "..HEAD", "--", path}, func(line string) {
+			if h, ok := strings.CutPrefix(line, "@@DIVCOMMIT@@"); ok {
+				flushP1()
+				curHash = strings.TrimSpace(h)
+				return
+			}
+			if curHash == "" {
+				return
+			}
+			if strings.HasPrefix(line, "+## D") {
+				if m := divAddedLineRE.FindStringSubmatch(line); m != nil {
+					if added == nil {
+						added = map[string]int{}
+					}
+					added[m[1]]++
+				}
+			} else if strings.HasPrefix(line, "-## D") {
+				if m := divAddedLineRE.FindStringSubmatch("+" + line[1:]); m != nil {
+					if removed == nil {
+						removed = map[string]int{}
+					}
+					removed[m[1]]++
+				}
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		flushP1()
+	}
+
+	// Pass 2: every non-merge commit whose message matches (^|[^0-9A-Za-z])D<N>([^0-9]|$) and touches shipped code.
+	var (
+		hash       string
+		msgBuf     strings.Builder
+		inMsg      bool
+		hasShipped bool
+		matchedIDs []string
+	)
+	flush := func() {
+		if hash != "" && hasShipped {
+			for _, id := range matchedIDs {
+				idx.named[id] = append(idx.named[id], hash)
+			}
+		}
+		hash = ""
+		msgBuf.Reset()
+		inMsg = false
+		hasShipped = false
+		matchedIDs = nil
+	}
+	isAlnum := func(b byte) bool {
+		return (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
+	}
+	matchMsg := func(msg string) []string {
+		var found []string
+		seen := map[string]bool{}
+		for _, loc := range divMsgTokenRE.FindAllStringIndex(msg, -1) {
+			start, end := loc[0], loc[1]
+			if start > 0 && isAlnum(msg[start-1]) {
+				continue
+			}
+			if end < len(msg) && msg[end] >= '0' && msg[end] <= '9' {
+				continue
+			}
+			id := msg[start:end]
+			if want[id] && !seen[id] {
+				seen[id] = true
+				found = append(found, id)
+			}
+		}
+		return found
+	}
+	err := r.gitLines([]string{"log", "--no-merges", "--reverse", "--name-only", "--format=@@DIVCOMMIT@@%H%x1f%B%x1e", base + "..HEAD"}, func(line string) {
+		if rest, ok := strings.CutPrefix(line, "@@DIVCOMMIT@@"); ok {
+			flush()
+			h, after, _ := strings.Cut(rest, "\x1f")
+			hash = strings.TrimSpace(h)
+			inMsg = true
+			if before, _, ended := strings.Cut(after, "\x1e"); ended {
+				msgBuf.WriteString(before)
+				matchedIDs = matchMsg(msgBuf.String())
+				inMsg = false
+			} else {
+				msgBuf.WriteString(after)
+				msgBuf.WriteByte('\n')
+			}
+			return
+		}
+		if inMsg {
+			if before, _, ended := strings.Cut(line, "\x1e"); ended {
+				msgBuf.WriteString(before)
+				matchedIDs = matchMsg(msgBuf.String())
+				inMsg = false
+			} else {
+				msgBuf.WriteString(line)
+				msgBuf.WriteByte('\n')
+			}
+			return
+		}
+		if !hasShipped && len(matchedIDs) > 0 {
+			if f := strings.TrimSpace(line); f != "" && shipped(f) {
+				hasShipped = true
+			}
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	flush()
+	return idx, nil
+}
+
+func (idx *divergenceCommitIndex) commits(id string) []string {
 	var out []string
 	seen := map[string]bool{}
-	add := func(list string) {
-		for h := range strings.SplitSeq(strings.TrimSpace(list), "\n") {
-			if h != "" && !seen[h] {
-				seen[h] = true
-				out = append(out, h)
-			}
+	if first := idx.firstAdded[id]; first != "" {
+		seen[first] = true
+		out = append(out, first)
+	}
+	for _, h := range idx.named[id] {
+		if !seen[h] {
+			seen[h] = true
+			out = append(out, h)
 		}
 	}
-	added, err := r.git("log", "-m", "--reverse", "--format=%H", "-S## "+id+" ", base+"..HEAD", "--", path)
-	if err != nil {
-		return nil, err
-	}
-	if first, _, _ := strings.Cut(strings.TrimSpace(added), "\n"); first != "" {
-		add(first)
-	}
-	named, err := r.git("log", "--no-merges", "--reverse", "--name-only", "-E", "--grep=(^|[^0-9A-Za-z])"+id+"([^0-9]|$)", "--format=@@%H", base+"..HEAD")
-	if err != nil {
-		return nil, err
-	}
-	for chunk := range strings.SplitSeq(named, "@@") {
-		hash, files, _ := strings.Cut(chunk, "\n")
-		if hash = strings.TrimSpace(hash); hash == "" {
-			continue
-		}
-		for f := range strings.SplitSeq(files, "\n") {
-			if f = strings.TrimSpace(f); f != "" && shipped(f) {
-				add(hash)
-				break
-			}
-		}
-	}
-	return out, nil
+	return out
 }

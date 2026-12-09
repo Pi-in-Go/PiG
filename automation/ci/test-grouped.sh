@@ -362,13 +362,27 @@ run_group_raw() {
     AGENT_GUARD=
     return "$status"
   fi
+  local flake_retry_active=0
+  local failed_summary=""
+  if [[ "${PIG_TEST_FLAKE_RETRY:-0}" == "1" && ${#RACE_FLAG[@]} -eq 0 && "$MODE" != "stress" ]]; then
+    flake_retry_active=1
+    failed_summary="$AGENT_GUARD.failed.json"
+  fi
   if [[ -n "$JSON_DIR" ]]; then
     JSON_LABEL=$((JSON_LABEL + 1))
     # The tests get no copy of the checkout lock: a process they leak would otherwise hold it and block every later run here.
-    TMPDIR="$SCRATCH" go test -json -p "$parallel" ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- | python3 "$ROOT/automation/ci/test-json-report.py" --out "$JSON_DIR/$JSON_LABEL-${label//[^A-Za-z0-9]/-}.json" || status=$?
+    TMPDIR="$SCRATCH" go test -json -p "$parallel" ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- | python3 "$ROOT/automation/ci/test-json-report.py" --out "$JSON_DIR/$JSON_LABEL-${label//[^A-Za-z0-9]/-}.json" ${failed_summary:+--failed-out "$failed_summary"} || status=$?
+  elif [[ "$flake_retry_active" == "1" ]]; then
+    TMPDIR="$SCRATCH" go test -json -p "$parallel" ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- | python3 "$ROOT/automation/ci/test-json-report.py" --failed-out "$failed_summary" || status=$?
   else
     TMPDIR="$SCRATCH" go test -p "$parallel" ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- || status=$?
   fi
+  if [[ $status -ne 0 && "$flake_retry_active" == "1" && -f "$failed_summary" ]]; then
+    if TMPDIR="$SCRATCH" python3 "$ROOT/automation/ci/go-test-retry.py" --failed-json "$failed_summary" --flake-log "${PIG_TEST_FLAKE_LOG:-$ROOT/build/flakes.jsonl}" -- ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} 9>&-; then
+      status=0
+    fi
+  fi
+  rm -f "$AGENT_GUARD.failed.json"
   "$ROOT/automation/ci/reap-test-processes.sh" "$SCRATCH" || status=$?
   "$ROOT/automation/ci/agent-dir-guard.sh" check "$AGENT_GUARD" || status=$?
   if [[ $status -eq 0 ]]; then

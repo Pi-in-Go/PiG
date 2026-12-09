@@ -13,7 +13,7 @@ import (
 // no condition and no prerequisite, and `bookkeeping` has no condition and waits only for the unconditional verdict and changes jobs.
 func TestChangesAndBookkeepingJobsStayUnconditional(t *testing.T) {
 	jobs := verificationJobs(t)
-	for name, needs := range map[string][]string{"changes": nil, "bookkeeping": {"verdict", "changes"}} {
+	for name, needs := range map[string][]string{"changes": nil, "bookkeeping": {"verdict", "changes"}, "bookkeeping-history": {"verdict", "changes"}} {
 		job, ok := jobs[name]
 		if !ok {
 			t.Fatalf("ci.yml has no %s job", name)
