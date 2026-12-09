@@ -143,24 +143,39 @@ func TestDiscover(t *testing.T) {
 	})
 
 	t.Run("finds a tool by its name within its namespace, and every tool a spelling fits", func(t *testing.T) {
-		mk := func(name string) DiscoveryTool { return DiscoveryTool{Name: name, Namespace: "notes", Description: name + "."} }
+		mk := func(name string) DiscoveryTool {
+			return DiscoveryTool{Name: name, Namespace: "notes", Description: name + "."}
+		}
 		notes := DiscoveryCatalog{
 			Namespaces: []DiscoveryNamespace{{Name: "notes"}},
-			Tools:      []DiscoveryTool{mk("notes_list"), mk("notes_read")},
+			Tools:      []DiscoveryTool{mk("notes__list"), mk("notes__read")},
 		}
-		want := "// notes\n// notes_list.\ntools.notes_list(args: unknown): Promise<unknown>;"
+		want := "// notes\n// notes__list.\ntools.notes__list(args: unknown): Promise<unknown>;"
 		for _, name := range []string{"notes.list", "Notes/list", "notes__list", "list"} {
 			if got := api(t, notes, fmt.Sprintf(`[%q]`, name)); got != want {
 				t.Errorf("api(%q) = %q, want %q", name, got, want)
 			}
 		}
+		// The tool a spelling names by its full name wins: `tools.notes.list()` calls `notes__list`, not `list`.
 		withBare := DiscoveryCatalog{Namespaces: notes.Namespaces, Tools: append(append([]DiscoveryTool(nil), notes.Tools...), mk("list"))}
-		both := api(t, withBare, `["notes.list"]`)
-		if !strings.Contains(both, "tools.notes_list(") || !strings.Contains(both, "tools.list(") {
-			t.Errorf("api(notes.list) = %s, want both tools", both)
+		withList := api(t, withBare, `["notes.list"]`)
+		if !strings.Contains(withList, "tools.notes__list(") || strings.Contains(withList, "tools.list(") {
+			t.Errorf("api(notes.list) = %s, want only tools.notes__list", withList)
 		}
-		if exact := api(t, withBare, `["notes_list"]`); strings.Contains(exact, "tools.list(") {
-			t.Errorf("api(notes_list) should not contain tools.list(:\n%s", exact)
+		// A bare name that fits tools of several namespaces shows them all.
+		books := DiscoveryTool{Name: "books__list", Namespace: "books", Description: "books__list."}
+		shelves := DiscoveryCatalog{
+			Namespaces: append(append([]DiscoveryNamespace(nil), notes.Namespaces...), DiscoveryNamespace{Name: "books"}),
+			Tools:      append(append([]DiscoveryTool(nil), notes.Tools...), books),
+		}
+		both := api(t, shelves, `["list"]`)
+		if !strings.Contains(both, "tools.notes__list(") || !strings.Contains(both, "tools.books__list(") {
+			t.Errorf("api(list) = %s, want both tools", both)
+		}
+		// `_` is no separator: `notes.list` does not name `notes_list`.
+		single := DiscoveryCatalog{Namespaces: notes.Namespaces, Tools: []DiscoveryTool{mk("notes_list")}}
+		if got := api(t, single, `["notes.list"]`); !strings.Contains(got, `// no namespace or tool named "notes.list"`) {
+			t.Errorf("api(notes.list) on notes_list = %s", got)
 		}
 	})
 
@@ -375,4 +390,29 @@ func TestToolSearchTextSchemaRefs(t *testing.T) {
 		"Inspect records remote missing malformed"; got != want {
 		t.Errorf("unreferenced/remote/missing = %q, want %q", got, want)
 	}
+}
+
+// Ports packages/codemode/test/discovery.test.ts "offeredToolsLine" (Pi 3b308631d).
+func TestOfferedToolsLine(t *testing.T) {
+	mcpResult := json.RawMessage(`{"type":"object","properties":{"content":{"type":"array"},"structuredContent":{},"isError":{"type":"boolean"}},"required":["content"]}`)
+	t.Run("names the script call and result of tools that do not resolve to text, sharing entries of the same shape", func(t *testing.T) {
+		line, ok := OfferedToolsLine([]DiscoveryTool{
+			{Name: "read", OutputSchema: json.RawMessage(`{"type":"string"}`)},
+			{Name: "bash", OutputSchema: json.RawMessage(`{"type":"object","properties":{"output":{"type":"string"},"exitCode":{"type":"number"}},"required":["output","exitCode"]}`)},
+			{Name: "mcp__billing__list_invoices", OutputSchema: mcpResult},
+			{Name: "mcp__dev-radius__search", OutputSchema: mcpResult},
+		})
+		want := "In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`; `tools.mcp__billing__list_invoices()`, `tools.mcp__dev_radius__search()` to `{ content, structuredContent?, isError? }`."
+		if !ok || line != want {
+			t.Errorf("OfferedToolsLine = (%q, %v), want (%q, true)", line, ok, want)
+		}
+	})
+	t.Run("says nothing when every tool resolves to text", func(t *testing.T) {
+		if line, ok := OfferedToolsLine([]DiscoveryTool{{Name: "edit", OutputSchema: json.RawMessage(`{"type":"string"}`)}}); ok || line != "" {
+			t.Errorf("text-only = (%q, %v), want (\"\", false)", line, ok)
+		}
+		if line, ok := OfferedToolsLine(nil); ok || line != "" {
+			t.Errorf("empty = (%q, %v), want (\"\", false)", line, ok)
+		}
+	})
 }

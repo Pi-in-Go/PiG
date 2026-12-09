@@ -442,12 +442,17 @@ func (s *mcpSession) declaredToolNames() []string {
 
 // serversSection is the `mcp_servers` prompt section as the model currently has it.
 func (s *mcpSession) serversSection() (value string, present bool) {
+	return s.section(mcpext.McpServersSection)
+}
+
+// section is a prompt section as the model currently has it.
+func (s *mcpSession) section(name string) (value string, present bool) {
 	for _, message := range s.session.Messages() {
 		if message.System == nil {
 			continue
 		}
 		for _, section := range message.System.Sections {
-			if section.Name == mcpext.McpServersSection {
+			if section.Name == name {
 				present = section.Value != nil
 				value = ""
 				if present {

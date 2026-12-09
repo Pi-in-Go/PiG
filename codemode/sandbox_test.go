@@ -648,9 +648,31 @@ func valueOrMessage(t *testing.T, result codemode.Result) json.RawMessage {
 	return message
 }
 
-func TestNamesCloseMatchesWhenAScriptReadsAToolThatDoesNotExist(t *testing.T) {
-	webSearch := codemode.Tool{Name: "web-search", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`""`), nil }}
+func TestCallsTheOneToolAMemberNamesButForCaseAndPunctuation(t *testing.T) {
+	webSearch := codemode.Tool{Name: "web-search", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`"found"`), nil }}
 	sandbox := newSandbox(t, 10_000, echo, webSearch)
+	resolved := run(t, sandbox, `return [tools.Echo === tools.echo, await tools.WebSearch({})];`)
+	wantOK(t, resolved, `[true,"found"]`)
+
+	namespaced := newSandbox(t, 10_000, codemode.Tool{Name: "mcp__radius__members_list", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`"members"`), nil }})
+	member := run(t, namespaced, `return await tools.mcp__radius.MembersList();`)
+	wantOK(t, member, `"members"`)
+
+	models, err := codemode.NewSandbox(codemode.SandboxOptions{
+		Globals:   []codemode.Tool{{Name: "models.classify", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`"classified"`), nil }}},
+		TimeoutMs: 10_000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = models.Close() })
+	wantOK(t, run(t, models, `return await models.Classify();`), `"classified"`)
+}
+
+func TestNamesCloseMatchesWhenAScriptReadsAToolThatDoesNotExist(t *testing.T) {
+	eCho := codemode.Tool{Name: "e-cho", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`""`), nil }}
+	webSearch := codemode.Tool{Name: "web-search", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`""`), nil }}
+	sandbox := newSandbox(t, 10_000, echo, eCho, webSearch)
 	attempt := func(expression string) json.RawMessage {
 		t.Helper()
 		return valueOrMessage(t, run(t, sandbox, "return "+expression+";"))
@@ -663,11 +685,12 @@ func TestNamesCloseMatchesWhenAScriptReadsAToolThatDoesNotExist(t *testing.T) {
 		}
 		return text
 	}
-	if got, want := message("tools.Echo"), `tools.Echo does not exist. Did you mean tools.echo? ALL_TOOLS lists every tool. Check for a member with "Echo" in tools.`; got != want {
+	// Two tools are spelled `echo` but for punctuation: neither is called.
+	if got, want := message("tools.Echo"), `tools.Echo does not exist. Did you mean tools.echo, tools.e_cho? ALL_TOOLS lists every tool. Check for a member with "Echo" in tools.`; got != want {
 		t.Errorf("tools.Echo = %q, want %q", got, want)
 	}
-	if got := message("tools.websearch"); !strings.Contains(got, "Did you mean tools.web_search?") {
-		t.Errorf("tools.websearch = %q", got)
+	if got := message("tools.search"); !strings.Contains(got, "Did you mean tools.web_search?") {
+		t.Errorf("tools.search = %q", got)
 	}
 	withAPI, err := codemode.NewSandbox(codemode.SandboxOptions{
 		Tools:     []codemode.Tool{echo},
@@ -681,7 +704,7 @@ func TestNamesCloseMatchesWhenAScriptReadsAToolThatDoesNotExist(t *testing.T) {
 	if missing := run(t, withAPI, "return tools.billing;"); missing.OK || missing.Error == nil || !strings.Contains(missing.Error.Message, `await api("billing") shows the APIs it may mean.`) {
 		t.Errorf("withApi tools.billing = %+v (err %+v)", missing, missing.Error)
 	}
-	if got := message("tools.nothing"); !strings.Contains(got, "Available: echo, web_search.") {
+	if got := message("tools.nothing"); !strings.Contains(got, "Available: echo, e_cho, web_search.") {
 		t.Errorf("tools.nothing = %q", got)
 	}
 	sameJSON(t, "in/toString/stringify", attempt("['echo' in tools, 'nothing' in tools, String(tools.toString), JSON.stringify(tools)]"), `[true,false,"undefined","{}"]`)

@@ -577,7 +577,7 @@ func TestMcpManagerToolsMenu(t *testing.T) {
 	if tools.Title != "Tools of docs" || tools.ConfirmLabel != "back" || tools.CancelLabel != "back" || tools.Empty != "The server offers no tools." {
 		t.Fatalf("tools menu = %+v", tools)
 	}
-	if tools.Details != "Exposure codemode: called from codemode scripts, which find them with searchTools()" {
+	if tools.Details != "Exposure codemode: called from codemode scripts, which find them with api()" {
 		t.Fatalf("details = %q", tools.Details)
 	}
 	want := []string{"search|search|Search the docs.", "fail|fail|Always fails.", "shot|shot|Returns an image."}
@@ -598,7 +598,7 @@ func TestMcpManagerExposureMenu(t *testing.T) {
 		t.Fatalf("exposure menu = %+v", menu)
 	}
 	want := []string{
-		"codemode|✓ codemode|called from codemode scripts, which find them with searchTools()",
+		"codemode|✓ codemode|called from codemode scripts, which find them with api()",
 		"deferred|  deferred|not declared until tool_search loads them, then called directly; no codemode needed",
 		"direct|  direct|declared to the model like built-in tools",
 	}

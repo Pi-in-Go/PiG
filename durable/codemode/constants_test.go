@@ -8,7 +8,7 @@ import (
 // packages/durable/src/codemode/codemode.ts:86 CODEMODE_MODULE_VERSION, :88 CODEMODE_TOOL_NAME, describe.ts:23
 // DEFAULT_CODEMODE_INLINE_BUDGET, codemode.ts:159 CodemodeStoreDoc (kind, version, semantics), :208 CodemodeToolInput.
 func TestExportedConstantsAndDocumentMatchPi(t *testing.T) {
-	if ModuleVersion != 2 || ToolName != "codemode" || DefaultInlineBudget != 3000 {
+	if ModuleVersion != 2 || ToolName != "codemode" || DefaultInlineBudget != 0 {
 		t.Errorf("ModuleVersion %d, ToolName %q, DefaultInlineBudget %d", ModuleVersion, ToolName, DefaultInlineBudget)
 	}
 	definition := StoreDoc.AnyDefinition()

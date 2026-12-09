@@ -78,7 +78,7 @@ func TestMCPServersSectionLeavesOutTheLastServersWhenTheirNamesAloneDoNotFit(t *
 	}
 	lines := strings.Split(section, "\n")
 	last := lines[len(lines)-1]
-	match := regexp.MustCompile(`^- … (\d+) more servers; find their tools with searchTools\(\)$`).FindStringSubmatch(last)
+	match := regexp.MustCompile(`^- … (\d+) more servers; find their tools with api\(\)$`).FindStringSubmatch(last)
 	if match == nil {
 		t.Fatalf("last line = %q", last)
 	}

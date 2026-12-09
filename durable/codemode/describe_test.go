@@ -1,4 +1,4 @@
-// Ports Pi 1.2.0 packages/durable/test/codemode-describe.test.ts.
+// Ports packages/durable/test/codemode-describe.test.ts.
 
 package codemode
 
@@ -43,22 +43,25 @@ func describeExtension(name string, tools []*durable.ToolRegistration, namespace
 	return extension
 }
 
-func mustSection(t *testing.T, tools []*durable.ToolRegistration, extensions []*durable.Extension, budget int) *string {
+func mustSection(t *testing.T, tools []*durable.ToolRegistration, extensions []*durable.Extension, budget int, offered ...*durable.ToolRegistration) *string {
 	t.Helper()
-	section, err := Section(tools, extensions, budget)
+	section, err := Section(tools, extensions, budget, offered...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return section
 }
 
-// Pi 1.2.0 packages/durable/test/codemode-describe.test.ts:24 "keeps the tool description the same for every conversation"
+// Ports packages/durable/test/codemode-describe.test.ts "keeps the tool description the same for every conversation" (Pi fac8a1e85).
 func TestDescribeKeepsTheToolDescriptionTheSameForEveryConversation(t *testing.T) {
 	text := Description(false)
-	for _, want := range []string{"`await tools.<name>({ ...args })`", "searchTools(query", "The `codemode` section of the system prompt lists the tools scripts can call"} {
+	for _, want := range []string{"`await tools.<name>(args)`", "`return await api(...)`"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("description lacks %q", want)
 		}
+	}
+	if strings.Contains(text, "searchTools") {
+		t.Errorf("description should not mention searchTools:\n%s", text)
 	}
 	if strings.Contains(text, "`models`") || !strings.Contains(Description(true), "`models`") {
 		t.Error("only the description with models mentions `models`")
@@ -83,30 +86,67 @@ func TestDescribePutsAToolInItsExtensionsNamespaceTheFirstExtensionNamingAToolWi
 	}
 }
 
-// Ports codemode-describe.test.ts "lists ungrouped tools first, then each namespace's heading and description, then its
-// declarations"
-func TestDescribeListsUngroupedToolsFirstThenEachNamespacesHeadingAndDescriptionThenItsDeclarations(t *testing.T) {
+// Ports packages/durable/test/codemode-describe.test.ts "lists each namespace in one line, then the names of the other tools" (Pi fac8a1e85).
+func TestDescribeListsEachNamespaceInOneLineThenTheNamesOfTheOtherTools(t *testing.T) {
+	read, issues := describeTool("read", "Read a file."), describeTool("list_issues", "List issues.")
+	section := *mustSection(t, []*durable.ToolRegistration{read, issues}, []*durable.Extension{describeExtension("coding", []*durable.ToolRegistration{read}), describeExtension("github", []*durable.ToolRegistration{issues}, github)}, 0)
+	want := "Tools scripts can call: read\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__github: GitHub MCP server"
+	if section != want {
+		t.Errorf("section =\n%s\nwant:\n%s", section, want)
+	}
+}
+
+// Ports codemode-describe.test.ts "with a budget, lists ungrouped tools first, then each namespace's line, then its declarations" (Pi fac8a1e85).
+func TestDescribeWithABudgetListsUngroupedToolsFirstThenEachNamespacesLineThenItsDeclarations(t *testing.T) {
 	read, issues := describeTool("read", "Read a file."), describeTool("list_issues", "List issues.")
 	section := *mustSection(t, []*durable.ToolRegistration{read, issues}, []*durable.Extension{describeExtension("coding", []*durable.ToolRegistration{read}), describeExtension("github", []*durable.ToolRegistration{issues}, github)}, 3000)
-	for _, want := range []string{"### `read`\nRead a file.", "read(args: {", "## mcp__github\nGitHub MCP server", "Promise<string>"} {
+	for _, want := range []string{"### `read`\nRead a file.", "read(args: {", "- mcp__github: GitHub MCP server", "Promise<string>"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("section lacks %q:\n%s", want, section)
 		}
 	}
-	// Instructions only through describeNamespace().
+	// Instructions only through api() and describeNamespace().
 	if strings.Contains(section, "owner/name") {
 		t.Errorf("section has the instructions:\n%s", section)
 	}
-	readAt, heading, listed := strings.Index(section, "### `read`"), strings.Index(section, "## mcp__github"), strings.Index(section, "### `list_issues`")
+	if strings.Contains(section, "Tools scripts can call:") {
+		t.Errorf("section has ungrouped name list when all fit:\n%s", section)
+	}
+	readAt, heading, listed := strings.Index(section, "### `read`"), strings.Index(section, "- mcp__github"), strings.Index(section, "### `list_issues`")
 	if readAt < 0 || readAt >= heading || heading >= listed {
 		t.Errorf("order read %d, heading %d, listed %d", readAt, heading, listed)
 	}
 }
 
+// Ports codemode-describe.test.ts "starts with what offered tools resolve to in scripts, saying nothing of those that resolve to text" (Pi 3b308631d).
+func TestDescribeStartsWithWhatOfferedToolsResolveToInScripts(t *testing.T) {
+	read := describeTool("read", "Read a file.")
+	bash := describeTool("bash", "Run a command.", func(tool *durable.ToolRegistration) {
+		tool.StructuredOutputSchema = map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"output":   map[string]any{"type": "string"},
+				"exitCode": map[string]any{"type": "number"},
+			},
+			"required": []string{"output", "exitCode"},
+		}
+	})
+	extensions := []*durable.Extension{describeExtension("coding", []*durable.ToolRegistration{read, bash})}
+	got := mustSection(t, nil, extensions, 0, read, bash)
+	want := "In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ exitCode, output }`."
+	// StructuredOutputSchema is a Go map (sorted keys on marshal), so check both key orders or exact sorted order.
+	if got == nil || (*got != want && *got != "In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`.") {
+		t.Errorf("section = %v, want %q", got, want)
+	}
+	if got := mustSection(t, nil, extensions, 0, read); got != nil {
+		t.Errorf("text-only offered = %q, want nil", *got)
+	}
+}
+
 // Ports codemode-describe.test.ts "lists a namespace without tools, and nothing without tools and namespaces"
 func TestDescribeListsANamespaceWithoutToolsAndNothingWithoutToolsAndNamespaces(t *testing.T) {
-	section := *mustSection(t, nil, []*durable.Extension{describeExtension("github", nil, github)}, 3000)
-	if !strings.Contains(section, "## mcp__github\nGitHub MCP server") {
+	section := *mustSection(t, nil, []*durable.Extension{describeExtension("github", nil, github)}, 0)
+	if !strings.Contains(section, "- mcp__github: GitHub MCP server") {
 		t.Errorf("section:\n%s", section)
 	}
 	if got := mustSection(t, nil, []*durable.Extension{describeExtension("coding", nil)}, 3000); got != nil {
@@ -117,12 +157,12 @@ func TestDescribeListsANamespaceWithoutToolsAndNothingWithoutToolsAndNamespaces(
 // Ports codemode-describe.test.ts "keeps the section identical before and after a namespace's (deferred) tools appear"
 func TestDescribeKeepsTheSectionIdenticalBeforeAndAfterANamespacesDeferredToolsAppear(t *testing.T) {
 	read := describeTool("read", "Read a file.")
-	before := mustSection(t, []*durable.ToolRegistration{read}, []*durable.Extension{describeExtension("coding", []*durable.ToolRegistration{read}), describeExtension("github", nil, github)}, 3000)
+	before := mustSection(t, []*durable.ToolRegistration{read}, []*durable.Extension{describeExtension("coding", []*durable.ToolRegistration{read}), describeExtension("github", nil, github)}, 0)
 	// The server connected: its tools are installed, deferred, and callable by scripts.
 	issues := describeTool("list_issues", "List issues.", func(tool *durable.ToolRegistration) { tool.Deferred = true })
 	extensions := []*durable.Extension{describeExtension("coding", []*durable.ToolRegistration{read}), describeExtension("github", []*durable.ToolRegistration{issues}, github)}
-	// The section's caller passes the non-deferred callable tools (deferred ones are found with searchTools()).
-	after := mustSection(t, []*durable.ToolRegistration{read}, extensions, 3000)
+	// The section's caller passes the non-deferred callable tools (deferred ones are found with api()).
+	after := mustSection(t, []*durable.ToolRegistration{read}, extensions, 0)
 	if before == nil || after == nil || *before != *after {
 		t.Errorf("before:\n%v\nafter:\n%v", before, after)
 	}
@@ -137,7 +177,7 @@ func TestDescribeListsWhatFitsTheBudgetEveryNamespaceBeforeAnyIsCompleteWithNoCo
 	read := describeTool("read", "Read a file.")
 	extensions := []*durable.Extension{describeExtension("coding", []*durable.ToolRegistration{read}), describeExtension("github", many, github)}
 	section := *mustSection(t, append([]*durable.ToolRegistration{read}, many...), extensions, 400)
-	for _, want := range []string{"### `read`", "Some tools are not listed: find them with `searchTools()`.", "## mcp__github\nGitHub MCP server"} {
+	for _, want := range []string{"### `read`", "- mcp__github: GitHub MCP server"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("section lacks %q:\n%s", want, section)
 		}
@@ -147,27 +187,7 @@ func TestDescribeListsWhatFitsTheBudgetEveryNamespaceBeforeAnyIsCompleteWithNoCo
 	}
 }
 
-// selectCatalog: the cheapest remaining tool of each group per round, and a group whose next tool does not fit drops out
-// while the others continue.
-func TestSelectCatalogPlacesTheCheapestToolOfEachGroupPerRound(t *testing.T) {
-	entry := func(name string, cost int) catalogEntry { return catalogEntry{name: name, cost: cost} }
-	got := selectCatalog([]*catalogGroup{
-		{entries: []catalogEntry{entry("a50", 50), entry("a5", 5)}},
-		{entries: []catalogEntry{entry("b10", 10)}},
-	}, 20)
-	if len(got) != 2 || !got["a5"] || !got["b10"] {
-		t.Errorf("shown %v, want a5 and b10", got)
-	}
-	got = selectCatalog([]*catalogGroup{
-		{entries: []catalogEntry{entry("big", 30)}},
-		{entries: []catalogEntry{entry("small", 5)}},
-	}, 20)
-	if len(got) != 1 || !got["small"] {
-		t.Errorf("shown %v, want only small: a group that does not fit drops out and the others continue", got)
-	}
-}
-
-// Pi 1.2.0 packages/durable/test/codemode-describe.test.ts:68 "renders the section from the conversation's extensions and callable tools into the system prompt"
+// Ports packages/durable/test/codemode-describe.test.ts "renders the section from the conversation's extensions and callable tools into the system prompt" (Pi fac8a1e85 + 3b308631d).
 func TestDescribeRendersTheSectionFromTheConversationsExtensionsAndCallableToolsIntoTheSystemPrompt(t *testing.T) {
 	setup := chatSetup()
 	sandbox, err := cm.NewSandbox(cm.SandboxOptions{})
@@ -178,7 +198,21 @@ func TestDescribeRendersTheSectionFromTheConversationsExtensionsAndCallableTools
 	if err := setup.registry.Install(CreateExtension(ToolOptions{Sandbox: sandbox})); err != nil {
 		t.Fatal(err)
 	}
-	if err := setup.registry.Install(&durable.Extension{Name: "tools", Tools: []*durable.ToolRegistration{harness.DefineTool(*describeTool("read", "Read a file."))}}); err != nil {
+	bash := describeTool("bash", "Run a command.", func(tool *durable.ToolRegistration) {
+		tool.StructuredOutputSchema = map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"output":   map[string]any{"type": "string"},
+				"exitCode": map[string]any{"type": "number"},
+			},
+			"required": []string{"output", "exitCode"},
+		}
+	})
+	if err := setup.registry.Install(&durable.Extension{Name: "tools", Tools: []*durable.ToolRegistration{
+		harness.DefineTool(*describeTool("read", "Read a file.")),
+		harness.DefineTool(*bash),
+		harness.DefineTool(*describeTool("grep", "Search files.", func(tool *durable.ToolRegistration) { tool.Callers = []durable.ToolCaller{durable.CallerTools} })),
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := setup.registry.Install(&durable.Extension{Name: "mcp:github", Namespace: &github, Tools: []*durable.ToolRegistration{
@@ -203,17 +237,10 @@ func TestDescribeRendersTheSectionFromTheConversationsExtensionsAndCallableTools
 			section = *candidate.Value
 		}
 	}
-	for _, want := range []string{"### `read`", "## mcp__github\nGitHub MCP server", "### `list_issues`"} {
-		if !strings.Contains(section, want) {
-			t.Errorf("section lacks %q:\n%s", want, section)
-		}
-	}
-	// Deferred tools are found with searchTools(), not listed.
-	// The code mode tool itself is not callable from scripts, nor are its internal tools.
-	for _, unwanted := range []string{"get_issue", "### `codemode`", InternalPrefix} {
-		if strings.Contains(section, unwanted) {
-			t.Errorf("section has %q", unwanted)
-		}
+	wantSorted := "<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ exitCode, output }`.\nTools scripts can call: grep\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__github: GitHub MCP server\n</codemode>"
+	wantAuthored := "<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`.\nTools scripts can call: grep\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__github: GitHub MCP server\n</codemode>"
+	if section != wantSorted && section != wantAuthored {
+		t.Errorf("section =\n%s\nwant:\n%s", section, wantSorted)
 	}
 	// The tool declaration carries the script grammar; pi-ai applies it only for models that support it.
 	var declared *ai.ToolSchema
@@ -245,9 +272,8 @@ func TestDescribeRendersADefaultWithItsAuthoredMemberOrder(t *testing.T) {
 	}
 }
 
-// Pi 1.5.2 packages/durable/src/codemode/codemode.ts:268 renders the section with `options.inlineBudget ??
-// DEFAULT_CODEMODE_INLINE_BUDGET`; Pi has no test of the default. An extension made without a budget lists what
-// DefaultInlineBudget fits of a tool set larger than it, and a budget in the options replaces the default.
+// Pi fac8a1e85: DEFAULT_CODEMODE_INLINE_BUDGET is 0 (namespaces and names only), and a positive inlineBudget in
+// options lists tool declarations as far as it fits.
 func TestTheExtensionsSectionListsWhatDefaultInlineBudgetFitsUnlessTheOptionsNameABudget(t *testing.T) {
 	var many []*durable.ToolRegistration
 	for i := range 60 {
@@ -266,11 +292,39 @@ func TestTheExtensionsSectionListsWhatDefaultInlineBudgetFitsUnlessTheOptionsNam
 	if want := *mustSection(t, many, extensions, DefaultInlineBudget); byDefault != want {
 		t.Errorf("the section without a budget is not the section of DefaultInlineBudget:\n%s\nwant:\n%s", byDefault, want)
 	}
-	if !strings.Contains(byDefault, "Some tools are not listed") {
-		t.Fatalf("DefaultInlineBudget fits every tool, so the section does not show the budget:\n%s", byDefault)
+	if strings.Contains(byDefault, "### `tool0`") {
+		t.Fatalf("DefaultInlineBudget (0) should not inline declarations:\n%s", byDefault)
 	}
-	half := DefaultInlineBudget / 2
-	if halved := render(ToolOptions{InlineBudget: &half}); halved == byDefault || halved != *mustSection(t, many, extensions, half) {
-		t.Errorf("the section with half the budget is the default's, or is not the section of that budget:\n%s", halved)
+	budget := 1000
+	if withBudget := render(ToolOptions{InlineBudget: &budget}); withBudget == byDefault || withBudget != *mustSection(t, many, extensions, budget) || !strings.Contains(withBudget, "### `tool0`") {
+		t.Errorf("the section with budget 1000 should inline declarations:\n%s", withBudget)
+	}
+}
+
+// Ports packages/durable/src/codemode/describe.ts (discoveryCatalog) and example 21 (Pi 2f824e0f4).
+func TestDiscoveryCatalogPrimesSubagents(t *testing.T) {
+	primesTool := describeTool("primes_first", "The first `count` prime numbers.")
+	internal := describeTool(InternalPrefix+"classify", "Internal.")
+	primesExt := describeExtension("primes", []*durable.ToolRegistration{primesTool}, durable.ToolNamespace{Name: "primes", Description: "Prime numbers."})
+	catalog, err := DiscoveryCatalog(durable.Agent{
+		Callable:   []*durable.ToolRegistration{primesTool, internal},
+		Extensions: []*durable.Extension{primesExt},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := cm.Discover(catalog, cm.DiscoveryGlobalAPI, json.RawMessage(`["primes"]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "// primes\n// The first `count` prime numbers.\ntools.primes_first(") {
+		t.Errorf("api(primes) = %q", got)
+	}
+	if strings.Contains(got, InternalPrefix) {
+		t.Errorf("catalog leaked internal tool: %q", got)
 	}
 }
