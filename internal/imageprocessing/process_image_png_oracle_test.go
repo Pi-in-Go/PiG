@@ -155,12 +155,13 @@ func pngSweep(t *testing.T, inputs []namedImage) oracleSweep {
 // PIG_IMAGE_ORACLE_SWEEP=full it takes every input under every declared type, which is 7952 cases and 150 s on 4 CPUs, of which Pi's resizing
 // is 97%: the nightly workflow runs that.
 func TestProcessImagePNGMatchesPi(t *testing.T) {
+	t.Parallel()
 	inputs := pngOracleInputs(t)
 	if os.Getenv(imageSweepEnv) == "full" {
-		compareProcessImageWithPi(t, inputs, pngDeclaredTypes)
+		compareProcessImageWithPi(t, "", inputs, pngDeclaredTypes)
 		return
 	}
-	compareProcessImageCasesWithPi(t, pngSweep(t, inputs))
+	compareProcessImageCasesWithPi(t, "testdata/process_image_png_oracle_golden.json.gz", pngSweep(t, inputs))
 }
 
 // TestProcessImageWithNoPixelsMatchesPi: an image with a width or a height of zero, from farbfeld and from an interlaced GIF. Photon decodes it
@@ -172,7 +173,7 @@ func TestProcessImageWithNoPixelsMatchesPi(t *testing.T) {
 		inputs = append(inputs, namedImage{"farbfeld-" + decimal(size[0]) + "x" + decimal(size[1]), farbfeldInput(size[0], size[1], 3)[:16]})
 	}
 	inputs = append(inputs, namedImage{"gif-5x0", gifNoRowsInput(5)}, namedImage{"gif-0x0", gifNoRowsInput(0)})
-	compareProcessImageWithPi(t, inputs, []string{"image/png", "image/x-icon", "", "application/octet-stream", "image/jpeg; q=1", "image/gif", "image/webp", "image/bmp"})
+	compareProcessImageWithPi(t, "testdata/process_image_no_pixels_oracle_golden.json.gz", inputs, []string{"image/png", "image/x-icon", "", "application/octet-stream", "image/jpeg; q=1", "image/gif", "image/webp", "image/bmp"})
 }
 
 // gifNoRowsInput is a GIF whose screen and interlaced frame are width x 0.

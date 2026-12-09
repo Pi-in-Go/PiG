@@ -44,7 +44,7 @@ func TestDetectSupportedImageMimeTypeMatchesPiOracle(t *testing.T) {
 		encoded[i] = hex.EncodeToString(buffer)
 	}
 	var want []string
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/mime_oracle_golden.json.gz", `
 const mod = await load("pi-coding-agent/utils/mime.js");
 emit(input.map((h) => mod.detectSupportedImageMimeType(Buffer.from(h, "hex")) ?? ""));`, encoded, &want)
 	mismatches := 0
@@ -83,7 +83,7 @@ func TestDetectSupportedImageMimeTypeFromFileMatchesPiOracle(t *testing.T) {
 	paths = append(paths, filepath.Join(dir, "missing"), dir)
 	buffers = append(buffers, nil, nil)
 	var want []string
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/mime_from_file_oracle_golden.json.gz", `
 const mod = await load("pi-coding-agent/utils/mime.js");
 const out = [];
 for (const path of input) {

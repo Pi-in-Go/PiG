@@ -1,14 +1,12 @@
 package tools
 
 import (
-	"bytes"
 	"encoding/json"
-	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
 // pi: packages/coding-agent/src/core/tools/truncate.ts
@@ -79,22 +77,8 @@ func TestTruncateMatchesPi(t *testing.T) {
 	for _, n := range []int{0, 1, 1023, 1024, 1025, 1536, 51200, 1048575, 1048576, 1048577, 5 * 1048576, 1 << 40} {
 		calls = append(calls, call{"size", "", nil, nil, n})
 	}
-	input, err := json.Marshal(calls)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(t.Context(), "node", "testdata/truncate.mjs", pigversion.UpstreamPackageVersion)
-	cmd.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
-	}
 	var expected []json.RawMessage
-	if err := json.Unmarshal(output, &expected); err != nil {
-		t.Fatal(err)
-	}
+	pioracle.RunScriptGolden(t, "testdata/truncate_oracle_golden.json.gz", "testdata/truncate.mjs", calls, &expected)
 	failures := 0
 	fail := func(format string, args ...any) {
 		if failures++; failures <= 6 {

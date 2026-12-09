@@ -27,7 +27,7 @@ func TestSanitizeBinaryOutputMatchesPi(t *testing.T) {
 		inputs = append(inputs, b.String())
 	}
 	var want []string
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/sanitize_binary_oracle_golden.json.gz", `
 const mod = await load("pi-coding-agent/utils/shell.js");
 emit(input.map((s) => mod.sanitizeBinaryOutput(s)));`, inputs, &want)
 	failures := 0

@@ -27,7 +27,7 @@ func TestUnicodeNormalizationMatchesNode(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	var seeds []int
 	// First pass: JS reports every code point whose forms differ from itself.
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/unicode_normalize_cp_oracle_golden.json.gz", `
 const out = [];
 for (let cp = 0; cp <= 0x10FFFF; cp++) {
 	if (cp >= 0xD800 && cp <= 0xDFFF) continue;
@@ -81,7 +81,7 @@ emit(out);
 		sequences = append(sequences, seq)
 	}
 	var wants []normalizeForms
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/unicode_normalize_seq_oracle_golden.json.gz", `
 emit(input.map((seq) => {
 	const s = String.fromCodePoint(...seq);
 	return { cp: 0, nfd: s.normalize("NFD"), nfc: s.normalize("NFC"), nfkd: s.normalize("NFKD"), nfkc: s.normalize("NFKC") };

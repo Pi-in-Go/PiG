@@ -1,19 +1,17 @@
 package tools
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/ai"
-	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
 type lsNode struct {
@@ -184,22 +182,8 @@ func (s lsStatOf) IsDirectory() bool { return bool(s) }
 // The ls tool (core/tools/ls.ts) against pinned Pi over 1200 seeded requests on a virtual file system with injected operations: ICU case-insensitive ordering of mixed-case, accented, wide and combining names, the directory suffix, entries that cannot be statted, unreadable directories, missing paths, a file path, the entry limit (including fractional and zero limits) and the 50KB limit; text, error, entry-limit and truncation metadata agree.
 func TestLsToolMatchesPi(t *testing.T) {
 	scenarios := lsScenarios()
-	input, err := json.Marshal(scenarios)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(t.Context(), "node", "testdata/ls_tool.mjs", pigversion.UpstreamPackageVersion)
-	cmd.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
-	}
 	var expected []lsOutcome
-	if err := json.Unmarshal(output, &expected); err != nil {
-		t.Fatal(err)
-	}
+	pioracle.RunScriptGolden(t, "testdata/ls_tool_oracle_golden.json.gz", "testdata/ls_tool.mjs", scenarios, &expected)
 	failures := 0
 	for i, scenario := range scenarios {
 		got := runLsWithPig(t, scenario)

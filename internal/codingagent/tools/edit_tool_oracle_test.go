@@ -1,20 +1,18 @@
 package tools
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io/fs"
 	"maps"
 	"math/rand/v2"
-	"os/exec"
 	"reflect"
 	"strings"
 	"syscall"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/ai"
-	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
 type editToolScenario struct {
@@ -164,22 +162,8 @@ func runEditToolWithPig(t *testing.T, scenario editToolScenario) editToolOutcome
 // The edit tool (core/tools/edit.ts) against pinned Pi over 1500 seeded edit requests on a virtual file system with injected operations: unique, ambiguous, missing, empty and overlapping targets, one to three edits, fuzzy matches (smart quotes, dashes, no-break spaces, trailing whitespace), legacy top-level oldText/newText, a missing path or file, LF, CRLF and mixed line endings, a BOM and a missing final newline; the result text or error, the diff, the unified patch, the first changed line and the file left behind must agree.
 func TestEditToolMatchesPi(t *testing.T) {
 	scenarios := editToolScenarios()
-	input, err := json.Marshal(scenarios)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(t.Context(), "node", "testdata/edit_tool.mjs", pigversion.UpstreamPackageVersion)
-	cmd.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
-	}
 	var expected []editToolOutcome
-	if err := json.Unmarshal(output, &expected); err != nil {
-		t.Fatal(err)
-	}
+	pioracle.RunScriptGolden(t, "testdata/edit_tool_oracle_golden.json.gz", "testdata/edit_tool.mjs", scenarios, &expected)
 	failures := 0
 	for i, scenario := range scenarios {
 		got := runEditToolWithPig(t, scenario)

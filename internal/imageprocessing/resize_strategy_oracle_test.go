@@ -2,7 +2,9 @@ package imageprocessing
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"image"
 	"image/color"
 	_ "image/jpeg" // image.DecodeConfig reads the JPEG results; the dimensions are the same for every decoder
@@ -28,7 +30,7 @@ type resizeStrategyCase struct {
 
 type resizeStrategyResult struct {
 	Null           bool   `json:"null"`
-	Data           string `json:"data"`
+	DataSHA256     string `json:"dataSha256"`
 	MimeType       string `json:"mimeType"`
 	OriginalWidth  int    `json:"originalWidth"`
 	OriginalHeight int    `json:"originalHeight"`
@@ -51,6 +53,7 @@ func decodeBase64(t *testing.T, s string) []byte {
 // satisfies, and an unset or explicit mime type. The original and resulting size, whether the image was resized, whether Pi returns null, and the mime type must match, and the
 // returned image must decode to the size it reports. The encoded bytes must match too, so the candidate that wins a tight maxBytes and the 0.75 shrink steps (reached only when every candidate misses maxBytes) are compared as well: PiG's PNG and JPEG encoders and its resize are ports of Photon's.
 func TestResizeImageDimensionStrategyMatchesPi(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(20261125, 7))
 	pickInt := func(xs ...int) int { return xs[rng.IntN(len(xs))] }
 	dim := func() int {
@@ -62,7 +65,12 @@ func TestResizeImageDimensionStrategyMatchesPi(t *testing.T) {
 		}
 		return 50 + rng.IntN(300)
 	}
-	var cases []resizeStrategyCase
+	type strategySpec struct {
+		c      resizeStrategyCase
+		width  int
+		height int
+	}
+	specs := make([]strategySpec, 0, 200)
 	for range 200 {
 		width, height := dim(), dim()
 		c := resizeStrategyCase{MimeType: []string{"image/png", "", "image/webp"}[rng.IntN(3)]}
@@ -86,29 +94,58 @@ func TestResizeImageDimensionStrategyMatchesPi(t *testing.T) {
 			// image: only the size of the image changes how long that takes (Photon and x/image scale the full image on every rung).
 			width, height = min(width, 100), min(height, 100)
 		}
-		img := image.NewNRGBA(image.Rect(0, 0, width, height))
-		for y := 0; y < height; y += 1 + height/40 {
-			for x := 0; x < width; x += 1 + width/40 {
-				img.SetNRGBA(x, y, color.NRGBA{R: uint8(x), G: uint8(y), B: uint8(x ^ y), A: 255})
+		specs = append(specs, strategySpec{c: c, width: width, height: height})
+	}
+	cases := make([]resizeStrategyCase, len(specs))
+	var nextEnc atomic.Int64
+	var encWG sync.WaitGroup
+	var encErr atomic.Value
+	for range min(runtime.GOMAXPROCS(0), max(1, len(specs))) {
+		encWG.Go(func() {
+			for {
+				i := int(nextEnc.Add(1)) - 1
+				if i >= len(specs) {
+					return
+				}
+				sp := specs[i]
+				img := image.NewNRGBA(image.Rect(0, 0, sp.width, sp.height))
+				for y := 0; y < sp.height; y += 1 + sp.height/40 {
+					for x := 0; x < sp.width; x += 1 + sp.width/40 {
+						img.SetNRGBA(x, y, color.NRGBA{R: uint8(x), G: uint8(y), B: uint8(x ^ y), A: 255})
+					}
+				}
+				var encoded bytes.Buffer
+				if err := png.Encode(&encoded, img); err != nil {
+					encErr.CompareAndSwap(nil, err)
+					return
+				}
+				c := sp.c
+				c.Data = base64.StdEncoding.EncodeToString(encoded.Bytes())
+				cases[i] = c
 			}
-		}
-		var encoded bytes.Buffer
-		if err := png.Encode(&encoded, img); err != nil {
-			t.Fatal(err)
-		}
-		c.Data = base64.StdEncoding.EncodeToString(encoded.Bytes())
-		cases = append(cases, c)
+		})
+	}
+	encWG.Wait()
+	if err, _ := encErr.Load().(error); err != nil {
+		t.Fatal(err)
 	}
 
 	var want []resizeStrategyResult
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/resize_strategy_oracle_golden.json.gz", `
 const { resizeImageInProcess } = await load("pi-coding-agent/utils/image-resize-core.js");
+const { createHash } = await import("node:crypto");
 const out = [];
 for (const c of input) {
 	const options = {};
 	for (const key of ["maxWidth", "maxHeight", "maxBytes", "jpegQuality"]) if (c[key]) options[key] = c[key];
 	const result = await resizeImageInProcess(new Uint8Array(Buffer.from(c.data, "base64")), c.mimeType, options);
-	out.push(result === null ? { null: true } : { null: false, ...result });
+	if (result === null) {
+		out.push({ null: true });
+	} else {
+		const raw = Buffer.from(result.data, "base64");
+		if (raw.length === 0) throw new Error("empty Pi image");
+		out.push({ null: false, mimeType: result.mimeType, originalWidth: result.originalWidth, originalHeight: result.originalHeight, width: result.width, height: result.height, wasResized: result.wasResized, dataSha256: createHash("sha256").update(raw).digest("hex") });
+	}
 }
 emit(out);`, cases, &want)
 
@@ -138,17 +175,13 @@ emit(out);`, cases, &want)
 		got, err := outcomes[i].got, outcomes[i].err
 		gotResult := resizeStrategyResult{Null: err != nil}
 		if err == nil {
-			gotResult = resizeStrategyResult{MimeType: got.MimeType, OriginalWidth: got.OriginalWidth, OriginalHeight: got.OriginalHeight, Width: got.Width, Height: got.Height, WasResized: got.WasResized, Data: got.Data}
+			sum := sha256.Sum256(got.Bytes())
+			gotResult = resizeStrategyResult{MimeType: got.MimeType, OriginalWidth: got.OriginalWidth, OriginalHeight: got.OriginalHeight, Width: got.Width, Height: got.Height, WasResized: got.WasResized, DataSHA256: hex.EncodeToString(sum[:])}
 			if config, _, decodeErr := image.DecodeConfig(bytes.NewReader(got.Bytes())); decodeErr != nil || config.Width != got.Width || config.Height != got.Height {
 				t.Errorf("case %d: PiG's image decodes to %+v (%v), not the %dx%d it reports", i, config, decodeErr, got.Width, got.Height)
 			}
 		}
 		expected := want[i]
-		if !expected.Null {
-			if pdata, decodeErr := base64.StdEncoding.DecodeString(expected.Data); decodeErr != nil || len(pdata) == 0 {
-				t.Fatalf("case %d: Pi image does not decode", i)
-			}
-		}
 		if gotResult != expected {
 			failures++
 			if failures <= 8 {

@@ -1,13 +1,10 @@
 package tools
 
 import (
-	"bytes"
-	"encoding/json"
-	"os/exec"
 	"strings"
 	"testing"
 
-	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
 // pi: packages/coding-agent/src/utils/ansi.ts
@@ -49,18 +46,6 @@ func TestAnsiMatchesPi(t *testing.T) {
 			strings.Repeat("a", n)+"\x1b[",
 		)
 	}
-	input, err := json.Marshal(inputs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(t.Context(), "node", "testdata/ansi.mjs", pigversion.UpstreamPackageVersion)
-	cmd.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
-	}
 	var expected []struct {
 		Strip string `json:"strip"`
 		Split struct {
@@ -68,9 +53,7 @@ func TestAnsiMatchesPi(t *testing.T) {
 			Pending  string `json:"pending"`
 		} `json:"split"`
 	}
-	if err := json.Unmarshal(output, &expected); err != nil {
-		t.Fatal(err)
-	}
+	pioracle.RunScriptGolden(t, "testdata/ansi_oracle_golden.json.gz", "testdata/ansi.mjs", inputs, &expected)
 	failures := 0
 	for i, in := range inputs {
 		want := expected[i]

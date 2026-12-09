@@ -114,7 +114,7 @@ func TestOutputAccumulatorMatchesPi(t *testing.T) {
 		}
 	}
 	var want []accumulatorResult
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/output_accumulator_oracle_golden.json.gz", `
 const { OutputAccumulator } = await load("pi-coding-agent/core/tools/output-accumulator.js");
 const fs = await import("node:fs");
 const shape = (s) => ({

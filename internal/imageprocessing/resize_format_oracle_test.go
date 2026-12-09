@@ -8,6 +8,9 @@ import (
 	"image/png"
 	"math"
 	"math/rand/v2"
+	"runtime"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/ai"
@@ -108,8 +111,15 @@ func realisticImage(rng *rand.Rand, category string, width, height int) *image.N
 // that most of them exceed. The size and the format of the result must match, the format being Pi's choice of the smaller of the PNG and the
 // JPEG candidate (e7a0df27).
 func TestResizeFormatChoiceMatchesPiOnRealisticImages(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(20261130, 11))
-	var cases []formatChoiceCase
+	type pendingCase struct {
+		category string
+		img      *image.NRGBA
+		mimeType string
+		maxSide  int
+	}
+	var pending []pendingCase
 	for _, category := range []string{"photo", "screenshot", "icons"} {
 		for range formatChoiceCasesPerCategory {
 			width, height := 100+rng.IntN(2800), 100+rng.IntN(1800)
@@ -117,22 +127,48 @@ func TestResizeFormatChoiceMatchesPiOnRealisticImages(t *testing.T) {
 				width, height = height, width
 			}
 			img := realisticImage(rng, category, width, height)
-			var encoded bytes.Buffer
 			mimeType := "image/png"
 			if category == "photo" {
 				mimeType = "image/jpeg"
-				if err := jpeg.Encode(&encoded, img, &jpeg.Options{Quality: 90}); err != nil {
-					t.Fatal(err)
-				}
-			} else if err := png.Encode(&encoded, img); err != nil {
-				t.Fatal(err)
 			}
 			maxSide := []int{2000, 2000, 1024, 640}[rng.IntN(4)]
-			cases = append(cases, formatChoiceCase{Category: category, Data: base64.StdEncoding.EncodeToString(encoded.Bytes()), MimeType: mimeType, MaxSide: maxSide})
+			pending = append(pending, pendingCase{category: category, img: img, mimeType: mimeType, maxSide: maxSide})
 		}
 	}
+	cases := make([]formatChoiceCase, len(pending))
+	var nextEnc atomic.Int64
+	var encWG sync.WaitGroup
+	var encErr atomic.Value
+	for range min(runtime.GOMAXPROCS(0), max(1, len(pending))) {
+		encWG.Go(func() {
+			for {
+				i := int(nextEnc.Add(1)) - 1
+				if i >= len(pending) {
+					return
+				}
+				p := pending[i]
+				var encoded bytes.Buffer
+				var err error
+				if p.mimeType == "image/jpeg" {
+					err = jpeg.Encode(&encoded, p.img, &jpeg.Options{Quality: 90})
+				} else {
+					err = png.Encode(&encoded, p.img)
+				}
+				if err != nil {
+					encErr.CompareAndSwap(nil, err)
+					return
+				}
+				cases[i] = formatChoiceCase{Category: p.category, Data: base64.StdEncoding.EncodeToString(encoded.Bytes()), MimeType: p.mimeType, MaxSide: p.maxSide}
+				pending[i].img = nil
+			}
+		})
+	}
+	encWG.Wait()
+	if err, _ := encErr.Load().(error); err != nil {
+		t.Fatal(err)
+	}
 	var want []formatChoiceResult
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/resize_format_oracle_golden.json", `
 const { resizeImageInProcess } = await load("pi-coding-agent/utils/image-resize-core.js");
 const out = [];
 for (const c of input) {
@@ -141,13 +177,30 @@ for (const c of input) {
 }
 emit(out);`, cases, &want)
 
+	results := make([]formatChoiceResult, len(cases))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), max(1, len(cases))) {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(cases) {
+					return
+				}
+				c := cases[i]
+				got, err := ResizeImage(decodeBase64(t, c.Data), c.MimeType, &ai.ModelImageResizeOptions{MaxWidth: c.MaxSide, MaxHeight: c.MaxSide})
+				gotResult := formatChoiceResult{Null: err != nil}
+				if err == nil {
+					gotResult = formatChoiceResult{MimeType: got.MimeType, Width: got.Width, Height: got.Height}
+				}
+				results[i] = gotResult
+			}
+		})
+	}
+	wg.Wait()
 	mismatches := map[string][2]int{} // category: cases, format differences
 	for i, c := range cases {
-		got, err := ResizeImage(decodeBase64(t, c.Data), c.MimeType, &ai.ModelImageResizeOptions{MaxWidth: c.MaxSide, MaxHeight: c.MaxSide})
-		gotResult := formatChoiceResult{Null: err != nil}
-		if err == nil {
-			gotResult = formatChoiceResult{MimeType: got.MimeType, Width: got.Width, Height: got.Height}
-		}
+		gotResult := results[i]
 		counts := mismatches[c.Category]
 		counts[0]++
 		if gotResult != want[i] {

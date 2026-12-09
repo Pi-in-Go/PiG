@@ -5,13 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"math/rand"
-	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
 // pi: packages/coding-agent/src/core/tools/bash.ts
@@ -81,27 +80,13 @@ func TestBashToolMatchesPi(t *testing.T) {
 		}
 		probes = append(probes, probe{Args: args, TimeoutOnOutput: timeoutOnOutput})
 	}
-	input, err := json.Marshal(probes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(t.Context(), "node", "testdata/bash_tool.mjs", pigversion.UpstreamPackageVersion)
-	cmd.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
-	}
 	var want []struct {
 		Text    string         `json:"text"`
 		Details map[string]any `json:"details"`
 		Thrown  string         `json:"thrown"`
 		Dir     string         `json:"dir"`
 	}
-	if err := json.Unmarshal(output, &want); err != nil {
-		t.Fatal(err)
-	}
+	pioracle.RunScriptGolden(t, "testdata/bash_tool_oracle_golden.json.gz", "testdata/bash_tool.mjs", probes, &want)
 	mask := func(text string, details map[string]any, dir string) []byte {
 		text = strings.ReplaceAll(text, dir, "<cwd>")
 		for _, key := range []string{"fullOutputPath"} {
