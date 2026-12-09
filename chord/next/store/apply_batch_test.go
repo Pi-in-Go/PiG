@@ -238,6 +238,35 @@ func TestApplyBatch(t *testing.T) {
 			}
 		})
 
+		t.Run("replays an index over a bool column (as defineTable declares one)", func(t *testing.T) {
+			// The applier checked an index's columns as a key's (ERNDL-1269): a replica refused a bool index's `index` write.
+			source := memoryStore(t, true)
+			groupsDef, err := DefineTable("groups", TableOptions{
+				Version: 1,
+				Columns: []ColumnProp{Col("id", Str()), Col("manager", Str()), Col("outside", Bool())},
+				Key:     []string{"id"},
+				Indexes: IndexRecords{{Name: "outside_of", Columns: []string{"manager", "outside"}}},
+			})
+			noError(t, err)
+			groups := tableIn(t, source, groupsDef)
+			var staged []StagedWrite
+			noError(t, NewTableChanges(groups, &staged).Put(Row{"id": "g", "manager": "m", "outside": true}))
+			_, err = source.Commit(staged, openFence, background)
+			noError(t, err)
+			all := batchCommits(t, source)
+			hasIndex := slices.ContainsFunc(all, func(commit OutboxCommit) bool {
+				return slices.ContainsFunc(commit.Writes, func(write StoreWrite) bool { return write.StoreWriteKind() == "index" })
+			})
+			if !hasIndex {
+				t.Fatal("expected outbox commits to contain an index write")
+			}
+			replica := memoryStore(t)
+			noError(t, ApplyBatch(replica, all, background))
+			if got, want := partTexts(t, exported(t, replica, background)), partTexts(t, exported(t, source, background)); !reflect.DeepEqual(got, want) {
+				t.Fatalf("the replica's archive differs from the source's:\n%v\nwant\n%v", got, want)
+			}
+		})
+
 		t.Run("restores the allocator: a replica mints above every id it holds", func(t *testing.T) {
 			source := batchEveryKind(t)
 			replica := memoryStore(t)

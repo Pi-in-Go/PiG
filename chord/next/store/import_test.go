@@ -190,6 +190,34 @@ func TestImportRoundTrips(t *testing.T) {
 	})
 }
 
+func TestImportIndexes(t *testing.T) {
+	ctx := chordctx.Background()
+
+	t.Run("an index on a bool column (as defineTable declares one) round-trips", func(t *testing.T) {
+		// Found by ERNDL-1269's restore of a p4 Pi: the things store's `outside_of` index over a bool column was refused
+		// by the import, so no p4 server store could be pulled from its backup.
+		source := memoryStore(t)
+		groups, err := DefineTable("groups", TableOptions{
+			Version: 1,
+			Columns: []ColumnProp{Col("id", Str()), Col("manager", Str()), Col("outside", Bool())},
+			Key:     []string{"id"},
+			Indexes: IndexRecords{{Name: "outside_of", Columns: []string{"manager", "outside"}}},
+		})
+		archiveMust(t, err)
+		handle := tableIn(t, source, groups)
+		var staged []StagedWrite
+		archiveMust(t, NewTableChanges(handle, &staged).Put(Row{"id": "g", "manager": "m", "outside": true}))
+		if _, err := source.Commit(staged, openFence, ctx); err != nil {
+			t.Fatalf("commit: %v", err)
+		}
+		parts := exported(t, source, ctx)
+		store := importedStore(t, partSource(parts), false)
+		if got, want := partTexts(t, exported(t, store, ctx)), partTexts(t, parts); !reflect.DeepEqual(got, want) {
+			t.Fatalf("exported parts differ:\n got %v\nwant %v", got, want)
+		}
+	})
+}
+
 func TestImportJSONCellsHoldingNull(t *testing.T) {
 	ctx := chordctx.Background()
 
