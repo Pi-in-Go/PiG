@@ -24833,6 +24833,30 @@
       ]
     },
     {
+      "id": "BF-6382a39",
+      "title": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's…",
+      "symptom": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "rootCause": "The Go and Python SDK batch gates woke only the next queue head and left a waiter on the passed shared Context place parked.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "6382a39390",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": [
+        "extensions/sdk/tool_dialog_order_test.go::TestCallThroughALaterContextIsReleasedWhenThatCallPassesItsPlace",
+        "extensions/sdk/tool_dialog_order_test.go::TestParkedFirstCallIsReleasedWhenAnotherHandlerCallsThroughItsContext",
+        "test/extension-conformance/tool_dialog_order_test.go::TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs"
+      ]
+    },
+    {
       "id": "BF-6389d44",
       "title": "Unscoped syntax-highlighted code (plain identifiers, operators, spaces, and punctuation) now takes the active…",
       "symptom": "Unscoped syntax-highlighted code (plain identifiers, operators, spaces, and punctuation) now takes the active theme text foreground instead of inheriting the terminal default foreground, keeping code readable when the terminal and PiG use contrasting themes.",
