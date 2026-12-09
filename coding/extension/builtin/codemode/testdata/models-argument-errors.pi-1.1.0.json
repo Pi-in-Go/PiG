@@ -141,7 +141,7 @@
  ],
  "aj": [
   "TypeError",
-  "tools.Bash does not exist. Did you mean tools.bash? ALL_TOOLS lists every tool; searchTools(query) finds tools by topic. Check for a member with \"Bash\" in tools."
+  "tools.Bash does not exist. Did you mean tools.bash? await api(\"Bash\") shows the APIs it may mean. Check for a member with \"Bash\" in tools."
  ],
  "ak": [
   "TypeError",
@@ -214,7 +214,7 @@
  ],
  "xq": [
   "TypeError",
-  "tools.zzz does not exist. Available: bash. ALL_TOOLS lists every tool; searchTools(query) finds tools by topic. Check for a member with \"zzz\" in tools."
+  "tools.zzz does not exist. Available: bash. await api(\"zzz\") shows the APIs it may mean. Check for a member with \"zzz\" in tools."
  ],
  "xr": [
   "TypeError",

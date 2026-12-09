@@ -80,11 +80,6 @@ func (o ToolOptions) models() bool { return o.Models == nil || *o.Models }
 // outputLimits bound the tool's output by the script's own token budget; the Harness's limits only stop a runaway.
 var toolOutputLimits = outputLimits{maxBytes: 4 * 1024 * 1024, maxLines: 100_000}
 
-// discoveryGlobals are globals for finding tools, answered from the start data, so a replay sees what the first run saw.
-var discoveryGlobals = []string{"searchTools", "describeTool", "describeNamespace"}
-
-const defaultSearchLimit = 8
-
 // ToolInput is the input of the code mode tool.
 type ToolInput struct {
 	Code string `json:"code"`

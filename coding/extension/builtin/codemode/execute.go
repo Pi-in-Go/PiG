@@ -707,7 +707,7 @@ func Execute(ctx context.Context, toolCallID string, params json.RawMessage, onU
 	if parsed.Options.TimeoutMs != nil {
 		deadline = float64(*parsed.Options.TimeoutMs)
 	}
-	globals := discoveryGlobals(callable, samples, tc)
+	globals := discoveryGlobals(callable, tc)
 	if options.Models {
 		if models := modelRuntimeOf(tc); models != nil {
 			var sessionID string
