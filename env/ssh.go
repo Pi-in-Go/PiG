@@ -276,8 +276,12 @@ func sshProgram(target SshTarget) string {
 	return "ssh"
 }
 
-// runSsh runs one remote command over ssh, optionally feeding stdin; it returns stdout, or the failure.
+// runSsh runs one remote command over ssh, optionally feeding stdin; it returns stdout, or the failure. Its timeout
+// and ctx stop ssh; it settles only once ssh has exited (d1e8cced2).
 func runSsh(ctx context.Context, target SshTarget, command string, options sshRun) (string, error) {
+	if ctx.Err() != nil {
+		return "", stoppedSsh(target, "")
+	}
 	args := options.args
 	if args == nil {
 		var err error
@@ -289,38 +293,51 @@ func runSsh(ctx context.Context, target SshTarget, command string, options sshRu
 	if timeout == 0 {
 		timeout = sshTimeout
 	}
-	runContext, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	// Why ssh was stopped, told once it exited.
+	var stopMu sync.Mutex
+	var failure func(diagnostics string) error
 	//nolint:gosec // G204 (class c): program is the ssh option of the user's SSH target (default ssh); args come from SshArguments, which validates host, user, port and alias, then the remote command PiG builds.
-	cmd := exec.CommandContext(runContext, sshProgram(target), append(slices.Clone(args), command)...)
+	cmd := exec.CommandContext(ctx, sshProgram(target), append(slices.Clone(args), command)...)
+	stop := func(why func(diagnostics string) error) {
+		stopMu.Lock()
+		if failure == nil {
+			failure = why
+		}
+		stopMu.Unlock()
+		_ = terminateProcess(cmd.Process)
+	}
+	cmd.Cancel = func() error {
+		stop(func(diagnostics string) error {
+			return stoppedSsh(target, diagnostics)
+		})
+		return nil
+	}
 	cmd.Stdin = bytes.NewReader(options.stdin)
 	var stdout bytes.Buffer
-	var stderr lockedBuffer
+	var stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	// The timer's child.kill() is Node's default SIGTERM (ssh.ts:137).
-	cmd.Cancel = func() error { return terminateProcess(cmd.Process) }
-	// The child is reaped after runSsh fails at its timer; a descendant that keeps the output open cannot hold that reaping.
-	cmd.WaitDelay = 5 * time.Second
 	if err := cmd.Start(); err != nil {
 		return "", NewSshError(err.Error(), nil, "")
 	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	var err error
-	select {
-	case err = <-exited:
-		if err == nil {
-			return stdout.String(), nil
-		}
-	case <-runContext.Done():
-		// The timer rejects at once with the stderr read so far (ssh.ts:136-146); the waiting goroutine reaps the child.
-	}
+	timer := time.AfterFunc(timeout, func() {
+		stop(func(diagnostics string) error {
+			return NewSshError(fmt.Sprintf("ssh %s did not finish within %s s: %s", target.Host, formatSeconds(timeout), jsstring.Trim(diagnostics)), nil, diagnostics)
+		})
+	})
+	defer timer.Stop()
+
+	err := cmd.Wait()
+	timer.Stop()
+
 	diagnostics := stderr.String()
-	if runContext.Err() != nil && ctx.Err() == nil {
-		return "", NewSshError(fmt.Sprintf("ssh %s did not finish within %s s: %s", target.Host, formatSeconds(timeout), jsstring.Trim(diagnostics)), nil, diagnostics)
+	stopMu.Lock()
+	stopFailure := failure
+	stopMu.Unlock()
+	if stopFailure != nil {
+		return "", stopFailure(diagnostics)
 	}
-	if ctx.Err() != nil {
-		return "", ctx.Err()
+	if err == nil {
+		return stdout.String(), nil
 	}
 	if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
 		code := exitError.ExitCode()
@@ -342,22 +359,9 @@ func runSsh(ctx context.Context, target SshTarget, command string, options sshRu
 	return "", NewSshError(err.Error(), nil, "")
 }
 
-// lockedBuffer collects a child's output while runSsh may read it after failing at its timer.
-type lockedBuffer struct {
-	mu     sync.Mutex
-	buffer bytes.Buffer
-}
-
-func (b *lockedBuffer) Write(data []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buffer.Write(data)
-}
-
-func (b *lockedBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buffer.String()
+// stoppedSsh is an ssh to target its caller stopped, with what it had said.
+func stoppedSsh(target SshTarget, diagnostics string) *SshError {
+	return NewSshError(fmt.Sprintf("ssh %s was stopped", target.Host), nil, diagnostics)
 }
 
 // terminateProcess is Node's child.kill(): SIGTERM, or on Windows, which has no SIGTERM, the process is killed as Node does.
@@ -389,6 +393,9 @@ func ScanHostKey(ctx context.Context, target SshTarget) (lines, fingerprints []s
 	}
 	// Authentication may fail without the key; the key is recorded before authentication.
 	if _, runErr := runSsh(ctx, target, "exit 0", sshRun{args: args}); runErr != nil {
+		if ctx.Err() != nil {
+			return nil, nil, runErr
+		}
 		var sshErr *SshError
 		var unknown *HostKeyUnknownError
 		if !errors.As(runErr, &sshErr) && !errors.As(runErr, &unknown) {
@@ -613,7 +620,7 @@ func isHostKeyError(err error) bool {
 	return errors.As(err, &unknown) || errors.As(err, &changed)
 }
 
-// DetectPlatform finds which system the target runs: uname through the login shell, or PowerShell on Windows.
+// DetectPlatform finds which system the target runs: uname through the login shell, or PowerShell on Windows. Cancelling ctx stops it, with its ssh exited when it returns.
 func DetectPlatform(ctx context.Context, target SshTarget) (RemotePlatform, error) {
 	var found probe
 	output, err := runSsh(ctx, target, posixProbe, sshRun{})
@@ -772,7 +779,7 @@ func checkDaemon(ctx context.Context, target SshTarget, remote RemotePlatform, f
 
 // DeployDaemon makes sure the daemon is on the remote machine, verified by its SHA-256 before it ever runs, and removes
 // daemons of other contents. The upload goes to a new temporary file and is renamed into place only once its hash
-// matches. It returns the remote path of the binary. A nil binary is the packaged daemon for the system; a set path is
+// matches. It returns the remote path of the binary. Cancelling ctx stops it, with its ssh exited when it returns. A nil binary is the packaged daemon for the system; a set path is
 // used as given, so an empty one names no file.
 func DeployDaemon(ctx context.Context, target SshTarget, remote RemotePlatform, binaryOption *string) (string, error) {
 	binary := PackagedDaemon(remote)
