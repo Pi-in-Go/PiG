@@ -92,6 +92,34 @@ func TestStdioTransportKillsChildrenStillHoldingThePipesAfterTheServerProcessExi
 	}
 }
 
+// Ports packages/mcp/test/stdio.test.ts "kills the children of a server that exited on its own, before any close" (fixtures/exiting-wrapper-server.mjs; 99b4e678e).
+func TestStdioTransportKillsTheChildrenOfAServerThatExitedOnItsOwnBeforeAnyClose(t *testing.T) {
+	command, args, env := fixtureStdioOptions("exiting-wrapper-server")
+	transport := mcp.NewStdioTransport(mcp.StdioTransportOptions{Command: command, Args: args, Env: env})
+	var closed atomic.Bool
+	transport.OnClose(func() { closed.Store(true) })
+	if err := transport.Start(); err != nil {
+		t.Fatal(err)
+	}
+	killGroupOnCleanup(t, transport.PID())
+	pattern := regexp.MustCompile(`helper (\d+)`)
+	helper := 0
+	for i := 0; i < 200 && helper == 0; i++ {
+		if match := pattern.FindStringSubmatch(transport.Stderr()); match != nil {
+			helper, _ = strconv.Atoi(match[1])
+		} else {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if helper == 0 {
+		t.Fatal("no helper pid in stderr")
+	}
+	t.Cleanup(func() { _ = syscall.Kill(helper, syscall.SIGKILL) })
+
+	waitFor(t, closed.Load)
+	waitFor(t, func() bool { return !processAlive(helper) })
+}
+
 func connectFixture(t *testing.T, name string, closeTimeoutMs int) (*mcp.Client, *mcp.StdioTransport) {
 	t.Helper()
 	command, args, env := fixtureStdioOptions(name)
