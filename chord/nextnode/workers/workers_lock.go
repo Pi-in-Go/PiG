@@ -9,42 +9,91 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"strings"
 	"sync"
+	"syscall"
+	"time"
 )
 
-// Ports packages/chord/src/node/workers/lock.ts. Process locks (slice 10 §3, Chord v1's `processLock`): one live
-// worker per address. A lock is a listening socket the kernel owns for the holder's lifetime (an abstract socket on Linux
-// and Android, a named pipe on Windows, a socket file elsewhere), so there is no race between two would-be holders; a
-// socket file a crashed holder left fails closed for a taker (the error names it: a takeover would race another taker), and
-// only the one process that starts the holders of a name clears it (ClearStaleLock; decision "Stale lock files are cleared by
-// the starter"). A child
-// finding the lock held waits without polling: it connects to the holder's socket, which the holder never answers, and
-// tries again when that connection closes (the holder exited).
+// Ports packages/chord/src/node/workers/lock.ts. Process locks (slice 10 §3; decision "Process locks are kernel locks on
+// macOS and the BSDs"): one live holder per name, held by a kernel object that ends with the holder, so nothing is ever
+// cleared. Linux and Android: an abstract socket; Windows: a named pipe. macOS and the BSDs have neither, and a socket
+// file outlives a holder killed by a signal, so there the lock is an exclusive flock on a directory per name, with a
+// socket in it that only wakes waiters.
 //
 // Forced Go differences. `processLock` and the `ProcessLock` type share a name upstream; the function keeps it and the type
-// is ProcessLockHandle. An awaited Promise is a blocking call returning (value, error); a rejection with the abort's
-// reason is `context.Cause(ctx)`. Node's `process.once("exit", removeFile)` is atExit (workers_exit.go): Go has no exit
-// event, so a worker's own exit path runs it. A held lock's accepted connections are owned by one goroutine that Release
-// joins, never detached.
+// is ProcessLockHandle. `processLockState` and `ProcessLockState` similarly become ProcessLockState (function) and
+// LockState (type, with ProcessLockHeld and ProcessLockFree constants). An awaited Promise is a blocking call returning
+// (value, error); a rejection with the abort's reason is `context.Cause(ctx)`. Node's `process.once("exit", tidy)` is
+// atExit (workers_exit.go): Go has no exit event, so a worker's own exit path runs it. A held lock's accepted connections
+// are owned by one goroutine that Release joins, never detached.
 
-// lockKind is where a lock lives: an abstract socket (Linux, Android), a named pipe (Windows) or a socket file (elsewhere).
+// LockState reports whether a process holds a lock at the moment it was read (`ProcessLockState` type upstream).
+type LockState string
+
+const (
+	ProcessLockHeld LockState = "held"
+	ProcessLockFree LockState = "free"
+)
+
+// lockKind is where a lock lives: an abstract socket (Linux, Android), a named pipe (Windows), an exclusive flock on a
+// directory (macOS, the BSDs), or a socket file (forced via the Unix test seam).
 type lockKind string
 
 const (
 	lockAbstract lockKind = "abstract"
 	lockPipe     lockKind = "pipe"
+	lockFlock    lockKind = "flock"
 	lockFile     lockKind = "file"
 )
 
 // lockLocation is Pi's `LockAddress`.
 type lockLocation struct {
-	kind    lockKind
-	address string
+	kind      lockKind
+	address   string
+	base      string
+	directory string
+	legacy    string
 }
 
+type takenDirectory struct {
+	listener net.Listener
+	fd       int
+}
+
+type waitOutcomeKind int
+
+const (
+	waitedClosed waitOutcomeKind = iota
+	waitedUnreachable
+	waitedFailed
+)
+
+type waitOutcome struct {
+	kind waitOutcomeKind
+	err  error
+}
+
+const (
+	firstPause = time.Millisecond
+	lastPause  = 100 * time.Millisecond
+)
+
+// Platform hooks populated by workers_lock_unix.go on Unix platforms; nil on Windows where locks are named pipes.
+var (
+	takeDirectoryHook        func(lockLocation) (*takenDirectory, error)
+	directoryStateHook       func(lockLocation) (LockState, error)
+	closeFDHook              func(int)
+	lockFlockUnreachableHook func(error) bool
+	lockLegacyNobodyHook     func(error) bool
+)
+
 // ProcessLock takes the lock name, waiting while another process holds it (until ctx aborts: it returns its cause). It
-// returns what listening returns besides "in use", and for a stale socket file (macOS, the BSDs) an error naming it.
+// returns what the take throws besides "held": a lock base that is not this user's own, a socket path too long.
 func ProcessLock(name string, ctx context.Context) (*ProcessLockHandle, error) {
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
 	location, err := lockAddress(name)
 	if err != nil {
 		return nil, err
@@ -52,10 +101,24 @@ func ProcessLock(name string, ctx context.Context) (*ProcessLockHandle, error) {
 	return lockAt(location, ctx)
 }
 
-// ClearStaleLock removes the socket file of the lock name when nobody accepts on it (a holder killed without its exit hooks
-// left it); it returns whether it did. Abstract sockets and named pipes end with their holder: nothing to clear. Only one
-// process clears a name, one clear at a time: two clearers could both find it stale, one remove it, a new holder take it,
-// and the other remove the new holder's file.
+// ProcessLockState reports whether a process holds the lock name, read without taking it.
+func ProcessLockState(name string, ctx context.Context) (LockState, error) {
+	if ctx.Err() != nil {
+		return "", context.Cause(ctx)
+	}
+	location, err := lockAddress(name)
+	if err != nil {
+		return "", err
+	}
+	if ctx.Err() != nil {
+		return "", context.Cause(ctx)
+	}
+	return lockStateAt(location, ctx)
+}
+
+// ClearStaleLock removes a socket file of the lock name when nobody accepts on it; returns whether it did.
+// Kept for callers exercising the socket-file test seam (chord/nextnode/app). Abstract sockets, named pipes, and
+// kernel flock locks end with their holder: nothing to clear.
 func ClearStaleLock(name string, ctx context.Context) (bool, error) {
 	location, err := lockAddress(name)
 	if err != nil {
@@ -72,8 +135,6 @@ func lockAddress(name string) (lockLocation, error) {
 	return platformLockLocation(key)
 }
 
-// On Linux the lock is an abstract socket with no file to go stale.
-// clearStaleLockAt is ClearStaleLock at location: a socket file nobody accepts on is removed.
 func clearStaleLockAt(location lockLocation, ctx context.Context) (bool, error) {
 	if ctx.Err() != nil {
 		return false, context.Cause(ctx)
@@ -90,8 +151,6 @@ func clearStaleLockAt(location lockLocation, ctx context.Context) (bool, error) 
 	return true, nil
 }
 
-// nobodyAccepts is whether the path of location exists and nobody accepts on it: the connect's errors that mean a socket
-// file nobody listens on, or no socket there (`NOBODY_ACCEPTS`).
 func nobodyAccepts(ctx context.Context, location lockLocation) bool {
 	conn, err := platformDialLock(location, ctx)
 	if err != nil {
@@ -101,48 +160,152 @@ func nobodyAccepts(ctx context.Context, location lockLocation) bool {
 	return false
 }
 
-// lockAt takes the lock at location, waiting while it is held. A socket file nobody accepts on (a crashed holder's) fails
-// closed: taking it over races another taker (two could both unlink and listen), so the error names the file to remove.
+func lockStateAt(location lockLocation, ctx context.Context) (LockState, error) {
+	switch location.kind {
+	case lockFlock:
+		if directoryStateHook != nil {
+			return directoryStateHook(location)
+		}
+		return ProcessLockFree, nil
+	case lockPipe:
+		return pipeState(location.address)
+	default:
+		return socketState(location, ctx)
+	}
+}
+
+// pipeState checks Windows' \\.\pipe\ namespace without connecting (WaitNamedPipeW cannot be cancelled).
+func pipeState(address string) (LockState, error) {
+	const prefix = `\\.\pipe\`
+	pipeName := strings.TrimPrefix(address, prefix)
+	entries, err := os.ReadDir(prefix)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if strings.EqualFold(entry.Name(), pipeName) {
+			return ProcessLockHeld, nil
+		}
+	}
+	return ProcessLockFree, nil
+}
+
+// socketState probes an abstract or file socket by connecting: a full backlog (EAGAIN) is a holder; ECONNREFUSED,
+// ENOENT, or ECONNRESET is free.
+func socketState(location lockLocation, ctx context.Context) (LockState, error) {
+	if ctx.Err() != nil {
+		return "", context.Cause(ctx)
+	}
+	conn, err := platformDialLock(location, ctx)
+	if err == nil {
+		_ = conn.Close()
+		return ProcessLockHeld, nil
+	}
+	if ctx.Err() != nil {
+		return "", context.Cause(ctx)
+	}
+	if lockFullBacklog(err) {
+		return ProcessLockHeld, nil
+	}
+	if lockSocketFree(err) {
+		return ProcessLockFree, nil
+	}
+	return "", err
+}
+
+func lockConnReset(err error) bool {
+	return errors.Is(err, syscall.ECONNRESET)
+}
+
+func lockFullBacklog(err error) bool {
+	return errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EWOULDBLOCK)
+}
+
+func lockSocketFree(err error) bool {
+	return lockRefused(err) || errors.Is(err, syscall.ENOENT) || errors.Is(err, fs.ErrNotExist) || lockConnReset(err)
+}
+
+// lockAt takes the lock at location, waiting while it is held.
 func lockAt(location lockLocation, ctx context.Context) (*ProcessLockHandle, error) {
-	address := location.address
-	file := location.kind == lockFile
-	var listener net.Listener
+	pause := firstPause
 	for {
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
 		}
-		taken, err := listenLock(location)
-		if err == nil {
-			listener = taken
-			break
+		if location.kind == lockFlock && takeDirectoryHook != nil {
+			taken, err := takeDirectoryHook(location)
+			if err != nil {
+				return nil, err
+			}
+			if taken != nil {
+				held := newLockHandle(taken.listener, location, taken.fd)
+				if err := legacyGone(location.legacy, ctx); err != nil {
+					_ = held.Release()
+					return nil, err
+				}
+				return held, nil
+			}
+		} else {
+			listener, err := listenLock(location)
+			if err == nil {
+				return newLockHandle(listener, location, -1), nil
+			}
+			if !lockInUse(err) {
+				return nil, err
+			}
 		}
-		if !lockInUse(err) {
-			return nil, err
-		}
-		held, err := waitWhileHeld(location, ctx)
+		waited, err := waitWhileHeld(location, ctx)
 		if err != nil {
 			return nil, err
 		}
-		if !held && file {
-			return nil, fmt.Errorf("lock: %s is a stale lock file (no process holds it); remove it if no worker runs", address)
+		if location.kind == lockFile && waited.kind == waitedUnreachable {
+			return nil, fmt.Errorf("lock: %s is a stale lock file (no process holds it); remove it if no worker runs", location.address)
 		}
+		// On the flock platforms an unknown connect error (a directory nobody may search) would fail every try at once.
+		if waited.kind == waitedFailed && location.kind == lockFlock {
+			return nil, waited.err
+		}
+		if waited.kind != waitedUnreachable {
+			pause = firstPause
+			continue
+		}
+		if err := sleepWithContext(pause, ctx); err != nil {
+			return nil, err
+		}
+		pause = min(pause*2, lastPause)
 	}
-	lock := &ProcessLockHandle{listener: listener, waiters: map[net.Conn]struct{}{}, accepting: make(chan struct{})}
-	if file {
+}
+
+func newLockHandle(listener net.Listener, location lockLocation, flockFD int) *ProcessLockHandle {
+	lock := &ProcessLockHandle{
+		listener:  listener,
+		location:  location,
+		flockFD:   flockFD,
+		waiters:   map[net.Conn]struct{}{},
+		accepting: make(chan struct{}),
+	}
+	switch location.kind {
+	case lockFlock:
 		lock.removeExitHook = atExit(func() {
-			// Gone already.
-			_ = os.Remove(address)
+			removeFileIgnoreNotExist(location.address)
+			removeDirectoryIgnoreError(location.directory)
+		})
+	case lockFile:
+		lock.removeExitHook = atExit(func() {
+			_ = os.Remove(location.address)
 		})
 	}
 	//portlint:allow golifetime the accept loop returns when Release closes the listener, and Release joins it
-	go lock.accept() //portlint:allow asyncorder the accept loop is lock.ts:45 createServer((socket) => ...) connection callback, an event source with no caller to order against; Release joins it
-	return lock, nil
+	go lock.accept() //portlint:allow asyncorder the accept loop is lock.ts createServer((socket) => ...) connection callback, an event source with no caller to order against; Release joins it
+	return lock
 }
 
-// ProcessLockHandle is a held lock: its listening socket and the connections of the waiters, kept open and never answered.
-// Release frees it (the process's exit does too).
+// ProcessLockHandle is a held lock: its listening socket, optional flock descriptor, and the connections of the waiters,
+// kept open and never answered. Release frees it (the process's exit does too).
 type ProcessLockHandle struct {
 	listener       net.Listener
+	location       lockLocation
+	flockFD        int
 	removeExitHook func()
 	accepting      chan struct{}
 
@@ -174,7 +337,7 @@ func (lock *ProcessLockHandle) accept() {
 		lock.waiting.Add(1)
 		lock.mu.Unlock()
 		//portlint:allow golifetime the reader ends with its connection, which its waiter or Release closes, and Release joins it
-		go lock.watch(conn) //portlint:allow asyncorder the reader is lock.ts:48 socket.once("close", () => waiters.delete(socket)), an event with no ordering against other work; Release joins it
+		go lock.watch(conn) //portlint:allow asyncorder the reader is lock.ts socket.once("close", () => waiters.delete(socket)), an event with no ordering against other work; Release joins it
 	}
 }
 
@@ -193,8 +356,8 @@ func (lock *ProcessLockHandle) watch(conn net.Conn) {
 	_ = conn.Close()
 }
 
-// Release closes the lock's socket and its waiters' connections (they see them close) once it is gone; releasing again
-// returns the first result.
+// Release closes the lock's socket while the flock is still owned, removes the directory, frees the flock, and closes
+// the waiters' connections (so the first takes at once). Releasing again returns the first result.
 func (lock *ProcessLockHandle) Release() error {
 	lock.mu.Lock()
 	if lock.released {
@@ -208,6 +371,13 @@ func (lock *ProcessLockHandle) Release() error {
 	}
 	err := lock.listener.Close()
 	<-lock.accepting
+	if lock.location.kind == lockFlock {
+		removeFileIgnoreNotExist(lock.location.address)
+		removeDirectoryIgnoreError(lock.location.directory)
+		if closeFDHook != nil {
+			closeFDHook(lock.flockFD)
+		}
+	}
 	lock.mu.Lock()
 	for conn := range lock.waiters {
 		_ = conn.Close()
@@ -226,18 +396,24 @@ func listenLock(location lockLocation) (net.Listener, error) {
 	return platformListenLock(location)
 }
 
-// waitWhileHeld connects to the holder of the lock and returns when that connection closes or the address is gone
-// (true: try again), or false when nobody accepts on it (a leftover socket file); ctx's abort returns its cause.
-func waitWhileHeld(location lockLocation, ctx context.Context) (bool, error) {
+// waitWhileHeld connects to the holder of the lock and returns waitedClosed when that connection closes or resets,
+// waitedUnreachable for connect errors in the platform's nobody-accepts set, or waitedFailed for another error.
+func waitWhileHeld(location lockLocation, ctx context.Context) (waitOutcome, error) {
 	if ctx.Err() != nil {
-		return false, context.Cause(ctx)
+		return waitOutcome{}, context.Cause(ctx)
 	}
 	conn, err := platformDialLock(location, ctx)
 	if err != nil {
 		if ctx.Err() != nil {
-			return false, context.Cause(ctx)
+			return waitOutcome{}, context.Cause(ctx)
 		}
-		return !lockRefused(err), nil
+		if lockConnReset(err) {
+			return waitOutcome{kind: waitedClosed}, nil
+		}
+		if isNobodyError(location.kind, err) {
+			return waitOutcome{kind: waitedUnreachable}, nil
+		}
+		return waitOutcome{kind: waitedFailed, err: err}, nil
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	// The holder never answers: the read ends when it closes the connection.
@@ -250,7 +426,78 @@ func waitWhileHeld(location lockLocation, ctx context.Context) (bool, error) {
 	stop()
 	_ = conn.Close()
 	if ctx.Err() != nil {
-		return false, context.Cause(ctx)
+		return waitOutcome{}, context.Cause(ctx)
 	}
-	return true, nil
+	return waitOutcome{kind: waitedClosed}, nil
+}
+
+func isNobodyError(kind lockKind, err error) bool {
+	switch kind {
+	case lockFlock:
+		if lockFlockUnreachableHook != nil {
+			return lockFlockUnreachableHook(err)
+		}
+		return false
+	case lockFile:
+		return lockRefused(err)
+	default:
+		return lockFullBacklog(err)
+	}
+}
+
+// legacyGone resolves once no process of the previous release accepts on legacy; removes nothing.
+func legacyGone(legacy string, ctx context.Context) error {
+	if legacy == "" {
+		return nil
+	}
+	loc := lockLocation{kind: lockFile, address: legacy}
+	for {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		conn, err := platformDialLock(loc, ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return context.Cause(ctx)
+			}
+			if lockConnReset(err) {
+				continue
+			}
+			if lockLegacyNobodyHook != nil && lockLegacyNobodyHook(err) {
+				return nil
+			}
+			return err
+		}
+		stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+		var sink [1]byte
+		for {
+			if _, err := conn.Read(sink[:]); err != nil {
+				break
+			}
+		}
+		stop()
+		_ = conn.Close()
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+	}
+}
+
+func sleepWithContext(d time.Duration, ctx context.Context) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+func removeFileIgnoreNotExist(path string) {
+	_ = os.Remove(path)
+}
+
+func removeDirectoryIgnoreError(path string) {
+	_ = os.Remove(path)
 }
