@@ -150600,8 +150600,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockLocationIsTheSameWhateverTheEnvironment"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -150623,8 +150623,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/app/app_close_test.go#TestAppCloseStopsAtTheFirstFailedStepAndLeavesTheLaterStepsUndone",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters"
       ]
     },
     {
@@ -150645,8 +150645,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockLocationIsTheSameWhateverTheEnvironment"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -151287,8 +151287,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockLocationIsTheSameWhateverTheEnvironment"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -151310,8 +151310,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/app/app_close_test.go#TestAppCloseStopsAtTheFirstFailedStepAndLeavesTheLaterStepsUndone",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters"
       ]
     },
     {
@@ -151332,8 +151332,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockLocationIsTheSameWhateverTheEnvironment"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
