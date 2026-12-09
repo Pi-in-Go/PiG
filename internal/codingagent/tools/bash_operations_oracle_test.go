@@ -4,19 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
 type bashOpsProbe struct {
@@ -91,66 +90,85 @@ func TestLocalBashOperationsMatchPi(t *testing.T) {
 		}
 		probes = append(probes, bashOpsProbe{Command: command, Cwd: dir, UseSignal: true, AbortAfterMs: 300}, bashOpsProbe{Command: command, Cwd: dir, UseSignal: true, AbortAfterMs: 300, Timeout: new(30.0)}, bashOpsProbe{Command: command, Cwd: dir, UseSignal: false, AbortAfterMs: 300, Timeout: new(0.5)})
 	}
-	input, err := json.Marshal(probes)
-	if err != nil {
-		t.Fatal(err)
+	maskDir := func(o *bashOpsOutcome) {
+		o.Thrown = strings.ReplaceAll(o.Thrown, dir, "<dir>")
+		if raw, err := hex.DecodeString(o.Output); err == nil && bytes.Contains(raw, []byte(dir)) {
+			o.Output = hex.EncodeToString(bytes.ReplaceAll(raw, []byte(dir), []byte("<dir>")))
+		}
 	}
 	script, err := filepath.Abs("testdata/bash_operations.mjs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "node", script, pigversion.UpstreamPackageVersion)
-	cmd.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
-	}
 	var want []bashOpsOutcome
-	if err := json.Unmarshal(output, &want); err != nil {
-		t.Fatal(err)
+	if pioracle.Live() {
+		pioracle.RunScriptGolden(t, "testdata/bash_operations_oracle_golden.json.gz", script, probes, &want)
+		for i := range want {
+			maskDir(&want[i])
+		}
+		if pioracle.Update() {
+			pioracle.WriteGolden(t, "testdata/bash_operations_oracle_golden.json.gz", want)
+		}
+	} else {
+		pioracle.ReadGolden(t, "testdata/bash_operations_oracle_golden.json.gz", &want)
 	}
 	operations := CreateLocalBashOperations(nil)
+	gots := make([]bashOpsOutcome, len(probes))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(16, max(1, len(probes))) {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(probes) {
+					return
+				}
+				probe := probes[i]
+				ctx, cancel := context.WithCancel(t.Context())
+				runCtx := ctx
+				if !probe.UseSignal {
+					runCtx = context.WithoutCancel(ctx)
+				}
+				if probe.PreAborted {
+					cancel()
+				}
+				var timer *time.Timer
+				if probe.AbortAfterMs > 0 {
+					timer = time.AfterFunc(time.Duration(probe.AbortAfterMs)*time.Millisecond, cancel)
+				}
+				var mu sync.Mutex
+				var collected bytes.Buffer
+				options := BashOperationsExecOptions{OnData: func(data []byte) {
+					mu.Lock()
+					collected.Write(data)
+					mu.Unlock()
+				}, Timeout: probe.Timeout}
+				if probe.Env != nil {
+					for key, value := range probe.Env {
+						options.Env = append(options.Env, key+"="+value)
+					}
+				}
+				result, runErr := operations.Exec(runCtx, probe.Command, probe.Cwd, options)
+				if timer != nil {
+					timer.Stop()
+				}
+				cancel()
+				mu.Lock()
+				got := bashOpsOutcome{Output: hex.EncodeToString(collected.Bytes())}
+				mu.Unlock()
+				if runErr != nil {
+					got.Thrown = runErr.Error()
+				} else {
+					got.ExitCode = result.ExitCode
+				}
+				gots[i] = got
+			}
+		})
+	}
+	wg.Wait()
 	mismatches, thrown, signalled := 0, 0, 0
 	for i, probe := range probes {
-		ctx, cancel := context.WithCancel(t.Context())
-		runCtx := ctx
-		if !probe.UseSignal {
-			runCtx = context.WithoutCancel(ctx)
-		}
-		if probe.PreAborted {
-			cancel()
-		}
-		var timer *time.Timer
-		if probe.AbortAfterMs > 0 {
-			timer = time.AfterFunc(time.Duration(probe.AbortAfterMs)*time.Millisecond, cancel)
-		}
-		var mu sync.Mutex
-		var collected bytes.Buffer
-		options := BashOperationsExecOptions{OnData: func(data []byte) {
-			mu.Lock()
-			collected.Write(data)
-			mu.Unlock()
-		}, Timeout: probe.Timeout}
-		if probe.Env != nil {
-			for key, value := range probe.Env {
-				options.Env = append(options.Env, key+"="+value)
-			}
-		}
-		result, runErr := operations.Exec(runCtx, probe.Command, probe.Cwd, options)
-		if timer != nil {
-			timer.Stop()
-		}
-		cancel()
-		mu.Lock()
-		got := bashOpsOutcome{Output: hex.EncodeToString(collected.Bytes())}
-		mu.Unlock()
-		if runErr != nil {
-			got.Thrown = runErr.Error()
-		} else {
-			got.ExitCode = result.ExitCode
-		}
+		got := gots[i]
 		w := want[i]
 		if w.Thrown != "" {
 			thrown++
@@ -158,6 +176,7 @@ func TestLocalBashOperationsMatchPi(t *testing.T) {
 		if w.ExitCode != nil && *w.ExitCode > 128 {
 			signalled++
 		}
+		maskDir(&got)
 		if !sameBashOpsOutcome(got, w, probe) {
 			if mismatches++; mismatches <= 8 {
 				t.Errorf("probe %d %s: Go %s, Pi %s", i, describeBashOpsProbe(probe), describeBashOpsOutcome(got), describeBashOpsOutcome(w))

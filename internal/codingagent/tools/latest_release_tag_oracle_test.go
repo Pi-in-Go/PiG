@@ -19,7 +19,7 @@ func TestLatestReleaseTagVersionMatchesNodeURL(t *testing.T) {
 		Version string `json:"version"`
 		Error   bool   `json:"error"`
 	}
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/latest_release_tag_oracle_golden.json", `
 emit(input.map((location) => {
 	try {
 		const tag = new URL(location, "https://github.com").pathname.split("/").pop();

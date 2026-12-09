@@ -32,7 +32,7 @@ func TestResolveReadPathMatchesPi(t *testing.T) {
 		"d'\u00e9j\u00e0.txt", "plain.txt", "@plain.txt", "r\u00e9sum\u00e9.txt", "re\u0301sume\u0301.txt", "don't.txt", "don\u2019t.txt", "Cr\u00e8me 's.txt", "Cr\u00e8me \u2019s.txt", "Screenshot 2024 at 1.34 PM.png", "Screenshot 2024 at 1.34 pm.png", "Screenshot 2024 at 1.34\u202fPM.png", "Screenshot 2024 at 1.34\u00a0PM.png", "Shot 9.01 AM.png", "Shot 9.01 am.png",
 		"Capture d'\u00e9cran 2024.png", "Capture d'e\u0301cran 2024.png", "Capture d\u2019\u00e9cran 2024.png", "caf\u00e9.txt", "cafe\u0301.txt", "its.txt", "it's.txt", "it\u2019s.txt", "l'\u00e9t\u00e9.md", "l'e\u0301te\u0301.md",
 		"\u00e9.txt", "e\u0301.txt", "\u00c5\u00f6.txt", "A\u030ao\u0308.txt", "a\u00a0b.txt", "a\u2003b.txt", "a\u202fb.txt", "x'y'.txt", "x'y\u2019.txt", "Zo\u00eb '.txt", "dir/in's\u00efde.txt", "dir/in'side.txt", "dir/ins\u00efde.txt", "dir/ins\u00efde.txt ",
-		"\ud55c.txt", "\u1112\u1161\u11ab.txt", "\u1112\u1161\u11ab.txt", "./plain.txt", "dir/../plain.txt", "missing.txt", "", "@", "~/x", "file://" + filepath.ToSlash(dir) + "/plain.txt", dir + "/caf\u00e9.txt", dir + "/it's.txt",
+		"\ud55c.txt", "\u1112\u1161\u11ab.txt", "\u1112\u1161\u11ab.txt", "./plain.txt", "dir/../plain.txt", "missing.txt", "", "@", "~/x", "file:///oracle-cwd/plain.txt", "/oracle-cwd/caf\u00e9.txt", "/oracle-cwd/it's.txt",
 		"Screenshot 2024 at 1.34 PM.PNG", "x AM. y.txt", "' PM.txt",
 	}
 	r := rand.New(rand.NewPCG(3, 9))
@@ -51,14 +51,27 @@ func TestResolveReadPathMatchesPi(t *testing.T) {
 			probes = append(probes, string(ra[:len(ra)/2])+string(rb[len(rb)/2:]))
 		}
 	}
+	for i, p := range probes {
+		probes[i] = strings.ReplaceAll(p, "/oracle-cwd", filepath.ToSlash(dir))
+	}
 	var want []string
-	pioracle.Run(t, `
+	if pioracle.Live() {
+		pioracle.Run(t, `
 const { resolveReadPath } = await load("pi-coding-agent/core/tools/path-utils.js");
 emit(input.paths.map((p) => resolveReadPath(p, input.cwd)));
 `, struct {
-		Paths []string `json:"paths"`
-		CWD   string   `json:"cwd"`
-	}{probes, dir}, &want, "HOME=/home/oracle")
+			Paths []string `json:"paths"`
+			CWD   string   `json:"cwd"`
+		}{probes, dir}, &want, "HOME=/home/oracle")
+		for i := range want {
+			want[i] = strings.ReplaceAll(want[i], dir, "<dir>")
+		}
+		if pioracle.Update() {
+			pioracle.WriteGolden(t, "testdata/read_path_oracle_golden.json.gz", want)
+		}
+	} else {
+		pioracle.ReadGolden(t, "testdata/read_path_oracle_golden.json.gz", &want)
+	}
 	t.Setenv("HOME", "/home/oracle")
 	bad := 0
 	for i, p := range probes {
@@ -66,6 +79,7 @@ emit(input.paths.map((p) => resolveReadPath(p, input.cwd)));
 		if err != nil {
 			got = "error: " + err.Error()
 		}
+		got = strings.ReplaceAll(got, dir, "<dir>")
 		if got != want[i] {
 			if bad++; bad <= 8 {
 				t.Errorf("ResolveReadPath(%q): PiG %q, Pi %q", p, got, want[i])

@@ -13,6 +13,9 @@ import (
 	"image"
 	"image/png"
 	"reflect"
+	"runtime"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/ai"
@@ -117,6 +120,7 @@ func icoPNGInput(width, height int, seed uint32) []byte {
 // Photon's resize, which guesses the format from the bytes. Whether an image is returned, its type, the hints, the omission message and the
 // returned bytes must be Pi's. Some inputs are larger than the resize limits, some are damaged.
 func TestProcessImageDecodedFormatsMatchPi(t *testing.T) {
+	t.Parallel()
 	var inputs []namedImage
 	add := func(name string, data []byte) { inputs = append(inputs, namedImage{name, data}) }
 	add("farbfeld-17x9", farbfeldInput(17, 9, 1))
@@ -149,7 +153,7 @@ func TestProcessImageDecodedFormatsMatchPi(t *testing.T) {
 	add("truncated-pnm", append([]byte("P6\n8 8\n255\n"), formatNoise(20, 100)...))
 	add("dds-bc4", func() []byte { d := ddsInput(8, 8, "ATI1", 21); return d }())
 
-	compareProcessImageWithPi(t, inputs, []string{"image/x-icon", "image/png", "", "application/octet-stream", "image/jpeg; q=1"})
+	compareProcessImageWithPi(t, "testdata/process_image_formats_oracle_golden.json.gz", inputs, []string{"image/x-icon", "image/png", "", "application/octet-stream", "image/jpeg; q=1"})
 }
 
 // namedImage is an input of an oracle test.
@@ -184,24 +188,24 @@ func (s *oracleSweep) addProduct(in namedImage, mimes []string) {
 // compareProcessImageWithPi runs image-process.ts processImage and PiG's ProcessImage over every input under every declared type, with and
 // without resizing, with the default limit and with 16: whether an image is returned, its type, the hints, the omission message and the
 // returned bytes must be Pi's.
-func compareProcessImageWithPi(t *testing.T, inputs []namedImage, mimes []string) {
+func compareProcessImageWithPi(t *testing.T, goldenPath string, inputs []namedImage, mimes []string) {
 	t.Helper()
 	var sweep oracleSweep
 	for _, in := range inputs {
 		sweep.addProduct(in, mimes)
 	}
-	compareProcessImageCasesWithPi(t, sweep)
+	compareProcessImageCasesWithPi(t, goldenPath, sweep)
 }
 
 // compareProcessImageCasesWithPi runs the cases of a sweep through Pi and through PiG. Pi resizes in a new worker thread for each call
 // (image-resize.ts resizeImage), so the cost of a sweep is the number of its resizing cases (about 35 ms each on 4 CPUs, 97% of the run), not the size
 // of the images.
-func compareProcessImageCasesWithPi(t *testing.T, sweep oracleSweep) {
+func compareProcessImageCasesWithPi(t *testing.T, goldenPath string, sweep oracleSweep) {
 	t.Helper()
 	cases, names := sweep.cases, sweep.names
 
 	var want []processImageOutcome
-	pioracle.Run(t, `
+	const body = `
 const { processImage } = await load("pi-coding-agent/utils/image-process.js");
 const { createHash } = await import("node:crypto");
 const out = [];
@@ -212,19 +216,43 @@ for (const c of input) {
 	const r = await processImage(new Uint8Array(Buffer.from(c.data, "base64")), c.mimeType, { autoResizeImages: c.autoResize, resizeOptions });
 	out.push(r.ok ? { ok: true, mimeType: r.mimeType, hints: r.hints.join("\n"), message: "", sha256: createHash("sha256").update(Buffer.from(r.data, "base64")).digest("hex") } : { ok: false, mimeType: "", hints: "", message: r.message, sha256: "" });
 }
-emit(out);`, cases, &want)
+emit(out);`
+	if goldenPath != "" {
+		pioracle.RunGolden(t, goldenPath, body, cases, &want)
+	} else {
+		pioracle.Run(t, body, cases, &want)
+	}
 
+	results := make([]processImageOutcome, len(cases))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), max(1, len(cases))) {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(cases) {
+					return
+				}
+				c := cases[i]
+				raw, _ := base64.StdEncoding.DecodeString(c.Data)
+				data, mime, hints, err := ProcessImage(raw, c.MimeType, c.AutoResize, &ai.ModelImageResizeOptions{MaxWidth: c.MaxWidth, MaxHeight: c.MaxHeight})
+				got := processImageOutcome{OK: err == nil, MimeType: mime, Hints: hints}
+				if err != nil {
+					got.Message = err.Error()
+				} else {
+					sum := sha256.Sum256(data)
+					got.SHA256 = hex.EncodeToString(sum[:])
+				}
+				results[i] = got
+			}
+		})
+	}
+	wg.Wait()
 	decoded := 0
 	failures := 0
 	for i, c := range cases {
-		raw, _ := base64.StdEncoding.DecodeString(c.Data)
-		data, mime, hints, err := ProcessImage(raw, c.MimeType, c.AutoResize, &ai.ModelImageResizeOptions{MaxWidth: c.MaxWidth, MaxHeight: c.MaxHeight})
-		got := processImageOutcome{OK: err == nil, MimeType: mime, Hints: hints}
-		if err != nil {
-			got.Message = err.Error()
-		} else {
-			sum := sha256.Sum256(data)
-			got.SHA256 = hex.EncodeToString(sum[:])
+		got := results[i]
+		if got.OK {
 			decoded++
 		}
 		if !reflect.DeepEqual(got, want[i]) {

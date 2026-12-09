@@ -12,6 +12,9 @@ import (
 	"image/png"
 	"math/rand/v2"
 	"reflect"
+	"runtime"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"golang.org/x/image/bmp"
@@ -45,6 +48,7 @@ type processImageOutcome struct {
 // the empty string) and types that do not match the bytes; automatic resizing on and off with small or default limits. Whether an image is returned, its mime type, the
 // conversion and dimension hints (in order) and the omission message must match. The returned bytes must match as well: PiG's PNG and JPEG encoders and its resize are ports of Photon's, and so are its JPEG and WebP decoders.
 func TestProcessImageMatchesPi(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(20261126, 9))
 	pick := func(xs ...string) string { return xs[rng.IntN(len(xs))] }
 	webp, err := base64.StdEncoding.DecodeString("UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoBAAEAAgA0JaACdLoB+AADsAD+8MQL/yC5YXXI1/8gP+QH/ID/+PIAAAA=")
@@ -100,7 +104,7 @@ func TestProcessImageMatchesPi(t *testing.T) {
 	}
 
 	var want []processImageOutcome
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/process_image_oracle_golden.json.gz", `
 const { processImage } = await load("pi-coding-agent/utils/image-process.js");
 const { createHash } = await import("node:crypto");
 const out = [];
@@ -117,16 +121,34 @@ emit(out);`, cases, &want)
 	// bySource counts the cases and the failures by the format of the input bytes, and bytesOnly the failures that differ in the
 	// returned bytes alone (the mime type, the hints and the omission message are Pi's).
 	bySource, bytesOnly := map[string][2]int{}, map[string]int{}
+	results := make([]processImageOutcome, len(cases))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), max(1, len(cases))) {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(cases) {
+					return
+				}
+				c := cases[i]
+				raw, _ := base64.StdEncoding.DecodeString(c.Data)
+				data, mime, hints, err := ProcessImage(raw, c.MimeType, c.AutoResize, &ai.ModelImageResizeOptions{MaxWidth: c.MaxWidth, MaxHeight: c.MaxHeight})
+				got := processImageOutcome{OK: err == nil, MimeType: mime, Hints: hints}
+				if err != nil {
+					got.Message = err.Error()
+				} else {
+					sum := sha256.Sum256(data)
+					got.SHA256 = hex.EncodeToString(sum[:])
+				}
+				results[i] = got
+			}
+		})
+	}
+	wg.Wait()
 	for i, c := range cases {
 		raw, _ := base64.StdEncoding.DecodeString(c.Data)
-		data, mime, hints, err := ProcessImage(raw, c.MimeType, c.AutoResize, &ai.ModelImageResizeOptions{MaxWidth: c.MaxWidth, MaxHeight: c.MaxHeight})
-		got := processImageOutcome{OK: err == nil, MimeType: mime, Hints: hints}
-		if err != nil {
-			got.Message = err.Error()
-		} else {
-			sum := sha256.Sum256(data)
-			got.SHA256 = hex.EncodeToString(sum[:])
-		}
+		got := results[i]
 		source := detectFormat(raw)
 		counts := bySource[source]
 		counts[0]++

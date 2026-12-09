@@ -201,6 +201,7 @@ func TestResizeBelowThresholdNoop(t *testing.T) {
 }
 
 func TestResizeOver2048Resizes(t *testing.T) {
+	t.Parallel()
 	// 4096×2048 → longest side must be 2048 in output.
 	// Use JPEG input to avoid OOM (4096×4096 PNG is huge).
 	in := makeJPEGImage(t, 4096, 2048, color.RGBA{0, 128, 0, 255})
@@ -229,6 +230,7 @@ func TestResizeOver2048Resizes(t *testing.T) {
 }
 
 func TestResizeFitsUnderThresholdForCompressibleInput(t *testing.T) {
+	t.Parallel()
 	// Smooth gradient: highly compressible. 4000×4000 PNG is huge but
 	// the 2048×2048 JPEG output should comfortably fit under 1 MB.
 	img := image.NewRGBA(image.Rect(0, 0, 4000, 4000))
@@ -255,6 +257,7 @@ func TestResizeFitsUnderThresholdForCompressibleInput(t *testing.T) {
 }
 
 func TestResizeReencodesIfOverThreshold(t *testing.T) {
+	t.Parallel()
 	// Oversized noisy input should be resized to the configured bounds and the
 	// resulting base64 payload must fit under the upstream byte limit. Depending
 	// on the image content, either PNG or JPEG may be the first candidate under
@@ -298,6 +301,7 @@ func TestResizeReencodesIfOverThreshold(t *testing.T) {
 }
 
 func TestResizePreservesAlpha(t *testing.T) {
+	t.Parallel()
 	// 3000×3000 PNG with alpha: the longest side exceeds the limit, so it is
 	// resized. Pi picks the smaller of the PNG and the JPEG candidate
 	// (image-resize-core.ts, e7a0df27) and has no alpha rule, so a translucent
