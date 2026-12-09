@@ -46362,6 +46362,30 @@
       ]
     },
     {
+      "id": "BF-a25aa8a",
+      "title": "`chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that…",
+      "symptom": "`chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that release automatically when their holder exits, with `ProcessLockState` probing and one-release legacy socket waiting (`#12635`).",
+      "rootCause": "Unix domain socket lock files on macOS/BSD stayed behind after a holder crashed instead of ending with the holder process.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "macOS",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "`chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that release automatically when their holder exits, with `ProcessLockState` probing and one-release legacy socket waiting (`#12635`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a25aa8a21a",
+          "date": "2026-12-09",
+          "pr": "12635"
+        }
+      ],
+      "tests": [
+        "chord/nextnode/workers/workers_lock_test.go",
+        "chord/nextnode/workers/workers_lock_unix_test.go"
+      ]
+    },
+    {
       "id": "BF-a280e22",
       "title": "fix(chord/next/store): seekable cursor bounds, list-lead CTE arms, and list lone-surrogate normalization (Pi…",
       "symptom": "fix(chord/next/store): seekable cursor bounds, list-lead CTE arms, and list lone-surrogate normalization (Pi, ERNDL-1406)",
@@ -47000,6 +47024,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-a4f1948",
+      "title": "`chord/next/data`: `SameJson` now walks deeply nested values (\u003e256 levels) iteratively instead of recursing…",
+      "symptom": "`chord/next/data`: `SameJson` now walks deeply nested values (\u003e256 levels) iteratively instead of recursing, preventing stack overflows on 5,000+ deep JSON structures (`4e761f8a8d`).",
+      "rootCause": "Recursive SameJson comparison overflowed the stack on deeply nested JSON values past 256 levels.",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "`chord/next/data`: `SameJson` now walks deeply nested values (\u003e256 levels) iteratively instead of recursing, preventing stack overflows on 5,000+ deep JSON structures (`4e761f8a8d`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a4f194806f",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": [
+        "chord/next/data/plain_json_test.go::TestSameJson"
+      ]
     },
     {
       "id": "BF-a4f9a59",
@@ -54285,9 +54331,6 @@
       "tests": [
         "ai/js_date_parse_stack_test.go::TestDateParseInStackBufferMatchesUTF16",
         "chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits",
-        "chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes",
-        "chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain",
-        "chord/nextnode/workers/workers_lock_test.go::TestSocketFileLocksFailClosedOnAKilledHoldersSocketFileAndOnARegularFile",
         "coding/extension/exec_timeout_unix_test.go::TestExecCommandReportsKilledWhenTheDeadlineIsDueAtSettle",
         "env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone",
         "env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller",
@@ -54330,9 +54373,6 @@
       "tests": [
         "ai/js_date_parse_stack_test.go::TestDateParseInStackBufferMatchesUTF16",
         "chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits",
-        "chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes",
-        "chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain",
-        "chord/nextnode/workers/workers_lock_test.go::TestSocketFileLocksFailClosedOnAKilledHoldersSocketFileAndOnARegularFile",
         "coding/extension/exec_timeout_unix_test.go::TestExecCommandReportsKilledWhenTheDeadlineIsDueAtSettle",
         "env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone",
         "env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller",
@@ -54375,9 +54415,6 @@
       "tests": [
         "ai/js_date_parse_stack_test.go::TestDateParseInStackBufferMatchesUTF16",
         "chord/nextnode/plugins/plugins_node_test.go::TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits",
-        "chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes",
-        "chord/nextnode/workers/workers_lock_test.go::TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain",
-        "chord/nextnode/workers/workers_lock_test.go::TestSocketFileLocksFailClosedOnAKilledHoldersSocketFileAndOnARegularFile",
         "coding/extension/exec_timeout_unix_test.go::TestExecCommandReportsKilledWhenTheDeadlineIsDueAtSettle",
         "env/daemon/pollable_unix_test.go::TestPollableLeavesOtherFilesAlone",
         "env/daemon/pollable_unix_test.go::TestPollableMovesInheritedPipesIntoThePoller",
