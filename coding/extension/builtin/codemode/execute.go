@@ -584,6 +584,8 @@ func joinAdjacentText(items []ai.ToolResultMessageContent) []ai.ToolResultMessag
 
 // truncateOutput applies the token budget: when the combined text exceeds it, the text items become one item that
 // keeps the start and end of the text, and images follow it. The full text is written to a temp file.
+const charsPerToken = 4
+
 func truncateOutput(items []ai.ToolResultMessageContent, maxTokens int64) ([]ai.ToolResultMessageContent, string) {
 	var texts []string
 	for _, item := range items {

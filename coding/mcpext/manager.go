@@ -58,7 +58,7 @@ var exposureDescriptions = []struct {
 	exposure    extension.McpExposure
 	description string
 }{
-	{extension.McpExposureCodemode, "called from codemode scripts, which find them with searchTools()"},
+	{extension.McpExposureCodemode, "called from codemode scripts, which find them with api()"},
 	{extension.McpExposureDeferred, "not declared until tool_search loads them, then called directly; no codemode needed"},
 	{extension.McpExposureDirect, "declared to the model like built-in tools"},
 }

@@ -459,7 +459,7 @@ func (g *GraphExtensionRunner) bindBridges(actionIDs, contextIDs callbackIDs) {
 				tools := actions.GetAllTools()
 				out := make([]subprocess.ToolInfo, len(tools))
 				for i, tool := range tools {
-					out[i] = subprocess.ToolInfo{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters, PromptGuidelines: tool.PromptGuidelines, SourceInfo: tool.SourceInfo, Exposure: tool.Exposure, Namespace: tool.Namespace, Annotations: tool.Annotations}
+					out[i] = subprocess.ToolInfo{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters, OutputSchema: tool.OutputSchema, PromptGuidelines: tool.PromptGuidelines, SourceInfo: tool.SourceInfo, Exposure: tool.Exposure, Namespace: tool.Namespace, Annotations: tool.Annotations}
 				}
 				return out
 			})

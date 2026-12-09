@@ -287,8 +287,8 @@ func TestDurableCodeModeOutputAndToolSearch(t *testing.T) {
 			t.Fatalf("%q: %v", run.text, err)
 		}
 		wantAPI := strings.Join([]string{
-			"// github\n// Pass the repository as owner/name.\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;",
-			"// best matches for \"issues\"\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;",
+			"// github\n// Pass the repository as owner/name.\n// list_issues\ntools.list_issues(args: { id?: number; text?: string }): Promise<string>;",
+			"// best matches for \"issues\"\n// list_issues\ntools.list_issues(args: { id?: number; text?: string }): Promise<string>;",
 		}, "\n\n")
 		want := map[string]any{
 			"found":          []any{"list_issues"},

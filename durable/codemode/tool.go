@@ -67,7 +67,7 @@ type Global struct {
 type ToolOptions struct {
 	// Sandbox runs the scripts.
 	Sandbox Sandbox
-	// InlineBudget is the estimated tokens the tool declarations in the `codemode` section may use. Nil: 3000.
+	// InlineBudget is the estimated tokens the tool declarations in the `codemode` section may use. Nil: 0 (namespaces and names only).
 	InlineBudget *int
 	// Models gives scripts `models.*`: the model catalog, classifiers, and image generation. Nil: true.
 	Models *bool
@@ -121,14 +121,24 @@ func CreateExtension(options ToolOptions) *durable.Extension {
 	}
 	return &durable.Extension{Name: "codemode", Tools: tools, Sections: []*durable.PromptSection{
 		harness.Section("codemode", func(_ context.Context, input durable.PromptInput) (*string, error) {
-			var callable []*durable.ToolRegistration
+			// Deferred tools are found with `api()`, also once `tool_search` offered them, so loading one leaves the
+			// section as it was; the tools the model is offered it knows already, but for what they resolve to in scripts.
+			offeredNames := make(map[string]bool, len(input.Agent.Tools))
+			for _, candidate := range input.Agent.Tools {
+				offeredNames[candidate.Name] = true
+			}
+			var callable, offered []*durable.ToolRegistration
 			for _, tool := range input.Agent.Callable {
-				// Deferred tools are found with searchTools(), as the coding agent leaves them out too.
-				if !strings.HasPrefix(tool.Name, InternalPrefix) && !tool.Deferred {
+				if strings.HasPrefix(tool.Name, InternalPrefix) || tool.Deferred {
+					continue
+				}
+				if offeredNames[tool.Name] {
+					offered = append(offered, tool)
+				} else {
 					callable = append(callable, tool)
 				}
 			}
-			return Section(callable, input.Agent.Extensions, budget)
+			return Section(callable, input.Agent.Extensions, budget, offered...)
 		}),
 	}}
 }

@@ -571,7 +571,7 @@ const (
 type CodemodeSettings struct {
 	// Mode defaults to on.
 	Mode CodemodeMode `json:"mode,omitempty"`
-	// InlineBudget is the estimated tokens (characters / 4) the codemode description may spend on tool declarations. Default 3000.
+	// InlineBudget is the estimated tokens (characters / 4) the codemode prompt section may spend on tool declarations. Default 0.
 	InlineBudget *int `json:"inlineBudget,omitempty"`
 }
 

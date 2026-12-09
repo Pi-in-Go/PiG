@@ -1574,48 +1574,13 @@ func sameJSON(a, b json.RawMessage) bool {
 // discover answers `api()`, `searchTools()`, `describeTool()` and `describeNamespace()` over the current catalog.
 // Their answers are journaled like every global's, so a replay sees what the first run saw.
 func (c *call) discover(hostCall cm.HostCall) (json.RawMessage, error) {
-	catalog, err := c.catalog()
+	agent, err := c.api.Agent(c.work)
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := DiscoveryCatalog(agent)
 	if err != nil {
 		return nil, err
 	}
 	return cm.Discover(catalog, cm.DiscoveryGlobal(hostCall.Name), hostCall.Args)
-}
-
-func (c *call) catalog() (cm.DiscoveryCatalog, error) {
-	agent, err := c.api.Agent(c.work)
-	if err != nil {
-		return cm.DiscoveryCatalog{}, err
-	}
-	toolNamespaces := NamespacesOf(agent.Extensions)
-	var tools []cm.DiscoveryTool
-	for _, tool := range agent.Callable {
-		if strings.HasPrefix(tool.Name, InternalPrefix) {
-			continue
-		}
-		decl, err := declarationOf(tool)
-		if err != nil {
-			return cm.DiscoveryCatalog{}, err
-		}
-		nsName := ""
-		if ns := toolNamespaces[tool.Name]; ns != nil {
-			nsName = ns.Name
-		}
-		tools = append(tools, cm.DiscoveryTool{
-			Name:         decl.Name,
-			Description:  decl.Description,
-			InputSchema:  decl.InputSchema,
-			OutputSchema: decl.OutputSchema,
-			Namespace:    nsName,
-		})
-	}
-	declared := declaredNamespaces(agent.Extensions)
-	namespaces := make([]cm.DiscoveryNamespace, len(declared))
-	for i, ns := range declared {
-		namespaces[i] = cm.DiscoveryNamespace{
-			Name:         ns.Name,
-			Description:  ns.Description,
-			Instructions: ns.Instructions,
-		}
-	}
-	return cm.DiscoveryCatalog{Tools: tools, Namespaces: namespaces}, nil
 }

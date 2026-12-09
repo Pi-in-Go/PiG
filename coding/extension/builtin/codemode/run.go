@@ -113,48 +113,56 @@ func resultOf(outcome extension.AgentToolCallOutcome) agent.AgentToolResult {
 }
 
 // discoveryGlobals are `api()`, `searchTools()`, `describeTool()`, and `describeNamespace()`: lookup and ranked search
-// over the script's nested tools and their namespaces.
+// over the script's nested tools and their namespaces. The catalog is built on the first call, so scripts that look
+// nothing up do not pay for it.
 //
 // Ports packages/coding-agent/src/extensions/codemode/execute.ts (createDiscoveryGlobals).
 func discoveryGlobals(tools []extension.AgentTool, tc *extension.ToolContext) []sandbox.Tool {
-	guidelines := map[string][]string{}
-	nsByTool := map[string]*extension.ToolNamespace{}
-	if tc != nil {
-		for _, info := range tc.GetAllTools() {
-			if _, seen := guidelines[info.Name]; !seen {
-				guidelines[info.Name] = info.PromptGuidelines
+	var once sync.Once
+	var catalog sandbox.DiscoveryCatalog
+	buildCatalog := func() sandbox.DiscoveryCatalog {
+		once.Do(func() {
+			guidelines := map[string][]string{}
+			nsByTool := map[string]*extension.ToolNamespace{}
+			if tc != nil {
+				for _, info := range tc.GetAllTools() {
+					if _, seen := guidelines[info.Name]; !seen {
+						guidelines[info.Name] = info.PromptGuidelines
+					}
+					if _, seen := nsByTool[info.Name]; !seen && info.Namespace != nil {
+						nsByTool[info.Name] = info.Namespace
+					}
+				}
 			}
-			if _, seen := nsByTool[info.Name]; !seen && info.Namespace != nil {
-				nsByTool[info.Name] = info.Namespace
+			seenNS := map[string]bool{}
+			var namespaces []sandbox.DiscoveryNamespace
+			catalogTools := make([]sandbox.DiscoveryTool, len(tools))
+			for i, tool := range tools {
+				decl := toDeclaration(tool, guidelines[tool.Name])
+				dt := sandbox.DiscoveryTool{
+					Name:         decl.Name,
+					Description:  decl.Description,
+					InputSchema:  decl.InputSchema,
+					OutputSchema: decl.OutputSchema,
+				}
+				if ns := nsByTool[tool.Name]; ns != nil {
+					dt.Namespace = ns.Name
+					if !seenNS[ns.Name] {
+						seenNS[ns.Name] = true
+						namespaces = append(namespaces, sandbox.DiscoveryNamespace{
+							Name:         ns.Name,
+							Description:  ns.Description,
+							Instructions: ns.Instructions,
+							Aliases:      ns.Aliases,
+						})
+					}
+				}
+				catalogTools[i] = dt
 			}
-		}
+			catalog = sandbox.DiscoveryCatalog{Tools: catalogTools, Namespaces: namespaces}
+		})
+		return catalog
 	}
-	seenNS := map[string]bool{}
-	var namespaces []sandbox.DiscoveryNamespace
-	catalogTools := make([]sandbox.DiscoveryTool, len(tools))
-	for i, tool := range tools {
-		decl := toDeclaration(tool, guidelines[tool.Name])
-		dt := sandbox.DiscoveryTool{
-			Name:         decl.Name,
-			Description:  decl.Description,
-			InputSchema:  decl.InputSchema,
-			OutputSchema: decl.OutputSchema,
-		}
-		if ns := nsByTool[tool.Name]; ns != nil {
-			dt.Namespace = ns.Name
-			if !seenNS[ns.Name] {
-				seenNS[ns.Name] = true
-				namespaces = append(namespaces, sandbox.DiscoveryNamespace{
-					Name:         ns.Name,
-					Description:  ns.Description,
-					Instructions: ns.Instructions,
-					Aliases:      ns.Aliases,
-				})
-			}
-		}
-		catalogTools[i] = dt
-	}
-	catalog := sandbox.DiscoveryCatalog{Tools: catalogTools, Namespaces: namespaces}
 	globals := make([]sandbox.Tool, len(sandbox.DiscoveryGlobals))
 	for i, name := range sandbox.DiscoveryGlobals {
 		globalName := name
@@ -165,7 +173,11 @@ func discoveryGlobals(tools []extension.AgentTool, tc *extension.ToolContext) []
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
-				return sandbox.Discover(catalog, globalName, args)
+				cat := buildCatalog()
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				return sandbox.Discover(cat, globalName, args)
 			},
 		}
 	}

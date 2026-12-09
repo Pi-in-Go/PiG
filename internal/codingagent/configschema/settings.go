@@ -42,7 +42,7 @@ var settingsDefaults = struct {
 	outputPad: 1, autocompleteMaxVisible: 5,
 	markdownCodeBlockIndent: "  ", markdownMermaid: "streaming",
 	warningsAnthropicExtraUsage: true,
-	codemodeMode:                "on", codemodeInlineBudget: 3000,
+	codemodeMode:                "on", codemodeInlineBudget: 0,
 	cacheWarming: "idle", tuiMode: "fullscreen", fullscreenExitOutput: "transcript", fullscreenScrollbar: "auto",
 	fullscreenCopyOnSelect: true, fullscreenWheelScrollLines: "auto",
 }

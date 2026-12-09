@@ -220,8 +220,9 @@ func TestDiscoveryReadsTheCatalogOnceAndKeepsTheFirstEntryOfAName(t *testing.T) 
 	base := extension.NewContext("", nil, func() error { return nil }, extension.ContextActions{GetAllTools: func() []extension.ToolInfo { reads++; return infos }})
 	tc := extension.NewToolContext(base, "call", context.Background(), extension.ToolActions{})
 	globals := discoveryGlobals(tools, tc)
-	if reads != 1 {
-		t.Errorf("discoveryGlobals read the catalog %d times, want 1", reads)
+	// Catalog is built lazily on the first discovery call (Pi 4d1a0f0fa).
+	if reads != 0 {
+		t.Errorf("discoveryGlobals read the catalog %d times before first call, want 0", reads)
 	}
 	for _, global := range []struct{ name, args string }{{"searchTools", `["synthetic",{"namespace":"mcp__first"}]`}, {"describeNamespace", `["mcp__bulk"]`}} {
 		got, err := callGlobal(t, globals, global.name, global.args)
@@ -240,6 +241,9 @@ func TestDiscoveryReadsTheCatalogOnceAndKeepsTheFirstEntryOfAName(t *testing.T) 
 				t.Errorf("describeNamespace(mcp__bulk) = %.120s, %v: the first tool belongs to mcp__first", got, err)
 			}
 		}
+	}
+	if reads != 1 {
+		t.Errorf("discoveryGlobals read the catalog %d times across two calls, want 1", reads)
 	}
 }
 

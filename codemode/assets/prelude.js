@@ -204,8 +204,9 @@
 	Object.freeze(tools);
 	Object.freeze(allTools);
 
-	// Reading a member that does not exist throws an error that names the close matches, instead of
-	// a later "not a function". `in` checks still work.
+	// A member spelled like exactly one member but for case and punctuation is that member: models trained on other
+	// harnesses write tools.Bash for tools.bash. Reading any other member that does not exist throws an error that
+	// names the close matches, instead of a later "not a function". `in` checks still work.
 	const comparable = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 	function guard(target, label, names, hint, fallback, apply) {
 		return new Proxy(target, {
@@ -218,6 +219,7 @@
 				if (found !== undefined) return found;
 				const wanted = comparable(property);
 				const exact = names.filter((name) => comparable(name) === wanted);
+				if (exact.length === 1) return Reflect.get(object, exact[0], receiver);
 				const close = exact.length > 0 ? exact : names.filter((name) => wanted && (comparable(name).includes(wanted) || wanted.includes(comparable(name))));
 				let message = label + "." + property + " does not exist.";
 				if (close.length > 0) message += " Did you mean " + close.slice(0, 5).map((name) => label + "." + name).join(", ") + "?";

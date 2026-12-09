@@ -277,6 +277,35 @@ func CodemodeSection(catalog DiscoveryCatalog, budget int, inline map[string]boo
 	return strings.Join(lines, "\n"), true
 }
 
+// OfferedToolsLine returns what the tools the model is offered resolve to in scripts, in one line, for hosts whose tool
+// declarations do not say it: “In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exit_code }`.“
+// Tools that resolve to their text are left out; tools whose results look the same share one entry. Returns ("", false)
+// when every tool resolves to text.
+//
+// Ports packages/codemode/src/discovery.ts (offeredToolsLine).
+func OfferedToolsLine(tools []DiscoveryTool) (string, bool) {
+	var shapes []string
+	callsByShape := map[string][]string{}
+	for _, tool := range tools {
+		shape, ok := DescribeToolOutput(tool.Name, tool.OutputSchema)
+		if !ok {
+			continue
+		}
+		if _, exists := callsByShape[shape]; !exists {
+			shapes = append(shapes, shape)
+		}
+		callsByShape[shape] = append(callsByShape[shape], "`tools."+ToCodemodeIdentifier(tool.Name)+"()`")
+	}
+	if len(shapes) == 0 {
+		return "", false
+	}
+	entries := make([]string, len(shapes))
+	for i, shape := range shapes {
+		entries[i] = strings.Join(callsByShape[shape], ", ") + " to " + shape
+	}
+	return "In scripts, the tools you are offered resolve to text, except: " + strings.Join(entries, "; ") + ".", true
+}
+
 func selectDiscoveryDeclarations(groups [][]sectionEntry, budget int) map[string]bool {
 	queues := make([][]sectionEntry, 0, len(groups))
 	for _, entries := range groups {
@@ -520,45 +549,34 @@ func findNamespaces(catalog DiscoveryCatalog, name string) []DiscoveryNamespace 
 
 func findTools(catalog DiscoveryCatalog, name string) []DiscoveryTool {
 	wanted := looseName(name)
-	var exact []DiscoveryTool
+	var named []DiscoveryTool
 	for _, tool := range catalog.Tools {
-		full := looseName(tool.Name)
-		if full == wanted {
-			exact = append(exact, tool)
-			continue
-		}
-		if tool.Namespace == "" {
-			continue
-		}
-		ns := looseName(tool.Namespace)
-		if wanted == ns+"__"+full || wanted == ns+"__"+localToolName(full, ns) {
-			exact = append(exact, tool)
+		if looseName(tool.Name) == wanted {
+			named = append(named, tool)
 		}
 	}
-	if len(exact) > 0 {
-		return exact
+	if len(named) > 0 {
+		return named
 	}
-	var fallback []DiscoveryTool
+	var prefixed []DiscoveryTool
 	for _, tool := range catalog.Tools {
-		full := looseName(tool.Name)
-		if strings.HasSuffix(full, "__"+wanted) || (tool.Namespace != "" && localToolName(full, looseName(tool.Namespace)) == wanted) {
-			fallback = append(fallback, tool)
-			if len(fallback) == maxNameMatches {
+		if tool.Namespace != "" && wanted == looseName(tool.Namespace)+"__"+looseName(tool.Name) {
+			prefixed = append(prefixed, tool)
+		}
+	}
+	if len(prefixed) > 0 {
+		return prefixed
+	}
+	var suffix []DiscoveryTool
+	for _, tool := range catalog.Tools {
+		if strings.HasSuffix(looseName(tool.Name), "__"+wanted) {
+			suffix = append(suffix, tool)
+			if len(suffix) == maxNameMatches {
 				break
 			}
 		}
 	}
-	return fallback
-}
-
-func localToolName(name, namespace string) string {
-	for _, sep := range []string{"__", "_"} {
-		prefix := namespace + sep
-		if strings.HasPrefix(name, prefix) && len(name) > len(prefix) {
-			return name[len(prefix):]
-		}
-	}
-	return name
+	return suffix
 }
 
 type apiDetail int
@@ -1191,17 +1209,18 @@ func isCompoundType(typ string) bool {
 	depth := 0
 	for i := 0; i < len(typ); i++ {
 		c := typ[i]
-		if c == '"' {
+		switch {
+		case c == '"':
 			for i++; i < len(typ) && typ[i] != '"'; i++ {
 				if typ[i] == '\\' {
 					i++
 				}
 			}
-		} else if c == '{' || c == '(' || c == '[' || c == '<' {
+		case c == '{' || c == '(' || c == '[' || c == '<':
 			depth++
-		} else if c == '}' || c == ')' || c == ']' || c == '>' {
+		case c == '}' || c == ')' || c == ']' || c == '>':
 			depth--
-		} else if depth == 0 && (c == '|' || c == '&') {
+		case depth == 0 && (c == '|' || c == '&'):
 			return true
 		}
 	}

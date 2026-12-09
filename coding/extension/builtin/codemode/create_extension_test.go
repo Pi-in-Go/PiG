@@ -102,8 +102,8 @@ func TestCreateCodemodeExtensionFactoryReadsTheHostSettingsOnEveryUse(t *testing
 
 	current := map[string]any{"mode": "only"}
 	ext := load(Options{}, &current)
-	if got := hidden(ext); len(got) != 1 || got[0] != "echo" {
-		t.Fatalf("settings mode only: hidden = %v, want [echo]", got)
+	if got := hidden(ext); len(got) != 2 || got[0] != "echo" || got[1] != "stats" {
+		t.Fatalf("settings mode only: hidden = %v, want [echo stats]", got)
 	}
 	// The setting is read again on the next use, not captured when the factory ran.
 	current = map[string]any{"mode": "on"}
@@ -112,8 +112,8 @@ func TestCreateCodemodeExtensionFactoryReadsTheHostSettingsOnEveryUse(t *testing
 	}
 	// An option given to the factory wins over the setting.
 	current = map[string]any{"mode": "on"}
-	if got := hidden(load(Options{Mode: ModeOnly}, &current)); len(got) != 1 {
-		t.Fatalf("option only over a setting of on: hidden = %v, want [echo]", got)
+	if got := hidden(load(Options{Mode: ModeOnly}, &current)); len(got) != 2 {
+		t.Fatalf("option only over a setting of on: hidden = %v, want [echo stats]", got)
 	}
 	// The inline budget follows the setting too: a budget of zero names tools without declarations, while a large budget inlines them.
 	current = map[string]any{"mode": "on", "inlineBudget": float64(0)}
