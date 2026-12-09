@@ -113,21 +113,129 @@ func TestReferencesAreHydratedWhenGotTheirStateMembersAreWatchables(t *testing.T
 	nexttest.RequireJSONEqual(t, kmMember(t, counter, "doc"), kmN(1))
 }
 
-// reference.test.ts › references › throw released on every use after release, which is idempotent.
-func TestReferencesThrowReleasedOnEveryUseAfterReleaseWhichIsIdempotent(t *testing.T) {
+// reference.test.ts › references › keep their last state after release, which is idempotent; a watch, a call and a member's source reject released.
+func TestReferencesKeepTheirLastStateAfterReleaseWhichIsIdempotent(t *testing.T) {
 	host := refLoadCounter(t)
 	counter := refGet(t, host, refCounter, jsonObject())
+	if _, err := counter.Call("bump", nil, background); err != nil {
+		t.Fatal(err)
+	}
 	counter.Release()
 	counter.Release()
 	released := map[string]any{"code": "released", "message": "app.counter: released"}
-	_, err := counter.Member("doc").Value()
-	if err == nil || err.Error() != "app.counter: released" {
-		t.Fatalf("doc.value = %v, want app.counter: released", err)
+	// Never read before the release: its last value all the same (every member of the binding).
+	val, err := counter.Member("doc").Value()
+	must(t, err)
+	nexttest.RequireJSONEqual(t, val, kmN(1))
+	if st := counter.State().Value(); st.Kind != RefStateEnded || st.Error == nil || st.Error.Code != data.CodeReleased || st.Error.Message != "app.counter: released" {
+		t.Fatalf("state = %+v, want ended released", st)
 	}
 	_, err = counter.Member("doc").Watch(background)
 	nexttest.RequireJSONEqual(t, rejection(t, err), released)
 	_, err = counter.Call("bump", nil, background)
 	nexttest.RequireJSONEqual(t, rejection(t, err), released)
+	counter.binding.loop.Run(func() {
+		_, err = resolveWatchable(counter.Member("doc"))
+	})
+	if err == nil || err.Error() != "app.counter: released" {
+		t.Fatalf("resolveWatchable(doc) = %v, want app.counter: released", err)
+	}
+}
+
+// reference.test.ts › references › keep each member at release as their object has it: a computed derive is not computed again, a dirty one once.
+func TestReferencesKeepEachMemberAtReleaseAsTheirObjectHasIt(t *testing.T) {
+	twice := mustContract(contracts.Local("app.twice", contracts.LocalDeclaration{
+		Version: 1, Params: contracts.Params{},
+		Members: []contracts.LocalEntry{
+			contracts.Mem("a", contracts.Int()),
+			contracts.Mem("b", contracts.Int()),
+			contracts.Mem("set", contracts.NewMethod(contracts.Int())),
+		},
+	}))
+	var mu sync.Mutex
+	var computes []string
+	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
+		return h.Serve(twice, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+			n := self.Writable(float64(2))
+			counted := func(name string, factor float64) chord.Watchable[delta.JsonValue] {
+				return self.Derive([]any{n}, func(values []any) (delta.JsonValue, error) {
+					mu.Lock()
+					computes = append(computes, name)
+					mu.Unlock()
+					return values[0].(float64) * factor, nil
+				})
+			}
+			return contracts.MembersImplementation{
+				State: map[string]chord.Watchable[delta.JsonValue]{"a": counted("a", 2), "b": counted("b", 3)},
+				Methods: map[string]contracts.MethodFunction{"set": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
+					return nil, n.Set(args)
+				}},
+			}, nil
+		}, ServeOptions{})
+	}, loadedOptions{})
+	first := refGet(t, host, twice, jsonObject())
+	second := refGet(t, host, twice, jsonObject())
+	if v, err := first.Member("a").Value(); err != nil || v != float64(4) {
+		t.Fatalf("first.a = %v (%v), want 4", v, err)
+	}
+	mu.Lock()
+	computes = nil
+	mu.Unlock()
+	first.Release()
+	// Computed (at activation, or read): taken as they are.
+	if a, err := first.Member("a").Value(); err != nil || a != float64(4) {
+		t.Fatalf("first.a after release = %v (%v), want 4", a, err)
+	}
+	if b, err := first.Member("b").Value(); err != nil || b != float64(6) {
+		t.Fatalf("first.b after release = %v (%v), want 6", b, err)
+	}
+	mu.Lock()
+	gotComputes := slices.Clone(computes)
+	mu.Unlock()
+	if len(gotComputes) != 0 {
+		t.Fatalf("computes on clean release = %v, want empty", gotComputes)
+	}
+	// Changed and read by nobody: dirty, each computes once when the release takes it.
+	if _, err := second.Call("set", float64(3), background); err != nil {
+		t.Fatal(err)
+	}
+	second.Release()
+	if a, err := second.Member("a").Value(); err != nil || a != float64(6) {
+		t.Fatalf("second.a after release = %v (%v), want 6", a, err)
+	}
+	if b, err := second.Member("b").Value(); err != nil || b != float64(9) {
+		t.Fatalf("second.b after release = %v (%v), want 9", b, err)
+	}
+	mu.Lock()
+	gotComputes = slices.Clone(computes)
+	mu.Unlock()
+	if !slices.Equal(gotComputes, []string{"a", "b"}) {
+		t.Fatalf("computes on dirty release = %v, want [a b]", gotComputes)
+	}
+}
+
+// reference.test.ts › references › that never had a value throw their end after release.
+func TestReferencesThatNeverHadAValueThrowTheirEndAfterRelease(t *testing.T) {
+	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
+		return h.Serve(refViewer, func(params *delta.JsonObject, _ Self) (contracts.MembersImplementation, error) {
+			return contracts.MembersImplementation{
+				State: map[string]chord.Watchable[delta.JsonValue]{"n": refConstant(params.Value("id"))},
+			}, nil
+		}, ServeOptions{})
+	}, loadedOptions{})
+	// Release before the object activates: the reference was never live.
+	var viewer *Reference
+	var err error
+	host.(*chordHost).loop().Run(func() {
+		viewer, err = host.Hold(background, refViewer, jsonObject("id", float64(1)), GetOptions{})
+		if err == nil {
+			viewer.binding.release()
+		}
+	})
+	must(t, err)
+	if _, err := viewer.Member("n").Value(); err == nil || !strings.Contains(err.Error(), "app.viewer: released") {
+		t.Fatalf("never-live n.value = %v, want app.viewer: released", err)
+	}
 }
 
 // reference.test.ts › references › end their watches when released, while other references keep the object.
@@ -346,8 +454,8 @@ func TestGCAReleasedReferenceKeepsNeitherItsContractNorItsObject(t *testing.T) {
 	mu.Lock()
 	expectCollectedEventually(t, objects...)
 	mu.Unlock()
-	if _, err := reference.Member("n").Value(); err == nil || err.Error() != "app.viewer: released" {
-		t.Fatalf("n.value = %v, want app.viewer: released", err)
+	if v, err := reference.Member("n").Value(); err != nil || v != float64(1) {
+		t.Fatalf("n.value = %v (%v), want 1", v, err)
 	}
 }
 
@@ -377,6 +485,10 @@ func TestGCAReleasedReferenceWhoseStateWasReadKeepsNoHost(t *testing.T) {
 	expectCollectedEventually(t, hosts...)
 	if got := reference.State().Value(); got.Kind != RefStateEnded || got.Error.Code != data.CodeReleased {
 		t.Fatalf("state = %+v, want ended released", got)
+	}
+	// Never read, kept as a plain value: no source, instance or batch (which keeps the host).
+	if v, err := reference.Member("n").Value(); err != nil || v != float64(1) {
+		t.Fatalf("n.value = %v (%v), want 1", v, err)
 	}
 }
 
@@ -554,15 +666,26 @@ func TestReleaseReadsWatchesAndCallsAfterTheObjectEndedCarryTheEndsReasonTheHold
 	released := refGet(t, host, ended, jsonObject())
 	released.Release()
 	must(t, host.Close(background))
-	_, readErr := end.Member("n").Value()
+	val, readErr := end.Member("n").Value()
+	must(t, readErr)
+	if val != float64(1) {
+		t.Fatalf("end.n.value = %v, want 1", val)
+	}
+	endOf := func(st *RefState) string {
+		if st.Kind == RefStateEnded {
+			return refReason(st.Error)
+		}
+		return string(st.Kind)
+	}
 	_, watchErr := end.Member("n").Watch(background)
 	_, callErr := end.Call("m", nil, background)
-	if got := []string{refReason(readErr), refReason(watchErr), refReason(callErr)}; !slices.Equal(got, []string{"released/ended", "released/ended", "released/ended"}) {
+	if got := []string{endOf(end.State().Value()), refReason(watchErr), refReason(callErr)}; !slices.Equal(got, []string{"released/ended", "released/ended", "released/ended"}) {
 		t.Fatalf("reasons = %v, want released/ended three times", got)
 	}
-	_, ownErr := released.Member("n").Value()
-	if got := refReason(ownErr); got != "released/undefined" {
-		t.Fatalf("the holder's own release = %s, want released/undefined", got)
+	ownVal, ownErr := released.Member("n").Value()
+	must(t, ownErr)
+	if ownVal != float64(1) || endOf(released.State().Value()) != "released/undefined" {
+		t.Fatalf("released = [%v %s], want [1 released/undefined]", ownVal, endOf(released.State().Value()))
 	}
 }
 
@@ -627,9 +750,197 @@ func TestRemoteReferencesHaveEveryMemberOfEveryVariantVariantIsUndefinedBeforeLi
 		t.Fatalf("n.value = %v, want it to throw has not granted", err)
 	}
 	two.Release()
-	if _, err := two.Granted(); err == nil || err.Error() != "app.two: released" {
-		t.Fatalf("granted after release = %v, want app.two: released", err)
+	if granted, err := two.Granted(); err != nil || len(granted) != 0 {
+		t.Fatalf("granted after release = %v (%v), want empty", granted, err)
 	}
+	if v, err := two.Member("m").Value(); err != nil || v != float64(1) {
+		t.Fatalf("m.value after release = %v (%v), want 1", v, err)
+	}
+	if _, err := two.Member("n").Value(); err == nil || err.Error() != `app.two has not granted "n"` {
+		t.Fatalf("n.value after release = %v, want has not granted", err)
+	}
+}
+
+// reference.test.ts › a given member its last grant lacks, at its reference's end (ERNDL-1536).
+func TestGivenMemberLastGrantLacksAtReferencesEnd(t *testing.T) {
+	two := mustContract(contracts.Remote("test.two", contracts.RemoteDeclaration{
+		Version: 1, Params: contracts.Params{},
+		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return serverAddress(), nil },
+		State:       []contracts.RemoteStateEntry{contracts.StateEntry("n", contracts.Int())},
+		Ticks:       []contracts.TickEntry{contracts.Tick("counter", contracts.TickDeclaration{Gives: []string{"n"}})},
+	}))
+	ungranted := func(t *testing.T) (Host, *Reference, *ReferenceMember) {
+		t.Helper()
+		h := newHost(t, HostOptions{Address: new(Server.Address(nil)), Principal: ownerPrincipal(), OnError: func(HostError) {}})
+		facet := DefineFacet(func(fh FacetHost, _ FacetSelf) error {
+			return fh.Serve(two, func(*delta.JsonObject, data.Principal, AdmittedValue, Self) (contracts.MembersImplementation, error) {
+				return contracts.MembersImplementation{
+					StateBuild: map[string]contracts.StateBuilder{"n": func() chord.Watchable[delta.JsonValue] { return refConstant(float64(7)) }},
+				}, nil
+			}, ServeOptions{Admit: func(*delta.JsonObject, data.Principal, AdmitSelf) (chord.Watchable[delta.JsonValue], error) {
+				return refConstant(Allow(delta.NewJsonObject(0))), nil
+			}})
+		})
+		mustLoad(t)(h.Load(nil, background))
+		ref := mustHold(t, h, two, jsonObject())
+		n := ref.Member("n")
+		_, err := h.Reload([]HostFacet{{Name: "@test/app", Facet: facet}}, background, ReloadOptions{})
+		must(t, err)
+		waitLive(t, ref)
+		return h, ref, n
+	}
+
+	t.Run("read before the release, keeps its own failure after it", func(t *testing.T) {
+		h, ref, n := ungranted(t)
+		defer closeHosts(t, h)
+		if _, err := n.Value(); err == nil || !strings.Contains(err.Error(), "has not granted") {
+			t.Fatalf("n.value before release = %v, want has not granted", err)
+		}
+		ref.Release()
+		if _, err := n.Value(); err == nil || !strings.Contains(err.Error(), "has not granted") {
+			t.Fatalf("n.value after release = %v, want has not granted", err)
+		}
+		if granted, err := ref.Granted(); err != nil || granted["n"] {
+			t.Fatalf("granted after release = %v (%v), want no n", granted, err)
+		}
+	})
+
+	t.Run("never read before the release, fails after it as it would have before", func(t *testing.T) {
+		h, ref, n := ungranted(t)
+		defer closeHosts(t, h)
+		ref.Release()
+		if _, err := n.Value(); err == nil || err.Error() != `test.two has not granted "n"` {
+			t.Fatalf("n.value after release = %v, want test.two has not granted \"n\"", err)
+		}
+	})
+
+	t.Run("its source keeps the not-granted failure after the release, as the reference's reads do", func(t *testing.T) {
+		h, ref, n := ungranted(t)
+		defer closeHosts(t, h)
+		var src state.DeriveSource
+		var err error
+		ref.binding.loop.Run(func() { src, err = resolveWatchable(n) })
+		must(t, err)
+		if _, err := src.Value(); err == nil || err.Error() != `test.two has not granted "n"` {
+			t.Fatalf("source.Value before release = %v, want has not granted", err)
+		}
+		ref.Release()
+		if _, err := n.Value(); err == nil || err.Error() != `test.two has not granted "n"` {
+			t.Fatalf("n.Value after release = %v, want has not granted", err)
+		}
+		if _, err := src.Value(); err == nil || err.Error() != `test.two has not granted "n"` {
+			t.Fatalf("source.Value after release = %v, want has not granted", err)
+		}
+	})
+
+	t.Run("a live derive over it keeps the not-granted failure when the reference ends", func(t *testing.T) {
+		leaf := mustContract(contracts.Remote("test.leaf", contracts.RemoteDeclaration{
+			Version: 1, Params: contracts.Params{},
+			HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return serverAddress(), nil },
+			State:       []contracts.RemoteStateEntry{contracts.StateEntry("n", contracts.Int())},
+			Ticks:       []contracts.TickEntry{contracts.Tick("counter", contracts.TickDeclaration{Gives: []string{"n"}})},
+		}))
+		readerType := mustContract(contracts.Local("test.reader", contracts.LocalDeclaration{
+			Version: 1, Params: contracts.Params{},
+			Members: []contracts.LocalEntry{contracts.Mem("plus", contracts.Int())},
+		}))
+		prefsType := mustContract(contracts.Local("test.prefs", contracts.LocalDeclaration{
+			Version: 1, Params: contracts.Params{},
+			Members: []contracts.LocalEntry{contracts.Mem("on", contracts.Bool()), contracts.Mem("off", contracts.NewMethod())},
+		}))
+		h := newHost(t, HostOptions{Address: new(Server.Address(nil)), Principal: ownerPrincipal(), OnError: func(HostError) {}})
+		defer closeHosts(t, h)
+		var dep *Reference
+		facet := DefineFacet(func(fh FacetHost, _ FacetSelf) error {
+			if err := fh.Serve(prefsType, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+				on := self.Writable(true)
+				return contracts.MembersImplementation{
+					State: map[string]chord.Watchable[delta.JsonValue]{"on": self.Derive([]any{on}, func(v []any) (delta.JsonValue, error) { return v[0], nil })},
+					Methods: map[string]contracts.MethodFunction{"off": func(delta.JsonValue, context.Context) (delta.JsonValue, error) {
+						return nil, on.Set(false)
+					}},
+				}, nil
+			}, ServeOptions{}); err != nil {
+				return err
+			}
+			if err := fh.Serve(leaf, func(*delta.JsonObject, data.Principal, AdmittedValue, Self) (contracts.MembersImplementation, error) {
+				return contracts.MembersImplementation{
+					StateBuild: map[string]contracts.StateBuilder{"n": func() chord.Watchable[delta.JsonValue] { return refConstant(float64(7)) }},
+				}, nil
+			}, ServeOptions{Admit: func(_ *delta.JsonObject, _ data.Principal, self AdmitSelf) (chord.Watchable[delta.JsonValue], error) {
+				return self.Derive([]any{self.Get(prefsType, jsonObject()).Member("on")}, func(v []any) (delta.JsonValue, error) {
+					if v[0] == true {
+						return Allow(jsonObject("granted", []delta.JsonValue{"counter"})), nil
+					}
+					return Allow(delta.NewJsonObject(0)), nil
+				}), nil
+			}}); err != nil {
+				return err
+			}
+			return fh.Serve(readerType, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+				dep = self.Get(leaf, jsonObject())
+				return contracts.MembersImplementation{
+					State: map[string]chord.Watchable[delta.JsonValue]{
+						"plus": self.Derive([]any{dep.Member("n")}, func(v []any) (delta.JsonValue, error) { return v[0].(float64) + 1, nil }),
+					},
+				}, nil
+			}, ServeOptions{})
+		})
+		mustLoad(t)(h.Load([]HostFacet{{Name: "@test/app", Facet: facet}}, background))
+		reader := refGet(t, h, readerType, jsonObject())
+		n := dep.Member("n")
+		if v, err := reader.Member("plus").Value(); err != nil || v != float64(8) {
+			t.Fatalf("plus = %v (%v), want 8", v, err)
+		}
+		prefs := refGet(t, h, prefsType, jsonObject())
+		if _, err := prefs.Call("off", nil, background); err != nil {
+			t.Fatal(err)
+		}
+		rhWaitFor(t, func() bool {
+			g, err := dep.Granted()
+			return err == nil && dep.State().Value().Kind == RefStateLive && !g["n"]
+		})
+		if _, err := reader.Member("plus").Value(); err == nil || !strings.Contains(err.Error(), `test.leaf has not granted "n"`) {
+			t.Fatalf("plus after ungrant = %v, want has not granted", err)
+		}
+		dep.Release()
+		if kind := reader.State().Value().Kind; kind != RefStateLive {
+			t.Fatalf("reader state = %v, want live", kind)
+		}
+		if _, err := n.Value(); err == nil || err.Error() != `test.leaf has not granted "n"` {
+			t.Fatalf("n after release = %v, want has not granted", err)
+		}
+		if _, err := reader.Member("plus").Value(); err == nil || !strings.Contains(err.Error(), `test.leaf has not granted "n"`) {
+			t.Fatalf("plus after dep release = %v, want has not granted", err)
+		}
+	})
+
+	t.Run("a reference never live (denied first) has no last grant: a handle reads the end's error", func(t *testing.T) {
+		h := newHost(t, HostOptions{Address: new(Server.Address(nil)), Principal: ownerPrincipal(), OnError: func(HostError) {}})
+		defer closeHosts(t, h)
+		facet := DefineFacet(func(fh FacetHost, _ FacetSelf) error {
+			return fh.Serve(two, func(*delta.JsonObject, data.Principal, AdmittedValue, Self) (contracts.MembersImplementation, error) {
+				return contracts.MembersImplementation{
+					StateBuild: map[string]contracts.StateBuilder{"n": func() chord.Watchable[delta.JsonValue] { return refConstant(float64(7)) }},
+				}, nil
+			}, ServeOptions{Admit: func(*delta.JsonObject, data.Principal, AdmitSelf) (chord.Watchable[delta.JsonValue], error) {
+				return refConstant(Deny("not admitted")), nil
+			}})
+		})
+		mustLoad(t)(h.Load(nil, background))
+		ref := mustHold(t, h, two, jsonObject())
+		n := ref.Member("n")
+		_, err := h.Reload([]HostFacet{{Name: "@test/app", Facet: facet}}, background, ReloadOptions{})
+		must(t, err)
+		rhWaitFor(t, func() bool { return ref.State().Value().Kind == RefStateFailed })
+		if _, err := n.Value(); err == nil || !strings.Contains(err.Error(), "not admitted") {
+			t.Fatalf("n.value while denied = %v, want not admitted", err)
+		}
+		ref.Release()
+		if _, err := n.Value(); err == nil || err.Error() != "test.two: released" {
+			t.Fatalf("n.value after release = %v, want test.two: released", err)
+		}
+	})
 }
 
 // reference.test.ts › remote reference types › narrow on variant; RefIn picks variants. Type-level in Pi (expectTypeOf):
@@ -1029,8 +1340,14 @@ func TestKeyedStateMembersARetainedReleasedFactoryReferenceKeepsNoProviderItsAtK
 		t.Fatalf("factory references = %d, want 1", retained)
 	}
 	expectCollectedEventually(t, objects...)
-	if _, err := n.Pinned()[0].Value(); err == nil || !refContains(err.Error(), "released") {
-		t.Fatalf("pinned.value = %v, want it to throw released", err)
+	at := n.Pinned()[0]
+	got, err := at.Value()
+	must(t, err)
+	nexttest.RequireJSONEqual(t, got, jsonObject("title", "x"))
+	if _, err := at.Watch(background); err == nil {
+		t.Fatalf("at.Watch after release succeeded, want released")
+	} else if _, ok := data.IsChordErrorCode(err, data.CodeReleased); !ok {
+		t.Fatalf("at.Watch after release = %v, want released", err)
 	}
 }
 

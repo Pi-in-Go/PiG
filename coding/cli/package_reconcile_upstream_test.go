@@ -213,3 +213,112 @@ func TestNpmUpdateVersionReconciliationUpstream(t *testing.T) {
 		})
 	}
 }
+
+// pi: packages/coding-agent/test/package-manager.test.ts, c789be9530 (#12817): autoload:false project deltas over user packages must not be installed on update or trigger available-update notices, while standalone autoload:false project packages still update.
+func TestUpdateDoesNotInstallOrCheckAutoloadDisabledProjectDeltasOverUserPackages(t *testing.T) {
+	cwd, agentDir := t.TempDir(), t.TempDir()
+	t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
+	t.Setenv("PI_OFFLINE", "")
+	t.Setenv("PIG_OFFLINE", "")
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(t.TempDir(), "npm.mjs")
+	body := `const args = process.argv.slice(2); if (args[0] === 'view') { console.log('"1.2.3"'); process.exit(0); } console.error('unexpected install: ' + args.join(' ')); process.exit(1);`
+	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	userPath := filepath.Join(agentDir, "npm", "node_modules", "pi-tools")
+	if err := os.MkdirAll(userPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(userPath, "package.json"), []byte(`{"name":"pi-tools","version":"1.0.0"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sm := codingagent.NewSettingsManager(cwd, agentDir)
+	if err := sm.SetNpmCommand([]string{node, script}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sm.SetPackages([]codingagent.PackageSource{{Source: "npm:pi-tools@1.0.0"}}); err != nil {
+		t.Fatal(err)
+	}
+	autoloadFalse := false
+	if err := sm.SetProjectPackages([]codingagent.PackageSource{
+		{Source: "npm:pi-tools", Autoload: &autoloadFalse, Extensions: []string{"-extensions/foo.ts"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	pm := packageManagerFor(cwd, sm, nil)
+	if err := pm.Update(""); err != nil {
+		t.Fatalf("Update(\"\") unexpectedly failed: %v", err)
+	}
+	if err := pm.Update("npm:pi-tools"); err != nil {
+		t.Fatalf("Update(\"npm:pi-tools\") unexpectedly failed: %v", err)
+	}
+
+	// A stale project copy from earlier versions must not trigger an update notice.
+	projectPath := filepath.Join(codingagent.ProjectConfigDir(cwd), "npm", "node_modules", "pi-tools")
+	if err := os.MkdirAll(projectPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projectPath, "package.json"), []byte(`{"name":"pi-tools","version":"1.0.0"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := pm.CheckForAvailableUpdates(); len(got) != 0 {
+		t.Fatalf("CheckForAvailableUpdates() = %+v, want []", got)
+	}
+}
+
+// pi: packages/coding-agent/test/package-manager.test.ts, c789be9530 (#12817): an autoload:false project package without a matching user package still updates into project storage.
+func TestUpdateAutoloadDisabledProjectPackageWithoutUserPackage(t *testing.T) {
+	cwd, agentDir := t.TempDir(), t.TempDir()
+	t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
+	t.Setenv("PI_OFFLINE", "")
+	t.Setenv("PIG_OFFLINE", "")
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "calls.jsonl")
+	script := filepath.Join(t.TempDir(), "npm.mjs")
+	t.Setenv("PIG_TEST_NPM_LOG", log)
+	if err := os.WriteFile(script, []byte(`import fs from 'node:fs'; fs.appendFileSync(process.env.PIG_TEST_NPM_LOG, JSON.stringify(process.argv.slice(2)) + '\n');`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sm := codingagent.NewSettingsManager(cwd, agentDir)
+	if err := sm.SetNpmCommand([]string{node, script}); err != nil {
+		t.Fatal(err)
+	}
+	autoloadFalse := false
+	if err := sm.SetProjectPackages([]codingagent.PackageSource{
+		{Source: "npm:pi-tools", Autoload: &autoloadFalse},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := packageManagerFor(cwd, sm, nil).Update(""); err != nil {
+		t.Fatalf("Update(\"\") failed: %v", err)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls [][]string
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+		var args []string
+		if err := json.Unmarshal([]byte(line), &args); err != nil {
+			t.Fatal(err)
+		}
+		calls = append(calls, args)
+	}
+	projectRoot := realPathSync(t, filepath.Join(codingagent.ProjectConfigDir(cwd), "npm"))
+	want := [][]string{{"install", "pi-tools@latest", "--prefix", projectRoot, "--legacy-peer-deps", "--no-audit", "--no-fund"}}
+	if !reflect.DeepEqual(calls, want) {
+		t.Fatalf("commands = %q, want %q", calls, want)
+	}
+}

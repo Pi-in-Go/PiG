@@ -225,19 +225,24 @@ func credentialServerURL(credential *ai.Credential) (string, error) {
 	return NormalizeLlamaServerURL(value)
 }
 
-func resolveServerURL(auth AuthContext, credential *ai.Credential) (string, error) {
+// configuredServerURL returns the server URL from the stored credential, else from LLAMA_BASE_URL.
+func configuredServerURL(credential *ai.Credential, envServerURL string) (string, error) {
 	configured, err := credentialServerURL(credential)
 	if err != nil {
 		return "", err
 	}
 	if configured == "" {
-		value, _ := auth.Env("LLAMA_BASE_URL")
-		configured = jsstring.Trim(value)
+		configured = jsstring.Trim(envServerURL)
 	}
 	if configured == "" {
 		return "", nil
 	}
 	return NormalizeLlamaServerURL(configured)
+}
+
+func resolveServerURL(auth AuthContext, credential *ai.Credential) (string, error) {
+	envServerURL, _ := auth.Env("LLAMA_BASE_URL")
+	return configuredServerURL(credential, envServerURL)
 }
 
 func modelIsSelectable(model LlamaModelInfo, routerAutoload bool) bool {
@@ -627,14 +632,23 @@ func (c *LlamaProviderController) refreshModels(refresh RefreshModelsContext) er
 		}
 	}
 	ctx := refresh.Ctx
-	if !refresh.AllowNetwork || ctx.Err() != nil || refresh.Credential == nil || refresh.Credential.Type != ai.CredentialAPIKey {
+	if !refresh.AllowNetwork || ctx.Err() != nil {
 		return nil
 	}
-	serverURL, err := credentialServerURL(refresh.Credential)
+	var credential *ai.Credential
+	if refresh.Credential != nil && refresh.Credential.Type == ai.CredentialAPIKey {
+		credential = refresh.Credential
+	}
+	// Refreshes get no AuthContext; Pi's default one, which resolve() reads, is process.env.
+	serverURL, err := configuredServerURL(credential, os.Getenv("LLAMA_BASE_URL")) //perf:ok cold network refresh path
 	if err != nil || serverURL == "" {
 		return err
 	}
-	client, err := NewLlamaClient(serverURL, refresh.Credential.Key)
+	apiKey := os.Getenv("LLAMA_API_KEY") //perf:ok cold network refresh path
+	if credential != nil && credential.Key != "" {
+		apiKey = credential.Key
+	}
+	client, err := NewLlamaClient(serverURL, apiKey)
 	if err != nil {
 		return err
 	}

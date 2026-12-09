@@ -60,16 +60,18 @@ func TestHostKinds(t *testing.T) {
 		_, err := contracts.NewHostKind("k", contracts.Prop("id", contracts.Opt(contracts.Str())))
 		wantError(t, err, "k.params.id: a param is")
 		_, err = contracts.NewHostKind("")
-		wantError(t, err, `A host kind's name "": expected lowercase [a-z0-9@/._~-]`)
+		wantError(t, err, `A host kind's name "": expected lowercase [a-z0-9@/._-]`)
 		_, err = contracts.NewHostKind("Session")
 		wantError(t, err, "expected lowercase")
 		_, err = contracts.NewHostKind("a:b")
 		wantError(t, err, "expected lowercase")
 		_, err = contracts.NewHostKind("client")
 		wantError(t, err, `"client" is reserved for hosts without an address`)
-		if kind := must(contracts.NewHostKind("@pi/session.v2_~-")); kind.Kind != "@pi/session.v2_~-" {
+		if kind := must(contracts.NewHostKind("@pi/session.v2_-")); kind.Kind != "@pi/session.v2_-" {
 			t.Fatalf("kind = %q", kind.Kind)
 		}
+		_, err = contracts.NewHostKind("a~b")
+		wantError(t, err, "expected lowercase")
 	})
 
 	t.Run("declare params: fields in order, the closed object schema and the normal form", func(t *testing.T) {

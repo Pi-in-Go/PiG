@@ -58,7 +58,7 @@ type Messages struct {
 	source       *MessagesSource
 }
 
-// DefineMessages is the messages of namespace (a name like a type's, `[a-z0-9@/._~-]`) in catalogs by locale; the first
+// DefineMessages is the messages of namespace (a name like a type's, `[a-z0-9@/._-]`) in catalogs by locale; the first
 // catalog defines the keys.
 func DefineMessages(namespace string, catalogs ...LocaleCatalog) (*Messages, error) {
 	// Declaration policy: a namespace is a name, a catalog's key a language tag.

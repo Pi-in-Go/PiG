@@ -1177,12 +1177,16 @@ func TestReloadAReleasedReferencesLastValuesGoWithItWhileAnotherVersionWaitsDrop
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, host)
 	adaptedLoadOne(t, host, "@app/versions", facet)
-	older := mustGet(t, host, h1, jsonObject("id", 1.0))
 	newer := mustGet(t, host, h2, jsonObject("id", 1.0))
-	mapped := adaptedWeak(t, memberOf(t, older, "n"))
-	// Both versions wait with their last values; v1's reference is released, v2's stays.
-	adaptedReloadNone(t, host)
-	older.Release()
+	// Both versions wait with their last values; v1's reference is released, v2's stays. The released reference is
+	// not kept here: the last state it keeps goes with it, and the host keeps nothing of that version.
+	mapped := func() weak.Pointer[delta.JsonObject] {
+		older := mustGet(t, host, h1, jsonObject("id", 1.0))
+		value := adaptedWeak(t, memberOf(t, older, "n"))
+		adaptedReloadNone(t, host)
+		older.Release()
+		return value
+	}()
 	turn(host)
 	expectCollected(t, mapped)
 	newer.Release()
@@ -1201,16 +1205,60 @@ func TestReloadAReleasedReferencesLastValuesGoWithItWhileAnotherVersionWaitsDrop
 	adaptedLoadOne(t, host, "@app/chain", serve(g1, 1))
 	first := mustGet(t, host, g1, jsonObject())
 	adaptedReloadOne(t, host, "@app/chain", serve(g2, 2))
-	second := mustGet(t, host, g2, jsonObject())
-	snapshot := adaptedWeak(t, memberOf(t, second, "x"))
-	// v3 accepts neither: both wait; v2's last request leaves, v1's stays.
-	adaptedReloadOne(t, host, "@app/chain", serve(g3, 3))
-	mustGet(t, host, g3, jsonObject()).Release()
-	second.Release()
+	// v3 accepts neither: both wait; v2's last request leaves (its reference is not kept here), v1's stays.
+	snapshot := func() weak.Pointer[delta.JsonObject] {
+		second := mustGet(t, host, g2, jsonObject())
+		value := adaptedWeak(t, memberOf(t, second, "x"))
+		adaptedReloadOne(t, host, "@app/chain", serve(g3, 3))
+		mustGet(t, host, g3, jsonObject()).Release()
+		second.Release()
+		return value
+	}()
 	deliveredOn(host)
 	untilKind(t, first, RefStateFailed)
 	expectCollected(t, snapshot)
 	first.Release()
+}
+
+// Mirrors "an older version's key at its reference's end (ERNDL-1536) › releasing the last v1 binding keeps the adapted key's last value for its live derive".
+func TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive(t *testing.T) {
+	viewType := mustContract(declareLocal("test.adapted-key", contracts.LocalDeclaration{
+		Version: 1, Params: contracts.Params{contracts.Prop("key", contracts.Str())},
+		Members: []contracts.LocalEntry{contracts.Mem("title", contracts.Str())},
+	}))
+	host := newHost(t, HostOptions{OnError: func(HostError) {}})
+	defer closeHosts(t, host)
+	var release func()
+	facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
+		if err := serveAdaptedV2(h, false); err != nil {
+			return err
+		}
+		return h.Serve(viewType, func(params *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+			dep := self.Get(adaptedNotesV1, jsonObject())
+			release = dep.Release
+			pin, err := dep.Keyed("notes").At(params.Value("key"))
+			if err != nil {
+				return contracts.MembersImplementation{}, err
+			}
+			title := self.Derive([]any{pin}, func(values []any) (delta.JsonValue, error) {
+				return values[0].(*delta.JsonObject).Value("title"), nil
+			})
+			return contracts.MembersImplementation{State: map[string]chord.Watchable[delta.JsonValue]{"title": title}}, nil
+		}, ServeOptions{})
+	})
+	adaptedLoadOne(t, host, "@test/app", facet)
+	current := mustGet(t, host, adaptedNotesV2, jsonObject())
+	if _, err := current.Call("add", jsonObject("text", "a", "tag", "tag"), background); err != nil {
+		t.Fatal(err)
+	}
+	view := mustGet(t, host, viewType, jsonObject("key", "a"))
+	if got := memberOf(t, view, "title"); got != "a" {
+		t.Fatalf("title = %v, want a", got)
+	}
+	release()
+	if kind, title := view.State().Value().Kind, memberOf(t, view, "title"); kind != RefStateLive || title != "a" {
+		t.Fatalf("[state, title] = [%v, %v], want [live, a]", kind, title)
+	}
 }
 
 // --- reload: stopping a keyed watch drops its pin and last value while its reference waits (fix round 4) ---------------------

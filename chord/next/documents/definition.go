@@ -82,7 +82,7 @@ type DocumentOptions struct {
 // DefineDocument declares a document: a singleton per object, or with Keyed true many per object, each by a string key, or
 // with Keyed a host kind many per object, each by an address of that kind, belonging to that host (the store exports,
 // imports and deletes it with the host's data); with Persist stored in the host's store. Its name is a restricted name
-// (lowercase `[a-z0-9@/._~-]`).
+// (lowercase `[a-z0-9@/._-]`).
 func DefineDocument(name string, options DocumentOptions) (*DocumentDefinition, error) {
 	if err := contracts.CheckName(name, "A document name"); err != nil {
 		return nil, err

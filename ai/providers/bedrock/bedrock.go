@@ -114,6 +114,12 @@ func (p *BedrockProvider) Stream(ctx context.Context, transcript ai.TranscriptCo
 		failBedrockResponse(ctx, builder, requestErr, "", false)
 		return builder.Stream(), nil
 	}
+	// The AWS SDK sends through its own request handler and has no fetch hook.
+	// upstream: packages/ai/src/api/bedrock-converse-stream.ts:stream
+	if opts.Fetch != nil && opts.Fetch != http.DefaultClient {
+		failBedrockResponse(ctx, builder, errors.New("Custom fetch is not supported by the Amazon Bedrock adapter"), "", false)
+		return builder.Stream(), nil
+	}
 	cfg, runtimeHTTPClient, err := loadBedrockConfig(ctx, p.baseURL, p.model, opts)
 	if err != nil {
 		if ctx.Err() != nil {

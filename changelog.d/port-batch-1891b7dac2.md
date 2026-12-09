@@ -1,0 +1,3 @@
+### Fixed
+
+- Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock `fetch` option propagation (`tierA-12822`), `llama` provider request/error handling (`tierB-12903`), and `packagemanager` reconciliation edge cases (`tierA-12817`). <!-- fix: a6dba1de3d, 8d7f704129, 9ec4237307, 1891b7dac2 --> <!-- cause: Parity drift against upstream Pi 1.8.0+ across chord/next/store, ai/providers/bedrock, internal/codingagent/llama, and internal/packagemanager. --> <!-- tests: chord/next/store/apply_batch_test.go, chord/next/store/import_test.go, ai/fetch_option_upstream_test.go, internal/codingagent/llama/client_test.go, coding/cli/package_reconcile_upstream_test.go -->

@@ -850,10 +850,7 @@ func (o *chordObject) followed(member string, version int) followed {
 		failure = st.shown
 	}
 	if failure != nil {
-		// A denial keeps no value (slice 14 §2.2): what the caller may read is withdrawn with its access.
-		if failure.Cause.Kind == data.FailureDenied {
-			return followed{kind: followedDenied, err: failure.Cause.Error}
-		}
+		// A denial too: its references keep their last values (sync reads keep the last state), their calls reject.
 		return followed{kind: followedFailed, err: failure.Cause.Error, last: shown, instance: instance}
 	}
 	return followed{kind: followedLoading, last: shown, instance: instance}

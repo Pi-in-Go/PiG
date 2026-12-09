@@ -541,8 +541,8 @@ func TestRefStateOfARemoteReference(t *testing.T) {
 			}
 		})
 
-		// "granted: empty before the first binding, the last bound one while loading or failed".
-		t.Run("granted: empty before the first binding, the last bound one while loading or failed", func(t *testing.T) {
+		// "granted: empty before the first binding, the last binding's while loading or failed and once ended (slice 15 §1.4)".
+		t.Run("granted: empty before the first binding, the last binding's while loading or failed and once ended", func(t *testing.T) {
 			p := rawProvider(t, rawLinkedOptions{})
 			notes := mustHold(t, p.Client, Notes, jsonObject("session", "S1"))
 			if granted, err := notes.Granted(); err != nil || len(granted) != 0 {
@@ -574,8 +574,17 @@ func TestRefStateOfARemoteReference(t *testing.T) {
 				t.Fatalf("count while failed = %v (%v), want 1", count, err)
 			}
 			notes.Release()
-			if _, err := notes.Granted(); err == nil || err.Error() != "app.notes: released" {
-				t.Fatalf("granted after release = %v, want released", err)
+			// Its last state: the grant, its given members (calls reject) and its values.
+			if granted, err := notes.Granted(); err != nil || !granted["add"] {
+				t.Fatalf("granted after release = %v (%v), want add", granted, err)
+			}
+			if count, err := notes.Member("count").Value(); err != nil || count != 1.0 {
+				t.Fatalf("count after release = %v (%v), want 1", count, err)
+			}
+			if _, err := notes.Call("add", jsonObject("text", "b"), background); err == nil {
+				t.Fatalf("add after release succeeded, want released")
+			} else if _, ok := data.IsChordErrorCode(err, data.CodeReleased); !ok {
+				t.Fatalf("add after release = %v, want released", err)
 			}
 		})
 	})

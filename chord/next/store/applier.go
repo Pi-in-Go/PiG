@@ -507,7 +507,7 @@ func checkTable(write *TableDefinitionWrite, what string) error {
 	if len(write.Key) == 0 {
 		return invalidArgs("%s: the key has no column", what)
 	}
-	return checkOrderColumns(write.Columns, write.Key, what+": the key")
+	return checkColumns(write.Columns, write.Key, what+": the key", KeyColumnTypes, "a non-opt str or int column")
 }
 
 func checkColumn(column ColumnRecord, what string) error {
@@ -577,9 +577,10 @@ func checkAlter(record *TableRecord, write *AlterWrite, what string) error {
 	return nil
 }
 
-// checkOrderColumns: names are distinct, recorded, non-`opt` `str` or `int` columns.
-func checkOrderColumns(columns ColumnRecords, names []string, what string) error {
-	seen := map[string]bool{}
+// checkColumns: names are distinct, recorded, non-`opt` columns of types (allowed names them in errors): a key's or an
+// index's.
+func checkColumns(columns ColumnRecords, names []string, what string, types map[ColumnType]bool, allowed string) error {
+	seen := make(map[string]bool, len(names))
 	for _, name := range names {
 		seen[name] = true
 	}
@@ -588,8 +589,8 @@ func checkOrderColumns(columns ColumnRecords, names []string, what string) error
 	}
 	for _, name := range names {
 		column, recorded := columns.Get(name)
-		if !recorded || column.Optional || (column.Type != ColStr && column.Type != ColInt) {
-			return invalidArgs("%s: %s is not a non-opt str or int column", what, jsString(name))
+		if !recorded || column.Optional || !types[column.Type] {
+			return invalidArgs("%s: %s is not %s", what, jsString(name), allowed)
 		}
 	}
 	return nil
@@ -600,7 +601,7 @@ func checkIndex(record *TableRecord, write *IndexWrite, what string) error {
 	if !IndexName.MatchString(write.Name) || exists {
 		return invalidArgs("%s: index %s: not a new index name", what, jsString(write.Name))
 	}
-	return checkOrderColumns(record.Columns, write.Columns, fmt.Sprintf("%s: index %s", what, write.Name))
+	return checkColumns(record.Columns, write.Columns, fmt.Sprintf("%s: index %s", what, write.Name), IndexColumnTypes, "a non-opt str, int or bool column")
 }
 
 // recordedTable is the record of table in step; a write for a table not recorded is refused.

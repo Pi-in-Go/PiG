@@ -77,18 +77,18 @@ func TestDefineJobKeepsItsNameVersionChordsCopiesOfItsSchemasItsStateAndConcurre
 	}
 }
 
-// definition.test.ts: defineJob takes a restricted name only: lowercase [a-z0-9@/._~-]
+// definition.test.ts: defineJob takes a restricted name only: lowercase [a-z0-9@/._-]
 func TestDefineJobTakesARestrictedNameOnly(t *testing.T) {
-	for _, name := range []string{"@app/jobs.run_1~x-y", "a"} {
+	for _, name := range []string{"@app/jobs.run_1-y", "a"} {
 		if got := mustJob(t, name, JobOptions{Version: 1, Args: jobArgs(), Result: contracts.Int()}).Name; got != name {
 			t.Fatalf("name = %q, want %q", got, name)
 		}
 	}
-	for _, name := range []string{"", "App.run", "app:run", "app run", "a\x00b", "é"} {
+	for _, name := range []string{"", "App.run", "app:run", "app~run", "app run", "a\x00b", "é"} {
 		quoted, err := json.Marshal(name)
 		must(t, err)
 		expectDefineError(t, name, JobOptions{Version: 1, Args: jobArgs(), Result: contracts.Int()},
-			"A job name "+string(quoted)+": expected lowercase [a-z0-9@/._~-]")
+			"A job name "+string(quoted)+": expected lowercase [a-z0-9@/._-]")
 	}
 }
 

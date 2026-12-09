@@ -2890,7 +2890,7 @@
         "chord/next/host/host_admission_test.go#TestAdmissionOverALink",
         "chord/next/host/host_admission_test.go#TestAdmissionAReloadOfAnAdmissionsSource",
         "chord/next/host/host_admission_test.go#TestAdmissionAReloadOfTheAdmittedType",
-        "chord/next/host/host_admission_test.go#TestAdmissionWhatADenialRemoves",
+        "chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps",
         "chord/next/host/host_admission_test.go#TestAdmissionACommitInFlightAtTheCut",
         "chord/next/host/host_admission_test.go#TestAdmissionANamedQuery",
         "chord/next/host/host_admission_settle_test.go#TestDecisionSettleWait",
