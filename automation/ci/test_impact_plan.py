@@ -196,5 +196,35 @@ class ImpactPlanTest(unittest.TestCase):
 
 
 
+
+    def test_conformance_and_durable_path_gating(self):
+        plain = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/plain",
+            changed_files=["tui/style.go"],
+            affected_packages=["tui"],
+        )
+        self.assertFalse(plain["run_conformance"])
+        self.assertFalse(plain["run_durable"])
+
+        ext = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/ext",
+            changed_files=["coding/extension/host.go"],
+            affected_packages=["coding/extension"],
+        )
+        self.assertTrue(ext["run_conformance"])
+        self.assertFalse(ext["run_durable"])
+
+        pin = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/pin",
+            changed_files=[".upstream/pin"],
+            affected_packages=[],
+        )
+        self.assertFalse(pin["run_conformance"])
+        self.assertTrue(pin["run_durable"])
+
+
 if __name__ == "__main__":
     unittest.main()
