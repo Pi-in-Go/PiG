@@ -90,6 +90,7 @@ func tick(hold int, y float64) string { return fmt.Sprintf(`%d/0 {"y":%s}`, hold
 // message"), value and stamp as a listener of the same reference gets them, and handed over before the flush calls its
 // listeners (Pi host/events.ts:101-104: `for (const sender of senders) sender.sendEvents()` precedes the calls).
 func TestAnEventPortGetsOneMessagePerFlushWithEveryTappedHoldsEntriesInEntryOrderBeforeTheListeners(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	rig := portOf(t, HostOptions{Telemetry: recorder})
 	members, err := rig.Port.Tap(rig.Ticker, 7)
@@ -139,6 +140,7 @@ func TestAnEventPortGetsOneMessagePerFlushWithEveryTappedHoldsEntriesInEntryOrde
 // the 33rd is dropped as visited and counted `chord.events.dropped{reason=window}`, unencoded (Pi
 // remote/provider.ts:369-372): never blocked, never refused, never queued. One ack frees one slot.
 func TestAnEventPortSendsThe32ndUnacknowledgedMessageAndDropsThe33rd(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	rig := portOf(t, HostOptions{Telemetry: recorder})
 	_, err := rig.Port.Tap(rig.Ticker, 0)
@@ -178,6 +180,7 @@ func TestAnEventPortSendsThe32ndUnacknowledgedMessageAndDropsThe33rd(t *testing.
 // unacknowledged, and the window never grows past the host's `eventWindow` (Pi remote/provider.ts:681-684), with the
 // numbers of TestAnEventAckForMessagesNeverSentOrCountedTwiceIsIgnoredAndOpensNoSlot.
 func TestAnEventPortsAckForMessagesNeverSentOrCountedTwiceIsIgnoredAndOpensNoSlot(t *testing.T) {
+	t.Parallel()
 	open := func(t *testing.T) *portRig {
 		rig := portOf(t, HostOptions{EventWindow: new(2)})
 		_, err := rig.Port.Tap(rig.Ticker, 0)
@@ -215,6 +218,7 @@ func TestAnEventPortsAckForMessagesNeverSentOrCountedTwiceIsIgnoredAndOpensNoSlo
 // Ack never waits for a section of the host: its caller is the bridge's channel reader, and a section may be waiting
 // for what that reader delivers. The slot is free from the host's next turn on.
 func TestAnEventPortsAckReturnsWhileASectionOfTheHostRuns(t *testing.T) {
+	t.Parallel()
 	rig := portOf(t, HostOptions{EventWindow: new(1)})
 	_, err := rig.Port.Tap(rig.Ticker, 0)
 	must(t, err)
@@ -253,6 +257,7 @@ func TestAnEventPortsAckReturnsWhileASectionOfTheHostRuns(t *testing.T) {
 // counter): an emit of the same turn made before the tap is not its, though it is flushed after it. Untap and Close end
 // the taps; a reference released by its holder feeds nothing more.
 func TestAnEventPortsTapStartsAtTheHostsCounterAndEndsWithUntapCloseOrItsReferencesRelease(t *testing.T) {
+	t.Parallel()
 	rig := portOf(t, HostOptions{})
 	hostTurn(rig.Host, func() {
 		must(t, rig.Source().Emit(sample(1)))
@@ -296,6 +301,7 @@ func TestAnEventPortsTapStartsAtTheHostsCounterAndEndsWithUntapCloseOrItsReferen
 // What cannot be tapped says why: a released reference fails as its `on` does, a type without an event member and a
 // reference of another host are refused, and so is a value that is no reference.
 func TestAnEventPortRefusesAReleasedReferenceATypeWithoutEventsAndAnotherHostsReference(t *testing.T) {
+	t.Parallel()
 	rig := portOf(t, HostOptions{})
 	released, err := rig.Host.Get(background, Ticker, jsonObject(), GetOptions{})
 	must(t, err)

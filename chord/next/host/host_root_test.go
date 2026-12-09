@@ -67,6 +67,7 @@ func wantRootClosed(t testing.TB, err error) {
 
 // Mirrors root.test.ts "host.root › gives fn a call context: the host's principal (or the given one), this host's incarnation, `ctx.get`".
 func TestHostRootGivesFnACallContext(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{Principal: serverPrincipal(), OnError: func(HostError) {}})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@app/info", Facet: DefineFacet(serveRootInfo)}}, background))
@@ -98,6 +99,7 @@ func TestHostRootGivesFnACallContext(t *testing.T) {
 
 // Mirrors "host.root › seals the context when fn settles: its references released, its signal aborted, `ctx.get` refused `released`".
 func TestHostRootSealsTheContextWhenFnSettles(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, serveRootInfo, loadedOptions{})
 	defer closeHosts(t, host)
 	var kept Ctx
@@ -123,6 +125,7 @@ func TestHostRootSealsTheContextWhenFnSettles(t *testing.T) {
 
 // Mirrors "host.root › an abort rejects at once and seals: a running call through its reference rejects, a later get is `released`".
 func TestHostRootAnAbortRejectsAtOnceAndSeals(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, serveRootInfo, loadedOptions{})
 	defer closeHosts(t, host)
 	cancellable, cancel := chordctx.WithCancel(background)
@@ -169,6 +172,7 @@ func wantRejection(t testing.TB, err error, code data.ChordErrorCode) {
 
 // Mirrors "host.root › an aborted context rejects before fn runs; a synchronous throw is a rejection".
 func TestHostRootAnAbortedContextRejectsBeforeFnRunsASynchronousThrowIsARejection(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, serveRootInfo, loadedOptions{})
 	defer closeHosts(t, host)
 	aborted, cancel := chordctx.WithCancel(background)
@@ -191,6 +195,7 @@ func TestHostRootAnAbortedContextRejectsBeforeFnRunsASynchronousThrowIsARejectio
 
 // Mirrors "host.root › a `ctx.get` before `load` throws not_ready (decision (a)); after it, it gets".
 func TestHostRootACtxGetBeforeLoadThrowsNotReadyDecisionAAfterItItGets(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, host)
 	get := func(ctx Ctx) (*Reference, error) {
@@ -215,6 +220,7 @@ func TestHostRootACtxGetBeforeLoadThrowsNotReadyDecisionAAfterItItGets(t *testin
 
 // Mirrors "host.root › `host.close` seals every open scope (an fn sleeping on its ctx ends); after it, `root` rejects `released`".
 func TestHostRootHostCloseSealsEveryOpenScopeAndAfterItRootRejectsReleased(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, serveRootInfo, loadedOptions{})
 	sleeping := make(chan error, 1)
 	go func() {
@@ -230,6 +236,7 @@ func TestHostRootHostCloseSealsEveryOpenScopeAndAfterItRootRejectsReleased(t *te
 
 // Mirrors "host.root › aborts the scope's own signal when fn settles and at `host.close`, the caller's context having one (Fable, Opus, Sol)".
 func TestHostRootAbortsTheScopesOwnSignalWhenFnSettlesAndAtHostCloseTheCallersContextHavingOne(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, serveRootInfo, loadedOptions{})
 	settled, _ := chordctx.WithCancel(background)
 	var kept Ctx
@@ -263,6 +270,7 @@ func TestHostRootAbortsTheScopesOwnSignalWhenFnSettlesAndAtHostCloseTheCallersCo
 
 // Mirrors "host.root › `host.close` rejects the caller at once, whatever an uncooperative fn still does (Sol)".
 func TestHostRootHostCloseRejectsTheCallerAtOnceWhateverAnUncooperativeFnStillDoes(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, serveRootInfo, loadedOptions{})
 	forever := make(chan struct{})
 	defer close(forever)
@@ -278,6 +286,7 @@ func TestHostRootHostCloseRejectsTheCallerAtOnceWhateverAnUncooperativeFnStillDo
 
 // Mirrors "host.root › leaves no listener on the caller's signal once `host.close` rejected an fn that never settles (Astra)".
 func TestHostRootLeavesNoListenerOnTheCallersSignalOnceHostCloseRejectedAnFnThatNeverSettles(t *testing.T) {
+	t.Parallel()
 	callers, _ := newScopeCounting()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	forever := make(chan struct{})
@@ -300,6 +309,7 @@ func TestHostRootLeavesNoListenerOnTheCallersSignalOnceHostCloseRejectedAnFnThat
 
 // Mirrors "host.root › keeps nothing once sealed: its scope and references are collected while the caller's signal lives on".
 func TestHostRootKeepsNothingOnceSealedItsScopeAndReferencesAreCollected(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, serveRootInfo, loadedOptions{})
 	defer closeHosts(t, host)
 	long, _ := chordctx.WithCancel(background)
@@ -327,6 +337,7 @@ func TestHostRootKeepsNothingOnceSealedItsScopeAndReferencesAreCollected(t *test
 
 // Mirrors root.test.ts "host.root › runs anonymous with an explicit undefined principal; only an omitted one takes the host's (slice 10 §6)".
 func TestHostRootRunsAnonymousWithAnExplicitUndefinedPrincipalOnlyAnOmittedOneTakesTheHosts(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{Principal: serverPrincipal(), OnError: func(HostError) {}})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load(nil, background))
@@ -344,6 +355,7 @@ func TestHostRootRunsAnonymousWithAnExplicitUndefinedPrincipalOnlyAnOmittedOneTa
 
 // Mirrors root.test.ts "host.root › refuses an anonymous scope a remote type served here (forbidden); a local one it gets" (Opus's build review F5).
 func TestHostRootRefusesAnAnonymousScopeARemoteTypeServedHereForbiddenALocalOneItGets(t *testing.T) {
+	t.Parallel()
 	secrets := mustContract(declareRemote("app.secrets", contracts.RemoteDeclaration{
 		Version:     1,
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },

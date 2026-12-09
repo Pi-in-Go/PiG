@@ -70,6 +70,7 @@ func (*testDemandHolder) end(*data.ChordError)         {}
 func (*testDemandHolder) removed(removal)              {}
 
 func TestMemberDemandERNDL1476(t *testing.T) {
+	t.Parallel()
 	v1 := mustContract(contracts.Local("test.demand", contracts.LocalDeclaration{
 		Version: 1,
 		Params:  contracts.Params{},

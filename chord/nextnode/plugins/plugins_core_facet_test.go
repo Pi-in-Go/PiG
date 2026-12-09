@@ -9,6 +9,7 @@ import (
 // package the host calls (`translationsFacet`); each is made one way, so a facet that names both or neither is refused at the load
 // instead of failing in the subprocess.
 func TestNodeLoadNeedsOneWayToMakeEachCoreFacet(t *testing.T) {
+	t.Parallel()
 	for name, core := range map[string]CoreFacet{
 		"neither": {Name: "@test/none"},
 		"both":    {Name: "@test/both", Module: "/x.mjs", Export: "translationsFacet"},

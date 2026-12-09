@@ -32,6 +32,7 @@ func equalNames(t *testing.T, what string, got []string, want ...string) {
 }
 
 func TestSpacesKeepTheSamePathApartInTwoSpacesRefuseANameOutsideTheRule(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	shared := f.put("a.txt", "shared")
 	other := f.putIn("artifacts", "a.txt", "artifacts")
@@ -50,6 +51,7 @@ func TestSpacesKeepTheSamePathApartInTwoSpacesRefuseANameOutsideTheRule(t *testi
 }
 
 func TestSpacesRemoveASpaceItsFilesFoldersSummaryAndTheBlobsOnlyItUsed(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	f.putIn("scratch", "docs/a.txt", "a")
 	kept := f.put("b.txt", "b")
@@ -72,6 +74,7 @@ func TestSpacesRemoveASpaceItsFilesFoldersSummaryAndTheBlobsOnlyItUsed(t *testin
 }
 
 func TestPathsMakeTheFoldersOfAPathListFoldersFirstThenFilesEachByPath(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	f.put("docs/a/report.md", "r")
 	f.put("docs/b.md", "b")
@@ -87,6 +90,7 @@ func TestPathsMakeTheFoldersOfAPathListFoldersFirstThenFilesEachByPath(t *testin
 }
 
 func TestPathsPageAListingAcrossItsFoldersAndFilesWithCursors(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	for _, name := range []string{"f1", "f2", "f3"} {
 		f.must("mkdir", "space", "shared", "path", name)
@@ -128,6 +132,7 @@ func TestPathsPageAListingAcrossItsFoldersAndFilesWithCursors(t *testing.T) {
 }
 
 func TestPathsRefuseBadPathsAFileWhereAFolderIsAndAFolderWhereAFileIs(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	for _, path := range []string{"", "/a", "a/", "a//b", "a/../b", ".", "a/./b", "a\x00b", strings.Repeat("x", 1025)} {
 		_, err := f.putErr("shared", path, []byte("x"))
@@ -150,6 +155,7 @@ func TestPathsRefuseBadPathsAFileWhereAFolderIsAndAFolderWhereAFileIs(t *testing
 }
 
 func TestPathsMoveAFileWithAllItsVersionsChangingOnlyTheIndex(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	first := f.put("a.txt", "1")
 	f.put("a.txt", "2")
@@ -175,6 +181,7 @@ func TestPathsMoveAFileWithAllItsVersionsChangingOnlyTheIndex(t *testing.T) {
 }
 
 func TestPathsMoveAFolderWithEverythingUnderItRefuseATargetThatExistsOrLiesInside(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	f.put("docs/a.txt", "a")
 	f.put("docs/sub/b.txt", "b")
@@ -201,6 +208,7 @@ func TestPathsMoveAFolderWithEverythingUnderItRefuseATargetThatExistsOrLiesInsid
 }
 
 func TestPathsRemoveAFolderWithEverythingUnderItAndAFileWithEveryVersion(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	f.put("docs/a.txt", "a")
 	f.put("docs/sub/b.txt", "b")
@@ -215,6 +223,7 @@ func TestPathsRemoveAFolderWithEverythingUnderItAndAFileWithEveryVersion(t *test
 }
 
 func TestVersionsAddAVersionPerWriteThePathNamesTheNewestOlderOnesStayReadable(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	v1 := f.put("a.txt", "one")
 	v2 := f.put("a.txt", "two")
@@ -242,6 +251,7 @@ func TestVersionsAddAVersionPerWriteThePathNamesTheNewestOlderOnesStayReadable(t
 }
 
 func TestVersionsRemovingTheNewestMakesTheNextOlderOneTheNewest(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	v1 := f.put("a.txt", "one")
 	v2 := f.put("a.txt", "two")
@@ -260,6 +270,7 @@ func TestVersionsRemovingTheNewestMakesTheNextOlderOneTheNewest(t *testing.T) {
 }
 
 func TestVersionsNeverUseANumberTwiceForAPath(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	version := func(path, text string) float64 { return num(f.put(path, text), "version") }
 	version("a.txt", "1")
@@ -291,6 +302,7 @@ func TestVersionsNeverUseANumberTwiceForAPath(t *testing.T) {
 }
 
 func TestVersionsCopiesShareABlobDeletedFromDiskOnceNoVersionReferencesIt(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	original := f.put("a.txt", "shared bytes", "ref", "m1", "meta", delta.JsonObjectOf("n", float64(1)))
 	copied := f.must("copy", "id", str(original, "id"), "space", "other", "path", "b/c.txt").(*delta.JsonObject)
@@ -311,6 +323,7 @@ func TestVersionsCopiesShareABlobDeletedFromDiskOnceNoVersionReferencesIt(t *tes
 }
 
 func TestVersionsSweepBlobsAWriteLeftWithoutItsCommitAtTheNextStart(t *testing.T) {
+	t.Parallel()
 	first := filesOf(t)
 	kept := first.put("a.txt", "kept")
 	blobs := first.blobDir()
@@ -330,6 +343,7 @@ func TestVersionsSweepBlobsAWriteLeftWithoutItsCommitAtTheNextStart(t *testing.T
 }
 
 func TestKeysStoreAWriteWithAKeyOnceTheSecondAnswersTheFirstInItsSpaceOnly(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	first := f.put("a.txt", "one", "key", "discord:1:0")
 	again := f.put("b.txt", "two", "key", "discord:1:0")
@@ -352,6 +366,7 @@ func TestKeysStoreAWriteWithAKeyOnceTheSecondAnswersTheFirstInItsSpaceOnly(t *te
 }
 
 func TestKeysBeginWithAKeyTheFileWrittenWithItOrTheUploadUnderWayWithIt(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	write := []any{"space", "shared", "path", "big.bin", "mime", "x", "source", "test", "key", "k1"}
 	begun := f.must("begin", write...).(*delta.JsonObject)
@@ -372,6 +387,7 @@ func TestKeysBeginWithAKeyTheFileWrittenWithItOrTheUploadUnderWayWithIt(t *testi
 }
 
 func TestMetadataQueriesKeepSourceRefKeyMimeAndMetaFindVersionsByIDRefAndKey(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	a := f.put("a.png", "a", "mime", "image/png", "source", "guest:g1", "ref", "msg-1", "meta", delta.JsonObjectOf("w", float64(2)), "created", float64(1000))
 	b := f.put("b.png", "b", "source", "owner", "ref", "msg-1", "key", "k", "created", float64(2000))
@@ -401,6 +417,7 @@ func TestMetadataQueriesKeepSourceRefKeyMimeAndMetaFindVersionsByIDRefAndKey(t *
 }
 
 func TestMetadataQueriesOrderEqualCreationTimesByIDInPagesAndSummariesIncludingAfterRemoval(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	var oldest []*delta.JsonObject
 	for _, path := range []string{"a.txt", "b.txt", "c.txt"} {
@@ -440,6 +457,7 @@ func TestMetadataQueriesOrderEqualCreationTimesByIDInPagesAndSummariesIncludingA
 }
 
 func TestImportedTimesKeepAnImportsCreatedTimeTheSummarysNewestStayInCreatedOrder(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	fresh := f.put("fresh.txt", "now")
 	old := f.put("old.txt", "then", "created", float64(1000))
@@ -464,6 +482,7 @@ func TestImportedTimesKeepAnImportsCreatedTimeTheSummarysNewestStayInCreatedOrde
 }
 
 func TestLiveFolderQueriesListAFolderLiveThroughWritesMovesAndRemovals(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	f.put("docs/a.txt", "a")
 	folder, err := f.host.Get(background, FilesFolder, delta.JsonObjectOf("space", "shared", "folder", "docs"), host.GetOptions{})
@@ -496,6 +515,7 @@ func TestLiveFolderQueriesListAFolderLiveThroughWritesMovesAndRemovals(t *testin
 }
 
 func TestLiveFolderQueriesShowTheFirst500EntriesAndWhetherMoreFollow(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	for index := range 501 {
 		f.must("mkdir", "space", "shared", "path", fmt.Sprintf("d%03d", index))
@@ -524,6 +544,7 @@ func beginUpload(t *testing.T, f *fixture, path string, extra ...any) string {
 }
 
 func TestChunkedUploadsWriteALargeFileInChunksBeginAppendAtTheStoredOffsetFinish(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	upload := beginUpload(t, f, "big.bin")
 	chunk := bytes.Repeat([]byte{7}, 1024*1024)
@@ -561,6 +582,7 @@ func TestChunkedUploadsWriteALargeFileInChunksBeginAppendAtTheStoredOffsetFinish
 }
 
 func TestChunkedUploadsWriteAppendsSentWithoutWaitingAtTheirOwnOffsetsByteForByte(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	upload := beginUpload(t, f, "big.bin")
 	size := 32 * 1024
@@ -587,6 +609,7 @@ func TestChunkedUploadsWriteAppendsSentWithoutWaitingAtTheirOwnOffsetsByteForByt
 }
 
 func TestChunkedUploadsFinishAnUploadOnlyOnceTheAppendsSentBeforeItLanded(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	upload := beginUpload(t, f, "x")
 	size := 512 * 1024
@@ -646,6 +669,7 @@ func TestChunkedUploadsCapTheUploadsUnderWayPerObjectPastItBeginIsRefusedBusyAnE
 }
 
 func TestChunkedUploadsCancelAnUploadItsBytesNoLongerCountItsSlotIsFree(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t, fixtureOptions{Caps: FilesCaps{MaxTotal: 100}, Uploads: 1})
 	upload := beginUpload(t, f, "u")
 	f.must("append", "upload", upload, "offset", float64(0), "bytes", make([]byte, 90))
@@ -660,6 +684,7 @@ func TestChunkedUploadsCancelAnUploadItsBytesNoLongerCountItsSlotIsFree(t *testi
 }
 
 func TestChunkedUploadsDropTheUploadsAPreviousRunLeft(t *testing.T) {
+	t.Parallel()
 	first := filesOf(t)
 	first.must("begin", "space", "shared", "path", "left", "mime", "x", "source", "test")
 	first.close()
@@ -694,6 +719,7 @@ func TestChunkedUploadsDropTheUploadsAPreviousRunLeft(t *testing.T) {
 }
 
 func TestCapsRefuseAFileOverThePerFileCapAndWritesOverTheTotalACopyAddsNoBytes(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t, fixtureOptions{Caps: FilesCaps{MaxFile: 1000, MaxTotal: 1500}})
 	putSized := func(path string, size int) (delta.JsonValue, error) {
 		return f.putErr("shared", path, make([]byte, size))
@@ -726,6 +752,7 @@ func TestCapsRefuseAFileOverThePerFileCapAndWritesOverTheTotalACopyAddsNoBytes(t
 }
 
 func TestCapsRefuseAPutAndAReadOfMoreThan4MiB(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	limit := 4 * 1024 * 1024
 	id := str(f.put("f", "0123456789"), "id")
@@ -737,6 +764,7 @@ func TestCapsRefuseAPutAndAReadOfMoreThan4MiB(t *testing.T) {
 }
 
 func TestSummaryCountsASpacesFilesVersionsAndBytesAndKeepsItsNewestVersions(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	// Each write names its time (see the newest-20 test): Pi's puts differ in the millisecond, Go's may not, and equal times order by id.
 	a1 := f.put("docs/a.txt", "1", "created", float64(1_000))
@@ -765,6 +793,7 @@ func TestSummaryCountsASpacesFilesVersionsAndBytesAndKeepsItsNewestVersions(t *t
 }
 
 func TestSummaryKeepsTheNewest20AndStaysAcrossARestart(t *testing.T) {
+	t.Parallel()
 	first := filesOf(t)
 	// Pi's puts are slow enough to differ in the millisecond their `created` has; a Go put is not, and equal times order by the random
 	// id: each write names its time (an import's `created`), a millisecond apart.

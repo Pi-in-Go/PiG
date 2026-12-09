@@ -73,6 +73,7 @@ func working(t *testing.T, finish func(attempt int, outcome Outcome) error, star
 
 // records.test.ts › runs across attempts › a run cut off by its attempt's seal ends aborted (restart) and is finished on the next live attempt
 func TestRecordsARunCutOffByItsAttemptsSealEndsAbortedRestartAndIsFinishedOnTheNextLiveAttempt(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var finished []string
 	started := make(chan struct{}, 1)
@@ -111,6 +112,7 @@ func TestRecordsARunCutOffByItsAttemptsSealEndsAbortedRestartAndIsFinishedOnTheN
 
 // records.test.ts › runs across attempts › refuses the cut run's changes made while it stops; its settling records nothing more
 func TestRecordsRefusesTheCutRunsChangesMadeWhileItStopsItsSettlingRecordsNothingMore(t *testing.T) {
+	t.Parallel()
 	late := make(chan error, 1)
 	started := newJobGate()
 	var mu sync.Mutex
@@ -150,6 +152,7 @@ func TestRecordsRefusesTheCutRunsChangesMadeWhileItStopsItsSettlingRecordsNothin
 
 // records.test.ts › runs across attempts › a finish sealed mid-way is not counted as a failure and runs again on the next live attempt
 func TestRecordsAFinishSealedMidWayIsNotCountedAsAFailureAndRunsAgainOnTheNextLiveAttempt(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	var mu sync.Mutex
 	var attempts []int
@@ -190,6 +193,7 @@ func TestRecordsAFinishSealedMidWayIsNotCountedAsAFailureAndRunsAgainOnTheNextLi
 
 // records.test.ts › keep-alive › a run waiting for a live attempt keeps a failed object no longer: it ends with its last reference
 func TestRecordsKeepAliveARunWaitingForALiveAttemptKeepsAFailedObjectNoLongerItEndsWithItsLastReference(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{}, 1)
 	w := working(t, func(int, Outcome) error { return nil }, started)
 	run := jobStart(t, w.Job(0), textArgs("a"), background)
@@ -209,6 +213,7 @@ var jobSaved = mustDefineState(documents.DefineDocument("app.saved", documents.D
 
 // records.test.ts › the object's end during an admitted commit › a run started in a commit held in the SQL while the host closes ends with the object; no run is left counted
 func TestRecordsTheObjectsEndDuringAnAdmittedCommitARunStartedInACommitHeldInTheSQLWhileTheHostClosesEndsWithTheObjectNoRunIsLeftCounted(t *testing.T) {
+	t.Parallel()
 	st, _, holdNextCommit := faultyStore(t)
 	var mu sync.Mutex
 	var saved *singletonDoc
@@ -457,6 +462,7 @@ func entryMatches(got []any, want ...map[string]any) bool {
 
 // records.test.ts › jobs across a reload (slice 7b §8; decision "Reload restarts every affected object") › an older in-memory run is cut at the restart's seal; its finish runs on the new code, mapped forwards once
 func TestRecordsJobsAcrossAReloadAnOlderInMemoryRunIsCutAtTheRestartsSealItsFinishRunsOnTheNewCodeMappedForwardsOnce(t *testing.T) {
+	t.Parallel()
 	finished := &finishedLog{}
 	g := newJobGate()
 	host := newJobHost(t, HostOptions{OnError: func(HostError) {}})
@@ -479,6 +485,7 @@ func TestRecordsJobsAcrossAReloadAnOlderInMemoryRunIsCutAtTheRestartsSealItsFini
 
 // records.test.ts › jobs across a reload (slice 7b §8; decision "Reload restarts every affected object") › a run without an adapter is blocked (version) until a reload brings matching code
 func TestRecordsJobsAcrossAReloadARunWithoutAnAdapterIsBlockedVersionUntilAReloadBringsMatchingCode(t *testing.T) {
+	t.Parallel()
 	finished := &finishedLog{}
 	g := newJobGate()
 	host := newJobHost(t, HostOptions{OnError: func(HostError) {}})
@@ -512,6 +519,7 @@ func TestRecordsJobsAcrossAReloadARunWithoutAnAdapterIsBlockedVersionUntilAReloa
 
 // records.test.ts › jobs across a reload (slice 7b §8; decision "Reload restarts every affected object") › a native restart aborts running in-memory runs (reload); their finish runs on the new code
 func TestRecordsJobsAcrossAReloadANativeRestartAbortsRunningInMemoryRunsReloadTheirFinishRunsOnTheNewCode(t *testing.T) {
+	t.Parallel()
 	finished := &finishedLog{}
 	host := newJobHost(t, HostOptions{OnError: func(HostError) {}})
 	g := newJobGate()
@@ -531,6 +539,7 @@ func TestRecordsJobsAcrossAReloadANativeRestartAbortsRunningInMemoryRunsReloadTh
 
 // records.test.ts › jobs across a reload (slice 7b §8; decision "Reload restarts every affected object") › a job the new code no longer declares blocks its runs (version); declared again, they go on
 func TestRecordsJobsAcrossAReloadAJobTheNewCodeNoLongerDeclaresBlocksItsRunsVersionDeclaredAgainTheyGoOn(t *testing.T) {
+	t.Parallel()
 	finished := &finishedLog{}
 	g := newJobGate()
 	host := newJobHost(t, HostOptions{OnError: func(HostError) {}})
@@ -591,6 +600,7 @@ func (db *nthTransactionDatabase) Transaction(callback func(transaction sqlite.S
 
 // records.test.ts › a reservation released during a restart (final review) › starts the old code's run with its own args, not the new version's mapping (Sol)
 func TestRecordsAReservationReleasedAfterASwapStartsTheOldCodesRunWithItsOwnArgsNotTheNewVersionsMappingSol(t *testing.T) {
+	t.Parallel()
 	owner := mustContract(contracts.Local("app.reserve-owner", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{}}))
 	options := func(version int) JobOptions {
 		return JobOptions{Version: version, Result: contracts.Int(), Persist: &JobPersistence{Resume: ResumeRerun}}

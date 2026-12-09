@@ -18,6 +18,7 @@ import (
 )
 
 func TestAC10PigletRecords(t *testing.T) {
+	t.Parallel()
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +44,7 @@ func TestAC10PigletRecords(t *testing.T) {
 }
 
 func TestHashTreeIncludesExecutableMode(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "script.sh")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\ntrue\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -185,6 +187,7 @@ func testBinaryRecords(t *testing.T, artifactDigest string, artifactSize int64) 
 }
 
 func TestValidateNativeTargetsRejectsUnsupportedTarget(t *testing.T) {
+	t.Parallel()
 	host := Target{OS: runtime.GOOS, Arch: runtime.GOARCH}
 	if err := validateNativeTargets([]Target{host}); err != nil {
 		t.Fatal(err)
@@ -199,6 +202,7 @@ func TestValidateNativeTargetsRejectsUnsupportedTarget(t *testing.T) {
 }
 
 func TestBuildInputsLocksLocalGoReplacements(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	extension := filepath.Join(root, "extension")
 	replacement := filepath.Join(root, "sdk")
@@ -245,6 +249,7 @@ func TestBuildInputsLocksLocalGoReplacements(t *testing.T) {
 }
 
 func TestRecordSourcePreservesNPMRegistryAndGitSubdirectoryIdentity(t *testing.T) {
+	t.Parallel()
 	npmSource, npmVersion, err := recordSource("npm:@acme/tools@1.2.3?registry=https%3A%2F%2Fnpm.example.com", 0, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -262,6 +267,7 @@ func TestRecordSourcePreservesNPMRegistryAndGitSubdirectoryIdentity(t *testing.T
 }
 
 func TestRecordSourceRedactsContributedLocator(t *testing.T) {
+	t.Parallel()
 	const secretLocator = "market/release?token=secret"
 	source, _, err := recordSource("marketplace:"+secretLocator, 0, t.TempDir())
 	if err != nil {
@@ -273,6 +279,7 @@ func TestRecordSourceRedactsContributedLocator(t *testing.T) {
 }
 
 func TestAC4ExtendsLineageIsPinnedInRecord(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	base := filepath.Join(dir, "base.yaml")
 	child := filepath.Join(dir, "child.yaml")
@@ -296,6 +303,7 @@ func TestAC4ExtendsLineageIsPinnedInRecord(t *testing.T) {
 }
 
 func TestHashTreeExcludesVirtualenvArtifacts(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.test/mod\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -329,6 +337,7 @@ func TestHashTreeExcludesVirtualenvArtifacts(t *testing.T) {
 }
 
 func TestHashTreeIgnoresMarkdownSymlinksAndRejectsSourceSymlinks(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "instructions.md")
 	if err := os.WriteFile(outside, []byte("instructions"), 0o644); err != nil {

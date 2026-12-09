@@ -21,6 +21,7 @@ import (
 // support.ts `restartable`: "`fail()` fails the live attempt as a runtime failure of its owner does; `retry()` asks for
 // the next attempt and resolves once it is live; `restart()` does both."
 func TestSupportRestartableFailsRetriesAndRestartsTheLiveAttempt(t *testing.T) {
+	t.Parallel()
 	run := restartable(t, func(int, Self) {}, loadedOptions{})
 	if got := run.Attempts.len(); got != 1 {
 		t.Fatalf("attempts after the get = %d, want 1 (object 1 is live)", got)
@@ -53,6 +54,7 @@ func TestSupportRestartableFailsRetriesAndRestartsTheLiveAttempt(t *testing.T) {
 // support.ts `loaded`: "a host with background errors collected, loaded with one facet (`@test/app`) whose setup is
 // `setup`"; `failed` is what the load left out; `failures` lists the reported activation failures.
 func TestSupportLoadedCollectsErrorsAndTheFailedPlugins(t *testing.T) {
+	t.Parallel()
 	_, errs := loaded(t, func(FacetHost, FacetSelf) error { return errors.New("setup threw") }, loadedOptions{})
 	if len(errs.Failed) != 1 || errs.Failed[0].Plugin != "@test/app" || errs.Failed[0].Error == nil || errs.Failed[0].Error.Error() != `plugin "@test/app": setup threw` {
 		t.Fatalf("failed = %+v, want @test/app with its setup's error", errs.Failed)
@@ -79,6 +81,7 @@ func TestSupportLoadedCollectsErrorsAndTheFailedPlugins(t *testing.T) {
 // unknown outcome, `storage_failed`), `holdNextCommit(store)` holds the next commit inside its backend transaction until
 // it is released; `memoryStore` is a working store on `:memory:`.
 func TestSupportFaultyStoreFailsAStatementOnceAndHoldsTheNextCommit(t *testing.T) {
+	t.Parallel()
 	plain := memoryStore(t)
 	if _, err := plain.Commit([]store.StagedWrite{noWrite{}}, openFence(), background); err != nil {
 		t.Fatalf("commit on memoryStore: %v", err)

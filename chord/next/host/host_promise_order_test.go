@@ -82,6 +82,7 @@ func equalAny(a, b []any) bool {
 }
 
 func TestThenWithContextOrdersAbortAgainstSettlement(t *testing.T) {
+	t.Parallel()
 	// Pi: the abort listener runs inside abort(); the waiter's continuation is queued there. The abort of a section is
 	// delivered before a microtask the section queues after it, with no thread in between.
 	t.Run("an abort inside a section is delivered before the microtask queued after it", func(t *testing.T) {
@@ -176,6 +177,7 @@ func TestThenWithContextOrdersAbortAgainstSettlement(t *testing.T) {
 // A wait that its promise settled first keeps no listener on its context (Pi removes it in the reaction): 10,000 of them
 // leave nothing of theirs reachable from the context.
 func TestThenWithContextLeavesNoListenerBehindWhenTheResultComesFirst(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	ctx, cancel := chordctx.WithCancel(memberBackground)
 	defer cancel(nil)

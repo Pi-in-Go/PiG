@@ -45,6 +45,7 @@ func rvServeNames(h FacetHost) error {
 var rvTwoSum = rvRegistryOf("app.sum", 1)
 
 func TestComposeAWatchedRegistryInTheBatchOfTheCommitThatChangedAContributionOncePerBatch(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	doc, err := documents.DefineDocument("app.names", documents.DocumentOptions{
 		Schema:  contracts.Obj(contracts.Prop("a", contracts.Int()), contracts.Prop("b", contracts.Int())),
@@ -124,6 +125,7 @@ func TestComposeAWatchedRegistryInTheBatchOfTheCommitThatChangedAContributionOnc
 }
 
 func TestContributionsACatchesARingThroughADeriveAndOneDeclaredWithinOneFactoryTheSameWay(t *testing.T) {
+	t.Parallel()
 	a := rvRegistryOf("app.both-a", 1)
 	b := rvRegistryOf("app.both-b", 1)
 	both := mustContract(contracts.Local("app.both", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{}}))
@@ -172,6 +174,7 @@ func TestContributionsACatchesARingThroughADeriveAndOneDeclaredWithinOneFactoryT
 }
 
 func TestContributionsAFollowedContributionWhoseRuntimeEndedItsObserverStaysWithItsLastValueR4TheSourceKeepsIt(t *testing.T) {
+	t.Parallel()
 	follower := mustContract(contracts.Local("app.follower", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{}}))
 	observed := make(chan FollowObserver[any], 1)
 	host, errs := rvPlugins(t, HostOptions{}, rvPlugin("@app/a", func(h FacetHost, _ FacetSelf) error {
@@ -207,6 +210,7 @@ func TestContributionsAFollowedContributionWhoseRuntimeEndedItsObserverStaysWith
 }
 
 func TestContributionsAnObjectsContributionIsInTheTableFromLiveUntilItFailsAgainOnceRetriedUntilItEnds(t *testing.T) {
+	t.Parallel()
 	run := storeRestartable(t, func(attempt int, self StoreSelf) {
 		self.Contribute(rvNames, fmt.Sprintf("attempt %d", attempt))
 	}, loadedOptions{Serve: func(h FacetHost) { must(t, rvServeNames(h)) }})
@@ -238,6 +242,7 @@ func TestContributionsAnObjectsContributionIsInTheTableFromLiveUntilItFailsAgain
 }
 
 func TestComposeBeforeAnyGoodCompositionTheValueThrowsTheErrorAndHostRegistryRejectsWithItAtItsReadyTimeout(t *testing.T) {
+	t.Parallel()
 	broken := rvRegistryOf("app.broken", 1)
 	host, errs := rvPlugins(t, HostOptions{}, rvPlugin("@app/broken", func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(broken, registries.RegistryProvider[any, any]{
@@ -265,6 +270,7 @@ var rvServed = rvRegistryOf("app.served", 1)
 
 // Ports record.test.ts `describe("registries without a provider (slice 12 §6, testPlugin)")`.
 func TestRegistriesWithoutAProviderListsARegistryWithContributionsAndNoProviderWithTheNewestVersionContributed(t *testing.T) {
+	t.Parallel()
 	older := rvRegistryOf("app.names", 1)
 	newer := rvRegistryOf("app.names", 3)
 	host, _ := rvPlugins(t, HostOptions{},
@@ -286,6 +292,7 @@ func TestRegistriesWithoutAProviderListsARegistryWithContributionsAndNoProviderW
 // Ports record.test.ts `describe("compose")` > `it("composes every served registry once at the end of load's setups, an
 // empty table too, before any object activates")`.
 func TestComposeEveryServedRegistryOnceAtTheEndOfLoadsSetupsAnEmptyTableTooBeforeAnyObjectActivates(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	other := rvRegistryOf("app.other", 1)
 	reader := exLocal("app.reader", contracts.Params{}, contracts.Mem("seen", contracts.Int()))
@@ -352,6 +359,7 @@ func TestComposeEveryServedRegistryOnceAtTheEndOfLoadsSetupsAnEmptyTableTooBefor
 // Ports record.test.ts `describe("the last good composition (decision 5)")` > `it("is dropped when a contribution it was
 // built from leaves: `.value` throws until `compose` succeeds")`.
 func TestTheLastGoodCompositionIsDroppedWhenAContributionItWasBuiltFromLeavesValueThrowsUntilComposeSucceeds(t *testing.T) {
+	t.Parallel()
 	count := rvRegistryOf("app.count", 1)
 	run := storeRestartable(t, func(attempt int, self StoreSelf) {
 		self.Contribute(count, float64(attempt))

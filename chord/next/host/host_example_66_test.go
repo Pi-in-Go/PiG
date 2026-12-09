@@ -19,6 +19,7 @@ import (
 // checks of the one test, in order.
 
 func TestExample66HostData(t *testing.T) {
+	t.Parallel()
 	project := mustKind(contracts.NewHostKind("project", contracts.Prop("id", contracts.Str())))
 	address := func(id string) contracts.Address { return project.Address(jsonObject("id", id)) }
 	meta := exDefineState("example.meta", documents.DocumentOptions{

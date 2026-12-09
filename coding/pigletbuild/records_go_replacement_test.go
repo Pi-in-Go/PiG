@@ -13,6 +13,7 @@ import (
 
 // The lock digest of a local Go replacement is the module's Go source set, as `go build` reads it. A checkout used as a replacement (the Porter extension replaces the whole repository) holds build output and documentation that other processes create and delete while the lock is computed; neither belongs in the digest.
 func TestBuildInputsLocalGoReplacementDigestIsItsGoSourceSet(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	extension := filepath.Join(root, "extension")
 	replacement := filepath.Join(root, "checkout")
@@ -65,6 +66,7 @@ func TestBuildInputsLocalGoReplacementDigestIsItsGoSourceSet(t *testing.T) {
 // go.mod and go.sum pin external modules, and the source of a local
 // replacement the fused build promotes pins that module.
 func TestBuildInputsFrontendDigestCoversItsModuleGraph(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	member := filepath.Join(root, "mine")
 	shared := filepath.Join(root, "shared")
@@ -118,6 +120,7 @@ func TestBuildInputsFrontendDigestCoversItsModuleGraph(t *testing.T) {
 // A Piglet Binary carries a single-file extension (a lone .ts file) as that file (docs/site/docs/piglet-binaries.md, "TypeScript and
 // JavaScript extensions"). Locking it must not look for "<file>/go.mod": that read fails with ENOTDIR, which stopped the whole build.
 func TestBuildInputsLocksASingleFileExtension(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	file := filepath.Join(root, "lone.ts")
 	if err := os.WriteFile(file, []byte("export default function (pi: any) {}\n"), 0o644); err != nil {

@@ -16,6 +16,7 @@ import (
 // --- 02-documents.ts -----------------------------------------------------------------------------------------------
 
 func TestExample02Documents(t *testing.T) {
+	t.Parallel()
 	item := exObj(exProp("id", exInt()), exProp("text", exStr()))
 	todosDoc := exDefineState("todos", documents.DocumentOptions{
 		Schema:  exObj(exProp("items", exArr(item)), exProp("next", exInt())),

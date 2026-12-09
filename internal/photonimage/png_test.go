@@ -20,6 +20,7 @@ import (
 //	const image = new PhotonImage(rgba, width, height); const png = image.get_bytes();
 //	console.log(png.length, createHash("sha256").update(png).digest("hex"));
 func TestEncodePhotonPNGWritesPhotonsBytes(t *testing.T) {
+	t.Parallel()
 	fixture, err := os.ReadFile("testdata/scene-photon-300x200.png")
 	if err != nil {
 		t.Fatal(err)

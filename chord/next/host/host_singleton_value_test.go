@@ -14,6 +14,7 @@ import (
 // A singleton's Value reads inside a section of the host: Go code reads it from the goroutines of its jobs, which race the
 // commits of the object's own changes (and its seal when the host closes) when the read takes no section. Run under -race.
 func TestSingletonValueReadFromGoroutinesDoesNotRaceTheObjectsChanges(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var list *documents.Singleton
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {

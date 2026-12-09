@@ -15,6 +15,7 @@ import (
 // are `{"$bytes": base64}` and no plain datum can be mistaken for them: a key that starts with `$` gets one more `$`.
 
 func TestWireValuesRoundTripBytesAndDollarKeys(t *testing.T) {
+	t.Parallel()
 	value := delta.JsonObjectOf(
 		"blob", []byte{0, 1, 255},
 		"$bytes", "not bytes",
@@ -41,6 +42,7 @@ func TestWireValuesRoundTripBytesAndDollarKeys(t *testing.T) {
 // Bytes and `$` keys cross both ways. Go to Node: a keyed member's call and a state member's value and watch carry bytes, a
 // value with `$` keys comes back as it went; Node to Go is the same results read here (the Node host encodes them).
 func TestNodeGetBytesAndDollarKeysCrossBothWays(t *testing.T) {
+	t.Parallel()
 	ref := rfGet(t, rfNode(t))
 	if got := rfRead(t, ref, "bin"); !reflect.DeepEqual(got, []byte{1, 2, 3}) {
 		t.Fatalf("bin = %#v, want the bytes 1 2 3", got)
@@ -64,6 +66,7 @@ func TestNodeGetBytesAndDollarKeysCrossBothWays(t *testing.T) {
 // A keyed member's key is pinned on the Node host: absent documents give nil, a present one a pin whose Get reads it and
 // whose release is idempotent.
 func TestNodeGetPinsAKeyOfAKeyedMember(t *testing.T) {
+	t.Parallel()
 	ref := rfGet(t, rfNode(t))
 	notes := ref.Keyed("notes")
 	if pin, err := notes.Pin(background, "a"); err != nil || pin != nil {
@@ -89,6 +92,7 @@ func TestNodeGetPinsAKeyOfAKeyedMember(t *testing.T) {
 
 // Pi's BuiltFacet: a failed build has its `errors` array (there when it is empty too), a script has none.
 func TestWireABuiltFacetHasErrorsOnlyWhenItFailedAndThenAlways(t *testing.T) {
+	t.Parallel()
 	for _, each := range []struct {
 		name  string
 		built model.BuiltFacet
@@ -107,6 +111,7 @@ func TestWireABuiltFacetHasErrorsOnlyWhenItFailedAndThenAlways(t *testing.T) {
 
 // The proxy script is JavaScript source: a facet named with <, > or & is written as JSON.stringify writes it, not as \u003c.
 func TestBridgedProxyScriptWritesHTMLCharactersAsJSONStringifyDoes(t *testing.T) {
+	t.Parallel()
 	if got := quoteJS("a<b>&c"); got != `"a<b>&c"` {
 		t.Fatalf("quoteJS = %s", got)
 	}

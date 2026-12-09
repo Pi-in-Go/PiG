@@ -12,6 +12,7 @@ import (
 // byte stream must not change. The values were computed by the whole-file
 // implementation that preceded streaming. Windows reports other mode strings.
 func TestHashTreeDigestsAreStable(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	files := map[string]string{
 		"go.mod":            "module example.test/golden\n",

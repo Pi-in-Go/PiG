@@ -64,6 +64,7 @@ func TestTheDataDirectoryMakesTheLayoutsDirectoriesTheDataDirectoryWithMode0700(
 }
 
 func TestWorkerDirectoriesEncodeAnAddressKeyAsOneDirectoryNameUnderItsKind(t *testing.T) {
+	t.Parallel()
 	dir := WorkerDirectory("/data", docAddress(t, "../../etc/x"))
 	if filepath.Dir(dir) != "/data/workers/doc" || filepath.Base(dir) != "doc%7C%2E%2E%2F%2E%2E%2Fetc%2Fx" {
 		t.Fatalf("dir = %q", dir)
@@ -74,6 +75,7 @@ func TestWorkerDirectoriesEncodeAnAddressKeyAsOneDirectoryNameUnderItsKind(t *te
 }
 
 func TestWorkerDirectoriesKeepKeysDifferingOnlyInCaseApart(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for _, id := range []string{"a", "A", "%41", "%2541"} {
 		seen[strings.ToLower(filepath.Base(WorkerDirectory("/data", docAddress(t, id))))] = true
@@ -84,6 +86,7 @@ func TestWorkerDirectoriesKeepKeysDifferingOnlyInCaseApart(t *testing.T) {
 }
 
 func TestWorkerDirectoriesNameALongKeyByItsHash(t *testing.T) {
+	t.Parallel()
 	name := filepath.Base(WorkerDirectory("/data", docAddress(t, strings.Repeat("x", 200))))
 	if !regexp.MustCompile(`^sha256-[0-9a-f]{64}$`).MatchString(name) {
 		t.Fatalf("name = %q", name)

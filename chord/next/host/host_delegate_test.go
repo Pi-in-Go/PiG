@@ -111,6 +111,7 @@ func wantMember(t *testing.T, ref *Reference, want float64) {
 }
 
 func TestDelegateServesTheUnionOfTheHostsTypesAndTheDelegatesAHitGoesOverTheDelegateAMissStaysHere(t *testing.T) {
+	t.Parallel()
 	r := newDelegateRig(t)
 	// A tab's holds: the type the server serves stays on it, the delegate's goes over the delegate, one neither serves waits
 	// `unavailable` (not served here), as on Pi's one host.
@@ -134,6 +135,7 @@ func TestDelegateServesTheUnionOfTheHostsTypesAndTheDelegatesAHitGoesOverTheDele
 }
 
 func TestDelegateWhatTheDelegatesOwnLinkAsksForAndNothingServesIsNotSentBackToIt(t *testing.T) {
+	t.Parallel()
 	// A delegate without an address (a relay: its holds for the server's types go to its parent, the server). It holds a type
 	// neither host serves: it arrives on the delegate's own link, so the server answers `unavailable` itself instead of
 	// delegating the hold back (a loop between the two hosts).
@@ -148,6 +150,7 @@ func TestDelegateWhatTheDelegatesOwnLinkAsksForAndNothingServesIsNotSentBackToIt
 }
 
 func TestDelegateWhenItIsDownItsTypesWaitAndTheHostsOwnAreUntouched(t *testing.T) {
+	t.Parallel()
 	r := newDelegateRig(t)
 	a, b := r.hold(t, r.tab, r.A), r.hold(t, r.tab, r.B)
 	wantMember(t, a, 1)
@@ -168,6 +171,7 @@ func TestDelegateWhenItIsDownItsTypesWaitAndTheHostsOwnAreUntouched(t *testing.T
 }
 
 func TestDelegateAHoldMadeWhileItIsDownWaitsOnTheResolvesErrorAndBindsOnceItIsBack(t *testing.T) {
+	t.Parallel()
 	r := newDelegateRig(t)
 	b := r.hold(t, r.tab, r.B)
 	wantMember(t, b, 2)
@@ -190,6 +194,7 @@ func TestDelegateAHoldMadeWhileItIsDownWaitsOnTheResolvesErrorAndBindsOnceItIsBa
 }
 
 func TestHostServesTheTypesOfItsPublishedTableAndNoOtherName(t *testing.T) {
+	t.Parallel()
 	r := newDelegateRig(t)
 	// The delegate's host asks the server what it serves (D605): its own table, not the delegate's and not a name nobody serves.
 	for name, want := range map[string]bool{"app.a": true, "app.b": false, "app.c": false} {
@@ -203,6 +208,7 @@ func TestHostServesTheTypesOfItsPublishedTableAndNoOtherName(t *testing.T) {
 }
 
 func TestDelegateHoldsKeepTheirOrderAcrossTheDelegatesRestartAndTheServersTypesNeverMove(t *testing.T) {
+	t.Parallel()
 	r := newDelegateRig(t)
 	a, b := r.hold(t, r.tab, r.A), r.hold(t, r.tab, r.B)
 	wantMember(t, a, 1)
@@ -244,6 +250,7 @@ func TestDelegateHoldsKeepTheirOrderAcrossTheDelegatesRestartAndTheServersTypesN
 }
 
 func TestDelegateIsRefusedForAKindThatIsNotTheHostsAddressAfterLoadAndTwice(t *testing.T) {
+	t.Parallel()
 	routeOptions := RouteOptions{
 		Authorize: func(data.Principal, contracts.Address) (bool, error) { return true, nil },
 		Resolve: func(contracts.Address, context.Context) (ResolvedLink, error) {
@@ -274,6 +281,7 @@ func TestDelegateIsRefusedForAKindThatIsNotTheHostsAddressAfterLoadAndTwice(t *t
 }
 
 func TestDestinationDelegatesOnlyTheRemoteTypesTheHostDoesNotServe(t *testing.T) {
+	t.Parallel()
 	served := map[string]bool{"app.a": true}
 	d := newDestination(new(Server.Address(nil)), map[string]*route{}, newPath(func(pathEvent) {}, nil, nil), func(name string) bool { return served[name] })
 	if d.delegates("app.b", nil) {
@@ -294,6 +302,7 @@ func TestDestinationDelegatesOnlyTheRemoteTypesTheHostDoesNotServe(t *testing.T)
 }
 
 func TestDelegateTheClosureRuleReadsTheStagedTableAChangedPluginsRequestForATypeTheReloadStopsServingGoesToTheDelegate(t *testing.T) {
+	t.Parallel()
 	r := newDelegateRig(t)
 	viewType := mustContract(declareLocal("app.view", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	view := func(code float64) Facet {

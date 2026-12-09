@@ -12,6 +12,7 @@ import (
 // Pi's `startServer` gives the app's `telemetry` to `createHttp`, so each routed request is a `chord.http` span of the server in the
 // store. The kit once left the HTTP component without it: the store held the host's spans and no request's.
 func TestAnAppWithATelemetryStoreRecordsEachRoutedRequestAsAChordHTTPSpan(t *testing.T) {
+	t.Parallel()
 	db, err := node.OpenNodeSqliteDatabase(":memory:", node.NodeSqliteDatabaseOptions{})
 	if err != nil {
 		t.Fatal(err)

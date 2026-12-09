@@ -83,6 +83,7 @@ func activityValueText(t *testing.T, a *activity) string {
 
 // Mirrors "publishes once per microtask turn with changes; a slow watcher gets the newest counts".
 func TestActivityPublishesOncePerMicrotaskTurnWithChanges(t *testing.T) {
+	t.Parallel()
 	h := newActivityHarness(t)
 	frames := nexttest.FramesOf(h.watch())
 	// Ten calls started in one turn: ten changes, one publication; they settle in a later turn: one more.
@@ -116,6 +117,7 @@ func TestActivityPublishesOncePerMicrotaskTurnWithChanges(t *testing.T) {
 
 // Mirrors "gives a slow watcher the newest counts once it is free: its pending frames fold".
 func TestActivityGivesASlowWatcherTheNewestCountsOnceItIsFree(t *testing.T) {
+	t.Parallel()
 	h := newActivityHarness(t)
 	watch := h.watch()
 	gate := make(chan struct{})
@@ -154,6 +156,7 @@ func TestActivityGivesASlowWatcherTheNewestCountsOnceItIsFree(t *testing.T) {
 
 // Mirrors "schedules nothing while nobody watches or derives from it; a later watch reads the counts then".
 func TestActivitySchedulesNothingWhileNobodyFollowsIt(t *testing.T) {
+	t.Parallel()
 	h := newActivityHarness(t)
 	h.activity.count(activityCalls, 1)
 	h.activity.count(activityCalls, -1)
@@ -175,6 +178,7 @@ func TestActivitySchedulesNothingWhileNobodyFollowsIt(t *testing.T) {
 
 // Mirrors "feeds derives (base code holding the host): they recompute in the publishing batch".
 func TestActivityFeedsDerivesWhichRecomputeInThePublishingBatch(t *testing.T) {
+	t.Parallel()
 	h := newActivityHarness(t)
 	busy := state.NewDerive([]any{h.activity}, func(values []any) (delta.JsonValue, error) {
 		return values[0].(*delta.JsonObject).Value("calls").(float64) > 0, nil
@@ -205,6 +209,7 @@ func TestActivityFeedsDerivesWhichRecomputeInThePublishingBatch(t *testing.T) {
 
 // Mirrors "counts no jobs before slice 5", and the four counters: each kind adds to its own count.
 func TestActivityCountsEachKindApartAndNoJobsBeforeSlice5(t *testing.T) {
+	t.Parallel()
 	h := newActivityHarness(t)
 	if got, want := activityValueText(t, h.activity), `{"references":0,"calls":0,"jobs":0,"lingering":0}`; got != want {
 		t.Fatalf("value = %s, want %s", got, want)
@@ -224,6 +229,7 @@ func TestActivityCountsEachKindApartAndNoJobsBeforeSlice5(t *testing.T) {
 
 // Own test of `#value ??=`: the value is one object until the next change.
 func TestActivityValueIsOneObjectUntilTheNextChange(t *testing.T) {
+	t.Parallel()
 	h := newActivityHarness(t)
 	first, _ := h.activity.Value()
 	again, _ := h.activity.Value()
@@ -269,6 +275,7 @@ func bumpImplementation() (contracts.MembersImplementation, error) {
 
 // Mirrors activity.test.ts "host.activity › counts holds arriving over links and served here, not this host's own references".
 func TestHostActivityCountsHoldsArrivingOverLinksAndServedHereNotItsOwnReferences(t *testing.T) {
+	t.Parallel()
 	l := linked(t, func(h FacetHost) error { _, err := serveNotes(h, nil); return err }, linkedOptions{})
 	defer closeHosts(t, l.Client, l.Server)
 	if got := activityOf(l.Server); got != (ActivityCounts{}) {
@@ -292,6 +299,7 @@ func TestHostActivityCountsHoldsArrivingOverLinksAndServedHereNotItsOwnReference
 // Mirrors "counts a hold placed here from its arrival, bound or not: a missing provider keeps the worker alive (M§10)".
 // Reads `host.activity` (packages/chord/src/host/host.ts:354) and `host.references(Type)` as packages/chord/test/host/host.test.ts:1512 does (`const presence = host.references(Info)`).
 func TestHostActivityCountsAHoldPlacedHereFromItsArrivalBoundOrNot(t *testing.T) {
+	t.Parallel()
 	l := linked(t, func(FacetHost) error { return nil }, linkedOptions{})
 	defer closeHosts(t, l.Client, l.Server)
 	missing, err := l.Client.Hold(background, Notes, jsonObject("session", "S1"), GetOptions{})
@@ -317,6 +325,7 @@ func TestHostActivityCountsAHoldPlacedHereFromItsArrivalBoundOrNot(t *testing.T)
 // Mirrors "counts method calls running on this host, local and remote, until they settle".
 // Ports packages/chord/test/host/activity.test.ts:18 (describe "host.activity").
 func TestHostActivityCountsMethodCallsRunningOnThisHostUntilTheySettle(t *testing.T) {
+	t.Parallel()
 	l := linked(t, func(h FacetHost) error { _, err := serveNotes(h, nil); return err }, linkedOptions{})
 	defer closeHosts(t, l.Client, l.Server)
 	remoteRef, err := l.Client.Get(background, Notes, jsonObject("session", "S1"), GetOptions{})
@@ -366,6 +375,7 @@ func awaitActivity(t testing.TB, host Host, ok func(ActivityCounts) bool) {
 // Mirrors "publishes once per microtask turn with changes; a slow watcher gets the newest counts".
 // Ports packages/chord/test/host/activity.test.ts:18 (describe "host.activity").
 func TestHostActivityPublishesOncePerMicrotaskTurnWithChanges(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(activityCounter, func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) { return bumpImplementation() }, ServeOptions{})
 	}, loadedOptions{})
@@ -401,6 +411,7 @@ func TestHostActivityPublishesOncePerMicrotaskTurnWithChanges(t *testing.T) {
 // Mirrors "gives a slow watcher the newest counts once it is free: its pending frames fold".
 // Ports packages/chord/test/host/activity.test.ts:18 (describe "host.activity").
 func TestHostActivityGivesASlowWatcherTheNewestCountsOnceItIsFree(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(activityCounter, func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) { return bumpImplementation() }, ServeOptions{})
 	}, loadedOptions{})
@@ -436,6 +447,7 @@ func TestHostActivityGivesASlowWatcherTheNewestCountsOnceItIsFree(t *testing.T) 
 // Mirrors "schedules nothing while nobody watches or derives from it; a later watch reads the counts then".
 // Ports packages/chord/test/host/activity.test.ts:18 (describe "host.activity").
 func TestHostActivitySchedulesNothingWhileNobodyWatchesOrDerivesFromIt(t *testing.T) {
+	t.Parallel()
 	counter := mustContract(declareLocal("app.counter", contracts.LocalDeclaration{Params: contracts.Params{},
 		Version: 1,
 		Members: []contracts.LocalEntry{contracts.Mem("bump", contracts.NewMethod()), contracts.Mem("wait", contracts.NewMethod())},
@@ -490,6 +502,7 @@ func TestHostActivitySchedulesNothingWhileNobodyWatchesOrDerivesFromIt(t *testin
 
 // Mirrors "feeds derives (base code holding the host): they recompute in the publishing batch".
 func TestHostActivityFeedsDerivesWhichRecomputeInThePublishingBatch(t *testing.T) {
+	t.Parallel()
 	busy := mustContract(declareLocal("app.busy", contracts.LocalDeclaration{Params: contracts.Params{},
 		Version: 1,
 		Members: []contracts.LocalEntry{contracts.Mem("busy", contracts.Bool()), contracts.Mem("work", contracts.NewMethod())},
@@ -534,6 +547,7 @@ func TestHostActivityFeedsDerivesWhichRecomputeInThePublishingBatch(t *testing.T
 
 // Mirrors "lingering › counts live objects kept by their type's linger after their last reference, until they end".
 func TestHostActivityLingeringCountsLiveObjectsKeptByTheirTypesLinger(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	linger := 1000 * time.Millisecond
 	l := linked(t, func(h FacetHost) error {
@@ -570,6 +584,7 @@ func TestHostActivityLingeringCountsLiveObjectsKeptByTheirTypesLinger(t *testing
 
 // Mirrors "counts no jobs before slice 5".
 func TestHostActivityCountsNoJobsOnAHost(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(FacetHost, FacetSelf) error { return nil }, loadedOptions{})
 	defer closeHosts(t, host)
 	if got := activityOf(host).Jobs; got != 0 {
@@ -579,6 +594,7 @@ func TestHostActivityCountsNoJobsOnAHost(t *testing.T) {
 
 // activity.ts `deliver`: a publication is a value frame of the counts, never a retirement of the source.
 func TestActivityPublicationsAreNotRetirements(t *testing.T) {
+	t.Parallel()
 	h := newActivityHarness(t)
 	var mu sync.Mutex
 	var retired []bool

@@ -8,6 +8,7 @@ import (
 // A registry value source composes when it is read: a read from another goroutine runs as a section of the host's loop, so it
 // cannot race a contribution changed there meanwhile. Run under -race.
 func TestRegistryValueReadsRaceFreeWhileAContributionChanges(t *testing.T) {
+	t.Parallel()
 	registry := benchRegistryOf(t, 4)
 	var readers sync.WaitGroup
 	stop := make(chan struct{})

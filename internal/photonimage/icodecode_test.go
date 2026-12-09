@@ -10,6 +10,7 @@ import (
 )
 
 func TestDecodeICOBitmapPixelsAndMask(t *testing.T) {
+	t.Parallel()
 	// 2x2, 32 bits (B, G, R, A), bottom row first; the AND mask (rows bottom first as well, high bit first) clears the alpha of the pixels
 	// (0,1) and (1,0).
 	d := newDIB(2, 2, 32)
@@ -32,6 +33,7 @@ func TestDecodeICOBitmapPixelsAndMask(t *testing.T) {
 }
 
 func TestDecodeICOPalettesAndRLE(t *testing.T) {
+	t.Parallel()
 	// 4-bit palette: the indices 0..3 of the top row, then the bottom row; the palette is (b, g, r, 0).
 	d := newDIB(4, 2, 4)
 	d.colorsUsed = 4
@@ -68,6 +70,7 @@ func TestDecodeICOPalettesAndRLE(t *testing.T) {
 }
 
 func TestDecodeICOPicksTheBestEntry(t *testing.T) {
+	t.Parallel()
 	small := newDIB(2, 2, 32)
 	small.pixels = bytes.Repeat([]byte{1, 2, 3, 255}, 4)
 	big := newDIB(4, 4, 32)
@@ -88,6 +91,7 @@ func TestDecodeICOPicksTheBestEntry(t *testing.T) {
 }
 
 func TestDecodeICOPNGEntry(t *testing.T) {
+	t.Parallel()
 	src := nrgbaNoise(5, 3, 1)
 	img, err := DecodeICO(icoSingle(5, 3, 32, pngFile(src)))
 	if err != nil {
@@ -110,6 +114,7 @@ func TestDecodeICOPNGEntry(t *testing.T) {
 }
 
 func TestDecodeICORefuses(t *testing.T) {
+	t.Parallel()
 	d := newDIB(2, 2, 32)
 	d.pixels = bytes.Repeat([]byte{1, 2, 3, 255}, 4)
 	good := icoSingle(2, 2, 32, d.bytes())
@@ -135,6 +140,7 @@ func TestDecodeICORefuses(t *testing.T) {
 }
 
 func TestDecodeRoutesICO(t *testing.T) {
+	t.Parallel()
 	d := newDIB(1, 1, 32)
 	d.pixels = []byte{1, 2, 3, 255}
 	img, err := Decode(icoSingle(1, 1, 32, d.bytes()))

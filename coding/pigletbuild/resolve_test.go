@@ -11,6 +11,7 @@ import (
 // extensionInputsFromCells must derive fusibility solely from the cell strategy,
 // so the runtime cell planner remains the single classifier of record.
 func TestExtensionInputsFromCells(t *testing.T) {
+	t.Parallel()
 	cells := []subprocess.CellSpec{
 		{
 			Strategy: subprocess.CellStrategyPackedGo, Language: "go",
@@ -49,6 +50,7 @@ func TestExtensionInputsFromCells(t *testing.T) {
 // A Pig 0.84 factory imports the legacy SDK module path, a distinct Go type from
 // the fused registry's sdk.Factory. It must stay a subprocess cell (AK-001).
 func TestLegacySDKPackedGoCellIsNotFusible(t *testing.T) {
+	t.Parallel()
 	legacy := subprocess.CellSpec{
 		Key: "packed-go:legacy", Strategy: subprocess.CellStrategyPackedGo, Language: "go", SDK: extsource.LegacyGoSDKModulePath,
 		Extensions: []subprocess.ExtConfig{{Name: "ask", SDKName: extsource.LegacyGoSDKModulePath, Source: "/ext/ask", Package: "example.com/ask", ModulePath: "example.com/ask", Factory: "Extension"}},

@@ -209,6 +209,7 @@ func (k *kqueueNotifier) movedAwayAndBack(t *testing.T, f *watcherFixture, dir s
 // to no one. It is in the notifier's list, so `keepWatches` finds nothing lost, and no event is left that names it: the watcher
 // adds it again.
 func TestTheBaseMarkAddsTheTreeDirectoryAgainThatKqueueHoldsForItsRenameAloneWhenItIsBack(t *testing.T) {
+	t.Parallel()
 	parent := realOf(t, tempRoot(t))
 	base := filepath.Join(parent, "app")
 	writeFiles(t, base, map[string]string{"core.ts": "v1", "sub/inner.ts": "inner"})
@@ -233,6 +234,7 @@ func TestTheBaseMarkAddsTheTreeDirectoryAgainThatKqueueHoldsForItsRenameAloneWhe
 // The same for a directory watched alone, an ancestor of a recorded file that is not there yet: the one a case of the watcher's
 // identity tests moves, here in kqueue's way.
 func TestTheBaseMarkAddsTheDirectoryAgainThatKqueueHoldsForItsRenameAloneWhenItIsBack(t *testing.T) {
+	t.Parallel()
 	top := realOf(t, tempRoot(t))
 	dir := filepath.Join(top, "d")
 	file := filepath.Join(dir, "sub", "entry.ts")
@@ -265,6 +267,7 @@ func TestTheBaseMarkAddsTheDirectoryAgainThatKqueueHoldsForItsRenameAloneWhenItI
 // A tree of thousands of directories moved away and back is one `Add` more (two with the two events that name it), not one for
 // each directory: the watches under it were not ended by its rename.
 func TestTheBaseMarkAddsAgainOnlyTheDirectoryKqueueHoldsForItsRenameAloneNotTheTreeUnderIt(t *testing.T) {
+	t.Parallel()
 	parent := realOf(t, tempRoot(t))
 	base := filepath.Join(parent, "app")
 	files := map[string]string{"core.ts": "v1"}

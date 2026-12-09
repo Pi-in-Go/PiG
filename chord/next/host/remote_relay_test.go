@@ -972,6 +972,7 @@ func (l *listeningLink) recorded() []weak.Pointer[byte] {
 }
 
 func TestRelayReceivedBuffers(t *testing.T) {
+	t.Parallel()
 	// Ports "received buffers at a relay › are not kept by the parts of a relayed hold after its message was handled".
 	t.Run("are not kept by the parts of a relayed hold after its message was handled", func(t *testing.T) {
 		workers := newRawWorkers(t, rawWorkerOptions{})
@@ -996,6 +997,7 @@ func TestRelayReceivedBuffers(t *testing.T) {
 }
 
 func TestRelayMixedCodecs(t *testing.T) {
+	t.Parallel()
 	// Ports "mixed codecs › relay between a binary tab link and a text route link".
 	t.Run("relay between a binary tab link and a text route link", func(t *testing.T) {
 		rel := relay(t, relayedOptions{TabCodec: link.BinaryCodec, RouteCodec: link.TextCodec})

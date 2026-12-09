@@ -132,6 +132,7 @@ func parkTimeoutOf(t *testing.T, err error) *data.ChordError {
 // Mirrors "calls on a loading local reference › are queued and sent in the order they were made once it is live, before later
 // calls".
 func TestParkedCallsAreQueuedAndSentInTheOrderTheyWereMade(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	first, second := h.park("a", chordctx.Background()), h.park("b", chordctx.Background())
 	if !h.calls.waiting() {
@@ -165,6 +166,7 @@ func TestParkedCallsAreQueuedAndSentInTheOrderTheyWereMade(t *testing.T) {
 // Mirrors "keep their order when a handler calls the reference while they are sent: its call queues behind them": the call a
 // handler makes is queued behind the rest, sent in the same flush, and a new call waits behind calls being sent.
 func TestParkedCallsKeepTheirOrderWhenAHandlerCallsWhileTheyAreSent(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	var waitingDuringSend bool
 	h.during["call"] = func() {
@@ -195,6 +197,7 @@ func TestParkedCallsKeepTheirOrderWhenAHandlerCallsWhileTheyAreSent(t *testing.T
 // Mirrors "are checked against their deadline when sent: one that passed while earlier ones ran is not sent": the clock moves
 // while no timer can fire (`vi.setSystemTime`).
 func TestParkedCallsAreCheckedAgainstTheirDeadlineWhenSent(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, 10*time.Millisecond)
 	h.during["block"] = func() { h.loop.skew.Add(30) }
 	first, second := h.park("block", chordctx.Background()), h.park("b", chordctx.Background())
@@ -215,6 +218,7 @@ func TestParkedCallsAreCheckedAgainstTheirDeadlineWhenSent(t *testing.T) {
 
 // Mirrors "reject unavailable/park_timeout at the reference's readyTimeout, measured from each call".
 func TestParkedCallsRejectAtTheReadyTimeoutMeasuredFromEachCall(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, 100*time.Millisecond)
 	first := h.park("a", chordctx.Background())
 	h.advance(60)
@@ -240,6 +244,7 @@ func TestParkedCallsRejectAtTheReadyTimeoutMeasuredFromEachCall(t *testing.T) {
 
 // The deadline's milliseconds are written as JavaScript writes the number: a fraction keeps its digits.
 func TestParkedCallsTheTimeoutInTheMessageIsAJavaScriptNumber(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, 1500*time.Microsecond)
 	result := h.park("a", chordctx.Background())
 	h.advance(1)
@@ -251,6 +256,7 @@ func TestParkedCallsTheTimeoutInTheMessageIsAJavaScriptNumber(t *testing.T) {
 
 // Mirrors "reject at once when their caller cancels; the others stay queued".
 func TestParkedCallsRejectAtOnceWhenTheirCallerCancels(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	cancelled := h.park("a", ctx)
@@ -279,6 +285,7 @@ func TestParkedCallsRejectAtOnceWhenTheirCallerCancels(t *testing.T) {
 // Go-only order of the same listener: Pi's runs inside `abort()`, the host's as a microtask after the cancelling section, so a flush
 // that comes first meets a call whose caller cancelled: it rejects it with the reason and does not send it (parked.ts:46-51).
 func TestParkedCallsAFlushBeforeTheCancelListenerRanDoesNotSendTheCancelledCall(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	cancelled := h.park("a", ctx)
@@ -300,6 +307,7 @@ func TestParkedCallsAFlushBeforeTheCancelListenerRanDoesNotSendTheCancelledCall(
 
 // Mirrors `signal?.throwIfAborted()`: a call whose context is aborted already is not queued, and returns the abort reason.
 func TestParkedCallsAnAbortedCallerIsNotQueued(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	reason := errors.New("gone before it began")
@@ -318,6 +326,7 @@ func TestParkedCallsAnAbortedCallerIsNotQueued(t *testing.T) {
 // Mirrors "reject released when the reference is released; nothing runs", and "reject with the cause when the object fails":
 // the queue is rejected with the error the reference gives, every call, deadlines and cancellations stopped.
 func TestParkedCallsRejectedWithTheQueue(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	ctx, _ := chordctx.WithCancel(chordctx.Background())
 	results := []*parkedCallResult{h.park("a", chordctx.Background()), h.park("b", ctx)}
@@ -337,6 +346,7 @@ func TestParkedCallsRejectedWithTheQueue(t *testing.T) {
 // Mirrors "stop being sent when one's handler releases the reference: the rest reject released (race 15)": the handler of
 // the first call releases the reference (it rejects the queue and it is no longer live): the second is not sent.
 func TestParkedCallsStopBeingSentWhenAHandlerReleasesTheReference(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	released := data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: "app.gated: released"}, nil)
 	h.during["release"] = func() {
@@ -359,6 +369,7 @@ func TestParkedCallsStopBeingSentWhenAHandlerReleasesTheReference(t *testing.T) 
 
 // Own test of `if (!live()) return`: while the reference is not live the rest stays queued, their deadlines running.
 func TestParkedCallsStayQueuedWhileTheReferenceIsNotLive(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	result := h.park("a", chordctx.Background())
 	h.live = false
@@ -375,6 +386,7 @@ func TestParkedCallsStayQueuedWhileTheReferenceIsNotLive(t *testing.T) {
 // link": a deadline is set once, when the call is parked, and a link dropping and coming back sends nothing and renews
 // nothing.
 func TestParkedCallsKeepOneDeadlineAcrossReconnects(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	result := h.park("a", chordctx.Background())
 	h.advance(600)
@@ -391,6 +403,7 @@ func TestParkedCallsKeepOneDeadlineAcrossReconnects(t *testing.T) {
 
 // Own test of the queue's order after calls left it: forty calls, the odd ones cancelled (enough to compact), then flushed.
 func TestParkedCallsKeepTheirOrderAfterManyLeft(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	var kept []*parkedCallResult
 	var cancelled []*parkedCallResult
@@ -436,6 +449,7 @@ func TestParkedCallsKeepTheirOrderAfterManyLeft(t *testing.T) {
 // Own test of Promise semantics the queue relies on: a result settles once, and `then` runs a microtask after it settled,
 // also when it was settled already.
 func TestParkedCallResultSettlesOnceAndThenRunsAsAMicrotask(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	result := newParkedCallResult()
 	var order []string
@@ -541,6 +555,7 @@ func startLog(t testing.TB, ref *Reference, text string, ctx context.Context) *p
 
 // Mirrors parked.test.ts "calls on a loading local reference › are queued and sent in the order they were made once it is live, before later calls".
 func TestHostParkedCallsOnALoadingLocalReferenceAreQueuedAndSentInTheOrderTheyWereMade(t *testing.T) {
+	t.Parallel()
 	g := gatedLocal(t)
 	defer closeHosts(t, g.Host)
 	ref, err := g.Host.Hold(background, parkedGated, jsonObject("id", float64(1)), GetOptions{})
@@ -566,6 +581,7 @@ func TestHostParkedCallsOnALoadingLocalReferenceAreQueuedAndSentInTheOrderTheyWe
 
 // Mirrors "keep their order when a handler calls the reference while they are sent: its call queues behind them".
 func TestHostParkedCallsKeepTheirOrderWhenAHandlerCallsTheReferenceWhileTheyAreSent(t *testing.T) {
+	t.Parallel()
 	g := gatedLocal(t)
 	defer closeHosts(t, g.Host)
 	ref, err := g.Host.Hold(background, parkedGated, jsonObject("id", float64(1)), GetOptions{})
@@ -588,6 +604,7 @@ func TestHostParkedCallsKeepTheirOrderWhenAHandlerCallsTheReferenceWhileTheyAreS
 
 // Mirrors "stop being sent when one's handler releases the reference: the rest reject released (race 15)".
 func TestHostParkedCallsStopBeingSentWhenOnesHandlerReleasesTheReference(t *testing.T) {
+	t.Parallel()
 	g := gatedLocal(t)
 	defer closeHosts(t, g.Host)
 	ref, err := g.Host.Hold(background, parkedGated, jsonObject("id", float64(1)), GetOptions{})
@@ -612,6 +629,7 @@ func TestHostParkedCallsStopBeingSentWhenOnesHandlerReleasesTheReference(t *test
 // its call was admitted, so the clock cannot move between two sends of one section. Here the check runs on the host: a
 // call parked past its deadline while the object was still loading is not sent when the object goes live.
 func TestHostParkedCallsAreCheckedAgainstTheirDeadlineWhenSent(t *testing.T) {
+	t.Parallel()
 	g := gatedLocal(t)
 	defer closeHosts(t, g.Host)
 	ready := 10 * time.Millisecond
@@ -633,6 +651,7 @@ func TestHostParkedCallsAreCheckedAgainstTheirDeadlineWhenSent(t *testing.T) {
 
 // Mirrors "reject unavailable/park_timeout at the reference's readyTimeout, measured from each call".
 func TestHostParkedCallsRejectAtTheReferencesReadyTimeoutMeasuredFromEachCall(t *testing.T) {
+	t.Parallel()
 	g := gatedLocal(t)
 	defer closeHosts(t, g.Host)
 	ready := 100 * time.Millisecond
@@ -655,6 +674,7 @@ func TestHostParkedCallsRejectAtTheReferencesReadyTimeoutMeasuredFromEachCall(t 
 
 // Mirrors "reject at once when their caller cancels; the others stay queued".
 func TestHostParkedCallsRejectAtOnceWhenTheirCallerCancelsTheOthersStayQueued(t *testing.T) {
+	t.Parallel()
 	g := gatedLocal(t)
 	defer closeHosts(t, g.Host)
 	ref, err := g.Host.Hold(background, parkedGated, jsonObject("id", float64(1)), GetOptions{})
@@ -677,6 +697,7 @@ func TestHostParkedCallsRejectAtOnceWhenTheirCallerCancelsTheOthersStayQueued(t 
 
 // Mirrors "reject released when the reference is released; nothing runs".
 func TestHostParkedCallsRejectReleasedWhenTheReferenceIsReleasedNothingRuns(t *testing.T) {
+	t.Parallel()
 	g := gatedLocal(t)
 	defer closeHosts(t, g.Host)
 	ref, err := g.Host.Hold(background, parkedGated, jsonObject("id", float64(1)), GetOptions{})
@@ -694,6 +715,7 @@ func TestHostParkedCallsRejectReleasedWhenTheReferenceIsReleasedNothingRuns(t *t
 
 // Mirrors "reject with the cause when the object fails".
 func TestHostParkedCallsRejectWithTheCauseWhenTheObjectFails(t *testing.T) {
+	t.Parallel()
 	g := gatedLocal(t)
 	defer closeHosts(t, g.Host)
 	ref, err := g.Host.Hold(background, parkedGated, jsonObject("id", float64(1)), GetOptions{})
@@ -839,6 +861,7 @@ func TestHostParkedCallsOnAReferenceReleasedWhileLoadingWithoutALinkNothingIsSen
 // (its handler rejected the queue while the reference stayed live) is never visited, so never sent; the others are
 // rejected as the queue was.
 func TestParkedCallsACallThatLeftTheQueueDuringTheWalkIsNotSent(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	gone := data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: "app.gated: failed"}, nil)
 	h.during["a"] = func() { h.calls.reject(gone) }
@@ -864,6 +887,7 @@ func TestParkedCallsACallThatLeftTheQueueDuringTheWalkIsNotSent(t *testing.T) {
 // Own test of the Promise a parked call's caller holds: once settled it keeps no reactions, takes any number of later
 // ones (each queued with the settled value) and ignores a second settle.
 func TestParkedCallResultAnAlreadySettledResultTakesReactionsAndKeepsNoneItRan(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	result := newParkedCallResult()
 	var seen []string
@@ -894,6 +918,7 @@ func TestParkedCallResultAnAlreadySettledResultTakesReactionsAndKeepsNoneItRan(t
 // longer in the queue and its listener is stopped: a caller that cancels after the send, in the same section, leaves the queue as it
 // was, and the count of the queue stays right.
 func TestParkedCallsACallerThatCancelsWhileItsCallIsBeingSentLeavesTheQueueAsItWas(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	sent := h.park("a", ctx)
@@ -919,6 +944,7 @@ func TestParkedCallsACallerThatCancelsWhileItsCallIsBeingSentLeavesTheQueueAsItW
 
 // parked.ts `flush`: a call whose deadline is exactly now is expired, not sent (`Date.now() >= due`).
 func TestParkedCallsACallDueExactlyNowIsRejectedNotSent(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	result := h.park("a", chordctx.Background())
 	// The clock reaches the deadline without its timer having fired (timers could not run while earlier calls were sent).
@@ -934,6 +960,7 @@ func TestParkedCallsACallDueExactlyNowIsRejectedNotSent(t *testing.T) {
 
 // parked.ts `flush`: an expired call is skipped, and the calls after it are still sent.
 func TestParkedCallsTheCallsAfterAnExpiredOneAreStillSent(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	expired := h.park("a", chordctx.Background())
 	h.advance(500)
@@ -952,6 +979,7 @@ func TestParkedCallsTheCallsAfterAnExpiredOneAreStillSent(t *testing.T) {
 
 // parked.ts `#reject`: rejecting more calls than the queue compacts at leaves none out, and the queue ends empty.
 func TestParkedCallsRejectingManyCallsRejectsEachOfThemAndEmptiesTheQueue(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	var results []*parkedCallResult
 	for i := range 40 {
@@ -976,6 +1004,7 @@ func TestParkedCallsRejectingManyCallsRejectsEachOfThemAndEmptiesTheQueue(t *tes
 // parked.ts `flush`: calls that leave during the walk (a handler's synchronous part expires many) do not compact the queue
 // under it: the calls after them are all sent, in order.
 func TestParkedCallsManyCallsLeavingDuringTheWalkDoNotMakeItSkipTheRest(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	for i := range 40 {
 		h.park(string(rune('A'+i)), chordctx.Background())
@@ -1013,6 +1042,7 @@ func (c *listenerCountingContext) AfterFunc(func()) func() bool {
 
 // parked.ts `#take`: a call that leaves the queue (here: by its deadline) stops listening to its caller's signal.
 func TestParkedCallsACallThatLeavesTheQueueStopsListeningToItsCallersSignal(t *testing.T) {
+	t.Parallel()
 	h := newParkedHarness(t, time.Second)
 	ctx := &listenerCountingContext{done: make(chan struct{})}
 	result := h.park("a", ctx)

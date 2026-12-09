@@ -291,6 +291,7 @@ func changesOf(watch chord.WatchHandle[delta.JsonValue]) *changes {
 func list(names ...string) []string { return append([]string{}, names...) }
 
 func TestTheWatchersMarksDirtiesEveryPluginWhoseFacetsUsedAChangedFileAndThePluginWhoseDirectoryContainsIt(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	f.mark(filepath.Join(f.root, "contracts", "contract.ts"))
 	expectMarks(t, f.marks(), PluginsState{Dirty: list("@test/a", "@test/b", "@test/contracts"), Install: list()})
@@ -298,6 +299,7 @@ func TestTheWatchersMarksDirtiesEveryPluginWhoseFacetsUsedAChangedFileAndThePlug
 }
 
 func TestTheWatchersMarksDirtiesThePluginOfAFileNoFacetReadYetAsksForAnInstallForAPackageJSON(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	f.mark(filepath.Join(f.root, "a", "new.ts"))
 	f.mark(filepath.Join(f.root, "b", "package.json"))
@@ -309,6 +311,7 @@ func TestTheWatchersMarksDirtiesThePluginOfAFileNoFacetReadYetAsksForAnInstallFo
 }
 
 func TestTheWatchersMarksAsksForDiscoveryForADirectoryUnderARootAndAFacetFileAtAPluginsTopBaseForBaseCode(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	f.mark(filepath.Join(f.root, "c"))
 	if marks := f.marks(); !marks.Set || len(marks.Dirty) != 0 {
@@ -330,6 +333,7 @@ func TestTheWatchersMarksAsksForDiscoveryForADirectoryUnderARootAndAFacetFileAtA
 }
 
 func TestTheWatchersMarksIgnoresNodeModulesAndGit(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	f.mark(filepath.Join(f.root, "a", "node_modules", "x", "index.js"))
 	f.mark(filepath.Join(f.root, "a", ".git", "HEAD"))
@@ -338,6 +342,7 @@ func TestTheWatchersMarksIgnoresNodeModulesAndGit(t *testing.T) {
 }
 
 func TestTheWatchersMarksKeepsTheMarkOfAChangeDuringABuildOnlyAnUnchangedMarkClearsWhenApplied(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	f.mark(filepath.Join(f.root, "a", "own.ts"))
 	snapshot := f.snapshot("@test/a")
@@ -362,6 +367,7 @@ func TestTheWatchersMarksKeepsTheMarkOfAChangeDuringABuildOnlyAnUnchangedMarkCle
 }
 
 func TestTheWatchersMarksFromRealFileEventsPublishingTheMarksToAWatch(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	var watch chord.WatchHandle[delta.JsonValue]
 	f.run(func() {
@@ -401,6 +407,7 @@ func TestTheWatchersMarksFromRealFileEventsPublishingTheMarksToAWatch(t *testing
 // watcher.test.ts › the watcher and single-file plugins (slice 12 §4) › dirties a single-file plugin for a change of its file; a
 // file appearing or disappearing at a root's top sets set.
 func TestTheWatcherAndSingleFilePluginsDirtiesASingleFilePluginForAChangeOfItsFileAFileAppearingOrDisappearingAtARootsTopSetsSet(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	writeFiles(t, f.root, map[string]string{"hello.server.ts": ""})
 	f.settle()
@@ -429,6 +436,7 @@ func TestTheWatcherAndSingleFilePluginsDirtiesASingleFilePluginForAChangeOfItsFi
 }
 
 func TestTheWatcherFixRound1NeverLetsAnOlderBuildsAppliedSnapshotClearANewerEditsMarkAstra(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	file := filepath.Join(f.root, "a", "own.ts")
 	f.mark(file)
@@ -448,6 +456,7 @@ func TestTheWatcherFixRound1NeverLetsAnOlderBuildsAppliedSnapshotClearANewerEdit
 }
 
 func TestTheWatcherFixRound1DropsTheInstallMarkOfAPluginTheNextDiscoveryNoLongerHasExample38(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	f.mark(filepath.Join(f.root, "b", "package.json"))
 	if marks := f.marks(); !reflect.DeepEqual(marks.Install, list("@test/b")) {
@@ -465,6 +474,7 @@ func TestTheWatcherFixRound1DropsTheInstallMarkOfAPluginTheNextDiscoveryNoLonger
 }
 
 func TestTheWatcherFixRound1WatchesADirectoryThatAppearsLaterAndMarksTheFilesInIt(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	writeFiles(t, filepath.Join(f.root, "a", "lib"), map[string]string{"first.ts": ""})
 	eventually(t, 5*time.Second, `dirty ["@test/a"]`, func() bool { return reflect.DeepEqual(f.marks().Dirty, list("@test/a")) })
@@ -478,6 +488,7 @@ func TestTheWatcherFixRound1WatchesADirectoryThatAppearsLaterAndMarksTheFilesInI
 }
 
 func TestTheWatcherAndLinksSurvivesALinkLoopCreatedUnderARootItsStatNeverEscapesTheCallbackAndStillMarksItSol(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	testenv.Symlink(t, "loop", filepath.Join(f.root, "a", "loop"))
 	eventually(t, 5*time.Second, `dirty ["@test/a"]`, func() bool { return reflect.DeepEqual(f.marks().Dirty, list("@test/a")) })
@@ -487,6 +498,7 @@ func TestTheWatcherAndLinksSurvivesALinkLoopCreatedUnderARootItsStatNeverEscapes
 // Not upstream's: the cases of watcher.ts's own rules that upstream's file events do not reach.
 
 func TestTheWatcherRemovingAWatchedRootOrBaseDirectoryMarksSetAndBaseAsFsWatchReportsIt(t *testing.T) {
+	t.Parallel()
 	root := realOf(t, tempRoot(t))
 	base := realOf(t, tempRoot(t))
 	// The base directory's source file is what the watcher recorded at its start: the directory's removal is its loss.
@@ -507,6 +519,7 @@ func TestTheWatcherRemovingAWatchedRootOrBaseDirectoryMarksSetAndBaseAsFsWatchRe
 }
 
 func TestTheWatcherAfterCloseOnlyAPluginLinkedFromOutsideGetsItsWatchAgain(t *testing.T) {
+	t.Parallel()
 	// watcher.ts has no closed flag: `close` clears the trees, and the next discovery puts the watches of linked plugin
 	// directories back (roots and base code are put back by the constructor only).
 	elsewhere := realOf(t, tempRoot(t))
@@ -536,6 +549,7 @@ func TestTheWatcherAfterCloseOnlyAPluginLinkedFromOutsideGetsItsWatchAgain(t *te
 // outside the section: here it is held back, and the host stays free (its sections run, the failure is reported) until it
 // is let go; join waits for it.
 func TestTheWatcherClosesTheSystemWatcherOutsideTheHostsLockAndJoinWaitsForIt(t *testing.T) {
+	t.Parallel()
 	base := realOf(t, tempRoot(t))
 	f := watcherOver(t, nil, base)
 	closing, release, closed := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -603,6 +617,7 @@ func (w discoveryAfterWatchTree) WatchTree(dir string) ([]string, bool) {
 // watched across discoveries, in both orders of the request and a discovery, with the directories under it; a directory made in
 // it afterwards gets its watch when its event is handled.
 func TestATreeTheWatcherWasAskedToWatchStaysWatchedAcrossDiscoveries(t *testing.T) {
+	t.Parallel()
 	orders := []struct {
 		name  string
 		steps func(f *watcherFixture, tree string) bool
@@ -646,6 +661,7 @@ func TestATreeTheWatcherWasAskedToWatchStaysWatchedAcrossDiscoveries(t *testing.
 // watcher.ts:177-181: a discovery drops the tree of a plugin directory linked from outside the roots once its link is gone
 // from the root. A tree the watcher was asked to watch changes nothing of that, and stays.
 func TestADiscoveryDropsTheTreeOfAPluginWhoseLinkIsGoneAndKeepsATreeTheWatcherWasAskedToWatch(t *testing.T) {
+	t.Parallel()
 	elsewhere := realOf(t, tempRoot(t))
 	dir := realOf(t, writePlugin(t, elsewhere, "linked", "@test/linked", map[string]string{"worker.ts": ""}, nil))
 	root := realOf(t, tempRoot(t))
@@ -676,6 +692,7 @@ func TestADiscoveryDropsTheTreeOfAPluginWhoseLinkIsGoneAndKeepsATreeTheWatcherWa
 // an apply that runs beside a test's edit discovers at any moment (reload_rollout_test.go, two rollouts back to back): such a
 // discovery dropped the barrier's tree, the directory made next got no watch, and Settle timed out.
 func TestTheBarrierReturnsWhenADiscoveryLandsBetweenItsWatchTreeAndItsDirectory(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	pluginstest.Settle(t, discoveryAfterWatchTree{f})
 }

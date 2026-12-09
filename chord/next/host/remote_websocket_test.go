@@ -83,6 +83,7 @@ func (s *connectingSocket) open() {
 }
 
 func TestWebSocketLinksOverALoopbackServer(t *testing.T) {
+	t.Parallel()
 	t.Run("carry a live reference both ways; the client's hello waits for open", func(t *testing.T) {
 		_, url := wsLoopback(t, 0)
 		conn, resp, err := websocket.DefaultDialer.Dial(url, nil)

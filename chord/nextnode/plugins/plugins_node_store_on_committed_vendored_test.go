@@ -144,6 +144,7 @@ func vendoredNode(t *testing.T, tree string, env []string, script func(pi func(s
 }
 
 func TestTheVendoredTreesStoreAnnouncesItsCommits(t *testing.T) {
+	t.Parallel()
 	nodeTree, err := extractNode(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -181,6 +182,7 @@ func TestTheVendoredTreesStoreAnnouncesItsCommits(t *testing.T) {
 // FacetThatDoesNotAdmitItsPrincipal runs the tree's sender against the Go facet); this is the tree's file being the
 // one the Go port follows.
 func TestTheClientTreesIngestFacetAsksAdmit(t *testing.T) {
+	t.Parallel()
 	output, err := vendoredNode(t, shClientTree(t), nil, func(pi func(string) string) string {
 		return `const ingest = await import(` + pi("telemetry-ingest/index.ts") + `);
 const source = ingest.telemetryIngestFacet.toString();

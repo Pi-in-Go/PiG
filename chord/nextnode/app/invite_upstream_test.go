@@ -28,6 +28,7 @@ func postJSON(s *kitServer, path string, body any, headers map[string]string) re
 }
 
 func TestInvitesSignTheInviteeInAsTheChosenPrincipalOnceOnlyTheOwnerInvites(t *testing.T) {
+	t.Parallel()
 	s := inviteServer(t, ownerPrincipal())
 	defer s.close()
 	_, ownerToken, _ := s.issue(ownerPrincipal(), "owner", "device")
@@ -65,6 +66,7 @@ func TestInvitesSignTheInviteeInAsTheChosenPrincipalOnceOnlyTheOwnerInvites(t *t
 }
 
 func TestInvitesAcceptTheOwnerTheAppChoseAndRefuseAnotherUser(t *testing.T) {
+	t.Parallel()
 	s := inviteServer(t, adaUser())
 	defer s.close()
 	_, other, _ := s.issue(bobUser(), "bob", "device")

@@ -16,6 +16,7 @@ import (
 // --- 24-keyed-members.ts -------------------------------------------------------------------------------------------
 
 func TestExample24KeyedMembers(t *testing.T) {
+	t.Parallel()
 	profile := exObj(exProp("name", exStr()), exProp("status", exStr()))
 	profiles := exDefineState("profiles", documents.DocumentOptions{
 		Schema:  profile,

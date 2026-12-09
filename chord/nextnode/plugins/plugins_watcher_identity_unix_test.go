@@ -10,6 +10,7 @@ import (
 
 // The identity of a link is its own, never the target's (Pi's `lstatSync`): a link to a directory moved away does not follow it.
 func TestIdentityOfALinkIsNotTheIdentityOfItsTarget(t *testing.T) {
+	t.Parallel()
 	top := realOf(t, tempRoot(t))
 	dir := filepath.Join(top, "d")
 	if err := os.Mkdir(dir, 0o755); err != nil {

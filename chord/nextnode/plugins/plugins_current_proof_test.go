@@ -10,6 +10,7 @@ import (
 // Proof of Plugins.current(kind) and Plugins.watchBase(inputs) (plugins.ts) as the component hands them out.
 
 func TestPluginsCurrentIsEmptyBeforeAKindsFirstUseThenItsBuiltSet(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	c := pcNew(t, root)
@@ -29,6 +30,7 @@ func TestPluginsCurrentIsEmptyBeforeAKindsFirstUseThenItsBuiltSet(t *testing.T) 
 }
 
 func TestPluginsWatchBaseSetsBaseWhileARecordedFileDiffersFromItsBytes(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcItemPlugin(t, root, "a", "a1")
 	c := pcNew(t, root)

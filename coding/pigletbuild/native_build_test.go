@@ -13,6 +13,7 @@ import (
 )
 
 func TestOverlayCellsLeavesSourceTreeUntouched(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	cellsDir := filepath.Join(root, "coding", "extension", "host", "cellpack", "cells")
 	if err := os.MkdirAll(cellsDir, 0o755); err != nil {
@@ -51,6 +52,7 @@ func TestOverlayCellsLeavesSourceTreeUntouched(t *testing.T) {
 }
 
 func TestRenderFuseRegistryDefersFactoryConstruction(t *testing.T) {
+	t.Parallel()
 	got := renderFuseRegistry([]fusedEntry{{Name: "trace", Pkg: "ext_trace", Package: "example.com/extensions/trace", Factory: "Extension"}})
 	if strings.Contains(got, "Extension().RunWithConn") {
 		t.Fatalf("generated registry eagerly constructs extension factory:\n%s", got)
@@ -61,6 +63,7 @@ func TestRenderFuseRegistryDefersFactoryConstruction(t *testing.T) {
 }
 
 func TestOverlayFuseImportsFactoryPackageWithoutWritingGoMod(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	fuseDir := filepath.Join(root, "coding", "extension", "host", "fusepack")
 	if err := os.MkdirAll(fuseDir, 0o755); err != nil {
@@ -113,6 +116,7 @@ func TestOverlayFuseImportsFactoryPackageWithoutWritingGoMod(t *testing.T) {
 }
 
 func TestOverlayFuseCompilesExtensionWithInternalPackages(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	sdkRoot, err := filepath.Abs(filepath.Join("..", "..", "extensions", "sdk"))
 	if err != nil {
@@ -187,6 +191,7 @@ func Extension() *sdk.Extension { return sdk.New(shared.Name()) }
 // frontendpack, pins its module, and leaves the fused-extension registry as
 // it is.
 func TestOverlayFuseRegistersFrontendMember(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	sdkRoot, err := filepath.Abs(filepath.Join("..", "..", "extensions", "sdk"))
 	if err != nil {
@@ -256,6 +261,7 @@ func Frontend() frontend.Frontend { return member{} }
 }
 
 func TestPigletBinaryBuildArgsBakesReleaseVersionOnly(t *testing.T) {
+	t.Parallel()
 	bare := pigletBinaryBuildArgs("/tmp/pig-x", "", "", nil)
 	if strings.Contains(strings.Join(bare, " "), "github.com/Pi-in-Go/PiG/coding/cli.PigletBinaryVersion") {
 		t.Fatalf("no release version should bake no version: %v", bare)
@@ -274,6 +280,7 @@ func TestPigletBinaryBuildArgsBakesReleaseVersionOnly(t *testing.T) {
 }
 
 func TestPigletBinaryBuildArgsDisablesAutomaticVCSStamping(t *testing.T) {
+	t.Parallel()
 	for _, version := range []string{"", "1.2.3"} {
 		args := pigletBinaryBuildArgs("/tmp/pig-x", version, "", nil)
 		if !slices.Contains(args, "-buildvcs=false") {
@@ -285,6 +292,7 @@ func TestPigletBinaryBuildArgsDisablesAutomaticVCSStamping(t *testing.T) {
 // A Piglet Binary is a redistributable artifact, so it must not carry debug
 // symbols or absolute build paths regardless of whether a release version is set.
 func TestPigletBinaryBuildArgsStripsAndTrims(t *testing.T) {
+	t.Parallel()
 	for _, version := range []string{"", "1.2.3"} {
 		joined := strings.Join(pigletBinaryBuildArgs("/tmp/pig-x", version, "", nil), " ")
 		if !strings.Contains(joined, "-trimpath") {
@@ -297,6 +305,7 @@ func TestPigletBinaryBuildArgsStripsAndTrims(t *testing.T) {
 }
 
 func TestSourceBuildEnvUsesCheckoutWorkspace(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	env := []string{"PATH=/bin", "GOWORK=off", "GOFLAGS=-mod=mod -modcacherw"}
 	if got := sourceBuildEnv(root, env); strings.Join(got, "\n") != strings.Join(env, "\n") {

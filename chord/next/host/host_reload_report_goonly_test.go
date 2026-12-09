@@ -54,6 +54,7 @@ func reloadReportParkedOverAnOpenOldAttempt(t *testing.T) (host Host, pure *Refe
 }
 
 func TestReloadReportARetriedObjectWithAnOpenOldAttemptReportsWhatItsReadinessFindsAfterTheCommitsPublicationNotBefore(t *testing.T) {
+	t.Parallel()
 	host, pure, held, bumping := reloadReportParkedOverAnOpenOldAttempt(t)
 	defer closeHosts(t, host)
 	defer held.open.fire()
@@ -77,6 +78,7 @@ func TestReloadReportARetriedObjectWithAnOpenOldAttemptReportsWhatItsReadinessFi
 }
 
 func TestReloadReportARetriedObjectWithAnOpenOldAttemptStillReportsTheCauseOfItsReadinessWhenNothingServesWhatItWaitsFor(t *testing.T) {
+	t.Parallel()
 	host, pure, held, bumping := reloadReportParkedOverAnOpenOldAttempt(t)
 	defer closeHosts(t, host)
 	defer held.open.fire()

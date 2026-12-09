@@ -17,6 +17,7 @@ import (
 // --- 03-derives.ts -------------------------------------------------------------------------------------------------
 
 func TestExample03Derives(t *testing.T) {
+	t.Parallel()
 	notes := exLocal("example.notes", contracts.Params{},
 		contracts.Mem("titles", exArr(exStr())), contracts.Mem("count", exInt()),
 		contracts.Mem("add", contracts.NewMethod(exObj(exProp("text", exStr())))))

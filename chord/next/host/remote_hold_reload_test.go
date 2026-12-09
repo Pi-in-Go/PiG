@@ -161,6 +161,7 @@ func rhLinks(t testing.TB, l *linkedHosts) {
 }
 
 func TestHoldsAcrossAReload(t *testing.T) {
+	t.Parallel()
 	// hold.test.ts: holds across a reload (slice 7b §6) › a restarted object's holds see loading, then a fresh bound
 	t.Run("a restarted object's holds see loading, then a fresh bound", func(t *testing.T) {
 		s := linked(t, func(h FacetHost) error { return rhServeShown(h, "v1", true) }, linkedOptions{})
@@ -464,6 +465,7 @@ func TestHoldsAcrossAReload(t *testing.T) {
 
 // hold.test.ts: holds across more than one reload (fix round 1) › keeps a real subscriber when a changed constant later becomes dynamic
 func TestHoldsAcrossMoreThanOneSwapKeepsARealSubscriberWhenAChangedConstantLaterBecomesDynamic(t *testing.T) {
+	t.Parallel()
 	kind := mustKind(contracts.NewHostKind("sol-server"))
 	typ := mustContract(contracts.Remote("sol.wire", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{},
@@ -532,6 +534,7 @@ func TestHoldsAcrossMoreThanOneSwapKeepsARealSubscriberWhenAChangedConstantLater
 
 // hold.test.ts: a hold after its object's live failure (final review) › follows a member re-exposing another object's source until the admitted commits published (audit A10)
 func TestAHoldAfterItsObjectsLiveFailureFollowsAMemberReExposingAnotherObjectsSourceUntilTheAdmittedCommitsPublished(t *testing.T) {
+	t.Parallel()
 	point := contracts.Obj(contracts.Prop("n", contracts.Int()))
 	a := mustContract(contracts.Local("app.foreign", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("x", point)},
@@ -590,6 +593,7 @@ func TestAHoldAfterItsObjectsLiveFailureFollowsAMemberReExposingAnotherObjectsSo
 
 // hold.test.ts: a hold across a reload whose mapping fails (final review) › gets the member's failure in its fresh bound and heals with the new source (Sol, audit A9)
 func TestAHoldAcrossASwapWhoseMappingFailsGetsTheMembersFailureInItsFreshBoundAndHealsWithTheNewSource(t *testing.T) {
+	t.Parallel()
 	w1 := mustContract(contracts.Remote("app.swap-failed", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{}, HostAddress: exServerAddress,
 		State: []contracts.RemoteStateEntry{contracts.StateEntry("x", contracts.Int())},
@@ -832,6 +836,7 @@ func TestHoldsAcrossAReloadAReferenceMadeDuringAVersionDroppingReloadsDrainJoins
 // hold.test.ts: holds across a reload (slice 7b §6) › two references sharing one hold (decision "References share one wire
 // hold") follow a restart, a dropped version and a removal together
 func TestHoldsAcrossAReloadTwoReferencesSharingOneHoldFollowARestartADroppedVersionAndARemovalTogether(t *testing.T) {
+	t.Parallel()
 	s := linked(t, func(h FacetHost) error { return rhServeShown(h, "v1", true) }, linkedOptions{})
 	a := refGet(t, s.Client, rhShown, jsonObject())
 	b := refGet(t, s.Client, rhShown, jsonObject())

@@ -539,6 +539,7 @@ func keptServePlaced(t testing.TB, h FacetHost, n int, ran *keptRan, opened, gat
 }
 
 func TestHoldCallsInFlightAcrossALoadingUnbindThroughARelay(t *testing.T) {
+	t.Parallel()
 	key := Session.Address(jsonObject("id", "S1")).Key
 	// start is a relay whose worker serves `PlacedKept` as code 1, its `ping` waiting for gate (nil: not waiting).
 	start := func(t *testing.T, ran *keptRan, gate signal) *relayed {

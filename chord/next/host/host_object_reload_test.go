@@ -206,6 +206,7 @@ func reloadWantObjects(t testing.TB, report ReloadReport, want ...ReloadedObject
 // --- reload: fates (slice 7b §4) ------------------------------------------------------------------------------------------
 
 func TestReloadFatesRestartsALiveObjectItsDocumentsKeptNewCodeForNewCalls(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return reloadServePure(t, h, "v1", 1, nil) }, loadedOptions{})
 	defer closeHosts(t, host)
 	pure := mustGet(t, host, reloadPure, jsonObject())
@@ -229,6 +230,7 @@ func TestReloadFatesRestartsALiveObjectItsDocumentsKeptNewCodeForNewCalls(t *tes
 }
 
 func TestReloadFatesShowsTheOldAttemptLiveWhileItDrainsClosesItsNativesWithReasonReloadThenOpensTheNewOnes(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var closes []string
 	push := func(text string) {
@@ -306,6 +308,7 @@ func TestReloadFatesShowsTheOldAttemptLiveWhileItDrainsClosesItsNativesWithReaso
 // (`oldServes`, object.ts:367 `binds(old.served.provider, version, fingerprint)`); a consumer of the new version, which only the
 // restart's successor serves, sees what the object shows (`loading`) while the old attempt drains.
 func TestReloadFatesShowsTheOldAttemptLiveOnlyToTheConsumersItsVersionBindsNotToOnesOfTheNewVersionWhileItDrains(t *testing.T) {
+	t.Parallel()
 	next := adaptedEvolve(reloadPure, func(e *contracts.LocalEditor) *contracts.LocalEditor {
 		return e.State("n", contracts.Obj(contracts.Prop("value", contracts.Int())))
 	})
@@ -345,6 +348,7 @@ func TestReloadFatesShowsTheOldAttemptLiveOnlyToTheConsumersItsVersionBindsNotTo
 }
 
 func TestReloadFatesEndsTheObjectsOfARemovedTypeItsHoldersWaitNotServedAndBindAgainWhenItIsServedAgain(t *testing.T) {
+	t.Parallel()
 	host, errs := loaded(t, func(h FacetHost, _ FacetSelf) error { return reloadServePure(t, h, "v1", 1, nil) }, loadedOptions{})
 	defer closeHosts(t, host)
 	pure := mustHold(t, host, reloadPure, jsonObject())
@@ -389,6 +393,7 @@ func TestReloadFatesEndsTheObjectsOfARemovedTypeItsHoldersWaitNotServedAndBindAg
 }
 
 func TestReloadFatesALiveLocalDependentOfARemovedTypeKeepsItsLastValueServedAgainItsDeriveHealsOneFrame(t *testing.T) {
+	t.Parallel()
 	panelType := mustContract(declareLocal("app.panel", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("text", contracts.Str())},
 	}))
@@ -429,6 +434,7 @@ func TestReloadFatesALiveLocalDependentOfARemovedTypeKeepsItsLastValueServedAgai
 }
 
 func TestReloadFatesRetriesAFailedObjectOnTheNewCode(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(reloadPure, func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) {
 			return contracts.MembersImplementation{}, errors.New("bug")
@@ -447,6 +453,7 @@ func TestReloadFatesRetriesAFailedObjectOnTheNewCode(t *testing.T) {
 }
 
 func TestReloadFatesReportsARestartParkedWhoseNewFactoryNeedsAMissingDependencyItGoesLiveOnceThatIsServed(t *testing.T) {
+	t.Parallel()
 	dep := mustContract(declareLocal("app.dep", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("name", contracts.Str())},
 	}))
@@ -496,6 +503,7 @@ func TestReloadFatesReportsARestartParkedWhoseNewFactoryNeedsAMissingDependencyI
 // --- reload: a restart's old attempt (rules 1-4) ---------------------------------------------------------------------------
 
 func TestReloadARestartLetsARunningCallFinishOnTheOldAttemptsHandlesANewCallWaitsAtTheGateForTheNewCode(t *testing.T) {
+	t.Parallel()
 	held := newReloadGate()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return reloadServePure(t, h, "v1", 1, reloadGates(held)) }, loadedOptions{})
 	defer closeHosts(t, host)
@@ -514,6 +522,7 @@ func TestReloadARestartLetsARunningCallFinishOnTheOldAttemptsHandlesANewCallWait
 }
 
 func TestReloadARestartOldWorkWritesADocumentWhoseVersionTheReloadRaisesTheNewCodeMigratesWhatItWrote(t *testing.T) {
+	t.Parallel()
 	v2, err := documents.DefineDocument("doc", documents.DocumentOptions{
 		Schema:  contracts.Obj(contracts.Prop("n", contracts.Int()), contracts.Prop("unit", contracts.Str())),
 		Version: 2,
@@ -583,6 +592,7 @@ func TestReloadARestartOldWorkWritesADocumentWhoseVersionTheReloadRaisesTheNewCo
 }
 
 func TestReloadARestartBindsTheNewAttemptsRequestsBeforeReleasingTheOldOnesADependencyHeldOnlyByItNeverEnds(t *testing.T) {
+	t.Parallel()
 	depType := mustContract(declareLocal("app.dep", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
 		Members: []contracts.LocalEntry{
@@ -637,6 +647,7 @@ func TestReloadARestartBindsTheNewAttemptsRequestsBeforeReleasingTheOldOnesADepe
 }
 
 func TestReloadARestartReBindsMembersByNameOneFrameFromTheLastValueAndRebuildsInternalDerives(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return reloadServePure(t, h, "v1", 1, nil) }, loadedOptions{})
 	defer closeHosts(t, host)
 	pure := mustGet(t, host, reloadPure, jsonObject())
@@ -661,6 +672,7 @@ func TestReloadARestartReBindsMembersByNameOneFrameFromTheLastValueAndRebuildsIn
 }
 
 func TestReloadARestartStopsItsRoutinesAtOnceTheirCallsDrainBeforeTheNewOnesStart(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var events []string
 	push := func(text string) {
@@ -711,6 +723,7 @@ func TestReloadARestartStopsItsRoutinesAtOnceTheirCallsDrainBeforeTheNewOnesStar
 }
 
 func TestReloadARestartStartsAWritableAtItsNewInitialValueAndReplacesTheContributionsInOneBatch(t *testing.T) {
+	t.Parallel()
 	tools, err := registries.DefineRegistry[any, any]("app.tools", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	var mu sync.Mutex
@@ -773,6 +786,7 @@ func TestReloadARestartStartsAWritableAtItsNewInitialValueAndReplacesTheContribu
 // --- reload: a stuck routine call past the drain ---------------------------------------------------------------------------
 
 func TestReloadAStuckRoutineCallPastTheDrainAnOldRoutineCallStuckPastTheReloadDrainBoundDrainTimeoutTheOldAttemptSealedItsCommitRefused(t *testing.T) {
+	t.Parallel()
 	stuck := newSignal()
 	t.Cleanup(stuck.fire)
 	late := make(chan error, 1)
@@ -838,6 +852,7 @@ func reloadContainsKind(kinds []HostErrorKind, kind HostErrorKind) bool {
 // --- reload: GC -----------------------------------------------------------------------------------------------------------
 
 func TestReloadGCCollectsARestartsOldAttemptAndItsClosuresOnceItEnded(t *testing.T) {
+	t.Parallel()
 	held := newReloadGate()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return reloadServePure(t, h, "v1", 1, reloadGates(held)) }, loadedOptions{})
 	defer closeHosts(t, host)
@@ -859,6 +874,7 @@ func TestReloadGCCollectsARestartsOldAttemptAndItsClosuresOnceItEnded(t *testing
 }
 
 func TestReloadGCCollectsARemovedTypesObjectsItsProviderItsRegistryEntriesAndTheOldFacetsCode(t *testing.T) {
+	t.Parallel()
 	names, err := registries.DefineRegistry[any, any]("app.names", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
@@ -903,6 +919,7 @@ func TestReloadGCCollectsARemovedTypesObjectsItsProviderItsRegistryEntriesAndThe
 // --- reload: a parked attempt's handover (fix round 1) --------------------------------------------------------------------
 
 func TestReloadAParkedAttemptsHandoverKeepsADependencyHeldOnlyByAParkedAttemptAliveThroughReload(t *testing.T) {
+	t.Parallel()
 	a := mustContract(declareLocal("astra.a", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{}}))
 	dep := mustContract(declareLocal("astra.dep", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())}, Members: []contracts.LocalEntry{},
@@ -954,6 +971,7 @@ func TestReloadAParkedAttemptsHandoverKeepsADependencyHeldOnlyByAParkedAttemptAl
 }
 
 func TestReloadAParkedAttemptsHandoverBindsReplacementRequestsBeforeReleasingTheParkedPredecessors(t *testing.T) {
+	t.Parallel()
 	a := mustContract(declareLocal("sol.parked", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{}}))
 	b := mustContract(declareLocal("sol.native", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())}, Members: []contracts.LocalEntry{},
@@ -1006,6 +1024,7 @@ func TestReloadAParkedAttemptsHandoverBindsReplacementRequestsBeforeReleasingThe
 // --- reload: two reloads in a row -------------------------------------------------------------------------------------------
 
 func TestReloadTwoReloadsInARowTheSecondDoesNotWaitForTheFirstsOldCallWhichFinishesOnItsOldCodeTheLastCodeServes(t *testing.T) {
+	t.Parallel()
 	held := newReloadGate()
 	closeTimeout := time.Minute
 	host, errs := loaded(t, func(h FacetHost, _ FacetSelf) error { return reloadServePure(t, h, "v1", 1, reloadGates(held)) },
@@ -1037,6 +1056,7 @@ func TestReloadTwoReloadsInARowTheSecondDoesNotWaitForTheFirstsOldCallWhichFinis
 // --- reload: a reference detaching from a parked restart's old attempt (Opus G1) ------------------------------------------
 
 func TestReloadAReferenceDetachingFromAParkedRestartsOldAttemptFollowsTheOldInstanceWhileItsCallDrainsThenKeepsItsLastValueWithTheFailureOnce(t *testing.T) {
+	t.Parallel()
 	missing := mustContract(declareLocal("app.missing", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{}}))
 	held := newReloadGate()
 	closeTimeout := time.Minute
@@ -1086,6 +1106,7 @@ func TestReloadAReferenceDetachingFromAParkedRestartsOldAttemptFollowsTheOldInst
 // --- a live failure: an older version's mapping follows the admitted commits (final review) -------------------------------
 
 func TestALiveFailureAnOlderVersionsMappingFollowsTheAdmittedCommitsStopsAnOlderReferenceAfterItsInstancesAdmittedFinalCommitPublishedAstraG1(t *testing.T) {
+	t.Parallel()
 	v1 := mustContract(declareLocal("app.admitted", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -1150,6 +1171,7 @@ func TestALiveFailureAnOlderVersionsMappingFollowsTheAdmittedCommitsStopsAnOlder
 // --- a native restart: references take their last values after the admitted commits (final review) -------------------------
 
 func TestANativeRestartReferencesTakeTheirLastValuesAfterTheAdmittedCommitsKeepsTheValueOfACommitAdmittedBeforeTheRestartsSealWhileTheNewInstanceOpensSolG1(t *testing.T) {
+	t.Parallel()
 	typ := mustContract(declareLocal("app.restart-admitted", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{},
 		Members: []contracts.LocalEntry{contracts.Mem("x", contracts.Obj(contracts.Prop("n", contracts.Int())))},
@@ -1212,6 +1234,7 @@ func TestANativeRestartReferencesTakeTheirLastValuesAfterTheAdmittedCommitsKeeps
 // Pi spies `Attempt.prototype.retryDependencies` (4 calls: Top, both Lefts, the shared Mid once). Go has no prototype spies, so
 // the walk's visited set is read: every object the retry reached (Core, which is failed, is retried, not passed on), each once.
 func TestObjectParkedWalksADiamondOnOneHostOnceASharedParkedDependencyPassesARetryOnOnceAudit5(t *testing.T) {
+	t.Parallel()
 	typed := func(name string, params contracts.Params) *contracts.Contract {
 		return mustContract(declareLocal(name, contracts.LocalDeclaration{
 			Version: 1, Params: params, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
@@ -1279,6 +1302,7 @@ func TestObjectParkedWalksADiamondOnOneHostOnceASharedParkedDependencyPassesARet
 
 // Mirrors "reload: a restart's readiness while the old attempt drains › shows a failed request while it lasts: a request that recovers shows the object live again, new calls wait".
 func TestReloadReadinessShowsAFailedRequestWhileItLastsARequestThatRecoversShowsTheObjectLiveAgainNewCallsWait(t *testing.T) {
+	t.Parallel()
 	flakyType := mustContract(declareLocal("app.flaky", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
 		Members: []contracts.LocalEntry{contracts.Mem("name", contracts.Str())},
@@ -1346,6 +1370,7 @@ func TestReloadReadinessShowsAFailedRequestWhileItLastsARequestThatRecoversShows
 // Mirrors "reload: old work finishes on old code › old work starts a job, writes documents and tables and reads ... on the old code; the new factory runs after". The live query Pi reads (`self.query`) has no Go counterpart: the
 // table is read through its handle's Page.
 func TestReloadOldWorkStartsAJobWritesDocumentsAndTablesAndReadsOnTheOldCodeTheNewFactoryRunsAfter(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t, true)
 	opened := newEventLog()
 	latch, entered := newSignal(), newSignal()
@@ -1482,6 +1507,7 @@ func TestReloadOldWorkStartsAJobWritesDocumentsAndTablesAndReadsOnTheOldCodeTheN
 
 // Mirrors "reload: the reload drain bound › cuts a call still running at reloadDrainTimeout (released), reports drain_timeout, then the new code serves".
 func TestReloadDrainBoundCutsACallStillRunningAtReloadDrainTimeoutReleasedReportsDrainTimeoutThenTheNewCodeServes(t *testing.T) {
+	t.Parallel()
 	stuck := newReloadGate()
 	t.Cleanup(stuck.open.fire)
 	drain := 300 * time.Millisecond
@@ -1505,6 +1531,7 @@ func TestReloadDrainBoundCutsACallStillRunningAtReloadDrainTimeoutReleasedReport
 
 // Mirrors "reload: the reload drain bound › is at most closeTimeout".
 func TestReloadDrainBoundIsAtMostCloseTimeout(t *testing.T) {
+	t.Parallel()
 	closeTimeout, drain := time.Second, 5*time.Second
 	host := newHost(t, HostOptions{CloseTimeout: &closeTimeout, ReloadDrainTimeout: &drain, OnError: func(HostError) {}})
 	if got := host.(*chordHost).timeouts.reload; got != time.Second {

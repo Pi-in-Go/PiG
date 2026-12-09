@@ -21,6 +21,7 @@ import (
 // --- 30-host-root.ts -----------------------------------------------------------------------------------------------
 
 func TestExample30HostRoot(t *testing.T) {
+	t.Parallel()
 	notes := exLocal("example.notes", contracts.Params{exProp("session", exStr())},
 		contracts.Mem("list", exArr(exStr())), contracts.Mem("add", contracts.NewMethod(exObj(exProp("text", exStr())))))
 	list := exStringListDoc("example.list")

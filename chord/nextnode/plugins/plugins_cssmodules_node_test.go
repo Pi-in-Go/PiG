@@ -98,6 +98,7 @@ const differentialNodeCases = 3000
 // The mapping the facet embeds is, case by case, what Node gives for esbuild's mapping module (Pi's `vm` evaluation and
 // spread, `JSON.stringify`ed), with the keys in the object's order: 3000 generated modules, 0 differences.
 func TestScopeCSSModuleGivesWhatNodeGivesForEsbuildsMappingModuleOverGeneratedCases(t *testing.T) {
+	t.Parallel()
 	oracle := startNodeOracle(t)
 	evaluator := newMappingEvaluator(NodeOptions{})
 	defer evaluator.close()
@@ -157,6 +158,7 @@ func FuzzScopeCSSModuleMatchesNode(f *testing.F) {
 
 // A module that does not evaluate is that module's error: the process stays, and the next module is read.
 func TestMappingEvaluatorReportsAModuleThatDoesNotEvaluateAndGoesOn(t *testing.T) {
+	t.Parallel()
 	evaluator := newMappingEvaluator(NodeOptions{})
 	defer evaluator.close()
 	if _, err := evaluator.Evaluate(context.Background(), `throw new Error("no");`); err == nil || !strings.Contains(err.Error(), "Error: no") {
@@ -175,6 +177,7 @@ func TestMappingEvaluatorReportsAModuleThatDoesNotEvaluateAndGoesOn(t *testing.T
 // A ctx that ends before or during an evaluation is that evaluation's error (its cause) and ends the process; the next
 // evaluation, with a ctx that lives, starts another.
 func TestMappingEvaluatorEndsAnEvaluationWithItsContextAndGoesOnWithTheNext(t *testing.T) {
+	t.Parallel()
 	cause := errors.New("the build was cancelled")
 	minute := time.Minute
 	evaluator := newMappingEvaluator(NodeOptions{ReadyTimeout: &minute})
@@ -204,6 +207,7 @@ func TestMappingEvaluatorEndsAnEvaluationWithItsContextAndGoesOnWithTheNext(t *t
 
 // A closed evaluator evaluates nothing, and close ends its process.
 func TestMappingEvaluatorRefusesAfterCloseAndEndsItsProcess(t *testing.T) {
+	t.Parallel()
 	evaluator := newMappingEvaluator(NodeOptions{})
 	if _, err := evaluator.Evaluate(context.Background(), `module.exports = { default: {} };`); err != nil {
 		t.Fatal(err)
@@ -221,6 +225,7 @@ func TestMappingEvaluatorRefusesAfterCloseAndEndsItsProcess(t *testing.T) {
 // A process that does not answer is killed after NodeOptions.ReadyTimeout, and that is the evaluation's error; the next
 // evaluation starts another process.
 func TestMappingEvaluatorKillsAProcessThatDoesNotAnswer(t *testing.T) {
+	t.Parallel()
 	timeout := 300 * time.Millisecond
 	evaluator := newMappingEvaluator(NodeOptions{ReadyTimeout: &timeout})
 	defer evaluator.close()
@@ -237,6 +242,7 @@ func TestMappingEvaluatorKillsAProcessThatDoesNotAnswer(t *testing.T) {
 // evaluation after it. Here the timer of a slow module fires, the kill is held back until the module has answered, and then
 // it is let go: the next module is evaluated on a live process.
 func TestMappingEvaluatorALateKillOfAnEvaluationDoesNotHitTheNextOne(t *testing.T) {
+	t.Parallel()
 	// ReadyTimeout also bounds finding Node: a loaded machine takes longer than 50 ms to find it, so the process is started under a
 	// minute and only then is the timer of the evaluation shortened.
 	timeout := time.Minute
@@ -276,6 +282,7 @@ func TestMappingEvaluatorALateKillOfAnEvaluationDoesNotHitTheNextOne(t *testing.
 // A build that waits for the evaluator while another build's module runs sees its own cancellation at once, as Pi's does:
 // it does not wait for that module to end.
 func TestMappingEvaluatorACancelledBuildDoesNotWaitForTheEvaluationInFlight(t *testing.T) {
+	t.Parallel()
 	minute := time.Minute
 	evaluator := newMappingEvaluator(NodeOptions{ReadyTimeout: &minute})
 	defer evaluator.close()

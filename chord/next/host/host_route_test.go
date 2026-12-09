@@ -820,6 +820,7 @@ func TestResolveFailuresAndReResolvesAResolveThatEndsItsGoroutineIsARejectedReso
 // route.test.ts › resolve spans (slice 9) › marks a resolve that rejected failed (`resolve_failed`), a root linked to the
 // hold that started it.
 func TestResolveSpansMarkAResolveThatRejectedFailedResolveFailedARootLinkedToTheHoldThatStartedIt(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	options := allRecord(recorder)
 	options.Resolve = func(contracts.Address, func() resolved, context.Context) (resolved, error) {
@@ -869,6 +870,7 @@ func sharedRouteReferences(t *testing.T, r *relayed) float64 {
 // route.test.ts › routes and references sharing one wire hold (decision "References share one wire hold") › a reference
 // joining a hold whose resolve failed resolves the address again: both live on one hold
 func TestRoutesAndReferencesSharingOneWireHoldAReferenceJoiningAHoldWhoseResolveFailedResolvesTheAddressAgainBothLiveOnOneHold(t *testing.T) {
+	t.Parallel()
 	var fail atomic.Bool
 	fail.Store(true)
 	var resolves atomic.Int32
@@ -900,6 +902,7 @@ func TestRoutesAndReferencesSharingOneWireHoldAReferenceJoiningAHoldWhoseResolve
 // route.test.ts › routes and references sharing one wire hold (decision "References share one wire hold") › a suspended
 // address: a held reference stays loading, a new one holds on its own and fails unavailable
 func TestRoutesAndReferencesSharingOneWireHoldASuspendedAddressAHeldReferenceStaysLoadingANewOneHoldsOnItsOwnAndFailsUnavailable(t *testing.T) {
+	t.Parallel()
 	gate := newSignal()
 	r := relay(t, relayedOptions{Resolve: func(_ contracts.Address, worker func() resolved, ctx context.Context) (resolved, error) {
 		gate.await(t, ctx)
@@ -978,6 +981,7 @@ func (inner *sharedRouteInner) first(t testing.TB) *Reference {
 // route.test.ts › routes and references sharing one wire hold (decision "References share one wire hold") › a resolver
 // re-entering for the same key finds the stored object: one hold; its own reference released there is not the last
 func TestRoutesAndReferencesSharingOneWireHoldAResolverReEnteringForTheSameKeyFindsTheStoredObjectOneHoldItsOwnReferenceReleasedThereIsNotTheLast(t *testing.T) {
+	t.Parallel()
 	inner := newSharedRouteInner()
 	r := relay(t, relayedOptions{Resolve: func(_ contracts.Address, worker func() resolved, _ context.Context) (resolved, error) {
 		if joined, made := inner.hold(t); made == 1 {
@@ -1000,6 +1004,7 @@ func TestRoutesAndReferencesSharingOneWireHoldAResolverReEnteringForTheSameKeyFi
 // route.test.ts › routes and references sharing one wire hold (decision "References share one wire hold") › a resolver
 // that fails after re-entering fails both references waiting; the next request resolves again
 func TestRoutesAndReferencesSharingOneWireHoldAResolverThatFailsAfterReEnteringFailsBothReferencesWaitingTheNextRequestResolvesAgain(t *testing.T) {
+	t.Parallel()
 	inner := newSharedRouteInner()
 	var fail atomic.Bool
 	fail.Store(true)
@@ -1036,6 +1041,7 @@ func TestRoutesAndReferencesSharingOneWireHoldAResolverThatFailsAfterReEnteringF
 // route.test.ts › routes and references sharing one wire hold (decision "References share one wire hold") ›
 // too_large/part: A1 retrying alone re-enters the resolver, which finds C's new entry; A2 and C release in any order
 func TestRoutesAndReferencesSharingOneWireHoldTooLargePartA1RetryingAloneReEntersTheResolverWhichFindsCsNewEntryA2AndCReleaseInAnyOrder(t *testing.T) {
+	t.Parallel()
 	workers := newRawWorkers(t, rawWorkerOptions{Limits: link.PartLimits{Part: new(64.0)}})
 	inner := newSharedRouteInner()
 	var reenter, fail atomic.Bool

@@ -15,6 +15,7 @@ import (
 // --- 23-keyed-watches.ts -------------------------------------------------------------------------------------------
 
 func TestExample23KeyedWatches(t *testing.T) {
+	t.Parallel()
 	notesDef := exDefineState("notes", documents.DocumentOptions{
 		Schema:  exObj(exProp("body", exStr())),
 		Initial: func() *delta.JsonObject { return jsonObject("body", "") },

@@ -98,6 +98,7 @@ func (e *modelsEnv) retry() retrySourceType {
 }
 
 func TestRetrySourceTakesRegistryValuesAndConstants(t *testing.T) {
+	t.Parallel()
 	e := newModelsEnv(t)
 	if source, err := retrySource(e.source, "app.user(1)"); err != nil || source.value != e.source || source.constant != nil {
 		t.Fatalf("retrySource(registry value) = %+v, %v", source, err)
@@ -110,6 +111,7 @@ func TestRetrySourceTakesRegistryValuesAndConstants(t *testing.T) {
 
 // Mirrors "refuses sources that end with an attempt: a reference's member, its own writable, `ref.state`".
 func TestRetrySourceRefusesSourcesThatEndWithAnAttempt(t *testing.T) {
+	t.Parallel()
 	e := newModelsEnv(t)
 	loop := newFakeLoop()
 	member := newActivity(loop, e.batch)
@@ -129,6 +131,7 @@ func TestRetrySourceRefusesSourcesThatEndWithAnAttempt(t *testing.T) {
 // Mirrors "retries a failed object when a source gets a new value": each new value of a followed source wakes, inside the
 // batch that made it.
 func TestRetryWakesWakeOnEachNewValue(t *testing.T) {
+	t.Parallel()
 	e := newModelsEnv(t)
 	wakes := &retryWakes{}
 	if wakes.during != nil || wakes.leaving {
@@ -148,6 +151,7 @@ func TestRetryWakesWakeOnEachNewValue(t *testing.T) {
 
 // Mirrors "wakes on value calls only: a throwing compose wakes nothing, its next good composition does".
 func TestRetryWakesOnValueCallsOnly(t *testing.T) {
+	t.Parallel()
 	e := newModelsEnv(t)
 	wakes := &retryWakes{}
 	count := 0
@@ -165,6 +169,7 @@ func TestRetryWakesOnValueCallsOnly(t *testing.T) {
 // Mirrors the declaration of each attempt replacing the last one ("replaced by each attempt's declaration"): the previous
 // set stops, constants follow nothing, and `stop` ends every follow.
 func TestRetryWakesReplaceAndStop(t *testing.T) {
+	t.Parallel()
 	e := newModelsEnv(t)
 	wakes := &retryWakes{}
 	var first, second int
@@ -198,6 +203,7 @@ func TestRetryWakesReplaceAndStop(t *testing.T) {
 // followed.
 // Cites packages/chord/src/host/attempt.ts:118 (Self.retryOn over watchable sources).
 func TestRetryWakesTheSameSourceTwice(t *testing.T) {
+	t.Parallel()
 	e := newModelsEnv(t)
 	wakes := &retryWakes{}
 	count := 0
@@ -291,6 +297,7 @@ func setModels(t *testing.T, runtime *Reference, n float64) {
 
 // "retries a failed object (a broken open) when a source gets a new value: the watches were installed before the open".
 func TestRetryOnRetriesAFailedObjectABrokenOpenWhenASourceGetsANewValueTheWatchesWereInstalledBeforeTheOpen(t *testing.T) {
+	t.Parallel()
 	var opens atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := serveModels(h); err != nil {
@@ -314,6 +321,7 @@ func TestRetryOnRetriesAFailedObjectABrokenOpenWhenASourceGetsANewValueTheWatche
 // "does nothing while the object is parked failed { waiting }: its dependencies decide (dependency model §3.8)".
 // Cites packages/chord/src/host/attempt.ts:118 (Self.retryOn over watchable sources).
 func TestRetryOnDoesNothingWhileTheObjectIsParkedFailedWaitingItsDependenciesDecide(t *testing.T) {
+	t.Parallel()
 	missing := mustContract(contracts.Local("app.missing", contracts.LocalDeclaration{Members: []contracts.LocalEntry{}, Params: contracts.Params{}, Version: 1}))
 	var factories atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -342,6 +350,7 @@ func TestRetryOnDoesNothingWhileTheObjectIsParkedFailedWaitingItsDependenciesDec
 
 // "wakes on value calls only: a throwing compose wakes nothing, its next good composition does".
 func TestRetryOnWakesOnValueCallsOnlyAThrowingComposeWakesNothingItsNextGoodCompositionDoes(t *testing.T) {
+	t.Parallel()
 	var opens atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := serveModels(h); err != nil {
@@ -367,6 +376,7 @@ func TestRetryOnWakesOnValueCallsOnlyAThrowingComposeWakesNothingItsNextGoodComp
 
 // "remembers a wake while it activates: that attempt failing is retried at once".
 func TestRetryOnRemembersAWakeWhileItActivatesThatAttemptFailingIsRetriedAtOnce(t *testing.T) {
+	t.Parallel()
 	var opens atomic.Int32
 	gate := newSignal()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -398,6 +408,7 @@ func TestRetryOnRemembersAWakeWhileItActivatesThatAttemptFailingIsRetriedAtOnce(
 // "ignores wakes while live".
 // Cites packages/chord/src/host/attempt.ts:118 (Self.retryOn over watchable sources).
 func TestRetryOnIgnoresWakesWhileLive(t *testing.T) {
+	t.Parallel()
 	var opens atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := serveModels(h); err != nil {
@@ -425,6 +436,7 @@ func TestRetryOnIgnoresWakesWhileLive(t *testing.T) {
 // "refuses sources that end with an attempt: a reference's member, its own writable, `ref.state`".
 // Cites packages/chord/src/host/attempt.ts:118 (Self.retryOn over watchable sources).
 func TestRetryOnRefusesSourcesThatEndWithAnAttemptAReferencesMemberItsOwnWritableRefState(t *testing.T) {
+	t.Parallel()
 	other := mustContract(contracts.Local("app.other", contracts.LocalDeclaration{Params: contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -459,6 +471,7 @@ func TestRetryOnRefusesSourcesThatEndWithAnAttemptAReferencesMemberItsOwnWritabl
 
 // "are the object's: a failed object that ends releases them, and is collected while the registry lives".
 func TestRetryOnAreTheObjectsAFailedObjectThatEndsReleasesThemAndIsCollectedWhileTheRegistryLives(t *testing.T) {
+	t.Parallel()
 	var opens atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := serveModels(h); err != nil {
@@ -489,6 +502,7 @@ func TestRetryOnAreTheObjectsAFailedObjectThatEndsReleasesThemAndIsCollectedWhil
 // "does not wake an object by its own contributions leaving (it failed live: no retry without backoff)".
 // Cites packages/chord/src/host/attempt.ts:118 (Self.retryOn over watchable sources).
 func TestRetryOnDoesNotWakeAnObjectByItsOwnContributionsLeavingItFailedLiveNoRetryWithoutBackoff(t *testing.T) {
+	t.Parallel()
 	contributor := mustContract(contracts.Local("app.contributor", contracts.LocalDeclaration{Members: []contracts.LocalEntry{}, Params: contracts.Params{}, Version: 1}))
 	var mu sync.Mutex
 	var self Self

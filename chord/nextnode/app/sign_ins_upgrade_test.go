@@ -150,6 +150,7 @@ func (k *upgradeOldKit) stored() string {
 }
 
 func TestAnUpgradeAcrossTheRenameSignsEveryBrowserAndPairedDeviceOutAndReplacesTheOwnerTokenFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	owner := ownerPrincipal()
 	tokenPath := filepath.Join(dir, "owner-token")

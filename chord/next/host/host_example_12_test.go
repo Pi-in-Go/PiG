@@ -19,6 +19,7 @@ import (
 // --- 12-routes.ts --------------------------------------------------------------------------------------------------
 
 func TestExample12Routes(t *testing.T) {
+	t.Parallel()
 	notes := exRemote("example.notes", contracts.Params{exProp("session", exStr())}, exSessionAddress, contracts.RemoteDeclaration{
 		State: []contracts.RemoteStateEntry{contracts.StateEntry("notes", exArr(exStr()))},
 		Methods: []contracts.RemoteMethodEntry{

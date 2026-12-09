@@ -6,6 +6,7 @@ import (
 )
 
 func TestBuildPlanAutomaticallyFusesCompatibleGo(t *testing.T) {
+	t.Parallel()
 	host := Target{OS: "darwin", Arch: "arm64"}
 	plan := BuildPlan([]ExtensionInput{{Name: "go-core", Language: Go, Fusible: true}}, Options{
 		Targets: []Target{host}, Sandbox: Sandbox{Native: host},
@@ -19,6 +20,7 @@ func TestBuildPlanAutomaticallyFusesCompatibleGo(t *testing.T) {
 }
 
 func TestBuildPlanUsesSubprocessForNonFusibleComponents(t *testing.T) {
+	t.Parallel()
 	host := Target{OS: "darwin", Arch: "arm64"}
 	linux := Target{OS: "linux", Arch: "amd64"}
 	plan := BuildPlan([]ExtensionInput{
@@ -46,6 +48,7 @@ func TestBuildPlanUsesSubprocessForNonFusibleComponents(t *testing.T) {
 }
 
 func TestBuildPlanUsesBuilderCrossToolchains(t *testing.T) {
+	t.Parallel()
 	host := Target{OS: "darwin", Arch: "arm64"}
 	linux := Target{OS: "linux", Arch: "amd64"}
 	plan := BuildPlan([]ExtensionInput{
@@ -65,6 +68,7 @@ func TestBuildPlanUsesBuilderCrossToolchains(t *testing.T) {
 // A Piglet whose listed extensions resolve to none still fails with the old
 // error; a Piglet that lists none (an empty base) builds.
 func TestValidateRejectsUnresolvedPigletsAndAcceptsEmptyBases(t *testing.T) {
+	t.Parallel()
 	host := Target{OS: "darwin", Arch: "arm64"}
 	plan := BuildPlan([]ExtensionInput{{Name: "go", Language: Go, Fusible: true}}, Options{
 		Targets: []Target{host}, Sandbox: Sandbox{Native: host},
@@ -92,6 +96,7 @@ func TestValidateRejectsUnresolvedPigletsAndAcceptsEmptyBases(t *testing.T) {
 }
 
 func TestValidateRejectsNonFusedExtensionWhenRequired(t *testing.T) {
+	t.Parallel()
 	host := Target{OS: "linux", Arch: "amd64"}
 	plan := BuildPlan([]ExtensionInput{
 		{Name: "login", Language: Go, Fusible: true},

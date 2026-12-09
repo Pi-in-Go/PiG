@@ -4,6 +4,7 @@ import "testing"
 
 // Renew is the Go form of evaluating a plugin's module again: a new facet of the same setup, not the same one.
 func TestRenewMakesANewFacetOfTheSameSetup(t *testing.T) {
+	t.Parallel()
 	facet := DefineFacet(func(FacetHost, FacetSelf) error { return nil })
 	renewed := facet.Renew()
 	if renewed.same(facet) {
@@ -19,6 +20,7 @@ func TestRenewMakesANewFacetOfTheSameSetup(t *testing.T) {
 
 // The zero Facet is what facet constructors return on their error paths; renewing it must not dereference its missing definition.
 func TestRenewOfTheZeroFacetIsTheZeroFacet(t *testing.T) {
+	t.Parallel()
 	renewed := Facet{}.Renew()
 	if renewed.hasSetup() || renewed.definition != nil {
 		t.Fatal("the renewal of the zero facet has a definition")

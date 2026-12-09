@@ -248,6 +248,7 @@ func kmRetry(t testing.TB, host Host, exposer *Reference) {
 // reference-keys.test.ts › a failed object's held keys › keep their last values and get the failure once (at, watch, a
 // derive over at); the provider goes on.
 func TestReferenceKeysAFailedObjectsHeldKeysKeepTheirLastValuesAndGetTheFailureOnceAtWatchADeriveOverAtTheProviderGoesOn(t *testing.T) {
+	t.Parallel()
 	s := kmServe(t, "a")
 	values := kmWatch(t, s.Viewer.Member("value"))
 	keyWatch := kmKeyWatch(t, s.Exposer.Keyed("notes"))
@@ -273,6 +274,7 @@ func TestReferenceKeysAFailedObjectsHeldKeysKeepTheirLastValuesAndGetTheFailureO
 // reference-keys.test.ts › re-binding when a new attempt goes live › pins again on the new instance's member of the same name
 // (one frame); the old provider's pin is released.
 func TestReferenceKeysRebindingPinsAgainOnTheNewInstancesMemberOfTheSameNameOneFrameTheOldProvidersPinIsReleased(t *testing.T) {
+	t.Parallel()
 	s := kmServe(t, "a")
 	values := kmWatch(t, s.Viewer.Member("value"))
 	doubles := kmWatch(t, s.Viewer.Member("double"))
@@ -311,6 +313,7 @@ func TestReferenceKeysRebindingPinsAgainOnTheNewInstancesMemberOfTheSameNameOneF
 // reference-keys.test.ts › re-binding when a new attempt goes live › loads a cold persisted key of the new member once the new
 // instance is live (the last value meanwhile).
 func TestReferenceKeysRebindingLoadsAColdPersistedKeyOfTheNewMemberOnceTheNewInstanceIsLiveTheLastValueMeanwhile(t *testing.T) {
+	t.Parallel()
 	durable := mustContract(contracts.Local("app.durable", contracts.LocalDeclaration{
 		Params:  contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("notes", contracts.Keyed(kmSchema))},
@@ -535,6 +538,7 @@ func kmGetViewer(host Host, ctx context.Context) <-chan kmGot {
 // reference-keys.test.ts › a key whose first pin still loads › the object fails and re-binds meanwhile: the consumer retries
 // on the new member, the late pin is released.
 func TestReferenceKeysAKeyWhoseFirstPinStillLoadsTheObjectFailsAndRebindsMeanwhileTheConsumerRetriesOnTheNewMemberTheLatePinIsReleased(t *testing.T) {
+	t.Parallel()
 	c := kmColdServe(t, "a")
 	c.hold()
 	loading := kmGetViewer(c.Host, background)
@@ -566,6 +570,7 @@ func TestReferenceKeysAKeyWhoseFirstPinStillLoadsTheObjectFailsAndRebindsMeanwhi
 // reference-keys.test.ts › a key whose first pin still loads › the object fails and stays failed: the consumer parks failed {
 // waiting } on it, never live on it.
 func TestReferenceKeysAKeyWhoseFirstPinStillLoadsTheObjectFailsAndStaysFailedTheConsumerParksFailedWaitingOnItNeverLiveOnIt(t *testing.T) {
+	t.Parallel()
 	c := kmColdServe(t, "a")
 	c.hold()
 	abort, cancel := chordctx.WithCancel(background)
@@ -595,6 +600,7 @@ func TestReferenceKeysAKeyWhoseFirstPinStillLoadsTheObjectFailsAndStaysFailedThe
 // reference-keys.test.ts › a key whose first pin still loads › the object ends meanwhile: the consumer's wait rejects, the
 // late pin is released.
 func TestReferenceKeysAKeyWhoseFirstPinStillLoadsTheObjectEndsMeanwhileTheConsumersWaitRejectsTheLatePinIsReleased(t *testing.T) {
+	t.Parallel()
 	c := kmColdServe(t, "a")
 	c.hold()
 	loading := kmGetViewer(c.Host, background)
@@ -623,6 +629,7 @@ func TestReferenceKeysAKeyWhoseFirstPinStillLoadsTheObjectEndsMeanwhileTheConsum
 // whichever microtask the close lands in. Pi's gap counts the microtasks before the close; Go's close races the watch's
 // task, started first, over the same number of turns (`runtime.Gosched` each).
 func TestReferenceKeysAKeyedWatchWhoseObjectClosesWhileItIsSetUpRejectsWithTheObjectsEndErrorWhicheverMicrotaskTheCloseLandsIn(t *testing.T) {
+	t.Parallel()
 	for gap := range 40 {
 		var notes atomic.Pointer[documents.Keyed]
 		host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -659,6 +666,7 @@ func TestReferenceKeysAKeyedWatchWhoseObjectClosesWhileItIsSetUpRejectsWithTheOb
 // reference-keys.test.ts › chains and releases › a key re-exposed through two objects holds with the middle one (the failure
 // once) and follows its next instance.
 func TestReferenceKeysChainsAndReleasesAKeyReexposedThroughTwoObjectsHoldsWithTheMiddleOneTheFailureOnceAndFollowsItsNextInstance(t *testing.T) {
+	t.Parallel()
 	outer := mustContract(contracts.Local("app.outer", contracts.LocalDeclaration{
 		Params:  contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("notes", contracts.Keyed(kmSchema))},
@@ -717,6 +725,7 @@ func TestReferenceKeysChainsAndReleasesAKeyReexposedThroughTwoObjectsHoldsWithTh
 // reference-keys.test.ts › chains and releases › a consumer released while the object re-activates leaves no hold behind;
 // nothing is kept for it.
 func TestReferenceKeysAConsumerReleasedWhileTheObjectReactivatesLeavesNoHoldBehindNothingIsKeptForIt(t *testing.T) {
+	t.Parallel()
 	var refs []weak.Pointer[Reference]
 	var providerA []weak.Pointer[documents.Keyed]
 	func() {
@@ -743,6 +752,7 @@ func TestReferenceKeysAConsumerReleasedWhileTheObjectReactivatesLeavesNoHoldBehi
 // during an otherwise-ready dependency's delayed keyed pin. Pi delays `ChordObject.prototype.pinKey` with a spy; Go has
 // no such hook, so the pin is delayed where it waits for real: the persisted key's cold load, held at the store.
 func TestReferenceKeysAKeyWhoseFirstPinStillLoadsAtStartupScenario20AstraKeepsTheFirstPassPendingDuringAnOtherwiseReadyDependencysDelayedKeyedPin(t *testing.T) {
+	t.Parallel()
 	pinStore := mustContract(contracts.Local("app.pin-store", contracts.LocalDeclaration{
 		Params:  contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("notes", contracts.Keyed(kmSchema))},
@@ -805,6 +815,7 @@ func TestReferenceKeysAKeyWhoseFirstPinStillLoadsAtStartupScenario20AstraKeepsTh
 // Own test of keyedPromise, the stored Promise of Pi's `ready` (several awaiters): its reactions run as microtasks of the
 // loop, after the section that settled it, in the order they were registered.
 func TestKeyedPromiseCallbacksRunAsMicrotasksInTheOrderTheyWereRegistered(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	promise := newKeyedPromise[int](h.loop)
 	var order []int
@@ -826,6 +837,7 @@ func TestKeyedPromiseCallbacksRunAsMicrotasksInTheOrderTheyWereRegistered(t *tes
 // Own test, mirrors keyed-members.ts `awaitWithContext(entry.ready, context)`: the abort reason wins when the signal is
 // aborted first, a result wins when the promise settled first, and either way the callback runs once.
 func TestKeyedPromiseAwaitWithContextCallsBackOnceWhicheverComesFirst(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	reason := errors.New("aborted")
 	t.Run("the abort first", func(t *testing.T) {
@@ -870,6 +882,7 @@ func TestKeyedPromiseAwaitWithContextCallsBackOnceWhicheverComesFirst(t *testing
 
 // Own test of keyedMap, the Map of Pi's `#entries`: insertion order, and iterators that are live as a JavaScript Map's.
 func TestKeyedMapIteratesLiveInInsertionOrder(t *testing.T) {
+	t.Parallel()
 	var m keyedMap[int]
 	for i, key := range []string{"a", "b", "c"} {
 		m.set(key, i)
@@ -918,6 +931,7 @@ func TestKeyedMapIteratesLiveInInsertionOrder(t *testing.T) {
 // reference-keys.test.ts › a released key leaves its document (final review) › collects a reference whose key watch stopped
 // while another reference pins the same key (Astra).
 func TestReferenceKeysAReleasedKeyLeavesItsDocumentFinalReviewCollectsAReferenceWhoseKeyWatchStoppedWhileAnotherReferencePinsTheSameKeyAstra(t *testing.T) {
+	t.Parallel()
 	rows := func() *documents.DocumentDefinition {
 		definition, err := documents.DefineDocument("rows", documents.DocumentOptions{
 			Schema: kmSchema, Version: 1, Keyed: true, Initial: func() *delta.JsonObject { return jsonObject("n", float64(1)) },
@@ -1011,6 +1025,7 @@ func kmServeKeys(handles *kmKeysHandles, open func(ctx context.Context) error) F
 // reference-keys.test.ts › keys across a restart and a failed re-pin (Astra's coverage note) › a commit admitted to a watched
 // key, landing after a restart's drain, is in the key's last value.
 func TestReferenceKeysKeysAcrossARestartAndAFailedRePinACommitAdmittedToAWatchedKeyLandingAfterARestartsDrainIsInTheKeysLastValue(t *testing.T) {
+	t.Parallel()
 	st, _, holdNextCommit := faultyStore(t)
 	handles := &kmKeysHandles{}
 	host := newHost(t, HostOptions{Store: st, OnError: func(HostError) {}})
@@ -1129,6 +1144,7 @@ func (f *fakeKeysHolder) keysInMemory(_, _ string) bool           { return f.col
 // stored version a read returns newer than the code's breaks the owner object. The re-pin's failure is injected where the
 // reference's keys take it, in the object's `pinKey`, and the instances are the object's successive live instances.
 func TestReferenceKeysKeysAcrossARestartAndAFailedRePinAKeysRePinOnANewInstanceThatFailsToLoadKeepsItsLastValueOneFailedCallTheNextPinHealsIt(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	first := &fakeInstance{source: newMemberDoc(h.batch, kmN(2))}
 	object := &fakeKeysTarget{live: first}
@@ -1304,6 +1320,7 @@ func (g *gatedHold) letLoad() (held *gatedHeld) {
 // on the new member, the late pin is released. Pi's test lets the late pin load once the new member's pin has landed, which
 // its turn order guarantees; here the late pin loads first, and the hold goes on waiting for the pin on the new instance.
 func TestReferenceKeysAHoldWhosePinTheKeyLeftForANewInstanceWaitsForThePinOnTheNewInstance(t *testing.T) {
+	t.Parallel()
 	first := newGatedInstance(nil)
 	g := startGatedHold(t, first)
 	second := newGatedInstance(newMemberDoc(g.h.batch, kmN(2)))
@@ -1327,6 +1344,7 @@ func TestReferenceKeysAHoldWhosePinTheKeyLeftForANewInstanceWaitsForThePinOnTheN
 // The pin on the new instance fails to load: the hold still returns its source, as Pi's does once that pin settled (a
 // failure of it shows on the key, which never had a value: reads of it are `not_ready`), and keeps the key until released.
 func TestReferenceKeysAHoldWhosePinTheKeyLeftForANewInstanceReturnsItsSourceOnceThePinOnTheNewInstanceFailedToLoad(t *testing.T) {
+	t.Parallel()
 	first := newGatedInstance(nil)
 	g := startGatedHold(t, first)
 	second := newGatedInstance(nil)
@@ -1360,6 +1378,7 @@ func TestReferenceKeysAHoldWhosePinTheKeyLeftForANewInstanceReturnsItsSourceOnce
 // A new pin whose load has not finished when the old pin settles has not landed in Pi either, so Pi's hold has returned
 // by then, with the key's source as it is: the hold does not wait for it.
 func TestReferenceKeysAHoldWhosePinTheKeyLeftForANewInstanceDoesNotWaitForAPinOnTheNewInstanceThatReadsTheStore(t *testing.T) {
+	t.Parallel()
 	first := newGatedInstance(nil)
 	g := startGatedHold(t, first)
 	second := newGatedInstance(newMemberDoc(g.h.batch, kmN(2)))
@@ -1386,6 +1405,7 @@ func TestReferenceKeysAHoldWhosePinTheKeyLeftForANewInstanceDoesNotWaitForAPinOn
 // The context of a hold ends its wait for the pin on the new instance too: it fails with the context's cause, lets the key
 // go, and the pin that lands later is released.
 func TestReferenceKeysAHoldWaitingForThePinOnTheNewInstanceEndsWithItsContext(t *testing.T) {
+	t.Parallel()
 	first := newGatedInstance(nil)
 	g := startGatedHold(t, first)
 	second := newGatedInstance(newMemberDoc(g.h.batch, kmN(2)))

@@ -271,6 +271,7 @@ func BenchmarkEvents(b *testing.B) {
 // (2026-11-11)": "One event message of one sample is 67 B" and the table's "Encodes per emit" column): the value is
 // encoded once per representation whatever the number of holds and links, a relay encodes nothing.
 func TestBenchEventsMessageBytesAndEncodesPerEmit(t *testing.T) {
+	t.Parallel()
 	if got := benchEventsMessageBytes(t); got != 67 {
 		t.Fatalf("one event message of a paddle sample = %d B, want 67", got)
 	}

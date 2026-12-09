@@ -83,6 +83,7 @@ func (f *pcFrames) count(t *testing.T, n int) {
 // (event-loop hops). Here the frames of the restarted objects are waited for (`pcFrames.count`), and what the broken edit did
 // not change is read right after Rollout.
 func TestEndToEndAServerAndAWorkerLoadsPluginDirectoriesRollsAnEditOutServerThenWorkerAndKeepsABrokenEditOldOnBoth(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "notes")
 	c := pcNew(t, root)
 
@@ -233,6 +234,7 @@ func TestEndToEndAServerAndAWorkerLoadsPluginDirectoriesRollsAnEditOutServerThen
 // parent could not load, and a hold relayed up to the Node host failed with "hold: an origin on a child link" (a child
 // relays nothing), which the Go side never saw (it timed out).
 func TestEndToEndAGoHostThatHasAParentRoutesItsKindToANodeHost(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "notes")
 	c := pcNew(t, root)
 	address := workerKind.Address(nil)

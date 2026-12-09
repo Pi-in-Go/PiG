@@ -30,6 +30,7 @@ func (i *ingested) Ingest(batch telemetryingest.TelemetryBatch) int {
 // the same wiring without a browser: the app gives the ingest facet the server host's PrincipalAttributes, so a span a page
 // sends records the attributes AppOptions.PrincipalAttributes returns for its link's principal, never what the page claims.
 func TestTheAppsIngestFacetStampsAPagesSpansWithTheAppsPrincipalAttributesNotThePagesClaim(t *testing.T) {
+	t.Parallel()
 	store := &ingested{TelemetryContext: telemetry.NewInMemoryTelemetryContext()}
 	s := startTestApp(t, nil, func(o *AppOptions) {
 		o.Telemetry = store

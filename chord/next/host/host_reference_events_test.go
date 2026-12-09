@@ -29,6 +29,7 @@ func (p *tickerProbe) namedCount() int  { p.mu.Lock(); defer p.mu.Unlock(); retu
 
 // pi: packages/chord/src/host/reference-events.ts
 func TestReferenceEventSubscriptionsAreInstalledAtOnceWhileLoadingAndReceiveOnceTheirReferenceIsLive(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	var named *Reference
 	var seen []any
@@ -49,6 +50,7 @@ func TestReferenceEventSubscriptionsAreInstalledAtOnceWhileLoadingAndReceiveOnce
 }
 
 func TestReferenceEventSubscriptionsRejectAnAbortedContextsReasonAndAReleasedReferencesReleasedInstallingNothing(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	ctx, cancel := context.WithCancelCause(background)
@@ -66,6 +68,7 @@ func TestReferenceEventSubscriptionsRejectAnAbortedContextsReasonAndAReleasedRef
 }
 
 func TestReferenceEventSubscriptionsEndWithTheirContextsAbort(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	ticker := mustGet(t, k.Host, Ticker, jsonObject())
 	var seen []any
@@ -81,6 +84,7 @@ func TestReferenceEventSubscriptionsEndWithTheirContextsAbort(t *testing.T) {
 }
 
 func TestReferenceEventSubscriptionsMoveWithTheirReferenceToARestartsNewInstanceAReloadNothingMissedIsReplayed(t *testing.T) {
+	t.Parallel()
 	probe := &tickerProbe{}
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return serveTickers(h, probe) }, loadedOptions{})
 	ticker := mustGet(t, host, Ticker, jsonObject())
@@ -108,6 +112,7 @@ var pulse = mustContract(contracts.Local("app.pulse", contracts.LocalDeclaration
 }))
 
 func TestReferenceEventSubscriptionsKeepGettingAnOldAttemptsEmitsWhileAReloadDrainsItThenTheSuccessors(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var sources []contracts.EventSource[delta.JsonValue]
 	open, running := make(chan struct{}), newSignal()
@@ -180,6 +185,7 @@ func TestReferenceEventSubscriptionsKeepGettingAnOldAttemptsEmitsWhileAReloadDra
 // at the flush, so its subscription gets nothing of that emit. (A reload's removal seals the old attempt, which then
 // refuses Emit, so only a same-turn emit can reach the flush.)
 func TestReferenceEventSubscriptionsGetNothingOfAnEmitInTheTurnTheirReferenceWasUnbound(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var sources []contracts.EventSource[delta.JsonValue]
 	facets := []HostFacet{{Name: "@test/app", Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
@@ -222,6 +228,7 @@ func TestReferenceEventSubscriptionsGetNothingOfAnEmitInTheTurnTheirReferenceWas
 // --- re-exposed members --------------------------------------------------------------------------------------------
 
 func TestReferenceEventReexposedMembersForwardEachEventWithItsValueAndStampUnchanged(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	view := mustGet(t, k.Host, TickerView, jsonObject("name", "a"))
 	var seen, own []contracts.EventDelivery[delta.JsonValue]
@@ -242,6 +249,7 @@ func TestReferenceEventReexposedMembersForwardEachEventWithItsValueAndStampUncha
 }
 
 func TestReferenceEventReexposedMembersFollowTheirSourcesNewInstanceWithoutTheViewRestarting(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	view := mustGet(t, k.Host, TickerView, jsonObject("name", "a"))
 	var seen []any
@@ -259,6 +267,7 @@ func TestReferenceEventReexposedMembersFollowTheirSourcesNewInstanceWithoutTheVi
 // --- through failures and reloads ----------------------------------------------------------------------------------
 
 func TestReferenceEventSubscriptionsOpenWhileTheObjectIsFailedAndReceiveOnceARetryIsLive(t *testing.T) {
+	t.Parallel()
 	k := ticking(t, loadedOptions{})
 	named := mustGet(t, k.Host, NamedTicker, jsonObject("name", "a"))
 	failLiveOf(k.Probe.lastNamedSelf())
@@ -292,6 +301,7 @@ var (
 )
 
 func TestReferenceEventSubscriptionsKeepNoNodeOfAnInstanceAReloadReplacedWhileReferencesSurvive(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var sources []contracts.EventSource[delta.JsonValue]
 	var sourceSelves, viewerSelves []Self

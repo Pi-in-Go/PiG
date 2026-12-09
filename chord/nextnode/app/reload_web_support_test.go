@@ -154,7 +154,7 @@ type reloadTab struct {
 // startReloadTab starts a Chromium for the test.
 func startReloadTab(t testing.TB) *reloadTab {
 	t.Helper()
-	r := &reloadTab{t: t, browser: browsertest.Start(t)}
+	r := &reloadTab{t: t, browser: sharedBrowser.NewPage(t)}
 	// A failed test says what the page showed.
 	t.Cleanup(func() {
 		if !t.Failed() {

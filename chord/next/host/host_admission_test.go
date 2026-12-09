@@ -512,6 +512,7 @@ func admHoldStates(t *testing.T, host Host, typ *contracts.Contract, params *del
 // --- deny, then allow (Pi 319-369) ------------------------------------------------------------------------------------
 
 func TestAdmissionDenyThenAllow(t *testing.T) {
+	t.Parallel()
 	t.Run("a direct hold shows failed { denied } with the reason, then binds the variant the value selects", func(t *testing.T) {
 		built := &admLog{}
 		s := admServed(t, admDocCode{Built: built}, admOptions{})
@@ -569,6 +570,7 @@ func TestAdmissionDenyThenAllow(t *testing.T) {
 // --- the watch table (Pi 371-491; "2.2") ------------------------------------------------------------------------------------
 
 func TestAdmissionTheWatchTable(t *testing.T) {
+	t.Parallel()
 	t.Run("an equal value changes nothing: no rebuild, the running call completes", func(t *testing.T) {
 		built, gate := &admLog{}, make(chan struct{})
 		s := admServed(t, admDocCode{Built: built, Gate: gate}, admOptions{Mode: "write"})
@@ -784,6 +786,7 @@ func (d *admDecisions) counting(admit Admit) Admit {
 // --- a failed admitted object (Pi 547-598) ------------------------------------------------------------------------------
 
 func TestAdmissionAFailedAdmittedObject(t *testing.T) {
+	t.Parallel()
 	t.Run("whose factory broke for one value is retried by another allowed value, and by nothing else", func(t *testing.T) {
 		built := &admLog{}
 		declare := func(_ Self, mode string) {
@@ -858,6 +861,7 @@ func TestAdmissionAFailedAdmittedObject(t *testing.T) {
 // --- an admission's requests (Pi 600-696) -------------------------------------------------------------------------------
 
 func TestAdmissionAnAdmissionsRequests(t *testing.T) {
+	t.Parallel()
 	t.Run("are collected with their decisions once the object ends", func(t *testing.T) {
 		decisions := &admDecisions{}
 		s := admServed(t, admDocCode{Built: &admLog{}, Admit: decisions.counting(admitBy(false))}, admOptions{Mode: "read"})
@@ -978,6 +982,7 @@ func TestAdmissionAnAdmissionsRequests(t *testing.T) {
 // --- presence, linger, parked_long and retry (Pi 698-797) --------------------------------------------------------------
 
 func TestAdmissionPresenceLingerParkedLongAndRetry(t *testing.T) {
+	t.Parallel()
 	t.Run("lists a holder from its first allow until a denial", func(t *testing.T) {
 		s := admServed(t, admDocCode{Built: &admLog{}}, admOptions{})
 		doc := mustHold(t, s.h, admDoc, jsonObject("id", "a"))
@@ -1122,6 +1127,7 @@ func admLingering(h Host) float64 {
 // --- declaration errors (Pi 799-864) ------------------------------------------------------------------------------------
 
 func TestAdmissionDeclarationErrors(t *testing.T) {
+	t.Parallel()
 	// refused is the errors of a load of one facet.
 	refused := func(t *testing.T, setup func(host FacetHost) error) []string {
 		t.Helper()
@@ -1503,6 +1509,7 @@ func admWaiting(t *testing.T, doc *Reference) *RefState {
 }
 
 func TestAdmissionAReloadOfAnAdmissionsSource(t *testing.T) {
+	t.Parallel()
 	t.Run("whose successor parks seals its readers, which rebuild once it is back", func(t *testing.T) {
 		built := &admLog{}
 		s := admServed(t, admDocCode{Built: built}, admOptions{Mode: "read"})
@@ -1626,6 +1633,7 @@ func TestAdmissionAReloadOfAnAdmissionsSource(t *testing.T) {
 // --- a reload of the admitted type (Pi 1113-1288; "2.5, test 20") ---------------------------------------------------------
 
 func TestAdmissionAReloadOfTheAdmittedType(t *testing.T) {
+	t.Parallel()
 	t.Run("records the new admit without effects and rehearses the new factory with an equal admission fingerprint", func(t *testing.T) {
 		built, shares := &admLog{}, &admLog{}
 		s := admServed(t, admDocCode{Built: built}, admOptions{Mode: "read"})
@@ -1930,6 +1938,7 @@ func TestAdmissionAReloadOfTheAdmittedType(t *testing.T) {
 }
 
 func TestAdmissionAnAdmissionOverAReferenceThatEnds(t *testing.T) {
+	t.Parallel()
 	t.Run("fails closed: the ended source's last value allows nothing, the attempt is sealed in that flush", func(t *testing.T) {
 		gate := make(chan struct{})
 		s := admServed(t, admDocCode{Built: &admLog{}, Gate: gate}, admOptions{Mode: "write"})
@@ -1956,6 +1965,7 @@ func TestAdmissionAnAdmissionOverAReferenceThatEnds(t *testing.T) {
 }
 
 func TestAdmissionWhatADenialKeeps(t *testing.T) {
+	t.Parallel()
 	t.Run("a second denial keeps a re-exposed value held through a first: reads keep it, its watch gets one failure", func(t *testing.T) {
 		gateType := mustContract(contracts.Local("test.gate", contracts.LocalDeclaration{
 			Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
@@ -2143,6 +2153,7 @@ func admJournalServe(host FacetHost) error {
 }
 
 func TestAdmissionACommitInFlightAtTheCut(t *testing.T) {
+	t.Parallel()
 	t.Run("stays durable; the sealed attempt publishes nothing after it", func(t *testing.T) {
 		chordStore, _, holdNext := faultyStore(t)
 		errs := &hostErrors{}
@@ -2205,6 +2216,7 @@ func admAccepts1() contracts.AcceptsTable {
 }
 
 func TestAdmissionANamedQuery(t *testing.T) {
+	t.Parallel()
 	t.Run("parked on a read that failed is its attempt's first check: a reload of its type reports it and does not wait for the read", func(t *testing.T) {
 		failing := &admFlag{}
 		chordStore := memoryStore(t)

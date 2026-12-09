@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/chord/internal/parking"
@@ -12,6 +13,7 @@ import (
 )
 
 func TestLoopRunsSectionsOneAtATimeAndNestsInline(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	var inside, peak int
 	var mu sync.Mutex
@@ -37,6 +39,7 @@ func TestLoopRunsSectionsOneAtATimeAndNestsInline(t *testing.T) {
 }
 
 func TestLoopQueueRunsAfterTheSectionInOrder(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	var order []string
 	loop.Run(func() {
@@ -59,6 +62,7 @@ func TestLoopQueueRunsAfterTheSectionInOrder(t *testing.T) {
 }
 
 func TestLoopQueueFromOutsideRunsOnASection(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	done := make(chan bool, 1)
 	loop.Queue(func() { done <- loop.onLoop() })
@@ -74,31 +78,36 @@ func TestLoopQueueFromOutsideRunsOnASection(t *testing.T) {
 }
 
 func TestLoopTimerRunsAsASectionAndStopPreventsIt(t *testing.T) {
-	loop := NewLoop()
-	ran := make(chan bool, 2)
-	loop.AfterFunc(time.Millisecond, func() { ran <- loop.onLoop() })
-	stopped := loop.AfterFunc(time.Millisecond, func() { ran <- false })
-	if !stopped.Stop() {
-		t.Fatal("Stop of a pending timer reported false")
-	}
-	if stopped.Stop() {
-		t.Fatal("a second Stop reported true")
-	}
-	select {
-	case onLoop := <-ran:
-		if !onLoop {
-			t.Fatal("a timer job ran outside a section")
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		loop := NewLoop()
+		ran := make(chan bool, 2)
+		loop.AfterFunc(time.Millisecond, func() { ran <- loop.onLoop() })
+		stopped := loop.AfterFunc(time.Millisecond, func() { ran <- false })
+		if !stopped.Stop() {
+			t.Fatal("Stop of a pending timer reported false")
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the timer never fired")
-	}
-	time.Sleep(20 * time.Millisecond)
-	if len(ran) != 0 {
-		t.Fatal("a stopped timer ran")
-	}
+		if stopped.Stop() {
+			t.Fatal("a second Stop reported true")
+		}
+		select {
+		case onLoop := <-ran:
+			if !onLoop {
+				t.Fatal("a timer job ran outside a section")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the timer never fired")
+		}
+		time.Sleep(20 * time.Millisecond)
+		synctest.Wait()
+		if len(ran) != 0 {
+			t.Fatal("a stopped timer ran")
+		}
+	})
 }
 
 func TestNodeDelay(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ in, want time.Duration }{
 		{-time.Second, time.Millisecond}, {0, time.Millisecond}, {time.Millisecond / 2, time.Millisecond},
 		{1500 * time.Microsecond, time.Millisecond}, {nodeTimeoutMax, nodeTimeoutMax},
@@ -111,6 +120,7 @@ func TestNodeDelay(t *testing.T) {
 }
 
 func TestFakeLoopRunsTimersInTimeOrderWithTheClockAtTheirTime(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	var seen []int64
 	loop.AfterFunc(300*time.Millisecond, func() { seen = append(seen, loop.Now()) })
@@ -147,6 +157,7 @@ func (l *lendLog) all() []string {
 // outside the section: its next Run waits for the section's end. Pi runs an async handler to its first `await` inside the
 // section that calls it.
 func TestLoopLendRunsAHandlersFirstPartInsideTheSectionAndGivesItBackWhenItParks(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	var log lendLog
 	resumed := make(chan struct{})
@@ -185,6 +196,7 @@ func TestLoopLendRunsAHandlersFirstPartInsideTheSectionAndGivesItBackWhenItParks
 
 // A handler that returns without parking gives the section back as it returns.
 func TestLoopLendGivesTheSectionBackWhenTheHandlerReturns(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	var log lendLog
 	loop.Run(func() {
@@ -207,6 +219,7 @@ func TestLoopLendGivesTheSectionBackWhenTheHandlerReturns(t *testing.T) {
 // Outside a section nothing is lent: the handler's sections wait for the loop as any goroutine's do, and Lend returns when
 // the signal is raised.
 func TestLoopLendOutsideASectionLendsNothing(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	var log lendLog
 	signal := parking.New()
@@ -226,6 +239,7 @@ func TestLoopLendOutsideASectionLendsNothing(t *testing.T) {
 // A handler that returns without parking has only its settlement left: it is over, with the microtasks the section queued
 // before it, when the section's Run returns, whatever goroutine it ran on: no goroutine is woken to settle it.
 func TestLoopLendSettlesAHandlerThatReturnedBeforeTheSectionsRunReturns(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	var log lendLog
 	loop.Run(func() {
@@ -249,6 +263,7 @@ func TestLoopLendSettlesAHandlerThatReturnedBeforeTheSectionsRunReturns(t *testi
 // What is left of a handler that parked runs on a goroutine of its own: the goroutine that ended the section does not wait for
 // a handler that waits.
 func TestLoopLendDoesNotHoldTheSectionsGoroutineForAHandlerThatParked(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	release := make(chan struct{})
 	resumed := make(chan struct{})
@@ -279,6 +294,7 @@ func TestLoopLendDoesNotHoldTheSectionsGoroutineForAHandlerThatParked(t *testing
 // then every section takes its goroutine's ID by formatting the stack header, and a loop that reuses a goroutine would never
 // end that).
 func TestLoopLendReusesTheGoroutineOfAFinishedHandler(t *testing.T) {
+	t.Parallel()
 	for range 32 {
 		var done sync.WaitGroup
 		done.Go(func() { goroutineid.Current() })

@@ -14,6 +14,7 @@ import (
 // reads every row on the first load with moreAfter=false, clears kept end on declaration,
 // and refuses invalid options naming both forms.
 func TestWholeListERNDL1411(t *testing.T) {
+	t.Parallel()
 	t.Run("pagesOf allows omitted options and refuses invalid First naming both forms", func(t *testing.T) {
 		pages, err := pagesOf("app.v", nil)
 		if err != nil || !pages.Whole {

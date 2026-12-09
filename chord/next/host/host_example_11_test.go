@@ -21,6 +21,7 @@ import (
 // --- 11-linger-and-retry.ts ----------------------------------------------------------------------------------------
 
 func TestExample11LingerAndRetry(t *testing.T) {
+	t.Parallel()
 	draft := exLocal("example.draft", contracts.Params{exProp("conversation", exStr())},
 		contracts.Mem("text", exStr()), contracts.Mem("type", contracts.NewMethod(exObj(exProp("text", exStr())))))
 	mirror := exLocal("example.mirror", contracts.Params{exProp("id", exInt())}, contracts.Mem("status", exStr()))

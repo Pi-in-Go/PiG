@@ -48,6 +48,7 @@ func (stateAsEvents) On(func(contracts.EventDelivery[delta.JsonValue]), context.
 }
 
 func TestEventMembersFailTheObjectBrokenForAnImplementationThatIsNeitherItsOwnSourceNorAReferencesEventMember(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var others []contracts.EventSource[delta.JsonValue]
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -90,6 +91,7 @@ func TestEventMembersFailTheObjectBrokenForAnImplementationThatIsNeitherItsOwnSo
 }
 
 func TestEventMembersBindAnEventOnlyContractLiveNoStateToHydrateAtOnceOverALinkToo(t *testing.T) {
+	t.Parallel()
 	only := mustContract(contracts.Remote("app.only", contracts.RemoteDeclaration{
 		Version:     1,
 		Params:      contracts.Params{},

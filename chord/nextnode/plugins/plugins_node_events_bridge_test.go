@@ -12,6 +12,7 @@ import (
 // The Node host rebuilds a contract that crossed as data with its event member as an event member: Pi hashes it to the
 // fingerprint the Go contract has. (A rebuild as a method, what contracts.mjs made of an unknown node, hashes to another.)
 func TestNodeDescribeRebuildsAnEventMemberAsAnEventMember(t *testing.T) {
+	t.Parallel()
 	node := evNode(t)
 	description, err := node.Describe(evTicker, background)
 	if err != nil {

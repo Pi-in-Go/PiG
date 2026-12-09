@@ -16,6 +16,7 @@ import (
 // - markReaders marks plugins that copied a file from a removed plugin directory
 // - retry() marks plugins without overwriting a newer dirty mark
 func TestWatcherBuildTrackingAndMarkReadersERNDL1305(t *testing.T) {
+	t.Parallel()
 	f := watched(t)
 	root := f.root
 	sharedFile := filepath.Join(root, "shared", "api.ts")
@@ -129,6 +130,7 @@ func TestWatcherBuildTrackingAndMarkReadersERNDL1305(t *testing.T) {
 
 // Verifies Plugins.Apply leaves out superseded facets and keeps the plugin dirty (ERNDL-1292/1305, D122).
 func TestPluginsApplySkipsSupersededFacetERNDL1305(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	root := t.TempDir()
 	pluginDir := filepath.Join(root, "alpha")

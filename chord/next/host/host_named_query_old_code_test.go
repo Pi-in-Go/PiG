@@ -18,6 +18,7 @@ import (
 // Forced difference (Go): Pi's `self.list(...).value` reads the list's value to make the factory throw; a refusal here is
 // a panic of the declaration itself, so the case does not read it.
 func TestNamedQueryAPluginKeepsItsOldCodeWhenItsNewFactoryDeclaresAReadWrongly(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	host, _ := nqHosted(t, chordStore, &nqProbe{})
 	page := mustGet(t, host, nqTeamPage, jsonObject("team", "u12"))

@@ -44,6 +44,7 @@ func unpackSplit(t *testing.T, base string, entries ...[2]string) (string, error
 const emptyServerPart = `{"kind":"manifest","format":1,"schema":3,"lastSeq":0,"nextId":2,"host":"doc|1"}` + "\n" + `{"kind":"end","writes":0}` + "\n"
 
 func TestUnpackStagingRoutesAStoreArchiveByOwnerKitPartsToKitSqlite(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	staging, err := unpackSplit(t, base, [2]string{"store.archive", splitArchive("2", "3", "8")}, [2]string{"server.archive", emptyServerPart})
 	if err != nil {
@@ -59,6 +60,7 @@ func TestUnpackStagingRoutesAStoreArchiveByOwnerKitPartsToKitSqlite(t *testing.T
 }
 
 func TestUnpackStagingRefusesASplitArchiveWhoseHalvesWouldShareADocumentIdOrMiscount(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ archive, want string }{
 		"a document id twice across the halves": {splitArchive("2", "2", "8"), "id 2 occurs twice"},
 		"an end that counts the halves wrongly": {splitArchive("2", "3", "9"), "end counts 9 writes, the archive has 8"},
@@ -77,6 +79,7 @@ func TestUnpackStagingRefusesASplitArchiveWhoseHalvesWouldShareADocumentIdOrMisc
 // The kit's store travels in `store.archive` only, as in Pi: PiG's former `kit.archive` and `kit-server.archive` are entries an address
 // archive does not have, refused with Pi's own words (`archive.ts:216`) and leaving nothing.
 func TestUnpackStagingRefusesTheFormerKitEntries(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"kit.archive", "kit-server.archive"} {
 		t.Run(name, func(t *testing.T) {
 			base := t.TempDir()

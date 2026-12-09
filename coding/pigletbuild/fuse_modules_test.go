@@ -258,6 +258,7 @@ func buildFusedFixture(t *testing.T, f fusedModuleFixture, env []string) {
 // member's checksums in the overlay, the Go command writes them into the
 // source checkout and fails on a read-only one.
 func TestOverlayFuseBuildsExternalModuleFromReadOnlyWorkspaceCheckout(t *testing.T) {
+	t.Parallel()
 	f := newFusedModuleFixture(t, true)
 	makeReadOnly(t, f.root)
 	buildFusedFixture(t, f, sourceBuildEnv(f.root, f.goEnv))
@@ -268,6 +269,7 @@ func TestOverlayFuseBuildsExternalModuleFromReadOnlyWorkspaceCheckout(t *testing
 // the member's requirements and checksums in the overlay the readonly build
 // needs go.mod and go.sum updates.
 func TestOverlayFuseBuildsExternalModuleWithoutWorkspaceReadonlyOffline(t *testing.T) {
+	t.Parallel()
 	f := newFusedModuleFixture(t, false)
 	makeReadOnly(t, f.root)
 	buildFusedFixture(t, f, moduleSourceBuildEnv(f.goEnv))
@@ -296,6 +298,7 @@ func fuseModuleConflict(t *testing.T, pigMod string, members map[string]string) 
 // member that requires a newer SDK than that source pins is a clear error, not
 // a silent upgrade of the host contract.
 func TestOverlayFuseRejectsMemberRequiringNewerSDK(t *testing.T) {
+	t.Parallel()
 	pigMod := "module example.com/pig\n\ngo 1.26\n\nrequire github.com/Pi-in-Go/PiG/extensions/sdk v0.4.0\n"
 	err := fuseModuleConflict(t, pigMod, map[string]string{
 		"review": "module example.com/review\n\ngo 1.26\n\nrequire github.com/Pi-in-Go/PiG/extensions/sdk v0.5.0\n",
@@ -313,6 +316,7 @@ func TestOverlayFuseRejectsMemberRequiringNewerSDK(t *testing.T) {
 // Go applies only the main module's replacements, so members' replacements are
 // promoted; two members replacing one module differently cannot both hold.
 func TestOverlayFuseRejectsConflictingMemberReplacements(t *testing.T) {
+	t.Parallel()
 	pigMod := "module example.com/pig\n\ngo 1.26\n"
 	err := fuseModuleConflict(t, pigMod, map[string]string{
 		"alpha": "module example.com/alpha\n\ngo 1.26\n\nrequire example.com/shared v1.0.0\n\nreplace example.com/shared => example.com/shared-fork v1.0.1\n",
@@ -326,6 +330,7 @@ func TestOverlayFuseRejectsConflictingMemberReplacements(t *testing.T) {
 // Minimum version selection never lowers a Pig requirement and adds a member's
 // new modules as indirect requirements.
 func TestMergeFusedModulesKeepsHigherPigVersion(t *testing.T) {
+	t.Parallel()
 	pig, err := modfile.Parse("go.mod", []byte("module example.com/pig\n\ngo 1.26\n\nrequire example.com/dep v1.2.0\n"), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -357,6 +362,7 @@ func TestMergeFusedModulesKeepsHigherPigVersion(t *testing.T) {
 // whichever member is read first, and a member's relative replacement names its
 // directory from the member's root, since Pig's go.mod sits elsewhere.
 func TestMergeFusedModulesTakesTheHighestMemberVersionAndAnchorsLocalReplacements(t *testing.T) {
+	t.Parallel()
 	pig, err := modfile.Parse("go.mod", []byte("module example.com/pig\n\ngo 1.26\n\nrequire example.com/dep v1.0.0\n"), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -404,6 +410,7 @@ func fileProxyURL(dir string) string {
 // strings compare equal as semver, so the merged go.mod must raise the
 // directive.
 func TestMergeFusedModulesRaisesPigDirectiveForPatchFormMemberVersion(t *testing.T) {
+	t.Parallel()
 	pig, err := modfile.Parse("go.mod", []byte("module example.com/pig\n\ngo 1.26\n\nrequire example.com/dep v1.0.0\n"), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -424,6 +431,7 @@ func TestMergeFusedModulesRaisesPigDirectiveForPatchFormMemberVersion(t *testing
 
 // A member at a newer minor version raises the directive too.
 func TestMergeFusedModulesRaisesPigDirectiveForNewerMemberVersion(t *testing.T) {
+	t.Parallel()
 	pig, err := modfile.Parse("go.mod", []byte("module example.com/pig\n\ngo 1.26\n\nrequire example.com/dep v1.0.0\n"), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -444,6 +452,7 @@ func TestMergeFusedModulesRaisesPigDirectiveForNewerMemberVersion(t *testing.T) 
 
 // Pig at a newer directive than every member stays unchanged.
 func TestMergeFusedModulesKeepsNewerPigDirective(t *testing.T) {
+	t.Parallel()
 	pig, err := modfile.Parse("go.mod", []byte("module example.com/pig\n\ngo 1.28\n\nrequire example.com/dep v1.0.0\n"), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -21,6 +21,7 @@ var resumeContract = mustContract(contracts.Local("app.resume", contracts.LocalD
 }))
 
 func TestResumeRunsAfterAHandlerSuspendedInASectionOfTheLoop(t *testing.T) {
+	t.Parallel()
 	h := newHost(t, HostOptions{OnError: func(err HostError) { t.Errorf("onError %s", err.Kind) }})
 	loop := h.(*chordHost).events.(*Loop)
 	mustLoad(t)(h.Load([]HostFacet{{Name: "@test/resume", Facet: DefineFacet(func(fh FacetHost, _ FacetSelf) error {
@@ -70,6 +71,7 @@ func TestResumeRunsAfterAHandlerSuspendedInASectionOfTheLoop(t *testing.T) {
 }
 
 func TestResumeRefusesACtxThatIsNoHandlers(t *testing.T) {
+	t.Parallel()
 	if err := Resume(context.Background(), func() { t.Error("work ran") }); err == nil {
 		t.Fatal("Resume(background) succeeded, want an error")
 	}

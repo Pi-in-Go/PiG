@@ -43,6 +43,7 @@ func expectSent(t *testing.T, sent []string, want ...string) {
 
 // calls.test.ts: the call window › sends nothing before the peer's hello, then up to its N; the rest waits
 func TestCallWindowSendsNothingBeforeHelloThenUpToN(t *testing.T) {
+	t.Parallel()
 	var sent []string
 	window := &callWindow[*testCall]{}
 	for _, name := range []string{"a", "b", "c"} {
@@ -57,6 +58,7 @@ func TestCallWindowSendsNothingBeforeHelloThenUpToN(t *testing.T) {
 
 // calls.test.ts: the call window › sends waiting calls in order as slots free
 func TestCallWindowSendsWaitingCallsInOrder(t *testing.T) {
+	t.Parallel()
 	var sent []string
 	window := &callWindow[*testCall]{}
 	window.opened(1)
@@ -71,6 +73,7 @@ func TestCallWindowSendsWaitingCallsInOrder(t *testing.T) {
 
 // calls.test.ts: the call window › never preempts: a call that waits does not overtake while every slot is taken
 func TestCallWindowNeverPreempts(t *testing.T) {
+	t.Parallel()
 	var sent []string
 	window := &callWindow[*testCall]{}
 	window.opened(1)
@@ -81,6 +84,7 @@ func TestCallWindowNeverPreempts(t *testing.T) {
 
 // calls.test.ts: the call window › takes out a cancelled waiting call, and every waiting call of a hold that rebinds
 func TestCallWindowTakesOutCancelledAndRebindingCalls(t *testing.T) {
+	t.Parallel()
 	var sent []string
 	window := &callWindow[*testCall]{}
 	window.opened(1)
@@ -107,6 +111,7 @@ func TestCallWindowTakesOutCancelledAndRebindingCalls(t *testing.T) {
 
 // calls.test.ts: the call window › keeps no call that went out or was taken
 func TestCallWindowKeepsNoCallThatWentOutOrWasTaken(t *testing.T) {
+	t.Parallel()
 	window := &callWindow[*testCall]{}
 	window.opened(1)
 	refs := func() []weak.Pointer[testCall] {
@@ -126,6 +131,7 @@ func TestCallWindowKeepsNoCallThatWentOutOrWasTaken(t *testing.T) {
 // calls.test.ts: the call window › sends every call at once to a peer that announced no window (a trusted link's), after
 // its hello
 func TestCallWindowSendsEveryCallAtOnceToAPeerThatAnnouncedNoWindow(t *testing.T) {
+	t.Parallel()
 	var sent []string
 	window := &callWindow[*testCall]{}
 	window.submit(callOf("early", &sent))
@@ -143,6 +149,7 @@ func TestCallWindowSendsEveryCallAtOnceToAPeerThatAnnouncedNoWindow(t *testing.T
 // calls.test.ts: the call window › takes out the waiting calls a predicate matches, in order, and leaves the rest queued
 // (one reference's calls) (Pi main 47e9d74f9)
 func TestCallWindowTakesOutTheWaitingCallsAPredicateMatchesInOrderAndLeavesTheRestQueued(t *testing.T) {
+	t.Parallel()
 	var sent []string
 	window := &callWindow[*testCall]{}
 	window.opened(1)

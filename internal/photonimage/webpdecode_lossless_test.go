@@ -12,6 +12,7 @@ import (
 // TestDecodeWebPMatchesPhoton is the test of the whole; these are the tests of the parts, with more variety than a file gives them.
 
 func TestWebPBitReaderMatchesLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(101)
 	for trial := range 3000 {
 		buf := rng.bytes(rng.intn(40))
@@ -69,6 +70,7 @@ func randomLengths(rng *webpRNG, alphabet int) []uint16 {
 }
 
 func TestWebPHuffmanSymbolsMatchLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(103)
 	trees := 0
 	for trial := range 4000 {
@@ -102,6 +104,7 @@ func TestWebPHuffmanSymbolsMatchLiteral(t *testing.T) {
 }
 
 func TestWebPPixelOperationsMatchLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(107)
 	special := []uint32{0, 0xffffffff, 0xff000000, 0x00ff0000, 0x0000ff00, 0x000000ff, 0x80808080, 0x7f7f7f7f, 0x01010101, 0xfefefefe}
 	pixel := func() uint32 {
@@ -139,6 +142,7 @@ func TestWebPPixelOperationsMatchLiteral(t *testing.T) {
 
 // TestWebPAddPixelsExhaustive checks the two-lanes-at-a-time arithmetic on every pair of bytes in each lane.
 func TestWebPAverageAndAddExhaustive(t *testing.T) {
+	t.Parallel()
 	for a := range uint32(256) {
 		for b := range uint32(256) {
 			for _, shift := range []uint{0, 8, 16, 24} {
@@ -155,6 +159,7 @@ func TestWebPAverageAndAddExhaustive(t *testing.T) {
 }
 
 func TestWebPTransformsMatchLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(109)
 	for trial := range 6000 {
 		w := 1 + rng.intn(40)

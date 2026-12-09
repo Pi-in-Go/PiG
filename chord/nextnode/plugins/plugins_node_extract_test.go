@@ -11,6 +11,7 @@ import (
 // manifest and host.mjs sent a build whose proxy.mjs differs to the same directory, where each repaired the other's files in place
 // while a process of the other build was reading them (a keyed member refused by an old proxy.mjs in a run of the new one).
 func TestTheExtractedRuntimeIsNamedByEveryFileOfTheRuntimeBesideTheManifest(t *testing.T) {
+	t.Parallel()
 	runtime := func(change func(files fstest.MapFS)) fstest.MapFS {
 		files := fstest.MapFS{}
 		entries, err := fs.ReadDir(nodeFiles, "node")

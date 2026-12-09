@@ -44,6 +44,7 @@ func withPublicWeb(entry string, page func(chordhttp.HttpRequest, nodesurfaces.P
 }
 
 func TestAppReportsABaseThatFailsAfterTheListenAndRunsOnThePageAnswers503TheKindsWorkersFailTheirStart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	main := filepath.Join(dir, "main.ts")
 	if err := os.WriteFile(main, []byte("export const broken = ;\n"), 0o644); err != nil {

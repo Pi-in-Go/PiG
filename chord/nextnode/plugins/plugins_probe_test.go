@@ -161,6 +161,7 @@ var notesContract = mustContract(contracts.Remote("test.notes", contracts.Remote
 }))
 
 func TestProbeSmoke(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	address := workerKind.Address(nil)
 	node, _, err := NewPluginRuntime(NodeOptions{CacheDir: cache}).Load(RuntimeLoad{

@@ -143,6 +143,7 @@ func requireAllReentrant(t *testing.T, attempts batchAttempts) {
 }
 
 func TestReentrancyRefusesWatchRefStateTooReleaseGetLoadCloseAndATransactionInACommitsDeriveComputes(t *testing.T) {
+	t.Parallel()
 	host, reference, seen := batchProbe(t, batchAttemptsOf(background))
 	watch, err := reference.Member("probe").Watch(background)
 	must(t, err)
@@ -157,6 +158,7 @@ func TestReentrancyRefusesWatchRefStateTooReleaseGetLoadCloseAndATransactionInAC
 }
 
 func TestReentrancyRefusesThemInALazyComputeOutsideACommit(t *testing.T) {
+	t.Parallel()
 	_, reference, seen := batchProbe(t, batchAttemptsOf(background))
 	exCall(t, reference, "set", 1.0)
 	if got := seen(); len(got) != 0 {
@@ -173,6 +175,7 @@ func TestReentrancyRefusesThemInALazyComputeOutsideACommit(t *testing.T) {
 }
 
 func TestReentrancyClearsTheFlagAfterAThrowingCompute(t *testing.T) {
+	t.Parallel()
 	host, reference, _ := batchProbe(t, func(Host, *Reference, func() error) batchAttempts { return batchAttempts{} })
 	exCall(t, reference, "set", 2.0)
 	if _, err := reference.Member("probe").Value(); err == nil || err.Error() != "compute threw" {
@@ -189,6 +192,7 @@ func TestReentrancyClearsTheFlagAfterAThrowingCompute(t *testing.T) {
 }
 
 func TestDeliveryReportsADeliveryThatThrowsAndStillDeliversTheLaterFramesOfTheCommit(t *testing.T) {
+	t.Parallel()
 	// Pi's `{ a: undefined }` is no JSON, so diffing it throws and the delivery is reported `delivery_failed`; the Go
 	// derive returns a value no JSON has (a channel), which diffing refuses the same way.
 	other, err := documents.DefineDocument("other", documents.DocumentOptions{

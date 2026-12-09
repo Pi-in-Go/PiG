@@ -686,6 +686,7 @@ func TestHostLinkPartsCompressionAndLimits(t *testing.T) {
 
 // routines.test.ts: on › on a remote member failed since its binding (no value yet), waits for its first value
 func TestOnOnARemoteMemberFailedSinceItsBindingNoValueYetWaitsForItsFirstValue(t *testing.T) {
+	t.Parallel()
 	halves := rhRemote("app.halves", []contracts.Property{rhProp("half", contracts.Int())},
 		contracts.Meth("set", contracts.NewMethod(contracts.Int())))
 	server := rhCreate(t, HostOptions{Address: new(Server.Address(nil)), Principal: serverPrincipal(), OnError: func(HostError) {}})

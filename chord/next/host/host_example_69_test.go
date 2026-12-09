@@ -154,6 +154,7 @@ func (w *ex69World) track(host Host, ends ...*link.MemoryLink) {
 }
 
 func TestExample69Admission(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	ctx := meter.Context
 	world := &ex69World{}

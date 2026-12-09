@@ -110,8 +110,10 @@ func TestPigletBinaryRunsAnEditedFusedMemberFromItsSource(t *testing.T) {
 	})
 
 	t.Run("without the key", func(t *testing.T) {
-		binary := buildSmallPigletBinary(t)
-		member := filepath.Join(filepath.Dir(binary), "hello")
+		binary := sharedSmallPigletBinary(t)
+		workRoot := t.TempDir()
+		writeSmallPiglet(t, workRoot)
+		member := filepath.Join(workRoot, "hello")
 		edit(t, member)
 		// The source copy packs with the SDK of this checkout, as it did before the key existed.
 		sourceRoot, err := pigSourceRoot()

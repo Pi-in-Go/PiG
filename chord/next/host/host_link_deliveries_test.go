@@ -54,6 +54,7 @@ func (l *awaitingLink) recorded() ([]string, func(context.Context) error) {
 }
 
 func TestDeliveryAwaiterIsTakenOnceBeforeTheHostSendsOnTheLinkOrListensToIt(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"accept", "connect"} {
 		t.Run(role, func(t *testing.T) {
 			h := newHost(t, HostOptions{OnError: func(HostError) {}})

@@ -15,6 +15,7 @@ import (
 )
 
 func TestParseArgsAcceptsBuilderAndRejectsUnregisteredVerification(t *testing.T) {
+	t.Parallel()
 	if _, opts, _, _, err := parseArgs([]string{"release", "--format", "binary", "--builder", "docker"}); err != nil || opts.Builder != "docker" {
 		t.Fatalf("opts=%+v err=%v", opts, err)
 	}
@@ -30,6 +31,7 @@ func TestParseArgsAcceptsBuilderAndRejectsUnregisteredVerification(t *testing.T)
 }
 
 func TestParseArgsRejectsRemovedBuildFlags(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"release", "--sandbox", "env"},
 		{"release", "--tier", "fuse"},
@@ -46,6 +48,7 @@ func TestParseArgsRejectsRemovedBuildFlags(t *testing.T) {
 }
 
 func TestParseArgsAcceptsFormatsAndArtifactBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"script", "binary", "image"} {
 		_, opts, _, _, err := parseArgs([]string{"release", "--format", format})
 		if err != nil || opts.Format != format {
@@ -67,6 +70,7 @@ func TestParseArgsAcceptsFormatsAndArtifactBoundaries(t *testing.T) {
 }
 
 func TestRunBuildRejectsRequiredFusedFallback(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	extensionDir := filepath.Join(dir, "sidecar")
 	if err := os.Mkdir(extensionDir, 0o755); err != nil {
@@ -95,6 +99,7 @@ func TestRunBuildRejectsRequiredFusedFallback(t *testing.T) {
 // the unresolved extension and the "resolves to no extensions" blocker, and
 // writes no Binary.
 func TestRunBuildRejectsListedExtensionThatResolvesToNothing(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	pigletPath := filepath.Join(dir, "missing.yaml")
 	if err := os.WriteFile(pigletPath, []byte("name: missing\nextensions:\n  - name: gone\n    origins: [local:./gone]\n"), 0o644); err != nil {
@@ -144,6 +149,7 @@ func TestRunBuildRejectsPigletWhoseCellsAllStayOutsideTheBinary(t *testing.T) {
 // built-in tool and /quit before the build plans anything; the build loader
 // accepts a Piglet that strips every tool alone or /quit alone.
 func TestRunBuildRejectsPigletBelowTheStripFloor(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	tools := strings.Join(pigstrip.Known(pigstrip.ListTools), ", ")
 	if err := os.WriteFile(filepath.Join(dir, "chat.yaml"), []byte("name: chat\nstrip:\n  tools: ["+tools+"]\n"), 0o644); err != nil {
@@ -178,6 +184,7 @@ func TestRunBuildRejectsPigletBelowTheStripFloor(t *testing.T) {
 }
 
 func TestRenderBuildErrorJSONIncludesReadiness(t *testing.T) {
+	t.Parallel()
 	readiness := BuilderReadiness{Builder: "docker", Ready: false, Code: "login-required", Remedy: "log in"}
 	var stdout, stderr strings.Builder
 	code := renderBuildError(true, "release", &BuilderUnavailableError{Readiness: readiness}, 1, &stdout, &stderr)
@@ -194,6 +201,7 @@ func TestRenderBuildErrorJSONIncludesReadiness(t *testing.T) {
 }
 
 func TestRenderBuildErrorJSON(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr strings.Builder
 	code := renderBuildError(true, "release", errors.New("failed clearly"), 1, &stdout, &stderr)
 	if code != 1 || stderr.Len() != 0 {
@@ -209,6 +217,7 @@ func TestRenderBuildErrorJSON(t *testing.T) {
 }
 
 func TestWriteBuildJSONUsesRecordVocabulary(t *testing.T) {
+	t.Parallel()
 	var stdout strings.Builder
 	writeBuildJSON(pigletBuildOutput{Success: true, Piglet: "release", Record: "/records/binary.json"}, &stdout)
 	if !strings.Contains(stdout.String(), `"record":"/records/binary.json"`) || strings.Contains(stdout.String(), `"receipt"`) {
@@ -224,6 +233,7 @@ func TestWriteBuildJSONUsesRecordVocabulary(t *testing.T) {
 }
 
 func TestApplyPigletBuildDefaults(t *testing.T) {
+	t.Parallel()
 	native := Target{OS: runtime.GOOS, Arch: runtime.GOARCH}
 	opts := Options{
 		Targets: []Target{native},
@@ -246,6 +256,7 @@ func TestApplyPigletBuildDefaults(t *testing.T) {
 }
 
 func TestApplyPigletBuildDefaultsPreservesCLIOverrides(t *testing.T) {
+	t.Parallel()
 	native := Target{OS: runtime.GOOS, Arch: runtime.GOARCH}
 	opts := Options{
 		Targets: []Target{native},
@@ -271,6 +282,7 @@ func TestApplyPigletBuildDefaultsPreservesCLIOverrides(t *testing.T) {
 // TestLoadPigletResolvesExtends proves the build path consumes the effective
 // composition while preserving only the selected child's release/build inputs.
 func TestLoadPigletResolvesExtends(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	base := filepath.Join(dir, "base.yaml")
 	child := filepath.Join(dir, "child.yaml")

@@ -1364,6 +1364,7 @@ func rhSettleLinks(links ...*link.MemoryLink) {
 // --- ERNDL-1476: draining instance mapping, follow indexes off bound version, pending hold single failure -------------
 
 func TestHoldDrainingAndPendingFailureERNDL1476(t *testing.T) {
+	t.Parallel()
 	t.Run("a hold on a draining instance sends its version's mapping when rolled back to v1", func(t *testing.T) {
 		v1 := mustContract(contracts.Remote("app.drain-map", contracts.RemoteDeclaration{
 			Version:     1,

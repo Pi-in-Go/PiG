@@ -55,6 +55,7 @@ func heldAs(t *testing.T, s started, principal data.Principal, contract *contrac
 // hold of the plugin's object binds and the object saw the owner; a user's and the server's are refused by the object's own check
 // (`forbidden`), not by the delegate, whose `Authorize` takes everyone.
 func TestTheServersDelegateHandsThePluginsObjectTheCallersOwnPrincipalAndItsOwnCheckRefusesAnother(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"secret": {"server.ts": secretPlugin}}, nil)
 	who, err := heldAs(t, s, testOwner, serverRemote(t, "probe.secret"))
 	if err != nil || who != `{"kind":"owner"}` {

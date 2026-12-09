@@ -411,6 +411,7 @@ func waitRecord(t *testing.T, st *store.ChordStore, id string, want map[string]a
 
 // persisted.test.ts › records › a run's record and state live in the store while it is unsettled; finish deletes the record, retires the state
 func TestPersistedRecordsARunsRecordAndStateLiveInTheStoreWhileItIsUnsettledFinishDeletesTheRecordRetiresTheState(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	g, changed := newJobGate(), newJobGate()
 	jobs := opened(t, open(), func(_ any, ctx JobCtx) (any, error) {
@@ -449,6 +450,7 @@ func outputDone(state any) int { return int(state.(*delta.JsonObject).Value("don
 
 // persisted.test.ts › crashes and restarts (D6) › a run cut off while running is counted and rerun; a state change resets the count; five in a row end it
 func TestPersistedCrashesARunCutOffWhileRunningIsCountedAndRerunFiveInARowEndIt(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), hang(t), nil)
 	run := jobStart(t, jobs.Imports, pathArgs("a"), background)
@@ -478,6 +480,7 @@ func TestPersistedCrashesARunCutOffWhileRunningIsCountedAndRerunFiveInARowEndIt(
 
 // persisted.test.ts › crashes and restarts (D6) › a state change resets the restart count, stored at once
 func TestPersistedCrashesAStateChangeResetsTheRestartCountStoredAtOnce(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), hang(t), nil)
 	run := jobStart(t, jobs.Imports, pathArgs("a"), background)
@@ -501,6 +504,7 @@ func TestPersistedCrashesAStateChangeResetsTheRestartCountStoredAtOnce(t *testin
 
 // persisted.test.ts › crashes and restarts (D6) › abandon: a run cut off by a crash finishes failed { aborted, restart } without run
 func TestPersistedCrashesAbandonARunCutOffByACrashFinishesFailedAbortedRestartWithoutRun(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	// Its run never returns before the crash.
 	jobs := openedWith(t, open(), hang(t), nil, hang(t))
@@ -526,6 +530,7 @@ func TestPersistedCrashesAbandonARunCutOffByACrashFinishesFailedAbortedRestartWi
 
 // persisted.test.ts › versions › a run stored by %s is blocked (version): kept as stored, never run, listed blocked
 func TestPersistedVersionsARunStoredByAnotherVersionOrFingerprintIsBlockedKeptAsStoredNeverRunListedBlocked(t *testing.T) {
+	t.Parallel()
 	for name, declared := range map[string]*JobDefinition{
 		"another version": jobImportV2,
 		"the same version with another fingerprint": jobImportReshaped,
@@ -560,6 +565,7 @@ func TestPersistedVersionsARunStoredByAnotherVersionOrFingerprintIsBlockedKeptAs
 
 // persisted.test.ts › versions with incompatible state (review regression) › a run of another version is blocked before its state is decoded: no migration, no activation failure
 func TestPersistedVersionsWithIncompatibleStateARunOfAnotherVersionIsBlockedBeforeItsStateIsDecoded(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), hang(t), nil)
 	run := jobStart(t, jobs.Imports, pathArgs("a"), background)
@@ -599,6 +605,7 @@ func TestPersistedVersionsWithIncompatibleStateARunOfAnotherVersionIsBlockedBefo
 
 // persisted.test.ts › versions without a state (review regression) › an abort of a run blocked under a version without a state retires the old state document too
 func TestPersistedVersionsWithoutAStateAnAbortOfARunBlockedUnderAVersionWithoutAStateRetiresTheOldStateDocumentToo(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), hang(t), nil)
 	run := jobStart(t, jobs.Imports, pathArgs("a"), background)
@@ -636,6 +643,7 @@ func heldCommitQueue(t *testing.T, st *store.ChordStore, gate *transactionGate) 
 // Pi gates the reservation's commit before it reaches the store; here the commit queue is held (ChordStore.Take) behind
 // the start's commit, so the reservation reaches the step only after the seal and is refused there.
 func TestPersistedASealDuringTheReservationAReservationRefusedAtAdmissionAfterTheSealTheNextLiveAttemptInvokesTheRun(t *testing.T) {
+	t.Parallel()
 	st, _, holdNextCommit := faultyStore(t)
 	var mu sync.Mutex
 	invoked := 0
@@ -667,6 +675,7 @@ func TestPersistedASealDuringTheReservationAReservationRefusedAtAdmissionAfterTh
 
 // persisted.test.ts › a seal during the reservation (review regressions) › a reservation queued behind a held commit queue past the seal: the next live attempt invokes the run
 func TestPersistedASealDuringTheReservationAReservationQueuedBehindAHeldCommitQueuePastTheSealTheNextLiveAttemptInvokesTheRun(t *testing.T) {
+	t.Parallel()
 	st, _, holdNextCommit := faultyStore(t)
 	var mu sync.Mutex
 	invoked := 0
@@ -700,6 +709,7 @@ func TestPersistedASealDuringTheReservationAReservationQueuedBehindAHeldCommitQu
 
 // persisted.test.ts › a seal during the reservation (review regressions) › an abort joined to a reservation that commits after the seal returns marked
 func TestPersistedASealDuringTheReservationAnAbortJoinedToAReservationThatCommitsAfterTheSealReturnsMarked(t *testing.T) {
+	t.Parallel()
 	st, _, holdNextCommit := faultyStore(t)
 	jobs := opened(t, st, func(any, JobCtx) (any, error) { return countResult(1), nil }, nil)
 	// The start's commit is held first; the gate for the reservation's is set while it is, so the reservation's commit is
@@ -729,6 +739,7 @@ func TestPersistedASealDuringTheReservationAnAbortJoinedToAReservationThatCommit
 
 // persisted.test.ts › the clean stop and the close writer › host close writes the stopped runs back: the next start resumes them without counting
 func TestPersistedTheCleanStopAndTheCloseWriterHostCloseWritesTheStoppedRunsBackTheNextStartResumesThemWithoutCounting(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	started := newJobGate()
 	jobs := opened(t, open(), func(_ any, ctx JobCtx) (any, error) {
@@ -752,6 +763,7 @@ func TestPersistedTheCleanStopAndTheCloseWriterHostCloseWritesTheStoppedRunsBack
 
 // persisted.test.ts › the clean stop and the close writer › a seal (a live failure) stops the run; the retry resumes it once its old invocation settled, uncounted (R3)
 func TestPersistedTheCleanStopAndTheCloseWriterASealStopsTheRunTheRetryResumesItOnceItsOldInvocationSettledUncounted(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	var mu sync.Mutex
 	invocations := 0
@@ -795,6 +807,7 @@ func TestPersistedTheCleanStopAndTheCloseWriterASealStopsTheRunTheRetryResumesIt
 
 // persisted.test.ts › the clean stop and the close writer › a close writer that cannot commit leaves the records running: the next start counts a restart
 func TestPersistedTheCleanStopAndTheCloseWriterACloseWriterThatCannotCommitLeavesTheRecordsRunningTheNextStartCountsARestart(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), hang(t), nil)
 	run := jobStart(t, jobs.Imports, pathArgs("a"), background)
@@ -855,6 +868,7 @@ func sealedInvocations(t *testing.T, next func(ctx JobCtx) (any, error), declare
 
 // persisted.test.ts › invocations after a seal (R3, review regressions) › an invocation replaced after the bounded drain writes nothing and records nothing
 func TestPersistedInvocationsAfterASealAnInvocationReplacedAfterTheBoundedDrainWritesNothingAndRecordsNothing(t *testing.T) {
+	t.Parallel()
 	current := newJobGate()
 	s := sealedInvocations(t, func(JobCtx) (any, error) {
 		current.Wait()
@@ -883,6 +897,7 @@ func TestPersistedInvocationsAfterASealAnInvocationReplacedAfterTheBoundedDrainW
 
 // persisted.test.ts › invocations after a seal (R3, review regressions) › a resumed invocation gets a fresh abort signal
 func TestPersistedInvocationsAfterASealAResumedInvocationGetsAFreshAbortSignal(t *testing.T) {
+	t.Parallel()
 	s := sealedInvocations(t, func(JobCtx) (any, error) { return countResult(1), nil })
 	s.Jobs.Retry()
 	s.Old.Open()
@@ -897,6 +912,7 @@ func TestPersistedInvocationsAfterASealAResumedInvocationGetsAFreshAbortSignal(t
 
 // persisted.test.ts › invocations after a seal (R3, review regressions) › abort joins the resumed invocation, not the first
 func TestPersistedInvocationsAfterASealAbortJoinsTheResumedInvocationNotTheFirst(t *testing.T) {
+	t.Parallel()
 	second := newJobGate()
 	s := sealedInvocations(t, func(JobCtx) (any, error) {
 		second.Wait()
@@ -926,6 +942,7 @@ func TestPersistedInvocationsAfterASealAbortJoinsTheResumedInvocationNotTheFirst
 
 // persisted.test.ts › invocations after a seal (R3, review regressions) › resume abandon: a run the seal stopped finishes failed { aborted, restart } without a second run
 func TestPersistedInvocationsAfterASealResumeAbandonARunTheSealStoppedFinishesFailedAbortedRestartWithoutASecondRun(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	old := newJobGate()
 	started := newJobGate()
@@ -968,6 +985,7 @@ func TestPersistedInvocationsAfterASealResumeAbandonARunTheSealStoppedFinishesFa
 // next backend transaction fails at its first statement (refusingDatabase): the step's own code fails, the backend rolls
 // it back and the store goes on, which is what a refused commit is (D4).
 func TestPersistedLoadingALoadThatFailsLosesNothingTheRetryLoadsTheRunsAgainAndCountsTheCrashOnce(t *testing.T) {
+	t.Parallel()
 	var database *refusingDatabase
 	open := storeFileWrapped(t, func(inner sqlite.SqliteDatabase) sqlite.SqliteDatabase {
 		database = &refusingDatabase{SqliteDatabase: inner}
@@ -1014,6 +1032,7 @@ func TestPersistedLoadingALoadThatFailsLosesNothingTheRetryLoadsTheRunsAgainAndC
 
 // persisted.test.ts › loading (review regressions) › a state document that fails to load fails the activation; the retry with fixed code loads the run
 func TestPersistedLoadingAStateDocumentThatFailsToLoadFailsTheActivationTheRetryWithFixedCodeLoadsTheRun(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), hang(t), nil)
 	run := jobStart(t, jobs.Imports, pathArgs("a"), background)
@@ -1061,6 +1080,7 @@ func TestPersistedLoadingAStateDocumentThatFailsToLoadFailsTheActivationTheRetry
 
 // persisted.test.ts › finish failures › are counted on the record, across a crash
 func TestPersistedFinishFailuresAreCountedOnTheRecordAcrossACrash(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	failing := func(Outcome) error { return errors.New("finish failed") }
 	jobs := opened(t, open(), func(any, JobCtx) (any, error) { return countResult(1), nil }, failing)
@@ -1081,6 +1101,7 @@ func TestPersistedFinishFailuresAreCountedOnTheRecordAcrossACrash(t *testing.T) 
 
 // persisted.test.ts › abort (D7) › is stored and joined: marked once run settled, terminal for an unknown id
 func TestPersistedAbortIsStoredAndJoinedMarkedOnceRunSettledTerminalForAnUnknownID(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	started := newJobGate()
 	jobs := opened(t, open(), func(_ any, ctx JobCtx) (any, error) {
@@ -1103,6 +1124,7 @@ func TestPersistedAbortIsStoredAndJoinedMarkedOnceRunSettledTerminalForAnUnknown
 
 // persisted.test.ts › abort (D7) › an abort-marked run not invoked yet finishes aborted without run after a crash
 func TestPersistedAbortAnAbortMarkedRunNotInvokedYetFinishesAbortedWithoutRunAfterACrash(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), hang(t), nil)
 	run := jobStart(t, jobs.Imports, pathArgs("a"), background)
@@ -1132,6 +1154,7 @@ func TestPersistedAbortAnAbortMarkedRunNotInvokedYetFinishesAbortedWithoutRunAft
 
 // persisted.test.ts › abort of a finishing run (review regression) › stores the mark and keeps the recorded outcome
 func TestPersistedAbortOfAFinishingRunStoresTheMarkAndKeepsTheRecordedOutcome(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), func(any, JobCtx) (any, error) { return countResult(1), nil },
 		func(Outcome) error { return errors.New("retry finish") })
@@ -1148,6 +1171,7 @@ func TestPersistedAbortOfAFinishingRunStoresTheMarkAndKeepsTheRecordedOutcome(t 
 
 // persisted.test.ts › abort racing an outcome › an abort that comes as run returns keeps its result: marked or terminal, the outcome done
 func TestPersistedAbortRacingAnOutcomeAnAbortThatComesAsRunReturnsKeepsItsResultMarkedOrTerminalTheOutcomeDone(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), func(any, JobCtx) (any, error) { return countResult(5), nil }, nil)
 	run := jobStart(t, jobs.Imports, pathArgs("a"), background)
@@ -1170,6 +1194,7 @@ func TestPersistedAbortRacingAnOutcomeAnAbortThatComesAsRunReturnsKeepsItsResult
 // clock by twice documents.RetentionMs, which runs the residency's eviction timer, and checks that the run's state is
 // still in memory and read synchronously (its slot is never cold, so it is never evicted).
 func TestPersistedPinningAnUnsettledRunsStateNeverIdlesPastTheResidencyRetentionItIsInMemoryReadSynchronously(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	st := open()
 	loop := newVirtualLoop()
@@ -1236,6 +1261,7 @@ var infinity = math.Inf(1)
 
 // persisted.test.ts › deferred state (D8) › is adopted at once, held, and stored with the outcome
 func TestPersistedDeferredStateIsAdoptedAtOnceHeldAndStoredWithTheOutcome(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	g := newJobGate()
 	seen := make(chan int, 1)
@@ -1269,6 +1295,7 @@ func TestPersistedDeferredStateIsAdoptedAtOnceHeldAndStoredWithTheOutcome(t *tes
 
 // persisted.test.ts › deferred state (D8) › merges held ops into the next immediate change: one delta on the stored revision
 func TestPersistedDeferredStateMergesHeldOpsIntoTheNextImmediateChangeOneDeltaOnTheStoredRevision(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	g, done := newJobGate(), newJobGate()
 	jobs := opened(t, open(), func(_ any, ctx JobCtx) (any, error) {
@@ -1311,6 +1338,7 @@ func TestPersistedDeferredStateMergesHeldOpsIntoTheNextImmediateChangeOneDeltaOn
 
 // persisted.test.ts › deferred state (D8) › folds held writes: 100 sets of one leaf keep one op; past the pending bound the next change stores a base
 func TestPersistedDeferredStateFoldsHeldWrites100SetsOfOneLeafKeepOneOp(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	st := open()
 	changed := newJobGate()
@@ -1343,6 +1371,7 @@ func TestPersistedDeferredStateFoldsHeldWrites100SetsOfOneLeafKeepOneOp(t *testi
 
 // persisted.test.ts › deferred state (D8) › an overflow of held ops stores the next change as a base
 func TestPersistedDeferredStateAnOverflowOfHeldOpsStoresTheNextChangeAsABase(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	st := open()
 	items := make([]any, delta.MaxPendingOps+2)
@@ -1387,6 +1416,7 @@ func TestPersistedDeferredStateAnOverflowOfHeldOpsStoresTheNextChangeAsABase(t *
 
 // persisted.test.ts › deferred state (D8) › is stored by the close writer at a clean stop, and after withinMs by the object's timer
 func TestPersistedDeferredStateIsStoredByTheCloseWriterAtACleanStopAndAfterWithinMsByTheObjectsTimer(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	held := newJobGate()
 	jobs := opened(t, open(), func(_ any, ctx JobCtx) (any, error) {
@@ -1459,6 +1489,7 @@ func TestPersistedDeferredStateIsStoredByTheCloseWriterAtACleanStopAndAfterWithi
 
 // persisted.test.ts › deferred state (D8) › refuses a negative withinMs
 func TestPersistedDeferredStateRefusesANegativeWithinMs(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	refused := make(chan error, 1)
 	jobs := opened(t, open(), func(_ any, ctx JobCtx) (any, error) {
@@ -1474,6 +1505,7 @@ func TestPersistedDeferredStateRefusesANegativeWithinMs(t *testing.T) {
 
 // persisted.test.ts › GC › settled runs, cancelled abort waits, and an ended object with a held change and its timer are collected
 func TestPersistedGCSettledRunsCancelledAbortWaitsAndAnEndedObjectWithAHeldChangeAndItsTimerAreCollected(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	// Runs one settled run and leaves one held change behind a closed host: what must be collected.
 	var runRefs []weak.Pointer[jobRun]
@@ -1551,6 +1583,7 @@ func jobsReloaded(t testing.TB, host Host, name string, facet Facet) ReloadRepor
 
 // persisted.test.ts: versions resolved by a reload (slice 7b §8) › a persisted run blocked for its version at its load is resumed by the reload that brings its version
 func TestPersistedVersionsResolvedByAReloadAPersistedRunBlockedForItsVersionAtItsLoadIsResumedByTheReloadThatBringsItsVersion(t *testing.T) {
+	t.Parallel()
 	open := storeFile(t)
 	jobs := opened(t, open(), hang(t), nil)
 	run := jobStart(t, jobs.Imports, pathArgs("a"), background)
@@ -1614,6 +1647,7 @@ func TestPersistedVersionsResolvedByAReloadAPersistedRunBlockedForItsVersionAtIt
 // deadline of a run's held changes is the earliest of them, a change with no finite withinMs holds none, and the owner is
 // told each finite deadline.
 func TestRunStatesTheDeadlineOfHeldChangesIsTheEarliestOfThem(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	loop.Advance(1_000)
 	var told []int64
@@ -1648,6 +1682,7 @@ func TestRunStatesTheDeadlineOfHeldChangesIsTheEarliestOfThem(t *testing.T) {
 // record keeps (restarts, finishFailures) are asserted here on the record itself: a run's own counters, or the ones a change
 // sets, round-trip through storedRun and recordOf, and a new run's are zero.
 func TestStoredRunKeepsTheCountersOfARunAndOfAChange(t *testing.T) {
+	t.Parallel()
 	read := func(run *jobRun, fields storedFields) StoredRun {
 		t.Helper()
 		record, err := recordOf(storedRun(run, fields))
@@ -1674,6 +1709,7 @@ func TestStoredRunKeepsTheCountersOfARunAndOfAChange(t *testing.T) {
 // persisted.test.ts › trace (slice 9) › runs, resumed after a crash in a new attempt and host, and finishes under its
 // start's stored carrier
 func TestPersistedTraceRunsResumedAfterACrashInANewAttemptAndHostAndFinishesUnderItsStartsStoredCarrier(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	open := storeFile(t)
 	jobs := openedRecorded(t, open(), recorder, hang(t), nil, nil)

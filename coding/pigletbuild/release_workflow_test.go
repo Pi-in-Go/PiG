@@ -65,6 +65,7 @@ func readReleaseWorkflow(t *testing.T) (releaseWorkflow, string) {
 // actions are pinned to full commit SHAs, and whose every expression names a
 // declared input, secret, or matrix field.
 func TestPigletReleaseWorkflowIsPinnedReusableAndDeclared(t *testing.T) {
+	t.Parallel()
 	workflow, text := readReleaseWorkflow(t)
 	call := workflow.On.WorkflowCall
 	for _, name := range []string{"piglet", "pig-ref"} {
@@ -136,6 +137,7 @@ func TestPigletReleaseWorkflowIsPinnedReusableAndDeclared(t *testing.T) {
 // The workflow's pig commands parse with the current flags, build into the
 // directory it uploads, and publish from the directory it downloads.
 func TestPigletReleaseWorkflowRunsCurrentPigCommands(t *testing.T) {
+	t.Parallel()
 	workflow, _ := readReleaseWorkflow(t)
 	build := workflowCommand(t, workflow, "build", "piglet build")
 	if _, opts, _, out, err := parseArgs(build); err != nil || opts.Format != "binary" || opts.Builder != "native" || opts.SignKeyPath == "" || !strings.HasPrefix(out, "dist/") {

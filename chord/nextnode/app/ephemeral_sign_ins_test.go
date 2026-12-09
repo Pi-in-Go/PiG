@@ -83,6 +83,7 @@ func alive(signIns *EphemeralSignIns, id string) bool {
 }
 
 func TestEphemeralSignInsEndWithTheirLastLinkAfterTheGracePeriodALinkOpeningMeanwhileKeepsThem(t *testing.T) {
+	t.Parallel()
 	signIns, timers := ephemeralWith(10, time.Second)
 	signIns.Issue("a", "hash", ephemeralPrincipal)
 	first, second := signIns.LinkOpened("a"), signIns.LinkOpened("a")
@@ -110,6 +111,7 @@ func TestEphemeralSignInsEndWithTheirLastLinkAfterTheGracePeriodALinkOpeningMean
 }
 
 func TestEphemeralSignInsEndWhenNoLinkOpensWithinTheGracePeriodOfTheLogin(t *testing.T) {
+	t.Parallel()
 	signIns, timers := ephemeralWith(10, time.Second)
 	signIns.Issue("a", "hash", ephemeralPrincipal)
 	timers.advance(time.Second)
@@ -119,6 +121,7 @@ func TestEphemeralSignInsEndWhenNoLinkOpensWithinTheGracePeriodOfTheLogin(t *tes
 }
 
 func TestEphemeralSignInsKeepAtMostMaxPastItTheOldestEnds(t *testing.T) {
+	t.Parallel()
 	signIns, _ := ephemeralWith(2, time.Minute)
 	for _, id := range []string{"a", "b", "c"} {
 		signIns.Issue(id, "hash", ephemeralPrincipal)

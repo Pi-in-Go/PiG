@@ -16,6 +16,7 @@ import (
 // - Plugins.Apply sweeps tracked files so silent saves count even without fsnotify events
 // - Installed roots are listed once and never re-discovered or watched
 func TestPluginsERNDL1294ChangedBaseSweepAndInstalledRoot(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	baseFile := filepath.Join(baseDir, "server.ts")
 	if err := os.WriteFile(baseFile, []byte("export const v = 1;\n"), 0o644); err != nil {

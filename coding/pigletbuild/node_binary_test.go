@@ -395,6 +395,7 @@ func replaceWorkPath(out, work string) string {
 // TestReplaceWorkPathNormalizesWindowsEncodings proves replaceWorkPath matches the three forms JSON mode emits for a
 // Windows working directory (JSON-escaped, slash-normalized, and raw) while leaving any unrelated output intact.
 func TestReplaceWorkPathNormalizesWindowsEncodings(t *testing.T) {
+	t.Parallel()
 	cleanWork := `C:\Users\RUNNER~1\AppData\Local\Temp\pig-plb\003`
 	repairedWork := `C:\Users\RUNNER~1\AppData\Local\Temp\pig-plb\004`
 	clean := `{"type":"session","id":"a","timestamp":"2026-11-21T06:11:13.022Z","cwd":"C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pig-plb\\003"}` + "\n" +

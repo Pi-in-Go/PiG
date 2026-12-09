@@ -130,6 +130,7 @@ func readinessSettled(host *chordHost, promise *keyedPromise[struct{}]) bool {
 }
 
 func TestReadinessWaitsForARequestStillLoadingAndResolvesOnceItIsLive(t *testing.T) {
+	t.Parallel()
 	opened := newSignal()
 	t.Cleanup(opened.fire)
 	host := readinessSlowHost(t, opened, nil)
@@ -149,6 +150,7 @@ func TestReadinessWaitsForARequestStillLoadingAndResolvesOnceItIsLive(t *testing
 }
 
 func TestReadinessWaitsForNothingBeforeItStartedTheRequestsBindOnlyOnceEveryFateStarted(t *testing.T) {
+	t.Parallel()
 	opened := newSignal()
 	opened.fire()
 	host := readinessSlowHost(t, opened, nil)
@@ -164,6 +166,7 @@ func TestReadinessWaitsForNothingBeforeItStartedTheRequestsBindOnlyOnceEveryFate
 }
 
 func TestReadinessResolvesAtItsBoundWhenARequestNeverGetsReady(t *testing.T) {
+	t.Parallel()
 	never := newSignal()
 	t.Cleanup(never.fire)
 	host := readinessSlowHost(t, never, nil)
@@ -179,6 +182,7 @@ func TestReadinessResolvesAtItsBoundWhenARequestNeverGetsReady(t *testing.T) {
 }
 
 func TestReadinessCountsARequestFailedOnThisHostAsReadyTheReloadReportsItAsWhatTheSuccessorWaitsFor(t *testing.T) {
+	t.Parallel()
 	opened := newSignal()
 	opened.fire()
 	host := readinessSlowHost(t, opened, nil)
@@ -195,6 +199,7 @@ func TestReadinessCountsARequestFailedOnThisHostAsReadyTheReloadReportsItAsWhatT
 }
 
 func TestReadinessWaitsUpToItsBoundForARequestAnotherHostRefusesForItsVersionThatHostsReloadHealsIt(t *testing.T) {
+	t.Parallel()
 	shown := mustContract(declareRemote("app.shown", contracts.RemoteDeclaration{
 		Version: 1, HostAddress: exServerAddress,
 		State: []contracts.RemoteStateEntry{contracts.StateEntry("text", contracts.Str())},
@@ -244,6 +249,7 @@ func TestReadinessWaitsUpToItsBoundForARequestAnotherHostRefusesForItsVersionTha
 }
 
 func TestReadinessDoesNotWaitForRegistryRequestsTheOldAttemptsContributionsKeepThemUntilItsSeal(t *testing.T) {
+	t.Parallel()
 	never := newSignal()
 	t.Cleanup(never.fire)
 	host := readinessSlowHost(t, never, nil)
@@ -258,6 +264,7 @@ func TestReadinessDoesNotWaitForRegistryRequestsTheOldAttemptsContributionsKeepT
 }
 
 func TestReadinessShowsARequestsFailureAndNoneOnceTheRequestRecovered(t *testing.T) {
+	t.Parallel()
 	flaky := mustContract(declareLocal("app.flaky", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	var failing sync.Mutex
 	down := true
@@ -299,6 +306,7 @@ func TestReadinessShowsARequestsFailureAndNoneOnceTheRequestRecovered(t *testing
 }
 
 func TestReadinessKeepsItsBindingsOutOfPresenceListsTheyAreNoConsumersOfTheirOwn(t *testing.T) {
+	t.Parallel()
 	opened := newSignal()
 	opened.fire()
 	host := readinessSlowHost(t, opened, nil)
@@ -320,6 +328,7 @@ func TestReadinessKeepsItsBindingsOutOfPresenceListsTheyAreNoConsumersOfTheirOwn
 }
 
 func TestReadinessReleaseLetsGoOfItsBindingsAnObjectHeldOnlyByThemEnds(t *testing.T) {
+	t.Parallel()
 	opened := newSignal()
 	opened.fire()
 	closed := &readinessLog{}
@@ -339,6 +348,7 @@ func TestReadinessReleaseLetsGoOfItsBindingsAnObjectHeldOnlyByThemEnds(t *testin
 }
 
 func TestReadinessReleaseEndsAWaitStillRunningReadyResolvesAtOnce(t *testing.T) {
+	t.Parallel()
 	never := newSignal()
 	t.Cleanup(never.fire)
 	host := readinessSlowHost(t, never, nil)
@@ -356,6 +366,7 @@ func TestReadinessReleaseEndsAWaitStillRunningReadyResolvesAtOnce(t *testing.T) 
 // from the object while its old attempt drains (an old call held at a gate), where Pi's `instancesOf(Readiness, "start")` spy
 // takes it as it starts.
 func TestReadinessMemoryIsCollectedWithItsBindingsOnceTheRestartsSuccessorIsLive(t *testing.T) {
+	t.Parallel()
 	dependentType := mustContract(declareLocal("app.dependent", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{},
 		Members: []contracts.LocalEntry{

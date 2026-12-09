@@ -25,6 +25,7 @@ import (
 
 // Cites packages/chord/src/host/attempt.ts:142 (Self.job: a job declared in the factory).
 func TestExample19Jobs(t *testing.T) {
+	t.Parallel()
 	shellState := exDefineState("example.shell.state", documents.DocumentOptions{
 		Schema:  exObj(exProp("output", exStr())),
 		Initial: func() *delta.JsonObject { return jsonObject("output", "") },

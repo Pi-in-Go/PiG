@@ -128,6 +128,7 @@ func failureSet(errs ...*hostErrors) []string {
 }
 
 func TestObjectCyclesAcrossHostsRefuseAHoldWhoseChainNamesTheActivationItWouldBindServerWorkerServer(t *testing.T) {
+	t.Parallel()
 	r := cyclic(t, "near")
 	_, err := r.Tab.Get(background, cycNear, jsonObject("session", "S1"), GetOptions{})
 	// The worker's hold back acts as the worker (upward boundary): it meets the cycle one turn later, at that principal's `Near`.
@@ -139,12 +140,14 @@ func TestObjectCyclesAcrossHostsRefuseAHoldWhoseChainNamesTheActivationItWouldBi
 }
 
 func TestObjectCyclesAcrossHostsFindACycleClosedOnOneHostThroughAnotherServerWorkerServerThenALocalGet(t *testing.T) {
+	t.Parallel()
 	r := cyclic(t, "middle")
 	_, err := r.Server.Get(background, cycHub, jsonObject("session", "S1"), GetOptions{})
 	wantChordError(t, err, data.CodeInvalid, data.ReasonCycle, "dependency cycle: app.hub(S1) → … → app.middle(S1) → app.hub(S1)")
 }
 
 func TestObjectCyclesAcrossHostsCarryTheChainThroughARelayRace7WorkerServerWorkerServerWorker(t *testing.T) {
+	t.Parallel()
 	r := cyclic(t, "near")
 	_, err := r.Tab.Get(background, cycLoop, jsonObject("here", "S1", "there", "S2"), GetOptions{})
 	wantChordError(t, err, data.CodeInvalid, data.ReasonCycle, "")
@@ -206,6 +209,7 @@ func nearBehindRawWorker(t *testing.T) (*relayed, *RawPeer) {
 }
 
 func TestObjectCyclesAcrossHostsNeverMatchARestartedObjectItsNewInstanceHasANewIdRace8(t *testing.T) {
+	t.Parallel()
 	// The raw worker holds `Near` on the server itself (as the worker), whose activation holds `Far` back with its chain. The
 	// raw worker never binds `Far`.
 	_, worker := nearBehindRawWorker(t)
@@ -229,6 +233,7 @@ func TestObjectCyclesAcrossHostsNeverMatchARestartedObjectItsNewInstanceHasANewI
 }
 
 func TestObjectCyclesAcrossHostsKeepTheLast32EntriesOfALongerChainTheOldestIsDroppedALongerCycleGoesUndetected(t *testing.T) {
+	t.Parallel()
 	_, worker := nearBehindRawWorker(t)
 	forged := make([]string, 32)
 	for index := range forged {
@@ -244,6 +249,7 @@ func TestObjectCyclesAcrossHostsKeepTheLast32EntriesOfALongerChainTheOldestIsDro
 func leftPad12(i int) string { return fmt.Sprintf("%012d", i) }
 
 func TestObjectCyclesAcrossHostsMissACycleEnteringAnActivationThatStartedAlreadyDocumentedLimitationBothWaitTransient(t *testing.T) {
+	t.Parallel()
 	r, worker := nearBehindRawWorker(t)
 	// The server's `Near` activates for the tab and holds `Far` with its chain.
 	ms := 100 * time.Millisecond
@@ -268,6 +274,7 @@ func TestObjectCyclesAcrossHostsMissACycleEnteringAnActivationThatStartedAlready
 }
 
 func TestObjectCyclesAcrossHostsKeepNoObjectAndSoNoChainOnceReleasedGC(t *testing.T) {
+	t.Parallel()
 	// As Pi's IIFE: only the weak references leave the function; the hosts are unreachable once closed.
 	refs := func() []weak.Pointer[chordObject] {
 		// Every object attempted meanwhile, weakly (Pi's `attempted`): they may be gone from the hosts when the get ends, and
@@ -306,6 +313,7 @@ func TestObjectCyclesAcrossHostsKeepNoObjectAndSoNoChainOnceReleasedGC(t *testin
 // GC of released references.
 
 func TestObjectGCOfReleasedReferencesKeepsNothingInAReleasedReferenceOrAStoppedWatch(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(objStore, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
 			return serveStore(self), nil
@@ -331,6 +339,7 @@ func TestObjectGCOfReleasedReferencesKeepsNothingInAReleasedReferenceOrAStoppedW
 }
 
 func TestObjectGCOfReleasedReferencesKeepsNeitherTheDeclaringObjectNorTheHostInAReleasedSelfGetReference(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var attempts []weak.Pointer[attempt]
 	var declared *Reference

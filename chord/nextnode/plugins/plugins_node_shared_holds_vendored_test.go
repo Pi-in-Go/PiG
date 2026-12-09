@@ -456,6 +456,7 @@ func (s *shSession) done() []string {
 }
 
 func TestTheVendoredHostsReferencesOfOneObjectShareOneWireHoldOfAGoProvider(t *testing.T) {
+	t.Parallel()
 	for _, each := range shTrees {
 		t.Run(each.name, func(t *testing.T) {
 			// The Go provider: the counter, its `slow` running until the test lets it return or its call is aborted.
@@ -557,6 +558,7 @@ func (i *shIngested) Ingest(batch telemetryingest.TelemetryBatch) int {
 // the hold `forbidden` "chord.telemetry.page: not admitted", the sender sends no batch (its object is not live) and its
 // span waits in the recorder; nothing reaches the target, and the server's host reports the failed activation.
 func TestTheClientTreesPageSenderIsRefusedByAGoIngestFacetThatDoesNotAdmitItsPrincipal(t *testing.T) {
+	t.Parallel()
 	target := &shIngested{}
 	var asked []string
 	var askedMu sync.Mutex
