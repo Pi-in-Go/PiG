@@ -924,6 +924,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-6323c8e](#bf-6323c8e) | fix(ai): a Bedrock model outside the catalog is a bedrock-converse-stream model of amazon-bedrock, so its own… | PiG's own defect | All platforms | Unreleased |
 | [BF-633152d](#bf-633152d) | Starting a Go extension no longer fails with `hash <dir> after its build: open …/release/deps/rmeta…: no… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-6334aa7](#bf-6334aa7) | A Piglet frontend that draws the run no longer has the session resume line (`To resume this session: ...`)… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-6382a39](#bf-6382a39) | Prevent parallel extension tool batches from hanging when one handler calls the host through another call's… | PiG's own defect | All platforms | Unreleased |
 | [BF-6389d44](#bf-6389d44) | Unscoped syntax-highlighted code (plain identifiers, operators, spaces, and punctuation) now takes the active… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-63b4fc8](#bf-63b4fc8) | `NodeExecutionEnv.Watch` gives a directory replaced at the same path a new watcher, reports changes to the… | A fix Pi shipped that PiG ported | macOS | 0.5.0 |
 | [BF-63bb0b7](#bf-63bb0b7) | `pig extension upgrade` now rewrites a `Context` getter call that is the only argument of a variadic call… | PiG's own defect | All platforms | 0.5.0 |
@@ -15106,6 +15107,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `6334aa7405` (2026-11-11)
 - **Tests:** `internal/codingagent/interactive_exit_hint_test.go::TestFrontendExitWritesNoResumeHint`
 - **Release note:** A Piglet frontend that draws the run no longer has the session resume line (`To resume this session: ...`) written over or under its exit screen: the host writes nothing to the terminal after the frontend closes. The ANSI renderer prints the hint exactly as before, and a run that fell back from the frontend to the ANSI renderer still prints it.
+
+### BF-6382a39
+
+**Prevent parallel extension tool batches from hanging when one handler calls the host through another call's…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.
+- **Root cause:** The Go and Python SDK batch gates woke only the next queue head and left a waiter on the passed shared Context place parked.
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `6382a39390` (2026-12-09)
+- **Tests:** `extensions/sdk/tool_dialog_order_test.go::TestCallThroughALaterContextIsReleasedWhenThatCallPassesItsPlace`, `extensions/sdk/tool_dialog_order_test.go::TestParkedFirstCallIsReleasedWhenAnotherHandlerCallsThroughItsContext`, `test/extension-conformance/tool_dialog_order_test.go::TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs`
+- **Release note:** Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.
 
 ### BF-6389d44
 
