@@ -49,11 +49,11 @@ func TestNewChordStoreCarriesItsMetaRowAndOutbox(t *testing.T) {
 func TestStoreOwnerTablesRefuseAnOwnerNameOutsideTheRestrictedAlphabet(t *testing.T) {
 	store := memoryStore(t)
 	var owned *StoreOwnerTables
-	owned, err := NewStoreOwnerTables(store, "ok@owner/1.2_x~y-z", &NamedClaimant{Label: "a"})
+	owned, err := NewStoreOwnerTables(store, "ok@owner/1.2_x-z", &NamedClaimant{Label: "a"})
 	if err != nil || owned == nil {
 		t.Fatalf("a restricted-alphabet owner name was refused: %v", err)
 	}
-	for _, bad := range []string{"", "Upper", "has space", "a:b"} {
+	for _, bad := range []string{"", "Upper", "has space", "a:b", "a~b"} {
 		if _, err := NewStoreOwnerTables(store, bad, &NamedClaimant{Label: "b"}); err == nil {
 			t.Fatalf("the owner name %q was accepted", bad)
 		}

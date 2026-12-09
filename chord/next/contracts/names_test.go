@@ -9,10 +9,10 @@ import (
 // pi: packages/chord/src/contracts/names.ts
 //
 // Mirrors the restricted-name cases of packages/chord/test/documents/definition.test.ts ("takes a restricted name
-// only: lowercase [a-z0-9@/._~-]"), which reach checkName through defineState.
+// only: lowercase [a-z0-9@/._-]"), which reach checkName through defineState.
 
 func TestCheckNameTakesRestrictedNamesOnly(t *testing.T) {
-	for _, name := range []string{"@app/notes.v_1~x-y", "n", "0-9"} {
+	for _, name := range []string{"@app/notes.v_1-y", "n", "0-9"} {
 		if err := contracts.CheckName(name, "A document name"); err != nil {
 			t.Errorf("CheckName(%q) = %v, want nil", name, err)
 		}
@@ -22,6 +22,7 @@ func TestCheckNameTakesRestrictedNamesOnly(t *testing.T) {
 		{"", `""`},
 		{"Notes", `"Notes"`},
 		{"app:notes", `"app:notes"`},
+		{"app~notes", `"app~notes"`},
 		{"app notes", `"app notes"`},
 		{"a\x00b", `"a\u0000b"`},
 		{"a\xed\xa0\x80", `"a\ud800"`},
@@ -32,7 +33,7 @@ func TestCheckNameTakesRestrictedNamesOnly(t *testing.T) {
 		{"a-Z", `"a-Z"`},
 	} {
 		err := contracts.CheckName(c.name, "A document name")
-		want := "A document name " + c.quoted + ": expected lowercase [a-z0-9@/._~-]" // definition.ts:1 (Pi ERNDL-1374)
+		want := "A document name " + c.quoted + ": expected lowercase [a-z0-9@/._-]" // definition.ts:1 (Pi ERNDL-1374, ERNDL-1539)
 		if err == nil || err.Error() != want {
 			t.Errorf("CheckName(%q) = %v, want %q", c.name, err, want)
 		}
