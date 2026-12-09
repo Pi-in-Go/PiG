@@ -79,25 +79,56 @@ func (meter *Meter) Counts() map[string]float64 {
 // Delivered waits until queued watch frames have been delivered: one scheduler turn after the timers queued now.
 func Delivered() { time.Sleep(time.Millisecond) }
 
-// ExpectCollected expects every referent to be collected once nothing else holds it.
+// ExpectCollected expects every referent to be collected once nothing else holds it: within 10 rounds of a GC and a
+// brief sleep. A miss fails; before it fails, collecting goes on (200 rounds more) only to say which failure it is:
+// collected later (pending work the case did not wait for) or still retained (a real retainer).
 func ExpectCollected[T any](t testing.TB, refs ...weak.Pointer[T]) {
 	t.Helper()
-	for range 10 {
+	collected := collectedWithin(refs, 10)
+	if allCollected(collected) {
+		return
+	}
+	later := collectedWithin(refs, 200)
+	which := "still retained: a real retainer"
+	if allCollected(later) {
+		which = "collected later: pending async work the case did not wait for"
+	}
+	// A failure with the reason; the verdict never turns a miss into a pass.
+	t.Errorf("not collected within 10 rounds, %s (initial: %v, collected later: %v)", which, collected, later)
+}
+
+// collectedWithin reports which of refs are collected after up to rounds of GC and a brief sleep.
+func collectedWithin[T any](refs []weak.Pointer[T], rounds int) []bool {
+	for range rounds {
 		runtime.GC()
-		held := false
-		for _, ref := range refs {
-			held = held || ref.Value() != nil
-		}
-		if !held {
-			return
+		if allNil(refs) {
+			break
 		}
 		time.Sleep(time.Millisecond)
 	}
+	result := make([]bool, len(refs))
 	for i, ref := range refs {
+		result[i] = ref.Value() == nil
+	}
+	return result
+}
+
+func allNil[T any](refs []weak.Pointer[T]) bool {
+	for _, ref := range refs {
 		if ref.Value() != nil {
-			t.Errorf("referent %d was not collected", i)
+			return false
 		}
 	}
+	return true
+}
+
+func allCollected(collected []bool) bool {
+	for _, ok := range collected {
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // Frame is one value frame of a watch: the value and the ops that produced it.

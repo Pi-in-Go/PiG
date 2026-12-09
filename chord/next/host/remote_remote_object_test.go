@@ -399,6 +399,10 @@ func TestRemoteObjectGCOfAReleasedReference(t *testing.T) {
 			objectRef := weak.Make(rhRemoteObjectOf(notes))
 			notes.Release()
 			transported(hosts.Links[0], hosts.Links[1])
+			// What the hosts reported: an error's unformatted stack would keep what threw it.
+			if hosts.ServerErrors.Len() != 0 || hosts.ClientErrors.Len() != 0 {
+				t.Fatalf("errors = server %v, client %v; want none", hosts.ServerErrors.All(), hosts.ClientErrors.All())
+			}
 			nexttest.ExpectCollected(t, replicaRef)
 			nexttest.ExpectCollected(t, objectRef)
 			runtime.KeepAlive(notes)
@@ -451,6 +455,9 @@ func TestRemoteObjectGCOfAReleasedReference(t *testing.T) {
 			ref.Release()
 			transported(hosts.Links[0], hosts.Links[1])
 			ref = nil
+			if hosts.ClientErrors.Len() != 0 {
+				t.Fatalf("client errors = %v; want none", hosts.ClientErrors.All())
+			}
 			nexttest.ExpectCollected(t, replicaRef)
 			nexttest.ExpectCollected(t, objectRef)
 			runtime.KeepAlive(kept)
