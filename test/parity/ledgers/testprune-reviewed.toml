@@ -2108,3 +2108,231 @@ commit = "62271a36adabeed25ffd07b2a8bf270f38ac35ec"
 class = "CITE"
 cite = "packages/coding-agent/src/utils/child-process.ts:1"
 reason = "Pi v1.8.0 updates cross-spawn to 7.1.2 (quotes command, replaces % with %%cd:~,%, rejects CR/LF, drops second escape pass on .cmd shims); internal/crossspawn/windows_plan.go and windows_plan_test.go mirror it."
+
+[[entry]]
+path = "ai/optional_api_unlinked_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/cli/auth_embedded_packed_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/cli/extension_init_go_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/cli/extension_validate_command_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/cli/extension_validate_go_sdk_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/cli/setup_verify_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/cellpack/serving_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/runtimecell/build_failure_cache_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/runtimecell/find_sdk_root_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/runtimecell/go_deps_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/runtimecell/go_workspace_version_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/runtimecell/sdk_resolution_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/runtimecell/sdk_transaction_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/builder_sdk_memo_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/builder_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/cell_plan_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/cell_registry_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/config_root_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/height_after_reload_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/packed_file_mutation_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/packed_go_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/packed_native_recovery_host_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/packed_provider_lifecycle_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/reload_caller_packed_cell_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/reload_pending_dialog_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/retained_factory_bus_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/retained_native_factory_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/sdk_fingerprint_marker_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/host/subprocess/terminate_join_sdk_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/extension/pigsdk/pigsdk_version_share_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "coding/pigletbuild/fuse_modules_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "extensions/sdk/bundle_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "internal/coding/pigidentity/pigidentity_init_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "internal/codingagent/cache_hygiene_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "internal/codingagent/ext_ui_dialog_stack_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "internal/pigsdklock/sdkdir_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "internal/testenv/sdkpin_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."
+
+[[entry]]
+path = "test/parity/runner/snapshot_test.go"
+commit = "0b6da132c27afb7e74982a315afba73fab069c49"
+class = "NOBEHAVIOR"
+reason = "Mechanical module-path rename from github.com/MichaelKinsy/PiG to github.com/Pi-in-Go/PiG after org transfer; zero behavior change."

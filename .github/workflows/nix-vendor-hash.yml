@@ -18,6 +18,9 @@ on:
       - 'go.work.sum'
       - '.go-version'
       - '**/*.go'
+      - '!automation/**'
+      - '!test/**'
+      - '!**/*_test.go'
   push:
     branches: [main]
   schedule:

@@ -29,9 +29,10 @@ def answer(body, status=200, headers=None):
 class FakeGitHub:
     """A GitHub whose runs and statuses are functions of the virtual time. sleep() advances that time."""
 
-    def __init__(self, runs=lambda now: [], status=lambda now: None, workflow_on_default=200):
+    def __init__(self, runs=lambda now: [], status=lambda now: None, workflow_on_default=200, dispatch_runs=lambda now: []):
         self.now = 0
         self.runs = runs
+        self.dispatch_runs = dispatch_runs
         self.status = status  # (state, description) or None
         self.workflow_on_default = workflow_on_default
         self.requests = []  # (time, path)
@@ -52,6 +53,9 @@ class FakeGitHub:
             if WORKFLOW_PATH in path:
                 return answer({"type": "file"} if self.workflow_on_default == 200 else "Not Found", self.workflow_on_default)
             if "/actions/workflows/preflight.yml/runs" in path:
+                query = parse_qs(urlparse(path).query)
+                if query.get("event") == ["workflow_dispatch"]:
+                    return answer({"workflow_runs": self.dispatch_runs(self.now)})
                 return answer({"workflow_runs": self.runs(self.now)})
             if "/statuses" in path:
                 current = self.status(self.now)
@@ -144,7 +148,7 @@ class WaitOnTheRunTests(unittest.TestCase):
         gh = FakeGitHub()
         code, out = gh.go()
         self.assertEqual(1, code)
-        self.assertEqual(wp.SETTLING_READS, len(gh.paths("/actions/workflows/preflight.yml/runs")))
+        self.assertEqual(wp.SETTLING_READS, len([p for p in gh.paths("/actions/workflows/preflight.yml/runs") if "event=pull_request_target" in p]))
         self.assertEqual(600, wp.SETTLING_READS * wp.SETTLING_SECONDS)
         self.assertEqual(600 - wp.SETTLING_SECONDS, gh.now)
         self.assertIn("::error::no pre-flight run for this head " + SHA, out)
@@ -212,6 +216,53 @@ class WaitOnTheRunTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("without a verdict", out)
 
+
+    def test_cancelled_pr_run_with_active_dispatch_waits_for_success(self):
+        gh = FakeGitHub(
+            runs=lambda now: [run(7, "completed", "cancelled")],
+            dispatch_runs=lambda now: [run(11, "queued" if now < 120 else ("in_progress" if now < 180 else "completed"), None if now < 180 else "success")],
+            status=lambda now: ("success", "6 checks passed") if now >= 160 else None,
+        )
+        code, out = gh.go()
+        self.assertEqual(0, code, out)
+        self.assertEqual([wp.QUEUED_POLL_SECONDS] * 2 + [wp.RUNNING_POLL_SECONDS] * 2, gh.sleeps)
+        self.assertIn("waiting for dispatched pre-flight run 11", out)
+        self.assertIn("pre-flight passed for " + SHA, out)
+
+    def test_cancelled_pr_run_with_active_dispatch_waits_for_failure(self):
+        gh = FakeGitHub(
+            runs=lambda now: [run(7, "completed", "cancelled")],
+            dispatch_runs=lambda now: [run(12, "in_progress")],
+            status=lambda now: ("failure", "dco failed") if now >= 40 else None,
+        )
+        code, out = gh.go()
+        self.assertEqual(1, code)
+        self.assertEqual([wp.RUNNING_POLL_SECONDS] * 2, gh.sleeps)
+        self.assertIn("::error::the pre-flight rejected " + SHA, out)
+        self.assertIn("dco failed", out)
+
+    def test_absent_pr_run_with_active_dispatch_waits_and_succeeds(self):
+        gh = FakeGitHub(
+            runs=lambda now: [],
+            dispatch_runs=lambda now: [run(15, "in_progress" if now < 100 else "completed", None if now < 100 else "success")],
+            status=lambda now: ("success", "ok") if now >= 80 else None,
+        )
+        code, out = gh.go()
+        self.assertEqual(0, code, out)
+        self.assertEqual([wp.RUNNING_POLL_SECONDS] * 4, gh.sleeps)
+        self.assertIn("waiting for dispatched pre-flight run 15", out)
+
+    def test_dispatch_completes_without_setting_status_fails_cleanly(self):
+        gh = FakeGitHub(
+            runs=lambda now: [run(7, "completed", "startup_failure")],
+            dispatch_runs=lambda now: [run(19, "in_progress" if now < 60 else "completed", None if now < 60 else "success")],
+            status=lambda now: None,
+        )
+        code, out = gh.go()
+        self.assertEqual(1, code)
+        self.assertEqual([wp.RUNNING_POLL_SECONDS] * 3, gh.sleeps)
+        self.assertIn("::error::pre-flight run 7", out)
+        self.assertIn("completed startup_failure without a verdict", out)
 
 class ApiFaultTests(unittest.TestCase):
     def passing(self):

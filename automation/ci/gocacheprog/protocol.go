@@ -106,6 +106,7 @@ type Server struct {
 	readOnly     bool // disables remote writes; local disk writes always work for Go builds
 	verbose      bool
 	logw         io.Writer
+	statsFile    string
 	workers      int
 	maxDiskBytes int64
 	maxDiskAge   time.Duration
@@ -131,11 +132,11 @@ type ServerConfig struct {
 	ReadOnly     bool
 	Verbose      bool
 	Log          io.Writer
+	StatsFile    string
 	Workers      int
 	MaxDiskBytes int64
 	MaxDiskAge   time.Duration
 	// LiveGrace overrides the minimum age before an unpinned object may be evicted
-	// (defaults to 10 minutes; tests may set a tiny value). Active cross-process
 	// leases protect returned DiskPaths for the entire process lifetime regardless
 	// of LiveGrace.
 	LiveGrace time.Duration
@@ -187,6 +188,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		readOnly:     cfg.ReadOnly,
 		verbose:      cfg.Verbose,
 		logw:         logw,
+		statsFile:    cfg.StatsFile,
 		workers:      workers,
 		maxDiskBytes: maxDiskBytes,
 		maxDiskAge:   maxDiskAge,
@@ -804,10 +806,16 @@ func (s *Server) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 			wg.Wait()
 			s.pruneDiskStore()
 			s.releaseLease()
+			st := s.Stats()
 			if s.verbose {
-				st := s.Stats()
 				_, _ = fmt.Fprintf(s.logw, "gocacheprog: close stats local_hits=%d remote_hits=%d misses=%d puts=%d remote_puts=%d remote_skipped=%d remote_errors=%d\n",
 					st.LocalHits, st.RemoteHits, st.Misses, st.Puts, st.RemotePuts, st.RemoteSkipped, st.RemoteErrors)
+			}
+			if s.statsFile != "" {
+				if raw, err := json.Marshal(st); err == nil {
+					_ = os.MkdirAll(filepath.Dir(s.statsFile), 0o755)
+					_ = os.WriteFile(s.statsFile, append(raw, '\n'), 0o644)
+				}
 			}
 			if err := send(Response{ID: req.ID}); err != nil {
 				return err

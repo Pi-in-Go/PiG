@@ -1,4 +1,4 @@
-module github.com/MichaelKinsy/PiG
+module github.com/Pi-in-Go/PiG
 
 go 1.27.0
 
@@ -13,8 +13,8 @@ godebug winsymlink=0
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/MichaelKinsy/PiG/extensions/sdk v0.9.0
 	github.com/Microsoft/go-winio v0.6.4
+	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.1-0.20261207163544-1213a97bbb07
 	github.com/alecthomas/chroma/v2 v2.27.0
 	github.com/aws/aws-sdk-go-v2 v1.47.1
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.10

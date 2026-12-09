@@ -4,6 +4,12 @@ name: Repository bootstrap
 
 on:
   pull_request:
+    paths:
+      - 'README.md'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'THIRD_PARTY_NOTICES.md'
+      - '.github/workflows/bootstrap.yml'
   push:
     branches: [main]
   workflow_dispatch:

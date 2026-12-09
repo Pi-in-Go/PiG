@@ -15,7 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/MichaelKinsy/PiG/internal/testenv"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // ciPlan is the output of automation/ci/ci-plan.sh for one event.
@@ -294,18 +294,22 @@ func TestRequiredCheckWaitsForEveryJobOfItsWorkflow(t *testing.T) {
 
 func TestMergeGroupRunsTheFullPlan(t *testing.T) {
 	rows := tierRows(t)
-	for _, tc := range []struct{ event, mode, requested string }{
-		{"merge_group", "queue", ""},
-		{"merge_group", "label", ""},
-		{"merge_group", "", ""},
-		{"push", "queue", ""},
-		{"schedule", "label", ""},
-		{"workflow_dispatch", "label", ""},
+	for _, tc := range []struct {
+		event, mode, requested string
+		prTrimmedOS            bool
+	}{
+		{"merge_group", "queue", "", false},
+		{"merge_group", "label", "", false},
+		{"merge_group", "", "", false},
+		{"push", "queue", "", false},
+		{"schedule", "label", "", false},
+		{"workflow_dispatch", "label", "", false},
 		// A pull request runs the full set until the repository variable switches it to a light mode, and in either mode
-		// when the pull request asked for it.
-		{"pull_request", "", ""},
-		{"pull_request", "queue", "true"},
-		{"pull_request", "label", "true"},
+		// when the pull request asked for it. On non-release pull_request full runs (T1), Windows/macOS keep the OS-specific
+		// native shards + sdk-smoke while merge_group/push/schedule/workflow_dispatch/release/* run the full sweep.
+		{"pull_request", "", "", true},
+		{"pull_request", "queue", "true", true},
+		{"pull_request", "label", "true", true},
 	} {
 		t.Run(tc.event+"/"+tc.mode+"/"+tc.requested, func(t *testing.T) {
 			plan := planWith(t, tc.event, tc.mode, tc.requested)
@@ -315,12 +319,22 @@ func TestMergeGroupRunsTheFullPlan(t *testing.T) {
 			for _, job := range []string{"linux", "windows", "macos"} {
 				var want []string
 				for _, row := range rows {
-					if row.job == job {
-						want = append(want, row.shard)
+					if row.job != job {
+						continue
 					}
+					if tc.prTrimmedOS && job == "windows" && !strings.HasPrefix(row.shard, "native-") {
+						continue
+					}
+					if tc.prTrimmedOS && job == "macos" && row.shard != "native" {
+						continue
+					}
+					want = append(want, row.shard)
+				}
+				if tc.prTrimmedOS && (job == "windows" || job == "macos") {
+					want = append(want, "sdk-smoke")
 				}
 				if got := plan.shards(job); !slices.Equal(got, want) {
-					t.Errorf("%s shards = %v, want every table row %v", job, got, want)
+					t.Errorf("%s shards = %v, want %v", job, got, want)
 				}
 			}
 			for _, row := range rows {
@@ -586,11 +600,11 @@ func ciResultRun(t *testing.T, set map[string]string, liveHead string) (string, 
 	}
 	values := map[string]string{
 		"EVENT": "merge_group", "PRODUCT": "true", "SKIP_UNCHANGED": "false", "SKIP_REASON": "", "FULL": "true", "FULL_REQUIRED": "false",
-		"PR_NUMBER": "", "PR_HEAD_SHA": "", "REPO": "MichaelKinsy/PiG", "GH_TOKEN": "token",
+		"PR_NUMBER": "", "PR_HEAD_SHA": "", "REPO": "Pi-in-Go/PiG", "GH_TOKEN": "token",
 		"RUN_NODE_RUNTIME": "true", "RUN_CHORD": "true", "RUN_NODE_LOADER": "true", "RUN_ANDROID": "true", "RUN_DURABLE_CF_HOST": "true", "RUN_DURABLE_CONTRACT": "true",
-		"CHANGES": "success", "DOCS": "skipped", "BOOKKEEPING": "success", "VERIFY": "success", "NODE_RUNTIME": "success", "CHORD": "success",
+		"CHANGES": "success", "DOCS": "skipped", "BOOKKEEPING": "success", "BOOKKEEPING_HISTORY": "success", "VERIFY": "success", "NODE_RUNTIME": "success", "CHORD": "success",
 		"WINDOWS": "success", "MACOS": "success", "ANDROID": "success", "NODE_LOADER": "success",
-		"DURABLE_CF_HOST": "success", "DURABLE_CONTRACT": "success", "PREFLIGHT": "success", "PREFLIGHT_PLATFORMS": "success",
+		"DURABLE_CF_HOST": "success", "DURABLE_CONTRACT": "success", "PREFLIGHT_PLANNED": "true", "PREFLIGHT": "success", "PREFLIGHT_PLATFORMS": "success",
 		"VERDICT": "success", "IMPACT_FULL": "true", "WINDOWS_PLANNED": "true", "MACOS_PLANNED": "true", "WINDOWS_IMPACT_PLANNED": "false", "MACOS_IMPACT_PLANNED": "false", "WINDOWS_IMPACT": "skipped", "MACOS_IMPACT": "skipped",
 	}
 	for name := range declared {
@@ -649,6 +663,8 @@ func TestCIResultRequiresEveryPlannedJob(t *testing.T) {
 		{"light pull request whose bookkeeping failed", merge(pullRequest, lightPlanResults, map[string]string{"BOOKKEEPING": "failure"}), false},
 		{"full pull request whose bookkeeping failed and stopped the jobs behind it", merge(pullRequest, map[string]string{"BOOKKEEPING": "failure", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped", "VERIFY": "failure", "WINDOWS": "skipped", "MACOS": "skipped"}), false},
 		{"merge group whose bookkeeping was skipped", map[string]string{"BOOKKEEPING": "skipped"}, false},
+		{"merge group whose bookkeeping-history failed", map[string]string{"BOOKKEEPING_HISTORY": "failure"}, false},
+		{"merge group whose bookkeeping-history was skipped", map[string]string{"BOOKKEEPING_HISTORY": "skipped"}, false},
 		{"pull request the pre-flight rejected", merge(pullRequest, map[string]string{"VERDICT": "failure", "BOOKKEEPING": "skipped"}), false},
 		{"pull request the pre-flight never judged", merge(pullRequest, map[string]string{"VERDICT": "skipped"}), false},
 		{"pull request whose pre-flight wait was cancelled", merge(pullRequest, map[string]string{"VERDICT": "cancelled"}), false},
@@ -665,6 +681,7 @@ func TestCIResultRequiresEveryPlannedJob(t *testing.T) {
 		{"full pull request that planned Windows but skipped it", merge(pullRequest, map[string]string{"WINDOWS": "skipped"}), false},
 		{"full pull request that planned macOS but skipped it", merge(pullRequest, map[string]string{"MACOS": "skipped"}), false},
 		{"light pull request whose planned-away Windows job ran and failed", merge(pullRequest, lightPlanResults, map[string]string{"WINDOWS": "failure"}), false},
+		{"non-Go pull request skips preflight and preflight-platforms", merge(pullRequest, lightPlanResults, map[string]string{"PREFLIGHT_PLANNED": "false", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped"}), true},
 		{"docs-only merge group", map[string]string{"PRODUCT": "false", "DOCS": "success", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "WINDOWS": "skipped", "MACOS": "skipped", "ANDROID": "skipped", "NODE_LOADER": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT": "skipped"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -709,6 +726,28 @@ func TestLightRunCannotSatisfyCIResultWithoutAMergeQueue(t *testing.T) {
 	if output, err := ciResultRun(t, merge(labelPR, map[string]string{"WINDOWS": "failure"}), "aaaa"); err == nil {
 		t.Errorf("a full run with a failed job satisfied CI result\n%s", output)
 	}
+	// A run where ci-plan says FULL=true but impact-plan stayed IMPACT_FULL=false must not satisfy CI result in label mode.
+	if output, err := ciResultRun(t, merge(labelPR, map[string]string{"IMPACT_FULL": "false"}), "aaaa"); err == nil {
+		t.Errorf("a run with FULL=true and IMPACT_FULL=false satisfied CI result in label mode\n%s", output)
+	}
+	// Verify ci.yml feeds steps.plan.outputs.full == 'true' into the impact step so cidag full + no label forces impact full.
+	workflow := readWorkflow(t, "ci.yml")
+	foundImpact := false
+	for _, step := range workflow.Jobs["changes"].Steps {
+		if step.Name == "Compute impact-driven CI plan" {
+			foundImpact = true
+			fr := step.Env["FULL_REQUESTED"]
+			if !strings.Contains(fr, "steps.plan.outputs.full == 'true'") {
+				t.Errorf("changes.impact FULL_REQUESTED = %q, want steps.plan.outputs.full == 'true' so cidag full forces impact full", fr)
+			}
+			if !strings.Contains(step.Run, "--full-requested") {
+				t.Errorf("changes.impact run does not pass --full-requested: %s", step.Run)
+			}
+		}
+	}
+	if !foundImpact {
+		t.Fatal("ci.yml changes job has no impact step")
+	}
 }
 
 // A full run counts only for the head it ran on: a result computed for an older head fails once the pull request has moved on,
@@ -746,8 +785,11 @@ func TestCIFullLabelStartsTheFullRun(t *testing.T) {
 	if !labeled.Full || !labeled.FullRequired {
 		t.Errorf("label mode with ci:full: full = %v, full-required = %v, want the full run", labeled.Full, labeled.FullRequired)
 	}
-	if got, want := labeled.shards("windows"), planFor(t, "merge_group", "").shards("windows"); !slices.Equal(got, want) {
-		t.Errorf("the labeled run's Windows shards = %v, want every shard %v", got, want)
+	if got, want := labeled.shards("windows"), []string{"native-3", "native-2", "native-1", "native-4", "sdk-smoke"}; !slices.Equal(got, want) {
+		t.Errorf("the labeled PR full run's Windows shards = %v, want OS-specific + sdk-smoke %v", got, want)
+	}
+	if got, want := labeled.shards("macos"), []string{"native", "sdk-smoke"}; !slices.Equal(got, want) {
+		t.Errorf("the labeled PR full run's macOS shards = %v, want OS-specific + sdk-smoke %v", got, want)
 	}
 	if queue := planWith(t, "pull_request", "queue", "false"); queue.Full || queue.FullRequired {
 		t.Errorf("queue mode: full = %v, full-required = %v, want a light run whose result may pass", queue.Full, queue.FullRequired)
@@ -889,54 +931,52 @@ func TestChangeClassifierReadsMergeGroups(t *testing.T) {
 	}
 }
 
-// gitleaks-action reports "event not yet supported" on merge_group and fails the job; the commits of a merge group are the pull
-// request's own, which its pull_request run scanned. TruffleHog runs in both and scans the commits the queue added. The two
-// scanners are separate jobs so each has its own timeout, and the result job requires both.
+// Gitleaks and TruffleHog share one full-history clone in secret-scan and run as checksum-pinned native binaries.
+// Gitleaks runs on pull_request (via secret-scan-range.sh), push, schedule, and workflow_dispatch, skipping merge_group.
+// TruffleHog runs on every event, scanning pull_request via secret-scan-range.sh and merge_group over merge_group.base_sha..head_sha.
 func TestSecretScanRunsInTheMergeGroup(t *testing.T) {
 	workflow := readWorkflow(t, "security.yml")
+	job, ok := workflow.Jobs["secret-scan"]
+	if !ok {
+		t.Fatal("security.yml has no secret-scan job")
+	}
+	if !slices.Contains(needsOf(workflow.Jobs["result"].Needs), "secret-scan") {
+		t.Errorf("Security result does not need secret-scan")
+	}
 	var gitleaks, pullRequestGitleaks, trufflehog bool
-	for _, name := range []string{"secret-scan-gitleaks", "secret-scan-trufflehog"} {
-		job, ok := workflow.Jobs[name]
-		if !ok {
-			t.Fatalf("security.yml has no %s job", name)
-		}
-		if !slices.Contains(needsOf(workflow.Jobs["result"].Needs), name) {
-			t.Errorf("Security result does not need %s", name)
-		}
-		for _, step := range job.Steps {
-			switch {
-			case strings.HasPrefix(step.Uses, "gitleaks/gitleaks-action@"):
-				gitleaks = true
-				if name != "secret-scan-gitleaks" {
-					t.Errorf("%s runs Gitleaks", name)
-				}
-				if step.If != "github.event_name != 'merge_group' && github.event_name != 'pull_request'" {
-					t.Errorf("the Gitleaks step has if: %q, want it skipped on merge_group, which the action rejects, and on pull_request, which secret-scan-range.sh scans", step.If)
-				}
-			case step.Name == "Gitleaks (pull request)":
-				if name != "secret-scan-gitleaks" || step.If != "github.event_name == 'pull_request'" {
-					t.Errorf("the pull request Gitleaks step is in %s with if: %q", name, step.If)
-				}
-				if !strings.Contains(step.Run, "automation/ci/secret-scan-range.sh") || strings.Contains(step.Run, "--first-parent") {
-					t.Errorf("the pull request Gitleaks step must scan the range of secret-scan-range.sh without --first-parent, which hides merged member commits: %s", step.Run)
-				}
-				pullRequestGitleaks = true
-			case strings.HasPrefix(step.Uses, "trufflesecurity/trufflehog@"):
-				trufflehog = true
-				if name != "secret-scan-trufflehog" {
-					t.Errorf("%s runs TruffleHog", name)
-				}
-				if step.If != "" {
-					t.Errorf("the TruffleHog step has if: %q, want it to run on every event", step.If)
-				}
-				if step.With["base"] != "${{ github.event.merge_group.base_sha }}" || step.With["head"] != "${{ github.event.merge_group.head_sha }}" {
-					t.Errorf("TruffleHog scans base %v head %v, want the merge group's range", step.With["base"], step.With["head"])
-				}
+	for _, step := range job.Steps {
+		switch {
+		case strings.HasPrefix(step.Uses, "gitleaks/gitleaks-action@"):
+			t.Errorf("secret-scan uses gitleaks-action, which requires a paid org license; use the checksum-pinned CLI")
+		case strings.HasPrefix(step.Uses, "trufflesecurity/trufflehog@"):
+			t.Errorf("secret-scan uses the trufflesecurity/trufflehog Docker action; use the checksum-pinned native CLI")
+		case step.Name == "Gitleaks":
+			gitleaks = true
+			if step.If != "github.event_name != 'merge_group'" {
+				t.Errorf("the Gitleaks step has if: %q, want it skipped only on merge_group", step.If)
+			}
+			if !strings.Contains(step.Run, "sha256sum --check") {
+				t.Errorf("the Gitleaks step must verify the CLI archive checksum: %s", step.Run)
+			}
+			if !strings.Contains(step.Run, "automation/ci/secret-scan-range.sh") || strings.Contains(step.Run, "--first-parent") {
+				t.Errorf("the Gitleaks step must scan pull_request via secret-scan-range.sh without --first-parent: %s", step.Run)
+			}
+			pullRequestGitleaks = strings.Contains(step.Run, "pull_request)")
+		case step.Name == "TruffleHog verified findings":
+			trufflehog = true
+			if step.If != "" {
+				t.Errorf("the TruffleHog step has if: %q, want it to run on every event", step.If)
+			}
+			if !strings.Contains(step.Run, "sha256sum --check") {
+				t.Errorf("the TruffleHog step must verify the CLI archive checksum: %s", step.Run)
+			}
+			if !strings.Contains(step.Run, "automation/ci/secret-scan-range.sh") || !strings.Contains(step.Run, "merge_group)") || !strings.Contains(step.Run, "--only-verified") {
+				t.Errorf("the TruffleHog step must scan pull_request via secret-scan-range.sh and merge_group with --only-verified: %s", step.Run)
 			}
 		}
 	}
 	if !gitleaks || !pullRequestGitleaks || !trufflehog {
-		t.Fatalf("secret scan jobs have gitleaks = %v, pull request gitleaks = %v, trufflehog = %v", gitleaks, pullRequestGitleaks, trufflehog)
+		t.Fatalf("secret-scan has gitleaks = %v, pull request gitleaks = %v, trufflehog = %v", gitleaks, pullRequestGitleaks, trufflehog)
 	}
 }
 
@@ -988,6 +1028,169 @@ func TestAgentsDocRendersTheTierTable(t *testing.T) {
 	for key, tier := range documented {
 		if !listed[key] {
 			t.Errorf(".github/AGENTS.md lists %s %q (%s), which ci-tiers.txt does not have", key[0], key[1], tier)
+		}
+	}
+}
+
+// T1: On pull_request full runs (non-release), Windows/macOS keep OS-specific native shards + 1 SDK smoke per SDK
+// instead of sweeping every OS-independent shard; merge_group, push, schedule, workflow_dispatch, and release/*
+// (PR_SWEEP_FULL=true) still run the full Windows/macOS matrices.
+// T3: Draft pull requests (PR_DRAFT=true) stay on the light plan even when MODE is empty or FULL_REQUESTED=true,
+// while non-draft / ready_for_review runs full when requested, and fail-fast: false stays on every matrix.
+func TestT1AndT3PRSweepTrimAndDraftSkip(t *testing.T) {
+	runPlanEnv := func(env []string, args ...string) ciPlan {
+		t.Helper()
+		cmd := testenv.ScriptCommand(t, filepath.Join(repoRoot(t), "automation", "ci", "ci-plan.sh"), args...)
+		cmd.Dir = repoRoot(t)
+		cmd.Env = append(os.Environ(), env...)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("ci-plan.sh %v (env %v): %v\n%s", args, env, err, output)
+		}
+		plan := ciPlan{Matrix: map[string][]planEntry{}, Run: map[string]bool{}}
+		for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
+			key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+			if !ok {
+				t.Fatalf("ci-plan.sh printed %q, want key=value lines", line)
+			}
+			switch {
+			case key == "full":
+				plan.Full = value == "true"
+			case key == "full-required":
+				plan.FullRequired = value == "true"
+			case strings.HasPrefix(key, "run-"):
+				plan.Run[strings.TrimPrefix(key, "run-")] = value == "true"
+			default:
+				var entries []planEntry
+				if err := json.Unmarshal([]byte(value), &entries); err != nil {
+					t.Fatalf("ci-plan.sh %s=%s: %v", key, value, err)
+				}
+				plan.Matrix[key] = entries
+			}
+		}
+		return plan
+	}
+
+	// T1: PR full run trims Windows/macOS to OS-specific native shards + sdk-smoke.
+	prFull := runPlanEnv(nil, "pull_request", "label", "true")
+	if !prFull.Full {
+		t.Fatal("non-draft PR full run must have full=true")
+	}
+	if got, want := prFull.shards("windows"), []string{"native-3", "native-2", "native-1", "native-4", "sdk-smoke"}; !slices.Equal(got, want) {
+		t.Errorf("PR full Windows shards = %v, want %v", got, want)
+	}
+	if got, want := prFull.shards("macos"), []string{"native", "sdk-smoke"}; !slices.Equal(got, want) {
+		t.Errorf("PR full macOS shards = %v, want %v", got, want)
+	}
+
+	// T1: release/* PR (PR_SWEEP_FULL=true) and merge_group/push/schedule/workflow_dispatch run full Windows/macOS matrices.
+	fullWin := planFor(t, "merge_group", "").shards("windows")
+	fullMac := planFor(t, "merge_group", "").shards("macos")
+	if len(fullWin) <= len(prFull.shards("windows")) || len(fullMac) <= len(prFull.shards("macos")) {
+		t.Fatalf("expected merge_group sweep to be larger than PR trimmed sweep (win %d vs %d, mac %d vs %d)", len(fullWin), len(prFull.shards("windows")), len(fullMac), len(prFull.shards("macos")))
+	}
+	releasePR := runPlanEnv([]string{"PR_SWEEP_FULL=true"}, "pull_request", "label", "true")
+	if !slices.Equal(releasePR.shards("windows"), fullWin) {
+		t.Errorf("release/* PR Windows shards = %v, want full %v", releasePR.shards("windows"), fullWin)
+	}
+	if !slices.Equal(releasePR.shards("macos"), fullMac) {
+		t.Errorf("release/* PR macOS shards = %v, want full %v", releasePR.shards("macos"), fullMac)
+	}
+	for _, ev := range []string{"merge_group", "push", "schedule", "workflow_dispatch"} {
+		evPlan := runPlanEnv([]string{"PR_DRAFT=true"}, ev, "label", "false")
+		if !evPlan.Full {
+			t.Errorf("%s must stay full=true even if PR_DRAFT=true", ev)
+		}
+		if !slices.Equal(evPlan.shards("windows"), fullWin) {
+			t.Errorf("%s Windows shards = %v, want full %v", ev, evPlan.shards("windows"), fullWin)
+		}
+		if !slices.Equal(evPlan.shards("macos"), fullMac) {
+			t.Errorf("%s macOS shards = %v, want full %v", ev, evPlan.shards("macos"), fullMac)
+		}
+	}
+
+	// T3: Draft PR stays on light plan even when MODE is empty or FULL_REQUESTED=true.
+	for _, tc := range []struct{ mode, req string }{
+		{"", ""},
+		{"", "true"},
+		{"queue", "true"},
+		{"label", "true"},
+	} {
+		draftPlan := runPlanEnv([]string{"PR_DRAFT=true"}, "pull_request", tc.mode, tc.req)
+		if draftPlan.Full {
+			t.Errorf("draft PR (mode=%q req=%q) planned full=true, want light plan (full=false)", tc.mode, tc.req)
+		}
+		if len(draftPlan.shards("windows")) != 0 || len(draftPlan.shards("macos")) != 0 {
+			t.Errorf("draft PR (mode=%q req=%q) scheduled Windows=%v macOS=%v, want none", tc.mode, tc.req, draftPlan.shards("windows"), draftPlan.shards("macos"))
+		}
+	}
+
+	// Verify ci.yml wires PR_DRAFT, PR_SWEEP_FULL, sdk-smoke steps, and fail-fast: false on every matrix job.
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Strategy struct {
+				FailFast *bool `yaml:"fail-fast"`
+				Matrix   any   `yaml:"matrix"`
+			} `yaml:"strategy"`
+			Steps []struct {
+				ID   string            `yaml:"id"`
+				Name string            `yaml:"name"`
+				If   string            `yaml:"if"`
+				Env  map[string]string `yaml:"env"`
+				Run  string            `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(data, &wf); err != nil {
+		t.Fatal(err)
+	}
+	for name, job := range wf.Jobs {
+		if job.Strategy.Matrix != nil {
+			if job.Strategy.FailFast == nil || *job.Strategy.FailFast {
+				t.Errorf("matrix job %s must set strategy.fail-fast: false", name)
+			}
+		}
+	}
+	var checkedPlan, checkedImpact bool
+	for _, step := range wf.Jobs["changes"].Steps {
+		switch step.ID {
+		case "plan":
+			checkedPlan = true
+			if !strings.Contains(step.Env["PR_DRAFT"], "github.event.pull_request.draft == true") {
+				t.Errorf("plan PR_DRAFT = %q, want github.event.pull_request.draft == true", step.Env["PR_DRAFT"])
+			}
+			if !strings.Contains(step.Env["FULL_REQUESTED"], "github.event.pull_request.draft != true") {
+				t.Errorf("plan FULL_REQUESTED = %q, want draft guard", step.Env["FULL_REQUESTED"])
+			}
+			if !strings.Contains(step.Env["PR_SWEEP_FULL"], "release/") {
+				t.Errorf("plan PR_SWEEP_FULL = %q, want release/ branch check", step.Env["PR_SWEEP_FULL"])
+			}
+		case "impact":
+			checkedImpact = true
+			if !strings.Contains(step.Env["PR_DRAFT"], "github.event.pull_request.draft == true") {
+				t.Errorf("impact PR_DRAFT = %q, want github.event.pull_request.draft == true", step.Env["PR_DRAFT"])
+			}
+			if !strings.Contains(step.Run, "--draft") {
+				t.Errorf("impact step does not pass --draft to impact-plan.py:\n%s", step.Run)
+			}
+		}
+	}
+	if !checkedPlan || !checkedImpact {
+		t.Fatalf("changes job missing plan (%v) or impact (%v) step", checkedPlan, checkedImpact)
+	}
+	for _, osJob := range []string{"windows", "macos"} {
+		foundSmoke := false
+		for _, step := range wf.Jobs[osJob].Steps {
+			if strings.Contains(step.If, "matrix.shard == 'sdk-smoke'") && strings.Contains(step.Run, "TestFlagValuesAcrossSDKs") && strings.Contains(step.Run, "./test/extension-conformance") {
+				foundSmoke = true
+			}
+		}
+		if !foundSmoke {
+			t.Errorf("%s job missing sdk-smoke step running TestFlagValuesAcrossSDKs", osJob)
 		}
 	}
 }

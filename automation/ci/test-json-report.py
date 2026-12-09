@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Summarize `go test -json` output as it streams.
 
-Usage: go test -json ... | test-json-report.py [--out FILE] [--slowest N]
+Usage: go test -json ... | test-json-report.py [--out FILE] [--failed-out FILE] [--slowest N]
 
 Prints one line per finished package (ok, FAIL, cached, no test files), the
 complete output of every failed test, of every test still running when its
@@ -22,6 +22,7 @@ from collections import defaultdict
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out")
+    parser.add_argument("--failed-out")
     parser.add_argument("--slowest", type=int, default=10)
     args = parser.parse_args()
     # Text mode on Windows writes "\r\n" for every "\n". The report and the raw copy keep go test's "\n" line endings there too.
@@ -32,6 +33,11 @@ def main() -> int:
     tests: list[tuple[float, str, str]] = []
     packages: list[tuple[float, str]] = []
     failed_packages = 0
+    build_failures = 0
+    unfinished_failures = 0
+    non_retryable_reason = ""
+    failed_tests: dict[str, list[str]] = defaultdict(list)
+    failed_elapsed: dict[str, dict[str, float]] = defaultdict(dict)
     for line in sys.stdin:
         if raw:
             raw.write(line)
@@ -45,6 +51,7 @@ def main() -> int:
             build_output[event.get("ImportPath", "")].append(event.get("Output", ""))
             continue
         if action == "build-fail":
+            build_failures += 1
             path = event.get("ImportPath", "")
             sys.stdout.write("".join(build_output.pop(path, [])))
             continue
@@ -60,7 +67,15 @@ def main() -> int:
             if "/" not in test:
                 tests.append((elapsed, package, test))
             if action == "fail":
-                sys.stdout.write("".join(outputs.get((package, test), [])))
+                test_output = "".join(outputs.get((package, test), []))
+                sys.stdout.write(test_output)
+                if "WARNING: DATA RACE" in test_output and not non_retryable_reason:
+                    non_retryable_reason = "data race detected"
+                elif "panic: test timed out" in test_output and not non_retryable_reason:
+                    non_retryable_reason = "test timed out"
+                if "/" not in test and test not in failed_tests[package]:
+                    failed_tests[package].append(test)
+                    failed_elapsed[package][test] = elapsed
             outputs.pop((package, test), None)
             continue
         text = "".join(outputs.pop((package, ""), []))
@@ -69,6 +84,14 @@ def main() -> int:
         unfinished_text = "".join("".join(outputs.pop(key)) for key in unfinished)
         if action == "fail":
             failed_packages += 1
+            if unfinished:
+                unfinished_failures += len(unfinished)
+            if "WARNING: DATA RACE" in unfinished_text or "WARNING: DATA RACE" in text:
+                if not non_retryable_reason:
+                    non_retryable_reason = "data race detected"
+            if "panic: test timed out" in unfinished_text or "panic: test timed out" in text:
+                if not non_retryable_reason:
+                    non_retryable_reason = "test timed out"
             sys.stdout.write(unfinished_text)
             # Package-level output carries panics, timeouts and TestMain failures that no single test owns.
             sys.stdout.write("".join(line for line in text.splitlines(keepends=True) if not line.startswith(("FAIL\t", "ok  \t"))))
@@ -83,6 +106,34 @@ def main() -> int:
         sys.stdout.flush()
     if raw:
         raw.close()
+    if args.failed_out:
+        total_failed_tests = sum(len(names) for names in failed_tests.values())
+        reason = non_retryable_reason
+        if not reason and build_failures > 0:
+            reason = "build failure"
+        elif not reason and unfinished_failures > 0:
+            reason = "unfinished tests at package failure"
+        elif not reason and failed_packages > 0 and total_failed_tests == 0:
+            reason = "package failed without named test failure"
+        elif not reason and total_failed_tests == 0:
+            reason = "no failed tests"
+        elif not reason and total_failed_tests > 3:
+            reason = f"too many failed tests ({total_failed_tests} > 3)"
+        retryable = (
+            build_failures == 0
+            and unfinished_failures == 0
+            and not reason
+            and 1 <= total_failed_tests <= 3
+        )
+        summary = {
+            "retryable": retryable,
+            "packages": dict(failed_tests),
+            "elapsed": {pkg: dict(times) for pkg, times in failed_elapsed.items()},
+            "non_retryable_reason": "" if retryable else reason,
+        }
+        with open(args.failed_out, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(summary, fh, indent=2, sort_keys=True)
+            fh.write("\n")
     if args.slowest > 0 and tests:
         print(f"slowest tests (top {args.slowest}):")
         for elapsed, package, test in sorted(tests, reverse=True)[: args.slowest]:

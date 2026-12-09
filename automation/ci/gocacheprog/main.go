@@ -53,9 +53,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	maxDiskBytes := fs.Int64("max-disk-bytes", parseEnvInt64("PIG_GOCACHE_MAX_DISK_BYTES", DefaultMaxDiskBytes), "maximum local disk cache size in bytes (0 = default)")
 	maxDiskAge := fs.Duration("max-disk-age", parseEnvDuration("PIG_GOCACHE_MAX_DISK_AGE", DefaultMaxDiskAge), "maximum local disk cache entry age (0 = default)")
 	maxRemoteBytes := fs.Int64("max-remote-bytes", parseEnvInt64("PIG_GOCACHE_MAX_REMOTE_BYTES", DefaultMaxRemoteBytes), "maximum remote object size in bytes before treating as a miss")
+	statsFile := fs.String("stats-file", os.Getenv("PIG_GOCACHE_STATS_FILE"), "optional path to write JSON cache summary statistics on close")
 	verbose := fs.Bool("verbose", parseEnvBool("PIG_GOCACHE_VERBOSE"), "log cache summary statistics to stderr on close")
 	selfCheck := fs.Bool("self-check", false, "verify configuration and local disk writability, print mode, and exit")
-
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -102,6 +102,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		ReadOnly:     effectiveReadOnly,
 		Verbose:      *verbose,
 		Log:          stderr,
+		StatsFile:    *statsFile,
 		MaxDiskBytes: *maxDiskBytes,
 		MaxDiskAge:   *maxDiskAge,
 	})

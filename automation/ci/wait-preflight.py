@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 WORKFLOW = ".github/workflows/preflight.yml"
 CONTEXT = "preflight"
 EVENT = "pull_request_target"
+DISPATCH_EVENT = "workflow_dispatch"
 
 # One call is tried FAULT_ATTEMPTS times (the first plus three retries), waiting FAULT_BACKOFF[i] seconds after try i.
 # The bound is 4 tries and 35 s of waiting per call; the fault is then reported and the job fails.
@@ -149,6 +150,13 @@ def runs_of(api, repo, sha):
     return api.json("repos/%s/actions/workflows/%s/runs?%s" % (repo, os.path.basename(WORKFLOW), query)).get("workflow_runs", [])
 
 
+def active_dispatch_runs(api, repo):
+    """Active (non-completed) manual workflow_dispatch runs of preflight.yml."""
+    query = urllib.parse.urlencode({"event": DISPATCH_EVENT, "per_page": 20})
+    runs = api.json("repos/%s/actions/workflows/%s/runs?%s" % (repo, os.path.basename(WORKFLOW), query)).get("workflow_runs", [])
+    return [run for run in runs if run.get("status") != "completed"]
+
+
 def status_of(api, repo, sha):
     """(state, description) of the newest "preflight" status of the head; ("none", "") when there is none."""
     for status in api.json("repos/%s/commits/%s/statuses?per_page=100" % (repo, sha)):  # newest first
@@ -183,21 +191,27 @@ def wait(api, repo, sha, log):
             return False, 'unknown pre-flight state "%s" for %s' % (state, sha)
 
         seen = "status %s%s" % (state, ": " + description if description else "")
-        if not runs:
-            empty_reads += 1
-            if empty_reads >= SETTLING_READS:
-                return False, "no pre-flight run for this head %s: none was created within %d minutes (%s); run the Pre-flight workflow for this pull request" % (
-                    sha,
-                    SETTLING_READS * SETTLING_SECONDS // 60,
-                    seen,
-                )
-            note("no pre-flight run listed for %s yet (read %d of %d)" % (sha, empty_reads, SETTLING_READS))
-            api.sleep(SETTLING_SECONDS)
-            continue
-        empty_reads = 0
-
         active = [run for run in runs if run.get("status") != "completed"]
         if not active:
+            dispatch_active = active_dispatch_runs(api, repo)
+            if dispatch_active:
+                empty_reads = 0
+                running = [run for run in dispatch_active if run.get("status") == "in_progress"]
+                shown = running[0] if running else dispatch_active[0]
+                note("waiting for dispatched pre-flight %s: %s, %s" % (describe(shown), shown.get("status"), seen))
+                api.sleep(RUNNING_POLL_SECONDS if running else QUEUED_POLL_SECONDS)
+                continue
+            if not runs:
+                empty_reads += 1
+                if empty_reads >= SETTLING_READS:
+                    return False, "no pre-flight run for this head %s: none was created within %d minutes (%s); run the Pre-flight workflow for this pull request" % (
+                        sha,
+                        SETTLING_READS * SETTLING_SECONDS // 60,
+                        seen,
+                    )
+                note("no pre-flight run listed for %s yet (read %d of %d)" % (sha, empty_reads, SETTLING_READS))
+                api.sleep(SETTLING_SECONDS)
+                continue
             newest = max(runs, key=lambda run: (run.get("created_at") or "", run.get("id") or 0))
             return False, "pre-flight %s completed %s without a verdict for %s (%s); %s" % (
                 describe(newest),
@@ -206,6 +220,7 @@ def wait(api, repo, sha, log):
                 seen,
                 "the hourly pre-flight sweep sets the verdict; rerun this job after it" if state == "pending" else "run the Pre-flight workflow for this pull request",
             )
+        empty_reads = 0
 
         running = [run for run in active if run.get("status") == "in_progress"]
         shown = running[0] if running else active[0]

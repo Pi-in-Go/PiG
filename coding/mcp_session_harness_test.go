@@ -3,7 +3,7 @@
 package coding
 
 import (
-	"github.com/MichaelKinsy/PiG/coding/extension/factoryload"
+	"github.com/Pi-in-Go/PiG/coding/extension/factoryload"
 
 	"bytes"
 	"context"
@@ -15,14 +15,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MichaelKinsy/PiG/agent"
-	"github.com/MichaelKinsy/PiG/ai"
-	"github.com/MichaelKinsy/PiG/coding/extension"
-	"github.com/MichaelKinsy/PiG/coding/extension/builtin"
-	"github.com/MichaelKinsy/PiG/coding/mcpext"
-	"github.com/MichaelKinsy/PiG/internal/codingagent"
-	"github.com/MichaelKinsy/PiG/mcp"
-	"github.com/MichaelKinsy/PiG/mcp/mcptest"
+	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/extension/builtin"
+	"github.com/Pi-in-Go/PiG/coding/mcpext"
+	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/mcp"
+	"github.com/Pi-in-Go/PiG/mcp/mcptest"
 )
 
 // The harness of packages/coding-agent/test/suite/agent-session-mcp.test.ts (Pi 0.99.2): a Session with the built-in
@@ -353,10 +353,8 @@ func newMCPSession(t *testing.T, exposure extension.McpExposure, listTools func(
 	if err := s.session.BindExtensions(t.Context(), ExtensionBindings{UIContext: s.ui}); err != nil {
 		t.Fatal(err)
 	}
-	if opts.realTransport {
-		// Pi's AgentSessionRuntime.dispose emits session_shutdown before session.dispose; the MCP extension closes real transports and waits for child processes there (extensions/mcp/index.ts:1132-1139). Registered after newBoundaryHarness so LIFO cleanup stops children before session.Close and t.TempDir removal.
-		t.Cleanup(func() { s.session.EmitSessionShutdown("quit") })
-	}
+	// Pi's AgentSessionRuntime.dispose emits session_shutdown before session.dispose; the MCP extension closes its transports (and waits for background connects and child processes) there (extensions/mcp/index.ts:1132-1139). Registered after newBoundaryHarness so LIFO cleanup stops connections before session.Close and t.TempDir removal.
+	t.Cleanup(func() { s.session.EmitSessionShutdown("quit") })
 	return s
 }
 

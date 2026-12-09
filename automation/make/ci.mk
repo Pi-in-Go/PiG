@@ -7,8 +7,11 @@ ci-preflight-platforms: vet-platforms
 autofix-check: ## Unit-test the derived-file autofix tool that the bookkeeping job and the autofix workflow share
 	@python3 -B -m unittest discover -s automation/ci -p test_autofix.py
 
-# ci-bookkeeping is the fail-fast job every other job waits for: the committed derived files, ledgers and policy gates that need only Go, Python and the Pi source mirror (no oracle build, no npm install, no test binaries). A stale ledger or a missing sign-off stops the run in minutes instead of after the 30-minute shards. CI runs it with make -k -j, so one failing gate does not hide the others; automation/ci/autofix-gates.txt names the gates whose remedy is make generate.
-ci-bookkeeping: autofix-check divergences-drift piglet-strip-ids-drift sdk-bundles-drift known-gaps-drift custom-factory-ledger-drift lint-scenarios port-map-drift coverage-drift divergence-consistency divergence-quality divergence-guard gui-import-guard module-pins test-provenance docs-drift bug-ledger-check perf-scoreboard-check
+# ci-bookkeeping ci-bookkeeping-fast ci-bookkeeping-deep splits into fast (shallow checkout, gates shards) and deep (full git history, runs in parallel with shards).
+# Running `make ci-bookkeeping` locally runs both.
+ci-bookkeeping-fast: autofix-check divergences-drift piglet-strip-ids-drift sdk-bundles-drift custom-factory-ledger-drift lint-scenarios port-map-drift coverage-drift divergence-consistency divergence-quality divergence-guard gui-import-guard test-provenance perf-scoreboard-check
+ci-bookkeeping-deep: known-gaps-drift module-pins docs-drift bug-ledger-check
+ci-bookkeeping: ci-bookkeeping-fast ci-bookkeeping-deep
 ci-startup: startup-proxies
 ci-build: module-publication lint go-fix-clean race-coverage model-data-check fixture-guard source-hygiene node-runtime-drift vendor-pi-dist-drift
 # The light pull-request run (automation/ci/ci-tiers.txt) lints the whole changed files (CI sets LINT_BASE=origin/main); the full run keeps the repository-wide lint.

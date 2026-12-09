@@ -33986,6 +33986,39 @@
       ]
     },
     {
+      "id": "BF-7dfc56e",
+      "title": "Test harness stability: `mcptest.InMemoryTransport.Close` now waits for both `deliverLoop` goroutines to exit…",
+      "symptom": "Test harness stability: `mcptest.InMemoryTransport.Close` now waits for both `deliverLoop` goroutines to exit (fixing goroutine leaks in `coding` MCP session tests), `30-provider-object-login` synchronizes on the provider completion popup before submitting `/login`, `TestNamedQueryProvidersRestart` avoids a `deliveredOn`/`holdNextCommit` deadlock, and `flushRelay` settles the relay server loop before flushing worker links.",
+      "rootCause": "InMemoryTransport.Close did not wait for deliverLoop exit and coding MCP tests skipped session_shutdown for in-memory transports; 30-provider-object-login raced Pi's completion popup; TestNamedQueryProvidersRestart called deliveredOn while holding SQLite serialOperationQueue; flushRelay did not flush rel.Server loop between link rounds.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Test harness stability: `mcptest.InMemoryTransport.Close` now waits for both `deliverLoop` goroutines to exit (fixing goroutine leaks in `coding` MCP session tests), `30-provider-object-login` synchronizes on the provider completion popup before submitting `/login`, `TestNamedQueryProvidersRestart` avoids a `deliveredOn`/`holdNextCommit` deadlock, and `flushRelay` settles the relay server loop before flushing worker links.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "7ba87199ea",
+          "date": "2026-12-08"
+        },
+        {
+          "hash": "7dfc56ea37",
+          "date": "2026-12-08"
+        },
+        {
+          "hash": "bf85ddd24f",
+          "date": "2026-12-08"
+        }
+      ],
+      "tests": [
+        "chord/next/host/host_named_query_restart_test.go::TestNamedQueryProvidersRestartAWriteAdmittedBeforeTheSealAndPausedAcrossItPublishesThenNoOldStatementRuns",
+        "chord/next/host/remote_relay_events_test.go::TestRelayedCallsInTheUpstreamWindow",
+        "mcp/mcptest/inmemory_test.go::TestInMemoryTransportCloseStopsDeliverLoopsBeforeReturning",
+        "test/parity/scenarios/oauth/30-provider-object-login.toml"
+      ]
+    },
+    {
       "id": "BF-7e09ec0",
       "title": "fix(codingagent): the idle collection runs one forced GC cycle (D172)",
       "symptom": "fix(codingagent): the idle collection runs one forced GC cycle (D172)",

@@ -118,8 +118,14 @@ class ParseTests(unittest.TestCase):
         self.assertFalse([p for p in patterns if p.startswith(".github/workflows")])
         # Every gate is a bookkeeping gate, so its failure reaches this tool's log.
         makefile = (autofix.ROOT / "automation/make/ci.mk").read_text()
-        line = next(l for l in makefile.splitlines() if l.startswith("ci-bookkeeping:"))
-        bookkeeping = line.split(":", 1)[1].split()
+        targets = {}
+        for l in makefile.splitlines():
+            if l.startswith(("ci-bookkeeping:", "ci-bookkeeping-fast:", "ci-bookkeeping-deep:")):
+                name, deps = l.split(":", 1)
+                targets[name] = deps.split()
+        bookkeeping = []
+        for dep in targets["ci-bookkeeping"]:
+            bookkeeping.extend(targets.get(dep, [dep]))
         for gate, _ in gates:
             self.assertIn(gate, bookkeeping)
 

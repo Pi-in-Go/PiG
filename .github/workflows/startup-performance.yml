@@ -3,6 +3,20 @@ name: Startup timing (advisory)
 
 on:
   pull_request:
+    paths:
+      - 'cmd/pig/**'
+      - 'coding/**'
+      - 'internal/codingagent/**'
+      - 'internal/coding/**'
+      - 'agent/**'
+      - 'ai/**'
+      - 'tui/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.go-version'
+      - '.upstream/pin'
+      - 'automation/perf/**'
+      - '.github/workflows/startup-performance.yml'
   push:
     branches: [main]
   workflow_dispatch:

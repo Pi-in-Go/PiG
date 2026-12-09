@@ -12,12 +12,15 @@ import "strings"
 // SDKModulePath is the import path of the SDK, and LegacySDKModulePath the
 // path it carried in earlier releases. An extension may import either.
 const (
-	SDKModulePath       = "github.com/MichaelKinsy/PiG/extensions/sdk"
-	LegacySDKModulePath = "github.com/mainstai/pig/extensions/sdk"
+	SDKModulePath                   = "github.com/Pi-in-Go/PiG/extensions/sdk"
+	LegacySDKModulePath             = "github.com/mainstai/pig/extensions/sdk"
+	LegacyMichaelKinsySDKModulePath = "github.com/MichaelKinsy/PiG/extensions/sdk"
 )
 
 // IsSDKPath reports whether path is an SDK import path.
-func IsSDKPath(path string) bool { return path == SDKModulePath || path == LegacySDKModulePath }
+func IsSDKPath(path string) bool {
+	return path == SDKModulePath || path == LegacySDKModulePath || path == LegacyMichaelKinsySDKModulePath
+}
 
 // Change is one breaking change to a public SDK symbol.
 type Change struct {
