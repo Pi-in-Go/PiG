@@ -54,6 +54,7 @@ func TestSessionReloadAfterBindExtensionsWithEmptyBindingsReconnectsTheMcpServer
 	if err := session.BindExtensions(t.Context(), ExtensionBindings{}); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { session.EmitSessionShutdown("quit") })
 	mcpWaitFor(t, "the first connection of the docs server", func() bool { return len(connected.all()) == 1 })
 	if err := session.Reload(t.Context()); err != nil {
 		t.Fatal(err)

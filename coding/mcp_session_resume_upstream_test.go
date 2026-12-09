@@ -67,6 +67,7 @@ func setupMCPResume(t *testing.T, sessionManager *icodingagent.Session, extensio
 	if err := s.session.BindExtensions(t.Context(), ExtensionBindings{UIContext: s.ui}); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { s.session.EmitSessionShutdown("quit") })
 	return &mcpResumeSession{mcpSession: s, connected: connected, loadExtensions: loadExtensions}
 }
 

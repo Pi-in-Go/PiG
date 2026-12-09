@@ -3,6 +3,8 @@ package mcptest_test
 import (
 	"context"
 	"errors"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -58,6 +60,7 @@ func TestInMemoryTransportPairDeliversInOrderAndCloseNotifiesBothEnds(t *testing
 // packages/mcp/src/transports/in-memory.ts:9: connectPeer(peer) pairs two in-memory transports.
 func TestInMemoryTransportRefusesASecondPeerAndAnUnconnectedSend(t *testing.T) {
 	a, b := mcptest.NewInMemoryTransportPair()
+	t.Cleanup(func() { _ = a.Close() })
 	if err := a.ConnectPeer(b); err == nil || err.Error() != "In-memory MCP transport already has a peer" {
 		t.Fatalf("second peer err = %v", err)
 	}
@@ -149,5 +152,41 @@ func TestInMemoryTransportDropsQueuedMessagesOfAClosedEndAndReportsPlacement(t *
 	defer mu.Unlock()
 	if len(delivered) != 1 || delivered[0] != "first" {
 		t.Fatalf("delivered %v, want only the first message: the one queued behind it is dropped by the closed end", delivered)
+	}
+}
+
+// Regression test: Close must join both ends' deliverLoop goroutines before
+// returning so no deliverLoop goroutine can outlive Close (including under
+// concurrent Close or with queued messages).
+func TestInMemoryTransportCloseStopsDeliverLoopsBeforeReturning(t *testing.T) {
+	for range 20 {
+		client, server := mcptest.NewInMemoryTransportPair()
+		if err := client.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := server.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.Send(context.Background(), mcp.NewNotification("ping", nil)); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_ = client.Close()
+		}()
+		go func() {
+			defer wg.Done()
+			_ = server.Close()
+		}()
+		wg.Wait()
+	}
+
+	buf := make([]byte, 1<<20)
+	n := runtime.Stack(buf, true)
+	stacks := string(buf[:n])
+	if strings.Contains(stacks, "(*InMemoryTransport).deliverLoop") {
+		t.Fatalf("deliverLoop goroutine still running after Close returned:\n%s", stacks)
 	}
 }

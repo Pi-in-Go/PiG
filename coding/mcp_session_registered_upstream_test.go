@@ -100,4 +100,5 @@ func (s *mcpSession) bind(t *testing.T) {
 	if err := s.session.BindExtensions(t.Context(), ExtensionBindings{UIContext: s.ui}); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { s.session.EmitSessionShutdown("quit") })
 }

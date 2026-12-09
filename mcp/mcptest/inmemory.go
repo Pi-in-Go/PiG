@@ -24,6 +24,7 @@ type InMemoryTransport struct {
 	queue   chan inMemoryDelivery
 	done    chan struct{}
 	once    sync.Once
+	wg      sync.WaitGroup
 }
 
 // inMemoryDelivery is one queued message. delivered closes once the peer's
@@ -57,13 +58,18 @@ func (t *InMemoryTransport) Start() error {
 	}
 	if !t.started {
 		t.started = true
-		go t.deliverLoop()
+		t.wg.Go(t.deliverLoop)
 	}
 	return nil
 }
 
 func (t *InMemoryTransport) deliverLoop() {
 	for {
+		select {
+		case <-t.done:
+			return
+		default:
+		}
 		select {
 		case delivery := <-t.queue:
 			t.mu.Lock()
@@ -129,20 +135,24 @@ func (t *InMemoryTransport) SendOrdered(_ context.Context, message mcp.JSONRPCMe
 	return nil
 }
 
-// Close closes both ends and notifies their close listeners.
+// Close closes both ends, notifies their close listeners, and waits for both
+// delivery loops to exit before returning.
 func (t *InMemoryTransport) Close() error {
 	t.mu.Lock()
-	if t.closed {
-		t.mu.Unlock()
-		return nil
-	}
+	alreadyClosed := t.closed
 	t.closed = true
 	peer := t.peer
 	t.mu.Unlock()
-	t.once.Do(func() { close(t.done) })
-	t.EmitClose()
+	if !alreadyClosed {
+		t.once.Do(func() { close(t.done) })
+		t.EmitClose()
+		if peer != nil {
+			_ = peer.Close()
+		}
+	}
+	t.wg.Wait()
 	if peer != nil {
-		return peer.Close()
+		peer.wg.Wait()
 	}
 	return nil
 }
