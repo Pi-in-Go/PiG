@@ -29,6 +29,8 @@ os_specific=false
 portmap=true
 product=true
 go_touched=true
+conformance=true
+durable=true
 if [ "$event" = pull_request ] || [ "$event" = merge_group ]; then
   : "${base:?base commit}" "${head:?head commit}"
   # A failing diff must fail the job, not read as an empty change that skips the product suites.
@@ -38,6 +40,8 @@ if [ "$event" = pull_request ] || [ "$event" = merge_group ]; then
   if [ "$event" = pull_request ]; then
     portmap=false
     go_touched=false
+    conformance=false
+    durable=false
   fi
   patterns=()
   while IFS= read -r line; do
@@ -109,6 +113,20 @@ if [ "$event" = pull_request ] || [ "$event" = merge_group ]; then
           ;;
       esac
     fi
+    if [ "$event" = pull_request ] && [ "$conformance" = false ]; then
+      case "$path" in
+        coding/extension/* | extensions/* | test/extension-conformance/* | go.mod)
+          conformance=true
+          ;;
+      esac
+    fi
+    if [ "$event" = pull_request ] && [ "$durable" = false ]; then
+      case "$path" in
+        durable/* | go.mod | .upstream/pin)
+          durable=true
+          ;;
+      esac
+    fi
     case "$path" in
       README.md | CHANGELOG.md | .github/CONTRIBUTING.md | .github/CODE_OF_CONDUCT.md | docs/project/GOVERNANCE.md | docs/project/MAINTAINERS.md | .github/SECURITY.md | .github/SUPPORT.md | CITATION.cff) ;;
       docs/media/* | .github/ISSUE_TEMPLATE/* | .github/pull_request_template.md | .github/CODEOWNERS) ;;
@@ -150,3 +168,5 @@ echo "product=$product"
 echo "os-specific=$os_specific"
 echo "portmap=$portmap"
 echo "go-changed=$go_touched"
+echo "conformance=$conformance"
+echo "durable=$durable"

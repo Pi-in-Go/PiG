@@ -26,6 +26,39 @@ func onlyMarkerReason(res result) bool {
 	return len(res.Reasons) == 1 && strings.HasPrefix(res.Reasons[0], "MARKER-UNPROVEN")
 }
 
+// validateMutantsStatic verifies a marker row's mutant ledger entries statically without replaying go test:
+// at least one mutant exists, targets a cited non-test Go file, and has a valid unique Old->New edit (matching
+// mutantProblem's "at least one valid mutant proves the row" semantics).
+func validateMutantsStatic(root string, res result, mutants []mutant) string {
+	if len(mutants) == 0 {
+		return "MARKER-UNPROVEN: portmap-mutants.json names no mutant of a cited file for this row"
+	}
+	var notes []string
+	for _, mu := range mutants {
+		if !slices.Contains(res.Cited, mu.File) {
+			return "MARKER-UNPROVEN: mutant file " + mu.File + " is not a cited file"
+		}
+		if strings.HasSuffix(mu.File, "_test.go") {
+			return "MARKER-UNPROVEN: mutant file " + mu.File + " is a test file; a mutant must edit the cited implementation"
+		}
+		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(mu.File)))
+		if err != nil {
+			notes = append(notes, mu.File+": "+err.Error())
+			continue
+		}
+		if mu.Old == "" || mu.Old == mu.New {
+			notes = append(notes, mu.File+": empty or no-op Old/New")
+			continue
+		}
+		if n := strings.Count(string(b), mu.Old); n != 1 {
+			notes = append(notes, mu.File+": mutant Old occurs "+strconv.Itoa(n)+" times (want 1)")
+			continue
+		}
+		return ""
+	}
+	return "MARKER-UNPROVEN: no applicable mutant in portmap-mutants.json (" + strings.Join(notes, "; ") + ")"
+}
+
 // mutantProblem returns why a marker row has no killed mutant, or "". Each mutant is replayed through `go test -overlay`, so the work
 // tree is never modified.
 //

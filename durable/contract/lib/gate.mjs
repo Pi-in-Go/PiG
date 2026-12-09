@@ -3,7 +3,7 @@
 // per owner lane. `pi` as the implementation is the control: the reference against itself, a determinism gate. A reference
 // that does not run is a failed row, never a skipped one: a broken checkout or a timed-out reference must not turn the gate green.
 import { killGroup, spawnGroup } from "./procs.mjs"
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { seed, fixturePath } from "../cli/fixtures.mjs"
@@ -19,6 +19,16 @@ import { CONTRACT_DIR, piSource, runScenario } from "./run.mjs"
 const once = new Map()
 /** Memoise an async computation by key, so concurrent rows share one reference capture. */
 const memo = (key, fn) => { if (!once.has(key)) once.set(key, fn()); return once.get(key) }
+
+/** Load a pre-captured Pi reference result from a shared ref directory (CONTRACT_REF_DIR / --ref-dir), or undefined if absent. */
+function loadSavedRef(dir, name) {
+	if (!dir) return undefined
+	const trace = join(dir, `${name}.trace`)
+	if (!existsSync(trace)) return undefined
+	const storeDir = join(dir, `${name}.stores`)
+	const stores = existsSync(storeDir) ? readdirSync(storeDir).filter(f => f.endsWith(".sqlite")).sort().map(f => join(storeDir, f)) : []
+	return { trace, stores, storeDir, code: 0, signal: null, stdout: "", stderr: "", mem: join(dir, `${name}.mem.jsonl`) }
+}
 
 /** Resolve an implementation name to what it can run. */
 export async function resolveImpl(name) {
@@ -99,7 +109,8 @@ export async function runProgramRow(row, impl, ctx) {
 	// A diff row names the storage backend's hop profile (S7): `node` runs the reference's own Node SQLite adapter, for Pi and the candidate alike.
 	const rowEnv = row.profile === "node" ? { CONTRACT_STORAGE_PROFILE: "node" } : {}
 	const common = { script, scenario: row.id, tmpKey: row.id, source: piSource() }
-	const ref = await memo(`ref:${row.id}`, async () => runScenario({ ...common, args: await withFixture(join(ctx.out, "ref")), out: join(ctx.out, "ref"), name: row.id, env: rowEnv }))
+	const refDir = ctx.refDir ? join(ctx.refDir, "ref") : join(ctx.out, "ref")
+	const ref = await memo(`ref:${row.id}`, async () => loadSavedRef(ctx.refDir ? refDir : undefined, row.id) ?? runScenario({ ...common, args: await withFixture(refDir), out: refDir, name: row.id, env: rowEnv }))
 	if (ref.code !== 0) return referenceFailed("scenario", ref)
 	const candidate = { impl: impl.name, candidate: impl.control ? undefined : impl.candidateDir }
 	const cand = await runScenario({ ...common, args: await withFixture(join(ctx.out, impl.name)), ...candidate, out: join(ctx.out, impl.name), name: row.id, env: { ...(impl.control ? {} : impl.env), ...rowEnv } })
@@ -111,7 +122,8 @@ export async function runProgramRow(row, impl, ctx) {
 	// exit status and output.
 	if (row.levels?.includes("order")) {
 		const traced = { ...rowEnv, CONTRACT_API_TRACE: "1" }
-		const refOrder = await memo(`ref-order:${row.id}`, async () => runScenario({ ...common, args: await withFixture(join(ctx.out, "ref-order")), out: join(ctx.out, "ref-order"), name: row.id, env: traced }))
+		const refOrderDir = ctx.refDir ? join(ctx.refDir, "ref-order") : join(ctx.out, "ref-order")
+		const refOrder = await memo(`ref-order:${row.id}`, async () => loadSavedRef(ctx.refDir ? refOrderDir : undefined, row.id) ?? runScenario({ ...common, args: await withFixture(refOrderDir), out: refOrderDir, name: row.id, env: traced }))
 		if (refOrder.code !== 0) return referenceFailed("scenario with the API trace", refOrder)
 		const candOrder = await runScenario({ ...common, args: await withFixture(join(ctx.out, impl.name, "order")), ...candidate, out: join(ctx.out, impl.name, "order"), name: row.id, env: { ...(impl.control ? {} : impl.env), ...traced } })
 		if (candOrder.code !== 0) return failed({ level: "order", problem: "the candidate run with the API trace failed", code: candOrder.code, signal: candOrder.signal, stderr: candOrder.stderr.slice(0, 600) })
@@ -277,7 +289,13 @@ async function runBenchRow(row, impl, ctx) {
 		for (const [i, o] of turns.entries()) { const r = await runBench(name, { ...o, store: at, out: join(ctx.out, dir), name: `${row.id}.${i}` }); runs.push(r); if (r.code !== 0) break; at = r.stores[0] }
 		return runs
 	}
-	const ref = await memo(`ref:${row.id}`, () => run("pi", "ref"))
+	const ref = await memo(`ref:${row.id}`, () => {
+		if (ctx.refDir) {
+			const saved = turns.map((_, i) => loadSavedRef(join(ctx.refDir, "ref"), `${row.id}.${i}`))
+			if (saved.every(Boolean)) return saved
+		}
+		return run("pi", "ref")
+	})
 	const broken = ref.find(r => r.code !== 0)
 	if (broken) return referenceFailed("bench run", broken)
 	const cand = await run(impl.name, impl.name)
@@ -312,7 +330,8 @@ async function runMatrixRow(row, impl, ctx, corpus) {
 	const outside = IMPLS[impl.name]?.unsupported?.(scenario)
 	if (outside) return pending(`${impl.name} cannot run ${outside} (outside its slice)`)
 	const all = await memo(`points:${row.scenario}`, async () => {
-		const r = await runBench("pi", { ...scenario, store: fixture, out: join(ctx.out, "points", row.scenario), name: "points" })
+		const saved = ctx.refDir ? loadSavedRef(join(ctx.refDir, "points", row.scenario), "points") : undefined
+		const r = saved ?? await runBench("pi", { ...scenario, store: fixture, out: join(ctx.out, "points", row.scenario), name: "points" })
 		return readTrace(r.trace).filter(l => l.t === "commit" && l.seq !== undefined).map(l => l.seq)
 	})
 	const points = row.crash_points === "all" ? all : sample(all, Number(row.crash_points))
@@ -355,14 +374,14 @@ export async function runRows(rows, concurrency, runRow) {
 }
 
 /** Run the selected rows against one implementation; returns result rows. */
-export async function gate({ impl: implName, ids, lanes, out, concurrency = 8, onResult, rows: given }) {
+export async function gate({ impl: implName, ids, lanes, out, refDir = process.env.CONTRACT_REF_DIR || undefined, concurrency = 8, onResult, rows: given }) {
 	const corpus = loadCorpus()
 	// An invalid manifest or a reference checkout that is not the pin's would make every verdict meaningless.
 	const problems = [...validateCorpus(corpus), ...driftedSources(corpus).map(d => `${d.id}: source ${d.source} ${d.problem}`)]
 	if (problems.length) throw new Error(`the corpus is not runnable:\n  ${problems.join("\n  ")}`)
 	const impl = await resolveImpl(implName)
 	mkdirSync(out, { recursive: true })
-	const ctx = { out, concurrency: Math.max(1, Math.floor(concurrency / 2)) }
+	const ctx = { out, refDir: refDir ? resolve(refDir) : undefined, concurrency: Math.max(1, Math.floor(concurrency / 2)) }
 	const rows = given ?? corpus.scenario.filter(r => (!ids || ids.some(id => r.id === id || (id.endsWith("*") && r.id.startsWith(id.slice(0, -1))))) && (!lanes || lanes.includes(r.owner)))
 	const results = await runRows(rows, concurrency, async row => {
 		const t0 = Date.now()
