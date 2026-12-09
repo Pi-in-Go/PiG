@@ -163,12 +163,10 @@ func TestSshConnectionCloseStopsDetectionAndWaitsForSshExit(t *testing.T) {
 	writeProgram(t, program, script)
 
 	connected := SshConnection(SshConnectOptions{
-		SshTarget: SshTarget{
-			Host:           "example.invalid",
-			KnownHostsFile: filepath.Join(directory, "known_hosts"),
-			HostKeyAlias:   "pi-env-stop",
-			Ssh:            &program,
-		},
+		Host:           "example.invalid",
+		KnownHostsFile: filepath.Join(directory, "known_hosts"),
+		HostKeyAlias:   "pi-env-stop",
+		Ssh:            &program,
 	})
 	connection := connected.Connection
 	t.Cleanup(connection.Close)

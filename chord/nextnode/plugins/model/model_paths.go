@@ -143,7 +143,7 @@ func splitWin32Abs(p string) (root string, segs []string, ok bool) {
 	default:
 		return "", nil, false
 	}
-	for _, seg := range strings.Split(rest, `\`) {
+	for seg := range strings.SplitSeq(rest, `\`) {
 		switch seg {
 		case "", ".":
 			continue
