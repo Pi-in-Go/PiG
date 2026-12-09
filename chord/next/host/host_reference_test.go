@@ -1516,3 +1516,527 @@ func TestABindingMovedByARetryAloneKeepsItsReferenceMemberHandlesStateWatchAndMe
 	a.Release()
 	b.Release()
 }
+
+// --- ERNDL-1476: a hold's declared follow set & FollowMembers ---------------------------------------------------------
+
+type erndl1476GateLink struct {
+	link.Link
+	codec    link.Codec
+	mu       sync.Mutex
+	holdBack bool
+	queued   [][]byte
+	sent     []string
+}
+
+func (l *erndl1476GateLink) Send(message []byte) {
+	decoded, err := l.codec.Decode(message)
+	kind := ""
+	if err == nil {
+		kind = decoded.Kind()
+	}
+	l.mu.Lock()
+	l.sent = append(l.sent, kind)
+	if l.holdBack && kind != "hold" {
+		l.queued = append(l.queued, slices.Clone(message))
+		l.mu.Unlock()
+		return
+	}
+	l.mu.Unlock()
+	l.Link.Send(message)
+}
+
+func (l *erndl1476GateLink) setHoldBack(v bool) {
+	l.mu.Lock()
+	l.holdBack = v
+	l.mu.Unlock()
+}
+
+func (l *erndl1476GateLink) release() {
+	l.mu.Lock()
+	l.holdBack = false
+	queued := l.queued
+	l.queued = nil
+	l.mu.Unlock()
+	for _, msg := range queued {
+		l.Link.Send(msg)
+	}
+}
+
+func (l *erndl1476GateLink) sentOf(kind string) []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []string
+	for _, k := range l.sent {
+		if k == kind {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func TestHoldDeclaredFollowSetERNDL1476(t *testing.T) {
+	panel := mustContract(contracts.Remote("app.declared", contracts.RemoteDeclaration{
+		Version:     1,
+		Params:      contracts.Params{},
+		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
+		State: []contracts.RemoteStateEntry{
+			contracts.StateEntry("rows", contracts.WhileFollowed(contracts.Int())),
+			contracts.StateEntry("label", contracts.Str()),
+		},
+	}))
+
+	newWorld := func(t *testing.T) (Host, *erndl1476GateLink) {
+		t.Helper()
+		serverAddr := Server.Address(nil)
+		server := newHost(t, HostOptions{Address: &serverAddr, Principal: serverPrincipal(), OnError: func(HostError) {}})
+		mustLoad(t)(server.Load([]HostFacet{{
+			Name: "@test/app",
+			Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
+				return h.Serve(panel, func(*delta.JsonObject, data.Principal, Self) (contracts.MembersImplementation, error) {
+					return contracts.MembersImplementation{
+						State: map[string]chord.Watchable[delta.JsonValue]{
+							"rows":  Expose(state.NewConstant(float64(7))),
+							"label": Expose(state.NewConstant("panel")),
+						},
+					}, nil
+				}, ServeOptions{})
+			}),
+		}}, background))
+		client := newHost(t, HostOptions{Principal: ownerPrincipal(), OnError: func(HostError) {}})
+		mustLoad(t)(client.Load(nil, background))
+		toClient, toServer := link.MemoryLinkPair()
+		codec := link.BinaryCodec
+		gate := &erndl1476GateLink{Link: toServer, codec: codec}
+		must(t, server.Accept(toClient, LinkOptions{Principal: ownerPrincipal(), Codec: codec}, background))
+		must(t, client.Connect(gate, LinkOptions{Principal: serverPrincipal(), Codec: codec}, background))
+		t.Cleanup(func() {
+			gate.release()
+			closeHosts(t, client, server)
+		})
+		return client, gate
+	}
+
+	livesOf := func(t *testing.T, ref *Reference) *nexttest.Collector[any] {
+		t.Helper()
+		var lives nexttest.Collector[any]
+		watch, err := ref.State().Watch(background)
+		must(t, err)
+		read := func() any {
+			v, err := ref.Member("rows").Value()
+			if err != nil {
+				return err.Error()
+			}
+			return v
+		}
+		if watch.Value().Kind == RefStateLive {
+			lives.Append(read())
+		}
+		watch.Start(func(_ context.Context, call chord.NativeWatchCall[*RefState]) error {
+			if call.Kind == chord.WatchCallValue && call.Value.Kind == RefStateLive {
+				lives.Append(read())
+			}
+			return nil
+		})
+		return &lives
+	}
+
+	t.Run("travels in the hold: the first live state carries the member, also when frames behind the hold wait", func(t *testing.T) {
+		client, gate := newWorld(t)
+		gate.setHoldBack(true)
+		ref, err := client.Hold(background, panel, jsonObject(), GetOptions{Follow: []string{"rows"}})
+		must(t, err)
+		lives := livesOf(t, ref)
+		rhWaitFor(t, func() bool { return lives.Len() > 0 })
+		if got := lives.Items(); len(got) != 1 || got[0] != float64(7) {
+			t.Fatalf("lives = %v, want [7]", got)
+		}
+		if got := gate.sentOf("follow"); len(got) != 0 {
+			t.Fatalf("sent follow = %v, want empty", got)
+		}
+		ref.Release()
+	})
+
+	t.Run("joining a live shared hold: the joiner is live only with its member, the first holder stays live", func(t *testing.T) {
+		client, gate := newWorld(t)
+		first, err := client.Get(background, panel, jsonObject(), GetOptions{})
+		must(t, err)
+		firstLives := livesOf(t, first)
+		joiner, err := client.Hold(background, panel, jsonObject(), GetOptions{Follow: []string{"rows"}})
+		must(t, err)
+		if kind := refStateKind(joiner); kind != RefStateLoading {
+			t.Fatalf("joiner initial state = %v, want loading", kind)
+		}
+		lives := livesOf(t, joiner)
+		rhWaitFor(t, func() bool { return lives.Len() > 0 })
+		if got := lives.Items(); len(got) != 1 || got[0] != float64(7) {
+			t.Fatalf("joiner lives = %v, want [7]", got)
+		}
+		if got := gate.sentOf("follow"); len(got) != 1 {
+			t.Fatalf("sent follow = %v, want 1", got)
+		}
+		if refStateKind(first) != RefStateLive || firstLives.Len() != 1 {
+			t.Fatalf("first state=%v lives=%d, want live, 1", refStateKind(first), firstLives.Len())
+		}
+		first.Release()
+		joiner.Release()
+	})
+
+	t.Run("a getter resolves with the member; a local hold is live with it", func(t *testing.T) {
+		client, _ := newWorld(t)
+		got, err := client.Get(background, panel, jsonObject(), GetOptions{FollowAll: true})
+		must(t, err)
+		if v := memberValue(t, got, "rows"); v != float64(7) {
+			t.Fatalf("rows = %v, want 7", v)
+		}
+		got.Release()
+
+		loc := mustContract(contracts.Local("app.declared-local", contracts.LocalDeclaration{
+			Version: 1,
+			Params:  contracts.Params{},
+			Members: []contracts.LocalEntry{contracts.Mem("shown", contracts.WhileFollowed(contracts.Int()))},
+		}))
+		h, _ := loaded(t, func(fh FacetHost, _ FacetSelf) error {
+			return fh.Serve(loc, func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) {
+				return contracts.MembersImplementation{
+					State: map[string]chord.Watchable[delta.JsonValue]{"shown": Expose(state.NewConstant(float64(3)))},
+				}, nil
+			}, ServeOptions{})
+		}, loadedOptions{})
+		defer closeHosts(t, h)
+		ref, err := h.Hold(background, loc, jsonObject(), GetOptions{Follow: []string{"shown"}})
+		must(t, err)
+		waitLive(t, ref)
+		if v := memberValue(t, ref, "shown"); v != float64(3) {
+			t.Fatalf("shown = %v, want 3", v)
+		}
+		ref.Release()
+	})
+
+	t.Run("refuses a name that is no followed member at once, holding nothing", func(t *testing.T) {
+		client, gate := newWorld(t)
+		if _, err := client.Hold(background, panel, jsonObject(), GetOptions{Follow: []string{"label"}}); !hasCode(err, data.CodeInvalid) {
+			t.Fatalf("Hold(label) err = %v, want invalid/member", err)
+		}
+		if _, err := client.Get(background, panel, jsonObject(), GetOptions{Follow: []string{"missing"}}); !hasCode(err, data.CodeInvalid) {
+			t.Fatalf("Get(missing) err = %v, want invalid/member", err)
+		}
+		if got := gate.sentOf("hold"); len(got) != 0 {
+			t.Fatalf("sent holds = %v, want none", got)
+		}
+	})
+
+	t.Run("is the reference's for its life: its watches closing let go of nothing, its release of everything", func(t *testing.T) {
+		client, gate := newWorld(t)
+		ref, err := client.Get(background, panel, jsonObject(), GetOptions{Follow: []string{"rows"}})
+		must(t, err)
+		w, err := ref.Member("rows").Watch(background)
+		must(t, err)
+		_, err = w.Stop()
+		must(t, err)
+		if v := memberValue(t, ref, "rows"); v != float64(7) {
+			t.Fatalf("rows after watch stop = %v, want 7", v)
+		}
+		if got := gate.sentOf("follow"); len(got) != 0 {
+			t.Fatalf("sent follow = %v, want empty", got)
+		}
+		ref.Release()
+	})
+
+	t.Run("a member not granted counts as its first outcome, beside a granted one that has its value", func(t *testing.T) {
+		gated := mustContract(contracts.Remote("app.declared-gated", contracts.RemoteDeclaration{
+			Version:     1,
+			Params:      contracts.Params{},
+			HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
+			Admission:   new(contracts.Obj()),
+			State: []contracts.RemoteStateEntry{
+				contracts.StateEntry("pub", contracts.WhileFollowed(contracts.Int())),
+				contracts.StateEntry("secret", contracts.WhileFollowed(contracts.Int())),
+			},
+			Ticks: []contracts.TickEntry{
+				contracts.Tick("vip", contracts.TickDeclaration{Gives: []string{"secret"}}),
+			},
+		}))
+		serverAddr := Server.Address(nil)
+		serverErrs, clientErrs := &hostErrors{}, &hostErrors{}
+		server := newHost(t, HostOptions{Address: &serverAddr, Principal: serverPrincipal(), OnError: serverErrs.push})
+		mustLoad(t)(server.Load([]HostFacet{{
+			Name: "@test/gated",
+			Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
+				return h.Serve(gated,
+					func(*delta.JsonObject, data.Principal, AdmittedValue, Self) (contracts.MembersImplementation, error) {
+						return contracts.MembersImplementation{
+							State: map[string]chord.Watchable[delta.JsonValue]{
+								"pub": Expose(state.NewConstant(float64(9))),
+							},
+							StateBuild: map[string]contracts.StateBuilder{
+								"secret": func() chord.Watchable[delta.JsonValue] { return Expose(state.NewConstant(float64(42))) },
+							},
+						}, nil
+					}, ServeOptions{
+						Admit: func(*delta.JsonObject, data.Principal, AdmitSelf) (chord.Watchable[delta.JsonValue], error) {
+							return Expose(state.NewConstant(Allow(jsonObject()))), nil
+						},
+					})
+			}),
+		}}, background))
+		client := newHost(t, HostOptions{Principal: guestPrincipal("g1"), OnError: clientErrs.push})
+		mustLoad(t)(client.Load(nil, background))
+		defer closeHosts(t, client, server)
+		toClient, toServer := link.MemoryLinkPair()
+		must(t, server.Accept(toClient, LinkOptions{Principal: guestPrincipal("g1")}, background))
+		must(t, client.Connect(toServer, LinkOptions{Principal: serverPrincipal()}, background))
+		ref, err := client.Get(background, gated, jsonObject(), GetOptions{FollowAll: true})
+		must(t, err)
+		if v := memberValue(t, ref, "pub"); v != float64(9) {
+			t.Fatalf("pub = %v, want 9", v)
+		}
+		if _, err := ref.Member("secret").Value(); !hasCode(err, data.CodeForbidden) {
+			t.Fatalf("secret err = %v, want forbidden", err)
+		}
+		ref.Release()
+	})
+
+	t.Run("mutating the caller's follow slice after Hold does not affect hydration", func(t *testing.T) {
+		client, _ := newWorld(t)
+		follow := []string{"rows"}
+		ref, err := client.Hold(background, panel, jsonObject(), GetOptions{Follow: follow})
+		must(t, err)
+		follow[0] = "label"
+		waitLive(t, ref)
+		if v := memberValue(t, ref, "rows"); v != float64(7) {
+			t.Fatalf("rows = %v, want 7", v)
+		}
+		ref.Release()
+	})
+
+	t.Run("a state read after hydration computes no declared member, as with a later lease", func(t *testing.T) {
+		var computes atomic.Int32
+		loc := mustContract(contracts.Local("app.declared-compute", contracts.LocalDeclaration{
+			Version: 1,
+			Params:  contracts.Params{},
+			Members: []contracts.LocalEntry{contracts.Mem("computed", contracts.WhileFollowed(contracts.Int()))},
+		}))
+		h, _ := loaded(t, func(fh FacetHost, _ FacetSelf) error {
+			return fh.Serve(loc, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+				d := self.Derive(nil, func([]any) (delta.JsonValue, error) {
+					computes.Add(1)
+					return float64(11), nil
+				})
+				return contracts.MembersImplementation{
+					State: map[string]chord.Watchable[delta.JsonValue]{"computed": d},
+				}, nil
+			}, ServeOptions{})
+		}, loadedOptions{})
+		defer closeHosts(t, h)
+		ref, err := h.Get(background, loc, jsonObject(), GetOptions{Follow: []string{"computed"}})
+		must(t, err)
+		afterHydration := computes.Load()
+		for range 5 {
+			if kind := refStateKind(ref); kind != RefStateLive {
+				t.Fatalf("state = %v, want live", kind)
+			}
+		}
+		if computes.Load() != afterHydration {
+			t.Fatalf("computes grew on state reads: before=%d after=%d", afterHydration, computes.Load())
+		}
+		ref.Release()
+	})
+
+	t.Run("a released reference held with a follow set is collected while another holder keeps the object (GC)", func(t *testing.T) {
+		client, _ := newWorld(t)
+		keeper, err := client.Get(background, panel, jsonObject(), GetOptions{})
+		must(t, err)
+		weakRef := func() weak.Pointer[Reference] {
+			ref, err := client.Get(background, panel, jsonObject(), GetOptions{Follow: []string{"rows"}})
+			must(t, err)
+			w := weak.Make(ref)
+			ref.Release()
+			return w
+		}()
+		nexttest.ExpectCollected(t, weakRef)
+		keeper.Release()
+	})
+
+	t.Run("a kept released reference held with a declared follow set keeps no closed host (GC)", func(t *testing.T) {
+		var kept *Reference
+		weakHost := func() weak.Pointer[chordHost] {
+			loc := mustContract(contracts.Local("app.declared-gc-host", contracts.LocalDeclaration{
+				Version: 1,
+				Params:  contracts.Params{},
+				Members: []contracts.LocalEntry{contracts.Mem("rows", contracts.WhileFollowed(contracts.Int()))},
+			}))
+			h, err := CreateHost(HostOptions{OnError: func(HostError) {}})
+			must(t, err)
+			mustLoad(t)(h.Load([]HostFacet{{
+				Name: "@test/gchost",
+				Facet: DefineFacet(func(fh FacetHost, _ FacetSelf) error {
+					return fh.Serve(loc, func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) {
+						return contracts.MembersImplementation{
+							State: map[string]chord.Watchable[delta.JsonValue]{"rows": Expose(state.NewConstant(float64(1)))},
+						}, nil
+					}, ServeOptions{})
+				}),
+			}}, background))
+			ref, err := h.Get(background, loc, jsonObject(), GetOptions{Follow: []string{"rows"}})
+			must(t, err)
+			ref.Release()
+			kept = ref
+			must(t, h.Close(background))
+			return weak.Make(h.(*chordHost))
+		}()
+		nexttest.ExpectCollected(t, weakHost)
+		runtime.KeepAlive(kept)
+	})
+}
+
+func TestFollowMembersLeaseERNDL1476(t *testing.T) {
+	board := mustContract(contracts.Remote("app.lease-board", contracts.RemoteDeclaration{
+		Version:     1,
+		Params:      contracts.Params{},
+		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
+		State: []contracts.RemoteStateEntry{
+			contracts.StateEntry("a", contracts.WhileFollowed(contracts.Int())),
+			contracts.StateEntry("b", contracts.WhileFollowed(contracts.Int())),
+			contracts.StateEntry("plain", contracts.Str()),
+		},
+	}))
+
+	newLinked := func(t *testing.T) (Host, Host, *erndl1476GateLink) {
+		t.Helper()
+		serverAddr := Server.Address(nil)
+		serverErrs, clientErrs := &hostErrors{}, &hostErrors{}
+		server := newHost(t, HostOptions{Address: &serverAddr, Principal: serverPrincipal(), OnError: serverErrs.push})
+		mustLoad(t)(server.Load([]HostFacet{{
+			Name: "@test/lease",
+			Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
+				return h.Serve(board, func(*delta.JsonObject, data.Principal, Self) (contracts.MembersImplementation, error) {
+					return contracts.MembersImplementation{
+						State: map[string]chord.Watchable[delta.JsonValue]{
+							"a":     Expose(state.NewConstant(float64(1))),
+							"b":     Expose(state.NewConstant(float64(2))),
+							"plain": Expose(state.NewConstant("ok")),
+						},
+					}, nil
+				}, ServeOptions{})
+			}),
+		}}, background))
+		client := newHost(t, HostOptions{Principal: ownerPrincipal(), OnError: clientErrs.push})
+		mustLoad(t)(client.Load(nil, background))
+		toClient, toServer := link.MemoryLinkPair()
+		codec := link.BinaryCodec
+		gate := &erndl1476GateLink{Link: toServer, codec: codec}
+		must(t, server.Accept(toClient, LinkOptions{Principal: ownerPrincipal(), Codec: codec}, background))
+		must(t, client.Connect(gate, LinkOptions{Principal: serverPrincipal(), Codec: codec}, background))
+		t.Cleanup(func() { closeHosts(t, client, server) })
+		return server, client, gate
+	}
+
+	t.Run("follows the named members until the lease ends, the others not", func(t *testing.T) {
+		_, client, _ := newLinked(t)
+		ref, err := client.Get(background, board, jsonObject(), GetOptions{})
+		must(t, err)
+		lease, err := FollowMembers(ref, []string{"a"})
+		must(t, err)
+		rhWaitFor(t, func() bool { v, err := ref.Member("a").Value(); return err == nil && v == float64(1) })
+		if _, err := ref.Member("b").Value(); !hasCode(err, data.CodeNotReady) {
+			t.Fatalf("b err = %v, want not_ready", err)
+		}
+		lease()
+		lease() // idempotent
+		if _, err := ref.Member("a").Value(); !hasCode(err, data.CodeNotReady) {
+			t.Fatalf("a after lease end err = %v, want not_ready", err)
+		}
+		ref.Release()
+	})
+
+	t.Run("FollowAllMembers follows every followed member of the contract", func(t *testing.T) {
+		_, client, _ := newLinked(t)
+		ref, err := client.Get(background, board, jsonObject(), GetOptions{})
+		must(t, err)
+		lease, err := FollowAllMembers(ref)
+		must(t, err)
+		rhWaitFor(t, func() bool {
+			va, ea := ref.Member("a").Value()
+			vb, eb := ref.Member("b").Value()
+			return ea == nil && eb == nil && va == float64(1) && vb == float64(2)
+		})
+		lease()
+		ref.Release()
+	})
+
+	t.Run("two leases of one member: the member stays followed until the last ends", func(t *testing.T) {
+		_, client, _ := newLinked(t)
+		ref, err := client.Get(background, board, jsonObject(), GetOptions{})
+		must(t, err)
+		first, err := FollowMembers(ref, []string{"a"})
+		must(t, err)
+		second, err := FollowMembers(ref, []string{"a"})
+		must(t, err)
+		rhWaitFor(t, func() bool { v, err := ref.Member("a").Value(); return err == nil && v == float64(1) })
+		first()
+		if v := memberValue(t, ref, "a"); v != float64(1) {
+			t.Fatalf("a after first lease end = %v, want 1", v)
+		}
+		second()
+		if _, err := ref.Member("a").Value(); !hasCode(err, data.CodeNotReady) {
+			t.Fatalf("a after second lease end err = %v, want not_ready", err)
+		}
+		ref.Release()
+	})
+
+	t.Run("over a link: the lease outlives the watches; a watch opened again starts at the value, no message", func(t *testing.T) {
+		_, client, gate := newLinked(t)
+		ref, err := client.Get(background, board, jsonObject(), GetOptions{})
+		must(t, err)
+		lease, err := FollowMembers(ref, []string{"a"})
+		must(t, err)
+		rhWaitFor(t, func() bool { v, err := ref.Member("a").Value(); return err == nil && v == float64(1) })
+		w1, err := ref.Member("a").Watch(background)
+		must(t, err)
+		_, err = w1.Stop()
+		must(t, err)
+		before := len(gate.sentOf("follow"))
+		w2, err := ref.Member("a").Watch(background)
+		must(t, err)
+		if w2.Value() != float64(1) {
+			t.Fatalf("w2.Value() = %v, want 1", w2.Value())
+		}
+		if len(gate.sentOf("follow")) != before {
+			t.Fatalf("sent extra follow messages")
+		}
+		_, err = w2.Stop()
+		must(t, err)
+		lease()
+		ref.Release()
+	})
+
+	t.Run("refuses a name that is no followed member, and a released reference", func(t *testing.T) {
+		_, client, _ := newLinked(t)
+		ref, err := client.Get(background, board, jsonObject(), GetOptions{})
+		must(t, err)
+		if _, err := FollowMembers(ref, []string{"plain"}); !hasCode(err, data.CodeInvalid) {
+			t.Fatalf("FollowMembers(plain) err = %v, want invalid/member", err)
+		}
+		ref.Release()
+		if _, err := FollowMembers(ref, []string{"a"}); !hasCode(err, data.CodeReleased) {
+			t.Fatalf("FollowMembers(released) err = %v, want released", err)
+		}
+	})
+
+	t.Run("a lease kept after its reference's release holds no reference alive; its call then is harmless (GC)", func(t *testing.T) {
+		_, client, _ := newLinked(t)
+		var lease func()
+		weakRef := func() weak.Pointer[Reference] {
+			ref, err := client.Get(background, board, jsonObject(), GetOptions{})
+			must(t, err)
+			var lerr error
+			lease, lerr = FollowMembers(ref, []string{"a"})
+			must(t, lerr)
+			w := weak.Make(ref)
+			ref.Release()
+			return w
+		}()
+		nexttest.ExpectCollected(t, weakRef)
+		lease()
+	})
+}
