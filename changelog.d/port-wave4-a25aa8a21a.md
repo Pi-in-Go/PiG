@@ -1,0 +1,4 @@
+### Fixed
+
+- `chord/next/data`: `SameJson` now walks deeply nested values (>256 levels) iteratively instead of recursing, preventing stack overflows on 5,000+ deep JSON structures (`4e761f8a8d`). <!-- fix: a4f194806f --> <!-- cause: Recursive SameJson comparison overflowed the stack on deeply nested JSON values past 256 levels. --> <!-- tests: chord/next/data/plain_json_test.go::TestSameJson -->
+- `chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that release automatically when their holder exits, with `ProcessLockState` probing and one-release legacy socket waiting (`#12635`). <!-- fix: a25aa8a21a --> <!-- cause: Unix domain socket lock files on macOS/BSD stayed behind after a holder crashed instead of ending with the holder process. --> <!-- tests: chord/nextnode/workers/workers_lock_test.go, chord/nextnode/workers/workers_lock_unix_test.go -->
