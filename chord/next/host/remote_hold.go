@@ -97,7 +97,7 @@ type holdState struct {
 	// names are the bound version's granted member names, which the wire's indexes point into.
 	names contracts.MemberNames
 	// instance is the attempt a bound hold was bound to: it follows it on while it still changes (a restart's open old attempt).
-	instance any
+	instance *attempt
 	// followed are the members it follows, in the order they were subscribed.
 	followed []*holdFollowed
 }
@@ -334,8 +334,8 @@ func (h *hold) start(request holdRequest) {
 		return
 	}
 	if len(h.follows.set.Members) > 0 {
-		v, err := contracts.VersionAt(served.Object.served.contract, request.Version)
-		if err != nil {
+		v := h.followVersion(served.Object, request.Version, request.Fingerprint)
+		if v == nil {
 			h.protocolError(fmt.Sprintf("follows %v", h.follows.set.Members))
 			return
 		}
@@ -479,13 +479,13 @@ func (h *hold) pending(object *chordObject) {
 	shown := h.shown(object)
 	switch shown.Kind {
 	case RefStateLive:
-		if !object.hydratedFor(h.contract().version) {
+		h.bindHydrated(object)
+	case RefStateFailed:
+		// Each failure and each new cause (a parked object's blocker changed) is a message of its own; the one it told
+		// already is not told again.
+		if current.told == shown.Cause.Error {
 			return
 		}
-		h.state = holdState{kind: holdBinding}
-		h.provider.bind(h, h.provider.link.context)
-	case RefStateFailed:
-		// Each failure and each new cause (a parked object's blocker changed) is a message of its own.
 		message := &link.FailedMessage{
 			Hold:  h.id,
 			Cause: link.WireCause{Kind: string(shown.Cause.Kind), Error: wireError(shown.Cause.Error)},
@@ -509,6 +509,46 @@ func (h *hold) pending(object *chordObject) {
 			h.state = holdState{kind: holdPending}
 		}
 	}
+}
+
+// bindHydrated binds the pending hold of a live object once its members have values: implied members (ERNDL-1242), and
+// when it binds the live instance at the object's own version and fingerprint, each granted member its consumer follows
+// (ERNDL-1476).
+func (h *hold) bindHydrated(object *chordObject) {
+	c := h.contract()
+	if !object.hydratedFor(c.version, c.fingerprint, h.awaited(object)) {
+		return
+	}
+	h.state = holdState{kind: holdBinding}
+	h.provider.bind(h, h.provider.link.context)
+}
+
+// awaited returns the members its consumer follows now that its binding will carry (those granted), read off the
+// instance it would bind.
+func (h *hold) awaited(object *chordObject) []string {
+	names := h.follows.names
+	if len(names) == 0 {
+		return names
+	}
+	c := h.contract()
+	served := object.bindingServed(c.version, c.fingerprint)
+	if served == nil {
+		return nil
+	}
+	inst := object.instance().(*attempt)
+	v, err := contracts.VersionAt(served.contract, c.version)
+	if err != nil {
+		return nil
+	}
+	granted := contracts.GrantedAt(served.contract, c.version, inst.grantedSet())
+	stateMembers := contracts.GrantedMembers(v, granted).State
+	var out []string
+	for _, member := range names {
+		if stateMembers.Has(member) {
+			out = append(out, member)
+		}
+	}
+	return out
 }
 
 // restart starts a refused hold again, announced with `loading`.
@@ -564,7 +604,7 @@ func (h *hold) boundEntry(ctx context.Context) link.BoundEntry {
 		if followedMember && !h.follows.named[member] {
 			continue
 		}
-		source := h.sourceOf(object, member)
+		source := h.sourceOf(instance, member)
 		var followed *holdFollowed
 		if followedMember {
 			followed = h.followMember(bound, index, source)
@@ -644,15 +684,28 @@ func (h *hold) follow(members []int, n int) {
 		h.follows.named = nil
 		return
 	}
-	v, err := contracts.VersionAt(object.served.contract, h.contract().version)
-	if err != nil {
-		h.protocolError(fmt.Sprintf("follows %v", members))
+	if !h.readFollows(object, set) {
 		return
 	}
-	names, named, ok := followedNamesFor(v, members)
-	if !ok {
-		h.protocolError(fmt.Sprintf("follows %v", members))
-		return
+	if h.state.kind == holdBound {
+		h.refollow(&h.state)
+	} else if h.state.kind == holdPending && h.shown(object).Kind == RefStateLive {
+		h.bindHydrated(object)
+	}
+}
+
+func (h *hold) readFollows(object *chordObject, set link.FollowSet) bool {
+	c := h.contract()
+	v := h.followVersion(object, c.version, c.fingerprint)
+	var names []string
+	var named map[string]bool
+	if v != nil {
+		var ok bool
+		names, named, ok = followedNamesFor(v, set.Members)
+		if !ok {
+			h.protocolError(fmt.Sprintf("follows %v", set.Members))
+			return false
+		}
 	}
 	beforeNames := h.follows.names
 	beforeNamed := h.follows.named
@@ -669,12 +722,25 @@ func (h *hold) follow(members []int, n int) {
 			object.memberFollowed(member, true)
 		}
 	}
-	if h.state.kind == holdBound {
-		h.refollow(&h.state, object)
-	}
+	return true
 }
 
-func (h *hold) refollow(bound *holdState, object *chordObject) {
+func (h *hold) followVersion(object *chordObject, version int, fingerprint string) *contracts.VersionData {
+	if h.state.kind == holdBound {
+		return h.state.version
+	}
+	served := object.bindingServed(version, fingerprint)
+	if served == nil {
+		return nil
+	}
+	v, err := contracts.VersionAt(served.contract, version)
+	if err != nil {
+		return nil
+	}
+	return v
+}
+
+func (h *hold) refollow(bound *holdState) {
 	at := bound.version
 	names := bound.names.State
 	named := h.follows.named
@@ -716,7 +782,7 @@ func (h *hold) refollow(bound *holdState, object *chordObject) {
 			if !named[member] || subscribed[index] {
 				continue
 			}
-			h.startFollowing(bound, index, h.sourceOf(object, member))
+			h.startFollowing(bound, index, h.sourceOf(bound.instance, member))
 		}
 		return nil
 	}, hl.context)
@@ -728,21 +794,10 @@ func (h *hold) protocolError(what string) {
 	hl.close()
 }
 
-func (h *hold) sourceOf(object *chordObject, member string) state.DeriveSource {
-	version := h.contract().version
-	if version == object.served.contract.Version {
-		list, err := object.stateMembers()
-		if err != nil {
-			panic(err)
-		}
-		for _, m := range list {
-			if m.name == member {
-				return m.source
-			}
-		}
-		panic("hold: missing state member " + member)
-	}
-	src, err := object.liveMember(member, version)
+// sourceOf is the source a hold of its version reads for member on instance, the one it binds: its memberAt (its own
+// member at its version, else its mapping for an older one, Q10).
+func (h *hold) sourceOf(instance *attempt, member string) state.DeriveSource {
+	src, err := instance.memberAt(member, h.contract().version)
 	if err != nil {
 		panic(err)
 	}

@@ -1,10 +1,8 @@
 package host
 
-// Ports packages/chord/src/host/member-demand.ts (ERNDL-1242, design §11 "Followed members and demand").
+// Ports packages/chord/src/host/member-demand.ts (ERNDL-1242, ERNDL-1476, design §11 "Followed members and demand", §7).
 
 import (
-	"slices"
-
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
 	"github.com/Pi-in-Go/PiG/chord/next/state"
 )
@@ -34,16 +32,15 @@ type memberDemand struct {
 	owner   demandOwner
 	counts  map[string]int
 	implied map[holder][]string
-	waits   []state.SourceHandle
+	firsts  *state.FirstOutcomes
 }
-
-var _ state.Dependent = (*memberDemand)(nil)
 
 func newMemberDemand(owner demandOwner) *memberDemand {
 	return &memberDemand{
 		owner:   owner,
 		counts:  map[string]int{},
 		implied: map[holder][]string{},
+		firsts:  state.NewFirstOutcomes(owner.holdersMoved, owner.queueMicrotask),
 	}
 }
 
@@ -78,6 +75,10 @@ func (d *memberDemand) followed(member string, isFollowed bool) {
 			attempt.demand(member, isFollowed)
 		}
 	}
+	// Nothing demanded any more: no holder waits for a first outcome (what one waits for it demands).
+	if len(d.counts) == 0 {
+		d.firsts.End()
+	}
 }
 
 // held counts what holder follows and what its version implies.
@@ -103,46 +104,46 @@ func (d *memberDemand) reloaded(holders []holder) {
 	}
 }
 
-// hydratedFor reports whether a holder of version finds every member its version has plain on instance with a value or
-// a failure; a member still without one is waited for, and holdersMoved is called when it gets its first outcome.
-func (d *memberDemand) hydratedFor(version int, instance demandInstance) bool {
+// hydratedFor reports whether a holder of version finds on instance a value or a failure for every member its version
+// has plain that the instance's has followed, and for every member in declared (its hold's follow set, when it binds
+// the live instance at its own version: design §7): a member still without one is waited for, and holdersMoved is called
+// once one changed.
+func (d *memberDemand) hydratedFor(version int, instance demandInstance, declared []string) bool {
 	hydrated := true
 	for _, member := range impliedMembers(instance.contract, version) {
-		src, ok := instance.stateMembers.Get(member)
-		if !ok {
-			continue
+		if !d.has(instance, member) {
+			hydrated = false
 		}
-		handle, ok := src.(state.SourceHandle)
-		if !ok || handle.Start().Kind != state.StartNone {
-			continue
-		}
-		hydrated = false
-		if !slices.Contains(d.waits, handle) {
-			d.waits = append(d.waits, handle)
-			handle.DependentSet().Add(d)
+	}
+	for _, member := range declared {
+		if !d.has(instance, member) {
+			hydrated = false
 		}
 	}
 	return hydrated
 }
 
-// Invalidate is a waited-for member changed (first outcome, ended, or paused): holders check again once the batch ends.
-func (d *memberDemand) Invalidate() {
-	d.endWaits()
-	d.owner.queueMicrotask(func() { d.owner.holdersMoved() })
+// instanceDetached ends the waits on instance's members silently (Attempt.detach, every path's one end).
+func (d *memberDemand) instanceDetached(instance demandInstance) {
+	for _, key := range instance.stateMembers.Keys() {
+		if src, ok := instance.stateMembers.Get(key); ok {
+			if handle, ok := src.(state.SourceHandle); ok {
+				d.firsts.Drop(handle)
+			}
+		}
+	}
 }
 
-// SourceRetired is a no-op.
-func (d *memberDemand) SourceRetired(map[state.Dependent]struct{}) {}
-
-func (d *memberDemand) endWaits() {
-	waits := d.waits
-	if len(waits) == 0 {
-		return
+func (d *memberDemand) has(instance demandInstance, member string) bool {
+	src, ok := instance.stateMembers.Get(member)
+	if !ok {
+		return true
 	}
-	d.waits = nil
-	for _, handle := range waits {
-		handle.DependentSet().Delete(d)
+	handle, ok := src.(state.SourceHandle)
+	if !ok {
+		return true
 	}
+	return d.firsts.Has(handle)
 }
 
 func (d *memberDemand) countImplied(h holder, members []string) {
@@ -160,9 +161,6 @@ func (d *memberDemand) countImplied(h holder, members []string) {
 		delete(d.implied, h)
 	} else {
 		d.implied[h] = members
-	}
-	if len(d.implied) == 0 {
-		d.endWaits()
 	}
 }
 

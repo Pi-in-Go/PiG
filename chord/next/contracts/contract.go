@@ -420,6 +420,26 @@ func SortedState(version *VersionData) []string {
 	return MemberOrder(version.Members).State
 }
 
+// FollowedNames returns the sorted names of the followed state members (`ListOf`, `WhileFollowed`) of contract's
+// current version (ERNDL-1476, Pi's `FollowedName<C>`): empty for a contract without any.
+func FollowedNames(contract *Contract) ([]string, error) {
+	ver, err := CurrentVersion(contract)
+	if err != nil {
+		return nil, err
+	}
+	if len(ver.Followed) == 0 {
+		return nil, nil
+	}
+	names := make([]string, 0, len(ver.Followed))
+	for name, followed := range ver.Followed {
+		if followed {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
 // MemberOrder returns members' names in the order links index them: each kind sorted (UTF-16 code unit order).
 func MemberOrder(members *MembersData) MemberNames {
 	members.orderOnce.Do(func() {

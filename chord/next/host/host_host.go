@@ -1770,6 +1770,11 @@ func (h *chordHost) holdBinding(typ *contracts.Contract, params any, from caller
 		return nil, err
 	}
 	made := h.newBindingFor(typ, nil, from, options)
+	if options.FollowAll || len(options.Follow) > 0 {
+		if err := made.declareFollows(options.Follow, options.FollowAll); err != nil {
+			return nil, err
+		}
+	}
 	place := func() { h.placeBinding(made, typ, checked, ctx) }
 	if h.published_ {
 		place()
