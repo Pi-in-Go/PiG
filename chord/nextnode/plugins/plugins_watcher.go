@@ -652,7 +652,7 @@ func owns(plugin model.Plugin, path string) bool {
 		}
 		return false
 	}
-	return plugin.Dir == path || model.Inside(plugin.Dir, path)
+	return model.Within(plugin.Dir, path)
 }
 
 // isFacetFile reports whether file (at a plugin's top) is named as a facet file of one of the app's kinds.
@@ -858,7 +858,7 @@ func (w *pluginWatcher) markBeneath(path string) {
 // unwatchDirs stops watching dir and the directories under it (it was removed, or its tree is not watched any more).
 func (w *pluginWatcher) unwatchDirs(dir string) {
 	for watched := range w.watched {
-		if watched != dir && !model.Inside(dir, watched) {
+		if !model.Within(dir, watched) {
 			continue
 		}
 		delete(w.watched, watched)
