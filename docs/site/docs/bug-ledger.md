@@ -1574,6 +1574,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-94e6796](#bf-94e6796) | A Durable Harness task that went to sleep for a short time, such as the 1 ms backoff before a generation… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-94f1e6f](#bf-94f1e6f) | fix(coding): a provider of only virtual models is configured with source virtual | PiG's own defect | All platforms | Unreleased |
 | [BF-9515bcb](#bf-9515bcb) | Code mode: a deterministic run's clocks round like `Math.round` (0.49999999999999994 ms read 1 ms), and a… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-951c61b](#bf-951c61b) | Resuming a file-backed session and estimating its context usage no longer load plain custom entry bodies into… | PiG's own defect | All platforms | Unreleased |
 | [BF-95274a3](#bf-95274a3) | On Windows, a message a Chord plugin or worker sent just before its Node process exited was lost: the Go side… | PiG's own defect | Windows | 0.8.0 |
 | [BF-958e80d](#bf-958e80d) | A tool call whose arguments hold a number out of float64 range (`1e999`, `-1e999`) no longer ends the session… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-959646e](#bf-959646e) | Kitty and iTerm2 images no longer cover an overlay drawn over them | PiG's own defect | All platforms | 0.8.0 |
@@ -24144,6 +24145,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `89b9ec58c4` (2026-10-13), `9515bcbba5` (2026-10-13)
 - **Tests:** `codemode/deterministic_internal_test.go::TestTheVirtualClockRoundsLikeMathRound`, `durable/codemode/describe_test.go::TestDescribeRendersADefaultWithItsAuthoredMemberOrder`
 - **Release note:** Code mode: a deterministic run's clocks round like `Math.round` (0.49999999999999994 ms read 1 ms), and a tool declaration's `@default`/`const`/`enum` values keep the schema's authored member order instead of sorted members.
+
+### BF-951c61b
+
+**Resuming a file-backed session and estimating its context usage no longer load plain custom entry bodies into…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Resuming a file-backed session and estimating its context usage no longer load plain custom entry bodies into the replay caches.
+- **Root cause:** The context branch and projection caches independently decoded opaque custom records that contribute no model messages.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `951c61b969` (2026-12-07)
+- **Tests:** `coding/session_custom_context_test.go::TestResumeAndContextUsageSkipOpaqueCustomBodies`
+- **Release note:** Resuming a file-backed session and estimating its context usage no longer load plain custom entry bodies into the replay caches. Explicit history reads still return the complete records.
 
 ### BF-95274a3
 

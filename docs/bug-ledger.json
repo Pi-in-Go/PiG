@@ -41718,6 +41718,28 @@
       ]
     },
     {
+      "id": "BF-951c61b",
+      "title": "Resuming a file-backed session and estimating its context usage no longer load plain custom entry bodies into…",
+      "symptom": "Resuming a file-backed session and estimating its context usage no longer load plain custom entry bodies into the replay caches.",
+      "rootCause": "The context branch and projection caches independently decoded opaque custom records that contribute no model messages.",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Resuming a file-backed session and estimating its context usage no longer load plain custom entry bodies into the replay caches. Explicit history reads still return the complete records.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "951c61b969",
+          "date": "2026-12-07"
+        }
+      ],
+      "tests": [
+        "coding/session_custom_context_test.go::TestResumeAndContextUsageSkipOpaqueCustomBodies"
+      ]
+    },
+    {
       "id": "BF-95274a3",
       "title": "On Windows, a message a Chord plugin or worker sent just before its Node process exited was lost: the Go side…",
       "symptom": "On Windows, a message a Chord plugin or worker sent just before its Node process exited was lost: the Go side dropped the cut frame without an error.",
