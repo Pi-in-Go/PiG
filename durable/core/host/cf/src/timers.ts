@@ -103,9 +103,11 @@ export class TimeoutTimers implements TimerDriver {
 
   constructor(fire: (timerId: number) => void, clock: () => number = Date.now) { this.fire = fire; this.clock = clock }
 
-  set(timerId: number, at: number, _timerClass?: number) {
+  set(timerId: number, at: number, timerClass?: number) {
     this.clear(timerId)
-    this.handles.set(timerId, setTimeout(() => { this.handles.delete(timerId); this.fire(timerId) }, Math.max(0, at - this.clock())))
+    const handle = setTimeout(() => { this.handles.delete(timerId); this.fire(timerId) }, Math.max(0, at - this.clock()))
+    if (timerClass === 2) (handle as { unref?: () => void }).unref?.()
+    this.handles.set(timerId, handle)
   }
 
   clear(timerId: number) {

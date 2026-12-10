@@ -83,10 +83,11 @@ const U = {
 	"system-order-cache-e2e": "loop", "tools-read-differential": "loop", "tools": "loop", "types": "store",
 	"codemode-imports": "loop", "harness-after-run": "loop", "harness-continue": "session", "harness-hook-reads": "loop", "harness-submit-in-commit": "session", "harness-tool-hooks": "loop",
 	"harness-turn-limit": "loop", "harness-registry-reader": "loop", "store-storage": "store",
-	"harness-context-range": "loop", "harness-group-commit": "session", "harness-idle-scopes": "session", "search": "loop", "session-cached-storage": "session",
+	"harness-context-range": "loop", "harness-group-commit": "session", "harness-idle-scopes": "session", "session-cached-storage": "session",
 	"session-conversation-tails": "session", "session-group-commit": "session", "store-storage-commit": "store", "tool-args-typebox": "loop",
 	"env-node-list-race": "host", "harness-hook-tasks": "loop", "harness-park-children": "loop", "harness-signals": "session",
 	"harness-tool-gates": "loop", "harness-tool-parks": "loop", "images-fit": "loop",
+	"images-encode": "host", "images-pi-images": "host", "images-thread": "host",
 }
 // Sources that gained, after Pi 5f312dac, what the follow's Durable port on Chord's store and the registry covers (14b4c56e,
 // 6eb99ad6). The row is pending until that port lands: the candidates cannot pass it, and a row that
@@ -134,7 +135,7 @@ emit(
 	"# status: ready (a runner exists and the reference capture is deterministic), pending (no candidate can run it yet, with the",
 	"# reason and the owner; `--strict` fails on it), skipped (nobody can run it here, with the reason).",
 	"",
-	"[pin]", `reference = ${q("earendil-works/pi")}`, `commit = ${q("fb0fe823539f6d04850f6e34748c01f01f212e1f")}`, `release = ${q("1.0.4")}`,
+	"[pin]", `reference = ${q("earendil-works/pi")}`, `commit = ${q("1a6ac0bd5f435e21e35f1f9314ac24765664820d")}`, `release = ${q("1.0.4")}`,
 )
 for (const f of readdirSync(join(pi, "packages/durable/test/examples")).filter(f => /^\d\d-.*\.ts$/.test(f)).sort()) {
 	const name = f.replace(/\.ts$/, "")
