@@ -55,6 +55,12 @@ func KillLiveProcessGroups() {
 	}
 }
 
+// killProcessGroupOnExit ends the process group of a server that exited on its
+// own (a wrapper's server or a helper with pipes of its own).
+func killProcessGroupOnExit(cmd *exec.Cmd, exited <-chan struct{}) {
+	killProcessTree(cmd, exited, false)
+}
+
 // killProcessTree signals the whole group, so wrappers like `npx` or `uvx` do
 // not leave the server behind, and falls back to the direct child.
 func killProcessTree(cmd *exec.Cmd, _ <-chan struct{}, kill bool) {

@@ -26,6 +26,10 @@ func untrackProcessGroup(int) {}
 // process groups there.
 func KillLiveProcessGroups() {}
 
+// killProcessGroupOnExit does nothing on Windows: servers are not started in
+// process groups there.
+func killProcessGroupOnExit(*exec.Cmd, <-chan struct{}) {}
+
 // killProcessTree ends the server and its children. Windows has no graceful
 // signals, and cross-spawn runs `.cmd` shims through cmd.exe; killing only
 // that would leave the server running. A server that exited is left alone
