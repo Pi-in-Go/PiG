@@ -3,10 +3,7 @@ package codemode
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"math"
-	"slices"
 	"sync"
 	"time"
 
@@ -14,7 +11,6 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	sandbox "github.com/Pi-in-Go/PiG/codemode"
 	"github.com/Pi-in-Go/PiG/coding/extension"
-	"github.com/Pi-in-Go/PiG/coding/extension/builtin/toolsearch"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
@@ -116,151 +112,74 @@ func resultOf(outcome extension.AgentToolCallOutcome) agent.AgentToolResult {
 	return outcome.Result
 }
 
-// isNamespaceName reports whether query names the namespace: its name or one of its aliases, as written or as the same
-// script identifier (`dev-radius` and `dev_radius` are both `dev_radius`).
+// discoveryGlobals are `api()`, `searchTools()`, `describeTool()`, and `describeNamespace()`: lookup and ranked search
+// over the script's nested tools and their namespaces. The catalog is built on the first call, so scripts that look
+// nothing up do not pay for it.
 //
-// Ports packages/coding-agent/src/extensions/codemode/execute.ts (isNamespaceName).
-func isNamespaceName(namespace *extension.ToolNamespace, query string) bool {
-	queryID := sandbox.ToCodemodeIdentifier(query)
-	return slices.ContainsFunc(append([]string{namespace.Name}, namespace.Aliases...), func(name string) bool {
-		return name == query || sandbox.ToCodemodeIdentifier(name) == queryID
-	})
-}
-
-// discoveryGlobals are `searchTools()`, `describeTool()`, and `describeNamespace()`: ranked search and lookup over the script's nested tools and their namespaces.
-func discoveryGlobals(tools []extension.AgentTool, samples map[string]string, tc *extension.ToolContext) []sandbox.Tool {
-	ranker := toolsearch.NewBm25Ranker()
-	// A struct keeps Pi's key order (execute.ts entry: `{ name, description }`); the script sees it through
-	// JSON.stringify and Object.keys.
-	type searchEntry struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-	}
-	entry := func(name string) searchEntry {
-		return searchEntry{Name: sandbox.ToCodemodeIdentifier(name), Description: samples[name]}
-	}
-	// namespaces snapshots the catalog once per discovery call, so resolving each tool's namespace is a lookup. As in a
-	// first-match scan, the first entry of a name wins.
-	namespaces := func(ctx context.Context) (func(string) *extension.ToolNamespace, error) {
-		if tc == nil {
-			return func(string) *extension.ToolNamespace { return nil }, nil
-		}
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		infos := tc.GetAllTools()
-		index := make(map[string]*extension.ToolNamespace, len(infos))
-		for i, info := range infos {
-			if i&0x3ff == 0 {
-				if err := ctx.Err(); err != nil {
-					return nil, err
-				}
-			}
-			if _, ok := index[info.Name]; !ok {
-				index[info.Name] = info.Namespace
-			}
-		}
-		return func(name string) *extension.ToolNamespace { return index[name] }, nil
-	}
-	return []sandbox.Tool{
-		{Name: "searchTools", Spread: true, Execute: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
-			var args []json.RawMessage
-			if err := json.Unmarshal(raw, &args); err != nil {
-				return nil, err
-			}
-			var query string
-			if len(args) == 0 || json.Unmarshal(args[0], &query) != nil || string(args[0]) == "null" {
-				return nil, errors.New("searchTools() expects a query string")
-			}
-			limit, namespace := float64(toolsearch.DefaultLimit), ""
-			if len(args) > 1 && string(args[1]) != "null" {
-				var search map[string]json.RawMessage
-				if json.Unmarshal(args[1], &search) == nil {
-					if value, ok := search["limit"]; ok && string(value) != "null" {
-						if json.Unmarshal(value, &limit) != nil || limit != math.Trunc(limit) || limit <= 0 {
-							return nil, errors.New("searchTools() limit must be a positive integer")
-						}
+// Ports packages/coding-agent/src/extensions/codemode/execute.ts (createDiscoveryGlobals).
+func discoveryGlobals(tools []extension.AgentTool, tc *extension.ToolContext) []sandbox.Tool {
+	var once sync.Once
+	var catalog sandbox.DiscoveryCatalog
+	buildCatalog := func() sandbox.DiscoveryCatalog {
+		once.Do(func() {
+			guidelines := map[string][]string{}
+			nsByTool := map[string]*extension.ToolNamespace{}
+			if tc != nil {
+				for _, info := range tc.GetAllTools() {
+					if _, seen := guidelines[info.Name]; !seen {
+						guidelines[info.Name] = info.PromptGuidelines
 					}
-					if value, ok := search["namespace"]; ok && string(value) != "null" {
-						if json.Unmarshal(value, &namespace) != nil {
-							return nil, errors.New("searchTools() namespace must be a string")
-						}
+					if _, seen := nsByTool[info.Name]; !seen && info.Namespace != nil {
+						nsByTool[info.Name] = info.Namespace
 					}
 				}
 			}
-			namespaceOf, err := namespaces(ctx)
-			if err != nil {
-				return nil, err
-			}
-			var documents []toolsearch.Document
-			for _, tool := range tools {
-				if err := ctx.Err(); err != nil {
-					return nil, err
+			seenNS := map[string]bool{}
+			var namespaces []sandbox.DiscoveryNamespace
+			catalogTools := make([]sandbox.DiscoveryTool, len(tools))
+			for i, tool := range tools {
+				decl := toDeclaration(tool, guidelines[tool.Name])
+				dt := sandbox.DiscoveryTool{
+					Name:         decl.Name,
+					Description:  decl.Description,
+					InputSchema:  decl.InputSchema,
+					OutputSchema: decl.OutputSchema,
 				}
-				toolNamespace := namespaceOf(tool.Name)
-				if namespace != "" && (toolNamespace == nil || !isNamespaceName(toolNamespace, namespace)) {
-					continue
+				if ns := nsByTool[tool.Name]; ns != nil {
+					dt.Namespace = ns.Name
+					if !seenNS[ns.Name] {
+						seenNS[ns.Name] = true
+						namespaces = append(namespaces, sandbox.DiscoveryNamespace{
+							Name:         ns.Name,
+							Description:  ns.Description,
+							Instructions: ns.Instructions,
+							Aliases:      ns.Aliases,
+						})
+					}
 				}
-				documents = append(documents, toolsearch.CreateDocument(infoOf(tool), toolNamespace))
+				catalogTools[i] = dt
 			}
-			entries := []searchEntry{}
-			for _, match := range ranker.Rank(query, documents, toolsearch.LimitOf(limit)) {
-				entries = append(entries, entry(match.Name))
-			}
-			return json.Marshal(entries)
-		}},
-		{Name: "describeTool", Spread: true, Execute: func(_ context.Context, raw json.RawMessage) (json.RawMessage, error) {
-			var args []json.RawMessage
-			var name string
-			if err := json.Unmarshal(raw, &args); err != nil || len(args) == 0 || json.Unmarshal(args[0], &name) != nil || string(args[0]) == "null" {
-				return nil, errors.New("describeTool() expects a tool name")
-			}
-			index := slices.IndexFunc(tools, func(candidate extension.AgentTool) bool {
-				return candidate.Name == name || sandbox.ToCodemodeIdentifier(candidate.Name) == name
-			})
-			if index < 0 {
-				return nil, nil
-			}
-			return json.Marshal(samples[tools[index].Name])
-		}},
-		{Name: "describeNamespace", Spread: true, Execute: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
-			var args []json.RawMessage
-			var name string
-			if err := json.Unmarshal(raw, &args); err != nil || len(args) == 0 || json.Unmarshal(args[0], &name) != nil || string(args[0]) == "null" {
-				return nil, errors.New("describeNamespace() expects a namespace name")
-			}
-			namespaceOf, err := namespaces(ctx)
-			if err != nil {
-				return nil, err
-			}
-			var namespace *extension.ToolNamespace
-			names := []string{}
-			for _, tool := range tools {
-				if err := ctx.Err(); err != nil {
-					return nil, err
-				}
-				toolNamespace := namespaceOf(tool.Name)
-				if toolNamespace == nil || !isNamespaceName(toolNamespace, name) {
-					continue
-				}
-				if namespace == nil {
-					namespace = toolNamespace
-				}
-				names = append(names, sandbox.ToCodemodeIdentifier(tool.Name))
-			}
-			if namespace == nil {
-				return nil, nil
-			}
-			return json.Marshal(struct {
-				Name         string   `json:"name"`
-				Description  string   `json:"description,omitempty"`
-				Instructions string   `json:"instructions,omitempty"`
-				Tools        []string `json:"tools"`
-			}{namespace.Name, namespace.Description, namespace.Instructions, names})
-		}},
+			catalog = sandbox.DiscoveryCatalog{Tools: catalogTools, Namespaces: namespaces}
+		})
+		return catalog
 	}
-}
-
-func infoOf(tool extension.AgentTool) extension.ToolInfo {
-	return extension.ToolInfo{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters}
+	globals := make([]sandbox.Tool, len(sandbox.DiscoveryGlobals))
+	for i, name := range sandbox.DiscoveryGlobals {
+		globalName := name
+		globals[i] = sandbox.Tool{
+			Name:   string(globalName),
+			Spread: true,
+			Execute: func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				cat := buildCatalog()
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				return sandbox.Discover(cat, globalName, args)
+			},
+		}
+	}
+	return globals
 }

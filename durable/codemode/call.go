@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"runtime"
 	"slices"
@@ -24,7 +23,6 @@ import (
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/env"
 	"github.com/Pi-in-Go/PiG/durable/harness"
-	"github.com/Pi-in-Go/PiG/durable/internal/search"
 	"github.com/Pi-in-Go/PiG/internal/entered"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
@@ -251,7 +249,6 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 	}
 	c.callable = map[string]*durable.ToolRegistration{}
 	tools := make([]declaredTool, len(agent.Callable))
-	var listed []*durable.ToolRegistration
 	for i, tool := range agent.Callable {
 		c.callable[tool.Name] = tool
 		sample, err := sampleOf(tool)
@@ -259,13 +256,10 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 			return durable.ToolExecutionResult{}, err
 		}
 		tools[i] = declaredTool{Name: tool.Name, JSName: cm.ToCodemodeIdentifier(tool.Name), Description: sample, Structured: tool.StructuredOutputSchema != nil, Hidden: strings.HasPrefix(tool.Name, InternalPrefix)}
-		if !tools[i].Hidden {
-			listed = append(listed, tool)
-		}
 	}
 	var globals []declaredGlobal
-	for _, name := range discoveryGlobals {
-		globals = append(globals, declaredGlobal{Name: name, Spread: true})
+	for _, name := range cm.DiscoveryGlobals {
+		globals = append(globals, declaredGlobal{Name: string(name), Spread: true})
 	}
 	if c.options.models() {
 		for _, name := range catalogGlobals {
@@ -277,18 +271,6 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 	}
 	for _, global := range c.options.Globals {
 		globals = append(globals, declaredGlobal{Name: global.Name, Spread: global.Spread})
-	}
-	// The namespaces the selected extensions declare, with their tools; one without tools yet is listed too.
-	toolNamespaces := NamespacesOf(agent.Extensions)
-	namespaces := []startNamespace{}
-	for _, namespace := range declaredNamespaces(agent.Extensions) {
-		entry := startNamespace{Name: namespace.Name, Description: namespace.Description, Instructions: namespace.Instructions, Tools: []string{}}
-		for _, tool := range listed {
-			if own := toolNamespaces[tool.Name]; own != nil && own.Name == namespace.Name {
-				entry.Tools = append(entry.Tools, tool.Name)
-			}
-		}
-		namespaces = append(namespaces, entry)
 	}
 	maxOutputTokens := DefaultMaxOutputTokens
 	if parsed.Options.MaxOutputTokens != nil {
@@ -330,7 +312,7 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 			if err != nil {
 				return nil, err
 			}
-			created := start{Version: ModuleVersion, StartedAt: now, Seed: seed, Tools: tools, Namespaces: namespaces, Globals: globals, MaxOutputTokens: maxOutputTokens, Store: values.Values}
+			created := start{Version: ModuleVersion, StartedAt: now, Seed: seed, Tools: tools, Globals: globals, MaxOutputTokens: maxOutputTokens, Store: values.Values}
 			if created.Store == nil {
 				created.Store = map[string]json.RawMessage{}
 			}
@@ -1333,7 +1315,7 @@ func (c *call) notAnObject(hostCall cm.HostCall) string {
 }
 
 func (c *call) callGlobal(hostCall cm.HostCall) (cm.Outcome, error) {
-	discovery := slices.Contains(discoveryGlobals, hostCall.Name)
+	discovery := slices.Contains(cm.DiscoveryGlobals, cm.DiscoveryGlobal(hostCall.Name))
 	catalog := slices.Contains(catalogGlobals, hostCall.Name)
 	var global *Global
 	if !discovery && !catalog {
@@ -1589,134 +1571,16 @@ func sameJSON(a, b json.RawMessage) bool {
 	return reflect.DeepEqual(x, y)
 }
 
-// discover answers `searchTools()`, `describeTool()` and `describeNamespace()` from the start data.
+// discover answers `api()`, `searchTools()`, `describeTool()` and `describeNamespace()` over the current catalog.
+// Their answers are journaled like every global's, so a replay sees what the first run saw.
 func (c *call) discover(hostCall cm.HostCall) (json.RawMessage, error) {
-	args := jval(hostCall.Args).items()
-	argument := func(i int) jval {
-		if i < len(args) {
-			return args[i]
-		}
-		return nil
+	agent, err := c.api.Agent(c.work)
+	if err != nil {
+		return nil, err
 	}
-	var tools []declaredTool
-	for _, tool := range c.start.Tools {
-		if !tool.Hidden {
-			tools = append(tools, tool)
-		}
+	catalog, err := DiscoveryCatalog(agent)
+	if err != nil {
+		return nil, err
 	}
-	namespaces := c.start.Namespaces
-	namespaceOfTool := func(name string) *startNamespace {
-		for i := range namespaces {
-			if slices.Contains(namespaces[i].Tools, name) {
-				return &namespaces[i]
-			}
-		}
-		return nil
-	}
-	matchesNamespace := func(namespace *startNamespace, query string) bool {
-		return namespace.Name == query || cm.ToCodemodeIdentifier(namespace.Name) == cm.ToCodemodeIdentifier(query)
-	}
-	switch hostCall.Name {
-	case "describeTool":
-		name, ok := argument(0).str()
-		if !ok {
-			return nil, errors.New("describeTool() expects a tool name")
-		}
-		for _, tool := range tools {
-			if tool.Name == name || tool.JSName == name {
-				return json.Marshal(tool.Description)
-			}
-		}
-		return nil, nil
-	case "describeNamespace":
-		name, ok := argument(0).str()
-		if !ok {
-			return nil, errors.New("describeNamespace() expects a namespace name")
-		}
-		for i := range namespaces {
-			if !matchesNamespace(&namespaces[i], name) {
-				continue
-			}
-			described := struct {
-				Name         string   `json:"name"`
-				Description  string   `json:"description"`
-				Instructions string   `json:"instructions,omitempty"`
-				Tools        []string `json:"tools"`
-			}{namespaces[i].Name, namespaces[i].Description, namespaces[i].Instructions, make([]string, len(namespaces[i].Tools))}
-			for j, tool := range namespaces[i].Tools {
-				described.Tools[j] = cm.ToCodemodeIdentifier(tool)
-			}
-			return json.Marshal(described)
-		}
-		return nil, nil
-	}
-	query, ok := argument(0).str()
-	if !ok {
-		return nil, errors.New("searchTools() expects a query string")
-	}
-	options := argument(1)
-	limit, namespace := searchOptions(options)
-	if !limit.valid {
-		return nil, errors.New("searchTools() limit must be a positive integer")
-	}
-	if namespace.kind() != "undefined" && namespace.kind() != "null" && namespace.kind() != "string" {
-		return nil, errors.New("searchTools() namespace must be a string")
-	}
-	wanted, restricted := namespace.str()
-	var documents []search.Document
-	for _, tool := range tools {
-		own := namespaceOfTool(tool.Name)
-		if restricted && (own == nil || !matchesNamespace(own, wanted)) {
-			continue
-		}
-		namespaceText := ""
-		if own != nil {
-			namespaceText = strings.Join([]string{own.Name, own.Description, own.Instructions}, " ")
-		}
-		documents = append(documents, search.Document{Name: tool.Name, Text: tool.Description, NamespaceText: namespaceText})
-	}
-	type found struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-	}
-	matches := []found{}
-	for _, name := range search.RankDocuments(query, documents, limit.n) {
-		for _, tool := range tools {
-			if tool.Name == name {
-				matches = append(matches, found{tool.JSName, tool.Description})
-				break
-			}
-		}
-	}
-	return json.Marshal(matches)
-}
-
-// searchLimit is the `limit` of searchTools(): a positive integer, the default when absent.
-type searchLimit struct {
-	n     int
-	valid bool
-}
-
-// searchOptions reads `options?.limit ?? 8` and `options?.namespace` of searchTools()'s second argument.
-func searchOptions(options jval) (searchLimit, jval) {
-	limit := searchLimit{n: defaultSearchLimit, valid: true}
-	var namespace jval
-	if options.kind() == "undefined" || options.kind() == "null" {
-		return limit, nil
-	}
-	namespace = options.field("namespace")
-	value := options.field("limit")
-	switch value.kind() {
-	case "undefined", "null":
-	case "number":
-		var number float64
-		if json.Unmarshal(value, &number) != nil || number != math.Trunc(number) || number <= 0 || math.IsInf(number, 0) {
-			return searchLimit{}, namespace
-		}
-		//portlint:allow numbers number is a finite positive integer here (Number.isInteger, codemode.ts:930); rankDocuments' slice(0, limit) keeps every document at any limit past MaxInt32
-		limit.n = int(min(number, math.MaxInt32))
-	default:
-		return searchLimit{}, namespace
-	}
-	return limit, namespace
+	return cm.Discover(catalog, cm.DiscoveryGlobal(hostCall.Name), hostCall.Args)
 }

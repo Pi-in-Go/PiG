@@ -47,16 +47,34 @@ func TestUpstreamAgentSessionCodemodeTool(t *testing.T) {
 			return slices.Contains(list, name)
 		}
 
-		// on: declared tools say how scripts call them and are not listed again in codemode.
-		h.session.SetActiveToolsByName([]string{"read", "echo", "codemode"})
-		if !strings.Contains(description("echo"), "Codemode: `tools.echo(args)` resolves to") {
-			t.Errorf("echo description = %q", description("echo"))
+		codemodeSection := func() (string, bool) {
+			var value string
+			var present bool
+			for _, message := range h.session.Messages() {
+				if message.System == nil {
+					continue
+				}
+				for _, section := range message.System.Sections {
+					if section.Name == "codemode" {
+						present = section.Value != nil
+						value = ""
+						if present {
+							value = *section.Value
+						}
+					}
+				}
+			}
+			return value, present
 		}
-		if strings.Contains(description("echo"), "codemode tool declaration:") {
-			t.Errorf("echo description repeats the codemode declaration: %q", description("echo"))
+
+		// on: declared tools that resolve to a value say how scripts call them, those that resolve to their text say
+		// nothing, and neither is listed in the codemode section.
+		h.session.SetActiveToolsByName([]string{"read", "echo", "stats", "codemode"})
+		if got, want := description("stats"), "Return structured stats\n\nCodemode: `tools.stats(args)` resolves to `{ files, names }`."; got != want {
+			t.Errorf("stats description = %q, want %q", got, want)
 		}
-		if strings.Contains(description("codemode"), "### `echo`") {
-			t.Error("codemode lists echo in mode on")
+		if got, want := description("echo"), "Echo text back.\n\nSecond paragraph."; got != want {
+			t.Errorf("echo description = %q, want %q", got, want)
 		}
 		h.provider.responses = append(h.provider.responses, record)
 		boundaryPrompt(t, h.recoveryHarness, "on")
@@ -66,18 +84,22 @@ func TestUpstreamAgentSessionCodemodeTool(t *testing.T) {
 		if !strings.Contains(requestPrompts[0], "\n- read: ") {
 			t.Errorf("prompt lacks the read tool: %q", requestPrompts[0])
 		}
+		if sec, present := codemodeSection(); present {
+			t.Errorf("codemode section in mode on = %q, want none", sec)
+		}
 
-		// only: codemode lists echo, which stays active but is left out of requests.
+		// only: the codemode section lists echo, which stays active but is left out of requests.
 		h.setCodemodeMode(t, "only")
 		h.session.SetActiveToolsByName([]string{"read", "echo", "codemode"})
-		if strings.Contains(description("echo"), "Codemode: `tools.echo") {
-			t.Error("echo says how scripts call it in mode only")
-		}
-		if !strings.Contains(description("codemode"), "### `echo`") || strings.Contains(description("codemode"), "### `stats`") {
-			t.Errorf("codemode description = %q", description("codemode"))
+		if strings.Contains(description("read"), "Codemode: `tools.read") {
+			t.Error("read says how scripts call it in mode only")
 		}
 		h.provider.responses = append(h.provider.responses, record)
 		boundaryPrompt(t, h.recoveryHarness, "only")
+		section, _ := codemodeSection()
+		if !strings.Contains(section, "### `echo`") || strings.Contains(section, "### `stats`") {
+			t.Errorf("codemode section = %q", section)
+		}
 		if !contains(requestTools[1], "codemode") || contains(requestTools[1], "echo") || contains(requestTools[1], "read") {
 			t.Errorf("request tools = %v", requestTools[1])
 		}
@@ -85,9 +107,12 @@ func TestUpstreamAgentSessionCodemodeTool(t *testing.T) {
 		if strings.Contains(requestPrompts[1], "\n- read: ") || !strings.Contains(requestPrompts[1], "\n- codemode: ") || strings.Contains(h.session.SystemPrompt(), "\n- read: ") {
 			t.Errorf("prompt = %q, session prompt = %q", requestPrompts[1], h.session.SystemPrompt())
 		}
-		// Hidden tools' guidelines move from the rules to their codemode sections (#10343).
-		if strings.Contains(requestPrompts[1], "Use read to examine files") || !strings.Contains(description("codemode"), "- Use read to examine files instead of cat or sed.") {
-			t.Errorf("read guideline in the prompt %q, codemode description %q", requestPrompts[1], description("codemode"))
+		// Hidden tools' guidelines move from the rules to their declarations in the codemode section (#10343).
+		if !strings.Contains(section, "- Use read to examine files instead of cat or sed.") {
+			t.Errorf("codemode section lacks read guideline: %q", section)
+		}
+		if strings.Contains(strings.ReplaceAll(requestPrompts[1], section, ""), "Use read to examine files") {
+			t.Errorf("read guideline still outside codemode section in prompt %q", requestPrompts[1])
 		}
 
 		// Without codemode, tools keep their plain descriptions.
@@ -97,20 +122,28 @@ func TestUpstreamAgentSessionCodemodeTool(t *testing.T) {
 		}
 	})
 
-	// .upstream/v1.0.4/packages/coding-agent/test/suite/agent-session-codemode.test.ts:187 (#10343)
-	t.Run("shows the guidelines of tools that do not fit the inline budget through describeTool()", func(t *testing.T) {
+	// .upstream/v1.9.0 packages/coding-agent/test/suite/agent-session-codemode.test.ts (#10343, Pi 4d1a0f0fa)
+	t.Run("lists hidden direct tools with their guidelines whatever the budget, and shows them through api()", func(t *testing.T) {
 		h := setup(t)
 		h.setCodemodeMode(t, "only")
 		h.setCodemodeInlineBudget(t, 0)
 		h.session.SetActiveToolsByName([]string{"read", "codemode"})
-		for _, tool := range h.session.Tools() {
-			if tool.Name() == "codemode" && strings.Contains(tool.Schema().Description, "### `read`") {
-				t.Fatalf("codemode description lists read despite the zero budget: %q", tool.Schema().Description)
+		result := codemodeRun(t, h, `text(await api("read"))`)
+		var section string
+		for _, message := range h.session.Messages() {
+			if message.System != nil {
+				for _, s := range message.System.Sections {
+					if s.Name == "codemode" && s.Value != nil {
+						section = *s.Value
+					}
+				}
 			}
 		}
-		result := codemodeRun(t, h, `text(await describeTool("read"))`)
-		if got := codemodeResultText(t, result); !strings.Contains(got, "- Use read to examine files instead of cat or sed.") {
-			t.Errorf("describeTool(read) = %q", got)
+		if !strings.Contains(section, "### `read`") || !strings.Contains(section, "- Use read to examine files instead of cat or sed.") {
+			t.Errorf("codemode section = %q", section)
+		}
+		if got := codemodeResultText(t, result); !strings.Contains(got, "// - Use read to examine files instead of cat or sed.") {
+			t.Errorf("api(read) = %q", got)
 		}
 	})
 

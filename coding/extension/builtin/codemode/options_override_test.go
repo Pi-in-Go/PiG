@@ -1,6 +1,7 @@
 package codemode
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -9,11 +10,16 @@ import (
 
 func overrideLoadout() extension.ToolLoadout {
 	echo := extension.AgentTool{Name: "echo", Description: "Echo the input"}
+	stats := extension.AgentTool{
+		Name:         "stats",
+		Description:  "Return stats",
+		OutputSchema: json.RawMessage(`{"type":"object","properties":{"files":{"type":"number"}},"required":["files"]}`),
+	}
 	direct := func(string) extension.ToolExposure { return extension.ToolExposureDirect }
 	return extension.ToolLoadout{
-		Declared:            []extension.AgentTool{echo},
-		Callable:            []extension.AgentTool{echo},
-		Registered:          []extension.AgentTool{echo},
+		Declared:            []extension.AgentTool{echo, stats},
+		Callable:            []extension.AgentTool{echo, stats},
+		Registered:          []extension.AgentTool{echo, stats},
 		GetExposure:         direct,
 		GetNamespace:        func(string) *extension.ToolNamespace { return nil },
 		GetPromptGuidelines: func(string) []string { return nil },
@@ -25,41 +31,51 @@ func settings(codemode map[string]any) func() extension.Settings {
 }
 
 // index.ts createCodemodeExtension: `getMode: () => options.mode ?? readMode(pi)` and
-// `getInlineBudget: () => options.inlineBudget ?? readInlineBudget(pi)`: an option overrides the codemode.mode and
+// `options.inlineBudget ?? readInlineBudget(pi)`: an option overrides the codemode.mode and
 // codemode.inlineBudget settings, and an unset option reads them on every use.
 func TestExtensionOptionsOverrideTheCodemodeSettings(t *testing.T) {
 	hidden := func(options Options) []string { return prepareLoadout(overrideLoadout(), options).HiddenDeclarations }
-	scriptCall := func(options Options) bool {
-		return strings.Contains(prepareLoadout(overrideLoadout(), options).Descriptions["echo"], "Codemode: `tools.echo")
+	descriptions := func(options Options) map[string]string {
+		return prepareLoadout(overrideLoadout(), options).Descriptions
 	}
 
 	// Mode "only" hides the declarations of active direct tools and leaves their descriptions alone.
-	if got := hidden(Options{Mode: ModeOnly}); len(got) != 1 || got[0] != "echo" {
-		t.Errorf("Mode only: hidden = %v, want [echo]", got)
+	if got := hidden(Options{Mode: ModeOnly}); len(got) != 2 || got[0] != "echo" || got[1] != "stats" {
+		t.Errorf("Mode only: hidden = %v, want [echo stats]", got)
 	}
-	if scriptCall(Options{Mode: ModeOnly}) {
-		t.Error("Mode only: the declared tool's description names its script call")
+	if len(descriptions(Options{Mode: ModeOnly})) != 0 {
+		t.Error("Mode only: should not rewrite declared tools' descriptions")
 	}
-	// The option wins over the setting in both directions.
-	if got := hidden(Options{Mode: ModeOn, GetSettings: settings(map[string]any{"mode": "only"})}); len(got) != 0 || !scriptCall(Options{Mode: ModeOn, GetSettings: settings(map[string]any{"mode": "only"})}) {
+	// Mode "on" rewrites only structured-output tools, not text-only tools (Pi 3b308631d).
+	onDescs := descriptions(Options{Mode: ModeOn, GetSettings: settings(map[string]any{"mode": "only"})})
+	if got := hidden(Options{Mode: ModeOn, GetSettings: settings(map[string]any{"mode": "only"})}); len(got) != 0 {
 		t.Errorf("Mode on over a setting of only: hidden = %v", got)
 	}
-	if got := hidden(Options{GetSettings: settings(map[string]any{"mode": "only"})}); len(got) != 1 {
-		t.Errorf("setting only without an option: hidden = %v, want [echo]", got)
+	if _, hasEcho := onDescs["echo"]; hasEcho {
+		t.Errorf("Mode on should not add script call note to text-only tool echo: %q", onDescs["echo"])
+	}
+	if !strings.Contains(onDescs["stats"], "Codemode: `tools.stats(args)` resolves to `{ files }`.") {
+		t.Errorf("Mode on stats description = %q", onDescs["stats"])
+	}
+	if got := hidden(Options{GetSettings: settings(map[string]any{"mode": "only"})}); len(got) != 2 {
+		t.Errorf("setting only without an option: hidden = %v, want 2", got)
 	}
 
-	// An InlineBudget of zero lists no tool section, whatever the setting says; an unset one reads the setting.
+	// GetListedTools restricts mode "only" hiding to the direct tools listed in the last codemode section (Pi 4d1a0f0fa).
+	if got := hidden(Options{Mode: ModeOnly, GetListedTools: func() map[string]bool { return map[string]bool{"echo": true} }}); len(got) != 1 || got[0] != "echo" {
+		t.Errorf("Mode only with listed=[echo]: hidden = %v, want [echo]", got)
+	}
+
+	// InlineBudget override vs setting.
 	zero, large := 0, 100000
-	description := func(options Options) string { return prepareLoadout(overrideLoadout(), options).Descriptions[ToolName] }
-	// Direct tools are not listed in mode on, so list them with mode only.
-	if got := description(Options{Mode: ModeOnly, InlineBudget: &zero, GetSettings: settings(map[string]any{"inlineBudget": float64(100000)})}); strings.Contains(got, "### `echo`") {
-		t.Errorf("InlineBudget 0 over a setting of 100000 still lists echo:\n%s", got)
+	if got := (Options{InlineBudget: &zero, GetSettings: settings(map[string]any{"inlineBudget": float64(100000)})}).inlineBudget(); got == nil || *got != 0 {
+		t.Errorf("InlineBudget 0 over setting 100000 = %v", got)
 	}
-	if got := description(Options{Mode: ModeOnly, InlineBudget: &large, GetSettings: settings(map[string]any{"inlineBudget": float64(0)})}); !strings.Contains(got, "### `echo`") {
-		t.Errorf("InlineBudget 100000 over a setting of 0 does not list echo:\n%s", got)
+	if got := (Options{InlineBudget: &large, GetSettings: settings(map[string]any{"inlineBudget": float64(0)})}).inlineBudget(); got == nil || *got != 100000 {
+		t.Errorf("InlineBudget 100000 over setting 0 = %v", got)
 	}
-	if got := description(Options{Mode: ModeOnly, GetSettings: settings(map[string]any{"inlineBudget": float64(0)})}); strings.Contains(got, "### `echo`") {
-		t.Errorf("setting 0 without an option still lists echo:\n%s", got)
+	if got := (Options{GetSettings: settings(map[string]any{"inlineBudget": float64(0)})}).inlineBudget(); got == nil || *got != 0 {
+		t.Errorf("setting 0 without option = %v", got)
 	}
 }
 

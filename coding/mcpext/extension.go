@@ -313,7 +313,7 @@ func RenderServersSection(servers []McpServerListing) (string, bool) {
 		if count <= 0 {
 			return nil
 		}
-		return []string{fmt.Sprintf("- … %d more server%s; find their tools with searchTools()", count, pluralSuffix(count))}
+		return []string{fmt.Sprintf("- … %d more server%s; find their tools with api()", count, pluralSuffix(count))}
 	}
 	// Characters of the intro, the first `kept` server lines without descriptions, and the omission line.
 	size := func(kept int) int {
@@ -555,8 +555,9 @@ func (e *Extension) registerTools(connection *Connection) {
 	namespace := extension.ToolNamespace{
 		Name: mcp.McpNamespace(name),
 		// `describeNamespace("docs")` finds `mcp__docs` (Pi 1.2.0 extensions/mcp/index.ts:392-394, 24382bed).
-		Aliases:      []string{name},
-		Description:  strings.TrimFunc(entry.Config.Description, isJSWhitespace),
+		Aliases: []string{name},
+		// The `codemode` section lists the namespace with this summary once the server is connected.
+		Description:  truncateChars(mcp.McpServerSummary(entry.Config.Description, connection.Instructions()), maxServerDescriptionChars),
 		Instructions: connection.Instructions(),
 	}
 
@@ -1650,21 +1651,45 @@ func (e *Extension) waitForDirectServers(ctx EventContext) {
 // ([Extension.waitForDirectServers]). Every prompt lists the servers in the `mcp_servers` section as they are when it
 // starts; the session appends the section to the conversation when it changed, for example after a server connected.
 func (e *Extension) BeforeAgentStart(ctx EventContext, options *extension.BuildSystemPromptOptions) {
+	listed := map[string]bool{}
+	if options != nil && hasPromptSection(options, "codemode") {
+		for _, tool := range e.host.GetAllTools() {
+			if (tool.Exposure == extension.ToolExposureCodemode || tool.Exposure == extension.ToolExposureDeferred) && tool.Namespace != nil {
+				listed[tool.Namespace.Name] = true
+			}
+		}
+	}
 	e.waitForDirectServers(ctx)
 	if options == nil {
 		return
 	}
 	e.mu.Lock()
-	listing := make([]McpServerListing, len(e.servers))
-	for i, s := range e.servers {
-		listing[i] = McpServerListing{Entry: s.entry}
-		if s.connection.Load() != nil {
-			listing[i].Instructions = s.connection.Load().Instructions()
+	listing := make([]McpServerListing, 0, len(e.servers))
+	for _, s := range e.servers {
+		if listed[mcp.McpNamespace(s.entry.Name)] {
+			continue
 		}
+		item := McpServerListing{Entry: s.entry}
+		if conn := s.connection.Load(); conn != nil {
+			item.Instructions = conn.Instructions()
+		}
+		listing = append(listing, item)
 	}
 	e.mu.Unlock()
 	section, ok := RenderServersSection(listing)
 	setPromptSection(options, McpServersSection, section, ok)
+}
+
+func hasPromptSection(options *extension.BuildSystemPromptOptions, name string) bool {
+	if options == nil || options.Sections == nil {
+		return false
+	}
+	for _, section := range *options.Sections {
+		if section.Name == name && section.Value != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // setPromptSection sets the section of a per-run collection (`sections[name] = value`: a new name goes last, an
@@ -1690,15 +1715,32 @@ func setPromptSection(options *extension.BuildSystemPromptOptions, name, value s
 }
 
 // reachesServer reports whether a call that reaches reach (see ToolDefinition.ReachesTools) needs the server: it
-// reaches every tool, or one of its words contains the server's namespace.
+// reaches every tool, or one of its words contains the server's namespace, compared without case and punctuation as
+// codemode resolves members (`tools.MCP__Docs__search` calls `mcp__docs__search`).
 //
 // Ports packages/coding-agent/src/extensions/mcp/index.ts (reachesServer).
 func reachesServer(reach extension.ToolReach, server string) bool {
 	if reach.All {
 		return true
 	}
-	namespace := mcp.McpNamespace(server)
-	return slices.ContainsFunc(reach.Words, func(word string) bool { return strings.Contains(word, namespace) })
+	namespace := comparableName(mcp.McpNamespace(server))
+	return slices.ContainsFunc(reach.Words, func(word string) bool { return strings.Contains(comparableName(word), namespace) })
+}
+
+// comparableName strips everything outside ASCII letters and digits and lowercases, as codemode compares member names.
+func comparableName(name string) string {
+	var b strings.Builder
+	b.Grow(len(name))
+	for i := range len(name) {
+		c := name[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // ToolCall is the `tool_call` handler. A tool that reaches other tools (ReachesTools) waits for the servers it may

@@ -140,12 +140,12 @@
   "models.classify() expects a classifier model as its first argument, got { provider, id }. List the classifier models you can use with models.getAvailableOfType(\"classifier\")."
  ],
  "aj": [
-  "TypeError",
-  "tools.Bash does not exist. Did you mean tools.bash? ALL_TOOLS lists every tool; searchTools(query) finds tools by topic. Check for a member with \"Bash\" in tools."
+  "ok",
+  null
  ],
  "ak": [
-  "TypeError",
-  "models.Classify does not exist. Did you mean models.classify? Check for a member with \"Classify\" in models."
+  "ok",
+  null
  ],
  "al": true,
  "xa": [
@@ -214,7 +214,7 @@
  ],
  "xq": [
   "TypeError",
-  "tools.zzz does not exist. Available: bash. ALL_TOOLS lists every tool; searchTools(query) finds tools by topic. Check for a member with \"zzz\" in tools."
+  "tools.zzz does not exist. Available: bash. await api(\"zzz\") shows the APIs it may mean. Check for a member with \"zzz\" in tools."
  ],
  "xr": [
   "TypeError",

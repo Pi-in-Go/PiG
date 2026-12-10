@@ -493,7 +493,7 @@ func (s *Session) GetAllTools() []extension.ToolInfo {
 	result := make([]extension.ToolInfo, 0, len(s.toolRegistry.entries))
 	for _, entry := range s.toolRegistry.entries {
 		definition := entry.registration.Definition
-		info := extension.ToolInfo{Name: definition.Name, Description: definition.Description, Parameters: slices.Clone(definition.Parameters), PromptGuidelines: slices.Clone(definition.PromptGuidelines), SourceInfo: entry.registration.SourceInfo, Exposure: toolExposureOf(definition)}
+		info := extension.ToolInfo{Name: definition.Name, Description: definition.Description, Parameters: slices.Clone(definition.Parameters), OutputSchema: slices.Clone(definition.OutputSchema), PromptGuidelines: slices.Clone(definition.PromptGuidelines), SourceInfo: entry.registration.SourceInfo, Exposure: toolExposureOf(definition)}
 		if definition.Namespace != nil {
 			info.Namespace = new(*definition.Namespace)
 		}

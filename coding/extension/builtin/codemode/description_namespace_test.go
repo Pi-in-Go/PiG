@@ -3,46 +3,104 @@ package codemode_test
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
+	sandbox "github.com/Pi-in-Go/PiG/codemode"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/extension/builtin/codemode"
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
 )
 
-// tool.ts DESCRIPTION_INTRO and describeGlobals of 1.1.0, which the catalog cases of tool-search.test.ts only match in
-// part. Without nested tools the description is the intro and the globals, one line per global; the line that names
-// describeNamespace() and the search guidance for tools that are not listed are always there.
-const descriptionIntro = "Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level `await` and `return` work. No Node, file system, network, or timers.\n" +
-	"- `await tools.<name>({ ...args })` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.\n" +
-	"- Optional first line: `// @options: {\"max_output_tokens\": 10000, \"timeout_ms\": 60000}`"
-
-const describeGlobals = "Globals:\n" +
-	"- `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output; `exit()` ends the script. With several text items, each starts with a `==> text N/M <==` line, and `console` lines follow the other output in one `<console_output>` block. `image()` also saves the image to a temp file and the result names its path.\n" +
-	"- `store(key, value)` and `load(key)` keep JSON values across codemode calls.\n" +
-	"- `ALL_TOOLS`, `await searchTools(query, { limit?, namespace? })`, `await describeTool(name)`, `await describeNamespace(name)`: find unlisted tools, such as MCP tools."
-
-func TestCodemodeDescriptionDocumentsDescribeNamespaceAndAlwaysCarriesTheSearchGuidance(t *testing.T) {
-	if got, want := mustDescription(t, nil, codemode.DescriptionOptions{}), descriptionIntro+"\n\n"+describeGlobals; got != want {
-		t.Errorf("description:\n%q\nwant\n%q", got, want)
-	}
-}
-
-// describeGlobals(true) adds one line for `models` that points to CODEMODE_DOCS_PATH instead of declaring the API.
-func TestCodemodeDescriptionNamesTheModelsGlobalInOneLine(t *testing.T) {
+// Ports packages/coding-agent/src/extensions/codemode/tool.ts (describeScripts, Pi 4d1a0f0fa).
+func TestCodemodeDescriptionIsFixedAndPointsToAPIAndDocs(t *testing.T) {
 	docs := codemode.DocsPath()
-	citation := " Read " + docs + " first."
-	if pigstrip.Has(pigstrip.ListFeatures, pigstrip.Docs) {
-		// pig additive (D92): a build that strips docs writes no page, so the line points to none.
+	stripped := pigstrip.Has(pigstrip.ListFeatures, pigstrip.Docs)
+	if stripped {
 		if docs != "" {
 			t.Errorf("DocsPath() = %q in a build that strips docs", docs)
 		}
-		citation = ""
 	} else if docs == "" {
 		t.Error("DocsPath() is empty; upstream CODEMODE_DOCS_PATH is join(getDocsPath(), \"codemode.md\")")
 	}
-	want := descriptionIntro + "\n\n" + describeGlobals + "\n- `models`: classifiers and image generation." + citation
-	if got := mustDescription(t, nil, codemode.DescriptionOptions{Models: true}); got != want {
-		t.Errorf("description:\n%q\nwant\n%q", got, want)
+
+	withoutModels := codemode.Definition(codemode.Options{}).Description
+	if !strings.HasPrefix(withoutModels, sandbox.CodemodeDescription) {
+		t.Errorf("description without models does not start with CodemodeDescription:\n%s", withoutModels)
+	}
+	if strings.Contains(withoutModels, "`models`") {
+		t.Errorf("description without models names models:\n%s", withoutModels)
+	}
+	if !stripped {
+		want := sandbox.CodemodeDescription + "\nWhen a script does not work as described: " + docs + "."
+		if withoutModels != want {
+			t.Errorf("description without models =\n%q\nwant:\n%q", withoutModels, want)
+		}
+	}
+
+	withModels := codemode.Definition(codemode.Options{Models: true}).Description
+	if !strings.Contains(withModels, "`models`: classifiers and image generation") {
+		t.Errorf("description with models lacks models line:\n%s", withModels)
+	}
+	if strings.Contains(withModels, "Read ") && strings.Contains(withModels, " first.") {
+		t.Errorf("models line should no longer tell the model to read docs first:\n%s", withModels)
+	}
+	if !stripped {
+		want := sandbox.CodemodeDescription + "\n`models`: classifiers and image generation, described in the same file. When a script does not work as described: " + docs + "."
+		if withModels != want {
+			t.Errorf("description with models =\n%q\nwant:\n%q", withModels, want)
+		}
+	}
+}
+
+// Ports packages/coding-agent/src/extensions/codemode/tool.ts (createCodemodeSection, Pi 4d1a0f0fa).
+func TestCreateCodemodeSectionListsNamespacesAndNamesAndHiddenDirectTools(t *testing.T) {
+	notes := &extension.ToolNamespace{Name: "notes", Description: "Shared notes"}
+	tools := []extension.ToolInfo{
+		{
+			Name:             "read",
+			Description:      "Read a file.",
+			Parameters:       json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
+			PromptGuidelines: []string{"Use read to examine files."},
+			Exposure:         extension.ToolExposureDirect,
+		},
+		{
+			Name:        "note_add",
+			Description: "Add a note.",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{}}`),
+			Exposure:    extension.ToolExposureCodemode,
+		},
+		{
+			Name:        "note_find",
+			Description: "Find notes.",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{}}`),
+			Exposure:    extension.ToolExposureDeferred,
+			Namespace:   notes,
+		},
+	}
+	active := map[string]bool{"read": true, "codemode": true}
+
+	onSection, ok := codemode.CreateCodemodeSection(tools, active, codemode.ModeOn, 0)
+	if !ok {
+		t.Fatal("expected section in mode on")
+	}
+	wantOn := "Tools scripts can call: note_add\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- notes: Shared notes"
+	if onSection != wantOn {
+		t.Errorf("mode on section =\n%s\nwant:\n%s", onSection, wantOn)
+	}
+
+	// Mode only includes active direct tools with their declarations and prompt guidelines even with budget 0.
+	onlySection, ok := codemode.CreateCodemodeSection(tools, active, codemode.ModeOnly, 0)
+	if !ok {
+		t.Fatal("expected section in mode only")
+	}
+	for _, want := range []string{"### `read`", "- Use read to examine files.", "Tools scripts can call: note_add", "- notes: Shared notes"} {
+		if !strings.Contains(onlySection, want) {
+			t.Errorf("mode only section lacks %q:\n%s", want, onlySection)
+		}
+	}
+	if strings.Contains(onlySection, "note_find") {
+		t.Errorf("deferred tool should not be named:\n%s", onlySection)
 	}
 }
 

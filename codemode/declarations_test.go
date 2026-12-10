@@ -327,3 +327,30 @@ func TestResolveSchemaRefReturnsNothingForRemoteMissingAndMalformedReferences(t 
 		t.Errorf("JSON #/$defs/item = %s, %v", got, ok)
 	}
 }
+
+// Ports packages/codemode/test/declarations.test.ts "describeToolOutput" (Pi 3b308631d).
+func TestDescribeToolOutput(t *testing.T) {
+	t.Run("names nothing for a string, an object's fields one level deep with const values, and union variants' fields", func(t *testing.T) {
+		if got, ok := codemode.DescribeToolOutput("t", js(`{"type":"string"}`)); ok || got != "" {
+			t.Errorf("string = (%q, %v), want (\"\", false)", got, ok)
+		}
+		result := js(`{"type":"object","properties":{"kind":{"const":"page"},"items":{"type":"array"},"meta":{"type":"object","properties":{"next":{"type":"string"}},"required":["next"]}},"required":["kind","items"]}`)
+		if got, ok := codemode.DescribeToolOutput("t", result); !ok || got != "`{ kind: \"page\", items, meta?: { next } }`" {
+			t.Errorf("object = (%q, %v)", got, ok)
+		}
+		withDefs := js(`{"anyOf":[{"$ref":"#/$defs/Ok"},{"type":"object","properties":{"error":{"type":"string"}}}],"$defs":{"Ok":{"type":"object","properties":{"value":{}},"required":["value"]}}}`)
+		if got, ok := codemode.DescribeToolOutput("t", withDefs); !ok || got != "`{ value } | { error? }`" {
+			t.Errorf("union = (%q, %v)", got, ok)
+		}
+	})
+
+	t.Run("renders a short type whole and points to api() for a long one (#11501)", func(t *testing.T) {
+		if got, ok := codemode.DescribeToolOutput("count", js(`{"type":"number"}`)); !ok || got != "`number`" {
+			t.Errorf("count = (%q, %v)", got, ok)
+		}
+		entries := js(`{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","description":"Id"}}}}`)
+		if got, ok := codemode.DescribeToolOutput("entries", entries); !ok || got != "a value; `await api(\"entries\")` shows its type" {
+			t.Errorf("entries = (%q, %v)", got, ok)
+		}
+	})
+}
