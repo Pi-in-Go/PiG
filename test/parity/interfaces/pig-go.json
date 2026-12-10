@@ -77606,6 +77606,17 @@
       "shapeHash": "sha256:7bfa6f4b1b4360b00d791281b1bf411145d350c12a71b58dd4d9e45d1d5d64d5"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding#ModelRegistry.ownsOnlyOwnProviderModels",
+      "package": "github.com/Pi-in-Go/PiG/coding",
+      "name": "ModelRegistry.ownsOnlyOwnProviderModels",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(id string) bool"
+      },
+      "shapeHash": "sha256:f1627669917a681a2d0de09c82296a20744a3daf51f53956333b1e782e2400d3"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding#ModelRegistry.plainGeneratedModels",
       "package": "github.com/Pi-in-Go/PiG/coding",
       "name": "ModelRegistry.plainGeneratedModels",
@@ -287946,6 +287957,17 @@
         "type": "func(models []*github.com/Pi-in-Go/PiG/ai.Model)"
       },
       "shapeHash": "sha256:7bfa6f4b1b4360b00d791281b1bf411145d350c12a71b58dd4d9e45d1d5d64d5"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ModelRegistry.ownsOnlyOwnProviderModels",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ModelRegistry.ownsOnlyOwnProviderModels",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(id string) bool"
+      },
+      "shapeHash": "sha256:f1627669917a681a2d0de09c82296a20744a3daf51f53956333b1e782e2400d3"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ModelRegistry.plainGeneratedModels",
