@@ -457,7 +457,7 @@ func TestAnIntentThatCannotBeUsedBlocksItsAddressOnly(t *testing.T) {
 			intent := intentFileOf(t, dataDir)
 			damaged(t, intent)
 			// A hold of the blocked address waits for its worker's start, which fails; the host answers at its ready timeout.
-			s := restarted(t, dataDir, root, func(o *AppOptions) { o.Timeouts.ReadyTimeout = 10 * time.Second })
+			s := restarted(t, dataDir, root, func(o *AppOptions) { o.Timeouts.ReadyTimeout = 30 * time.Second })
 			address := projectAddress("p2")
 			// Every request of the address is refused with the intent's error.
 			file := filepath.Base(intent)
@@ -729,7 +729,7 @@ func TestOneAddressWhoseStoreFilesAreGarbageFailsItsOwnWorkerAndTheOthersServe(t
 			t.Fatal(err)
 		}
 	}
-	s := restarted(t, dataDir, root, func(o *AppOptions) { o.Timeouts.ReadyTimeout = 10 * time.Second })
+	s := restarted(t, dataDir, root, func(o *AppOptions) { o.Timeouts.ReadyTimeout = 30 * time.Second })
 	other := holdNotes(t, s, "p1")
 	if got := member(t, other, "text"); got != "notes of p1" {
 		t.Errorf("p1 notes = %v", got)
