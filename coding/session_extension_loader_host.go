@@ -60,7 +60,7 @@ func (s *Session) bindLoaderExtensionHost(bridge *subprocess.UIBridge) {
 		out := make([]subprocess.ToolInfo, len(all))
 		for i, info := range all {
 			out[i] = subprocess.ToolInfo{
-				Name: info.Name, Description: info.Description, Parameters: info.Parameters, PromptGuidelines: info.PromptGuidelines,
+				Name: info.Name, Description: info.Description, Parameters: info.Parameters, OutputSchema: info.OutputSchema, PromptGuidelines: info.PromptGuidelines,
 				Exposure: info.Exposure, Namespace: info.Namespace, Annotations: info.Annotations, ReachesTools: subprocess.ToolInfoReachesTools(info.ReachesTools),
 				SourceInfo: info.SourceInfo, Source: info.Source,
 			}

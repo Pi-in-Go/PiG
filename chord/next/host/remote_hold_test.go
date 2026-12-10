@@ -23,6 +23,7 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/internal/nexttest"
 	"github.com/Pi-in-Go/PiG/chord/next/link"
 	"github.com/Pi-in-Go/PiG/chord/next/state"
+	"github.com/Pi-in-Go/PiG/chord/next/store"
 )
 
 // pi: packages/chord/src/remote/hold.ts
@@ -340,8 +341,10 @@ func TestHoldFailedMembers(t *testing.T) {
 			names := wireNames(t, rhHalves, "v")
 			rhHold(rig.Peer, 0, rhHalves)
 			rhHold(rig.Peer, 1, rhHalves)
-			rig.Peer.Next("bound")
-			rig.Peer.Next("bound")
+			// Both bind when the object goes live (shared into one bound when delivered in the same turn, or two across turns).
+			if got := boundHolds(rig.Peer, 2); !slices.Equal(got, []int{0, 1}) {
+				t.Fatalf("bound holds = %v, want [0 1]", got)
+			}
 			rig.set(2)
 			state := rig.Peer.Next("state").(*link.StateMessage)
 			want := rhPluginFailure(names.State["half"], "half threw")
@@ -641,8 +644,10 @@ func TestHoldNoticesOfAFailedObject(t *testing.T) {
 				t.Fatalf("retryIn = %d, want 2000", got)
 			}
 			virtual.advance(2000)
-			peer.Next("bound")
-			peer.Next("bound")
+			// The attempt that goes live binds both holds in one turn: their first `bound`, one message.
+			if got := boundEntryIDs(peer.Next("bound").(*link.BoundMessage)); !slices.Equal(got, []int{0, 1}) {
+				t.Fatalf("bound holds = %v, want [0 1]", got)
+			}
 			rhSync(t, peer)
 			rhKindsAre(t, peer, "hello", "loading", "loading", "failed", "loading", "loading")
 		})
@@ -1553,3 +1558,361 @@ func TestHoldDrainingAndPendingFailureERNDL1476(t *testing.T) {
 		}
 	})
 }
+
+// --- fresh starts and the window (decision "Answers go past the window") -----------------------------------------------
+
+type rhFollowedWorld struct {
+	server Host
+	store  *contracts.Contract
+	board  *contracts.Contract
+}
+
+func rhNewFollowedWorld(t testing.TB) *rhFollowedWorld {
+	t.Helper()
+	noteRow := contracts.Obj(
+		contracts.Prop("id", contracts.Int()),
+		contracts.Prop("author", contracts.Str()),
+	)
+	noteTable := mustTableDef("rh_board_notes", store.TableOptions{
+		Version: 1,
+		Columns: []store.ColumnProp{
+			store.Col("board", store.Str()),
+			store.Col("id", store.Int()),
+			store.Col("author", store.Str()),
+		},
+		Key: []string{"board", "id"},
+	})
+	storeContract := mustContract(contracts.Local("rh.followed-store", contracts.LocalDeclaration{
+		Version: 1,
+		Params:  contracts.Params{},
+		Members: []contracts.LocalEntry{
+			contracts.Mem("notes", contracts.Queries(noteRow, []contracts.Property{
+				contracts.Prop("byBoard", contracts.Obj(contracts.Prop("board", contracts.Str()))),
+			})),
+			contracts.Mem("add", contracts.NewMethod(contracts.Obj(
+				contracts.Prop("board", contracts.Str()),
+				contracts.Prop("id", contracts.Int()),
+				contracts.Prop("author", contracts.Str()),
+			))),
+		},
+	}))
+	boardContract := mustContract(contracts.Remote("rh.followed-board", contracts.RemoteDeclaration{
+		Version:     1,
+		Params:      contracts.Params{contracts.Prop("board", contracts.Str())},
+		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
+		State: []contracts.RemoteStateEntry{
+			contracts.StateEntry("list", contracts.ListOf(noteRow)),
+			contracts.StateEntry("mine", contracts.WhileFollowed(contracts.Int())),
+			contracts.StateEntry("title", contracts.Str()),
+		},
+	}))
+	st := memoryStore(t)
+	server := newHost(t, HostOptions{
+		Address:   new(Server.Address(nil)),
+		Principal: serverPrincipal(),
+		Store:     st,
+		OnError:   func(HostError) {},
+	})
+	mustLoad(t)(server.Load([]HostFacet{{
+		Name: "@test/rh-followed",
+		Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
+			if err := h.Serve(storeContract, func(_ *delta.JsonObject, plain Self) (contracts.MembersImplementation, error) {
+				self := plain.(StoreSelf)
+				tbl := self.Table(noteTable)
+				queries := self.Queries(tbl, QueriesOptions{
+					Map: func(row store.Row, _ PartnerRow) (delta.JsonValue, error) {
+						return jsonObject("id", row["id"], "author", row["author"]), nil
+					},
+					Reads: []string{"board", "id", "author"},
+				}, map[string]QueryBuilder{
+					"byBoard": {
+						Build: func(args delta.JsonValue) *store.Query {
+							board := args.(*delta.JsonObject).Value("board").(string)
+							return store.NewQuery(noteTable).
+								Where(func(r, _ store.ColumnRefs) store.Condition { return store.Eq(r["board"], board) }).
+								OrderBy(func(r, _ store.ColumnRefs) *store.ColumnRef { return r["id"] }, "asc")
+						},
+					},
+				})
+				return contracts.MembersImplementation{
+					Queries: map[string]map[string]contracts.NamedQuery[delta.JsonValue, delta.JsonValue]{"notes": queries},
+					Methods: map[string]contracts.MethodFunction{
+						"add": func(args delta.JsonValue, ctx context.Context) (delta.JsonValue, error) {
+							row := args.(*delta.JsonObject)
+							_, err := self.Tx(func(tx documents.Tx) (any, error) {
+								return nil, tx.Put(tbl, store.Row{
+									"board":  row.Value("board"),
+									"id":     row.Value("id"),
+									"author": row.Value("author"),
+								})
+							}, ctx)
+							return nil, err
+						},
+					},
+				}, nil
+			}, ServeOptions{}); err != nil {
+				return err
+			}
+			return h.Serve(boardContract, func(params *delta.JsonObject, _ data.Principal, self Self) (contracts.MembersImplementation, error) {
+				board := params.Value("board").(string)
+				byBoard := self.Get(storeContract, jsonObject()).Queries("notes")["byBoard"]
+				lh := self.List("notes", []ListSource{{Query: byBoard, Args: jsonObject("board", board)}}, ListOptions{First: 10})
+				cnt := self.Count(byBoard, jsonObject("board", board))
+				return contracts.MembersImplementation{
+					State: map[string]chord.Watchable[delta.JsonValue]{
+						"list":  lh.Value(),
+						"mine":  cnt,
+						"title": Expose(state.NewConstant(board)),
+					},
+				}, nil
+			}, ServeOptions{})
+		}),
+	}}, background))
+	t.Cleanup(func() { must(t, server.Close(background)) })
+	return &rhFollowedWorld{server: server, store: storeContract, board: boardContract}
+}
+
+func (w *rhFollowedWorld) add(t testing.TB, board string, id int, author string) {
+	t.Helper()
+	s := mustGet(t, w.server, w.store, jsonObject())
+	mustCall(t, s, "add", jsonObject("board", board, "id", float64(id), "author", author))
+}
+
+func (w *rhFollowedWorld) boardHold(t testing.TB, hold int, board string, follows *link.FollowSet) *link.HoldMessage {
+	t.Helper()
+	params, err := link.JsonPart(jsonObject("board", board))
+	must(t, err)
+	return &link.HoldMessage{
+		Hold:        hold,
+		Type:        w.board.Name,
+		Version:     w.board.Version,
+		Fingerprint: w.board.Fingerprint,
+		Params:      params,
+		Address:     serverWireAddress,
+		Follows:     follows,
+	}
+}
+
+func (w *rhFollowedWorld) slowGuest(t testing.TB) *RawPeer {
+	t.Helper()
+	a, b := link.MemoryLinkPair()
+	must(t, w.server.Accept(a, LinkOptions{Principal: guestPrincipal("x"), Codec: testCodec()}, background))
+	peer := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+	peer.Next("hello")
+	return peer
+}
+
+func TestHoldFreshStartsAndTheWindow(t *testing.T) {
+	listFollow := &link.FollowSet{Members: []int{0}, N: 1}
+
+	// hold.test.ts: fresh starts and the window › carries a page's rows in its first bounds: three boards held with their follows, every list in its bound, no ack
+	t.Run("carries a page's rows in its first bounds: three boards held with their follows, every list in its bound, no ack", func(t *testing.T) {
+		w := rhNewFollowedWorld(t)
+		for id, board := range []string{"a", "b", "c"} {
+			w.add(t, board, id, "ann")
+		}
+		peer := w.slowGuest(t)
+		// Three boards in three turns, each naming its list in its hold (ERNDL-1476): three answers past the window.
+		for hold, board := range []string{"a", "b", "c"} {
+			peer.Send(w.boardHold(t, hold, board, listFollow))
+			bound := peer.Next("bound").(*link.BoundMessage)
+			var listVal any
+			for _, m := range bound.Holds[0].Members {
+				if m.Member == 0 {
+					listVal = partValue(t, m.Value)
+				}
+			}
+			obj, ok := listVal.(*delta.JsonObject)
+			if !ok {
+				t.Fatalf("board %s: list value = %#v, want object with rows", board, listVal)
+			}
+			rows, ok := obj.Value("rows").([]delta.JsonValue)
+			if !ok || len(rows) != 1 || rows[0].(*delta.JsonObject).Value("id") != float64(hold) {
+				t.Fatalf("board %s: rows = %#v, want [{id:%d}]", board, obj.Value("rows"), hold)
+			}
+		}
+		settle(peer)
+		requireStrings(t, peer.Kinds(), nil)
+	})
+
+	// Re-pinned for ERNDL-1476 (hold.test.ts): a hold's named follows now make its bound (a rebinding's too) wait for and
+	// carry them; its 1477 point, a rebinding's fresh start is a push under the window, is kept by a follow after the bound.
+	t.Run("keeps a rebinding's fresh start under the window: the named list in its bound, a later follow waits", func(t *testing.T) {
+		w := rhNewFollowedWorld(t)
+		w.add(t, "b", 1, "ann")
+		// A relay playing the parent: its origin 1 is a tab that follows the board's list and acknowledges nothing.
+		a, b := link.MemoryLinkPair()
+		must(t, w.server.Connect(a, LinkOptions{Principal: serverPrincipal(), Codec: testCodec()}, background))
+		parent := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+		parent.Next("hello")
+		tabHold := w.boardHold(t, 0, "b", listFollow)
+		tabHold.Origin = link.Some(1)
+		tabHold.Principal = guestPrincipal("x")
+		parent.Send(tabHold)
+		// The first binding read the list for the hold's follows: its rows are in the bound.
+		first := parent.Next("bound").(*link.BoundMessage)
+		if !slices.ContainsFunc(first.Holds[0].Members, func(m link.BoundMember) bool { return m.Member == 0 }) {
+			t.Fatalf("first bound missing list member 0: %+v", first.Holds[0].Members)
+		}
+		// Another consumer keeps the board live without its list.
+		c, d := link.MemoryLinkPair()
+		must(t, w.server.Accept(c, LinkOptions{Principal: guestPrincipal("x"), Codec: testCodec()}, background))
+		other := newRawPeer(t, d, rawPeerOptions{})
+		other.Send(w.boardHold(t, 0, "b", nil))
+		other.Next("bound")
+		// The route denies the tab (the relay releases its hold: the list pauses), then admits it again: behind the
+		// fence, the relay's re-hold, marked a rebinding, with the same follow set.
+		parent.Send(&link.ReleaseMessage{Origin: link.Some(1), Hold: 0})
+		parent.Send(&link.PingMessage{})
+		parent.Next("pong")
+		reHold := w.boardHold(t, 0, "b", listFollow)
+		reHold.Origin = link.Some(1)
+		reHold.Principal = guestPrincipal("x")
+		reHold.Rebind = true
+		parent.Send(reHold)
+		again := parent.Next("bound").(*link.BoundMessage)
+		// The re-hold names the list (its `follows`): its bound waits for the list's first outcome and carries it
+		// (ERNDL-1476), so nothing of it starts fresh; a follow after the bound is a push.
+		if !slices.ContainsFunc(again.Holds[0].Members, func(m link.BoundMember) bool { return m.Member == 0 }) {
+			t.Fatalf("rebinding bound missing list member 0: %+v", again.Holds[0].Members)
+		}
+		// The tab follows `mine` (member 1) too, after the rebinding: its first value starts fresh, a push.
+		parent.Send(&link.FollowMessage{Origin: link.Some(1), Hold: 0, Members: []int{0, 1}, N: 2})
+		settle(parent)
+		// The first bound and the rebinding take both slots: the fresh start waits for an ack.
+		if slices.Contains(parent.Kinds(), "state") {
+			t.Fatalf("state arrived while window full: %v", parent.Kinds())
+		}
+		parent.Ack(link.Some(1))
+		st := parent.Next("state").(*link.StateMessage)
+		if !slices.Equal(st.Holds[0].Fresh, []link.FreshMember{{Member: 1, N: 2}}) {
+			t.Fatalf("fresh = %+v, want [{Member:1 N:2}]", st.Holds[0].Fresh)
+		}
+	})
+
+	// hold.test.ts: fresh starts and the window › lets a follow newly naming the list before/after a rebinding's snapshot wait under the window: one rule, its rows at the ack
+	for _, tc := range []struct {
+		when   string
+		before bool
+	}{
+		{"before", true},
+		{"after", false},
+	} {
+		t.Run("lets a follow newly naming the list "+tc.when+" a rebinding's snapshot wait under the window: one rule, its rows at the ack", func(t *testing.T) {
+			w := rhNewFollowedWorld(t)
+			w.add(t, "b", 1, "ann")
+			// A relay playing the parent: its origin 1 is a tab that holds the board without its list, acking nothing.
+			a, b := link.MemoryLinkPair()
+			must(t, w.server.Connect(a, LinkOptions{Principal: serverPrincipal(), Codec: testCodec()}, background))
+			parent := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+			parent.Next("hello")
+			tabHold := w.boardHold(t, 0, "b", nil)
+			tabHold.Origin = link.Some(1)
+			tabHold.Principal = guestPrincipal("x")
+			parent.Send(tabHold)
+			parent.Next("bound")
+			// Another consumer keeps the board live without its list.
+			c, d := link.MemoryLinkPair()
+			must(t, w.server.Accept(c, LinkOptions{Principal: guestPrincipal("x"), Codec: testCodec()}, background))
+			other := newRawPeer(t, d, rawPeerOptions{})
+			other.Send(w.boardHold(t, 0, "b", nil))
+			other.Next("bound")
+			// Denied and admitted again: the relay's re-hold, a rebinding; the tab then follows the list for the first time.
+			parent.Send(&link.ReleaseMessage{Origin: link.Some(1), Hold: 0})
+			parent.Send(&link.PingMessage{})
+			parent.Next("pong")
+			reHold := w.boardHold(t, 0, "b", nil)
+			reHold.Origin = link.Some(1)
+			reHold.Principal = guestPrincipal("x")
+			reHold.Rebind = true
+			parent.Send(reHold)
+			follow := func() {
+				parent.Send(&link.FollowMessage{Origin: link.Some(1), Hold: 0, Members: []int{0}, N: 1})
+			}
+			if tc.before {
+				follow()
+			}
+			again := parent.Next("bound").(*link.BoundMessage)
+			if !tc.before {
+				follow()
+			}
+			if slices.ContainsFunc(again.Holds[0].Members, func(m link.BoundMember) bool { return m.Member == 0 }) {
+				t.Fatalf("rebinding bound unexpectedly contained list member 0: %+v", again.Holds[0].Members)
+			}
+			settle(parent)
+			freshOf := func() []link.FreshMember {
+				var out []link.FreshMember
+				for _, msg := range parent.Received() {
+					if st, ok := msg.(*link.StateMessage); ok {
+						for _, h := range st.Holds {
+							out = append(out, h.Fresh...)
+						}
+					}
+				}
+				return out
+			}
+			// Two in flight (the first bound, the rebinding): the rows are a push and wait, whichever side of the snapshot.
+			if got := freshOf(); len(got) != 0 {
+				t.Fatalf("fresh before ack = %+v, want none", got)
+			}
+			parent.Ack(link.Some(1))
+			st := parent.Next("state").(*link.StateMessage)
+			var gotFresh []link.FreshMember
+			for _, h := range st.Holds {
+				gotFresh = append(gotFresh, h.Fresh...)
+			}
+			if !slices.Equal(gotFresh, []link.FreshMember{{Member: 0, N: 1}}) {
+				t.Fatalf("fresh after ack = %+v, want [{Member:0 N:1}]", gotFresh)
+			}
+		})
+	}
+
+	// Re-pinned for ERNDL-1476 (hold.test.ts): a hold's named follows now make its bound wait for and carry them; its
+	// 1477 point, a bound goes past a full window while a fresh start waits for a slot, is kept by a follow after the bound.
+	t.Run("a hold joining a live board, its list paused, has the rows in its bound; a later follow waits", func(t *testing.T) {
+		w := rhNewFollowedWorld(t)
+		w.add(t, "b", 1, "ann")
+		peer := w.slowGuest(t)
+		// Two boards held without follows, in two turns: two bounds fill the window; board b is live, its list paused.
+		for hold, board := range []string{"b", "c"} {
+			peer.Send(w.boardHold(t, hold, board, nil))
+			peer.Next("bound")
+		}
+		peer.Send(w.boardHold(t, 2, "b", listFollow))
+		// Its follows name the list: the bound waits for the list's first outcome (ERNDL-1476) and goes past the window
+		// with the rows, though two bounds fill it; nothing of the list starts fresh after it.
+		bound := peer.Next("bound").(*link.BoundMessage)
+		if len(bound.Holds) != 1 || bound.Holds[0].Hold != 2 {
+			t.Fatalf("bound holds = %+v, want [2]", bound.Holds)
+		}
+		var memberIDs []int
+		for _, m := range bound.Holds[0].Members {
+			memberIDs = append(memberIDs, m.Member)
+		}
+		if !slices.Equal(memberIDs, []int{0, 2}) {
+			t.Fatalf("bound member ids = %v, want [0 2] (list + title)", memberIDs)
+		}
+		// Then it follows `mine` (member 1) too: its first value starts fresh, a push waiting for a slot. Three in
+		// flight: the second ack frees one.
+		peer.Send(&link.FollowMessage{Hold: 2, Members: []int{0, 1}, N: 2})
+		settle(peer)
+		requireStrings(t, peer.Kinds(), nil)
+		peer.Ack(link.Optional[int]{})
+		settle(peer)
+		requireStrings(t, peer.Kinds(), nil)
+		peer.Ack(link.Optional[int]{})
+		rows := peer.Next("state").(*link.StateMessage)
+		if len(rows.Holds) != 1 || rows.Holds[0].Hold != 2 || !slices.Equal(rows.Holds[0].Fresh, []link.FreshMember{{Member: 1, N: 2}}) {
+			t.Fatalf("state = %+v, want hold 2 fresh [{Member:1 N:2}]", rows.Holds)
+		}
+	})
+}
+
+// Pi waiver: hold.test.ts describe 'the cost of follows (decision "Answers go past the window", linear cost)' contains
+// two tests that monkey-patch JS builtins to count array inspections/reads:
+//  1. "inspects O(N) for two follows of N members on a hold not yet bound: nothing compares a set with the last (Opus's
+//     round-5 case)" patches Array.prototype.{find,findIndex,some,every,filter,includes,indexOf} via countingInspections().
+//  2. "reads none of the previous set when a follow adds a member on a hold waiting to rebind (Astra's round-5 case)"
+//     patches Hold.prototype.follow and wraps the array in a JS Proxy to count element reads.
+// In Go, hold.follow() in remote_hold.go replaces h.followed directly when !h.bound() (O(1), never comparing against
+// the prior slice) and uses a map when bound; Go cannot monkey-patch slice/method dispatch.

@@ -133,7 +133,12 @@ func TestBuiltinProvidersMatchPinnedProviderModules(t *testing.T) {
 				}
 				return
 			}
-			provider := builtinProvider(module.id)
+			var provider *ModelsProvider
+			if module.id == GoogleAIUltraProviderID {
+				provider = GoogleAIUltraProvider(GoogleAIUltraClient{ClientID: "test-client", ClientSecret: "test-secret"})
+			} else {
+				provider = builtinProvider(module.id)
+			}
 			if provider.ID != module.id || (module.name != "" && provider.Name != module.name) {
 				t.Errorf("id/name = %q/%q, upstream %q/%q (%s)", provider.ID, provider.Name, module.id, module.name, module.file)
 			}

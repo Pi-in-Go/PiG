@@ -256,7 +256,7 @@ func TestEmbeddedSourcesMatchTheirRecordedHashes(t *testing.T) {
 	// upstream "embedded sources parse as JavaScript": the prelude parses (and runs) in every execution below; the
 	// hashes pin the exact upstream bytes that the engine and the prelude were verified against.
 	sum := func(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
-	if got := sum([]byte(codemode.PreludeSource)); got != "323e9e1486990795be1474613533893561bae89d0c63e9442001f1e5009dd0d3" {
+	if got := sum([]byte(codemode.PreludeSource)); got != "07a4b8ba8074d3b72ce4b8e92db10a407070d0bd22a273a305d65b88edbfa549" {
 		t.Errorf("prelude sha256 = %s", got)
 	}
 	if got := sum(codemode.QuickJSWasm()); got != "d4c9375f2b1ca4dc95f72c8aa2982a7a9951ac8011490d79c6582df732b4bbd9" {
@@ -648,9 +648,31 @@ func valueOrMessage(t *testing.T, result codemode.Result) json.RawMessage {
 	return message
 }
 
-func TestNamesCloseMatchesWhenAScriptReadsAToolThatDoesNotExist(t *testing.T) {
-	webSearch := codemode.Tool{Name: "web-search", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`""`), nil }}
+func TestCallsTheOneToolAMemberNamesButForCaseAndPunctuation(t *testing.T) {
+	webSearch := codemode.Tool{Name: "web-search", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`"found"`), nil }}
 	sandbox := newSandbox(t, 10_000, echo, webSearch)
+	resolved := run(t, sandbox, `return [tools.Echo === tools.echo, await tools.WebSearch({})];`)
+	wantOK(t, resolved, `[true,"found"]`)
+
+	namespaced := newSandbox(t, 10_000, codemode.Tool{Name: "mcp__radius__members_list", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`"members"`), nil }})
+	member := run(t, namespaced, `return await tools.mcp__radius.MembersList();`)
+	wantOK(t, member, `"members"`)
+
+	models, err := codemode.NewSandbox(codemode.SandboxOptions{
+		Globals:   []codemode.Tool{{Name: "models.classify", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`"classified"`), nil }}},
+		TimeoutMs: 10_000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = models.Close() })
+	wantOK(t, run(t, models, `return await models.Classify();`), `"classified"`)
+}
+
+func TestNamesCloseMatchesWhenAScriptReadsAToolThatDoesNotExist(t *testing.T) {
+	eCho := codemode.Tool{Name: "e-cho", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`""`), nil }}
+	webSearch := codemode.Tool{Name: "web-search", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`""`), nil }}
+	sandbox := newSandbox(t, 10_000, echo, eCho, webSearch)
 	attempt := func(expression string) json.RawMessage {
 		t.Helper()
 		return valueOrMessage(t, run(t, sandbox, "return "+expression+";"))
@@ -663,16 +685,69 @@ func TestNamesCloseMatchesWhenAScriptReadsAToolThatDoesNotExist(t *testing.T) {
 		}
 		return text
 	}
-	if got, want := message("tools.Echo"), `tools.Echo does not exist. Did you mean tools.echo? ALL_TOOLS lists every tool; searchTools(query) finds tools by topic. Check for a member with "Echo" in tools.`; got != want {
+	// Two tools are spelled `echo` but for punctuation: neither is called.
+	if got, want := message("tools.Echo"), `tools.Echo does not exist. Did you mean tools.echo, tools.e_cho? ALL_TOOLS lists every tool. Check for a member with "Echo" in tools.`; got != want {
 		t.Errorf("tools.Echo = %q, want %q", got, want)
 	}
-	if got := message("tools.websearch"); !strings.Contains(got, "Did you mean tools.web_search?") {
-		t.Errorf("tools.websearch = %q", got)
+	if got := message("tools.search"); !strings.Contains(got, "Did you mean tools.web_search?") {
+		t.Errorf("tools.search = %q", got)
 	}
-	if got := message("tools.nothing"); !strings.Contains(got, "Available: echo, web_search.") {
+	withAPI, err := codemode.NewSandbox(codemode.SandboxOptions{
+		Tools:     []codemode.Tool{echo},
+		Globals:   []codemode.Tool{{Name: "api", Spread: true, Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`""`), nil }}},
+		TimeoutMs: 10_000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = withAPI.Close() })
+	if missing := run(t, withAPI, "return tools.billing;"); missing.OK || missing.Error == nil || !strings.Contains(missing.Error.Message, `await api("billing") shows the APIs it may mean.`) {
+		t.Errorf("withApi tools.billing = %+v (err %+v)", missing, missing.Error)
+	}
+	if got := message("tools.nothing"); !strings.Contains(got, "Available: echo, e_cho, web_search.") {
 		t.Errorf("tools.nothing = %q", got)
 	}
 	sameJSON(t, "in/toString/stringify", attempt("['echo' in tools, 'nothing' in tools, String(tools.toString), JSON.stringify(tools)]"), `[true,false,"undefined","{}"]`)
+}
+
+func TestSaysWhenTheScriptsOwnDeclarationHidesAGlobal(t *testing.T) {
+	result := run(t, newSandbox(t, 10_000), `const text = text("a"); return text;`)
+	if result.OK || result.Error == nil || result.Error.Message != "text is not initialized: the script declares its own text, which hides the global text; name the variable differently" {
+		t.Errorf("hidden global = %+v (err %+v)", result, result.Error)
+	}
+	local := run(t, newSandbox(t, 10_000), `const value = later; const later = 1; return value;`)
+	if local.OK || local.Error == nil || local.Error.Message != "later is not initialized" {
+		t.Errorf("local tdz = %+v (err %+v)", local, local.Error)
+	}
+}
+
+func TestReadsADottedNamespaceAsTheFlatToolNamesBelowIt(t *testing.T) {
+	sandbox := newSandbox(t, 10_000,
+		codemode.Tool{Name: "mcp__radius__members_list", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`"members"`), nil }},
+		codemode.Tool{Name: "mcp__radius__orgs_list", Execute: func(context.Context, json.RawMessage) (json.RawMessage, error) { return js(`"orgs"`), nil }},
+	)
+	result := run(t, sandbox, `
+		return {
+			calls: [await tools.mcp__radius.members_list(), await tools.mcp.radius.orgs_list(), await tools.mcp.radius__orgs_list()],
+			truthy: Boolean(tools.mcp__radius),
+			same: tools.mcp__radius === tools.mcp.radius,
+			listed: ['mcp__radius' in tools, Object.keys(tools)],
+			members: Object.keys(tools.mcp__radius),
+		};
+	`)
+	wantOK(t, result, `{"calls":["members","orgs","orgs"],"truthy":true,"same":true,"listed":[false,["mcp__radius__members_list","mcp__radius__orgs_list"]],"members":["members_list","orgs_list"]}`)
+	typo := run(t, sandbox, "return tools.mcp__radius.member_list;")
+	if typo.OK || typo.Error == nil || typo.Error.Message != `tools.mcp__radius.member_list does not exist. Available: members_list, orgs_list. ALL_TOOLS lists every tool. Check for a member with "member_list" in tools.mcp__radius.` {
+		t.Errorf("typo = %+v (err %+v)", typo, typo.Error)
+	}
+	called := run(t, sandbox, `return await tools.mcp__radius({ query: "members" });`)
+	if called.OK || called.Error == nil || called.Error.Message != "tools.mcp__radius is a namespace, not a tool: call one of its tools, tools.mcp__radius.members_list(args). ALL_TOOLS lists every tool." {
+		t.Errorf("called = %+v (err %+v)", called, called.Error)
+	}
+	none := run(t, sandbox, "return tools.mcp__radiu;")
+	if none.OK || none.Error == nil || !strings.Contains(none.Error.Message, "tools.mcp__radiu does not exist.") {
+		t.Errorf("none = %+v (err %+v)", none, none.Error)
+	}
 }
 
 func TestStoreReadsTheSnapshotAndReportsWrites(t *testing.T) {

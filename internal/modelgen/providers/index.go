@@ -22,6 +22,7 @@ func All() []ProviderDefinition {
 		githubCopilot(),
 		googleVertex(),
 		google(),
+		googleAiUltra(),
 		groq(),
 		huggingface(),
 		kimiCoding(),

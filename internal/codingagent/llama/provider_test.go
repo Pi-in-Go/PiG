@@ -310,12 +310,12 @@ func TestRefreshModelsExposesUnloadedPresetsOnlyWhenRouterAutoloadIsEnabled(t *t
 	if propsRequests.Load() != 1 {
 		t.Fatalf("props requests = %d, want 1", propsRequests.Load())
 	}
-	if got := modelIDs(controller.Provider.GetModels()); !reflect.DeepEqual(got, []string{"preset", "cache", "models-dir"}) {
+	if got := modelIDs(controller.Provider.GetModels()); !reflect.DeepEqual(got, []string{"models-dir", "preset", "cache"}) {
 		t.Fatalf("models = %v", got)
 	}
 	if got, want := storedIDsAndAPIs(t, cached), [][2]string{
-		{"preset", "openai-completions"}, {"cache", "openai-completions"}, {"models-dir", "openai-completions"},
-		{"preset", "llama-cpp-classify"}, {"cache", "llama-cpp-classify"}, {"models-dir", "llama-cpp-classify"},
+		{"models-dir", "openai-completions"}, {"preset", "openai-completions"}, {"cache", "openai-completions"},
+		{"models-dir", "llama-cpp-classify"}, {"preset", "llama-cpp-classify"}, {"cache", "llama-cpp-classify"},
 	}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("cached = %v, want %v", got, want)
 	}

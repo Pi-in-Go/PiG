@@ -253,6 +253,7 @@ type ToolInfo struct {
 	Name             string          `json:"name"`
 	Description      string          `json:"description"`
 	Parameters       json.RawMessage `json:"parameters"`
+	OutputSchema     json.RawMessage `json:"outputSchema,omitempty"`
 	PromptGuidelines []string        `json:"promptGuidelines,omitempty"`
 	SourceInfo       SourceInfo      `json:"sourceInfo"`
 	// Source is PiG's per-tool source attribution (D23): "builtin", the registering extension's name, or the tool's declared source. It is not part of upstream's ToolInfo.

@@ -7533,7 +7533,7 @@
           "kind": "terminal_crop",
           "configuration": {
             "capture_start": "Select provider to configure:",
-            "capture_end": "(1/9)"
+            "capture_end": "(1/10)"
           },
           "reason": "Owned visible surface: Cancelling a login started from the provider list reopens the provider list",
           "limitations": "No claim about output outside this crop or transient terminal bytes."
@@ -9580,8 +9580,8 @@
         },
         {
           "kind": "normalize_replace",
-          "pattern": "Read /[^ \"]*/parity-(?:snap-PIG_HOME-[0-9]+|pi-pkg-[0-9]+/pi-coding-pkg(?:-with-bundle-pad)?)/docs/(?:bundle-[0-9a-f]+/)?codemode\\.md",
-          "with": "Read <docs>/codemode.md",
+          "pattern": "/[^ \"]*/parity-(?:snap-PIG_HOME-[0-9]+|pi-pkg-[0-9]+/pi-coding-pkg(?:-with-bundle-pad)?)/docs/(?:bundle-[0-9a-f]+/)?codemode\\.md",
+          "with": "<docs>/codemode.md",
           "reason": "D2: each binary points the codemode description at its own installed docs root; retain the docs file name and every other description byte."
         }
       ]
@@ -10863,7 +10863,7 @@
           "kind": "terminal_crop",
           "configuration": {
             "capture_start": "Select provider to configure",
-            "capture_end_regex": "OpenAI Codex(?:\\x1b\\[[0-9;]*m)* • not configured"
+            "capture_end_regex": "OpenAI(?:\\x1b\\[[0-9;]*m)* • not configured"
           },
           "reason": "Owned visible surface: /login subscription provider picker includes GitHub Copilot and Kimi For Coding with upstream labels.",
           "limitations": "No claim about output outside this crop or transient terminal bytes."

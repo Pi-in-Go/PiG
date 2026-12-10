@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -408,6 +409,20 @@ func DefaultToolGuidelines() map[string][]string {
 		s := t.Schema()
 		if len(s.PromptGuidelines) > 0 {
 			m[s.Name] = s.PromptGuidelines
+		}
+	}
+	return m
+}
+
+// BuiltinToolOutputSchemas returns the output schema of every built-in tool
+// that declares one (read, bash, powershell), keyed by tool name.
+func BuiltinToolOutputSchemas() map[string]json.RawMessage {
+	m := make(map[string]json.RawMessage)
+	for _, t := range builtinSchemaTools() {
+		if provider, ok := t.(agent.OutputSchemaProvider); ok {
+			if schema := provider.OutputSchema(); len(schema) > 0 {
+				m[t.Name()] = schema
+			}
 		}
 	}
 	return m

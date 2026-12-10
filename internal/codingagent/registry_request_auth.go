@@ -15,6 +15,11 @@ import (
 
 func (r *ModelRegistry) registryAuthConfig(id string) (ai.ProviderAuth, providerConfig, bool) {
 	base, baseErr := ai.BuiltinProviderAuth(id)
+	if id == ai.GoogleAIUltraProviderID {
+		if provider, ok := googleAIUltraCodingAgentProvider(); ok {
+			base, baseErr = provider.Auth, nil
+		}
+	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	if radius := r.radiusProviderLocked(id); radius != nil {

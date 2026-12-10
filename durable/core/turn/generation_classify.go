@@ -136,15 +136,21 @@ func (r *run) classifyFailure(req requestInfo, message *jv.Object, settings Sett
 // retryOrFail commits a failed answer: a retry with its backoff, or the terminal failure.
 func (r *run) retryOrFail(req requestInfo, message *jv.Object, settings Settings, stop string, overflow bool) {
 	// An overflow is never retried: only a compaction can make the next request fit.
-	retry := stop == "error" && !overflow && IsRetryableAssistantError(message) && settings.RetryEnabled && req.attempt <= settings.MaxRetries
-	until := 0.0
-	if retry {
-		until = r.now() + RetryDelayMs(settings.BaseDelayMs, settings.MaxAgentDelayMs, req.attempt)
+	plan := struct {
+		retry bool
+		from  float64
+		until float64
+	}{
+		retry: stop == "error" && !overflow && IsRetryableAssistantError(message) && settings.RetryEnabled && req.attempt <= settings.MaxRetries,
+		from:  r.now(),
+	}
+	if plan.retry {
+		plan.until = plan.from + RetryDelayMs(settings.BaseDelayMs, settings.MaxAgentDelayMs, req.attempt)
 	}
 	r.commitDone(func(tx *session.Tx, _ *jv.Object) (*jv.Object, error) {
 		// Read before the first table write; only a failure uses it.
 		var failed failure
-		if !retry {
+		if !plan.retry {
 			var err error
 			if failed, err = r.prepareFailure(tx); err != nil {
 				return nil, err
@@ -157,9 +163,9 @@ func (r *run) retryOrFail(req requestInfo, message *jv.Object, settings Settings
 		if _, err := appendAssistant(tx, r.conv, message); err != nil {
 			return nil, err
 		}
-		if retry {
-			at, attempt := any(until), any(req.attempt)
-			if err := live.Set("generation", jobj("attempt", attempt, "retry", jobj("at", at, "error", str(message, "errorMessage")))); err != nil {
+		if plan.retry {
+			at, attempt := any(plan.until), any(req.attempt)
+			if err := live.Set("generation", generationRetryObj(attempt, plan.from, at, str(message, "errorMessage"))); err != nil {
 				return nil, err
 			}
 			cp := jobj("phase", phaseRetry, "attempt", attempt)

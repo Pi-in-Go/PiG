@@ -254,8 +254,19 @@ func TestRelayIDsAndOrigins(t *testing.T) {
 			two.Send(goneMessage(link.Some(1), 0, "forged"))
 			bindEditor(t, two, x)
 			settleRelay(r)
-			requireStrings(t, r.Raw.Kinds(), []string{"hello"})
-			// Its windowed messages, left empty, are acknowledged to it at once.
+			// Its windowed messages, left with no entry, are forwarded empty (as events are): the tab's acks, in order,
+			// return to it.
+			var afterHello []link.Message
+			for _, msg := range r.Raw.Received() {
+				if msg.Kind() != "hello" {
+					afterHello = append(afterHello, msg)
+				}
+			}
+			if len(afterHello) != 2 || afterHello[0].Kind() != "state" || len(afterHello[0].(*link.StateMessage).Holds) != 0 ||
+				afterHello[1].Kind() != "bound" || len(afterHello[1].(*link.BoundMessage).Holds) != 0 {
+				t.Fatalf("forwarded = %v, want empty state and empty bound", afterHello)
+			}
+			forgetReceived(r.Raw)
 			requireStrings(t, repeatKind(countKind(two, "ack"), "ack"), []string{"ack", "ack"})
 			// A message with its own hold and the other's: only its own entry is forwarded.
 			bindEditor(t, two, y)
@@ -1413,5 +1424,403 @@ func TestRelayCallKeepsTheArrivedCarriersKeyOrderWhenItRecordsNothing(t *testing
 		if !maps.Equal(forwarded.Trace, unsortedCarrier) || !slices.Equal(forwarded.TraceOrder, unsortedCarrierOrder) {
 			t.Fatalf("forwarded call carrier = %v in order %v, want %v in order %v", forwarded.Trace, forwarded.TraceOrder, unsortedCarrier, unsortedCarrierOrder)
 		}
+	})
+}
+
+// TestRelayAnswersThroughARelay ports describe 'answers through a relay (decision "Answers go past the window")' of relay.test.ts.
+func TestRelayAnswersThroughARelay(t *testing.T) {
+	forEachCodec(t, func(t *testing.T) {
+		editor := editorWire(t)
+
+		// Ports "answers a deep link's holds, their followed rows in the first bounds, the server's and a worker's: the tab acks nothing".
+		t.Run("answers a deep link's holds, their followed rows in the first bounds, the server's and a worker's: the tab acks nothing", func(t *testing.T) {
+			PlacedFeed := mustContract(contracts.Remote("app.placed-feed-1477", contracts.RemoteDeclaration{
+				Version: 1,
+				Params:  contracts.Params{contracts.Prop("session", contracts.Str()), contracts.Prop("id", contracts.Int())},
+				HostAddress: func(p *delta.JsonObject) (contracts.Address, error) {
+					return Session.Address(jsonObject("id", p.Value("session").(string))), nil
+				},
+				State: []contracts.RemoteStateEntry{contracts.StateEntry("items", contracts.WhileFollowed(contracts.Int()))},
+			}))
+			feedItems := wireNames(t, PlacedFeed, "v").State["items"]
+			rel := relay(t, relayedOptions{
+				Server: func(h FacetHost) error { _, err := serveNotes(h, nil); return err },
+				Worker: func(h FacetHost) error {
+					return h.Serve(PlacedFeed, func(params *delta.JsonObject, _ data.Principal, _ Self) (contracts.MembersImplementation, error) {
+						return contracts.MembersImplementation{
+							State: map[string]chord.Watchable[delta.JsonValue]{"items": constantNumber(params.Value("id").(float64))},
+						}, nil
+					}, ServeOptions{})
+				},
+			})
+			a, b := link.MemoryLinkPair()
+			must(t, rel.Server.Accept(a, LinkOptions{Principal: ownerPrincipal(), Codec: testCodec()}, background))
+			tab := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+			tab.Next("hello")
+			for id, session := range []string{"S1", "S2", "S3"} {
+				provHold(t, tab, id, specOf(Notes), jsonObject("session", session))
+			}
+			for id := range 4 {
+				params, err := link.JsonPart(jsonObject("session", "S1", "id", float64(id)))
+				must(t, err)
+				tab.Send(&link.HoldMessage{
+					Hold: 10 + id, Type: PlacedFeed.Name, Version: PlacedFeed.Version, Fingerprint: PlacedFeed.Fingerprint,
+					Params: params, Address: link.WireAddress{Kind: "session", Params: jsonObject("id", "S1")},
+					Follows: &link.FollowSet{Members: []int{feedItems}, N: 1},
+				})
+			}
+			rows := map[int]any{}
+			for len(rows) < 7 {
+				for _, entry := range tab.Next("bound").(*link.BoundMessage).Holds {
+					var val any
+					for _, m := range entry.Members {
+						if m.Member == feedItems {
+							val = partValue(t, m.Value)
+						}
+					}
+					rows[entry.Hold] = val
+				}
+			}
+			for id := range 4 {
+				nexttest.RequireJSONEqual(t, rows[10+id], float64(id))
+			}
+			settle(tab)
+			requireStrings(t, tab.Kinds(), nil)
+			if rel.Errors.Tab.Len() != 0 || rel.Errors.Server.Len() != 0 || rel.Errors.Worker.Len() != 0 {
+				t.Fatalf("errors = tab:%v server:%v worker:%v, want none", rel.Errors.Tab.All(), rel.Errors.Server.All(), rel.Errors.Worker.All())
+			}
+		})
+
+		// Ports "forwards a worker's first bound after the relay's own waiting state: no commit of the relay torn across a tab's holds (Astra's round-6 case)".
+		t.Run("forwards a worker's first bound after the relay's own waiting state: no commit of the relay torn across a tab's holds (Astra's round-6 case)", func(t *testing.T) {
+			View := mustContract(contracts.Remote("test.worker-view-1477", contracts.RemoteDeclaration{
+				Version: 1,
+				Params:  contracts.Params{},
+				HostAddress: func(*delta.JsonObject) (contracts.Address, error) {
+					return Session.Address(jsonObject("id", "S1")), nil
+				},
+				State: []contracts.RemoteStateEntry{contracts.StateEntry("count", contracts.Int())},
+			}))
+			viewNames := wireNames(t, View, "v")
+			rel := relay(t, relayedOptions{
+				Server: func(h FacetHost) error { _, err := serveNotes(h, nil); return err },
+				Worker: func(h FacetHost) error {
+					return h.Serve(View, func(_ *delta.JsonObject, _ data.Principal, self Self) (contracts.MembersImplementation, error) {
+						return contracts.MembersImplementation{
+							State: map[string]chord.Watchable[delta.JsonValue]{"count": Expose(self.Get(Notes, jsonObject("session", "S1")).Member("count"))},
+						}, nil
+					}, ServeOptions{})
+				},
+			})
+			a, b := link.MemoryLinkPair()
+			must(t, rel.Server.Accept(a, LinkOptions{Principal: ownerPrincipal(), Codec: testCodec()}, background))
+			tab := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+			tab.Next("hello")
+			provHold(t, tab, 0, specOf(Notes), jsonObject("session", "S1"))
+			tab.Next("bound")
+			addNote(t, rel.Server, "S1", "a")
+			tab.Next("state")
+			// The worker's window for the tab's origin full too: the view's bound can only come as a first answer.
+			for _, id := range []int{8, 9} {
+				holdPlaced(t, tab, id)
+				tab.Next("bound")
+			}
+			addNote(t, rel.Server, "S1", "b")
+			settle(tab)
+			if slices.Contains(tab.Kinds(), "state") {
+				t.Fatalf("state arrived while window full: %v", tab.Kinds())
+			}
+			params, err := link.JsonPart(jsonObject())
+			must(t, err)
+			tab.Send(&link.HoldMessage{
+				Hold: 1, Type: View.Name, Version: View.Version, Fingerprint: View.Fingerprint,
+				Params: params, Address: link.WireAddress{Kind: "session", Params: jsonObject("id", "S1")},
+			})
+			scopeEventually(t, "view bound", func() bool { return slices.Contains(tab.Kinds(), "bound") })
+			settle(tab)
+			var kinds []string
+			var stateCount, boundCount any
+			for _, msg := range tab.Received() {
+				switch m := msg.(type) {
+				case *link.StateMessage:
+					kinds = append(kinds, "state")
+					stateCount = editor.NamedState(t, m.Holds[0].Members)["count"]
+				case *link.BoundMessage:
+					kinds = append(kinds, "bound")
+					boundCount = viewNames.NamedBound(t, m.Holds[0].Members)["count"]
+				}
+			}
+			requireStrings(t, kinds, []string{"state", "bound"})
+			nexttest.RequireJSONEqual(t, stateCount, []any{[]any{"r", 2.0}})
+			nexttest.RequireJSONEqual(t, boundCount, 2.0)
+		})
+
+		// Ports "forwards a rebinding's bound without the relay's waiting state: only a downstream's first answer flushes it".
+		t.Run("forwards a rebinding's bound without the relay's waiting state: only a downstream's first answer flushes it", func(t *testing.T) {
+			workers := newRawWorkers(t, rawWorkerOptions{NoAck: true})
+			rel := relay(t, relayedOptions{
+				Server:  func(h FacetHost) error { _, err := serveNotes(h, nil); return err },
+				Resolve: workers.Resolve,
+			})
+			a, b := link.MemoryLinkPair()
+			must(t, rel.Server.Accept(a, LinkOptions{Principal: ownerPrincipal(), Codec: testCodec()}, background))
+			tab := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+			tab.Next("hello")
+			provHold(t, tab, 0, specOf(Notes), jsonObject("session", "S1"))
+			tab.Next("bound")
+			addNote(t, rel.Server, "S1", "a")
+			tab.Next("state")
+			addNote(t, rel.Server, "S1", "b")
+			settle(tab)
+			forgetReceived(tab)
+			rebind := placedHold(t, 1, "S1")
+			rebind.Rebind = true
+			tab.Send(rebind)
+			worker := workers.At(t, 0)
+			rebound := worker.Next("hold").(*link.HoldMessage)
+			if !rebound.Rebind {
+				t.Fatal("rebound.Rebind = false, want true")
+			}
+			bindEditor(t, worker, heldHold{hold: rebound.Hold, origin: rebound.Origin})
+			flushRelay(rel, workers, a, b)
+			requireStrings(t, tab.Kinds(), []string{"bound"})
+			forgetReceived(tab)
+			holdPlaced(t, tab, 2)
+			first := worker.Next("hold").(*link.HoldMessage)
+			if first.Rebind {
+				t.Fatal("first.Rebind = true, want false")
+			}
+			bindEditor(t, worker, heldHold{hold: first.Hold, origin: first.Origin})
+			flushRelay(rel, workers, a, b)
+			requireStrings(t, tab.Kinds(), []string{"state", "bound"})
+		})
+
+		// Ports "forwards a first bound its downstream released meanwhile empty: the ack credits its sender, no other provider's push passes its window (Astra's round-7 case)".
+		t.Run("forwards a first bound its downstream released meanwhile empty: the ack credits its sender, no other provider's push passes its window (Astra's round-7 case)", func(t *testing.T) {
+			// tab -> A (a worker relaying to its parent) -> B (the server, serving Notes and relaying to worker C). B and C
+			// both serve the tab's one origin at A, so B's senders FIFO for it holds B's own messages and C's.
+			aAddr := Session.Address(jsonObject("id", "S1"))
+			hostA := newHost(t, HostOptions{
+				Address:   &aAddr,
+				Principal: workerPrincipal("S1"),
+				OnError:   func(HostError) {},
+			})
+			mustLoad(t)(hostA.Load([]HostFacet{{Name: "@test/a", Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
+				_, err := serveNotes(h, PlacedNotes)
+				return err
+			})}}, background))
+			codec := testCodec()
+			var mu sync.Mutex
+			var held []byte
+			var deliver func([]byte)
+			rel := relay(t, relayedOptions{
+				Server: func(h FacetHost) error { _, err := serveNotes(h, nil); return err },
+				Resolve: func(address contracts.Address, makeWorker func() resolved, _ context.Context) (resolved, error) {
+					if address.Params.Value("id").(string) != "S1" {
+						return makeWorker(), nil
+					}
+					// B's route to S1 is A: B's messages to A for hold 10 are held back until the test delivers them.
+					toA, fromB := link.MemoryLinkPair()
+					must(t, hostA.Connect(fromB, LinkOptions{Principal: serverPrincipal(), Codec: codec}, background))
+					wrapped := &interceptLink{
+						Link: toA,
+						onSend: func(raw []byte, send func([]byte)) {
+							if msg, err := codec.Decode(raw); err == nil {
+								if b, ok := msg.(*link.BoundMessage); ok && slices.ContainsFunc(b.Holds, func(e link.BoundEntry) bool { return e.Hold == 10 }) {
+									copyBytes := append([]byte(nil), raw...)
+									mu.Lock()
+									held = copyBytes
+									deliver = send
+									mu.Unlock()
+									return
+								}
+							}
+							send(raw)
+						},
+					}
+					return resolved{Link: wrapped, Principal: workerPrincipal("S1"), Codec: codec}, nil
+				},
+			})
+			// The A-B link, made by a hold of B's own.
+			_, err := rel.Tab.Get(background, PlacedNotes, jsonObject("session", "S1"), GetOptions{})
+			must(t, err)
+			tabA, tabB := link.MemoryLinkPair()
+			must(t, hostA.Accept(tabA, LinkOptions{Principal: ownerPrincipal(), Codec: codec}, background))
+			tab := newRawPeer(t, tabB, rawPeerOptions{NoAck: true})
+			tab.Next("hello")
+			// B's two messages for the tab's origin, unacknowledged: its window full.
+			for _, id := range []int{0, 1} {
+				provHold(t, tab, id, specOf(Notes), jsonObject("session", "S1"))
+				tab.Next("bound")
+			}
+			// C's two: its window full too.
+			for _, id := range []int{8, 9} {
+				holdPlaced(t, tab, id, "S2")
+				tab.Next("bound")
+			}
+			// C's first bound for hold 10 goes past its window; the tab releases the hold while it travels.
+			holdPlaced(t, tab, 10, "S2")
+			scopeEventually(t, "hold 10 bound held", func() bool {
+				mu.Lock()
+				defer mu.Unlock()
+				return held != nil
+			})
+			tab.Send(&link.ReleaseMessage{Hold: 10})
+			settle(tab)
+			mu.Lock()
+			deliverBytes := held
+			sendFn := deliver
+			mu.Unlock()
+			sendFn(deliverBytes)
+			scopeEventually(t, "empty bound delivered to tab", func() bool { return slices.Contains(tab.Kinds(), "bound") })
+			settle(tab)
+			// B's next commit is a push: with its two messages unacknowledged it waits for the tab's first ack.
+			addNote(t, rel.Server, "S1", "one")
+			settle(tab)
+			var stateHolds []int
+			for _, msg := range tab.Received() {
+				if st, ok := msg.(*link.StateMessage); ok {
+					for _, h := range st.Holds {
+						stateHolds = append(stateHolds, h.Hold)
+					}
+				}
+			}
+			if len(stateHolds) != 0 {
+				t.Fatalf("state holds arrived while window full: %v", stateHolds)
+			}
+			// The released hold's bound came forwarded empty: its sender stays in A's FIFO, credited by the tab's ack in order.
+			var bounds []*link.BoundMessage
+			for _, msg := range tab.Received() {
+				if b, ok := msg.(*link.BoundMessage); ok {
+					bounds = append(bounds, b)
+				}
+			}
+			if len(bounds) != 1 || len(bounds[0].Holds) != 0 {
+				t.Fatalf("bounds = %+v, want one empty bound", bounds)
+			}
+			tab.Ack(link.Optional[int]{})
+			st := tab.Next("state").(*link.StateMessage)
+			var got []int
+			for _, h := range st.Holds {
+				got = append(got, h.Hold)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, []int{0, 1}) {
+				t.Fatalf("state holds after ack = %v, want [0 1]", got)
+			}
+		})
+
+		// Pi waiver: relay.test.ts "rejects the waiting calls of a group's holds in one pass when its bound is acknowledged
+		// (Astra's round-6 case)" monkey-patches JS Map.prototype[Symbol.iterator] and Map.prototype.values to count iterations
+		// over p.calls. In Go, providerSide.ack() in remote_provider.go builds a rebound set of *relayedHold and calls
+		// p.rejectQueued(rebound, ...) once per ack (one pass over p.calls), and Go cannot monkey-patch map iteration.
+
+		// Ports "spends no replacement's first answer on a stale bound: the id held anew on another worker still gets the waiting state first (Astra's round-9 case)".
+		t.Run("spends no replacement's first answer on a stale bound: the id held anew on another worker still gets the waiting state first (Astra's round-9 case)", func(t *testing.T) {
+			codec := testCodec()
+			View := mustContract(contracts.Remote("test.site-view-1477", contracts.RemoteDeclaration{
+				Version: 1,
+				Params:  contracts.Params{contracts.Prop("site", contracts.Str())},
+				HostAddress: func(p *delta.JsonObject) (contracts.Address, error) {
+					return Session.Address(jsonObject("id", p.Value("site").(string))), nil
+				},
+				State: []contracts.RemoteStateEntry{contracts.StateEntry("count", contracts.Int())},
+			}))
+			viewNames := wireNames(t, View, "v")
+			var mu sync.Mutex
+			held := map[string]func(){}
+			rel := relay(t, relayedOptions{
+				Server: func(h FacetHost) error { _, err := serveNotes(h, nil); return err },
+				Worker: func(h FacetHost) error {
+					return h.Serve(View, func(_ *delta.JsonObject, _ data.Principal, self Self) (contracts.MembersImplementation, error) {
+						return contracts.MembersImplementation{
+							State: map[string]chord.Watchable[delta.JsonValue]{"count": Expose(self.Get(Notes, jsonObject("session", "S1")).Member("count"))},
+						}, nil
+					}, ServeOptions{})
+				},
+				Resolve: func(address contracts.Address, makeWorker func() resolved, _ context.Context) (resolved, error) {
+					res := makeWorker()
+					site := address.Params.Value("id").(string)
+					res.Link = &interceptLink{
+						Link: res.Link,
+						onRecv: func(raw []byte, deliver func([]byte)) {
+							if msg, err := codec.Decode(raw); err == nil {
+								if b, ok := msg.(*link.BoundMessage); ok && slices.ContainsFunc(b.Holds, func(e link.BoundEntry) bool { return e.Hold == 2 }) {
+									copyBytes := append([]byte(nil), raw...)
+									mu.Lock()
+									held[site] = func() { deliver(copyBytes) }
+									mu.Unlock()
+									return
+								}
+							}
+							deliver(raw)
+						},
+					}
+					return res, nil
+				},
+			})
+			a, b := link.MemoryLinkPair()
+			must(t, rel.Server.Accept(a, LinkOptions{Principal: ownerPrincipal(), Codec: codec}, background))
+			tab := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+			tab.Next("hello")
+			provHold(t, tab, 0, specOf(Notes), jsonObject("session", "S1"))
+			tab.Next("bound")
+			holdPlaced(t, tab, 1, "S1")
+			tab.Next("bound")
+			addNote(t, rel.Server, "S1", "a")
+			tab.Next("state")
+			addNote(t, rel.Server, "S1", "b")
+			settle(tab)
+			sendView := func(site string) {
+				params, err := link.JsonPart(jsonObject("site", site))
+				must(t, err)
+				tab.Send(&link.HoldMessage{
+					Hold: 2, Type: View.Name, Version: View.Version, Fingerprint: View.Fingerprint,
+					Params: params, Address: link.WireAddress{Kind: "session", Params: jsonObject("id", site)},
+				})
+			}
+			sendView("S1")
+			scopeEventually(t, "S1 bound held", func() bool {
+				mu.Lock()
+				defer mu.Unlock()
+				return held["S1"] != nil
+			})
+			tab.Send(&link.ReleaseMessage{Hold: 2})
+			sendView("S2")
+			scopeEventually(t, "S2 bound held", func() bool {
+				mu.Lock()
+				defer mu.Unlock()
+				return held["S2"] != nil
+			})
+			// S1's bound answers the released hold: forwarded empty, it spends nothing of the hold now on S2.
+			mu.Lock()
+			deliverS1 := held["S1"]
+			deliverS2 := held["S2"]
+			mu.Unlock()
+			deliverS1()
+			empty := tab.Next("bound").(*link.BoundMessage)
+			if len(empty.Holds) != 0 {
+				t.Fatalf("stale bound holds = %+v, want []", empty.Holds)
+			}
+			// S2's bound is the new hold's first answer: after the relay's waiting state, which carries the count it shows.
+			deliverS2()
+			scopeEventually(t, "S2 bound", func() bool { return slices.Contains(tab.Kinds(), "bound") })
+			settle(tab)
+			var kinds []string
+			var stateCount, boundCount any
+			for _, msg := range tab.Received() {
+				switch m := msg.(type) {
+				case *link.StateMessage:
+					kinds = append(kinds, "state")
+					stateCount = editor.NamedState(t, m.Holds[0].Members)["count"]
+				case *link.BoundMessage:
+					kinds = append(kinds, "bound")
+					boundCount = viewNames.NamedBound(t, m.Holds[0].Members)["count"]
+				}
+			}
+			requireStrings(t, kinds, []string{"state", "bound"})
+			nexttest.RequireJSONEqual(t, stateCount, []any{[]any{"r", 2.0}})
+			nexttest.RequireJSONEqual(t, boundCount, 2.0)
+		})
 	})
 }

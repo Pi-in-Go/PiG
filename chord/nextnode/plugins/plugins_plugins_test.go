@@ -925,6 +925,54 @@ func TestPluginsPluginsWhoseFilesMoveAndRemovedPluginsForgetsWhatARemovedPlugins
 	}
 }
 
+// plugins.test.ts › plugins whose files move, and removed plugins › moves a plugin whose winning root's copy is removed
+// to the next root's, its identical script evaluated for the new directory (ERNDL-1548).
+func TestPluginsPluginsWhoseFilesMoveAndRemovedPluginsMovesAPluginWhoseWinningRootsCopyIsRemovedToTheNextRootsItsIdenticalScriptEvaluatedForTheNewDirectory(t *testing.T) {
+	first, second := tempRoot(t), tempRoot(t)
+	source := strings.Join([]string{
+		`import { constant, defineFacet, local, str } from "@earendil-works/chord";`,
+		`import { pluginFile } from "@earendil-works/chord/plugins";`,
+		`const Item = local("test.reader", { version: 1, params: {}, members: { label: str() } });`,
+		`export default defineFacet((host) => host.serve(Item, () => ({ label: constant(pluginFile("notes.txt")) })));`,
+	}, "\n")
+	for _, root := range []string{first, second} {
+		writePlugin(t, root, "reader", "@test/reader", map[string]string{"worker.ts": source}, nil)
+	}
+	c := pcNew(t, "", pcOptions{roots: []model.PluginRoot{{Path: first}, {Path: second}}})
+	h := c.loadWorker(t, "", nil)
+	firstReal, err := filepath.EvalSymlinks(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondReal, err := filepath.EvalSymlinks(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := h.label("reader"), filepath.Join(firstReal, "reader", "notes.txt"); got != want {
+		t.Fatalf("label before remove = %q, want %q", got, want)
+	}
+	if err := os.RemoveAll(filepath.Join(first, "reader")); err != nil {
+		t.Fatal(err)
+	}
+	step, err := c.Step("worker", h.node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Apply([]RolloutStep{step}, background); err != nil {
+		t.Fatal(err)
+	}
+	scripts, err := c.Scripts("worker", background)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scripts) != 1 || scripts[0].Plugin.Root != secondReal {
+		t.Fatalf("scripts = %+v, want root %q", scripts, secondReal)
+	}
+	if got, want := h.label("reader"), filepath.Join(secondReal, "reader", "notes.txt"); got != want {
+		t.Fatalf("label after move = %q, want %q", got, want)
+	}
+}
+
 // pcProbeModule is the host package `@test/probe` of the GC cases: `made(value)` keeps a WeakRef to value in the subprocess
 // (Pi's `probe.made`, whose `made` array the probe's ops read as `globalThis.__made`).
 func pcProbeModule(t *testing.T) HostPackages {

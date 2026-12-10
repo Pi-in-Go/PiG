@@ -16,6 +16,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
 	"github.com/Pi-in-Go/PiG/internal/orderedjson"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 )
 
 // Ports packages/coding-agent/src/extensions/llama/provider.ts.
@@ -79,12 +80,15 @@ type Model struct {
 	Cost             ModelCost         `json:"cost"`
 	ContextWindow    int               `json:"contextWindow"`
 	MaxTokens        int               `json:"maxTokens"`
+	Rank             int               `json:"rank"`
+	Label            string            `json:"label,omitempty"`
 	Compat           ModelCompat       `json:"compat"`
 
-	// restored is set for a model read back from the models store, whose stored compat object is kept as stored (restoredCompat; none when the
-	// stored model had none): Compat carries the members the provider reads, restoredCompat what the model is published with.
+	// restored is set for a model read back from the models store, whose stored compat object (restoredCompat) and presence of rank
+	// (restoredRank) are kept as stored: Compat carries the members the provider reads, restoredCompat what the model is published with.
 	restored       bool
 	restoredCompat json.RawMessage
+	restoredRank   bool
 }
 
 // MarshalJSON writes a restored model with the compat object it was stored with, as Pi publishes the stored object itself.
@@ -102,6 +106,9 @@ func (m Model) MarshalJSON() ([]byte, error) {
 		object.Delete("compat")
 	} else {
 		object.Set("compat", m.restoredCompat)
+	}
+	if !m.restoredRank {
+		object.Delete("rank")
 	}
 	return object.MarshalJSON()
 }
@@ -123,8 +130,48 @@ type ClassifierModel struct {
 	Input         []string  `json:"input"`
 	Cost          ModelCost `json:"cost"`
 	ContextWindow int       `json:"contextWindow"`
+	Rank          int       `json:"rank"`
+	Label         string    `json:"label,omitempty"`
 	// Compat is how a System One decision model takes images (toPiClassifierModel); absent on a model that takes none.
 	Compat *ai.SystemOneCompat `json:"compat,omitempty"`
+
+	restored     bool
+	restoredRank bool
+}
+
+// MarshalJSON omits rank on a restored classifier model that was stored without one, as Pi publishes the stored object itself.
+func (m ClassifierModel) MarshalJSON() ([]byte, error) {
+	if m.restored && !m.restoredRank {
+		//perf:ok cold llama model persistence; delegates to plain struct without rank
+		return json.Marshal(struct {
+			Type          string              `json:"type"`
+			ID            string              `json:"id"`
+			Name          string              `json:"name"`
+			API           string              `json:"api"`
+			Provider      string              `json:"provider"`
+			BaseURL       string              `json:"baseUrl"`
+			Input         []string            `json:"input"`
+			Cost          ModelCost           `json:"cost"`
+			ContextWindow int                 `json:"contextWindow"`
+			Label         string              `json:"label,omitempty"`
+			Compat        *ai.SystemOneCompat `json:"compat,omitempty"`
+		}{
+			Type:          m.Type,
+			ID:            m.ID,
+			Name:          m.Name,
+			API:           m.API,
+			Provider:      m.Provider,
+			BaseURL:       m.BaseURL,
+			Input:         m.Input,
+			Cost:          m.Cost,
+			ContextWindow: m.ContextWindow,
+			Label:         m.Label,
+			Compat:        m.Compat,
+		})
+	}
+	type plain ClassifierModel
+	//perf:ok cold llama model persistence; delegates to plain struct
+	return json.Marshal(plain(m))
 }
 
 // AuthContext mirrors pi-ai AuthContext. Env reports ok=false for an unset or
@@ -355,7 +402,8 @@ func isChatModel(model LlamaModelInfo) bool {
 // System One endpoint (/v1/systemone). Chat models fall back to llama-cpp-classify, which reads answers from next-token
 // label probabilities and take no images. llama.cpp reads System One images from the images list of data URLs, not from
 // TypeSafe's assets (provider.ts toPiClassifierModel).
-func toPiClassifierModel(model LlamaModelInfo, serverURL string, cachedContextWindow int) ClassifierModel {
+func toPiClassifierModel(entry LlamaCatalogEntry, serverURL string, cachedContextWindow int) ClassifierModel {
+	model := entry.Model
 	api, baseURL := llamaCppClassifyAPI, serverURL
 	if isDecisionModel(model) {
 		inferenceURL, _ := LlamaInferenceURL(serverURL)
@@ -370,6 +418,8 @@ func toPiClassifierModel(model LlamaModelInfo, serverURL string, cachedContextWi
 		BaseURL:       baseURL,
 		Input:         []string{"text"},
 		ContextWindow: contextWindowOf(model, cachedContextWindow),
+		Rank:          LlamaModelRank(entry.Kind),
+		Label:         LlamaModelLabel(entry.Kind),
 	}
 	// Ports provider.ts toPiClassifierModel at Pi 5799e217e (#12282): a decision model that reports image input takes images as data URLs.
 	if isDecisionModel(model) && model.Architecture.includesInput("image") {
@@ -380,7 +430,8 @@ func toPiClassifierModel(model LlamaModelInfo, serverURL string, cachedContextWi
 	return result
 }
 
-func toPiModel(model LlamaModelInfo, serverURL string, props *LlamaServerProps, cachedContextWindow int) Model {
+func toPiModel(entry LlamaCatalogEntry, serverURL string, props *LlamaServerProps, cachedContextWindow int) Model {
+	model := entry.Model
 	contextWindow := contextWindowOf(model, cachedContextWindow)
 	reasoning := props != nil && strings.Contains(props.ChatTemplate, "enable_thinking")
 	inferenceURL, _ := LlamaInferenceURL(serverURL)
@@ -398,6 +449,8 @@ func toPiModel(model LlamaModelInfo, serverURL string, props *LlamaServerProps, 
 		Input:         input,
 		ContextWindow: contextWindow,
 		MaxTokens:     contextWindow,
+		Rank:          LlamaModelRank(entry.Kind),
+		Label:         LlamaModelLabel(entry.Kind),
 		Compat:        ModelCompat{SupportsUsageInStreaming: true, MaxTokensField: "max_tokens"},
 	}
 	if reasoning {
@@ -412,15 +465,14 @@ func toPiModel(model LlamaModelInfo, serverURL string, props *LlamaServerProps, 
 
 // SetCatalog mirrors LlamaProviderController.setCatalog.
 func (c *LlamaProviderController) SetCatalog(catalog []LlamaModelInfo, serverURL string, routerAutoload bool) {
+	selectable := selectableEntries(catalog, routerAutoload)
 	var models []Model
-	var classifiers []ClassifierModel
-	for _, model := range catalog {
-		if modelIsSelectable(model, routerAutoload) {
-			if isChatModel(model) {
-				models = append(models, toPiModel(model, serverURL, nil, 0))
-			}
-			classifiers = append(classifiers, toPiClassifierModel(model, serverURL, 0))
+	classifiers := make([]ClassifierModel, 0, len(selectable))
+	for _, entry := range selectable {
+		if isChatModel(entry.Model) {
+			models = append(models, toPiModel(entry, serverURL, nil, 0))
 		}
+		classifiers = append(classifiers, toPiClassifierModel(entry, serverURL, 0))
 	}
 	c.setModels(models, classifiers)
 }
@@ -509,6 +561,8 @@ func (m ClassifierModel) aiModel() ai.ClassifierModel {
 		Cost:          ai.ModelCost{Input: m.Cost.Input, Output: m.Cost.Output, CacheRead: m.Cost.CacheRead, CacheWrite: m.Cost.CacheWrite},
 		ContextWindow: m.ContextWindow,
 		Compat:        m.Compat,
+		Rank:          float64(m.Rank),
+		Label:         m.Label,
 	}
 }
 
@@ -595,6 +649,7 @@ func restoredModels(stored *ai.ModelsStoreEntry) ([]Model, []ClassifierModel) {
 		var kind struct {
 			Type, Provider string
 			Compat         json.RawMessage `json:"compat"`
+			Rank           json.RawMessage `json:"rank"`
 		}
 		if json.Unmarshal(raw, &kind) != nil || kind.Provider != LlamaProviderID {
 			continue
@@ -603,12 +658,13 @@ func restoredModels(stored *ai.ModelsStoreEntry) ([]Model, []ClassifierModel) {
 		case "", "chat":
 			var model Model
 			if json.Unmarshal(raw, &model) == nil && model.API == openAICompletionsAPI {
-				model.restored, model.restoredCompat = true, kind.Compat
+				model.restored, model.restoredCompat, model.restoredRank = true, kind.Compat, len(kind.Rank) > 0
 				models = append(models, model)
 			}
 		case "classifier":
 			var model ClassifierModel
 			if json.Unmarshal(raw, &model) == nil && (model.API == llamaCppClassifyAPI || model.API == typesafeSystemOneAPI) {
+				model.restored, model.restoredRank = true, len(kind.Rank) > 0
 				classifiers = append(classifiers, model)
 			}
 		}
@@ -660,15 +716,15 @@ func (c *LlamaProviderController) refreshModels(refresh RefreshModelsContext) er
 	if ctx.Err() != nil {
 		return nil
 	}
-	selectable := selectableModels(catalog, routerAutoload)
-	chat := slices.DeleteFunc(slices.Clone(selectable), func(model LlamaModelInfo) bool { return !isChatModel(model) })
+	selectable := selectableEntries(catalog, routerAutoload)
+	chat := slices.DeleteFunc(slices.Clone(selectable), func(entry LlamaCatalogEntry) bool { return !isChatModel(entry.Model) })
 	refreshed, err := classifyModels(ctx, client, chat, serverURL, cachedContextWindows)
 	if err != nil || ctx.Err() != nil {
 		return err
 	}
 	refreshedClassifiers := make([]ClassifierModel, len(selectable))
-	for index, model := range selectable {
-		refreshedClassifiers[index] = toPiClassifierModel(model, serverURL, cachedContextWindows[model.ID])
+	for index, entry := range selectable {
+		refreshedClassifiers[index] = toPiClassifierModel(entry, serverURL, cachedContextWindows[entry.Model.ID])
 	}
 	encoded := make([]ai.AnyModel, 0, len(refreshed)+len(refreshedClassifiers))
 	persist := func(model any) error {
@@ -703,41 +759,43 @@ func (c *LlamaProviderController) refreshModels(refresh RefreshModelsContext) er
 	return err
 }
 
-func selectableModels(catalog []LlamaModelInfo, routerAutoload bool) []LlamaModelInfo {
-	var selectable []LlamaModelInfo
-	for _, model := range catalog {
-		if modelIsSelectable(model, routerAutoload) {
-			selectable = append(selectable, model)
+// selectableEntries returns selectable entries in list order. Kinds come from the whole catalog: an unselectable preset still claims its repos.
+func selectableEntries(catalog []LlamaModelInfo, routerAutoload bool) []LlamaCatalogEntry {
+	var selectable []LlamaCatalogEntry
+	for _, entry := range ClassifyLlamaModels(catalog) {
+		if modelIsSelectable(entry.Model, routerAutoload) {
+			selectable = append(selectable, entry)
 		}
 	}
+	sortx.Stable(selectable, CompareLlamaEntries)
 	return selectable
 }
 
 // classifyModels mirrors the Promise.all over selectable models: one joined
 // request per loaded model, results in catalog order, first rejection wins.
-func classifyModels(ctx context.Context, client *LlamaClient, selectable []LlamaModelInfo, serverURL string, cachedContextWindows map[string]int) ([]Model, error) {
+func classifyModels(ctx context.Context, client *LlamaClient, selectable []LlamaCatalogEntry, serverURL string, cachedContextWindows map[string]int) ([]Model, error) {
 	results := make([]Model, len(selectable))
 	groupCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var group sync.WaitGroup
 	var once sync.Once
 	var firstErr error
-	for index, model := range selectable {
+	for index, entry := range selectable {
 		// Only loaded models expose their chat template without side effects. Unloaded autoload presets would need to be
 		// loaded, while querying sleeping models may wake them. Those models remain without thinking support until they
 		// are loaded and a later catalog refresh discovers it. Decision models need no template, and llama.cpp reports
 		// them in the catalog regardless of their status.
-		if model.Status.Value != LlamaModelStatusLoaded {
-			results[index] = toPiModel(model, serverURL, nil, cachedContextWindows[model.ID])
+		if entry.Model.Status.Value != LlamaModelStatusLoaded {
+			results[index] = toPiModel(entry, serverURL, nil, cachedContextWindows[entry.Model.ID])
 			continue
 		}
 		group.Go(func() {
-			props, err := client.Props(groupCtx, model.ID)
+			props, err := client.Props(groupCtx, entry.Model.ID)
 			if err != nil {
 				once.Do(func() { firstErr = err; cancel(err) })
 				return
 			}
-			results[index] = toPiModel(model, serverURL, &props, cachedContextWindows[model.ID])
+			results[index] = toPiModel(entry, serverURL, &props, cachedContextWindows[entry.Model.ID])
 		})
 	}
 	group.Wait()

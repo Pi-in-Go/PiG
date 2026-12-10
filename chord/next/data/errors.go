@@ -14,8 +14,9 @@ import (
 // Ports packages/chord/src/data/errors.ts.
 
 // ProtocolVersion is the version of the error table below on links; adding or moving a code or reason bumps it.
-// 4 since D149 (D181: a bound's granted indexes a version's ticks and the members they give), 3 since ERNDL-1242.
-const ProtocolVersion = 4
+// 5 since ERNDL-1477 (`hold.rebind`: a relay's re-hold of a hold that had its first `bound`), 4 since D149 (D181: a
+// bound's granted indexes a version's ticks and the members they give), 3 since ERNDL-1242.
+const ProtocolVersion = 5
 
 // ChordErrorCode is one of the codes of ChordErrorReasons.
 type ChordErrorCode string

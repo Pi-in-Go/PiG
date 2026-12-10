@@ -191,8 +191,8 @@ func TestCreateMcpToolDefinitionMatchesUpstreamProbes(t *testing.T) {
 		} else {
 			jsonEqual(t, d.Annotations, tc.annotations)
 		}
-		// Pi 1.2.0 createMcpResultSchema: compact content blocks, structuredContent of any value, no _meta, open to newer fields.
-		if want := `{"type":"object","properties":{"content":{"type":"array","items":{"type":"object","properties":{"type":{"enum":["text","image","audio","resource_link","resource"]},"text":{"type":"string"},"data":{"type":"string"},"mimeType":{"type":"string"}},"required":["type"],"additionalProperties":true}},"structuredContent":{},"isError":{"type":"boolean"}},"required":["content"],"additionalProperties":true}`; string(d.OutputSchema) != want {
+		// Pi 1.9.0 createMcpResultSchema: compact content blocks titled McpContent, structuredContent of any value, no _meta, open to newer fields.
+		if want := `{"type":"object","properties":{"content":{"type":"array","items":{"title":"McpContent","type":"object","properties":{"type":{"enum":["text","image","audio","resource_link","resource"]},"text":{"type":"string"},"data":{"type":"string"},"mimeType":{"type":"string"}},"required":["type"],"additionalProperties":true}},"structuredContent":{},"isError":{"type":"boolean"}},"required":["content"],"additionalProperties":true}`; string(d.OutputSchema) != want {
 			t.Errorf("%s: output schema %s", tc.tool, d.OutputSchema)
 		}
 	}

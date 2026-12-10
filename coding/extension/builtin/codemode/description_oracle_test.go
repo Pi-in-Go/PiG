@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: MIT
 package codemode_test
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"math/rand"
+	"math/rand/v2"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,9 +16,13 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
-// createCodemodeDescription against Pi's tool.js: the whole model-facing description for random tool sets (identifier-hostile names, descriptions with padding and non-ASCII,
-// guidelines with blank entries, nested schemas, output schemas), namespaces, deferred tools, the models flag and inline budgets from none to a few tokens.
-var docsPath = regexp.MustCompile(`Read \S*codemode\.md first`)
+// createCodemodeToolDefinition().description and createCodemodeSection against Pi's tool.js:
+// the fixed tool description (with and without models) and the codemode prompt section for
+// 600 seeded tool sets (identifier-hostile names, descriptions with padding and non-ASCII,
+// guidelines with blank entries, nested schemas, output schemas including MCP structuredContent
+// shapes, namespaces with aliases, direct/codemode/deferred exposures, active sets, on/only modes,
+// and inline budgets from 0 to 3000 tokens).
+var docsPath = regexp.MustCompile(`When a script does not work as described: \S*codemode\.md\.`)
 
 func firstDifference(got, want string) string {
 	gl, wl := strings.Split(got, "\n"), strings.Split(want, "\n")
@@ -47,14 +52,11 @@ func TestCodemodeDescriptionMatchesPi(t *testing.T) {
 const m = await load("pi-coding-agent/extensions/codemode/tool.js");
 emit(input.map((p) => {
 	try {
-		const options = {
-			models: p.models,
-			namespaces: new Map(Object.entries(p.namespaces)),
-			deferred: new Set(p.deferred ?? []),
-			guidelines: new Map(Object.entries(p.guidelines)),
-			inlineBudget: p.budget ?? undefined,
-		};
-		return { text: m.createCodemodeDescription(p.tools, options), err: "" };
+		if (p.kind === "description") {
+			return { text: m.createCodemodeToolDefinition({ models: p.models }).description, err: "" };
+		}
+		const section = m.createCodemodeSection(p.tools, new Set(p.active ?? []), p.mode, p.budget);
+		return { text: section ?? "", err: "" };
 	} catch (e) { return { text: "", err: String(e && e.message) }; }
 }));
 `, probes, &want, "HOME=/home/oracle")
@@ -62,14 +64,17 @@ emit(input.map((p) => {
 	for i, p := range probes {
 		got, errText := goDescription(p)
 		// The docs path names the agent directory, which the Pi process and this test place differently.
-		got, wantText := docsPath.ReplaceAllString(got, "Read <docs> first"), docsPath.ReplaceAllString(want[i].Text, "Read <docs> first")
-		if pigstrip.Has(pigstrip.ListFeatures, pigstrip.Docs) {
-			// pig additive (D92): a build that strips docs writes no page, so the models line points to none.
-			wantText = strings.ReplaceAll(wantText, " Read <docs> first.", "")
+		got = docsPath.ReplaceAllString(got, "When a script does not work as described: <docs>.")
+		wantText := docsPath.ReplaceAllString(want[i].Text, "When a script does not work as described: <docs>.")
+		if p.Kind == "description" && pigstrip.Has(pigstrip.ListFeatures, pigstrip.Docs) {
+			// pig additive (D92): a build that strips docs writes no page, so the description points to none.
+			wantText = strings.ReplaceAll(wantText, ", described in the same file. When a script does not work as described: <docs>.", ".")
+			wantText = strings.ReplaceAll(wantText, "\nWhen a script does not work as described: <docs>.", "")
 		}
 		if got != wantText || errText != want[i].Err {
 			if bad++; bad <= 3 {
-				t.Errorf("probe %d (%d tools, models=%v, budget=%v): err=%q want %q\n%s", i, len(p.Tools), p.Models, p.Budget, errText, want[i].Err, firstDifference(got, wantText))
+				t.Errorf("probe %d (kind=%s, %d tools, models=%v, mode=%s, budget=%d): err=%q want %q\n%s",
+					i, p.Kind, len(p.Tools), p.Models, p.Mode, p.Budget, errText, want[i].Err, firstDifference(got, wantText))
 			}
 		}
 	}
@@ -78,31 +83,37 @@ emit(input.map((p) => {
 	}
 }
 
-type oracleTool struct {
-	Name         string `json:"name"`
-	Label        string `json:"label"`
-	Description  string `json:"description"`
-	Parameters   any    `json:"parameters"`
-	OutputSchema any    `json:"outputSchema,omitempty"`
-}
 type oracleNamespace struct {
-	Name         string `json:"name"`
-	Description  string `json:"description,omitempty"`
-	Instructions string `json:"instructions,omitempty"`
-}
-type descriptionProbe struct {
-	Tools      []oracleTool               `json:"tools"`
-	Models     bool                       `json:"models"`
-	Namespaces map[string]oracleNamespace `json:"namespaces"`
-	Deferred   []string                   `json:"deferred"`
-	Guidelines map[string][]string        `json:"guidelines"`
-	Budget     *int                       `json:"budget"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description,omitempty"`
+	Instructions string   `json:"instructions,omitempty"`
+	Aliases      []string `json:"aliases,omitempty"`
 }
 
-// descriptionProbes is 600 seeded tool sets with namespaces, deferred tools, guidelines, the models flag and inline budgets.
+type oracleToolInfo struct {
+	Name             string           `json:"name"`
+	Description      string           `json:"description"`
+	Parameters       any              `json:"parameters"`
+	OutputSchema     any              `json:"outputSchema,omitempty"`
+	PromptGuidelines []string         `json:"promptGuidelines,omitempty"`
+	Exposure         string           `json:"exposure,omitempty"`
+	Namespace        *oracleNamespace `json:"namespace,omitempty"`
+}
+
+type descriptionProbe struct {
+	Kind   string           `json:"kind"`
+	Models bool             `json:"models,omitempty"`
+	Tools  []oracleToolInfo `json:"tools,omitempty"`
+	Active []string         `json:"active,omitempty"`
+	Mode   string           `json:"mode,omitempty"`
+	Budget int              `json:"budget"`
+}
+
+// descriptionProbes is the 2 fixed tool description probes (models=false/true) plus 600 seeded
+// createCodemodeSection tool sets with namespaces, exposures, active sets, guidelines, modes, and inline budgets.
 func descriptionProbes() []descriptionProbe {
-	rng := rand.New(rand.NewSource(12))
-	pick := func(items ...string) string { return items[rng.Intn(len(items))] }
+	rng := rand.New(rand.NewPCG(12, 34))
+	pick := func(items ...string) string { return items[rng.IntN(len(items))] }
 	name := func() string {
 		return pick("read", "read_notes", "mcp__github__issues", "mcp__github__list-pulls", "mcp__docs__search", "my tool", "class", "1abc", "a.b", "über", "日本語", "x-y", "a_b", "A_B", "mcp__s__t", "codemode", "delete", "𝒳tool", "return", "tool_search")
 	}
@@ -115,10 +126,10 @@ func descriptionProbes() []descriptionProbe {
 			map[string]any{"type": "string"}, map[string]any{"type": "number"}, map[string]any{"type": "integer"}, map[string]any{"type": "boolean"},
 			map[string]any{"type": "string", "enum": []any{"a", "b c"}}, map[string]any{"const": "x"}, map[string]any{"type": []any{"string", "null"}}, map[string]any{},
 		}
-		if depth == 0 || rng.Intn(3) == 0 {
-			return prim[rng.Intn(len(prim))]
+		if depth == 0 || rng.IntN(3) == 0 {
+			return prim[rng.IntN(len(prim))]
 		}
-		switch rng.Intn(4) {
+		switch rng.IntN(4) {
 		case 0:
 			return map[string]any{"type": "array", "items": schema(depth - 1)}
 		case 1:
@@ -126,14 +137,14 @@ func descriptionProbes() []descriptionProbe {
 		default:
 			props := map[string]any{}
 			var required []any
-			for range 1 + rng.Intn(3) {
+			for range 1 + rng.IntN(3) {
 				key := pick("path", "limit", "my-key", "a b", "class", "x.y", "日本", "id")
 				p := schema(depth - 1)
-				if m, ok := p.(map[string]any); ok && rng.Intn(2) == 0 {
+				if m, ok := p.(map[string]any); ok && rng.IntN(2) == 0 {
 					m["description"] = pick("The path.", "multi\nline", "has */ end", "")
 				}
 				props[key] = p
-				if rng.Intn(2) == 0 {
+				if rng.IntN(2) == 0 {
 					required = append(required, key)
 				}
 			}
@@ -144,27 +155,38 @@ func descriptionProbes() []descriptionProbe {
 			return s
 		}
 	}
-	var probes []descriptionProbe
+	probes := []descriptionProbe{
+		{Kind: "description", Models: false},
+		{Kind: "description", Models: true},
+	}
 	for range 600 {
-		var p descriptionProbe
+		p := descriptionProbe{
+			Kind: "section",
+			Mode: pick("on", "only"),
+		}
 		seen := map[string]bool{}
-		for range 1 + rng.Intn(8) {
+		for range 1 + rng.IntN(8) {
 			n := name()
 			if seen[n] {
 				continue
 			}
 			seen[n] = true
-			tl := oracleTool{Name: n, Label: n, Description: text(), Parameters: map[string]any{"type": "object", "properties": map[string]any{}}}
-			if rng.Intn(2) == 0 {
+			tl := oracleToolInfo{
+				Name:        n,
+				Description: text(),
+				Parameters:  map[string]any{"type": "object", "properties": map[string]any{}},
+				Exposure:    pick("direct", "codemode", "codemode", "deferred"),
+			}
+			if rng.IntN(2) == 0 {
 				tl.Parameters = schema(3)
 			}
-			if rng.Intn(3) == 0 {
+			if rng.IntN(3) == 0 {
 				tl.OutputSchema = schema(2)
 			}
-			if rng.Intn(6) == 0 {
+			if rng.IntN(6) == 0 {
 				// An MCP CallToolResult output schema: content array of objects, boolean isError, object _meta and an optional structuredContent.
 				properties := map[string]any{"content": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "isError": map[string]any{"type": "boolean"}, "_meta": map[string]any{"type": "object"}}
-				switch rng.Intn(3) {
+				switch rng.IntN(3) {
 				case 0:
 					properties["structuredContent"] = schema(2)
 				case 1:
@@ -172,64 +194,74 @@ func descriptionProbes() []descriptionProbe {
 				}
 				tl.OutputSchema = map[string]any{"type": "object", "properties": properties}
 			}
-			p.Tools = append(p.Tools, tl)
-		}
-		p.Models = rng.Intn(2) == 0
-		p.Namespaces = map[string]oracleNamespace{}
-		p.Guidelines = map[string][]string{}
-		for _, tl := range p.Tools {
-			if rng.Intn(3) == 0 {
-				ns := oracleNamespace{Name: pick("mcp__github", "mcp__docs", "Alpha", "zeta", "my server", "Zeta", "alpha", "béta", "Beta", "mcp__Docs")}
-				if rng.Intn(2) == 0 {
+			if rng.IntN(3) == 0 {
+				ns := &oracleNamespace{Name: pick("mcp__github", "mcp__docs", "Alpha", "zeta", "my server", "Zeta", "alpha", "béta", "Beta", "mcp__Docs")}
+				if rng.IntN(2) == 0 {
 					ns.Description = pick("GitHub server", "  spaced ", "multi\nline", "\ufeff", "\u0085server\u00a0")
 				}
-				if rng.Intn(3) == 0 {
+				if rng.IntN(3) == 0 {
 					ns.Instructions = "Be careful."
 				}
-				p.Namespaces[tl.Name] = ns
+				tl.Namespace = ns
 			}
-			if rng.Intn(6) == 0 {
-				p.Deferred = append(p.Deferred, tl.Name)
-			}
-			if rng.Intn(4) == 0 {
-				p.Guidelines[tl.Name] = []string{pick("Use it.", "  ", "", " padded guideline ", "multi\nline", "\ufeff", "\u0085", "\u00a0guide\ufeff")}
-				if rng.Intn(2) == 0 {
-					p.Guidelines[tl.Name] = append(p.Guidelines[tl.Name], "Second.")
+			if rng.IntN(4) == 0 {
+				tl.PromptGuidelines = []string{pick("Use it.", "  ", "", " padded guideline ", "multi\nline", "\ufeff", "\u0085", "\u00a0guide\ufeff")}
+				if rng.IntN(2) == 0 {
+					tl.PromptGuidelines = append(tl.PromptGuidelines, "Second.")
 				}
 			}
-		}
-		if rng.Intn(2) == 0 {
-			// Fixed budgets, and random ones so that a section's cost sometimes equals the remaining budget exactly.
-			b := []int{0, 1, 20, 60, 150, 400, 1000, 3000}[rng.Intn(8)]
-			if rng.Intn(3) != 0 {
-				b = rng.Intn(500)
+			if rng.IntN(2) == 0 {
+				p.Active = append(p.Active, n)
 			}
-			p.Budget = &b
+			p.Tools = append(p.Tools, tl)
+		}
+		if rng.IntN(2) == 0 {
+			// Fixed budgets, and random ones so that a section's cost sometimes equals the remaining budget exactly.
+			b := []int{0, 1, 20, 60, 150, 400, 1000, 3000}[rng.IntN(8)]
+			if rng.IntN(3) != 0 {
+				b = rng.IntN(500)
+			}
+			p.Budget = b
 		}
 		probes = append(probes, p)
 	}
 	return probes
 }
 
-// goDescription is PiG's description of a probe and the text of its error.
+// goDescription is PiG's output for a probe and the text of its error.
 func goDescription(p descriptionProbe) (string, string) {
-	var tools []extension.AgentTool
+	if p.Kind == "description" {
+		return codemode.Definition(codemode.Options{Models: p.Models}).Description, ""
+	}
+	var tools []extension.ToolInfo
 	for _, tl := range p.Tools {
 		params, _ := json.Marshal(tl.Parameters)
-		at := extension.AgentTool{Name: tl.Name, Label: tl.Label, Description: tl.Description, Parameters: params}
-		if tl.OutputSchema != nil {
-			at.OutputSchema, _ = json.Marshal(tl.OutputSchema)
+		ti := extension.ToolInfo{
+			Name:             tl.Name,
+			Description:      tl.Description,
+			Parameters:       params,
+			PromptGuidelines: tl.PromptGuidelines,
+			Exposure:         extension.ToolExposure(tl.Exposure),
 		}
-		tools = append(tools, at)
+		if tl.OutputSchema != nil {
+			ti.OutputSchema, _ = json.Marshal(tl.OutputSchema)
+		}
+		if tl.Namespace != nil {
+			ti.Namespace = &extension.ToolNamespace{
+				Name:         tl.Namespace.Name,
+				Description:  tl.Namespace.Description,
+				Instructions: tl.Namespace.Instructions,
+				Aliases:      tl.Namespace.Aliases,
+			}
+		}
+		tools = append(tools, ti)
 	}
-	options := codemode.DescriptionOptions{Models: p.Models, Namespaces: map[string]extension.ToolNamespace{}, Deferred: map[string]bool{}, Guidelines: p.Guidelines, InlineBudget: p.Budget}
-	for k, ns := range p.Namespaces {
-		options.Namespaces[k] = extension.ToolNamespace{Name: ns.Name, Description: ns.Description, Instructions: ns.Instructions}
+	active := make(map[string]bool, len(p.Active))
+	for _, name := range p.Active {
+		active[name] = true
 	}
-	for _, d := range p.Deferred {
-		options.Deferred[d] = true
-	}
-	return codemode.CreateDescription(tools, options), ""
+	section, _ := codemode.CreateCodemodeSection(tools, active, p.Mode, p.Budget)
+	return section, ""
 }
 
 // TestCodemodeDescriptionProbesDump prints the corpus for the Pi side of the extensions-runtime/79 parity scenario.
@@ -241,14 +273,14 @@ func TestCodemodeDescriptionProbesDump(t *testing.T) {
 	fmt.Printf("codemode-description-probes:%s\n", line)
 }
 
-// TestCodemodeDescriptionProbesParity prints PiG's description of each probe as one JSON line [text, error], the docs path replaced, for the extensions-runtime/79 parity scenario.
+// TestCodemodeDescriptionProbesParity prints PiG's description/section of each probe as one JSON line [text, error], the docs path replaced, for the extensions-runtime/79 parity scenario.
 func TestCodemodeDescriptionProbesParity(t *testing.T) {
 	for _, p := range descriptionProbes() {
 		text, errText := goDescription(p)
 		var out bytes.Buffer
 		encoder := json.NewEncoder(&out)
 		encoder.SetEscapeHTML(false)
-		if err := encoder.Encode([]string{docsPath.ReplaceAllString(text, "Read <docs> first"), errText}); err != nil {
+		if err := encoder.Encode([]string{docsPath.ReplaceAllString(text, "When a script does not work as described: <docs>."), errText}); err != nil {
 			t.Fatal(err)
 		}
 		fmt.Printf("codemode-description-observation:%s", out.String())

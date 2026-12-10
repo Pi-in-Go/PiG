@@ -348,12 +348,13 @@ func TestBuiltinMCPExtensionServesCodemodeServersInEveryMode(t *testing.T) {
 					t.Errorf("tools = %v, want no MCP tool declared to the model", first.Tools)
 				}
 			}
-			// The slow server is listed by name: its instructions are not known until it connects. The `docs` server connects
-			// within the wait for servers that a script names, and is listed with the first line of its instructions.
+			// The slow server never connects, so it stays in `<mcp_servers>` by name.
+			// In Pi v1.9.0 (extensions/mcp/index.ts), a codemode server appears in `<mcp_servers>` until it connects,
+			// then moves to `<codemode>` with the first line of its instructions (`- mcp__docs: Docs search.`).
 			if !strings.Contains(first.System, "- mcp__slow (codemode)\n") {
 				t.Errorf("system prompt lacks the slow server:\n%s", first.System)
 			}
-			if !strings.Contains(first.System, "mcp__docs (codemode)") {
+			if !strings.Contains(first.System, "mcp__docs (codemode)") && !strings.Contains(first.System, "- mcp__docs: Docs search.\n") {
 				t.Errorf("system prompt lacks the docs server:\n%s", first.System)
 			}
 			if len(requests[1].Results) != 1 || !strings.Contains(requests[1].Results[0], "q guide") {
@@ -429,8 +430,8 @@ func TestBuiltinMCPExtensionDeclaresDirectServerToolsOnTheFirstRequest(t *testin
 	}
 }
 
-// The `mcp_servers` section is listed again with a server's summary once it connects: the next prompt appends the patch
-// (extensions/mcp/index.ts before_agent_start). The first script names `docs`, so the server has connected by then.
+// A codemode server moves from `<mcp_servers>` to `<codemode>` with its summary once it connects: the next prompt
+// appends the patch (extensions/mcp/index.ts before_agent_start). The first script names `docs`, so the server has connected by then.
 func TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt(t *testing.T) {
 	result := runPigWithMCP(t, mcpBinaryRun{
 		mode:    "rpc",
@@ -448,7 +449,7 @@ func TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt(t *testing
 	if strings.Contains(requests[1].System, "Docs search.") {
 		t.Errorf("the summary arrives with the next prompt, not within the turn:\n%s", requests[1].System)
 	}
-	if !strings.Contains(requests[2].System, "- mcp__docs (codemode): Docs search.") || strings.Contains(requests[2].System, "Long guidance") {
+	if !strings.Contains(requests[2].System, "- mcp__docs: Docs search.\n") || strings.Contains(requests[2].System, "Long guidance") {
 		t.Errorf("second prompt's system messages lack the server summary:\n%s", requests[2].System)
 	}
 }
@@ -472,7 +473,7 @@ func TestBuiltinMCPExtensionConnectsServersRegisteredByExtensions(t *testing.T) 
 			if len(requests) != 2 {
 				t.Fatalf("requests = %d, want 2\n%s", len(requests), result.output)
 			}
-			if !strings.Contains(requests[0].System, "mcp__bundled (codemode)") {
+			if !strings.Contains(requests[0].System, "mcp__bundled (codemode)") && !strings.Contains(requests[0].System, "- mcp__bundled\n") {
 				t.Errorf("system prompt lacks the registered server:\n%s", requests[0].System)
 			}
 			if len(requests[1].Results) != 1 || !strings.Contains(requests[1].Results[0], "q guide") {

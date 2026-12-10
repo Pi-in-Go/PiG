@@ -8,6 +8,7 @@ const (
 	KnownProviderAntLing                   KnownProvider = "ant-ling"
 	KnownProviderAnthropic                 KnownProvider = "anthropic"
 	KnownProviderGoogle                    KnownProvider = "google"
+	KnownProviderGoogleAIUltra             KnownProvider = "google-ai-ultra"
 	KnownProviderGoogleVertex              KnownProvider = "google-vertex"
 	KnownProviderOpenai                    KnownProvider = "openai"
 	KnownProviderAzure                     KnownProvider = "azure"

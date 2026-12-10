@@ -317,5 +317,11 @@
   "members": {
    "pkg:chord/app#AppApi": "chord/nextnode/app/app.go#AppAPI"
   }
+ },
+ "packages/ai/src/providers/google-ai-ultra.models.ts": {
+  "reason": "GOOGLE_AI_ULTRA_MODELS is the google-ai-ultra chat rows of the generated catalog table: ai/models_generated.go GeneratedModels holds the model records generated from the pinned providers/data/google-ai-ultra.json (ai/provider_catalogs.go GoogleAIUltraModels filters that table by provider).",
+  "members": {
+   "pkg:ai/providers/google-ai-ultra.models#GOOGLE_AI_ULTRA_MODELS": "ai/models_generated.go#GeneratedModels"
+  }
  }
 }

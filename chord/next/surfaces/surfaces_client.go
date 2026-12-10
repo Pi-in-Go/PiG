@@ -290,7 +290,8 @@ func (s *sharedClose) OnClose(listener func()) {
 // entryOf is script as one plugin of a complete set: its digest, and its evaluation with modules when it is new.
 func entryOf(script RegisteredScript, modules ClientModules) SetEntry {
 	digest := script.Digest
-	return SetEntry{Name: script.Plugin, Digest: &digest, Prepare: func() Prepared {
+	// A registered script binds no plugin directory.
+	return SetEntry{Name: script.Plugin, Digest: &digest, Dir: "", Prepare: func() Prepared {
 		facet, err := EvaluateRegistered(script, modules)
 		if err != nil {
 			return Prepared{Err: err}

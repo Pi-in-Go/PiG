@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
-	"strconv"
-	"strings"
+	"sync"
 
+	"github.com/Pi-in-Go/PiG/ai"
 	sandbox "github.com/Pi-in-Go/PiG/codemode"
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
@@ -28,6 +28,12 @@ type Options struct {
 	//
 	// Ports packages/coding-agent/src/extensions/codemode/index.ts (CodemodeExtensionOptions.inlineBudget).
 	InlineBudget *int
+	// GetListedTools returns the direct tools active when the last `codemode` section was written. Mode `only` hides
+	// only these, since the section lists no other (a direct MCP server connecting meanwhile, a tool activated during a
+	// run). Nil or returning nil hides every active direct tool.
+	//
+	// Ports packages/coding-agent/src/extensions/codemode/tool.ts (CodemodeToolOptions.getListedTools).
+	GetListedTools func() map[string]bool
 	// CacheDir holds wazero's on-disk compilation cache for the sandbox module; empty compiles in memory.
 	CacheDir string
 	// pig additive (D263).
@@ -78,6 +84,13 @@ func (o Options) inlineBudget() *int {
 	return nil
 }
 
+func (o Options) effectiveInlineBudget() int {
+	if budget := o.inlineBudget(); budget != nil {
+		return *budget
+	}
+	return DefaultInlineBudget
+}
+
 // promptSnippet and promptGuidelines are upstream's codemodeToolSystemPromptContribution.
 const promptSnippet = "Run JavaScript that calls other tools"
 
@@ -86,259 +99,65 @@ var promptGuidelines = []string{"Use codemode to batch independent tool calls (P
 // inputSchema is upstream's codemodeSchema in TypeBox's key order (type, required, properties; type before description): the order reaches the model's tool declaration and the validation messages.
 var inputSchema = json.RawMessage(`{"type":"object","required":["code"],"properties":{"code":{"type":"string","description":"Raw JavaScript source."}}}`)
 
-// describeFields is the field names of an object schema, `{ output, exit_code, full_output_path? }`, with the fields of
-// object-typed fields depth levels deep: `{ content, structuredContent?: { results } }`. It reports false for other
-// schemas. Local `$ref`s resolve against root.
-//
-// Ports packages/coding-agent/src/extensions/codemode/tool.ts (describeFields).
-func describeFields(schema, root json.RawMessage, depth int) (string, bool) {
-	schema = followRef(schema, root)
-	object := objectOf(schema)
-	if object == nil {
-		return "", false
-	}
-	// upstream: `typeof properties === "object"` also holds for an array, whose keys are its indexes.
-	if typ, _ := object.Get("type"); string(typ) != `"object"` {
-		return "", false
-	}
-	properties := field(schema, "properties")
-	var keys []string
-	var values []json.RawMessage
-	switch {
-	case isRecord(properties):
-		props := objectOf(properties)
-		keys = props.Keys()
-		for _, key := range keys {
-			value, _ := props.Get(key)
-			values = append(values, value)
-		}
-	case jsonKind(properties) == '[':
-		_ = json.Unmarshal(properties, &values)
-		for i := range values {
-			keys = append(keys, strconv.Itoa(i))
-		}
-	default:
-		return "", false
-	}
-	required := map[string]bool{}
-	var names []json.RawMessage
-	if json.Unmarshal(field(schema, "required"), &names) == nil {
-		for _, name := range names {
-			if value, ok := stringArg(name); ok {
-				required[value] = true
-			}
-		}
-	}
-	fields := make([]string, len(keys))
-	for i, name := range keys {
-		optional := "?"
-		if required[name] {
-			optional = ""
-		}
-		field := name + optional
-		if constValue, ok := constOf(followRef(values[i], root)); ok {
-			field = strings.Join([]string{field, constValue}, ": ")
-		} else if depth > 0 {
-			if nested, ok := describeFields(values[i], root, depth-1); ok {
-				field = strings.Join([]string{field, nested}, ": ")
-			}
-		}
-		fields[i] = field
-	}
-	return "{ " + strings.Join(fields, ", ") + " }", true
-}
-
-// constOf is the JSON text of a field schema's `const`, which describeFields shows in place of the field's fields:
-// `{ action: "start", id }`. It reports false for a schema without `const`.
-func constOf(schema json.RawMessage) (string, bool) {
-	object := objectOf(schema)
-	if object == nil {
-		return "", false
-	}
-	value, ok := object.Get("const")
-	if !ok {
-		return "", false
-	}
-	// objectOf canonicalizes its input, so the member is already JSON.stringify of the parsed value.
-	return string(value), true
-}
-
-// describeOutput is what a script call resolves to, in one line: `a string`, the field names of an object (see
-// describeFields), the field names of each object in a union (see describeUnionFields), the rendered type when it fits on one
-// line, or a pointer to describeTool() for anything longer. The full type of a large schema would otherwise be sent with every
-// request (#11501).
-//
-// Ports packages/coding-agent/src/extensions/codemode/tool.ts (describeOutput).
-func describeOutput(name string, schema json.RawMessage) (string, error) {
-	rendered := sandbox.RenderToolOutputType(schema)
-	if rendered == "string" {
-		return "a string", nil
-	}
-	var fields string
-	var ok bool
-	if len(schema) > 0 {
-		if fields, ok = describeFields(schema, schema, 1); !ok {
-			fields, ok = describeUnionFields(schema, schema)
-		}
-	}
-	if ok {
-		return "`" + fields + "`", nil
-	}
-	if !strings.Contains(rendered, "\n") {
-		return "`" + rendered + "`", nil
-	}
-	quoted, err := jsstring.MarshalJSON(name)
-	if err != nil {
-		return "", err
-	}
-	return "a value; `await describeTool(" + string(quoted) + ")` shows its type", nil
-}
-
-// describeUnionFields is the field names of each variant of an `anyOf`/`oneOf` whose variants are all objects, joined by ` | `.
-// It reports false for other schemas.
-//
-// Ports packages/coding-agent/src/extensions/codemode/tool.ts (describeUnionFields).
-func describeUnionFields(schema, root json.RawMessage) (string, bool) {
-	object := objectOf(followRef(schema, root))
-	if object == nil {
-		return "", false
-	}
-	variants, ok := object.Get("anyOf")
-	if !ok || variants == nil {
-		variants, ok = object.Get("oneOf")
-	}
-	var values []json.RawMessage
-	if !ok || jsonKind(variants) != '[' || json.Unmarshal(variants, &values) != nil || len(values) == 0 {
-		return "", false
-	}
-	described := make([]string, len(values))
-	for i, variant := range values {
-		fields, ok := describeFields(variant, root, 0)
-		if !ok {
-			return "", false
-		}
-		described[i] = fields
-	}
-	return strings.Join(described, " | "), true
-}
-
-// followRef is the subschema the local `$ref` chain of schema names in root, so MCP output schemas that put their models in `$defs` still show field
-// names. Remote, missing, and cyclic references stop at the schema holding them.
-//
-// Ports packages/coding-agent/src/extensions/codemode/tool.ts (followRef).
-func followRef(schema, root json.RawMessage) json.RawMessage {
-	// A schema holding a reference names its target by that reference, so a repeated schema text is a cycle.
-	seen := map[string]bool{}
-	current := schema
-	for isRecord(current) && !seen[string(current)] {
-		ref, ok := stringArg(field(current, "$ref"))
-		if !ok {
-			break
-		}
-		target, ok := sandbox.ResolveSchemaRefJSON(ref, root)
-		if !ok {
-			break
-		}
-		seen[string(current)] = true
-		current = target
-	}
-	return current
-}
-
-// describeScriptCall is a declared tool's description followed by how scripts call it and what the call resolves to.
+// describeScriptCall is a declared tool's description followed by how scripts call it and what the call resolves to,
+// or ("", false) for a tool that resolves to its text, which the codemode tool's description says is the default.
 // The arguments are the tool's declared parameters, so they are not repeated.
 //
 // Ports packages/coding-agent/src/extensions/codemode/tool.ts (describeScriptCall).
-func describeScriptCall(tool extension.AgentTool) (string, error) {
-	output, err := describeOutput(tool.Name, toDeclaration(tool, nil).OutputSchema)
-	if err != nil {
-		return "", err
+func describeScriptCall(tool extension.AgentTool) (string, bool) {
+	output, ok := sandbox.DescribeToolOutput(tool.Name, toDeclaration(tool, nil).OutputSchema)
+	if !ok {
+		return "", false
 	}
-	return jsstring.Trim(tool.Description) + "\n\nCodemode: `tools." + sandbox.ToCodemodeIdentifier(tool.Name) + "(args)` resolves to " + output + ".", nil
+	return jsstring.Trim(tool.Description) + "\n\nCodemode: `tools." + sandbox.ToCodemodeIdentifier(tool.Name) + "(args)` resolves to " + output + ".", true
 }
 
 // prepareLoadout is how the tool presents tools that are both declared and callable from scripts:
-//   - `on`: their descriptions say how scripts call them, and the codemode description lists only the callable tools
-//     without `direct` exposure.
-//   - `only`: the codemode description lists every callable tool, and requests leave out the declarations of active
-//     `direct` tools.
-//
-// Listed tools carry their prompt guidelines, which the system prompt only has for declared tools.
-//
-// Listing by exposure, not by the active set, keeps the codemode description unchanged when `tool_search` loads a
-// tool, so loads do not redeclare codemode.
+//   - `on`: the descriptions of those that do not resolve to their text say how scripts call them and what the call
+//     resolves to; the `codemode` section lists only tools without `direct` exposure.
+//   - `only`: requests leave out the declarations of active `direct` tools; the `codemode` section lists them.
 func prepareLoadout(loadout extension.ToolLoadout, options Options) *extension.ToolLoadoutChanges {
 	mode := options.mode()
-	isDirect := func(tool extension.AgentTool) bool {
-		return loadout.GetExposure(tool.Name) == extension.ToolExposureDirect
-	}
-	callable := callableTools(loadout.Callable)
 	callableNames := map[string]bool{}
-	for _, tool := range callable {
+	for _, tool := range callableTools(loadout.Callable) {
 		callableNames[tool.Name] = true
 	}
-	descriptions := map[string]string{}
-	if mode == ModeOn {
-		for _, tool := range loadout.Declared {
-			if callableNames[tool.Name] {
-				description, err := describeScriptCall(tool)
-				if err != nil {
-					// upstream: prepareLoadout throws; the session reports it as a prepare_loadout extension error (extension.ToolPrepareLoadoutFunc).
-					panic(err)
-				}
-				descriptions[tool.Name] = description
-			}
+	var declared []extension.AgentTool
+	for _, tool := range loadout.Declared {
+		if callableNames[tool.Name] {
+			declared = append(declared, tool)
 		}
 	}
-	listed := callable
-	if mode != ModeOnly {
-		listed = slices.DeleteFunc(slices.Clone(callable), isDirect)
-	}
-	namespaces := map[string]extension.ToolNamespace{}
-	deferred := map[string]bool{}
-	for _, tool := range listed {
-		if namespace := loadout.GetNamespace(tool.Name); namespace != nil {
-			namespaces[tool.Name] = *namespace
-		}
-		if loadout.GetExposure(tool.Name) == extension.ToolExposureDeferred {
-			deferred[tool.Name] = true
-		}
-	}
-	// Listed tools carry their prompt guidelines, which the system prompt only has for declared tools.
-	guidelines := map[string][]string{}
-	for _, tool := range listed {
-		guidelines[tool.Name] = loadout.GetPromptGuidelines(tool.Name)
-	}
-	budget := options.inlineBudget()
-	if budget == nil {
-		defaultBudget := DefaultInlineBudget
-		budget = &defaultBudget
-	}
-	descriptions[ToolName] = CreateDescription(listed, DescriptionOptions{Models: options.Models, Namespaces: namespaces, Guidelines: guidelines, Deferred: deferred, InlineBudget: budget})
-	hidden := []string{}
 	if mode == ModeOnly {
-		declared := map[string]bool{}
-		for _, tool := range loadout.Declared {
-			declared[tool.Name] = true
+		var listed map[string]bool
+		if options.GetListedTools != nil {
+			listed = options.GetListedTools()
 		}
-		for _, tool := range callable {
-			if isDirect(tool) && declared[tool.Name] {
+		hidden := []string{}
+		for _, tool := range declared {
+			if loadout.GetExposure(tool.Name) == extension.ToolExposureDirect && (listed == nil || listed[tool.Name]) {
 				hidden = append(hidden, tool.Name)
 			}
 		}
+		return &extension.ToolLoadoutChanges{HiddenDeclarations: hidden}
 	}
-	return &extension.ToolLoadoutChanges{Descriptions: descriptions, HiddenDeclarations: hidden}
+	descriptions := map[string]string{}
+	for _, tool := range declared {
+		if desc, ok := describeScriptCall(tool); ok {
+			descriptions[tool.Name] = desc
+		}
+	}
+	return &extension.ToolLoadoutChanges{Descriptions: descriptions}
 }
 
 // Definition is the tool definition of `codemode`, without the registration flag: Extension registers it inactive.
 //
 // Ports packages/coding-agent/src/extensions/codemode/tool.ts (createCodemodeToolDefinition).
 func Definition(options Options) extension.ToolDefinition {
-	description := CreateDescription(nil, DescriptionOptions{Models: options.Models})
 	return extension.ToolDefinition{
 		Name:             ToolName,
 		Label:            ToolName,
-		Description:      description,
+		Description:      describeScripts(options.Models),
 		PromptSnippet:    promptSnippet,
 		PromptGuidelines: promptGuidelines,
 		Parameters:       inputSchema,
@@ -362,14 +181,18 @@ func Definition(options Options) extension.ToolDefinition {
 
 // discoveryGlobalNames names the script globals that list or look up tools and namespaces, which the script may then call
 // by any name.
-var discoveryGlobalNames = lazyregexp.New(`\b(searchTools|describeNamespace|describeTool|ALL_TOOLS)\b`)
+var discoveryGlobalNames = lazyregexp.New(`\b(api\s*\(|(searchTools|describeNamespace|describeTool|ALL_TOOLS)\b)`)
 
-// scriptWords are the words of a script's source (JavaScript's `\w+`).
-var scriptWords = lazyregexp.New(`\w+`)
+// scriptChains matches word and dotted-chain expressions (`\w+(?:\s*\.\s*\w+)*`).
+var scriptChains = lazyregexp.New(`\w+(?:\s*\.\s*\w+)*`)
+
+// chainDot matches `.` with surrounding whitespace inside a dotted chain.
+var chainDot = lazyregexp.New(`\s*\.\s*`)
 
 // scriptReach is the tools a script may call (ToolDefinition.ReachesTools): every tool when it uses a discovery global,
-// else the words of its source, so `tools.mcp__docs__search` and `tools["mcp__docs__" + name]` both name the
-// `mcp__docs` namespace.
+// else the words of its source with dotted chains joined by `__`, as the sandbox resolves them, so
+// `tools.mcp__docs__search`, `tools.mcp.docs.search` and `tools["mcp__docs__" + name]` all name the `mcp__docs`
+// namespace.
 //
 // Ports packages/coding-agent/src/extensions/codemode/tool.ts (getScriptReach).
 func scriptReach(input json.RawMessage) extension.ToolReach {
@@ -383,7 +206,12 @@ func scriptReach(input json.RawMessage) extension.ToolReach {
 	if discoveryGlobalNames.MatchString(code) {
 		return extension.ToolReach{All: true}
 	}
-	return extension.ToolReach{Words: scriptWords.FindAllString(code, -1)}
+	matches := scriptChains.FindAllString(code, -1)
+	words := make([]string, len(matches))
+	for i, chain := range matches {
+		words[i] = chainDot.ReplaceAllString(chain, "__")
+	}
+	return extension.ToolReach{Words: words}
 }
 
 func constrainedSampling() json.RawMessage {
@@ -391,20 +219,75 @@ func constrainedSampling() json.RawMessage {
 	return data
 }
 
+func setPromptSection(options *extension.BuildSystemPromptOptions, name, value string, present bool) {
+	if options.Sections == nil {
+		if !present {
+			return
+		}
+		options.Sections = &ai.OrderedSections{}
+	}
+	sections := *options.Sections
+	index := slices.IndexFunc(sections, func(section ai.PromptSection) bool { return section.Name == name })
+	switch {
+	case present && index >= 0:
+		sections[index].Value = &value
+	case present:
+		sections = append(sections, ai.PromptSection{Name: name, Value: &value})
+	case index >= 0:
+		sections = slices.Delete(sections, index, index+1)
+	}
+	*options.Sections = sections
+}
+
 // CreateCodemodeExtension is the factory of the `builtin:codemode` extension: it registers the tool inactive. Activate it with `--tools`,
-// the `defaultTools` setting or `setActiveTools()`. The tool reads `codemode.mode` and `codemode.inlineBudget` through the API's
-// GetSettings on every use, unless the options override them (upstream's readMode and readInlineBudget).
+// the `defaultTools` setting or `setActiveTools()`. While it is active, every prompt lists the tools and namespaces scripts can call in
+// the `codemode` section, as they are when the prompt starts; pi appends the section when it changed. The tool reads `codemode.mode` and
+// `codemode.inlineBudget` through the API's GetSettings on every use, unless the options override them (upstream's readMode and readInlineBudget).
 //
 // Ports packages/coding-agent/src/extensions/codemode/index.ts (createCodemodeExtension).
 func CreateCodemodeExtension(options Options) extension.ExtensionFactory {
 	return func(pi extension.API) error {
+		var listedMu sync.RWMutex
+		var listed map[string]bool
 		o := options
 		o.Models = !o.DisableModels
 		o.GetSettings = pi.GetSettings
+		o.GetListedTools = func() map[string]bool {
+			listedMu.RLock()
+			defer listedMu.RUnlock()
+			return listed
+		}
 		definition := Definition(o)
 		inactive := false
 		definition.DefaultActive = &inactive
 		pi.RegisterTool(definition)
+		pi.OnBeforeAgentStart(func(ctx context.Context, _ extension.BeforeAgentStartEvent) (extension.BeforeAgentStartEventResult, error) {
+			promptOptions := extension.BeforeAgentStartOptions(ctx)
+			if promptOptions == nil {
+				return extension.BeforeAgentStartEventResult{}, nil
+			}
+			active := map[string]bool{}
+			for _, name := range pi.GetActiveTools() {
+				active[name] = true
+			}
+			tools := pi.GetAllTools()
+			nextListed := map[string]bool{}
+			for _, tool := range tools {
+				if tool.Exposure == extension.ToolExposureDirect && active[tool.Name] {
+					nextListed[tool.Name] = true
+				}
+			}
+			listedMu.Lock()
+			listed = nextListed
+			listedMu.Unlock()
+			if active[ToolName] {
+				section, ok := CreateCodemodeSection(tools, active, o.mode(), o.effectiveInlineBudget())
+				setPromptSection(promptOptions, ToolName, section, ok)
+			} else {
+				setPromptSection(promptOptions, ToolName, "", false)
+			}
+			return extension.BeforeAgentStartEventResult{}, nil
+		})
 		return nil
 	}
 }

@@ -18,8 +18,8 @@ import (
 // (matches.slice(0, limit)), so a limit beyond the int range returns every match.
 func TestSearchToolsAcceptsALimitBeyondTheIntRange(t *testing.T) {
 	tools := []extension.AgentTool{{Name: "read_file", Description: "Read a file."}, {Name: "read_dir", Description: "Read a directory."}}
-	globals := discoveryGlobals(tools, map[string]string{}, nil)
-	got, err := globals[0].Execute(context.Background(), json.RawMessage(`["read",{"limit":1e20}]`))
+	globals := discoveryGlobals(tools, nil)
+	got, err := callGlobal(t, globals, "searchTools", `["read",{"limit":1e20}]`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func callGlobal(t *testing.T, globals []sandbox.Tool, name, args string) (json.R
 // namespace of nested tools, or undefined; execute.ts createDiscoveryGlobals.
 func TestDescribeNamespaceReturnsTheNamespaceItsInstructionsAndItsToolNames(t *testing.T) {
 	tools, tc := discoveryFixture()
-	globals := discoveryGlobals(tools, map[string]string{}, tc)
+	globals := discoveryGlobals(tools, tc)
 	want := `{"name":"mcp__docs","description":"Search the product docs","instructions":"Always search before reading.","tools":["mcp__docs__search","mcp__docs__fail"]}`
 	for _, name := range []string{"mcp__docs", "docs"} {
 		got, err := callGlobal(t, globals, "describeNamespace", `["`+name+`"]`)
@@ -114,24 +114,21 @@ func TestDescribeNamespaceReturnsTheNamespaceItsInstructionsAndItsToolNames(t *t
 	}
 }
 
-// Pi 24382bed (execute.ts isNamespaceName): a namespace is found by its name or an alias, as written or as the same script
-// identifier; the part after its last `__` is no longer a name (that was MCP's rule, now MCP declares the server name as an
-// alias). agent-session-mcp.test.ts "describeNamespace("slow-docs" ...)" resolves one namespace for four spellings.
-func TestNamespaceLookupUsesNamesAndAliasesNotTheSuffixAfterDoubleUnderscore(t *testing.T) {
-	slow := &extension.ToolNamespace{Name: "mcp__slow_docs", Aliases: []string{"slow-docs"}}
-	bare := &extension.ToolNamespace{Name: "mcp__bare"}
-	for _, name := range []string{"slow-docs", "slow_docs", "mcp__slow-docs", "mcp__slow_docs"} {
-		if !isNamespaceName(slow, name) {
-			t.Errorf("isNamespaceName(slow, %q) = false", name)
-		}
+// wave2-codemode-api: discoveryGlobals registers api() alongside searchTools/describeTool/describeNamespace,
+// and api() answers namespaces and tools over the same catalog.
+func TestApiGlobalAnswersNamespacesAndTools(t *testing.T) {
+	tools, tc := discoveryFixture()
+	globals := discoveryGlobals(tools, tc)
+	raw, err := callGlobal(t, globals, "api", `["docs"]`)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, name := range []string{"bare", "docs", "mcp"} {
-		if isNamespaceName(bare, name) {
-			t.Errorf("isNamespaceName(bare, %q) = true: the suffix after __ is not a name", name)
-		}
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		t.Fatal(err)
 	}
-	if isNamespaceName(slow, "docs") || isNamespaceName(slow, "slow") {
-		t.Error("a namespace is not named by a part of its name")
+	if !strings.Contains(text, "// mcp__docs\n// Always search before reading.") || !strings.Contains(text, "tools.mcp__docs__search(") {
+		t.Errorf("api(docs) = %s", text)
 	}
 }
 
@@ -139,7 +136,7 @@ func TestNamespaceLookupUsesNamesAndAliasesNotTheSuffixAfterDoubleUnderscore(t *
 // dev-radius, or dev_radius; execute.ts isNamespaceName.
 func TestNamespaceNamesAcceptTheServerNameTheIdentifierAndTheirSuffixes(t *testing.T) {
 	tools, tc := discoveryFixture()
-	globals := discoveryGlobals(tools, map[string]string{}, tc)
+	globals := discoveryGlobals(tools, tc)
 	for _, name := range []string{"mcp__dev-radius", "mcp__dev_radius", "dev-radius", "dev_radius"} {
 		got, err := callGlobal(t, globals, "describeNamespace", `["`+name+`"]`)
 		if err != nil {
@@ -178,7 +175,7 @@ func TestNamespaceNamesAcceptTheServerNameTheIdentifierAndTheirSuffixes(t *testi
 // searchTools() finds a server's tools by what the server offers.
 func TestSearchToolsRanksToolsByTheirNamespacesInstructions(t *testing.T) {
 	tools, tc := discoveryFixture()
-	globals := discoveryGlobals(tools, map[string]string{}, tc)
+	globals := discoveryGlobals(tools, tc)
 	found, err := callGlobal(t, globals, "searchTools", `["always reading"]`)
 	if err != nil {
 		t.Fatal(err)
@@ -222,19 +219,20 @@ func TestDiscoveryReadsTheCatalogOnceAndKeepsTheFirstEntryOfAName(t *testing.T) 
 	var reads int
 	base := extension.NewContext("", nil, func() error { return nil }, extension.ContextActions{GetAllTools: func() []extension.ToolInfo { reads++; return infos }})
 	tc := extension.NewToolContext(base, "call", context.Background(), extension.ToolActions{})
-	globals := discoveryGlobals(tools, map[string]string{}, tc)
+	globals := discoveryGlobals(tools, tc)
+	// Catalog is built lazily on the first discovery call (Pi 4d1a0f0fa).
+	if reads != 0 {
+		t.Errorf("discoveryGlobals read the catalog %d times before first call, want 0", reads)
+	}
 	for _, global := range []struct{ name, args string }{{"searchTools", `["synthetic",{"namespace":"mcp__first"}]`}, {"describeNamespace", `["mcp__bulk"]`}} {
-		reads = 0
 		got, err := callGlobal(t, globals, global.name, global.args)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if reads != 1 {
-			t.Errorf("%s read the catalog %d times, want 1", global.name, reads)
-		}
 		switch global.name {
 		case "searchTools":
-			if !jsonEqualValue(t, got, `[{"name":"mcp__bulk__tool_000000","description":""}]`) {
+			var entries []struct{ Name string }
+			if err := json.Unmarshal(got, &entries); err != nil || len(entries) != 1 || entries[0].Name != "mcp__bulk__tool_000000" {
 				t.Errorf("searchTools in the first entry's namespace = %s", got)
 			}
 		default:
@@ -243,6 +241,9 @@ func TestDiscoveryReadsTheCatalogOnceAndKeepsTheFirstEntryOfAName(t *testing.T) 
 				t.Errorf("describeNamespace(mcp__bulk) = %.120s, %v: the first tool belongs to mcp__first", got, err)
 			}
 		}
+	}
+	if reads != 1 {
+		t.Errorf("discoveryGlobals read the catalog %d times across two calls, want 1", reads)
 	}
 }
 
@@ -261,7 +262,7 @@ func TestDiscoveryStopsWhenItsContextIsCancelled(t *testing.T) {
 				return infos
 			}})
 			tc := extension.NewToolContext(base, "call", ctx, extension.ToolActions{})
-			globals := discoveryGlobals(tools, map[string]string{}, tc)
+			globals := discoveryGlobals(tools, tc)
 			args := `["synthetic"]`
 			if name == "describeNamespace" {
 				args = `["mcp__bulk"]`
@@ -296,9 +297,9 @@ func TestDiscoveryDoesNotKeepReadingTheCatalogAfterCancellation(t *testing.T) {
 		return infos
 	}})
 	tc := extension.NewToolContext(base, "call", ctx, extension.ToolActions{})
-	globals := discoveryGlobals(tools, map[string]string{}, tc)
+	globals := discoveryGlobals(tools, tc)
 	_, _ = callGlobal(t, globals, "searchTools", `["synthetic",{"limit":1}]`)
-	_, _ = globals[0].Execute(ctx, json.RawMessage(`["synthetic",{"limit":1}]`))
+	_, _ = callGlobal(t, globals, "searchTools", `["synthetic",{"limit":1}]`)
 	if reads > 10 {
 		t.Fatalf("catalog reads = %d after cancellation, want at most 10", reads)
 	}

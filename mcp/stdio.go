@@ -187,10 +187,16 @@ func (t *StdioTransport) Start() error {
 		readers.Wait()
 		_ = cmd.Wait()
 		untrackProcessGroup(pid)
-		t.lineReader().end()
 		t.mu.Lock()
+		closed := t.closed
 		t.cmd = nil
 		t.mu.Unlock()
+		// A server that ended on its own can leave children behind (a wrapper's server, a helper with pipes of
+		// its own); Close signals the group only while it knows the child.
+		if !closed {
+			killProcessGroupOnExit(cmd, exited)
+		}
+		t.lineReader().end()
 		close(exited)
 		t.EmitClose()
 	}()

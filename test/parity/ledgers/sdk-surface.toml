@@ -306,6 +306,15 @@ lisp = "pig:ctx-get-all-tools|pig:ctx-get-all-tools-p|pig:ctx-all-tools-p|pig:ct
 wire = "subprocess.ToolInfo.parameters"
 
 [[row]]
+key = "pi.getAllTools → outputSchema"
+node = "api.getAllTools"
+go = "ToolInfo.OutputSchema"
+rust = "ToolInfo.output_schema"
+python = "Context.get_all_tools"
+lisp = "pig:ctx-get-all-tools|pig:ctx-get-all-tools-p|pig:ctx-all-tools-p|pig:ctx-all-tools"
+wire = "subprocess.ToolInfo.outputSchema"
+
+[[row]]
 key = "pi.getAllTools → sourceInfo"
 node = "api.getAllTools"
 go = "ToolInfo.SourceInfo"
@@ -1591,6 +1600,33 @@ rust = "Extension::register_provider"
 python = "Extension.register_provider"
 lisp = "pig:register-provider|pig:register-provider-p"
 wire = "extension.ProviderModelConfig.samplingParams"
+
+[[row]]
+key = "provider model.samplingParamsByThinkingLevel"
+node = "api.registerProvider"
+go = "Extension.RegisterProvider"
+rust = "Extension::register_provider"
+python = "Extension.register_provider"
+lisp = "pig:register-provider|pig:register-provider-p"
+wire = "extension.ProviderModelConfig.samplingParamsByThinkingLevel"
+
+[[row]]
+key = "provider model.rank"
+node = "api.registerProvider"
+go = "Extension.RegisterProvider"
+rust = "Extension::register_provider"
+python = "Extension.register_provider"
+lisp = "pig:register-provider|pig:register-provider-p"
+wire = "extension.ProviderModelConfig.rank"
+
+[[row]]
+key = "provider model.label"
+node = "api.registerProvider"
+go = "Extension.RegisterProvider"
+rust = "Extension::register_provider"
+python = "Extension.register_provider"
+lisp = "pig:register-provider|pig:register-provider-p"
+wire = "extension.ProviderModelConfig.label"
 
 [[row]]
 key = "provider model.maxTokens"

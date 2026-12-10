@@ -153,6 +153,146 @@ func RenderToolOutputType(raw json.RawMessage) string {
 	return schemaToType(schema, nil)
 }
 
+// DescribeToolOutput returns what a call of tool `name` resolves to, in one line, or ("", false) for a string
+// (a tool's text output, which hosts tell the model is the default): the field names of an object
+// (`{ output, exit_code, full_output_path? }`, with object-typed fields one level deep and the values of `const`
+// fields), the field names of each object in a union, the rendered type when it fits on one line, or a pointer to
+// `api()` for anything longer. The full type of a large schema would otherwise be sent with every request (#11501).
+//
+// Ports packages/codemode/src/declarations.ts (describeToolOutput).
+func DescribeToolOutput(name string, raw json.RawMessage) (string, bool) {
+	typ := RenderToolOutputType(raw)
+	if typ == "string" {
+		return "", false
+	}
+	if schema, ok := schemaOf(raw); ok {
+		if fields, ok := describeFields(schema, schema, 1); ok {
+			return "`" + fields + "`", true
+		}
+		if fields, ok := describeUnionFields(schema, schema); ok {
+			return "`" + fields + "`", true
+		}
+	}
+	if !strings.Contains(typ, "\n") {
+		return "`" + typ + "`", true
+	}
+	return "a value; `await api(" + jsQuote(name) + ")` shows its type", true
+}
+
+// describeFields returns the field names of an object schema, `{ output, exit_code, full_output_path? }`, with the
+// fields of object-typed fields `depth` levels deep: `{ content, structuredContent?: { results } }`, and the value
+// of `const` fields: `{ action: "start", id }`. Reports false for other schemas. Local `$ref`s resolve against `root`.
+func describeFields(schema, root any, depth int) (string, bool) {
+	resolved, ok := followOutputRef(schema, root).(*object)
+	if !ok || resolved == nil {
+		return "", false
+	}
+	if typ, _ := resolved.get("type"); typ != "object" {
+		return "", false
+	}
+	rawProps, hasProps := resolved.get("properties")
+	if !hasProps || rawProps == nil {
+		return "", false
+	}
+	var keys []string
+	var vals []any
+	switch props := rawProps.(type) {
+	case *object:
+		keys = props.order()
+		vals = make([]any, len(keys))
+		for i, k := range keys {
+			vals[i] = props.vals[k]
+		}
+	case []any:
+		keys = make([]string, len(props))
+		vals = props
+		for i := range props {
+			keys[i] = jsnumber.String(float64(i))
+		}
+	default:
+		return "", false
+	}
+	required := map[string]bool{}
+	if req, ok := resolved.vals["required"].([]any); ok {
+		for _, item := range req {
+			if s, ok := item.(string); ok {
+				required[s] = true
+			}
+		}
+	}
+	fields := make([]string, len(keys))
+	for i, name := range keys {
+		field := name
+		if !required[name] {
+			field += "?"
+		}
+		if target, ok := followOutputRef(vals[i], root).(*object); ok && target != nil {
+			if constVal, hasConst := target.get("const"); hasConst {
+				field += ": " + jsStringify(constVal)
+				fields[i] = field
+				continue
+			}
+		}
+		if depth > 0 {
+			if nested, ok := describeFields(vals[i], root, depth-1); ok {
+				field += ": " + nested
+			}
+		}
+		fields[i] = field
+	}
+	return "{ " + strings.Join(fields, ", ") + " }", true
+}
+
+// describeUnionFields returns the field names of each variant of an `anyOf`/`oneOf` whose variants are all objects,
+// joined by ` | `.
+func describeUnionFields(schema, root any) (string, bool) {
+	resolved, ok := followOutputRef(schema, root).(*object)
+	if !ok || resolved == nil {
+		return "", false
+	}
+	variants, ok := resolved.get("anyOf")
+	if !ok || variants == nil {
+		variants, ok = resolved.get("oneOf")
+	}
+	list, isSlice := variants.([]any)
+	if !ok || !isSlice || len(list) == 0 {
+		return "", false
+	}
+	described := make([]string, len(list))
+	for i, variant := range list {
+		fields, ok := describeFields(variant, root, 0)
+		if !ok {
+			return "", false
+		}
+		described[i] = fields
+	}
+	return strings.Join(described, " | "), true
+}
+
+// followOutputRef returns the subschema the local `$ref` chain of `schema` names in `root`.
+// Remote, missing, and cyclic references stop at the schema holding them.
+func followOutputRef(schema, root any) any {
+	seen := map[*object]bool{}
+	current := schema
+	for {
+		obj, ok := current.(*object)
+		if !ok || obj == nil || seen[obj] {
+			break
+		}
+		ref, ok := obj.vals["$ref"].(string)
+		if !ok {
+			break
+		}
+		target, ok := ResolveSchemaRef(ref, root)
+		if !ok {
+			break
+		}
+		seen[obj] = true
+		current = target
+	}
+	return current
+}
+
 func renderGlobal(head string, global Tool, indentation string) string {
 	if global.Signature != nil {
 		return docComment(global.Description, indentation) + indentation + head + *global.Signature + ";"

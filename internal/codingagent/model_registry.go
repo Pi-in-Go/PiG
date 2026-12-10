@@ -74,6 +74,8 @@ type ModelEntry struct {
 	ImageOutputCost                    *float64
 	CostTiers                          []ai.CostTier
 	PromptCache                        ai.ModelPromptCache
+	Rank                               float64
+	Label                              string
 	Env                                map[string]string // provider-scoped env overrides (auth.json env)
 	Insecure                           bool              // skip TLS verification (self-signed/internal-CA on-prem endpoints)
 }
@@ -163,6 +165,8 @@ type modelDefinition struct {
 	Headers                       map[string]*string               `json:"headers,omitempty"`
 	headerEntries                 []orderedHeaderEntry
 	Compat                        *providerCompat `json:"compat,omitempty"`
+	Rank                          float64         `json:"rank,omitempty"`
+	Label                         string          `json:"label,omitempty"`
 	// registration is the definition as the registering extension wrote it (extension.ProviderModelConfig.Definition); nil for a
 	// models.json model. Pi's model object is that definition spread (provider-composer.ts extensionModelFromDefinition), not the
 	// member-by-member object modelFromJson builds, so the definition fixes its members and their order.
@@ -1862,7 +1866,7 @@ func (r *ModelRegistry) AvailableProviderCount() int {
 		}
 	}
 	// Check every built-in provider.
-	for _, pid := range ai.ListProviders() {
+	for _, pid := range runtimeBuiltinProviderIDs() {
 		if _, already := providers[pid]; already {
 			continue
 		}

@@ -34,6 +34,12 @@ var nonRetryableProviderLimitErrorPattern = buildProviderErrorPattern([]string{
 	// Zhipu/Z.ai (open.bigmodel.cn) error code 1308: the plan's usage limit is reached, sent as HTTP 429. It resets after hours, not seconds (utils/retry.ts, #11537).
 	// Upstream's `(?![0-9])` lookahead is `([^0-9]|$)` under RE2; \s is the JavaScript class (Go's is ASCII-only).
 	`"code"` + jsSpaceClass + `*:` + jsSpaceClass + `*"?1308([^0-9]|$)`,
+	// Google AI Ultra plan: the monthly allowance shared by all plan models, and a model the plan does not
+	// include (a 429 with a limit of zero). The first is Google's own allowance text; the others are hints
+	// google_interactions_errors.go adds to Google's text, which may read "429 ... rate limit exceeded".
+	"reached (?:your monthly|today's) .*?(?:allowance|limit)",
+	"Monthly Google AI Ultra allowance reached",
+	"is not available on the Google AI Ultra plan",
 })
 
 var retryableProviderErrorPattern = buildProviderErrorPattern([]string{

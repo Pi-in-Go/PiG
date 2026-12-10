@@ -27,6 +27,7 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/chord/next/host"
 	"github.com/Pi-in-Go/PiG/chord/next/link"
+	"github.com/Pi-in-Go/PiG/chord/next/surfaces"
 )
 
 // The Node subprocess of the plugins component (docs/plan/chord-plugins-node-evaluator.md). Pi evaluates a built script on
@@ -579,8 +580,8 @@ type NodeHost struct {
 	exit     error
 	fatal    *NodeError
 	activity host.ActivityCounts
-	// runs is what the host runs as of its last settled load or reload (ERNDL-1296): plugin name -> script digest.
-	runs map[string]string
+	// runs is what the host runs as of its last settled load or reload (ERNDL-1296, ERNDL-1548): plugin name -> loaded script.
+	runs map[string]surfaces.LoadedScript
 	// closeTimeout is how long the host's own close may take once it began (RuntimeLoad.CloseTimeout); closeBegun is closed
 	// when the process reported that it began it (`closing`).
 	closeTimeout time.Duration
@@ -625,24 +626,24 @@ func (h *NodeHost) Activity() host.ActivityCounts {
 	return h.activity
 }
 
-func (h *NodeHost) setRuns(runs map[string]string) {
+func (h *NodeHost) setRuns(runs map[string]surfaces.LoadedScript) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.runs = maps.Clone(runs)
 }
 
-func (h *NodeHost) runsSnapshot() map[string]string {
+func (h *NodeHost) runsSnapshot() map[string]surfaces.LoadedScript {
 	h.bridge.mu.Lock()
 	bridged := h.bridge.bridged
 	h.bridge.mu.Unlock()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	out := make(map[string]string, len(h.runs))
-	for name, digest := range h.runs {
+	out := make(map[string]surfaces.LoadedScript, len(h.runs))
+	for name, script := range h.runs {
 		if slices.ContainsFunc(bridged, func(facet BridgedFacet) bool { return facet.Name == name }) {
 			continue
 		}
-		out[name] = digest
+		out[name] = script
 	}
 	return out
 }
@@ -940,10 +941,10 @@ func (h *NodeHost) afterChannelEnded(cause error) error {
 
 // nodeReply is a control reply.
 type nodeReply struct {
-	OK     bool              `json:"ok"`
-	Result json.RawMessage   `json:"result"`
-	Error  *wireError        `json:"error"`
-	Runs   map[string]string `json:"runs"`
+	OK     bool                             `json:"ok"`
+	Result json.RawMessage                  `json:"result"`
+	Error  *wireError                       `json:"error"`
+	Runs   map[string]surfaces.LoadedScript `json:"runs"`
 }
 
 // nodeCall is a control request sent and not answered yet.

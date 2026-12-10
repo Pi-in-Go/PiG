@@ -484,6 +484,10 @@ _NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN = _js_regexp("|".join([
     # Sign in with ChatGPT on a ChatGPT Business plan: a usage limit set by the workspace admin. Only the admin can raise it.
     "subscription_sharing_workplace_individual_usage_limit_exceeded",
     r'"code"\s*:\s*"?1308(?![0-9])',
+    # Google AI Ultra plan: monthly allowance shared by all plan models, and a model the plan does not include.
+    "reached (?:your monthly|today's) .*?(?:allowance|limit)",
+    "Monthly Google AI Ultra allowance reached",
+    "is not available on the Google AI Ultra plan",
 ]))
 _RETRYABLE_PROVIDER_ERROR_PATTERN = _js_regexp("|".join([
     "overloaded", "server_busy", "servers are currently busy", "currently experiencing high demand", "model is at capacity", "admission ceiling", "rate.?limit", "too many requests", "^throttling error:", "rate increased too quickly",

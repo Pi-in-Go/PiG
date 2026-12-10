@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 
+	"github.com/Pi-in-Go/PiG/internal/mcpshared"
 	"github.com/Pi-in-Go/PiG/internal/orderedjson"
 )
 
@@ -23,4 +24,10 @@ func NormalizeMcpInputSchema(schema json.RawMessage) json.RawMessage {
 	}
 	raw, _ := obj.MarshalJSON()
 	return raw
+}
+
+// IsMcpInputSchemaDeclarable reports whether every property name in the input schema, at any depth, is one LLM tool APIs accept.
+// A tool with another name (`$vectorSearch`, `StartTime<`) cannot be declared to the model, only called by programs such as code mode scripts.
+func IsMcpInputSchemaDeclarable(schema json.RawMessage) bool {
+	return mcpshared.IsMcpInputSchemaDeclarable(schema)
 }

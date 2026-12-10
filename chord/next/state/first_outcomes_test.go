@@ -12,6 +12,7 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/state"
 )
 
+// pi: packages/chord/src/state/first-outcomes.ts
 // Ports packages/chord/test/state/first-outcomes.test.ts (ERNDL-1476).
 
 type firstOutcomesSlot struct {

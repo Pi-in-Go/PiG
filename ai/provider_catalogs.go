@@ -123,6 +123,19 @@ func GoogleImageModels() ImageModelCatalog { return imageModelCatalog("google") 
 // GoogleClassifierModels is GOOGLE_CLASSIFIER_MODELS.
 func GoogleClassifierModels() ClassifierModelCatalog { return classifierModelCatalog("google") }
 
+// GoogleAIUltraModels is GOOGLE_AI_ULTRA_MODELS.
+func GoogleAIUltraModels() ChatModelCatalog { return chatModelCatalog(GoogleAIUltraProviderID) }
+
+// GoogleAIUltraImageModels is GOOGLE_AI_ULTRA_IMAGE_MODELS.
+func GoogleAIUltraImageModels() ImageModelCatalog {
+	return imageModelCatalog(GoogleAIUltraProviderID)
+}
+
+// GoogleAIUltraClassifierModels is GOOGLE_AI_ULTRA_CLASSIFIER_MODELS.
+func GoogleAIUltraClassifierModels() ClassifierModelCatalog {
+	return classifierModelCatalog(GoogleAIUltraProviderID)
+}
+
 // GoogleVertexModels is GOOGLE_VERTEX_MODELS.
 func GoogleVertexModels() ChatModelCatalog { return chatModelCatalog("google-vertex") }
 

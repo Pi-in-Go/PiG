@@ -41,3 +41,4 @@ reason = "Node frames carry the lines Pi's components rendered, so every key rea
 key = "kit event"
 sdks = ["node"]
 reason = "Node authors receive Pi's own SelectList and SettingsList callbacks (see kit view events); there is no event object to declare."
+

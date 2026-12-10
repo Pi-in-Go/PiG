@@ -15,7 +15,7 @@ func (m *InteractiveMode) availableModelItems() []tui.ModelSelectorItem {
 	registry := m.modelRegistryOrDefault()
 	var items []tui.ModelSelectorItem
 	for _, model := range registry.GetAvailable() {
-		items = append(items, tui.ModelSelectorItem{Provider: model.ProviderID, ID: model.ModelID, Name: model.DisplayName})
+		items = append(items, tui.ModelSelectorItem{Provider: model.ProviderID, ID: model.ModelID, Name: model.DisplayName, Rank: model.Rank, Label: model.Label})
 	}
 	return items
 }

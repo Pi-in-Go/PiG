@@ -57,13 +57,24 @@ func McpNamespace(server string) string {
 }
 
 // McpServerSummary is a server's one-line summary for the system prompt: the first line of its configured `description`, else of the instructions
-// it sent in `initialize`; empty when it has neither. Pi's `string | undefined` arguments are strings here, where "" is the absent value (both
-// fall through `||` alike).
+// it sent in `initialize`; empty when it has neither. Heading lines that end in `:` ("Azure MCP server usage rules:") are skipped when a line
+// follows. Pi's `string | undefined` arguments are strings here, where "" is the absent value (both fall through `||` alike).
 func McpServerSummary(description, instructions string) string {
 	text := jsstring.Trim(description)
 	if text == "" {
 		text = jsstring.Trim(instructions)
 	}
-	first, _, _ := strings.Cut(text, "\n")
-	return jsstring.Trim(first)
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = jsstring.Trim(line)
+	}
+	for _, line := range lines {
+		if line != "" && !strings.HasSuffix(line, ":") {
+			return line
+		}
+	}
+	if len(lines) > 0 {
+		return lines[0]
+	}
+	return ""
 }

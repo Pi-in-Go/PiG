@@ -33,9 +33,9 @@ func anyModelFromDefinition(providerID string, prov providerConfig, md modelDefi
 	}
 	switch md.Type {
 	case ai.ModelTypeImage:
-		return &ai.ImageModel{ID: md.ID, Name: name, API: ai.ImageAPI(md.API), Provider: providerID, BaseURL: md.BaseURL, Headers: headers, Input: input, InputLimits: md.InputLimits.Clone(), Output: slices.Clone(md.Output), Cost: cost}
+		return &ai.ImageModel{ID: md.ID, Name: name, API: ai.ImageAPI(md.API), Provider: providerID, BaseURL: md.BaseURL, Headers: headers, Input: input, InputLimits: md.InputLimits.Clone(), Output: slices.Clone(md.Output), Cost: cost, Rank: md.Rank, Label: md.Label}
 	case ai.ModelTypeClassifier:
-		model := &ai.ClassifierModel{ID: md.ID, Name: name, API: ai.ClassifierAPI(md.API), Provider: providerID, BaseURL: md.BaseURL, Headers: headers, Input: input, InputLimits: md.InputLimits.Clone(), Cost: cost}
+		model := &ai.ClassifierModel{ID: md.ID, Name: name, API: ai.ClassifierAPI(md.API), Provider: providerID, BaseURL: md.BaseURL, Headers: headers, Input: input, InputLimits: md.InputLimits.Clone(), Cost: cost, Rank: md.Rank, Label: md.Label}
 		if md.ContextWindow != nil {
 			model.ContextWindow = *md.ContextWindow
 		}
@@ -154,6 +154,8 @@ func modelDefinitionEntry(providerID string, prov providerConfig, md modelDefini
 		CacheWriteCost:                     cacheWriteCost,
 		CostTiers:                          costTiers,
 		PromptCache:                        maps.Clone(md.PromptCache),
+		Rank:                               md.Rank,
+		Label:                              md.Label,
 	}
 }
 

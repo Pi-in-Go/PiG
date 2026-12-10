@@ -123,6 +123,16 @@ func (p *path) held() bool { return len(p.holders_) > 0 }
 // an address whose holders are all denied or undecided (slice 14 §2.3).
 func (p *path) wanted() bool { return len(p.holders_) > len(p.withheldSet) }
 
+// releasedOn reports whether a denial released holder on l, the current link, and it is not held there again yet: what
+// still comes from l for it answers its released hold.
+func (p *path) releasedOn(holder upstream, l *hostLink) bool {
+	if p.current != l || p.released == nil {
+		return false
+	}
+	_, ok := p.released[holder]
+	return ok
+}
+
 // withholds is whether its gate holds holder back now (it is on no link).
 func (p *path) withholds(holder upstream) bool {
 	_, held := p.withheldSet[holder]

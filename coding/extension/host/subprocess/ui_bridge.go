@@ -546,9 +546,10 @@ type SendUserMessageOptions struct {
 // (types.ts): the tool definition's name, description, parameter schema and
 // prompt guidelines, with the sourceInfo of whatever registered it.
 type ToolInfo struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	Parameters  json.RawMessage `json:"parameters"`
+	Name         string          `json:"name"`
+	Description  string          `json:"description"`
+	Parameters   json.RawMessage `json:"parameters"`
+	OutputSchema json.RawMessage `json:"outputSchema,omitempty"`
 	// PromptGuidelines is omitted when the definition has none, as upstream
 	// copies an undefined definition.promptGuidelines.
 	PromptGuidelines []string `json:"promptGuidelines,omitempty"`

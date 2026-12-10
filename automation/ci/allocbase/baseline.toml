@@ -1411,42 +1411,42 @@ allocs = 26
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=5000/available=5/available-only-index"
-allocs = 16
+allocs = 8
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=5000/available=5/catalog-wide-index"
-allocs = 33
+allocs = 25
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=5000/available=500/available-only-index"
-allocs = 19
+allocs = 11
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=5000/available=500/catalog-wide-index"
-allocs = 33
+allocs = 25
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=900/available=5/available-only-index"
-allocs = 16
+allocs = 8
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=900/available=5/catalog-wide-index"
-allocs = 21
+allocs = 13
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=900/available=500/available-only-index"
-allocs = 19
+allocs = 11
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=900/available=500/catalog-wide-index"
-allocs = 21
+allocs = 13
 
 [[benchmark]]
 package = "./coding"
@@ -2296,7 +2296,7 @@ allocs = 133
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkDuplicateGoFolderStartup"
-allocs = 12740
+allocs = 13300
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2786,7 +2786,7 @@ allocs = 801
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkReload_PackedCellWarmCache/fixed"
-allocs = 1400
+allocs = 1442
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -3281,12 +3281,12 @@ allocs = 3177
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerScopedReopen/per-1000-entries"
-allocs = 80240
+allocs = 69861
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerScopedReopenCustomProvider"
-allocs = 807051
+allocs = 54273
 
 [[benchmark]]
 package = "./internal/codingagent"

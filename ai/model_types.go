@@ -43,6 +43,8 @@ type ImageModel struct {
 	// Output always includes "image"; "text" means the model can also return text blocks.
 	Output  []string
 	Cost    ModelCost
+	Rank    float64
+	Label   string
 	catalog *catalogShape
 }
 
@@ -60,6 +62,8 @@ type ClassifierModel struct {
 	ContextWindow int
 	// Compat holds the System One settings of typesafe-system-one and cloudflare-workers-ai-system-one models.
 	Compat  *SystemOneCompat
+	Rank    float64
+	Label   string
 	catalog *catalogShape
 }
 

@@ -53,6 +53,9 @@ func TestMain(m *testing.M) {
 	case "exiting-parent-server":
 		runExitingParentFixture()
 		return
+	case "exiting-wrapper-server":
+		runExitingWrapperFixture()
+		return
 	case "cwd":
 		wd, err := os.Getwd()
 		if err != nil {
@@ -225,4 +228,18 @@ func runExitingParentFixture() {
 		panic(err)
 	}
 	fmt.Fprintf(os.Stderr, "helper %d\n", helper.Process.Pid)
+}
+
+// runExitingWrapperFixture is exiting-wrapper-server.mjs: it starts a helper
+// with pipes of its own (none of the server's), reports it on stderr, then
+// exits while the helper keeps running.
+func runExitingWrapperFixture() {
+	helper := exec.Command(os.Args[0])
+	helper.Env = append(os.Environ(), fixtureEnv+"=sigterm-sleep")
+	// stdio "ignore": the helper holds none of the server's pipes.
+	if err := helper.Start(); err != nil {
+		panic(err)
+	}
+	fmt.Fprintf(os.Stderr, "helper %d\n", helper.Process.Pid)
+	time.Sleep(50 * time.Millisecond)
 }

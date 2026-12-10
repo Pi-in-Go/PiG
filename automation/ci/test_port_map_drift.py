@@ -89,7 +89,7 @@ class PackageListTests(unittest.TestCase):
         self.assertEqual(len(roots), len(set(roots)))
 
 
-APPS_RECORD = "\nOutside the packages: `apps/p2`, `apps/p2-mac`, `apps/p3`, `apps/p3-mac`, `apps/p3-windows`, and `apps/p4` are tracked outside the packages.\n"
+APPS_RECORD = "\nOutside the packages: `apps/p2`, `apps/p2-mac`, `apps/p4`, `apps/p4-mac`, and `apps/p4-windows` are tracked outside the packages.\n"
 
 
 def build_apps(root: pathlib.Path, files, record=APPS_RECORD):
@@ -106,7 +106,7 @@ def run_listing(listing: str):
 
 
 class AppsTests(unittest.TestCase):
-    RECORDED = ["apps/p2/src/main.ts", "apps/p2-mac/Package.swift", "apps/p3/src/main.ts", "apps/p3-mac/Package.swift", "apps/p3-windows/Pi.slnx", "apps/p4/src/main.ts"]
+    RECORDED = ["apps/p2/src/main.ts", "apps/p2-mac/Package.swift", "apps/p4/src/main.ts", "apps/p4-mac/Package.swift", "apps/p4-windows/Pi.slnx"]
     SYNTHETIC_DOCS_APPS = (drift.App("apps/p2"), drift.App("apps/docs-only", "apps/docs-only/docs", frozenset({".html", ".md"})))
     SYNTHETIC_DOCS_RECORDED = ["apps/p2/src/main.ts", "apps/docs-only/docs/a.md", "apps/docs-only/docs/part/b.html"]
 
@@ -131,7 +131,7 @@ class AppsTests(unittest.TestCase):
                 self.assertIn(f"apps/docs-only/docs/ holds a file that is not a document ({path}; documents are .html, .md)", problems[0])
 
     def test_a_directory_under_apps_that_is_not_recorded_fails(self):
-        for path in ("apps/p5/docs/a.md", "apps/p4-mac/Package.swift"):
+        for path in ("apps/p5/docs/a.md", "apps/p3-mac/Package.swift"):
             with self.subTest(path=path):
                 root = "/".join(path.split("/")[:2])
                 problems = drift.apps_problems([*self.RECORDED, path])
@@ -146,7 +146,7 @@ class AppsTests(unittest.TestCase):
             (root / "PORT_MAP_P4.md").write_text(P4PortMapTests.P4_MAP)
             result = run(root)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("Pi's apps/ directories are as recorded (apps/p2, apps/p2-mac, apps/p3, apps/p3-mac, apps/p3-windows, apps/p4; 6 path names read)", result.stdout)
+            self.assertIn("Pi's apps/ directories are as recorded (apps/p2, apps/p2-mac, apps/p4, apps/p4-mac, apps/p4-windows; 5 path names read)", result.stdout)
             self.assertEqual(run(root, "--apps").returncode, 0)
 
     def test_a_mirror_without_apps_says_it_was_not_checked(self):
@@ -167,18 +167,18 @@ class AppsTests(unittest.TestCase):
                 self.assertIn("Pi added apps/p5: record its disposition in", result.stderr)
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            build_apps(root, ["apps/p2/src/main.ts", "apps/p2-mac/Package.swift", "apps/p3-mac/Package.swift", "apps/p3-windows/Pi.slnx", "apps/p4/src/main.ts"])
+            build_apps(root, ["apps/p2/src/main.ts", "apps/p2-mac/Package.swift", "apps/p4/src/main.ts", "apps/p4-windows/Pi.slnx"])
             result = run(root)
             self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn("apps/p3 is recorded but the upstream mirror has no file under it", result.stderr)
+            self.assertIn("apps/p4-mac is recorded but the upstream mirror has no file under it", result.stderr)
 
     def test_the_mirror_fails_when_the_record_is_lost(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            build_apps(root, self.RECORDED, record="\nOutside the packages: `apps/p2`, `apps/p2-mac`, `apps/p3-mac`, `apps/p3-windows`, and `apps/p4` are tracked outside the packages.\n")
+            build_apps(root, self.RECORDED, record="\nOutside the packages: `apps/p2`, `apps/p2-mac`, `apps/p4`, and `apps/p4-windows` are tracked outside the packages.\n")
             result = run(root)
             self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn('"Package scope" lost its record of apps/p3', result.stderr)
+            self.assertIn('"Package scope" lost its record of apps/p4-mac', result.stderr)
             self.assertNotIn("lost its record of apps/p2", result.stderr)
 
     def test_a_listing_from_a_clone_is_checked_without_a_mirror(self):

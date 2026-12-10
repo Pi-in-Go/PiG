@@ -94,7 +94,7 @@ func TestCompactionRetriesATransientSummaryError(t *testing.T) {
 	r.resume()
 	r.complete[0].then(mustParse(t, `{"role":"assistant","content":[],"provider":"faux","model":"m","stopReason":"error","errorMessage":"Overloaded","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":5}`), nil)
 	r.run()
-	if got := r.doc(turn.LiveDef, 1); !strings.Contains(got, `"retry":{"at":3000,"error":"Overloaded"}`) {
+	if got := r.doc(turn.LiveDef, 1); !strings.Contains(got, `"retry":{"from":1000,"at":3000,"error":"Overloaded"}`) {
 		t.Fatalf("live during backoff = %s (reports %v)", got, r.reports)
 	}
 	r.advance(2000)

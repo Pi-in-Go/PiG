@@ -222,8 +222,9 @@ type fuzzyRank struct {
 // Tokens (separated by whitespace or `/`, upstream `split(/[\s/]+/)`) AND
 // together: each token must match, so "openai-codex/gpt-5.5" matches the
 // reordered text "gpt-5.5 openai-codex". Empty/whitespace-only query returns
-// items unchanged.
-func FuzzyFilter[T any](items []T, query string, getText func(T) string) []T {
+// items unchanged. Optional getPenalty adds to an item's match score (lower is
+// better), demoting the item among similar matches without hiding it.
+func FuzzyFilter[T any](items []T, query string, getText func(T) string, getPenalty ...func(T) float64) []T {
 	q := strings.TrimFunc(query, jsstring.IsSpace)
 	if q == "" {
 		out := make([]T, len(items))
@@ -237,6 +238,10 @@ func FuzzyFilter[T any](items []T, query string, getText func(T) string) []T {
 		return out
 	}
 
+	var penalty func(T) float64
+	if len(getPenalty) > 0 {
+		penalty = getPenalty[0]
+	}
 	results := make([]fuzzyRank, 0, len(items))
 	for i, it := range items {
 		text := getText(it)
@@ -251,6 +256,9 @@ func FuzzyFilter[T any](items []T, query string, getText func(T) string) []T {
 			total += m.Score
 		}
 		if ok {
+			if penalty != nil {
+				total += penalty(it)
+			}
 			results = append(results, fuzzyRank{idx: i, score: total})
 		}
 	}

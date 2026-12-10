@@ -73,6 +73,6 @@ pattern = 'Wall time [0-9]+\.[0-9] seconds'
 with = 'Wall time 0.0 seconds'
 reason = "The codemode header's wall time (execute.ts) is measured per run; retain the header text and its one-decimal format."
 [[assert.normalize_replace]]
-pattern = 'Read /[^ "]*/parity-(?:snap-PIG_HOME-[0-9]+|pi-pkg-[0-9]+/pi-coding-pkg(?:-with-bundle-pad)?)/docs/(?:bundle-[0-9a-f]+/)?codemode\.md'
-with = 'Read <docs>/codemode.md'
+pattern = '/[^ "]*/parity-(?:snap-PIG_HOME-[0-9]+|pi-pkg-[0-9]+/pi-coding-pkg(?:-with-bundle-pad)?)/docs/(?:bundle-[0-9a-f]+/)?codemode\.md'
+with = '<docs>/codemode.md'
 reason = "D2: each binary points the codemode description at its own installed docs root; retain the docs file name and every other description byte."

@@ -86,7 +86,7 @@ for (const op of JSON.parse(input)) {
 			}
 			case "section": {
 				const extension = codemode.createCodemodeExtension(options(op.options));
-				const rendered = await extension.sections[0].render({ agent: { callable: op.callable, extensions: extensionsOf(op.extensions) } });
+				const rendered = await extension.sections[0].render({ agent: { callable: op.callable, tools: op.tools ?? [], extensions: extensionsOf(op.extensions) } });
 				out.push({ ok: rendered ?? null });
 				break;
 			}

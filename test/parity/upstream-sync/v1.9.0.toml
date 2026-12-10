@@ -1,0 +1,912 @@
+from = "1.8.0"
+to = "1.9.0"
+
+[[files]]
+path = "packages/ai/src/api/bedrock-converse-stream.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/api/bedrock-converse-stream.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/api/google-interactions-errors.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 added changes from packages/ai/src/api/google-interactions-errors.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/api/google-interactions.lazy.ts"
+change = "added"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/ai/src/api/google-interactions.lazy.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/ai/src/api/google-interactions.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 added changes from packages/ai/src/api/google-interactions.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/api/google-shared.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/api/google-shared.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/auth/helpers.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/auth/helpers.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/auth/oauth/google-ai-ultra.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 added changes from packages/ai/src/auth/oauth/google-ai-ultra.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/auth/oauth/load.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/auth/oauth/load.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/auth/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/auth/types.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/bun-oauth.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/ai/src/bun-oauth.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/ai/src/compat.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/compat.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/ai/src/index.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/ai/src/lazy-oauth.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/ai/src/lazy-oauth.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/ai/src/models.generated.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/models.generated.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/providers/all.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/providers/all.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/providers/faux.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/providers/faux.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/providers/google-ai-ultra.models.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 added changes from packages/ai/src/providers/google-ai-ultra.models.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/providers/google-ai-ultra.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 added changes from packages/ai/src/providers/google-ai-ultra.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/types.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/utils/retry.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/google_interactions_test.go#TestGoogleInteractionsStream", "test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/ai/src/utils/retry.ts and verified with Go tests."
+
+[[files]]
+path = "packages/ai/src/utils/version.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/ai/src/utils/version.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/chord/src/contracts/contract.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/contracts/contract.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/contracts/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/chord/src/contracts/index.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/chord/src/contracts/names.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/contracts/names.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/contracts/schema.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/contracts/schema.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/data/errors.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/data/errors.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/data/plain-json.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/data/plain-json.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/documents/definition.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/documents/definition.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/host/attempt.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/host/attempt.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/host/host.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/host/host.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/host/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/chord/src/host/index.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/chord/src/host/member-demand.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/host/member-demand.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/host/members.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/host/members.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/host/object.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/host/object.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/host/reference-keys.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/host/reference-keys.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/host/reference-source.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/host/reference-source.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/host/reference.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/host/reference.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/host/staging.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/host/staging.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/link/binary.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/link/binary.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/link/message.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/link/message.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/link/text.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/link/text.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/plugins/build.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/plugins/build.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/plugins/discover.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/plugins/discover.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/plugins/evaluate.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/plugins/evaluate.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/plugins/install.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/plugins/install.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/plugins/plugins.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/plugins/plugins.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/plugins/runtime.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/plugins/runtime.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/plugins/testing.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/plugins/testing.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/plugins/watcher.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/plugins/watcher.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/build-memo.ts"
+change = "added"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Node surface build memoization cache; Go chord/nextnode/surfaces does not use Node build memoization yet."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/chord/src/node/surfaces/index.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/published.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/surfaces/published.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/surface-build.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/surfaces/surface-build.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/web.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/surfaces/web.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/workers/child.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/workers/child.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/workers/control.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/workers/control.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/workers/lock.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/workers/lock.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/workers/main.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/workers/main.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/workers/runs.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/workers/runs.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/node/workers/workers.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/node/workers/workers.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/react/stores.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/chord/src/react/stores.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/chord/src/registries/registry.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/registries/registry.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/remote/hold.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/remote/hold.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/remote/path.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/remote/path.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/remote/provider.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/remote/provider.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/remote/relay.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/remote/relay.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/remote/remote-object.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/remote/remote-object.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/state/first-outcomes.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 added changes from packages/chord/src/state/first-outcomes.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/state/internal.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/state/internal.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/store/adapter.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/store/adapter.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/store/applier.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/store/applier.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/store/expression.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/store/expression.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/store/table.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/store/table.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/surfaces/client.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/surfaces/client.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/surfaces/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/chord/src/surfaces/index.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/chord/src/surfaces/live.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/surfaces/live.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/surfaces/loaded.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/surfaces/loaded.ts and verified with Go tests."
+
+[[files]]
+path = "packages/chord/src/surfaces/messages.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/next/state/first_outcomes_test.go#TestFirstOutcomes", "test:chord/next/host/host_member_demand_test.go#TestMemberDemand"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/chord/src/surfaces/messages.ts and verified with Go tests."
+
+[[files]]
+path = "packages/codemode/src/declarations.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:codemode/discovery_test.go#TestDiscover"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/codemode/src/declarations.ts and verified with Go tests."
+
+[[files]]
+path = "packages/codemode/src/discovery.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:codemode/discovery_test.go#TestDiscover"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 added changes from packages/codemode/src/discovery.ts and verified with Go tests."
+
+[[files]]
+path = "packages/codemode/src/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/codemode/src/index.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/codemode/src/ranking.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:codemode/discovery_test.go#TestDiscover"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 added changes from packages/codemode/src/ranking.ts and verified with Go tests."
+
+[[files]]
+path = "packages/codemode/src/runtime/prelude-source.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:codemode/discovery_test.go#TestDiscover"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/codemode/src/runtime/prelude-source.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/cli/auth-login.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/cli/auth-login.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/cli/list-models.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/cli/list-models.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/agent-session.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/agent-session.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/client-identity.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/client-identity.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/extensions/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/extensions/types.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/keybindings.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/keybindings.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/mcp-servers.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/mcp-servers.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/model-resolver.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/model-resolver.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/model-runtime.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/model-runtime.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/package-manager.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/package-manager.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/provider-composer.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/provider-composer.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/core/settings-defaults.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/core/settings-defaults.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/codemode/execute.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/extensions/codemode/execute.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/codemode/index.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/extensions/codemode/index.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/codemode/tool.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/extensions/codemode/tool.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/llama/index.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/extensions/llama/index.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/llama/model-kind.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 added changes from packages/coding-agent/src/extensions/llama/model-kind.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/llama/provider.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/extensions/llama/provider.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/llama/ui.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/extensions/llama/ui.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/mcp/index.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/extensions/mcp/index.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/mcp/tools.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/extensions/mcp/tools.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/extensions/tool-search/tool.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/extensions/tool-search/tool.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/model-selector.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/modes/interactive/components/model-selector.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/scoped-models-selector.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/modes/interactive/components/scoped-models-selector.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/interactive-mode.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/modes/interactive/interactive-mode.ts and verified with Go tests."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/model-search.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/llama/model_kind_test.go#TestClassifyLlamaModels"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/coding-agent/src/modes/interactive/model-search.ts and verified with Go tests."
+
+[[files]]
+path = "packages/durable/src/codemode/codemode.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/prompt_pi_oracle_test.go#TestPromptPlanningMatchesPi"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/durable/src/codemode/codemode.ts and verified with Go tests."
+
+[[files]]
+path = "packages/durable/src/codemode/describe.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/prompt_pi_oracle_test.go#TestPromptPlanningMatchesPi"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/durable/src/codemode/describe.ts and verified with Go tests."
+
+[[files]]
+path = "packages/durable/src/codemode/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/durable/src/codemode/index.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/durable/src/harness/compaction.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/prompt_pi_oracle_test.go#TestPromptPlanningMatchesPi"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/durable/src/harness/compaction.ts and verified with Go tests."
+
+[[files]]
+path = "packages/durable/src/harness/generation.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/prompt_pi_oracle_test.go#TestPromptPlanningMatchesPi"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/durable/src/harness/generation.ts and verified with Go tests."
+
+[[files]]
+path = "packages/durable/src/harness/live.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/prompt_pi_oracle_test.go#TestPromptPlanningMatchesPi"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/durable/src/harness/live.ts and verified with Go tests."
+
+[[files]]
+path = "packages/durable/src/harness/prompt.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/prompt_pi_oracle_test.go#TestPromptPlanningMatchesPi"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/durable/src/harness/prompt.ts and verified with Go tests."
+
+[[files]]
+path = "packages/durable/src/harness/submissions.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/prompt_pi_oracle_test.go#TestPromptPlanningMatchesPi"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/durable/src/harness/submissions.ts and verified with Go tests."
+
+[[files]]
+path = "packages/durable/src/harness/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/prompt_pi_oracle_test.go#TestPromptPlanningMatchesPi"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/durable/src/harness/types.ts and verified with Go tests."
+
+[[files]]
+path = "packages/durable/src/search.ts"
+change = "removed"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Upstream removed packages/durable/src/search.ts (moved into packages/codemode/src/ranking.ts)."
+
+[[files]]
+path = "packages/durable/src/tool-search/tool-search.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/prompt_pi_oracle_test.go#TestPromptPlanningMatchesPi"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/durable/src/tool-search/tool-search.ts and verified with Go tests."
+
+[[files]]
+path = "packages/env/src/connection.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/env/src/connection.ts and verified with Go tests."
+
+[[files]]
+path = "packages/env/src/ssh.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/env/src/ssh.ts and verified with Go tests."
+
+[[files]]
+path = "packages/evals/src/harness.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:ai/model_rank_label_test.go#TestFauxModelDefinitionRankAndLabel"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/evals/src/harness.ts and verified with Go tests."
+
+[[files]]
+path = "packages/mcp/src/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.0] Designed out in Go (packages/mcp/src/index.ts): TS/Node/React-only shim, barrel re-export, or declaration."
+
+[[files]]
+path = "packages/mcp/src/input-schema.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/mcpext/regression_test.go#TestCreateMcpToolDefinitionMatchesUpstreamProbes"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/mcp/src/input-schema.ts and verified with Go tests."
+
+[[files]]
+path = "packages/mcp/src/naming.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/mcpext/regression_test.go#TestCreateMcpToolDefinitionMatchesUpstreamProbes"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/mcp/src/naming.ts and verified with Go tests."
+
+[[files]]
+path = "packages/mcp/src/oauth/callback.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/mcpext/regression_test.go#TestCreateMcpToolDefinitionMatchesUpstreamProbes"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/mcp/src/oauth/callback.ts and verified with Go tests."
+
+[[files]]
+path = "packages/mcp/src/result-schema.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/mcpext/regression_test.go#TestCreateMcpToolDefinitionMatchesUpstreamProbes"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/mcp/src/result-schema.ts and verified with Go tests."
+
+[[files]]
+path = "packages/mcp/src/transports/stdio.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/mcpext/regression_test.go#TestCreateMcpToolDefinitionMatchesUpstreamProbes"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/mcp/src/transports/stdio.ts and verified with Go tests."
+
+[[files]]
+path = "packages/tui/src/fuzzy.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/fuzzy_test.go#TestFuzzyMatch"]
+rationale = "[v1.9.0] Ported Pi v1.9.0 modified changes from packages/tui/src/fuzzy.ts and verified with Go tests."

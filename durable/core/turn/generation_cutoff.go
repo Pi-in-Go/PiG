@@ -16,15 +16,16 @@ func (r *run) interrupted(cp *jv.Object) {
 	attempt := num(cp, "attempt")
 	settings := r.g.Host.Settings()
 	retry := settings.RetryEnabled && attempt <= settings.MaxRetries
+	from := r.now()
 	until := 0.0
 	if retry {
-		until = r.now() + RetryDelayMs(settings.BaseDelayMs, settings.MaxAgentDelayMs, attempt)
+		until = from + RetryDelayMs(settings.BaseDelayMs, settings.MaxAgentDelayMs, attempt)
 	}
 	prefix := "The host stopped while the model was answering, on attempt "
 	if str(cp, "phase") == phasePoll {
 		prefix = "The host stopped while the deferred answer was fetched, on attempt "
 	}
-	r.ending = attemptEnding{cp: cp, text: prefix + itoa(int64(attempt)), reason: "interrupted", retry: retry, salvage: true, until: until}
+	r.ending = attemptEnding{cp: cp, text: prefix + itoa(int64(attempt)), reason: "interrupted", retry: retry, salvage: true, from: from, until: until}
 	r.endAttempt()
 }
 
@@ -45,6 +46,7 @@ type attemptEnding struct {
 	retry bool
 	// salvage: the committed partial becomes an aborted entry, and a deferred response is cancelled when the run ends.
 	salvage bool
+	from    float64
 	until   float64
 }
 
@@ -93,7 +95,7 @@ func (r *run) sleepRetry(live *delta.Obj) (*jv.Object, error) {
 	e := &r.ending
 	attempt, _ := e.cp.Get("attempt")
 	until := any(e.until)
-	if err := live.Set("generation", jobj("attempt", attempt, "retry", jobj("at", until, "error", e.text))); err != nil {
+	if err := live.Set("generation", generationRetryObj(attempt, e.from, until, e.text)); err != nil {
 		return nil, err
 	}
 	next := jobj("phase", phaseRetry, "attempt", attempt)

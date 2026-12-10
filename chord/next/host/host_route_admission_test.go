@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"weak"
@@ -962,10 +963,12 @@ func TestRouteAdmissionTheFenceAfterADenialDropsWhatWasInTransitForTheReleasedHo
 			f.worker.Send(message)
 		}
 		f.settled()
-		// An `event` message is forwarded with what is left of it (its ticket is the downstream's to return): nothing.
+		// A `state` and an `event` message are forwarded with what is left of them (their tickets are the downstream's to
+		// return): nothing.
 		after := f.owner.Received()[tabSeen:]
-		if len(after) != 1 || after[0].Kind() != "event" || len(after[0].(*link.EventMessage).Events) != 0 {
-			t.Fatalf("owner after the stale messages = %v, want one empty event", after)
+		if len(after) != 2 || after[0].Kind() != "state" || len(after[0].(*link.StateMessage).Holds) != 0 ||
+			after[1].Kind() != "event" || len(after[1].(*link.EventMessage).Events) != 0 {
+			t.Fatalf("owner after the stale messages = %v, want one empty state and one empty event", after)
 		}
 		// The dropped state is still acknowledged: the worker's window does not stall.
 		if acks := peerKindCount(f.worker, "ack") - acked; acks != 1 {
@@ -975,8 +978,8 @@ func TestRouteAdmissionTheFenceAfterADenialDropsWhatWasInTransitForTheReleasedHo
 		f.settled()
 		// Allowed: the tab is told `loading` at once (the person has access again), the worker gets a `ping`, and no hold
 		// before its `pong`.
-		if got := since(f.owner, tabSeen); !kindsEqual(got, "event", "loading") {
-			t.Fatalf("owner since = %v, want event, loading", got)
+		if got := since(f.owner, tabSeen); !kindsEqual(got, "state", "event", "loading") {
+			t.Fatalf("owner since = %v, want state, event, loading", got)
 		}
 		if got := withoutKind(since(f.worker, seen), "ack"); !kindsEqual(got, "release", "ping") {
 			t.Fatalf("worker since = %v, want release, ping", got)
@@ -986,8 +989,13 @@ func TestRouteAdmissionTheFenceAfterADenialDropsWhatWasInTransitForTheReleasedHo
 		// The other principal's hold of the same id is undisturbed meanwhile.
 		f.worker.Send(stateMessage(t, f.theirs, 5))
 		f.settled()
-		if got := since(f.owner, tabSeen); !kindsEqual(got, "event", "loading") {
-			t.Fatalf("owner since = %v, want event, loading", got)
+		// What the worker sent for the released hold before the `pong`: forwarded with no entry left.
+		if got := since(f.owner, tabSeen); !kindsEqual(got, "state", "event", "loading", "state", "bound") {
+			t.Fatalf("owner since = %v, want state, event, loading, state, bound", got)
+		}
+		tail := f.owner.Received()
+		if len(tail[len(tail)-2].(*link.StateMessage).Holds) != 0 || len(tail[len(tail)-1].(*link.BoundMessage).Holds) != 0 {
+			t.Fatalf("tail = %v, want empty state and empty bound", tail[len(tail)-2:])
 		}
 		if got := f.guest.Kinds(); !kindsEqual(got, "hello", "bound", "state") {
 			t.Fatalf("guest kinds = %v, want hello, bound, state", got)
@@ -1001,8 +1009,12 @@ func TestRouteAdmissionTheFenceAfterADenialDropsWhatWasInTransitForTheReleasedHo
 		}
 		f.worker.Send(boundOf(t, again, 9))
 		f.settled()
-		if got := since(f.owner, tabSeen); !kindsEqual(got, "event", "loading", "bound") {
-			t.Fatalf("owner since = %v, want event, loading, bound", got)
+		if got := since(f.owner, tabSeen); !kindsEqual(got, "state", "event", "loading", "state", "bound", "bound") {
+			t.Fatalf("owner since = %v, want state, event, loading, state, bound, bound", got)
+		}
+		lastBound := f.owner.Received()[len(f.owner.Received())-1].(*link.BoundMessage)
+		if got := boundEntryIDs(lastBound); !slices.Equal(got, []int{0}) {
+			t.Fatalf("last bound holds = %v, want [0]", got)
 		}
 	})
 }
@@ -1127,6 +1139,378 @@ func TestRouteAdmissionTheFenceAfterADenialTheLinkLostBeforeThePongTheNextLinkHo
 			t.Fatalf("third kinds = %v, want hello, hold", got)
 		}
 	})
+}
+
+// --- a readmission is a rebinding (decision "Answers go past the window") -----------------------------------------------
+
+// Pi: "a readmission is a rebinding › marks the re-hold of an answered hold a rebinding, and holds one never answered again as a first hold (Astra's round-2 case)".
+func TestRouteAdmissionReadmissionMarksTheReHoldOfAnAnsweredHoldARebindingAndHoldsOneNeverAnsweredAgainAsAFirstHold(t *testing.T) {
+	raw := newRawWorkers(t, rawWorkerOptions{})
+	g := routeGated(t, relayedOptions{Resolve: raw.Resolve}, raw)
+	defer closeHosts(t, g.Tab, g.Server)
+	g.set("yes")
+	a, b := link.MemoryLinkPair()
+	must(t, g.Server.Accept(a, LinkOptions{Principal: ownerPrincipal(), Codec: testCodec()}, background))
+	owner := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+	owner.Next("hello")
+	holdPlaced(t, owner, 0)
+	g.settled()
+	worker := raw.At(t, 0)
+	answered := worker.Next("hold").(*link.HoldMessage)
+	worker.Send(boundOf(t, answered, 0))
+	worker.Send(stateMessage(t, answered, 1))
+	owner.Next("bound")
+	owner.Next("state")
+	// A second hold whose object's activation has not answered yet.
+	holdPlaced(t, owner, 1)
+	if second := worker.Next("hold").(*link.HoldMessage); second.Rebind {
+		t.Fatalf("first hold 1 had Rebind = true, want false")
+	}
+	g.set("no")
+	for range 2 {
+		owner.Next("failed")
+	}
+	g.set("yes")
+	for range 2 {
+		worker.Next("ping")
+		worker.Send(&link.PongMessage{})
+	}
+	g.settled()
+	// Both go upstream at once, behind their fences; only the answered one is a rebinding, which the worker binds
+	// under its window. The relay holds nothing back.
+	reholds := holdsOf(worker)
+	type holdRebind struct {
+		hold   int
+		rebind bool
+	}
+	got := make([]holdRebind, len(reholds))
+	for i, h := range reholds {
+		got[i] = holdRebind{hold: h.Hold, rebind: h.Rebind}
+	}
+	slices.SortFunc(got, func(a, b holdRebind) int { return a.hold - b.hold })
+	want := []holdRebind{{hold: 0, rebind: true}, {hold: 1, rebind: false}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("re-holds = %+v, want %+v", got, want)
+	}
+}
+
+// Pi: "a readmission is a rebinding › keeps a second readmission of the same tab hold under the window: its bound waits for an ack (Astra's round-1 case)".
+func TestRouteAdmissionReadmissionKeepsASecondReadmissionOfTheSameTabHoldUnderTheWindowItsBoundWaitsForAnAck(t *testing.T) {
+	g := routeGated(t, relayedOptions{}, nil)
+	defer closeHosts(t, g.Tab, g.Server)
+	g.set("yes")
+	g.set("yes", "guest")
+	// A guest's hold keeps the route's link to the worker: every readmission below is on that one link.
+	guest := rawTab(t, g.Server, guestPrincipal("S1"), link.PartLimits{})
+	holdPlaced(t, guest, 0)
+	guest.Next("bound")
+	a, b := link.MemoryLinkPair()
+	must(t, g.Server.Accept(a, LinkOptions{Principal: ownerPrincipal(), Codec: testCodec()}, background))
+	owner := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+	owner.Next("hello")
+	holdPlaced(t, owner, 0)
+	owner.Next("bound")
+	g.set("no")
+	owner.Next("failed")
+	g.set("yes")
+	// The first readmission: one slot was free.
+	owner.Next("bound")
+	g.set("no")
+	owner.Next("failed")
+	g.set("yes")
+	owner.Next("loading")
+	g.settled()
+	if got := g.Resolves(); !slices.Equal(got, []string{"session|S1"}) {
+		t.Fatalf("resolves = %v, want [session|S1]", got)
+	}
+	// Two bounds unacknowledged: the third is a push and waits.
+	if slices.Contains(owner.Kinds(), "bound") {
+		t.Fatalf("third bound arrived before ack: kinds = %v", owner.Kinds())
+	}
+	owner.Ack(link.Optional[int]{})
+	owner.Next("bound")
+}
+
+// Pi: "a readmission is a rebinding › spends one slot on re-holds the worker binds in different turns: one ack, one bound (Astra's round-2 case)".
+func TestRouteAdmissionReadmissionSpendsOneSlotOnReHoldsTheWorkerBindsInDifferentTurnsOneAckOneBound(t *testing.T) {
+	var seqMu sync.Mutex
+	var sendCh chan func()
+	g := routeGated(t, relayedOptions{
+		Resolve: func(_ contracts.Address, makeWorker func() resolved, _ context.Context) (resolved, error) {
+			res := makeWorker()
+			// An ordered link delivering each message in a turn of its own (as JS setImmediate / MessagePort does).
+			ch := make(chan func(), 256)
+			seqMu.Lock()
+			sendCh = ch
+			seqMu.Unlock()
+			go func() {
+				for fn := range ch {
+					fn()
+				}
+			}()
+			t.Cleanup(func() { close(ch) })
+			res.Link = &interceptLink{
+				Link: res.Link,
+				onSend: func(data []byte, send func([]byte)) {
+					copyBytes := append([]byte(nil), data...)
+					ch <- func() { send(copyBytes) }
+				},
+			}
+			return res, nil
+		},
+	}, nil)
+	defer closeHosts(t, g.Tab, g.Server)
+	g.set("yes")
+	a, b := link.MemoryLinkPair()
+	must(t, g.Server.Accept(a, LinkOptions{Principal: ownerPrincipal(), Codec: testCodec()}, background))
+	owner := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+	owner.Next("hello")
+	for _, id := range []int{0, 1} {
+		holdPlaced(t, owner, id)
+		owner.Next("bound")
+	}
+	g.set("no")
+	for range 2 {
+		owner.Next("failed")
+	}
+	g.set("yes")
+	for range 2 {
+		owner.Next("loading")
+	}
+	// Drain the ordered link and wait for both rebindings to be queued in the worker's provider.binding.
+	scopeEventually(t, "both rebindings queued at worker", func() bool {
+		worker := g.Worker("session|S1")
+		if worker == nil {
+			return false
+		}
+		waiting := 0
+		hostTurn(worker, func() {
+			for _, hl := range worker.(*chordHost).links {
+				for _, p := range hl.providers.values() {
+					waiting += p.binding.len()
+				}
+			}
+		})
+		return waiting == 2
+	})
+	_ = sendCh
+	g.settled()
+	if slices.Contains(owner.Kinds(), "bound") {
+		t.Fatalf("bound arrived before ack: kinds = %v", owner.Kinds())
+	}
+	owner.Ack(link.Optional[int]{})
+	owner.Next("bound")
+	g.settled()
+	// Still two unacknowledged: the rebindings ready at the slot went in one bound, no second one passes.
+	if slices.Contains(owner.Kinds(), "bound") {
+		t.Fatalf("second bound passed while two still unacknowledged: kinds = %v", owner.Kinds())
+	}
+}
+
+// Pi: "a readmission is a rebinding › keeps no closed route link for a denied holder that remains on its path (Astra's round-2 case)".
+func TestRouteAdmissionReadmissionKeepsNoClosedRouteLinkForADeniedHolderThatRemainsOnItsPathGC(t *testing.T) {
+	raw := newRawWorkers(t, rawWorkerOptions{})
+	g := routeGated(t, relayedOptions{Resolve: raw.Resolve}, raw)
+	defer closeHosts(t, g.Tab, g.Server)
+	g.set("yes")
+	owner := rawTab(t, g.Server, ownerPrincipal(), link.PartLimits{})
+	holdPlaced(t, owner, 0)
+	g.settled()
+	worker := raw.At(t, 0)
+	var old weak.Pointer[hostLink]
+	hostTurn(g.Server, func() {
+		for _, hl := range g.Server.(*chordHost).links {
+			if hl.role == linkRoleRoute {
+				old = weak.Make(hl)
+			}
+		}
+	})
+	if old.Value() == nil {
+		t.Fatal("expected a route hostLink on server")
+	}
+	held := worker.Next("hold").(*link.HoldMessage)
+	worker.Send(boundOf(t, held, 0))
+	owner.Next("bound")
+	// Acknowledged: no message in flight keeps the link.
+	g.settled()
+	g.set("no")
+	owner.Next("failed")
+	worker.Close()
+	g.settled()
+	if owner.Closed() {
+		t.Fatal("owner link closed unexpectedly")
+	}
+	expectCollected(t, old)
+}
+
+// Pi waiver: route-admission.test.ts "walks nothing on an ack after a readmission: each relayed ack takes its sender
+// off the front (Astra's round-2 case)" monkey-patches JS Array.prototype[Symbol.iterator] to count iterations over the
+// senders FIFO. In Go, providerSide.ack() in remote_provider.go pops p.sent[0] in O(1) directly with no slice iteration,
+// and Go cannot monkey-patch slice iteration; the relayed-ack FIFO behavior is covered by TestRelayWindow and the
+// readmission tests above.
+
+// Pi: "a first bound filtered at the relay › spends a hold's first answer even when the relay forwards it empty: every readmission after is a rebinding (Astra's round-8 case)".
+func TestRouteAdmissionFirstBoundFilteredAtRelaySpendsAHoldsFirstAnswerEvenWhenForwardedEmpty(t *testing.T) {
+	forEachCodec(t, func(t *testing.T) {
+		codec := testCodec()
+		var mu sync.Mutex
+		var held func()
+		type upstreamHold struct {
+			origin link.Optional[int]
+			rebind bool
+		}
+		var upstream []upstreamHold
+		g := routeGated(t, relayedOptions{
+			RouteCodec: codec,
+			Resolve: func(_ contracts.Address, makeWorker func() resolved, _ context.Context) (resolved, error) {
+				res := makeWorker()
+				wrapped := &interceptLink{
+					Link: res.Link,
+					onSend: func(raw []byte, send func([]byte)) {
+						if msg, err := codec.Decode(raw); err == nil {
+							if h, ok := msg.(*link.HoldMessage); ok && h.Hold == 17 {
+								mu.Lock()
+								upstream = append(upstream, upstreamHold{origin: h.Origin, rebind: h.Rebind})
+								mu.Unlock()
+							}
+						}
+						send(raw)
+					},
+					onRecv: func(raw []byte, deliver func([]byte)) {
+						if msg, err := codec.Decode(raw); err == nil {
+							if b, ok := msg.(*link.BoundMessage); ok && slices.ContainsFunc(b.Holds, func(e link.BoundEntry) bool { return e.Hold == 17 }) {
+								copyBytes := append([]byte(nil), raw...)
+								mu.Lock()
+								held = func() { deliver(copyBytes) }
+								mu.Unlock()
+								return
+							}
+						}
+						deliver(raw)
+					},
+				}
+				res.Link = wrapped
+				return res, nil
+			},
+		}, nil)
+		defer closeHosts(t, g.Tab, g.Server)
+		// A guest's hold keeps the route's link to the worker.
+		g.set("yes", "guest")
+		guest := rawTab(t, g.Server, guestPrincipal("S1"), link.PartLimits{})
+		holdPlaced(t, guest, 0)
+		guest.Next("bound")
+		g.set("yes")
+		a, b := link.MemoryLinkPair()
+		must(t, g.Server.Accept(a, LinkOptions{Principal: ownerPrincipal(), Codec: codec}, background))
+		tab := newRawPeer(t, b, rawPeerOptions{NoAck: true})
+		tab.Next("hello")
+		holdPlaced(t, tab, 17)
+		for round := range 5 {
+			g.settled()
+			if round < 2 {
+				scopeEventually(t, "held bound", func() bool {
+					mu.Lock()
+					defer mu.Unlock()
+					return held != nil
+				})
+			} else {
+				g.settled()
+			}
+			mu.Lock()
+			deliver := held
+			held = nil
+			mu.Unlock()
+			if deliver == nil {
+				break
+			}
+			if round < 4 {
+				g.set("no")
+			}
+			deliver()
+			g.settled()
+			if round < 4 {
+				g.set("yes")
+			}
+		}
+		if got := g.Resolves(); !slices.Equal(got, []string{"session|S1"}) {
+			t.Fatalf("resolves = %v, want [session|S1]", got)
+		}
+		mu.Lock()
+		gotUp := append([]upstreamHold(nil), upstream...)
+		mu.Unlock()
+		if len(gotUp) != 3 || gotUp[0].rebind || !gotUp[1].rebind || !gotUp[2].rebind {
+			t.Fatalf("upstream holds = %+v, want 3 with [false, true, true]", gotUp)
+		}
+		boundCount := 0
+		for _, msg := range tab.Received() {
+			if msg.Kind() == "bound" {
+				boundCount++
+			}
+		}
+		if boundCount > 3 {
+			t.Fatalf("bounds received = %d, want <= 3", boundCount)
+		}
+		for _, msg := range tab.Received() {
+			if msg.Kind() == "bound" || msg.Kind() == "state" {
+				tab.Ack(link.OriginOf(msg))
+			}
+		}
+		g.settled()
+		scopeEventually(t, "queued rebinding bound after acks", func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			return held != nil
+		})
+		mu.Lock()
+		finalDeliver := held
+		held = nil
+		mu.Unlock()
+		if finalDeliver == nil {
+			t.Fatal("expected queued rebinding bound after acks")
+		}
+		finalDeliver()
+		g.settled()
+		scopeEventually(t, "final bound delivered to tab", func() bool {
+			for _, msg := range tab.Received() {
+				if b, ok := msg.(*link.BoundMessage); ok && slices.Equal(boundEntryIDs(b), []int{17}) {
+					return true
+				}
+			}
+			return false
+		})
+		var last *link.BoundMessage
+		for _, msg := range tab.Received() {
+			if b, ok := msg.(*link.BoundMessage); ok {
+				last = b
+			}
+		}
+		if last == nil || !slices.Equal(boundEntryIDs(last), []int{17}) {
+			t.Fatalf("last bound = %+v, want [17]", last)
+		}
+	})
+}
+
+// interceptLink wraps a Link to inspect/intercept outgoing and incoming frames in tests.
+type interceptLink struct {
+	link.Link
+	onSend func([]byte, func([]byte))
+	onRecv func([]byte, func([]byte))
+}
+
+func (l *interceptLink) Send(data []byte) {
+	if l.onSend != nil {
+		l.onSend(data, l.Link.Send)
+		return
+	}
+	l.Link.Send(data)
+}
+
+func (l *interceptLink) OnMessage(listener func([]byte)) {
+	if l.onRecv != nil {
+		l.Link.OnMessage(func(data []byte) { l.onRecv(data, listener) })
+		return
+	}
+	l.Link.OnMessage(listener)
 }
 
 // --- across reloads (test 21) -------------------------------------------------------------------------------------------

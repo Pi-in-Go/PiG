@@ -766,12 +766,22 @@ func TestUpstreamAgentSessionCodemodeSummarizesUnionAndMultiLineOutputTypes(t *t
 	}
 	for name, want := range map[string]string{
 		"process": "process tool\n\nCodemode: `tools.process(args)` resolves to `{ action: \"start\", process } | { action: \"list\", processes, truncated? }`.",
-		"entries": "entries tool\n\nCodemode: `tools.entries(args)` resolves to a value; `await describeTool(\"entries\")` shows its type.",
+		"entries": "entries tool\n\nCodemode: `tools.entries(args)` resolves to a value; `await api(\"entries\")` shows its type.",
 		"count":   "count tool\n\nCodemode: `tools.count(args)` resolves to `number`.",
 	} {
 		if got := description(name); got != want {
 			t.Errorf("description(%s) = %q, want %q", name, got, want)
 		}
+	}
+	// pi.getAllTools() reports outputSchema (Pi 4d1a0f0fa).
+	var foundCountOutput string
+	for _, info := range h.session.GetAllTools() {
+		if info.Name == "count" {
+			foundCountOutput = string(info.OutputSchema)
+		}
+	}
+	if foundCountOutput != `{"type":"number"}` {
+		t.Errorf("GetAllTools count OutputSchema = %q, want {\"type\":\"number\"}", foundCountOutput)
 	}
 }
 

@@ -498,7 +498,7 @@ type child struct {
 	idleSince int64
 	// idleStop: an idle stop is queued (checked again when it runs).
 	idleStop bool
-	// runs is what the child runs, as a rollout's turn decides from it (ERNDL-1296).
+	// runs is what the child runs, as a rollout's turn decides from it (ERNDL-1296, ERNDL-1548): digests with their plugin directories.
 	runs childRuns
 	// gone is closed once its exit was published (left): its address's next start may go on.
 	gone     chan struct{}

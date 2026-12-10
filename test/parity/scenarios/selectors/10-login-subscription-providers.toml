@@ -16,17 +16,17 @@
 #   OpenRouter ✦ • not configured
 #   Anthropic • not configured
 #   GitHub Copilot ✓ stored
+#   Google AI Ultra plan • not configured
 #   Kimi For Coding • not configured
 #   Meta • not configured
 #   OpenAI • not configured
-#   OpenAI Codex • not configured
+#   (1/10)
 #
-# The prefix list above is the Pi 1.5.1 probe: Pi 1.0.0 had no preferred partners and listed Anthropic first.
-# Pi 1.5.1 (provider-brand.ts, oauth-selector.ts isPreferredProvider) lists the preferred partners "Radius ✦" and "OpenRouter ✦" first,
-# ahead of Anthropic (probed with both binaries); the selected Radius name is animated (masked below). Later entries (xAI) sort after
-# OpenAI Codex. This crop ends after OpenAI Codex and excludes only those later entries. Kimi's
-# appearance verifies provider registration/name wiring; its device-flow and
-# refresh behavior require separate caller-path evidence.
+# The prefix list above is the Pi 1.9.0 probe: Pi 1.5.1 (provider-brand.ts, oauth-selector.ts isPreferredProvider) lists the preferred
+# partners "Radius ✦" and "OpenRouter ✦" first, ahead of Anthropic (probed with both binaries); the selected Radius name is animated
+# (masked below). Pi 1.9.0 added Google AI Ultra plan (enabled in PiG via PIG_GOOGLE_AI_ULTRA_CLIENT_ID/SECRET per D26), pushing
+# OpenAI Codex and xAI onto page 2 beyond the 8 visible rows. Kimi's appearance verifies provider registration/name wiring; its
+# device-flow and refresh behavior require separate caller-path evidence.
 #
 # Each Enter waits for the previous screen so the next selector owns the key before it is sent.
 
@@ -49,7 +49,7 @@ ready_pattern_pi = "(auto)"
 ready_timeout_seconds = 25
 capture_start = "Select provider to configure"
 # Keep the original row boundary when ANSI separates the name and status; the captured ANSI itself is still compared.
-capture_end_regex = 'OpenAI Codex(?:\x1b\[[0-9;]*m)* • not configured'
+capture_end_regex = 'OpenAI(?:\x1b\[[0-9;]*m)* • not configured'
 
 [[tmux.steps]]
 keys = ["/login", "Enter"]
@@ -59,13 +59,13 @@ settle_seconds = 1
 
 [[tmux.steps]]
 keys = ["Enter"]
-wait_contains = ["Select provider to configure:", "OpenAI Codex • not configured"]
+wait_contains = ["Select provider to configure:", "OpenAI • not configured"]
 wait_timeout_seconds = 10
 settle_seconds = 1
 
 # Both binaries use the same light-theme credential fixture; the former normalized comparison concealed different seeded themes.
 [env]
-pig = ["PIG_TEST_FAUX=1", "PIG_HOME=testdata/pig-home", "PIG_CODING_AGENT_DIR=testdata/pi-agent"]
+pig = ["PIG_TEST_FAUX=1", "PIG_HOME=testdata/pig-home", "PIG_CODING_AGENT_DIR=testdata/pi-agent", "PIG_GOOGLE_AI_ULTRA_CLIENT_ID=parity-test-client-id", "PIG_GOOGLE_AI_ULTRA_CLIENT_SECRET=parity-test-client-secret"]
 pi = ["PI_CODING_AGENT_DIR=testdata/pi-agent", "PI_SKIP_VERSION_CHECK=1"]
 pig_args = ["--no-extensions", "--session-dir", "{{TEMP}}/sessions"]
 pi_args = ["--session-dir", "{{TEMP}}/sessions"]
@@ -78,9 +78,9 @@ both_contain = [
   "Select provider to configure",
   "Anthropic • not configured",
   "GitHub Copilot ✓ stored",
+  "Google AI Ultra plan • not configured",
   "Kimi For Coding • not configured",
   "OpenAI • not configured",
-  "OpenAI Codex • not configured",
 ]
 runs = 3
 

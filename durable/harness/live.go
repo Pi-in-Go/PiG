@@ -78,8 +78,10 @@ type NestedToolSummary struct {
 	Error      string    `json:"error,omitempty"`
 }
 
-// RetryStatus is a durable backoff before the next attempt.
+// RetryStatus is a durable backoff before the next attempt: scheduled `from` (the scheduling commit's `now`), due `at`,
+// so a client that joins during it can show how much of it has passed.
 type RetryStatus struct {
+	From  float64 `json:"from"`
 	At    float64 `json:"at"`
 	Error string  `json:"error"`
 }
@@ -227,10 +229,11 @@ type LiveState struct {
 // and a slot holds output only while running, so every base is small.
 var LiveDoc = durable.DefineDoc(durable.DocDefinition[LiveState]{
 	Kind:    "pi.live",
-	Version: 3,
+	Version: 4,
 	// Version 1 named a compaction's trigger `reason`, in `compactions` and `compactionFailure`. Versions 1 and 2 (as
 	// builds before `run.turns` stored it) may lack `run.turns`: a run in flight across the upgrade counts its turns
-	// from 0. Version 2 already names the trigger `trigger`, so renaming leaves it alone.
+	// from 0. Version 2 already names the trigger `trigger`, so renaming leaves it alone. Versions 1 to 3 stored a
+	// retry backoff without its start `from`: a pending one gets `from = at`, a backoff of unknown length shown as due.
 	Migrate: func(value durable.JsonObject, _ int) (LiveState, error) {
 		live := value.Clone()
 		if run, ok := value.Get("run"); ok {
@@ -240,11 +243,14 @@ var LiveDoc = durable.DefineDoc(durable.DocDefinition[LiveState]{
 			}
 			live.Set("run", migrated)
 		}
+		if generation, ok := value.Get("generation"); ok {
+			live.Set("generation", startRetry(generation.(durable.JsonObject)))
+		}
 		if list, ok := value.Get("compactions"); ok {
 			statuses, _ := list.([]any)
 			renamed := make([]any, len(statuses))
 			for i, status := range statuses {
-				renamed[i] = renameReason(status.(durable.JsonObject))
+				renamed[i] = startRetry(renameReason(status.(durable.JsonObject)))
 			}
 			live.Set("compactions", renamed)
 		}
@@ -295,6 +301,28 @@ func renameReason(value durable.JsonObject) durable.JsonObject {
 		renamed.Set(key, field)
 	}
 	return renamed
+}
+
+// startRetry gives a generation or compaction status whose pending retry, stored before version 4, `from = at`.
+func startRetry(value durable.JsonObject) durable.JsonObject {
+	raw, ok := value.Get("retry")
+	if !ok {
+		return value
+	}
+	retry, ok := raw.(durable.JsonObject)
+	if !ok {
+		return value
+	}
+	migrated := value.Clone()
+	started := delta.NewJsonObject(retry.Len() + 1)
+	if at, ok := retry.Get("at"); ok {
+		started.Set("from", at)
+	}
+	for key, field := range retry.All() {
+		started.Set(key, field)
+	}
+	migrated.Set("retry", started)
+	return migrated
 }
 
 // ProgressCommit is how the progress throttles commit a partial answer and running tool output into pi.live: deferred, so

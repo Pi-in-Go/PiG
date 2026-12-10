@@ -138,7 +138,7 @@ func ownTuple(message Message) string {
 		//portlint:allow utf16units head is jsonText's output, ending in the one-byte ASCII ']' that is also one code unit; dropped as .slice(0, -1) at text.ts:77
 		head = head[:len(head)-1]
 		// Optional trailing fields: an absent one in the middle is null, absent ones at the end are left out.
-		optional := []any{nil, nil, nil, nil, nil, nil}
+		optional := []any{nil, nil, nil, nil, nil, nil, nil}
 		if typed.Principal != nil {
 			optional[0] = typed.Principal
 		}
@@ -156,6 +156,9 @@ func ownTuple(message Message) string {
 		}
 		if typed.Follows != nil {
 			optional[5] = []any{intList(typed.Follows.Members), float64(typed.Follows.N)}
+		}
+		if typed.Rebind {
+			optional[6] = true
 		}
 		for len(optional) > 0 && optional[len(optional)-1] == nil {
 			optional = optional[:len(optional)-1]
@@ -415,7 +418,7 @@ func fromFields(fields []any, rest []byte) Message {
 		}
 		return message
 	case "H":
-		arity(6, 7, 8, 9, 10, 11, 12)
+		arity(6, 7, 8, 9, 10, 11, 12, 13)
 		address := list(f[5])
 		if len(address) != 2 {
 			fail("text: an address is a pair")
@@ -460,6 +463,13 @@ func fromFields(fields []any, rest []byte) Message {
 				members[i] = asInt(m)
 			}
 			message.Follows = &FollowSet{Members: members, N: asInt(pair[1])}
+		}
+		if rebind := optional(12); rebind != nil {
+			flag, ok := rebind.(bool)
+			if !ok || !flag {
+				failWith(errSchema)
+			}
+			message.Rebind = true
 		}
 		return message
 	case "F":

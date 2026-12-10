@@ -114,3 +114,22 @@ func TestCreateMcpResultSchemaTreatsFalsyOutputSchemasAsAbsent(t *testing.T) {
 		jsonEqual(t, decoded.Properties.StructuredContent, tc.want)
 	}
 }
+
+func TestCreateMcpResultSchemaTitlesContentBlockSchemaMcpContent(t *testing.T) {
+	raw := mcp.CreateMcpResultSchema(nil)
+	var decoded struct {
+		Properties struct {
+			Content struct {
+				Items struct {
+					Title string `json:"title"`
+				} `json:"items"`
+			} `json:"content"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got := decoded.Properties.Content.Items.Title; got != "McpContent" {
+		t.Fatalf("content.items.title = %q, want %q", got, "McpContent")
+	}
+}

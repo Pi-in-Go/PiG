@@ -125,6 +125,7 @@ func (m Model) aiChatModel() *ai.Model {
 		},
 		Input: slices.Clone(m.Input), ThinkingLevelMap: thinking,
 		ProviderMeta: ai.ProviderMetadata{ProviderID: m.Provider, API: ai.API(m.API), BaseURL: m.BaseURL, Compat: compat, Reasoning: m.Reasoning},
+		Rank:         float64(m.Rank), Label: m.Label,
 	}
 }
 

@@ -368,3 +368,11 @@ paths = ["docs/internal/handoffs/next/rows/chord-ui.md"]
 version = "1.5.1"
 reason = "Historical lane handoff note moved from handoffs/ to docs/internal/handoffs/."
 paths = ["docs/internal/handoffs/next/rows/PinLane151.md"]
+
+[[record]]
+version = "1.8.0"
+reason = "Historical Pi 1.8.0 bug-ledger entry and pre-v1.9.0 parity batch changelog fragment."
+paths = [
+  "docs/site/docs/bug-ledger.md",
+  "changelog.d/port-batch-1891b7dac2.md",
+]

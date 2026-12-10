@@ -1881,6 +1881,26 @@
       ]
     },
     {
+      "id": "BF-086d180",
+      "title": "Terminate the process group of a stdio MCP server that exited on its own so orphaned child processes do not…",
+      "symptom": "Terminate the process group of a stdio MCP server that exited on its own so orphaned child processes do not linger (Pi v1.9.0).",
+      "rootCause": "StdioTransport only killed the process group on explicit Close, leaving grandchild processes alive when the server wrapper exited on its own",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Terminate the process group of a stdio MCP server that exited on its own so orphaned child processes do not linger (Pi v1.9.0).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "086d180822",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-0885ded",
       "title": "A connection to an extension process ends when it is closed or fails even while the host's queue of incoming…",
       "symptom": "A connection to an extension process ends when it is closed or fails even while the host's queue of incoming frames is full.",
@@ -8146,8 +8166,7 @@
         }
       ],
       "tests": [
-        "coding/codemode_output_summary_test.go::TestCodemodeSummarizesUnionAndMultiLineOutputTypesInsteadOfInliningThem",
-        "coding/extension/builtin/codemode/reach_describe_test.go::TestDescribeOutputDescribesTheFieldsOfObjectFieldsOneLevelDeep"
+        "coding/codemode_output_summary_test.go::TestCodemodeSummarizesUnionAndMultiLineOutputTypesInsteadOfInliningThem"
       ]
     },
     {
@@ -19596,7 +19615,6 @@
         "coding/cli/session_resume_ui_test.go::TestInteractiveResumeIntoAnUntrustedProjectPromptsForTrust",
         "coding/cli/session_resume_ui_test.go::TestInteractiveResumeWithAMissingCWDShowsPisStatuses",
         "env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime",
-        "env/ssh_timeout_test.go::TestRunSshTimeoutTerminatesTheChildAndFailsWithoutWaitingForItsOutputToClose",
         "internal/codingagent/interactive_runtime_host_test.go::TestNewInteractiveModeRoutesSessionWorkThroughItsRuntimeHost",
         "internal/codingagent/interactive_runtime_host_test.go::TestNewInteractiveModeWithoutRuntimeHostCannotImport"
       ]
@@ -22076,6 +22094,27 @@
       ]
     },
     {
+      "id": "BF-58f7044",
+      "title": "Warn when `keybindings.json` cannot be parsed instead of silently ignoring parse errors (Pi v1.9.0, #12818)",
+      "symptom": "Warn when `keybindings.json` cannot be parsed instead of silently ignoring parse errors (Pi v1.9.0, #12818).",
+      "rootCause": "keybindings loader discarded JSON parse failures without recording a load error for interactive mode to surface",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Warn when `keybindings.json` cannot be parsed instead of silently ignoring parse errors (Pi v1.9.0, #12818).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "58f7044001",
+          "date": "2026-12-08",
+          "pr": "12818"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-58f8238",
       "title": "Nightly `windows-concurrency-stress` now restores and links the cached Windows pinned Pi oracle before…",
       "symptom": "Nightly `windows-concurrency-stress` now restores and links the cached Windows pinned Pi oracle before running `automation/ci/windows-concurrency-stress.sh`, fixing missing `proper-lockfile` module failures in Go+Pi lock interop tests, and scheduled `ci.yml` / `nightly.yml` runs skip redundant work on an unchanged `main` while preserving the 5-day cache refresh cadence and stochastic nightly jobs.",
@@ -22214,6 +22253,25 @@
         "internal/codingagent/custom_editor_test.go::TestCustomEditorEscapeOverAutocompleteGoesToTheEditor",
         "internal/codingagent/interactive_test.go::TestInteractiveMode_EscapeClosesAutocompleteDuringCompactionWithoutAborting"
       ]
+    },
+    {
+      "id": "BF-599ca39",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "Fixes four v1.9.0 round-3 regressions caused by upstream changes and stale generated artifacts: - internal/pigdocs: regenerate pages.zst and pages_gen.go after content/codemode.md changed. - internal/codingagent/llama: preserve absence of rank on restored Model and ClassifierModel entries during JSON marshaling instead of emitting rank:0 when stored entries had no rank field.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "599ca3961e",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-59b5dae",
@@ -22506,6 +22564,25 @@
         "internal/execfile/execfile_unix_test.go::TestStartAfterWriteIsNeverBusy",
         "internal/execfile/execfile_unix_test.go::TestWriteLeavesNoDescriptorOpen"
       ]
+    },
+    {
+      "id": "BF-5ad8fd2",
+      "title": "fix(chord): bind loaded facets to plugin directory and track LoadedScript in runs (ERNDL-1548)",
+      "symptom": "fix(chord): bind loaded facets to plugin directory and track LoadedScript in runs (ERNDL-1548)",
+      "rootCause": "Port upstream ERNDL-1548 (,,): - Add surfaces.LoadedScript {Digest, Dir}, SetEntry.Dir, and LoadedFacets.Scripts() - Re-evaluate loaded facets on reload when either digest or plugin dir changes - Update PluginRuntime.Runs, NodeHost runs wire/snapshot, and vendored TS runtime/loaded/client/index + manifest hashes - Update workers.Runs, StartSet.Scripts, SameStart, RunsAll, and control JSON encoding to compare {Digest, Dir}",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "5ad8fd28b8",
+          "date": "2026-12-08"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-5af3a18",
@@ -23782,7 +23859,6 @@
         "codemode/declarations_test.go::TestResolveSchemaRefReturnsNothingForRemoteMissingAndMalformedReferences",
         "codemode/upstream_oracle_test.go::TestSchemaToTypeMatchesPi",
         "codemode/upstream_oracle_test.go::TestToolOutputTypeMatchesPi",
-        "coding/extension/builtin/codemode/description_helpers_test.go::TestMalformedRefInAToolSchemaRendersAsUnknownInTheDescription",
         "coding/extension/builtin/codemode/schema_uri_error_test.go::TestExecuteRunsWithAToolSchemaWithMalformedRefEncoding",
         "coding/extension/builtin/codemode/tool_refs_pi_test.go::TestDescribeOutputSummarizesFieldsBehindLocalSchemaReferences",
         "coding/extension/builtin/toolsearch/schema_refs_pi_test.go::TestSchemaRefsFollowsEscapedPointerSegments",
@@ -31346,6 +31422,32 @@
       "tests": []
     },
     {
+      "id": "BF-72622cd",
+      "title": "fix(codemode,mcp): update vendored SDK, description parity, and MCP prompt tests for v1.9.0",
+      "symptom": "fix(codemode,mcp): update vendored SDK, description parity, and MCP prompt tests for v1.9.0",
+      "rootCause": "- coding/extension/host/subprocess: provide on() and getActiveTools() on mock pi in TestPiCodemodeRunsFromTheVendoredSDK (v1.9.0 createCodemodeExtension registers before_agent_start). - coding/extension/builtin/codemode: match JS Map last-write-wins semantics for duplicate namespace names in CreateCodemodeSection; restore v1.9.0 description_oracle_test.go probing createCodemodeToolDefinition().description and createCodemodeSection. - test/parity: update 79-codemode-tool-description scenario and codemode-description-pi.mjs for v1.9.0 createCodemodeToolDefinition/createCodemodeSection. - coding/cli: update TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt and…",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "72622cd00c",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": [
+        "coding/cli/mcp_builtin_binary_test.go::TestBuiltinMCPExtensionConnectsServersRegisteredByExtensions",
+        "coding/cli/mcp_builtin_binary_test.go::TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt",
+        "coding/extension/builtin/codemode/description_oracle_test.go::TestCodemodeDescriptionMatchesPi",
+        "coding/extension/builtin/codemode/description_oracle_test.go::TestCodemodeDescriptionProbesDump",
+        "coding/extension/builtin/codemode/description_oracle_test.go::TestCodemodeDescriptionProbesParity",
+        "coding/extension/host/subprocess/runtime_node_vendored_test.go::TestPiCodemodeRunsFromTheVendoredSDK"
+      ]
+    },
+    {
       "id": "BF-72bf4f2",
       "title": "extensions (MCP): a server an extension registers at run time (`pi.registerMcpServer` and its SDK forms)…",
       "symptom": "extensions (MCP): a server an extension registers at run time (`pi.registerMcpServer` and its SDK forms) reached the built-in MCP extension only after the call had returned, and a second server registered while an earlier one was still connecting waited until that connection attempt had ended or timed out.",
@@ -34521,6 +34623,25 @@
       ]
     },
     {
+      "id": "BF-7f6fdef",
+      "title": "fix(durable): minimal patching for out-of-order prompt sections and tools (ERNDL-1609)",
+      "symptom": "fix(durable): minimal patching for out-of-order prompt sections and tools (ERNDL-1609)",
+      "rootCause": "Ports upstream +: - Replace planTools and order-rewriting planSections with minimal section patching and ai.GetToolStateChanges in PlanSystemEntry. - Keep PlanSystemEntries wrapper for existing callers (e.g. prompt_pi_oracle_test.go). - Update GenerationTask prepare phase and thresholdCompaction to take a single optional *SystemDraft.",
+      "rootCauseSource": "commit",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "7f6fdefc7c",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-7f9ca19",
       "title": "fix: relocate the transcript wire encoders' perf annotations; raise the headless default size ceilings for…",
       "symptom": "fix: relocate the transcript wire encoders' perf annotations; raise the headless default size ceilings for the Pi pin",
@@ -35329,6 +35450,25 @@
         {
           "hash": "82253c81c3",
           "date": "2026-10-31"
+        }
+      ],
+      "tests": []
+    },
+    {
+      "id": "BF-8239d34",
+      "title": "fix(chord/surfaces): restore intl_gen.go for pinned Node v24.22.2 (ICU 78.3)",
+      "symptom": "fix(chord/surfaces): restore intl_gen.go for pinned Node v24.22.2 (ICU 78.3)",
+      "rootCause": "Commit accidentally regenerated chord/next/surfaces/intl_gen.go with Node v24.14.1 (ICU 78.2) instead of the pinned Node v24.22.2 (ICU 78.3) in .node-version, causing ko/fr-CH formatting regressions and CI driftNode ICU mismatch failures.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "8239d34126",
+          "date": "2026-12-10"
         }
       ],
       "tests": []
@@ -36597,6 +36737,25 @@
       "tests": [
         "internal/codingagent/footer_startup_thinking_test.go::TestNewFooterShowsTheSessionThinkingLevelBeforeTheStartupBind"
       ]
+    },
+    {
+      "id": "BF-878790d",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- durable/core/host/cf/src/host.ts \u0026 timers.ts: dispose timers on HostSession.discard() and unref background (timerClass === 2) timers in TimeoutTimers so discarded/unclosed sessions do not hold the Node event loop open.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "878790da78",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-87a6ac5",
@@ -39063,6 +39222,34 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-90d6a2d",
+      "title": "Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their…",
+      "symptom": "Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).",
+      "rootCause": "plugin path containment checked HasDotDotPrefix on relative paths, misclassifying dot-dot-prefixed filenames as parent traversal",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "90d6a2de6a",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": [
+        "chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestInsideAndWithinWin32PathRulesERNDL1588",
+        "chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestResolveWin32PreservesDotDotDotAndDrivelessPathsERNDL1588",
+        "chord/nextnode/plugins/plugins_erndl1588_test.go::TestBuildFacetDotDotNamedFolderIsOwnNotCopiedERNDL1588",
+        "chord/nextnode/plugins/plugins_erndl1588_test.go::TestDiscoverListsDotDotNamedFolderInsidePackageERNDL1588",
+        "chord/nextnode/plugins/plugins_erndl1588_test.go::TestWatcherDirtiesPluginForDotDotNamedFolderERNDL1588",
+        "chord/nextnode/plugins/plugins_erndl1588_test.go::TestWithinIncludesDirItselfAndDotDotNamesERNDL1588",
+        "chord/nextnode/plugins/plugins_inside_test.go::TestInsideIsAPathUnderADirectoryIncludingDotDotNames"
+      ]
     },
     {
       "id": "BF-90f6908",
@@ -47241,6 +47428,25 @@
       ]
     },
     {
+      "id": "BF-a6b9b9d",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Deduplicate pi.live retry backoff object construction in durable/core/turn (retryObj, generationRetryObj) and group retryOrFail closure captures into a single struct, reducing TinyGo escape-analysis alloc sites in turn from 671 back to 665 (matching durable/core/budget/allocs.json with no ceiling raise). - Regenerate durable/core/session/hopcost/testdata/{ticks,session_ticks,gated_ticks}.json via node tools/gen-hopticks.mjs to record the v1.9.0 pin SHA (; tick counts unchanged).",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a6b9b9dd30",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-a6dba1d",
       "title": "Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock…",
       "symptom": "Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock `fetch` option propagation (`tierA-12822`), `llama` provider request/error handling (`tierB-12903`), and `packagemanager` reconciliation edge cases (`tierA-12817`).",
@@ -52464,6 +52670,34 @@
         "durable/core/turn/classify_carried_test.go::TestConnectionClosedIsRetryable",
         "durable/core/turn/classify_carried_test.go::TestStreamCutShortMidReplyIsRetryable",
         "extensions/sdk/pi_ai_helpers_test.go::TestConnectionClosedIsRetryable"
+      ]
+    },
+    {
+      "id": "BF-bebe9e9",
+      "title": "Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish…",
+      "symptom": "Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish exiting, and make `runSsh` stop on cancellation and settle only after `ssh` exits (upstream `d1e8cced2`).",
+      "rootCause": "Connection.Close returned before closing transports and spawned daemons finished exiting, and runSsh returned on timeout or cancellation before waiting for the ssh child process to exit",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish exiting, and make `runSsh` stop on cancellation and settle only after `ssh` exits (upstream `d1e8cced2`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "bebe9e99a9",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": [
+        "env/connection_close_d1e8cced2_test.go::TestConnectionCloseStopsStartInFlightAndWaits",
+        "env/connection_close_d1e8cced2_test.go::TestConnectionCloseWaitsForDaemonProcessExit",
+        "env/connection_close_d1e8cced2_test.go::TestConnectionCloseWaitsForTransportTeardown",
+        "env/connection_close_d1e8cced2_test.go::TestRunSshAlreadyCancelledReturnsStoppedError",
+        "env/connection_close_d1e8cced2_test.go::TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "env/connection_close_d1e8cced2_test.go::TestSshConnectionCloseStopsDetectionAndWaitsForSshExit",
+        "env/ssh_timeout_test.go::TestRunSshTimeoutTerminatesTheChildAndWaitsForExit"
       ]
     },
     {
@@ -64702,8 +64936,7 @@
       ],
       "tests": [
         "env/connection_teardown_signal_test.go::TestConnectionTeardownEndsTheDaemonWithSIGTERM",
-        "env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime",
-        "env/ssh_timeout_test.go::TestRunSshTimeoutTerminatesTheChildAndFailsWithoutWaitingForItsOutputToClose"
+        "env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime"
       ]
     },
     {
@@ -73313,7 +73546,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 53,
+    "Follow-up to unreleased work": 54,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "test-only": 1

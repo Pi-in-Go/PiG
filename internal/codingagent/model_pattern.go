@@ -422,18 +422,31 @@ func selectFuzzy(matches []RuntimeModel, usable func(string) bool) (ModelReferen
 
 // bestFuzzyMatch prefers aliases over dated versions, then the latest; upstream sorts with String.prototype.localeCompare, descending.
 func bestFuzzyMatch(matches []RuntimeModel) *RuntimeModel {
-	var aliases []RuntimeModel
+	if len(matches) == 0 {
+		return nil
+	}
+	// A provider's rank goes first: "qwen3.8" must not pick llama.cpp's draft model over the preset using it.
+	lowestRank := matches[0].Rank
+	for _, model := range matches[1:] {
+		if model.Rank < lowestRank {
+			lowestRank = model.Rank
+		}
+	}
+	var ranked []RuntimeModel
 	for _, model := range matches {
+		if model.Rank == lowestRank {
+			ranked = append(ranked, model)
+		}
+	}
+	var aliases []RuntimeModel
+	for _, model := range ranked {
 		if isAlias(model.ID) {
 			aliases = append(aliases, model)
 		}
 	}
-	candidates := slices.Clone(matches)
+	candidates := ranked
 	if len(aliases) > 0 {
 		candidates = aliases
-	}
-	if len(candidates) == 0 {
-		return nil
 	}
 	collator := localecompare.NewCollator()
 	sortx.Stable(candidates, func(a, b RuntimeModel) int {

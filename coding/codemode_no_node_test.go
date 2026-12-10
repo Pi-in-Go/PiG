@@ -55,11 +55,19 @@ func TestCodemodeRunsMCPStyleToolsWithoutNodeOnPath(t *testing.T) {
 			description = tool.Schema().Description
 		}
 	}
-	// Pi 1.2.0 decouples MCP from codemode (24382bed/c661bc57): declarations.ts renders a CallToolResult-shaped output schema as
-	// its own type, and the description has no "Shared MCP Types" section.
-	const declared = "mcp__docs__search(args: { query: string; }): Promise<{ _meta?: { [key: string]: unknown; }; content: Array<{ [key: string]: unknown; }>; isError?: boolean; structuredContent?: { hits: Array<string>; }; }>;"
-	if !strings.Contains(description, "### `mcp__docs__search`") || !strings.Contains(description, declared) || strings.Contains(description, "CallToolResult") || strings.Contains(description, "Shared MCP Types") {
-		t.Errorf("the description does not declare the MCP tool's output schema as its own type:\n%s", description)
+	// Pi 1.9.0 codemode moves tool declarations behind api(...) instead of inlining them in the description;
+	// declarations.ts still renders a CallToolResult-shaped output schema as its own type with no "Shared MCP Types" section.
+	if !strings.Contains(description, "return await api(...)") || strings.Contains(description, "CallToolResult") || strings.Contains(description, "Shared MCP Types") {
+		t.Errorf("unexpected codemode description:\n%s", description)
+	}
+	apiResult := codemodeRun(t, h, `return await api("mcp__docs__search");`)
+	if apiResult.IsError {
+		t.Fatalf("api() failed: %s", codemodeResultText(t, apiResult))
+	}
+	apiText := codemodeResultText(t, apiResult)
+	const declared = "tools.mcp__docs__search(args: { query: string }): Promise<{ content: object[]; structuredContent?: { hits: string[] }; isError?: boolean; _meta?: object }>;"
+	if !strings.Contains(apiText, declared) || strings.Contains(apiText, "CallToolResult") || strings.Contains(apiText, "Shared MCP Types") {
+		t.Errorf("api() does not declare the MCP tool's output schema as its own type:\n%s", apiText)
 	}
 	result := codemodeRun(t, h, `
 		const result = await tools.mcp__docs__search({ query: "wazero" });

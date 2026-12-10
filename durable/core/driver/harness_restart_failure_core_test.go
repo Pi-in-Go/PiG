@@ -382,7 +382,7 @@ func TestCoreAGenerationInterruptedWhileTheModelAnswers(t *testing.T) {
 			// The backoff showed in pi.live with why.
 			pollUntil(t, "the views to be delivered", func() bool { return hasRetrying(recording.Live()) != nil })
 			retry := hasRetrying(recording.Live())
-			if retry.Attempt != 1 || retry.Retry.Error != "The host stopped while the model was answering, on attempt 1" || retry.Message != nil || retry.Deferred != nil {
+			if retry.Attempt != 1 || retry.Retry.From <= 0 || retry.Retry.At < retry.Retry.From || retry.Retry.Error != "The host stopped while the model was answering, on attempt 1" || retry.Message != nil || retry.Deferred != nil {
 				t.Fatalf("retry generation = %s", restartJSON(t, retry))
 			}
 			attempted := false
@@ -434,7 +434,7 @@ func TestCoreAGenerationInterruptedWhileTheModelAnswers(t *testing.T) {
 			if record.Restarts != 0 {
 				t.Fatalf("restarts = %d, want none", record.Restarts)
 			}
-			want := &harness.LiveGeneration{Attempt: 1, Retry: &harness.RetryStatus{At: now + 60_000, Error: "The host stopped while the model was answering, on attempt 1"}}
+			want := &harness.LiveGeneration{Attempt: 1, Retry: &harness.RetryStatus{From: now, At: now + 60_000, Error: "The host stopped while the model was answering, on attempt 1"}}
 			if generation := restartLive(t, h, root).Generation; !reflect.DeepEqual(generation, want) {
 				t.Fatalf("generation = %s, want %s", restartJSON(t, generation), restartJSON(t, want))
 			}
@@ -828,7 +828,7 @@ func TestCoreCrashEdges(t *testing.T) {
 			expectRestartDone(t, restartSettled(t, id, h))
 			pollUntil(t, "the views to be delivered", func() bool { return hasRetrying(recording.Live()) != nil })
 			retry := hasRetrying(recording.Live())
-			if retry.Attempt != 1 || retry.Retry.Error != "The host stopped while the deferred answer was fetched, on attempt 1" {
+			if retry.Attempt != 1 || retry.Retry.From <= 0 || retry.Retry.At < retry.Retry.From || retry.Retry.Error != "The host stopped while the deferred answer was fetched, on attempt 1" {
 				t.Fatalf("retry generation = %s", restartJSON(t, retry))
 			}
 			polled := false

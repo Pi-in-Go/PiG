@@ -45,6 +45,7 @@ var upstreamFiles = []string{
 	"packages/coding-agent/src/core/cache-warmer.ts",
 	"packages/coding-agent/src/core/session-manager.ts",
 	"packages/coding-agent/src/core/model-registry.ts",
+	"packages/coding-agent/src/core/provider-composer.ts",
 	"packages/coding-agent/src/core/messages.ts",
 	"packages/coding-agent/src/core/slash-commands.ts",
 	"packages/coding-agent/src/core/source-info.ts",

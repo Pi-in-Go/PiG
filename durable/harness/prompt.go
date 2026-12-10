@@ -58,19 +58,18 @@ func RenderSections(ctx context.Context, sections []*durable.PromptSection, inpu
 	return desired, nil
 }
 
-type toolChanges struct {
-	toolsRemoved []ai.ToolReference
-	toolsAdded   []ai.ToolSchema
-}
-
-// PlanSystemEntries plans the pi.system entries that make the replayed sections and tools of view equal desired and tools in values and order.
+// PlanSystemEntry plans the pi.system entry that makes the replayed sections and tools of view equal desired and tools in values;
+// nil when they are equal already.
 //
-//   - A head marker with no later pi.system entry in context: one complete baseline that omits every retained earlier pi.system entry, written even when it restates the replayed values.
-//   - Otherwise, when a minimal section patch would leave a different order: remove every shown section, then re-add every desired section in order.
-//   - Otherwise the minimal patch of changed values and removals, or nothing.
-//
-// Tool changes ride on the last planned entry, or on one entry of their own.
-func PlanSystemEntries(view durable.ContextView, desired *OrderedMap[string], tools []ai.ToolSchema, timestamp int64) []SystemDraft {
+//   - A head marker with no later pi.system entry in context: a complete baseline in the desired order that omits every
+//     retained earlier pi.system entry, written even when it restates the replayed values.
+//   - Otherwise the minimal section patch (changed values, new sections, nil removals) with the minimal tool changes
+//     (pi-ai's GetToolStateChanges, as the coding agent declares them: new and changed declarations added, gone and
+//     changed ones removed). A section keeps the place the model has it in, also when its value changes; a new one or one
+//     that comes back appends. A tool keeps its place unless its declaration changed: new and changed ones append. So
+//     the shown order may differ from the desired one until the next baseline (restating everything to restore the order
+//     would re-send the whole prompt or tool set for no change in meaning).
+func PlanSystemEntry(view durable.ContextView, desired *OrderedMap[string], tools []ai.ToolSchema, timestamp int64) *SystemDraft {
 	head := view.Head
 	if head != nil && !hasLaterSystemEntry(view.Entries, head.Id) {
 		var edits []durable.ContextEdit
@@ -83,31 +82,27 @@ func PlanSystemEntries(view durable.ContextView, desired *OrderedMap[string], to
 		for _, tool := range tools {
 			declarations = append(declarations, ai.ToToolDeclaration(tool))
 		}
-		baseline := systemEntry(sectionsOf(desired), &toolChanges{toolsAdded: declarations}, timestamp)
+		baseline := systemEntry(sectionsOf(desired), ai.ToolStateChanges{ToolsAdded: declarations}, timestamp)
 		baseline.Edits = edits
-		return []SystemDraft{baseline}
+		return &baseline
 	}
 	sections := planSections(ReplaySections(view.Messages), desired)
-	changes := planTools(ai.GetCurrentTools(view.Messages), tools)
-	if len(changes.toolsRemoved) == 0 && len(changes.toolsAdded) == 0 {
-		drafts := make([]SystemDraft, 0, len(sections))
-		for _, patch := range sections {
-			drafts = append(drafts, systemEntry(patch, nil, timestamp))
-		}
-		return drafts
+	changes := ai.GetToolStateChanges(ai.GetCurrentTools(view.Messages), tools)
+	toolsChanged := len(changes.ToolsRemoved) > 0 || len(changes.ToolsAdded) > 0
+	if sections == nil && !toolsChanged {
+		return nil
 	}
-	if len(sections) == 0 {
-		return []SystemDraft{systemEntry(nil, &changes, timestamp)}
+	entry := systemEntry(sections, changes, timestamp)
+	return &entry
+}
+
+// PlanSystemEntries returns PlanSystemEntry as a slice of zero or one entry.
+func PlanSystemEntries(view durable.ContextView, desired *OrderedMap[string], tools []ai.ToolSchema, timestamp int64) []SystemDraft {
+	entry := PlanSystemEntry(view, desired, tools, timestamp)
+	if entry == nil {
+		return nil
 	}
-	drafts := make([]SystemDraft, 0, len(sections))
-	for index, patch := range sections {
-		var rides *toolChanges
-		if index == len(sections)-1 {
-			rides = &changes
-		}
-		drafts = append(drafts, systemEntry(patch, rides, timestamp))
-	}
-	return drafts
+	return []SystemDraft{*entry}
 }
 
 func hasLaterSystemEntry(entries []durable.EntryRecord, headId durable.EntryId) bool {
@@ -128,80 +123,9 @@ func sectionsOf(values *OrderedMap[string]) ai.OrderedSections {
 	return sections
 }
 
-// planTools returns the tool changes from offered to desired. A changed declaration is removed and re-added. Replay keeps retained tools in place and appends additions; when that would not yield the desired order, every offered tool is removed and every desired tool re-added in order.
-func planTools(offered []ai.ToolSchema, desired []ai.ToolSchema) toolChanges {
-	wanted := map[string]ai.ToolSchema{}
-	for _, tool := range desired {
-		wanted[tool.Name] = tool
-	}
-	var kept []ai.ToolSchema
-	keptNames := map[string]bool{}
-	for _, tool := range offered {
-		next, ok := wanted[tool.Name]
-		if ok && ai.DeclarationsEqual(tool, next) {
-			kept = append(kept, tool)
-			keptNames[tool.Name] = true
-		}
-	}
-	var added []ai.ToolSchema
-	for _, tool := range desired {
-		if !keptNames[tool.Name] {
-			added = append(added, tool)
-		}
-	}
-	replayed := append(append([]ai.ToolSchema{}, kept...), added...)
-	reordered := false
-	for index, tool := range replayed {
-		if tool.Name != desired[index].Name {
-			reordered = true
-			break
-		}
-	}
-	var changes toolChanges
-	if reordered {
-		for _, tool := range offered {
-			changes.toolsRemoved = append(changes.toolsRemoved, ai.ToolReference{Name: tool.Name})
-		}
-		for _, tool := range desired {
-			changes.toolsAdded = append(changes.toolsAdded, ai.ToToolDeclaration(tool))
-		}
-		return changes
-	}
-	for _, tool := range offered {
-		if !keptNames[tool.Name] {
-			changes.toolsRemoved = append(changes.toolsRemoved, ai.ToolReference{Name: tool.Name})
-		}
-	}
-	for _, tool := range added {
-		changes.toolsAdded = append(changes.toolsAdded, ai.ToToolDeclaration(tool))
-	}
-	return changes
-}
-
-// planSections returns the section patches: none, the minimal patch, or a remove-all/re-add-all pair when the order would differ.
-func planSections(shown *OrderedMap[string], desired *OrderedMap[string]) []ai.OrderedSections {
-	var patchedOrder []string
-	for _, key := range shown.Keys() {
-		if desired.Has(key) {
-			patchedOrder = append(patchedOrder, key)
-		}
-	}
-	for _, key := range desired.Keys() {
-		if !shown.Has(key) {
-			patchedOrder = append(patchedOrder, key)
-		}
-	}
-	desiredOrder := desired.Keys()
-	for index, key := range patchedOrder {
-		if key != desiredOrder[index] {
-			removeAll := ai.OrderedSections{}
-			for _, shownKey := range shown.Keys() {
-				removeAll = append(removeAll, ai.PromptSection{Name: shownKey})
-			}
-			return []ai.OrderedSections{removeAll, sectionsOf(desired)}
-		}
-	}
-
+// planSections returns the minimal section patch from shown to desired: each changed or new value, nil for each section gone;
+// nil when the values are equal. Order is not compared (see PlanSystemEntry).
+func planSections(shown *OrderedMap[string], desired *OrderedMap[string]) ai.OrderedSections {
 	patch := ai.OrderedSections{}
 	for _, key := range shown.Keys() {
 		value, _ := shown.Get(key)
@@ -221,16 +145,16 @@ func planSections(shown *OrderedMap[string], desired *OrderedMap[string]) []ai.O
 	if len(patch) == 0 {
 		return nil
 	}
-	return []ai.OrderedSections{patch}
+	return patch
 }
 
-func systemEntry(sections ai.OrderedSections, tools *toolChanges, timestamp int64) SystemDraft {
+func systemEntry(sections ai.OrderedSections, tools ai.ToolStateChanges, timestamp int64) SystemDraft {
 	message := ai.SystemMessage{Content: ai.SystemText(""), Sections: sections, Timestamp: timestamp}
-	if tools != nil && len(tools.toolsRemoved) > 0 {
-		message.ToolsRemoved = tools.toolsRemoved
+	if len(tools.ToolsRemoved) > 0 {
+		message.ToolsRemoved = tools.ToolsRemoved
 	}
-	if tools != nil && len(tools.toolsAdded) > 0 {
-		message.ToolsAdded = tools.toolsAdded
+	if len(tools.ToolsAdded) > 0 {
+		message.ToolsAdded = tools.ToolsAdded
 	}
 	return SystemDraft{Model: []ai.Message{message}}
 }

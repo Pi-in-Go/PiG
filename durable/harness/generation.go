@@ -287,14 +287,10 @@ func generationPrepareHandler(ctx context.Context, task durable.RunningTask[Gene
 	for _, tool := range agent.Tools {
 		offered = append(offered, tool.ToolSchema)
 	}
-	entries := PlanSystemEntries(view, desired, offered, int64(runtime.Now()))
+	entry := PlanSystemEntry(view, desired, offered, int64(runtime.Now()))
 	threshold := ""
 	if compacted == nil {
-		var planned []ai.Message
-		for _, entry := range entries {
-			planned = append(planned, entry.Model...)
-		}
-		threshold = thresholdCompaction(view, planned, resolved.Capabilities.ContextWindow, settings.Compaction.PolicyFor(*ref, agent.Compaction))
+		threshold = thresholdCompaction(view, entry, resolved.Capabilities.ContextWindow, settings.Compaction.PolicyFor(*ref, agent.Compaction))
 	}
 	if threshold == "blocking" {
 		// Compact first and prepare again; the transcript is unchanged until the compaction appends.
@@ -315,8 +311,8 @@ func generationPrepareHandler(ctx context.Context, task durable.RunningTask[Gene
 		}
 		// The context ends in a message the model answers, so the conversation has an entry.
 		cutoff := latest
-		for _, entry := range entries {
-			appended, err := durable.TxAppendEntry(tx, durable.SystemEntry, conversationId, entry)
+		if entry != nil {
+			appended, err := durable.TxAppendEntry(tx, durable.SystemEntry, conversationId, *entry)
 			if err != nil {
 				return nil, err
 			}
@@ -571,9 +567,10 @@ func generationInterrupted(ctx context.Context, runtime generationRuntime, check
 	attempt, compacted := checkpoint.Attempt, checkpoint.Compacted
 	policy := runtime.Settings().Retry
 	retry := policy.Enabled && attempt <= policy.MaxRetries
+	from := runtime.Now()
 	until := 0.0
 	if retry {
-		until = runtime.Now() + float64(ai.RetryDelayMs(ai.RetryPolicy{BaseDelayMs: policy.BaseDelayMs, MaxAgentDelayMs: policy.MaxAgentDelayMs}, attempt))
+		until = from + float64(ai.RetryDelayMs(ai.RetryPolicy{BaseDelayMs: policy.BaseDelayMs, MaxAgentDelayMs: policy.MaxAgentDelayMs}, attempt))
 	}
 	polled := checkpoint.Phase == generationPoll
 	text := fmt.Sprintf("The host stopped while the model was answering, on attempt %d", attempt)
@@ -601,7 +598,7 @@ func generationInterrupted(ctx context.Context, runtime generationRuntime, check
 			return nil, err
 		}
 		if retry {
-			if err := live.Set("generation", delta.JsonObjectOf("attempt", float64(attempt), "retry", delta.JsonObjectOf("at", until, "error", text))); err != nil {
+			if err := live.Set("generation", delta.JsonObjectOf("attempt", float64(attempt), "retry", delta.JsonObjectOf("from", from, "at", until, "error", text))); err != nil {
 				return nil, err
 			}
 			next := GenerationCheckpoint{Phase: generationRetry, Attempt: attempt, Compacted: compacted, Until: &until}
@@ -755,12 +752,17 @@ func unofferedSlot(live *delta.Object, callId string) bool {
 
 // thresholdCompaction returns which threshold compaction preparation starts before its request (spec §8.3,
 // generation.ts:299-318): blocking above contextWindow - reserveTokens, background above the background threshold, and
-// only when range selection finds a cut. The caller starts a background one only while no compaction is listed.
-func thresholdCompaction(view durable.ContextView, planned []ai.Message, contextWindow int, policy durable.CompactionPolicy) string {
+// only when range selection finds a cut, counting the pi.system entry preparation is about to append (planned). The
+// caller starts a background one only while no compaction is listed.
+func thresholdCompaction(view durable.ContextView, planned *SystemDraft, contextWindow int, policy durable.CompactionPolicy) string {
 	if !policy.Enabled || contextWindow <= 0 {
 		return ""
 	}
-	tokens := EstimateContext(view, planned)
+	var plannedMessages []ai.Message
+	if planned != nil {
+		plannedMessages = planned.Model
+	}
+	tokens := EstimateContext(view, plannedMessages)
 	blocking := contextWindow - policy.ReserveTokens
 	background := blocking - policy.BackgroundTokens
 	over := ""
@@ -1247,9 +1249,10 @@ func classify(ctx context.Context, runtime generationRuntime, request generation
 	policy := settings.Retry
 	// An overflow is never retried: only a compaction can make the next request fit.
 	retry := message.StopReason == ai.StopReasonError && !overflow && ai.IsRetryableAssistantError(message) && policy.Enabled && attempt <= policy.MaxRetries
+	from := runtime.Now()
 	until := 0.0
 	if retry {
-		until = runtime.Now() + float64(ai.RetryDelayMs(ai.RetryPolicy{BaseDelayMs: policy.BaseDelayMs, MaxAgentDelayMs: policy.MaxAgentDelayMs}, attempt))
+		until = from + float64(ai.RetryDelayMs(ai.RetryPolicy{BaseDelayMs: policy.BaseDelayMs, MaxAgentDelayMs: policy.MaxAgentDelayMs}, attempt))
 	}
 	return runtime.Commit(ctx, func(tx durable.Tx, _ durable.RunningTask[GenerationInput, GenerationCheckpoint, GenerationResult]) (*generationNext, error) {
 		// Read before the first table write; only a failure uses it.
@@ -1268,7 +1271,7 @@ func classify(ctx context.Context, runtime generationRuntime, request generation
 			return nil, err
 		}
 		if retry {
-			if err := live.Set("generation", delta.JsonObjectOf("attempt", float64(attempt), "retry", delta.JsonObjectOf("at", until, "error", message.ErrorMessage))); err != nil {
+			if err := live.Set("generation", delta.JsonObjectOf("attempt", float64(attempt), "retry", delta.JsonObjectOf("from", from, "at", until, "error", message.ErrorMessage))); err != nil {
 				return nil, err
 			}
 			next := GenerationCheckpoint{Phase: generationRetry, Attempt: attempt, Compacted: compacted, Until: &until}

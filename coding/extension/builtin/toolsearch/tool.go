@@ -13,6 +13,7 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
+	"github.com/Pi-in-Go/PiG/internal/mcpshared"
 )
 
 // inputSchema is upstream's toolSearchSchema in TypeBox's key order (type, required, properties; type before description): the order reaches the model's tool declaration and the validation messages.
@@ -36,8 +37,9 @@ type resultTool struct{ name, description string }
 func searchAndLoad(tc *extension.Context, query string, limit int) []resultTool {
 	active := tc.GetActiveTools()
 	var candidates []extension.ToolInfo
+	// A tool whose parameter names providers reject (an MCP tool moved off `direct`) would fail every request.
 	for _, tool := range tc.GetAllTools() {
-		if isSearchable(tool.Exposure) && !slices.Contains(active, tool.Name) {
+		if isSearchable(tool.Exposure) && !slices.Contains(active, tool.Name) && mcpshared.IsMcpInputSchemaDeclarable(tool.Parameters) {
 			candidates = append(candidates, tool)
 		}
 	}

@@ -210,6 +210,7 @@ func ClassifyDiagnostic(diagnostic Diagnostic, source FileSource, files map[stri
 			{"SetShowCacheMissNotices", "SettingsManager", RuleSettingsNotices, "SettingsManager.SetShowCacheMissNotices"},
 			{"GetEnableInstallTelemetry", "SettingsManager", RuleInstallTelemetryRemoved, "SettingsManager.GetEnableInstallTelemetry"},
 			{"SetEnableInstallTelemetry", "SettingsManager", RuleInstallTelemetryRemoved, "SettingsManager.SetEnableInstallTelemetry"},
+			{"FuzzyFilter", "...func(", RuleFuzzyFilterPenalty, fuzzyFilterSymbol},
 		} {
 			if strings.Contains(message, r.a) && strings.Contains(message, r.b) {
 				return r.rule, r.sym, true

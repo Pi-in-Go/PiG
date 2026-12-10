@@ -6,6 +6,7 @@ package harness
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/ai"
@@ -56,48 +57,103 @@ func contextOf(t *testing.T, conversation Conversation) durable.ContextView {
 	return view
 }
 
-func appendDrafts(t *testing.T, conversation Conversation, drafts []SystemDraft) {
+// shownOrder returns the sections the model has now, in the order it has them: the conversation's system messages replayed.
+func shownOrder(t *testing.T, conversation Conversation) []string {
 	t.Helper()
-	_, err := conversation.Commit(testContext, func(tx durable.Tx) (any, error) {
-		for _, draft := range drafts {
-			if _, err := durable.TxAppendEntry(tx, durable.SystemEntry, conversation.Id(), draft); err != nil {
-				return nil, err
-			}
-		}
-		return nil, nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	keys := ReplaySections(contextOf(t, conversation).Messages).Keys()
+	if keys == nil {
+		return []string{}
 	}
+	return keys
 }
 
-// applyPlan plans against the current context, appends the plan, and checks that replay then yields desired in order.
+// rebaselines reports whether planning against view writes a baseline: a head marker with no pi.system entry after it.
+func rebaselines(view durable.ContextView) bool {
+	if view.Head == nil {
+		return false
+	}
+	for i := range view.Entries {
+		if durable.SystemEntry.Is(&view.Entries[i]) && view.Entries[i].Id > view.Head.Id {
+			return false
+		}
+	}
+	return true
+}
+
+// planAndAppend plans against conversation's context and appends the entry, if any: the view planned against and the entry.
+func planAndAppend(t *testing.T, conversation Conversation, desired [][2]string, tools []ai.ToolSchema) (durable.ContextView, *SystemDraft) {
+	t.Helper()
+	view := contextOf(t, conversation)
+	draft := PlanSystemEntry(view, orderedOf(desired...), tools, 7)
+	if draft != nil {
+		_, err := conversation.Commit(testContext, func(tx durable.Tx) (any, error) {
+			if _, err := durable.TxAppendEntry(tx, durable.SystemEntry, conversation.Id(), *draft); err != nil {
+				return nil, err
+			}
+			return nil, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return view, draft
+}
+
+// applyPlan plans against the current context, appends the plan, and checks that replay then yields desired's values: after a head
+// cut (a baseline) in desired's order, otherwise with the sections shown before keeping their places and the new ones
+// after them. The planned entry as a list (none or one).
 func applyPlan(t *testing.T, conversation Conversation, desired ...[2]string) []plannedEntry {
 	t.Helper()
-	drafts := PlanSystemEntries(contextOf(t, conversation), orderedOf(desired...), nil, 7)
-	appendDrafts(t, conversation, drafts)
-	replayed := entriesOf(ReplaySections(contextOf(t, conversation).Messages))
-	want := [][2]string{}
-	want = append(want, desired...)
-	if !reflect.DeepEqual(replayed, want) {
-		t.Fatalf("replayed %q, want %q", replayed, want)
+	view, draft := planAndAppend(t, conversation, desired, nil)
+	replayed := ReplaySections(contextOf(t, conversation).Messages)
+	gotMap := map[string]string{}
+	for _, key := range replayed.Keys() {
+		value, _ := replayed.Get(key)
+		gotMap[key] = value
 	}
-	planned := []plannedEntry{}
-	for _, draft := range drafts {
-		message := draft.Model[0].(ai.SystemMessage)
-		if message.Content != ai.SystemText("") || message.Timestamp != 7 {
-			t.Fatalf("message %+v", message)
+	wantMap := map[string]string{}
+	desiredKeys := make([]string, 0, len(desired))
+	for _, pair := range desired {
+		wantMap[pair[0]] = pair[1]
+		desiredKeys = append(desiredKeys, pair[0])
+	}
+	if !reflect.DeepEqual(gotMap, wantMap) {
+		t.Fatalf("replayed %q, want %q", gotMap, wantMap)
+	}
+	replayedKeys := replayed.Keys()
+	if replayedKeys == nil {
+		replayedKeys = []string{}
+	}
+	if rebaselines(view) {
+		if !slices.Equal(replayedKeys, desiredKeys) {
+			t.Fatalf("baseline replayed order %q, want %q", replayedKeys, desiredKeys)
 		}
-		entry := plannedEntry{sections: sectionPairs(message.Sections)}
-		for _, edit := range draft.Edits {
-			if edit.Action != durable.EditOmit {
-				t.Fatalf("edit %+v", edit)
+	} else {
+		kept := []string{}
+		for _, key := range ReplaySections(view.Messages).Keys() {
+			if _, ok := wantMap[key]; ok {
+				kept = append(kept, key)
 			}
-			entry.omit = append(entry.omit, edit.Target)
 		}
-		planned = append(planned, entry)
+		if !slices.Equal(replayedKeys[:len(kept)], kept) {
+			t.Fatalf("replayed prefix %q, want kept %q", replayedKeys[:len(kept)], kept)
+		}
 	}
-	return planned
+	if draft == nil {
+		return []plannedEntry{}
+	}
+	message := draft.Model[0].(ai.SystemMessage)
+	if message.Content != ai.SystemText("") || message.Timestamp != 7 {
+		t.Fatalf("message %+v", message)
+	}
+	entry := plannedEntry{sections: sectionPairs(message.Sections)}
+	for _, edit := range draft.Edits {
+		if edit.Action != durable.EditOmit {
+			t.Fatalf("edit %+v", edit)
+		}
+		entry.omit = append(entry.omit, edit.Target)
+	}
+	return []plannedEntry{entry}
 }
 
 func expectPlanned(t *testing.T, got []plannedEntry, want ...plannedEntry) {
@@ -154,19 +210,25 @@ func TestSystemPromptPreparationPlans(t *testing.T) {
 		expectPlanned(t, applyPlan(t, conversation), plannedEntry{sections: pairs("a", nil, "c", nil, "d", nil)})
 	})
 
-	t.Run("rewrites order-only changes and re-additions as two entries", func(t *testing.T) {
+	t.Run("sends nothing for order-only changes and patches new and returning sections as one key each, keeping the shown order", func(t *testing.T) {
 		conversation := promptRoot(t)
 		applyPlan(t, conversation, kv("a", "1"), kv("b", "2"))
-		expectPlanned(t, applyPlan(t, conversation, kv("b", "2"), kv("a", "1")),
-			plannedEntry{sections: pairs("a", nil, "b", nil)},
-			plannedEntry{sections: pairs("b", "2", "a", "1")})
+		// The same values in another order: nothing to send.
+		expectPlanned(t, applyPlan(t, conversation, kv("b", "2"), kv("a", "1")))
+		expectStrings(t, shownOrder(t, conversation), []string{"a", "b"})
+		// A section new before an existing one appends: one key, no removals.
+		expectPlanned(t, applyPlan(t, conversation, kv("a", "1"), kv("x", "9"), kv("b", "2")), plannedEntry{sections: pairs("x", "9")})
+		expectStrings(t, shownOrder(t, conversation), []string{"a", "b", "x"})
 		readded := promptRoot(t)
 		applyPlan(t, readded, kv("a", "1"), kv("b", "2"), kv("c", "3"))
 		expectPlanned(t, applyPlan(t, readded, kv("a", "1"), kv("c", "3")), plannedEntry{sections: pairs("b", nil)})
-		// Patching would append b after c.
-		expectPlanned(t, applyPlan(t, readded, kv("a", "1"), kv("b", "2"), kv("c", "3")),
-			plannedEntry{sections: pairs("a", nil, "c", nil)},
-			plannedEntry{sections: pairs("a", "1", "b", "2", "c", "3")})
+		// Coming back, it appends after c.
+		expectPlanned(t, applyPlan(t, readded, kv("a", "1"), kv("b", "2"), kv("c", "3")), plannedEntry{sections: pairs("b", "2")})
+		expectStrings(t, shownOrder(t, readded), []string{"a", "c", "b"})
+		// The next baseline restores the desired order.
+		marker(t, readded, nil)
+		expectPlanned(t, applyPlan(t, readded, kv("a", "1"), kv("b", "2"), kv("c", "3")), plannedEntry{sections: pairs("a", "1", "b", "2", "c", "3")})
+		expectStrings(t, shownOrder(t, readded), []string{"a", "b", "c"})
 	})
 
 	t.Run("rebaselines after a head marker, omitting retained deltas on both sides of it", func(t *testing.T) {
@@ -217,46 +279,82 @@ func declaration(name string, description ...string) ai.ToolSchema {
 	return ai.ToolSchema{Name: name, Description: text, Parameters: map[string]any{"type": "object", "properties": map[string]any{}}}
 }
 
-// applyTools plans tools only, appends the plan, checks that replay offers tools in order, and returns each message's changes.
+// offeredOrder returns the tools the model is offered now, by name, in the order it has them.
+func offeredOrder(t *testing.T, conversation Conversation) []string {
+	t.Helper()
+	offered := ai.GetCurrentTools(contextOf(t, conversation).Messages)
+	names := make([]string, 0, len(offered))
+	for _, tool := range offered {
+		names = append(names, tool.Name)
+	}
+	return names
+}
+
+// applyTools plans tools only, appends the plan, checks that replay offers tools' declarations (after a head cut, a baseline, in
+// tools' order; otherwise the ones offered before and unchanged keeping their places, the rest after them), and
+// returns the planned entry's changes as a list (none or one).
 func applyTools(t *testing.T, conversation Conversation, tools []ai.ToolSchema, sections ...[2]string) []toolPlan {
 	t.Helper()
-	drafts := PlanSystemEntries(contextOf(t, conversation), orderedOf(sections...), tools, 7)
-	appendDrafts(t, conversation, drafts)
+	view, draft := planAndAppend(t, conversation, sections, tools)
 	offered := ai.GetCurrentTools(contextOf(t, conversation).Messages)
-	want := []ai.ToolSchema{}
+	offeredByName := map[string]ai.ToolSchema{}
+	offeredNames := make([]string, 0, len(offered))
+	for _, tool := range offered {
+		offeredByName[tool.Name] = tool
+		offeredNames = append(offeredNames, tool.Name)
+	}
+	wantByName := map[string]ai.ToolSchema{}
+	wantNames := make([]string, 0, len(tools))
 	for _, tool := range tools {
-		want = append(want, ai.ToToolDeclaration(tool))
+		decl := ai.ToToolDeclaration(tool)
+		wantByName[decl.Name] = decl
+		wantNames = append(wantNames, decl.Name)
 	}
-	if len(offered) != len(want) {
-		t.Fatalf("offered %d tools, want %d", len(offered), len(want))
+	if len(offeredByName) != len(wantByName) {
+		t.Fatalf("offered %d tools, want %d", len(offeredByName), len(wantByName))
 	}
-	for i := range offered {
-		if !ai.DeclarationsEqual(offered[i], want[i]) || offered[i].Name != want[i].Name {
-			t.Fatalf("offered %d is %s", i, offered[i].Name)
+	for name, wantDecl := range wantByName {
+		gotDecl, ok := offeredByName[name]
+		if !ok || !ai.DeclarationsEqual(gotDecl, wantDecl) {
+			t.Fatalf("offered %s = %+v, want %+v", name, gotDecl, wantDecl)
 		}
 	}
-	plans := []toolPlan{}
-	for _, draft := range drafts {
-		message := draft.Model[0].(ai.SystemMessage)
-		var plan toolPlan
-		if message.ToolsRemoved != nil {
-			plan.removed = []string{}
-			for _, tool := range message.ToolsRemoved {
-				plan.removed = append(plan.removed, tool.Name)
+	if rebaselines(view) {
+		if !slices.Equal(offeredNames, wantNames) {
+			t.Fatalf("baseline offered order %q, want %q", offeredNames, wantNames)
+		}
+	} else {
+		unchangedNames := []string{}
+		for _, prev := range ai.GetCurrentTools(view.Messages) {
+			if next, ok := wantByName[prev.Name]; ok && ai.DeclarationsEqual(next, prev) {
+				unchangedNames = append(unchangedNames, prev.Name)
 			}
 		}
-		if message.ToolsAdded != nil {
-			plan.added = []string{}
-			for _, tool := range message.ToolsAdded {
-				plan.added = append(plan.added, tool.Name)
-			}
+		if !slices.Equal(offeredNames[:len(unchangedNames)], unchangedNames) {
+			t.Fatalf("offered prefix %q, want unchanged %q", offeredNames[:len(unchangedNames)], unchangedNames)
 		}
-		if message.Sections != nil {
-			plan.sections = sectionPairs(message.Sections)
-		}
-		plans = append(plans, plan)
 	}
-	return plans
+	if draft == nil {
+		return []toolPlan{}
+	}
+	message := draft.Model[0].(ai.SystemMessage)
+	var plan toolPlan
+	if message.ToolsRemoved != nil {
+		plan.removed = []string{}
+		for _, tool := range message.ToolsRemoved {
+			plan.removed = append(plan.removed, tool.Name)
+		}
+	}
+	if message.ToolsAdded != nil {
+		plan.added = []string{}
+		for _, tool := range message.ToolsAdded {
+			plan.added = append(plan.added, tool.Name)
+		}
+	}
+	if message.Sections != nil {
+		plan.sections = sectionPairs(message.Sections)
+	}
+	return []toolPlan{plan}
 }
 
 func expectToolPlans(t *testing.T, got []toolPlan, want ...toolPlan) {
@@ -270,7 +368,7 @@ func expectToolPlans(t *testing.T, got []toolPlan, want ...toolPlan) {
 }
 
 func TestToolLoadoutPreparation(t *testing.T) {
-	t.Run("adds, removes, replaces changed declarations, and rewrites the order when needed", func(t *testing.T) {
+	t.Run("adds, removes and replaces changed declarations, keeping the offered order", func(t *testing.T) {
 		conversation := promptRoot(t)
 		a, b, c := declaration("a"), declaration("b"), declaration("c")
 		tools := func(items ...ai.ToolSchema) []ai.ToolSchema { return items }
@@ -278,28 +376,46 @@ func TestToolLoadoutPreparation(t *testing.T) {
 		expectToolPlans(t, applyTools(t, conversation, tools(a, b)))
 		expectToolPlans(t, applyTools(t, conversation, tools(a, b, c)), toolPlan{added: []string{"c"}})
 		expectToolPlans(t, applyTools(t, conversation, tools(a, c)), toolPlan{removed: []string{"b"}})
-		// A changed declaration at the end is removed and re-added in place.
-		c2 := declaration("c", "changed")
-		expectToolPlans(t, applyTools(t, conversation, tools(a, c2)), toolPlan{removed: []string{"c"}, added: []string{"c"}})
-		// A changed declaration in the middle would move to the end, so the whole order is rewritten.
+		// A changed declaration is removed and re-added: it moves to the end, the others stay.
 		a2 := declaration("a", "changed")
-		expectToolPlans(t, applyTools(t, conversation, tools(a2, c2)), toolPlan{removed: []string{"a", "c"}, added: []string{"a", "c"}})
-		// Order-only change.
-		expectToolPlans(t, applyTools(t, conversation, tools(c2, a2)), toolPlan{removed: []string{"a", "c"}, added: []string{"c", "a"}})
-		expectToolPlans(t, applyTools(t, conversation, tools()), toolPlan{removed: []string{"c", "a"}})
+		expectToolPlans(t, applyTools(t, conversation, tools(a2, c)), toolPlan{removed: []string{"a"}, added: []string{"a"}})
+		expectStrings(t, offeredOrder(t, conversation), []string{"c", "a"})
+		// The same declarations in another order: nothing to send.
+		expectToolPlans(t, applyTools(t, conversation, tools(a2, c)))
+		// A tool new before an offered one appends: one addition, no removals.
+		expectToolPlans(t, applyTools(t, conversation, tools(b, a2, c)), toolPlan{added: []string{"b"}})
+		expectStrings(t, offeredOrder(t, conversation), []string{"c", "a", "b"})
+		expectToolPlans(t, applyTools(t, conversation, tools()), toolPlan{removed: []string{"c", "a", "b"}})
 	})
 
-	t.Run("puts tool changes on the last section entry and re-declares every tool after a head cut", func(t *testing.T) {
+	t.Run("puts tool changes on the section entry and re-declares every tool in order after a head cut", func(t *testing.T) {
 		conversation := promptRoot(t)
-		a, b := declaration("a"), declaration("b")
+		a, b, c := declaration("a"), declaration("b"), declaration("c")
 		expectToolPlans(t, applyTools(t, conversation, []ai.ToolSchema{a}, kv("x", "1"), kv("y", "2")),
 			toolPlan{added: []string{"a"}, sections: pairs("x", "1", "y", "2")})
-		// Section order changes need two entries; the tool change rides on the second.
+		kept, err := durable.Commit(testContext, conversation, func(tx durable.Tx) (durable.EntryRecord, error) {
+			return tx.AppendEntry(conversation.Id(), durable.EntryDraft{Kind: "pi.user", Model: []ai.Message{user("keep")}})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A section order change alone sends nothing: the tool change has an entry of its own.
 		expectToolPlans(t, applyTools(t, conversation, []ai.ToolSchema{a, b}, kv("y", "2"), kv("x", "1")),
-			toolPlan{sections: pairs("x", nil, "y", nil)},
-			toolPlan{added: []string{"b"}, sections: pairs("y", "2", "x", "1")})
+			toolPlan{added: []string{"b"}})
+		// A section and a tool change share one entry.
+		expectToolPlans(t, applyTools(t, conversation, []ai.ToolSchema{a, b, c}, kv("y", "2"), kv("x", "10")),
+			toolPlan{added: []string{"c"}, sections: pairs("x", "10")})
+		// A tool order change alone sends nothing either.
+		expectToolPlans(t, applyTools(t, conversation, []ai.ToolSchema{c, b, a}, kv("y", "2"), kv("x", "10")))
+		// A head keeping the deltas that declared b and c (offered as a, b, c): the baseline omits them and declares
+		// every tool in the desired order.
+		marker(t, conversation, &kept.Id)
+		expectToolPlans(t, applyTools(t, conversation, []ai.ToolSchema{c, b, a}, kv("y", "2"), kv("x", "10")),
+			toolPlan{added: []string{"c", "b", "a"}, sections: pairs("y", "2", "x", "10")})
+		expectStrings(t, offeredOrder(t, conversation), []string{"c", "b", "a"})
+		// After a head that cuts everything, the same.
 		marker(t, conversation, nil)
-		expectToolPlans(t, applyTools(t, conversation, []ai.ToolSchema{a, b}, kv("y", "2"), kv("x", "1")),
-			toolPlan{added: []string{"a", "b"}, sections: pairs("y", "2", "x", "1")})
+		expectToolPlans(t, applyTools(t, conversation, []ai.ToolSchema{c, b, a}, kv("y", "2"), kv("x", "10")),
+			toolPlan{added: []string{"c", "b", "a"}, sections: pairs("y", "2", "x", "10")})
 	})
 }

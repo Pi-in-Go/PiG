@@ -14,7 +14,7 @@ module.registerHooks({
 		return next(specifier, context);
 	},
 });
-const { planSystemEntries, replaySections } = await import(pathToFileURL(`${packages}durable/src/harness/prompt.ts`).href);
+const { planSystemEntry, replaySections } = await import(pathToFileURL(`${packages}durable/src/harness/prompt.ts`).href);
 let input = "";
 process.stdin.setEncoding("utf8");
 for await (const chunk of process.stdin) input += chunk;
@@ -25,7 +25,8 @@ for (const op of JSON.parse(input)) {
 		else {
 			const entries = op.view.entries;
 			const view = { head: op.view.head ? entries[0] : undefined, entries, contributions: [], messages: op.view.messages };
-			out.push({ value: planSystemEntries(view, new Map(op.desired), op.tools, op.timestamp) });
+			const planned = planSystemEntry(view, new Map(op.desired), op.tools, op.timestamp);
+			out.push({ value: planned === undefined ? [] : [planned] });
 		}
 	} catch (error) {
 		out.push({ err: error?.message ?? String(error) });

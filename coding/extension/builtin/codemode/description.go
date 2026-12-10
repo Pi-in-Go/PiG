@@ -1,7 +1,7 @@
 // Package codemode is the built-in `codemode` extension: the tool that lets the model write JavaScript that calls
 // other tools. The script runs in the sandbox of package codemode (docs/specs/builtin-codemode-tool-search.md).
 //
-// Scripts use `tools`, `ALL_TOOLS`, `text()`, `image()`, `exit()`, `store()`/`load()`, `console.*`, and
+// Scripts use `tools`, `api()`, `ALL_TOOLS`, `text()`, `image()`, `exit()`, `store()`/`load()`, `console.*`, and
 // `return <value>`, may start with a `// @options:` line, and reach the model catalog, classifiers, and image models
 // through `models.*`. Results start with a "Script completed" or "Script failed" header.
 //
@@ -16,7 +16,6 @@ package codemode
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 
@@ -24,19 +23,14 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
-	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
-	"github.com/Pi-in-Go/PiG/internal/sortx"
 )
 
 // ToolName is the name of the tool.
 const ToolName = "codemode"
 
-// DefaultInlineBudget is the default token budget for tool declarations in the description, in estimated tokens.
+// DefaultInlineBudget is the default token budget for tool declarations in the `codemode` section, in estimated tokens.
 // upstream: packages/coding-agent/src/core/settings-defaults.ts:SETTINGS_DEFAULTS
-const DefaultInlineBudget = 3000
-
-// charsPerToken is the number of characters per token when estimating the cost of a tool section.
-const charsPerToken = 4
+const DefaultInlineBudget = 0
 
 // DocsPath is the reference for scripts: globals, tool results, `store()`, the `models` API, and limits. It is the
 // codemode page of the documentation bundle PiG materializes under its config root, the directory the system prompt's
@@ -64,28 +58,16 @@ func docsCitation(sentence string) string {
 // textOutputSchema is what a script sees of a tool without an output schema: its text output.
 var textOutputSchema = json.RawMessage(`{"type":"string"}`)
 
-// DescriptionOptions configures CreateDescription.
-type DescriptionOptions struct {
-	// Models names the `models` global; only for tools created with model access.
-	Models bool
-	// Namespaces holds the namespace of each tool, by tool name. Tools of one namespace are listed under one heading.
-	Namespaces map[string]extension.ToolNamespace
-	// Deferred names the tools that are callable but never listed. They do not affect the description at all, so it
-	// stays the same while MCP servers connect or change their tools.
-	Deferred map[string]bool
-	// Guidelines holds the prompt guidelines of each tool, by tool name, listed after its description.
-	Guidelines map[string][]string
-	// InlineBudget is the estimated tokens (characters / 4) the tool sections may use; tools that do not fit are
-	// left out like deferred tools. Nil lists every tool that is not deferred.
-	InlineBudget *int
-}
-
 // toDeclaration is what a script sees of a tool: its description followed by its prompt guidelines, which the system
 // prompt only has for declared tools. Tools without an output schema resolve to their text output.
 //
 // Ports packages/coding-agent/src/extensions/codemode/tool.ts (toCodemodeDeclaration).
 func toDeclaration(tool extension.AgentTool, guidelines []string) sandbox.Tool {
-	output := tool.OutputSchema
+	return buildDeclaration(tool.Name, tool.Description, tool.Parameters, tool.OutputSchema, guidelines)
+}
+
+func buildDeclaration(name, desc string, parameters, outputSchema json.RawMessage, guidelines []string) sandbox.Tool {
+	output := outputSchema
 	if len(output) == 0 {
 		output = textOutputSchema
 	}
@@ -95,11 +77,11 @@ func toDeclaration(tool extension.AgentTool, guidelines []string) sandbox.Tool {
 			bullets = append(bullets, "- "+trimmed)
 		}
 	}
-	description := tool.Description
+	description := desc
 	if len(bullets) > 0 {
-		description = jsstring.Trim(tool.Description) + "\n\n" + strings.Join(bullets, "\n")
+		description = jsstring.Trim(desc) + "\n\n" + strings.Join(bullets, "\n")
 	}
-	return sandbox.Tool{Name: tool.Name, Description: description, InputSchema: tool.Parameters, OutputSchema: output}
+	return sandbox.Tool{Name: name, Description: description, InputSchema: parameters, OutputSchema: output}
 }
 
 // callableTools are the tools a script may call: every given tool except the codemode tool itself.
@@ -107,152 +89,60 @@ func callableTools(tools []extension.AgentTool) []extension.AgentTool {
 	return slices.DeleteFunc(slices.Clone(tools), func(tool extension.AgentTool) bool { return tool.Name == ToolName })
 }
 
-// renderToolSection is `### \`id\` (\`raw name\`)` followed by the tool's description and declaration.
-func renderToolSection(declaration sandbox.Tool) string {
-	id := sandbox.ToCodemodeIdentifier(declaration.Name)
-	heading := "### `" + id + "` (`" + declaration.Name + "`)"
-	if id == declaration.Name {
-		heading = "### `" + id + "`"
+// CreateCodemodeSection returns the `codemode` prompt section: the namespaces of the tools scripts can call, one line
+// each, and the names of the other tools, with declarations within `budget` (estimated tokens). It lists the tools
+// without `direct` exposure; with mode `only` also the active `direct` tools, with their declarations whatever the
+// budget, since requests leave those out. Deferred tools are not named, but their namespaces are listed. Listed tools
+// carry their prompt guidelines, which the system prompt only has for declared tools. Listing by exposure, not by the
+// active set, keeps the section unchanged when `tool_search` loads a tool.
+//
+// Ports packages/coding-agent/src/extensions/codemode/tool.ts (createCodemodeSection).
+func CreateCodemodeSection(tools []extension.ToolInfo, active map[string]bool, mode string, budget int) (string, bool) {
+	hidden := func(tool extension.ToolInfo) bool {
+		return mode == ModeOnly && tool.Exposure == extension.ToolExposureDirect && active[tool.Name]
 	}
-	return heading + "\n" + jsstring.Trim(sandbox.RenderToolSample(declaration, sandbox.ToolRenderOptions{}))
-}
-
-type catalogEntry struct {
-	name    string
-	section string
-	cost    int
-}
-
-type catalogGroup struct {
-	namespace *extension.ToolNamespace
-	entries   []catalogEntry
-}
-
-// selectCatalog picks the tool sections that fit the budget: in each round every group (tools without a namespace
-// first, then namespaces by name) places its cheapest remaining tool; a group whose next tool does not fit drops out
-// while the others continue. Every namespace is represented before any namespace is complete.
-func selectCatalog(groups []*catalogGroup, budget *int) map[string]bool {
-	shown := map[string]bool{}
-	queues := make([][]catalogEntry, 0, len(groups))
-	for _, group := range groups {
-		if budget == nil {
-			for _, entry := range group.entries {
-				shown[entry.name] = true
-			}
-			continue
+	var listed []extension.ToolInfo
+	for _, tool := range tools {
+		if tool.Exposure == extension.ToolExposureCodemode || tool.Exposure == extension.ToolExposureDeferred || hidden(tool) {
+			listed = append(listed, tool)
 		}
-		queue := slices.Clone(group.entries)
-		sortx.Stable(queue, func(a, b catalogEntry) int { return a.cost - b.cost })
-		queues = append(queues, queue)
 	}
-	if budget == nil {
-		return shown
-	}
-	remaining := *budget
-	active := slices.DeleteFunc(queues, func(q []catalogEntry) bool { return len(q) == 0 })
-	for len(active) > 0 {
-		next := active[:0]
-		for _, queue := range active {
-			head := queue[0]
-			if head.cost > remaining {
-				continue
+	nsIndex := map[string]int{}
+	var namespaces []sandbox.DiscoveryNamespace
+	var catalogTools []sandbox.DiscoveryTool
+	inline := map[string]bool{}
+	for _, tool := range listed {
+		if tool.Namespace != nil {
+			ns := sandbox.DiscoveryNamespace{
+				Name:         tool.Namespace.Name,
+				Description:  tool.Namespace.Description,
+				Instructions: tool.Namespace.Instructions,
+				Aliases:      tool.Namespace.Aliases,
 			}
-			remaining -= head.cost
-			shown[head.name] = true
-			queue = queue[1:]
-			if len(queue) > 0 {
-				next = append(next, queue)
+			if idx, exists := nsIndex[tool.Namespace.Name]; exists {
+				namespaces[idx] = ns
+			} else {
+				nsIndex[tool.Namespace.Name] = len(namespaces)
+				namespaces = append(namespaces, ns)
 			}
 		}
-		active = next
-	}
-	return shown
-}
-
-// CreateDescription is the model-facing description: the intro, one line per script global (with `models` when
-// options.Models is set), and one section per listed tool, grouped by namespace. Deferred tools are never listed and do
-// not affect the description at all, so it stays the same while tools are registered late (for example by MCP servers
-// that connect). Tool sections are limited to the inline budget.
-func CreateDescription(tools []extension.AgentTool, options DescriptionOptions) string {
-	var declarations []sandbox.Tool
-	for _, tool := range callableTools(tools) {
-		if !options.Deferred[tool.Name] {
-			declarations = append(declarations, toDeclaration(tool, options.Guidelines[tool.Name]))
+		if hidden(tool) {
+			inline[tool.Name] = true
 		}
-	}
-	groups := map[string]*catalogGroup{"": {}}
-	order := []string{""}
-	for _, declaration := range declarations {
-		var namespace *extension.ToolNamespace
-		if ns, ok := options.Namespaces[declaration.Name]; ok {
-			namespace = &ns
-		}
-		key := ""
-		if namespace != nil {
-			key = "ns:" + namespace.Name
-		}
-		group, ok := groups[key]
-		if !ok {
-			group = &catalogGroup{namespace: namespace}
-			groups[key] = group
-			order = append(order, key)
-		}
-		section := renderToolSection(declaration)
-		group.entries = append(group.entries, catalogEntry{
-			name: declaration.Name, section: section,
-			cost: int(math.Ceil(float64(jsstring.Length(section)) / charsPerToken)),
-		})
-	}
-	ordered := make([]*catalogGroup, len(order))
-	for i, key := range order {
-		ordered[i] = groups[key]
-	}
-	slices.SortStableFunc(ordered, func(a, b *catalogGroup) int {
-		switch {
-		case a.namespace == nil && b.namespace == nil:
-			return 0
-		case a.namespace == nil:
-			return -1
-		case b.namespace == nil:
-			return 1
-		}
-		return localecompare.Compare(a.namespace.Name, b.namespace.Name)
-	})
-	shown := selectCatalog(ordered, options.InlineBudget)
-
-	sections := []string{descriptionIntro, describeGlobals(options.Models)}
-	if len(declarations) == 0 {
-		return strings.Join(sections, "\n\n")
-	}
-
-	toolSections := []string{"Nested tools:"}
-	for _, group := range ordered {
-		var visible []catalogEntry
-		for _, entry := range group.entries {
-			if shown[entry.name] {
-				visible = append(visible, entry)
+		if tool.Exposure != extension.ToolExposureDeferred {
+			decl := buildDeclaration(tool.Name, tool.Description, tool.Parameters, tool.OutputSchema, tool.PromptGuidelines)
+			nsName := ""
+			if tool.Namespace != nil {
+				nsName = tool.Namespace.Name
 			}
-		}
-		if namespace := group.namespace; namespace != nil {
-			// Only tools that did not fit the budget are counted as not listed here.
-			listing := ""
-			switch {
-			case len(visible) == len(group.entries):
-			case len(visible) == 0:
-				listing = " (tools not listed)"
-			default:
-				listing = " (some tools not listed)"
-			}
-			heading := "## " + namespace.Name + listing
-			if description := jsstring.Trim(namespace.Description); description != "" {
-				heading += "\n" + description
-			}
-			toolSections = append(toolSections, heading)
-		}
-		for _, entry := range visible {
-			toolSections = append(toolSections, entry.section)
+			catalogTools = append(catalogTools, sandbox.DiscoveryTool{
+				Name:         decl.Name,
+				Description:  decl.Description,
+				InputSchema:  decl.InputSchema,
+				OutputSchema: decl.OutputSchema,
+				Namespace:    nsName,
+			})
 		}
 	}
-	sections = append(sections, strings.Join(toolSections, "\n\n"))
-	return strings.Join(sections, "\n\n")
+	return sandbox.CodemodeSection(sandbox.DiscoveryCatalog{Tools: catalogTools, Namespaces: namespaces}, budget, inline)
 }

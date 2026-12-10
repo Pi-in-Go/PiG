@@ -32,7 +32,7 @@ import {
   uuidv7,
   validateToolArguments,
   validateToolCall
-} from "./chunk-LMKQJNUV.js";
+} from "./chunk-5GINYXE7.js";
 import {
   StreamingJsonParser,
   ToolCallArgumentsStream,
@@ -59,20 +59,21 @@ import {
   getBuiltinProviders,
   getEnvApiKey,
   googleGenerativeAIApi,
+  googleInteractionsApi,
   googleVertexApi,
   mistralConversationsApi,
   openAICodexResponsesApi,
   openAIResponsesApi,
   piMessagesApi
-} from "./chunk-FJL3SI6U.js";
+} from "./chunk-HJJK4JMQ.js";
 import {
   anthropicMessagesApi,
   openAICompletionsApi
-} from "./chunk-AM663ZAG.js";
+} from "./chunk-3UOHACKO.js";
 import {
   envApiKeyAuth,
   lazyOAuth
-} from "./chunk-VLLDVPPZ.js";
+} from "./chunk-DJJ5RKET.js";
 import {
   AI_TELEMETRY_SCHEMA,
   InMemoryCredentialStore,
@@ -104,7 +105,7 @@ import {
   resolveTranscriptTools,
   toToolDeclaration,
   withoutInitialSystemMessage
-} from "./chunk-M6LQW4CC.js";
+} from "./chunk-LJTHGQB2.js";
 import {
   PI_AI_VERSION,
   PI_ATTRIBUTION,
@@ -122,7 +123,7 @@ import {
   mergeClientIdentity,
   renderSystemMessageUpdate,
   withClientIdentity
-} from "./chunk-3FI7MYRB.js";
+} from "./chunk-GJRRQQRL.js";
 import {
   __name
 } from "./chunk-SHUYVCID.js";
@@ -196,7 +197,7 @@ function createLazyLoadErrorImages(model, error) {
 }
 __name(createLazyLoadErrorImages, "createLazyLoadErrorImages");
 function loadOpenRouterChatImagesProviderModule() {
-  openRouterChatImagesProviderModulePromise ||= import("./chunk-EFIZY4LE.js").then((module) => module);
+  openRouterChatImagesProviderModulePromise ||= import("./chunk-6WEOV7S3.js").then((module) => module);
   return openRouterChatImagesProviderModulePromise;
 }
 __name(loadOpenRouterChatImagesProviderModule, "loadOpenRouterChatImagesProviderModule");
@@ -356,6 +357,7 @@ var BUILTIN_APIS = [
   ["azure-openai-responses", azureOpenAIResponsesApi()],
   ["google-generative-ai", googleGenerativeAIApi()],
   ["google-vertex", googleVertexApi()],
+  ["google-interactions", googleInteractionsApi()],
   ["mistral-conversations", mistralConversationsApi()],
   ["bedrock-converse-stream", bedrockConverseStreamApi2()],
   ["pi-messages", piMessagesApi()]
@@ -533,6 +535,7 @@ export {
   getSystemMessageText,
   getToolStateChanges,
   googleGenerativeAIApi,
+  googleInteractionsApi,
   googleVertexApi,
   hasApi,
   hasNonAdditiveToolChanges,

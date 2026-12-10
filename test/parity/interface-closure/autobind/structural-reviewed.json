@@ -1,9 +1,10 @@
 {
  "ai:Model": {
   "go": [
-   "ai.PiMessagesModel"
+   "ai.PiMessagesModel",
+   "cli.RPCModel"
   ],
-  "reason": "Pi radius-config.ts:61 getRadiusModelsFromConfig spreads each sanitized gateway model into a Model<\"pi-messages\"> (api, provider and baseUrl added). PiG's PiMessagesModel embeds RadiusGatewayModel, which carries every spread member of Model (ai/radius_config.go:23-43, including samplingParamsByThinkingLevel), and adds API, Provider and BaseURL; it is that value, not another model type."
+  "reason": "Pi radius-config.ts:61 getRadiusModelsFromConfig spreads each sanitized gateway model into a Model<\"pi-messages\"> (api, provider and baseUrl added); PiG's PiMessagesModel embeds RadiusGatewayModel, which carries every spread member of Model. cli.RPCModel is the RPC wire projection of ai.Model (coding/cli/rpc_types.go:426) carrying every Model field including label, rank, and samplingParamsByThinkingLevel."
  },
  "agent:AgentState": {
   "go": [

@@ -20,7 +20,7 @@ func (r *ModelRegistry) RuntimeModels() []RuntimeModel {
 	for i, id := range providerIDs {
 		if overlays[i] {
 			for _, model := range r.GetProviderModelData(id) {
-				result = append(result, RuntimeModel{Provider: model.ProviderMeta.ProviderID, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning || model.Capabilities.MaxThinking != "", Headers: ai.ProviderHeadersFromStrings(model.ProviderMeta.Headers)})
+				result = append(result, RuntimeModel{Provider: model.ProviderMeta.ProviderID, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning || model.Capabilities.MaxThinking != "", Headers: ai.ProviderHeadersFromStrings(model.ProviderMeta.Headers), Rank: model.Rank, Label: model.Label})
 			}
 			continue
 		}

@@ -111,6 +111,11 @@ type ProviderModelConfig struct {
 	Headers                       map[string]string                `json:"headers,omitempty"`
 	headerEntries                 []providerHeaderEntry
 	Compat                        any `json:"compat,omitempty"`
+	// Rank is the model's place among similar matches in model lists and fuzzy lookups, on one scale across all providers.
+	// Lower sorts first; unset is 0.
+	Rank float64 `json:"rank,omitempty"`
+	// Label is a short note that model lists show next to the model and search.
+	Label string `json:"label,omitempty"`
 	// definition is the JSON the entry was decoded from, its members in the order the extension wrote them; nil for an entry built in Go.
 	definition json.RawMessage
 }
@@ -218,7 +223,7 @@ func nonChatOmittedFields(modelType ai.ModelType) []string {
 	case ai.ModelTypeImage:
 		return []string{"reasoning", "thinkingLevelMap", "promptCache", "samplingParams", "samplingParamsByThinkingLevel", "contextWindow", "maxTokens", "compat"}
 	case ai.ModelTypeClassifier:
-		return []string{"reasoning", "thinkingLevelMap", "promptCache", "samplingParams", "samplingParamsByThinkingLevel", "maxTokens", "compat"}
+		return []string{"reasoning", "thinkingLevelMap", "promptCache", "samplingParams", "samplingParamsByThinkingLevel", "maxTokens"}
 	}
 	return nil
 }

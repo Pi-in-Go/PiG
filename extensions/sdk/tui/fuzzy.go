@@ -15,7 +15,7 @@ func FuzzyMatch(query, text string) FuzzyMatchResult {
 }
 
 // FuzzyFilter is pi-tui's fuzzyFilter: the items whose text matches every whitespace- or slash-separated token of query, best first.
-// A blank query returns items unchanged.
-func FuzzyFilter[T any](items []T, query string, getText func(T) string) []T {
-	return engine.FuzzyFilter(items, query, getText)
+// A blank query returns items unchanged. Optional getPenalty adds to an item's match score (lower is better).
+func FuzzyFilter[T any](items []T, query string, getText func(T) string, getPenalty ...func(T) float64) []T {
+	return engine.FuzzyFilter(items, query, getText, getPenalty...)
 }

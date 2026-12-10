@@ -26,14 +26,15 @@ const (
 // Read-only: assigned once at initialization.
 var LiveDef = &session.DocDef{
 	Kind:    "pi.live",
-	Version: 3,
+	Version: 4,
 	Scope:   session.ScopeConversation,
 	History: session.HistoryLatest,
 	Fork:    session.ForkInitial,
 	Initial: func(any) *jv.Object { return jv.NewObject() },
 	// Version 1 named a compaction's trigger `reason`, in `compactions` and `compactionFailure`. Versions 1 and 2 (as builds before
 	// `run.turns` stored it) may lack `run.turns`: a run in flight across the upgrade counts its turns from 0. Version 2 already names the
-	// trigger `trigger`, so renaming leaves it alone.
+	// trigger `trigger`, so renaming leaves it alone. Versions 1 to 3 stored a retry backoff without its start `from`: a pending one gets
+	// `from = at`, a backoff of unknown length shown as due.
 	Migrate: func(value *jv.Object, _ int) *jv.Object {
 		live := value.Shallow()
 		if run, ok := value.Get("run"); ok {
@@ -46,11 +47,14 @@ var LiveDef = &session.DocDef{
 			}
 			live.Set("run", migrated)
 		}
+		if generation, ok := value.Get("generation"); ok {
+			live.Set("generation", startRetry(generation.(*jv.Object)))
+		}
 		if list, ok := value.Get("compactions"); ok {
 			statuses, _ := list.([]any)
 			renamed := make([]any, len(statuses))
 			for i, status := range statuses {
-				renamed[i] = renameReason(status.(*jv.Object))
+				renamed[i] = startRetry(renameReason(status.(*jv.Object)))
 			}
 			live.Set("compactions", renamed)
 		}
@@ -78,6 +82,46 @@ func renameReason(value *jv.Object) *jv.Object {
 		return true
 	})
 	return out
+}
+
+// startRetry gives a generation or compaction status whose pending retry, stored before version 4, `from = at`.
+func startRetry(value *jv.Object) *jv.Object {
+	raw, ok := value.Get("retry")
+	if !ok {
+		return value
+	}
+	retry, ok := raw.(*jv.Object)
+	if !ok {
+		return value
+	}
+	migrated := value.Shallow()
+	started := jv.NewObject()
+	if at, ok := retry.Get("at"); ok {
+		started.Set("from", at)
+	}
+	retry.Entries(func(key string, field any) bool {
+		started.Set(key, field)
+		return true
+	})
+	migrated.Set("retry", started)
+	return migrated
+}
+
+// retryObj builds a pi.live retry backoff object with keys in Pi's order.
+func retryObj(from float64, at any, errMsg string) *jv.Object {
+	o := jv.NewObject()
+	o.Set("from", from)
+	o.Set("at", at)
+	o.Set("error", errMsg)
+	return o
+}
+
+// generationRetryObj builds a pi.live generation object with a pending retry backoff.
+func generationRetryObj(attempt any, from float64, at any, errMsg string) *jv.Object {
+	o := jv.NewObject()
+	o.Set("attempt", attempt)
+	o.Set("retry", retryObj(from, at, errMsg))
+	return o
 }
 
 func anySlotRunning(value *jv.Object) bool {

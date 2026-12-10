@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Pi-in-Go/PiG/chord"
-
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/chord"
+	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/session"
 	"github.com/Pi-in-Go/PiG/durable/storage"
@@ -1982,7 +1982,12 @@ func TestCompactionLiveStatus(t *testing.T) {
 			return len(compactions) > 0 && compactions[0].Retry != nil
 		})
 		late := must(chat.root.Watch(testContext, nil))
-		expectLike(t, liveValue(t, late.Value()).Compactions, jsonText(t, []any{map[string]any{"taskId": id, "trigger": "manual", "blocking": false, "attempt": 1, "retry": map[string]any{"at": "$number", "error": "overloaded"}}}))
+		expectLike(t, liveValue(t, late.Value()).Compactions, jsonText(t, []any{map[string]any{"taskId": id, "trigger": "manual", "blocking": false, "attempt": 1, "retry": map[string]any{"from": "$number", "at": "$number", "error": "overloaded"}}}))
+		// The backoff's length, so a late joiner shows how much of it has passed.
+		retry := liveValue(t, late.Value()).Compactions[0].Retry
+		if got := retry.At - retry.From; got != 60_000 {
+			t.Fatalf("retry.At - retry.From = %v, want 60000", got)
+		}
 		must(late.Stop())
 		must(chat.harness.AbortTask(testContext, id))
 		views.awaitLive(t, func(states []LiveState) bool { return states[len(states)-1].Compactions == nil })
@@ -3459,7 +3464,7 @@ func TestPiLiveMigrations(t *testing.T) {
 		}))
 		after := stored()
 		expectMatch(t, after.Value, `{"compactions":[{"trigger":"threshold","attempt":3}],"compactionFailure":{"trigger":"manual"}}`)
-		if after.Version != 3 {
+		if after.Version != 4 {
 			t.Fatalf("version = %d", after.Version)
 		}
 		if err := line.Close(testContext); err != nil {
@@ -3512,6 +3517,65 @@ func TestPiLiveMigrations(t *testing.T) {
 		}))
 		if run := must(durable.Snapshot(testContext, line, LiveDoc, conversationId)).Run; run == nil || run.Turns != 3 {
 			t.Fatalf("run = %s, want turns 3", jsonText(t, run))
+		}
+		if err := line.Close(testContext); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("gives a version 3 pending retry its start `from` as its `at`", func(t *testing.T) {
+		// upstream: packages/durable/test/harness-compaction.test.ts "pi.live migrations"
+		store := storage.NewMemoryStorage()
+		line := session.CreateSession(store)
+		LiveV3 := durable.DefineDoc(durable.DocDefinition[durable.JsonObject]{
+			Kind:              "pi.live",
+			Version:           3,
+			Initial:           func() durable.JsonObject { return delta.NewJsonObject(0) },
+			CheckpointWhen:    func(durable.JsonObject, []durable.Op, durable.CheckpointInfo) bool { return false },
+			DocumentSemantics: durable.NewLatestConversationSemantics(durable.ForkInitial).DocumentSemantics,
+		})
+		conversationId := must(durable.Commit(testContext, line, func(tx durable.Tx) (durable.ConversationId, error) {
+			record, err := tx.CreateConversation(durable.CreateConversationOptions{Ownership: ownerless})
+			return record.Id, err
+		}))
+		must(durable.Commit(testContext, line, func(tx durable.Tx) (struct{}, error) {
+			live, err := docDraft(tx, LiveV3, conversationId)
+			if err != nil {
+				return struct{}{}, err
+			}
+			if err := setJSON(live, "run", map[string]any{"taskId": 9, "inputs": []any{4}, "turns": 1}); err != nil {
+				return struct{}{}, err
+			}
+			if err := setJSON(live, "generation", map[string]any{"attempt": 2, "retry": map[string]any{"at": 61_000, "error": "overloaded"}}); err != nil {
+				return struct{}{}, err
+			}
+			return struct{}{}, setJSON(live, "compactions", []any{
+				map[string]any{"taskId": 7, "trigger": "manual", "blocking": false, "attempt": 1, "retry": map[string]any{"at": 5_000, "error": "busy"}},
+				map[string]any{"taskId": 8, "trigger": "threshold", "blocking": false, "attempt": 1},
+			})
+		}))
+		read := must(durable.Snapshot(testContext, line, LiveDoc, conversationId))
+		want := LiveState{
+			Run:        &LiveRun{TaskId: 9, Inputs: []durable.SubmissionId{4}, Turns: 1},
+			Generation: &LiveGeneration{Attempt: 2, Retry: &RetryStatus{From: 61_000, At: 61_000, Error: "overloaded"}},
+			Compactions: []CompactionStatus{
+				{TaskId: 7, Trigger: "manual", Blocking: false, Attempt: 1, Retry: &RetryStatus{From: 5_000, At: 5_000, Error: "busy"}},
+				{TaskId: 8, Trigger: "threshold", Blocking: false, Attempt: 1},
+			},
+		}
+		if !reflect.DeepEqual(read, &want) {
+			t.Fatalf("read = %s, want %s", jsonText(t, read), jsonText(t, &want))
+		}
+		// A generation without a backoff is left as it was.
+		must(durable.Commit(testContext, line, func(tx durable.Tx) (struct{}, error) {
+			live, err := docDraft(tx, LiveV3, conversationId)
+			if err != nil {
+				return struct{}{}, err
+			}
+			return struct{}{}, setJSON(live, "generation", map[string]any{"attempt": 1})
+		}))
+		if gen := must(durable.Snapshot(testContext, line, LiveDoc, conversationId)).Generation; !reflect.DeepEqual(gen, &LiveGeneration{Attempt: 1}) {
+			t.Fatalf("generation = %s, want {attempt: 1}", jsonText(t, gen))
 		}
 		if err := line.Close(testContext); err != nil {
 			t.Fatal(err)

@@ -272,9 +272,10 @@ func compactionSummarizeHandler(ctx context.Context, task compactionTask, runtim
 	summary, hasSummary := summaryText(message)
 	policy := runtime.Settings().Retry
 	retry := message.StopReason == ai.StopReasonError && ai.IsRetryableAssistantError(message) && policy.Enabled && request.Attempt <= policy.MaxRetries
+	from := runtime.Now()
 	until := 0.0
 	if retry {
-		until = runtime.Now() + float64(ai.RetryDelayMs(ai.RetryPolicy{BaseDelayMs: policy.BaseDelayMs, MaxAgentDelayMs: policy.MaxAgentDelayMs}, request.Attempt))
+		until = from + float64(ai.RetryDelayMs(ai.RetryPolicy{BaseDelayMs: policy.BaseDelayMs, MaxAgentDelayMs: policy.MaxAgentDelayMs}, request.Attempt))
 	}
 	return runtime.Commit(ctx, func(tx durable.Tx, current compactionTask) (*compactionNext, error) {
 		if err := RecordUsage(tx, runtime.ConversationId(), UsageModels, message.Provider+"/"+message.Model, message.Usage); err != nil {
@@ -289,7 +290,7 @@ func compactionSummarizeHandler(ctx context.Context, task compactionTask, runtim
 		}
 		if retry {
 			if status := FindCompactionStatus(live, runtime.TaskId()); status != nil {
-				if err := status.Set("retry", delta.JsonObjectOf("at", until, "error", message.ErrorMessage)); err != nil {
+				if err := status.Set("retry", delta.JsonObjectOf("from", from, "at", until, "error", message.ErrorMessage)); err != nil {
 					return nil, err
 				}
 			}

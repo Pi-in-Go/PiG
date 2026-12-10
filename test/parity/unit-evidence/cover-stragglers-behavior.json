@@ -880,19 +880,19 @@
   "upstream": "packages/coding-agent/src/core/settings-defaults.ts",
   "package": "./coding/extension/builtin/codemode",
   "tests": [
-   "TestCodemodeDefaultsAreThePinnedPiSettingsDefaults"
-  ],
-  "upstream_reference": "TestSettingsDefaultsMatchPiOnAnEmptySettingsManager reads every leaf of the pinned Pi's SETTINGS_DEFAULTS and the value Pi's SettingsManager getter returns on empty settings; TestCodemodeDefaultsAreThePinnedPiSettingsDefaults does the same for codemode; the rendered settings.schema.json defaults are byte-equal to Pi's published schema",
-  "mutation": "coding/extension/builtin/codemode/description.go: replace `const DefaultInlineBudget = 3000` with `const DefaultInlineBudget = 3001`; TestCodemodeDefaultsAreThePinnedPiSettingsDefaults fail"
+  "TestCodemodeDefaultsAreTheUpstreamSettingsDefaults"
+ ],
+ "upstream_reference": "TestSettingsDefaultsMatchPiOnAnEmptySettingsManager reads every leaf of the pinned Pi's SETTINGS_DEFAULTS and the value Pi's SettingsManager getter returns on empty settings; TestCodemodeDefaultsAreTheUpstreamSettingsDefaults does the same for codemode; the rendered settings.schema.json defaults are byte-equal to Pi's published schema",
+ "mutation": "coding/extension/builtin/codemode/description.go: replace `const DefaultInlineBudget = 0` with `const DefaultInlineBudget = 1`; TestCodemodeDefaultsAreTheUpstreamSettingsDefaults fail"
  },
  {
   "upstream": "packages/coding-agent/src/core/settings-defaults.ts",
   "package": "./coding/extension/builtin/codemode",
   "tests": [
-   "TestCodemodeDefaultsAreThePinnedPiSettingsDefaults"
-  ],
-  "upstream_reference": "TestSettingsDefaultsMatchPiOnAnEmptySettingsManager reads every leaf of the pinned Pi's SETTINGS_DEFAULTS and the value Pi's SettingsManager getter returns on empty settings; TestCodemodeDefaultsAreThePinnedPiSettingsDefaults does the same for codemode; the rendered settings.schema.json defaults are byte-equal to Pi's published schema",
-  "mutation": "coding/extension/builtin/codemode/tool.go: replace `\\treturn ModeOn\\n}\\n\\nfunc (o Options) inlineBudget` with `\\treturn ModeOnly\\n}\\n\\nfunc (o Options) inlineBudget`; TestCodemodeDefaultsAreThePinnedPiSettingsDefaults fail"
+  "TestCodemodeDefaultsAreTheUpstreamSettingsDefaults"
+ ],
+ "upstream_reference": "TestSettingsDefaultsMatchPiOnAnEmptySettingsManager reads every leaf of the pinned Pi's SETTINGS_DEFAULTS and the value Pi's SettingsManager getter returns on empty settings; TestCodemodeDefaultsAreTheUpstreamSettingsDefaults does the same for codemode; the rendered settings.schema.json defaults are byte-equal to Pi's published schema",
+ "mutation": "coding/extension/builtin/codemode/tool.go: replace `\\treturn ModeOn\\n}\\n\\nfunc (o Options) inlineBudget` with `\\treturn ModeOnly\\n}\\n\\nfunc (o Options) inlineBudget`; TestCodemodeDefaultsAreTheUpstreamSettingsDefaults fail"
  },
  {
   "upstream": "packages/coding-agent/src/core/client-identity.ts",

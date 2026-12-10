@@ -41,6 +41,8 @@ type RuntimeModel struct {
 	Reasoning   bool
 	// Headers are the model's intrinsic catalog headers.
 	Headers ai.ProviderHeaders
+	Rank    float64
+	Label   string
 	// Source and BuildSource, set when NativeModel is nil, build the source model as BuildSource(Source); a list of many models that keeps
 	// few builds only those. One BuildSource serves the whole list and Source points into the list's sources, so a listed model costs no
 	// allocation of its own.
@@ -172,7 +174,7 @@ func (r *RequestAuthRuntime) configureRadiusProviders() {
 func (r *RequestAuthRuntime) rebuildProviders() {
 	r.providers, r.providerByID, r.compositionErrors = nil, map[string]*RuntimeProvider{}, nil
 	configOrder := r.configOrder
-	ids := ai.ListProviders()
+	ids := runtimeBuiltinProviderIDs()
 	seen := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		seen[id] = true
@@ -209,6 +211,26 @@ func (r *RequestAuthRuntime) composeProvider(providerID string) *RuntimeProvider
 	if radius := r.radius[providerID]; radius != nil {
 		base, hasBase, baseModels = radius.Auth(), true, radiusRuntimeModels(radius)
 		baseName = radius.Name()
+	}
+	if providerID == ai.GoogleAIUltraProviderID {
+		if ultra, ok := googleAIUltraCodingAgentProvider(); ok {
+			base, hasBase, baseName = ultra.Auth, true, ultra.Name
+			if models, err := ultra.GetModels(); err == nil {
+				baseModels = make([]RuntimeModel, 0, len(models))
+				for _, m := range models {
+					baseModels = append(baseModels, RuntimeModel{
+						NativeModel: m,
+						Provider:    m.ProviderMeta.ProviderID,
+						ID:          m.ID,
+						Name:        m.DisplayName,
+						Reasoning:   m.ProviderMeta.Reasoning,
+						Headers:     ai.ProviderHeadersFromStrings(m.ProviderMeta.Headers),
+					})
+				}
+			}
+		} else {
+			hasBase = false
+		}
 	}
 	config, hasConfig := r.configProvider(providerID)
 	if !hasBase && !hasConfig {
@@ -260,7 +282,7 @@ func radiusRuntimeModels(provider *ai.RadiusProvider) []RuntimeModel {
 	catalog := provider.GetModels()
 	models := make([]RuntimeModel, 0, len(catalog))
 	for _, model := range catalog {
-		models = append(models, RuntimeModel{Provider: model.ProviderMeta.ProviderID, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning})
+		models = append(models, RuntimeModel{Provider: model.ProviderMeta.ProviderID, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning, Rank: model.Rank, Label: model.Label})
 	}
 	return models
 }
@@ -275,7 +297,7 @@ func applyModelsJSONToRuntimeModels(providerID string, base []RuntimeModel, conf
 		if name == "" {
 			name = definition.ID
 		}
-		model := RuntimeModel{Provider: providerID, ID: definition.ID, Name: name, Reasoning: definition.Reasoning != nil && *definition.Reasoning}
+		model := RuntimeModel{Provider: providerID, ID: definition.ID, Name: name, Reasoning: definition.Reasoning != nil && *definition.Reasoning, Rank: definition.Rank, Label: definition.Label}
 		if index := slices.IndexFunc(models, func(existing RuntimeModel) bool { return existing.ID == definition.ID }); index >= 0 {
 			models[index] = model
 		} else {

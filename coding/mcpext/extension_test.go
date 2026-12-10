@@ -538,15 +538,15 @@ func TestAgentSessionMCPDescribesTheServerWithItsConfiguredDescriptionAndKeepsIt
 	}
 }
 
-// Without a configured description the namespace has no description: the model-facing listings never carry the
-// instructions, and scripts read them with describeNamespace().
-func TestAgentSessionMCPNamespaceHasNoDescriptionWithoutAConfiguredOne(t *testing.T) {
+// Without a configured description the namespace takes the server summary (first line of instructions),
+// truncated to maxServerDescriptionChars, so the `codemode` section lists it with that summary (Pi 4d1a0f0fa).
+func TestAgentSessionMCPNamespaceUsesServerSummaryWithoutAConfiguredDescription(t *testing.T) {
 	h := setupSession(t, extension.McpExposureCodemode, nil, setupOptions{instructions: "Docs search.\nLong guidance."})
 	h.start()
 
 	for _, tool := range h.host.GetAllTools() {
 		if strings.HasPrefix(tool.Name, "mcp__docs__") {
-			jsonEqual(t, tool.Namespace, `{"name":"mcp__docs","aliases":["docs"],"instructions":"Docs search.\nLong guidance."}`)
+			jsonEqual(t, tool.Namespace, `{"name":"mcp__docs","aliases":["docs"],"description":"Docs search.","instructions":"Docs search.\nLong guidance."}`)
 		}
 	}
 }
@@ -1095,7 +1095,7 @@ func TestAgentSessionMCPTrimsServerInstructionsAsJavaScriptDoes(t *testing.T) {
 	for _, tool := range h.host.GetAllTools() {
 		if strings.HasPrefix(tool.Name, "mcp__docs__") {
 			found = true
-			jsonEqual(t, tool.Namespace, `{"name":"mcp__docs","aliases":["docs"],"instructions":"Docs.\u0085"}`)
+			jsonEqual(t, tool.Namespace, `{"name":"mcp__docs","aliases":["docs"],"description":"Docs.\u0085","instructions":"Docs.\u0085"}`)
 		}
 	}
 	if !found {

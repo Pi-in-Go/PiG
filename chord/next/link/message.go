@@ -194,6 +194,9 @@ type HoldMessage struct {
 	// Follows is the followed members its consumer follows (ERNDL-1242), as indexes into the version's sorted state
 	// members (grantable ones included), and the number its consumer gave that set; nil: none, number 0.
 	Follows *FollowSet
+	// Rebind is a relay holding again a downstream hold that had its first `bound` (decision "Answers go past the
+	// window"): its binding is a rebinding, a push under the window, not an answer.
+	Rebind bool
 }
 
 // FollowMessage is the followed members a hold's consumer follows now (ERNDL-1242), the whole set as HoldMessage.Follows

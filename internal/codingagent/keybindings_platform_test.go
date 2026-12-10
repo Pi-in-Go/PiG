@@ -1,8 +1,11 @@
 package codingagent
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/tui"
@@ -154,5 +157,48 @@ func TestKeybindingsManagerInstallsAppDefinitionsInTUIRegistry(t *testing.T) {
 	}
 	if got := kb.GetKeys(tui.KBEditorUndo); !slices.Equal(got, []string{"ctrl+z"}) {
 		t.Fatalf("TUI registry undo = %v, want [ctrl+z]", got)
+	}
+}
+
+// Ports packages/coding-agent/test/keybindings.test.ts:
+// "KeybindingsManager file loading › reports a parse error in keybindings.json and falls back to defaults".
+func TestKeybindingsManagerFileLoadingReportsParseErrorAndFallsBack(t *testing.T) {
+	restoreTUIKeybindings(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "keybindings.json")
+
+	if err := os.WriteFile(path, []byte("{\"app.exit\": [\"ctrl+q\"],}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewKeybindingsManager(dir)
+	wantPrefix := "Invalid keybindings file " + path + ": "
+	if got := manager.GetLoadError(); !strings.HasPrefix(got, wantPrefix) {
+		t.Fatalf("GetLoadError() = %q, want prefix %q", got, wantPrefix)
+	}
+	if got := manager.GetKeys("app.exit"); !slices.Equal(got, []KeyID{"ctrl+d"}) {
+		t.Fatalf("GetKeys(app.exit) = %v, want [ctrl+d]", got)
+	}
+
+	if err := os.WriteFile(path, []byte("{\"app.exit\": [\"ctrl+q\"]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager.Reload()
+	if got := manager.GetLoadError(); got != "" {
+		t.Fatalf("GetLoadError() after valid reload = %q, want empty", got)
+	}
+	if got := manager.GetKeys("app.exit"); !slices.Equal(got, []KeyID{"ctrl+q"}) {
+		t.Fatalf("GetKeys(app.exit) after valid reload = %v, want [ctrl+q]", got)
+	}
+
+	if err := os.WriteFile(path, []byte("[]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager.Reload()
+	wantArrayErr := "Invalid keybindings file " + path + ": expected a JSON object"
+	if got := manager.GetLoadError(); got != wantArrayErr {
+		t.Fatalf("GetLoadError() after array reload = %q, want %q", got, wantArrayErr)
+	}
+	if got := manager.GetKeys("app.exit"); !slices.Equal(got, []KeyID{"ctrl+d"}) {
+		t.Fatalf("GetKeys(app.exit) after array reload = %v, want [ctrl+d]", got)
 	}
 }

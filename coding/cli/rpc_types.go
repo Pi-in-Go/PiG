@@ -444,6 +444,8 @@ type RPCModel struct {
 	Headers                       map[string]string                `json:"headers,omitempty"`
 	Compat                        *ai.ModelCompat                  `json:"compat,omitempty"`
 	InputLimits                   *ai.ModelInputLimits             `json:"inputLimits,omitempty"`
+	Rank                          float64                          `json:"rank,omitempty"`
+	Label                         string                           `json:"label,omitempty"`
 	// catalog is the model's catalog JSON when it came from a catalog record (ai.CatalogModelJSON).
 	catalog json.RawMessage
 }
@@ -841,6 +843,8 @@ func rpcModelValue(model *ai.Model) *RPCModel {
 		Headers:                       model.ProviderMeta.Headers,
 		Compat:                        model.ProviderMeta.Compat,
 		InputLimits:                   model.InputLimits.Clone(),
+		Rank:                          model.Rank,
+		Label:                         model.Label,
 		catalog:                       rpcCatalogJSON(model),
 	}
 }

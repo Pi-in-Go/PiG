@@ -20,15 +20,17 @@ var builtinImageModels struct {
 // builtinImageModelsOf returns the shared built-in image model pointers of one provider, so repeated reads see the same models.
 func builtinImageModelsOf(providerID string) []*ai.ImageModel {
 	builtinImageModels.once.Do(func() {
-		providers := ai.GetImageProviders()
-		builtinImageModels.byID = make(map[string][]*ai.ImageModel, len(providers))
-		for _, provider := range providers {
-			list := ai.GetImageModels(provider)
-			ptrs := make([]*ai.ImageModel, len(list))
-			for i := range list {
-				ptrs[i] = &list[i]
-			}
-			builtinImageModels.byID[string(provider)] = ptrs
+		counts := make(map[string]int, 16)
+		for i := range ai.GeneratedImageModels {
+			counts[ai.GeneratedImageModels[i].Provider]++
+		}
+		builtinImageModels.byID = make(map[string][]*ai.ImageModel, len(counts))
+		for provider, n := range counts {
+			builtinImageModels.byID[provider] = make([]*ai.ImageModel, 0, n)
+		}
+		for i := range ai.GeneratedImageModels {
+			p := ai.GeneratedImageModels[i].Provider
+			builtinImageModels.byID[p] = append(builtinImageModels.byID[p], &ai.GeneratedImageModels[i])
 		}
 	})
 	return builtinImageModels.byID[providerID]
@@ -42,9 +44,17 @@ var builtinClassifierModels struct {
 // builtinClassifierModelsOf returns the shared built-in classifier model pointers of one provider, so repeated reads see the same models.
 func builtinClassifierModelsOf(providerID string) []*ai.ClassifierModel {
 	builtinClassifierModels.once.Do(func() {
-		builtinClassifierModels.byID = map[string][]*ai.ClassifierModel{}
-		for _, provider := range ai.ListProviders() {
-			builtinClassifierModels.byID[provider] = ai.GetBuiltinClassifierModels(provider)
+		counts := make(map[string]int, 8)
+		for i := range ai.GeneratedClassifierModels {
+			counts[ai.GeneratedClassifierModels[i].Provider]++
+		}
+		builtinClassifierModels.byID = make(map[string][]*ai.ClassifierModel, len(counts))
+		for provider, n := range counts {
+			builtinClassifierModels.byID[provider] = make([]*ai.ClassifierModel, 0, n)
+		}
+		for i := range ai.GeneratedClassifierModels {
+			p := ai.GeneratedClassifierModels[i].Provider
+			builtinClassifierModels.byID[p] = append(builtinClassifierModels.byID[p], &ai.GeneratedClassifierModels[i])
 		}
 	})
 	return builtinClassifierModels.byID[providerID]
@@ -52,6 +62,13 @@ func builtinClassifierModelsOf(providerID string) []*ai.ClassifierModel {
 
 // builtinTypedBase assembles a built-in provider with its chat, image and classifier models. It returns nil when the provider has no built-in model of any type.
 func builtinTypedBase(id string, fallback ai.ModelsStreamFunction) *ai.ModelsProvider {
+	if id == ai.GoogleAIUltraProviderID {
+		provider, ok := googleAIUltraCodingAgentProvider()
+		if !ok {
+			return nil
+		}
+		return provider
+	}
 	chat := builtinChatCatalog(id)
 	images := builtinImageModelsOf(id)
 	classifiers := builtinClassifierModelsOf(id)

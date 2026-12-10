@@ -9,7 +9,7 @@ import (
 // and every one is a provider of the generated catalog (providers/all.ts getBuiltinProviders), which has no other provider.
 func TestKnownProviderConstantsMatchTheUpstreamUnionAndTheCatalog(t *testing.T) {
 	goValues := []KnownProvider{
-		KnownProviderAmazonBedrock, KnownProviderAntLing, KnownProviderAnthropic, KnownProviderGoogle, KnownProviderGoogleVertex, KnownProviderOpenai,
+		KnownProviderAmazonBedrock, KnownProviderAntLing, KnownProviderAnthropic, KnownProviderGoogle, KnownProviderGoogleAIUltra, KnownProviderGoogleVertex, KnownProviderOpenai,
 		KnownProviderAzure, KnownProviderOpenaiCodex, KnownProviderRadius, KnownProviderTypesafe, KnownProviderNvidia, KnownProviderDeepseek,
 		KnownProviderGithubCopilot, KnownProviderXai, KnownProviderGroq, KnownProviderCerebras, KnownProviderOpenrouter, KnownProviderVercelAiGateway,
 		KnownProviderZai, KnownProviderZaiCodingCn, KnownProviderMistral, KnownProviderMinimax, KnownProviderMinimaxCn, KnownProviderMoonshotai,

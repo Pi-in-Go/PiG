@@ -221,6 +221,11 @@ func (m *InteractiveMode) lookupOAuthProvider(providerID string) (ai.OAuthProvid
 			return flow, true
 		}
 	}
+	if providerID == ai.GoogleAIUltraProviderID {
+		if adapter, ok := newGoogleAIUltraOAuthAdapter(); ok {
+			return adapter, true
+		}
+	}
 	return ai.GetOAuthProvider(providerID)
 }
 
@@ -228,6 +233,10 @@ func (m *InteractiveMode) lookupOAuthProvider(providerID string) (ai.OAuthProvid
 // flows replacing or adding entries by provider ID.
 func (m *InteractiveMode) oauthProviders() []ai.OAuthProviderInterface {
 	providers := ai.GetOAuthProviders()
+	if adapter, ok := newGoogleAIUltraOAuthAdapter(); ok {
+		providers = slices.DeleteFunc(providers, func(provider ai.OAuthProviderInterface) bool { return provider.ID() == adapter.ID() })
+		providers = append(providers, adapter)
+	}
 	if m.opts.ModelRegistry == nil {
 		return providers
 	}
@@ -308,7 +317,11 @@ func (m *InteractiveMode) runLoginRegisteredOAuth(loginCtx context.Context, prov
 	}
 
 	loginCtx, loginCancel := context.WithCancel(loginCtx)
-	dlg := m.newLoginDialog(providerName, loginCancel)
+	var loginTitle []string
+	if auth := m.providerAuth(provider.ID()); auth.OAuth != nil && auth.OAuth.LoginLabel != "" {
+		loginTitle = []string{auth.OAuth.LoginLabel}
+	}
+	dlg := m.newLoginDialog(providerName, loginCancel, loginTitle...)
 	renderNotify := make(chan struct{}, 16)
 	notify := func() {
 		select {

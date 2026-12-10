@@ -61,6 +61,7 @@ const (
 	APIBedrockConverseStream API = "bedrock-converse-stream"
 	APIGoogleGenerativeAI    API = "google-generative-ai"
 	APIGoogleVertex          API = "google-vertex"
+	APIGoogleInteractions    API = "google-interactions"
 	APIPiMessages            API = "pi-messages"
 )
 
@@ -1194,6 +1195,11 @@ type Model struct {
 	PromptCache                        ModelPromptCache
 	// InputLimits mirrors upstream Model.inputLimits.
 	InputLimits *ModelInputLimits
+	// Rank is the model's place among similar matches in model lists and fuzzy model lookups, on one scale across all providers.
+	// Lower sorts first; unset is 0. Providers set it to demote secondary entries, such as llama.cpp's cached copy of a preset's model file.
+	Rank float64
+	// Label is a short note that model lists show next to the model and search, such as "preset" or "hf cache".
+	Label string
 	// catalog is the persisted record this model was decoded from; it keeps the fields the model has no member for.
 	catalog *catalogShape
 	// catalogRecord is the built-in catalog entry this model was made from (GeneratedModel.Record). Its shape is built

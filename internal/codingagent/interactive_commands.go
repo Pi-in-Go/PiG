@@ -190,11 +190,17 @@ func (m *InteractiveMode) modelArgCompletions(prefix string) []tui.AutocompleteI
 		items = m.scopedModelItems(items)
 	}
 	filtered := tui.FuzzyFilter(items, prefix, func(item tui.ModelSelectorItem) string {
-		return tui.GetModelSearchText(tui.ModelSearchItem{ID: item.ID, Provider: item.Provider, Name: item.Name})
+		return tui.GetModelSearchText(tui.ModelSearchItem{ID: item.ID, Provider: item.Provider, Name: item.Name, Label: item.Label})
+	}, func(item tui.ModelSelectorItem) float64 {
+		return tui.GetModelSearchPenalty(item.Rank)
 	})
 	out := make([]tui.AutocompleteItem, 0, len(filtered))
 	for _, item := range filtered {
-		out = append(out, tui.AutocompleteItem{Value: item.FQ(), Label: item.ID, Description: item.Provider})
+		description := item.Provider
+		if item.Label != "" {
+			description = item.Provider + " · " + item.Label
+		}
+		out = append(out, tui.AutocompleteItem{Value: item.FQ(), Label: item.ID, Description: description})
 	}
 	return out
 }
@@ -1003,6 +1009,7 @@ func (m *InteractiveMode) buildSlashContext(ctx context.Context) *SlashContext {
 			// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts:handleReloadCommand saves an implicit project trust, then reports a models.json error, before its status.
 			m.reloadSavedProjectTrust = m.maybeSaveImplicitProjectTrustAfterReload()
 			m.showModelsJSONError()
+			m.showKeybindingsLoadError()
 			return nil
 		},
 		ReloadSavedProjectTrust: func() bool {
@@ -1268,5 +1275,16 @@ func holdCommit(m *InteractiveMode, holds func(choice string) bool) func(choice 
 		if holds(choice) {
 			m.holdFrames()
 		}
+	}
+}
+
+// showKeybindingsLoadError reports a keybindings.json load error as upstream init and handleReloadCommand do.
+// upstream: packages/coding-agent/src/modes/interactive/interactive-mode.ts
+func (m *InteractiveMode) showKeybindingsLoadError() {
+	if m.keybindings == nil {
+		return
+	}
+	if loadError := m.keybindings.GetLoadError(); loadError != "" {
+		m.showWarning(loadError)
 	}
 }

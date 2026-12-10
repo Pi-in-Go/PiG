@@ -202,13 +202,15 @@ func toToolAnnotations(tool mcp.Tool) *extension.ToolAnnotations {
 
 // McpToolOptions configure [CreateMcpToolDefinition].
 type McpToolOptions struct {
-	Server    string
-	Tool      mcp.Tool
-	Name      string
-	Exposure  extension.McpExposure
-	Namespace extension.ToolNamespace
-	Timeout   int // milliseconds
-	GetClient func(ctx context.Context) (McpToolCaller, error)
+	Server   string
+	Tool     mcp.Tool
+	Name     string
+	Exposure extension.McpExposure
+	// ToolExposure overrides Exposure when set; used when a direct tool is demoted to codemode.
+	ToolExposure extension.ToolExposure
+	Namespace    extension.ToolNamespace
+	Timeout      int // milliseconds
+	GetClient    func(ctx context.Context) (McpToolCaller, error)
 	// Lane orders the calls to the server; nil leaves them unordered.
 	Lane *jsloop.Lane
 	// ReadableResources says whether `read_mcp_resource` can read the server's resources.
@@ -248,7 +250,7 @@ func CreateMcpToolDefinition(options McpToolOptions) extension.ToolDefinition {
 		Description:  description,
 		Parameters:   mcp.NormalizeMcpInputSchema(tool.InputSchema),
 		OutputSchema: mcp.CreateMcpResultSchema(tool.OutputSchema),
-		Exposure:     ToToolExposure(options.Exposure),
+		Exposure:     resolveToolExposure(options),
 		Namespace:    &namespace,
 		Annotations:  toToolAnnotations(tool),
 		ReserveCallOrder: func(json.RawMessage) *extension.CallOrder {
@@ -298,6 +300,13 @@ func CreateMcpToolDefinition(options McpToolOptions) extension.ToolDefinition {
 			return ConvertMcpResult(server, tool.Name, result, ConvertMcpResultOptions{ReadableResources: readable})
 		},
 	}
+}
+
+func resolveToolExposure(options McpToolOptions) extension.ToolExposure {
+	if options.ToolExposure != "" {
+		return options.ToolExposure
+	}
+	return ToToolExposure(options.Exposure)
 }
 
 // formatJSNumber is String(number) for the values progress notifications carry.

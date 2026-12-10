@@ -21,18 +21,32 @@ type ModelSearchItem struct {
 	ID       string
 	Provider string
 	Name     string
+	Label    string
 }
 
 // GetModelSearchText mirrors upstream getModelSearchText: the bare id leads,
 // followed by the provider, the provider/id pair, provider and id again, and
-// the name when present.
+// the name and label when present.
 func GetModelSearchText(item ModelSearchItem) string {
 	id, provider := item.ID, item.Provider
-	name := ""
+	nameSep, labelSep := "", ""
 	if item.Name != "" {
-		name = " " + item.Name
+		nameSep = " "
 	}
-	return id + " " + provider + " " + provider + "/" + id + " " + provider + " " + id + name
+	if item.Label != "" {
+		labelSep = " "
+	}
+	return id + " " + provider + " " + provider + "/" + id + " " + provider + " " + id + nameSep + item.Name + labelSep + item.Label
+}
+
+// Half a word-boundary match per rank step: a lower rank wins among near-equal matches, while a
+// better match still wins. "3b" must find Llama-3.2-3B (rank 1) before the preset gemma-3-12b,
+// which matches only through "3-12b" and scores about 8 worse.
+const rankSearchPenalty = 5
+
+// GetModelSearchPenalty returns the fuzzy-search score penalty for a model's rank, to pass as FuzzyFilter's getPenalty.
+func GetModelSearchPenalty(rank float64) float64 {
+	return rank * rankSearchPenalty
 }
 
 // GetModelSelectorSearchText mirrors upstream getModelSelectorSearchText.
@@ -41,11 +55,14 @@ func GetModelSearchText(item ModelSearchItem) string {
 // out of the leading position.
 func GetModelSelectorSearchText(item ModelSearchItem) string {
 	id, provider := item.ID, item.Provider
-	name := ""
+	nameSep, labelSep := "", ""
 	if item.Name != "" {
-		name = " " + item.Name
+		nameSep = " "
 	}
-	return provider + " " + provider + "/" + id + " " + provider + " " + id + name
+	if item.Label != "" {
+		labelSep = " "
+	}
+	return provider + " " + provider + "/" + id + " " + provider + " " + id + nameSep + item.Name + labelSep + item.Label
 }
 
 // splitModelLabel is upstream splitModelLabel: the lower-cased value split at every run of characters that are neither letters nor

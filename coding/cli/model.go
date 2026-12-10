@@ -3,6 +3,7 @@ package cli
 // Ports packages/coding-agent/src/core/model-resolver.ts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -140,9 +141,12 @@ func modelListLines(entries []codingagent.ModelEntry, search string) []string {
 	if len(entries) == 0 {
 		return []string{codingagent.FormatNoModelsAvailableMessage()}
 	}
-	// upstream: fuzzyFilter(models, searchPattern, (m) => `${m.provider} ${m.id}`).
+	// upstream: fuzzyFilter(models, searchPattern, (m) => `${m.provider} ${m.id}${m.label ? ` ${m.label}` : ""}`).
 	if search != "" {
 		entries = tui.FuzzyFilter(entries, search, func(e codingagent.ModelEntry) string {
+			if e.Label != "" {
+				return e.ProviderID + " " + e.ModelID + " " + e.Label
+			}
 			return e.ProviderID + " " + e.ModelID
 		})
 	}
@@ -152,6 +156,9 @@ func modelListLines(entries []codingagent.ModelEntry, search string) []string {
 	entries = slices.Clone(entries)
 	slices.SortFunc(entries, func(a, b codingagent.ModelEntry) int {
 		if c := localecompare.Compare(a.ProviderID, b.ProviderID); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.Rank, b.Rank); c != 0 {
 			return c
 		}
 		return localecompare.Compare(a.ModelID, b.ModelID)

@@ -187,6 +187,38 @@ func TestAgentSessionMCPDeclaresDirectlyExposedMCPToolsToTheModel(t *testing.T) 
 	requireEqual(t, "result text", mcpText(h.toolResult(t, "mcp__docs__search")), "direct guide\ndirect faq")
 }
 
+// Ports agent-session-mcp.test.ts "reaches a direct MCP tool whose parameter names providers reject from codemode, and says so" (Pi 3775f0fa27).
+func TestAgentSessionMCPReachesADirectMCPToolWhoseParameterNamesProvidersRejectFromCodemodeAndSaysSo(t *testing.T) {
+	tools := append(slices.Clone(mcpServerTools), map[string]any{
+		"name":        "vector",
+		"description": "Vector search.",
+		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"$vectorSearch": map[string]any{}}},
+	})
+	h := setupMCP(t, extension.McpExposureDirect, func() []map[string]any { return tools }, mcpSessionOptions{builtInTools: []string{"tool_search"}})
+	h.respond(
+		mcpToolCalls(mcpToolCall{"tool_search", ai.JsonObject{"query": "vector"}}),
+		mcpCodemode("return await tools.mcp__docs__vector({});"),
+		mcpDone(),
+	)
+	h.prompt(t, "go")
+	// tool_search cannot declare it, and codemode is activated for it.
+	if slices.Contains(h.declaredToolNames(), "mcp__docs__vector") {
+		t.Errorf("declared tools = %v, want no mcp__docs__vector", h.declaredToolNames())
+	}
+	if slices.Contains(h.session.ActiveToolNames(), "mcp__docs__vector") {
+		t.Errorf("active tools = %v, want no mcp__docs__vector", h.session.ActiveToolNames())
+	}
+	if !slices.Contains(h.session.ActiveToolNames(), "codemode") {
+		t.Errorf("active tools = %v, want codemode", h.session.ActiveToolNames())
+	}
+	if !slices.Contains(h.calls.all(), "vector:{}") {
+		t.Errorf("calls = %v, want vector:{}", h.calls.all())
+	}
+	mcpWaitFor(t, "demoted tool notification", func() bool {
+		return strings.Contains(strings.Join(h.notes.all(), "\n"), "docs: vector only reachable from codemode (parameter names providers reject)")
+	})
+}
+
 // Pi 1.2.0 agent-session-mcp.test.ts "tells scripts what directly exposed MCP tools resolve to".
 func TestAgentSessionMCPTellsScriptsWhatDirectlyExposedMCPToolsResolveTo(t *testing.T) {
 	h := setupMCP(t, extension.McpExposureDirect, nil, mcpSessionOptions{})
@@ -377,9 +409,12 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 		},
 		"sameForAliases": true,
 	})
-	// The system prompt lists the server with its configured description rather than its instructions.
-	if section, _ := h.serversSection(); !strings.Contains(section, "- mcp__docs (codemode): Search the product docs") {
-		t.Errorf("servers section = %q", section)
+	// The codemode section lists the connected server with its configured description rather than its instructions.
+	if section, _ := h.section("codemode"); !strings.Contains(section, "- mcp__docs: Search the product docs") {
+		t.Errorf("codemode section = %q", section)
+	}
+	if section, present := h.serversSection(); present {
+		t.Errorf("servers section = %q, want none", section)
 	}
 }
 
@@ -559,18 +594,22 @@ func TestAgentSessionMCPListsAServerBeforeItConnectsAndAppendsItsSummaryWithTheN
 	h.prompt(t, "second")
 
 	systemMessages := h.systemMessages()
-	// The first request lists the server by name; its summary follows as an appended patch.
+	// The first request lists the server by name; once connected, the codemode section lists it with its summary,
+	// as an appended patch.
 	if len(systemMessages) != 2 {
 		t.Fatalf("system messages = %d, want 2", len(systemMessages))
 	}
 	if first, _ := mcpServersSectionOf(systemMessages[0]); !strings.Contains(first, "- mcp__slow (codemode)\n") {
 		t.Errorf("first section = %q", first)
 	}
-	if len(systemMessages[1].Sections) != 1 {
-		t.Errorf("second sections = %+v, want only the servers section", systemMessages[1].Sections)
+	if firstCM, has := sectionOf(systemMessages[0], "codemode"); has {
+		t.Errorf("first codemode section = %q, want none", firstCM)
 	}
-	if second, _ := mcpServersSectionOf(systemMessages[1]); !strings.Contains(second, "- mcp__slow (codemode): Slow docs.") {
-		t.Errorf("second section = %q", second)
+	if secondServers, has := mcpServersSectionOf(systemMessages[1]); has {
+		t.Errorf("second mcp_servers section = %q, want cleared (nil)", secondServers)
+	}
+	if secondCM, _ := sectionOf(systemMessages[1], "codemode"); !strings.Contains(secondCM, "\n- mcp__slow: Slow docs.\n") {
+		t.Errorf("second codemode section = %q", secondCM)
 	}
 	messages := h.session.Messages()
 	secondIndex := slices.IndexFunc(messages, func(message agent.AgentMessage) bool { return message.System == systemMessages[1] })
@@ -582,8 +621,12 @@ func TestAgentSessionMCPListsAServerBeforeItConnectsAndAppendsItsSummaryWithTheN
 
 // mcpServersSectionOf is the `mcp_servers` section of a system message.
 func mcpServersSectionOf(message *ai.SystemMessage) (string, bool) {
+	return sectionOf(message, mcpext.McpServersSection)
+}
+
+func sectionOf(message *ai.SystemMessage, name string) (string, bool) {
 	for _, section := range message.Sections {
-		if section.Name == mcpext.McpServersSection && section.Value != nil {
+		if section.Name == name && section.Value != nil {
 			return *section.Value, true
 		}
 	}
@@ -607,8 +650,8 @@ func TestAgentSessionMCPListsAServerThatConnectedBeforeTheFirstPromptWithItsSumm
 	if len(systemMessages) != 1 {
 		t.Fatalf("system messages = %d, want 1", len(systemMessages))
 	}
-	if section, _ := mcpServersSectionOf(systemMessages[0]); !strings.Contains(section, "- mcp__slow (codemode): Slow docs.") {
-		t.Errorf("first section = %q", section)
+	if section, _ := sectionOf(systemMessages[0], "codemode"); !strings.Contains(section, "\n- mcp__slow: Slow docs.\n") {
+		t.Errorf("first codemode section = %q", section)
 	}
 }
 
@@ -618,8 +661,12 @@ func TestAgentSessionMCPWaitsForServersWithDirectToolsBeforeListingTheServers(t 
 
 	h.prompt(t, "start")
 
+	// The servers connected meanwhile stay in the servers section until the next prompt.
 	if section, _ := h.serversSection(); !strings.Contains(section, "- mcp__slow (codemode): Slow docs.") {
 		t.Errorf("servers section = %q", section)
+	}
+	if section, present := h.section("codemode"); present {
+		t.Errorf("codemode section = %q, want none", section)
 	}
 }
 
@@ -635,21 +682,25 @@ func TestAgentSessionMCPLeavesServersWithOnlyDirectToolsOutOfTheServersSection(t
 }
 
 func TestAgentSessionMCPWaitsForTheServersACodemodeScriptNames(t *testing.T) {
-	h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, 30*time.Millisecond)
-	h.respond(mcpCodemode(`return (await tools.mcp__slow__search({ query: "q" })).structuredContent;`), mcpDone())
+	for _, call := range []string{"tools.mcp__slow__search", "tools.mcp.slow.search", "tools.MCP__Slow__Search"} {
+		t.Run(call, func(t *testing.T) {
+			h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, 30*time.Millisecond)
+			h.respond(mcpCodemode(`return (await `+call+`({ query: "q" })).structuredContent;`), mcpDone())
 
-	h.prompt(t, "go")
+			h.prompt(t, "go")
 
-	result := h.toolResult(t, "codemode")
-	if result.IsError {
-		t.Errorf("codemode failed: %s", mcpText(result))
+			result := h.toolResult(t, "codemode")
+			if result.IsError {
+				t.Errorf("codemode failed: %s", mcpText(result))
+			}
+			var got map[string]any
+			if err := json.Unmarshal([]byte(mcpLastLine(t, result)), &got); err != nil {
+				t.Fatal(err)
+			}
+			requireEqual(t, "script result", got, map[string]any{"hits": []any{"q guide", "q faq"}})
+			requireEqual(t, "server calls", h.calls.all(), []string{`search:{"query":"q"}`})
+		})
 	}
-	var got map[string]any
-	if err := json.Unmarshal([]byte(mcpLastLine(t, result)), &got); err != nil {
-		t.Fatal(err)
-	}
-	requireEqual(t, "script result", got, map[string]any{"hits": []any{"q guide", "q faq"}})
-	requireEqual(t, "server calls", h.calls.all(), []string{`search:{"query":"q"}`})
 }
 
 func TestAgentSessionMCPWaitsForServersWhoseScriptIdentifiersDifferFromTheirNames(t *testing.T) {

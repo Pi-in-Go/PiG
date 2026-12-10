@@ -24,6 +24,8 @@ export const identityPatches = {
     ['import { PI_AI_VERSION } from "./version.js";', 'import { PI_AI_VERSION } from "./version.js";\nimport { pigUserAgent } from "../../../pig-identity.mjs";'],
   ],
   "pi-coding-agent/core/client-identity.js": [
+    [/export const PI_GOOGLE_AI_ULTRA_CLIENT = \{\n\s+clientId: "[^"]+",\n\s+clientSecret: "[^"]+",\n\};/,
+      `${note}export const PI_GOOGLE_AI_ULTRA_CLIENT = {\n    clientId: process.env.PIG_GOOGLE_AI_ULTRA_CLIENT_ID ?? "",\n    clientSecret: process.env.PIG_GOOGLE_AI_ULTRA_CLIENT_SECRET ?? "",\n};`],
     ["        version: VERSION,", `${note}        version: process.env.PIG_PRODUCT_VERSION ?? VERSION,`],
   ],
   "pi-coding-agent/utils/pi-user-agent.js": [
@@ -67,8 +69,14 @@ export const identityPatches = {
 // patchIdentity returns source, the text of file (relative to shims/pi-dist), with its identity patches applied.
 export function patchIdentity(file, source) {
   for (const [before, after] of identityPatches[file] ?? []) {
-    if (source.split(before).length !== 2) throw new Error(`Pi identity literal changed in ${file}: ${before}`);
-    source = source.replace(before, () => after);
+    if (before instanceof RegExp) {
+      const matches = source.match(new RegExp(before.source, before.flags.includes("g") ? before.flags : before.flags + "g"));
+      if (!matches || matches.length !== 1) throw new Error(`Pi identity pattern changed in ${file}: ${before}`);
+      source = source.replace(before, () => after);
+    } else {
+      if (source.split(before).length !== 2) throw new Error(`Pi identity literal changed in ${file}: ${before}`);
+      source = source.replace(before, () => after);
+    }
   }
   return source;
 }

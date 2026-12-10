@@ -266,11 +266,12 @@ func (r *compactionRun) settleSummary(cp *jv.Object, attempt float64, message *j
 	h := r.g.Host
 	settings := h.Settings()
 	raw := []byte(jv.Stringify(message))
+	from := r.now()
 	outcome := history.DecideSummary(raw, int64(attempt), history.RetryPolicy{
 		Enabled: settings.RetryEnabled, MaxRetries: int64(settings.MaxRetries),
 		Retryable: IsRetryableAssistantError(message),
 		DelayMs:   RetryDelayMs(settings.BaseDelayMs, settings.MaxAgentDelayMs, attempt),
-	}, r.now())
+	}, from)
 	firstKept := idField(cp, "firstKept")
 	r.commitDone(func(tx *session.Tx, current *jv.Object) (*jv.Object, error) {
 		if usage := objField(message, "usage"); usage != nil {
@@ -288,7 +289,7 @@ func (r *compactionRun) settleSummary(cp *jv.Object, attempt float64, message *j
 		case history.SummaryRetry:
 			until := any(outcome.Until)
 			if status := CompactionStatusOf(live, r.rt.TaskID()); status != nil {
-				if err := status.Set("retry", jobj("at", until, "error", str(message, "errorMessage"))); err != nil {
+				if err := status.Set("retry", retryObj(from, until, str(message, "errorMessage"))); err != nil {
 					return nil, err
 				}
 			}

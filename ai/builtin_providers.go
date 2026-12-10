@@ -205,6 +205,10 @@ func BuiltinProviders() []*ModelsProvider {
 		if ProviderStripped(id) {
 			continue
 		}
+		if id == GoogleAIUltraProviderID {
+			// upstream: packages/ai/src/providers/all.ts excludes google-ai-ultra from builtinProviders() because each app must supply its own Google client.
+			continue
+		}
 		if construct, ok := builtinProviderConstructors[id]; ok {
 			providers = append(providers, construct())
 			continue

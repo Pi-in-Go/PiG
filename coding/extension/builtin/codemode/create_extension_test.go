@@ -5,6 +5,8 @@ package codemode
 // pi: packages/coding-agent/src/extensions/codemode/index.ts
 
 import (
+	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -14,7 +16,6 @@ import (
 
 // index.ts:31-45: createCodemodeExtension(options) returns an ExtensionFactory that registers the `codemode` tool with `defaultActive: false`;
 // the factory is reusable, and each call builds the registration from the options given when it was created.
-// mutation-checked: registering the tool active fails the first check; ignoring DisableModels (index.ts `models: options.models ?? true`) fails the second.
 func TestCreateCodemodeExtensionFactoryRegistersTheToolInactive(t *testing.T) {
 	factory := CreateCodemodeExtension(Options{})
 	for range 2 {
@@ -41,7 +42,7 @@ func TestCreateCodemodeExtensionFactoryTakesItsOptionsFromCreation(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const modelsLine = "- `models`: classifiers and image generation."
+	const modelsLine = "`models`: classifiers and image generation"
 	if !strings.Contains(registeredDefinition(served).Description, modelsLine) {
 		t.Fatal("a factory created without DisableModels must describe the models namespace")
 	}
@@ -50,45 +51,77 @@ func TestCreateCodemodeExtensionFactoryTakesItsOptionsFromCreation(t *testing.T)
 	}
 }
 
-// index.ts createCodemodeExtension: `getMode: () => options.mode ?? readMode(pi)` and `getInlineBudget: () => options.inlineBudget ?? readInlineBudget(pi)`
+// index.ts createCodemodeExtension: `getMode: () => options.mode ?? readMode(pi)` and `options.inlineBudget ?? readInlineBudget(pi)`
 // read codemode.mode and codemode.inlineBudget through the API's getSettings on every use, so a factory loaded by the production loader follows the
 // host's current settings, and an option given to the factory overrides them.
 func TestCreateCodemodeExtensionFactoryReadsTheHostSettingsOnEveryUse(t *testing.T) {
-	load := func(options Options, current *map[string]any) extension.ToolDefinition {
+	load := func(options Options, current *map[string]any) extension.Extension {
 		runtime := extension.CreateExtensionRuntime()
 		ext, err := factoryload.LoadExtensionFromFactory(CreateCodemodeExtension(options), ".", extension.CreateEventBus(), runtime, "builtin:codemode")
 		if err != nil {
 			t.Fatal(err)
 		}
-		runtime.ExtensionActions = extension.ExtensionActions{GetSettings: func() extension.Settings { return extension.Settings{"codemode": *current} }}
-		return registeredDefinition(ext)
+		runtime.ExtensionActions = extension.ExtensionActions{
+			GetSettings:    func() extension.Settings { return extension.Settings{"codemode": *current} },
+			GetActiveTools: func() []string { return []string{ToolName} },
+			GetAllTools: func() []extension.ToolInfo {
+				return []extension.ToolInfo{{
+					Name:        "note_add",
+					Description: "Add a note.",
+					Parameters:  json.RawMessage(`{"type":"object","properties":{}}`),
+					Exposure:    extension.ToolExposureCodemode,
+				}}
+			},
+		}
+		return ext
 	}
-	hidden := func(definition extension.ToolDefinition) []string {
-		return definition.PrepareLoadout(overrideLoadout()).HiddenDeclarations
+	hidden := func(ext extension.Extension) []string {
+		return registeredDefinition(ext).PrepareLoadout(overrideLoadout()).HiddenDeclarations
+	}
+	renderSection := func(ext extension.Extension) string {
+		t.Helper()
+		handlers := ext.Handlers["before_agent_start"]
+		if len(handlers) == 0 {
+			t.Fatal("expected before_agent_start handler")
+		}
+		opts := &extension.BuildSystemPromptOptions{}
+		ctx := extension.WithBeforeAgentStartOptions(context.Background(), opts)
+		if _, err := handlers[0](extension.BeforeAgentStartEvent{Type: "before_agent_start"}, ctx); err != nil {
+			t.Fatal(err)
+		}
+		if opts.Sections == nil {
+			return ""
+		}
+		for _, s := range *opts.Sections {
+			if s.Name == ToolName && s.Value != nil {
+				return *s.Value
+			}
+		}
+		return ""
 	}
 
 	current := map[string]any{"mode": "only"}
-	definition := load(Options{}, &current)
-	if got := hidden(definition); len(got) != 1 || got[0] != "echo" {
-		t.Fatalf("settings mode only: hidden = %v, want [echo]", got)
+	ext := load(Options{}, &current)
+	if got := hidden(ext); len(got) != 2 || got[0] != "echo" || got[1] != "stats" {
+		t.Fatalf("settings mode only: hidden = %v, want [echo stats]", got)
 	}
 	// The setting is read again on the next use, not captured when the factory ran.
 	current = map[string]any{"mode": "on"}
-	if got := hidden(definition); len(got) != 0 {
+	if got := hidden(ext); len(got) != 0 {
 		t.Fatalf("settings changed to on: hidden = %v, want none", got)
 	}
 	// An option given to the factory wins over the setting.
 	current = map[string]any{"mode": "on"}
-	if got := hidden(load(Options{Mode: ModeOnly}, &current)); len(got) != 1 {
-		t.Fatalf("option only over a setting of on: hidden = %v, want [echo]", got)
+	if got := hidden(load(Options{Mode: ModeOnly}, &current)); len(got) != 2 {
+		t.Fatalf("option only over a setting of on: hidden = %v, want [echo stats]", got)
 	}
-	// The inline budget follows the setting too: a budget of zero lists no tool section even in mode only.
-	current = map[string]any{"mode": "only", "inlineBudget": float64(0)}
-	if got := load(Options{}, &current).PrepareLoadout(overrideLoadout()).Descriptions[ToolName]; strings.Contains(got, "### `echo`") {
-		t.Fatalf("settings inlineBudget 0 still lists echo:\n%s", got)
+	// The inline budget follows the setting too: a budget of zero names tools without declarations, while a large budget inlines them.
+	current = map[string]any{"mode": "on", "inlineBudget": float64(0)}
+	if got := renderSection(ext); strings.Contains(got, "### `note_add`") {
+		t.Fatalf("settings inlineBudget 0 still inlines note_add:\n%s", got)
 	}
-	current = map[string]any{"mode": "only", "inlineBudget": float64(100000)}
-	if got := load(Options{}, &current).PrepareLoadout(overrideLoadout()).Descriptions[ToolName]; !strings.Contains(got, "### `echo`") {
-		t.Fatalf("settings inlineBudget 100000 does not list echo:\n%s", got)
+	current = map[string]any{"mode": "on", "inlineBudget": float64(100000)}
+	if got := renderSection(ext); !strings.Contains(got, "### `note_add`") {
+		t.Fatalf("settings inlineBudget 100000 does not inline note_add:\n%s", got)
 	}
 }

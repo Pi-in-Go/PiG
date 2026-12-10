@@ -1,5 +1,5 @@
 # Upstream evidence: Pi 1.0.0 interactive-mode.ts:5912-5914 passes onBack to startProviderLogin from the provider list; showLoginDialog (interactive-mode.ts:6257-6289) calls it when the login fails with "Login cancelled", which showAuthSelect (interactive-mode.ts:6168-6200) raises on Escape. onBack reopens showLoginProviderSelector with the list's initial search input (none here).
-# Probe (Pi 1.0.0, this fixture): /login, Enter (account), "radius", Enter, Escape at "Sign in to Radius:" reopens "Select provider to configure:" with the unfiltered (1/9) list. Pi 0.99.2 returned to the editor.
+# Probe (Pi 1.9.0, this fixture): /login, Enter (account), "radius", Enter, Escape at "Sign in to Radius:" reopens "Select provider to configure:" with the unfiltered (1/10) list (Google AI Ultra plan added in Pi 1.9.0; PiG enables it via PIG_GOOGLE_AI_ULTRA_CLIENT_ID/SECRET per D26). Pi 0.99.2 returned to the editor.
 # Radius is used because its method prompt is the first prompt of its flow in both binaries, so this scenario isolates the return path from the Anthropic method selector (25-anthropic-login-method-selector).
 name = "26-login-cancel-returns-to-provider-list"
 description = "Cancelling a login started from the provider list reopens the provider list"
@@ -14,7 +14,7 @@ ready_pattern_pig = "(auto)"
 ready_pattern_pi = "(auto)"
 ready_timeout_seconds = 30
 capture_start = "Select provider to configure:"
-capture_end = "(1/9)"
+capture_end = "(1/10)"
 settle_seconds = 1
 cwd = "../selectors/testdata/login-empty-project"
 
@@ -36,17 +36,17 @@ wait_contains = ["Sign in to Radius:"]
 
 [[tmux.steps]]
 keys = ["Escape"]
-wait_visible_contains = ["Select provider to configure:", "(1/9)"]
+wait_visible_contains = ["Select provider to configure:", "(1/10)"]
 
 [env]
-pig = ["PIG_CODING_AGENT_DIR=testdata/privacy-pi-compatible", "PI_CODING_AGENT_DIR=", "PIG_HOME=../selectors/testdata/pig-home-noauth", "HOME={{TEMP}}/home", "PATH={{FAKE_BIN}}:{{PATH}}"]
+pig = ["PIG_CODING_AGENT_DIR=testdata/privacy-pi-compatible", "PI_CODING_AGENT_DIR=", "PIG_HOME=../selectors/testdata/pig-home-noauth", "PIG_GOOGLE_AI_ULTRA_CLIENT_ID=parity-test-client-id", "PIG_GOOGLE_AI_ULTRA_CLIENT_SECRET=parity-test-client-secret", "HOME={{TEMP}}/home", "PATH={{FAKE_BIN}}:{{PATH}}"]
 pi = ["PI_CODING_AGENT_DIR=testdata/privacy-pi-compatible", "PIG_CODING_AGENT_DIR=", "PIG_HOME=", "HOME={{TEMP}}/home", "PATH={{FAKE_BIN}}:{{PATH}}"]
 pig_args = ["--no-extensions", "--session-dir", "{{TEMP}}/sessions"]
 pi_args = ["--no-extensions", "--session-dir", "{{TEMP}}/sessions"]
 
 [assert]
 both_reach_ready = true
-both_contain = ["Select provider to configure:", "Anthropic • not configured", "Radius ✦ • not configured", "(1/9)"]
+both_contain = ["Select provider to configure:", "Anthropic • not configured", "Google AI Ultra plan • not configured", "Radius ✦ • not configured", "(1/10)"]
 escaped_output_equal = true
 runs = 3
 

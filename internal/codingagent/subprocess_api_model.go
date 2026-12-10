@@ -85,5 +85,6 @@ func apiModelOf(definition *extension.ProviderModelConfig, provider string, cost
 			InputCostPer1M: definition.Cost.Input, OutputCostPer1M: definition.Cost.Output,
 			CacheReadCostPer1M: definition.Cost.CacheRead, CacheWriteCostPer1M: definition.Cost.CacheWrite, CostTiers: cost.Tiers,
 		},
+		Rank: definition.Rank, Label: definition.Label,
 	}, nil
 }

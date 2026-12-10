@@ -16,7 +16,8 @@ import (
 // contentBlockSchema is MCP content blocks as one compact type with the fields of
 // text and image blocks, which scripts read most (`image(block)` takes an image
 // block as is). Rendered into every MCP tool's declaration.
-const contentBlockSchema = `{"type":"object","properties":{"type":{"enum":["text","image","audio","resource_link","resource"]},"text":{"type":"string"},"data":{"type":"string"},"mimeType":{"type":"string"}},"required":["type"],"additionalProperties":true}`
+// Code mode's `api()` declares a titled type once per answer instead of repeating it in every signature.
+const contentBlockSchema = `{"title":"McpContent","type":"object","properties":{"type":{"enum":["text","image","audio","resource_link","resource"]},"text":{"type":"string"},"data":{"type":"string"},"mimeType":{"type":"string"}},"required":["type"],"additionalProperties":true}`
 
 // isSchemaDataKeyword reports the keywords whose values are data, so a `$ref` key
 // in them is not a reference. isSchemaMapKeyword reports the keywords whose

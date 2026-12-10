@@ -125,13 +125,13 @@ import {
   wrapRegisteredTools,
   writeBugReportArchive,
   writeRawStdout
-} from "./chunk-WIU7ZYPL.js";
+} from "./chunk-2TDKDAZT.js";
 import {
   CredentialSynchronizationError,
   InMemoryCodingAgentModelsStore,
   ModelRuntime,
   VIRTUAL_MODEL_STATE_ENTRY
-} from "./chunk-VOBPK4TQ.js";
+} from "./chunk-RZXE6KD4.js";
 import {
   convertToPng,
   createBashToolDefinition,
@@ -171,16 +171,15 @@ import {
 } from "./chunk-PNTN457B.js";
 import {
   CODEMODE_TOOL_NAME,
-  TOOL_SEARCH_TOOL_NAME,
-  createCodemodeToolDefinition,
-  createToolSearchToolDefinition
-} from "./chunk-333RJBIL.js";
+  createCodemodeSection,
+  createCodemodeToolDefinition
+} from "./chunk-Z77VH7HJ.js";
 import {
   SETTINGS_DEFAULTS,
   addUsageToTotals,
   createUsageTotals,
   getUsageCostBreakdown
-} from "./chunk-VGQVQTNM.js";
+} from "./chunk-NU2GP45W.js";
 import {
   VisualLinePreview,
   formatReadLineRange,
@@ -319,21 +318,34 @@ function readMode(pi) {
 __name(readMode, "readMode");
 function readInlineBudget(pi) {
   const budget = pi.getSettings().codemode?.inlineBudget;
-  return typeof budget === "number" && Number.isFinite(budget) && budget >= 0 ? budget : void 0;
+  return typeof budget === "number" && Number.isFinite(budget) && budget >= 0 ? budget : SETTINGS_DEFAULTS.codemode.inlineBudget;
 }
 __name(readInlineBudget, "readInlineBudget");
 function createCodemodeExtension(options = {}) {
   return (pi) => {
+    const getMode = /* @__PURE__ */ __name(() => options.mode ?? readMode(pi), "getMode");
+    let listed2;
     pi.registerTool({
       ...createCodemodeToolDefinition({
         appendEntry: /* @__PURE__ */ __name((customType, data) => pi.appendEntry(customType, data), "appendEntry"),
         models: options.models ?? true,
         getToolNamespace: /* @__PURE__ */ __name((name) => pi.getAllTools().find((tool) => tool.name === name)?.namespace, "getToolNamespace"),
         getToolGuidelines: /* @__PURE__ */ __name(() => new Map(pi.getAllTools().map((tool) => [tool.name, tool.promptGuidelines ?? []])), "getToolGuidelines"),
-        getMode: /* @__PURE__ */ __name(() => options.mode ?? readMode(pi), "getMode"),
-        getInlineBudget: /* @__PURE__ */ __name(() => options.inlineBudget ?? readInlineBudget(pi), "getInlineBudget")
+        getMode,
+        getListedTools: /* @__PURE__ */ __name(() => listed2, "getListedTools")
       }),
       defaultActive: false
+    });
+    pi.on("before_agent_start", (event) => {
+      const { sections } = event.systemPromptOptions;
+      const active = new Set(pi.getActiveTools());
+      const tools = pi.getAllTools();
+      listed2 = new Set(tools.filter((tool) => tool.exposure === "direct" && active.has(tool.name)).map((tool) => tool.name));
+      const section = active.has(CODEMODE_TOOL_NAME) ? createCodemodeSection(tools, active, getMode(), options.inlineBudget ?? readInlineBudget(pi)) : void 0;
+      if (section)
+        sections[CODEMODE_TOOL_NAME] = section;
+      else
+        delete sections[CODEMODE_TOOL_NAME];
     });
   };
 }
@@ -342,7 +354,73 @@ var codemode_default = createCodemodeExtension();
 
 // pi-dist/pi-coding-agent/extensions/mcp/index.js
 import { join as join2, resolve } from "node:path";
-import { createMcpToolName, mcpNamespace, mcpServerSummary } from "../../pi-mcp/index.js";
+import { createMcpToolName, isMcpInputSchemaDeclarable as isMcpInputSchemaDeclarable2, mcpNamespace, mcpServerSummary } from "../../pi-mcp/index.js";
+
+// pi-dist/pi-coding-agent/extensions/tool-search/tool.js
+import { searchCatalog } from "../../pi-codemode/discovery.js";
+import { isMcpInputSchemaDeclarable } from "../../pi-mcp/index.js";
+import { Type } from "../../../typebox.mjs";
+var TOOL_SEARCH_TOOL_NAME = "tool_search";
+var DEFAULT_TOOL_SEARCH_LIMIT = 8;
+var toolSearchSchema = Type.Object({
+  query: Type.String({ description: "Search query for deferred tools." }),
+  limit: Type.Optional(Type.Number({ description: `Maximum number of tools to return. Defaults to ${DEFAULT_TOOL_SEARCH_LIMIT}.` }))
+});
+function isSearchable(exposure) {
+  return exposure === "codemode" || exposure === "deferred";
+}
+__name(isSearchable, "isSearchable");
+function searchAndLoad(tools, query, limit) {
+  const active = tools.getActiveTools();
+  const candidates = tools.getAllTools().filter((tool) => isSearchable(tool.exposure) && !active.includes(tool.name) && isMcpInputSchemaDeclarable(tool.parameters));
+  const catalog = {
+    tools: candidates.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.parameters,
+      namespace: tool.namespace?.name
+    })),
+    namespaces: candidates.flatMap((tool) => tool.namespace ? [tool.namespace] : [])
+  };
+  const matches = searchCatalog(catalog, query, limit).map((tool) => tool.name);
+  if (matches.length > 0)
+    tools.setActiveTools([...active, ...matches]);
+  return matches.map((name) => ({
+    name,
+    description: candidates.find((tool) => tool.name === name)?.description ?? ""
+  }));
+}
+__name(searchAndLoad, "searchAndLoad");
+var TOOL_SEARCH_DESCRIPTION = `# Tool discovery
+
+Searches over deferred tool metadata with BM25 and exposes matching tools for the next model call.
+
+Some of the tools, such as tools of MCP servers, may not have been provided to you upfront, and you should use this tool (\`${TOOL_SEARCH_TOOL_NAME}\`) to search for the required tools. For MCP tool discovery, always use \`${TOOL_SEARCH_TOOL_NAME}\`.`;
+function createToolSearchToolDefinition(options = {}) {
+  return {
+    name: TOOL_SEARCH_TOOL_NAME,
+    label: TOOL_SEARCH_TOOL_NAME,
+    description: TOOL_SEARCH_DESCRIPTION,
+    promptSnippet: "Search for tools that are not loaded yet and load the matches",
+    parameters: toolSearchSchema,
+    // Searching is not something scripts need; it changes what the model sees.
+    exposure: "model-only",
+    // A query can match any tool that is not declared yet.
+    reachesTools: /* @__PURE__ */ __name(() => "all", "reachesTools"),
+    async execute(_toolCallId, { query, limit }) {
+      if (query.trim() === "")
+        throw new Error("query must not be empty");
+      const max = limit ?? DEFAULT_TOOL_SEARCH_LIMIT;
+      if (!Number.isInteger(max) || max <= 0)
+        throw new Error("limit must be a positive integer");
+      const tools = options.tools ? searchAndLoad(options.tools, query, max) : [];
+      const text = tools.length === 0 ? "No matching tools found." : `Loaded ${tools.length} tool${tools.length === 1 ? "" : "s"}. They are available from your next call:
+${tools.map((tool) => `- ${tool.name}: ${tool.description.trim().split(/\r?\n/)[0]}`).join("\n")}`;
+      return { content: [{ type: "text", text }], details: { loaded: tools.map((tool) => tool.name) } };
+    }
+  };
+}
+__name(createToolSearchToolDefinition, "createToolSearchToolDefinition");
 
 // pi-dist/pi-coding-agent/extensions/mcp/resources.js
 import { limitMcpContent as limitMcpContent2, toMcpModelContent as toMcpModelContent2 } from "../../pi-mcp/index.js";
@@ -406,7 +484,7 @@ function createMcpToolDefinition(options) {
     parameters: normalizeMcpInputSchema(tool.inputSchema),
     // A JSON schema object, which is what TypeBox schemas are at runtime.
     outputSchema: createMcpResultSchema(tool.outputSchema),
-    exposure: toToolExposure(options.exposure),
+    exposure: options.exposure,
     namespace: options.namespace,
     ...annotations ? { annotations } : {},
     ...createMcpToolRenderers(label),
@@ -1151,7 +1229,7 @@ var RESOURCE_TOOL_NAMES = /* @__PURE__ */ new Set([
   READ_MCP_RESOURCE_TOOL
 ]);
 var EXPOSURE_DESCRIPTIONS = {
-  codemode: "called from codemode scripts, which find them with searchTools()",
+  codemode: "called from codemode scripts, which find them with api()",
   deferred: "not declared until tool_search loads them, then called directly; no codemode needed",
   direct: "declared to the model like built-in tools"
 };
@@ -1175,6 +1253,10 @@ function configuredExposures(entry) {
   return /* @__PURE__ */ new Set([exposureOf(entry), ...Object.values(entry.config.toolExposure ?? {})]);
 }
 __name(configuredExposures, "configuredExposures");
+function isDemoted(entry, tool) {
+  return getMcpToolExposure(entry.config, tool.name) === "direct" && !isMcpInputSchemaDeclarable2(tool.inputSchema);
+}
+__name(isDemoted, "isDemoted");
 function hasDirectTools(entry) {
   return configuredExposures(entry).has("direct");
 }
@@ -1209,7 +1291,7 @@ function renderServersSection(servers) {
   const reaches = listed2.map((server) => configuredExposures(server.entry).has("codemode") ? "codemode" : "tool_search");
   const intro = serversSectionIntro(new Set(reaches));
   const heads = listed2.map((server, index) => `- ${mcpNamespace(server.entry.name)} (${reaches[index]})`);
-  const omitted = /* @__PURE__ */ __name((count) => count > 0 ? [`- \u2026 ${count} more server${count === 1 ? "" : "s"}; find their tools with searchTools()`] : [], "omitted");
+  const omitted = /* @__PURE__ */ __name((count) => count > 0 ? [`- \u2026 ${count} more server${count === 1 ? "" : "s"}; find their tools with api()`] : [], "omitted");
   const size = /* @__PURE__ */ __name((kept2) => [intro, ...heads.slice(0, kept2), ...omitted(listed2.length - kept2)].join("\n").length, "size");
   let kept = listed2.length;
   while (kept > 0 && size(kept) > MAX_SERVERS_SECTION_CHARS)
@@ -1225,10 +1307,14 @@ __name(renderServersSection, "renderServersSection");
 function reachesServer(reach, server) {
   if (reach === "all")
     return true;
-  const namespace = mcpNamespace(server);
-  return reach.some((word) => word.includes(namespace));
+  const namespace = comparable(mcpNamespace(server));
+  return reach.some((word) => comparable(word).includes(namespace));
 }
 __name(reachesServer, "reachesServer");
+function comparable(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+__name(comparable, "comparable");
 function describeState(server, withError = true) {
   if (!isEnabled(server))
     return "disabled";
@@ -1352,7 +1438,7 @@ function createMcpExtension(options = {}) {
     const registerTools = /* @__PURE__ */ __name((connection) => {
       const server = connection.entry.name;
       const entry = findServer(server)?.entry ?? connection.entry;
-      const description = entry.config.description?.trim();
+      const description = truncate(mcpServerSummary(entry.config.description, connection.instructions), MAX_SERVER_DESCRIPTION_CHARS);
       const namespace = {
         name: mcpNamespace(server),
         // `describeNamespace("docs")` finds `mcp__docs`.
@@ -1377,7 +1463,7 @@ function createMcpExtension(options = {}) {
           server,
           tool,
           name: assignName(tool.name, `${server}\0${tool.name}`),
-          exposure: getMcpToolExposure(entry.config, tool.name),
+          exposure: isDemoted(entry, tool) ? "codemode" : toToolExposure(getMcpToolExposure(entry.config, tool.name)),
           namespace,
           timeoutMs: connection.timeoutMs,
           getClient: /* @__PURE__ */ __name(async () => {
@@ -1436,9 +1522,12 @@ function createMcpExtension(options = {}) {
     const ensureDiscoveryActive = /* @__PURE__ */ __name((ctx) => {
       const exposures = /* @__PURE__ */ new Set();
       for (const server of servers) {
-        if (isEnabled(server))
-          for (const exposure of configuredExposures(server.entry))
-            exposures.add(exposure);
+        if (!isEnabled(server))
+          continue;
+        for (const exposure of configuredExposures(server.entry))
+          exposures.add(exposure);
+        if (server.connection?.tools.some((tool) => isDemoted(server.entry, tool)))
+          exposures.add("codemode");
       }
       const needsCodemode = exposures.has("codemode");
       const needsToolSearch = exposures.has("deferred");
@@ -1558,6 +1647,10 @@ function createMcpExtension(options = {}) {
         const state = server.connection?.state;
         if (state === "needs-auth" || state === "failed")
           lines.push(`${server.entry.name}: ${describeState(server)}`);
+        const demoted = (server.connection?.tools ?? []).filter((tool) => isDemoted(server.entry, tool));
+        if (demoted.length > 0) {
+          lines.push(`${server.entry.name}: ${demoted.map((tool) => tool.name).join(", ")} only reachable from codemode (parameter names providers reject)`);
+        }
       }
       if (lines.length === 0)
         return;
@@ -1998,9 +2091,11 @@ ${url.href}`, "info");
       }
     }, "waitForDirectServers");
     pi.on("before_agent_start", async (event, ctx) => {
+      const listed2 = new Set(event.systemPromptOptions.sections[CODEMODE_TOOL_NAME] !== void 0 ? pi.getAllTools().filter((tool) => tool.exposure === "codemode" || tool.exposure === "deferred").map((tool) => tool.namespace?.name) : []);
       await waitForDirectServers(ctx);
+      ensureDiscoveryActive(ctx);
       const { sections } = event.systemPromptOptions;
-      const section = renderServersSection(servers);
+      const section = renderServersSection(servers.filter((server) => !listed2.has(mcpNamespace(server.entry.name))));
       if (section)
         sections[MCP_SERVERS_SECTION] = section;
       else
@@ -2457,12 +2552,13 @@ async function runAuthLogin(args, options) {
     terminal.error(authType.message);
     return 1;
   }
+  const signedInLabel = provider.auth.oauth?.signedInLabel ?? `Logged in to ${provider.name}`;
   try {
     await modelRuntime.login(provider.id, authType.type, createLoginInteraction(provider.id, authType.type, request, terminal, signal), { getDeviceId: options.getDeviceId });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof CredentialSynchronizationError) {
-      terminal.error(`Logged in to ${provider.name}, but local model state could not be synchronized: ${message}`);
+      terminal.error(`${signedInLabel}, but local model state could not be synchronized: ${message}`);
     } else if (signal.aborted || message === "Login cancelled") {
       terminal.error("Login cancelled.");
     } else {
@@ -2470,7 +2566,7 @@ async function runAuthLogin(args, options) {
     }
     return 1;
   }
-  terminal.write(`${authType.type === "oauth" ? `Logged in to ${provider.name}` : `Saved API key for ${provider.name}`}. Credentials saved to ${getAuthPath()}`);
+  terminal.write(`${authType.type === "oauth" ? signedInLabel : `Saved API key for ${provider.name}`}. Credentials saved to ${getAuthPath()}`);
   await refreshProviderCatalog(provider, modelRuntime, terminal, signal);
   if (provider.id === RADIUS_PROVIDER_ID)
     configureRadiusMcpServer(provider, options);
@@ -2908,18 +3004,13 @@ async function listModels(modelRuntime, searchPattern, signal) {
   }
   let filteredModels = models;
   if (searchPattern) {
-    filteredModels = fuzzyFilter(models, searchPattern, (m) => `${m.provider} ${m.id}`);
+    filteredModels = fuzzyFilter(models, searchPattern, (m) => `${m.provider} ${m.id}${m.label ? ` ${m.label}` : ""}`);
   }
   if (filteredModels.length === 0) {
     console.log(`No models matching "${searchPattern}"`);
     return;
   }
-  filteredModels.sort((a, b) => {
-    const providerCmp = a.provider.localeCompare(b.provider);
-    if (providerCmp !== 0)
-      return providerCmp;
-    return a.id.localeCompare(b.id);
-  });
+  filteredModels.sort((a, b) => a.provider.localeCompare(b.provider) || (a.rank ?? 0) - (b.rank ?? 0) || a.id.localeCompare(b.id));
   const rows = filteredModels.map((m) => ({
     provider: m.provider,
     model: m.id,
@@ -2988,16 +3079,16 @@ import { Compile } from "../../../typebox-compile.mjs";
 
 // pi-dist/pi-coding-agent/core/key-id-schema.js
 import { Key } from "../../../pi-tui.mjs";
-import { Type } from "../../../typebox.mjs";
+import { Type as Type2 } from "../../../typebox.mjs";
 var modifiers = ["ctrl", "shift", "alt", "super"];
 var baseKeyPattern = `(?:[a-z0-9]|${Object.values(Key).flatMap((value) => typeof value === "string" ? [value.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")] : []).join("|")})`;
 var duplicateModifierPattern = modifiers.map((modifier) => `${modifier}\\+.*${modifier}\\+`).join("|");
-var KeyIdSchema = Type.Unsafe(Type.String({
+var KeyIdSchema = Type2.Unsafe(Type2.String({
   pattern: `^(?!.*(?:${duplicateModifierPattern}))(?:(?:${modifiers.join("|")})\\+){0,4}${baseKeyPattern}$`,
   description: "Key identifier with optional ctrl, shift, alt, or super modifiers."
 }));
 function keybindingValueSchema(options) {
-  return Type.Union([KeyIdSchema, Type.Array(KeyIdSchema)], options);
+  return Type2.Union([KeyIdSchema, Type2.Array(KeyIdSchema)], options);
 }
 __name(keybindingValueSchema, "keybindingValueSchema");
 var KeybindingValueSchema = keybindingValueSchema();
@@ -3285,14 +3376,15 @@ function orderKeybindingsConfig(config) {
 __name(orderKeybindingsConfig, "orderKeybindingsConfig");
 function loadRawConfig(path6) {
   if (!existsSync(path6))
-    return void 0;
+    return {};
   try {
     const parsed = JSON.parse(stripBom(readFileSync(path6, "utf-8")));
-    if (typeof parsed !== "object" || parsed === null)
-      return void 0;
-    return parsed;
-  } catch {
-    return void 0;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return { error: "expected a JSON object" };
+    }
+    return { config: parsed };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
   }
 }
 __name(loadRawConfig, "loadRawConfig");
@@ -3301,28 +3393,38 @@ var KeybindingsManager = class _KeybindingsManager extends TuiKeybindingsManager
     __name(this, "KeybindingsManager");
   }
   configPath;
-  constructor(userBindings = {}, configPath) {
+  loadError;
+  constructor(userBindings = {}, configPath, loadError) {
     super(KEYBINDINGS, userBindings);
     this.configPath = configPath;
+    this.loadError = loadError;
   }
   static create(agentDir = getAgentDir()) {
     const configPath = join3(agentDir, "keybindings.json");
-    const userBindings = _KeybindingsManager.loadFromFile(configPath);
-    return new _KeybindingsManager(userBindings, configPath);
+    const { bindings, error } = _KeybindingsManager.loadFromFile(configPath);
+    return new _KeybindingsManager(bindings, configPath, error);
   }
   reload() {
     if (!this.configPath)
       return;
-    this.setUserBindings(_KeybindingsManager.loadFromFile(this.configPath));
+    const { bindings, error } = _KeybindingsManager.loadFromFile(this.configPath);
+    this.loadError = error;
+    this.setUserBindings(bindings);
+  }
+  /** Warning for a keybindings file that could not be used, or undefined when it loaded or does not exist. */
+  getLoadError() {
+    return this.loadError;
   }
   getEffectiveConfig() {
     return this.getResolvedBindings();
   }
   static loadFromFile(path6) {
-    const rawConfig = loadRawConfig(path6);
-    if (!rawConfig)
-      return {};
-    return toKeybindingsConfig(migrateKeybindingsConfig(rawConfig).config);
+    const { config, error } = loadRawConfig(path6);
+    if (error)
+      return { bindings: {}, error: `Invalid keybindings file ${path6}: ${error}` };
+    if (!config)
+      return { bindings: {} };
+    return { bindings: toKeybindingsConfig(migrateKeybindingsConfig(config).config) };
   }
 };
 
@@ -5769,6 +5871,91 @@ var HuggingFaceClient = class {
   }
 };
 
+// pi-dist/pi-coding-agent/extensions/llama/model-kind.js
+function classifyLlamaModels(catalog) {
+  const repos = presetRepos(catalog, "--hf-repo");
+  const drafts = presetRepos(catalog, "--hf-repo-draft");
+  return catalog.map((model) => ({ model, kind: kindOf(model, repos, drafts) }));
+}
+__name(classifyLlamaModels, "classifyLlamaModels");
+function presetRepos(catalog, flag) {
+  const repos = [];
+  for (const model of catalog) {
+    if (model.source !== "preset")
+      continue;
+    const args = model.status.args ?? [];
+    for (let index = 0; index < args.length - 1; index++) {
+      if (args[index] === flag)
+        repos.push({ preset: model.id, repo: args[index + 1].toLowerCase() });
+    }
+  }
+  return repos;
+}
+__name(presetRepos, "presetRepos");
+function kindOf(model, repos, drafts) {
+  switch (model.source) {
+    case "preset":
+      return { type: "preset" };
+    case "models_dir":
+      return { type: "models-dir" };
+    case "cache": {
+      const repo = repos.find((entry) => cacheEntryOf(model.id, entry.repo));
+      if (repo)
+        return { type: "preset-repo", preset: repo.preset };
+      const draft = drafts.find((entry) => cacheEntryOf(model.id, entry.repo));
+      return draft ? { type: "preset-draft", preset: draft.preset } : { type: "cache" };
+    }
+    default:
+      return { type: "unknown" };
+  }
+}
+__name(kindOf, "kindOf");
+function cacheEntryOf(id, repo) {
+  const lower = id.toLowerCase();
+  return repo.includes(":") ? lower === repo : lower.startsWith(`${repo}:`);
+}
+__name(cacheEntryOf, "cacheEntryOf");
+function llamaModelRank(kind) {
+  switch (kind.type) {
+    case "preset":
+    case "models-dir":
+    case "unknown":
+      return 0;
+    case "cache":
+      return 1;
+    case "preset-repo":
+      return 2;
+    case "preset-draft":
+      return 3;
+  }
+}
+__name(llamaModelRank, "llamaModelRank");
+function llamaModelLabel(kind) {
+  switch (kind.type) {
+    case "preset":
+      return "preset";
+    case "models-dir":
+      return "models-dir";
+    case "cache":
+      return "hf cache";
+    case "preset-repo":
+      return `hf cache \xB7 same repo as ${kind.preset}`;
+    case "preset-draft":
+      return `hf cache \xB7 draft for ${kind.preset}`;
+    case "unknown":
+      return void 0;
+  }
+}
+__name(llamaModelLabel, "llamaModelLabel");
+function compareLlamaEntries(left, right) {
+  return Number(llamaModelIsLoaded(right.model)) - Number(llamaModelIsLoaded(left.model)) || llamaModelRank(left.kind) - llamaModelRank(right.kind) || left.model.id.localeCompare(right.model.id);
+}
+__name(compareLlamaEntries, "compareLlamaEntries");
+function llamaModelIsLoaded(model) {
+  return model.status.value === "loaded" || model.status.value === "sleeping";
+}
+__name(llamaModelIsLoaded, "llamaModelIsLoaded");
+
 // pi-dist/pi-coding-agent/extensions/llama/provider.js
 import { isModelType } from "../../pi-ai/sdk-bundle/index.js";
 import { llamaCppClassifyApi } from "../../pi-ai/api/llama-cpp-classify.lazy.js";
@@ -5781,9 +5968,13 @@ function credentialServerUrl(credential) {
   return typeof value === "string" && value.trim() ? normalizeLlamaServerUrl(value) : void 0;
 }
 __name(credentialServerUrl, "credentialServerUrl");
-async function resolveServerUrl(ctx, credential) {
-  const configured = credentialServerUrl(credential) ?? (await ctx.env("LLAMA_BASE_URL"))?.trim();
+function configuredServerUrl(credential, envServerUrl) {
+  const configured = credentialServerUrl(credential) ?? envServerUrl?.trim();
   return configured ? normalizeLlamaServerUrl(configured) : void 0;
+}
+__name(configuredServerUrl, "configuredServerUrl");
+async function resolveServerUrl(ctx, credential) {
+  return configuredServerUrl(credential, await ctx.env("LLAMA_BASE_URL"));
 }
 __name(resolveServerUrl, "resolveServerUrl");
 function modelIsSelectable(model, routerAutoload) {
@@ -5794,6 +5985,10 @@ function modelIsSelectable(model, routerAutoload) {
   return routerAutoload && model.status.value === "unloaded" && !model.status.failed;
 }
 __name(modelIsSelectable, "modelIsSelectable");
+function selectableEntries(catalog, routerAutoload) {
+  return classifyLlamaModels(catalog).filter((entry) => modelIsSelectable(entry.model, routerAutoload)).sort(compareLlamaEntries);
+}
+__name(selectableEntries, "selectableEntries");
 async function routerAutoloadEnabled(client, catalog, signal) {
   if (!catalog.some((model) => model.status.value === "unloaded"))
     return false;
@@ -5838,7 +6033,7 @@ function isChatModel(model) {
   return !isDecisionModel(model) || model.architecture?.output_modalities?.includes("text") === true;
 }
 __name(isChatModel, "isChatModel");
-function toPiClassifierModel(model, serverUrl, cachedContextWindow) {
+function toPiClassifierModel({ model, kind }, serverUrl, cachedContextWindow) {
   const decision = isDecisionModel(model);
   const image = decision && model.architecture?.input_modalities?.includes("image") === true;
   return {
@@ -5851,6 +6046,8 @@ function toPiClassifierModel(model, serverUrl, cachedContextWindow) {
     input: image ? ["text", "image"] : ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: contextWindowOf(model, cachedContextWindow),
+    rank: llamaModelRank(kind),
+    label: llamaModelLabel(kind),
     ...image && { compat: { imageInput: "images", sendImageOptInHeader: false } }
   };
 }
@@ -5859,7 +6056,7 @@ function isLlamaClassifierModel(model) {
   return isModelType(model, "classifier") && (model.api === "llama-cpp-classify" || model.api === "typesafe-system-one");
 }
 __name(isLlamaClassifierModel, "isLlamaClassifierModel");
-function toPiModel(model, serverUrl, props, cachedContextWindow) {
+function toPiModel({ model, kind }, serverUrl, props, cachedContextWindow) {
   const contextWindow = contextWindowOf(model, cachedContextWindow);
   const reasoning = props?.chat_template?.includes("enable_thinking") === true;
   return {
@@ -5876,6 +6073,8 @@ function toPiModel(model, serverUrl, props, cachedContextWindow) {
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow,
     maxTokens: contextWindow,
+    rank: llamaModelRank(kind),
+    label: llamaModelLabel(kind),
     compat: {
       supportsStore: false,
       supportsReasoningEffort: false,
@@ -5893,9 +6092,9 @@ function createLlamaProvider() {
   const fallbackClassifier = llamaCppClassifyApi();
   const decisionClassifier = typesafeSystemOneApi();
   const setCatalog = /* @__PURE__ */ __name((catalog, serverUrl, options = {}) => {
-    const selectable = catalog.filter((model) => modelIsSelectable(model, options.routerAutoload === true));
-    models = selectable.filter(isChatModel).map((model) => toPiModel(model, serverUrl));
-    classifiers = selectable.map((model) => toPiClassifierModel(model, serverUrl));
+    const selectable = selectableEntries(catalog, options.routerAutoload === true);
+    models = selectable.filter((entry) => isChatModel(entry.model)).map((entry) => toPiModel(entry, serverUrl));
+    classifiers = selectable.map((entry) => toPiClassifierModel(entry, serverUrl));
   }, "setCatalog");
   const provider = {
     id: LLAMA_PROVIDER_ID,
@@ -5959,27 +6158,29 @@ function createLlamaProvider() {
           return;
         }
       }
-      if (!context.allowNetwork || context.signal.aborted || context.credential?.type !== "api_key")
+      if (!context.allowNetwork || context.signal.aborted)
         return;
-      const serverUrl = credentialServerUrl(context.credential);
+      const credential = context.credential?.type === "api_key" ? context.credential : void 0;
+      const serverUrl = configuredServerUrl(credential, process.env.LLAMA_BASE_URL);
       if (!serverUrl)
         return;
-      const client = new LlamaClient(serverUrl, context.credential.key);
+      const client = new LlamaClient(serverUrl, credential?.key ?? process.env.LLAMA_API_KEY);
       const catalog = await client.list({ signal: context.signal });
       if (context.signal.aborted)
         return;
       const routerAutoload = await routerAutoloadEnabled(client, catalog, context.signal);
       if (context.signal.aborted)
         return;
-      const selectable = catalog.filter((model) => modelIsSelectable(model, routerAutoload));
-      const refreshed = await Promise.all(selectable.filter(isChatModel).map(async (model) => {
-        const cachedContextWindow = cachedContextWindows.get(model.id);
-        if (model.status.value !== "loaded")
-          return toPiModel(model, serverUrl, void 0, cachedContextWindow);
-        const props = await client.props({ model: model.id, signal: context.signal });
-        return toPiModel(model, serverUrl, props, cachedContextWindow);
+      const selectable = selectableEntries(catalog, routerAutoload);
+      const refreshed = await Promise.all(selectable.filter((entry) => isChatModel(entry.model)).map(async (entry) => {
+        const cachedContextWindow = cachedContextWindows.get(entry.model.id);
+        if (entry.model.status.value !== "loaded") {
+          return toPiModel(entry, serverUrl, void 0, cachedContextWindow);
+        }
+        const props = await client.props({ model: entry.model.id, signal: context.signal });
+        return toPiModel(entry, serverUrl, props, cachedContextWindow);
       }));
-      const refreshedClassifiers = selectable.map((model) => toPiClassifierModel(model, serverUrl, cachedContextWindows.get(model.id)));
+      const refreshedClassifiers = selectable.map((entry) => toPiClassifierModel(entry, serverUrl, cachedContextWindows.get(entry.model.id)));
       if (context.signal.aborted)
         return;
       await context.publish({
@@ -6017,9 +6218,12 @@ function contextLabel(model) {
   return void 0;
 }
 __name(contextLabel, "contextLabel");
-function modelDescription(model) {
+function modelDescription({ model, kind }) {
   const details = [];
-  const loaded = model.status.value === "loaded" || model.status.value === "sleeping";
+  const label = llamaModelLabel(kind);
+  if (label)
+    details.push(label);
+  const loaded = llamaModelIsLoaded(model);
   if (loaded)
     details.push("loaded");
   else if (model.status.value !== "unloaded")
@@ -6289,16 +6493,13 @@ var LlamaView = class {
     this.tui.requestRender();
   }
   showModels(serverUrl, models) {
-    const sorted = [...models].sort((left, right) => {
-      const loaded = Number(right.status.value === "loaded") - Number(left.status.value === "loaded");
-      return loaded || left.id.localeCompare(right.id);
-    });
-    const byId = new Map(sorted.map((model) => [model.id, model]));
+    const sorted = classifyLlamaModels(models).sort(compareLlamaEntries);
+    const byId = new Map(sorted.map((entry) => [entry.model.id, entry.model]));
     const items = [
-      ...sorted.map((model) => ({
-        value: model.id,
-        label: model.id,
-        description: modelDescription(model)
+      ...sorted.map((entry) => ({
+        value: entry.model.id,
+        label: entry.model.id,
+        description: modelDescription(entry)
       })),
       { value: DOWNLOAD_VALUE, label: "Download model\u2026", description: "Hugging Face owner/repository[:quant]" }
     ];
@@ -6443,10 +6644,6 @@ async function runWithProgress(ui, options) {
 __name(runWithProgress, "runWithProgress");
 
 // pi-dist/pi-coding-agent/extensions/llama/index.js
-function modelIsLoaded(model) {
-  return model.status.value === "loaded" || model.status.value === "sleeping";
-}
-__name(modelIsLoaded, "modelIsLoaded");
 function isConnectionError(error) {
   if (!(error instanceof Error))
     return false;
@@ -6497,7 +6694,7 @@ function llamaExtension(pi) {
     return current;
   }, "syncCatalog");
   const loadModel = /* @__PURE__ */ __name(async (ctx, ui, client, catalog, target) => {
-    const loaded = catalog.filter((model) => model.id !== target.id && modelIsLoaded(model));
+    const loaded = catalog.filter((model) => model.id !== target.id && llamaModelIsLoaded(model));
     let replace = false;
     if (loaded.length > 0) {
       const choice = await ui.select(`${loaded.length} model${loaded.length === 1 ? " is" : "s are"} loaded`, [
@@ -6640,7 +6837,7 @@ ${details.id}`, options);
           try {
             if (action.type === "download")
               await downloadModel(ctx, ui, client);
-            else if (modelIsLoaded(action.model))
+            else if (llamaModelIsLoaded(action.model))
               await unloadModel(ctx, ui, client, action.model);
             else if (action.model.status.value === "unloaded")
               await loadModel(ctx, ui, client, catalog, action.model);
@@ -6674,7 +6871,7 @@ var builtInExtensions = [
 ];
 
 // pi-dist/pi-coding-agent/extensions/mcp/cli.lazy.js
-var loadMcpCommand = /* @__PURE__ */ __name(() => import("./chunk-FN6SQDFO.js"), "loadMcpCommand");
+var loadMcpCommand = /* @__PURE__ */ __name(() => import("./chunk-QQGYAPI6.js"), "loadMcpCommand");
 
 // pi-dist/pi-coding-agent/migrations.js
 import chalk3 from "../../../chalk/source/index.js";
@@ -9663,10 +9860,20 @@ __name(refreshModelCatalogs, "refreshModelCatalogs");
 // pi-dist/pi-coding-agent/modes/interactive/model-search.js
 function getModelSearchText(item) {
   const { id, provider } = item;
-  const name = item.name ? ` ${item.name}` : "";
-  return `${id} ${provider} ${provider}/${id} ${provider} ${id}${name}`;
+  return `${id} ${provider} ${provider}/${id} ${provider} ${id}${searchSuffix(item)}`;
 }
 __name(getModelSearchText, "getModelSearchText");
+function searchSuffix(item) {
+  const name = item.name ? ` ${item.name}` : "";
+  const label = item.label ? ` ${item.label}` : "";
+  return `${name}${label}`;
+}
+__name(searchSuffix, "searchSuffix");
+var RANK_SEARCH_PENALTY = 5;
+function getModelSearchPenalty(model) {
+  return (model.rank ?? 0) * RANK_SEARCH_PENALTY;
+}
+__name(getModelSearchPenalty, "getModelSearchPenalty");
 var splitModelLabel = /* @__PURE__ */ __name((value) => value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), "splitModelLabel");
 function getDistinctModelName(item) {
   const name = item.name?.trim();
@@ -9681,8 +9888,7 @@ function getDistinctModelName(item) {
 __name(getDistinctModelName, "getDistinctModelName");
 function getModelSelectorSearchText(item) {
   const { id, provider } = item;
-  const name = item.name ? ` ${item.name}` : "";
-  return `${provider} ${provider}/${id} ${provider} ${id}${name}`;
+  return `${provider} ${provider}/${id} ${provider} ${id}${searchSuffix(item)}`;
 }
 __name(getModelSelectorSearchText, "getModelSelectorSearchText");
 
@@ -9895,8 +10101,8 @@ var ModelSelectorComponent = class extends Container19 {
     if (query) {
       const filtered = fuzzyFilter3(this.activeModels, query, (item) => {
         const defaultText = this.isDefaultModel(item.model) ? " default" : "";
-        return `${getModelSelectorSearchText({ id: item.id, provider: item.provider, name: item.model.name })}${defaultText}`;
-      });
+        return `${getModelSelectorSearchText(item.model)}${defaultText}`;
+      }, (item) => getModelSearchPenalty(item.model));
       if (this.isDefaultSearch(query)) {
         const defaultItems = this.activeModels.filter((item) => this.isDefaultModel(item.model));
         const defaultKeys = new Set(defaultItems.map((item) => `${item.provider}\0${item.id}`));
@@ -9934,8 +10140,9 @@ var ModelSelectorComponent = class extends Container19 {
       const modelText = isSelected ? theme.fg("accent", item.id) : item.id;
       const name = getDistinctModelName({ id: item.id, name: item.model.name });
       const nameText = name ? theme.fg("muted", ` (${name})`) : "";
+      const labelText = item.model.label ? theme.fg("muted", ` \xB7 ${item.model.label}`) : "";
       const providerBadge = theme.fg("muted", `[${item.provider}]`);
-      const line = `${cursor}${currentMarker}${modelText}${nameText} ${providerBadge}${defaultBadge}`;
+      const line = `${cursor}${currentMarker}${modelText}${nameText}${labelText} ${providerBadge}${defaultBadge}`;
       this.listContainer.addChild(new Text19(line, 0, 0));
     }
     if (startIndex > 0 || endIndex < this.filteredModels.length) {
@@ -10457,7 +10664,7 @@ var ScopedModelsSelectorComponent = class extends Container21 {
   refresh() {
     const query = this.searchInput.getValue();
     const items = this.buildItems();
-    this.filteredItems = query ? fuzzyFilter5(items, query, (item) => item.model ? getModelSearchText({ id: item.model.id, provider: item.model.provider, name: item.model.name }) : item.fullId) : items;
+    this.filteredItems = query ? fuzzyFilter5(items, query, (item) => item.model ? getModelSearchText(item.model) : item.fullId, (item) => item.model ? getModelSearchPenalty(item.model) : 0) : items;
     this.selectedIndex = Math.min(this.selectedIndex, Math.max(0, this.filteredItems.length - 1));
     this.updateList();
     this.footerText.setText(this.getFooterText());
@@ -10482,9 +10689,10 @@ var ScopedModelsSelectorComponent = class extends Container21 {
       const modelText = isSelected ? theme.fg("accent", styledId) : styledId;
       const name = item.model ? getDistinctModelName(item.model) : void 0;
       const nameText = name ? theme.fg("muted", ` (${name})`) : "";
+      const labelText = item.model?.label ? theme.fg("muted", ` \xB7 ${item.model.label}`) : "";
       const providerBadge = theme.fg("muted", item.model ? ` [${item.model.provider}]` : " [unavailable]");
       const status = item.model && item.enabled ? theme.fg("accent", "\u2713 ") : "  ";
-      this.listContainer.addChild(new Text21(`${prefix}${status}${modelText}${nameText}${providerBadge}`, 0, 0));
+      this.listContainer.addChild(new Text21(`${prefix}${status}${modelText}${nameText}${labelText}${providerBadge}`, 0, 0));
     }
     if (startIndex > 0 || endIndex < this.filteredItems.length) {
       this.listContainer.addChild(new Text21(theme.fg("muted", `  (${this.selectedIndex + 1}/${this.filteredItems.length})`), 0, 0));
@@ -13697,8 +13905,8 @@ function llamaCppPostLoginGuidance(actionLabel, availableModelCount) {
 __name(llamaCppPostLoginGuidance, "llamaCppPostLoginGuidance");
 var RADIUS_LOGIN_INTRO = "Radius is a service crafted for Pi by the builders of Pi, Earendil Works";
 var AUTH_TYPE_ORDER = { oauth: 0, api_key: 1 };
-function createFuzzyAutocompleteItems(items, prefix, getSearchText, toAutocompleteItem) {
-  const filtered = fuzzyFilter8(items, prefix, getSearchText);
+function createFuzzyAutocompleteItems(items, prefix, getSearchText, toAutocompleteItem, getPenalty) {
+  const filtered = fuzzyFilter8(items, prefix, getSearchText, getPenalty);
   if (filtered.length === 0)
     return null;
   return filtered.map(toAutocompleteItem);
@@ -14017,19 +14225,11 @@ var InteractiveMode = class _InteractiveMode {
     if (modelCommand) {
       modelCommand.getArgumentCompletions = (prefix) => {
         const models = this.session.scopedModels.length > 0 ? this.session.scopedModels.map((s) => s.model) : this.session.modelRuntime.getAvailableSnapshot();
-        if (models.length === 0)
-          return null;
-        const items = models.map((m) => ({
-          id: m.id,
-          provider: m.provider,
-          name: m.name,
-          label: `${m.provider}/${m.id}`
-        }));
-        return createFuzzyAutocompleteItems(items, prefix, getModelSearchText, (item) => ({
-          value: item.label,
-          label: item.id,
-          description: item.provider
-        }));
+        return createFuzzyAutocompleteItems([...models], prefix, getModelSearchText, (model) => ({
+          value: `${model.provider}/${model.id}`,
+          label: model.id,
+          description: model.label ? `${model.provider} \xB7 ${model.label}` : model.provider
+        }), getModelSearchPenalty);
       };
     }
     const thinkingCommand = slashCommands.find((command) => command.name === "thinking");
@@ -14383,6 +14583,10 @@ ${onboarding()}`, this.getStartupExpansionState(), 1, 0);
     });
     const { migratedProviders, startupDiagnostics, modelFallbackMessage, initialMessage, initialImages, initialMessages } = this.options;
     this.showRuntimeDiagnostics(startupDiagnostics ?? []);
+    const keybindingsError = this.keybindings.getLoadError();
+    if (keybindingsError) {
+      this.showWarning(keybindingsError);
+    }
     if (migratedProviders && migratedProviders.length > 0) {
       this.showWarning(`Migrated credentials to auth.json: ${migratedProviders.join(", ")}`);
     }
@@ -18366,7 +18570,7 @@ ${packageLines}`, 1, 0));
     });
   }
   async completeProviderAuthentication(providerId, providerName, authType, previousModel) {
-    const actionLabel = authType === "oauth" ? `Logged in to ${providerName}` : `Saved API key for ${providerName}`;
+    const actionLabel = authType === "oauth" ? this.session.modelRuntime.getProvider(providerId)?.auth.oauth?.signedInLabel ?? `Logged in to ${providerName}` : `Saved API key for ${providerName}`;
     const session = this.session;
     const isLlamaCpp = providerId === "llama.cpp";
     const deferSelection = isUnknownModel(previousModel) && (isLlamaCpp || hasDefaultModelProvider(providerId) && !session.modelRuntime.getAvailableSnapshot().some((model) => model.provider === providerId && model.id === defaultModelPerProvider[providerId]));
@@ -18574,8 +18778,9 @@ ${packageLines}`, 1, 0));
   }
   async showLoginDialog(providerId, providerName, onBack) {
     const previousModel = this.session.model;
+    const loginLabel = this.session.modelRuntime.getProvider(providerId)?.auth.oauth?.loginLabel;
     const dialog = new LoginDialogComponent(this.ui, providerId, (_success, _message) => {
-    }, providerName);
+    }, providerName, loginLabel);
     this.editorContainer.clear();
     this.editorContainer.addChild(dialog);
     this.ui.setFocus(dialog);
@@ -18697,6 +18902,10 @@ ${packageLines}`, 1, 0));
       const modelsJsonError = this.session.modelRuntime.getError();
       if (modelsJsonError) {
         this.showWarning(`models.json error: ${modelsJsonError}`);
+      }
+      const keybindingsError = this.keybindings.getLoadError();
+      if (keybindingsError) {
+        this.showWarning(keybindingsError);
       }
       this.showStatus(savedImplicitProjectTrust ? "Reloaded keybindings, extensions, skills, prompts, themes, and context files; saved project trust" : "Reloaded keybindings, extensions, skills, prompts, themes, and context files");
       dismissReloadBox(this.editor);
@@ -20514,14 +20723,14 @@ async function runRpcMode(runtimeHost) {
 __name(runRpcMode, "runRpcMode");
 
 // pi-dist/pi-coding-agent/modes/interactive/theme/theme-schema.js
-import { Type as Type2 } from "../../../typebox.mjs";
+import { Type as Type3 } from "../../../typebox.mjs";
 import { Compile as Compile2 } from "../../../typebox-compile.mjs";
 function colorValue(description) {
-  return Type2.Union([
-    Type2.String({
+  return Type3.Union([
+    Type3.String({
       description: "Hex color (#RGB or #RRGGBB), OKLCH or OKHSL color, variable reference, or empty string for terminal default"
     }),
-    Type2.Integer({
+    Type3.Integer({
       minimum: 0,
       maximum: 255,
       description: "256-color palette index (0-255)"
@@ -20534,32 +20743,32 @@ function themeTokenProperties(tokens) {
   const properties = {};
   for (const [name, descriptor] of Object.entries(tokens)) {
     const schema = colorValue(descriptor.description);
-    properties[name] = descriptor.fallback === void 0 ? schema : Type2.Optional(schema);
+    properties[name] = descriptor.fallback === void 0 ? schema : Type3.Optional(schema);
   }
   return properties;
 }
 __name(themeTokenProperties, "themeTokenProperties");
-var ThemeColorsSchema = Type2.Unsafe(Type2.Object(themeTokenProperties(THEME_TOKENS), {
+var ThemeColorsSchema = Type3.Unsafe(Type3.Object(themeTokenProperties(THEME_TOKENS), {
   description: "Theme color definitions (scrollbar, thinkingMax, and search highlight colors are optional and use compatible fallbacks)",
   additionalProperties: false
 }));
-var ThemeJsonSchema = Type2.Object({
-  $schema: Type2.Optional(Type2.String({ description: "JSON schema reference" })),
-  name: Type2.String({
+var ThemeJsonSchema = Type3.Object({
+  $schema: Type3.Optional(Type3.String({ description: "JSON schema reference" })),
+  name: Type3.String({
     pattern: "^[^/]+$",
     description: "Theme name. Must not contain '/' because it is reserved for automatic light/dark theme settings."
   }),
-  appearance: Type2.Optional(Type2.Union([Type2.Literal("dark"), Type2.Literal("light")], {
+  appearance: Type3.Optional(Type3.Union([Type3.Literal("dark"), Type3.Literal("light")], {
     description: "Background the theme is designed for. Detected from the theme colors when omitted."
   })),
-  vars: Type2.Optional(Type2.Record(Type2.String(), ColorValueSchema, {
+  vars: Type3.Optional(Type3.Record(Type3.String(), ColorValueSchema, {
     description: "Reusable color variables"
   })),
   colors: ThemeColorsSchema,
-  export: Type2.Optional(Type2.Object({
-    pageBg: Type2.Optional(colorValue("Page background color")),
-    cardBg: Type2.Optional(colorValue("Card/container background color")),
-    infoBg: Type2.Optional(colorValue("Info sections background (system prompt, notices)"))
+  export: Type3.Optional(Type3.Object({
+    pageBg: Type3.Optional(colorValue("Page background color")),
+    cardBg: Type3.Optional(colorValue("Card/container background color")),
+    infoBg: Type3.Optional(colorValue("Info sections background (system prompt, notices)"))
   }, {
     description: "Optional colors for HTML export (defaults derived from userMessageBg if not specified)",
     additionalProperties: false

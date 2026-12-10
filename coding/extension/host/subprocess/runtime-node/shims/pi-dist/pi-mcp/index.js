@@ -1,6 +1,6 @@
 export { McpClient, McpInitializeRejectedError, } from "./client.js";
 export { isMcpServerOverride, validateMcpServerConfig, } from "./config.js";
-export { normalizeMcpInputSchema } from "./input-schema.js";
+export { isMcpInputSchemaDeclarable, normalizeMcpInputSchema } from "./input-schema.js";
 export { toMcpModelContent } from "./model-content.js";
 export { createMcpToolName, mcpNamespace, mcpServerSummary } from "./naming.js";
 export { limitMcpContent, MCP_OUTPUT_MAX_BYTES, } from "./output-limit.js";

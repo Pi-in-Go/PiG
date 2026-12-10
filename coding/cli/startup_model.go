@@ -328,5 +328,5 @@ func testFauxCLIModel(options startupModelOptions) (*codingagent.RuntimeModel, s
 
 // runtimeModelOf is the selection metadata of a resolved model: what ModelRuntime.RuntimeModels carries for it.
 func runtimeModelOf(model *ai.Model) *codingagent.RuntimeModel {
-	return &codingagent.RuntimeModel{NativeModel: model, Provider: model.ProviderMeta.ProviderID, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning || model.Capabilities.MaxThinking != "", Headers: ai.ProviderHeadersFromStrings(model.ProviderMeta.Headers)}
+	return &codingagent.RuntimeModel{NativeModel: model, Provider: model.ProviderMeta.ProviderID, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning || model.Capabilities.MaxThinking != "", Headers: ai.ProviderHeadersFromStrings(model.ProviderMeta.Headers), Rank: model.Rank, Label: model.Label}
 }

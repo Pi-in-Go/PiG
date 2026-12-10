@@ -262,7 +262,7 @@ func TestGenerationRecovery(t *testing.T) {
 		}
 		expectEqualJSON(t, liveOf(t, harness, root.Id()), jsonText(t, map[string]any{
 			"run":        map[string]any{"taskId": taskId, "inputs": []any{id}, "turns": 0, "first": arFirstUser(t, root)},
-			"generation": map[string]any{"attempt": 1, "retry": map[string]any{"at": 61_000, "error": "503 Service Unavailable"}},
+			"generation": map[string]any{"attempt": 1, "retry": map[string]any{"from": 1_000, "at": 61_000, "error": "503 Service Unavailable"}},
 		}))
 		mu.Lock()
 		now = 61_000
