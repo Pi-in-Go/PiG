@@ -95,7 +95,7 @@ func (r *run) sleepRetry(live *delta.Obj) (*jv.Object, error) {
 	e := &r.ending
 	attempt, _ := e.cp.Get("attempt")
 	until := any(e.until)
-	if err := live.Set("generation", jobj("attempt", attempt, "retry", jobj("from", e.from, "at", until, "error", e.text))); err != nil {
+	if err := live.Set("generation", generationRetryObj(attempt, e.from, until, e.text)); err != nil {
 		return nil, err
 	}
 	next := jobj("phase", phaseRetry, "attempt", attempt)

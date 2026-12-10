@@ -289,7 +289,7 @@ func (r *compactionRun) settleSummary(cp *jv.Object, attempt float64, message *j
 		case history.SummaryRetry:
 			until := any(outcome.Until)
 			if status := CompactionStatusOf(live, r.rt.TaskID()); status != nil {
-				if err := status.Set("retry", jobj("from", from, "at", until, "error", str(message, "errorMessage"))); err != nil {
+				if err := status.Set("retry", retryObj(from, until, str(message, "errorMessage"))); err != nil {
 					return nil, err
 				}
 			}

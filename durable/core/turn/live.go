@@ -107,6 +107,23 @@ func startRetry(value *jv.Object) *jv.Object {
 	return migrated
 }
 
+// retryObj builds a pi.live retry backoff object with keys in Pi's order.
+func retryObj(from float64, at any, errMsg string) *jv.Object {
+	o := jv.NewObject()
+	o.Set("from", from)
+	o.Set("at", at)
+	o.Set("error", errMsg)
+	return o
+}
+
+// generationRetryObj builds a pi.live generation object with a pending retry backoff.
+func generationRetryObj(attempt any, from float64, at any, errMsg string) *jv.Object {
+	o := jv.NewObject()
+	o.Set("attempt", attempt)
+	o.Set("retry", retryObj(from, at, errMsg))
+	return o
+}
+
 func anySlotRunning(value *jv.Object) bool {
 	for _, key := range [...]string{"tools", "nestedTools"} {
 		tools, _ := value.Get(key)

@@ -91,8 +91,8 @@ export interface RecoverInput { tasks: string[]; submissions: string[] }
 
 const INTERRUPTED = "Tool lookup was interrupted and may have partially run"
 const ATTEMPT_DELTA = `[["s",["generation"],{"attempt":1}]]`
-/** The pi.live document's version at the pin (harness/live.ts `LiveDoc`): 3, with `run.turns` and `run.first`, `trigger` for a compaction's reason. */
-const LIVE_VERSION = 3
+/** The pi.live document's version at the pin (harness/live.ts `LiveDoc`): 4, with `run.turns` and `run.first`, `trigger` for a compaction's reason, and `from` on retry backoff. */
+const LIVE_VERSION = 4
 /** The task definitions' versions at the pin (GenerationTask in generation.ts, ToolTask in tool.ts). */
 const TASK_VERSION: Record<string, number> = { "pi.generation": 3, "pi.tool": 4 }
 /** A delta that sets pi.live's `generation` (the attempt, and the retry a failed attempt waits for). */
@@ -558,10 +558,11 @@ export class Core {
   private interruptedRequest(gen: Rec, cp: Rec) {
     const attempt = cp.attempt as number
     if (attempt > RETRY.maxRetries) throw new CoreError("recovery: an interrupted request without a retry left is outside this core's workload")
-    const until = this.now + RETRY.baseDelayMs * 2 ** (attempt - 1)
+    const from = this.now
+    const until = from + RETRY.baseDelayMs * 2 ** (attempt - 1)
     const retryCheckpoint = { phase: "retry", attempt, until }
     this.commit(seq => {
-      this.live.generation = { attempt, retry: { at: until, error: INTERRUPTED_REQUEST(attempt) } }
+      this.live.generation = { attempt, retry: { from, at: until, error: INTERRUPTED_REQUEST(attempt) } }
       this.putTask(gen, { status: "sleeping", checkpoint: retryCheckpoint, until })
       this.putRevision(this.liveDoc, seq, "delta", generationDelta(this.live.generation as Rec))
     })
