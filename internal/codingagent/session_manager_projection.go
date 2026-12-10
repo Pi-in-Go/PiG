@@ -192,6 +192,12 @@ func buildSessionProjection(path []SessionEntry, decode messageDecoder, clone bo
 	return p.projection
 }
 
+// projCustomStub records a ProjectedSessionEntry whose SourceEntry is a non-resident custom stub to be materialized on demand.
+type projCustomStub struct {
+	entryPos int
+	slot     int32
+}
+
 // sessionProjector builds a projection entry by entry, so a projection of a path can be extended by entries appended to the path's leaf.
 type sessionProjector struct {
 	decode messageDecoder
@@ -199,6 +205,8 @@ type sessionProjector struct {
 	// edits holds the latest context_edit of each target in the projected entries.
 	edits      map[string]ContextEditEntry
 	projection SessionProjection
+	// customStubs locates projected entries whose SourceEntry is a non-resident custom stub rather than a decoded CustomEntry.
+	customStubs []projCustomStub
 	// slab is the backing array the one-message slices of message entries are carved from.
 	slab []agent.AgentMessage
 	// thinkingFound and modelFound report that the projection's ThinkingLevel and Model come from an entry of the path.
@@ -232,6 +240,10 @@ func newSessionProjector(path []SessionEntry, decode messageDecoder, clone bool,
 
 // add projects entry after the projected ones; first reports that it is the first context entry.
 func (p *sessionProjector) add(entry SessionEntry, first bool) {
+	if stub, ok := entry.(deferredCustomStub); ok {
+		p.customStubs = append(p.customStubs, projCustomStub{entryPos: len(p.projection.Entries), slot: stub.slot})
+		entry = stub.RawEntry
+	}
 	projected := ProjectedSessionEntry{SourceEntry: entry}
 	// buildContextEntries can retain an older compaction whose ID lies in
 	// the newest compaction's kept range. Only the newest compaction, at

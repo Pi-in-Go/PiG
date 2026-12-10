@@ -574,8 +574,9 @@ func scanSearchContent(data []byte, at int, str func([]byte) (string, bool)) (co
 // indexProbe is what the load reads of every line: the base members and the accounting.
 type indexProbe struct {
 	sessionAccountingEntry
-	ID       string  `json:"id"`
-	ParentID *string `json:"parentId"`
+	ID         string  `json:"id"`
+	ParentID   *string `json:"parentId"`
+	CustomType string  `json:"customType"`
 }
 
 // walkIndexProbe reads the indexProbe of a valid JSON line in one walk, decoding only the small members it names; ok is false, and the
@@ -658,7 +659,7 @@ func walkIndexProbeAfter(line []byte, previous string) (probe indexProbe, ok boo
 		}
 		return end, true
 	}
-	_, ok = walkObjectMembers(line, i, []string{"type", "id", "parentId", "timestamp", "provider", "model", "usage", "kind", "message"}, func(name string, at int) (int, bool) {
+	_, ok = walkObjectMembers(line, i, []string{"type", "id", "parentId", "timestamp", "provider", "model", "usage", "kind", "message", "customType"}, func(name string, at int) (int, bool) {
 		if name == "message" {
 			if !once(1 << 8) {
 				return 0, false
@@ -707,6 +708,8 @@ func walkIndexProbeAfter(line []byte, previous string) (probe indexProbe, ok boo
 			return end, true
 		case "kind":
 			return end, once(1<<7) && probeString(v, &probe.Kind, internEntryType)
+		case "customType":
+			return end, once(1<<9) && probeString(v, &probe.CustomType, nil)
 		}
 		return end, true
 	})

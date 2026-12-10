@@ -1472,6 +1472,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-92101db](#bf-92101db) | A host whose parent link had closed before `Connect` registered it (a server that refused the WebSocket at… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-9236042](#bf-9236042) | chord: a host object reading a live query, a count or a list could stay loading for ever, and `Host.Load`… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-923e33c](#bf-923e33c) | When SIGINT ends interactive mode (exit status 130), PiG now ends its extension processes before it exits | PiG's own defect | All platforms | 0.8.0 |
+| [BF-9248598](#bf-9248598) | Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction | PiG's own defect | All platforms | Unreleased |
 | [BF-928e15c](#bf-928e15c) | A listener that fails while agent_start is dispatched now ends the run as in Pi (failure messages, no… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-928e15c-10](#bf-928e15c-10) | Constrained-sampling errors quote tool and property names as Pi does (raw text between double quotes, not… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-928e15c-11](#bf-928e15c-11) | GitHub Copilot model-catalog fetches now report a failed response as Pi does (`<status> <reason>: <untrimmed… | PiG's own defect | All platforms | 0.5.0 |
@@ -22719,6 +22720,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `923e33c9fa` (2026-11-14, #487)
 - **Tests:** `coding/cli/interactive_sigint_extension_processes_linux_test.go::TestInteractiveSigintExitEndsTheExtensionProcesses`
 - **Release note:** When SIGINT ends interactive mode (exit status 130), PiG now ends its extension processes before it exits. The runtime process of a Node extension whose event loop was still alive, for example one that holds a timer, stayed behind after a quit by keys that was still waiting for an extension's session_shutdown handler. Nothing more is written to the session file at that exit. PiG 0.2.0 through 0.7.0 have the defect.
+
+### BF-9248598
+
+**Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction**
+
+- **Source:** PiG's own defect
+- **Symptom:** Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction.
+- **Root cause:** Model-facing replay and native compaction prepared full history records even though plain custom entries do not contribute model messages. Regression-Test: TestNewSessionResumeCustomCacheRetention, TestCustomSnapshotsThroughContinuationAndCompaction, TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `9248598252` (2026-12-08)
+- **Tests:** `coding/extension/host/subprocess/runtime_node_compaction_branch_test.go::TestNodeLegacyCompactionReceivesWholeBranch`, `coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction`, `coding/session_custom_resume_retention_test.go::TestNewSessionResumeCustomCacheRetention`, `internal/codingagent/session_compaction_snapshot_test.go::TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove`, `internal/codingagent/session_compaction_snapshot_test.go::TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns`, `internal/codingagent/session_custom_cache_retention_test.go::TestCustomEntryContextCachesDoNotRetainUnboundedPayloads`, `internal/codingagent/session_custom_cache_retention_test.go::TestProjectionFirstKeptCustomEntryMatchesFresh`, `internal/codingagent/session_virtual_state_index_test.go::TestVirtualRouterStateReadsNoUnrelatedCustomBodies`
+- **Release note:** Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction. Explicit history reads and registered compaction hooks still receive the complete payloads.
 
 ### BF-928e15c
 

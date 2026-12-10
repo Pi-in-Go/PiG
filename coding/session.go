@@ -670,7 +670,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 				restoredThinking = opts.ThinkingLevel
 			}
 			agent.SetThinkingLevel(ai.ClampThinkingLevel(opts.Model, restoredThinking))
-			if !slices.ContainsFunc(inner.GetContextBranch(), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
+			if !slices.ContainsFunc(icodingagent.ContextSettingsBranch(inner), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
 				if _, err := inner.AppendThinkingLevelChange(string(agent.ThinkingLevel())); err != nil {
 					return nil, err
 				}
@@ -717,7 +717,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 			if _, err := inner.AppendThinkingLevelChange(string(agent.ThinkingLevel())); err != nil {
 				return nil, err
 			}
-		} else if !slices.ContainsFunc(inner.GetContextBranch(), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
+		} else if !slices.ContainsFunc(icodingagent.ContextSettingsBranch(inner), func(entry icodingagent.SessionEntry) bool { return entry.Base().Type == "thinking_level_change" }) {
 			if _, err := inner.AppendThinkingLevelChange(string(agent.ThinkingLevel())); err != nil {
 				return nil, err
 			}
@@ -908,7 +908,7 @@ func restoreCreatedSessionState(inner *icodingagent.Session, services *AgentSess
 func restoreSessionRuntimeState(inner *icodingagent.Session, services *AgentSessionServices, fallbackModel *ai.Model, fallbackThinking ai.ModelThinkingLevel, restoreModel bool) (*ai.Model, ai.ModelThinkingLevel) {
 	model := fallbackModel
 	thinking := fallbackThinking
-	branch := inner.GetContextBranch()
+	branch := icodingagent.ContextSettingsBranch(inner)
 	thinkingLevel, _ := icodingagent.GetSessionContextSettings(branch)
 	// Assistant messages name the physical model that answered, so a virtual selection is only in model_change entries. upstream: sdk.ts:201-205
 	// sdk.ts:224-231 keeps the saved model only while its provider has configured auth; otherwise the session keeps the model it had (none at startup).
@@ -1918,8 +1918,8 @@ func (s *Session) projectedContextUsage(log *icodingagent.Session, contextWindow
 }
 
 func (s *Session) projectedContextUsageDetail(log *icodingagent.Session, contextWindow int) (*SessionContextUsage, *int) {
-	projection := log.BuildSessionProjectionView()
-	branch := log.GetContextBranch()
+	projection := icodingagent.BuildSessionContextProjectionView(log)
+	branch := icodingagent.ContextSettingsBranch(log)
 	latestCompaction := -1
 	for i, entry := range branch {
 		if entry.Base().Type == "compaction" {
@@ -2999,7 +2999,7 @@ func (s *Session) compact(ctx context.Context, customInstructions string) (*Comp
 	}
 
 	s.mu.Lock()
-	entries := s.currentBranch()
+	entries, hookBranch := icodingagent.CaptureCompactionBranch(s.inner.Load())
 	s.mu.Unlock()
 
 	compactCtx, cancel := context.WithCancel(s.withCompactionProgress(ctx))
@@ -3054,7 +3054,7 @@ func (s *Session) compact(ctx context.Context, customInstructions string) (*Comp
 	if yield, ok := ctx.Value(compactionYieldKey{}).(func(context.Context)); ok {
 		yield(compactCtx)
 	}
-	result, fromExt, err := s.extensionCompaction(compactCtx, prep, entries, customInstructions, "manual", false)
+	result, fromExt, err := s.extensionCompaction(compactCtx, prep, hookBranch, customInstructions, "manual", false)
 	fromExtension = fromExt
 	cancelledByExtension := isCompactionCancelled(err)
 	if err == nil && result == nil {
@@ -3474,9 +3474,9 @@ func (s *Session) checkCompactionDecision(ctx context.Context, assistantMsg *age
 		contextWindow = messageModel.Capabilities.ContextWindow
 	}
 
-	branch := s.currentBranch()
+	branch := icodingagent.ContextSettingsBranch(s.inner.Load())
 	// The decision reads the projection (entry ids, estimates) and keeps none of its messages.
-	projection := s.inner.Load().BuildSessionProjectionView()
+	projection := icodingagent.BuildSessionContextProjectionView(s.inner.Load())
 	// A message from before the latest compaction carries stale usage.
 	latestCompTS, hasCompaction := projectionCompactionTimestamp(projection)
 	if hasCompaction && assistantMsg.Timestamp <= latestCompTS {
@@ -3637,7 +3637,7 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		return false, nil
 	}
 
-	entries := s.currentBranch()
+	entries, hookBranch := icodingagent.CaptureCompactionBranch(s.inner.Load())
 	prep := compaction.PrepareCompaction(entries, settings)
 	if prep == nil {
 		return false, nil
@@ -3668,7 +3668,7 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 
 	var result *sessionCompactionData
 	fromExtension := false
-	result, fromExtension, err = s.extensionCompaction(compactCtx, prep, entries, "", reason, willRetry)
+	result, fromExtension, err = s.extensionCompaction(compactCtx, prep, hookBranch, "", reason, willRetry)
 	cancelledByExtension := isCompactionCancelled(err)
 	if err == nil && result == nil {
 		// upstream: agent-session.ts:3034-3080 (_runDefaultCompaction after the session_before_compact hook).
