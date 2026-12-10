@@ -944,7 +944,7 @@ Worker.prototype.once = function (event, listener) {
 async function scene(url) {
   const m = await import(url);
   const tools = [];
-  m.createCodemodeExtension({ mode: "on", models: false })({ registerTool: (tool) => tools.push(tool), appendEntry() {}, getAllTools: () => [], getSettings: () => ({}) });
+  m.createCodemodeExtension({ mode: "on", models: false })({ registerTool: (tool) => tools.push(tool), on() {}, appendEntry() {}, getAllTools: () => [], getActiveTools: () => [], getSettings: () => ({}) });
   assert.deepEqual(tools.map((tool) => [tool.name, tool.defaultActive]), [["codemode", false]]);
   const out = [];
   for (const code of ["console.log('a'); return [1 + 1, typeof store]", "throw new Error('boom')", "return await callTool('read', {})"]) {

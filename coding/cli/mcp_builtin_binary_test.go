@@ -430,8 +430,8 @@ func TestBuiltinMCPExtensionDeclaresDirectServerToolsOnTheFirstRequest(t *testin
 	}
 }
 
-// The `mcp_servers` section is listed again with a server's summary once it connects: the next prompt appends the patch
-// (extensions/mcp/index.ts before_agent_start). The first script names `docs`, so the server has connected by then.
+// A codemode server moves from `<mcp_servers>` to `<codemode>` with its summary once it connects: the next prompt
+// appends the patch (extensions/mcp/index.ts before_agent_start). The first script names `docs`, so the server has connected by then.
 func TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt(t *testing.T) {
 	result := runPigWithMCP(t, mcpBinaryRun{
 		mode:    "rpc",
@@ -449,7 +449,7 @@ func TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt(t *testing
 	if strings.Contains(requests[1].System, "Docs search.") {
 		t.Errorf("the summary arrives with the next prompt, not within the turn:\n%s", requests[1].System)
 	}
-	if !strings.Contains(requests[2].System, "- mcp__docs (codemode): Docs search.") || strings.Contains(requests[2].System, "Long guidance") {
+	if !strings.Contains(requests[2].System, "- mcp__docs: Docs search.\n") || strings.Contains(requests[2].System, "Long guidance") {
 		t.Errorf("second prompt's system messages lack the server summary:\n%s", requests[2].System)
 	}
 }
@@ -473,7 +473,7 @@ func TestBuiltinMCPExtensionConnectsServersRegisteredByExtensions(t *testing.T) 
 			if len(requests) != 2 {
 				t.Fatalf("requests = %d, want 2\n%s", len(requests), result.output)
 			}
-			if !strings.Contains(requests[0].System, "mcp__bundled (codemode)") {
+			if !strings.Contains(requests[0].System, "mcp__bundled (codemode)") && !strings.Contains(requests[0].System, "- mcp__bundled\n") {
 				t.Errorf("system prompt lacks the registered server:\n%s", requests[0].System)
 			}
 			if len(requests[1].Results) != 1 || !strings.Contains(requests[1].Results[0], "q guide") {
