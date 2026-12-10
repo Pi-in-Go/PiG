@@ -1,6 +1,6 @@
 // Package model is the data of the plugins component and what reading it needs, with no builder and no JavaScript runtime: a
 // plugin as discovered (Plugin, DiscoverPlugins, DiscoverPackage), a facet as built (BuiltFacet and what it holds, BuildOptions),
-// what a base build read (BaseInputs, ContentHash, HashFile), and the path rules both discovery and the builder keep (Inside,
+// what a base build read (BaseInputs, ContentHash, HashFile), and the path rules both discovery and the builder keep (Inside, Within,
 // Relative, ResolvePath, Posix).
 //
 // It is the lowest of three layers. plugins/build (esbuild: BuildFacet, the CSS module scoping, Recorder) and plugins (the

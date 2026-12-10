@@ -19596,7 +19596,6 @@
         "coding/cli/session_resume_ui_test.go::TestInteractiveResumeIntoAnUntrustedProjectPromptsForTrust",
         "coding/cli/session_resume_ui_test.go::TestInteractiveResumeWithAMissingCWDShowsPisStatuses",
         "env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime",
-        "env/ssh_timeout_test.go::TestRunSshTimeoutTerminatesTheChildAndFailsWithoutWaitingForItsOutputToClose",
         "internal/codingagent/interactive_runtime_host_test.go::TestNewInteractiveModeRoutesSessionWorkThroughItsRuntimeHost",
         "internal/codingagent/interactive_runtime_host_test.go::TestNewInteractiveModeWithoutRuntimeHostCannotImport"
       ]
@@ -39065,6 +39064,34 @@
       "tests": []
     },
     {
+      "id": "BF-90d6a2d",
+      "title": "Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their…",
+      "symptom": "Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).",
+      "rootCause": "plugin path containment checked HasDotDotPrefix on relative paths, misclassifying dot-dot-prefixed filenames as parent traversal",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "90d6a2de6a",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": [
+        "chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestInsideAndWithinWin32PathRulesERNDL1588",
+        "chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestResolveWin32PreservesDotDotDotAndDrivelessPathsERNDL1588",
+        "chord/nextnode/plugins/plugins_erndl1588_test.go::TestBuildFacetDotDotNamedFolderIsOwnNotCopiedERNDL1588",
+        "chord/nextnode/plugins/plugins_erndl1588_test.go::TestDiscoverListsDotDotNamedFolderInsidePackageERNDL1588",
+        "chord/nextnode/plugins/plugins_erndl1588_test.go::TestWatcherDirtiesPluginForDotDotNamedFolderERNDL1588",
+        "chord/nextnode/plugins/plugins_erndl1588_test.go::TestWithinIncludesDirItselfAndDotDotNamesERNDL1588",
+        "chord/nextnode/plugins/plugins_inside_test.go::TestInsideIsAPathUnderADirectoryIncludingDotDotNames"
+      ]
+    },
+    {
       "id": "BF-90f6908",
       "title": "Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in…",
       "symptom": "Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in interactive mode no longer replace each other: a second dialog used to take the editor slot and leave the first one's promise pending.",
@@ -52467,6 +52494,34 @@
       ]
     },
     {
+      "id": "BF-bebe9e9",
+      "title": "Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish…",
+      "symptom": "Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish exiting, and make `runSsh` stop on cancellation and settle only after `ssh` exits (upstream `d1e8cced2`).",
+      "rootCause": "Connection.Close returned before closing transports and spawned daemons finished exiting, and runSsh returned on timeout or cancellation before waiting for the ssh child process to exit",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish exiting, and make `runSsh` stop on cancellation and settle only after `ssh` exits (upstream `d1e8cced2`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "bebe9e99a9",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": [
+        "env/connection_close_d1e8cced2_test.go::TestConnectionCloseStopsStartInFlightAndWaits",
+        "env/connection_close_d1e8cced2_test.go::TestConnectionCloseWaitsForDaemonProcessExit",
+        "env/connection_close_d1e8cced2_test.go::TestConnectionCloseWaitsForTransportTeardown",
+        "env/connection_close_d1e8cced2_test.go::TestRunSshAlreadyCancelledReturnsStoppedError",
+        "env/connection_close_d1e8cced2_test.go::TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "env/connection_close_d1e8cced2_test.go::TestSshConnectionCloseStopsDetectionAndWaitsForSshExit",
+        "env/ssh_timeout_test.go::TestRunSshTimeoutTerminatesTheChildAndWaitsForExit"
+      ]
+    },
+    {
       "id": "BF-bec6dbf",
       "title": "fix(codemode,ai,sdk): allow local tools/console declarations in codemode and retry Bedrock Throttling error…",
       "symptom": "fix(codemode,ai,sdk): allow local tools/console declarations in codemode and retry Bedrock Throttling error prefix (Pi,, #11878, #12574)",
@@ -64702,8 +64757,7 @@
       ],
       "tests": [
         "env/connection_teardown_signal_test.go::TestConnectionTeardownEndsTheDaemonWithSIGTERM",
-        "env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime",
-        "env/ssh_timeout_test.go::TestRunSshTimeoutTerminatesTheChildAndFailsWithoutWaitingForItsOutputToClose"
+        "env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime"
       ]
     },
     {

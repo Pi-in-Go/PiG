@@ -1455,6 +1455,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-909581e](#bf-909581e) | The terminal no longer stays in mouse-tracking, focus-reporting, Kitty keyboard, bracketed-paste or… | A fix Pi shipped that PiG ported | All platforms | 0.5.2 |
 | [BF-909a2e2](#bf-909a2e2) | MCP OAuth metadata documents with a member whose name differs from a modeled one only in case (for example… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-90c1f0f](#bf-90c1f0f) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
+| [BF-90d6a2d](#bf-90d6a2d) | Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their… | PiG's own defect | All platforms | Unreleased |
 | [BF-90f6908](#bf-90f6908) | Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-9101bc8](#bf-9101bc8) | Bedrock model matching follows Pi: separator runs in a model id or display name become a single `-` (so "Opus… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-912dc45](#bf-912dc45) | A `write` tool call that streams a large file no longer stalls a frame while the highlighting of the whole… | PiG's own defect | All platforms | 0.8.0 |
@@ -1943,6 +1944,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-be2920a](#bf-be2920a) | A tool with JSON-schema constrained sampling `strict: "require"` now fails an OpenAI Chat Completions request… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-be6803c](#bf-be6803c) | The /tree "Summarize branch?" selector and "Custom summarization instructions" editor, the /import… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-be8900b](#bf-be8900b) | A turn that ends with a provider error reading `Connection closed.`, such as a gateway cutting a stream with… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-bebe9e9](#bf-bebe9e9) | Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish… | PiG's own defect | All platforms | Unreleased |
 | [BF-bec6dbf](#bf-bec6dbf) | fix(codemode,ai,sdk): allow local tools/console declarations in codemode and retry Bedrock Throttling error… | PiG's own defect | All platforms | Unreleased |
 | [BF-bedd7ec](#bf-bedd7ec) | chord: a server that is still loading its plugins refuses requests and links with 503, as Pi's does, instead… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-beeb36a](#bf-beeb36a) | Running with no home directory now fails the way Pi's package manager does, instead of reading the project's… | PiG's own defect | All platforms | 0.7.0 |
@@ -12598,7 +12600,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.5.0
 - **Fix commits:** `d4e4a82ed9` (2026-10-08), `50233fd0d4` (2026-10-10)
-- **Tests:** `coding/cli/session_replacement_interactive_test.go::TestInteractiveExtensionNewSessionKeepsTheCallerAliveUntilItReturns`, `coding/cli/session_resume_ui_test.go::TestInteractiveResumeIntoAnUntrustedProjectPromptsForTrust`, `coding/cli/session_resume_ui_test.go::TestInteractiveResumeWithAMissingCWDShowsPisStatuses`, `env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime`, `env/ssh_timeout_test.go::TestRunSshTimeoutTerminatesTheChildAndFailsWithoutWaitingForItsOutputToClose`, `internal/codingagent/interactive_runtime_host_test.go::TestNewInteractiveModeRoutesSessionWorkThroughItsRuntimeHost`, `internal/codingagent/interactive_runtime_host_test.go::TestNewInteractiveModeWithoutRuntimeHostCannotImport`
+- **Tests:** `coding/cli/session_replacement_interactive_test.go::TestInteractiveExtensionNewSessionKeepsTheCallerAliveUntilItReturns`, `coding/cli/session_resume_ui_test.go::TestInteractiveResumeIntoAnUntrustedProjectPromptsForTrust`, `coding/cli/session_resume_ui_test.go::TestInteractiveResumeWithAMissingCWDShowsPisStatuses`, `env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime`, `internal/codingagent/interactive_runtime_host_test.go::TestNewInteractiveModeRoutesSessionWorkThroughItsRuntimeHost`, `internal/codingagent/interactive_runtime_host_test.go::TestNewInteractiveModeWithoutRuntimeHostCannotImport`
 - **Release note:** An `env` SSH command that runs past its timeout now receives SIGTERM, as in Pi, instead of SIGKILL, and the operation fails as soon as the timeout expires, even when a process started by `ssh` keeps its output open.
 
 ### BF-5043738
@@ -22485,6 +22487,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `90c1f0f52c` (2026-10-13)
 - **Tests:** None recorded.
 
+### BF-90d6a2d
+
+**Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).
+- **Root cause:** plugin path containment checked HasDotDotPrefix on relative paths, misclassifying dot-dot-prefixed filenames as parent traversal
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `90d6a2de6a` (2026-12-09)
+- **Tests:** `chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestInsideAndWithinWin32PathRulesERNDL1588`, `chord/nextnode/plugins/model/model_paths_erndl1588_test.go::TestResolveWin32PreservesDotDotDotAndDrivelessPathsERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestBuildFacetDotDotNamedFolderIsOwnNotCopiedERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestDiscoverListsDotDotNamedFolderInsidePackageERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestWatcherDirtiesPluginForDotDotNamedFolderERNDL1588`, `chord/nextnode/plugins/plugins_erndl1588_test.go::TestWithinIncludesDirItselfAndDotDotNamesERNDL1588`, `chord/nextnode/plugins/plugins_inside_test.go::TestInsideIsAPathUnderADirectoryIncludingDotDotNames`
+- **Release note:** Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).
+
 ### BF-90f6908
 
 **Concurrent extension `select`, `confirm`, `input`, `editor` dialogs and inline `custom()` components in…**
@@ -29285,6 +29301,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `ai/assistant_retry_classifier_oracle_test.go::TestIsRetryableAssistantErrorMatchesPiOracle`, `ai/assistant_retry_test.go::TestIsRetryableAssistantErrorClassification`, `ai/provider_closed_connection_test.go::TestProviderServerSocketCloseIsRetryable`, `ai/provider_closed_connection_test.go::TestProviderStreamErrorEventReadingConnectionClosedIsRetryable`, `ai/provider_closed_connection_test.go::TestRetryAssistantCallOverAGatewayClosedConnection`, `coding/session_connection_closed_retry_test.go::TestSessionAbortRetryDuringAClosedConnectionBackoff`, `coding/session_connection_closed_retry_test.go::TestSessionRetriesAGatewayClosedConnectionOnce`, `coding/session_connection_closed_retry_test.go::TestSessionRetriesAServerSocketClosedBeforeTheAnswer` and 4 more in docs/bug-ledger.json
 - **Release note:** A turn that ends with a provider error reading `Connection closed.`, such as a gateway cutting a stream with an `api_error` event, is now retried automatically like other dropped connections, instead of stopping with the error; the same applies to the agent proxy's `Connection closed by proxy server before the response completed` error, in the extension SDKs' `isRetryableAssistantError`, and for durable agents (upstream #12093).
 
+### BF-bebe9e9
+
+**Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish exiting, and make `runSsh` stop on cancellation and settle only after `ssh` exits (upstream `d1e8cced2`).
+- **Root cause:** Connection.Close returned before closing transports and spawned daemons finished exiting, and runSsh returned on timeout or cancellation before waiting for the ssh child process to exit
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `bebe9e99a9` (2026-12-09)
+- **Tests:** `env/connection_close_d1e8cced2_test.go::TestConnectionCloseStopsStartInFlightAndWaits`, `env/connection_close_d1e8cced2_test.go::TestConnectionCloseWaitsForDaemonProcessExit`, `env/connection_close_d1e8cced2_test.go::TestConnectionCloseWaitsForTransportTeardown`, `env/connection_close_d1e8cced2_test.go::TestRunSshAlreadyCancelledReturnsStoppedError`, `env/connection_close_d1e8cced2_test.go::TestRunSshStopsOnCancelAndWaitsForSshExit`, `env/connection_close_d1e8cced2_test.go::TestSshConnectionCloseStopsDetectionAndWaitsForSshExit`, `env/ssh_timeout_test.go::TestRunSshTimeoutTerminatesTheChildAndWaitsForExit`
+- **Release note:** Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish exiting, and make `runSsh` stop on cancellation and settle only after `ssh` exits (upstream `d1e8cced2`).
+
 ### BF-bec6dbf
 
 **fix(codemode,ai,sdk): allow local tools/console declarations in codemode and retry Bedrock Throttling error…**
@@ -34943,7 +34973,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** 0.5.0
 - **Fix commits:** `50233fd0d4` (2026-10-10), `e69d0181ec` (2026-10-10)
-- **Tests:** `env/connection_teardown_signal_test.go::TestConnectionTeardownEndsTheDaemonWithSIGTERM`, `env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime`, `env/ssh_timeout_test.go::TestRunSshTimeoutTerminatesTheChildAndFailsWithoutWaitingForItsOutputToClose`
+- **Tests:** `env/connection_teardown_signal_test.go::TestConnectionTeardownEndsTheDaemonWithSIGTERM`, `env/ssh_known_hosts_semantics_test.go::TestConcurrentHostKeyChangesToOneFileAreAppliedOneAtATime`
 - **Release note:** Closing an `env` connection, or losing it, now ends its daemon process with SIGTERM, as in Pi, instead of SIGKILL, so a daemon reached through `ssh` can close its remote side.
 
 ### BF-e6df1cd

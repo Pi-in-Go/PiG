@@ -275983,8 +275983,8 @@
       ],
       "evidence": [
         "test:env/connection_cancelled_request_test.go#TestRequestCancelledWhileTheDaemonStartsIsAbortedAtOnce",
-        "test:env/connection_close_during_start_test.go#TestConnectionWaitsForADaemonItStartedWhileItWasClosed",
-        "test:env/connection_frames_test.go#TestConnectionRejectsAFrameLengthOutsideItsBounds"
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseStopsStartInFlightAndWaits",
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseWaitsForDaemonProcessExit"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -276006,8 +276006,8 @@
       ],
       "evidence": [
         "test:env/connection_cancelled_request_test.go#TestRequestCancelledWhileTheDaemonStartsIsAbortedAtOnce",
-        "test:env/connection_close_during_start_test.go#TestConnectionWaitsForADaemonItStartedWhileItWasClosed",
-        "test:env/connection_frames_test.go#TestConnectionRejectsAFrameLengthOutsideItsBounds"
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseStopsStartInFlightAndWaits",
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseWaitsForDaemonProcessExit"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -281203,9 +281203,9 @@
         "call:env/ssh.go#SshConnection"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit",
         "test:env/regressions_test.go#TestSshConnectionReportsItsRemoteWhileAStartIsDetecting",
-        "test:env/ssh_binary_option_test.go#TestSshConnectionUsesASetEmptyBinary",
-        "test:env/ssh_onlog_test.go#TestSshConnectOptionsOnLogReceivesThePlatformWarnings"
+        "test:env/ssh_binary_option_test.go#TestSshConnectionUsesASetEmptyBinary"
       ]
     },
     {
@@ -281225,9 +281225,9 @@
         "call:env/ssh.go#SshConnection"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit",
         "test:env/regressions_test.go#TestSshConnectionReportsItsRemoteWhileAStartIsDetecting",
-        "test:env/ssh_binary_option_test.go#TestSshConnectionUsesASetEmptyBinary",
-        "test:env/ssh_onlog_test.go#TestSshConnectOptionsOnLogReceivesThePlatformWarnings"
+        "test:env/ssh_binary_option_test.go#TestSshConnectionUsesASetEmptyBinary"
       ]
     },
     {
@@ -281247,9 +281247,9 @@
         "call:env/ssh.go#ConnectSsh"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit",
         "test:env/regressions_test.go#TestSshConnectionReportsItsRemoteWhileAStartIsDetecting",
-        "test:env/ssh_binary_option_test.go#TestConnectSshUsesASetEmptyBinary",
-        "test:env/ssh_binary_option_test.go#TestSshConnectionUsesASetEmptyBinary"
+        "test:env/ssh_binary_option_test.go#TestConnectSshUsesASetEmptyBinary"
       ]
     },
     {
@@ -281313,9 +281313,9 @@
         "call:env/ssh.go#AcceptHostKey"
       ],
       "evidence": [
-        "test:env/js_trim_test.go#TestAcceptHostKeyStoresTheLineTrimmedLikeJavaScript",
-        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript",
-        "test:env/js_trim_test.go#TestParseProbeReportsTheAnswerTrimmedLikeJavaScript"
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshAlreadyCancelledReturnsStoppedError",
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit"
       ]
     },
     {
@@ -281335,9 +281335,9 @@
         "call:env/ssh.go#AcceptHostKey"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit",
         "test:env/js_trim_test.go#TestAcceptHostKeyStoresTheLineTrimmedLikeJavaScript",
-        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript",
-        "test:env/js_trim_test.go#TestSshErrorMessageTrimsTheDiagnosticsLikeJavaScript"
+        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript"
       ]
     },
     {
@@ -281379,9 +281379,9 @@
         "call:env/ssh.go#AcceptHostKey"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit",
         "test:env/js_trim_test.go#TestAcceptHostKeyStoresTheLineTrimmedLikeJavaScript",
-        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript",
-        "test:env/js_trim_test.go#TestSshErrorMessageTrimsTheDiagnosticsLikeJavaScript"
+        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript"
       ]
     },
     {
@@ -281465,9 +281465,9 @@
         "call:env/ssh.go#sshProgram"
       ],
       "evidence": [
-        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript",
-        "test:env/js_trim_test.go#TestSshErrorMessageTrimsTheDiagnosticsLikeJavaScript",
-        "test:env/regressions_test.go#TestDeployDaemonRunsItsPosixScriptsAndRefusesACorruptUpload"
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshAlreadyCancelledReturnsStoppedError",
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit"
       ]
     },
     {
@@ -281562,9 +281562,9 @@
         "call:env/ssh.go#NewSshError"
       ],
       "evidence": [
-        "test:env/error_classes_pi_test.go#TestErrorClassesMatchPi",
-        "test:env/error_members_test.go#TestSshErrorClassMembers",
-        "test:env/ssh_error_test.go#TestNewSshErrorKeepsItsArguments"
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshAlreadyCancelledReturnsStoppedError",
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "test:env/error_classes_pi_test.go#TestErrorClassesMatchPi"
       ]
     },
     {
@@ -281584,9 +281584,9 @@
         "call:env/ssh.go#NewSshError"
       ],
       "evidence": [
-        "test:env/js_trim_test.go#TestSshErrorMessageTrimsTheDiagnosticsLikeJavaScript",
-        "test:env/ssh_error_test.go#TestNewSshErrorKeepsItsArguments",
-        "test:env/ssh_error_test.go#TestSshErrorReportsExitCodeMessageAndStderr"
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshAlreadyCancelledReturnsStoppedError",
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "test:env/js_trim_test.go#TestSshErrorMessageTrimsTheDiagnosticsLikeJavaScript"
       ]
     },
     {
@@ -281637,9 +281637,9 @@
         "call:env/ssh.go#NewSshError"
       ],
       "evidence": [
-        "test:env/error_classes_pi_test.go#TestErrorClassesMatchPi",
-        "test:env/error_members_test.go#TestSshErrorClassMembers",
-        "test:env/regressions_test.go#TestDeployDaemonRunsItsPosixScriptsAndRefusesACorruptUpload"
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshAlreadyCancelledReturnsStoppedError",
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "test:env/error_classes_pi_test.go#TestErrorClassesMatchPi"
       ]
     },
     {
@@ -281659,9 +281659,9 @@
         "call:env/ssh.go#AcceptHostKey"
       ],
       "evidence": [
-        "test:env/js_trim_test.go#TestAcceptHostKeyStoresTheLineTrimmedLikeJavaScript",
-        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript",
-        "test:env/js_trim_test.go#TestParseProbeReportsTheAnswerTrimmedLikeJavaScript"
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshAlreadyCancelledReturnsStoppedError",
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit"
       ]
     },
     {
@@ -281703,9 +281703,9 @@
         "call:env/ssh.go#AcceptHostKey"
       ],
       "evidence": [
-        "test:env/js_trim_test.go#TestAcceptHostKeyStoresTheLineTrimmedLikeJavaScript",
-        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript",
-        "test:env/js_trim_test.go#TestParseProbeReportsTheAnswerTrimmedLikeJavaScript"
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshAlreadyCancelledReturnsStoppedError",
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit"
       ]
     },
     {
@@ -281725,9 +281725,9 @@
         "call:env/ssh.go#AcceptHostKey"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit",
         "test:env/js_trim_test.go#TestAcceptHostKeyStoresTheLineTrimmedLikeJavaScript",
-        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript",
-        "test:env/js_trim_test.go#TestSshErrorMessageTrimsTheDiagnosticsLikeJavaScript"
+        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript"
       ]
     },
     {
@@ -281769,9 +281769,9 @@
         "call:env/ssh.go#AcceptHostKey"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit",
         "test:env/js_trim_test.go#TestAcceptHostKeyStoresTheLineTrimmedLikeJavaScript",
-        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript",
-        "test:env/js_trim_test.go#TestSshErrorMessageTrimsTheDiagnosticsLikeJavaScript"
+        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript"
       ]
     },
     {
@@ -281813,9 +281813,9 @@
         "call:env/ssh.go#sshProgram"
       ],
       "evidence": [
-        "test:env/js_trim_test.go#TestCheckDaemonTrimsTheAnswerLikeJavaScript",
-        "test:env/js_trim_test.go#TestSshErrorMessageTrimsTheDiagnosticsLikeJavaScript",
-        "test:env/regressions_test.go#TestDeployDaemonRunsItsPosixScriptsAndRefusesACorruptUpload"
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshAlreadyCancelledReturnsStoppedError",
+        "test:env/connection_close_d1e8cced2_test.go#TestRunSshStopsOnCancelAndWaitsForSshExit",
+        "test:env/connection_close_d1e8cced2_test.go#TestSshConnectionCloseStopsDetectionAndWaitsForSshExit"
       ]
     },
     {
@@ -282115,9 +282115,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:env/connection.go#Connection.startTransport"
+        "call:env/connection.go#Connection.finishTransportClose"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseWaitsForTransportTeardown",
         "test:env/transport_test.go#TestConnectionTransport492bd42e57"
       ]
     },
@@ -282135,10 +282136,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:env/connection.go#Connection.startTransport"
+        "call:env/connection.go#Connection.finishTransportClose"
       ],
       "evidence": [
-        "reach:env/connection.go#Connection.startTransport"
+        "reach:env/connection.go#Connection.finishTransportClose"
       ]
     },
     {
@@ -282155,10 +282156,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:env/connection.go#Connection.startTransport"
+        "call:env/connection.go#Connection.finishTransportClose"
       ],
       "evidence": [
-        "reach:env/connection.go#Connection.startTransport"
+        "reach:env/connection.go#Connection.finishTransportClose"
       ]
     },
     {
@@ -282218,6 +282219,7 @@
         "call:env/connection.go#Connection.startTransport"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseWaitsForTransportTeardown",
         "test:env/transport_test.go#TestConnectionTransport492bd42e57"
       ]
     },
@@ -282238,6 +282240,7 @@
         "call:env/connection.go#Connection.startTransport"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseWaitsForTransportTeardown",
         "test:env/transport_test.go#TestConnectionTransport492bd42e57"
       ]
     },
@@ -282258,6 +282261,7 @@
         "call:env/connection.go#Connection.startTransport"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseWaitsForTransportTeardown",
         "test:env/transport_test.go#TestConnectionTransport492bd42e57"
       ]
     },
@@ -282278,6 +282282,7 @@
         "call:env/connection.go#Connection.startTransport"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseWaitsForTransportTeardown",
         "test:env/transport_test.go#TestConnectionTransport492bd42e57"
       ]
     },
@@ -282298,6 +282303,7 @@
         "call:env/connection.go#Connection.startTransport"
       ],
       "evidence": [
+        "test:env/connection_close_d1e8cced2_test.go#TestConnectionCloseWaitsForTransportTeardown",
         "test:env/transport_test.go#TestConnectionTransport492bd42e57"
       ]
     },

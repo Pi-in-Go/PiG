@@ -192,7 +192,8 @@ type TransportEvents struct {
 type Transport interface {
 	// Write sends bytes to the daemon: frames, as on its stdin.
 	Write(data []byte)
-	// Close ends the stream; the daemon then kills everything it started for it, as on stdin EOF.
+	// Close ends the stream; the daemon then kills everything it started for it, as on stdin EOF. Returning once the
+	// stream is gone (a daemon's process exited, say) lets Connection.Close wait for it.
 	Close()
 }
 
@@ -202,11 +203,12 @@ type ConnectionOptions struct {
 	// ~/.pi/mobile/tools/pi-env`.
 	Command []string
 	// CommandFunc computes the command at each start instead (detecting and deploying first, for example); its failure
-	// fails that start, and the next request tries again. It takes precedence over Command.
+	// fails that start, and the next request tries again. Its ctx is cancelled when the connection closes: what it runs
+	// then stops, and it returns once that is gone. It takes precedence over Command.
 	CommandFunc func(ctx context.Context) ([]string, error)
 	// Transport opens the byte stream to a daemon serving token (a relayed channel, say) instead of starting a command;
-	// its events may begin once it returns. An error fails that start, and the next request tries again. It takes
-	// precedence over CommandFunc and Command.
+	// its events may begin once it returns. An error fails that start, and the next request tries again. Its ctx is
+	// cancelled when the connection closes, as for CommandFunc. It takes precedence over CommandFunc and Command.
 	Transport func(ctx context.Context, token string, events TransportEvents) (Transport, error)
 	// OnLog receives the daemon's and the transport's diagnostic output.
 	OnLog func(text string)
@@ -502,6 +504,10 @@ type Connection struct {
 	lifetime context.Context
 	cancel   context.CancelFunc
 	starts   sync.WaitGroup
+	// closingCount tracks transports being closed and spawned daemons being reaped, guarded by mu;
+	// closingDone is replaced/closed when closingCount returns to 0 so Close waits without WaitGroup reuse races.
+	closingCount int
+	closingDone  chan struct{}
 	// afterDaemonStart, when set by a test, runs once a daemon process has started and before the connection keeps its
 	// session: it lets a test close the connection in between.
 	afterDaemonStart func(cmd *exec.Cmd)
@@ -558,7 +564,8 @@ func (c *Connection) Start(ctx context.Context, op string, request Json, options
 	return c.send(ctx, ready.session, op, request, options)
 }
 
-// Close stops the daemon; it kills everything it started.
+// Close stops the daemon; it kills everything it started. It returns once a start in flight has stopped (via
+// CommandFunc's and Transport's context) and every transport or spawned daemon the connection opened is gone.
 func (c *Connection) Close() {
 	c.mu.Lock()
 	c.closed = true
@@ -569,6 +576,7 @@ func (c *Connection) Close() {
 		c.teardown(current, closedError())
 	}
 	c.starts.Wait()
+	c.waitClosing()
 }
 
 // Kill kills one `exec` without aborting it.
@@ -746,6 +754,12 @@ func (c *Connection) start() (RemoteInfo, *session, error) {
 		command = c.options.Command
 	}
 	if commandErr != nil {
+		c.mu.Lock()
+		closed := c.closed
+		c.mu.Unlock()
+		if closed {
+			return RemoteInfo{}, nil, closedError()
+		}
 		return RemoteInfo{}, nil, NewRemoteError(Json{"code": "spawn_error", "message": commandErr.Error(), "lost": true})
 	}
 	c.mu.Lock()
@@ -783,16 +797,18 @@ func (c *Connection) start() (RemoteInfo, *session, error) {
 	}
 	s.lastSeen.Store(time.Now().UnixMilli())
 	if c.closed {
+		c.beginClosingLocked()
 		c.mu.Unlock()
+		go func() {
+			defer c.endClosing()
+			_ = cmd.Wait()
+			close(s.exited)
+		}()
 		c.teardown(s, closedError())
-		// Close found no session to tear down, so none of the goroutines below is started for this daemon. The teardown
-		// signalled it; this waits for its exit, which also closes its pipes. Upstream has no such window: #start spawns and
-		// keeps the session in one synchronous step (connection.ts:341-347), and Node reaps a child by itself.
-		//portlint:allow golifetime ends when the daemon exits, which the teardown above causes with SIGTERM; Pi close() (connection.ts:267-270) does not wait for the exit either
-		go func() { _ = cmd.Wait() }()
 		return RemoteInfo{}, nil, closedError()
 	}
 	c.session = s
+	c.beginClosingLocked()
 	c.mu.Unlock()
 
 	// The hello is pending before any goroutine below can deliver output, an exit or a teardown, as upstream sends it in
@@ -800,8 +816,9 @@ func (c *Connection) start() (RemoteInfo, *session, error) {
 	// the hello's failure: the daemon's own exit before the hello reports itself, as upstream's `exit` listener rejects
 	// the start first, and a corrupt frame or a timeout tears the session down before the killed daemon's exit can.
 	hello := c.send(c.lifetime, s, "hello", Json{"protocol": 1}, RequestOptions{})
-	//portlint:allow golifetime ends when the daemon exits, which teardown causes with SIGTERM; Pi close() (connection.ts:203-206) does not wait for the exit either
+	// Tracked in closingCount so Connection.Close returns only once the spawned daemon has exited (d1e8cced2).
 	go func() { // reaps the daemon and fails the session when it exits
+		defer c.endClosing()
 		state, _ := cmd.Process.Wait()
 		s.exitCode = state.ExitCode()
 		close(s.exited)
@@ -1028,8 +1045,9 @@ func (c *Connection) startTransport() (RemoteInfo, *session, error) {
 
 	c.mu.Lock()
 	if c.closed {
+		c.beginClosingLocked()
 		c.mu.Unlock()
-		transport.Close()
+		c.finishTransportClose(transport)
 		stream.close()
 		return RemoteInfo{}, nil, closedError()
 	}
@@ -1119,10 +1137,13 @@ func (c *Connection) teardown(s *session, err error) {
 		c.session = nil
 		c.ready = nil
 	}
+	if s.transport != nil {
+		c.beginClosingLocked()
+	}
 	c.mu.Unlock()
 	close(s.stopPing)
 	if s.transport != nil {
-		s.transport.Close()
+		c.finishTransportClose(s.transport)
 	} else {
 		_ = s.stdin.Close()
 		// child.kill() is Node's SIGTERM (connection.ts:316).
@@ -1131,6 +1152,41 @@ func (c *Connection) teardown(s *session, err error) {
 	for _, call := range pending {
 		call.call.finish(Reply{}, err)
 	}
+}
+
+func (c *Connection) beginClosingLocked() {
+	if c.closingCount == 0 {
+		c.closingDone = make(chan struct{})
+	}
+	c.closingCount++
+}
+
+func (c *Connection) endClosing() {
+	c.mu.Lock()
+	c.closingCount--
+	if c.closingCount == 0 && c.closingDone != nil {
+		close(c.closingDone)
+		c.closingDone = nil
+	}
+	c.mu.Unlock()
+}
+
+func (c *Connection) waitClosing() {
+	for {
+		c.mu.Lock()
+		done := c.closingDone
+		c.mu.Unlock()
+		if done == nil {
+			return
+		}
+		<-done
+	}
+}
+
+// finishTransportClose closes transport and releases the closing count recorded under c.mu in teardown.
+func (c *Connection) finishTransportClose(transport Transport) {
+	defer c.endClosing()
+	transport.Close()
 }
 
 // seenReader records when bytes last arrived, so a large frame arriving slowly counts as a live daemon.
