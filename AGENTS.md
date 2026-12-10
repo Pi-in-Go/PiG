@@ -699,6 +699,14 @@ Only `tmux kill-session -t <name>` is allowed. Commit only files changed in this
 
 Do not dispatch subagents to read local files available in this worktree. Read them yourself.
 
+## Tangible progress, anti-ceremony, and honest credit
+
+- **No process porn.** Do not add speculative meta-reports, tracking matrices, audit ledgers, or new CI checks unless they gate a named user feature or a real release defect class. Keep process and ops tooling capped around 5% of total work so engineering time goes to shipping parity, fixes, and performance.
+- **No gate self-weakening.** Never weaken an assertion, relax a comparator, add an unreviewed `//perf:ok` pragma, or bump a binary, memory, or allocation ceiling just to turn a failing check green. Fix the underlying regression or get explicit owner sign-off with measured before/after numbers.
+- **Explicit golden-change review.** Every commit that updates a checked-in golden fixture must include a `GOLDEN-CHANGE:` line in its commit message stating the semantic reason for the diff. Review every golden diff line by line; never regenerate goldens blindly to clear a red test.
+- **No tautological tests or artificial scope-splitting.** Every new test must assert an observable contract that fails when the production behavior breaks. Do not split a cohesive fix into artificial ceremony PRs or file tickets in place of implementing a working slice.
+- **Honest credit.** Preserve contributor authorship (`--author` or `Co-authored-by:`) when porting or cherry-picking community fixes, and never claim unverified runs or inflated coverage.
+
 ## When unsure
 
 Read upstream source, read upstream tests, probe upstream behavior, then make pig match it. Ask the user instead of guessing.
