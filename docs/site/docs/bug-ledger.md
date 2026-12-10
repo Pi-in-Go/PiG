@@ -1763,6 +1763,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a58db60](#bf-a58db60) | Retry classification in `ai`, `durable/core/turn`, and all four extension SDKs (Go, Python, Rust, Common… | A fix Pi shipped that PiG ported | All platforms | 0.9.0 |
 | [BF-a690122](#bf-a690122) | `PIG_PROFILE=heap` and the `heap_live_bytes` of `PIG_PROFILE=metrics` count only memory PiG retains | PiG's own defect | All platforms | 0.5.0 |
 | [BF-a6932b4](#bf-a6932b4) | fix(coding): pass a Node extension request's client identity to the provider | PiG's own defect | All platforms | Unreleased |
+| [BF-a6b9b9d](#bf-a6b9b9d) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-a6dba1d](#bf-a6dba1d) | Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock… | PiG's own defect | All platforms | Unreleased |
 | [BF-a6e0ce8](#bf-a6e0ce8) | fix(codingagent): session selector page keys keep the index valid (Pi #7680) | PiG's own defect | All platforms | Unreleased |
 | [BF-a719838](#bf-a719838) | fix(cli): resolve auth print --model for env and models.json keys (Pi, #12783) | PiG's own defect | All platforms | Unreleased |
@@ -26804,6 +26805,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `a6932b4c2b` (2026-10-21)
 - **Tests:** `internal/codingagent/subprocess_identity_options_test.go::TestSubprocessStreamOptionsCarryTheRequestIdentity`
+
+### BF-a6b9b9d
+
+**Fix in shipped code**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix in shipped code
+- **Root cause:** - Deduplicate pi.live retry backoff object construction in durable/core/turn (retryObj, generationRetryObj) and group retryOrFail closure captures into a single struct, reducing TinyGo escape-analysis alloc sites in turn from 671 back to 665 (matching durable/core/budget/allocs.json with no ceiling raise). - Regenerate durable/core/session/hopcost/testdata/{ticks,session_ticks,gated_ticks}.json via node tools/gen-hopticks.mjs to record the v1.9.0 pin SHA (; tick counts unchanged).
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `a6b9b9dd30` (2026-12-10)
+- **Tests:** None recorded.
 
 ### BF-a6dba1d
 

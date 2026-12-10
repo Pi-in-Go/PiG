@@ -47428,6 +47428,25 @@
       ]
     },
     {
+      "id": "BF-a6b9b9d",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Deduplicate pi.live retry backoff object construction in durable/core/turn (retryObj, generationRetryObj) and group retryOrFail closure captures into a single struct, reducing TinyGo escape-analysis alloc sites in turn from 671 back to 665 (matching durable/core/budget/allocs.json with no ceiling raise). - Regenerate durable/core/session/hopcost/testdata/{ticks,session_ticks,gated_ticks}.json via node tools/gen-hopticks.mjs to record the v1.9.0 pin SHA (; tick counts unchanged).",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a6b9b9dd30",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-a6dba1d",
       "title": "Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock…",
       "symptom": "Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock `fetch` option propagation (`tierA-12822`), `llama` provider request/error handling (`tierB-12903`), and `packagemanager` reconciliation edge cases (`tierA-12817`).",
