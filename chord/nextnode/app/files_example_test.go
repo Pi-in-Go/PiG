@@ -14,6 +14,7 @@ import (
 // `FilesFolder`, keys, queries, chunked writes, the summary of a space, and `copyFiles`. The script's printed lines are
 // the assertions here.
 func TestExample65Files(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t, fixtureOptions{Dir: filepath.Join(t.TempDir(), "host")})
 
 	// 1. Writes: a space, a path (its folders are made), a type, who wrote it, a producer's reference, free `meta`.

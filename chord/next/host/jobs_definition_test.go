@@ -62,6 +62,7 @@ func mustJob(t *testing.T, name string, options JobOptions) *JobDefinition {
 
 // definition.test.ts: defineJob keeps its name, version, Chord's copies of its schemas, its state and concurrency
 func TestDefineJobKeepsItsNameVersionChordsCopiesOfItsSchemasItsStateAndConcurrency(t *testing.T) {
+	t.Parallel()
 	progress := jobsProgress(t)
 	args := jobArgs()
 	shell := mustJob(t, "app.shell", JobOptions{Version: 2, Args: args, Result: contracts.Int(), State: progress, Concurrency: new(1)})
@@ -77,23 +78,25 @@ func TestDefineJobKeepsItsNameVersionChordsCopiesOfItsSchemasItsStateAndConcurre
 	}
 }
 
-// definition.test.ts: defineJob takes a restricted name only: lowercase [a-z0-9@/._~-]
+// definition.test.ts: defineJob takes a restricted name only: lowercase [a-z0-9@/._-]
 func TestDefineJobTakesARestrictedNameOnly(t *testing.T) {
-	for _, name := range []string{"@app/jobs.run_1~x-y", "a"} {
+	t.Parallel()
+	for _, name := range []string{"@app/jobs.run_1-y", "a"} {
 		if got := mustJob(t, name, JobOptions{Version: 1, Args: jobArgs(), Result: contracts.Int()}).Name; got != name {
 			t.Fatalf("name = %q, want %q", got, name)
 		}
 	}
-	for _, name := range []string{"", "App.run", "app:run", "app run", "a\x00b", "é"} {
+	for _, name := range []string{"", "App.run", "app:run", "app~run", "app run", "a\x00b", "é"} {
 		quoted, err := json.Marshal(name)
 		must(t, err)
 		expectDefineError(t, name, JobOptions{Version: 1, Args: jobArgs(), Result: contracts.Int()},
-			"A job name "+string(quoted)+": expected lowercase [a-z0-9@/._~-]")
+			"A job name "+string(quoted)+": expected lowercase [a-z0-9@/._-]")
 	}
 }
 
 // definition.test.ts: defineJob refuses a bad name, version, unknown option or concurrency
 func TestDefineJobRefusesABadNameVersionOrConcurrency(t *testing.T) {
+	t.Parallel()
 	expectDefineError(t, "", JobOptions{Version: 1, Args: jobArgs(), Result: contracts.Int()}, "A job name")
 	expectDefineError(t, "j", JobOptions{Version: 0, Args: jobArgs(), Result: contracts.Int()}, "j.version: expected a positive integer")
 	for _, concurrency := range []int{0, -1} {
@@ -104,6 +107,7 @@ func TestDefineJobRefusesABadNameVersionOrConcurrency(t *testing.T) {
 
 // definition.test.ts: defineJob requires closed JSON args, as a method's: open objects and bytes are refused; records are fine
 func TestDefineJobRequiresClosedJSONArgs(t *testing.T) {
+	t.Parallel()
 	open := contracts.Schema{Node: delta.JsonObjectOf("type", "object", "properties", delta.JsonObjectOf("a", contracts.Str().Node))}
 	expectDefineError(t, "j", JobOptions{Version: 1, Args: open, Result: contracts.Int()}, "argument objects must be closed")
 	expectDefineError(t, "j", JobOptions{Version: 1, Args: contracts.Obj(contracts.Prop("data", contracts.Bytes())), Result: contracts.Int()},
@@ -113,12 +117,14 @@ func TestDefineJobRequiresClosedJSONArgs(t *testing.T) {
 
 // definition.test.ts: defineJob takes a singleton document definition as its state
 func TestDefineJobTakesASingletonDocumentDefinitionAsItsState(t *testing.T) {
+	t.Parallel()
 	expectDefineError(t, "j", JobOptions{Version: 1, Args: jobArgs(), Result: contracts.Int(), State: jobsKeyedState(t)},
 		"j.state: expected a singleton document definition")
 }
 
 // definition.test.ts: defineJob checks accepts at declaration: older versions only, each with an args and a result function
 func TestDefineJobChecksAcceptsAtDeclaration(t *testing.T) {
+	t.Parallel()
 	adapter := JobAdapter{
 		Args:   func(old any) (any, error) { return jsonObject("command", old.(*delta.JsonObject).Value("cmd")), nil },
 		Result: func(old any) (any, error) { return old, nil },
@@ -134,6 +140,7 @@ func TestDefineJobChecksAcceptsAtDeclaration(t *testing.T) {
 
 // definition.test.ts: defineJob takes persist with a resume rule, a persisted state and a JSON-only result (slice 6b §4)
 func TestDefineJobTakesPersistWithAResumeRuleAPersistedStateAndAJSONOnlyResult(t *testing.T) {
+	t.Parallel()
 	persistedState, err := documents.DefineDocument("p.state", documents.DocumentOptions{
 		Schema:         contracts.Obj(contracts.Prop("n", contracts.Int())),
 		Version:        1,
@@ -164,6 +171,7 @@ func TestDefineJobTakesPersistWithAResumeRuleAPersistedStateAndAJSONOnlyResult(t
 
 // definition.test.ts: defineJob fingerprints args, result and state: a schema change without a version bump changes it
 func TestDefineJobFingerprintsArgsResultAndState(t *testing.T) {
+	t.Parallel()
 	one := mustJob(t, "j", JobOptions{Version: 1, Args: jobArgs(), Result: contracts.Int()})
 	if same := mustJob(t, "j", JobOptions{Version: 1, Args: jobArgs(), Result: contracts.Int()}); same.Fingerprint != one.Fingerprint {
 		t.Fatalf("same declaration, fingerprints %s and %s", same.Fingerprint, one.Fingerprint)
@@ -179,6 +187,7 @@ func TestDefineJobFingerprintsArgsResultAndState(t *testing.T) {
 // concrete shape each (args, results and states are JSON values) and the compiler checks that the concrete types satisfy
 // the interfaces the layers share.
 func TestJobTypesAreOneConcreteShapeTheCompilerChecks(t *testing.T) {
+	t.Parallel()
 	var (
 		_ documents.JobHandle = (*job)(nil)
 		_ JobHandle           = (*job)(nil)
@@ -200,6 +209,7 @@ func TestJobTypesAreOneConcreteShapeTheCompilerChecks(t *testing.T) {
 // A JobDefinition keeps every option it was declared with: its Accepts adapters, its Concurrency limit and its Persist rule
 // survive DefineJob (Pi's `defineJob` returns them on the definition), and a definition without them has none.
 func TestJobDefinitionKeepsItsAcceptsConcurrencyAndPersistOptionsAfterDefineJob(t *testing.T) {
+	t.Parallel()
 	var _ *JobDefinition // the type whose options these are
 	adapter := JobAdapter{
 		Args:   func(old any) (any, error) { return old, nil },

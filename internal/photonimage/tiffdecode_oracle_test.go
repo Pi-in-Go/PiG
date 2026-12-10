@@ -62,6 +62,7 @@ func tiffSHA256(b []byte) string {
 // testdata/photon-tiffdecode-corpus.tsv is what testdata/tiffdecode_oracle.mjs printed for the files under both Photon 0.3.3 and
 // photon-node 0.3.4 (image 0.24.9 over tiff 0.9.1); PHOTON_TIFF_CORPUS_DIR=dir writes the files of the corpus to dir for the script.
 func TestDecodeTIFFMatchesPhoton(t *testing.T) {
+	t.Parallel()
 	corpus := tiffCorpus()
 
 	if dir := os.Getenv("PHOTON_TIFF_CORPUS_DIR"); dir != "" {

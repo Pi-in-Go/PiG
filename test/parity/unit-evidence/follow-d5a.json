@@ -248,10 +248,10 @@
   "upstream": "packages/chord/src/host/reference.ts",
   "package": "./chord/next/host",
   "tests": [
-   "TestReferencesThrowReleasedOnEveryUseAfterReleaseWhichIsIdempotent"
+   "TestReferencesKeepTheirLastStateAfterReleaseWhichIsIdempotent"
   ],
   "upstream_reference": "packages/chord/test/host/reference.test.ts",
-  "mutation": "chord/next/host/host_reference.go: `b.name + \": released\"` -> `b.name + \": gone\"` (TestReferencesThrowReleasedOnEveryUseAfterReleaseWhichIsIdempotent FAILS: `host_reference_test.go:123: doc.value = app.counter: gone, want app.counter: released`)"
+  "mutation": "chord/next/host/host_reference.go: `b.name + \": released\"` -> `b.name + \": gone\"` (TestReferencesKeepTheirLastStateAfterReleaseWhichIsIdempotent FAILS: `host_reference_test.go:123: doc.value = app.counter: gone, want app.counter: released`)"
  },
  {
   "upstream": "packages/chord/src/host/reference.ts",

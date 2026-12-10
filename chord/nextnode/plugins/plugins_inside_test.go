@@ -8,6 +8,7 @@ import (
 
 // Not upstream's: `inside` is `relative(dir, path)` not empty, not starting with `..`, not absolute.
 func TestInsideIsAPathUnderADirectoryNotTheDirectoryItselfNorADotDotName(t *testing.T) {
+	t.Parallel()
 	for _, each := range []struct {
 		dir, path string
 		want      bool

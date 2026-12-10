@@ -59,6 +59,7 @@ func rsRejects(t testing.TB, what string, ref *Reference, member, want string, e
 }
 
 func TestReferencesSharingOneWireHoldSeenMembers(t *testing.T) {
+	t.Parallel()
 	panel := func(t *testing.T, client Host) *Reference {
 		t.Helper()
 		return rhHoldRef(t, client, rsPanel, jsonObject())

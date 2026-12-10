@@ -10,6 +10,7 @@ import (
 )
 
 func TestBuildReportsResolvingPhaseBeforeManifestFailure(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr strings.Builder
 	code := runBuild([]string{filepath.Join(t.TempDir(), "missing.yaml"), "--format", "binary"}, &stdout, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), "Resolving manifest") || !strings.Contains(stderr.String(), "hint:") {
@@ -61,6 +62,7 @@ func TestBuildVerboseStreamsCompilerFailure(t *testing.T) {
 }
 
 func TestBuildJSONKeepsProgressOffStdout(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr strings.Builder
 	code := runBuild([]string{filepath.Join(t.TempDir(), "missing.yaml"), "--format", "binary", "--json"}, &stdout, &stderr)
 	var result pigletBuildOutput
@@ -76,6 +78,7 @@ func TestBuildJSONKeepsProgressOffStdout(t *testing.T) {
 }
 
 func TestBuildAcceptsVerbose(t *testing.T) {
+	t.Parallel()
 	if _, _, _, _, err := parseArgs([]string{"small", "--format", "binary", "--verbose"}); err != nil {
 		t.Fatal(err)
 	}

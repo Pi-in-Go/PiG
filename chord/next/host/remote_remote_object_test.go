@@ -94,12 +94,12 @@ func TestRemoteObjectHoldOverTheParentLink(t *testing.T) {
 		})
 
 		// remote-object.test.ts: a hold over the parent link › gone: the reference ends, its pending calls reject with the error
-		t.Run("gone: the reference ends, its pending calls reject with the error", func(t *testing.T) {
+		t.Run("gone: the reference ends keeping its last values (read or not), its pending calls reject with the error", func(t *testing.T) {
 			rig := rhProvider(t)
 			got := rhGo(func() (*Reference, error) {
 				return rig.Client.Get(background, Notes, rhNotes("S1"), GetOptions{})
 			})
-			hold := bindNext(t, rig.Peer)
+			hold := bindNext(t, rig.Peer, jsonObject("text", "a"))
 			notes := got.must(t)
 			watch, err := notes.Member("notes").Watch(background)
 			must(t, err)
@@ -115,8 +115,15 @@ func TestRemoteObjectHoldOverTheParentLink(t *testing.T) {
 			if kind := watch.End().Kind; kind != chord.WatchEnded {
 				t.Fatalf("watch ended %v, want ended", kind)
 			}
-			if _, err := notes.Member("count").Value(); err == nil || !strings.Contains(err.Error(), "app.notes(S1): ended") {
-				t.Fatalf("count.value error = %v", err)
+			// Watched and unread alike: what the replicas had when the hold went.
+			notesVal, err := notes.Member("notes").Value()
+			must(t, err)
+			nexttest.RequireJSONEqual(t, notesVal, []any{jsonObject("text", "a")})
+			countVal, err := notes.Member("count").Value()
+			must(t, err)
+			nexttest.RequireJSONEqual(t, countVal, 1.0)
+			if st := notes.State().Value(); st.Kind != RefStateEnded || st.Error == nil || st.Error.Message != "app.notes(S1): ended" {
+				t.Fatalf("state = %+v, want ended app.notes(S1): ended", st)
 			}
 		})
 
@@ -399,6 +406,10 @@ func TestRemoteObjectGCOfAReleasedReference(t *testing.T) {
 			objectRef := weak.Make(rhRemoteObjectOf(notes))
 			notes.Release()
 			transported(hosts.Links[0], hosts.Links[1])
+			// What the hosts reported: an error's unformatted stack would keep what threw it.
+			if hosts.ServerErrors.Len() != 0 || hosts.ClientErrors.Len() != 0 {
+				t.Fatalf("errors = server %v, client %v; want none", hosts.ServerErrors.All(), hosts.ClientErrors.All())
+			}
 			nexttest.ExpectCollected(t, replicaRef)
 			nexttest.ExpectCollected(t, objectRef)
 			runtime.KeepAlive(notes)
@@ -451,6 +462,9 @@ func TestRemoteObjectGCOfAReleasedReference(t *testing.T) {
 			ref.Release()
 			transported(hosts.Links[0], hosts.Links[1])
 			ref = nil
+			if hosts.ClientErrors.Len() != 0 {
+				t.Fatalf("client errors = %v; want none", hosts.ClientErrors.All())
+			}
 			nexttest.ExpectCollected(t, replicaRef)
 			nexttest.ExpectCollected(t, objectRef)
 			runtime.KeepAlive(kept)
@@ -599,6 +613,97 @@ func TestRemoteObjectDependentOfAnObjectFailedTransientlyOverTheLink(t *testing.
 			}
 			must(t, first.Close(background))
 			_, _ = failing.wait()
+		})
+	})
+}
+
+// remote-object.test.ts: the last state of a reference that went away (ERNDL-1536).
+func TestRemoteObjectLastStateOfAReferenceThatWentAway(t *testing.T) {
+	forEachCodec(t, func(t *testing.T) {
+		t.Run("a live derive over a remote dependency keeps its input at that dependency's last release", func(t *testing.T) {
+			rig := linked(t, func(h FacetHost) error { _, err := serveNotes(h, nil); return err }, linkedOptions{})
+			readerType := mustContract(contracts.Local("test.reader", contracts.LocalDeclaration{
+				Version: 1, Params: contracts.Params{},
+				Members: []contracts.LocalEntry{contracts.Mem("plus", contracts.Int())},
+			}))
+			var dependency *Reference
+			facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
+				return h.Serve(readerType, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+					dependency = self.Get(Notes, rhNotes("S1"))
+					return contracts.MembersImplementation{
+						State: map[string]chord.Watchable[delta.JsonValue]{
+							"plus": self.Derive([]any{dependency.Member("count")}, func(v []any) (delta.JsonValue, error) { return v[0].(float64) + 1, nil }),
+						},
+					}, nil
+				}, ServeOptions{})
+			})
+			_, err := rig.Client.Reload([]HostFacet{{Name: "@test/reader", Facet: facet}}, background, ReloadOptions{})
+			must(t, err)
+			reader := mustGet(t, rig.Client, readerType, jsonObject())
+			if v, err := reader.Member("plus").Value(); err != nil || v != float64(1) {
+				t.Fatalf("plus = %v (%v), want 1", v, err)
+			}
+			dependency.Release()
+			if v, err := dependency.Member("count").Value(); err != nil || v != float64(0) {
+				t.Fatalf("dependency.count after release = %v (%v), want 0", v, err)
+			}
+			if kind := reader.State().Value().Kind; kind != RefStateLive {
+				t.Fatalf("reader state = %v, want live", kind)
+			}
+			if v, err := reader.Member("plus").Value(); err != nil || v != float64(1) {
+				t.Fatalf("reader.plus after dependency release = %v (%v), want 1", v, err)
+			}
+		})
+
+		t.Run("released, a member failed at the end keeps its own error, the others their values", func(t *testing.T) {
+			rig := rhProvider(t)
+			got := rhGo(func() (*Reference, error) {
+				return rig.Client.Get(background, Notes, rhNotes("S1"), GetOptions{})
+			})
+			hold := bindNext(t, rig.Peer, jsonObject("text", "a"))
+			notes := got.must(t)
+			editor := wireNames(t, Notes, "editor")
+			rig.Peer.Send(rhStateEntry(hold, nil, []link.FailedMember{{
+				Member: editor.State["count"],
+				Error:  rhWireError(data.NewPluginError("derive", "count threw")),
+			}}, nil))
+			rhSync(t, rig.Peer)
+			flushed(rig.Client)
+			notes.Release()
+			notesVal, err := notes.Member("notes").Value()
+			must(t, err)
+			nexttest.RequireJSONEqual(t, notesVal, []any{jsonObject("text", "a")})
+			if _, err := notes.Member("count").Value(); err == nil || !strings.Contains(err.Error(), "count threw") {
+				t.Fatalf("count.value = %v, want count threw", err)
+			}
+		})
+
+		t.Run("denied, then released: the last state stays", func(t *testing.T) {
+			rig := rhProvider(t)
+			got := rhGo(func() (*Reference, error) {
+				return rig.Client.Get(background, Notes, rhNotes("S1"), GetOptions{})
+			})
+			hold := bindNext(t, rig.Peer, jsonObject("text", "a"))
+			notes := got.must(t)
+			denial := data.NewChordError(data.ChordErrorInit{Code: data.CodeForbidden, Message: "no access"}, nil)
+			rig.Peer.Send(&link.FailedMessage{Hold: hold, Cause: link.WireCause{Kind: string(data.FailureDenied), Error: rhWireError(denial)}})
+			rhWaitFor(t, func() bool { return rhRefState(notes) == RefStateFailed })
+			if count, err := notes.Member("count").Value(); err != nil || count != 1.0 {
+				t.Fatalf("count while denied = %v (%v), want 1", count, err)
+			}
+			if granted, err := notes.Granted(); err != nil || !granted["add"] {
+				t.Fatalf("granted while denied = %v (%v), want add", granted, err)
+			}
+			notes.Release()
+			notesVal, err := notes.Member("notes").Value()
+			must(t, err)
+			nexttest.RequireJSONEqual(t, notesVal, []any{jsonObject("text", "a")})
+			if count, err := notes.Member("count").Value(); err != nil || count != 1.0 {
+				t.Fatalf("count after release = %v (%v), want 1", count, err)
+			}
+			if granted, err := notes.Granted(); err != nil || !granted["add"] {
+				t.Fatalf("granted after release = %v (%v), want add", granted, err)
+			}
 		})
 	})
 }

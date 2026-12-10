@@ -84,6 +84,7 @@ if (cmd === "corpus") {
 	const impl = opt(rest, "impl", "pi")
 	const lane = opt(rest, "lane")
 	const out = opt(rest, "out", mkdtempSync(join(tmpdir(), "contract-run-")))
+	const refDir = opt(rest, "ref-dir")
 	const json = opt(rest, "json")
 	const jobs = parseJobs(rest)
 	const strict = has(rest, "strict")
@@ -91,7 +92,7 @@ if (cmd === "corpus") {
 	// The row command of the integrator's gate (durable/core/contract/corpus.tsv): build the candidate when its paths are missing.
 	const built = impl === "pi" || impl === "ts" ? undefined : await ensureBuilt(impl)
 	if (built) console.log(`${impl}: ${built}`)
-	const results = await gate({ impl, ids: rest.length ? rest : undefined, lanes: lane ? [lane] : undefined, out, concurrency: jobs, onResult: r => console.log(`${r.status.toUpperCase().padEnd(7)} ${r.id.padEnd(22)} ${r.owner.padEnd(18)} ${String(r.ms).padStart(6)} ms  ${typeof r.detail === "string" ? r.detail : r.status === "fail" ? JSON.stringify(r.detail).slice(0, 300) : ""}`) })
+	const results = await gate({ impl, ids: rest.length ? rest : undefined, lanes: lane ? [lane] : undefined, out, refDir, concurrency: jobs, onResult: r => console.log(`${r.status.toUpperCase().padEnd(7)} ${r.id.padEnd(22)} ${r.owner.padEnd(18)} ${String(r.ms).padStart(6)} ms  ${typeof r.detail === "string" ? r.detail : r.status === "fail" ? JSON.stringify(r.detail).slice(0, 300) : ""}`) })
 	if (!results.length) { console.error(`zero rows ran for ${impl}`); await exitAfterFlush(1) }
 	const lanes = summarize(results)
 	console.log(`\nimplementation ${impl}`)
@@ -138,6 +139,7 @@ if (cmd === "corpus") {
 	const impls = (picked === "all" ? EVERY : picked).split(",")
 	const diagnose = !has(rest, "no-diagnose")
 	const out = opt(rest, "out", mkdtempSync(join(tmpdir(), "contract-all-")))
+	const refDir = opt(rest, "ref-dir")
 	const jobs = parseJobs(rest)
 	const strict = has(rest, "strict")
 	const lane = opt(rest, "lane")
@@ -145,7 +147,7 @@ if (cmd === "corpus") {
 	const all = {}
 	for (const name of impls) {
 		const built = name === "pi" ? undefined : await ensureBuilt(name)
-		const results = await gate({ impl: name, ids: rest.length ? rest : undefined, lanes: lane ? [lane] : undefined, out: join(out, name), concurrency: jobs, onResult: r => { if (r.status === "fail") console.log(`FAIL ${name} ${r.id} (${r.owner}): ${JSON.stringify(r.detail).slice(0, 240)}`) } })
+		const results = await gate({ impl: name, ids: rest.length ? rest : undefined, lanes: lane ? [lane] : undefined, out: join(out, name), refDir, concurrency: jobs, onResult: r => { if (r.status === "fail") console.log(`FAIL ${name} ${r.id} (${r.owner}): ${JSON.stringify(r.detail).slice(0, 240)}`) } })
 		if (!results.length) { console.error(`zero rows ran for ${name}`); await exitAfterFlush(1) }
 		all[name] = { built, lanes: summarize(results), results }
 	}

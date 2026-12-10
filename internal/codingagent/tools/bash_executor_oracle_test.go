@@ -5,6 +5,7 @@ package tools
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -12,18 +13,23 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
 type bashExecScenario struct {
 	Chunks     []string `json:"chunks"`
-	AbortAfter int      `json:"abortAfter"`
-	UseSignal  bool     `json:"useSignal"`
-	ExitCode   *int     `json:"exitCode"`
-	Error      *string  `json:"error"`
+	rawChunks  [][]byte
+	AbortAfter int     `json:"abortAfter"`
+	UseSignal  bool    `json:"useSignal"`
+	ExitCode   *int    `json:"exitCode"`
+	Error      *string `json:"error"`
 }
 
 type bashExecOutcome struct {
@@ -34,6 +40,60 @@ type bashExecOutcome struct {
 	Truncated bool     `json:"truncated"`
 	File      *string  `json:"file"`
 	Thrown    *string  `json:"thrown"`
+}
+
+type bashExecDigest struct {
+	ChunkCount int     `json:"chunkCount"`
+	ChunksSHA  string  `json:"chunksSha"`
+	OutputSHA  string  `json:"outputSha"`
+	ExitCode   *int    `json:"exitCode"`
+	Cancelled  bool    `json:"cancelled"`
+	Truncated  bool    `json:"truncated"`
+	FileSHA    *string `json:"fileSha"`
+	Thrown     *string `json:"thrown"`
+}
+
+func digestBashOutcome(o bashExecOutcome) bashExecDigest {
+	ch := sha256.New()
+	for _, c := range o.Chunks {
+		_, _ = fmt.Fprintf(ch, "%d:", len(c))
+		ch.Write([]byte(c))
+	}
+	outSum := sha256.Sum256([]byte(o.Output))
+	d := bashExecDigest{
+		ChunkCount: len(o.Chunks),
+		ChunksSHA:  hex.EncodeToString(ch.Sum(nil)),
+		OutputSHA:  hex.EncodeToString(outSum[:]),
+		ExitCode:   o.ExitCode,
+		Cancelled:  o.Cancelled,
+		Truncated:  o.Truncated,
+		Thrown:     o.Thrown,
+	}
+	if o.File != nil {
+		fSum := sha256.Sum256([]byte(*o.File))
+		s := hex.EncodeToString(fSum[:])
+		d.FileSHA = &s
+	}
+	return d
+}
+
+func sameBashDigest(got, want bashExecDigest) bool {
+	if (got.Thrown == nil) != (want.Thrown == nil) || (got.Thrown != nil && *got.Thrown != *want.Thrown) {
+		return false
+	}
+	if got.ChunkCount != want.ChunkCount || got.ChunksSHA != want.ChunksSHA {
+		return false
+	}
+	if want.Thrown != nil {
+		return true
+	}
+	if (got.ExitCode == nil) != (want.ExitCode == nil) || (got.ExitCode != nil && *got.ExitCode != *want.ExitCode) {
+		return false
+	}
+	if (got.FileSHA == nil) != (want.FileSHA == nil) || (got.FileSHA != nil && *got.FileSHA != *want.FileSHA) {
+		return false
+	}
+	return got.OutputSHA == want.OutputSHA && got.Cancelled == want.Cancelled && got.Truncated == want.Truncated
 }
 
 func bashExecScenarios() []bashExecScenario {
@@ -59,15 +119,20 @@ func bashExecScenarios() []bashExecScenario {
 				stream = append(stream, "some longer plain text to fill the buffer faster "...)
 			}
 		}
+		live := pioracle.Live()
 		chunks := []string{}
+		var rawChunks [][]byte
 		for rest := stream; len(rest) > 0; {
 			size := min(1+rng.IntN([]int{3, 40, 700, 9000, 70000}[rng.IntN(5)]), len(rest))
-			chunks = append(chunks, hex.EncodeToString(rest[:size]))
+			rawChunks = append(rawChunks, rest[:size])
+			if live {
+				chunks = append(chunks, hex.EncodeToString(rest[:size]))
+			}
 			rest = rest[size:]
 		}
-		scenario := bashExecScenario{Chunks: chunks, AbortAfter: -2, UseSignal: rng.IntN(5) != 0}
-		if len(chunks) > 0 && rng.IntN(4) == 0 {
-			scenario.AbortAfter = rng.IntN(len(chunks))
+		scenario := bashExecScenario{Chunks: chunks, rawChunks: rawChunks, AbortAfter: -2, UseSignal: rng.IntN(5) != 0}
+		if len(rawChunks) > 0 && rng.IntN(4) == 0 {
+			scenario.AbortAfter = rng.IntN(len(rawChunks))
 		} else if rng.IntN(20) == 0 {
 			scenario.AbortAfter = -1
 		}
@@ -112,11 +177,20 @@ func (s scriptedBashOperations) Exec(_ context.Context, _, _ string, options Bas
 	if s.scenario.AbortAfter == -1 {
 		s.cancel()
 	}
-	for i, chunk := range s.scenario.Chunks {
-		data, _ := hex.DecodeString(chunk)
-		options.OnData(data)
-		if s.scenario.AbortAfter == i {
-			s.cancel()
+	if len(s.scenario.rawChunks) > 0 {
+		for i, data := range s.scenario.rawChunks {
+			options.OnData(data)
+			if s.scenario.AbortAfter == i {
+				s.cancel()
+			}
+		}
+	} else {
+		for i, chunk := range s.scenario.Chunks {
+			data, _ := hex.DecodeString(chunk)
+			options.OnData(data)
+			if s.scenario.AbortAfter == i {
+				s.cancel()
+			}
 		}
 	}
 	if s.scenario.Error != nil {
@@ -150,6 +224,9 @@ func runBashOracle(t *testing.T, scenarios []bashExecScenario, env ...string) []
 
 // Pi ends the stream of its spill file without waiting for it, so the oracle must read the file only once Pi's stream has closed. libuv on Windows writes the buffers of one writev one WriteFile at a time, and a write thread that is descheduled between two of them leaves a prefix of the file standing: CI read 29397 of 55385 bytes for scenario 133 of the test below. testdata/slow_spill_writev.cjs forces that schedule: the first two buffers of Pi's writev land at once and the rest 300 ms later.
 func TestBashOracleReadsPiSpillFileOnlyOnceItsStreamHasClosed(t *testing.T) {
+	if !pioracle.Live() {
+		t.Skip("tests the live Node Pi oracle spill-file script; set PIG_LIVE_PI_ORACLE=1 to run")
+	}
 	line := strings.Repeat("a", 19999) + "\n"
 	var chunks []string
 	for range 4 {
@@ -195,57 +272,94 @@ func TestExecuteBashWithOperationsFileIsCompleteWhenItReturns(t *testing.T) {
 // executeBashWithOperations (core/bash-executor.ts) against pinned Pi over 900 seeded scripted runs: chunk boundaries inside multi-byte characters and escape sequences, ANSI and OSC sequences, carriage returns, NUL and other control bytes, invalid UTF-8, a leading byte-order mark, outputs from empty to 260 KB (past the 50 KB spill to a file and the 100 KB rolling window), more than 2000 lines, aborts before, during and after the output, error throws, null and nonzero exit codes. Compared: every onChunk call, the result and the spilled file's content.
 func TestExecuteBashWithOperationsMatchesPi(t *testing.T) {
 	scenarios := bashExecScenarios()
-	want := runBashOracle(t, scenarios)
+	var wantLive []bashExecOutcome
+	var wantDigests []bashExecDigest
+	if pioracle.Live() {
+		wantLive = runBashOracle(t, scenarios)
+		wantDigests = make([]bashExecDigest, len(wantLive))
+		for i, w := range wantLive {
+			wantDigests[i] = digestBashOutcome(w)
+		}
+		if pioracle.Update() {
+			pioracle.WriteGolden(t, "testdata/bash_executor_oracle_golden.json.gz", wantDigests)
+		}
+	} else {
+		pioracle.ReadGolden(t, "testdata/bash_executor_oracle_golden.json.gz", &wantDigests)
+	}
+	gots := make([]bashExecOutcome, len(scenarios))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), max(1, len(scenarios))) {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(scenarios) {
+					return
+				}
+				scenario := scenarios[i]
+				ctx, cancel := context.WithCancel(t.Context())
+				runCtx := ctx
+				if !scenario.UseSignal {
+					// Pi passes no signal: its abort() cannot be seen by the executor.
+					runCtx = context.WithoutCancel(ctx)
+				}
+				var chunks []string
+				result, runErr := ExecuteBashWithOperations(runCtx, "cmd", "/cwd", scriptedBashOperations{scenario, cancel}, BashExecOptions{OnChunk: func(c string) { chunks = append(chunks, c) }})
+				cancel()
+				var got bashExecOutcome
+				got.Chunks = chunks
+				if runErr != nil {
+					message := runErr.Error()
+					got.Thrown = &message
+				} else {
+					got.Output, got.ExitCode, got.Cancelled, got.Truncated = result.Output, result.ExitCode, result.Cancelled, result.Truncated
+					if result.FullOutputPath != "" {
+						data, readErr := os.ReadFile(result.FullOutputPath)
+						text := string(data)
+						if readErr != nil {
+							text = "<missing>"
+						}
+						got.File = &text
+						_ = os.Remove(result.FullOutputPath)
+					}
+				}
+				if got.Chunks == nil {
+					got.Chunks = []string{}
+				}
+				gots[i] = got
+			}
+		})
+	}
+	wg.Wait()
 	mismatches, spilled, truncated, cancelled, thrown := 0, 0, 0, 0, 0
 	for i, scenario := range scenarios {
-		ctx, cancel := context.WithCancel(t.Context())
-		runCtx := ctx
-		if !scenario.UseSignal {
-			// Pi passes no signal: its abort() cannot be seen by the executor.
-			runCtx = context.WithoutCancel(ctx)
-		}
-		var chunks []string
-		result, runErr := ExecuteBashWithOperations(runCtx, "cmd", "/cwd", scriptedBashOperations{scenario, cancel}, BashExecOptions{OnChunk: func(c string) { chunks = append(chunks, c) }})
-		cancel()
-		w := want[i]
-		var got bashExecOutcome
-		got.Chunks = chunks
-		if runErr != nil {
-			message := runErr.Error()
-			got.Thrown = &message
-		} else {
-			got.Output, got.ExitCode, got.Cancelled, got.Truncated = result.Output, result.ExitCode, result.Cancelled, result.Truncated
-			if result.FullOutputPath != "" {
-				data, readErr := os.ReadFile(result.FullOutputPath)
-				text := string(data)
-				if readErr != nil {
-					text = "<missing>"
-				}
-				got.File = &text
-				_ = os.Remove(result.FullOutputPath)
-			}
-		}
-		if got.Chunks == nil {
-			got.Chunks = []string{}
-		}
-		if w.Chunks == nil {
-			w.Chunks = []string{}
-		}
+		w := wantDigests[i]
+		got := gots[i]
 		switch {
 		case w.Thrown != nil:
 			thrown++
 		case w.Truncated:
 			truncated++
 		}
-		if w.File != nil {
+		if w.FileSHA != nil {
 			spilled++
 		}
 		if w.Cancelled {
 			cancelled++
 		}
-		if !sameBashOutcome(got, w) {
+		if wantLive != nil {
+			wl := wantLive[i]
+			if wl.Chunks == nil {
+				wl.Chunks = []string{}
+			}
+			if !sameBashOutcome(got, wl) {
+				if mismatches++; mismatches <= 6 {
+					t.Errorf("scenario %d (%d chunks, abortAfter %d, signal %v): %s", i, len(scenario.Chunks), scenario.AbortAfter, scenario.UseSignal, describeBashDiff(got, wl))
+				}
+			}
+		} else if gd := digestBashOutcome(got); !sameBashDigest(gd, w) {
 			if mismatches++; mismatches <= 6 {
-				t.Errorf("scenario %d (%d chunks, abortAfter %d, signal %v): %s", i, len(scenario.Chunks), scenario.AbortAfter, scenario.UseSignal, describeBashDiff(got, w))
+				t.Errorf("scenario %d (%d chunks, abortAfter %d, signal %v): digest %+v != Pi %+v", i, len(scenario.Chunks), scenario.AbortAfter, scenario.UseSignal, gd, w)
 			}
 		}
 	}

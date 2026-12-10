@@ -27,6 +27,7 @@ func upstreamImageFixture(t *testing.T, name string) []byte {
 }
 
 func TestResizeImageUpstream(t *testing.T) {
+	t.Parallel()
 	// packages/coding-agent/test/image-processing.test.ts:99,116
 	t.Run("caller input remains intact and image within limits is unchanged", func(t *testing.T) {
 		input := upstreamImageFixture(t, "TINY_PNG.png")
@@ -85,6 +86,7 @@ func TestResizeImageUpstream(t *testing.T) {
 
 // Ports packages/coding-agent/test/image-processing.test.ts:193,206.
 func TestFormatDimensionNoteUpstream(t *testing.T) {
+	t.Parallel()
 	if note := formatDimensionNote(ResizedImage{MimeType: "image/png", OriginalWidth: 100, OriginalHeight: 100, Width: 100, Height: 100}); note != "" {
 		t.Fatalf("non-resized note=%q", note)
 	}
@@ -99,6 +101,7 @@ func TestFormatDimensionNoteUpstream(t *testing.T) {
 // image-resize.ts:121 formatDimensionNote: the scale is toFixed(2), which rounds an exactly representable tie up (2250/2000 = 1.125 ->
 // "1.13"; Go's %.2f gives "1.12").
 func TestFormatDimensionNoteScaleUsesJavaScriptToFixed(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		originalWidth, width int
 		want                 string
@@ -114,6 +117,7 @@ func TestFormatDimensionNoteScaleUsesJavaScriptToFixed(t *testing.T) {
 // maxBytes in the order PNG, then JPEG at [jpegQuality, 85, 70, 55, 40] (image-resize-core.ts:132-148); a noisy image's PNG exceeds half its size, so a JPEG wins, and a lower quality
 // gives a much smaller file. The upstream fixtures only ever set both dimension limits together and only reach the PNG candidate.
 func TestResizeImageHonoursMaxHeightAndJPEGQualityOnTheirOwn(t *testing.T) {
+	t.Parallel()
 	t.Run("maxHeight alone limits the height", func(t *testing.T) {
 		result, err := resizeDetected(upstreamImageFixture(t, "MEDIUM_PNG_100x100.png"), &ai.ModelImageResizeOptions{MaxWidth: 100, MaxHeight: 50, MaxBytes: 1024 * 1024})
 		if err != nil {
@@ -180,6 +184,7 @@ func photoLikeJPEG(t *testing.T, width, height int) []byte {
 
 // Ports packages/coding-agent/test/image-processing.test.ts:196-206 (Pi e7a0df27, #11551): PNG was returned whenever it fit, even when JPEG was much smaller.
 func TestResizeImagePicksJPEGOverLargerPNGForPhotos(t *testing.T) {
+	t.Parallel()
 	input := photoLikeJPEG(t, 1200, 800)
 	result, err := resizeDetected(input, &ai.ModelImageResizeOptions{MaxWidth: 1000, MaxHeight: 1000})
 	if err != nil {
@@ -196,6 +201,7 @@ func TestResizeImagePicksJPEGOverLargerPNGForPhotos(t *testing.T) {
 // Pi e7a0df27 image-resize-core.ts: the smaller of the PNG and the JPEG at the configured quality goes first, the other format next, and
 // the lower JPEG qualities only when neither fits.
 func TestFirstFittingCandidatePrefersTheSmallerOfPNGAndJPEG(t *testing.T) {
+	t.Parallel()
 	// Blocks with sharp edges: the PNG is far smaller than the JPEG, which rings around every edge.
 	flat := image.NewRGBA(image.Rect(0, 0, 200, 200))
 	for y := range 200 {

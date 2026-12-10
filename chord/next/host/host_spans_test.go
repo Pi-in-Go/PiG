@@ -36,6 +36,7 @@ func spanAttributesAre(t testing.TB, span telemetry.RecordedTelemetrySpan, want 
 }
 
 func TestHostSpansTraceLoadUnderItsCallersSpanPluginsGivenAndLeftOutHostLifetimeActivationsLinkToIt(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	host := newHost(t, HostOptions{Telemetry: recorder, OnError: noopOnError})
 	ok := DefineFacet(func(h FacetHost, _ FacetSelf) error { return serveInfoFactory(h, nil) })
@@ -57,6 +58,7 @@ func TestHostSpansTraceLoadUnderItsCallersSpanPluginsGivenAndLeftOutHostLifetime
 }
 
 func TestHostSpansTraceAReloadWithOneEventPerObjectsFate(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	host := newHost(t, HostOptions{Telemetry: recorder, OnError: noopOnError})
 	facet := func() Facet {
@@ -83,6 +85,7 @@ func TestHostSpansTraceAReloadWithOneEventPerObjectsFate(t *testing.T) {
 }
 
 func TestHostSpansCountTheCostCountersOfItsLinksAndRootsWorkOnItsAdapterUnderContextsWithoutASpan(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	pair := linked(t, func(h FacetHost) error { _, err := serveNotes(h, Notes); return err }, linkedOptions{Telemetry: recorder})
 	notes := mustGet(t, pair.Client, Notes, jsonObject("session", "S1"))
@@ -109,6 +112,7 @@ func TestHostSpansCountTheCostCountersOfItsLinksAndRootsWorkOnItsAdapterUnderCon
 }
 
 func TestHostSpansRecordARevocationsCountAfterItUnderTheCallersSpan(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	host := newHost(t, HostOptions{
 		Address: new(Server.Address(nil)), Principal: serverPrincipal(), Telemetry: recorder, OnError: noopOnError,
@@ -132,6 +136,7 @@ func TestHostSpansRecordARevocationsCountAfterItUnderTheCallersSpan(t *testing.T
 }
 
 func TestHostRootRunsItsScopeInANewRootSpanOfItsAdapterWithItsHostAndAttributesAFailureMarksItFailed(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	host := newHost(t, HostOptions{Telemetry: recorder, OnError: noopOnError})
 	mustLoad(t)(host.Load(nil, background))
@@ -160,6 +165,7 @@ func TestHostRootRunsItsScopeInANewRootSpanOfItsAdapterWithItsHostAndAttributesA
 // root.test.ts › host.root's trace › starts nothing without an adapter that records: the scope's ctx keeps its caller's
 // telemetry.
 func TestHostRootStartsNothingWithoutAnAdapterThatRecords(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	mustLoad(t)(host.Load(nil, background))
 	same, err := host.Root(func(ctx Ctx) (any, error) {
@@ -221,6 +227,7 @@ func hasCode(err error, code data.ChordErrorCode) bool {
 
 // Ports ctx.test.ts › ctx.trace (packages/chord/test/host/ctx.test.ts:267, `ctx.trace("app.step", ...)`).
 func TestCtxTraceRunsFnInAChildSpanOfTheHandlersWithAChildCtxTheSamePrincipalSignalAndReferences(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	var outer, inner Ctx
 	var item *Reference
@@ -268,6 +275,7 @@ func TestCtxTraceRunsFnInAChildSpanOfTheHandlersWithAChildCtxTheSamePrincipalSig
 }
 
 func TestCtxTraceMarksItsSpanFailedTraceFailedAndReturnsTheError(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	host := tracedHost(t, recorder, nil, func(ctx Ctx) (any, error) {
 		_, err := ctx.Trace("app.fails", nil, func(Ctx) (any, error) { return nil, errors.New("broke") })
@@ -286,6 +294,7 @@ func TestCtxTraceMarksItsSpanFailedTraceFailedAndReturnsTheError(t *testing.T) {
 }
 
 func TestCtxTraceReturnsAnErrorNeverPanicsWhenFnPanicsRecordedOrNot(t *testing.T) {
+	t.Parallel()
 	for _, recorder := range []*telemetry.InMemoryTelemetryContext{telemetry.NewInMemoryTelemetryContext(), nil} {
 		var options HostOptions
 		options.OnError = noopOnError
@@ -319,6 +328,7 @@ func TestCtxTraceReturnsAnErrorNeverPanicsWhenFnPanicsRecordedOrNot(t *testing.T
 }
 
 func TestCtxTraceGivesFnTheHandlersOwnCtxWhenNothingRecords(t *testing.T) {
+	t.Parallel()
 	var outer, inner Ctx
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@test/traced", Facet: tracedFacet(func(ctx Ctx) (any, error) {
@@ -352,6 +362,7 @@ func allSettled(recorder *telemetry.InMemoryTelemetryContext, names ...string) b
 }
 
 func TestNativeSpansOpenEachNativeInAChordOpenSpanOfItsAttemptsAndCloseItInAChordCloseRoot(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	host, _ := loaded(t, serveRes(func(_ float64, self Self) {
 		self.Open(func(opening context.Context) (any, error) {
@@ -397,6 +408,7 @@ func TestNativeSpansOpenEachNativeInAChordOpenSpanOfItsAttemptsAndCloseItInAChor
 }
 
 func TestNativeSpansKeepAnOpenItsAttemptAbandonedCancelledOk(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	opening := make(chan struct{})
 	host, _ := loaded(t, serveRes(func(_ float64, self Self) {
@@ -418,6 +430,7 @@ func TestNativeSpansKeepAnOpenItsAttemptAbandonedCancelledOk(t *testing.T) {
 }
 
 func TestNativeSpansMarkACloseThatFailedFailed(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	host, _ := loaded(t, serveRes(func(_ float64, self Self) {
 		self.Open(func(context.Context) (any, error) { return 1, nil },
@@ -457,6 +470,7 @@ func whoMethodSpan(t *testing.T, recorder *telemetry.InMemoryTelemetryContext, h
 
 // host.test.ts › who a span was for (principalAttributes) › records a method's principal key as `chord.principal` by default
 func TestPrincipalAttributesRecordAMethodsPrincipalKeyAsChordPrincipalByDefault(t *testing.T) {
+	t.Parallel()
 	span := whoMethodSpan(t, telemetry.NewInMemoryTelemetryContext(), nil)
 	if got, _ := span.Attributes.Get("chord.principal"); got != `{"id":"u1","kind":"user","name":"Ada"}` {
 		t.Errorf("chord.principal = %v", got)
@@ -465,6 +479,7 @@ func TestPrincipalAttributesRecordAMethodsPrincipalKeyAsChordPrincipalByDefault(
 
 // › records the hook's attributes in its place, called once per recorded span
 func TestPrincipalAttributesRecordTheHooksAttributesInItsPlaceCalledOncePerRecordedSpan(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	span := whoMethodSpan(t, telemetry.NewInMemoryTelemetryContext(), func(principal data.Principal) telemetry.SpanAttributes {
 		calls.Add(1)
@@ -478,6 +493,7 @@ func TestPrincipalAttributesRecordTheHooksAttributesInItsPlaceCalledOncePerRecor
 
 // › records nothing of the principal when the hook returns {}
 func TestPrincipalAttributesRecordNothingOfThePrincipalWhenTheHookReturnsNothing(t *testing.T) {
+	t.Parallel()
 	span := whoMethodSpan(t, telemetry.NewInMemoryTelemetryContext(), func(data.Principal) telemetry.SpanAttributes { return nil })
 	for _, name := range []string{"chord.principal", "user.name"} {
 		if got, ok := span.Attributes.Get(name); ok {
@@ -489,6 +505,7 @@ func TestPrincipalAttributesRecordNothingOfThePrincipalWhenTheHookReturnsNothing
 
 // › never calls the hook when nothing records (the NOOP adapter)
 func TestPrincipalAttributesNeverCallTheHookWhenNothingRecords(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	host := newHost(t, HostOptions{
 		Principal: delta.JsonObjectOf("kind", "user"), OnError: noopOnError,
@@ -507,6 +524,7 @@ func TestPrincipalAttributesNeverCallTheHookWhenNothingRecords(t *testing.T) {
 
 // › records a call span's principal: whom its reference acts for
 func TestPrincipalAttributesRecordACallSpansPrincipalWhomItsReferenceActsFor(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	client := newHost(t, HostOptions{
 		Principal: delta.JsonObjectOf("kind", "user", "id", "u1"), Telemetry: recorder, OnError: noopOnError,
@@ -539,6 +557,7 @@ func TestPrincipalAttributesRecordACallSpansPrincipalWhomItsReferenceActsFor(t *
 
 // facet.test.ts › serve options › starts no method span for a type served `untraced`
 func TestServeOptionsStartNoMethodSpanForATypeServedUntraced(t *testing.T) {
+	t.Parallel()
 	quiet := mustContract(contracts.Local("app.quiet", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{},
 		Members: []contracts.LocalEntry{contracts.Mem("ping", contracts.NewMethod())}}))
 	loud := mustContract(contracts.Local("app.loud", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{},
@@ -577,6 +596,7 @@ func TestServeOptionsStartNoMethodSpanForATypeServedUntraced(t *testing.T) {
 // handler's own promise, not with the caller's `awaitWithContext`: a caller whose context aborted leaves, the span stays open
 // while the handler runs on, and a handler that returns normally after the abort ends it `ok`.
 func TestMethodSpanEndsWithTheHandlerNotWithACallerThatLeftAtAnAbortAHandlerReturningAfterItEndsItOk(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	started, proceed := newSignal(), newSignal()
 	host := tracedHost(t, recorder, func(ctx Ctx) (any, error) {

@@ -76,6 +76,7 @@ func webCounterApp(t *testing.T, web map[string]map[string]string) started {
 }
 
 func TestAReloadOfAWebPluginRemountsOnlyTheReloadedPluginsComponentsKeepingPageStateTheOtherPluginsAndTheScroll(t *testing.T) {
+	t.Parallel()
 	tab := startReloadTab(t)
 	s := webCounterApp(t, map[string]map[string]string{
 		"alpha": reloadWebPlugin(t, webCode{Name: "alpha", Code: "1", Counter: reloadWebCounterV1}),
@@ -125,6 +126,7 @@ func TestAReloadOfAWebPluginRemountsOnlyTheReloadedPluginsComponentsKeepingPageS
 // and the release aborts its calls in flight on the worker; yet "a component unmounted by a reload has not left" (§21). Asserted as
 // it is today.
 func TestAReloadOfAWebPluginEndsACallTheReloadedPluginsOldComponentMadeReleasedNothingCommittedOpenUseHoldsReleaseOnAReloadsUnmountAbortsIt(t *testing.T) {
+	t.Parallel()
 	tab := startReloadTab(t)
 	s := webCounterApp(t, map[string]map[string]string{"alpha": reloadWebPlugin(t, webCode{Name: "alpha", Code: "1", Counter: reloadWebCounterV1})})
 	hand := latchesOf(t, s, "worker")
@@ -148,6 +150,7 @@ func TestAReloadOfAWebPluginEndsACallTheReloadedPluginsOldComponentMadeReleasedN
 // A case the table leaves out (the audit's "a plugin whose contributions change shape"): a web plugin's new code contributes no
 // view, then contributes it again; the other plugin's component stays mounted throughout.
 func TestAReloadOfAWebPluginRemovesAndRestoresAViewWhosePluginsContributionsChangeTheOtherPluginsUntouched(t *testing.T) {
+	t.Parallel()
 	tab := startReloadTab(t)
 	s := startReload(t, map[string]map[string]string{
 		"alpha": reloadWebPlugin(t, webCode{Name: "alpha", Code: "1"}),
@@ -192,6 +195,7 @@ func oldComponentKept(t *testing.T, tab *reloadTab, settled int) {
 }
 
 func TestAReloadWhoseNewCodeFailsKeepsAWebPluginWhoseNewBuildFailsOnItsOldCodeItsComponentAndStateOnScreen(t *testing.T) {
+	t.Parallel()
 	tab := startReloadTab(t)
 	s := webFailedApp(t, tab)
 	settled := len(tab.states("alpha"))
@@ -210,6 +214,7 @@ func TestAReloadWhoseNewCodeFailsKeepsAWebPluginWhoseNewBuildFailsOnItsOldCodeIt
 // without waiting for clients, so it marks the plugin applied (no longer dirty) although the page kept its old code; decision "Per
 // plugin at startup and reload" (5) says a plugin kept old on any host stays dirty.
 func TestAReloadWhoseNewCodeFailsKeepsAWebPluginWhoseNewScriptThrowsInThePageOnItsOldCodeReportedInThePageTheServerMarksItAppliedOpenPagesDontReportKeptOldPluginsBack(t *testing.T) {
+	t.Parallel()
 	tab := startReloadTab(t)
 	s := webFailedApp(t, tab)
 	settled := len(tab.states("alpha"))

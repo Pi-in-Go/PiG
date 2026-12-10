@@ -142,6 +142,7 @@ func allRecord(recorder telemetry.TelemetryContext) relayedOptions {
 }
 
 func TestTelemetrySchemaDeclaresEveryMetricATracedCallOverARelayRecords(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	rel := relay(t, allRecord(recorder))
 	tracedUnder(t, recorder, "test", func(ctx context.Context) {
@@ -199,6 +200,7 @@ func TestNothingRecordedRecordsNothingAndSendsNoCarrierWhenNoHostHasAnAdapter(t 
 }
 
 func TestAcrossHostsFollowsACallFromTheTabThroughTheServersRelayIntoTheWorkersMethodAndItsCommit(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	rel := relay(t, allRecord(recorder))
 	tracedUnder(t, recorder, "test", func(ctx context.Context) {
@@ -245,6 +247,7 @@ func TestAcrossHostsFollowsACallFromTheTabThroughTheServersRelayIntoTheWorkersMe
 }
 
 func TestAcrossHostsNamesTheHostThatRecordedEachSpanItsAddressKeyClientWithoutAnAddress(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	rel := relay(t, allRecord(recorder))
 	tracedUnder(t, recorder, "test", func(ctx context.Context) {
@@ -282,6 +285,7 @@ func TestAcrossHostsNamesTheHostThatRecordedEachSpanItsAddressKeyClientWithoutAn
 }
 
 func TestAcrossHostsHoldsThroughTheRelayUnderTheTabsSpanTheWorkersStartAndItsActivationsLinkToTheirTriggers(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	rel := relay(t, allRecord(recorder))
 	tracedUnder(t, recorder, "test", func(ctx context.Context) { placedEditor(t, rel, ctx) })
@@ -345,6 +349,7 @@ func TestAcrossHostsHoldsThroughTheRelayUnderTheTabsSpanTheWorkersStartAndItsAct
 }
 
 func TestAcrossHostsCostsACallOverARelayExactlyItsSpansAndNoExtraEncode(t *testing.T) {
+	t.Parallel()
 	// oneCall is one call's spans and encodes, after the reference is live, with hosts recording to recorder or not.
 	oneCall := func(recorder *telemetry.InMemoryTelemetryContext) (spans []string, encodes int) {
 		_, ctx, counts := meteredHost(t)
@@ -431,6 +436,7 @@ func (f foreignSpan) StartSpan(options telemetry.SpanOptions, callback func(tele
 }
 
 func TestAcrossHostsStartsANewRootForAWellFormedCarrierTheServersAdapterDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	options := relayedOptions{}
 	options.Telemetry.Tab = foreignContext{telemetry.NewInMemoryTelemetryContext()}
@@ -536,6 +542,7 @@ func TestReHoldsCarryTheCarrierOnlyOnAReferencesFirstHoldAReHoldAfterAReconnectI
 }
 
 func TestRelayedReHoldsReHoldUpstreamAfterADropInAFreshRelayRootLinkedToTheFirstRelaySpan(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	rel := relay(t, allRecord(recorder))
 	var notes *Reference
@@ -581,6 +588,7 @@ func hostile(t testing.TB) (*telemetry.InMemoryTelemetryContext, *RawPeer, *rela
 }
 
 func TestWhatAPeerSendsRefusesAMalformedHeaderTheLinkClosesNothingIsRecorded(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat
 	nineKeys := map[string]string{}
 	for index := range 9 {
@@ -626,6 +634,7 @@ func TestWhatAPeerSendsRefusesAMalformedHeaderTheLinkClosesNothingIsRecorded(t *
 }
 
 func TestWhatAPeerSendsCapsAnObjectsLabelItsClientChosenParamsKeyAt256CharactersInItsSpans(t *testing.T) {
+	t.Parallel()
 	recorder, peer, rel := hostile(t)
 	session := strings.Repeat("s", 10_000)
 	hold := placedHold(t, 0, session)
@@ -667,6 +676,7 @@ var quietOverALink = mustContract(contracts.Remote("app.quiet", contracts.Remote
 }))
 
 func TestAnUntracedTypeOverALinkRecordsNothingUnderTheCallersCarrier(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	s := rawLinked(t, func(h FacetHost) error {
 		return h.Serve(quietOverALink, func(_ *delta.JsonObject, _ data.Principal, _ Self) (contracts.MembersImplementation, error) {

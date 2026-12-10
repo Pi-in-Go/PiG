@@ -122,8 +122,12 @@ func TestLiveGrant(t *testing.T) {
 			return state.Kind == host.RefStateFailed && state.Cause.Kind == data.FailureDenied
 		})
 		delivered(3)
+		// Denied: nothing for a UI, though the reference keeps its last grant (a call through it rejects).
 		if LiveGrant(held) != nil {
 			t.Fatal("LiveGrant(held) once denied is not nil")
+		}
+		if granted, err := held.Granted(); err != nil || !granted["write"] {
+			t.Fatalf("held.Granted() once denied = %v (%v), want write kept as last state", granted, err)
 		}
 		open = desk.Gate()
 		admit("reader")

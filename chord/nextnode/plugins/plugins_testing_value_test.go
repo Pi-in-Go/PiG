@@ -12,6 +12,7 @@ import (
 // Go: JSON.stringify drops a function member of an object and writes null for one in an array, and a function that is the whole value
 // leaves the entry without `value`.
 func TestTestPluginContributionsOfAValueThatIsNotData(t *testing.T) {
+	t.Parallel()
 	dir := writePlugin(t, t.TempDir(), "fn", "@acme/fn", map[string]string{"worker.ts": strings.Join([]string{
 		`import { defineFacet, defineRegistry } from "@acme/app/v3";`,
 		`const Whole = defineRegistry("acme.whole", { version: 1 });`,

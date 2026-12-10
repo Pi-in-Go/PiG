@@ -15,6 +15,7 @@ import (
 
 // Android refuses hard links in Termux's data directory, so a Piglet script, record, and managed Binary artifact publish by a no-replace rename there; under Android's common umask 077 they keep their modes and leave no stage behind.
 func TestPigletOutputsPublishWhereLinksAreRefused(t *testing.T) {
+	t.Parallel()
 	if !testenv.RunWithHardLinksRefused(t) {
 		return
 	}

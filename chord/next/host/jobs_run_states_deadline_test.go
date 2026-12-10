@@ -8,6 +8,7 @@ import (
 // A held change's deadline is Date.now() + withinMs, a float in Pi: `deadline > now` stays true for a fractional
 // withinMs until now reaches the next whole millisecond, so the integer deadline rounds up.
 func TestAddMillisRoundsAFractionalWithinUp(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		now    int64
 		within float64

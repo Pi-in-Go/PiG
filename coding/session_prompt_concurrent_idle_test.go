@@ -18,6 +18,11 @@ func TestPromptConcurrentOnIdleSessionQueuesSecond(t *testing.T) {
 		var held atomic.Int32
 		bothHeld := make(chan struct{})
 		releaseInput := make(chan struct{})
+		releaseFirstReply := make(chan struct{})
+		var releaseOnce sync.Once
+		unlockFirstReply := func() { releaseOnce.Do(func() { close(releaseFirstReply) }) }
+		t.Cleanup(unlockFirstReply)
+
 		ext := extension.Extension{
 			Name: "hold-input",
 			Handlers: map[string][]extension.HandlerFn{
@@ -30,8 +35,13 @@ func TestPromptConcurrentOnIdleSessionQueuesSecond(t *testing.T) {
 				}},
 			},
 		}
+		firstReply := fauxReply("one", ai.StopReasonStop, 0)
+		gatedFirst := func(msgs []ai.Message) *ai.AssistantMessage {
+			<-releaseFirstReply
+			return firstReply(msgs)
+		}
 		h := newRecoveryHarness(t, harnessOptions{extension: ext, compatStream: true},
-			fauxReply("one", ai.StopReasonStop, 0),
+			gatedFirst,
 			fauxReply("two", ai.StopReasonStop, 0),
 		)
 
@@ -48,7 +58,11 @@ func TestPromptConcurrentOnIdleSessionQueuesSecond(t *testing.T) {
 		record := func(d PromptDisposition) {
 			mu.Lock()
 			verdicts = append(verdicts, string(d))
+			done := len(verdicts) == 2
 			mu.Unlock()
+			if done {
+				unlockFirstReply()
+			}
 		}
 
 		var wg sync.WaitGroup
@@ -59,6 +73,7 @@ func TestPromptConcurrentOnIdleSessionQueuesSecond(t *testing.T) {
 					StreamingBehavior: extension.DeliverAsFollowUp,
 					PreflightResult:   record,
 				})
+				unlockFirstReply()
 			})
 		}
 		<-bothHeld
@@ -86,6 +101,11 @@ func TestPromptConcurrentOnIdleSessionQueuesSecond(t *testing.T) {
 		var held atomic.Int32
 		bothHeld := make(chan struct{})
 		releaseInput := make(chan struct{})
+		releaseFirstReply := make(chan struct{})
+		var releaseOnce sync.Once
+		unlockFirstReply := func() { releaseOnce.Do(func() { close(releaseFirstReply) }) }
+		t.Cleanup(unlockFirstReply)
+
 		ext := extension.Extension{
 			Name: "hold-input",
 			Handlers: map[string][]extension.HandlerFn{
@@ -98,8 +118,13 @@ func TestPromptConcurrentOnIdleSessionQueuesSecond(t *testing.T) {
 				}},
 			},
 		}
+		firstReply := fauxReply("one", ai.StopReasonStop, 0)
+		gatedFirst := func(msgs []ai.Message) *ai.AssistantMessage {
+			<-releaseFirstReply
+			return firstReply(msgs)
+		}
 		h := newRecoveryHarness(t, harnessOptions{extension: ext, compatStream: true},
-			fauxReply("one", ai.StopReasonStop, 0),
+			gatedFirst,
 		)
 
 		var wg sync.WaitGroup
@@ -107,6 +132,7 @@ func TestPromptConcurrentOnIdleSessionQueuesSecond(t *testing.T) {
 		for i, msg := range []string{"first", "second"} {
 			wg.Go(func() {
 				errs[i] = h.session.Prompt(context.Background(), msg)
+				unlockFirstReply()
 			})
 		}
 		<-bothHeld

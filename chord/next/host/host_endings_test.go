@@ -50,6 +50,7 @@ func tasksAlive(loop *Loop) int {
 // the 999 endings behind it is a reaction of its predecessor: the only task alive is the head's (a Go goroutine per pending
 // ending made 999 parked tasks of them, 5.7 KiB each: 14,626 at 20,000 holds).
 func TestEndingsBehindARunningTeardownAreNoTasks(t *testing.T) {
+	t.Parallel()
 	const behind = 999
 	gate := make(chan struct{})
 	var open sync.Once
@@ -115,6 +116,7 @@ func returnedHandlerFinishedInline(loop *Loop) { handlerSettlingAfterItsSection(
 // inline stayed in the index with its work, and the attempt the work captured (the reload cycle's `referent 0 was not
 // collected`). It keeps no such index now: the task is the identity.
 func TestEndingsOnceRanLeaveNothingOfThemInTheHostNorThePacer(t *testing.T) {
+	t.Parallel()
 	const endings = 3
 	const identity = "endings/ran"
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})

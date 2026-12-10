@@ -26,6 +26,7 @@ import (
 var hungClose = make(chan struct{})
 
 func TestExample06Natives(t *testing.T) {
+	t.Parallel()
 	clock := exLocal("example.clock", contracts.Params{exProp("zone", exStr())},
 		contracts.Mem("zone", exStr()), contracts.Mem("now", contracts.NewMethod(contracts.Schema{}, exStr())))
 	leaky := exLocal("example.leaky", contracts.Params{}, contracts.Mem("n", exInt()))

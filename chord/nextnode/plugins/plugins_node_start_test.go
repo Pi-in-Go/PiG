@@ -50,6 +50,7 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
 
 // A start that is aborted while its process runs kills the process and returns the cause, before Load returns.
 func TestNodeAbortedStartWhileTheProcessRunsKillsItAndReturnsTheCause(t *testing.T) {
+	t.Parallel()
 	options, pids := blockedStart(t)
 	ctx, cancel := chordctx.WithCancel(background)
 	loaded := make(chan error, 1)
@@ -72,6 +73,7 @@ func TestNodeAbortedStartWhileTheProcessRunsKillsItAndReturnsTheCause(t *testing
 // enough for the process to reach the script that prints its pid before it blocks (a process of a slow machine takes more than
 // a few hundred milliseconds to start, and one killed before it printed has no pid to look for).
 func TestNodeAStartThatDoesNotConnectInTimeKillsTheProcess(t *testing.T) {
+	t.Parallel()
 	options, pids := blockedStart(t)
 	timeout := 5 * time.Second
 	options.ReadyTimeout = &timeout

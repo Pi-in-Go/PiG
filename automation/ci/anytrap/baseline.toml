@@ -748,6 +748,13 @@ dest = "*any"
 count = 1
 
 [[hit]]
+file = "internal/pioracle/golden.go"
+func = "decodeGolden"
+call = "json.Unmarshal"
+dest = "any"
+count = 1
+
+[[hit]]
 file = "internal/pioracle/pioracle.go"
 func = "Run"
 call = "json.Unmarshal"

@@ -37,3 +37,37 @@ func TestDeclareRemoteAndLocal(t *testing.T) {
 		t.Fatalf("local = %+v", loc)
 	}
 }
+
+// ERNDL-1476: the followed state member names of a contract's current version (listOf, whileFollowed).
+func TestFollowedNamesERNDL1476(t *testing.T) {
+	note := contracts.Obj(contracts.Prop("id", contracts.Int()))
+	board := remote(t, "app.board", 1, props(),
+		rstate(
+			contracts.StateEntry("list", contracts.ListOf(note)),
+			contracts.StateEntry("detail", contracts.WhileFollowed(contracts.Str())),
+			contracts.StateEntry("title", contracts.Str()),
+		),
+	)
+	store := local(t, "app.store", 1, props(),
+		contracts.Mem("list", contracts.ListOf(note)),
+		contracts.Mem("count", contracts.Int()),
+	)
+	plain := remote(t, "app.plain", 1, props(),
+		rstate(contracts.StateEntry("title", contracts.Str())),
+	)
+	gotBoard, err := contracts.FollowedNames(board)
+	wantNoError(t, err)
+	if len(gotBoard) != 2 || gotBoard[0] != "detail" || gotBoard[1] != "list" {
+		t.Fatalf("FollowedNames(board) = %v, want [detail list]", gotBoard)
+	}
+	gotStore, err := contracts.FollowedNames(store)
+	wantNoError(t, err)
+	if len(gotStore) != 1 || gotStore[0] != "list" {
+		t.Fatalf("FollowedNames(store) = %v, want [list]", gotStore)
+	}
+	gotPlain, err := contracts.FollowedNames(plain)
+	wantNoError(t, err)
+	if len(gotPlain) != 0 {
+		t.Fatalf("FollowedNames(plain) = %v, want empty", gotPlain)
+	}
+}

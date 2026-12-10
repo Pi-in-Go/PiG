@@ -99,6 +99,7 @@ func rlReaderOver(host *chordHost, reading Reading, wake func(), spawn func(task
 }
 
 func TestOpeningReadersFollowsAReaderInTheSectionThatFoundItNotReadyNotAfterAnAdoptionCouldLandBetween(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}}).(*chordHost)
 	late := newRlReading(host)
 	readers := []*reader{rlReaderOver(host, late, func() {}, host.loop().Go)}
@@ -144,6 +145,7 @@ func rlFacet(late *rlReading) Facet {
 // that was adopted before its attempt followed it never went live: Load never returned. The case asks the object, once the
 // host is quiet, so a first outcome that never comes fails by assertion and not by a Load that never returns.
 func TestStartBarrierAHostObjectWhoseReaderWasAdoptedBetweenItsCheckAndItsFollowGoesLive(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}}).(*chordHost)
 	late := newRlReading(host)
 	loaded := make(chan error, 1)

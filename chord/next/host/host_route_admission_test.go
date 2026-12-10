@@ -520,12 +520,15 @@ func TestRouteAdmissionADenialUnbindsThePrincipalsHoldsReleasedAtTheWorkerReplic
 		}
 		g.settled()
 		wantDenied(t, notes)
-		_, err := notes.Member("count").Value()
-		if got := toldOf(t, err); got != (errorTold{"forbidden", "", "no access"}) {
-			t.Fatalf("count = %+v, want forbidden: no access", got)
+		// Its last state: the replica's value, the last grant and its given member (a call through it rejects).
+		if got, err := notes.Member("count").Value(); err != nil || got != 0.0 {
+			t.Fatalf("count = %v (%v), want 0 (last state)", got, err)
 		}
-		if granted, _ := notes.Granted(); len(granted) != 0 {
-			t.Fatal("a denied hold still has grants")
+		if granted, err := notes.Granted(); err != nil || !granted["add"] {
+			t.Fatalf("granted after denial = %v (%v), want add kept as last state", granted, err)
+		}
+		if _, err := notes.Call("add", jsonObject("text", "a"), background); toldOf(t, err).Code != "forbidden" {
+			t.Fatalf("add after denial = %v, want forbidden", err)
 		}
 		if references := activityOf(worker).References; references != 0 {
 			t.Fatalf("worker references = %d, want 0 after the denial", references)
@@ -619,6 +622,7 @@ func (d *decisionTracker) count() int {
 // Pi: "one decision per principal and address › is shared by its holds and released with the last (GC)". Covers
 // (host_route_admission.go): joined's shared decision, left's release. Mutation target: decision.release not called at the last holder.
 func TestRouteAdmissionOneDecisionPerPrincipalAndAddressIsSharedByItsHoldsAndReleasedWithTheLastGC(t *testing.T) {
+	t.Parallel()
 	g := routeGated(t, relayedOptions{}, nil)
 	defer closeHosts(t, g.Tab, g.Server)
 	g.set("yes")
@@ -1278,12 +1282,12 @@ func TestRouteAdmissionAServersOwnReferenceToAGatedAddressIsWithheldAndAdmittedA
 		g.set("no", "server")
 		g.settled()
 		wantDenied(t, own)
-		if _, err := own.Member("count").Value(); err == nil {
-			t.Fatal("a denied remote reference still reads its replica")
+		// Its last state: the replica's value and the last grant stay readable while denied (ERNDL-1536).
+		if got, err := own.Member("count").Value(); err != nil || got != 0.0 {
+			t.Fatalf("count after denial = %v (%v), want 0", got, err)
 		}
-		// remote-object.ts `withheld`: a denial drops what it bound; a refusal that only holds back (waiting) would keep it.
-		if granted, err := own.Granted(); err != nil || len(granted) != 0 {
-			t.Fatalf("granted after the denial = %v, %v, want empty", granted, err)
+		if granted, err := own.Granted(); err != nil || !granted["add"] {
+			t.Fatalf("granted after the denial = %v, %v, want add", granted, err)
 		}
 		g.WorkerLoaded(t, "session|S1")
 		if references := workerReferences(g.relayed, "session|S1"); references != 0 {

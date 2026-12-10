@@ -66,6 +66,7 @@ var versionLiteralAllowlist = []allowedVersionLiteral{
 	{"automation/images/ci-parity/Dockerfile", "12.2.1", "the image's npm check; make compliance checks it against NPM_VERSION"},
 
 	{"automation/ci/install-shellcheck.sh", "0.11.0", "the pinned ShellCheck release, kept beside the sha256 of its tarballs; pre-push-gate.sh reads it with --print-version"},
+	{"automation/ci/install-gremlins.sh", "0.7.0", "the pinned gremlins release, kept beside the sha256 of its tarballs; install-gremlins.sh is the single source"},
 
 	// Pins of tools that are not a Pi, Go, Node, Rust or npm release, kept beside the digest that pins the tool.
 	{".github/workflows/ci-images.yml", "0.114.0", "local tag of the digest-pinned grype image; the digest in seed-ci-image-bases.sh is the pin"},

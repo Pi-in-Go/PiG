@@ -14,6 +14,7 @@ import (
 // TestEphemeralSignInsLiveAtMostTheLimitPastItTheOldestEndsAnIssueCostsTheSameWhateverCameBefore. Here the whole app
 // is started with AppLimits.EphemeralSignIns = 3 and the fourth ephemeral sign-in ends the first.
 func TestStartServerGivesLimitsEphemeralSignInsToTheKitsSignIns(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, nil, func(options *AppOptions) { options.Limits.EphemeralSignIns = 3 })
 	signIns, err := s.app.Host.Get(background, SignIns, delta.NewJsonObject(0), host.GetOptions{})
 	if err != nil {

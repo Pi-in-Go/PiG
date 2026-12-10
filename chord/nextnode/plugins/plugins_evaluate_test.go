@@ -255,6 +255,7 @@ func asMap(t *testing.T, value any) map[string]any {
 // evaluate.test.ts › gives host packages as the host's instances: a ChordError crosses the plugin as one (read through the
 // probe: the facet's `made` and `is`).
 func TestEvaluateGivesHostPackagesAsTheHostsInstances(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "p", "@test/p", map[string]string{
 		"worker.ts": strings.Join([]string{
@@ -275,6 +276,7 @@ func TestEvaluateGivesHostPackagesAsTheHostsInstances(t *testing.T) {
 // evaluate.test.ts › answers default and named imports of an ESM and a CommonJS host package (read through the probe: the
 // facet's `values`).
 func TestEvaluateAnswersDefaultAndNamedImportsOfAnESMAndACommonJSHostPackage(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "p", "@test/p", map[string]string{
 		"worker.ts": strings.Join([]string{
@@ -296,6 +298,7 @@ func TestEvaluateAnswersDefaultAndNamedImportsOfAnESMAndACommonJSHostPackage(t *
 // evaluate.test.ts › loads chord.external packages and Node builtins from the plugin's directory (read through the probe: the
 // facet's `values`).
 func TestEvaluateLoadsChordExternalPackagesAndNodeBuiltinsFromThePluginsDirectory(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	dir := writePlugin(t, root, "p", "@test/p", map[string]string{
 		"worker.ts": "import ext from \"ext-dep\";\nimport { basename } from \"node:path\";\nexport default { setup: () => {}, values: [ext, basename(\"/a/b\")] };",
@@ -312,6 +315,7 @@ func TestEvaluateLoadsChordExternalPackagesAndNodeBuiltinsFromThePluginsDirector
 // evaluate.test.ts › gives each facet pluginFile for its own plugin's directory and refuses .. out of it (read through the
 // probe: the facet is loaded into a host made in the subprocess, as the test does, and its `escape` called there).
 func TestEvaluateGivesEachFacetPluginFileForItsOwnPluginsDirectoryAndRefusesDotDotOutOfIt(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "files")
 	script := evaluateBuilt(t, root, "@test/files", "worker", evaluateHostPackages)
 	p := evaluateProbe(t, evaluateOps)
@@ -335,6 +339,7 @@ func TestEvaluateGivesEachFacetPluginFileForItsOwnPluginsDirectoryAndRefusesDotD
 // evaluate.test.ts › refuses pluginFile in a single-file plugin: it has no directory of its own (slice 12 §4) (read through the
 // probe's `evaluateFacet`).
 func TestEvaluateRefusesPluginFileInASingleFilePluginItHasNoDirectoryOfItsOwn(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writeFiles(t, root, map[string]string{
 		"lone.worker.ts": "import { pluginFile } from \"@earendil-works/chord/plugins\";\nexport default { setup: () => {}, read: () => pluginFile(\"x.txt\") };",
@@ -353,6 +358,7 @@ func TestEvaluateRefusesPluginFileInASingleFilePluginItHasNoDirectoryOfItsOwn(t 
 // evaluate.test.ts › a computed require refuses what the build refuses (slice 12 fix round 1, Sol) › refuses another version
 // of the app's API, Chord itself, and builtins in a single-file plugin (each read through the probe's `evaluateFacet`).
 func TestEvaluateAComputedRequireRefusesWhatTheBuildRefusesAnotherVersionOfTheAppsAPIChordItselfAndBuiltinsInASingleFilePlugin(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	api := &model.AppApi{Name: "@acme/app", Versions: []string{"v3", "v2"}}
 	packages := map[string]any{"@acme/app/v3": map[string]any{"value": 3}, "@acme/app/v2": map[string]any{"value": 2}, "@earendil-works/chord": map[string]any{}}
@@ -430,6 +436,7 @@ func TestEvaluateAComputedRequireRefusesWhatTheBuildRefusesAnotherVersionOfTheAp
 // evaluate.test.ts › throws an import-time throw, a non-facet export and a refused require, naming the facet (each read
 // through the probe's `evaluateFacet`; the first two again in the LoadReport of a real load of the built scripts).
 func TestEvaluateThrowsAnImportTimeThrowANonFacetExportAndARefusedRequireNamingTheFacet(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "p", "@test/p", map[string]string{
 		"worker.ts": "throw new Error(\"import time\");\nexport default { setup: () => {} };",
@@ -465,6 +472,7 @@ func TestEvaluateThrowsAnImportTimeThrowANonFacetExportAndARefusedRequireNamingT
 // evaluate.test.ts › runs a computed import() through the facet's require: an unknown one names the facet (Astra) (read through
 // the probe: the facet's `later`).
 func TestEvaluateRunsAComputedImportThroughTheFacetsRequire(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "dynamic", "@test/dynamic", map[string]string{
 		"worker.ts": strings.Join([]string{
@@ -488,6 +496,7 @@ func TestEvaluateRunsAComputedImportThroughTheFacetsRequire(t *testing.T) {
 // evaluate.test.ts › runs a script under a stable filename per plugin, kind and digest (read through the probe: the stack of
 // the facet's `fail`).
 func TestEvaluateRunsAScriptUnderAStableFilenamePerPluginKindAndDigest(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "p", "@test/p", map[string]string{
 		"worker.ts": `export default { setup: () => {}, fail: () => { throw new Error("x"); } };`,
@@ -503,6 +512,7 @@ func TestEvaluateRunsAScriptUnderAStableFilenamePerPluginKindAndDigest(t *testin
 // evaluate.test.ts › ESM host packages' wrappers › wraps a namespace once, and keeps no namespace nobody else holds (read
 // through the probe, started with --expose-gc: the namespaces are built, evaluated and collected in the subprocess).
 func TestEvaluateWrapsANamespaceOnceAndKeepsNoNamespaceNobodyElseHolds(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "p", "@test/p", map[string]string{
 		"worker.ts": "import * as ns from \"fake-esm\";\nexport default { setup: () => {}, ns };",

@@ -35,6 +35,7 @@ func (r *unboundReports) names() []string {
 
 // Mirrors "the clock › reports each wait once, 5 s after it started, in the order they started; a stopped one never".
 func TestUnboundClockReportsEachWaitOnce5SAfterItStartedInTheOrderTheyStartedAStoppedOneNever(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	reports := &unboundReports{}
 	clock := newUnboundClock(loop, reports.push)
@@ -65,6 +66,7 @@ func TestUnboundClockReportsEachWaitOnce5SAfterItStartedInTheOrderTheyStartedASt
 
 // Mirrors "the clock › names the latest error of a wait; a wait started twice keeps its start".
 func TestUnboundClockNamesTheLatestErrorOfAWaitAWaitStartedTwiceKeepsItsStart(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	reports := &unboundReports{}
 	clock := newUnboundClock(loop, reports.push)
@@ -83,6 +85,7 @@ func TestUnboundClockNamesTheLatestErrorOfAWaitAWaitStartedTwiceKeepsItsStart(t 
 
 // Mirrors "the clock › keeps no request once it stopped or the clock closed (GC)".
 func TestUnboundClockKeepsNoRequestOnceItStoppedOrTheClockClosedGC(t *testing.T) {
+	t.Parallel()
 	clock := newUnboundClock(newFakeLoop(), func(unboundLong) {})
 	failure := data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: "x"}, nil)
 	weaks := func() []weak.Pointer[clockRequest] {
@@ -113,6 +116,7 @@ func noServing(FacetHost, FacetSelf) error { return nil }
 
 // Mirrors "requests waiting unbound › reports a host.hold and a host.get of a type nobody serves once after 5 s; the get waits until its readyTimeout".
 func TestRequestsWaitingUnboundReportsAHostHoldAndAHostGetOfATypeNobodyServesOnceAfter5STheGetWaitsUntilItsReadyTimeout(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	host, errs := loaded(t, noServing, loadedOptions{Loop: loop})
 	defer closeHosts(t, host)
@@ -147,6 +151,7 @@ func TestRequestsWaitingUnboundReportsAHostHoldAndAHostGetOfATypeNobodyServesOnc
 
 // Mirrors "requests waiting unbound › reports nothing for a request that binds or ends within 5 s".
 func TestRequestsWaitingUnboundReportsNothingForARequestThatBindsOrEndsWithin5S(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	errs := &hostErrors{}
 	host := newHost(t, HostOptions{OnError: errs.push, loop: loop})
@@ -206,6 +211,7 @@ func TestRequestsWaitingUnboundReportsAHoldArrivingOverALinkAndRefusedForATypeNo
 
 // Mirrors "requests waiting unbound › reports a registry nobody serves once per value waited for: a parked reader and host.registry".
 func TestRequestsWaitingUnboundReportsARegistryNobodyServesOncePerValueWaitedForAParkedReaderAndHostRegistry(t *testing.T) {
+	t.Parallel()
 	absent, err := registries.DefineRegistry[any, any]("app.absent", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	reader := mustContract(declareLocal("app.reader", contracts.LocalDeclaration{
@@ -254,6 +260,7 @@ func TestRequestsWaitingUnboundReportsARegistryNobodyServesOncePerValueWaitedFor
 
 // Mirrors "requests waiting unbound › arm one timer for the host whatever the number of requests waiting (cost guard: no timer per request)".
 func TestRequestsWaitingUnboundArmOneTimerForTheHostWhateverTheNumberOfRequestsWaiting(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	host, errs := loaded(t, noServing, loadedOptions{Loop: loop})
 	defer closeHosts(t, host)

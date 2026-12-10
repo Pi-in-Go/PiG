@@ -94,12 +94,12 @@ func fetchJSON(ctx context.Context, method, url string, headers http.Header, bod
 	if body != nil {
 		reader = strings.NewReader(string(body))
 	}
-	request, err := http.NewRequestWithContext(requestCtx, method, url, reader)
+	request, err := http.NewRequestWithContext(requestCtx, method, url, reader) //nolint:gosec // G704: caller-configured llama server URL (LLAMA_BASE_URL/credential), not server-side user input.
 	if err != nil {
 		return fetchResponse{}, &fetchError{cause: err}
 	}
 	request.Header = headers
-	response, err := http.DefaultClient.Do(request)
+	response, err := http.DefaultClient.Do(request) //nolint:gosec // G704: as above.
 	if err != nil {
 		return fetchResponse{}, fetchFailure(ctx, requestCtx, err)
 	}

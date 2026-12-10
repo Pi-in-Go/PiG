@@ -11,6 +11,7 @@ import (
 // index is one transaction decided by the one change running, so changes started together take turns.
 
 func TestChangesStartedTogetherTakeTurnsSoVersionsAndKeysAreDecidedOnce(t *testing.T) {
+	t.Parallel()
 	f := filesOf(t)
 	const writers = 8
 	puts := make([]*pending, writers)

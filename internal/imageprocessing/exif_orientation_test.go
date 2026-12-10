@@ -45,6 +45,7 @@ func jpegWithXmpBeforeOrientation(t *testing.T) string {
 // "Exif\0\0" (here XMP), so the orientation-6 tag that follows still turns the
 // stored 2x1 image upright as 1x2.
 func TestDecodeAutoOrientedAppliesExifAfterXMPSegment(t *testing.T) {
+	t.Parallel()
 	data, err := base64.StdEncoding.DecodeString(jpegWithXmpBeforeOrientation(t))
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +76,7 @@ func webpWithExifChunk(payload []byte) []byte {
 }
 
 func TestGetExifOrientationMirrorsUpstreamLocators(t *testing.T) {
+	t.Parallel()
 	leTIFF6, _ := hex.DecodeString("49492a0008000000010012010300010000000600000000000000")
 	beTIFF3 := []byte{0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 3, 0, 0, 0, 0}
 	beTIFFSecondEntry8 := []byte{0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 2,
@@ -112,6 +114,7 @@ func TestGetExifOrientationMirrorsUpstreamLocators(t *testing.T) {
 // A RIFF chunk whose signed size walks backwards would loop forever upstream;
 // the port stops with the not-found result.
 func TestGetExifOrientationStopsOnBackwardWebPChunk(t *testing.T) {
+	t.Parallel()
 	data := []byte("RIFF\x00\x00\x00\x00WEBPJUNK\xf8\xff\xff\xff")
 	done := make(chan exifOrientation, 1)
 	go func() { done <- getExifOrientation(data) }()

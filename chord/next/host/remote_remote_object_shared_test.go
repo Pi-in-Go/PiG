@@ -109,6 +109,7 @@ func rsHoldKinds(peer *RawPeer) []string {
 }
 
 func TestReferencesSharingOneWireHoldSharing(t *testing.T) {
+	t.Parallel()
 	down := data.NewPluginError("down", "down")
 
 	// remote-object.test.ts: references sharing one wire hold › sharing › two holds of one remote object: one hold, one snapshot; the second is live at once; a commit reaches both
@@ -289,6 +290,7 @@ func TestReferencesSharingOneWireHoldSharing(t *testing.T) {
 }
 
 func TestReferencesSharingOneWireHoldStateChanges(t *testing.T) {
+	t.Parallel()
 	down := data.NewPluginError("down", "down")
 
 	// remote-object.test.ts: references sharing one wire hold › state changes › a rebind to another variant moves every binding in one batch; a member the new variant lacks fails for all
@@ -509,6 +511,7 @@ func TestReferencesSharingOneWireHoldStateChanges(t *testing.T) {
 // waiters (`binding.until`, what getters and parked calls wait on) run inside `moved`, so their order is the order of
 // the object's calls; Pi's case reads it from watch callbacks, whose order across references Go does not define.
 func TestRemoteObjectMoveTellsItsBindingsInTheOrderTheyJoined(t *testing.T) {
+	t.Parallel()
 	rig := rhProvider(t)
 	names := []string{"a", "b", "c"}
 	refs := []*Reference{}

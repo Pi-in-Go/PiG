@@ -14,6 +14,7 @@ import (
 // is why a window of hundreds of weights matches (for a 2023x46 picture resized to 2000x45 `math.Sin` gives one channel of one pixel
 // that is one step off).
 func TestResizeLanczos3MatchesPhotonOnStripsAndNearOneRatios(t *testing.T) {
+	t.Parallel()
 	file, err := os.Open("testdata/photon-resize-corpus.tsv")
 	if err != nil {
 		t.Fatal(err)

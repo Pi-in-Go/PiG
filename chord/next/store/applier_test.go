@@ -188,7 +188,7 @@ func TestApplier(t *testing.T) {
 				func() []StoreWrite {
 					return []StoreWrite{applierTableWrite(nil), &IndexWrite{Table: applierTable, Name: "by_x", Columns: []string{"x"}}}
 				},
-				`"x" is not a non-opt str or int column`,
+				`"x" is not a non-opt str, int or bool column`,
 			},
 			{
 				"an index twice",

@@ -121,6 +121,7 @@ func TestEmptyBaseChildWithAnExtensionBuilds(t *testing.T) {
 // entry has no origin (so resolution yields no cell and no warning) is still
 // refused with "piglet resolves to no extensions" before any build runs.
 func TestPublishVerdictCountsTheListedExtensions(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	noBuilders := func() ([]BuilderBackend, error) { return nil, nil }
 	for _, tc := range []struct {

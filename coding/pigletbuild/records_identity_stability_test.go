@@ -10,6 +10,7 @@ import (
 // A Piglet build record stores a local source's identity. Pi 1be312b4 (#10488) folds the case of Windows path keys where package identities are compared, not where they are
 // stored, so the bytes of a record's identity are the same whether or not the platform folds case.
 func TestRecordSourceIdentityBytesDoNotChangeWhenThePlatformFoldsCase(t *testing.T) {
+	t.Parallel()
 	before, _, err := recordSource("local:./Pkg/Ext", sourceref.BareLocal, "/Work/Proj")
 	if err != nil {
 		t.Fatal(err)

@@ -201,6 +201,7 @@ func expectEqual(t *testing.T, what string, got, want any) {
 // packages/chord/test/host/follow.test.ts:206 › ends during activation and in one batch (review regressions) › an end before the attachment resolved
 // keeps the attachment's value on the source
 func TestEndsDuringActivationAndInOneBatchAnEndBeforeTheAttachmentResolvedKeepsTheAttachmentsValueOnTheSource(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	source := newFollowSource(
 		func(observer FollowObserver[any], _ context.Context) (*FollowAttachment[delta.JsonValue], error) {
@@ -219,6 +220,7 @@ func TestEndsDuringActivationAndInOneBatchAnEndBeforeTheAttachmentResolvedKeepsT
 // packages/chord/test/host/follow.test.ts:270 › ends during activation and in one batch (review regressions) › a retirement and an end inside one
 // batch: the watch gets the retirement, then ends
 func TestEndsDuringActivationAndInOneBatchARetirementAndAnEndInsideOneBatchTheWatchGetsTheRetirementThenEnds(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	var observer FollowObserver[any]
 	source := newFollowSource(
@@ -246,6 +248,7 @@ func TestEndsDuringActivationAndInOneBatchARetirementAndAnEndInsideOneBatchTheWa
 // packages/chord/test/host/follow.test.ts:292 › ends during activation and in one batch (review regressions) › a call and an end outside a batch with
 // nothing watching: a later watch opens at the value and ends
 func TestEndsDuringActivationAndInOneBatchACallAndAnEndOutsideABatchWithNothingWatchingALaterWatchOpensAtTheValueAndEnds(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	var observer FollowObserver[any]
 	source := newFollowSource(
@@ -274,6 +277,7 @@ func TestEndsDuringActivationAndInOneBatchACallAndAnEndOutsideABatchWithNothingW
 // The calls of a runtime on a goroutine of its own (a Durable Harness closing) enter a section of the host's loop themselves:
 // the owner is told of the end inside one, as it is when the call comes from a section.
 func TestFollowObserverCallsFromAnotherGoroutineEnterASectionOfTheLoop(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	runtime := newFollowRuntime(h.loop)
 	var inSection atomic.Bool
@@ -302,6 +306,7 @@ func TestFollowObserverCallsFromAnotherGoroutineEnterASectionOfTheLoop(t *testin
 // Own test, mirrors follow.test.ts › types › infers the value type from the attachment, without a type argument: a
 // runtime's own observe is typed by its value, and FollowAttach carries only that type.
 func TestFollowAttachIsTypedByItsAttachment(t *testing.T) {
+	t.Parallel()
 	var attach FollowAttach[*delta.JsonObject] = func(FollowObserver[any], context.Context) (*FollowAttachment[*delta.JsonObject], error) {
 		return &FollowAttachment[*delta.JsonObject]{Value: memberCount(1), Detach: func() {}}, nil
 	}
@@ -320,6 +325,7 @@ var _ func(Self, FollowAttach[delta.JsonValue]) chord.Watchable[delta.JsonValue]
 // Own test, mirrors follow.test.ts › calls › inside a running batch: one frame per commit, and a derive over two views
 // computes once with both.
 func TestFollowCallsInsideARunningBatchOneFramePerCommitAndADeriveOverTwoViewsComputesOnceWithBoth(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a, b := newFollowRuntime(h.loop), newFollowRuntime(h.loop)
 	left, _, sum := h.attachBoth(t, a, b)
@@ -339,6 +345,7 @@ func TestFollowCallsInsideARunningBatchOneFramePerCommitAndADeriveOverTwoViewsCo
 
 // Own test, mirrors follow.test.ts › calls › outside any batch: queued and applied in one batch on the next microtask.
 func TestFollowCallsOutsideAnyBatchQueuedAndAppliedInOneBatchOnTheNextMicrotask(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a, b := newFollowRuntime(h.loop), newFollowRuntime(h.loop)
 	left, _, sum := h.attachBoth(t, a, b)
@@ -359,6 +366,7 @@ func TestFollowCallsOutsideAnyBatchQueuedAndAppliedInOneBatchOnTheNextMicrotask(
 
 // Own test, mirrors follow.test.ts › calls › before the attachment resolved: applied in order on its value.
 func TestFollowCallsBeforeTheAttachmentResolvedAppliedInOrderOnItsValue(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a := newFollowRuntime(h.loop)
 	a.gate = make(chan struct{})
@@ -378,6 +386,7 @@ func TestFollowCallsBeforeTheAttachmentResolvedAppliedInOrderOnItsValue(t *testi
 // Own test, mirrors follow.test.ts › activation › an absent address fails the activation transient; a failed activation
 // detaches what attached.
 func TestFollowActivationAnAbsentAddressFailsAndAFailedActivationDetachesWhatAttached(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a, b := newFollowRuntime(h.loop), newFollowRuntime(h.loop)
 	b.absent = true
@@ -399,6 +408,7 @@ func TestFollowActivationAnAbsentAddressFailsAndAFailedActivationDetachesWhatAtt
 
 // Own test: a followed source read before it attached fails not_ready (follow.ts `value`).
 func TestFollowValueBeforeItAttachedIsNotReady(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	left := h.follow(newFollowRuntime(h.loop), "app.view(): follow #1")
 	_, err := left.source.Value()
@@ -411,6 +421,7 @@ func TestFollowValueBeforeItAttachedIsNotReady(t *testing.T) {
 // Own test, mirrors follow.test.ts › ends (R4) › failed: the live object fails transient once, reported, and its retry
 // attaches again: the owner is told once and the value stays; the attempt's end detaches, a new attachment follows.
 func TestFollowEndsFailedTheOwnerIsToldOnceTheValueStaysAndARetryAttachesAgain(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a, b := newFollowRuntime(h.loop), newFollowRuntime(h.loop)
 	left, _, _ := h.attachBoth(t, a, b)
@@ -433,6 +444,7 @@ func TestFollowEndsFailedTheOwnerIsToldOnceTheValueStaysAndARetryAttachesAgain(t
 // Own test, mirrors follow.test.ts › ends (R4) › ended: final; a queued retirement reaches the watch first, the value
 // stays, a new watch ends at once.
 func TestFollowEndsEndedIsFinalAQueuedRetirementReachesTheWatchFirstTheValueStaysAndANewWatchEndsAtOnce(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a, b := newFollowRuntime(h.loop), newFollowRuntime(h.loop)
 	left, _, _ := h.attachBoth(t, a, b)
@@ -458,6 +470,7 @@ func TestFollowEndsEndedIsFinalAQueuedRetirementReachesTheWatchFirstTheValueStay
 // fails the activation transient: the owner is told at once, the attachment that arrives is still detached with the
 // source.
 func TestFollowAnEndBeforeTheAttachmentResolvedTellsTheOwnerAndTheAttachmentIsDetachedWithTheSource(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		end  chord.WatchEnd
@@ -489,6 +502,7 @@ func TestFollowAnEndBeforeTheAttachmentResolvedTellsTheOwnerAndTheAttachmentIsDe
 // Own test, mirrors follow.test.ts › ends during activation and in one batch › an end while the object activates (after
 // its sources attached) fails the activation transient: an `ended` end of an attached source tells its owner.
 func TestFollowAnEndWhileTheObjectActivatesTellsTheOwner(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a, b := newFollowRuntime(h.loop), newFollowRuntime(h.loop)
 	left, _, _ := h.attachBoth(t, a, b)
@@ -499,6 +513,7 @@ func TestFollowAnEndWhileTheObjectActivatesTellsTheOwner(t *testing.T) {
 // Own test, mirrors follow.test.ts › ends during activation and in one batch › an end outside a batch after calls of two
 // views: the views of one commit are delivered together.
 func TestFollowAnEndOutsideABatchAfterCallsOfTwoViewsTheViewsOfOneCommitAreDeliveredTogether(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a, b := newFollowRuntime(h.loop), newFollowRuntime(h.loop)
 	_, _, sum := h.attachBoth(t, a, b)
@@ -517,6 +532,7 @@ func TestFollowAnEndOutsideABatchAfterCallsOfTwoViewsTheViewsOfOneCommitAreDeliv
 // Own test: a call of a detached source is dropped, and an attachment that arrives after its attempt detached the source
 // is detached at once, leaving no value (follow.ts `attach`).
 func TestFollowAnAttachmentArrivingAfterTheSourceWasDetachedIsDetachedAtOnce(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a := newFollowRuntime(h.loop)
 	a.gate = make(chan struct{})
@@ -539,6 +555,7 @@ func TestFollowAnAttachmentArrivingAfterTheSourceWasDetachedIsDetachedAtOnce(t *
 // Own test, mirrors follow.test.ts › GC › a source its runtime ended is still detached at the object's end, then
 // collected.
 func TestFollowASourceItsRuntimeEndedIsStillDetachedAtTheObjectsEndThenCollected(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a := newFollowRuntime(h.loop)
 	ref := func() weak.Pointer[followSource] {
@@ -559,6 +576,7 @@ func TestFollowASourceItsRuntimeEndedIsStillDetachedAtTheObjectsEndThenCollected
 // Own test, mirrors follow.test.ts › GC › an ended object's followed sources are collected, and their observers
 // detached.
 func TestFollowAnEndedObjectsFollowedSourcesAreCollectedAndTheirObserversDetached(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a := newFollowRuntime(h.loop)
 	ref := func() weak.Pointer[followSource] {
@@ -579,6 +597,7 @@ func TestFollowAnEndedObjectsFollowedSourcesAreCollectedAndTheirObserversDetache
 // watch ends `ended` once what the runtime gave is delivered, and a subscriber of an ended source ends at once (a
 // reference's watch through its member source, follow.test.ts › ends (R4) › ended).
 func TestFollowASubscriberOfAnEndedSourceEndsAtOnceAndAMemberSourceOverItEndsItsWatchesAfterTheirFrames(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	a := newFollowRuntime(h.loop)
 	left := h.follow(a, "app.view(): follow #1")
@@ -605,6 +624,7 @@ func TestFollowASubscriberOfAnEndedSourceEndsAtOnceAndAMemberSourceOverItEndsIts
 // attach call; the test's Runtime reads its value after its gate): the calls move the attachment's value on, in order,
 // and calls of another kind are not applied.
 func TestFollowCallsBeforeTheAttachmentResolvedMoveTheAttachmentsOlderValueOn(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	var observer FollowObserver[any]
 	registered := make(chan struct{})
@@ -707,6 +727,7 @@ func followCalls(calls []chord.WatchCall[delta.JsonValue]) []any { return msCall
 // packages/chord/test/host/follow.test.ts:80 › calls › inside a running batch: one frame per commit, and a derive over two views computes once with
 // both.
 func TestHostFollowCallsInsideARunningBatchOneFramePerCommitAndADeriveOverTwoViewsComputesOnceWithBoth(t *testing.T) {
+	t.Parallel()
 	a, b, loop := followRuntimes()
 	s := followServeOn(t, a, b, loop)
 	followFinish(t, s)
@@ -733,6 +754,7 @@ func TestHostFollowCallsInsideARunningBatchOneFramePerCommitAndADeriveOverTwoVie
 
 // packages/chord/test/host/follow.test.ts:106 › calls › outside any batch: queued and applied in one batch on the next microtask.
 func TestHostFollowCallsOutsideAnyBatchQueuedAndAppliedInOneBatchOnTheNextMicrotask(t *testing.T) {
+	t.Parallel()
 	a, b, loop := followRuntimes()
 	s := followServeOn(t, a, b, loop)
 	followFinish(t, s)
@@ -756,6 +778,7 @@ func TestHostFollowCallsOutsideAnyBatchQueuedAndAppliedInOneBatchOnTheNextMicrot
 
 // packages/chord/test/host/follow.test.ts:119 › calls › before the attachment resolved: applied in order on its value.
 func TestHostFollowCallsBeforeTheAttachmentResolvedAppliedInOrderOnItsValue(t *testing.T) {
+	t.Parallel()
 	a, b, loop := followRuntimes()
 	a.gate = make(chan struct{})
 	s := followServeOn(t, a, b, loop)
@@ -770,6 +793,7 @@ func TestHostFollowCallsBeforeTheAttachmentResolvedAppliedInOrderOnItsValue(t *t
 // packages/chord/test/host/follow.test.ts:149 › activation › an absent address fails the activation transient; a failed activation detaches what
 // attached.
 func TestHostFollowActivationAnAbsentAddressFailsTheActivationTransientAFailedActivationDetachesWhatAttached(t *testing.T) {
+	t.Parallel()
 	a, b, loop := followRuntimes()
 	b.absent = true
 	s := followServeOn(t, a, b, loop)
@@ -796,6 +820,7 @@ func TestHostFollowActivationAnAbsentAddressFailsTheActivationTransientAFailedAc
 
 // packages/chord/test/host/follow.test.ts:167 › ends (R4) › failed: the live object fails transient once, reported, and its retry attaches again.
 func TestHostFollowEndsFailedTheLiveObjectFailsTransientOnceReportedAndItsRetryAttachesAgain(t *testing.T) {
+	t.Parallel()
 	a, b, loop := followRuntimes()
 	s := followServeOn(t, a, b, loop)
 	followFinish(t, s)
@@ -831,6 +856,7 @@ func TestHostFollowEndsFailedTheLiveObjectFailsTransientOnceReportedAndItsRetryA
 // packages/chord/test/host/follow.test.ts:187 › ends (R4) › ended: final; a queued retirement reaches the watch first, the value stays, a new watch ends
 // at once.
 func TestHostFollowEndsEndedIsFinalAQueuedRetirementReachesTheWatchFirstTheValueStaysANewWatchEndsAtOnce(t *testing.T) {
+	t.Parallel()
 	a, b, loop := followRuntimes()
 	s := followServeOn(t, a, b, loop)
 	followFinish(t, s)
@@ -870,6 +896,7 @@ func TestHostFollowEndsEndedIsFinalAQueuedRetirementReachesTheWatchFirstTheValue
 // follow.test.ts › ends during activation and in one batch (review regressions) › an ended end before the attachment
 // resolved fails the activation transient / a failed end before the attachment resolved fails the activation transient.
 func TestHostFollowAnEndedOrFailedEndBeforeTheAttachmentResolvedFailsTheActivationTransient(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		end  chord.WatchEnd
@@ -910,6 +937,7 @@ func TestHostFollowAnEndedOrFailedEndBeforeTheAttachmentResolvedFailsTheActivati
 // packages/chord/test/host/follow.test.ts:245 › ends during activation and in one batch (review regressions) › an end while the object activates (after
 // its sources attached) fails the activation transient.
 func TestHostFollowAnEndWhileTheObjectActivatesAfterItsSourcesAttachedFailsTheActivationTransient(t *testing.T) {
+	t.Parallel()
 	a, _, loop := followRuntimes()
 	var ended atomic.Bool
 	errs := &hostErrors{}
@@ -951,6 +979,7 @@ func TestHostFollowAnEndWhileTheObjectActivatesAfterItsSourcesAttachedFailsTheAc
 // packages/chord/test/host/follow.test.ts:312 › ends during activation and in one batch (review regressions) › an end outside a batch after calls of two
 // views: the views of one commit are delivered together.
 func TestHostFollowAnEndOutsideABatchAfterCallsOfTwoViewsTheViewsOfOneCommitAreDeliveredTogether(t *testing.T) {
+	t.Parallel()
 	a, b, loop := followRuntimes()
 	s := followServeOn(t, a, b, loop)
 	followFinish(t, s)
@@ -984,6 +1013,7 @@ func followSourcesOf(runtimes ...*followRuntime) []weak.Pointer[followSource] {
 
 // packages/chord/test/host/follow.test.ts:327 › GC › a source its runtime ended is still detached at the object's end, then collected.
 func TestHostFollowGCASourceItsRuntimeEndedIsStillDetachedAtTheObjectsEndThenCollected(t *testing.T) {
+	t.Parallel()
 	var refs []weak.Pointer[followSource]
 	var a *followRuntime
 	func() {
@@ -1008,6 +1038,7 @@ func TestHostFollowGCASourceItsRuntimeEndedIsStillDetachedAtTheObjectsEndThenCol
 
 // packages/chord/test/host/follow.test.ts:338 › GC › an ended object's followed sources are collected, and their observers detached.
 func TestHostFollowGCAnEndedObjectsFollowedSourcesAreCollectedAndTheirObserversDetached(t *testing.T) {
+	t.Parallel()
 	var refs []weak.Pointer[followSource]
 	var a *followRuntime
 	func() {
@@ -1029,6 +1060,7 @@ func TestHostFollowGCAnEndedObjectsFollowedSourcesAreCollectedAndTheirObserversD
 
 // packages/chord/test/host/follow.test.ts (ERNDL-1289): a live source keeps no first value once a call replaced it.
 func TestHostFollowGCALiveSourceKeepsNoFirstValueOnceACallReplacedIt(t *testing.T) {
+	t.Parallel()
 	a, b, loop := followRuntimes()
 	var firstRef weak.Pointer[delta.JsonObject]
 	var s *followServed
@@ -1048,6 +1080,7 @@ func TestHostFollowGCALiveSourceKeepsNoFirstValueOnceACallReplacedIt(t *testing.
 
 // packages/chord/test/host/follow.test.ts (ERNDL-1289): a follow over a changing source keeps no first value of its attachments once a call replaced it.
 func TestHostFollowOverGCKeepsNoFirstValueOnceReplaced(t *testing.T) {
+	t.Parallel()
 	reg, err := registries.DefineRegistry[any, any]("app.follow.over.gc.reg", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	viewer := exLocal("app.follow.over.gc.viewer", contracts.Params{}, contracts.Mem("a", kmSchema))

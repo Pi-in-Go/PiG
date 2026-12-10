@@ -1360,3 +1360,196 @@ func rhSettleLinks(links ...*link.MemoryLink) {
 		transported(links...)
 	}
 }
+
+// --- ERNDL-1476: draining instance mapping, follow indexes off bound version, pending hold single failure -------------
+
+func TestHoldDrainingAndPendingFailureERNDL1476(t *testing.T) {
+	t.Parallel()
+	t.Run("a hold on a draining instance sends its version's mapping when rolled back to v1", func(t *testing.T) {
+		v1 := mustContract(contracts.Remote("app.drain-map", contracts.RemoteDeclaration{
+			Version:     1,
+			Params:      contracts.Params{},
+			HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
+			State: []contracts.RemoteStateEntry{
+				contracts.StateEntry("n", contracts.WhileFollowed(contracts.Int())),
+			},
+			Methods: []contracts.RemoteMethodEntry{contracts.Meth("hold", contracts.NewMethod())},
+		}))
+		// v2 evolves v1 and maps `n` back to v1 by multiplying by 10.
+		v2 := mustContract(contracts.Evolve(v1, func(e *contracts.RemoteEditor) *contracts.RemoteEditor {
+			return e.State("n", contracts.WhileFollowed(contracts.Int()))
+		}))
+		acceptsV1 := contracts.AcceptsTable{
+			{Name: "1", Value: contracts.VersionMappings{
+				State: []contracts.Entry[contracts.StateMapping]{
+					{Name: "n", Value: contracts.StateMapping{Func: func(v delta.JsonValue) (delta.JsonValue, error) {
+						return v.(float64) * 10, nil
+					}}},
+				},
+			}},
+		}
+
+		unblockDrain := make(chan struct{})
+		inDrain := make(chan struct{})
+		serverAddr := Server.Address(nil)
+		serverErrs, clientErrs := &hostErrors{}, &hostErrors{}
+		server := newHost(t, HostOptions{Address: &serverAddr, Principal: serverPrincipal(), OnError: serverErrs.push})
+		mustLoad(t)(server.Load([]HostFacet{{
+			Name: "@test/drain",
+			Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
+				return h.Serve(v2, func(*delta.JsonObject, data.Principal, Self) (contracts.MembersImplementation, error) {
+					return contracts.MembersImplementation{
+						State: map[string]chord.Watchable[delta.JsonValue]{
+							"n": Expose(state.NewConstant(float64(7))),
+						},
+						Methods: map[string]contracts.MethodFunction{
+							"hold": func(_ delta.JsonValue, ctx context.Context) (delta.JsonValue, error) {
+								close(inDrain)
+								_, _ = chordctx.Receive(ctx, unblockDrain)
+								return nil, nil
+							},
+						},
+					}, nil
+				}, ServeOptions{Accepts: acceptsV1})
+			}),
+		}}, background))
+
+		// Two clients of the same principal (ownerPrincipal) share the object on the server.
+		client1 := newHost(t, HostOptions{Principal: ownerPrincipal(), OnError: clientErrs.push})
+		mustLoad(t)(client1.Load(nil, background))
+		toClient1, toServer1 := link.MemoryLinkPair()
+		must(t, server.Accept(toClient1, LinkOptions{Principal: ownerPrincipal()}, background))
+		must(t, client1.Connect(toServer1, LinkOptions{Principal: serverPrincipal()}, background))
+
+		client2 := newHost(t, HostOptions{Principal: ownerPrincipal(), OnError: clientErrs.push})
+		mustLoad(t)(client2.Load(nil, background))
+		defer closeHosts(t, client1, client2, server)
+		toClient2, toServer2 := link.MemoryLinkPair()
+		must(t, server.Accept(toClient2, LinkOptions{Principal: ownerPrincipal()}, background))
+		must(t, client2.Connect(toServer2, LinkOptions{Principal: serverPrincipal()}, background))
+
+		// Keep the v2 instance draining during rollback to v1.
+		keeper, err := client1.Get(background, v2, jsonObject(), GetOptions{})
+		must(t, err)
+		callDone := make(chan error, 1)
+		go func() {
+			_, callErr := keeper.Call("hold", nil, background)
+			callDone <- callErr
+		}()
+		<-inDrain
+
+		ref, err := client2.Get(background, v1, jsonObject(), GetOptions{})
+		must(t, err)
+
+		// Roll back to v1 while v2 is draining: v2 stays open serving v1 through its mapping (7 * 10 = 70).
+		reloadDone := make(chan error, 1)
+		go func() {
+			_, rerr := server.Reload([]HostFacet{{
+				Name: "@test/drain",
+				Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
+					return h.Serve(v1, func(*delta.JsonObject, data.Principal, Self) (contracts.MembersImplementation, error) {
+						return contracts.MembersImplementation{
+							State: map[string]chord.Watchable[delta.JsonValue]{
+								"n": Expose(state.NewConstant(float64(3))),
+							},
+							Methods: map[string]contracts.MethodFunction{
+								"hold": func(_ delta.JsonValue, _ context.Context) (delta.JsonValue, error) { return nil, nil },
+							},
+						}, nil
+					}, ServeOptions{})
+				}),
+			}}, background, ReloadOptions{})
+			reloadDone <- rerr
+		}()
+
+		rhWaitFor(t, func() bool {
+			s := server.(*chordHost)
+			var draining bool
+			s.enter(func() {
+				for _, obj := range s.objects {
+					if obj.served.contract.Name == v2.Name && obj.openOldAttempt() != nil {
+						draining = true
+						break
+					}
+				}
+			})
+			return draining
+		})
+
+		// Watch `n` through the v1 hold on the draining v2 instance: must receive mapped 70 (not raw 7).
+		lease, err := FollowMembers(ref, []string{"n"})
+		must(t, err)
+		rhWaitFor(t, func() bool {
+			v, err := ref.Member("n").Value()
+			return err == nil && v == float64(70)
+		})
+
+		close(unblockDrain)
+		must(t, <-callDone)
+		must(t, <-reloadDone)
+		rhWaitFor(t, func() bool {
+			v, err := ref.Member("n").Value()
+			return err == nil && v == float64(3)
+		})
+		lease()
+		ref.Release()
+		keeper.Release()
+	})
+
+	t.Run("one live failure reaches a pending hold once (not resent)", func(t *testing.T) {
+		panel := mustContract(contracts.Remote("app.pending-once", contracts.RemoteDeclaration{
+			Version:     1,
+			Params:      contracts.Params{},
+			HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
+			State: []contracts.RemoteStateEntry{
+				contracts.StateEntry("rows", contracts.WhileFollowed(contracts.Int())),
+			},
+			Methods: []contracts.RemoteMethodEntry{contracts.Meth("boom", contracts.NewMethod())},
+		}))
+		serverAddr := Server.Address(nil)
+		server := newHost(t, HostOptions{Address: &serverAddr, Principal: serverPrincipal(), OnError: func(HostError) {}})
+		mustLoad(t)(server.Load([]HostFacet{{
+			Name: "@test/pending-once",
+			Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
+				return h.Serve(panel, func(_ *delta.JsonObject, _ data.Principal, self Self) (contracts.MembersImplementation, error) {
+					return contracts.MembersImplementation{
+						State: map[string]chord.Watchable[delta.JsonValue]{
+							"rows": Expose(state.NewConstant(float64(1))),
+						},
+						Methods: map[string]contracts.MethodFunction{
+							"boom": func(_ delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
+								failLive(self, data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: "down"}, nil))
+								return nil, nil
+							},
+						},
+					}, nil
+				}, ServeOptions{})
+			}),
+		}}, background))
+		defer closeHosts(t, server)
+
+		toClient, toServer := link.MemoryLinkPair()
+		must(t, server.Accept(toClient, LinkOptions{Principal: ownerPrincipal(), Codec: link.BinaryCodec}, background))
+		peer := newRawPeer(t, toServer, rawPeerOptions{Codec: link.BinaryCodec})
+		paramsPart, err := link.JsonPart(jsonObject())
+		must(t, err)
+		peer.Send(&link.HoldMessage{
+			Hold:        0,
+			Type:        panel.Name,
+			Version:     panel.Version,
+			Fingerprint: panel.Fingerprint,
+			Params:      paramsPart,
+			Address:     serverWireAddress,
+			Follows:     &link.FollowSet{Members: []int{0}, N: 1},
+		})
+		_ = peer.Next("bound")
+		peer.Send(&link.CallMessage{Call: 0, Hold: 0, Method: 0, Args: link.Text("null")})
+		_ = peer.Next("failed")
+		rhSettleLinks(toClient, toServer)
+		for _, kind := range peer.Kinds() {
+			if kind == "failed" {
+				t.Fatalf("received duplicate failed message for single live failure")
+			}
+		}
+	})
+}

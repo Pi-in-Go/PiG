@@ -127,7 +127,7 @@ Tests:
 - `coding/cli/piglet_verify_cache_startup_test.go` (a signed Binary whose verification cache cannot be written runs at each start, silently in a read-only state directory and with a warning when a file is in the way)
 
 PORT_MAP path: n/a.
-SCRUTINIZED:approved 2026-11-20 text-sha256:0325a859b2eeca3c, re-approved by principle (owner decision 29) in the 2026-11-20 records review
+SCRUTINIZED:approved 2026-12-08 text-sha256:2e85e1b128249447, re-approved by principle (owner decision 29) in the 2026-11-20 records review
 ## D19 Multi-language subprocess SDK bridges
 
 Summary: PiG ships extension SDKs for Go, Rust, Python, and Lisp that use the same wire protocol and the same features.
@@ -1286,7 +1286,7 @@ Remove when: Pi gains an equivalent frontend seam, or PiG stops supporting Pigle
 
 Approval: owner Michael Kinsy, 2026-10-04 (seam and tool cards as the first D91 pull request; the cancelled status, message, thinking and diff nodes approved the same day as the Tern-native drawing direction); the editor dock (the `Editor` node and `Env.Edit`, `Env.Undo` and `Env.Send`) and the footer and status slice (the `Working` and `Footer` nodes and the borderless native editor) assigned by the owner on 2026-10-05 for PiG 0.5.0.
 Owner decision 2026-11-17: group 4 re-approval as recommended, checked by Claude and Tern
-SCRUTINIZED:approved 2026-11-29 text-sha256:df2796aae0256a5f
+SCRUTINIZED:approved 2026-12-08 text-sha256:17b91fd6e3ea723d
 
 ---
 
@@ -2469,7 +2469,7 @@ Remove when: Pi accepts a hook of its own for the command line, a print run's ou
 
 Approval: owner, 2026-11-15T06:56:17Z. Owner decision: approved 2026-11-15T06:56:17Z (handoffs/0.8.0/OWNER-DECISIONS.md, that line): D653 and the stacked retry-decider seam (D654) are approved for 0.8.0.
 By owner principle (decision 29, 2026-11-17), checked by Claude and Tern
-SCRUTINIZED:approved 2026-11-17 text-sha256:3870986246d2c356
+SCRUTINIZED:approved 2026-12-08 text-sha256:a1adc571ce753ca0
 
 ## D654 A fused member decides which failed model requests PiG retries, how long it waits, and whether PiG prints its retry lines (`clihook.RetryPolicy.Decide`, `Silent`, `HTTPIdleTimeoutMs`)
 

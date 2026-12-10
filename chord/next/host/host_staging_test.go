@@ -71,6 +71,7 @@ func stagingDoc(t testing.TB, name string, version int, migrate func(old *delta.
 
 // Mirrors staging.test.ts "staging: a throw keeps the plugin on its old code, reported › <what>: the reload reports it, the plugin unchanged".
 func TestStagingAThrowKeepsThePluginOnItsOldCodeReported(t *testing.T) {
+	t.Parallel()
 	mustPanicFacet := func(declare func(self StoreSelf)) Facet { return stagingServeStore("v2", declare) }
 	cases := []struct {
 		what    string
@@ -123,6 +124,7 @@ func TestStagingAThrowKeepsThePluginOnItsOldCodeReported(t *testing.T) {
 
 // Mirrors "staging: a throw keeps the plugin on its old code, reported › a remote type on a host without an address is refused, as at load".
 func TestStagingARemoteTypeOnAHostWithoutAnAddressIsRefusedAsAtLoad(t *testing.T) {
+	t.Parallel()
 	remoteType := mustContract(declareRemote("app.remote", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{},
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
@@ -145,6 +147,7 @@ func TestStagingARemoteTypeOnAHostWithoutAnAddressIsRefusedAsAtLoad(t *testing.T
 
 // Mirrors "staging: recorded declarations decide the fate › records without activating: no native opens, no reference binds, no document is made".
 func TestStagingRecordsWithoutActivatingNoNativeOpensNoReferenceBindsNoDocumentIsMade(t *testing.T) {
+	t.Parallel()
 	dep := mustContract(declareLocal("app.dep", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	var opened atomic.Int32
 	host := newHost(t, HostOptions{OnError: noopOnError})
@@ -173,6 +176,7 @@ func TestStagingRecordsWithoutActivatingNoNativeOpensNoReferenceBindsNoDocumentI
 // `self.state(D).value` inside a factory is harmless while staging): a factory that reads and changes the handles it
 // declares is not a staging failure; the plugin swaps.
 func TestStagingAFactoryThatUsesTheHandlesItDeclaresIsInertNotAFailure(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	items, err := store.DefineTable("items", store.TableOptions{Version: 1, Columns: []store.ColumnProp{store.Col("id", store.Str()), store.Col("name", store.Str())}, Key: []string{"id"}})
 	must(t, err)
@@ -227,6 +231,7 @@ func TestStagingAFactoryThatUsesTheHandlesItDeclaresIsInertNotAFailure(t *testin
 // Ports packages/chord/test/host/staging.test.ts:145; the factories declare their table with `self.table(V1)` (staging.test.ts:150, StoreSelf.Table).
 // Mirrors "staging: recorded declarations decide the fate › a table of the new factory at a newer version migrates at the restart's new attempt".
 func TestStagingATableOfTheNewFactoryAtANewerVersionThanTheStoresRestartsTheObject(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	v1, err := store.DefineTable("items", store.TableOptions{Version: 1, Columns: []store.ColumnProp{store.Col("id", store.Str()), store.Col("name", store.Str())}, Key: []string{"id"}})
 	must(t, err)
@@ -256,6 +261,7 @@ func TestStagingATableOfTheNewFactoryAtANewerVersionThanTheStoresRestartsTheObje
 
 // Mirrors "staging: recorded declarations decide the fate › a job declared at its version with another schema is refused at staging".
 func TestStagingAJobDeclaredAtItsVersionWithAnotherSchemaIsRefusedAtStaging(t *testing.T) {
+	t.Parallel()
 	job1, err := DefineJob("app.job", JobOptions{Version: 1, Args: contracts.Obj(), Result: contracts.Int()})
 	must(t, err)
 	job1b, err := DefineJob("app.job", JobOptions{Version: 1, Args: contracts.Obj(contracts.Prop("x", contracts.Int())), Result: contracts.Int()})
@@ -274,6 +280,7 @@ func TestStagingAJobDeclaredAtItsVersionWithAnotherSchemaIsRefusedAtStaging(t *t
 
 // Mirrors "staging: recorded declarations decide the fate › a contribution outside a host-lifetime object is a declaration error at staging".
 func TestStagingAContributionOutsideAHostLifetimeObjectIsADeclarationErrorAtStaging(t *testing.T) {
+	t.Parallel()
 	names, err := registries.DefineRegistry[string, []string]("app.names", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	page := mustContract(declareLocal("app.page", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())}, Members: []contracts.LocalEntry{contracts.Mem("id", contracts.Int())}}))
@@ -299,6 +306,7 @@ func TestStagingAContributionOutsideAHostLifetimeObjectIsADeclarationErrorAtStag
 
 // Mirrors "staging: declaration parity with an attempt (fix round 1) › refuses retryOn of an attempt-owned writable, the plugin kept on its old code".
 func TestStagingDeclarationParityWithAnAttemptRefusesRetryOnOfAnAttemptOwnedWritableThePluginKeptOnItsOldCode(t *testing.T) {
+	t.Parallel()
 	typ := mustContract(declareLocal("astra.staging", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	oldFacet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(typ, func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) {
@@ -374,6 +382,7 @@ var stagingThrowing = DefineFacet(func(FacetHost, FacetSelf) error { return erro
 
 // Mirrors "staging per plugin (slice 7c §4) › a failing plugin keeps its old code; the others of the reload apply".
 func TestStagingPerPluginAFailingPluginKeepsItsOldCodeTheOthersOfTheReloadApply(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@test/notes", Facet: stagingNotes(1, 1)}, {Name: "@test/store", Facet: stagingServeStore("v1", nil)}}, background))
@@ -415,6 +424,7 @@ func wantReloadPlugins(t testing.TB, report ReloadReport, added, changed, remove
 
 // Mirrors "staging per plugin › a factory throwing in staging fails its plugin alone; an added plugin that fails is left out".
 func TestStagingPerPluginAFactoryThrowingInStagingFailsItsPluginAloneAnAddedPluginThatFailsIsLeftOut(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@test/notes", Facet: stagingNotes(1, 1)}, {Name: "@test/store", Facet: stagingServeStore("v1", nil)}}, background))
@@ -436,6 +446,7 @@ func TestStagingPerPluginAFactoryThrowingInStagingFailsItsPluginAloneAnAddedPlug
 
 // Mirrors "staging per plugin › the closure rule: a consumer edited together with a failing provider keeps its old code".
 func TestStagingPerPluginTheClosureRuleAConsumerEditedTogetherWithAFailingProviderKeepsItsOldCode(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@test/notes", Facet: stagingNotes(1, 1)}, {Name: "@test/view", Facet: stagingViewFacet(1, "old")}}, background))
@@ -470,6 +481,7 @@ func TestStagingPerPluginTheClosureRuleAConsumerEditedTogetherWithAFailingProvid
 
 // Mirrors "staging per plugin › takes the plugins whose new code failed before staging (`failed`): the closure rule and the report see them".
 func TestStagingPerPluginTakesThePluginsWhoseNewCodeFailedBeforeStagingTheClosureRuleAndTheReportSeeThem(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	provider := stagingNotes(1, 1)
@@ -493,6 +505,7 @@ func TestStagingPerPluginTakesThePluginsWhoseNewCodeFailedBeforeStagingTheClosur
 
 // Mirrors "staging per plugin › the closure rule checks a request as a real bind does, the kept provider's host address included (Astra)".
 func TestStagingPerPluginTheClosureRuleChecksARequestAsARealBindDoesTheKeptProvidersHostAddressIncluded(t *testing.T) {
+	t.Parallel()
 	// The provider's own code places every id but 1 on another host; the consumer's contract computes this host.
 	provided := mustContract(declareRemote("app.provider", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
@@ -545,6 +558,7 @@ func TestStagingPerPluginTheClosureRuleChecksARequestAsARealBindDoesTheKeptProvi
 
 // Mirrors "staging per plugin › the closure rule covers a name nobody serves while a plugin failed, and runs to a fixpoint".
 func TestStagingPerPluginTheClosureRuleCoversANameNobodyServesWhileAPluginFailedAndRunsToAFixpoint(t *testing.T) {
+	t.Parallel()
 	middleType := mustContract(declareLocal("app.middle", contracts.LocalDeclaration{Version: 2, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	topType := mustContract(declareLocal("app.top", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	host := newHost(t, HostOptions{OnError: noopOnError})
@@ -584,6 +598,7 @@ func TestStagingPerPluginTheClosureRuleCoversANameNobodyServesWhileAPluginFailed
 
 // Mirrors "staging per plugin › without a failing plugin, a request that does not bind is an ordinary wait: the consumer applies and parks".
 func TestStagingPerPluginWithoutAFailingPluginARequestThatDoesNotBindIsAnOrdinaryWaitTheConsumerAppliesAndParks(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@test/notes", Facet: stagingNotes(1, 1)}, {Name: "@test/view", Facet: stagingViewFacet(1, "old")}}, background))
@@ -605,6 +620,7 @@ func TestStagingPerPluginWithoutAFailingPluginARequestThatDoesNotBindIsAnOrdinar
 
 // Mirrors "staging per plugin › a type moving between plugins while its old owner fails: the new owner collides and keeps its old code too".
 func TestStagingPerPluginATypeMovingBetweenPluginsWhileItsOldOwnerFailsTheNewOwnerCollidesAndKeepsItsOldCodeToo(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@test/a", Facet: stagingNotes(1, 1)}, {Name: "@test/b", Facet: DefineFacet(func(FacetHost, FacetSelf) error { return nil })}}, background))

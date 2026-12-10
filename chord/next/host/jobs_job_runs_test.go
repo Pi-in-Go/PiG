@@ -32,6 +32,7 @@ func setOutput(ctx JobCtx, output string, options ChangeOptions) error {
 
 // job.test.ts › self.job › is declared once per job name, only while the factory runs
 func TestSelfJobIsDeclaredOncePerJobNameOnlyWhileTheFactoryRuns(t *testing.T) {
+	t.Parallel()
 	var later Self
 	host, errs := jobsLoaded(t, func(h FacetHost) error {
 		return h.Serve(jobItemType, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -58,6 +59,7 @@ func TestSelfJobIsDeclaredOncePerJobNameOnlyWhileTheFactoryRuns(t *testing.T) {
 
 // job.test.ts › run › gets a ctx with the run's id, the host's principal for a local object, and no state without one
 func TestRunGetsACtxWithTheRunsIDTheHostsPrincipalForALocalObjectAndNoStateWithoutOne(t *testing.T) {
+	t.Parallel()
 	type seen struct {
 		id        string
 		principal data.Principal
@@ -89,6 +91,7 @@ func TestRunGetsACtxWithTheRunsIDTheHostsPrincipalForALocalObjectAndNoStateWitho
 
 // job.test.ts › run › reads and changes its state document; `running` carries it
 func TestRunReadsAndChangesItsStateDocumentRunningCarriesIt(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	var mu sync.Mutex
 	var values []string
@@ -136,6 +139,7 @@ var jobMany = mustDefineJob(DefineJob("app.many", JobOptions{
 
 // job.test.ts › run › keeps its state documents apart from the object's own documents of the same definition
 func TestRunKeepsItsStateDocumentsApartFromTheObjectsOwnDocumentsOfTheSameDefinition(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	var started sync.WaitGroup
 	started.Add(2)
@@ -174,6 +178,7 @@ func TestRunKeepsItsStateDocumentsApartFromTheObjectsOwnDocumentsOfTheSameDefini
 
 // job.test.ts › run › refuses state changes once run settled (released), and never recreates the retired document
 func TestRunRefusesStateChangesOnceRunSettledReleasedAndNeverRecreatesTheRetiredDocument(t *testing.T) {
+	t.Parallel()
 	var captured JobCtx
 	var mu sync.Mutex
 	var inFinish struct {
@@ -218,6 +223,7 @@ func TestRunRefusesStateChangesOnceRunSettledReleasedAndNeverRecreatesTheRetired
 
 // job.test.ts › run › commits a change still waiting for the line when run settles, before the outcome is recorded
 func TestRunCommitsAChangeStillWaitingForTheLineWhenRunSettlesBeforeTheOutcomeIsRecorded(t *testing.T) {
+	t.Parallel()
 	goRun, line, entered := newJobGate(), newJobGate(), newJobGate()
 	returned := make(chan struct{})
 	var fixture *jobFixture
@@ -261,6 +267,7 @@ func TestRunCommitsAChangeStillWaitingForTheLineWhenRunSettlesBeforeTheOutcomeIs
 
 // job.test.ts › run › commits changes made after an abort while run stops; a throw then ends aborted, not threw
 func TestRunCommitsChangesMadeAfterAnAbortWhileRunStopsAThrowThenEndsAbortedNotThrew(t *testing.T) {
+	t.Parallel()
 	started := newJobGate()
 	fixture := declaredJob(t, jobShell, func(Self, *singletonDoc) JobImplementation {
 		return JobImplementation{Run: func(_ any, ctx JobCtx) (any, error) {
@@ -288,6 +295,7 @@ func TestRunCommitsChangesMadeAfterAnAbortWhileRunStopsAThrowThenEndsAbortedNotT
 
 // job.test.ts › run › keeps a result returned after an abort
 func TestRunKeepsAResultReturnedAfterAnAbort(t *testing.T) {
+	t.Parallel()
 	started := newJobGate()
 	fixture := echoJob(t, JobImplementation{Run: func(args any, ctx JobCtx) (any, error) {
 		started.Open()
@@ -304,6 +312,7 @@ func TestRunKeepsAResultReturnedAfterAnAbort(t *testing.T) {
 
 // job.test.ts › run › ends threw when run throws, reported as job_failed; a plain error becomes PluginError internal
 func TestRunEndsThrewWhenRunThrowsReportedAsJobFailedAPlainErrorBecomesPluginErrorInternal(t *testing.T) {
+	t.Parallel()
 	plugin := data.NewPluginError("quota", "too many")
 	fixture := echoJob(t, JobImplementation{Run: func(args any, _ JobCtx) (any, error) {
 		if textOf(args) == "plugin" {
@@ -336,6 +345,7 @@ func TestRunEndsThrewWhenRunThrowsReportedAsJobFailedAPlainErrorBecomesPluginErr
 
 // job.test.ts › run › releases its ctx.get references when it settles
 func TestRunReleasesItsCtxGetReferencesWhenItSettles(t *testing.T) {
+	t.Parallel()
 	other := mustContract(contracts.Local("app.other", contracts.LocalDeclaration{
 		Version: 1,
 		Params:  contracts.Params{contracts.Prop("id", contracts.Int())},
@@ -376,6 +386,7 @@ func TestRunReleasesItsCtxGetReferencesWhenItSettles(t *testing.T) {
 
 // job.test.ts › run › that ignores its signal at the object's end is drained up to closeTimeout; its later changes are refused
 func TestRunThatIgnoresItsSignalAtTheObjectsEndIsDrainedUpToCloseTimeoutItsLaterChangesAreRefused(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	late := make(chan error, 1)
 	started := newJobGate()
@@ -400,6 +411,7 @@ func TestRunThatIgnoresItsSignalAtTheObjectsEndIsDrainedUpToCloseTimeoutItsLater
 
 // job.test.ts › run › may start the same job again from run (recursion): a new run
 func TestRunMayStartTheSameJobAgainFromRunRecursionANewRun(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	ids := map[string]bool{}
 	var job JobHandle
@@ -425,6 +437,7 @@ func TestRunMayStartTheSameJobAgainFromRunRecursionANewRun(t *testing.T) {
 
 // job.test.ts › finish › gets each outcome kind; the record, key and state document go in its commit, atomically with its writes
 func TestFinishGetsEachOutcomeKindTheRecordKeyAndStateDocumentGoInItsCommitAtomicallyWithItsWrites(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var outcomes []string
 	fixture := declaredJob(t, jobShell, func(_ Self, log *singletonDoc) JobImplementation {
@@ -494,6 +507,7 @@ func TestFinishGetsEachOutcomeKindTheRecordKeyAndStateDocumentGoInItsCommitAtomi
 
 // job.test.ts › finish › only cleans up without a finish
 func TestFinishOnlyCleansUpWithoutAFinish(t *testing.T) {
+	t.Parallel()
 	fixture := declaredJob(t, jobShell, func(Self, *singletonDoc) JobImplementation {
 		return JobImplementation{Run: func(any, JobCtx) (any, error) { return exitResult(3), nil }}
 	}, jobHostOptions{})
@@ -521,6 +535,7 @@ func advanceBackoff(t *testing.T, loop *virtualLoop, delay int64) {
 
 // job.test.ts › finish › throwing › is retried after 1 s doubling, each failure reported; a later success finishes the run
 func TestFinishThrowingIsRetriedAfter1SDoublingEachFailureReportedALaterSuccessFinishesTheRun(t *testing.T) {
+	t.Parallel()
 	loop := newVirtualLoop()
 	var mu sync.Mutex
 	var at []int64
@@ -556,6 +571,7 @@ func TestFinishThrowingIsRetriedAfter1SDoublingEachFailureReportedALaterSuccessF
 
 // job.test.ts › finish › throwing › blocks the run after five failures in a row: outcome, state and key kept, not counted; abort drops it
 func TestFinishThrowingBlocksTheRunAfterFiveFailuresInARowOutcomeStateAndKeyKeptNotCountedAbortDropsIt(t *testing.T) {
+	t.Parallel()
 	loop := newVirtualLoop()
 	fixture := declaredJob(t, jobShell, func(Self, *singletonDoc) JobImplementation {
 		return JobImplementation{
@@ -618,6 +634,7 @@ func TestFinishThrowingBlocksTheRunAfterFiveFailuresInARowOutcomeStateAndKeyKept
 
 // job.test.ts › finish › backing off › leaves no timer behind when its object ends during the backoff
 func TestFinishBackingOffLeavesNoTimerBehindWhenItsObjectEndsDuringTheBackoff(t *testing.T) {
+	t.Parallel()
 	loop := newVirtualLoop()
 	fixture := echoJob(t, JobImplementation{Run: echoRun(), Finish: func(Outcome, documents.Tx) error { return errors.New("stuck") }}, jobHostOptions{Loop: loop})
 	run := jobStart(t, fixture.Job, textArgs("a"), background)
@@ -637,6 +654,7 @@ func TestFinishBackingOffLeavesNoTimerBehindWhenItsObjectEndsDuringTheBackoff(t 
 
 // job.test.ts › finish › ignores an abort while it runs
 func TestFinishIgnoresAnAbortWhileItRuns(t *testing.T) {
+	t.Parallel()
 	g, entered := newJobGate(), newJobGate()
 	fixture := echoJob(t, JobImplementation{Run: echoRun(), Finish: func(Outcome, documents.Tx) error {
 		entered.Open()
@@ -654,6 +672,7 @@ func TestFinishIgnoresAnAbortWhileItRuns(t *testing.T) {
 
 // job.test.ts › finish › does not run when its object ends while the outcome and finish wait for the line: no call, no report
 func TestFinishDoesNotRunWhenItsObjectEndsWhileTheOutcomeAndFinishWaitForTheLineNoCallNoReport(t *testing.T) {
+	t.Parallel()
 	goRun, line, entered := newJobGate(), newJobGate(), newJobGate()
 	var mu sync.Mutex
 	var finished []string
@@ -710,6 +729,7 @@ func TestFinishDoesNotRunWhenItsObjectEndsWhileTheOutcomeAndFinishWaitForTheLine
 
 // job.test.ts › finish › is drained at the object's end when it runs: its commit is refused, nothing is reported
 func TestFinishIsDrainedAtTheObjectsEndWhenItRunsItsCommitIsRefusedNothingIsReported(t *testing.T) {
+	t.Parallel()
 	g, entered := newJobGate(), newJobGate()
 	var mu sync.Mutex
 	var events []string
@@ -752,6 +772,7 @@ func TestFinishIsDrainedAtTheObjectsEndWhenItRunsItsCommitIsRefusedNothingIsRepo
 
 // job.test.ts › running › has one entry per unsettled run, in start order, tagged by phase; a key when given
 func TestRunningHasOneEntryPerUnsettledRunInStartOrderTaggedByPhaseAKeyWhenGiven(t *testing.T) {
+	t.Parallel()
 	gates := []*jobGate{newJobGate(), newJobGate()}
 	finishing := newJobGate()
 	fixture := echoJob(t, JobImplementation{
@@ -782,6 +803,7 @@ func TestRunningHasOneEntryPerUnsettledRunInStartOrderTaggedByPhaseAKeyWhenGiven
 
 // job.test.ts › running › replaces only the entry whose state changed, with ops under its entry (cost guard: no walk of other runs)
 func TestRunningReplacesOnlyTheEntryWhoseStateChangedWithOpsUnderItsEntry(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	var mu sync.Mutex
 	contexts := map[int]JobCtx{}
@@ -833,6 +855,7 @@ func TestRunningReplacesOnlyTheEntryWhoseStateChangedWithOpsUnderItsEntry(t *tes
 
 // job.test.ts › running › does no validation, walk or compilation for a state change (cost guard)
 func TestRunningDoesNoValidationWalkOrCompilationForAStateChange(t *testing.T) {
+	t.Parallel()
 	telemetry, counting, counts := meteredHost(t)
 	g := newJobGate()
 	ctxs := make(chan JobCtx, 1)
@@ -870,6 +893,7 @@ func TestRunningDoesNoValidationWalkOrCompilationForAStateChange(t *testing.T) {
 
 // job.test.ts › running › frames record changes as splices and sets of the list
 func TestRunningFramesRecordChangesAsSplicesAndSetsOfTheList(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	fixture := echoJob(t, JobImplementation{Run: gated(g)}, jobHostOptions{})
 	job := fixture.Job
@@ -895,6 +919,7 @@ func TestRunningFramesRecordChangesAsSplicesAndSetsOfTheList(t *testing.T) {
 
 // job.test.ts › keep-alive › keeps an object without holders while runs run, and ends it after the last one and its linger
 func TestKeepAliveKeepsAnObjectWithoutHoldersWhileRunsRunAndEndsItAfterTheLastOneAndItsLinger(t *testing.T) {
+	t.Parallel()
 	// The linger (20 ms) is a window the test polls for: on the fake clock (Pi's `fakeTimers()` of its other describes, the
 	// clock Pi's own sleeps here stand for) it lasts until the test moves the clock, however long the poll takes.
 	loop := newVirtualLoop()
@@ -954,6 +979,7 @@ func TestKeepAliveKeepsAnObjectWithoutHoldersWhileRunsRunAndEndsItAfterTheLastOn
 
 // job.test.ts › keep-alive › keeps an object whose last run's finish chains another job: the chained run runs, then the object ends
 func TestKeepAliveKeepsAnObjectWhoseLastRunsFinishChainsAnotherJobTheChainedRunRunsThenTheObjectEnds(t *testing.T) {
+	t.Parallel()
 	a := mustDefineJob(DefineJob("app.a", JobOptions{
 		Version: 1, Args: contracts.Obj(contracts.Prop("text", contracts.Str())), Result: contracts.Str(),
 	}))
@@ -1020,6 +1046,7 @@ func TestKeepAliveKeepsAnObjectWhoseLastRunsFinishChainsAnotherJobTheChainedRunR
 
 // job.test.ts › keep-alive › drops blocked runs, reported, when the object ends after its last run
 func TestKeepAliveDropsBlockedRunsReportedWhenTheObjectEndsAfterItsLastRun(t *testing.T) {
+	t.Parallel()
 	loop := newVirtualLoop()
 	var job JobHandle
 	var host Host
@@ -1056,6 +1083,7 @@ func TestKeepAliveDropsBlockedRunsReportedWhenTheObjectEndsAfterItsLastRun(t *te
 
 // job.test.ts › keep-alive › keeps a lingering object when a run starts during its linger
 func TestKeepAliveKeepsALingeringObjectWhenARunStartsDuringItsLinger(t *testing.T) {
+	t.Parallel()
 	g := newJobGate()
 	var job JobHandle
 	host, _ := jobsLoaded(t, func(h FacetHost) error {
@@ -1099,6 +1127,7 @@ func panicMessage(work func()) (message string) {
 // job.test.ts › phase spans (slice 9) › traces the intent under the starter, the run and the finish under the intent; a
 // failed finish try is a retry
 func TestPhaseSpansTraceTheIntentUnderTheStarterTheRunAndTheFinishUnderTheIntentAFailedFinishTryIsARetry(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	loop := newVirtualLoop()
 	var mu sync.Mutex
@@ -1157,6 +1186,7 @@ func TestPhaseSpansTraceTheIntentUnderTheStarterTheRunAndTheFinishUnderTheIntent
 // job.test.ts › phase spans (slice 9) › keeps a run's ctx a job's under `ctx.trace`: its id and state, recorded or not
 // (review L5)
 func TestPhaseSpansKeepARunsCtxAJobsUnderCtxTraceItsIdAndStateRecordedOrNot(t *testing.T) {
+	t.Parallel()
 	for _, recorded := range []bool{true, false} {
 		type seenRun struct {
 			jobID  string
@@ -1194,6 +1224,7 @@ func TestPhaseSpansKeepARunsCtxAJobsUnderCtxTraceItsIdAndStateRecordedOrNot(t *t
 
 // job.test.ts › phase spans (slice 9) › marks a run that threw failed (`job_failed`), and an aborted one ok
 func TestPhaseSpansMarkARunThatThrewFailedJobFailedAndAnAbortedOneOk(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	fixture := echoJob(t, JobImplementation{Run: func(args any, ctx JobCtx) (any, error) {
 		if textOf(args) == "throw" {

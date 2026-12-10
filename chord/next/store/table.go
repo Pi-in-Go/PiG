@@ -214,16 +214,32 @@ func (definition *TableDefinition) Index(name string) ([]string, bool) {
 // OrderColumns checks names as key or order columns of a table whose columns are byName: existing, non-`opt` `str` or
 // `int`, no column twice (declaration policy: JavaScript callers reach it); what names the use in errors.
 func OrderColumns(byName map[string]Column, names []string, what string) ([]string, error) {
-	return checkedColumns(byName, names, what, false, "a non-opt str() or int() column")
+	return checkedColumns(byName, names, what, KeyColumnTypes, "a non-opt str() or int() column")
 }
 
 // IndexColumns checks names as the columns of an index (ERNDL-1317): as OrderColumns, and non-`opt` `bool` columns too
 // (stored as 0 and 1: an equality on one is as selective as the rows it splits).
 func IndexColumns(byName map[string]Column, names []string, what string) ([]string, error) {
-	return checkedColumns(byName, names, what, true, "a non-opt str(), int() or bool() column")
+	return checkedColumns(byName, names, what, IndexColumnTypes, "a non-opt str(), int() or bool() column")
 }
 
-func checkedColumns(byName map[string]Column, names []string, what string, allowBool bool, allowed string) ([]string, error) {
+// KeyColumnTypes are the column types of a key and an order: stored scalars that order. The applier checks recorded
+// keys by them too.
+var KeyColumnTypes = map[ColumnType]bool{
+	ColStr: true,
+	ColInt: true,
+}
+
+// IndexColumnTypes are the column types of an index: a key's, and `bool`. The applier checks recorded indexes by them
+// too.
+var IndexColumnTypes = map[ColumnType]bool{
+	ColStr:  true,
+	ColInt:  true,
+	ColBool: true,
+}
+
+// checkedColumns checks names as columns of byName of the types given (allowed names them in errors), none twice.
+func checkedColumns(byName map[string]Column, names []string, what string, types map[ColumnType]bool, allowed string) ([]string, error) {
 	seen := make(map[string]bool, len(names))
 	for _, name := range names {
 		if seen[name] {
@@ -236,8 +252,7 @@ func checkedColumns(byName map[string]Column, names []string, what string, allow
 		if !found {
 			return nil, fmt.Errorf("%s: no column %s", what, quote(name))
 		}
-		ok := !column.Optional && (column.Type == ColStr || column.Type == ColInt || (allowBool && column.Type == ColBool))
-		if !ok {
+		if column.Optional || !types[column.Type] {
 			return nil, fmt.Errorf("%s: column %s is not %s", what, quote(name), allowed)
 		}
 	}

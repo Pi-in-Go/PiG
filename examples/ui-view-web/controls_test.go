@@ -506,11 +506,11 @@ func TestPageDrawsATitleAsTheCardsHeading(t *testing.T) {
 }
 
 // TestPageHasAColourForEveryThemeToken: a view and a drawing name their colours by Pi's theme tokens, and a token the
-// page has no colour for draws nothing. Every colour of Pi's theme schema (schemas/theme.schema.json) is a custom
+// page has no colour for draws nothing. Every colour of Pi's theme schema (docs/schemas/theme.schema.json) is a custom
 // property `--pig-<token>` of the default stylesheet that the browser computes to a colour, in the light and in the
 // dark scheme.
 func TestPageHasAColourForEveryThemeToken(t *testing.T) {
-	raw, err := os.ReadFile("../../schemas/theme.schema.json")
+	raw, err := os.ReadFile("../../docs/schemas/theme.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

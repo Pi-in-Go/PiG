@@ -17,6 +17,7 @@ import (
 // --- 10-drops.ts ---------------------------------------------------------------------------------------------------
 
 func TestExample10Drops(t *testing.T) {
+	t.Parallel()
 	notes := exRemote("example.notes", contracts.Params{exProp("session", exStr())}, exServerAddress, contracts.RemoteDeclaration{
 		State: []contracts.RemoteStateEntry{contracts.StateEntry("notes", exArr(exStr()))},
 		Methods: []contracts.RemoteMethodEntry{

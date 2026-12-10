@@ -90,6 +90,7 @@ var goroutineIDSites = []goroutineIDSite{
 }
 
 func TestProductionReadsAGoroutineIDAtTheListedSitesOnlyNoTaskIsFoundByIt(t *testing.T) {
+	t.Parallel()
 	chordDir, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)

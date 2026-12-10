@@ -2080,7 +2080,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -6304,7 +6304,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -7080,8 +7080,8 @@
       ],
       "evidence": [
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/providers/bedrock/bedrock_convert_upstream_test.go#TestBedrockUpstreamConvertMessages",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream",
+        "test:ai/providers/bedrock/bedrock_convert_upstream_test.go#TestBedrockUpstreamConvertMessages"
       ]
     },
     {
@@ -9114,7 +9114,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -10017,7 +10017,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -14181,7 +14181,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -17254,7 +17254,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -17831,7 +17831,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -20694,7 +20694,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -26644,7 +26644,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -28258,7 +28258,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -29120,7 +29120,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -30995,7 +30995,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -32291,7 +32291,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -32642,7 +32642,7 @@
       "evidence": [
         "test:ai/cloudflare_stream_upstream_test.go#TestCloudflareProviderStreamsUpstream",
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/models_collection_upstream_test.go#TestModelsDeferredResolvedRequestOptionsUpstream"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -32664,7 +32664,7 @@
       "evidence": [
         "test:ai/cloudflare_stream_upstream_test.go#TestCloudflareProviderStreamsUpstream",
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/models_collection_upstream_test.go#TestModelsDeferredResolvedRequestOptionsUpstream"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -33846,7 +33846,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -34621,7 +34621,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -37432,7 +37432,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -38229,7 +38229,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -39002,7 +39002,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -39489,8 +39489,8 @@
       ],
       "evidence": [
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_request_body_oracle_test.go#TestBedrockRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -39511,8 +39511,8 @@
       ],
       "evidence": [
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_request_body_oracle_test.go#TestBedrockRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -39783,7 +39783,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -41802,7 +41802,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -43263,7 +43263,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -44836,7 +44836,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -45627,7 +45627,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -47081,7 +47081,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -48530,7 +48530,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -50507,7 +50507,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -53230,7 +53230,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -54006,8 +54006,8 @@
       ],
       "evidence": [
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/providers/bedrock/bedrock_convert_upstream_test.go#TestBedrockUpstreamConvertMessages",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream",
+        "test:ai/providers/bedrock/bedrock_convert_upstream_test.go#TestBedrockUpstreamConvertMessages"
       ]
     },
     {
@@ -56284,7 +56284,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -56967,8 +56967,8 @@
       ],
       "evidence": [
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_request_body_oracle_test.go#TestBedrockRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -56989,8 +56989,8 @@
       ],
       "evidence": [
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi",
-        "test:ai/providers/bedrock/bedrock_request_body_oracle_test.go#TestBedrockRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream",
+        "test:ai/providers/bedrock/bedrock_payload_oracle_test.go#TestBedrockConversePayloadMatchesPi"
       ]
     },
     {
@@ -57231,7 +57231,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -61516,7 +61516,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -65279,7 +65279,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -65900,7 +65900,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -68944,7 +68944,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -74974,7 +74974,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -76632,7 +76632,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -77538,7 +77538,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -79457,7 +79457,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -80753,7 +80753,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -81104,7 +81104,7 @@
       "evidence": [
         "test:ai/cloudflare_stream_upstream_test.go#TestCloudflareProviderStreamsUpstream",
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/models_collection_upstream_test.go#TestModelsDeferredResolvedRequestOptionsUpstream"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -81126,7 +81126,7 @@
       "evidence": [
         "test:ai/cloudflare_stream_upstream_test.go#TestCloudflareProviderStreamsUpstream",
         "test:ai/compat_api_streams_oracle_test.go#TestCompatAPIStreamsMatchPi",
-        "test:ai/models_collection_upstream_test.go#TestModelsDeferredResolvedRequestOptionsUpstream"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -82592,7 +82592,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -83763,7 +83763,7 @@
       "evidence": [
         "test:ai/anthropic_replaced_payload_order_oracle_test.go#TestAnthropicReplacedPayloadKeepsPiMemberOrder",
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
-        "test:ai/mistral_request_body_oracle_test.go#TestMistralRequestBodyMatchesPi"
+        "test:ai/fetch_option_upstream_test.go#TestFetchOptionUpstream"
       ]
     },
     {
@@ -108968,7 +108968,7 @@
       "evidence": [
         "test:chord/next/host/host_admission_pin_goonly_test.go#TestStartBarrierADocumentWhoseAdmissionPinsAKeyThatFailsToLoadHasItsFirstOutcome",
         "test:chord/next/host/host_admission_settle_test.go#TestDecisionSettleWait",
-        "test:chord/next/host/host_example_69_test.go#TestExample69Admission"
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -109317,7 +109317,7 @@
       "evidence": [
         "test:chord/next/link/oracle_test.go#TestWireFormatsMatchPi",
         "test:chord/next/host/host_channel_test.go#TestACodecMismatchFailsTheFirstHelloAsAProtocolErrorNamingTheExpectedCodec",
-        "test:chord/next/host/host_example_67_test.go#TestExample67Events"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -109359,7 +109359,7 @@
       "evidence": [
         "test:chord/next/documents/transaction_writes_test.go#TestTablesInATransactionUpdateAndUpdateWhereRunTheTablesExample",
         "test:chord/next/host/host_example_20_test.go#TestExample20Tables",
-        "test:chord/next/store/cache_erndl1354_test.go#TestCachedTablesStoreEndToEndERNDL1354"
+        "test:chord/next/store/apply_batch_test.go#TestApplyBatch"
       ]
     },
     {
@@ -112505,7 +112505,7 @@
       "evidence": [
         "test:chord/next/host/host_follow_test.go#TestHostFollowOverGCKeepsNoFirstValueOnceReplaced",
         "test:chord/next/host/host_host_test.go#TestHostStoreBelongsToOneOpenHostAtATime",
-        "test:chord/next/host/host_v170_test.go#TestFollowOverChangingSource"
+        "test:chord/next/host/host_reference_test.go#TestHoldDeclaredFollowSetERNDL1476"
       ]
     },
     {
@@ -112527,7 +112527,7 @@
       "evidence": [
         "test:chord/next/host/host_follow_test.go#TestHostFollowOverGCKeepsNoFirstValueOnceReplaced",
         "test:chord/next/host/host_host_test.go#TestHostStoreBelongsToOneOpenHostAtATime",
-        "test:chord/next/host/host_v170_test.go#TestFollowOverChangingSource"
+        "test:chord/next/host/host_reference_test.go#TestHoldDeclaredFollowSetERNDL1476"
       ]
     },
     {
@@ -113218,9 +113218,9 @@
         "call:chord/next/host/host_admission.go#Deny"
       ],
       "evidence": [
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps",
         "test:chord/next/host/host_example_69_test.go#TestExample69Admission",
-        "test:chord/next/host/host_route_admission_settle_test.go#TestRouteAdmissionTheVerdictOfAReleasedOrCancelledDecisionTellsNobody",
-        "test:chord/next/host/host_route_admission_test.go#TestRouteAdmissionADecisionThatChangesWhileItIsSettledEndsDeniedWheneverTheDenialArrives"
+        "test:chord/next/host/host_reference_test.go#TestGivenMemberLastGrantLacksAtReferencesEnd"
       ]
     },
     {
@@ -113240,9 +113240,9 @@
         "call:chord/next/host/host_admission.go#Deny"
       ],
       "evidence": [
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps",
         "test:chord/next/host/host_example_69_test.go#TestExample69Admission",
-        "test:chord/next/host/host_route_admission_settle_test.go#TestRouteAdmissionTheVerdictOfAReleasedOrCancelledDecisionTellsNobody",
-        "test:chord/next/host/host_route_admission_test.go#TestRouteAdmissionADecisionThatChangesWhileItIsSettledEndsDeniedWheneverTheDenialArrives"
+        "test:chord/next/host/host_reference_test.go#TestGivenMemberLastGrantLacksAtReferencesEnd"
       ]
     },
     {
@@ -119002,9 +119002,9 @@
         "call:chord/next/contracts/schema.go#ListOf"
       ],
       "evidence": [
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476",
         "test:chord/next/contracts/followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_ordered_erndl1317_test.go#TestOrderedListEndToEndERNDL1317"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -119029,9 +119029,9 @@
         "call:chord/next/contracts/schema.go#ListOf"
       ],
       "evidence": [
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476",
         "test:chord/next/contracts/followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_ordered_erndl1317_test.go#TestOrderedListEndToEndERNDL1317"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -119051,9 +119051,9 @@
         "call:chord/next/host/host_attempt.go#attempt.List"
       ],
       "evidence": [
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
         "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_list_test.go#TestListDeclarationAndMemory",
-        "test:chord/next/host/host_list_test.go#TestListPages"
+        "test:chord/next/host/host_list_test.go#TestListDeclarationAndMemory"
       ]
     },
     {
@@ -120460,9 +120460,9 @@
         "call:chord/next/host/host_admission.go#Decision.LiveQuery"
       ],
       "evidence": [
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
         "test:chord/next/host/host_example_69_test.go#TestExample69Admission",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_named_query_old_code_test.go#TestNamedQueryAPluginKeepsItsOldCodeWhenItsNewFactoryDeclaresAReadWrongly"
+        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -120938,7 +120938,7 @@
       "evidence": [
         "test:chord/nextnode/app/users_upstream_test.go#TestUsersKeepAccountsByIDWithTheAppsProfileListedUpdatedRemovedAndKeptAcrossStarts",
         "test:chord/next/contracts/cached_erndl1354_test.go#TestCachedFactsAndMemberERNDL1354",
-        "test:chord/next/contracts/existing_fingerprints_test.go#TestFingerprintsOfContractsWithoutQueriesMatchPi"
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476"
       ]
     },
     {
@@ -122375,8 +122375,8 @@
         "call:chord/next/host/host_named_query.go#OwnQuery.decode"
       ],
       "evidence": [
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
         "test:chord/next/host/host_example_69_test.go#TestExample69Admission",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
         "test:chord/next/host/host_named_query_test.go#TestNamedQueryTheMappingsProjectionGetsOnlyTheColumnsReadsAndPartnerReadsListAlsoWhenTheQueryOrdersOrMatchesByOthers"
       ]
     },
@@ -122811,7 +122811,7 @@
       "evidence": [
         "test:chord/next/contracts/proof_chord_test.go#TestQueriesMemberHoldsItsItemAndArgumentsAndRefusesAnOptionalItem",
         "test:chord/next/contracts/queries_fingerprint_test.go#TestQueriesFingerprintsMatchPi",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -122833,7 +122833,7 @@
       "evidence": [
         "test:chord/next/contracts/proof_chord_test.go#TestQueriesMemberHoldsItsItemAndArgumentsAndRefusesAnOptionalItem",
         "test:chord/next/contracts/queries_fingerprint_test.go#TestQueriesFingerprintsMatchPi",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases"
       ]
     },
     {
@@ -122933,9 +122933,9 @@
         "call:chord/next/host/host_attempt.go#attempt.Queries"
       ],
       "evidence": [
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
         "test:chord/next/host/host_example_69_test.go#TestExample69Admission",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
-        "test:chord/next/host/host_named_query_old_code_test.go#TestNamedQueryAPluginKeepsItsOldCodeWhenItsNewFactoryDeclaresAReadWrongly"
+        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
       ]
     },
     {
@@ -123191,8 +123191,8 @@
       ],
       "evidence": [
         "test:chord/next/documents/transaction_writes_test.go#TestTablesInATransactionUpdateAndUpdateWhereRunTheTablesExample",
-        "test:chord/next/host/host_example_20_test.go#TestExample20Tables",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
+        "test:chord/next/host/host_example_20_test.go#TestExample20Tables"
       ]
     },
     {
@@ -123213,8 +123213,8 @@
       ],
       "evidence": [
         "test:chord/next/documents/transaction_writes_test.go#TestTablesInATransactionUpdateAndUpdateWhereRunTheTablesExample",
-        "test:chord/next/host/host_example_20_test.go#TestExample20Tables",
-        "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
+        "test:chord/next/host/host_example_20_test.go#TestExample20Tables"
       ]
     },
     {
@@ -123257,8 +123257,8 @@
       ],
       "evidence": [
         "test:chord/next/documents/transaction_writes_test.go#TestTablesInATransactionUpdateAndUpdateWhereRunTheTablesExample",
-        "test:chord/next/host/host_example_20_test.go#TestExample20Tables",
-        "test:chord/next/host/host_example_66_test.go#TestExample66HostData"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
+        "test:chord/next/host/host_example_20_test.go#TestExample20Tables"
       ]
     },
     {
@@ -123279,8 +123279,8 @@
       ],
       "evidence": [
         "test:chord/next/documents/transaction_writes_test.go#TestTablesInATransactionUpdateAndUpdateWhereRunTheTablesExample",
-        "test:chord/next/host/host_example_20_test.go#TestExample20Tables",
-        "test:chord/next/host/host_example_66_test.go#TestExample66HostData"
+        "test:chord/next/host/host_example_100_test.go#TestExample100FollowLeases",
+        "test:chord/next/host/host_example_20_test.go#TestExample20Tables"
       ]
     },
     {
@@ -123765,7 +123765,7 @@
       "evidence": [
         "test:chord/watch_upstream_test.go#TestNativeWatchableWatchHoldsTheCurrentValueThenOneFramePerNewValueAndEndsWithItsContext",
         "test:chord/next/host/host_adapted_events_test.go#TestAdaptedEventsBindWithARemovedEventMemberAndReceiveNoneOfItTheUnchangedOnesAsTheyAre",
-        "test:chord/next/host/host_delegate_test.go#TestDelegateHoldsKeepTheirOrderAcrossTheDelegatesRestartAndTheServersTypesNeverMove"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -123830,7 +123830,7 @@
       "evidence": [
         "test:chord/watch_upstream_test.go#TestNativeWatchableWatchHoldsTheCurrentValueThenOneFramePerNewValueAndEndsWithItsContext",
         "test:chord/next/host/host_adapted_events_test.go#TestAdaptedEventsBindWithARemovedEventMemberAndReceiveNoneOfItTheUnchangedOnesAsTheyAre",
-        "test:chord/next/host/host_events_test.go#TestEventsCostAContractWithoutEventMembersCostsNoEventBookkeepingPerBindingHereOrOverALink"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive"
       ]
     },
     {
@@ -124899,8 +124899,8 @@
       ],
       "evidence": [
         "test:chord/next/host/host_adapted_test.go#TestAnOlderConsumerOfAProvidersAcceptedVersionReadsKeyedMembersMappedPerKeyGetWatchAndAFactorysAtKey",
-        "test:chord/next/host/host_attempt_test.go#TestAttemptParkedAttemptsGoOnPastTheDependencyCheckADependencyLeavingLiveDuringTheOwnStepsChangesNothingR18",
-        "test:chord/next/host/host_attempt_test.go#TestAttemptParkedAttemptsPauseTheReadyTimeoutDeadlineWhileParkedTheOwnStepsGetTheBudgetLeft"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive",
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -124921,8 +124921,8 @@
       ],
       "evidence": [
         "test:chord/next/host/host_adapted_test.go#TestAnOlderConsumerOfAProvidersAcceptedVersionReadsKeyedMembersMappedPerKeyGetWatchAndAFactorysAtKey",
-        "test:chord/next/host/host_attempt_test.go#TestAttemptParkedAttemptsGoOnPastTheDependencyCheckADependencyLeavingLiveDuringTheOwnStepsChangesNothingR18",
-        "test:chord/next/host/host_attempt_test.go#TestAttemptParkedAttemptsPauseTheReadyTimeoutDeadlineWhileParkedTheOwnStepsGetTheBudgetLeft"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive",
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -125356,7 +125356,7 @@
         "public-api:chord/next/host/host_attempt.go#Self.Writable"
       ],
       "evidence": [
-        "test:chord/next/host/host_list_test.go#TestListPages"
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -125376,7 +125376,7 @@
         "public-api:chord/next/host/host_attempt.go#Self.Writable"
       ],
       "evidence": [
-        "test:chord/next/host/host_list_test.go#TestListPages"
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -127200,8 +127200,8 @@
       ],
       "evidence": [
         "test:chord/next/host/host_adapted_test.go#TestAnOlderConsumerOfAProvidersAcceptedVersionReadsKeyedMembersMappedPerKeyGetWatchAndAFactorysAtKey",
-        "test:chord/next/host/host_attempt_test.go#TestAttemptParkedAttemptsGoOnPastTheDependencyCheckADependencyLeavingLiveDuringTheOwnStepsChangesNothingR18",
-        "test:chord/next/host/host_attempt_test.go#TestAttemptParkedAttemptsPauseTheReadyTimeoutDeadlineWhileParkedTheOwnStepsGetTheBudgetLeft"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive",
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -127222,8 +127222,8 @@
       ],
       "evidence": [
         "test:chord/next/host/host_adapted_test.go#TestAnOlderConsumerOfAProvidersAcceptedVersionReadsKeyedMembersMappedPerKeyGetWatchAndAFactorysAtKey",
-        "test:chord/next/host/host_attempt_test.go#TestAttemptParkedAttemptsGoOnPastTheDependencyCheckADependencyLeavingLiveDuringTheOwnStepsChangesNothingR18",
-        "test:chord/next/host/host_attempt_test.go#TestAttemptParkedAttemptsPauseTheReadyTimeoutDeadlineWhileParkedTheOwnStepsGetTheBudgetLeft"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive",
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -127791,7 +127791,7 @@
         "public-api:chord/next/host/host_attempt.go#Self.Writable"
       ],
       "evidence": [
-        "test:chord/next/host/host_list_test.go#TestListPages"
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -127811,7 +127811,7 @@
         "public-api:chord/next/host/host_attempt.go#Self.Writable"
       ],
       "evidence": [
-        "test:chord/next/host/host_list_test.go#TestListPages"
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -130927,6 +130927,7 @@
         "call:chord/next/contracts/schema.go#WhileFollowed"
       ],
       "evidence": [
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476",
         "test:chord/next/contracts/followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
         "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
       ]
@@ -130948,6 +130949,7 @@
         "call:chord/next/contracts/schema.go#WhileFollowed"
       ],
       "evidence": [
+        "test:chord/next/contracts/declare_test.go#TestFollowedNamesERNDL1476",
         "test:chord/next/contracts/followed_erndl1242_test.go#TestFollowedMembersERNDL1242",
         "test:chord/next/host/host_followed_erndl1242_test.go#TestFollowedMembersERNDL1242"
       ]
@@ -130991,7 +130993,7 @@
       "evidence": [
         "test:chord/watch_upstream_test.go#TestNativeWatchableWatchHoldsTheCurrentValueThenOneFramePerNewValueAndEndsWithItsContext",
         "test:chord/next/host/host_adapted_events_test.go#TestAdaptedEventsBindWithARemovedEventMemberAndReceiveNoneOfItTheUnchangedOnesAsTheyAre",
-        "test:chord/next/host/host_delegate_test.go#TestDelegateHoldsKeepTheirOrderAcrossTheDelegatesRestartAndTheServersTypesNeverMove"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -131012,7 +131014,7 @@
         "public-api:chord/next/state/writable.go#Writable.Set"
       ],
       "evidence": [
-        "test:chord/next/host/remote_provider_test.go#TestProviderOneMessagePerLinkPerCommit"
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -131032,7 +131034,7 @@
         "public-api:chord/next/state/writable.go#Writable.Set"
       ],
       "evidence": [
-        "test:chord/next/host/remote_provider_test.go#TestProviderOneMessagePerLinkPerCommit"
+        "test:chord/next/host/host_admission_test.go#TestAdmissionWhatADenialKeeps"
       ]
     },
     {
@@ -131054,7 +131056,7 @@
       "evidence": [
         "test:chord/watch_upstream_test.go#TestNativeWatchableWatchHoldsTheCurrentValueThenOneFramePerNewValueAndEndsWithItsContext",
         "test:chord/next/host/host_adapted_events_test.go#TestAdaptedEventsBindWithARemovedEventMemberAndReceiveNoneOfItTheUnchangedOnesAsTheyAre",
-        "test:chord/next/host/host_events_test.go#TestEventsCostAContractWithoutEventMembersCostsNoEventBookkeepingPerBindingHereOrOverALink"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive"
       ]
     },
     {
@@ -149336,7 +149338,7 @@
       "evidence": [
         "test:chord/watch_upstream_test.go#TestNativeWatchableWatchHoldsTheCurrentValueThenOneFramePerNewValueAndEndsWithItsContext",
         "test:chord/next/host/host_adapted_events_test.go#TestAdaptedEventsBindWithARemovedEventMemberAndReceiveNoneOfItTheUnchangedOnesAsTheyAre",
-        "test:chord/next/host/host_delegate_test.go#TestDelegateHoldsKeepTheirOrderAcrossTheDelegatesRestartAndTheServersTypesNeverMove"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -149359,7 +149361,7 @@
       "evidence": [
         "test:chord/watch_upstream_test.go#TestNativeWatchableWatchHoldsTheCurrentValueThenOneFramePerNewValueAndEndsWithItsContext",
         "test:chord/next/host/host_adapted_events_test.go#TestAdaptedEventsBindWithARemovedEventMemberAndReceiveNoneOfItTheUnchangedOnesAsTheyAre",
-        "test:chord/next/host/host_events_test.go#TestEventsCostAContractWithoutEventMembersCostsNoEventBookkeepingPerBindingHereOrOverALink"
+        "test:chord/next/host/host_adapted_test.go#TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive"
       ]
     },
     {
@@ -150600,8 +150602,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockLocationIsTheSameWhateverTheEnvironment"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -150623,8 +150625,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/app/app_close_test.go#TestAppCloseStopsAtTheFirstFailedStepAndLeavesTheLaterStepsUndone",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters"
       ]
     },
     {
@@ -150645,8 +150647,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockLocationIsTheSameWhateverTheEnvironment"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -151287,8 +151289,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockLocationIsTheSameWhateverTheEnvironment"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -151310,8 +151312,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/app/app_close_test.go#TestAppCloseStopsAtTheFirstFailedStepAndLeavesTheLaterStepsUndone",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestClearStaleLockAtKeepsAHeldLocksFileAndDoesNothingWithoutAFileOrForAbstractSocketsAndPipes",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestClearStaleLockAtRemovesASocketFileNobodyAcceptsOnAndTheLockCanBeTakenAgain"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters"
       ]
     },
     {
@@ -151332,8 +151334,8 @@
       ],
       "evidence": [
         "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockForgetsAWaiterWhoseConnectionClosedBeforeItsOwnRelease",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockMakesASecondTakerWaitUntilTheHolderReleasesThenTakesIt",
-        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockReleaseReturnsAfterAWaitersAbortEveryTime"
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockHoldersDeathWakesWaiters",
+        "test:chord/nextnode/workers/workers_lock_test.go#TestProcessLockLocationIsTheSameWhateverTheEnvironment"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -182798,9 +182800,9 @@
         "call:internal/packagemanager/package_manager.go#PackageManager.CheckForAvailableUpdates"
       ],
       "evidence": [
+        "test:coding/cli/package_reconcile_upstream_test.go#TestUpdateDoesNotInstallOrCheckAutoloadDisabledProjectDeltasOverUserPackages",
         "test:coding/cli/package_update_cases_upstream_test.go#TestPackageAvailableUpdatesOriginal",
-        "test:coding/cli/package_registry_scope_test.go#TestNpmMetadataLookupScope",
-        "test:coding/cli/package_update_results_test.go#TestPackageAvailableUpdatesResults"
+        "test:coding/cli/package_registry_scope_test.go#TestNpmMetadataLookupScope"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -182821,9 +182823,9 @@
         "call:internal/packagemanager/package_manager.go#PackageManager.CheckForAvailableUpdates"
       ],
       "evidence": [
+        "test:coding/cli/package_reconcile_upstream_test.go#TestUpdateDoesNotInstallOrCheckAutoloadDisabledProjectDeltasOverUserPackages",
         "test:coding/cli/package_update_cases_upstream_test.go#TestPackageAvailableUpdatesOriginal",
-        "test:coding/cli/package_registry_scope_test.go#TestNpmMetadataLookupScope",
-        "test:coding/cli/package_update_results_test.go#TestPackageAvailableUpdatesResults"
+        "test:coding/cli/package_registry_scope_test.go#TestNpmMetadataLookupScope"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },

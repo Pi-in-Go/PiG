@@ -133,6 +133,7 @@ func receiverName(expression ast.Expr) string {
 }
 
 func TestEveryAwaitOfATaskIsClassifiedAgainstTheTurnRule(t *testing.T) {
+	t.Parallel()
 	found := foundAwaitSites(t)
 	listed := map[[3]string]awaitSite{}
 	for _, site := range awaitSites {

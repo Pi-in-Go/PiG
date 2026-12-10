@@ -91,6 +91,7 @@ func evNode(t *testing.T) *NodeHost {
 // subscribed gets every emit in order (events.test.ts "delivers a turn's emits in one flush ..., in order"): the type is
 // whole inside the Node host.
 func TestANodePluginDeclaresAnEventMemberAndItsEmitsReachASubscriberOnTheNodeHost(t *testing.T) {
+	t.Parallel()
 	node := evNode(t)
 	listener, err := node.Get(background, evListener, delta.NewJsonObject(0), host.GetOptions{})
 	if err != nil {

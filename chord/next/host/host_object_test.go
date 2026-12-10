@@ -111,6 +111,7 @@ func (f *flakyFactory) factory(loop eventLoop, fails func(attempt int) bool, gat
 // --- identity and lifetime ---------------------------------------------------------------------------------------
 
 func TestObjectIdentityOneObjectPerParamsKeyAParamsTypeLivesFromItsFirstGetToItsLastRelease(t *testing.T) {
+	t.Parallel()
 	var factory atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := h.Serve(objStore, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -159,6 +160,7 @@ func TestObjectIdentityOneObjectPerParamsKeyAParamsTypeLivesFromItsFirstGetToIts
 }
 
 func TestObjectIdentityKeepsATypeWithEmptyParamsAcrossReleases(t *testing.T) {
+	t.Parallel()
 	var factory atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(objStore, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -177,6 +179,7 @@ func TestObjectIdentityKeepsATypeWithEmptyParamsAcrossReleases(t *testing.T) {
 }
 
 func TestObjectIdentityDropsAnEndedObjectsDocumentsAndDetachesItsDerivesFromOtherObjectsMembers(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := h.Serve(objStore, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -200,6 +203,10 @@ func TestObjectIdentityDropsAnEndedObjectsDocumentsAndDetachesItsDerivesFromOthe
 	must(t, err)
 	page.Release()
 	<-watch.Closed()
+	// Wait for the ended page's background teardown (tearDownAfter) to finish releasing its references
+	// before mutating store; otherwise takeLastState() on the page's store reference can read store.count
+	// after store.Call("add") dirties it (mirrors JS microtask settling on await watch.closed).
+	quiesce(host.(*chordHost).loop())
 	before := meter.Counts()["chord.derive.computes"]
 	_, err = store.Call("add", jsonObject("text", "x"), background)
 	must(t, err)
@@ -212,6 +219,7 @@ func TestObjectIdentityDropsAnEndedObjectsDocumentsAndDetachesItsDerivesFromOthe
 // --- retries ----------------------------------------------------------------------------------------------------------
 
 func TestObjectRetriesRetryATransientFailureAfter1sDoublingUpTo60sAndStartOverAfterASuccess(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var flaky flakyFactory
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -248,6 +256,7 @@ func TestObjectRetriesRetryATransientFailureAfter1sDoublingUpTo60sAndStartOverAf
 }
 
 func TestObjectRetriesShareOneAttemptAmongConcurrentGets(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var flaky flakyFactory
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -264,6 +273,7 @@ func TestObjectRetriesShareOneAttemptAmongConcurrentGets(t *testing.T) {
 }
 
 func TestObjectRetriesNeverRetryABrokenFailureANewObjectAfterItsEndTriesAtOnce(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var bug atomic.Int32
 	failing := func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) {
@@ -294,6 +304,7 @@ func TestObjectRetriesNeverRetryABrokenFailureANewObjectAfterItsEndTriesAtOnce(t
 }
 
 func TestObjectRetriesEndAFailedObjectWithItsLastReferenceItsBackoffEntryExpiresOnItsOwn(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var flaky flakyFactory
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -328,6 +339,7 @@ func TestObjectRetriesEndAFailedObjectWithItsLastReferenceItsBackoffEntryExpires
 }
 
 func TestObjectRetriesMakeAGetRightAfterAFailureWaitForTheScheduledRetry(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var flaky flakyFactory
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -357,6 +369,7 @@ func TestObjectRetriesMakeAGetRightAfterAFailureWaitForTheScheduledRetry(t *test
 }
 
 func TestObjectRetriesStartANewInstanceOnlyAfterThePreviousOneClosed(t *testing.T) {
+	t.Parallel()
 	closing := newSignal()
 	var factory atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -386,6 +399,7 @@ func TestObjectRetriesStartANewInstanceOnlyAfterThePreviousOneClosed(t *testing.
 // --- parked on dependencies -------------------------------------------------------------------------------------------
 
 func TestObjectParkedParksADependentOfAFailedDependencyFailedWaitingNamingItWithNoTimerItGoesOnWhenTheDependencyIsLive(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var core flakyFactory
 	var viewerTimes flakyFactory
@@ -429,6 +443,7 @@ func TestObjectParkedParksADependentOfAFailedDependencyFailedWaitingNamingItWith
 }
 
 func TestObjectParkedKeepsItsReferencesWhileParkedAGetterRejectsWithTheWaitingCauseAtItsDeadlineReleasingEndsTheWait(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var svc, viewer flakyFactory
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -462,6 +477,7 @@ func TestObjectParkedKeepsItsReferencesWhileParkedAGetterRejectsWithTheWaitingCa
 }
 
 func TestObjectParkedShowsEveryChangeOfADependencyLoadingFailedANewCauseLoadingAgainLive(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var cores atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -502,6 +518,7 @@ func TestObjectParkedShowsEveryChangeOfADependencyLoadingFailedANewCauseLoadingA
 }
 
 func TestObjectParkedPassesARetryOnToItsBrokenDependencyOnceThroughADiamond(t *testing.T) {
+	t.Parallel()
 	top := mustContract(contracts.Local("app.top", contracts.LocalDeclaration{Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	left := mustContract(contracts.Local("app.left", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
@@ -551,6 +568,7 @@ func TestObjectParkedPassesARetryOnToItsBrokenDependencyOnceThroughADiamond(t *t
 }
 
 func TestObjectParkedFailsEveryObjectOfACycleBrokenNoneIsRetried(t *testing.T) {
+	t.Parallel()
 	ping := mustContract(contracts.Local("app.ping", contracts.LocalDeclaration{Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	pong := mustContract(contracts.Local("app.pong", contracts.LocalDeclaration{Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	loop := newScopeLoop()
@@ -581,6 +599,7 @@ func TestObjectParkedFailsEveryObjectOfACycleBrokenNoneIsRetried(t *testing.T) {
 }
 
 func TestObjectCycleChecksStayLinearOnSharedDependenciesALayeredGraphEveryObjectDependingOnTheWholeNextLayer(t *testing.T) {
+	t.Parallel()
 	layer := mustContract(contracts.Local("app.layer", contracts.LocalDeclaration{
 		Version: 1,
 		Params:  contracts.Params{contracts.Prop("layer", contracts.Int()), contracts.Prop("index", contracts.Int())},
@@ -621,6 +640,7 @@ func nOnlyDepth(n delta.JsonValue) contracts.MembersImplementation {
 // --- GC ---------------------------------------------------------------------------------------------------------------
 
 func TestObjectGCCollectsAnEndedObjectWithItsDocumentsDerivesAndWatches(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var attempts []weak.Pointer[attempt]
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -660,6 +680,7 @@ func TestObjectGCCollectsAnEndedObjectWithItsDocumentsDerivesAndWatches(t *testi
 }
 
 func TestObjectGCOfFailedObjectsCollectsOneAfterItsLastReferenceWhileItsBackoffEntryExistsTheEntryExpiresOnItsOwn(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var mu sync.Mutex
 	var attempts []weak.Pointer[attempt]
@@ -701,6 +722,7 @@ func TestObjectGCOfFailedObjectsCollectsOneAfterItsLastReferenceWhileItsBackoffE
 }
 
 func TestObjectGCOfAParkedChainCollectsAChainParkedOnATypeNotServedReleasedFromItsTopObjectsAttemptsAndIndexEntries(t *testing.T) {
+	t.Parallel()
 	top := mustContract(contracts.Local("app.top", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -750,6 +772,7 @@ func TestObjectGCOfAParkedChainCollectsAChainParkedOnATypeNotServedReleasedFromI
 // --- ref.retry() ----------------------------------------------------------------------------------------------------------
 
 func TestObjectRefRetrySkipsATransientFailuresBackoffWindowAnAttemptNow(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var flaky flakyFactory
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -767,6 +790,7 @@ func TestObjectRefRetrySkipsATransientFailuresBackoffWindowAnAttemptNow(t *testi
 }
 
 func TestObjectRefRetryStartsAnObjectWaitingForItsIdentitysBackoffWindowAtOnce(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var flaky flakyFactory
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -790,6 +814,7 @@ func TestObjectRefRetryStartsAnObjectWaitingForItsIdentitysBackoffWindowAtOnce(t
 }
 
 func TestObjectRefRetryIsIgnoredWhileAnAttemptRunsAndOnceLiveRace11(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	gate := newSignal()
 	var flaky flakyFactory
@@ -816,6 +841,7 @@ func TestObjectRefRetryIsIgnoredWhileAnAttemptRunsAndOnceLiveRace11(t *testing.T
 }
 
 func TestObjectRefRetryRenewsABrokenObjectForEveryReferenceRace13(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var fixed atomic.Bool
 	var factory atomic.Int32
@@ -906,6 +932,7 @@ func tallies(t *testing.T, loop *scopeLoop, linger time.Duration, open func(ctx 
 }
 
 func TestObjectLingerKeepsALiveObjectLiveForLingerAfterItsLastReleaseAGetWithinItReusesItWithItsDocuments(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	host, factory, closes := tallies(t, loop, 500*time.Millisecond, nil)
 	first := mustGet(t, host, objTally, jsonObject("id", 1.0))
@@ -930,6 +957,7 @@ func TestObjectLingerKeepsALiveObjectLiveForLingerAfterItsLastReleaseAGetWithinI
 }
 
 func TestObjectLingerAReuseCancelsTheExpiryTheHolderCountDecidesALaterReleaseStartsANewWindowRace8(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	host, _, closes := tallies(t, loop, 500*time.Millisecond, nil)
 	mustGet(t, host, objTally, jsonObject("id", 1.0)).Release()
@@ -949,6 +977,7 @@ func TestObjectLingerAReuseCancelsTheExpiryTheHolderCountDecidesALaterReleaseSta
 }
 
 func TestObjectLingerOnlyALiveObjectLingersAnActivatingOrFailedOneEndsWithItsLastReferenceRace9(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	gate, started := newSignal(), newSignal()
 	host, _, closes := tallies(t, loop, 500*time.Millisecond, func(context.Context) error { started.fire(); <-gate; return nil })
@@ -979,6 +1008,7 @@ func TestObjectLingerOnlyALiveObjectLingersAnActivatingOrFailedOneEndsWithItsLas
 }
 
 func TestObjectLingerAFailedStateMemberDoesNotEndALingeringObject(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	host, factory, closes := tallies(t, loop, 500*time.Millisecond, nil)
 	tally := mustGet(t, host, objTally, jsonObject("id", 1.0))
@@ -998,6 +1028,7 @@ func TestObjectLingerAFailedStateMemberDoesNotEndALingeringObject(t *testing.T) 
 }
 
 func TestObjectLingerHostCloseEndsALingeringObjectAtOnce(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	host, _, closes := tallies(t, loop, time.Minute, nil)
 	mustGet(t, host, objTally, jsonObject("id", 1.0)).Release()
@@ -1008,6 +1039,7 @@ func TestObjectLingerHostCloseEndsALingeringObjectAtOnce(t *testing.T) {
 }
 
 func TestObjectLingerALingeringObjectIsCollectedAfterItsExpiry(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var mu sync.Mutex
 	var refs []weak.Pointer[attempt]
@@ -1031,6 +1063,7 @@ func TestObjectLingerALingeringObjectIsCollectedAfterItsExpiry(t *testing.T) {
 // --- a failed activation's cleanup, a live object failing ------------------------------------------------------------------
 
 func TestObjectAFailedActivationsCleanupClosesTheNativesThatOpenedBeforeItReleasesItsReferencesACloseMayUseThem(t *testing.T) {
+	t.Parallel()
 	dependent := mustContract(contracts.Local("app.dependent", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -1073,6 +1106,7 @@ func TestObjectAFailedActivationsCleanupClosesTheNativesThatOpenedBeforeItReleas
 }
 
 func TestObjectALiveObjectFailingFailsBrokenCallsRejectWithTheCauseOneObjectFailedReportNativesCloseThenReferencesGo(t *testing.T) {
+	t.Parallel()
 	var events strs
 	var list *documents.Singleton
 	run := restartable(t, func(_ int, self Self) {
@@ -1120,6 +1154,7 @@ func TestObjectALiveObjectFailingFailsBrokenCallsRejectWithTheCauseOneObjectFail
 }
 
 func TestObjectALiveObjectFailingIsRecoveredByRefRetryANewAttemptTheDocumentsAsTheyWere(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var lists []*documents.Singleton
 	run := restartable(t, func(_ int, self Self) {
@@ -1155,6 +1190,7 @@ var objWho = mustContract(contracts.Local("app.who", contracts.LocalDeclaration{
 // object.test.ts: calls for a reference › run as the reference's binding's caller; a local object keeps no replica counts
 // (Pi main 47e9d74f9)
 func TestObjectCallsForAReferenceRunAsTheReferencesBindingsCallerALocalObjectKeepsNoReplicaCounts(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{Principal: ownerPrincipal(), OnError: noopOnError})
 	_, err := host.Load([]HostFacet{{Name: "@test/who", Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(objWho, func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) {

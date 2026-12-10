@@ -182,6 +182,7 @@ func lqJSON(t *testing.T, value any) string {
 
 // Cites packages/chord/src/host/attempt.ts:161 (StoreSelf.query: a live query over a table the factory declared).
 func TestLiveQueryActivationRunsTheQueryBeforeTheObjectGoesLiveOverTheRowsAlreadyStored(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	first := newBoard(t, chordStore, 3, nil)
 	for _, id := range []int{1, 2} {
@@ -199,6 +200,7 @@ func TestLiveQueryActivationRunsTheQueryBeforeTheObjectGoesLiveOverTheRowsAlread
 }
 
 func TestLiveQueryActivationARunThatFailsAtActivationFailsTheActivationBroken(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	first := newBoard(t, chordStore, 3, nil)
 	first.put(t, 1, "t1", "meta", jsonObject())
@@ -225,6 +227,7 @@ func TestLiveQueryActivationARunThatFailsAtActivationFailsTheActivationBroken(t 
 }
 
 func TestLiveQueryPublicationAnInsertAnUpdateAndADeleteReachAWatchAsOpsInTheCommitsBatch(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t, memoryStore(t), 3, nil)
 	watch, frames := exWatch(t, background, b.board.Member("items"))
 	b.put(t, 1, "a")
@@ -261,6 +264,7 @@ func TestLiveQueryPublicationAnInsertAnUpdateAndADeleteReachAWatchAsOpsInTheComm
 }
 
 func TestLiveQueryPublicationKeepsTheWindowAtItsLimitANewerRowPushesTheOldestOut(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t, memoryStore(t), 2, nil)
 	for _, id := range []int{1, 2} {
 		b.put(t, id, "t"+string(rune('0'+id)))
@@ -281,6 +285,7 @@ func TestLiveQueryPublicationKeepsTheWindowAtItsLimitANewerRowPushesTheOldestOut
 }
 
 func TestLiveQueryPublicationKeepsAnUnchangedRowTheSameObjectAcrossRunsAChangedOneNew(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t, memoryStore(t), 3, nil)
 	for _, id := range []int{1, 2} {
 		b.put(t, id, "t"+string(rune('0'+id)), "meta", jsonObject())
@@ -300,6 +305,7 @@ func TestLiveQueryPublicationKeepsAnUnchangedRowTheSameObjectAcrossRunsAChangedO
 }
 
 func TestLiveQueryPublicationACommitWritingAnotherTableRunsNoQueryAndPublishesNothing(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t, memoryStore(t), 3, nil)
 	watch, frames := exWatch(t, background, b.board.Member("items"))
 	statements := func() float64 { return b.counts()["chord.store.statements"] }
@@ -324,6 +330,7 @@ func TestLiveQueryPublicationACommitWritingAnotherTableRunsNoQueryAndPublishesNo
 }
 
 func TestLiveQueryReloadTheNewAttemptsQueryRunsAtItsActivationAndTakesOver(t *testing.T) {
+	t.Parallel()
 	queries := &lqQueries{}
 	b := newBoard(t, memoryStore(t), 3, queries)
 	for _, id := range []int{1, 2, 3} {
@@ -358,6 +365,7 @@ func TestLiveQueryReloadTheNewAttemptsQueryRunsAtItsActivationAndTakesOver(t *te
 }
 
 func TestLiveQueryDeclarationRefusals(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		what    string
 		declare func(self StoreSelf)
@@ -387,6 +395,7 @@ func TestLiveQueryDeclarationRefusals(t *testing.T) {
 }
 
 func TestLiveQueryDeclarationStagingRefusesAQueryWithoutAValidLimitThePluginKeepsItsOldCode(t *testing.T) {
+	t.Parallel()
 	b := newBoard(t, memoryStore(t), 3, nil)
 	report := reloadMust(t)(reloadApp(b.host, func(h FacetHost) error { return (&lqQueries{}).serveBoard(h, 0, nil) }))
 	if len(report.Failed) != 1 || !strings.Contains(report.Failed[0].Error.Error(), "a limit is required") {
@@ -399,6 +408,7 @@ func TestLiveQueryDeclarationStagingRefusesAQueryWithoutAValidLimitThePluginKeep
 }
 
 func TestLiveQueryFailureAFailingRunIsAFailedMemberReportedOnceTheNextGoodRunHealsIt(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	b := newBoard(t, chordStore, 3, nil)
 	b.put(t, 1, "a", "meta", jsonObject())
@@ -441,6 +451,7 @@ func TestLiveQueryFailureAFailingRunIsAFailedMemberReportedOnceTheNextGoodRunHea
 }
 
 func TestLiveQueryMemoryCollectsARestartedAttemptsQuery(t *testing.T) {
+	t.Parallel()
 	queries := &lqQueries{}
 	telemetry, ctx, _ := meteredHost(t)
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return queries.serveBoard(h, 3, nil) },

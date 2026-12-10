@@ -13,6 +13,7 @@ import (
 // load parks its object on that failure, and the object has its first outcome (object.ts:1049). Pi has no case that declares a
 // key in `admit` (admission.test.ts has none); reference.test.ts:655 is the twin of the setup for a factory. Go-only.
 func TestStartBarrierADocumentWhoseAdmissionPinsAKeyThatFailsToLoadHasItsFirstOutcome(t *testing.T) {
+	t.Parallel()
 	st := refSeeded(t)
 	address := Server.Address(nil)
 	host := newHost(t, HostOptions{Address: &address, Principal: serverPrincipal(), Store: st, OnError: func(HostError) {}})

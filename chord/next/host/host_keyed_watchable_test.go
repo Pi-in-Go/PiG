@@ -45,6 +45,7 @@ func watchFrame(value any, ops []any, retired bool) any {
 // keyed-slot.test.ts:113 and `memos.get("z", context)` at keyed-slot.test.ts:114) through KeyedWatchable.Get; the keys
 // come from the handle.
 func TestKeyedWatchableGetIsTheDocumentAtKeyNotFoundWhenAbsent(t *testing.T) {
+	t.Parallel()
 	memo := keyedDefinition(t, "notes.memo", 1, false, keyedTitleSchema, nil)
 	var made handles
 	run := restartable(t, func(_ int, self Self) { made.add(self.Document(memo).(*documents.Keyed)) }, loadedOptions{})
@@ -84,6 +85,7 @@ func TestKeyedWatchableGetIsTheDocumentAtKeyNotFoundWhenAbsent(t *testing.T) {
 // packages/chord/test/documents/keyed-slot.test.ts:235 (`memos.watch("a", context)` at keyed-slot.test.ts:240 and
 // :248) through KeyedWatchable.Watch.
 func TestKeyedWatchableWatchIsNilWhenAbsentItFollowsTheAddressThroughARetirementAndARecreation(t *testing.T) {
+	t.Parallel()
 	memo := keyedDefinition(t, "notes.memo", 1, false, keyedTitleSchema, nil)
 	var made handles
 	run := restartable(t, func(_ int, self Self) { made.add(self.Document(memo).(*documents.Keyed)) }, loadedOptions{})
@@ -143,6 +145,7 @@ func TestKeyedWatchableWatchIsNilWhenAbsentItFollowsTheAddressThroughARetirement
 // packages/chord/test/documents/keyed-slot.test.ts:309 (`memos.at("a")` at keyed-slot.test.ts:316, in the factory)
 // through KeyedWatchable.At.
 func TestKeyedWatchableAtIsInitialWhileAbsentAStateMemberDeriveAndOnSourceRetirementArrivesWithTheFlag(t *testing.T) {
+	t.Parallel()
 	memo := keyedDefinition(t, "notes.memo", 1, false, keyedTitleSchema, nil)
 	type seenCall struct {
 		title   string

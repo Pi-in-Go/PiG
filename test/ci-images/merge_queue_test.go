@@ -322,6 +322,9 @@ func TestMergeGroupRunsTheFullPlan(t *testing.T) {
 					if row.job != job {
 						continue
 					}
+					if tc.prTrimmedOS && job == "linux" && strings.HasPrefix(row.shard, "portmap-") {
+						continue
+					}
 					if tc.prTrimmedOS && job == "windows" && !strings.HasPrefix(row.shard, "native-") {
 						continue
 					}
@@ -573,7 +576,7 @@ func TestPlannerRejectsAMalformedTable(t *testing.T) {
 }
 
 // lightPlanResults are the job results of a light run that planned only the pr rows and found them green.
-var lightPlanResults = map[string]string{"FULL": "false", "RUN_NODE_RUNTIME": "false", "RUN_CHORD": "false", "RUN_DURABLE_CF_HOST": "false", "RUN_DURABLE_CONTRACT": "false", "RUN_NODE_LOADER": "false", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT": "skipped", "NODE_LOADER": "skipped", "WINDOWS_PLANNED": "false", "MACOS_PLANNED": "false", "WINDOWS": "skipped", "MACOS": "skipped"}
+var lightPlanResults = map[string]string{"FULL": "false", "RUN_NODE_RUNTIME": "false", "RUN_CHORD": "false", "RUN_DURABLE_CF_HOST": "false", "RUN_DURABLE_CONTRACT": "false", "RUN_NODE_LOADER": "false", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT_REF": "skipped", "DURABLE_CONTRACT": "skipped", "NODE_LOADER": "skipped", "WINDOWS_PLANNED": "false", "MACOS_PLANNED": "false", "WINDOWS": "skipped", "MACOS": "skipped"}
 
 // merge returns the union of the sets, later sets overriding earlier ones.
 func merge(sets ...map[string]string) map[string]string {
@@ -604,7 +607,7 @@ func ciResultRun(t *testing.T, set map[string]string, liveHead string) (string, 
 		"RUN_NODE_RUNTIME": "true", "RUN_CHORD": "true", "RUN_NODE_LOADER": "true", "RUN_ANDROID": "true", "RUN_DURABLE_CF_HOST": "true", "RUN_DURABLE_CONTRACT": "true",
 		"CHANGES": "success", "DOCS": "skipped", "BOOKKEEPING": "success", "BOOKKEEPING_HISTORY": "success", "VERIFY": "success", "NODE_RUNTIME": "success", "CHORD": "success",
 		"WINDOWS": "success", "MACOS": "success", "ANDROID": "success", "NODE_LOADER": "success",
-		"DURABLE_CF_HOST": "success", "DURABLE_CONTRACT": "success", "PREFLIGHT_PLANNED": "true", "PREFLIGHT": "success", "PREFLIGHT_PLATFORMS": "success",
+		"DURABLE_CF_HOST": "success", "DURABLE_CONTRACT_REF": "success", "DURABLE_CONTRACT": "success", "PREFLIGHT_PLANNED": "true", "PREFLIGHT": "success", "PREFLIGHT_PLATFORMS": "success",
 		"VERDICT": "success", "IMPACT_FULL": "true", "WINDOWS_PLANNED": "true", "MACOS_PLANNED": "true", "WINDOWS_IMPACT_PLANNED": "false", "MACOS_IMPACT_PLANNED": "false", "WINDOWS_IMPACT": "skipped", "MACOS_IMPACT": "skipped",
 	}
 	for name := range declared {
@@ -672,7 +675,7 @@ func TestCIResultRequiresEveryPlannedJob(t *testing.T) {
 		// job behind Bookkeeping, which is how every nightly run tested nothing.
 		{"nightly run with every job", map[string]string{"EVENT": "schedule"}, true},
 		{"nightly run whose verdict job was skipped", map[string]string{"EVENT": "schedule", "VERDICT": "skipped"}, false},
-		{"unchanged scheduled main run", map[string]string{"EVENT": "schedule", "SKIP_UNCHANGED": "true", "SKIP_REASON": "already green", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "WINDOWS": "skipped", "MACOS": "skipped", "ANDROID": "skipped", "NODE_LOADER": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT": "skipped"}, true},
+		{"unchanged scheduled main run", map[string]string{"EVENT": "schedule", "SKIP_UNCHANGED": "true", "SKIP_REASON": "already green", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "WINDOWS": "skipped", "MACOS": "skipped", "ANDROID": "skipped", "NODE_LOADER": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT_REF": "skipped", "DURABLE_CONTRACT": "skipped"}, true},
 		{"workflow_dispatch cannot skip via SKIP_UNCHANGED", map[string]string{"EVENT": "workflow_dispatch", "SKIP_UNCHANGED": "true", "PREFLIGHT": "skipped", "WINDOWS": "skipped", "MACOS": "skipped"}, false},
 		{"merge_group cannot skip via SKIP_UNCHANGED", map[string]string{"EVENT": "merge_group", "SKIP_UNCHANGED": "true", "PREFLIGHT": "skipped", "WINDOWS": "skipped", "MACOS": "skipped"}, false},
 		{"pull_request cannot skip via SKIP_UNCHANGED", merge(pullRequest, map[string]string{"SKIP_UNCHANGED": "true", "PREFLIGHT": "skipped"}), false},
@@ -682,7 +685,7 @@ func TestCIResultRequiresEveryPlannedJob(t *testing.T) {
 		{"full pull request that planned macOS but skipped it", merge(pullRequest, map[string]string{"MACOS": "skipped"}), false},
 		{"light pull request whose planned-away Windows job ran and failed", merge(pullRequest, lightPlanResults, map[string]string{"WINDOWS": "failure"}), false},
 		{"non-Go pull request skips preflight and preflight-platforms", merge(pullRequest, lightPlanResults, map[string]string{"PREFLIGHT_PLANNED": "false", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped"}), true},
-		{"docs-only merge group", map[string]string{"PRODUCT": "false", "DOCS": "success", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "WINDOWS": "skipped", "MACOS": "skipped", "ANDROID": "skipped", "NODE_LOADER": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT": "skipped"}, true},
+		{"docs-only merge group", map[string]string{"PRODUCT": "false", "DOCS": "success", "PREFLIGHT": "skipped", "PREFLIGHT_PLATFORMS": "skipped", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "WINDOWS": "skipped", "MACOS": "skipped", "ANDROID": "skipped", "NODE_LOADER": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT_REF": "skipped", "DURABLE_CONTRACT": "skipped"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			output, err := ciResultRun(t, tc.set, "")
@@ -768,7 +771,7 @@ func TestFullRunOnAnOlderHeadDoesNotCountForANewerHead(t *testing.T) {
 		t.Errorf("a run that could not read the pull request's head satisfied CI result\n%s", output)
 	}
 	// The run for the newer head is its own run: without the full plan it fails, whatever ran on the older head.
-	lightOnNew := map[string]string{"EVENT": "pull_request", "VERDICT": "success", "FULL_REQUIRED": "true", "PR_NUMBER": "7", "PR_HEAD_SHA": "newhead", "FULL": "false", "RUN_NODE_RUNTIME": "false", "RUN_CHORD": "false", "RUN_DURABLE_CF_HOST": "false", "RUN_DURABLE_CONTRACT": "false", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT": "skipped"}
+	lightOnNew := map[string]string{"EVENT": "pull_request", "VERDICT": "success", "FULL_REQUIRED": "true", "PR_NUMBER": "7", "PR_HEAD_SHA": "newhead", "FULL": "false", "RUN_NODE_RUNTIME": "false", "RUN_CHORD": "false", "RUN_DURABLE_CF_HOST": "false", "RUN_DURABLE_CONTRACT": "false", "NODE_RUNTIME": "skipped", "CHORD": "skipped", "DURABLE_CF_HOST": "skipped", "DURABLE_CONTRACT_REF": "skipped", "DURABLE_CONTRACT": "skipped"}
 	if output, err := ciResultRun(t, lightOnNew, "newhead"); err == nil {
 		t.Fatalf("a light run on newhead satisfied CI result\n%s", output)
 	}

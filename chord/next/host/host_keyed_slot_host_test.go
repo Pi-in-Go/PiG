@@ -76,6 +76,7 @@ func seedKeyed(t testing.TB, chordStore *store.ChordStore, note *documents.Docum
 
 // keyed-slot.test.ts "at(key) › only in the factory".
 func TestKeyedSlotAtKeyOnlyInTheFactory(t *testing.T) {
+	t.Parallel()
 	memo := keyedDefinition(t, "notes.memo", 1, false, keyedTitleSchema, nil)
 	var made handles
 	run := restartable(t, func(_ int, self Self) { made.add(self.Document(memo).(*documents.Keyed)) }, loadedOptions{})
@@ -89,6 +90,7 @@ func TestKeyedSlotAtKeyOnlyInTheFactory(t *testing.T) {
 // keyed-slot.test.ts "migration on access › a newer version migrates each in-memory key when it is read; a key whose
 // migrate fails fails the owner then" (the host half: the reports and the state of the reference).
 func TestKeyedSlotMigrationOnAccessANewerVersionMigratesEachInMemoryKeyWhenItIsReadAKeyWhoseMigrateFailsFailsTheOwnerThen(t *testing.T) {
+	t.Parallel()
 	var migrated strs
 	memoV1 := keyedDefinition(t, "notes.memo", 1, false, keyedTitleSchema, nil)
 	memoV2 := keyedDefinition(t, "notes.memo", 2, false, keyedTitleSchema, func(old *delta.JsonObject, _ int) (*delta.JsonObject, error) {
@@ -174,6 +176,7 @@ func failedBroken(t testing.TB, run *restartableRunner) {
 // keyed-slot.test.ts "cold keyed loads on the line › tx.retire of a cold key stored at %s fails the owner broken as a read
 // would and keeps it (R15, audit)" (the host half).
 func TestKeyedSlotColdKeyedLoadsTxRetireOfAColdKeyStoredAtANewerVersionOrAnotherFingerprintFailsTheOwnerBrokenAsAReadWouldAndKeepsIt(t *testing.T) {
+	t.Parallel()
 	note := keyedDefinition(t, "notes.note", 1, true, keyedTitleSchema, nil)
 	otherSchema := contracts.Obj(contracts.Prop("title", contracts.Str()), contracts.Prop("n", contracts.Str()))
 	for _, each := range []struct {
@@ -256,6 +259,7 @@ func (d *findHoldDatabase) Get(sql string, params ...sqlite.SqliteValue) (sqlite
 // keyed-slot.test.ts "cold keyed loads on the line › a retirement cut by its attempt's seal while it finds the document
 // fails no successor (audit)" (the host half).
 func TestKeyedSlotColdKeyedLoadsARetirementCutByItsAttemptsSealWhileItFindsTheDocumentFailsNoSuccessor(t *testing.T) {
+	t.Parallel()
 	var db *findHoldDatabase
 	chordStore := openMemoryStore(t, func(inner sqlite.SqliteDatabase) sqlite.SqliteDatabase {
 		db = &findHoldDatabase{SqliteDatabase: inner}
@@ -298,6 +302,7 @@ func TestKeyedSlotColdKeyedLoadsARetirementCutByItsAttemptsSealWhileItFindsTheDo
 // keyed-slot.test.ts "cold keyed loads on the line › a plugin migrate throwing a ChordError fails its owner like any other
 // error" (the host half).
 func TestKeyedSlotColdKeyedLoadsAPluginMigrateThrowingAChordErrorFailsItsOwnerLikeAnyOtherError(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t, true)
 	seedKeyed(t, chordStore, keyedDefinition(t, "notes.note", 1, true, keyedTitleSchema, nil), [2]string{"a", "x"})
 	v2 := keyedDefinition(t, "notes.note", 2, true, keyedTitleSchema, func(*delta.JsonObject, int) (*delta.JsonObject, error) {
@@ -316,6 +321,7 @@ func TestKeyedSlotColdKeyedLoadsAPluginMigrateThrowingAChordErrorFailsItsOwnerLi
 // keyed-slot.test.ts "cold keyed loads on the line › a key whose migrate fails fails its owner broken; the get rejects with
 // the cause" (the host half).
 func TestKeyedSlotColdKeyedLoadsAKeyWhoseMigrateFailsFailsItsOwnerBrokenTheGetRejectsWithTheCause(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t, true)
 	seedKeyed(t, chordStore, keyedDefinition(t, "notes.note", 1, true, keyedTitleSchema, nil), [2]string{"a", "x"})
 	v2 := keyedDefinition(t, "notes.note", 2, true, keyedTitleSchema, func(*delta.JsonObject, int) (*delta.JsonObject, error) {

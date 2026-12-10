@@ -14,6 +14,7 @@ import (
 // with its profile schema; the server reaches `Users`; profiles persist. The facet is a core facet of the server here (a TypeScript plugin cannot import a Go facet).
 
 func TestUsersKeepAccountsByIDWithTheAppsProfileListedUpdatedRemovedAndKeptAcrossStarts(t *testing.T) {
+	t.Parallel()
 	users, facet, err := DefineUsers(contracts.Obj(contracts.Prop("name", contracts.Str()), contracts.Prop("title", contracts.Opt(contracts.Str()))))
 	if err != nil {
 		t.Fatal(err)

@@ -27,8 +27,8 @@ func TestCIImageBasesArePinnedByDigest(t *testing.T) {
 	root := repoRoot(t)
 	argument := regexp.MustCompile(`(?m)^ARG ([A-Z_]*(?:IMAGE|BASE|BUILDER))=(\S+)$`)
 	from := regexp.MustCompile(`(?m)^FROM (\S+)`)
-	for _, image := range []string{"ci-go", "ci-parity"} {
-		data, err := os.ReadFile(filepath.Join(root, "automation/images", image, "Dockerfile"))
+	for _, image := range []string{"automation/images/ci-go/Dockerfile", "automation/images/ci-parity/Dockerfile", "docker/ci/Dockerfile"} {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(image)))
 		if err != nil {
 			t.Fatal(err)
 		}

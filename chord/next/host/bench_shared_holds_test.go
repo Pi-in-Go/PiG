@@ -313,6 +313,7 @@ func BenchmarkSharedHolds(b *testing.B) {
 // "Before" (every reference its own hold: 10 B for a join, 178 B and 10 encodes for the commit) is what the host of
 // the commit before measures.
 func TestBenchSharedHoldsServerBytesAndEncodesPerStep(t *testing.T) {
+	t.Parallel()
 	t.Run("first reference: get and release", func(t *testing.T) {
 		rig := benchSharedLinked(t, false)
 		before, _, _ := rig.sent.counts()

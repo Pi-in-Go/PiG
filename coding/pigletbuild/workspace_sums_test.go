@@ -226,6 +226,7 @@ func TestBuildNativeArtifactCompletesWorkspaceChecksumsOffline(t *testing.T) {
 
 // A module-cache source builds with GOWORK=off, so no workspace checksums apply.
 func TestCompleteWorkspaceSumsSkipsAModuleCacheSource(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "go.work"), []byte("go 1.26.0\n\nuse .\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -239,6 +240,7 @@ func TestCompleteWorkspaceSumsSkipsAModuleCacheSource(t *testing.T) {
 // The scratch workspace resolves from another directory, so every relative
 // workspace module and local replacement becomes absolute under the source root.
 func TestScratchWorkFileAnchorsRelativePaths(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(t.TempDir(), "pig")
 	data := []byte("go 1.26.0\n\ntoolchain go1.27.2\n\nuse (\n\t.\n\t./extensions/sdk\n)\n\nreplace example.com/local => ./local\n\nreplace example.com/remote v1.0.0 => example.com/fork v1.0.1\n")
 	out, err := scratchWorkFile(filepath.Join(root, "go.work"), data, root)
@@ -270,6 +272,7 @@ func TestScratchWorkFileAnchorsRelativePaths(t *testing.T) {
 // appends each line Go added once, whatever Go kept of the original. A CRLF
 // line matches its LF form.
 func TestAppendMissingLinesKeepsBaseAndAddsOnlyNewLines(t *testing.T) {
+	t.Parallel()
 	base := []byte("a v1 h1:A=\nb v1 h1:B=")
 	extra := []byte("c v1 h1:C=\r\n  b v1 h1:B=  \r\n\nc v1 h1:C=\nd v1 h1:D=\n")
 	if got, want := string(appendMissingLines(base, extra)), "a v1 h1:A=\nb v1 h1:B=\nc v1 h1:C=\nd v1 h1:D=\n"; got != want {

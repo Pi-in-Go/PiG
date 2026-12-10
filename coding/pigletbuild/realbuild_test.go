@@ -45,6 +45,54 @@ func writeSmallPiglet(t *testing.T, root string) string {
 	return filepath.Join(root, "small.yaml")
 }
 
+// sharedSmallPigletBinary builds the default unsigned small.yaml Piglet binary
+// once into a TestMain-owned directory so read-only consumers do not recompile
+// and relink the same binary repeatedly.
+func sharedSmallPigletBinary(t *testing.T) string {
+	t.Helper()
+	smallPigletOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "pig-small-shared-*")
+		if err != nil {
+			smallPigletErr = err
+			return
+		}
+		smallPigletDir = dir
+		extension := filepath.Join(dir, "hello")
+		if err := os.MkdirAll(extension, 0o755); err != nil {
+			smallPigletErr = err
+			return
+		}
+		source := "package hello\n\nimport sdk \"github.com/Pi-in-Go/PiG/extensions/sdk\"\n\nfunc Extension() *sdk.Extension {\n\text := sdk.New(\"hello\")\n\text.Command(\"marker\", \"" + componentMarker + "\", func(sdk.Context, string) error { return nil })\n\treturn ext\n}\n"
+		files := map[string]string{
+			filepath.Join(extension, "go.mod"):       "module example.com/pigletsmall/hello\n\ngo 1.26\n\nrequire github.com/Pi-in-Go/PiG/extensions/sdk v0.0.0\n",
+			filepath.Join(extension, "extension.go"): source,
+			filepath.Join(dir, "small.yaml"):         "name: small\nextensions:\n  - name: hello\n    origins: [local:./hello]\n",
+		}
+		for path, content := range files {
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				smallPigletErr = err
+				return
+			}
+		}
+		name := "pig-small"
+		if runtime.GOOS == "windows" {
+			name += ".exe"
+		}
+		artifact := filepath.Join(dir, name)
+		var stdout, stderr strings.Builder
+		args := []string{filepath.Join(dir, "small.yaml"), "--format", "binary", "--builder", "native", "--out", artifact}
+		if code := runBuild(args, &stdout, &stderr); code != 0 {
+			smallPigletErr = fmt.Errorf("pig piglet build exit %d\nstdout:\n%s\nstderr:\n%s", code, stdout.String(), stderr.String())
+			return
+		}
+		smallPigletBin = artifact
+	})
+	if smallPigletErr != nil {
+		t.Fatal(smallPigletErr)
+	}
+	return smallPigletBin
+}
+
 // buildSmallPigletBinary runs a real `pig piglet build --format binary` of
 // the small Piglet with HOME and PIG_HOME isolated, and returns the artifact
 // path.
@@ -235,14 +283,17 @@ func TestSignedPigletBinaryRefusesAlteration(t *testing.T) {
 		"stripped":  executable,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			assertRefuses(t, writeExecutable(t, tampered), author, "")
 		})
 	}
 	t.Run("signature before command dispatch", func(t *testing.T) {
+		t.Parallel()
 		path := writeExecutable(t, flipAt(signed, len(signed)-40))
 		assertRefusesCommand(t, path, author, "", "version")
 	})
 	t.Run("wrong key", func(t *testing.T) {
+		t.Parallel()
 		path := writeExecutable(t, executable)
 		_, attacker, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
@@ -314,11 +365,16 @@ func TestNativePigletBinaryIsStaticByDefault(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("static linkage is checked on ELF binaries")
 	}
-	t.Setenv("CGO_ENABLED", "")
-	if err := os.Unsetenv("CGO_ENABLED"); err != nil {
-		t.Fatal(err)
+	var artifact string
+	if _, set := os.LookupEnv("CGO_ENABLED"); !set {
+		artifact = sharedSmallPigletBinary(t)
+	} else {
+		t.Setenv("CGO_ENABLED", "")
+		if err := os.Unsetenv("CGO_ENABLED"); err != nil {
+			t.Fatal(err)
+		}
+		artifact = buildSmallPigletBinary(t)
 	}
-	artifact := buildSmallPigletBinary(t)
 	file, err := elf.Open(artifact)
 	if err != nil {
 		t.Fatal(err)

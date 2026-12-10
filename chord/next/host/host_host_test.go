@@ -258,6 +258,7 @@ func notDone(t testing.TB, host Host, done <-chan error) {
 
 // Mirrors host.test.ts "load › runs every setup and activates the types with empty params before it resolves".
 func TestHostLoadRunsEverySetupAndActivatesTheTypesWithEmptyParamsBeforeItResolves(t *testing.T) {
+	t.Parallel()
 	var info, page atomic.Int32
 	facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
 		if err := serveInfoFactory(h, &info); err != nil {
@@ -284,6 +285,7 @@ func failedMessages(failed []PluginFailure) [][2]string {
 
 // Mirrors "load › leaves out and reports duplicate plugin names and double serves (the later); refuses a second load".
 func TestHostLoadLeavesOutAndReportsDuplicatePluginNamesAndDoubleServesTheLaterRefusesASecondLoad(t *testing.T) {
+	t.Parallel()
 	empty := DefineFacet(func(FacetHost, FacetSelf) error { return nil })
 	info := DefineFacet(func(h FacetHost, _ FacetSelf) error { return serveInfoFactory(h, nil) })
 	loadedFailed := func(facets []HostFacet) [][2]string {
@@ -324,6 +326,7 @@ func TestHostLoadLeavesOutAndReportsDuplicatePluginNamesAndDoubleServesTheLaterR
 
 // Mirrors "load › throws for an invalid plugin name before it changes anything; the host loads afterwards (decision (d))".
 func TestHostLoadThrowsForAnInvalidPluginNameBeforeItChangesAnythingTheHostLoadsAfterwardsDecisionD(t *testing.T) {
+	t.Parallel()
 	empty := DefineFacet(func(FacetHost, FacetSelf) error { return nil })
 	info := DefineFacet(func(h FacetHost, _ FacetSelf) error { return serveInfoFactory(h, nil) })
 	host := newHost(t, HostOptions{OnError: noopOnError})
@@ -348,6 +351,7 @@ func TestHostLoadThrowsForAnInvalidPluginNameBeforeItChangesAnythingTheHostLoads
 
 // Mirrors "load › is called first: get, hold, registry and a root's ctx.get throw not_ready before it (decision (a))".
 func TestHostLoadIsCalledFirstGetHoldRegistryAndARootsCtxGetThrowNotReadyBeforeItDecisionA(t *testing.T) {
+	t.Parallel()
 	names, err := registries.DefineRegistry[any, any]("app.names", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	host := newHost(t, HostOptions{OnError: noopOnError})
@@ -379,6 +383,7 @@ func TestHostLoadIsCalledFirstGetHoldRegistryAndARootsCtxGetThrowNotReadyBeforeI
 
 // Mirrors "the start barrier › resolves once every host-lifetime object had its first outcome; a failed one is reported and retried".
 func TestHostStartBarrierResolvesOnceEveryHostLifetimeObjectHadItsFirstOutcome(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var attempts atomic.Int32
 	host, errs := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -417,6 +422,7 @@ func TestHostStartBarrierResolvesOnceEveryHostLifetimeObjectHadItsFirstOutcome(t
 
 // Mirrors "the start barrier › is not held by a hanging open: its attempt is abandoned at readyTimeout".
 func TestHostStartBarrierIsNotHeldByAHangingOpen(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	ready := 100 * time.Millisecond
 	host := newHost(t, HostOptions{ReadyTimeout: &ready, OnError: noopOnError, loop: loop})
@@ -444,6 +450,7 @@ var (
 
 // Mirrors "the start barrier › waits for a local blocker's first outcome: a host object parked on another one here (CodeMode → Harness)".
 func TestHostStartBarrierWaitsForALocalBlockersFirstOutcome(t *testing.T) {
+	t.Parallel()
 	opened := make(chan struct{})
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
@@ -469,6 +476,7 @@ func TestHostStartBarrierWaitsForALocalBlockersFirstOutcome(t *testing.T) {
 
 // Mirrors "the start barrier › ends its pass at a local blocker's own failure: the dependent parked failed { waiting } has its first outcome".
 func TestHostStartBarrierEndsItsPassAtALocalBlockersOwnFailure(t *testing.T) {
+	t.Parallel()
 	host, errs := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := h.Serve(hostHarness, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
 			selfOpen(self, func(context.Context) error { return errors.New("offline") }, func(NativeCloseReason) {})
@@ -494,6 +502,7 @@ func TestHostStartBarrierEndsItsPassAtALocalBlockersOwnFailure(t *testing.T) {
 
 // Mirrors "the start barrier › ends its pass at a remote blocker: a wait on another host is a first outcome".
 func TestHostStartBarrierEndsItsPassAtARemoteBlocker(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	parent, _ := rawParentLinks(t, host)
@@ -515,6 +524,7 @@ func TestHostStartBarrierEndsItsPassAtARemoteBlocker(t *testing.T) {
 
 // Mirrors "the start barrier › is settled by host.close: an object of its cohort that ends before its first outcome settles it as ended".
 func TestHostStartBarrierIsSettledByHostClose(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	never := make(chan struct{})
 	defer close(never)
@@ -539,6 +549,7 @@ var (
 
 // Mirrors "the start barrier › waits for a local blocker parked failed { waiting } on one still in its first attempt (fix round 1, Sol 4)".
 func TestHostStartBarrierWaitsForALocalBlockerParkedWaitingOnOneStillInItsFirstAttempt(t *testing.T) {
+	t.Parallel()
 	gate := make(chan struct{})
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
@@ -572,6 +583,7 @@ func TestHostStartBarrierWaitsForALocalBlockerParkedWaitingOnOneStillInItsFirstA
 
 // Mirrors "the start barrier › waits for it whichever it declares first (fix round 1, Astra 3)".
 func TestHostStartBarrierWaitsForItWhicheverItDeclaresFirst(t *testing.T) {
+	t.Parallel()
 	typ := func(name string, params contracts.Params) *contracts.Contract {
 		return mustContract(declareLocal(name, contracts.LocalDeclaration{Version: 1, Params: params}))
 	}
@@ -633,6 +645,7 @@ func remoteImpl(n chord.Watchable[delta.JsonValue]) contracts.MembersImplementat
 
 // Mirrors "startup across hosts (dependency model §6) › starts two hosts that would have deadlocked (Sol's probe): an acyclic graph needs no timeout".
 func TestHostStartupAcrossHostsStartsTwoHostsThatWouldHaveDeadlocked(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	r := relay(t, relayedOptions{
 		Loop: loop,
@@ -697,6 +710,7 @@ func TestHostStartupAcrossHostsPlacesAHoldArrivingBeforeThePublicationHereNotOve
 
 // Mirrors "startup across hosts (dependency model §6) › wakes a parked chain over three hosts in order, its causes passed on (tab → worker → server)".
 func TestHostStartupAcrossHostsWakesAParkedChainOverThreeHostsInOrder(t *testing.T) {
+	t.Parallel()
 	chat := mustContract(declareRemote("app.chat", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("session", contracts.Str())},
 		HostAddress: func(params *delta.JsonObject) (contracts.Address, error) {
@@ -757,6 +771,7 @@ func TestHostStartupAcrossHostsWakesAParkedChainOverThreeHostsInOrder(t *testing
 
 // Mirrors "get › waits for an unserved type and a contract mismatch until its readyTimeout, then rejects with the cause".
 func TestHostGetWaitsForAnUnservedTypeAndAContractMismatchUntilItsReadyTimeout(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return serveInfoFactory(h, nil) }, loadedOptions{})
 	defer closeHosts(t, host)
 	quick := GetOptions{ReadyTimeout: new(5 * time.Millisecond)}
@@ -778,6 +793,7 @@ func TestHostGetWaitsForAnUnservedTypeAndAContractMismatchUntilItsReadyTimeout(t
 
 // Mirrors "get › checks params with L1 (invalid/params)".
 func TestHostGetChecksParamsWithL1(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return servePage(h, nil) }, loadedOptions{})
 	defer closeHosts(t, host)
 	// A string is not an int.
@@ -787,6 +803,7 @@ func TestHostGetChecksParamsWithL1(t *testing.T) {
 
 // Mirrors "deadlines of gets › reject with unavailable while no attempt has failed (the last failure: see attempt.test.ts)".
 func TestHostDeadlinesOfGetsRejectWithUnavailableWhileNoAttemptHasFailed(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	gate := make(chan struct{})
 	defer close(gate)
@@ -823,6 +840,7 @@ func awaitUnboundOrObject(t testing.TB, host Host) {
 
 // Mirrors "deadlines of gets › are per getter: the first to pass releases only its own reference, the attempt goes on for the other".
 func TestHostDeadlinesOfGetsArePerGetter(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	gate := make(chan struct{})
 	var closes seenList[string]
@@ -877,6 +895,7 @@ var hostOuter = mustContract(declareLocal("app.outer", contracts.LocalDeclaratio
 //
 // Pi: packages/chord/test/host/host.test.ts:520 (ends every object, the last to go live first, and rejects new calls)
 func TestHostCloseEndsEveryObjectTheLastToGoLiveFirstAndRejectsNewCalls(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := serveInfoFactory(h, nil); err != nil {
 			return err
@@ -919,8 +938,15 @@ func TestHostCloseEndsEveryObjectTheLastToGoLiveFirstAndRejectsNewCalls(t *testi
 	}
 	_, err = host.Get(background, hostInfo, jsonObject(), GetOptions{})
 	wantChordError(t, err, data.CodeReleased, data.ReasonClosed, "the host is closed")
-	if _, err := info.Member("title").Value(); err == nil || err.Error() != "app.info: ended" {
-		t.Fatalf("a read after the close = %v, want app.info: ended", err)
+	// Its references keep their last state (their objects ended with the host).
+	if got, err := info.Member("title").Value(); err != nil || got != "t" {
+		t.Fatalf("info.title after close = %v, %v; want t", got, err)
+	}
+	if got, err := outer.Member("title").Value(); err != nil || got != "t" {
+		t.Fatalf("outer.title after close = %v, %v; want t", got, err)
+	}
+	if st := info.State().Value(); st.Kind != RefStateEnded || st.Error == nil || st.Error.Message != "app.info: ended" {
+		t.Fatalf("info.state after close = %+v, want ended app.info: ended", st)
 	}
 }
 
@@ -928,6 +954,7 @@ func TestHostCloseEndsEveryObjectTheLastToGoLiveFirstAndRejectsNewCalls(t *testi
 //
 // Pi: packages/chord/test/host/host.test.ts:548 (ends every object at once: calls fail released before any close ran)
 func TestHostCloseEndsEveryObjectAtOnceCallsFailReleasedBeforeAnyCloseRan(t *testing.T) {
+	t.Parallel()
 	closing := make(chan struct{})
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(hostCounter, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -954,6 +981,7 @@ func TestHostCloseEndsEveryObjectAtOnceCallsFailReleasedBeforeAnyCloseRan(t *tes
 
 // Mirrors "close › aborts a pending open and does not wait for it; its late value is closed with close".
 func TestHostCloseAbortsAPendingOpenAndDoesNotWaitForItItsLateValueIsClosedWithClose(t *testing.T) {
+	t.Parallel()
 	gate := make(chan struct{})
 	var closes, opens seenList[string]
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return gatedSvc(h, gate, &closes, &opens) }, loadedOptions{})
@@ -978,6 +1006,7 @@ func TestHostCloseAbortsAPendingOpenAndDoesNotWaitForItItsLateValueIsClosedWithC
 
 // Mirrors "close › joins an ending running in the background".
 func TestHostCloseJoinsAnEndingRunningInTheBackground(t *testing.T) {
+	t.Parallel()
 	closing := make(chan struct{})
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(hostSvc, func(params *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -1008,6 +1037,7 @@ func TestHostCloseJoinsAnEndingRunningInTheBackground(t *testing.T) {
 //
 // Pi: packages/chord/test/host/host.test.ts:605 (closes object by object, a dependent before its dependencies)
 func TestHostCloseClosesObjectByObjectADependentBeforeItsDependencies(t *testing.T) {
+	t.Parallel()
 	view := mustContract(declareLocal("app.view", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
 		Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
@@ -1050,6 +1080,7 @@ func TestHostCloseClosesObjectByObjectADependentBeforeItsDependencies(t *testing
 //
 // Pi: packages/chord/test/host/host.test.ts:646 (returns one closing to every caller: a second close waits for the first)
 func TestHostCloseReturnsOneClosingToEveryCaller(t *testing.T) {
+	t.Parallel()
 	closing := make(chan struct{})
 	closeBegan := make(chan struct{})
 	host, errs := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -1091,6 +1122,7 @@ func TestHostCloseReturnsOneClosingToEveryCaller(t *testing.T) {
 
 // Mirrors "close, its order and its races › tears down what a failed dependent holds with close, and waits for it".
 func TestHostCloseTearsDownWhatAFailedDependentHoldsWithCloseAndWaitsForIt(t *testing.T) {
+	t.Parallel()
 	pair := mustContract(declareLocal("app.pair", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
 		Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
@@ -1151,6 +1183,7 @@ func TestHostCloseTearsDownWhatAFailedDependentHoldsWithCloseAndWaitsForIt(t *te
 
 // Mirrors "close, its order and its races › goes on when onError throws: failures are still classified, teardowns still finish".
 func TestHostCloseGoesOnWhenOnErrorThrows(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) { panic(errors.New("onError threw")) }})
 	facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(hostSvc, func(params *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -1180,6 +1213,7 @@ func TestHostCloseGoesOnWhenOnErrorThrows(t *testing.T) {
 
 // Mirrors "close, its order and its races › with a backoff window running › ends an object waiting for its window and clears every timer".
 func TestHostCloseWithABackoffWindowRunningEndsAnObjectWaitingForItsWindowAndClearsEveryTimer(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(hostSvc, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -1225,6 +1259,7 @@ func TestHostCloseWithABackoffWindowRunningEndsAnObjectWaitingForItsWindowAndCle
 
 // Mirrors "getters › one cancelled while another waits for the same object: the other gets it, the object lives".
 func TestHostGettersOneCancelledWhileAnotherWaitsForTheSameObjectTheOtherGetsIt(t *testing.T) {
+	t.Parallel()
 	cancellable, cancel := chordctx.WithCancel(background)
 	var factories atomic.Int32
 	gate := make(chan struct{})
@@ -1546,6 +1581,7 @@ var absentRegistry = registries.Registry[any, any]{Kind: "registry", Name: "app.
 
 // Mirrors "host.registry and the host's close (fix round 1) › ends a waiting host.registry at the close with released/closed, its deadline timer with it (Sol 5, Astra 5)".
 func TestHostRegistryEndsAWaitingHostRegistryAtTheCloseWithReleasedClosed(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	host := newHost(t, HostOptions{OnError: noopOnError, loop: loop})
 	mustLoad(t)(host.Load(nil, background))
@@ -1574,6 +1610,7 @@ var (
 
 // Mirrors "the selected provider's own checks for a request made here (fix round 1) › waits a same-host remote request the provider's code places elsewhere: invalid/host_address (Astra 4)".
 func TestHostProviderChecksWaitsASameHostRemoteRequestTheProvidersCodePlacesElsewhere(t *testing.T) {
+	t.Parallel()
 	consumer := mustContract(declareRemote("app.placed", contracts.RemoteDeclaration{
 		Version: 1, State: providerShape,
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return hereKind.Address(nil), nil },
@@ -1598,6 +1635,7 @@ func TestHostProviderChecksWaitsASameHostRemoteRequestTheProvidersCodePlacesElse
 
 // Mirrors "› fails broken when the provider's hostAddress throws: its own code (Sol 7)".
 func TestHostProviderChecksFailsBrokenWhenTheProvidersHostAddressThrows(t *testing.T) {
+	t.Parallel()
 	consumer := mustContract(declareRemote("app.remote", contracts.RemoteDeclaration{
 		Version: 1, State: providerShape,
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
@@ -1689,6 +1727,7 @@ func flakySvc(h FacetHost, left *atomic.Int32, broken bool) error {
 
 // Mirrors "acquiring: hold and get › invalid params at once; a local type not served here: hold waits failed, get rejects at its readyTimeout".
 func TestHostAcquiringInvalidParamsAtOnceALocalTypeNotServedHereHoldWaitsGetRejectsAtItsReadyTimeout(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	address := serverAddress()
 	host := newHost(t, HostOptions{Address: &address, Principal: serverPrincipal(), OnError: noopOnError, loop: loop})
@@ -1719,6 +1758,7 @@ func TestHostAcquiringInvalidParamsAtOnceALocalTypeNotServedHereHoldWaitsGetReje
 
 // Mirrors "acquiring › through transient failures: hold is failed with retryAt, then loading; get waits, then rejects with the last cause".
 func TestHostAcquiringThroughTransientFailuresHoldIsFailedWithRetryAtThenLoadingGetWaitsThenRejects(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var left atomic.Int32
 	left.Store(5)
@@ -1747,6 +1787,7 @@ func TestHostAcquiringThroughTransientFailuresHoldIsFailedWithRetryAtThenLoading
 
 // Mirrors "acquiring › a broken failure: hold is failed without retryAt; get releases its reference and rejects at once".
 func TestHostAcquiringABrokenFailureHoldIsFailedWithoutRetryAtGetRejectsAtOnce(t *testing.T) {
+	t.Parallel()
 	var left atomic.Int32
 	left.Store(1)
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return flakySvc(h, &left, true) }, loadedOptions{})
@@ -1763,6 +1804,7 @@ func TestHostAcquiringABrokenFailureHoldIsFailedWithoutRetryAtGetRejectsAtOnce(t
 
 // Mirrors "acquiring › a cancelled context: no effect on a hold; a get releases its reference and rejects".
 func TestHostAcquiringACancelledContextNoEffectOnAHoldAGetReleasesItsReferenceAndRejects(t *testing.T) {
+	t.Parallel()
 	gate := make(chan struct{})
 	var closes, opens seenList[string]
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return gatedSvc(h, gate, &closes, &opens) }, loadedOptions{})
@@ -1794,6 +1836,7 @@ func TestHostAcquiringACancelledContextNoEffectOnAHoldAGetReleasesItsReferenceAn
 
 // Mirrors "acquiring › host.close: queued calls reject released, references go released, their watches end (race 10)".
 func TestHostAcquiringHostCloseQueuedCallsRejectReleasedReferencesGoReleasedTheirWatchesEnd(t *testing.T) {
+	t.Parallel()
 	gate := make(chan struct{})
 	defer close(gate)
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return gatedSvc(h, gate, &seenList[string]{}) }, loadedOptions{})
@@ -2040,6 +2083,7 @@ func TestHostWhereAHoldGoesFailsAReferenceBrokenWithWhatItsHostAddressThrows(t *
 
 // Mirrors "the host's store › belongs to one open host at a time (rule 7)".
 func TestHostStoreBelongsToOneOpenHostAtATime(t *testing.T) {
+	t.Parallel()
 	st := memoryStore(t)
 	first := newHost(t, HostOptions{Store: st, OnError: noopOnError})
 	if _, err := CreateHost(HostOptions{Store: st, OnError: noopOnError}); err == nil || !strings.Contains(err.Error(), "store: already attached to an open host") {
@@ -2060,6 +2104,7 @@ func (noWrite) Apply(*store.Step) ([]store.StoreWrite, error) {
 
 // Mirrors "the host's store › reports storage_failed once and closes the host; the app still closes the store".
 func TestHostStoreReportsStorageFailedOnceAndClosesTheHostTheAppStillClosesTheStore(t *testing.T) {
+	t.Parallel()
 	st, fail, _ := faultyStore(t)
 	errs := &hostErrors{}
 	host := newHost(t, HostOptions{Store: st, OnError: errs.push})
@@ -2152,6 +2197,7 @@ func emptyFacet() Facet { return DefineFacet(func(FacetHost, FacetSelf) error { 
 
 // Mirrors "reload: the API (slice 7b §1) › throws before load resolved and rejects released/closed after close".
 func TestHostReloadTheAPIThrowsBeforeLoadResolvedAndRejectsReleasedClosedAfterClose(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	if _, err := host.Reload(nil, background, ReloadOptions{}); err == nil || err.Error() != "reload runs after load" {
 		t.Fatalf("reload before load = %v, want reload runs after load", err)
@@ -2164,6 +2210,7 @@ func TestHostReloadTheAPIThrowsBeforeLoadResolvedAndRejectsReleasedClosedAfterCl
 
 // Mirrors "reload: the API › reports plugins added, changed and removed; the same facet object is unchanged and untouched".
 func TestHostReloadTheAPIReportsPluginsAddedChangedAndRemovedTheSameFacetObjectIsUnchangedAndUntouched(t *testing.T) {
+	t.Parallel()
 	core := infoFacet("core")
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
@@ -2196,6 +2243,7 @@ func TestHostReloadTheAPIReportsPluginsAddedChangedAndRemovedTheSameFacetObjectI
 
 // Mirrors "reload: the API › runs reloads one after another".
 func TestHostReloadTheAPIRunsReloadsOneAfterAnother(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@app/info", Facet: infoFacet("a")}}, background))
@@ -2239,6 +2287,7 @@ func TestHostReloadTheAPIRunsReloadsOneAfterAnother(t *testing.T) {
 
 // Mirrors "reload: the API › an abort before the commit rejects aborted and changes nothing".
 func TestHostReloadTheAPIAnAbortBeforeTheCommitRejectsAbortedAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@app/info", Facet: infoFacet("a")}}, background))
@@ -2256,6 +2305,7 @@ func TestHostReloadTheAPIAnAbortBeforeTheCommitRejectsAbortedAndChangesNothing(t
 // Pi hooks its batch's commit; here the abort lands in the commit's own batch: the first attempt of an added host-lifetime
 // object runs there, and its factory aborts the context.
 func TestHostReloadTheAPIAnAbortAfterTheCommitRejectsAbortedNamingWhatTheCommitAppliedWhichStands(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@app/info", Facet: infoFacet("a")}, {Name: "@app/gone", Facet: emptyFacet()}}, background))
@@ -2298,6 +2348,7 @@ var hostAborter = mustContract(declareLocal("app.aborter", contracts.LocalDeclar
 // (the reference's member waits for the type). A report that waited for every delivery to finish would wait for that
 // listener, which waits for the first reload to end: neither returns.
 func TestHostReloadAWatchListenerMayCallReloadItself(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@app/info", Facet: infoFacet("a")}}, background))
@@ -2350,6 +2401,7 @@ func TestHostReloadAWatchListenerMayCallReloadItself(t *testing.T) {
 // running (busy, not waiting) when the context aborts; the reload does not wait for it to return and rejects `aborted`
 // naming what the commit applied.
 func TestHostReloadAnAbortEndsTheReportsWaitForAListenerStillRunning(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@app/info", Facet: infoFacet("a")}}, background))
@@ -2424,6 +2476,7 @@ func TestHostReloadAListenerThatAbortsTheContextFromItsCallbackEndsTheReportAbor
 
 // Mirrors "reload: the API › reports a setup's or a factory's throw as failed, naming the plugin, which stays on its old code".
 func TestHostReloadTheAPIReportsASetupsOrAFactorysThrowAsFailedNamingThePluginWhichStaysOnItsOldCode(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@app/info", Facet: infoFacet("a")}}, background))
@@ -2461,6 +2514,7 @@ func TestHostReloadTheAPIReportsASetupsOrAFactorysThrowAsFailedNamingThePluginWh
 
 // Mirrors "reload: the commit (slice 7b §3) › serves added types, drops removed ones and their presence lists, and wakes requests per name".
 func TestHostReloadTheCommitServesAddedTypesDropsRemovedOnesAndTheirPresenceListsAndWakesRequestsPerName(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	mustLoad(t)(host.Load([]HostFacet{{Name: "@app/info", Facet: infoFacet("a")}}, background))
@@ -2526,6 +2580,7 @@ func contributorFacet(names registries.Registry[string, string], name string) Fa
 
 // Mirrors "reload: the commit › replaces a reloaded registry's provider and its plugin's contributions; a removed provider's readers wait".
 func TestHostReloadTheCommitReplacesAReloadedRegistrysProviderAndItsPluginsContributionsARemovedProvidersReadersWait(t *testing.T) {
+	t.Parallel()
 	names, err := registries.DefineRegistry[string, string]("app.names", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	host := newHost(t, HostOptions{OnError: noopOnError})
@@ -2561,6 +2616,7 @@ func TestHostReloadTheCommitReplacesAReloadedRegistrysProviderAndItsPluginsContr
 
 // Mirrors "reload: registries' older readers (slice 7b §3) › a reader of an older version follows the new provider's accepts[old].value; one it no longer serves waits".
 func TestHostReloadRegistriesOlderReadersAReaderOfAnOlderVersionFollowsTheNewProvidersAcceptsOldValueOneItNoLongerServesWaits(t *testing.T) {
+	t.Parallel()
 	namesV1, err := registries.DefineRegistry[string, string]("app.names", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	namesV2, err := registries.DefineRegistry[string, []string]("app.names", registries.DefineRegistryOptions{Version: 2})
@@ -2716,6 +2772,7 @@ func TestHostReloadAcrossHostsInTheAppsOrderServerThenWorkerThenTabAnOldTabIsMap
 
 // Mirrors "reload: an abort while staging (fix round 1) › does not commit when the context is aborted by the synchronous setup".
 func TestHostReloadAnAbortWhileStagingDoesNotCommitWhenTheContextIsAbortedByTheSynchronousSetup(t *testing.T) {
+	t.Parallel()
 	typ := mustContract(declareLocal("astra.cancel", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())}}))
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
@@ -2745,6 +2802,7 @@ func TestHostReloadAnAbortWhileStagingDoesNotCommitWhenTheContextIsAbortedByTheS
 // this.report(error))`): a watch listener that fails is reported to `onError` as the batch's `listener_error`, and a
 // registry whose `compose` fails as the registry's `registry_failed`, each with its own error and fields, once.
 func TestHostReportsABatchAndARegistryFailureToOnErrorWithTheirOwnFields(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("listener failed")
 	composeBoom := errors.New("compose failed")
 	names, err := registries.DefineRegistry[string, string]("app.names", registries.DefineRegistryOptions{Version: 1})
@@ -2803,6 +2861,7 @@ func TestHostReportsABatchAndARegistryFailureToOnErrorWithTheirOwnFields(t *test
 // host.test.ts › bind: remote references sharing one wire hold (decision "References share one wire hold") › one hold per
 // type, version, fingerprint, params and placed address; escaped parts never collide
 func TestBindRemoteReferencesSharingOneWireHoldOneHoldPerTypeVersionFingerprintParamsAndPlacedAddressEscapedPartsNeverCollide(t *testing.T) {
+	t.Parallel()
 	rig := rawProvider(t, rawLinkedOptions{})
 	keyed := func(version float64, member string, address func() contracts.Address) *contracts.Contract {
 		return mustContract(contracts.Remote("app.keyed", contracts.RemoteDeclaration{
@@ -2894,6 +2953,7 @@ func sharingOther(t testing.TB, rel *relayed) (Host, []*link.MemoryLink) {
 // host.test.ts › bind: remote references sharing one wire hold (decision "References share one wire hold") › one hold per
 // caller's incarnation: ctx.get for two calls of one tab shares, for another tab's holds anew
 func TestBindRemoteReferencesSharingOneWireHoldOneHoldPerCallersIncarnationCtxGetForTwoCallsOfOneTabSharesForAnotherTabsHoldsAnew(t *testing.T) {
+	t.Parallel()
 	opener := mustContract(contracts.Remote("app.opener", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{},
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
@@ -2951,6 +3011,7 @@ func TestBindRemoteReferencesSharingOneWireHoldOneHoldPerCallersIncarnationCtxGe
 // Go form: the dependent's member re-exposes the remote member (Expose) where Pi derives its value; the hold is the
 // `self.get`'s either way.
 func TestBindRemoteReferencesSharingOneWireHoldSelfGetReferencesHoldOnTheirOwnWhileActivatingOnceLiveAndOnAReHold(t *testing.T) {
+	t.Parallel()
 	user := mustContract(contracts.Local("app.notes-user", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("count", contracts.Int())},
 	}))
@@ -2986,6 +3047,7 @@ func TestBindRemoteReferencesSharingOneWireHoldSelfGetReferencesHoldOnTheirOwnWh
 // host.test.ts › bind: remote references sharing one wire hold (decision "References share one wire hold") › a relay
 // forwards two downstream holds of the same key as two upstream holds
 func TestBindRemoteReferencesSharingOneWireHoldARelayForwardsTwoDownstreamHoldsOfTheSameKeyAsTwoUpstreamHolds(t *testing.T) {
+	t.Parallel()
 	rel := relay(t, relayedOptions{})
 	other, pair := sharingOther(t, rel)
 	mustGet(t, rel.Tab, PlacedNotes, jsonObject("session", "S1"))
@@ -3003,6 +3065,7 @@ func TestBindRemoteReferencesSharingOneWireHoldARelayForwardsTwoDownstreamHoldsO
 // host.test.ts › bind: remote references sharing one wire hold (decision "References share one wire hold") › revocation
 // ends every reference sharing a hold, and the next one holds anew
 func TestBindRemoteReferencesSharingOneWireHoldRevocationEndsEveryReferenceSharingAHoldAndTheNextOneHoldsAnew(t *testing.T) {
+	t.Parallel()
 	client := newHost(t, HostOptions{
 		RevokedBy: RevokedBy[delta.JsonValue](func(principal data.Principal) ([]delta.JsonValue, error) {
 			if principalKind(principal) == "guest" {
@@ -3078,6 +3141,7 @@ func TestBindRemoteReferencesSharingOneWireHoldRevocationEndsEveryReferenceShari
 // out by its object): make and release rounds leave no entry and no holder, a non-last release keeps the entry, and a
 // reference made in the very turn of the last release takes a new hold with a new id, after the old one's release.
 func TestBindRemoteTheSharingTableIsEmptyAfterMakeAndReleaseRoundsAReferenceMadeInTheTurnOfTheLastReleaseHoldsAnew(t *testing.T) {
+	t.Parallel()
 	rig := rawProvider(t, rawLinkedOptions{})
 	client := rig.Client.(*chordHost)
 	session := jsonObject("session", "S1")

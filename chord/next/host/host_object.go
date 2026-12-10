@@ -136,12 +136,6 @@ const (
 	reloadRetry   reloadFate = "retry"
 )
 
-// stateMember is a state member of a live object as Chord follows it, in the order the contract lists them.
-type stateMember struct {
-	name   string
-	source state.DeriveSource
-}
-
 // liveFailure is a runtime failure of a live attempt: `broken` or `transient`, with its error.
 type liveFailure struct {
 	kind data.FailureKind
@@ -427,9 +421,11 @@ func (o *chordObject) Activating() bool {
 // kind is where it is: an object on this host (a reference's target that is not held over a link).
 func (o *chordObject) kind() string { return "local" }
 
-// hydratedFor is whether its state members have values for a holder of version: live or open old attempt, and for a
-// version that has a member plain which the current version has followed, once that member has its first outcome.
-func (o *chordObject) hydratedFor(version int) bool {
+// hydratedFor is whether its state members have values for a holder of version and fingerprint whose hold declared
+// declared: live or open old attempt, and for a version that has a member plain which the current version has followed,
+// once that member has its first outcome; and when the holder binds the live instance at the object's own version and
+// fingerprint, once each declared member has one too (ERNDL-1476, design §7).
+func (o *chordObject) hydratedFor(version int, fingerprint string, declared []string) bool {
 	raw := o.instance()
 	if raw == nil {
 		return false
@@ -438,7 +434,12 @@ func (o *chordObject) hydratedFor(version int) bool {
 		return true
 	}
 	inst := raw.(*attempt)
-	return o.demand.hydratedFor(version, demandInstance{contract: inst.served.contract, stateMembers: inst.members.state})
+	contract := o.served.contract
+	promised := o.phase.kind == objectLive && version == contract.Version && fingerprint == contract.Fingerprint
+	if !promised {
+		declared = nil
+	}
+	return o.demand.hydratedFor(version, demandInstance{contract: inst.served.contract, stateMembers: inst.members.state}, declared)
 }
 
 func (o *chordObject) demandContract() *contracts.Contract { return o.served.contract }
@@ -505,6 +506,18 @@ func (o *chordObject) stateFor(version int, fingerprint string) *RefState {
 		return refLive
 	}
 	return o.state()
+}
+
+// bindingServed is the served type whose instance a holder of version and fingerprint binds: a restart's open old
+// attempt's while it serves them, else the object's own when its provider binds them; nil when neither does.
+func (o *chordObject) bindingServed(version int, fingerprint string) *served {
+	if o.oldServes(version, fingerprint) {
+		return o.openOldAttempt().served
+	}
+	if data.Binds(o.served.provider, version, fingerprint) {
+		return o.served
+	}
+	return nil
 }
 
 // oldServes is whether a restart's open old attempt binds version and fingerprint: its consumers of that version may use it.
@@ -595,15 +608,6 @@ func (o *chordObject) grantedFor(version int) map[string]bool {
 		return contracts.NoGrants
 	}
 	return contracts.GrantedAt(att.served.contract, version, att.grantedSet())
-}
-
-// stateMembers are the live object's state members, as Chord follows them.
-func (o *chordObject) stateMembers() ([]stateMember, error) {
-	live, err := o.live()
-	if err != nil {
-		return nil, err
-	}
-	return live.stateMembers(), nil
 }
 
 // attempt starts an attempt when waiting or failed and returns it; a trigger while an attempt runs (or once live) is ignored
@@ -850,10 +854,7 @@ func (o *chordObject) followed(member string, version int) followed {
 		failure = st.shown
 	}
 	if failure != nil {
-		// A denial keeps no value (slice 14 §2.2): what the caller may read is withdrawn with its access.
-		if failure.Cause.Kind == data.FailureDenied {
-			return followed{kind: followedDenied, err: failure.Cause.Error}
-		}
+		// A denial too: its references keep their last values (sync reads keep the last state), their calls reject.
 		return followed{kind: followedFailed, err: failure.Cause.Error, last: shown, instance: instance}
 	}
 	return followed{kind: followedLoading, last: shown, instance: instance}
@@ -880,14 +881,8 @@ func (o *chordObject) instance() any {
 	return nil
 }
 
-// liveMember is the live instance's state member `member` as a consumer of version follows it (a hold over a link).
-func (o *chordObject) liveMember(member string, version int) (state.DeriveSource, error) {
-	live, err := o.live()
-	if err != nil {
-		return nil, err
-	}
-	return live.memberAt(member, version)
-}
+// hydrationScope is what a holder's hydration holds for: the instance shown (`instance`).
+func (o *chordObject) hydrationScope() any { return o.instance() }
 
 // keyedMapping is how a consumer of version reads keyed member `member`'s documents: mapped back when older (nil: as they
 // are).

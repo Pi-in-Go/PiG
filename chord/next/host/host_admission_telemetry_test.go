@@ -10,6 +10,7 @@ import (
 // type's attempt records its decision on its activation span as the event `chord.admit` with the attribute `outcome`
 // (`deny` while the caller has no access, `allow` once it has).
 func TestAdmissionRecordsItsDecisionOnItsActivationSpan(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	errs := &hostErrors{}
 	address := Server.Address(nil)

@@ -11,6 +11,7 @@ import (
 // The tests of the faster code of the lossy decoder against the literal port in webpdecode_reference_test.go.
 
 func TestWebPYUVToRGBExhaustive(t *testing.T) {
+	t.Parallel()
 	var got, want [3]byte
 	for y := range 256 {
 		for u := range 256 {
@@ -26,6 +27,7 @@ func TestWebPYUVToRGBExhaustive(t *testing.T) {
 }
 
 func TestWebPFillMatchesLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(201)
 	for trial := range 600 {
 		w, h := 1+rng.intn(40), 1+rng.intn(30)
@@ -58,6 +60,7 @@ func TestWebPFillMatchesLiteral(t *testing.T) {
 }
 
 func TestWebPBoolReaderMatchesLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(203)
 	for trial := range 3000 {
 		buf := rng.bytes(2 + rng.intn(40))
@@ -86,6 +89,7 @@ func TestWebPBoolReaderMatchesLiteral(t *testing.T) {
 }
 
 func TestWebPTokenReaderMatchesLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(205)
 	for trial := range 2000 {
 		buf := rng.bytes(2 + rng.intn(60))
@@ -116,6 +120,7 @@ func TestWebPTokenReaderMatchesLiteral(t *testing.T) {
 }
 
 func TestWebPCoefficientsMatchLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(207)
 	for trial := range 4000 {
 		d := newVP8Decoder(nil)
@@ -159,6 +164,7 @@ func TestWebPCoefficientsMatchLiteral(t *testing.T) {
 }
 
 func TestWebPResidueMatchesLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(209)
 	for trial := range 200000 {
 		var block [16]int32
@@ -199,6 +205,7 @@ func edgePixels(rng *webpRNG, n int) []byte {
 }
 
 func TestWebPLoopFiltersMatchLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(211)
 	filtered := 0
 	for trial := range 300000 {
@@ -238,6 +245,7 @@ func TestWebPLoopFiltersMatchLiteral(t *testing.T) {
 }
 
 func TestWebPUnfilterAlphaMatchesLiteral(t *testing.T) {
+	t.Parallel()
 	rng := newWebPRNG(213)
 	for trial := range 4000 {
 		w, h := 1+rng.intn(30), 1+rng.intn(20)

@@ -137,9 +137,20 @@ func RegistryHostError(err registries.RegistryError) HostError {
 	return HostError{Kind: HostErrorKind(err.Kind), Error: err.Error, Registry: &err}
 }
 
-// GetOptions is what `host.get` and `host.hold` take besides the type, the params and the context.
+// GetOptions is what `host.get`, `host.hold` and `host.registry` take besides the type, the params and the context.
+// Follow / FollowAll declare the followed members (`ListOf`, `WhileFollowed`) a holder reads (ERNDL-1476, design §7):
+// the hold names them (`hold.follows` over a link) and they are followed for the reference's life; when it binds the
+// object's live instance at its own version and fingerprint it is live only once each has its first outcome, so its
+// first live state carries them.
 type GetOptions struct {
 	// ReadyTimeout is a getter's deadline for its whole wait, and how long a call made while the reference is loading waits
 	// (the park deadline); nil is the host's `readyTimeout`.
 	ReadyTimeout *time.Duration
+	// Follow names the followed state members to declare on this hold (ignored if FollowAll is true).
+	Follow []string
+	// FollowAll declares every followed state member of the contract on this hold (Pi's `follow: "all"`).
+	FollowAll bool
 }
+
+// HoldOptions is Pi's `HoldOptions<C>` alias for `host.hold` and `host.get` options (ERNDL-1476).
+type HoldOptions = GetOptions

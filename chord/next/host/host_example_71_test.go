@@ -130,6 +130,7 @@ func ex71ListFacet() Facet {
 }
 
 func TestExample71Lists(t *testing.T) {
+	t.Parallel()
 	var clock, nextID int64
 	storePlugin := HostFacet{Name: "@example/children", Facet: ex71StoreFacet(&clock, &nextID)}
 	errs := &hostErrors{}

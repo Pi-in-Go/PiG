@@ -3,6 +3,7 @@ package plugins
 import "testing"
 
 func TestDeprecatedRolloutHostAliases(t *testing.T) {
+	t.Parallel()
 	if RolloutReported != RolloutReloaded {
 		t.Fatalf("RolloutReported = %q, want %q", RolloutReported, RolloutReloaded)
 	}

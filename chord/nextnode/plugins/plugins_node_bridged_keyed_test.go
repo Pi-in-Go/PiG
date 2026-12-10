@@ -115,6 +115,7 @@ func kcCall(t *testing.T, ref *NodeReference, method string, args delta.JsonValu
 // A plugin reads a keyed member of a Go core facet as it reads a reference's keyed member: the documents the Go object holds when the
 // plugin's object goes live, a write the plugin awaited, what the Go side commits later (`get` and `at`), and a retirement.
 func TestBridgedAKeyedMemberIsCopiedToThePluginsHost(t *testing.T) {
+	t.Parallel()
 	goHost := bgGoHost(t, host.HostFacet{Name: "@app/keyedcore", Facet: kcFacet()})
 	goRef, err := goHost.Get(background, kcCore, delta.JsonObjectOf("id", "a"), host.GetOptions{})
 	if err != nil {
@@ -170,6 +171,7 @@ func TestBridgedAKeyedMemberIsCopiedToThePluginsHost(t *testing.T) {
 // object with 10,000 spaces; a space's summary is one document however many files it holds) are in one `mirror` answer, and a read of
 // the first and the last, and of an absent key, is as fast as a read of the few.
 func TestBridgedAKeyedMemberOfTenThousandDocumentsIsCopiedBeforeTheObjectIsLive(t *testing.T) {
+	t.Parallel()
 	const documentCount = 10_000
 	goHost := bgGoHost(t, host.HostFacet{Name: "@app/keyedcore", Facet: kcFacet()})
 	goRef, err := goHost.Get(background, kcCore, delta.JsonObjectOf("id", "a"), host.GetOptions{})
@@ -204,6 +206,7 @@ func TestBridgedAKeyedMemberOfTenThousandDocumentsIsCopiedBeforeTheObjectIsLive(
 // applied after the snapshot: the snapshot neither retires the key the commit made nor puts back the value it changed. The Node process is
 // stopped while the commits are made and the frames sent, so the answer and the frames reach it in one read.
 func TestBridgedAKeyedMemberKeepsACommitMadeWhileTheObjectOpens(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("a process is stopped with a signal on Unix only")
 	}
@@ -246,6 +249,7 @@ func TestBridgedAKeyedMemberKeepsACommitMadeWhileTheObjectOpens(t *testing.T) {
 // A Go facet that reloads with the member kept in another definition ends the slot the mirror followed: the mirror reads the reference's
 // next slot and the plugin sees what that holds (the documents of the old slot gone), then what the object commits.
 func TestBridgedAKeyedMemberIsReadAgainAfterTheGoFacetReloads(t *testing.T) {
+	t.Parallel()
 	goHost := bgGoHost(t, host.HostFacet{Name: "@app/keyedcore", Facet: kcFacet()})
 	goRef, err := goHost.Get(background, kcCore, delta.JsonObjectOf("id", "a"), host.GetOptions{})
 	if err != nil {
@@ -287,6 +291,7 @@ func TestBridgedAKeyedMemberIsReadAgainAfterTheGoFacetReloads(t *testing.T) {
 // A slot that ends right after a resync sent its reset (the mirror is no longer resyncing) is read again: the plugin sees the third slot's
 // documents, not the second's.
 func TestBridgedAKeyedMemberIsReadAgainWhenTheNextSlotEndsAfterTheResync(t *testing.T) {
+	t.Parallel()
 	goHost := bgGoHost(t, host.HostFacet{Name: "@app/keyedcore", Facet: kcFacet()})
 	goRef, err := goHost.Get(background, kcCore, delta.JsonObjectOf("id", "a"), host.GetOptions{})
 	if err != nil {
@@ -331,6 +336,7 @@ func TestBridgedAKeyedMemberIsReadAgainWhenTheNextSlotEndsAfterTheResync(t *test
 // A method's answer waits for the frames of its commits even while a resync reads the slot they were made in: the call made during the
 // read answers after the reset and its frame were sent, and the plugin reads what it wrote at once.
 func TestBridgedAMethodCalledWhileTheMirrorIsReadAgainAnswersAfterItsFrames(t *testing.T) {
+	t.Parallel()
 	goHost := bgGoHost(t, host.HostFacet{Name: "@app/keyedcore", Facet: kcFacet()})
 	goRef, err := goHost.Get(background, kcCore, delta.JsonObjectOf("id", "a"), host.GetOptions{})
 	if err != nil {

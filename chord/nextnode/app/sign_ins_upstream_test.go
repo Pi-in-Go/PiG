@@ -56,6 +56,7 @@ func call(t *testing.T, s *kitServer, method string, args delta.JsonValue) delta
 }
 
 func TestSignInsIssueATokenAsBearerAndCookieListItWithoutItsHashRevokeIt(t *testing.T) {
+	t.Parallel()
 	s := newKitServer(t, kitServerOptions{})
 	defer s.close()
 	ada := delta.JsonObjectOf("kind", "user", "id", "u1", "name", "ada")
@@ -89,6 +90,7 @@ func TestSignInsIssueATokenAsBearerAndCookieListItWithoutItsHashRevokeIt(t *test
 }
 
 func TestSignInsRefuseATokenWithAWrongSecretAnUnknownIDAndAForgedCookie(t *testing.T) {
+	t.Parallel()
 	s := newKitServer(t, kitServerOptions{})
 	defer s.close()
 	_, token, _ := s.issue(delta.JsonObjectOf("kind", "owner"), "x", "device")
@@ -104,6 +106,7 @@ func TestSignInsRefuseATokenWithAWrongSecretAnUnknownIDAndAForgedCookie(t *testi
 }
 
 func TestSignInsKeepOnlyTheTokensHashInTheStore(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := newKitServer(t, kitServerOptions{Dir: dir})
 	_, token, _ := s.issue(delta.JsonObjectOf("kind", "owner"), "x", "device")
@@ -124,6 +127,7 @@ func TestSignInsKeepOnlyTheTokensHashInTheStore(t *testing.T) {
 }
 
 func TestEphemeralSignInsAuthenticateInMemoryAreNotListedAndEndWithTheServerPersistedOnesStay(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first := newKitServer(t, kitServerOptions{Dir: dir})
 	ephemeralID, ephemeralToken, _ := first.issue(delta.JsonObjectOf("kind", "user", "id", "e", "name", "e"), "e", "ephemeral")
@@ -146,6 +150,7 @@ func TestEphemeralSignInsAuthenticateInMemoryAreNotListedAndEndWithTheServerPers
 }
 
 func TestEphemeralSignInsLiveAtMostTheLimitPastItTheOldestEndsAnIssueCostsTheSameWhateverCameBefore(t *testing.T) {
+	t.Parallel()
 	s := newKitServer(t, kitServerOptions{Limits: SignInLimits{MaxEphemeral: 3}})
 	defer s.close()
 	issue := func(index int) string {
@@ -249,6 +254,7 @@ func TestSignInsEndAPersistedSignInUnusedFor400DaysAtItsNextUse(t *testing.T) {
 }
 
 func TestSignInsAnswerAMalformedTokenOrAPrototypeKeyAsAnIDWithAPlain401ReportingNothing(t *testing.T) {
+	t.Parallel()
 	s := newKitServer(t, kitServerOptions{})
 	defer s.close()
 	for _, token := range []string{"constructor.x", "__proto__.x", "toString.x", "hasOwnProperty.x", ".x", "x", "a.b.c"} {

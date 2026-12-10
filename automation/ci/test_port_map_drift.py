@@ -143,6 +143,7 @@ class AppsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             build_apps(root, self.RECORDED)
+            (root / "PORT_MAP_P4.md").write_text(P4PortMapTests.P4_MAP)
             result = run(root)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Pi's apps/ directories are as recorded (apps/p2, apps/p2-mac, apps/p3, apps/p3-mac, apps/p3-windows, apps/p4; 6 path names read)", result.stdout)
@@ -198,6 +199,62 @@ class AppsTests(unittest.TestCase):
         for app in drift.APPS:
             self.assertIn(f"`{app.root}`", record)
 
+
+
+class P4PortMapTests(unittest.TestCase):
+    P4_MAP = """# PORT_MAP_P4
+
+## `apps/p4/src/`
+
+| upstream | piggy | status |
+|---|---|---|
+| `apps/p4/src/main.ts` | `apps/piggy/internal/base/app.go` | ✅ |
+"""
+
+    def test_p4_file_missing_row_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build_apps(root, [*AppsTests.RECORDED, "apps/p4/src/extra.ts"])
+            (root / "PORT_MAP_P4.md").write_text(self.P4_MAP)
+            result = run(root, "--p4-port-map", str(root / "PORT_MAP_P4.md"))
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("apps/p4/src/extra.ts", result.stderr)
+
+    def test_p4_complete_map_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build_apps(root, AppsTests.RECORDED)
+            (root / "PORT_MAP_P4.md").write_text(self.P4_MAP)
+            result = run(root, "--p4-port-map", str(root / "PORT_MAP_P4.md"))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("1 apps/p4 source files in PORT_MAP_P4.md", result.stdout)
+
+    def test_p4_stale_row_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build_apps(root, AppsTests.RECORDED)
+            (root / "PORT_MAP_P4.md").write_text(self.P4_MAP + "| `apps/p4/src/gone.ts` | `apps/piggy/x.go` | ✅ |\n")
+            result = run(root, "--p4-port-map", str(root / "PORT_MAP_P4.md"))
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("apps/p4/src/gone.ts", result.stderr)
+
+    def test_p4_missing_map_without_flag_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build_apps(root, AppsTests.RECORDED)
+            result = run(root)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("apps/p4 port map not found", result.stderr)
+
+    def test_p4_stale_row_fails_even_when_apps_p4_has_no_ts_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            files = [f for f in AppsTests.RECORDED if not f.startswith("apps/p4/")] + ["apps/p4/README.md"]
+            build_apps(root, files)
+            (root / "PORT_MAP_P4.md").write_text(self.P4_MAP)
+            result = run(root, "--p4-port-map", str(root / "PORT_MAP_P4.md"))
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("apps/p4/src/main.ts", result.stderr)
 
 if __name__ == "__main__":
     unittest.main()

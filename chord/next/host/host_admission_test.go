@@ -512,6 +512,7 @@ func admHoldStates(t *testing.T, host Host, typ *contracts.Contract, params *del
 // --- deny, then allow (Pi 319-369) ------------------------------------------------------------------------------------
 
 func TestAdmissionDenyThenAllow(t *testing.T) {
+	t.Parallel()
 	t.Run("a direct hold shows failed { denied } with the reason, then binds the variant the value selects", func(t *testing.T) {
 		built := &admLog{}
 		s := admServed(t, admDocCode{Built: built}, admOptions{})
@@ -569,6 +570,7 @@ func TestAdmissionDenyThenAllow(t *testing.T) {
 // --- the watch table (Pi 371-491; "2.2") ------------------------------------------------------------------------------------
 
 func TestAdmissionTheWatchTable(t *testing.T) {
+	t.Parallel()
 	t.Run("an equal value changes nothing: no rebuild, the running call completes", func(t *testing.T) {
 		built, gate := &admLog{}, make(chan struct{})
 		s := admServed(t, admDocCode{Built: built, Gate: gate}, admOptions{Mode: "write"})
@@ -784,6 +786,7 @@ func (d *admDecisions) counting(admit Admit) Admit {
 // --- a failed admitted object (Pi 547-598) ------------------------------------------------------------------------------
 
 func TestAdmissionAFailedAdmittedObject(t *testing.T) {
+	t.Parallel()
 	t.Run("whose factory broke for one value is retried by another allowed value, and by nothing else", func(t *testing.T) {
 		built := &admLog{}
 		declare := func(_ Self, mode string) {
@@ -815,7 +818,7 @@ func TestAdmissionAFailedAdmittedObject(t *testing.T) {
 		must(t, s.h.Close(background))
 	})
 
-	t.Run("that failed live follows a denial: failed { denied }, no value, out of presence, its factory not run again", func(t *testing.T) {
+	t.Run("that failed live follows a denial: failed { denied }, its last value kept, out of presence, its factory not run again", func(t *testing.T) {
 		built, selves, decisions := &admLog{}, &attemptList{}, &admDecisions{}
 		s := admServed(t, admDocCode{Built: built, Declare: func(self Self, _ string) { selves.add(self) }, Admit: decisions.counting(admitBy(false))}, admOptions{Mode: "read"})
 		doc := mustGet(t, s.h, admDoc, jsonObject("id", "a"))
@@ -829,8 +832,8 @@ func TestAdmissionAFailedAdmittedObject(t *testing.T) {
 		s.set("none", "server")
 		// In the denial's flush, with no new attempt.
 		admDenied(t, stateOfRef(doc), "no access")
-		if _, err := admValue(doc, "text"); err == nil || told(err)[2] != "no access" {
-			t.Fatalf("text.value threw %v, want no access", err)
+		if got, err := admValue(doc, "text"); err != nil || got != "t" {
+			t.Fatalf("text.value = %v (%v), want t", got, err)
 		}
 		if variant, present := admVariant(doc), admPresent(s.h, admDoc); variant != "" || len(present) != 0 {
 			t.Fatalf("[%q %v], want [none []]", variant, present)
@@ -858,6 +861,7 @@ func TestAdmissionAFailedAdmittedObject(t *testing.T) {
 // --- an admission's requests (Pi 600-696) -------------------------------------------------------------------------------
 
 func TestAdmissionAnAdmissionsRequests(t *testing.T) {
+	t.Parallel()
 	t.Run("are collected with their decisions once the object ends", func(t *testing.T) {
 		decisions := &admDecisions{}
 		s := admServed(t, admDocCode{Built: &admLog{}, Admit: decisions.counting(admitBy(false))}, admOptions{Mode: "read"})
@@ -978,6 +982,7 @@ func TestAdmissionAnAdmissionsRequests(t *testing.T) {
 // --- presence, linger, parked_long and retry (Pi 698-797) --------------------------------------------------------------
 
 func TestAdmissionPresenceLingerParkedLongAndRetry(t *testing.T) {
+	t.Parallel()
 	t.Run("lists a holder from its first allow until a denial", func(t *testing.T) {
 		s := admServed(t, admDocCode{Built: &admLog{}}, admOptions{})
 		doc := mustHold(t, s.h, admDoc, jsonObject("id", "a"))
@@ -1122,6 +1127,7 @@ func admLingering(h Host) float64 {
 // --- declaration errors (Pi 799-864) ------------------------------------------------------------------------------------
 
 func TestAdmissionDeclarationErrors(t *testing.T) {
+	t.Parallel()
 	// refused is the errors of a load of one facet.
 	refused := func(t *testing.T, setup func(host FacetHost) error) []string {
 		t.Helper()
@@ -1382,7 +1388,7 @@ func TestAdmissionOverALink(t *testing.T) {
 		must(t, client.Close(background))
 		must(t, server.Close(background))
 	})
-	t.Run("a denied hold is failed { denied }; a denial of a bound one drops its replicas, an allow binds it again", func(t *testing.T) {
+	t.Run("a denied hold is failed { denied }; a denial of a bound one keeps its replicas and grant as last state, an allow binds it again", func(t *testing.T) {
 		l := admLinked(t, admDocCode{Built: &admLog{}})
 		// Acquire the state watch in the same section as Hold so the memory link's denial cannot arrive before Watch
 		// (Pi: `client.hold(...)` then `await doc.state.watch(context)` in one task).
@@ -1401,11 +1407,15 @@ func TestAdmissionOverALink(t *testing.T) {
 		frames := admChanges(t, doc, "text")
 		l.set("none")
 		admLinkDelivered(l.linkedHosts)
-		if variant := admVariant(doc); variant != "" {
-			t.Fatalf("variant = %q, want none", variant)
+		// Its last state: the replica's value and the last grant (`write` there, a call through it rejects).
+		if got, err := admValue(doc, "text"); err != nil || got != "t" {
+			t.Fatalf("text.value = %v (%v), want t", got, err)
 		}
-		if _, err := admValue(doc, "text"); told(err) != [3]string{"forbidden", "", "no access"} {
-			t.Fatalf("text.value threw %v", err)
+		if granted, err := doc.Granted(); err != nil || !granted["edit"] || !granted["write"] {
+			t.Fatalf("granted = %v (%v), want edit and write kept as last state", granted, err)
+		}
+		if got := told(admRejection(t, admStart(t, doc, "write", "x"))); got[0] != "forbidden" {
+			t.Fatalf("write after denial = %v, want forbidden", got)
 		}
 		expectValues(t, frames.Items(), failedFrame("no access"))
 		l.set("read")
@@ -1499,6 +1509,7 @@ func admWaiting(t *testing.T, doc *Reference) *RefState {
 }
 
 func TestAdmissionAReloadOfAnAdmissionsSource(t *testing.T) {
+	t.Parallel()
 	t.Run("whose successor parks seals its readers, which rebuild once it is back", func(t *testing.T) {
 		built := &admLog{}
 		s := admServed(t, admDocCode{Built: built}, admOptions{Mode: "read"})
@@ -1622,6 +1633,7 @@ func TestAdmissionAReloadOfAnAdmissionsSource(t *testing.T) {
 // --- a reload of the admitted type (Pi 1113-1288; "2.5, test 20") ---------------------------------------------------------
 
 func TestAdmissionAReloadOfTheAdmittedType(t *testing.T) {
+	t.Parallel()
 	t.Run("records the new admit without effects and rehearses the new factory with an equal admission fingerprint", func(t *testing.T) {
 		built, shares := &admLog{}, &admLog{}
 		s := admServed(t, admDocCode{Built: built}, admOptions{Mode: "read"})
@@ -1663,10 +1675,10 @@ func TestAdmissionAReloadOfTheAdmittedType(t *testing.T) {
 			t.Fatalf("present = %d, want 1", n)
 		}
 		s.set("none", "server")
-		// The cut is the denial's flush, not the successor's later admission: no value, no presence, from here on.
+		// The cut is the denial's flush, not the successor's later admission: denied, no presence, from here on (its last value kept).
 		admDenied(t, stateOfRef(doc), "no access")
-		if _, err := admValue(doc, "text"); told(err)[2] != "no access" {
-			t.Fatalf("text.value threw %v", err)
+		if got, err := admValue(doc, "text"); err != nil || got != "t" {
+			t.Fatalf("text.value = %v (%v), want t", got, err)
 		}
 		if n := len(admPresent(s.h, admDoc)); n != 0 {
 			t.Fatalf("present = %d, want 0", n)
@@ -1702,8 +1714,8 @@ func TestAdmissionAReloadOfTheAdmittedType(t *testing.T) {
 		}
 		s.set("none", "server")
 		admDenied(t, stateOfRef(doc), "no access")
-		if _, err := admValue(doc, "text"); told(err)[2] != "no access" {
-			t.Fatalf("text.value threw %v", err)
+		if got, err := admValue(doc, "text"); err != nil || got != "t" {
+			t.Fatalf("text.value = %v (%v), want t", got, err)
 		}
 		if got := told(admRejection(t, writing)); got[0] != "forbidden" || got[1] != "revoked" {
 			t.Fatalf("write = %v, want forbidden/revoked", got)
@@ -1719,8 +1731,8 @@ func TestAdmissionAReloadOfTheAdmittedType(t *testing.T) {
 		if message := admWaiting(t, doc).Cause.Error.Message; !strings.Contains(message, "test.missing") {
 			t.Fatalf("message = %q, want it to name test.missing", message)
 		}
-		if _, err := admValue(doc, "text"); told(err)[2] != "no access" {
-			t.Fatalf("text.value threw %v", err)
+		if got, err := admValue(doc, "text"); err != nil || got != "t" {
+			t.Fatalf("text.value = %v (%v), want t", got, err)
 		}
 		close(gate)
 		must(t, s.h.Close(background))
@@ -1925,8 +1937,111 @@ func TestAdmissionAReloadOfTheAdmittedType(t *testing.T) {
 
 }
 
-func TestAdmissionWhatADenialRemoves(t *testing.T) {
-	t.Run("references hold no value, a watch gets one failed call and keeps what it delivered, a derive over a member fails until the next allow", func(t *testing.T) {
+func TestAdmissionAnAdmissionOverAReferenceThatEnds(t *testing.T) {
+	t.Parallel()
+	t.Run("fails closed: the ended source's last value allows nothing, the attempt is sealed in that flush", func(t *testing.T) {
+		gate := make(chan struct{})
+		s := admServed(t, admDocCode{Built: &admLog{}, Gate: gate}, admOptions{Mode: "write"})
+		doc := mustGet(t, s.h, admDoc, jsonObject("id", "a"))
+		writing := admStart(t, doc, "write", "x")
+		h := s.h.(*chordHost)
+		h.loop().Run(func() {
+			for _, object := range h.objectList() {
+				if object.label() == "test.access" {
+					object.end(data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Reason: data.ReasonEnded, Message: "test.access: ended"}, nil))
+				}
+			}
+		})
+		// Sealed at once (the decision's reference ended): its running call is cut, the object admits afresh.
+		if got := told(admRejection(t, writing)); got[0] != "unavailable" {
+			t.Fatalf("writing = %v, want unavailable", got)
+		}
+		if kind := stateOfRef(doc).Kind; kind == RefStateLive {
+			t.Fatalf("doc state = %v, want not live", kind)
+		}
+		close(gate)
+		must(t, s.h.Close(background))
+	})
+}
+
+func TestAdmissionWhatADenialKeeps(t *testing.T) {
+	t.Parallel()
+	t.Run("a second denial keeps a re-exposed value held through a first: reads keep it, its watch gets one failure", func(t *testing.T) {
+		gateType := mustContract(contracts.Local("test.gate", contracts.LocalDeclaration{
+			Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
+			Members: []contracts.LocalEntry{contracts.Mem("open", contracts.Bool()), contracts.Mem("off", contracts.NewMethod())},
+		}))
+		leafType := mustContract(contracts.Remote("test.leaf", contracts.RemoteDeclaration{
+			Version: 1, Params: contracts.Params{},
+			HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return serverAddress(), nil },
+			Admission:   func() *contracts.Schema { s := contracts.Obj(); return &s }(),
+			State:       []contracts.RemoteStateEntry{contracts.StateEntry("n", contracts.Int())},
+		}))
+		viewType := mustContract(contracts.Remote("test.view", contracts.RemoteDeclaration{
+			Version: 1, Params: contracts.Params{},
+			HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return serverAddress(), nil },
+			Admission:   func() *contracts.Schema { s := contracts.Obj(); return &s }(),
+			State:       []contracts.RemoteStateEntry{contracts.StateEntry("n", contracts.Int())},
+		}))
+		h := newHost(t, HostOptions{Address: new(Server.Address(nil)), Principal: ownerPrincipal(), OnError: func(HostError) {}})
+		gated := func(id float64, reason string) func(*delta.JsonObject, data.Principal, AdmitSelf) (chord.Watchable[delta.JsonValue], error) {
+			return func(_ *delta.JsonObject, _ data.Principal, self AdmitSelf) (chord.Watchable[delta.JsonValue], error) {
+				return self.Derive([]any{self.Get(gateType, jsonObject("id", id)).Member("open")}, func(values []any) (delta.JsonValue, error) {
+					if values[0] == true {
+						return Allow(jsonObject()), nil
+					}
+					return Deny(reason), nil
+				}), nil
+			}
+		}
+		facet := DefineFacet(func(fh FacetHost, _ FacetSelf) error {
+			if err := fh.Serve(gateType, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+				open := self.Writable(true)
+				return contracts.MembersImplementation{
+					State: map[string]chord.Watchable[delta.JsonValue]{"open": self.Derive([]any{open}, func(v []any) (delta.JsonValue, error) { return v[0], nil })},
+					Methods: map[string]contracts.MethodFunction{"off": func(delta.JsonValue, context.Context) (delta.JsonValue, error) {
+						return nil, open.Set(false)
+					}},
+				}, nil
+			}, ServeOptions{}); err != nil {
+				return err
+			}
+			if err := fh.Serve(leafType, func(*delta.JsonObject, data.Principal, AdmittedValue, Self) (contracts.MembersImplementation, error) {
+				return contracts.MembersImplementation{State: map[string]chord.Watchable[delta.JsonValue]{"n": refConstant(float64(7))}}, nil
+			}, ServeOptions{Admit: gated(1, "leaf gone")}); err != nil {
+				return err
+			}
+			return fh.Serve(viewType, func(_ *delta.JsonObject, _ data.Principal, _ AdmittedValue, self Self) (contracts.MembersImplementation, error) {
+				return contracts.MembersImplementation{State: map[string]chord.Watchable[delta.JsonValue]{"n": Expose(self.Get(leafType, jsonObject()).Member("n"))}}, nil
+			}, ServeOptions{Admit: gated(2, "view gone")})
+		})
+		mustLoad(t)(h.Load([]HostFacet{{Name: "@test/app", Facet: facet}}, background))
+		view := mustGet(t, h, viewType, jsonObject())
+		calls := admChanges(t, view, "n")
+		g1 := mustGet(t, h, gateType, jsonObject("id", float64(1)))
+		if _, err := g1.Call("off", nil, background); err != nil {
+			t.Fatal(err)
+		}
+		deliveredOn(h)
+		if got, err := admValue(view, "n"); err != nil || got != float64(7) {
+			t.Fatalf("n after first denial = %v (%v), want 7", got, err)
+		}
+		g2 := mustGet(t, h, gateType, jsonObject("id", float64(2)))
+		if _, err := g2.Call("off", nil, background); err != nil {
+			t.Fatal(err)
+		}
+		deliveredOn(h)
+		admDenied(t, stateOfRef(view), "view gone")
+		// Readable before the second denial, readable after it: a held value, not a failed member.
+		if got, err := admValue(view, "n"); err != nil || got != float64(7) {
+			t.Fatalf("n after second denial = %v (%v), want 7", got, err)
+		}
+		// One failure for the episode: the second denial tells its watch nothing more.
+		expectValues(t, calls.Items(), failedFrame("leaf gone"))
+		must(t, h.Close(background))
+	})
+
+	t.Run("references keep their last values and grant, a watch gets one failed call, calls reject, a derive over a member keeps computing on it; an allow binds again", func(t *testing.T) {
 		s := admServed(t, admDocCode{Built: &admLog{}}, admOptions{Mode: "write"})
 		doc := mustGet(t, s.h, admDoc, jsonObject("id", "a"))
 		panel := mustGet(t, s.h, admPanel, jsonObject("id", "a"))
@@ -1938,30 +2053,36 @@ func TestAdmissionWhatADenialRemoves(t *testing.T) {
 		shouts := admChanges(t, panel, "shout")
 		s.set("none", "server")
 		s.delivered()
-		if _, err := admValue(doc, "text"); err == nil || told(err) != [3]string{"forbidden", "", "no access"} {
-			t.Fatalf("text.value threw %v, want forbidden no access", err)
+		// Sync reads keep the last state: its value, its last grant and the given member (calls reject).
+		if got, err := admValue(doc, "text"); err != nil || got != "t" {
+			t.Fatalf("text.value = %v (%v), want t", got, err)
 		}
-		if variant := admVariant(doc); variant != "" {
-			t.Fatalf("variant = %q, want none", variant)
+		if granted, err := doc.Granted(); err != nil || !granted["edit"] || !granted["write"] {
+			t.Fatalf("granted = %v (%v), want edit and write kept as last state", granted, err)
+		}
+		if got := told(admRejection(t, admStart(t, doc, "write", "x"))); got != [3]string{"forbidden", "", "no access"} {
+			t.Fatalf("write after denial = %v, want forbidden no access", got)
 		}
 		expectValues(t, frames.Items(), failedFrame("no access"))
-		// Data already delivered to application code is not retracted.
 		if value := watch.Value(); value != "t" {
 			t.Fatalf("watch.value = %v, want t", value)
 		}
-		// The dependent stays live (R18); its derive over the member fails as a member.
+		// The dependent stays live (R18); its derive over the member still reads the last value.
 		if kind := stateOfRef(panel).Kind; kind != RefStateLive {
 			t.Fatalf("panel = %v, want live", kind)
 		}
-		expectValues(t, shouts.Items(), failedFrame("no access"))
-		if _, err := admValue(panel, "shout"); err == nil || told(err) != [3]string{"forbidden", "", "no access"} {
-			t.Fatalf("shout.value threw %v, want forbidden no access", err)
+		if got, err := admValue(panel, "shout"); err != nil || got != "T" {
+			t.Fatalf("shout.value = %v (%v), want T", got, err)
 		}
+		expectValues(t, shouts.Items())
 		s.set("read", "server")
 		s.delivered()
 		s.delivered()
+		// The allow binds again: its watch gets the value whole after the failure, its grant is the new one.
 		expectValues(t, frames.Items(), failedFrame("no access"), "t")
-		expectValues(t, shouts.Items(), failedFrame("no access"), "T")
+		if variant := admVariant(doc); variant != "reader" {
+			t.Fatalf("variant after allow = %q, want reader", variant)
+		}
 		must(t, s.h.Close(background))
 	})
 
@@ -2032,6 +2153,7 @@ func admJournalServe(host FacetHost) error {
 }
 
 func TestAdmissionACommitInFlightAtTheCut(t *testing.T) {
+	t.Parallel()
 	t.Run("stays durable; the sealed attempt publishes nothing after it", func(t *testing.T) {
 		chordStore, _, holdNext := faultyStore(t)
 		errs := &hostErrors{}
@@ -2094,6 +2216,7 @@ func admAccepts1() contracts.AcceptsTable {
 }
 
 func TestAdmissionANamedQuery(t *testing.T) {
+	t.Parallel()
 	t.Run("parked on a read that failed is its attempt's first check: a reload of its type reports it and does not wait for the read", func(t *testing.T) {
 		failing := &admFlag{}
 		chordStore := memoryStore(t)

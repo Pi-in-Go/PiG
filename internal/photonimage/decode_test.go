@@ -47,6 +47,7 @@ func samePixels(a, b image.Image) bool {
 
 // Decode is Photon's `new_from_byteslice`: JPEG and WebP bytes go to the ports of its decoders, whatever decoders the binary registers with the standard library.
 func TestDecodeGivesPhotonPixelsForJPEGAndWebP(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		data   []byte
@@ -73,6 +74,7 @@ func TestDecodeGivesPhotonPixelsForJPEGAndWebP(t *testing.T) {
 
 // Every other format is decoded by the standard library decoders, which Decode registers itself.
 func TestDecodeLosslessFormats(t *testing.T) {
+	t.Parallel()
 	source := image.NewNRGBA(image.Rect(0, 0, 3, 2))
 	for i := range 6 {
 		source.SetNRGBA(i%3, i/3, color.NRGBA{R: uint8(40 * i), G: uint8(255 - 30*i), B: uint8(7 * i), A: 255})
@@ -107,6 +109,7 @@ func TestDecodeLosslessFormats(t *testing.T) {
 }
 
 func TestDecodeRejectsGarbage(t *testing.T) {
+	t.Parallel()
 	for name, data := range map[string][]byte{"empty": nil, "text": []byte("not an image"), "truncated jpeg": {0xFF, 0xD8, 0xFF, 0xE0}, "truncated webp": []byte("RIFF\x04\x00\x00\x00WEBP")} {
 		if img, err := Decode(data); err == nil {
 			t.Errorf("%s: Decode = %v, want an error", name, img.Bounds())

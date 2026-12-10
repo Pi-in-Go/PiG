@@ -17,6 +17,7 @@ import (
 // times only compares the same bytes. Unix only: on Windows `os.Chmod` only toggles the read-only attribute. Pi, run on the
 // same steps (the review of this slice, `chmod 000 then 644`): [true, false]; touch: [false].
 func TestTheBaseMarkComparesARecordedFileWhoseAttributesChangedAnUnreadableOneDiffersAReadableOneClears(t *testing.T) {
+	t.Parallel()
 	_, f := based(t, nil)
 	dir := realOf(t, tempRoot(t))
 	file := filepath.Join(dir, "entry.ts")

@@ -146,6 +146,7 @@ func syncWhileReading(t testing.TB, peer *RawPeer, loop *Loop, frames *atomic.In
 const pendingBound = 2
 
 func TestPaceBoundsTheEndingsAPeersUnmarkedChurnLeavesPending(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{2000, 20000, 100000} {
 		t.Run(strconv.Itoa(n), func(t *testing.T) {
 			spec := specOf(Notes)
@@ -213,11 +214,13 @@ func pacedRunning(loop *Loop, hold <-chan struct{}, body func()) {
 }
 
 func TestPaceReturnsAtOnceWhenNoPacedTaskRuns(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	returnsWithin(t, "pace with no paced task", func() { loop.pace(nil, nil) })
 }
 
 func TestPaceReturnsAtOnceInsideASection(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	hold := make(chan struct{})
 	pacedRunning(loop, hold, func() {})
@@ -227,6 +230,7 @@ func TestPaceReturnsAtOnceInsideASection(t *testing.T) {
 
 // The last running paced task ends: the reader waiting in pace wakes.
 func TestPaceWakesWhenTheLastRunningPacedTaskEnds(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	hold := make(chan struct{})
 	pacedRunning(loop, hold, func() {})
@@ -241,6 +245,7 @@ func TestPaceWakesWhenTheLastRunningPacedTaskEnds(t *testing.T) {
 // is under the lock that counts the park, so a park between the reader's look at the count and its wait is not lost; a pace
 // that is not woken by a park hangs here into returnsWithin's deadline.
 func TestPaceWakesWhenTheLastRunningPacedTaskParks(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	hold, wait := make(chan struct{}), make(chan struct{})
 	pacedRunning(loop, hold, func() { _, _ = chordctx.Receive(chordctx.Background(), wait) })
@@ -255,6 +260,7 @@ func TestPaceWakesWhenTheLastRunningPacedTaskParks(t *testing.T) {
 
 // A task that parks and whose wait ends runs again: the reader that comes then waits for it.
 func TestPaceWaitsAgainForAParkedTaskThatResumed(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	hold, wait, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	pacedRunning(loop, hold, func() {
@@ -274,6 +280,7 @@ func TestPaceWaitsAgainForAParkedTaskThatResumed(t *testing.T) {
 }
 
 func TestPaceReturnsWhenTheLinkOrTheHostCloses(t *testing.T) {
+	t.Parallel()
 	for _, which := range []string{"link", "host"} {
 		t.Run(which, func(t *testing.T) {
 			loop := NewLoop()
@@ -301,6 +308,7 @@ func TestPaceReturnsWhenTheLinkOrTheHostCloses(t *testing.T) {
 // watch no context of theirs, so no other abort reaches a link), and the host closes a link of its own (a heartbeat that stays
 // silent, a protocol error). Each ends the wait of a reader in pace at once, while the paced task it waits for still runs.
 func TestPaceInTheLinkReaderReturnsAtOnceWhenTheHostOrTheLinkCloses(t *testing.T) {
+	t.Parallel()
 	for _, which := range []string{"the host closes", "the host closes the link"} {
 		t.Run(which, func(t *testing.T) {
 			server, peer := pacedLinked(t, func(FacetHost) error { return nil }, &arrivalLink{arrived: func([]byte) {}})

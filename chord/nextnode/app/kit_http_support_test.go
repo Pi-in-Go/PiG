@@ -108,6 +108,7 @@ func newKitServer(t *testing.T, options kitServerOptions) *kitServer {
 	if err != nil {
 		t.Fatal(err)
 	}
+	activeServers.Add(1)
 	server := &kitServer{kitHost: &kitHost{t: t, store: chordStore, host: h, errors: hostErrors}, component: component, signIns: signIns, port: address.Port, errs: errs}
 	return server
 }
@@ -117,7 +118,11 @@ func (s *kitServer) close() {
 	s.t.Helper()
 	s.component.Close(background)
 	s.kitHost.close()
-	s.t.Cleanup(func() { noKitGoroutines(s.t) })
+	s.t.Cleanup(func() {
+		if activeServers.Add(-1) == 0 {
+			noKitGoroutines(s.t)
+		}
+	})
 }
 
 // noKitGoroutines fails the test when a goroutine of the kit or the HTTP component outlives its server: a listener, a request
@@ -130,26 +135,38 @@ func noKitGoroutines(t *testing.T) {
 // noGoroutinesOf is noKitGoroutines for the packages whose stacks name any of markers.
 func noGoroutinesOf(t testing.TB, markers ...string) {
 	t.Helper()
+	if activeServers.Load() > 0 {
+		return
+	}
+	if leaked := waitForNoGoroutinesOf(markers...); len(leaked) > 0 {
+		t.Fatalf("goroutines outlive the server:\n%s", strings.Join(leaked, "\n\n"))
+	}
+}
+
+func waitForNoGoroutinesOf(markers ...string) []string {
 	deadline := time.NewTimer(10 * time.Second)
 	defer deadline.Stop()
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
 	for {
+		if activeServers.Load() > 0 {
+			return nil
+		}
 		buf := make([]byte, 1<<20)
 		buf = buf[:runtime.Stack(buf, true)]
 		var leaked []string
 		for stack := range strings.SplitSeq(string(buf), "\n\n") {
 			if slices.ContainsFunc(markers, func(marker string) bool { return strings.Contains(stack, marker) }) &&
-				!strings.Contains(stack, "testing.tRunner") && !strings.Contains(stack, "runtime.Stack") {
+				!strings.Contains(stack, "testing.tRunner") && !strings.Contains(stack, "runtime.Stack") && !strings.Contains(stack, "waitForNoGoroutinesOf(") {
 				leaked = append(leaked, stack)
 			}
 		}
 		if len(leaked) == 0 {
-			return
+			return nil
 		}
 		select {
 		case <-deadline.C:
-			t.Fatalf("goroutines outlive the server:\n%s", strings.Join(leaked, "\n\n"))
+			return leaked
 		case <-tick.C:
 		}
 	}

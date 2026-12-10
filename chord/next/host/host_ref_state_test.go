@@ -98,6 +98,7 @@ func refClosedWith(t *testing.T, watch chord.NativeWatchHandle[*RefState]) chord
 // Mirrors "ref.state of a local reference › is watched from its current state: failed with retryAt, loading on the next
 // attempt, live; release ends it".
 func TestRefStateIsWatchedFromItsCurrentStateAndReleaseEndsIt(t *testing.T) {
+	t.Parallel()
 	h := newRefStateHarness(t, refLoading)
 	if h.state.Value() != refLoading {
 		t.Fatalf("value = %v, want the loading state", h.state.Value())
@@ -136,6 +137,7 @@ func TestRefStateIsWatchedFromItsCurrentStateAndReleaseEndsIt(t *testing.T) {
 // Mirrors "a watch taken after release has ended" (ref.state of a local reference, "is made on first access, once; a watch
 // taken after release has ended"): an ended reference keeps no host, and its watch is over at once.
 func TestRefStateAWatchTakenAfterReleaseHasEnded(t *testing.T) {
+	t.Parallel()
 	h := newRefStateHarness(t, refLive)
 	released := refStateReleased()
 	h.current = released
@@ -155,6 +157,7 @@ func TestRefStateAWatchTakenAfterReleaseHasEnded(t *testing.T) {
 // An ended reference's state that still has a batch (a reference that ended before its state was made) gives an ended watch
 // too, and keeps nothing of it.
 func TestRefStateAnEndedStateGivesAnEndedWatch(t *testing.T) {
+	t.Parallel()
 	h := newRefStateHarness(t, refStateReleased())
 	watch := h.watch(chordctx.Background())
 	if end := refClosedWith(t, watch); end.Kind != chord.WatchEnded {
@@ -167,6 +170,7 @@ func TestRefStateAnEndedStateGivesAnEndedWatch(t *testing.T) {
 
 // Mirrors "a watch ends cancelled with its context".
 func TestRefStateAWatchEndsAbortedWithItsContext(t *testing.T) {
+	t.Parallel()
 	h := newRefStateHarness(t, refLoading)
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	watch := h.watch(ctx)
@@ -182,6 +186,7 @@ func TestRefStateAWatchEndsAbortedWithItsContext(t *testing.T) {
 // Own test of "each watch gets every new state, in its own context": the frame of each watch carries the context it was
 // taken in.
 func TestRefStateEachWatchGetsEveryNewStateInItsOwnContext(t *testing.T) {
+	t.Parallel()
 	h := newRefStateHarness(t, refLoading)
 	key := chordctx.NewKey[string]("watcher")
 	var order nexttest.Collector[string]
@@ -216,6 +221,7 @@ func TestRefStateEachWatchGetsEveryNewStateInItsOwnContext(t *testing.T) {
 // Own test of the identity rule ("a change of state is a new object (a native watch compares by identity)"): the same
 // state announces nothing, another object with the same content does.
 func TestRefStateAnnouncesOnlyAnotherStateObject(t *testing.T) {
+	t.Parallel()
 	h := newRefStateHarness(t, refLoading)
 	states := refStatesOf(h.watch(chordctx.Background()))
 	h.move(refLoading)
@@ -242,6 +248,7 @@ func (d *dependentCounter) SourceRetired(map[state.Dependent]struct{}) {}
 
 // Own test of "Derives reading it are marked in a batch of its own when it changes", and a last time when it ends.
 func TestRefStateMarksTheDerivesReadingIt(t *testing.T) {
+	t.Parallel()
 	h := newRefStateHarness(t, refLoading)
 	derive := &dependentCounter{}
 	h.state.DependentSet().Add(derive)
@@ -263,6 +270,7 @@ func TestRefStateMarksTheDerivesReadingIt(t *testing.T) {
 
 // Own test of `batch.assertOutside("watch")`: a watch taken inside a commit is refused, invalid/reentrant.
 func TestRefStateAWatchInsideACommitIsRefused(t *testing.T) {
+	t.Parallel()
 	h := newRefStateHarness(t, refLoading)
 	var watchErr error
 	if err := h.batch.Commit(func() error {
@@ -278,6 +286,7 @@ func TestRefStateAWatchInsideACommitIsRefused(t *testing.T) {
 
 // Own test of `batch === undefined`: a reference state made without a host gives an ended watch at its state.
 func TestRefStateWithoutABatchGivesAnEndedWatch(t *testing.T) {
+	t.Parallel()
 	rs := newReferenceState(func() *RefState { return refLive }, nil, nil)
 	watch, err := rs.Watch(chordctx.Background())
 	if err != nil {
@@ -294,6 +303,7 @@ func TestRefStateWithoutABatchGivesAnEndedWatch(t *testing.T) {
 // Own test of the singletons ("the states without fields, one object each"): LOADING and LIVE are two distinct objects, and
 // each waiting state is a new one.
 func TestRefStateSingletonsAreDistinctObjects(t *testing.T) {
+	t.Parallel()
 	if refLoading == refLive || refLoading.Kind != RefStateLoading || refLive.Kind != RefStateLive {
 		t.Fatalf("refLoading %+v refLive %+v", refLoading, refLive)
 	}
@@ -359,6 +369,7 @@ func flakyGated(t *testing.T, left int32, broken bool, loop sectionLoop) (Host, 
 
 // "is watched from its current state: failed with retryAt, loading on the next attempt, live; release ends it".
 func TestRefStateOfALocalReferenceIsWatchedFromItsCurrentStateFailedWithRetryAtLoadingOnTheNextAttemptLiveReleaseEndsIt(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	host, start := flakyGated(t, 1, false, loop)
 	ref := mustHold(t, host, refFlaky, jsonObject("id", 1.0))
@@ -396,6 +407,7 @@ func TestRefStateOfALocalReferenceIsWatchedFromItsCurrentStateFailedWithRetryAtL
 
 // "reads and calls follow the state: not_ready before live, the cause's error while failed, released after".
 func TestRefStateOfALocalReferenceReadsAndCallsFollowTheStateNotReadyBeforeLiveTheCausesErrorWhileFailedReleasedAfter(t *testing.T) {
+	t.Parallel()
 	host, start := flakyGated(t, 1, true, nil)
 	ref := mustHold(t, host, refFlaky, jsonObject("id", 1.0))
 	if _, err := ref.Member("n").Value(); err == nil || err.Error() != "app.flaky(1): not live yet" {
@@ -429,6 +441,7 @@ func TestRefStateOfALocalReferenceReadsAndCallsFollowTheStateNotReadyBeforeLiveT
 
 // "retry renews a broken object: loading, then live".
 func TestRefStateOfALocalReferenceRetryRenewsABrokenObjectLoadingThenLive(t *testing.T) {
+	t.Parallel()
 	host := flaky(t, 1, true, nil)
 	ref := mustHold(t, host, refFlaky, jsonObject("id", 1.0))
 	untilKind(t, ref, RefStateFailed)
@@ -453,6 +466,7 @@ func TestRefStateOfALocalReferenceRetryRenewsABrokenObjectLoadingThenLive(t *tes
 
 // "is made on first access, once; a watch taken after release has ended".
 func TestRefStateOfALocalReferenceIsMadeOnFirstAccessOnceAWatchTakenAfterReleaseHasEnded(t *testing.T) {
+	t.Parallel()
 	host := flaky(t, 0, false, nil)
 	ref := mustGet(t, host, refFlaky, jsonObject("id", 1.0))
 	if ref.State() != ref.State() {
@@ -476,6 +490,7 @@ func TestRefStateOfALocalReferenceIsMadeOnFirstAccessOnceAWatchTakenAfterRelease
 
 // "a watch ends cancelled with its context".
 func TestRefStateOfALocalReferenceAWatchEndsCancelledWithItsContext(t *testing.T) {
+	t.Parallel()
 	host := flaky(t, 0, false, nil)
 	ref := mustHold(t, host, refFlaky, jsonObject("id", 1.0))
 	cancellable, cancel := chordctx.WithCancel(background)
@@ -541,8 +556,8 @@ func TestRefStateOfARemoteReference(t *testing.T) {
 			}
 		})
 
-		// "granted: empty before the first binding, the last bound one while loading or failed".
-		t.Run("granted: empty before the first binding, the last bound one while loading or failed", func(t *testing.T) {
+		// "granted: empty before the first binding, the last binding's while loading or failed and once ended (slice 15 §1.4)".
+		t.Run("granted: empty before the first binding, the last binding's while loading or failed and once ended", func(t *testing.T) {
 			p := rawProvider(t, rawLinkedOptions{})
 			notes := mustHold(t, p.Client, Notes, jsonObject("session", "S1"))
 			if granted, err := notes.Granted(); err != nil || len(granted) != 0 {
@@ -574,8 +589,17 @@ func TestRefStateOfARemoteReference(t *testing.T) {
 				t.Fatalf("count while failed = %v (%v), want 1", count, err)
 			}
 			notes.Release()
-			if _, err := notes.Granted(); err == nil || err.Error() != "app.notes: released" {
-				t.Fatalf("granted after release = %v, want released", err)
+			// Its last state: the grant, its given members (calls reject) and its values.
+			if granted, err := notes.Granted(); err != nil || !granted["add"] {
+				t.Fatalf("granted after release = %v (%v), want add", granted, err)
+			}
+			if count, err := notes.Member("count").Value(); err != nil || count != 1.0 {
+				t.Fatalf("count after release = %v (%v), want 1", count, err)
+			}
+			if _, err := notes.Call("add", jsonObject("text", "b"), background); err == nil {
+				t.Fatalf("add after release succeeded, want released")
+			} else if _, ok := data.IsChordErrorCode(err, data.CodeReleased); !ok {
+				t.Fatalf("add after release = %v, want released", err)
 			}
 		})
 	})

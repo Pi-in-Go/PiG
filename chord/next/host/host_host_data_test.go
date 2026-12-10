@@ -411,6 +411,7 @@ func hdCount(t *testing.T, ledger *Reference) float64 {
 // host-data.test.ts › live owners › follow an import: a pinned key and a live query show the imported data, a resident key
 // reads it.
 func TestHostDataLiveOwnersFollowAnImportAPinnedKeyAndALiveQueryShowTheImportedDataAResidentKeyReadsIt(t *testing.T) {
+	t.Parallel()
 	parts := hdArchiveOfS1(t, hdMeta)
 	w := newHdWorld()
 	live := w.board(t, memoryStore(t), hdMeta)
@@ -436,6 +437,7 @@ func TestHostDataLiveOwnersFollowAnImportAPinnedKeyAndALiveQueryShowTheImportedD
 // host-data.test.ts › live owners › adopt every source in one batch: a derive over a document and a query sees one frame,
 // never a torn state.
 func TestHostDataLiveOwnersAdoptEverySourceInOneBatchADeriveOverADocumentAndAQuerySeesOneFrameNeverATornState(t *testing.T) {
+	t.Parallel()
 	parts := hdArchiveOfS1(t, hdMeta)
 	w := newHdWorld()
 	live := w.board(t, memoryStore(t), hdMeta)
@@ -454,6 +456,7 @@ func TestHostDataLiveOwnersAdoptEverySourceInOneBatchADeriveOverADocumentAndAQue
 
 // host-data.test.ts › live owners › follow a delete: the pinned key reads initial(), the live query is empty.
 func TestHostDataLiveOwnersFollowADeleteThePinnedKeyReadsInitialTheLiveQueryIsEmpty(t *testing.T) {
+	t.Parallel()
 	w := newHdWorld()
 	live := w.board(t, memoryStore(t), hdMeta)
 	h := live.host
@@ -471,6 +474,7 @@ func TestHostDataLiveOwnersFollowADeleteThePinnedKeyReadsInitialTheLiveQueryIsEm
 // host-data.test.ts › live owners › wait for a transaction of a table's owner without slots or queries: its two reads see the
 // same row.
 func TestHostDataLiveOwnersWaitForATransactionOfATablesOwnerWithoutSlotsOrQueriesItsTwoReadsSeeTheSameRow(t *testing.T) {
+	t.Parallel()
 	w := newHdWorld()
 	live := w.board(t, memoryStore(t), hdMeta)
 	h := live.host
@@ -537,6 +541,7 @@ func hdTwoPlugins(t *testing.T, chordStore *store.ChordStore, w *hdWorld) hdBoar
 // host-data.test.ts › a delete limited to one plugin (slice 14 §6, test 16) › removes that plugin's records and rows of the
 // address in one commit and leaves the others'.
 func TestHostDataADeleteLimitedToOnePluginRemovesThatPluginsRecordsAndRowsOfTheAddressInOneCommitAndLeavesTheOthers(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	live := hdTwoPlugins(t, chordStore, newHdWorld())
 	h := live.host
@@ -561,6 +566,7 @@ func TestHostDataADeleteLimitedToOnePluginRemovesThatPluginsRecordsAndRowsOfTheA
 // host-data.test.ts › a delete limited to one plugin › runs the reads over its tables again: the owner's live query and
 // pinned key follow in that commit.
 func TestHostDataADeleteLimitedToOnePluginRunsTheReadsOverItsTablesAgainTheOwnersLiveQueryAndPinnedKeyFollowInThatCommit(t *testing.T) {
+	t.Parallel()
 	live := hdTwoPlugins(t, memoryStore(t), newHdWorld())
 	h := live.host
 	watch, err := live.board.Member("summary").Watch(background)
@@ -584,6 +590,7 @@ func TestHostDataADeleteLimitedToOnePluginRunsTheReadsOverItsTablesAgainTheOwner
 
 // host-data.test.ts › a delete limited to one plugin › refuses a plugin that is not loaded here, and changes nothing.
 func TestHostDataADeleteLimitedToOnePluginRefusesAPluginThatIsNotLoadedHereAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	live := hdTwoPlugins(t, chordStore, newHdWorld())
 	h := live.host
@@ -603,6 +610,7 @@ func TestHostDataADeleteLimitedToOnePluginRefusesAPluginThatIsNotLoadedHereAndCh
 // store's owners of the address filtered by `only`) waits for the lines of that plugin's slot-less owners and not for
 // another plugin's.
 func TestHostDataADeleteLimitedToOnePluginWaitsForThatPluginsSlotLessOwnersAndNotForAnotherPluginsAnOwnerOfAnotherPluginWithItsLineHeldDoesNotHoldItUp(t *testing.T) {
+	t.Parallel()
 	w := newHdWorld()
 	live := hdTwoPlugins(t, memoryStore(t), w)
 	h := live.host
@@ -641,6 +649,7 @@ func TestHostDataADeleteLimitedToOnePluginWaitsForThatPluginsSlotLessOwnersAndNo
 
 // host-data.test.ts › lifecycle › an abort before the commit was admitted writes nothing.
 func TestHostDataLifecycleAnAbortBeforeTheCommitWasAdmittedWritesNothing(t *testing.T) {
+	t.Parallel()
 	st := memoryStore(t)
 	w := newHdWorld()
 	live := w.board(t, st, hdMeta)
@@ -701,6 +710,7 @@ func hdCancelAfterEnters(site hostDataSite, n int, cancel func(error)) (wrapped 
 // taken and the objects' keys and queries were gathered, right before the commit: the store refuses it `released` and
 // writes nothing, and the same delete without the abort commits.
 func TestHostDataLifecycleADeleteAbortedAfterItsLinesWereTakenIsRefusedAtAdmissionAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	st := memoryStore(t)
 	w := newHdWorld()
 	live := w.board(t, st, hdMeta)
@@ -741,6 +751,7 @@ func TestHostDataLifecycleADeleteAbortedAfterItsLinesWereTakenIsRefusedAtAdmissi
 // Go-only completion of the same lifecycle test for an import: aborted after the owners' lines were taken, right before its
 // commit, it writes nothing (the address stays free: the same import, not aborted, is then not refused as an existing one).
 func TestHostDataLifecycleAnImportAbortedAfterItsLinesWereTakenIsRefusedAtAdmissionAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	parts := hdArchiveOfS1(t, hdMeta)
 	st := memoryStore(t)
 	w := newHdWorld()
@@ -775,6 +786,7 @@ func TestHostDataLifecycleAnImportAbortedAfterItsLinesWereTakenIsRefusedAtAdmiss
 
 // host-data.test.ts › lifecycle › an owner that cannot read an imported document fails alone; the other owners adopt.
 func TestHostDataLifecycleAnOwnerThatCannotReadAnImportedDocumentFailsAloneTheOtherOwnersAdopt(t *testing.T) {
+	t.Parallel()
 	parts := hdArchiveOfS1(t, hdMetaV2)
 	w := newHdWorld()
 	live := w.board(t, memoryStore(t), hdMeta)
@@ -796,6 +808,7 @@ func TestHostDataLifecycleAnOwnerThatCannotReadAnImportedDocumentFailsAloneTheOt
 
 // host-data.test.ts › lifecycle › a host without a store refuses every host data call.
 func TestHostDataLifecycleAHostWithoutAStoreRefusesEveryHostDataCall(t *testing.T) {
+	t.Parallel()
 	h := newHost(t, HostOptions{OnError: func(HostError) {}})
 	mustLoad(t)(h.Load(nil, background))
 	_, err := h.DeleteHostData(hdS1, background, HostDeleteOptions{})
@@ -837,6 +850,7 @@ func hdBoardV2Host(t *testing.T, chordStore *store.ChordStore) Host {
 // host-data.test.ts › older and newer tables › an older table's rows migrate through the owner's history (its owner activated
 // for it).
 func TestHostDataOlderAndNewerTablesAnOlderTablesRowsMigrateThroughTheOwnersHistoryItsOwnerActivatedForIt(t *testing.T) {
+	t.Parallel()
 	parts := hdArchiveOfS1(t, hdMeta)
 	st := memoryStore(t)
 	closeHosts(t, hdBoardV2Host(t, st))
@@ -851,6 +865,7 @@ func TestHostDataOlderAndNewerTablesAnOlderTablesRowsMigrateThroughTheOwnersHist
 
 // host-data.test.ts › older and newer tables › a newer table in the archive is refused.
 func TestHostDataOlderAndNewerTablesANewerTableInTheArchiveIsRefused(t *testing.T) {
+	t.Parallel()
 	var parts []store.ArchivePart
 	for _, part := range hdArchiveOfS1(t, hdMeta) {
 		if write, isTable := part.(*store.TableDefinitionWrite); isTable && write.Table == "test.board:labels" {
@@ -896,6 +911,7 @@ func (o *hdOrder) has(entry string) bool {
 // host-data.test.ts › the gate › keeps load phases out while an operation is exclusive, and an operation waits for load
 // phases under way.
 func TestHostDataTheGateKeepsLoadPhasesOutWhileAnOperationIsExclusiveAndAnOperationWaitsForLoadPhasesUnderWay(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	gate := newHostDataGate(loop)
 	order := &hdOrder{}
@@ -958,6 +974,7 @@ func TestHostDataTheGateKeepsLoadPhasesOutWhileAnOperationIsExclusiveAndAnOperat
 
 // host-data.test.ts › the gate › an operation given up while waiting for its turn passes the turn on.
 func TestHostDataTheGateAnOperationGivenUpWhileWaitingForItsTurnPassesTheTurnOn(t *testing.T) {
+	t.Parallel()
 	gate := newHostDataGate(NewLoop())
 	// queued runs turn and returns once it took its place: the order of the turns is the order of the calls.
 	queued := func(turn func() error) <-chan hdResult[struct{}] {
@@ -1000,6 +1017,7 @@ func TestHostDataTheGateAnOperationGivenUpWhileWaitingForItsTurnPassesTheTurnOn(
 // host-data.test.ts › review round 3 › an activation during an import (a view pinning the board's key) waits and reads what
 // the import committed.
 func TestHostDataReviewRound3AnActivationDuringAnImportAViewPinningTheBoardsKeyWaitsAndReadsWhatTheImportCommitted(t *testing.T) {
+	t.Parallel()
 	parts := hdArchiveOfS1(t, hdMeta)
 	w := newHdWorld()
 	h, _ := w.served(t, memoryStore(t), hdMeta)
@@ -1027,6 +1045,7 @@ func TestHostDataReviewRound3AnActivationDuringAnImportAViewPinningTheBoardsKeyW
 // host-data.test.ts › review round 3 › a reload during an import: the successor loads after it; a queued import sees the
 // table its successor migrated.
 func TestHostDataReviewRound3AReloadDuringAnImportTheSuccessorLoadsAfterItAQueuedImportSeesTheTableItsSuccessorMigrated(t *testing.T) {
+	t.Parallel()
 	parts := hdArchiveOfS1(t, hdMeta)
 	w := newHdWorld()
 	live := w.board(t, memoryStore(t), hdMeta)
@@ -1086,6 +1105,7 @@ func TestHostDataReviewRound3AReloadDuringAnImportTheSuccessorLoadsAfterItAQueue
 // host-data.test.ts › review round 3 › a cancellation after the commit was admitted changes nothing: it commits and is
 // adopted.
 func TestHostDataReviewRound3ACancellationAfterTheCommitWasAdmittedChangesNothingItCommitsAndIsAdopted(t *testing.T) {
+	t.Parallel()
 	st, _, holdNextCommit := faultyStore(t)
 	w := newHdWorld()
 	live := w.board(t, st, hdMeta)
@@ -1110,6 +1130,7 @@ func TestHostDataReviewRound3ACancellationAfterTheCommitWasAdmittedChangesNothin
 // host-data.test.ts › review round 3 › releases the owners it activated however the import ends (here refused: the owner
 // declares no such table).
 func TestHostDataReviewRound3ReleasesTheOwnersItActivatedHoweverTheImportEndsHereRefusedTheOwnerDeclaresNoSuchTable(t *testing.T) {
+	t.Parallel()
 	parts := hdArchiveOfS1(t, hdMeta)
 	st := memoryStore(t)
 	// The store records the board's labels at version 2; the board served now declares no table.
@@ -1135,6 +1156,7 @@ func TestHostDataReviewRound3ReleasesTheOwnersItActivatedHoweverTheImportEndsHer
 }
 
 func TestHostDataObjectsAreOrderedByIdentityInUTF16CodeUnitOrderAsJavaScriptSortsThem(t *testing.T) {
+	t.Parallel()
 	// U+FF5E is one code unit 0xFF5E, U+1F600 the pair 0xD83D 0xDE00: by code point (and by byte) the first is smaller,
 	// by code unit the second.
 	low, high := "a\uff5e", "a\U0001f600"
@@ -1169,6 +1191,7 @@ var hdScratch = exLocal("test.scratch", contracts.Params{exProp("id", exStr())},
 // its object ends meanwhile (a reload no longer serves it) and its documents with it; once the operation ends the activation
 // resumes and must fail `released`, not hydrate the ended documents.
 func TestHostDataAnActivationWaitingAtTheGateWhoseObjectEndedMeanwhileFailsReleased(t *testing.T) {
+	t.Parallel()
 	w := newHdWorld()
 	setup := func(h FacetHost, self FacetSelf) error {
 		if err := w.setup(hdMeta, hdLabelsV2)(h, self); err != nil {

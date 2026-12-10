@@ -405,6 +405,7 @@ func TestPublishNPMOfflineFailsBeforeAnyNPMCall(t *testing.T) {
 }
 
 func TestPublishNPMArgumentErrors(t *testing.T) {
+	t.Parallel()
 	source := writeNPMPiglet(t, reviewPackageJSON)
 	for name, tc := range map[string]struct {
 		args []string
@@ -434,6 +435,7 @@ func TestPublishNPMArgumentErrors(t *testing.T) {
 }
 
 func TestPublishDestinationRoutingAndHelp(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr strings.Builder
 	if code := runPublish(context.Background(), []string{"x", "--to", "pypi"}, &stdout, &stderr, nil); code != 2 || !strings.Contains(stderr.String(), "use --to github or --to npm") {
 		t.Fatalf("code=%d stderr=%s", code, stderr.String())

@@ -228,7 +228,7 @@ func TestExifOrientationMatchesPi(t *testing.T) {
 		inputs = append(inputs, hex.EncodeToString(data))
 	}
 	var want []any
-	pioracle.Run(t, exifJS, inputs, &want)
+	pioracle.RunGolden(t, "testdata/exif_orientation_oracle_golden.json", exifJS, inputs, &want)
 	orientations := map[int]int{}
 	skipped := 0
 	for i, in := range inputs {

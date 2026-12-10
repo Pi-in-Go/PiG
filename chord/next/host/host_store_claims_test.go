@@ -17,6 +17,7 @@ import (
 // pi: packages/chord/src/store/claims.ts
 
 func TestClaimsAnObjectClaimsItsTablesAndDocumentsWhenItDeclaresThemAndReleasesThemAtItsEnd(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	note, err := documents.DefineDocument("note", documents.DocumentOptions{
 		Schema: contracts.Obj(contracts.Prop("n", contracts.Int())), Version: 1, Persist: true,

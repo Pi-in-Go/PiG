@@ -125,6 +125,7 @@ func TestAC2AC7SourceScriptFileAndStdoutCreateNoPigState(t *testing.T) {
 
 // Every platform's launcher bytes, on any host (D69).
 func TestSourceScriptPerPlatform(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		goos, source, want string
 	}{
@@ -190,6 +191,7 @@ func TestAC3ScriptBoundaries(t *testing.T) {
 }
 
 func TestBuildHelpDescribesReservedArtifactOptions(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr strings.Builder
 	code := runBuild([]string{"--help"}, &stdout, &stderr)
 	if code != 0 || stderr.Len() != 0 {
@@ -203,6 +205,7 @@ func TestBuildHelpDescribesReservedArtifactOptions(t *testing.T) {
 }
 
 func TestImageFormatFailsBeforeOutput(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	pigletPath := filepath.Join(root, "review.yaml")
 	if err := os.WriteFile(pigletPath, []byte("name: review\n"), 0o644); err != nil {

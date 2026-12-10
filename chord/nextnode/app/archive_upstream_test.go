@@ -176,6 +176,7 @@ func wantError(t *testing.T, err error, want string) {
 }
 
 func TestRoundTripsAHostDirectorysStoreAndFilesWithoutUploadsUnderWay(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	dir := hostDirectory(t, base)
 	if err := PackData(background, dir, archiveManifest, serverPart(t, base), filepath.Join(base, "out.tar")); err != nil {
@@ -208,12 +209,14 @@ func TestRoundTripsAHostDirectorysStoreAndFilesWithoutUploadsUnderWay(t *testing
 }
 
 func TestRefusesToPackAnAddressWithoutData(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	part := serverPart(t, base)
 	wantError(t, PackData(background, filepath.Join(base, "none"), archiveManifest, part, filepath.Join(base, "out.tar")), "has no data")
 }
 
 func TestRefusesAnArchivePastItsLimitsUnpackedBytesAndEntriesCountedBeforeWriting(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	big := strings.Repeat("x", 2000)
 	head := [][2]string{{"manifest.json", manifestText(t)}, {"store.archive", ""}, {"server.archive", ""}}
@@ -234,6 +237,7 @@ func TestRefusesAnArchivePastItsLimitsUnpackedBytesAndEntriesCountedBeforeWritin
 }
 
 func TestRefusesWhatAcceptRefusesAnArchiveNotStartingWithItsManifestAndAForeignEntryLeavingNothing(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	if err := PackData(background, hostDirectory(t, base), archiveManifest, serverPart(t, base), filepath.Join(base, "out.tar")); err != nil {
 		t.Fatal(err)
@@ -259,6 +263,7 @@ func TestRefusesWhatAcceptRefusesAnArchiveNotStartingWithItsManifestAndAForeignE
 
 // Beyond Pi's tests: an archive without its server's part (the pre-change layout: manifest and store.archive only) is refused too.
 func TestRefusesAnArchiveWithoutItsServerPart(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	forged(t, filepath.Join(base, "old.tar"), [2]string{"manifest.json", manifestText(t)}, [2]string{"store.archive", ""})
 	_, _, err := UnpackStaging(background, filepath.Join(base, "old.tar"), filepath.Join(base, "in"), func(ArchiveManifest) error { return nil }, ImportLimits{})
@@ -268,6 +273,7 @@ func TestRefusesAnArchiveWithoutItsServerPart(t *testing.T) {
 // Beyond Pi's tests: the entries are written in Pi's order and are Pi's entries only (D462: the kit's second store is in `store.archive`):
 // manifest, store.archive, server.archive, files/.
 func TestPackedEntriesAreInPisOrder(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	dir := hostDirectory(t, base)
 	if err := openStoreAt(t, filepath.Join(dir, "kit.sqlite")).Close(background); err != nil {
@@ -297,6 +303,7 @@ func TestPackedEntriesAreInPisOrder(t *testing.T) {
 
 // Beyond Pi's tests: the manifest is written as JSON.stringify writes it (no HTML escaping, members in order).
 func TestTheManifestIsWrittenAsJSONStringifyWritesIt(t *testing.T) {
+	t.Parallel()
 	manifest := ArchiveManifest{Format: 2, App: "a&b<c>", API: "v1", Address: ArchiveAddress{Kind: "doc", Key: "doc|1"}}
 	if got, want := string(manifest.text()), `{"format":2,"app":"a&b<c>","api":"v1","address":{"kind":"doc","key":"doc|1"}}`; got != want {
 		t.Fatalf("manifest = %s, want %s", got, want)
@@ -306,6 +313,7 @@ func TestTheManifestIsWrittenAsJSONStringifyWritesIt(t *testing.T) {
 // A host directory with a kit store (kit.sqlite: the Go kit's Files, beside the plugins' store.sqlite) round-trips both stores; Pi has
 // one store per host, so this is the Go kit's own addition.
 func TestRoundTripsAHostDirectorysKitStoreBesideItsPluginStore(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	dir := hostDirectory(t, base)
 	if err := openStoreAt(t, filepath.Join(dir, "kit.sqlite")).Close(background); err != nil {

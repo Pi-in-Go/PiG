@@ -1650,6 +1650,7 @@ func TestProviderAnswerAfterItsState(t *testing.T) {
 
 // Ports the describe 'old work from another host (decision "Reload restarts every affected object", `call.old`)' of provider.test.ts.
 func TestProviderOldWorkFromAnotherHost(t *testing.T) {
+	t.Parallel()
 	coded := mustContract(contracts.Remote("app.coded", contracts.RemoteDeclaration{
 		Version:     1,
 		Params:      contracts.Params{},

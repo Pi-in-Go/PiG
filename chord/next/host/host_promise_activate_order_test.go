@@ -48,6 +48,7 @@ func reloadServeBuilt(t testing.TB, h FacetHost, label string, built *reloadBuil
 const orderedReloadRuns = 100
 
 func TestReloadAnAttemptSealedWhileItWaitsForTheOldDrainNeverRunsItsFactoryWhenTheDrainEndsInTheSameSection(t *testing.T) {
+	t.Parallel()
 	wrong := 0
 	var last []string
 	for range orderedReloadRuns {

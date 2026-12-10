@@ -224,6 +224,7 @@ func TestRouteAdmissionAHoldIsForwardedOnceHoweverManyAllowsSayAndTakenBackOnceW
 // left is not kept by the decision its sibling still shares. Here `forwarded` is a slice, and the line is what lets the left hold
 // be collected (no case of Pi's reads it: nothing observes a stale entry but the memory it keeps).
 func TestRouteAdmissionAHoldThatLeftIsNotKeptByTheDecisionItsSiblingStillSharesWhenForwarded(t *testing.T) {
+	t.Parallel()
 	g := routeGated(t, relayedOptions{}, nil)
 	defer closeHosts(t, g.Tab, g.Server)
 	g.set("yes")

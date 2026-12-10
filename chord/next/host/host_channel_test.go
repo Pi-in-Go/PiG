@@ -63,6 +63,7 @@ func TestTheHandshakeQueuesAConsumersMessagesUntilThePeersHelloAGetOverALinkThat
 }
 
 func TestACodecMismatchFailsTheFirstHelloAsAProtocolErrorNamingTheExpectedCodec(t *testing.T) {
+	t.Parallel()
 	errs := &hostErrors{}
 	server := newHost(t, HostOptions{OnError: errs.push})
 	mustLoad(t)(server.Load(nil, background))

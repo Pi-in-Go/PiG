@@ -20,6 +20,7 @@ import (
 
 // pi: packages/chord/src/host/read-declarations.ts
 func TestReadDeclarationRefusals(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		got  error
@@ -39,6 +40,7 @@ func TestReadDeclarationRefusals(t *testing.T) {
 }
 
 func TestFirstOf(t *testing.T) {
+	t.Parallel()
 	for _, first := range []int64{1, 25, 1<<53 - 1} {
 		if err := firstOf("app.todos", "liveQuery", first); err != nil {
 			t.Fatalf("firstOf(%d) = %v, want accepted", first, err)
@@ -53,6 +55,7 @@ func TestFirstOf(t *testing.T) {
 }
 
 func TestListName(t *testing.T) {
+	t.Parallel()
 	listed := map[string]struct{}{}
 	if err := listName("app.todos", "all", listed); err != nil {
 		t.Fatalf("a first name: %v", err)
@@ -163,6 +166,7 @@ func (o *rdOpening) open() parkResult {
 }
 
 func TestOpeningReadersIsReadyOnceEveryReaderHasAValueAndFollowsNone(t *testing.T) {
+	t.Parallel()
 	o := newRdOpening(t)
 	a, b := o.reader(t, &rdReading{ready: true}, nil), o.reader(t, &rdReading{ready: true}, nil)
 	if got := o.open(); got.kind != parkingReady {
@@ -174,6 +178,7 @@ func TestOpeningReadersIsReadyOnceEveryReaderHasAValueAndFollowsNone(t *testing.
 }
 
 func TestOpeningReadersParksWaitingOnAReadThatFailedWithTheCauseAReloadsReportNamesAndFollowsIt(t *testing.T) {
+	t.Parallel()
 	o := newRdOpening(t)
 	failed := o.reader(t, &rdReading{failure: errors.New("no such set")}, nil)
 	later := o.reader(t, &rdReading{ready: true}, nil)
@@ -192,6 +197,7 @@ func TestOpeningReadersParksWaitingOnAReadThatFailedWithTheCauseAReloadsReportNa
 }
 
 func TestOpeningReadersParksLoadingOnAReadThatHasNotRunYetWithACauseTooAndHoldsUpTheFirstPass(t *testing.T) {
+	t.Parallel()
 	o := newRdOpening(t)
 	o.reader(t, &rdReading{ready: true}, nil)
 	pending := o.reader(t, &rdReading{}, nil)
@@ -207,6 +213,7 @@ func TestOpeningReadersParksLoadingOnAReadThatHasNotRunYetWithACauseTooAndHoldsU
 }
 
 func TestOpeningReadersBreaksOnAReadersOwnCode(t *testing.T) {
+	t.Parallel()
 	o := newRdOpening(t)
 	o.reader(t, &rdReading{}, errors.New("bad arguments"))
 	got := o.open()

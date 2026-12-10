@@ -9,6 +9,7 @@ import (
 // TestFramedPortRefusesAFrameTheReaderRejects pins that write sends no frame whose length the other end's read ends the channel on
 // (maxFrame), and does not wrap the four-byte length: a payload of 4 GiB would be written as a frame of length 1.
 func TestFramedPortRefusesAFrameTheReaderRejects(t *testing.T) {
+	t.Parallel()
 	client, server := net.Pipe()
 	defer func() { _ = client.Close() }()
 	defer func() { _ = server.Close() }()
@@ -43,6 +44,7 @@ func TestFramedPortRefusesAFrameTheReaderRejects(t *testing.T) {
 // stays asynchronous inside Writable while it is in flight; a second socket.write is buffered in JS memory until the first
 // completes, so a process.exit() right after the send hands the kernel only the 5-byte header and loses the frame.
 func TestFramedPortWritesEachFrameInOneSocketWrite(t *testing.T) {
+	t.Parallel()
 	runVendored(t, func(pi func(string) string) string {
 		return `
 const { Writable } = await import("node:stream");

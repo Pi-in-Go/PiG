@@ -14,6 +14,7 @@ import (
 // Ports packages/chord/test/store/refusal.test.ts describe("Chord's owners"): "an int out of range fails only its
 // transaction; the object stays live". The classification cases of that file are in chord/next/store/refusal_test.go.
 func TestRefusalAnIntOutOfRangeFailsOnlyItsTransactionAndTheObjectStaysLive(t *testing.T) {
+	t.Parallel()
 	counts, err := store.DefineTable("counts", store.TableOptions{Version: 1, Columns: []store.ColumnProp{store.Col("id", store.Str()), store.Col("n", store.Int())}, Key: []string{"id"}})
 	must(t, err)
 	counter := mustContract(contracts.Local("app.counter", contracts.LocalDeclaration{

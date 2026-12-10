@@ -95,6 +95,7 @@ func (db *kmStoreDatabase) Transaction(callback func(transaction sqlite.SqliteEx
 }
 
 func TestReferenceKeysAKeyWhoseFirstPinStillLoadsTheObjectRebindsToAKeyInTheStoreOnlyTheConsumerIsRejectedNotReadyAsInPi(t *testing.T) {
+	t.Parallel()
 	gates := newKmStoreGates()
 	t.Cleanup(func() { gates.let(0); gates.let(1) })
 	st := openMemoryStore(t, func(db sqlite.SqliteDatabase) sqlite.SqliteDatabase {

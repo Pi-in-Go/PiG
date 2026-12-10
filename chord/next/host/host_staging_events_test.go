@@ -18,6 +18,7 @@ var stagingTicks = mustContract(contracts.Local("app.ticks", contracts.LocalDecl
 }))
 
 func TestStagingHandsOutAnInertEventSourceAnEmitInStagingDeliversNothing(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	facet := func(label string) []HostFacet {
 		return []HostFacet{{Name: "@test/app", Facet: DefineFacet(func(h FacetHost, _ FacetSelf) error {

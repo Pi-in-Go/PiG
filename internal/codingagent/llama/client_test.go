@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Pi-in-Go/PiG/ai"
 )
 
 // Ports packages/coding-agent/test/llama-extension.test.ts client cases.
@@ -485,4 +487,68 @@ func TestWatchHandlesSplitCRLFAndLoneCRAndLargeEvents(t *testing.T) {
 			t.Fatalf("8 MiB llama SSE event in 4 KiB chunks took %v vs whole %v", pieces, whole)
 		}
 	})
+}
+
+// #12096 / upstream #12903: with only LLAMA_BASE_URL set, the catalog stayed empty until /llama ran.
+func TestRefreshModelsFromEnvWithoutStoredCredential(t *testing.T) {
+	url := listen(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer env-secret" {
+			t.Errorf("Authorization = %q, want %q", got, "Bearer env-secret")
+		}
+		switch r.URL.RequestURI() {
+		case "/models":
+			writeJSON(w, map[string]any{"data": []any{map[string]any{
+				"id":     "loaded",
+				"status": map[string]any{"value": "loaded"},
+				"meta":   map[string]any{"n_ctx": 32768},
+			}}})
+		case "/props?model=loaded&autoload=false":
+			writeJSON(w, map[string]any{})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	t.Setenv("LLAMA_BASE_URL", url+"/v1")
+	t.Setenv("LLAMA_API_KEY", "env-secret")
+
+	var persisted *ai.ModelsStoreEntry
+	controller := CreateLlamaProvider()
+	err := controller.Provider.RefreshModels(RefreshModelsContext{
+		Ctx:          context.Background(),
+		Credential:   nil,
+		Stored:       nil,
+		AllowNetwork: true,
+		Publish: func(publication ModelsPublication) (bool, error) {
+			persisted = publication.Persist
+			if publication.Update != nil {
+				publication.Update()
+			}
+			return true, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("RefreshModels: %v", err)
+	}
+
+	models := controller.Provider.GetModels()
+	if len(models) != 1 || models[0].ID != "loaded" || models[0].BaseURL != url+"/v1" || models[0].ContextWindow != 32768 {
+		t.Fatalf("models = %+v, want loaded at %s/v1 with contextWindow 32768", models, url)
+	}
+	if persisted == nil {
+		t.Fatalf("persisted = nil, want ModelsStoreEntry")
+	}
+	persistedIDs := make([]string, 0, len(persisted.Models))
+	for _, stored := range persisted.Models {
+		switch m := stored.(type) {
+		case *ai.Model:
+			persistedIDs = append(persistedIDs, m.ID)
+		case *ai.ClassifierModel:
+			persistedIDs = append(persistedIDs, m.ID)
+		default:
+			t.Fatalf("unexpected persisted model type %T", stored)
+		}
+	}
+	if !reflect.DeepEqual(persistedIDs, []string{"loaded", "loaded"}) {
+		t.Fatalf("persisted model ids = %v, want [loaded loaded]", persistedIDs)
+	}
 }

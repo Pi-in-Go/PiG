@@ -32,6 +32,7 @@ func oldPage(t *testing.T) (started, *reloadTab) {
 }
 
 func TestAReloadChangingAContractKeepsAnOldPageWorkingThroughTheMappingOfAContractTheNewCodeAccepts(t *testing.T) {
+	t.Parallel()
 	s, tab := oldPage(t)
 	settled := len(tab.states("alpha"))
 	result := s.editAndApply(t, "counter", counterPlugin(t, counterCode{Code: "v2", Placement: "worker", Contract: "v2", Accepts: true}))
@@ -49,6 +50,7 @@ func TestAReloadChangingAContractKeepsAnOldPageWorkingThroughTheMappingOfAContra
 }
 
 func TestAReloadChangingAContractKeepsTheLastValuesWhileTheVersionIsRefusedAndBindsOnceThePagesCodeUpdates(t *testing.T) {
+	t.Parallel()
 	s, tab := oldPage(t)
 	result := s.editAndApply(t, "counter", counterPlugin(t, counterCode{Code: "v2", Placement: "worker", Contract: "v2"}))
 	expectEqual(t, "failures", rolloutFailures(result), []string{})
@@ -70,6 +72,7 @@ func TestAReloadChangingAContractKeepsTheLastValuesWhileTheVersionIsRefusedAndBi
 }
 
 func TestAReloadChangingAContractKeepsTheLastValuesWhileTheTypeIsRemovedAndBindsAgainWhenTheTypeReturns(t *testing.T) {
+	t.Parallel()
 	s, tab := oldPage(t)
 	result := s.removeAndApply(t, "counter")
 	expectEqual(t, "failures", rolloutFailures(result), []string{})
@@ -90,6 +93,7 @@ func TestAReloadChangingAContractKeepsTheLastValuesWhileTheTypeIsRemovedAndBinds
 }
 
 func TestAReloadChangingAContractFailsACallAtOnceWithTheCauseWhile(t *testing.T) {
+	t.Parallel()
 	for _, change := range []struct{ name, waiting, code string }{
 		{"the version is refused", "failed:waiting:contract_mismatch", "contract_mismatch"},
 		{"the type is removed", "failed:waiting:unavailable", "unavailable"},

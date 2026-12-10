@@ -13,6 +13,7 @@ import (
 // host.ending) start one after the other, in the order they were made: the head only, then each when its predecessor
 // finished. A teardown that did not wait for its predecessor would start all 1,000 at once.
 func TestEndingsOfOneIdentityTearDownInTheOrderTheyWereMadeOneAtATime(t *testing.T) {
+	t.Parallel()
 	const count = 1000
 	s := rawLinked(t, func(FacetHost) error { return nil }, rawLinkedOptions{Parent: true})
 	h := s.Server.(*chordHost)

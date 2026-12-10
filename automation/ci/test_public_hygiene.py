@@ -101,6 +101,68 @@ for suffix in ('', 'hpe' + 'corp.net'):
                      'agent/task.go', 'automation/images/ci-go/metadata.env', 'docs/environment.md', 'docs/media/quickstart/quickstart.mp4']:
             self.assertEqual([], list(hygiene.findings(name, b'/home/example/repo\nHERDR_PANE_ID')))
 
+    def test_gitlink_submodule_entries_require_gitmodules_in_worktree_and_ref_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sub = Path(directory) / 'subrepo'
+            root = Path(directory) / 'mainrepo'
+            sub.mkdir()
+            root.mkdir()
+            environment = fixture_environment()
+            def git(repo, *args):
+                return subprocess.run(['git', '-C', str(repo), *args], env=environment, check=True, capture_output=True, text=True)
+            git(sub, 'init', '-q')
+            git(sub, 'config', 'user.name', 'Fixture')
+            git(sub, 'config', 'user.email', 'fixture@example.invalid')
+            (sub / 'README.md').write_text('hello\n')
+            git(sub, 'add', 'README.md')
+            git(sub, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'sub')
+            sub_sha = git(sub, 'rev-parse', 'HEAD').stdout.strip()
+
+            git(root, 'init', '-q')
+            git(root, 'config', 'user.name', 'Fixture')
+            git(root, 'config', 'user.email', 'fixture@example.invalid')
+            (root / 'README.md').write_text('public\n')
+            (root / '.gitmodules').write_text('[submodule "apps/piggy"]\n\tpath = apps/piggy\n\turl = https://example.invalid/piggy.git\n')
+            (root / 'apps' / 'piggy').mkdir(parents=True)
+            git(root, 'add', 'README.md', '.gitmodules')
+            git(root, 'update-index', '--add', '--cacheinfo', f'160000,{sub_sha},apps/piggy')
+            git(root, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'add declared gitlink')
+
+            checker = str(Path(hygiene.__file__).resolve())
+            working = subprocess.run([sys.executable, checker], cwd=root, env=environment, capture_output=True, text=True)
+            frozen = subprocess.run([sys.executable, checker, '--ref', 'HEAD'], cwd=root, env=environment, capture_output=True, text=True)
+            self.assertEqual(working.returncode, 0, working.stderr)
+            self.assertEqual(frozen.returncode, 0, frozen.stderr)
+
+            # An unlisted gitlink (not in .gitmodules) must be rejected in both modes.
+            (root / 'third_party').mkdir()
+            (root / 'third_party' / 'other').mkdir()
+            git(root, 'update-index', '--add', '--cacheinfo', f'160000,{sub_sha},third_party/other')
+            git(root, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'add unlisted gitlink')
+            working_unlisted = subprocess.run([sys.executable, checker], cwd=root, env=environment, capture_output=True, text=True)
+            frozen_unlisted = subprocess.run([sys.executable, checker, '--ref', 'HEAD'], cwd=root, env=environment, capture_output=True, text=True)
+            self.assertEqual(working_unlisted.returncode, 1, working_unlisted.stdout)
+            self.assertEqual(frozen_unlisted.returncode, 1, frozen_unlisted.stdout)
+            self.assertIn('third_party/other: unlisted gitlink entry is not declared in .gitmodules', working_unlisted.stderr)
+            self.assertIn('third_party/other: unlisted gitlink entry is not declared in .gitmodules', frozen_unlisted.stderr)
+
+            # Even a declared gitlink at a forbidden path is still rejected in both modes.
+            (root / '.gitmodules').write_text(
+                '[submodule "apps/piggy"]\n\tpath = apps/piggy\n\turl = https://example.invalid/piggy.git\n'
+                '[submodule "bad"]\n\tpath = pig-handoff/sub\n\turl = https://example.invalid/bad.git\n'
+            )
+            git(root, 'update-index', '--force-remove', 'third_party/other')
+            (root / 'pig-handoff').mkdir()
+            (root / 'pig-handoff' / 'sub').mkdir()
+            git(root, 'add', '.gitmodules')
+            git(root, 'update-index', '--add', '--cacheinfo', f'160000,{sub_sha},pig-handoff/sub')
+            git(root, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'forbidden gitlink')
+            working_bad = subprocess.run([sys.executable, checker], cwd=root, env=environment, capture_output=True, text=True)
+            frozen_bad = subprocess.run([sys.executable, checker, '--ref', 'HEAD'], cwd=root, env=environment, capture_output=True, text=True)
+            self.assertEqual(working_bad.returncode, 1, working_bad.stdout)
+            self.assertEqual(frozen_bad.returncode, 1, frozen_bad.stdout)
+            self.assertIn('pig-handoff/sub: forbidden publication path', working_bad.stderr)
+            self.assertIn('pig-handoff/sub: forbidden publication path', frozen_bad.stderr)
 
 class GuiProvenanceTests(unittest.TestCase):
     def found(self, path, text):

@@ -25,6 +25,11 @@ version=$(cut -f2 <<<"$src_row")
 pin=$(printf '%s\n%s\n' "$src_row" "$boot_row" | sha256_stdin | cut -c1-16)
 prefix=${1:-${PIG_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}}/pig-sbcl/$version-$pin}
 
+if [ "${PIG_CI_PREBAKED:-}" = "1" ] && [ -x /opt/pig-ci/sbcl/bin/sbcl ] && [ -d /opt/pig-ci/sbcl/lib/sbcl ] && [ "$(SBCL_HOME=/opt/pig-ci/sbcl/lib/sbcl /opt/pig-ci/sbcl/bin/sbcl --version 2>/dev/null || true)" = "SBCL $version" ]; then
+  echo "/opt/pig-ci/sbcl"; exit 0
+fi
+
+
 if [ -x "$prefix/bin/sbcl" ] && [ -f "$prefix/.pin" ] && [ "$(cat "$prefix/.pin")" = "$pin" ]; then
   echo "$prefix"; exit 0
 fi

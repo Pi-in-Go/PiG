@@ -19,6 +19,7 @@ import (
 // --- 14-flow-control.ts --------------------------------------------------------------------------------------------
 
 func TestExample14FlowControl(t *testing.T) {
+	t.Parallel()
 	reply := exLocal("example.reply", contracts.Params{},
 		contracts.Mem("reply", exObj(exProp("text", exStr()))), contracts.Mem("append", contracts.NewMethod(exStr())))
 	view := mustContract(contracts.Remote("example.view", contracts.RemoteDeclaration{

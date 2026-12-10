@@ -101,6 +101,7 @@ func routeNotesParams(session string) *delta.JsonObject {
 }
 
 func TestDestinationReferenceOfALocalTypeIsHere(t *testing.T) {
+	t.Parallel()
 	rig := newDestinationRig(t, true, true)
 	got, err := rig.destination.reference(scopeItem(t, "app.item"), delta.JsonObjectOf("id", 1.0), nil, chordctx.Background())
 	if err != nil || got.kind != placedHere {
@@ -109,6 +110,7 @@ func TestDestinationReferenceOfALocalTypeIsHere(t *testing.T) {
 }
 
 func TestDestinationReferenceOfARemoteTypeWhoseHostAddressIsThisHostsIsHereServedHereOrNot(t *testing.T) {
+	t.Parallel()
 	rig := newDestinationRig(t, true, true)
 	notes := routeRemoteNotes(t, contractstest.ServerAddress)
 	got, err := rig.destination.reference(notes, routeNotesParams("S1"), nil, chordctx.Background())
@@ -118,6 +120,7 @@ func TestDestinationReferenceOfARemoteTypeWhoseHostAddressIsThisHostsIsHereServe
 }
 
 func TestDestinationReferenceOfARemoteTypeGoesOverTheRouteOfItsHostAddressKindAndAuthorizesThePrincipal(t *testing.T) {
+	t.Parallel()
 	rig := newDestinationRig(t, true, true)
 	notes := routeRemoteNotes(t, routePlacedOnSession(t))
 	owner := delta.JsonObjectOf("kind", "owner")
@@ -149,6 +152,7 @@ func TestDestinationReferenceOfARemoteTypeGoesOverTheRouteOfItsHostAddressKindAn
 }
 
 func TestDestinationReferenceOfARemoteTypeWithoutARouteForItsKindGoesOverTheParentLink(t *testing.T) {
+	t.Parallel()
 	rig := newDestinationRig(t, false, false)
 	rig.destination.routes = map[string]*route{}
 	notes := routeRemoteNotes(t, routePlacedOnSession(t))
@@ -159,6 +163,7 @@ func TestDestinationReferenceOfARemoteTypeWithoutARouteForItsKindGoesOverThePare
 }
 
 func TestDestinationReferenceReturnsWhatAHostAddressThrows(t *testing.T) {
+	t.Parallel()
 	rig := newDestinationRig(t, true, true)
 	threw := errors.New("hostAddress threw")
 	notes := routeRemoteNotes(t, func(*delta.JsonObject) (contracts.Address, error) { return contracts.Address{}, threw })
@@ -168,6 +173,7 @@ func TestDestinationReferenceReturnsWhatAHostAddressThrows(t *testing.T) {
 }
 
 func TestDestinationHoldIsHereWhenTheAddressIsThisHostsARelayNeverCapturesAHoldForServingTheSameName(t *testing.T) {
+	t.Parallel()
 	rig := newDestinationRig(t, true, true)
 	address := link.WireAddress{Kind: "server", Params: delta.NewJsonObject(0)}
 	got, err := rig.destination.hold(address, "app.notes", rig.childLink, nil, chordctx.Background())
@@ -181,6 +187,7 @@ func TestDestinationHoldIsHereWhenTheAddressIsThisHostsARelayNeverCapturesAHoldF
 }
 
 func TestDestinationHoldGoesOverTheRouteOfItsKindElseOverTheParentLinkUnlessItCameOnTheParentLinkOrThereWasNone(t *testing.T) {
+	t.Parallel()
 	rig := newDestinationRig(t, true, true)
 	owner := delta.JsonObjectOf("kind", "owner")
 	session := link.WireAddress{Kind: "session", Params: map[string]any{"id": "S1"}}
@@ -213,6 +220,7 @@ func TestDestinationHoldGoesOverTheRouteOfItsKindElseOverTheParentLinkUnlessItCa
 }
 
 func TestDestinationMisplacedIsNilWhenTheObjectLivesHereElseInvalidHostAddressNamingBothHosts(t *testing.T) {
+	t.Parallel()
 	rig := newDestinationRig(t, true, true)
 	here, err := rig.destination.misplaced(routeRemoteNotes(t, contractstest.ServerAddress), routeNotesParams("S1"))
 	if here != nil || err != nil {
@@ -231,6 +239,7 @@ func TestDestinationMisplacedIsNilWhenTheObjectLivesHereElseInvalidHostAddressNa
 }
 
 func TestSameAddressNamesTheHostWithTheSameKindAndTheSameValueForEachParam(t *testing.T) {
+	t.Parallel()
 	session := Session
 	own := session.Address(delta.JsonObjectOf("id", "S1"))
 	numbers, err := contracts.NewHostKind("shard", contracts.Prop("n", contracts.Int()), contracts.Prop("ok", contracts.Bool()))

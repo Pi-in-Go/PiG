@@ -212,5 +212,75 @@ class CIPlanTest(unittest.TestCase):
             self.assertEqual(classify(deleted_go, deleted_rs)["portmap"], "true")
 
 
+
+    def test_pr_omits_portmap_1_to_12_and_path_gates_conformance_and_durable(self):
+        # Even on a non-release pull_request full run (ci:full), portmap-1..12 are omitted
+        # (PRs run fast static portmapcheck in bookkeeping + gremlins --diff); release/**
+        # (PR_SWEEP_FULL=true) and non-PR events keep portmap-1..12 unconditionally.
+        env_base = os.environ.copy()
+
+        def run_with_env(extra: dict[str, str], *args: str) -> dict:
+            env = {**env_base, **extra}
+            out = subprocess.check_output(["bash", str(CI_PLAN), *args], cwd=ROOT, env=env, text=True)
+            res: dict = {"run": {}}
+            for line in out.strip().splitlines():
+                k, _, v = line.partition("=")
+                if k in ("full", "full-required"):
+                    res[k] = v == "true"
+                elif k.startswith("run-"):
+                    res["run"][k.removeprefix("run-")] = v == "true"
+                else:
+                    res[k] = json.loads(v)
+            return res
+
+        pr_full = run_with_env(
+            {"PORTMAP_REQUESTED": "true", "CONFORMANCE_REQUESTED": "false", "DURABLE_REQUESTED": "false"},
+            "pull_request",
+            "label",
+            "true",
+        )
+        self.assertTrue(pr_full["full"])
+        pr_shards = [e["shard"] for e in pr_full["linux"]]
+        self.assertFalse(any(sh.startswith("portmap-") for sh in pr_shards), pr_shards)
+        self.assertFalse(any(sh.startswith("test-conformance-") for sh in pr_shards), pr_shards)
+        self.assertFalse(pr_full["run"]["durable-cf-host"])
+        self.assertFalse(pr_full["run"]["durable-contract"])
+
+        pr_touched = run_with_env(
+            {"CONFORMANCE_REQUESTED": "true", "DURABLE_REQUESTED": "true"},
+            "pull_request",
+            "label",
+            "true",
+        )
+        touched_shards = [e["shard"] for e in pr_touched["linux"]]
+        self.assertFalse(any(sh.startswith("portmap-") for sh in touched_shards))
+        self.assertEqual(
+            [sh for sh in touched_shards if sh.startswith("test-conformance-")],
+            ["test-conformance-1", "test-conformance-2", "test-conformance-3", "test-conformance-4"],
+        )
+        self.assertTrue(pr_touched["run"]["durable-cf-host"])
+        self.assertTrue(pr_touched["run"]["durable-contract"])
+
+        release_pr = run_with_env(
+            {"PR_SWEEP_FULL": "true", "CONFORMANCE_REQUESTED": "false", "DURABLE_REQUESTED": "false"},
+            "pull_request",
+            "label",
+            "true",
+        )
+        rel_shards = [e["shard"] for e in release_pr["linux"]]
+        self.assertEqual(len([sh for sh in rel_shards if sh.startswith("portmap-")]), 12)
+        self.assertEqual(len([sh for sh in rel_shards if sh.startswith("test-conformance-")]), 4)
+        self.assertTrue(release_pr["run"]["durable-cf-host"])
+        self.assertTrue(release_pr["run"]["durable-contract"])
+
+        for ev in ("merge_group", "schedule", "workflow_dispatch"):
+            ev_plan = run_with_env({"CONFORMANCE_REQUESTED": "false", "DURABLE_REQUESTED": "false"}, ev, "", "")
+            ev_shards = [e["shard"] for e in ev_plan["linux"]]
+            self.assertEqual(len([sh for sh in ev_shards if sh.startswith("portmap-")]), 12, ev)
+            self.assertEqual(len([sh for sh in ev_shards if sh.startswith("test-conformance-")]), 4, ev)
+            self.assertTrue(ev_plan["run"]["durable-cf-host"], ev)
+            self.assertTrue(ev_plan["run"]["durable-contract"], ev)
+
+
 if __name__ == "__main__":
     unittest.main()

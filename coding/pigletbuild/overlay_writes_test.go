@@ -15,6 +15,7 @@ import (
 // exactly the two generated registries (the fuse registry and the frontend registry) beside the module files (go.mod, go.sum, go.work.sum) and the
 // baked Piglet data; nothing else reads as replaced, and the Pig source tree itself is never written.
 func TestWriteBuildOverlayForAFusedAndAFrontendMemberReplacesExactlyTheRegistriesAndModuleFiles(t *testing.T) {
+	t.Parallel()
 	f := newFusedModuleFixture(t, true)
 	fused := f.entry()
 	frontend := &fusedEntry{

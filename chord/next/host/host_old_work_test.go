@@ -67,6 +67,7 @@ func owChain(sources ...*owSource) (context.Context, *int) {
 }
 
 func TestOldWorkOfFindsADrainingAttemptAnywhereUpTheCallChain(t *testing.T) {
+	t.Parallel()
 	var work oldWork
 	work.open()
 	deep, _ := owChain(&owSource{}, &owSource{}, &owSource{drains: true})
@@ -77,6 +78,7 @@ func TestOldWorkOfFindsADrainingAttemptAnywhereUpTheCallChain(t *testing.T) {
 }
 
 func TestOldWorkOfWalksNoChainWhileTheHostHasNoOldWorkOpenNoCostOutsideReloads(t *testing.T) {
+	t.Parallel()
 	var work oldWork
 	calls, steps := owChain(&owSource{}, &owSource{drains: true})
 	if work.of(calls) || *steps != 0 {
@@ -93,6 +95,7 @@ func TestOldWorkOfWalksNoChainWhileTheHostHasNoOldWorkOpenNoCostOutsideReloads(t
 }
 
 func TestAsRemoteOldWorkIsOldWorkWhileCountedWhateverChainItHad(t *testing.T) {
+	t.Parallel()
 	var work oldWork
 	chained, _ := owChain(&owSource{})
 	marked := asRemoteOldWork(chained)
@@ -106,6 +109,7 @@ func TestAsRemoteOldWorkIsOldWorkWhileCountedWhateverChainItHad(t *testing.T) {
 }
 
 func TestAsRemoteOldWorkHasNoAttemptOfThisHostInItsChainAReloadCycleCannotPassThroughAnotherHostsDrain(t *testing.T) {
+	t.Parallel()
 	local := &owSource{drains: true}
 	if got := chainAttempts(asRemoteOldWork(background)); len(got) != 0 {
 		t.Fatalf("chainAttempts(remote) = %v, want none", got)
@@ -117,6 +121,7 @@ func TestAsRemoteOldWorkHasNoAttemptOfThisHostInItsChainAReloadCycleCannotPassTh
 }
 
 func TestChainAttemptsCollectsEachAttemptOnceDrainingOrNot(t *testing.T) {
+	t.Parallel()
 	a, b := &owSource{drains: true}, &owSource{}
 	calls, _ := owChain(a, b, a)
 	if got := chainAttempts(calls); !reflect.DeepEqual(got, []oldWorkSource{a, b}) {
@@ -303,6 +308,7 @@ func owAnswer(t testing.TB, call *reloadCall) string {
 }
 
 func TestOldWorkAProvidersRunningCallReachesItsDependentThroughCtxGetWhileBothRestartNoStall(t *testing.T) {
+	t.Parallel()
 	answer, took := owRun(t, owShape{work: func(ctx Ctx, code string) (string, error) {
 		got, err := owCall(ctx, owDependent, jsonObject(), "ping")
 		return code + " work -> " + got, err
@@ -314,6 +320,7 @@ func TestOldWorkAProvidersRunningCallReachesItsDependentThroughCtxGetWhileBothRe
 }
 
 func TestOldWorkAChainOfThreeTheWorkReachesAnObjectWhoseNewAttemptNeedsTheDependentWhichNeedsTheProvider(t *testing.T) {
+	t.Parallel()
 	answer, _ := owRun(t, owShape{work: func(ctx Ctx, code string) (string, error) {
 		got, err := owCall(ctx, owThird, jsonObject("id", "a"), "ping")
 		return code + " work -> " + got, err
@@ -324,6 +331,7 @@ func TestOldWorkAChainOfThreeTheWorkReachesAnObjectWhoseNewAttemptNeedsTheDepend
 }
 
 func TestOldWorkReEntryWorkDependentTheProviderAgainRunsOnTheProvidersOldAttempt(t *testing.T) {
+	t.Parallel()
 	answer, _ := owRun(t, owShape{
 		work: func(ctx Ctx, code string) (string, error) {
 			got, err := owCall(ctx, owDependent, jsonObject(), "ping")
@@ -341,6 +349,7 @@ func TestOldWorkReEntryWorkDependentTheProviderAgainRunsOnTheProvidersOldAttempt
 }
 
 func TestOldWorkSelfReEntryWorkCtxGetOfItsOwnObjectRunsOnItsOldAttempt(t *testing.T) {
+	t.Parallel()
 	answer, _ := owRun(t, owShape{work: func(ctx Ctx, code string) (string, error) {
 		got, err := owCall(ctx, owProvider, jsonObject(), "x")
 		return code + " work -> " + got, err
@@ -351,6 +360,7 @@ func TestOldWorkSelfReEntryWorkCtxGetOfItsOwnObjectRunsOnItsOldAttempt(t *testin
 }
 
 func TestOldWorkMutualDrainsTheProvidersCallReachesTheDependentWhileTheDependentsCallReachesTheProvider(t *testing.T) {
+	t.Parallel()
 	shape := owShape{
 		work: func(ctx Ctx, code string) (string, error) {
 			got, err := owCall(ctx, owDependent, jsonObject(), "ping")
@@ -385,6 +395,7 @@ func TestOldWorkMutualDrainsTheProvidersCallReachesTheDependentWhileTheDependent
 }
 
 func TestOldWorkTheReloadRaisesTheProvidersVersionAndTheDependentsNewCodeNeedsItTheWorkRunsOnTheDependentsOldAttempt(t *testing.T) {
+	t.Parallel()
 	answer, took := owRun(t, owShape{raise: "provider", work: func(ctx Ctx, code string) (string, error) {
 		got, err := owCall(ctx, owDependent, jsonObject(), "ping")
 		return code + " work -> " + got, err
@@ -396,6 +407,7 @@ func TestOldWorkTheReloadRaisesTheProvidersVersionAndTheDependentsNewCodeNeedsIt
 }
 
 func TestOldWorkBothVersionsRaisedWithAcceptsOldWorksGetterAtTheOldVersionBindsTheDependentsOpenOldAttempt(t *testing.T) {
+	t.Parallel()
 	answer, _ := owRun(t, owShape{raise: "both", work: func(ctx Ctx, code string) (string, error) {
 		got, err := owCall(ctx, owDependent, jsonObject(), "ping")
 		return code + " work -> " + got, err
@@ -406,6 +418,7 @@ func TestOldWorkBothVersionsRaisedWithAcceptsOldWorksGetterAtTheOldVersionBindsT
 }
 
 func TestOldWorkAskingForAVersionTheNewCodeDroppedWithNoOldAttemptServingItFailsAtOnce(t *testing.T) {
+	t.Parallel()
 	dropped := mustContract(declareLocal("app.dropped", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("ping", contracts.NewMethod(contracts.Schema{}, contracts.Str()))}}))
 	raised := mustContract(declareLocal("app.dropped", contracts.LocalDeclaration{Version: 2, Params: contracts.Params{}, Members: []contracts.LocalEntry{
 		contracts.Mem("ping", contracts.NewMethod(contracts.Schema{}, contracts.Str())), contracts.Mem("n", contracts.Int()),
@@ -460,6 +473,7 @@ func TestOldWorkAskingForAVersionTheNewCodeDroppedWithNoOldAttemptServingItFails
 }
 
 func TestOldWorkCreatingAnObjectThatDidNotExistItStartsOnTheNewCodeAndBindsTheProvidersOpenOldAttempt(t *testing.T) {
+	t.Parallel()
 	answer, _ := owRun(t, owShape{work: func(ctx Ctx, code string) (string, error) {
 		got, err := owCall(ctx, owThird, jsonObject("id", "fresh"), "ping")
 		return code + " work -> " + got, err
@@ -470,6 +484,7 @@ func TestOldWorkCreatingAnObjectThatDidNotExistItStartsOnTheNewCodeAndBindsThePr
 }
 
 func TestOldWorkARootGivenTheMethodsCtxWithoutItsSignalIsOldWorkOneWithoutItIsNewWork(t *testing.T) {
+	t.Parallel()
 	run := func(scope func(ctx Ctx) context.Context) string {
 		var host Host
 		shape := owShape{work: func(ctx Ctx, code string) (string, error) {
@@ -504,6 +519,7 @@ func TestOldWorkARootGivenTheMethodsCtxWithoutItsSignalIsOldWorkOneWithoutItIsNe
 }
 
 func TestOldWorkACallRoutedToAnOldAttemptAfterItsDrainBeganJoinsTheDrainItIsNotCutAtTheSeal(t *testing.T) {
+	t.Parallel()
 	shape := owShape{raise: "provider", work: func(ctx Ctx, code string) (string, error) {
 		got, err := owCall(ctx, owDependent, jsonObject(), "slow")
 		return code + " work -> " + got, err
@@ -543,6 +559,7 @@ func rcDependent() *contracts.Contract {
 }
 
 func TestReloadCycleAWaitOfOldWorkFailsAtOnceWhenOldWorkCreatesAnObjectWhoseNewCodeNeedsTheProvidersRaisedContract(t *testing.T) {
+	t.Parallel()
 	raised := mustContract(declareLocal("app.p", contracts.LocalDeclaration{Version: 2, Params: contracts.Params{}, Members: []contracts.LocalEntry{
 		contracts.Mem("work", contracts.NewMethod(contracts.Schema{}, contracts.Str())), contracts.Mem("x", contracts.NewMethod(contracts.Schema{}, contracts.Str())), contracts.Mem("n", contracts.Int()),
 	}}))
@@ -608,6 +625,7 @@ func TestReloadCycleAWaitOfOldWorkFailsAtOnceWhenOldWorkCreatesAnObjectWhoseNewC
 }
 
 func TestReloadCycleFailsOnceALaterWaitClosesTheCycleTheNewAttemptsOpenerCallsTheProviderOldWorkWaitsOn(t *testing.T) {
+	t.Parallel()
 	provider := owProvider
 	dependent := rcDependent()
 	gate := newReloadGate()
@@ -659,6 +677,7 @@ func TestReloadCycleFailsOnceALaterWaitClosesTheCycleTheNewAttemptsOpenerCallsTh
 }
 
 func TestReloadCycleDoesNotFailAWaitWhoseTargetWaitsOnAnotherObjectsDrainOnlyNoCycleThroughThisWork(t *testing.T) {
+	t.Parallel()
 	provider := owProvider
 	dependent := rcDependent()
 	gate := newReloadGate()
@@ -700,6 +719,7 @@ func TestReloadCycleDoesNotFailAWaitWhoseTargetWaitsOnAnotherObjectsDrainOnlyNoC
 
 // Mirrors reload-cycle.test.ts "a cut wait keeps neither its target nor the old attempt it ran on".
 func TestReloadCycleACutWaitKeepsNeitherItsTargetNorTheOldAttemptItRanOn(t *testing.T) {
+	t.Parallel()
 	raised := mustContract(declareLocal("app.p", contracts.LocalDeclaration{Version: 2, Params: contracts.Params{}, Members: []contracts.LocalEntry{
 		contracts.Mem("work", contracts.NewMethod(contracts.Schema{}, contracts.Str())), contracts.Mem("x", contracts.NewMethod(contracts.Schema{}, contracts.Str())), contracts.Mem("n", contracts.Int()),
 	}}))
@@ -774,6 +794,7 @@ func TestReloadCycleACutWaitKeepsNeitherItsTargetNorTheOldAttemptItRanOn(t *test
 
 // Mirrors reload-cycle.test.ts "an opener's gate wait leaves no wait edge once it ended, nor keeps the old attempt".
 func TestReloadCycleAnOpenersGateWaitLeavesNoWaitEdgeOnceItEndedNorKeepsTheOldAttempt(t *testing.T) {
+	t.Parallel()
 	provider := owProvider
 	dependent := rcDependent()
 	gate := newReloadGate()

@@ -7,12 +7,11 @@ import (
 	"encoding/json"
 	"math/rand"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
 // pi: packages/coding-agent/src/core/tools/edit.ts
@@ -82,27 +81,13 @@ func TestEditToolMatchesPiOverSeededFiles(t *testing.T) {
 		}
 		probes = append(probes, probe{Content: base64.StdEncoding.EncodeToString([]byte(text)), Args: args})
 	}
-	input, err := json.Marshal(probes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(t.Context(), "node", "testdata/edit_tool_seeded.mjs", pigversion.UpstreamPackageVersion)
-	cmd.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
-	}
 	var want []struct {
 		Text    string          `json:"text"`
 		Details json.RawMessage `json:"details"`
 		Thrown  string          `json:"thrown"`
 		File    string          `json:"file"`
 	}
-	if err := json.Unmarshal(output, &want); err != nil {
-		t.Fatal(err)
-	}
+	pioracle.RunScriptGolden(t, "testdata/edit_tool_seeded_oracle_golden.json.gz", "testdata/edit_tool_seeded.mjs", probes, &want)
 	failures, edited := 0, 0
 	for i, p := range probes {
 		dir := t.TempDir()

@@ -17,6 +17,7 @@ import (
 // --- 08-remote.ts --------------------------------------------------------------------------------------------------
 
 func TestExample08Remote(t *testing.T) {
+	t.Parallel()
 	note := exObj(exProp("text", exStr()), exProp("author", exStr()))
 	publicNote := exObj(exProp("text", exStr()))
 	_ = publicNote

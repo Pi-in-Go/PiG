@@ -51,6 +51,7 @@ func fakeNpm(t *testing.T, dir string, code int, hang bool) []string {
 }
 
 func TestInstallDependenciesRunsNpmInstallWithoutDevDependenciesPeersScriptsAuditOrFundingInThePluginsRealDirectory(t *testing.T) {
+	t.Parallel()
 	tools := tempRoot(t)
 	elsewhere := tempRoot(t)
 	root := tempRoot(t)
@@ -76,6 +77,7 @@ func TestInstallDependenciesRunsNpmInstallWithoutDevDependenciesPeersScriptsAudi
 }
 
 func TestInstallDependenciesRejectsWithTheCommandsOutputWhenItFailsAndWhenTheContextAborts(t *testing.T) {
+	t.Parallel()
 	tools := tempRoot(t)
 	root := tempRoot(t)
 	writePlugin(t, root, "deps", "@test/deps", map[string]string{}, nil)
@@ -98,6 +100,7 @@ func TestInstallDependenciesRejectsWithTheCommandsOutputWhenItFailsAndWhenTheCon
 }
 
 func TestInstallDependenciesRefusesAnEmptyCommandAndAnAbortedContextBeforeRunningAnything(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "deps", "@test/deps", map[string]string{}, nil)
 	discovery, err := model.DiscoverPlugins(plainRoots(root), model.DiscoveryOptions{Kinds: kinds}, background)
@@ -243,6 +246,7 @@ func recordedDir(t *testing.T, tools string) string {
 
 // Not upstream's: a single-file plugin has no package.json (installDependencies's first line).
 func TestInstallDependenciesRefusesASingleFilePlugin(t *testing.T) {
+	t.Parallel()
 	err := InstallDependencies(model.Plugin{Name: "hello", Layout: model.LayoutFile}, background, InstallOptions{})
 	if err == nil || err.Error() != `plugin "hello": a single-file plugin has no package.json` {
 		t.Fatalf("error = %v", err)
@@ -288,6 +292,7 @@ func TestInstallDependenciesGitDependenciesReachesAPluginInsideAMultiPluginRepos
 }
 
 func TestInstallPluginClonesARepositoryWhoseTopIsAPluginIntoRootRepositoryAtATagAndInstallsItsDependencies(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t, "hello", map[string]string{
 		"package.json": manifestText(t, map[string]any{"name": "@bob/hello"}),
 		"worker.ts":    "export default { setup: () => {} };",
@@ -310,6 +315,7 @@ func TestInstallPluginClonesARepositoryWhoseTopIsAPluginIntoRootRepositoryAtATag
 }
 
 func TestInstallPluginClonesARepositoryOfSeveralPluginsItsSubdirectoriesPinnedToACommit(t *testing.T) {
+	t.Parallel()
 	first := gitRepository(t, "bob-plugins", map[string]string{
 		"notes/package.json":  manifestText(t, map[string]any{"name": "@bob/notes"}),
 		"search/package.json": manifestText(t, map[string]any{"name": "@bob/search"}),
@@ -376,6 +382,7 @@ func jsString(t *testing.T, s string) string {
 }
 
 func TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName(t *testing.T) {
+	t.Parallel()
 	source, packed := packedClock(t)
 	root := tempRoot(t)
 	names, err := InstallPlugin(PluginSource{Kind: PluginSourceNpm, Npm: "@bob/clock", Version: "file:" + filepath.Join(source, packed)}, root, background, InstallPluginOptions{})
@@ -393,6 +400,7 @@ func TestInstallPluginInstallsAnNpmPackageHereALocalTarballIntoRootName(t *testi
 }
 
 func TestInstallPluginReadsNpm12sPackOutputThePackedTarballsByPackageName(t *testing.T) {
+	t.Parallel()
 	source, packed := packedClock(t)
 	tools := tempRoot(t)
 	printed := fmt.Sprintf(`{"@bob/clock": {name: "@bob/clock", filename: %s}}`, jsString(t, packed))
@@ -414,6 +422,7 @@ func TestInstallPluginReadsNpm12sPackOutputThePackedTarballsByPackageName(t *tes
 // Not upstream's: install.ts reads `output[name]`, the member of the package asked for, not the first member of the object, so
 // an object that lists another package first (a dependency npm 12 packed too) still installs the package asked for.
 func TestInstallPluginTakesTheTarballOfItsPackageFromNpm12sOutputNotTheFirstOneListed(t *testing.T) {
+	t.Parallel()
 	source, packed := packedClock(t)
 	tools := tempRoot(t)
 	printed := fmt.Sprintf(`{"@bob/other": {name: "@bob/other", filename: "other-9.0.0.tgz"}, "@bob/clock": {name: "@bob/clock", filename: %s}}`, jsString(t, packed))
@@ -429,6 +438,7 @@ func TestInstallPluginTakesTheTarballOfItsPackageFromNpm12sOutputNotTheFirstOneL
 }
 
 func TestInstallPluginInstallsExactlyTheFoldersAPackagesChordPluginsLists(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t, "bob-plugins", map[string]string{
 		"package.json": manifestText(t, map[string]any{
 			"name":  "@bob/plugins",
@@ -447,6 +457,7 @@ func TestInstallPluginInstallsExactlyTheFoldersAPackagesChordPluginsLists(t *tes
 }
 
 func TestInstallPluginRefusesARefARepositoryAndAPackageNameAnOptionCouldHideInSolP1(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t, "hello", map[string]string{"package.json": manifestText(t, map[string]any{"name": "@bob/hello"})}, "v1", nil)
 	root := tempRoot(t)
 	marker := filepath.Join(filepath.Dir(root), "upload-pack-ran")
@@ -472,6 +483,7 @@ func TestInstallPluginRefusesARefARepositoryAndAPackageNameAnOptionCouldHideInSo
 }
 
 func TestInstallPluginRefusesAPluginNameAnotherRootHasAndLeavesNothingBehindOpusM4(t *testing.T) {
+	t.Parallel()
 	first := tempRoot(t)
 	root := tempRoot(t)
 	writePlugin(t, first, "zeta", "@test/same", map[string]string{}, nil)
@@ -486,6 +498,7 @@ func TestInstallPluginRefusesAPluginNameAnotherRootHasAndLeavesNothingBehindOpus
 }
 
 func TestInstallPluginClaimsItsDirectoryFirstOfTwoConcurrentInstallsOneWinsTheOtherRemovesNothingOfItSol(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t, "hello", map[string]string{"package.json": manifestText(t, map[string]any{"name": "@bob/hello"})}, "v1", nil)
 	root := tempRoot(t)
 	tools := tempRoot(t)
@@ -513,6 +526,7 @@ func TestInstallPluginClaimsItsDirectoryFirstOfTwoConcurrentInstallsOneWinsTheOt
 }
 
 func TestInstallPluginRemovesTheScopeDirectoryItMadeWhenAScopedNpmInstallFailsOpusL2(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	tools := tempRoot(t)
 	_, err := InstallPlugin(PluginSource{Kind: PluginSourceNpm, Npm: "@bob/notes", Version: "1.0.0"}, root, background, InstallPluginOptions{NpmCommand: fakeNpm(t, tools, 1, false)})
@@ -525,6 +539,7 @@ func TestInstallPluginRemovesTheScopeDirectoryItMadeWhenAScopedNpmInstallFailsOp
 }
 
 func TestInstallPluginRemovesStagingDirectoriesAnInstallCrashedOutOfOnceAnHourOldOpusN6(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t, "hello", map[string]string{"package.json": manifestText(t, map[string]any{"name": "@bob/hello"})}, "v1", nil)
 	root := tempRoot(t)
 	for _, name := range []string{".chord-install-old", ".chord-install-recent"} {
@@ -546,6 +561,7 @@ func TestInstallPluginRemovesStagingDirectoriesAnInstallCrashedOutOfOnceAnHourOl
 }
 
 func TestInstallPluginRemovesWhatArrivedWhenItHoldsNoPlugin(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t, "empty", map[string]string{"readme.md": ""}, "v1", nil)
 	root := tempRoot(t)
 	_, err := InstallPlugin(PluginSource{Kind: PluginSourceGit, Git: repository.url, Ref: "v1"}, root, background, InstallPluginOptions{})
@@ -561,6 +577,7 @@ func TestInstallPluginRemovesWhatArrivedWhenItHoldsNoPlugin(t *testing.T) {
 // though discovery reports the staged directory by its real path (the root is reached through a link here; on Windows it is
 // the 8.3 short name of a temporary directory).
 func TestInstallPluginNamesTheTargetInAProblemWhenTheRootIsReachedByALink(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t, "empty", map[string]string{"readme.md": ""}, "v1", nil)
 	real := realOf(t, tempRoot(t))
 	root := filepath.Join(tempRoot(t), "linked")
@@ -577,6 +594,7 @@ func TestInstallPluginNamesTheTargetInAProblemWhenTheRootIsReachedByALink(t *tes
 // Not upstream's: an abort of ctx during a clone kills git and returns the abort's reason, and what the install created is
 // removed (`run`'s `signal: context.abortSignal` and the catch that removes the claim).
 func TestInstallPluginReturnsTheAbortsReasonAndRemovesWhatItCreated(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	aborted, cancel := chordctx.WithCancel(background)
 	stop := errors.New("stop")
@@ -594,6 +612,7 @@ func TestInstallPluginReturnsTheAbortsReasonAndRemovesWhatItCreated(t *testing.T
 // print or the member of the package asked for in the object npm 12 prints; `packedTarball` is that read and the errors JavaScript
 // gives for what it meets: nothing packed, a null or primitive member, a name that is no string, and a JSON null.
 func TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ output, want, wantError string }{
 		"list (npm 11)":             {output: `[{"filename":"acme-1.0.0.tgz","size":3}]`, want: "acme-1.0.0.tgz"},
 		"first of a list":           {output: `[{"filename":"a.tgz"},{"filename":"b.tgz"}]`, want: "a.tgz"},
@@ -628,6 +647,7 @@ func TestPackedTarballReadsTheListNpm11PrintsAndTheMemberOfThePackageNpm12Prints
 // Follows Pi befc2d59b: PluginSource is a tagged union ({ kind: "git" } | { kind: "npm" }); an untagged or unknown
 // Kind is refused without touching the root.
 func TestInstallPluginRefusesAnUntaggedOrUnknownPluginSourceKind(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t, "hello", map[string]string{
 		"package.json": manifestText(t, map[string]any{"name": "@bob/hello"}),
 	}, "v1", nil)
@@ -651,6 +671,7 @@ func TestInstallPluginRefusesAnUntaggedOrUnknownPluginSourceKind(t *testing.T) {
 }
 
 func TestInstallPluginInfersKindForUntagged08xSource(t *testing.T) {
+	t.Parallel()
 	repository := gitRepository(t, "hello", map[string]string{
 		"package.json": manifestText(t, map[string]any{"name": "@bob/hello", "chord": map[string]any{"plugins": []string{"."}}}),
 		"main.js":      "export default {}",

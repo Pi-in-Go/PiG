@@ -509,8 +509,6 @@ type child struct {
 	ended *ended
 	// grace is the timer of a stop or of a lost link.
 	grace host.Timer
-	// lock is the lock its start message named; cleared after its exit when it was killed holding it.
-	lock string
 }
 
 type childRunsKind uint8
@@ -846,7 +844,7 @@ func (c *Workers) close(ctx context.Context) error {
 	for _, process := range lingering {
 		process.release()
 	}
-	// Each stop, then what its exit queued (the clear of a killed child's lock file).
+	// Each stop, then what its address queued behind it.
 	exited := func(ctx context.Context) error {
 		for index, stop := range stops {
 			if _, err := stop.await(ctx); err != nil {
@@ -1096,15 +1094,7 @@ func (c *Workers) startChild(record *routed, startRec *starting, spawned *child,
 	if err != nil {
 		return host.ResolvedLink{}, err
 	}
-	// A worker killed without its exit hooks (SIGKILL), maybe by an earlier server, left its socket file, which fails its
-	// successors closed. The component is the one clearer of its addresses' locks, in the address's queue: one clear at a
-	// time (decision "Stale lock files are cleared by the starter"). A live holder (an old worker still exiting) is kept and
-	// waited for.
-	if _, err := ClearStaleLock(lock, ctx); err != nil {
-		return host.ResolvedLink{}, err
-	}
 	c.loop.Run(func() {
-		spawned.lock = lock
 		spawned.process.Send(ToWorker{Kind: ToWorkerStart, Address: address, Start: data, Scripts: scripts, Lock: lock})
 	})
 	if _, err := spawned.started.await(startSignal); err != nil {
@@ -1297,14 +1287,6 @@ func (c *Workers) exited(record *routed, child *child, exit Exit) {
 	child.started.reject(uncrossed(public))
 	child.ready.reject(uncrossed(public))
 	c.ended(child)
-	// A child a signal ended (SIGKILL) ran no exit hooks: its socket file would stay until the address's next start. Cleared
-	// in the queue, like a start's clear; a failure here is the next start's to report (it clears again).
-	if lock := child.lock; lock != "" && exit.Signal != nil {
-		c.enqueue(record, func() (struct{}, error) {
-			_, _ = ClearStaleLock(lock, chordctx.Background())
-			return struct{}{}, nil
-		})
-	}
 	// `(this.#store?.settled() ?? Promise.resolve()).then(...)` (workers.ts:683): `settled` never rejects, and a host without a store
 	// waits for nothing (the publication is then in this section, where Pi's `then` continues in the next microtask: nothing of
 	// this component runs in between).

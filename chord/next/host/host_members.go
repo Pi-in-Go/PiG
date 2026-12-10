@@ -306,9 +306,14 @@ func lacking(label string, contract *contracts.Contract, member string, what str
 		}
 	}
 	if version.Grantable[member] {
-		return data.Forbidden(fmt.Sprintf("%s has not granted %q", label, member))
+		return notGranted(label, member)
 	}
 	return data.Invalid(data.ReasonMember, fmt.Sprintf("%s has no %s %q", label, what, member))
+}
+
+// notGranted is the failure of a given member `member` of `label`'s object that its binding was not granted (slice 15 §1.4).
+func notGranted(label, member string) *data.ChordError {
+	return data.Forbidden(fmt.Sprintf("%s has not granted %q", label, member))
 }
 
 // jsStringify is JSON.stringify of a string.

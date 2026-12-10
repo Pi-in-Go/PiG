@@ -19,6 +19,7 @@ import (
 // --- 34-versions.ts ------------------------------------------------------------------------------------------------
 
 func TestExample34Versions(t *testing.T) {
+	t.Parallel()
 	// The shared contract, as every plugin bundles it: v1, then v2 where a note gained a tag.
 	notesV1 := exRemote("example.notes", contracts.Params{}, exServerAddress, contracts.RemoteDeclaration{
 		State:   []contracts.RemoteStateEntry{contracts.StateEntry("notes", exArr(exStr()))},

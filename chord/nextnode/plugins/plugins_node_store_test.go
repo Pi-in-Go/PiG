@@ -80,6 +80,7 @@ func storeNotebook(t *testing.T) (*pcComponent, string, chan NodeHostError) {
 // The documents and the table of a plugin's type are written to the store, and a Node host loaded again on the same file
 // finds them (21-persisted-documents.ts: "a new host on the same file: the documents come back from the store").
 func TestStoreAPluginsPersistedDocumentsAndTableSurviveClosingTheNodeHost(t *testing.T) {
+	t.Parallel()
 	c, path, _ := storeNotebook(t)
 	first := storeLoad(t, c, path)
 	first.probe.must("write", map[string]any{"id": "groceries", "body": "oat milk", "tag": "home"})
@@ -104,6 +105,7 @@ func TestStoreAPluginsPersistedDocumentsAndTableSurviveClosingTheNodeHost(t *tes
 
 // A host loaded without a store is Pi's host created without one: the type fails to activate with Pi's own error.
 func TestStoreAFacetWithAPersistedDocumentFailsToActivateWhenTheHostIsLoadedWithoutAStore(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	pcPluginSource(t, root, "notebook", storeNotebookPlugin)
 	failures := make(chan NodeHostError, 8)
@@ -127,6 +129,7 @@ func TestStoreAFacetWithAPersistedDocumentFailsToActivateWhenTheHostIsLoadedWith
 
 // A store without a path is refused by the load, before a process starts.
 func TestStoreWithoutAPathIsRefused(t *testing.T) {
+	t.Parallel()
 	c, _, _ := storeNotebook(t)
 	_, _, err := c.Load(PluginsLoad{Kind: "worker", Peer: serverPrincipal, Store: &StoreOptions{}}, background)
 	if err == nil || !strings.Contains(err.Error(), "Store.Path is required") {
@@ -138,6 +141,7 @@ func TestStoreWithoutAPathIsRefused(t *testing.T) {
 // closes the host (host.test.ts "reports storage_failed once and closes the host"). Here another connection holds the file's
 // write lock, so the store's `BEGIN` fails once SQLite's busy timeout (5 s) ends.
 func TestStoreAFailedStoreReachesOnErrorOnceAndClosesTheHost(t *testing.T) {
+	t.Parallel()
 	c, path, errors := storeNotebook(t)
 	h := storeLoad(t, c, path)
 	h.probe.must("write", map[string]any{"id": "a", "body": "one", "tag": "x"})
@@ -173,6 +177,7 @@ func TestStoreAFailedStoreReachesOnErrorOnceAndClosesTheHost(t *testing.T) {
 // "the store refused the commit (UNIQUE constraint failed: chord_documents.id)", reported as `object_failed`; the first
 // host goes on.
 func TestStoreTwoNodeHostsOnOneFileAreTwoStoresAsInPi(t *testing.T) {
+	t.Parallel()
 	c, path, errors := storeNotebook(t)
 	first := storeLoad(t, c, path)
 	second := storeLoad(t, c, path)

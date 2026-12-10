@@ -74,6 +74,7 @@ var uncountedSites = []uncountedSite{
 }
 
 func TestProductionStartsNoGoroutineTheJoinDoesNotCount(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +129,7 @@ var answersCounted = regexp.MustCompile(`^func \((\w+ )?\*?\w+\) counted\(\)`)
 // the join, so a test that asserted on what they write failed at a rate under load). A wrapper that embeds sectionLoop answers for
 // the loop it wraps; only *Loop answers for itself, and only a test's loop (a _test.go file) says it counts nothing.
 func TestNoProductionLoopHidesTheHostsCount(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

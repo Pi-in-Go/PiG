@@ -46,6 +46,54 @@ type Held = Reference
 
 func newReference(b *binding) *Reference { return &Reference{binding: b} }
 
+// FollowMembers follows more followed members of a held reference by name (ERNDL-1476): from now until the returned
+// call (once; later calls do nothing) or the reference's release, as a watch of each would, but before its first values
+// too. A name that is no followed member of its contract returns `invalid/member`; a released reference returns
+// `released`.
+func FollowMembers(ref *Reference, members []string) (func(), error) {
+	if ref == nil {
+		return nil, memberInvalid("nil reference")
+	}
+	b := ref.binding
+	var end func()
+	var err error
+	b.loop.Run(func() { end, err = b.followMembers(members, false) })
+	return end, err
+}
+
+// FollowAllMembers follows every followed member of a held reference's contract (Pi's `followMembers(ref, "all")`,
+// ERNDL-1476), until the returned call (once) or the reference's release.
+func FollowAllMembers(ref *Reference) (func(), error) {
+	if ref == nil {
+		return nil, memberInvalid("nil reference")
+	}
+	b := ref.binding
+	var end func()
+	var err error
+	b.loop.Run(func() { end, err = b.followMembers(nil, true) })
+	return end, err
+}
+
+// leaseEnd returns the one-shot end function for a followMembers lease. It holds each source weakly so a lease kept by
+// its caller keeps no released reference alive, and a call after release changes nothing.
+func leaseEnd(loop sectionLoop, sources []*referenceSource) func() {
+	held := make([]weak.Pointer[referenceSource], len(sources))
+	for i, src := range sources {
+		held[i] = weak.Make(src)
+	}
+	return func() {
+		loop.Run(func() {
+			ending := held
+			held = nil
+			for _, ref := range ending {
+				if src := ref.Value(); src != nil {
+					src.Unfollow()
+				}
+			}
+		})
+	}
+}
+
 // Call calls the method `method` with args (nil for none): it runs while the reference is live, parks while it is
 // loading (sent in order once live) and fails while it is failed or ended. It blocks.
 func (r *Reference) Call(method string, args delta.JsonValue, ctx context.Context) (delta.JsonValue, error) {
@@ -84,8 +132,8 @@ func (r *Reference) Cached(name string) *ReferenceCached { return r.binding.cach
 func (r *Reference) Events(name string) *ReferenceEvents { return r.binding.events[name] }
 
 // Granted is the set of names its remote object granted last (grantable members and flags, slice 15 §1.4),
-// projected to this reference's contract version; empty before the first binding, while denied, and for a local contract.
-// A released reference returns its end.
+// projected to this reference's contract version; empty before the first binding and for a local contract;
+// kept while loading, failed, denied, and once ended (its last state).
 func (r *Reference) Granted() (map[string]bool, error) {
 	b := r.binding
 	if b.contractKind != contracts.KindRemote {
@@ -158,8 +206,9 @@ type target interface {
 	// stateFor is its state as a reference of version and fingerprint sees it: on this host `live` also while a restart's
 	// open old attempt binds that version (decision "Reload restarts every affected object", rule 5); `state` over a link.
 	stateFor(version int, fingerprint string) *RefState
-	// hydratedFor is whether its state members have values for a reference of version (ERNDL-1242).
-	hydratedFor(version int) bool
+	// hydratedFor is whether its state members have values for a reference of version and fingerprint whose hold declared
+	// declared (ERNDL-1242, ERNDL-1476).
+	hydratedFor(version int, fingerprint string, declared []string) bool
 	// granted is the set of names bound last (slice 15 §1.4): kept while loading or failed; contracts.NoGrants for a local
 	// object, before the first binding and while denied.
 	granted() map[string]bool
@@ -192,6 +241,9 @@ type target interface {
 	attachable() attachable
 	// instance is its live instance (a reference's keys pin there; a new one, they pin again); nil when not live.
 	instance() any
+	// hydrationScope is what a reference's hydration holds for once found (`hydratedFor`): the instance shown on this host,
+	// or the binding over a link; nil when not live.
+	hydrationScope() any
 	// keyedMember is the keyed member's ultimate slot (slice 6a §12; only local objects have any).
 	keyedMember(member string) (*documents.KeyedSlot, error)
 	// resolveQuery reports where the named query `name` of queries member `member` stands for a consumer of contract
@@ -233,8 +285,6 @@ type followedKind uint8
 const (
 	followedLive followedKind = iota
 	followedLacking
-	// followedDenied: an admission refused its caller (slice 14 §2.2): no value is kept, reads throw the error.
-	followedDenied
 	followedLoading
 	followedFailed
 )
@@ -307,6 +357,18 @@ type bindingState struct {
 	// bind places a refused binding again.
 	bind  func()
 	ended *ended
+	// last is an ended binding's kept state per state member (plain values and member failures, no source/instance/batch).
+	last map[string]*keptState
+	// endedLabel and grantable answer not-granted failures for given members lacked by the last live grant.
+	endedLabel string
+	grantable  map[string]bool
+}
+
+// lastState is what a binding takes at its end, once, before it lets go of its target (which may then drop the members
+// and documents they read).
+type lastState struct {
+	members map[string]*keptState
+	keys    map[*referenceSource]*keptState
 }
 
 // decision is what a wait for a state decides at each change.
@@ -402,6 +464,11 @@ type binding struct {
 	wasLive bool
 	// decided is whether this reference has ever settled live or denied (slice 15 §1.4).
 	decided bool
+	// declared are the followed members this hold declared (`declareFollows`), followed for its life (ERNDL-1476).
+	declared []string
+	// hydratedIn is the scope (`target.hydrationScope`) it was last found hydrated in: its members kept their outcomes
+	// there, so a state read there checks no member again.
+	hydratedIn any
 	// grantFrom is the last target granted map projected; grantTo is its projection at consumer's version.
 	grantFrom map[string]bool
 	grantTo   map[string]bool
@@ -492,7 +559,7 @@ func (b *binding) refState() *RefState {
 	case bindingBound:
 		// A bound reference keeps its contract until it is released.
 		shown := b.state.target.stateFor(b.consumer.Version, b.consumer.Fingerprint)
-		if shown.Kind == RefStateLive && !b.state.target.hydratedFor(b.consumer.Version) {
+		if shown.Kind == RefStateLive && !b.hydratedInScope(b.state.target, b.consumer.Version) {
 			return refLoading
 		}
 		return shown
@@ -520,7 +587,20 @@ func (b *binding) contractVersion() int { return b.consumer.Version }
 
 // hydratedNow is whether its members have values now: bound to an object that shows it live and has them.
 func (b *binding) hydratedNow() bool {
-	return b.state.kind == bindingBound && b.state.target.hydratedFor(b.consumer.Version) && b.refState().Kind == RefStateLive
+	return b.state.kind == bindingBound && b.hydratedInScope(b.state.target, b.consumer.Version) && b.refState().Kind == RefStateLive
+}
+
+// hydrated reports whether its members have values on tgt for version: asked once per hydration scope, kept once found.
+func (b *binding) hydratedInScope(tgt target, version int) bool {
+	scope := tgt.hydrationScope()
+	if scope != nil && scope == b.hydratedIn {
+		return true
+	}
+	if !tgt.hydratedFor(version, b.consumer.Fingerprint, b.declared) {
+		return false
+	}
+	b.hydratedIn = scope
+	return true
 }
 
 // memberFollowed implements memberFollows.
@@ -528,6 +608,68 @@ func (b *binding) memberFollowed(member string, followed bool) {
 	if b.state.kind == bindingBound {
 		b.state.target.memberFollowed(member, followed)
 	}
+}
+
+// followMembers takes a lease on followed members by name (or all if all is true) until the returned call or release.
+func (b *binding) followMembers(members []string, all bool) (func(), error) {
+	if b.state.kind == bindingReleased {
+		return nil, b.state.ended.Error
+	}
+	names, err := b.followedNames(members, all)
+	if err != nil {
+		return nil, err
+	}
+	sources := make([]*referenceSource, len(names))
+	for i, name := range names {
+		src, err := b.memberSource(name)
+		if err != nil {
+			return nil, err
+		}
+		sources[i] = src
+	}
+	for _, src := range sources {
+		src.Follow()
+	}
+	return leaseEnd(b.loop, sources), nil
+}
+
+// declareFollows declares the followed members this hold names (`GetOptions.Follow` / `FollowAll`), before it is placed.
+func (b *binding) declareFollows(members []string, all bool) error {
+	names, err := b.followedNames(members, all)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		src, err := b.memberSource(name)
+		if err != nil {
+			return err
+		}
+		src.Follow()
+	}
+	b.declared = names
+	return nil
+}
+
+func (b *binding) followedNames(members []string, all bool) ([]string, error) {
+	ver, err := contracts.CurrentVersion(b.consumer)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	if all {
+		names, err = contracts.FollowedNames(b.consumer)
+		if err != nil {
+			return nil, err
+		}
+		return names, nil
+	}
+	names = slices.Clone(members)
+	for _, name := range names {
+		if !ver.Followed[name] {
+			return nil, memberInvalid(b.name + ": " + name + " is no followed member")
+		}
+	}
+	return names, nil
 }
 
 // followedMembers implements holder.
@@ -913,6 +1055,9 @@ func (b *binding) refuse(cause data.FailureCause, bind func()) {
 // moved: the state may have changed: `ref.state`'s watches are told; live sends the parked calls in order, failed
 // rejects them with the cause; waits for a state decide; the object whose attempt declared it re-evaluates.
 func (b *binding) moved() {
+	if b.state.kind != bindingBound || b.state.target.hydrationScope() != b.hydratedIn {
+		b.hydratedIn = nil
+	}
 	if b.eventsOf != nil && b.state.kind == bindingBound {
 		b.retargetEvents(b.eventsOf, b.state.target.attachable())
 	}
@@ -990,14 +1135,44 @@ func (b *binding) member(member string) (state.DeriveSource, error) {
 	return source, nil
 }
 
+// read is what a read of state member `member` gives (`ref.member.value`): its source's value; once ended, its last
+// state (`lastOf`), and the end's error for a member that has none.
+func (b *binding) read(member string) (delta.JsonValue, error) {
+	if b.state.kind != bindingReleased {
+		source, err := b.memberSource(member)
+		if err != nil {
+			return nil, err
+		}
+		return source.Value()
+	}
+	kept := b.lastOf(member, b.state)
+	if kept == nil {
+		return nil, b.state.ended.Error
+	}
+	return readKept(kept)
+}
+
+// lastOf is an ended binding's last state of `member`, for its reads and for its source's end alike: what it kept;
+// else, for a given member the last grant it saw live lacks, that member's not-granted failure (read before the end or
+// not: a handle taken before the grant), made only when asked; nil for any other (never live: no grant to lack it).
+func (b *binding) lastOf(member string, st bindingState) *keptState {
+	if kept := st.last[member]; kept != nil {
+		return kept
+	}
+	if b.grantTo == nil || !st.grantable[member] || b.grantTo[member] {
+		return nil
+	}
+	return &keptState{kind: keptFailed, err: state.HandedOut(notGranted(st.endedLabel, member))}
+}
+
 // memberSource is the source of state member, made by its first use, following what its target shows now.
 func (b *binding) memberSource(member string) (*referenceSource, error) {
-	if source, found := b.sources.get(member); found {
-		return source, nil
-	}
-	// A released reference fails with its end (`boundTarget`): it makes no source.
+	// An ended reference fails with its end: it makes no source.
 	if b.state.kind == bindingReleased {
 		return nil, b.state.ended.Error
+	}
+	if source, found := b.sources.get(member); found {
+		return source, nil
 	}
 	var followed *followedMemberInfo
 	if ver, err := contracts.CurrentVersion(b.consumer); err == nil && ver.Followed[member] {
@@ -1264,11 +1439,13 @@ func (b *binding) watchThen(member string, ctx context.Context, then func(*chord
 
 // watchSource is the synchronous start of Pi's `async watch`: the checks, and the member's source.
 func (b *binding) watchSource(member string) (*referenceSource, error) {
-	// Checked here too: a constant's own watch has no batch to check. A released reference fails below.
-	if b.state.kind != bindingReleased {
-		if err := b.state.batch.AssertOutside("watch"); err != nil {
-			return nil, err
-		}
+	// A watch acquires: an ended reference's last state is read, never followed.
+	if b.state.kind == bindingReleased {
+		return nil, b.state.ended.Error
+	}
+	// Checked here too: a constant's own watch has no batch to check.
+	if err := b.state.batch.AssertOutside("watch"); err != nil {
+		return nil, err
 	}
 	return b.memberSource(member)
 }
@@ -1481,34 +1658,100 @@ func (b *binding) release() {
 	if err := b.state.batch.AssertOutside("release"); err != nil {
 		panic(err)
 	}
+	// Taken before it lets go: a local object may end at once, a remote one drop its replicas.
+	last := b.takeLastState()
 	// First: an object over a link rejects the calls itself and sends no cancel for them.
 	if b.state.kind == bindingBound {
 		b.state.target.unhold(b)
 	}
-	b.end(data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: b.name + ": released"}, nil))
+	b.endWith(data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: b.name + ": released"}, nil), last)
 }
 
-// end ends the reference without releasing it from its object (it ended): watches end, calls (running and parked) reject
-// with err, `ref.state` is `ended` with it; the object whose attempt declared it checks again.
+// end ends the reference (once) without releasing it from its object (it ended, which tells it before it lets go of its
+// instance): it keeps its last state, watches end, calls (running and parked) reject with err, `ref.state` is `ended`
+// with it; the object whose attempt declared it checks again.
 func (b *binding) end(err *data.ChordError) {
+	if b.state.kind == bindingReleased {
+		return
+	}
+	b.endWith(err, b.takeLastState())
+}
+
+// takeLastState is what it keeps at its end, taken once, before it lets go of its target.
+func (b *binding) takeLastState() lastState {
+	if b.sources.len() == 0 && b.heldKeys == nil && b.attached == nil {
+		return lastState{}
+	}
+	version, err := contracts.CurrentVersion(b.consumer)
+	if err != nil {
+		return lastState{}
+	}
+	var tgt target
+	if b.state.kind == bindingBound {
+		tgt = b.state.target
+	}
+	granted := b.grantTo
+	if granted == nil {
+		granted = contracts.NoGrants
+	}
+	var members map[string]*keptState
+	for _, member := range contracts.GrantedMembers(version, granted).State.Keys() {
+		var kept *keptState
+		if src, ok := b.sources.get(member); ok {
+			kept = src.kept()
+		} else if tgt != nil && !version.Followed[member] {
+			kept = keptFrom(tgt.followed(member, b.consumer.Version), b.attached)
+		}
+		if kept == nil {
+			continue
+		}
+		if members == nil {
+			members = make(map[string]*keptState)
+		}
+		members[member] = kept
+	}
+	var keys map[*referenceSource]*keptState
+	if b.heldKeys != nil {
+		keys = b.heldKeys.lastValues()
+	}
+	return lastState{members: members, keys: keys}
+}
+
+// endWith ends it from its current unended state with err, keeping last.
+func (b *binding) endWith(err *data.ChordError, last lastState) {
 	finished := &ended{Kind: RefStateEnded, Error: err}
 	previous := b.state
-	b.state = bindingState{kind: bindingReleased, ended: finished}
+	var grantable map[string]bool
+	if b.consumer != nil {
+		if version, verr := contracts.CurrentVersion(b.consumer); verr == nil {
+			grantable = version.Grantable
+		}
+	}
+	var lbl string
+	if len(grantable) > 0 {
+		lbl = b.label()
+	}
+	released := bindingState{
+		kind:       bindingReleased,
+		ended:      finished,
+		last:       last.members,
+		endedLabel: lbl,
+		grantable:  grantable,
+	}
+	b.state = released
 	b.wasLive = false
 	b.consumer = nil
 	if previous.kind == bindingWaiting {
 		previous.leave()
 	}
-	for _, at := range b.ats {
-		at.release()
-	}
 	// Its members' and keys' watches end, derives over them are marked; their instance subscriptions go.
-	sources := b.sources.values()
+	sources := b.sources
 	keys := b.heldKeys
 	b.sources = keyedMap[*referenceSource]{}
 	b.heldKeys = nil
 	b.attached = nil
 	b.unseen = nil
+	b.hydratedIn = nil
 	// Its subscriptions end and its event members untap (taken out first: a stopping subscription finds none).
 	var eventTaps *referenceEventTaps
 	if b.eventsOf != nil {
@@ -1518,18 +1761,21 @@ func (b *binding) end(err *data.ChordError) {
 	if eventTaps != nil {
 		eventTaps.end()
 	}
-	if previous.kind != bindingReleased && (len(sources) > 0 || keys != nil) {
+	if sources.len() > 0 || keys != nil {
 		end := func() {
-			for _, source := range sources {
-				source.end(err)
+			// Each with what a read gave before it let go, not read again (its target may have dropped the member).
+			for _, member := range sources.keys() {
+				if source, ok := sources.get(member); ok {
+					source.end(err, b.lastOf(member, released))
+				}
 			}
 			if keys != nil {
-				keys.end(err)
+				keys.end(err, last.keys)
 			}
 		}
 		// A batch only when something still follows them (an ending object's derives detached already).
 		used := keys != nil
-		for _, source := range sources {
+		for _, source := range sources.values() {
 			used = used || source.inUse()
 		}
 		if used {
@@ -1537,6 +1783,11 @@ func (b *binding) end(err *data.ChordError) {
 		} else {
 			end()
 		}
+	}
+	// After its keys ended with what they read before it let go: a pin released here is no key's last holder any more,
+	// so nothing reads a key again (an older version's mapping is gone with the release).
+	for _, at := range b.ats {
+		at.release(last.keys)
 	}
 	if b.abort != nil {
 		b.abort(err)
@@ -1559,7 +1810,7 @@ func (b *binding) end(err *data.ChordError) {
 		each.end(err)
 	}
 	// An ended dependency breaks a parked dependent (it cannot come back).
-	if previous.kind != bindingReleased && previous.dependent != nil {
+	if previous.dependent != nil {
 		previous.dependent.dependencyMoved()
 	}
 }
@@ -1663,11 +1914,9 @@ func (b *binding) watchableState() *referenceState {
 	return b.refStateOf
 }
 
-// grantedOf is its grant, read through: a rebind changes it in its batch, before moved; empty before it; returns its end once released.
+// grantedOf is its grant, read through: a rebind changes it in its batch, before moved; empty before it; the last one
+// it saw live while loading, failed, denied and once ended (its last state).
 func (b *binding) grantedOf() (map[string]bool, error) {
-	if b.state.kind == bindingReleased {
-		return nil, b.state.ended.Error
-	}
 	if b.state.kind == bindingBound {
 		b.settled(b.refState())
 	}
@@ -1685,14 +1934,13 @@ func (b *binding) wasLiveOf() bool {
 	return b.wasLive
 }
 
-// settled takes what state says: live, its target's grant at its version; denied, none; failed, it is live no more.
+// settled takes what state says: live, its target's grant at its version; failed, it is live no more (denied: decided,
+// keeping its last grant).
 func (b *binding) settled(state *RefState) {
 	if state.Kind == RefStateFailed {
 		b.wasLive = false
 		if state.Cause.Kind == data.FailureDenied {
 			b.decided = true
-			b.grantFrom = nil
-			b.grantTo = nil
 		}
 		return
 	}
@@ -1729,10 +1977,7 @@ func (m *ReferenceMember) Value() (delta.JsonValue, error) {
 	var value delta.JsonValue
 	var err error
 	m.binding.loop.Run(func() {
-		var source state.DeriveSource
-		if source, err = m.source(); err == nil {
-			value, err = source.Value()
-		}
+		value, err = m.binding.read(m.member)
 	})
 	return value, err
 }
@@ -1987,6 +2232,11 @@ type KeyedMemberAt struct {
 	key     string
 	state   atState
 	held    pinnedKey
+	kept    *keptState
+}
+
+func (a *KeyedMemberAt) releasedError() *data.ChordError {
+	return data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: fmt.Sprintf("%s.at(%s): released", a.member, a.key)}, nil)
 }
 
 // sourceOf is the key's source; `not_ready` before it is held, `released` after.
@@ -1994,18 +2244,25 @@ func (a *KeyedMemberAt) source() (state.DeriveSource, error) {
 	if a.state == atPinned {
 		return a.held.source, nil
 	}
-	what := fmt.Sprintf("%s.at(%s)", a.member, a.key)
 	if a.state == atReleased {
-		return nil, data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: what + ": released"}, nil)
+		return nil, a.releasedError()
 	}
-	return nil, notReady(what + ": not loaded yet")
+	return nil, notReady(fmt.Sprintf("%s.at(%s): not loaded yet", a.member, a.key))
 }
 
-// Value is the key's current value.
+// Value is the key's current value; once released its last state (`released` when it had none).
 func (a *KeyedMemberAt) Value() (delta.JsonValue, error) {
 	var value delta.JsonValue
 	var err error
 	a.binding.loop.Run(func() {
+		if a.state == atReleased {
+			if a.kept == nil {
+				err = a.releasedError()
+				return
+			}
+			value, err = readKept(a.kept)
+			return
+		}
 		var source state.DeriveSource
 		if source, err = a.source(); err == nil {
 			value, err = source.Value()
@@ -2055,13 +2312,20 @@ func (a *KeyedMemberAt) pin(b *binding, ctx context.Context) error {
 	return nil
 }
 
-// release releases the pin and drops the source (once).
-func (a *KeyedMemberAt) release() {
+// release keeps what a read of its key gave when its reference let go (keys: its reference's held keys, by source),
+// then releases the pin and drops the source (once).
+func (a *KeyedMemberAt) release(keys map[*referenceSource]*keptState) {
 	previous, held := a.state, a.held
-	a.state, a.held = atReleased, pinnedKey{}
-	if previous == atPinned {
-		held.release()
+	if previous != atPinned {
+		a.state, a.held, a.kept = atReleased, pinnedKey{}, nil
+		return
 	}
+	var kept *keptState
+	if refSrc, ok := held.source.(*referenceSource); ok {
+		kept = keys[refSrc]
+	}
+	a.state, a.held, a.kept = atReleased, pinnedKey{}, kept
+	held.release()
 }
 
 // resolveKeyed is what a keyed member's value is (slice 6a §12): a keyed document handle's slot, or a reference's keyed
@@ -2107,8 +2371,6 @@ func place(source *referenceSource, found followed, attached attachable) {
 		source.bind(found.source)
 	case followedLacking:
 		source.vanish(found.err, chordctx.Background())
-	case followedDenied:
-		source.deny(found.err, chordctx.Background())
 	case followedLoading:
 		if takesLast() {
 			source.bind(found.last)
@@ -2120,4 +2382,22 @@ func place(source *referenceSource, found followed, attached attachable) {
 		}
 		source.fail(found.err, chordctx.Background())
 	}
+}
+
+// keptFrom is what a read of a member without a source of its own gives at its reference's end, from what its target
+// shows (`followed`): the live member's; while it points at nothing, the member of the instance it attached to only;
+// a member the live instance lacks keeps its error.
+func keptFrom(found followed, attached attachable) *keptState {
+	switch found.kind {
+	case followedLive:
+		return keptOf(found.source)
+	case followedLacking:
+		return &keptState{kind: keptFailed, err: state.HandedOut(found.err)}
+	case followedLoading, followedFailed:
+		if found.last != nil && attached != nil && found.instance == any(attached) {
+			return keptOf(found.last)
+		}
+		return nil
+	}
+	return nil
 }

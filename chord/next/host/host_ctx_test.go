@@ -158,6 +158,7 @@ func desk(t *testing.T) (Host, *deskSeen, *Reference) {
 
 // Mirrors ctx.test.ts "ctx › ctx.get references are released when the handler settles".
 func TestCtxGetReferencesAreReleasedWhenTheHandlerSettles(t *testing.T) {
+	t.Parallel()
 	host, seen, ref := desk(t)
 	defer closeHosts(t, host)
 	if got, err := ref.Call("use", nil, background); err != nil || got != float64(1) {
@@ -169,8 +170,12 @@ func TestCtxGetReferencesAreReleasedWhenTheHandlerSettles(t *testing.T) {
 	seen.mu.Lock()
 	item := seen.item
 	seen.mu.Unlock()
-	if _, err := item.Member("id").Value(); err == nil || err.Error() != "app.item: released" {
-		t.Fatalf("a released reference's read = %v, want app.item: released", err)
+	// Released, it keeps its last state (never read by the handler: every member of its binding).
+	if st := item.State().Value(); st.Kind != RefStateEnded || st.Error == nil || st.Error.Code != data.CodeReleased {
+		t.Fatalf("a released reference's state = %+v, want ended released", st)
+	}
+	if got, err := item.Member("id").Value(); err != nil || got != float64(2) {
+		t.Fatalf("a released reference's read = %v, %v; want 2", got, err)
 	}
 	// The object ended with its last reference: a new get creates it anew.
 	if _, err := ref.Call("use", nil, background); err != nil {
@@ -183,6 +188,7 @@ func TestCtxGetReferencesAreReleasedWhenTheHandlerSettles(t *testing.T) {
 
 // Mirrors "ctx › ctx.get after the handler settled throws released".
 func TestCtxGetAfterTheHandlerSettledThrowsReleased(t *testing.T) {
+	t.Parallel()
 	host, seen, ref := desk(t)
 	defer closeHosts(t, host)
 	if _, err := ref.Call("leak", nil, background); err != nil {
@@ -197,6 +203,7 @@ func TestCtxGetAfterTheHandlerSettledThrowsReleased(t *testing.T) {
 
 // Mirrors "ctx › ctx.get of a handler whose call was aborted checks the signal first: nothing is created".
 func TestCtxGetOfAHandlerWhoseCallWasAbortedChecksTheSignalFirstNothingIsCreated(t *testing.T) {
+	t.Parallel()
 	var factories int
 	var mu sync.Mutex
 	entered, gate := make(chan struct{}), make(chan struct{})
@@ -259,6 +266,7 @@ func TestCtxGetOfAHandlerWhoseCallWasAbortedChecksTheSignalFirstNothingIsCreated
 
 // Mirrors "ctx › a ctx.get finishing after its handler settled is released at once (race 11)".
 func TestCtxAGetFinishingAfterItsHandlerSettledIsReleasedAtOnceRace11(t *testing.T) {
+	t.Parallel()
 	host, seen, ref := desk(t)
 	defer closeHosts(t, host)
 	if _, err := ref.Call("late", nil, background); err != nil {
@@ -298,6 +306,7 @@ func TestCtxAGetFinishingAfterItsHandlerSettledIsReleasedAtOnceRace11(t *testing
 
 // Mirrors "ctx › a ctx.get still waiting when its handler settles gives up: its reference is released at once".
 func TestCtxAGetStillWaitingWhenItsHandlerSettlesGivesUpItsReferenceIsReleasedAtOnce(t *testing.T) {
+	t.Parallel()
 	far := mustContract(declareRemote("app.far", contracts.RemoteDeclaration{
 		Version:     1,
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
@@ -340,6 +349,7 @@ func TestCtxAGetStillWaitingWhenItsHandlerSettlesGivesUpItsReferenceIsReleasedAt
 
 // Mirrors "ctx › a local handler's ctx.principal is the host's, its incarnation this host's".
 func TestCtxALocalHandlersPrincipalIsTheHostsItsIncarnationThisHosts(t *testing.T) {
+	t.Parallel()
 	host, _, ref := desk(t)
 	defer closeHosts(t, host)
 	got, err := ref.Call("who", nil, background)
@@ -351,6 +361,7 @@ func TestCtxALocalHandlersPrincipalIsTheHostsItsIncarnationThisHosts(t *testing.
 
 // Mirrors "local handlers act as the host (§4, audit) › a local object called from a remote handler's ctx.get runs with this host's principal and incarnation".
 func TestLocalHandlersActAsTheHostALocalObjectCalledFromARemoteHandlersCtxGetRunsAsTheHost(t *testing.T) {
+	t.Parallel()
 	store := mustContract(declareLocal("app.local-store", contracts.LocalDeclaration{Params: contracts.Params{},
 		Version: 1,
 		Members: []contracts.LocalEntry{contracts.Mem("who", contracts.NewMethod(contracts.Schema{}, contracts.Str()))},
@@ -401,6 +412,7 @@ func TestLocalHandlersActAsTheHostALocalObjectCalledFromARemoteHandlersCtxGetRun
 }
 
 func TestLinkedAbortSignalsAbortWithTheCallersSignalOrTheCallsTheCallersReasonFirst(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"caller", "call"} {
 		callerCtx, abortCaller := chordctx.WithCancel(chordctx.Background())
 		callCtx, abortCall := chordctx.WithCancel(chordctx.Background())
@@ -428,6 +440,7 @@ func TestLinkedAbortSignalsAbortWithTheCallersSignalOrTheCallsTheCallersReasonFi
 // A call that reads the abort right after it ran (an in-flight call whose attempt was sealed meanwhile) sees it at once: Pi's
 // `AbortSignal.any` aborts its result in the step that aborts the input, where the child's Done follows on another goroutine.
 func TestLinkedAbortSignalsReportAnAbortOfASourceAtOnce(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"caller", "call"} {
 		callerCtx, abortCaller := chordctx.WithCancel(chordctx.Background())
 		callCtx, abortCall := chordctx.WithCancel(chordctx.Background())
@@ -448,6 +461,7 @@ func TestLinkedAbortSignalsReportAnAbortOfASourceAtOnce(t *testing.T) {
 }
 
 func TestLinkedAbortSignalsDetachFromBothSourcesOnReleaseALaterAbortReachesNothing(t *testing.T) {
+	t.Parallel()
 	callerCtx, abortCaller := newScopeCounting()
 	callCtx, abortCall := newScopeCounting()
 	linked := withLinkedAbortSignal(callCtx, callerCtx)
@@ -466,6 +480,7 @@ func TestLinkedAbortSignalsDetachFromBothSourcesOnReleaseALaterAbortReachesNothi
 }
 
 func TestLinkedAbortSignalsIsTheCallsOwnSignalWithoutACallers(t *testing.T) {
+	t.Parallel()
 	callCtx, abortCall := chordctx.WithCancel(chordctx.Background())
 	linked := withLinkedAbortSignal(callCtx, chordctx.Background())
 	if linked.context.Err() != nil {
@@ -484,6 +499,7 @@ func TestLinkedAbortSignalsIsTheCallsOwnSignalWithoutACallers(t *testing.T) {
 // The call's signal is the attempt's for every call it runs, so a listener per call, released or not, would accumulate until
 // the attempt ends.
 func TestLinkedAbortSignalsWithoutACallersListenToNothingOnTheCallsSignal(t *testing.T) {
+	t.Parallel()
 	callCtx, abortCall := newScopeCounting()
 	const calls = 1000
 	for range calls {
@@ -506,6 +522,7 @@ func TestLinkedAbortSignalsWithoutACallersListenToNothingOnTheCallsSignal(t *tes
 type noSignalContext struct{ context.Context }
 
 func TestMethodCallsOfACallerWithoutASignalLeaveNothingOnTheAttemptWhenTheyEnd(t *testing.T) {
+	t.Parallel()
 	host, _, ref := desk(t)
 	const calls = 200
 	probes := make([]weak.Pointer[noSignalContext], 0, calls)
@@ -525,6 +542,7 @@ func TestMethodCallsOfACallerWithoutASignalLeaveNothingOnTheAttemptWhenTheyEnd(t
 
 // Mirrors "the call chain (decision \"Reload restarts every affected object\": old work) › a method's ctx is its own chain node, above it the chain of the call that made it; a root's has none".
 func TestCallChainAMethodsCtxIsItsOwnChainNodeAboveItTheChainOfTheCallThatMadeItARootsHasNone(t *testing.T) {
+	t.Parallel()
 	run := func() contracts.LocalEntry {
 		return contracts.Mem("run", contracts.NewMethod())
 	}
@@ -650,6 +668,7 @@ func ctxProbeHostOn(t *testing.T, seen *deskSeen, far func(ctx Ctx) error, loop 
 // ctx.ts `get`: a settled scope refuses `released` before it makes anything: no object is created for it, no settling
 // signal is made, and its references are gone with the settle.
 func TestCtxGetOnASettledCtxMakesNothing(t *testing.T) {
+	t.Parallel()
 	seen := &deskSeen{}
 	host := ctxProbeHost(t, seen, nil)
 	defer closeHosts(t, host)
@@ -674,6 +693,7 @@ func TestCtxGetOnASettledCtxMakesNothing(t *testing.T) {
 // ctx.ts `get`: `finally { scoped.release() }`: once the reference is acquired nothing of the get listens to the ctx's
 // settling signal or the caller's any more.
 func TestCtxGetLeavesNoListenerOnTheSettlingSignalOnceItAcquired(t *testing.T) {
+	t.Parallel()
 	seen := &deskSeen{}
 	host := ctxProbeHost(t, seen, nil)
 	defer closeHosts(t, host)
@@ -690,6 +710,7 @@ func TestCtxGetLeavesNoListenerOnTheSettlingSignalOnceItAcquired(t *testing.T) {
 // ctx.ts `get`: what the acquire rejects with is what `get` rejects with while the handler is still running (a reference
 // that never goes live in its time, here).
 func TestCtxGetRejectsWithTheAcquireErrorWhileItsHandlerRuns(t *testing.T) {
+	t.Parallel()
 	far := mustContract(declareRemote("app.far-away", contracts.RemoteDeclaration{
 		Version:     1,
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
@@ -720,6 +741,7 @@ func TestCtxGetRejectsWithTheAcquireErrorWhileItsHandlerRuns(t *testing.T) {
 // ctx.ts `withLinkedAbortSignal` without a caller's signal: the child is the call's signal; an abort of it is reported by
 // `aborted` at once, from the child itself.
 func TestLinkedAbortSignalsReportTheCallsAbortAtOnceWithoutACallersSignal(t *testing.T) {
+	t.Parallel()
 	callCtx, abortCall := chordctx.WithCancel(chordctx.Background())
 	linked := withLinkedAbortSignal(callCtx, chordctx.Background())
 	if got := linked.aborted(); got != nil {
@@ -735,6 +757,7 @@ func TestLinkedAbortSignalsReportTheCallsAbortAtOnceWithoutACallersSignal(t *tes
 // reference a remote handler takes with ctx.get is listed as the handler's caller's: its principal and its host's
 // incarnation (`host.references`), not the server's.
 func TestCtxGetMakesTheReferenceForTheCallerPrincipalAndIncarnation(t *testing.T) {
+	t.Parallel()
 	peer := mustContract(declareRemote("app.ctx-peer", contracts.RemoteDeclaration{
 		Version:     1,
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return Server.Address(nil), nil },
@@ -787,6 +810,7 @@ func TestCtxGetMakesTheReferenceForTheCallerPrincipalAndIncarnation(t *testing.T
 // cannot rank (a context of another package) after the ones it can, in the order given (the caller's first), and a source
 // that did not abort never.
 func TestLinkedAbortSignalsTheReasonIsThatOfTheSourceThatAbortedFirst(t *testing.T) {
+	t.Parallel()
 	stdlib := func(reason string) context.Context {
 		ctx, cancel := context.WithCancelCause(context.Background())
 		cancel(scopeReason(reason))
@@ -829,6 +853,7 @@ func TestLinkedAbortSignalsTheReasonIsThatOfTheSourceThatAbortedFirst(t *testing
 
 // ctx.ts `withLinkedAbortSignal`: a source that aborts removes the listener on the other one (`forward` runs `release()`).
 func TestLinkedAbortSignalsAnAbortOfOneSourceRemovesTheListenerOnTheOther(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"caller", "call"} {
 		callerCtx, abortCaller := newScopeCounting()
 		callCtx, abortCall := newScopeCounting()
@@ -896,6 +921,7 @@ func (l *settlingLoop) Run(work func()) {
 // Mirrors "ctx › a ctx.get finishing after its handler settled is released at once (race 11)", pinned deterministically: the
 // handler settles in the turn the get finished its acquire (ctx.ts:112-115 `binding.release()`), no sleep, no gate.
 func TestCtxAGetThatFinishedItsAcquireInTheTurnItsHandlerSettledIsReleasedAtOnceRace11Deterministic(t *testing.T) {
+	t.Parallel()
 	loop := &settlingLoop{scopeLoop: newScopeLoop()}
 	seen := &deskSeen{}
 	host := ctxProbeHostOn(t, seen, nil, loop)
@@ -944,6 +970,7 @@ func TestCtxAGetThatFinishedItsAcquireInTheTurnItsHandlerSettledIsReleasedAtOnce
 // ctx.ts:131-136 `settle`: `this.#references = undefined` after the references were taken: a settle releases each reference
 // and leaves none behind, so a later settle (or a late get) finds nothing to release twice.
 func TestCtxSettleReleasesTheReferencesAndForgetsThem(t *testing.T) {
+	t.Parallel()
 	seen := &deskSeen{}
 	host := ctxProbeHost(t, seen, nil)
 	defer closeHosts(t, host)

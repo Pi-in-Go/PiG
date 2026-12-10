@@ -65,6 +65,7 @@ func writeFiles(t *testing.T, files map[string]string) {
 // names the archive, its digest, and each member's source path, and the signed
 // manifest's embedded files list the archive with the same digest.
 func TestBuildNodeCellEmbedsMemberSources(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	dirMember := filepath.Join(root, "narrow")
 	fileMember := filepath.Join(root, "single.ts")
@@ -146,6 +147,7 @@ func TestBuildNodeCellEmbedsMemberSources(t *testing.T) {
 // A symbolic link that leaves the extension directory cannot be embedded: the
 // Binary would run without the code it points at.
 func TestBuildNodeCellRefusesALinkOutsideTheExtension(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	member := filepath.Join(root, "narrow")
 	writeFiles(t, map[string]string{filepath.Join(member, "index.ts"): "", filepath.Join(root, "shared", "x.ts"): ""})
@@ -161,6 +163,7 @@ func TestBuildNodeCellRefusesALinkOutsideTheExtension(t *testing.T) {
 // at build, with the reason, rather than shipped: its target names a directory
 // and then climbs out of it, and the named directory may itself be a link.
 func TestBuildNodeCellRefusesALinkWithAParentStepAfterAName(t *testing.T) {
+	t.Parallel()
 	member := filepath.Join(t.TempDir(), "narrow")
 	writeFiles(t, map[string]string{filepath.Join(member, "index.ts"): "", filepath.Join(member, "lib", "x.ts"): ""})
 	testenv.Symlink(t, "lib/../index.ts", filepath.Join(member, "alias.ts"))
@@ -176,6 +179,7 @@ func TestBuildNodeCellRefusesALinkWithAParentStepAfterAName(t *testing.T) {
 // refuse: an absolute target and one that climbs past the archive root are not
 // reported as a malformed link.
 func TestBuildNodeCellNamesTheExtensionDirectoryForALinkThatLeavesIt(t *testing.T) {
+	t.Parallel()
 	for name, target := range map[string]func(root string) string{
 		"absolute":           func(root string) string { return filepath.Join(root, "shared", "x.ts") },
 		"past the archive":   func(string) string { return "../../x.ts" },

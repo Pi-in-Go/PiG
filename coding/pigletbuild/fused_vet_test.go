@@ -48,6 +48,7 @@ func TestBuildNativeArtifactRejectsFusedProcessHazards(t *testing.T) {
 }
 
 func TestVetFusedPackagesInspectsLocalDependencyClosure(t *testing.T) {
+	t.Parallel()
 	root := writeFusedVetModule(t, "package hazard\nimport \"example.com/hazard/internal/die\"\nfunc Extension() { die.Now() }\n")
 	helperDir := filepath.Join(root, "internal", "die")
 	if err := os.MkdirAll(helperDir, 0o755); err != nil {
@@ -100,6 +101,7 @@ func fusedVetCell(root string) subprocess.CellSpec {
 }
 
 func TestFusedVetUsesNativeBuildCGOSelection(t *testing.T) {
+	t.Parallel()
 	root := writeFusedVetModule(t, "package hazard\nfunc Extension() {}\n")
 	cgoSource := "package hazard\n/* */\nimport \"C\"\nimport \"os\"\nfunc exitPig() { os.Exit(1) }\n"
 	if err := os.WriteFile(filepath.Join(root, "hazard_cgo.go"), []byte(cgoSource), 0o644); err != nil {
@@ -117,6 +119,7 @@ func TestFusedVetUsesNativeBuildCGOSelection(t *testing.T) {
 }
 
 func TestFusedVetUsesHostBuildConstraints(t *testing.T) {
+	t.Parallel()
 	root := writeFusedVetModule(t, "package hazard\nfunc Extension() {}\n")
 	excluded := "//go:build !" + runtime.GOOS + "\n\npackage hazard\nimport \"os\"\nfunc excluded() { os.Exit(1) }\n"
 	if err := os.WriteFile(filepath.Join(root, "excluded.go"), []byte(excluded), 0o644); err != nil {

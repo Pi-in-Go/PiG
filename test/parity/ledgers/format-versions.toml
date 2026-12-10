@@ -113,7 +113,7 @@ owner = "<package>"
 field = "versionsPath"
 wire_name = "-"
 classification = "release-content"
-rationale = "Repository path of the variables/versions.yaml pin file that the mandatory and forbidden content rules expand {{ versions.* }} references from; a file name, not a format version."
+rationale = "Repository path of the automation/variables/versions.yaml pin file that the mandatory and forbidden content rules expand {{ versions.* }} references from; a file name, not a format version."
 
 [[fields]]
 id = "automation/ci/preflight/evaluate.go#evaluation.Version:json:version"

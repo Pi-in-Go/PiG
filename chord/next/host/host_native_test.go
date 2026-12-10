@@ -114,6 +114,7 @@ func nativeReadText[T any](native Native[T]) string {
 // Mirrors "opening › throws not_ready before its open resolved and released once its close started": a reads before it is
 // open (in the factory), b in a's opener, a in b's close (b closes first, a is still open) and in a's own close.
 func TestNativeThrowsNotReadyBeforeItsOpenResolvedAndReleasedOnceItsCloseStarted(t *testing.T) {
+	t.Parallel()
 	h := newNativeHarness(t)
 	var reads nexttest.Collector[string]
 	var a, b *nativeHandle[string]
@@ -159,6 +160,7 @@ func TestNativeThrowsNotReadyBeforeItsOpenResolvedAndReleasedOnceItsCloseStarted
 // Mirrors "opening › a partly failed attempt closes what it opened, with reason end": the second open fails with the
 // error it returned, a closes with the reason, and b, never open, closes nothing.
 func TestNativeAPartlyFailedAttemptClosesWhatItOpenedWithReasonEnd(t *testing.T) {
+	t.Parallel()
 	h := newNativeHarness(t)
 	var closes nexttest.Collector[string]
 	a := newNativeHandle(nativeOpener("a"), func(value string, reason NativeCloseReason, _ context.Context) error {
@@ -190,6 +192,7 @@ func TestNativeAPartlyFailedAttemptClosesWhatItOpenedWithReasonEnd(t *testing.T)
 // the native closed while its open is pending is abandoned; the value that arrives late is closed at once, with the reason
 // of the close, under the object's context (not the opener's aborted one), and closed once.
 func TestNativeALateValueIsClosedOnce(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []NativeCloseKind{NativeCloseEnd, NativeCloseClose} {
 		t.Run(string(kind), func(t *testing.T) {
 			h := newNativeHarness(t)
@@ -240,6 +243,7 @@ func TestNativeALateValueIsClosedOnce(t *testing.T) {
 // An attempt closes its natives once abandoned; an open that starts on its owned task after that (the check was made in the
 // section before) opens nothing, so the opener is never called and no value is left open and never closed.
 func TestNativeAnOpenThatStartsAfterItsCloseOpensNothing(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []NativeCloseKind{NativeCloseEnd, NativeCloseClose} {
 		t.Run(string(kind), func(t *testing.T) {
 			h := newNativeHarness(t)
@@ -278,6 +282,7 @@ func TestNativeAnOpenThatStartsAfterItsCloseOpensNothing(t *testing.T) {
 // Own test of the failure of a late value's close (`if (failure !== undefined) this.#owner.report(failure)`): it is reported,
 // not returned.
 func TestNativeAFailingCloseOfALateValueIsReported(t *testing.T) {
+	t.Parallel()
 	h := newNativeHarness(t)
 	entered := make(chan struct{})
 	late := make(chan string)
@@ -303,6 +308,7 @@ func TestNativeAFailingCloseOfALateValueIsReported(t *testing.T) {
 // that throws is returned as `close_failed` naming the object and the position, with the error it threw; a panic is the
 // same throw.
 func TestNativeACloseThatThrowsIsReturnedAsCloseFailed(t *testing.T) {
+	t.Parallel()
 	h := newNativeHarness(t)
 	thrown := errors.New("close 1b threw")
 	b := newNativeHandle(nativeOpener("b"), func(string, NativeCloseReason, context.Context) error { return thrown }, time.Second, h.owner(2))
@@ -333,6 +339,7 @@ func TestNativeACloseThatThrowsIsReturnedAsCloseFailed(t *testing.T) {
 // `aborted` error naming the native; the native itself was closed at once, and a close that does stop (here, by that
 // context) lets the call return.
 func TestNativeReportsACloseStillRunningAfterItsCloseTimeoutAndAbortsItsContext(t *testing.T) {
+	t.Parallel()
 	h := newNativeHarness(t)
 	entered := make(chan context.Context, 1)
 	native := newNativeHandle(nativeOpener("b"), func(_ string, _ NativeCloseReason, ctx context.Context) error {
@@ -374,6 +381,7 @@ func TestNativeReportsACloseStillRunningAfterItsCloseTimeoutAndAbortsItsContext(
 // Own test: a close that settles in time reports nothing and leaves no timer; the close runs under the object's context,
 // which is not aborted.
 func TestNativeACloseInTimeReportsNothingAndLeavesNoTimer(t *testing.T) {
+	t.Parallel()
 	h := newNativeHarness(t)
 	var aborted []bool
 	native := newNativeHandle(nativeOpener("v"), func(_ string, _ NativeCloseReason, ctx context.Context) error {
@@ -397,6 +405,7 @@ func TestNativeACloseInTimeReportsNothingAndLeavesNoTimer(t *testing.T) {
 // Own test of the opener's own throw: a panic in the opener is its rejection, and the native stays opening (Pi's state after
 // a rejected open), so a close finds nothing to close.
 func TestNativeAnOpenerThatPanicsRejectsTheOpen(t *testing.T) {
+	t.Parallel()
 	h := newNativeHarness(t)
 	closes := 0
 	native := newNativeHandle(func(context.Context) (string, error) { panic(errors.New("no luck")) },
@@ -424,6 +433,7 @@ func TestNativeAnOpenerThatPanicsRejectsTheOpen(t *testing.T) {
 
 // Own test of `within`: settled in time, a rejection first, and a timeout that leaves the work running.
 func TestWithin(t *testing.T) {
+	t.Parallel()
 	t.Run("settled", func(t *testing.T) {
 		loop := newFakeLoop()
 		work := newNativeWork()
@@ -480,6 +490,7 @@ func TestWithin(t *testing.T) {
 // Own test of `drained`: at once when there is nothing to wait for, settled when every piece settled (a rejection counts, as
 // `Promise.allSettled` never rejects), a timeout while one runs.
 func TestDrained(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	if result := drained(loop, nil, time.Second); result != withinSettled || loop.TimerCount() != 0 {
 		t.Fatalf("drained of nothing = %v, timers %d; want settled, 0", result, loop.TimerCount())
@@ -522,6 +533,7 @@ func (l *eagerLoop) AfterFunc(_ time.Duration, job func()) Timer {
 // Own test of `within` and `drained` when the work settled and the timer is due at the same time: the work wins (its
 // reaction runs before the timer's callback), every time, whichever case the select looks at first.
 func TestWithinAndDrainedAWorkSettledBeforeTheTimerRanWinsWhenBothAreDue(t *testing.T) {
+	t.Parallel()
 	loop := &eagerLoop{eventLoop: newFakeLoop()}
 	done := newNativeWork()
 	done.settle(nil)
@@ -544,6 +556,7 @@ func TestWithinAndDrainedAWorkSettledBeforeTheTimerRanWinsWhenBothAreDue(t *test
 
 // Own test of `drained`: with no work it is settled at once, with no timer set (Pi: `size === 0 ? "settled" : ...`).
 func TestDrainedOfNothingSetsNoTimer(t *testing.T) {
+	t.Parallel()
 	loop := &eagerLoop{eventLoop: newFakeLoop()}
 	if result := drained(loop, nil, time.Second); result != withinSettled || loop.set != 0 {
 		t.Fatalf("drained of nothing = %v with %d timers set, want settled with none", result, loop.set)
@@ -595,6 +608,7 @@ func (r *seenList[T]) len() int { return len(r.all()) }
 //
 // Pi: packages/chord/test/host/native.test.ts:12 (opens one after another in declaration order; a later opener reads an earlier handle)
 func TestHostNativesOpenOneAfterAnotherInDeclarationOrderALaterOpenerReadsAnEarlierHandle(t *testing.T) {
+	t.Parallel()
 	var events seenList[string]
 	first := make(chan string)
 	host, _ := loaded(t, serveRes(func(_ float64, self Self) {
@@ -627,6 +641,7 @@ func TestHostNativesOpenOneAfterAnotherInDeclarationOrderALaterOpenerReadsAnEarl
 
 // Mirrors "opening › opens nothing for an object ended before its first open started".
 func TestHostNativesOpenNothingForAnObjectEndedBeforeItsFirstOpenStarted(t *testing.T) {
+	t.Parallel()
 	var opens atomic.Int32
 	host, _ := loaded(t, serveRes(func(_ float64, self Self) {
 		self.Open(func(context.Context) (any, error) { opens.Add(1); return nil, nil }, func(any, NativeCloseReason, context.Context) error { return nil })
@@ -653,6 +668,7 @@ func TestHostNativesOpenNothingForAnObjectEndedBeforeItsFirstOpenStarted(t *test
 //
 // Pi: packages/chord/test/host/native.test.ts:55 (throws not_ready before its open resolved and released once its close started)
 func TestHostNativesThrowNotReadyBeforeTheirOpenResolvedAndReleasedOnceTheirCloseStarted(t *testing.T) {
+	t.Parallel()
 	var reads seenList[any]
 	read := func(native Native[any]) {
 		value, err := native.Value()
@@ -691,6 +707,7 @@ func TestHostNativesThrowNotReadyBeforeTheirOpenResolvedAndReleasedOnceTheirClos
 
 // Mirrors "opening › a partly failed attempt closes what it opened, with reason end".
 func TestHostNativesAPartlyFailedAttemptClosesWhatItOpenedWithReasonEnd(t *testing.T) {
+	t.Parallel()
 	var closes seenList[string]
 	host, errs := loaded(t, serveRes(func(_ float64, self Self) {
 		self.Open(func(context.Context) (any, error) { return "a", nil },
@@ -716,6 +733,7 @@ func TestHostNativesAPartlyFailedAttemptClosesWhatItOpenedWithReasonEnd(t *testi
 
 // Mirrors "opening › aborts the opener's context when the object ends while opening; a late value is closed once (%s)".
 func TestHostNativesAbortTheOpenersContextWhenTheObjectEndsWhileOpeningALateValueIsClosedOnce(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{"end", "close"} {
 		t.Run(reason, func(t *testing.T) {
 			opener := make(chan context.Context, 1)
@@ -761,6 +779,7 @@ func TestHostNativesAbortTheOpenersContextWhenTheObjectEndsWhileOpeningALateValu
 
 // Mirrors "closing › closes in reverse, with reason end when the object ends and close when the host closes".
 func TestHostNativesCloseInReverseWithReasonEndWhenTheObjectEndsAndCloseWhenTheHostCloses(t *testing.T) {
+	t.Parallel()
 	var closes seenList[string]
 	host, _ := loaded(t, serveRes(func(id float64, self Self) {
 		for _, name := range []string{"a", "b"} {
@@ -786,6 +805,7 @@ func TestHostNativesCloseInReverseWithReasonEndWhenTheObjectEndsAndCloseWhenTheH
 
 // Mirrors "closing › collects every throwing close in host.close; an object ending in the background reports each".
 func TestHostNativesCollectEveryThrowingCloseInHostCloseAnObjectEndingInTheBackgroundReportsEach(t *testing.T) {
+	t.Parallel()
 	thrown := func(name string) error { return fmt.Errorf("close %s threw", name) }
 	host, errs := loaded(t, serveRes(func(id float64, self Self) {
 		for _, name := range []string{"a", "b"} {
@@ -827,6 +847,7 @@ func TestHostNativesCollectEveryThrowingCloseInHostCloseAnObjectEndingInTheBackg
 
 // Mirrors "closing › timeouts › report a close still running after its closeTimeout, abort its context then, and close the others".
 func TestHostNativesReportACloseStillRunningAfterItsCloseTimeoutAbortItsContextAndCloseTheOthers(t *testing.T) {
+	t.Parallel()
 	loop := newScopeLoop()
 	var events seenList[string]
 	var slow seenList[context.Context]
@@ -864,6 +885,7 @@ func TestHostNativesReportACloseStillRunningAfterItsCloseTimeoutAbortItsContextA
 // native.ts `#closeValue`: a close runs under the object's context with its `chord.close` span as the telemetry, so what a
 // close does is a child of that span (own case beside upstream's "spans (slice 9)" ones, which look at the span itself).
 func TestNativeSpansACloseRunsUnderItsChordCloseSpan(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	host, _ := loaded(t, serveRes(func(_ float64, self Self) {
 		self.Open(func(context.Context) (any, error) { return 1, nil },
@@ -885,6 +907,7 @@ func TestNativeSpansACloseRunsUnderItsChordCloseSpan(t *testing.T) {
 // native.ts `#closeWithin`: the close's signal (`timeout`) is aborted only when the close timed out. A close that settled in time
 // leaves its context live, so a closer that keeps its ctx (a task it started) still sees it unaborted after close returns.
 func TestNativeACloseInTimeLeavesItsContextUnabortedAfterItReturns(t *testing.T) {
+	t.Parallel()
 	h := newNativeHarness(t)
 	var kept context.Context
 	native := newNativeHandle(nativeOpener("v"), func(_ string, _ NativeCloseReason, ctx context.Context) error {

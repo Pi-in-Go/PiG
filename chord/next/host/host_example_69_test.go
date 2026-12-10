@@ -41,7 +41,7 @@ import (
 //	   a touch of its own session: 1 runs, 0 probes
 //	6. unshared, the running call: forbidden/revoked: example.transcript(s1): no access
 //	   transcript: denied (no access) | scratch: denied (no access)
-//	   a read of its title: throws forbidden
+//	   a read of its title (its last state): transcript of s1
 //	   (factory runs for s1 as read)
 //	7. shared again: live viewer | live pad | workers started: [ 'session|s1' ]
 //
@@ -154,6 +154,7 @@ func (w *ex69World) track(host Host, ends ...*link.MemoryLink) {
 }
 
 func TestExample69Admission(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	ctx := meter.Context
 	world := &ex69World{}
@@ -417,14 +418,9 @@ func TestExample69Admission(t *testing.T) {
 	world.print("6. unshared, the running call: " + outcome)
 	world.settled()
 	world.print("   transcript: " + shown(transcript) + " | scratch: " + shown(scratch))
-	read := ""
-	if value, err := transcript.Member("title").Value(); err != nil {
-		chordErr, _ := data.IsChordError(err)
-		read = "throws " + string(chordErr.Code)
-	} else {
-		read, _ = value.(string)
-	}
-	world.print("   a read of its title: " + read)
+	title, err := transcript.Member("title").Value()
+	must(t, err)
+	world.print("   a read of its title (its last state): " + title.(string))
 	close(gate)
 
 	// 7. Shared again: both come back, the scratch on the worker that is still running.
@@ -445,7 +441,7 @@ func TestExample69Admission(t *testing.T) {
 		"   a touch of its own session: 1 runs, 0 probes",
 		"6. unshared, the running call: forbidden/revoked: example.transcript(s1): no access",
 		"   transcript: denied (no access) | scratch: denied (no access)",
-		"   a read of its title: throws forbidden",
+		"   a read of its title (its last state): transcript of s1",
 		"   (factory runs for s1 as read)",
 		"7. shared again: live viewer | live pad | workers started: [ 'session|s1' ]",
 	}

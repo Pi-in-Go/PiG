@@ -36,6 +36,7 @@ func handlerSettlingAfterItsSection(loop *Loop, settle func()) {
 // the paced task makes it. Pi's microtask checkpoint before the next frame ends at a wait for something outside, and a send to
 // a transport is one.
 func TestPaceMarksTheSendOfAPacedTaskWhicheverGoroutineRunsIt(t *testing.T) {
+	t.Parallel()
 	for _, from := range []string{"the task's own goroutine", "the coroutine of a handler that finished in the task's section"} {
 		t.Run(from, func(t *testing.T) {
 			loop := NewLoop()
@@ -76,6 +77,7 @@ func TestPaceMarksTheSendOfAPacedTaskWhicheverGoroutineRunsIt(t *testing.T) {
 // paced (an `await work()`: Loop.task), and the coroutine a handler finished on, adopted for that task. The pacer's count is the
 // paced tasks', and a send that took one off it for a task that is not on it would let pace return while a paced task runs.
 func TestSendingMarksNothingForAGoroutineThatIsNoPacedTask(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	hold := make(chan struct{})
 	pacedRunning(loop, hold, func() {})

@@ -12,6 +12,7 @@ import (
 // host_old_work_test.go (a provider whose `work` reaches back into the plugin once its gate opens, a dependent that holds it).
 
 func TestExample64OldWork(t *testing.T) {
+	t.Parallel()
 	reentry := func(raise string) owShape {
 		return owShape{
 			raise: raise,

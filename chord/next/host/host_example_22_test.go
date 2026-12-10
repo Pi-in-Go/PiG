@@ -17,6 +17,7 @@ import (
 // --- 22-migrations.ts ----------------------------------------------------------------------------------------------
 
 func TestExample22Migrations(t *testing.T) {
+	t.Parallel()
 	// Version 1, the base, written in full.
 	editsV1, err := store.DefineTable("edits", store.TableOptions{
 		Version: 1, Columns: []store.ColumnProp{store.Col("id", store.Str()), store.Col("file", store.Str()), store.Col("at", store.Int())}, Key: []string{"id"},

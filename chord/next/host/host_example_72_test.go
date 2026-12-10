@@ -205,6 +205,7 @@ var ex72ScreensFacet = DefineFacet(func(host FacetHost, _ FacetSelf) error {
 })
 
 func TestExample72ExistsAndJoins(t *testing.T) {
+	t.Parallel()
 	var clock int64
 	meter := nexttest.Metered(t)
 	ctx := meter.Context

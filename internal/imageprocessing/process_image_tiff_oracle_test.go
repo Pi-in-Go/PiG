@@ -10,6 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"golang.org/x/image/tiff"
@@ -84,6 +87,7 @@ func tiffPicture(kind string, width, height int) image.Image {
 // the resize limits) and read from testdata/tiff (LZW, PackBits, JPEG, tiles, planar and big-endian files and files Photon refuses).
 // Whether an image is returned, its type, the hints, the omission message and the returned bytes must be Pi's.
 func TestProcessImageTIFFMatchesPi(t *testing.T) {
+	t.Parallel()
 	type input struct {
 		name string
 		data []byte
@@ -137,7 +141,7 @@ func TestProcessImageTIFFMatchesPi(t *testing.T) {
 	}
 
 	var want []processImageOutcome
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/process_image_tiff_oracle_golden.json.gz", `
 const { processImage } = await load("pi-coding-agent/utils/image-process.js");
 const { createHash } = await import("node:crypto");
 const out = [];
@@ -150,17 +154,36 @@ for (const c of input) {
 }
 emit(out);`, cases, &want)
 
+	results := make([]processImageOutcome, len(cases))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), max(1, len(cases))) {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(cases) {
+					return
+				}
+				c := cases[i]
+				raw, _ := base64.StdEncoding.DecodeString(c.Data)
+				data, mime, hints, err := ProcessImage(raw, c.MimeType, c.AutoResize, &ai.ModelImageResizeOptions{MaxWidth: c.MaxWidth, MaxHeight: c.MaxHeight})
+				got := processImageOutcome{OK: err == nil, MimeType: mime, Hints: hints}
+				if err != nil {
+					got.Message = err.Error()
+				} else {
+					sum := sha256.Sum256(data)
+					got.SHA256 = hex.EncodeToString(sum[:])
+				}
+				results[i] = got
+			}
+		})
+	}
+	wg.Wait()
 	decoded := 0
 	failures := 0
 	for i, c := range cases {
-		raw, _ := base64.StdEncoding.DecodeString(c.Data)
-		data, mime, hints, err := ProcessImage(raw, c.MimeType, c.AutoResize, &ai.ModelImageResizeOptions{MaxWidth: c.MaxWidth, MaxHeight: c.MaxHeight})
-		got := processImageOutcome{OK: err == nil, MimeType: mime, Hints: hints}
-		if err != nil {
-			got.Message = err.Error()
-		} else {
-			sum := sha256.Sum256(data)
-			got.SHA256 = hex.EncodeToString(sum[:])
+		got := results[i]
+		if got.OK {
 			decoded++
 		}
 		if !reflect.DeepEqual(got, want[i]) {

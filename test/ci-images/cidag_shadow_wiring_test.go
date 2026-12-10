@@ -45,8 +45,8 @@ func TestImpactPlannerAndHermeticCacheWiring(t *testing.T) {
 	if !ok {
 		t.Fatal("ci.yml has no changes job")
 	}
-	if changes.Permissions["contents"] != "read" || changes.Permissions["actions"] != "read" || len(changes.Permissions) != 2 {
-		t.Errorf("changes job permissions = %v, want read-only contents+actions", changes.Permissions)
+	if changes.Permissions["contents"] != "read" || changes.Permissions["actions"] != "read" || changes.Permissions["packages"] != "read" || len(changes.Permissions) != 3 {
+		t.Errorf("changes job permissions = %v, want read-only contents+actions+packages", changes.Permissions)
 	}
 
 	var setupGoIdx, restoreModIdx, planIdx, impactIdx = -1, -1, -1, -1

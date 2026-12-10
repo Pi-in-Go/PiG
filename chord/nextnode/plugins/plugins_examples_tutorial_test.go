@@ -177,6 +177,7 @@ func tutorialItems(t *testing.T, items string, show func(text, by string) string
 // app's API module and loaded on a host of its own (an in-memory store) at a list's address; each case runs code as a principal
 // of its choice: a user gets the `member` variant, the owner `owner`.
 func TestTutorialListsPluginOnAListsWorker(t *testing.T) {
+	t.Parallel()
 	ada := delta.JsonObjectOf("kind", "user", "id", "u1", "name", "ada")
 	owner := delta.JsonObjectOf("kind", "owner")
 
@@ -244,6 +245,7 @@ func TestTutorialListsPluginOnAListsWorker(t *testing.T) {
 // (plugins/traces/clock.ts, unchanged), run on Node as the tutorial's web page runs it. One Node run answers every case's
 // result as JSON; each case is Pi's, its inputs and expectation too, checked under Pi's title.
 func TestTutorialTracesClockClamped(t *testing.T) {
+	t.Parallel()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Fatal(err)

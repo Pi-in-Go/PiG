@@ -12,6 +12,7 @@ import (
 // host, as the other code touching the registry does (Pi runs both on one event loop). Under -race, aborting the watch
 // while the host closes was a data race between RegistryValueSource.Unfollowed and RegistryValueSource.Close.
 func TestRegistryWatchAbortedWhileTheHostClosesDoesNotRace(t *testing.T) {
+	t.Parallel()
 	for range 100 {
 		host, _ := rvPlugins(t, HostOptions{}, rvPlugin("@test/sum", func(h FacetHost, self FacetSelf) error {
 			if err := rvServeSum(h, rvTotalCompose, nil); err != nil {

@@ -74,6 +74,7 @@ func heldWorker(t *testing.T, entry string) (AppWorkerKind, *recordedStarts) {
 }
 
 func TestAppAnswersBeforeAWorkerKindsBaseIsBuiltAWorkerStartWaitsForItsBase(t *testing.T) {
+	t.Parallel()
 	program, err := os.ReadFile(testWorker(t, project, "").Entry)
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +116,7 @@ func TestAppAnswersBeforeAWorkerKindsBaseIsBuiltAWorkerStartWaitsForItsBase(t *t
 }
 
 func TestAppAClosedStartsLateWorkerBaseBuildNeverTouchesTheNextStartsDirectoryItsBaseStaysAsItWas(t *testing.T) {
+	t.Parallel()
 	program, err := os.ReadFile(testWorker(t, project, "").Entry)
 	if err != nil {
 		t.Fatal(err)

@@ -141,6 +141,7 @@ func adaptedKeyed(refuse bool) contracts.KeyedMapping {
 
 // Mirrors "an older consumer of a provider's accepted version › reads state mapped, with diffs per commit; its calls are mapped forwards and their results back".
 func TestAnOlderConsumerOfAProvidersAcceptedVersionReadsStateMappedWithDiffsPerCommitItsCallsAreMappedForwardsAndTheirResultsBack(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return serveAdaptedV2(h, false) }, loadedOptions{Telemetry: meter.Telemetry, Context: meter.Context})
 	defer closeHosts(t, host)
@@ -188,6 +189,7 @@ func TestAnOlderConsumerOfAProvidersAcceptedVersionReadsStateMappedWithDiffsPerC
 
 // Mirrors "› calls the provider's replacement of a removed method; a refused one fails contract_mismatch".
 func TestAnOlderConsumerOfAProvidersAcceptedVersionCallsTheProvidersReplacementOfARemovedMethod(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return serveAdaptedV2(h, false) }, loadedOptions{})
 	defer closeHosts(t, host)
 	old := mustGet(t, host, adaptedNotesV1, jsonObject())
@@ -198,6 +200,7 @@ func TestAnOlderConsumerOfAProvidersAcceptedVersionCallsTheProvidersReplacementO
 
 // Mirrors "› is refused a binding whose member the provider refuses: it waits contract_mismatch".
 func TestAnOlderConsumerOfAProvidersAcceptedVersionIsRefusedABindingWhoseMemberTheProviderRefusesItWaitsContractMismatch(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return serveAdaptedV2(h, true) }, loadedOptions{})
 	defer closeHosts(t, host)
 	old := mustHold(t, host, adaptedNotesV1, jsonObject())
@@ -211,6 +214,7 @@ func TestAnOlderConsumerOfAProvidersAcceptedVersionIsRefusedABindingWhoseMemberT
 
 // Mirrors "› reads keyed members mapped per key: get, watch and a factory's at(key)".
 func TestAnOlderConsumerOfAProvidersAcceptedVersionReadsKeyedMembersMappedPerKeyGetWatchAndAFactorysAtKey(t *testing.T) {
+	t.Parallel()
 	view := mustContract(declareLocal("app.view", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("key", contracts.Str())},
 		Members: []contracts.LocalEntry{contracts.Mem("title", contracts.Str())},
@@ -252,6 +256,7 @@ func TestAnOlderConsumerOfAProvidersAcceptedVersionReadsKeyedMembersMappedPerKey
 
 // Mirrors "reload: adapted members follow the provider's topology › rebuilds a changed-member adapter as a whole-state adapter when a later version removes it".
 func TestReloadAdaptedMembersFollowTheProvidersTopologyRebuildsAChangedMemberAdapterAsAWholeStateAdapterWhenALaterVersionRemovesIt(t *testing.T) {
+	t.Parallel()
 	v1 := mustContract(declareLocal("astra.adapt", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -301,6 +306,7 @@ func TestReloadAdaptedMembersFollowTheProvidersTopologyRebuildsAChangedMemberAda
 
 // Mirrors "› maps existing local watches when the consumer's current version becomes an accepted older one".
 func TestReloadAdaptedMembersFollowTheProvidersTopologyMapsExistingLocalWatchesWhenTheConsumersCurrentVersionBecomesAnAcceptedOlderOne(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedLocal("sol.state", contracts.Mem("x", contracts.Int()))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
@@ -317,6 +323,7 @@ func TestReloadAdaptedMembersFollowTheProvidersTopologyMapsExistingLocalWatchesW
 
 // Mirrors "› rebuilds an existing adapted member's dependencies when a later provider removes that member".
 func TestReloadAdaptedMembersFollowTheProvidersTopologyRebuildsAnExistingAdaptedMembersDependenciesWhenALaterProviderRemovesThatMember(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedLocal("sol.removed-member", contracts.Mem("x", contracts.Int()))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	v3 := adaptedEvolve(v2, func(e *contracts.LocalEditor) *contracts.LocalEditor {
@@ -350,6 +357,7 @@ func TestReloadAdaptedMembersFollowTheProvidersTopologyRebuildsAnExistingAdapted
 //
 // Pi: packages/chord/test/host/adapted.test.ts:282 (does not publish the new mapping applied to the old attempt's state)
 func TestReloadAdaptedMembersPublishOneCoherentFrameDoesNotPublishTheNewMappingAppliedToTheOldAttemptsState(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedLocal("astra.atomic", contracts.Mem("n", contracts.Int()))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("n", contracts.Int()) })
 	facet := func(n, factor float64) Facet {
@@ -375,6 +383,7 @@ func TestReloadAdaptedMembersPublishOneCoherentFrameDoesNotPublishTheNewMappingA
 //
 // Pi: packages/chord/test/host/adapted.test.ts:306 (never computes a new accepted-version mapping over the old provider shape)
 func TestReloadAdaptedMembersPublishOneCoherentFrameNeverComputesANewAcceptedVersionMappingOverTheOldProviderShape(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedLocal("sol.mapping-publication", contracts.Mem("x", contracts.Int()))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	v3 := adaptedEvolve(v2, func(e *contracts.LocalEditor) *contracts.LocalEditor {
@@ -398,6 +407,7 @@ func TestReloadAdaptedMembersPublishOneCoherentFrameNeverComputesANewAcceptedVer
 
 // Mirrors "reload: an older consumer across a removal (fix round 1) › keeps an older watch open and heals it after the type is served again".
 func TestReloadAnOlderConsumerAcrossARemovalKeepsAnOlderWatchOpenAndHealsItAfterTheTypeIsServedAgain(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedLocal("sol.older-removal", contracts.Mem("x", contracts.Int()))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	facet := func(n float64) Facet {
@@ -500,6 +510,7 @@ func adaptedPinView(view, contract *contracts.Contract, member, key, field, name
 
 // Mirrors "reload: keyed members of an older version follow the provider (fix round 1) › updates an open old-version watch when only its mapping changes".
 func TestReloadKeyedMembersOfAnOlderVersionFollowTheProviderUpdatesAnOpenOldVersionWatchWhenOnlyItsMappingChanges(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedKeyedType("astra.keyed", "rows", contracts.Int())
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor {
 		return e.Keyed("rows", contracts.Obj(contracts.Prop("n", contracts.Int())))
@@ -539,6 +550,7 @@ func TestReloadKeyedMembersOfAnOlderVersionFollowTheProviderUpdatesAnOpenOldVers
 
 // Mirrors "› updates mappings of an existing older watch and factory pin".
 func TestReloadKeyedMembersOfAnOlderVersionFollowTheProviderUpdatesMappingsOfAnExistingOlderWatchAndFactoryPin(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedKeyedType("sol.keyed", "entries", contracts.Obj(contracts.Prop("old", contracts.Int())))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor {
 		return e.Keyed("entries", contracts.Obj(contracts.Prop("n", contracts.Int())))
@@ -590,6 +602,7 @@ func TestReloadKeyedMembersOfAnOlderVersionFollowTheProviderUpdatesMappingsOfAnE
 
 // Mirrors "adapted members' lifetime (fix round 1) › drops an older version's adapted members when its last consumer leaves, while the object lives on".
 func TestAdaptedMembersLifetimeDropsAnOlderVersionsAdaptedMembersWhenItsLastConsumerLeavesWhileTheObjectLivesOn(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return serveAdaptedV2(h, false) }, loadedOptions{})
 	defer closeHosts(t, host)
 	current := mustGet(t, host, adaptedNotesV2, jsonObject())
@@ -615,6 +628,7 @@ func TestAdaptedMembersLifetimeDropsAnOlderVersionsAdaptedMembersWhenItsLastCons
 
 // Mirrors "reload: keyed members unchanged at a consumer's version follow a later mapping (fix round 1)".
 func TestReloadKeyedMembersUnchangedAtAConsumersVersionFollowALaterMapping(t *testing.T) {
+	t.Parallel()
 	rowsV1 := adaptedKeyedType("app.rows", "rows", contracts.Obj(contracts.Prop("n", contracts.Int())))
 	// v2 adds a member: `rows` is unchanged for v1 consumers. v3 changes `rows` (same shape): v1 and v2 consumers read it mapped.
 	rowsV2 := adaptedEvolve(rowsV1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.AddState("extra", contracts.Int()) })
@@ -679,6 +693,7 @@ func TestReloadKeyedMembersUnchangedAtAConsumersVersionFollowALaterMapping(t *te
 
 // Mirrors "reload: keyed sources of an older version through a removal (fix round 2) › re-maps an open older keyed watch and a factory pin through the re-served provider (Astra, Sol)".
 func TestReloadKeyedSourcesOfAnOlderVersionThroughARemovalReMapsAnOpenOlderKeyedWatchAndAFactoryPinThroughTheReServedProvider(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedKeyedType("app.keyed.removal", "rows", contracts.Int())
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor {
 		return e.Keyed("rows", contracts.Obj(contracts.Prop("n", contracts.Int())))
@@ -734,6 +749,7 @@ func TestReloadKeyedSourcesOfAnOlderVersionThroughARemovalReMapsAnOpenOlderKeyed
 
 // Mirrors "› keeps no removed instance's mappings once the reference moved, its watch open (decision: references only)".
 func TestReloadKeyedSourcesOfAnOlderVersionThroughARemovalKeepsNoRemovedInstancesMappingsOnceTheReferenceMovedItsWatchOpenDecisionReferencesOnly(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedKeyedType("app.keyed.removal", "rows", contracts.Int())
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.Keyed("rows", adaptedObjOf("n")) })
 	rows := func(factor float64) Facet {
@@ -772,6 +788,7 @@ func TestReloadKeyedSourcesOfAnOlderVersionThroughARemovalKeepsNoRemovedInstance
 
 // Mirrors "reload: a version refusal keeps the waiting reference's last values (fix round 2) › keeps an older watch open while its version is refused and heals it when it is accepted again (Astra)".
 func TestReloadAVersionRefusalKeepsTheWaitingReferencesLastValuesKeepsAnOlderWatchOpenWhileItsVersionIsRefusedAndHealsItWhenItIsAcceptedAgain(t *testing.T) {
+	t.Parallel()
 	v1 := mustContract(declareLocal("app.version.return", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -828,6 +845,7 @@ func TestReloadAVersionRefusalKeepsTheWaitingReferencesLastValuesKeepsAnOlderWat
 // provider binds (`binds(provider, version, fingerprint)`); one holding the same version under another fingerprint is told the
 // version is not served here, even though the provider accepts that version number for its own fingerprint.
 func TestReloadAHolderOfAVersionTheProviderAcceptsUnderAnotherFingerprintWaitsUnboundAsNotServed(t *testing.T) {
+	t.Parallel()
 	accepted := mustContract(declareLocal("app.fingerprint.moved", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -876,6 +894,7 @@ func TestReloadAHolderOfAVersionTheProviderAcceptsUnderAnotherFingerprintWaitsUn
 
 // Mirrors "› heals a watch of the previous current version once a later provider accepts it (Sol)".
 func TestReloadAVersionRefusalKeepsTheWaitingReferencesLastValuesHealsAWatchOfThePreviousCurrentVersionOnceALaterProviderAcceptsIt(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedLocal("app.version.return", contracts.Mem("n", contracts.Int()))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("n", adaptedObjOf("value")) })
 	accepted := func(value float64) Facet {
@@ -900,6 +919,7 @@ func TestReloadAVersionRefusalKeepsTheWaitingReferencesLastValuesHealsAWatchOfTh
 
 // Mirrors "reload: watches of one version across a rollback (fix round 2) › keeps both generations of v1 watches after v1 to v2 to v1 to v2 (Sol)".
 func TestReloadWatchesOfOneVersionAcrossARollbackKeepsBothGenerationsOfV1WatchesAfterV1ToV2ToV1ToV2(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedLocal("app.rollback", contracts.Mem("x", contracts.Int()))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	one := func(n float64) Facet { return adaptedConstants(v1, map[string]delta.JsonValue{"x": n}, nil, nil) }
@@ -930,6 +950,7 @@ func TestReloadWatchesOfOneVersionAcrossARollbackKeepsBothGenerationsOfV1Watches
 
 // Mirrors "reload: an older consumer's reads while its type is removed (fix round 2) › reads its last mapped value, not the provider's raw shape, a member read before or not (Astra)".
 func TestReloadAnOlderConsumersReadsWhileItsTypeIsRemovedReadsItsLastMappedValueNotTheProvidersRawShapeAMemberReadBeforeOrNot(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedLocal("app.removed.value", contracts.Mem("n", contracts.Int()), contracts.Mem("gone", contracts.Int()))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor {
 		return e.State("n", adaptedObjOf("value")).RemoveState("gone")
@@ -955,6 +976,7 @@ func TestReloadAnOlderConsumersReadsWhileItsTypeIsRemovedReadsItsLastMappedValue
 
 // Mirrors "reload: an older consumer's first read during a parked restart (fix round 2) › maps with the provider whose attempt is shown until the new one goes live (Sol)".
 func TestReloadAnOlderConsumersFirstReadDuringAParkedRestartMapsWithTheProviderWhoseAttemptIsShownUntilTheNewOneGoesLive(t *testing.T) {
+	t.Parallel()
 	v1 := adaptedLocal("app.lazy", contracts.Mem("x", contracts.Int()))
 	v2 := adaptedEvolve(v1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	missing := adaptedLocal("app.lazy.missing")
@@ -1041,6 +1063,7 @@ func (w adaptedWatched) untilValue(t testing.TB, host Host, want any) {
 
 // Mirrors "reload: references keep their last values through a removal, a refusal and an end while they wait (fix round 3) › keeps an older keyed watch when the refusal idles its object, which ends (Astra)".
 func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhileTheyWaitKeepsAnOlderKeyedWatchWhenTheRefusalIdlesItsObjectWhichEnds(t *testing.T) {
+	t.Parallel()
 	v1, v2 := adaptedWaitingTypes()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, host)
@@ -1066,6 +1089,7 @@ func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhile
 
 // Mirrors "› keeps an older keyed watch through a refusal and then a removal of its type (Sol)".
 func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhileTheyWaitKeepsAnOlderKeyedWatchThroughARefusalAndThenARemovalOfItsType(t *testing.T) {
+	t.Parallel()
 	v1, v2 := adaptedWaitingTypes()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, host)
@@ -1088,6 +1112,7 @@ func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhile
 
 // Mirrors "› keeps no removed instance's mappings while its keyed watch stays open (Sol)".
 func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhileTheyWaitKeepsNoRemovedInstancesMappingsWhileItsKeyedWatchStaysOpen(t *testing.T) {
+	t.Parallel()
 	v1, v2 := adaptedWaitingTypes()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, host)
@@ -1110,6 +1135,7 @@ func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhile
 
 // Mirrors "› reads an older member never read before at its last mapped value after a refusal (Astra)".
 func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhileTheyWaitReadsAnOlderMemberNeverReadBeforeAtItsLastMappedValueAfterARefusal(t *testing.T) {
+	t.Parallel()
 	state1 := adaptedLocal("app.waiting.state", contracts.Mem("n", contracts.Int()))
 	state2 := adaptedEvolve(state1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("n", adaptedObjOf("value")) })
 	serve := func(value float64, accepts bool) Facet {
@@ -1133,6 +1159,7 @@ func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhile
 
 // Mirrors "› follows a newer consumer through two rollbacks, its last value kept while refused (Sol)".
 func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhileTheyWaitFollowsANewerConsumerThroughTwoRollbacksItsLastValueKeptWhileRefused(t *testing.T) {
+	t.Parallel()
 	x1 := adaptedLocal("app.waiting.rollback", contracts.Mem("x", contracts.Int()))
 	x2 := adaptedEvolve(x1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	one := func(n float64) Facet { return adaptedConstants(x1, map[string]delta.JsonValue{"x": n}, nil, nil) }
@@ -1165,6 +1192,7 @@ func TestReloadReferencesKeepTheirLastValuesThroughARemovalARefusalAndAnEndWhile
 
 // Mirrors "reload: a released reference's last values go with it while another version waits (fix round 4) › drops a removed version's mapped value when its last request leaves while another version waits (Astra)".
 func TestReloadAReleasedReferencesLastValuesGoWithItWhileAnotherVersionWaitsDropsARemovedVersionsMappedValueWhenItsLastRequestLeavesWhileAnotherVersionWaits(t *testing.T) {
+	t.Parallel()
 	h1 := mustContract(declareLocal("app.waiting.versions", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
 		Members: []contracts.LocalEntry{contracts.Mem("n", adaptedObjOf("mapped"))},
@@ -1177,12 +1205,16 @@ func TestReloadAReleasedReferencesLastValuesGoWithItWhileAnotherVersionWaitsDrop
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, host)
 	adaptedLoadOne(t, host, "@app/versions", facet)
-	older := mustGet(t, host, h1, jsonObject("id", 1.0))
 	newer := mustGet(t, host, h2, jsonObject("id", 1.0))
-	mapped := adaptedWeak(t, memberOf(t, older, "n"))
-	// Both versions wait with their last values; v1's reference is released, v2's stays.
-	adaptedReloadNone(t, host)
-	older.Release()
+	// Both versions wait with their last values; v1's reference is released, v2's stays. The released reference is
+	// not kept here: the last state it keeps goes with it, and the host keeps nothing of that version.
+	mapped := func() weak.Pointer[delta.JsonObject] {
+		older := mustGet(t, host, h1, jsonObject("id", 1.0))
+		value := adaptedWeak(t, memberOf(t, older, "n"))
+		adaptedReloadNone(t, host)
+		older.Release()
+		return value
+	}()
 	turn(host)
 	expectCollected(t, mapped)
 	newer.Release()
@@ -1190,6 +1222,7 @@ func TestReloadAReleasedReferencesLastValuesGoWithItWhileAnotherVersionWaitsDrop
 
 // Mirrors "› drops a refused version's snapshot when its last request leaves while an older one waits (Sol)".
 func TestReloadAReleasedReferencesLastValuesGoWithItWhileAnotherVersionWaitsDropsARefusedVersionsSnapshotWhenItsLastRequestLeavesWhileAnOlderOneWaits(t *testing.T) {
+	t.Parallel()
 	g1 := adaptedLocal("app.waiting.chain", contracts.Mem("x", adaptedObjOf("n")))
 	g2 := adaptedEvolve(g1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	g3 := adaptedEvolve(g2, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
@@ -1201,22 +1234,68 @@ func TestReloadAReleasedReferencesLastValuesGoWithItWhileAnotherVersionWaitsDrop
 	adaptedLoadOne(t, host, "@app/chain", serve(g1, 1))
 	first := mustGet(t, host, g1, jsonObject())
 	adaptedReloadOne(t, host, "@app/chain", serve(g2, 2))
-	second := mustGet(t, host, g2, jsonObject())
-	snapshot := adaptedWeak(t, memberOf(t, second, "x"))
-	// v3 accepts neither: both wait; v2's last request leaves, v1's stays.
-	adaptedReloadOne(t, host, "@app/chain", serve(g3, 3))
-	mustGet(t, host, g3, jsonObject()).Release()
-	second.Release()
+	// v3 accepts neither: both wait; v2's last request leaves (its reference is not kept here), v1's stays.
+	snapshot := func() weak.Pointer[delta.JsonObject] {
+		second := mustGet(t, host, g2, jsonObject())
+		value := adaptedWeak(t, memberOf(t, second, "x"))
+		adaptedReloadOne(t, host, "@app/chain", serve(g3, 3))
+		mustGet(t, host, g3, jsonObject()).Release()
+		second.Release()
+		return value
+	}()
 	deliveredOn(host)
 	untilKind(t, first, RefStateFailed)
 	expectCollected(t, snapshot)
 	first.Release()
 }
 
+// Mirrors "an older version's key at its reference's end (ERNDL-1536) › releasing the last v1 binding keeps the adapted key's last value for its live derive".
+func TestAnOlderVersionsKeyAtItsReferencesEndReleasingTheLastV1BindingKeepsTheAdaptedKeysLastValueForItsLiveDerive(t *testing.T) {
+	t.Parallel()
+	viewType := mustContract(declareLocal("test.adapted-key", contracts.LocalDeclaration{
+		Version: 1, Params: contracts.Params{contracts.Prop("key", contracts.Str())},
+		Members: []contracts.LocalEntry{contracts.Mem("title", contracts.Str())},
+	}))
+	host := newHost(t, HostOptions{OnError: func(HostError) {}})
+	defer closeHosts(t, host)
+	var release func()
+	facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
+		if err := serveAdaptedV2(h, false); err != nil {
+			return err
+		}
+		return h.Serve(viewType, func(params *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+			dep := self.Get(adaptedNotesV1, jsonObject())
+			release = dep.Release
+			pin, err := dep.Keyed("notes").At(params.Value("key"))
+			if err != nil {
+				return contracts.MembersImplementation{}, err
+			}
+			title := self.Derive([]any{pin}, func(values []any) (delta.JsonValue, error) {
+				return values[0].(*delta.JsonObject).Value("title"), nil
+			})
+			return contracts.MembersImplementation{State: map[string]chord.Watchable[delta.JsonValue]{"title": title}}, nil
+		}, ServeOptions{})
+	})
+	adaptedLoadOne(t, host, "@test/app", facet)
+	current := mustGet(t, host, adaptedNotesV2, jsonObject())
+	if _, err := current.Call("add", jsonObject("text", "a", "tag", "tag"), background); err != nil {
+		t.Fatal(err)
+	}
+	view := mustGet(t, host, viewType, jsonObject("key", "a"))
+	if got := memberOf(t, view, "title"); got != "a" {
+		t.Fatalf("title = %v, want a", got)
+	}
+	release()
+	if kind, title := view.State().Value().Kind, memberOf(t, view, "title"); kind != RefStateLive || title != "a" {
+		t.Fatalf("[state, title] = [%v, %v], want [live, a]", kind, title)
+	}
+}
+
 // --- reload: stopping a keyed watch drops its pin and last value while its reference waits (fix round 4) ---------------------
 
 // Mirrors "reload: stopping a keyed watch drops its pin and last value while its reference waits (fix round 4) › drops a stopped key's document while its reference still waits (Sol)".
 func TestReloadStoppingAKeyedWatchDropsItsPinAndLastValueWhileItsReferenceWaitsDropsAStoppedKeysDocumentWhileItsReferenceStillWaits(t *testing.T) {
+	t.Parallel()
 	k1 := mustContract(declareLocal("app.waiting.key", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{},
 		Members: []contracts.LocalEntry{
@@ -1256,6 +1335,7 @@ func TestReloadStoppingAKeyedWatchDropsItsPinAndLastValueWhileItsReferenceWaitsD
 
 // Mirrors "reload: a reference that never had values reads none during a parked restart (fix round 4) › has a newer reference read nothing during a parked restart, its watch waiting, then the new instance's values (Sol)".
 func TestReloadAReferenceThatNeverHadValuesReadsNoneDuringAParkedRestartHasANewerReferenceReadNothingDuringAParkedRestartItsWatchWaitingThenTheNewInstancesValues(t *testing.T) {
+	t.Parallel()
 	n1 := adaptedLocal("app.unshown", contracts.Mem("x", contracts.Int()))
 	n2 := adaptedEvolve(n1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	missing := adaptedLocal("app.unshown.missing")
@@ -1294,6 +1374,7 @@ func TestReloadAReferenceThatNeverHadValuesReadsNoneDuringAParkedRestartHasANewe
 
 // Mirrors "reload: a reference reads its last value while its version's return parks (fix round 5) › reads the last value its surviving watch shows after v2 to v1 to a parked v2 (Sol)".
 func TestReloadAReferenceReadsItsLastValueWhileItsVersionsReturnParksReadsTheLastValueItsSurvivingWatchShowsAfterV2ToV1ToAParkedV2(t *testing.T) {
+	t.Parallel()
 	r1 := adaptedLocal("app.return", contracts.Mem("x", contracts.Int()))
 	r2 := adaptedEvolve(r1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("x", adaptedObjOf("n")) })
 	missing := adaptedLocal("app.return.missing")
@@ -1322,6 +1403,7 @@ func TestReloadAReferenceReadsItsLastValueWhileItsVersionsReturnParksReadsTheLas
 
 // Mirrors "reload: one rule for reads and watches across a new object (fix round 6) › reads the last value its watch shows while the re-served object parks (Sol)".
 func TestReloadOneRuleForReadsAndWatchesAcrossANewObjectReadsTheLastValueItsWatchShowsWhileTheReServedObjectParks(t *testing.T) {
+	t.Parallel()
 	typ := adaptedLocal("app.successor", contracts.Mem("x", contracts.Int()))
 	missing := adaptedLocal("app.successor.missing")
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
@@ -1346,6 +1428,7 @@ func TestReloadOneRuleForReadsAndWatchesAcrossANewObjectReadsTheLastValueItsWatc
 
 // Mirrors "› opens a new watch at its last value while the re-served object's native opens (Sol)".
 func TestReloadOneRuleForReadsAndWatchesAcrossANewObjectOpensANewWatchAtItsLastValueWhileTheReServedObjectsNativeOpens(t *testing.T) {
+	t.Parallel()
 	typ := adaptedLocal("app.successor", contracts.Mem("x", contracts.Int()))
 	gate := newAdaptedGate()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
@@ -1406,6 +1489,7 @@ func adaptedPendingProvider(t testing.TB) adaptedPending {
 
 // Mirrors "reload: an older version only a pending provider maps has no values yet (fix round 7) › reads not_ready rather than asking the shown provider for a mapping it lacks (Sol)".
 func TestReloadAnOlderVersionOnlyAPendingProviderMapsHasNoValuesYetReadsNotReadyRatherThanAskingTheShownProviderForAMappingItLacks(t *testing.T) {
+	t.Parallel()
 	p := adaptedPendingProvider(t)
 	defer closeHosts(t, p.host)
 	if state := stateOfRef(p.ref); state.Kind != RefStateLoading {
@@ -1425,6 +1509,7 @@ func TestReloadAnOlderVersionOnlyAPendingProviderMapsHasNoValuesYetReadsNotReady
 
 // Mirrors "› opens a watch once the accepting provider is live, not before (Sol)".
 func TestReloadAnOlderVersionOnlyAPendingProviderMapsHasNoValuesYetOpensAWatchOnceTheAcceptingProviderIsLiveNotBefore(t *testing.T) {
+	t.Parallel()
 	p := adaptedPendingProvider(t)
 	defer closeHosts(t, p.host)
 	opening := adaptedWatchLater(p.ref, "x")
@@ -1448,6 +1533,7 @@ func TestReloadAnOlderVersionOnlyAPendingProviderMapsHasNoValuesYetOpensAWatchOn
 
 // Mirrors "an older consumer keeps nothing of its instance's mapping › lets an ended instance's mapping derives go while the older reference waits with an open watch".
 func TestAnOlderConsumerKeepsNothingOfItsInstancesMappingLetsAnEndedInstancesMappingDerivesGoWhileTheOlderReferenceWaitsWithAnOpenWatch(t *testing.T) {
+	t.Parallel()
 	m1 := adaptedLocal("app.mapped.gc", contracts.Mem("n", contracts.Int()))
 	m2 := adaptedEvolve(m1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.State("n", adaptedObjOf("value")) })
 	facet := adaptedConstants(m2, map[string]delta.JsonValue{"n": jsonObject("value", 4.0)},
@@ -1485,6 +1571,7 @@ var adaptedCounter = func() *documents.DocumentDefinition {
 
 // Mirrors "an instance's mapping detaches only what it made (final review) › keeps an unchanged member, the instance's own derive, when the last older reference leaves (Astra)".
 func TestAnInstancesMappingDetachesOnlyWhatItMadeKeepsAnUnchangedMemberTheInstancesOwnDeriveWhenTheLastOlderReferenceLeaves(t *testing.T) {
+	t.Parallel()
 	d1 := adaptedLocal("app.shared-derive", contracts.Mem("n", contracts.Int()), contracts.Mem("set", contracts.NewMethod(contracts.Int())))
 	d2 := adaptedEvolve(d1, func(e *contracts.LocalEditor) *contracts.LocalEditor { return e.AddState("extra", contracts.Int()) })
 	facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
@@ -1526,6 +1613,7 @@ func TestAnInstancesMappingDetachesOnlyWhatItMadeKeepsAnUnchangedMemberTheInstan
 
 // Mirrors "keyed mappings per member (final review) › maps one document exposed as two keyed members through each member's own mapping (Astra)".
 func TestKeyedMappingsPerMemberMapsOneDocumentExposedAsTwoKeyedMembersThroughEachMembersOwnMapping(t *testing.T) {
+	t.Parallel()
 	k1 := adaptedLocal("app.keyed-alias",
 		contracts.Mem("first", contracts.Keyed(contracts.Int())), contracts.Mem("second", contracts.Keyed(contracts.Int())),
 		contracts.Mem("set", contracts.NewMethod(contracts.Int())))

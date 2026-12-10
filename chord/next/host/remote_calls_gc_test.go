@@ -15,6 +15,7 @@ import (
 // an array it shifts: nothing to port; the Pi case next to it is remote-object.test.ts "a released joiner with queued
 // calls and unseen members is kept by no queue, call record or sibling" (the calls taken out of the queue).
 func TestCallWindowKeepsNoCallItSent(t *testing.T) {
+	t.Parallel()
 	shared := sharedCallersOn(t, 1)
 	// B's call takes the window's one slot: A's call waits in its queue.
 	first := startCall(t, shared.b, "add", jsonObject("text", "b"), background)

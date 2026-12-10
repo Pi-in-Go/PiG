@@ -11,6 +11,7 @@ import (
 // target of the list is another, and its first page holds a row (id 3) of the first page of the previous one. The mutant that
 // does not reset keeps the previous object.
 func TestListANewTargetDecodesItsRowsAgain(t *testing.T) {
+	t.Parallel()
 	w := lsHosted(t, 3, 5, nil, nil)
 	rows, _ := mustListValue(t, w.screen)
 	before := reflect.ValueOf(rows[2]).Pointer() // id 3, the last of [5 4 3]

@@ -14,6 +14,7 @@ import (
 // read: inotify and kqueue refuse it), as upstream's `fs.watch` throws for it. The root is the one that fails, so nothing is
 // watched. Unix only: on Windows `os.Chmod` only toggles the read-only attribute, which cannot deny a directory to its owner.
 func TestTheWatcherReportsAFailureToWatchOnceAndStopsWatching(t *testing.T) {
+	t.Parallel()
 	root := realOf(t, tempRoot(t))
 	base := realOf(t, tempRoot(t))
 	if err := os.Chmod(root, 0); err != nil {

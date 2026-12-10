@@ -23,6 +23,7 @@ func entryOf(loop *Loop, run *jobRun, state *delta.JsonObject, args delta.JsonVa
 
 // run.test.ts: a run has an entry per phase: args and state while running or finishing, neither when blocked, with its reason
 func TestARunHasAnEntryPerPhaseArgsAndStateWhileRunningOrFinishingNeitherWhenBlockedWithItsReason(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	key := "k"
 	run := newJobRun(loop, "r1", 2, "f2", &key, jsonObject("command", "ls"), phaseRunning, nil)
@@ -60,6 +61,7 @@ func TestARunHasAnEntryPerPhaseArgsAndStateWhileRunningOrFinishingNeitherWhenBlo
 
 // run.test.ts: a run gives every waiter the outcome, late ones too; a waiter's context ends only its wait
 func TestARunGivesEveryWaiterTheOutcomeLateOnesTooAWaitersContextEndsOnlyItsWait(t *testing.T) {
+	t.Parallel()
 	loop := NewLoop()
 	run := newJobRun(loop, "r1", 1, "f1", nil, jsonObject(), phaseRunning, nil)
 	waiting, cancel := chordctx.WithCancel(background)

@@ -142,6 +142,7 @@ var ex70BoardFacet = DefineFacet(func(host FacetHost, _ FacetSelf) error {
 })
 
 func TestExample70NamedQueries(t *testing.T) {
+	t.Parallel()
 	// Work counts through the context of the call that causes it: this one records in memory.
 	meter := nexttest.Metered(t)
 	context := meter.Context

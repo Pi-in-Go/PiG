@@ -215,6 +215,20 @@ if [[ "$PRUNE" -eq 1 ]]; then
   fi
 fi
 
+# ── short-circuit from pre-baked CI container mirror ─────────────────────────
+if [[ "${PIG_CI_PREBAKED:-}" == "1" && -z "$OVERRIDE_TAG" && "$FORCE" -eq 0 && "$SOURCES_ONLY" -eq 0 && ! -e "$TARGET_DIR" ]]; then
+  baked_dir="${PIG_CI_ORACLE_ROOT:-/opt/pig-ci/upstream}/${TARGET_NAME}"
+  if [[ -d "$baked_dir" ]] && verify_provenance "$baked_dir" "$TARGET_VERSION" "$TARGET_TAG" "$RESOLVED_COMMIT" && verify_mirror_tree "$baked_dir"; then
+    mkdir -p "$MIRROR_ROOT"
+    ln -snf "$baked_dir" "$TARGET_DIR"
+    ln -snf "$TARGET_NAME" "${MIRROR_ROOT}/current"
+    echo "✓ mirrored from pre-baked CI image: ${TARGET_DIR} -> ${baked_dir}"
+    echo "  current → ${TARGET_NAME}"
+    link_build_modules
+    exit 0
+  fi
+fi
+
 # ── short-circuit if already extracted ───────────────────────────────────────
 if [[ -d "$TARGET_DIR" && "$FORCE" -eq 0 ]]; then
   if verify_provenance "$TARGET_DIR" "$TARGET_VERSION" "$TARGET_TAG" "$RESOLVED_COMMIT"; then

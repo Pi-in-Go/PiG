@@ -92,6 +92,8 @@ type remoteObject struct {
 	holds int
 	// follows tracks what this remote object's references follow (ERNDL-1242); made by first follow.
 	follows *consumerFollows
+	// firsts waits for the first outcomes of declared members when a reference joins a bound remote object (ERNDL-1476).
+	firsts *state.FirstOutcomes
 }
 
 type consumerFollows struct {
@@ -232,7 +234,7 @@ func (*remoteObject) blocksFirstPass() bool { return false }
 // lastFailure is the error of the last `failed`, until `bound`.
 func (r *remoteObject) lastFailure() *data.ChordError { return r.failure }
 
-// granted is the set of names bound last; contracts.NoGrants before the first binding or while denied.
+// granted is the set of names bound last (kept while loading, failed or denied); contracts.NoGrants before the first binding.
 func (r *remoteObject) granted() map[string]bool {
 	if r.bound == nil {
 		return contracts.NoGrants
@@ -243,8 +245,34 @@ func (r *remoteObject) granted() map[string]bool {
 // grantedFor returns granted: its binding is at its own contract's version, which every reference sharing it has.
 func (r *remoteObject) grantedFor(int) map[string]bool { return r.granted() }
 
-// hydratedFor is whether its state members have values: bound once.
-func (r *remoteObject) hydratedFor(int) bool { return r.bound != nil }
+// hydratedFor is whether its state members have values for a reference that declared declared: bound once, and each
+// declared member with a value or a failure (a member not granted has no replica, and that is its outcome).
+func (r *remoteObject) hydratedFor(_ int, _ string, declared []string) bool {
+	bound := r.bound
+	if bound == nil {
+		return false
+	}
+	hydrated := true
+	for _, member := range declared {
+		replica := bound.replicas.byName[member]
+		if replica == nil {
+			continue
+		}
+		if r.firsts == nil {
+			r.firsts = state.NewFirstOutcomes(func() {
+				for _, b := range slices.Clone(r.bindings) {
+					if slices.Contains(r.bindings, b) {
+						b.moved()
+					}
+				}
+			}, r.host.loop().Queue)
+		}
+		if !r.firsts.Has(replica) {
+			hydrated = false
+		}
+	}
+	return hydrated
+}
 
 // generationOf is how many values the replica of member took; false without one.
 func (r *remoteObject) generationOf(member string) (int, bool) {
@@ -504,8 +532,8 @@ func (r *remoteObject) unreachable(err *data.ChordError) {
 }
 
 // withheld: its route's admission holds it back with cause (slice 14 §2.3): released at its provider when it is held there
-// (its calls reject, `forbidden/revoked` for a denial), and `failed` with the cause; a denial drops its replicas. It stays on
-// its path: an allow holds it again.
+// (its calls reject, `forbidden/revoked` for a denial), and `failed` with the cause; its replicas stay as its references'
+// last values. It stays on its path: an allow holds it again.
 func (r *remoteObject) withheld(cause data.FailureCause) {
 	held := r.held
 	r.held = nil
@@ -519,8 +547,8 @@ func (r *remoteObject) withheld(cause data.FailureCause) {
 	}
 	r.failure = err
 	r.endHold("failed", err)
-	if cause.Kind == data.FailureDenied {
-		r.bound = nil
+	if cause.Kind == data.FailureDenied && r.firsts != nil {
+		r.firsts.End()
 	}
 	if r.refState.Kind != RefStateEnded {
 		r.move(&RefState{Kind: RefStateFailed, Cause: cause})
@@ -589,10 +617,7 @@ func (r *remoteObject) followed(member string, _ int) followed {
 		}
 		return followed{kind: followedLacking, err: lacking(r.name, r.contract, member, "state member", nil)}
 	case RefStateFailed:
-		// A denial keeps no value (slice 14 §2.2).
-		if r.refState.Cause.Kind == data.FailureDenied {
-			return followed{kind: followedDenied, err: r.refState.Cause.Error}
-		}
+		// A denial too: its references keep their last values, their calls reject.
 		return followed{kind: followedFailed, err: r.refState.Cause.Error, last: last, instance: bound}
 	}
 	return followed{kind: followedLoading, last: last, instance: bound}
@@ -673,6 +698,14 @@ func (r *remoteObject) attachable() attachable {
 
 // instance: keyed members are only in local contracts: no instance to pin a key on.
 func (*remoteObject) instance() any { return nil }
+
+// hydrationScope is its binding while live (a rebind is another).
+func (r *remoteObject) hydrationScope() any {
+	if r.refState.Kind == RefStateLive && r.bound != nil {
+		return r.bound
+	}
+	return nil
+}
 
 // keyedMapping: keyed members are only in local contracts (keyedMember).
 func (r *remoteObject) keyedMapping(member string, _ int) (contracts.Mapping, error) {
@@ -951,8 +984,8 @@ func (r *remoteObject) wentLive() {
 // failed is a `failed` message: the provider's object failed and no attempt runs (RetryIn: the rest of its backoff
 // window), or the hold is unbound there or its object parked on a failed dependency (`waiting`), each new cause a new
 // message. On a bound hold it unbinds it (slice 7b, model §5): the members keep their last values until the next
-// `bound`. A denial (`denied`: an admission refused this hold's caller, slice 14 §2.2) drops its replicas: no value of it
-// stays readable here. It fails on an error that is no wire error (a protocol error).
+// `bound`, also for `denied` (an admission refused this hold's caller, slice 14 §2.2), whose calls reject. It fails on
+// an error that is no wire error (a protocol error).
 func (r *remoteObject) failed(message *link.FailedMessage) error {
 	// A plugin's error a provider failed with is this object's failure, as a ChordError.
 	received, err := link.ErrorFromWire(message.Cause.Error)
@@ -962,8 +995,8 @@ func (r *remoteObject) failed(message *link.FailedMessage) error {
 	failure := data.AsChordError(received, r.name)
 	r.failure = failure
 	r.endHold("failed", failure)
-	if message.Cause.Kind == string(data.FailureDenied) {
-		r.bound = nil
+	if data.FailureKind(message.Cause.Kind) == data.FailureDenied && r.firsts != nil {
+		r.firsts.End()
 	}
 	next := &RefState{Kind: RefStateFailed, Cause: data.FailureCause{Kind: data.FailureKind(message.Cause.Kind), Error: failure}}
 	if message.RetryIn.Ok {
@@ -1158,30 +1191,45 @@ func (r *remoteObject) revoke(err *data.ChordError) {
 }
 
 // lost: `gone`, or the host closes: every reference ends, their calls reject with err. The bindings are taken and the
-// object ends first, so each ends exactly once whatever ending one does.
+// object ends first, so each ends exactly once whatever ending one does; its binding goes after them, so each keeps its
+// last values read from the replicas (`followed`), as references on the object's host read its sealed instance.
 func (r *remoteObject) lost(err *data.ChordError) {
 	bindings := slices.Clone(r.bindings)
 	r.unpublish()
 	if r.held != nil {
 		r.held.side.forget(r.held.id, err)
 	}
-	r.endWith(err)
+	r.markEnded(err)
 	for _, b := range bindings {
 		b.end(err)
 	}
+	r.dropBinding(err)
 }
 
 // endWith ends the object: out of the table, detached from its path, replicas ended; keeps none of its references.
 func (r *remoteObject) endWith(err *data.ChordError) {
+	r.markEnded(err)
+	r.dropBinding(err)
+}
+
+// markEnded marks it ended, out of the table and detached from its path, keeping none of its references (its binding stays).
+func (r *remoteObject) markEnded(err *data.ChordError) {
 	r.unpublish()
-	bound := r.bound
 	r.endHold("ended", nil)
 	r.refState = &RefState{Kind: RefStateEnded, Error: err}
 	r.bindings = nil
 	r.dependent = nil
 	r.held = nil
-	r.bound = nil
 	r.path.detach(r)
+}
+
+// dropBinding drops its binding, ending its replicas and any first-outcome waits.
+func (r *remoteObject) dropBinding(err *data.ChordError) {
+	if r.firsts != nil {
+		r.firsts.End()
+	}
+	bound := r.bound
+	r.bound = nil
 	if bound != nil {
 		for _, name := range bound.replicas.names {
 			bound.replicas.byName[name].end(err)

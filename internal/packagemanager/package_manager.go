@@ -357,28 +357,63 @@ func (m *PackageManager) Update(source string) error {
 	cwd, sm, progress, output := m.CWD, m.SettingsManager, m.progress, m.commandOutput
 	// update reads configured sources, not installation paths; pinned entries must not run legacy-root lookups.
 	pkgs := m.configuredSources()
-	if source == "" {
-		return updateConfiguredSources(cwd, sm, pkgs, progress, output)
-	}
-	// package-manager.ts:1062-1077 resolves the input identity before scanning settings; resolvePath throws for an invalid file: URL.
-	identity, err := PackageSourceIdentityChecked(cwd, source)
-	if err != nil {
-		return err
-	}
-	var matched []ConfiguredPackage
-	for _, pkg := range pkgs {
-		stored, err := PackageSourceIdentityChecked(SettingsBaseDir(cwd, sm.AgentDir(), pkg.Scope == "project"), pkg.Source.Source)
+	var identity string
+	if source != "" {
+		// package-manager.ts:1062-1077 resolves the input identity before scanning settings; resolvePath throws for an invalid file: URL.
+		var err error
+		identity, err = PackageSourceIdentityChecked(cwd, source)
 		if err != nil {
 			return err
 		}
-		if stored == identity {
-			matched = append(matched, pkg)
-		}
 	}
-	if len(matched) == 0 {
+	userIdentities := make(map[string]struct{})
+	var toUpdate []ConfiguredPackage
+	matched := false
+	for _, pkg := range pkgs {
+		if pkg.Scope != "user" {
+			continue
+		}
+		stored, err := PackageSourceIdentityChecked(SettingsBaseDir(cwd, sm.AgentDir(), false), pkg.Source.Source)
+		if err != nil {
+			if source != "" {
+				return err
+			}
+			stored = PackageSourceIdentity(SettingsBaseDir(cwd, sm.AgentDir(), false), pkg.Source.Source)
+		}
+		userIdentities[stored] = struct{}{}
+		if source != "" && stored != identity {
+			continue
+		}
+		matched = true
+		toUpdate = append(toUpdate, pkg)
+	}
+	for _, pkg := range pkgs {
+		if pkg.Scope != "project" {
+			continue
+		}
+		stored, err := PackageSourceIdentityChecked(SettingsBaseDir(cwd, sm.AgentDir(), true), pkg.Source.Source)
+		if err != nil {
+			if source != "" {
+				return err
+			}
+			stored = PackageSourceIdentity(SettingsBaseDir(cwd, sm.AgentDir(), true), pkg.Source.Source)
+		}
+		if source != "" && stored != identity {
+			continue
+		}
+		matched = true
+		// A filtering delta over a user package loads from the user install, which is updated above.
+		if IsProjectPackageDelta(pkg.Source) {
+			if _, hasUserBase := userIdentities[stored]; hasUserBase {
+				continue
+			}
+		}
+		toUpdate = append(toUpdate, pkg)
+	}
+	if source != "" && !matched {
 		return errors.New(noMatchingPackageMessage(source, pkgs))
 	}
-	return updateConfiguredSources(cwd, sm, matched, progress, output)
+	return updateConfiguredSources(cwd, sm, toUpdate, progress, output)
 }
 
 // CheckForAvailableUpdates queries npm registry and git remotes for updates to installed, unpinned packages with at most four joined workers. It returns a non-nil slice, including when offline or no updates are available.

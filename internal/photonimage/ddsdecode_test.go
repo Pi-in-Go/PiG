@@ -10,6 +10,7 @@ import (
 )
 
 func TestDecodeDDSBlocks(t *testing.T) {
+	t.Parallel()
 	row := func(pixels ...[4]byte) []byte {
 		var out []byte
 		for _, p := range pixels {
@@ -46,6 +47,7 @@ func TestDecodeDDSBlocks(t *testing.T) {
 }
 
 func TestDecodeDDSPlacesBlocksInRows(t *testing.T) {
+	t.Parallel()
 	var blocks []byte
 	for _, c := range []uint16{0xF800, 0x07E0, 0x001F, 0xFFFF} { // 2x2 blocks, each a flat colour (both endpoints equal, index 0)
 		blocks = append(blocks, byte(c), byte(c>>8), byte(c), byte(c>>8), 0, 0, 0, 0)
@@ -66,6 +68,7 @@ func TestDecodeDDSPlacesBlocksInRows(t *testing.T) {
 }
 
 func TestDecodeDDSRefuses(t *testing.T) {
+	t.Parallel()
 	good := newDDSHeader(4, 4, "DXT1").file(ddsNoise(1, 8))
 	if _, err := DecodeDDS(good); err != nil {
 		t.Fatal(err)
@@ -102,6 +105,7 @@ func TestDecodeDDSRefuses(t *testing.T) {
 }
 
 func TestDecodeRoutesDDS(t *testing.T) {
+	t.Parallel()
 	img, err := Decode(newDDSHeader(4, 4, "DXT1").file(ddsColorBlock(0xF800, 0xF800)))
 	if err != nil {
 		t.Fatal(err)

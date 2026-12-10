@@ -33,6 +33,7 @@ func scopeInfo(t testing.TB) *contracts.Contract {
 }
 
 func TestFacetsDeclareOnlyWhileTheirSetupRuns(t *testing.T) {
+	t.Parallel()
 	Info := scopeInfo(t)
 	var later FacetHost
 	if _, err := scopeFacet(func(host FacetHost, _ FacetSelf) error {
@@ -50,6 +51,7 @@ func TestFacetsDeclareOnlyWhileTheirSetupRuns(t *testing.T) {
 // Carries "facets › only declare: a setup takes the host and a self that only contributes; no documents, routines or
 // natives" (a type-level check upstream): the Go types have exactly these members, and the facet's setup is one function.
 func TestFacetsOnlyDeclareASetupTakesTheHostAndASelfThatOnlyContributes(t *testing.T) {
+	t.Parallel()
 	names := func(of reflect.Type) []string {
 		var got []string
 		for method := range of.Methods() {
@@ -74,6 +76,7 @@ func TestFacetsOnlyDeclareASetupTakesTheHostAndASelfThatOnlyContributes(t *testi
 // facet, passing the same one again is unchanged. A Facet has no exported field, so no literal can be a facet that is not
 // the same as itself; every copy of a DefineFacet's value is the same facet, another DefineFacet's (the same setup) is not.
 func TestAFacetHasNoExportedFieldAndEveryCopyOfItIsTheSameFacet(t *testing.T) {
+	t.Parallel()
 	facetType := reflect.TypeFor[Facet]()
 	for field := range facetType.Fields() {
 		if field.IsExported() {
@@ -97,6 +100,7 @@ func TestAFacetHasNoExportedFieldAndEveryCopyOfItIsTheSameFacet(t *testing.T) {
 // A facet passed to a reload again, as a copy, is unchanged (nothing of it runs again): a literal-built one (a copy of
 // the zero value) could not be.
 func TestAReloadWithACopyOfTheLoadedFacetChangesNothing(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: noopOnError})
 	defer closeHosts(t, host)
 	var runs int
@@ -116,6 +120,7 @@ func TestAReloadWithACopyOfTheLoadedFacetChangesNothing(t *testing.T) {
 }
 
 func TestFacetsContributeAtMostOneValuePerRegistryOnlyWhileTheirSetupRuns(t *testing.T) {
+	t.Parallel()
 	Names, err := registries.DefineRegistry[string, int]("app.names", registries.DefineRegistryOptions{Version: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +158,7 @@ func TestFacetsContributeAtMostOneValuePerRegistryOnlyWhileTheirSetupRuns(t *tes
 // parameter on a facet (a principal is data.Principal), so a facet is the one value DefineFacet makes of its setup, and
 // nothing about it is checked at runtime, as in Pi.
 func TestFacetsAreTypedByExactlyTheAppsPrincipalType(t *testing.T) {
+	t.Parallel()
 	called := false
 	facet := DefineFacet(func(FacetHost, FacetSelf) error {
 		called = true
@@ -170,6 +176,7 @@ func TestFacetsAreTypedByExactlyTheAppsPrincipalType(t *testing.T) {
 
 // Reads `host.references(Type)` of a facet's host as packages/chord/src/host/facet.ts:25 declares it.
 func TestSetUpReturnsServedEntriesAndContributionsInOrderByKind(t *testing.T) {
+	t.Parallel()
 	Info := scopeInfo(t)
 	Names, err := registries.DefineRegistry[string, int]("app.names", registries.DefineRegistryOptions{Version: 1})
 	if err != nil {
@@ -220,6 +227,7 @@ func TestSetUpReturnsServedEntriesAndContributionsInOrderByKind(t *testing.T) {
 }
 
 func TestSetUpRefusesWhatIsNeitherAContractNorARegistryAndKeepsTheSetupsError(t *testing.T) {
+	t.Parallel()
 	_, err := scopeFacet(func(host FacetHost, _ FacetSelf) error { return host.Serve("not a type", nil, ServeOptions{}) })
 	if err == nil || err.Error() != "@test/app: host.serve takes a contract or a registry, not string" {
 		t.Fatalf("err = %v", err)
@@ -240,6 +248,7 @@ func TestSetUpRefusesWhatIsNeitherAContractNorARegistryAndKeepsTheSetupsError(t 
 // Open either; Open is a member of Self alone, the `self` of an object's factory, which is where natives live (opened
 // during an attempt's activation and closed when it ends).
 func TestFacetsCannotOpenNativesFacetHostDeclaresNoOpenMember(t *testing.T) {
+	t.Parallel()
 	has := func(of reflect.Type, name string) bool {
 		_, found := of.MethodByName(name)
 		return found

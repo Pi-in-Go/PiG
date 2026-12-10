@@ -62,6 +62,7 @@ func exEntryText(i int) string {
 }
 
 func TestExample17LimitsAndCompression(t *testing.T) {
+	t.Parallel()
 	entry := exObj(exProp("id", exStr()), exProp("text", exStr()))
 	store := exLocal("example.store", contracts.Params{exProp("id", exStr())},
 		contracts.Mem("entries", exArr(entry)), contracts.Mem("append", contracts.NewMethod(entry)))

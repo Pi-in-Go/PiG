@@ -73,6 +73,7 @@ func TestAppLaysOutTheDataDirectoryServesAppInfoAndTheServersPluginsAndClosesEve
 }
 
 func TestAppRefusesASecondServerOnTheSameDataDirectoryWhileTheFirstRuns(t *testing.T) {
+	t.Parallel()
 	first := startTestApp(t, nil, nil)
 	_, err := StartServer(optionsFor(t, first.dataDir, first.root), background)
 	if err == nil || !strings.Contains(err.Error(), "another server runs on "+first.dataDir) {
@@ -94,6 +95,7 @@ func TestAppRefusesASecondServerOnTheSameDataDirectoryWhileTheFirstRuns(t *testi
 }
 
 func TestAppRefusesASecondServerOnTheSameDataDirectoryThroughASymbolicLink(t *testing.T) {
+	t.Parallel()
 	first := startTestApp(t, nil, nil)
 	link := filepath.Join(t.TempDir(), "link")
 	testenv.RequireDirectoryLink(t, first.dataDir, link)
@@ -104,6 +106,7 @@ func TestAppRefusesASecondServerOnTheSameDataDirectoryThroughASymbolicLink(t *te
 }
 
 func TestAppMakesTheDataDirectoryPrivateAtEveryStartAlsoWhenItExistedLooser(t *testing.T) {
+	t.Parallel()
 	dataDir := filepath.Join(t.TempDir(), "data")
 	if err := os.MkdirAll(filepath.Join(dataDir, "server"), 0o775); err != nil {
 		t.Fatal(err)
@@ -181,6 +184,7 @@ func TestAppRefusesADataDirectoryTheKitMustNotTightenHomeRootAnotherUsersAlsoThr
 }
 
 func TestAppNamesTheAddressListenedOnInTheOwnerLink(t *testing.T) {
+	t.Parallel()
 	options, _ := testOptions(t, func(o *AppOptions) { o.Listen = &chordhttp.ListenAddress{Host: "::1", Port: 0} })
 	app, err := StartServer(options, background)
 	if err != nil {
@@ -193,6 +197,7 @@ func TestAppNamesTheAddressListenedOnInTheOwnerLink(t *testing.T) {
 }
 
 func TestAppFailsWhenAPluginOfTheAppsRootFailsWithEverythingClosed(t *testing.T) {
+	t.Parallel()
 	// Registered first, so it runs after the starts: nothing of the app, its HTTP component, its workers or its plugins is left.
 	t.Cleanup(func() {
 		noGoroutinesOf(t, "chord/nextnode/app.", "chord/nextnode/http.", "chord/nextnode/workers.", "chord/nextnode/plugins.")
@@ -211,6 +216,7 @@ func TestAppFailsWhenAPluginOfTheAppsRootFailsWithEverythingClosed(t *testing.T)
 }
 
 func TestAppRefusesAnOwnerThatIsNotStrictJSONOrIsTheServersPrincipalBeforeItOpensAnything(t *testing.T) {
+	t.Parallel()
 	options, _ := testOptions(t, nil)
 	options.Principal.Owner = delta.JsonObjectOf("kind", "user", "id", "u1", "name", func() {})
 	if _, err := StartServer(options, background); err == nil || !strings.Contains(err.Error(), "principal.owner must be strict JSON") {
@@ -226,6 +232,7 @@ func TestAppRefusesAnOwnerThatIsNotStrictJSONOrIsTheServersPrincipalBeforeItOpen
 }
 
 func TestAppStartsWithoutWorkerKindsAndWithoutAWorkerPrincipalWorkerKindsNeedIt(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, nil, func(o *AppOptions) { o.Principal.Worker = nil })
 	if len(s.app.Workers) != 0 {
 		t.Fatalf("workers = %d, want 0", len(s.app.Workers))
@@ -244,6 +251,7 @@ func TestAppStartsWithoutWorkerKindsAndWithoutAWorkerPrincipalWorkerKindsNeedIt(
 // A worker kind's Authorize and Start are required, as Pi's types require them: a nil one is a start error (before anything opens),
 // not a panic when the first worker starts.
 func TestAppRefusesAWorkerKindWithoutAuthorizeOrStartBeforeItOpensAnything(t *testing.T) {
+	t.Parallel()
 	for _, missing := range []struct {
 		name string
 		edit func(*AppWorkerKind)
@@ -270,6 +278,7 @@ func TestAppRefusesAWorkerKindWithoutAuthorizeOrStartBeforeItOpensAnything(t *te
 // workerHosts is the address of each worker by its principal's key: an address's entry ends with it (a long-running server starts
 // addresses without end), and one address never ends another's entry when they share a principal key.
 func TestWorkerHostsForgetsAnAddressesEntryButNotOneAnotherAddressTookOver(t *testing.T) {
+	t.Parallel()
 	hosts := &workerHosts{keys: map[string]string{}, principals: map[string]string{}}
 	hosts.set("pk-a", "project|a")
 	hosts.set("pk-b", "project|b")

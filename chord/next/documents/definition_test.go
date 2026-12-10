@@ -86,7 +86,7 @@ func TestDefineStateTakesARestrictedNameOnly(t *testing.T) {
 		Version: 1,
 		Initial: func() *JsonObject { return obj("n", 0.0) },
 	}
-	for _, name := range []string{"@app/notes.v_1~x-y", "n"} {
+	for _, name := range []string{"@app/notes.v_1-y", "n"} {
 		if got := mustDefine(t, name, options).Name; got != name {
 			t.Errorf("name = %q, want %q", got, name)
 		}
@@ -96,13 +96,14 @@ func TestDefineStateTakesARestrictedNameOnly(t *testing.T) {
 		{"", `""`},
 		{"Notes", `"Notes"`},
 		{"app:notes", `"app:notes"`},
+		{"app~notes", `"app~notes"`},
 		{"app notes", `"app notes"`},
 		{"a\x00b", `"a\u0000b"`},
 		{"a\xed\xa0\x80", `"a\ud800"`},
 		{"é", `"é"`},
 	} {
 		_, err := DefineDocument(c.name, options)
-		want := "A document name " + c.quoted + ": expected lowercase [a-z0-9@/._~-]"
+		want := "A document name " + c.quoted + ": expected lowercase [a-z0-9@/._-]"
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("DefineDocument(%q) = %v, want an error containing %q", c.name, err, want)
 		}

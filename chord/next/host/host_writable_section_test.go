@@ -22,6 +22,7 @@ var writableSectionContract = mustContract(contracts.Local("app.writable-section
 }))
 
 func TestWritableSetOffTheLoopRunsItsCommitOnTheLoop(t *testing.T) {
+	t.Parallel()
 	var (
 		mu       sync.Mutex
 		onLoop   = map[float64]bool{}
@@ -78,6 +79,7 @@ func TestWritableSetOffTheLoopRunsItsCommitOnTheLoop(t *testing.T) {
 // A Set from inside a section (a handler, a derive's owner code) does not enter another one: the Get below calls a
 // method that sets, as the sessions server's handlers do, and the set value reaches the member.
 func TestWritableSetInASectionNests(t *testing.T) {
+	t.Parallel()
 	h := newHost(t, HostOptions{OnError: func(err HostError) { t.Errorf("onError %s", err.Kind) }})
 	nested := mustContract(contracts.Local("app.writable-nested", contracts.LocalDeclaration{
 		Version: 1,

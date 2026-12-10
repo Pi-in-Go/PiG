@@ -873,7 +873,7 @@ func TestRelayGoneFromUpstream(t *testing.T) {
 			got := asyncGet(r.Tab, PlacedNotes, jsonObject("session", "S1"), background, GetOptions{})
 			worker := r.Workers.At(t, 0)
 			held := nextHeld(worker)
-			bindEditor(t, worker, held)
+			bindPlaced(t, worker, held, 3, editorWire(t))
 			notes := awaitReference(t, got)
 			watch, err := notes.Member("count").Watch(background)
 			must(t, err)
@@ -882,15 +882,16 @@ func TestRelayGoneFromUpstream(t *testing.T) {
 			if end := watch.End(); end.Kind != chord.WatchEnded {
 				t.Fatalf("watch end = %+v, want ended", end)
 			}
-			if _, err := notes.Member("count").Value(); err == nil || err.Error() != "revoked" {
-				t.Fatalf("count error = %v, want revoked", err)
+			if st := notes.State().Value(); st.Kind != RefStateEnded || st.Error == nil || st.Error.Message != "revoked" {
+				t.Fatalf("state = %+v, want ended revoked", st)
 			}
-			// A state crossing the gone reaches the tab, which ignores it; nothing closes.
+			// A state crossing the gone reaches the tab, which ignores it; nothing closes, the last value stays.
 			worker.Send(countState(t, []heldHold{held}, 9))
 			settleRelay(r)
 			if worker.Closed() {
 				t.Fatal("the worker's link closed")
 			}
+			nexttest.RequireJSONEqual(t, memberValue(t, notes, "count"), 3.0)
 		})
 	})
 }
@@ -971,6 +972,7 @@ func (l *listeningLink) recorded() []weak.Pointer[byte] {
 }
 
 func TestRelayReceivedBuffers(t *testing.T) {
+	t.Parallel()
 	// Ports "received buffers at a relay › are not kept by the parts of a relayed hold after its message was handled".
 	t.Run("are not kept by the parts of a relayed hold after its message was handled", func(t *testing.T) {
 		workers := newRawWorkers(t, rawWorkerOptions{})
@@ -995,6 +997,7 @@ func TestRelayReceivedBuffers(t *testing.T) {
 }
 
 func TestRelayMixedCodecs(t *testing.T) {
+	t.Parallel()
 	// Ports "mixed codecs › relay between a binary tab link and a text route link".
 	t.Run("relay between a binary tab link and a text route link", func(t *testing.T) {
 		rel := relay(t, relayedOptions{TabCodec: link.BinaryCodec, RouteCodec: link.TextCodec})

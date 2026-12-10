@@ -30,6 +30,7 @@ func rolloutApp(t *testing.T, native bool) (started, *reloadTab) {
 }
 
 func TestARolloutAcrossHostsReloadsTheServerThenTheRunningWorkersThenTheClientsAWorkerNotRunningStartsOnTheNewCode(t *testing.T) {
+	t.Parallel()
 	s, tab := rolloutApp(t, false)
 	result := s.editAndApply(t, "counter", counterPlugin(t, counterCode{Code: "v2", Placement: "worker"}))
 	expectEqual(t, "failures", rolloutFailures(result), []string{})
@@ -56,6 +57,7 @@ func TestARolloutAcrossHostsReloadsTheServerThenTheRunningWorkersThenTheClientsA
 }
 
 func TestARolloutAcrossHostsBindsAPageThatConnectsWhileARestartDrainsToTheNewCodeOnceItIsLive(t *testing.T) {
+	t.Parallel()
 	s, tab := rolloutApp(t, true)
 	hand := latchesOf(t, s, "worker")
 	t.Cleanup(func() { hand.open("running") })
@@ -75,6 +77,7 @@ func TestARolloutAcrossHostsBindsAPageThatConnectsWhileARestartDrainsToTheNewCod
 }
 
 func TestARolloutAcrossHostsEndsTwoRolloutsBackToBackOnTheSecondsCodeThePageFollowingWithoutFailing(t *testing.T) {
+	t.Parallel()
 	s, tab := rolloutApp(t, false)
 	settled := len(tab.states("alpha"))
 	type applied struct {
@@ -116,6 +119,7 @@ func TestARolloutAcrossHostsEndsTwoRolloutsBackToBackOnTheSecondsCodeThePageFoll
 }
 
 func TestARolloutAcrossHostsBringsAPageWhoseLinkWasDownDuringTheRolloutOntoTheNewScriptsAndTheNewCode(t *testing.T) {
+	t.Parallel()
 	s, tab := rolloutApp(t, false)
 	tab.typeInto("alpha", ".kept", "kept")
 	tab.browser.Run(`globalThis.page.holdReconnect(); globalThis.page.dropLink()`)
@@ -145,6 +149,7 @@ func TestARolloutAcrossHostsBringsAPageWhoseLinkWasDownDuringTheRolloutOntoTheNe
 // `loading` grace", design §21 "Rollout across hosts"): a consumer on an earlier step waits for its provider's later step; the recipe
 // is two applies, the provider first. Pi marks it `it.fails`.
 func TestARolloutAcrossHostsKeepsTheViewOfAServerConsumerBoundWhileItsWorkerProviderMovesToANewVersionWithIt(t *testing.T) {
+	t.Parallel()
 	expectFailure(t, func(t testing.TB) {
 		tab := startReloadTab(t)
 		s := startReload(t, map[string]map[string]string{

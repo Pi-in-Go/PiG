@@ -124,6 +124,7 @@ shared  ./chord/context
 shared  ./chord/delta
 shared  ./chord/next/contracts
 shared  ./chord/next/data
+shared  ./chord/next/internal/nexttest
 shared  ./chord/next/registries
 shared  ./chord/next/state
 shared  ./chord/next/telemetryingest

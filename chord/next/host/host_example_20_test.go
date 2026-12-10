@@ -19,6 +19,7 @@ import (
 // (20-tables.ts:45, StoreSelf.Table) and the app closes the store it opened with `store.close(context)`
 // (packages/chord/test/examples/20-tables.ts:101, through the store.Store interface OpenStore returned).
 func TestExample20Tables(t *testing.T) {
+	t.Parallel()
 	// Flat columns, defaults, a key of non-opt str or int columns, and indexes, which end with the key.
 	edits, err := store.DefineTable("edits", store.TableOptions{
 		Version: 1,

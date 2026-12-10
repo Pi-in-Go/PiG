@@ -497,11 +497,17 @@ interface-gaps: ## Decide NOT-A-GAP or GAP(reason) for every interface ID with f
 portmap-check: test-prereqs interface-deps parity-deps durable-interop-deps ## Derive the PORT_MAP ticks from the interface ledger; fail on a tick the ledger does not prove that the committed baseline does not list (PORTMAP_SHARD=N/M checks one shard; PORTMAP_COLD=1 ignores build/portmap-coverage)
 	@go run ./test/parity/cmd/portmapcheck $(if $(PORTMAP_SHARD),-shard $(PORTMAP_SHARD)) $(if $(filter 1 true yes,$(PORTMAP_COLD)),-no-cache)
 
+portmap-check-static: ## Fast static PORT_MAP ledger, symbol, marker, and mutant-entry check (<5s; no test/mutation replay)
+	@go run ./test/parity/cmd/portmapcheck -static
+
 portmap-check-update: ## Rewrite the unproven-tick baseline after a reviewed shrink
 	@go run ./test/parity/cmd/portmapcheck -update-baseline
 
 portmap-report: ## List every PORT_MAP tick the interface ledger does not prove
 	@go run ./test/parity/cmd/portmapcheck -report
+
+gremlins-diff: ## Diff-scoped Go mutation testing via pinned gremlins on changed Go packages (GREMLINS_BASE, default origin/main)
+	@./automation/ci/gremlins-diff.sh $(or $(GREMLINS_BASE),origin/main)
 
 interface-gaps-update: ## Rewrite the committed interface gap baseline: drop the closed gaps, refuse a gap it does not list (ALLOW_NEW="reason" lists new gaps on purpose)
 	@go run ./test/parity/interface-closure/autobind -update $(if $(ALLOW_NEW),-allow-new '$(ALLOW_NEW)') -out build/interface-gaps
@@ -658,9 +664,16 @@ lint-scenarios: normalization-inventory-check ## Scenario quality lint. Enforces
 # PORT_MAP completeness gate. Coverage uses docs/parity/PORT_MAP.md as its denominator;
 # every current upstream source file in tracked packages must therefore be
 # explicitly mapped, deferred, or designed out. Silent omission is a coverage bug.
-port-map-drift: pin-check ## PORT_MAP completeness gate. Coverage uses docs/parity/PORT_MAP.md as its denominator;
+check-piggy-submodule: ## Fail with setup instructions if the apps/piggy/ submodule is not initialized
+	@test -d apps/piggy/docs/parity/inventory || { echo "apps/piggy submodule is not initialized; run: git submodule update --init apps/piggy" >&2; exit 1; }
+
+port-map-p4: check-piggy-submodule ## Regenerate docs/parity/PORT_MAP_P4.md from .upstream/current/apps/p4 and apps/piggy/docs/parity/inventory
+	@python3 -B automation/gen/gen-port-map-p4.py --upstream .upstream/current --piggy apps/piggy --pin .upstream/pin --out docs/parity/PORT_MAP_P4.md
+
+port-map-drift: pin-check check-piggy-submodule ## PORT_MAP completeness gate. Coverage uses docs/parity/PORT_MAP.md as its denominator;
 	@python3 -B -m unittest discover -s automation/ci -p test_port_map_drift.py
-	@./automation/ci/check-port-map-drift.py --upstream .upstream/current --port-map docs/parity/PORT_MAP.md
+	@./automation/ci/check-port-map-drift.py --upstream .upstream/current --port-map docs/parity/PORT_MAP.md --p4-port-map docs/parity/PORT_MAP_P4.md
+	@python3 -B automation/gen/gen-port-map-p4.py --upstream .upstream/current --piggy apps/piggy --pin .upstream/pin --out docs/parity/PORT_MAP_P4.md --check
 
 # Generated-report freshness gate. A scenario added without regenerating
 # coverage.md leaves the report understating coverage. Only the PORT_MAP- and
@@ -705,4 +718,4 @@ parity-new: ## Scaffold a new parity scenario (optionally under FAMILY=...)
 
 .PHONY: go-stubs go-stub-fields behavior-input-inventory interface-go interface-recommendations-generate test-inventory-generate
 .PHONY: fixture-guard sdk-exports-release sdk-apidiff interface-gaps interface-gaps-update ledger-check ledger-update ledger-frontier ledger-equivalence async-contracts behavior-contracts sdk-surface-drift behavior-contracts-strict behavior-input-inventory-drift behavior-input-mapping-proposal check-contracts check-contracts-fast check-scratch-paths closure-check correspondence-check coverage coverage-drift coverage-strict custom-factory-ledger custom-factory-ledger-drift family-gaps format-version-inventory format-version-policy foundation-check interface-delta interface-delta-strict interface-go-drift interface-inventory interface-inventory-drift interface-inventory-test interface-mapping-quality interface-mapping-strict interface-proposal-check interface-proposals interface-recommendations interface-recommendations-drift lint-scenarios parity parity-bin parity-driver parity-durable parity-family parity-fast parity-flow-coverage parity-live parity-new parity-perf parity-stress port-groups port-map port-map-drift port-reconcile porter porter-campaign porter-check porter-smoke porter-task require-parity-ran schedule-report source-hygiene source-hygiene-full test-inventory test-inventory-drift test-inventory-strict typescript-extension-corpus upstream-delta
-.PHONY: parity-live-owner
+.PHONY: parity-live-owner check-piggy-submodule port-map-p4

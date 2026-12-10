@@ -100,6 +100,7 @@ func main() {
 	packagesFile := flag.String("packages", "", "check only ✅ rows intersecting newline-separated Go packages/dirs in `file`")
 	diffPortMap := flag.String("diff-portmap", "", "also check ✅ rows added or modified in PORT_MAP.md relative to git `base`")
 	noCache := flag.Bool("no-cache", false, "ignore build/portmap-coverage and run every proven row's evidence tests (green results are still written)")
+	staticOnly := flag.Bool("static", false, "fast static ledger/symbol/marker/mutant-entry check without running coverage or mutation replays")
 	flag.Parse()
 	if *cleanReplays {
 		if err := cleanReplayLeftovers(os.Stdout); err != nil {
@@ -118,11 +119,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "portmapcheck:", err)
 		os.Exit(2)
 	}
-	if (shard.total > 0 || filter.active()) && (*updateBaseline || *generate || *doFixCells) {
+	if (*staticOnly || shard.total > 0 || filter.active()) && (*updateBaseline || *generate || *doFixCells) {
 		fmt.Fprintln(os.Stderr, "portmapcheck: -shard/-packages/-diff-portmap judge part of the rows; -update-baseline, -generate and -fix-cells need all of them")
 		os.Exit(2)
 	}
-	res, err := checkShardFiltered(*root, true, shard, filter, *noCache)
+	res, err := checkShardFilteredStatic(*root, !*staticOnly, *staticOnly, shard, filter, *noCache)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "portmapcheck:", err)
 		os.Exit(2)
@@ -208,6 +209,10 @@ func checkShardWith(root string, needCoverage bool, shard shardSpec, noCache boo
 }
 
 func checkShardFiltered(root string, needCoverage bool, shard shardSpec, filter rowFilter, noCache bool) ([]result, error) {
+	return checkShardFilteredStatic(root, needCoverage, false, shard, filter, noCache)
+}
+
+func checkShardFilteredStatic(root string, needCoverage, staticOnly bool, shard shardSpec, filter rowFilter, noCache bool) ([]result, error) {
 	rows, err := readRows(root)
 	if err != nil {
 		return nil, err
@@ -239,7 +244,16 @@ func checkShardFiltered(root string, needCoverage bool, shard shardSpec, filter 
 	slots := make([]result, len(candidates))
 	var wg sync.WaitGroup
 	for i, r := range candidates {
-		wg.Go(func() { slots[i] = deriveRow(root, r, inv, reviewed[r.Pi], markers, needCoverage) })
+		wg.Go(func() {
+			slot := deriveRow(root, r, inv, reviewed[r.Pi], markers, needCoverage || staticOnly)
+			if staticOnly && slot.Marker && slot.Proven {
+				if why := validateMutantsStatic(root, slot, mutants[r.Pi]); why != "" {
+					slot.Proven = false
+					slot.Reasons = append(slot.Reasons, why)
+				}
+			}
+			slots[i] = slot
+		})
 	}
 	wg.Wait()
 	if shard.total > 0 {

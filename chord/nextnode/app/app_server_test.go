@@ -5,6 +5,7 @@ import "testing"
 // Ports app.ts `Server = hostKind("server")`: the kit's server host has one fixed address, kind `server`, with no params, that remote
 // types place themselves on (`hostAddress: () => Server()`); every call gives the same one.
 func TestServerAddressIsTheKitsWellKnownServerAddress(t *testing.T) {
+	t.Parallel()
 	address := Server.Address(nil)
 	if address.Kind != "server" || address.Key != "server" {
 		t.Fatalf("address = %+v, want kind and key server", address)
