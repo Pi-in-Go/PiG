@@ -721,6 +721,7 @@ export class HostSession {
     this.running.clear()
     for (const c of this.chains.values()) c.aborted = true
     this.chains.clear()
+    this.opts.timers?.dispose?.()
     this.origins.clear()
     this.queue.length = 0
     try { this.core.free() } catch { /* a trapped instance is discarded by its owner */ }
