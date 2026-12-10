@@ -104,3 +104,36 @@ func TestShowRuntimeDiagnosticsRendersEachType(t *testing.T) {
 		}
 	}
 }
+
+// Ports packages/coding-agent/src/modes/interactive/interactive-mode.ts (#12818):
+// startup and /reload warn when keybindings.json cannot be parsed.
+func TestKeybindingsLoadErrorWarningOnInitAndReload(t *testing.T) {
+	restoreTUIKeybindings(t)
+	agentDir := t.TempDir()
+	kbPath := filepath.Join(agentDir, "keybindings.json")
+	if err := os.WriteFile(kbPath, []byte("{\"app.exit\": [\"ctrl+q\"],}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	mode, _ := newExtensionDialogProbe(t)
+	mode.opts.AgentDir = agentDir
+	mode.keybindings = NewKeybindingsManager(agentDir)
+	mode.showKeybindingsLoadError()
+	transcript := stripANSITest(strings.Join(mode.chatContainer.Render(200), "\n"))
+	want := "Warning: Invalid keybindings file " + kbPath + ":"
+	if !strings.Contains(transcript, want) {
+		t.Fatalf("startup transcript missing keybindings warning %q:\n%s", want, transcript)
+	}
+
+	// After fixing keybindings.json and reloading, no warning is emitted.
+	if err := os.WriteFile(kbPath, []byte("{\"app.exit\": [\"ctrl+q\"]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mode.chatContainer.SetChildren()
+	mode.keybindings.Reload()
+	mode.showKeybindingsLoadError()
+	transcript = stripANSITest(strings.Join(mode.chatContainer.Render(200), "\n"))
+	if strings.Contains(transcript, "Invalid keybindings file") {
+		t.Fatalf("transcript after valid reload still warned:\n%s", transcript)
+	}
+}

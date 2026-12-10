@@ -3,17 +3,19 @@ package codingagent
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
 	jsjson "github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/atomicfile"
+	"github.com/Pi-in-Go/PiG/internal/jsonparse"
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
+	"github.com/Pi-in-Go/PiG/internal/text"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -38,6 +40,7 @@ type KeybindingsManager struct {
 	resolved       map[string][]KeyID
 	conflicts      []KeybindingConflict
 	configPath     string
+	loadError      string
 	platform       tui.KeybindingPlatform
 	// merged is upstream's single KEYBINDINGS manager: the tui.* and app.*
 	// table with every user override. syncToTUI installs it for tui components.
@@ -275,7 +278,10 @@ func NewKeybindingsManager(agentDir string) *KeybindingsManager {
 		return NewKeybindingsManagerFromBindings(nil, "")
 	}
 	configPath := KeybindingsFile(agentDir)
-	return NewKeybindingsManagerFromBindings(loadKeybindingsFile(configPath), configPath)
+	bindings, loadError := loadKeybindingsFile(configPath)
+	km := NewKeybindingsManagerFromBindings(bindings, configPath)
+	km.loadError = loadError
+	return km
 }
 
 // NewKeybindingsManagerFromBindings is upstream's `new KeybindingsManager(userBindings, configPath)` (keybindings.ts:374): the
@@ -469,33 +475,46 @@ func (km *KeybindingsManager) Reload() {
 	if km.configPath == "" {
 		return
 	}
-	km.userBindings = loadKeybindingsFile(km.configPath)
+	bindings, loadError := loadKeybindingsFile(km.configPath)
+	km.loadError = loadError
+	km.userBindings = bindings
 	km.rebuild()
 	km.syncToTUI()
 }
 
-// loadKeybindingsFile is upstream KeybindingsManager.loadFromFile: a missing or unreadable file, a parse error and a value
-// that is not an object (loadRawConfig answers undefined) yield no user bindings; a leading BOM is stripped.
-func loadKeybindingsFile(path string) map[string][]KeyID {
+// GetLoadError returns the warning for a keybindings file that could not be used, or "" when it loaded or does not exist.
+// upstream: packages/coding-agent/src/core/keybindings.ts:KeybindingsManager.getLoadError
+func (km *KeybindingsManager) GetLoadError() string {
+	if km == nil {
+		return ""
+	}
+	return km.loadError
+}
+
+// loadKeybindingsFile is upstream KeybindingsManager.loadFromFile: a missing file yields no user bindings and no error;
+// an unreadable file, a parse error, or a non-object JSON value yields no user bindings and a formatted warning string;
+// a leading BOM is stripped. Upstream checks existsSync(path) first, which is false for every stat error (including ENOTDIR).
+func loadKeybindingsFile(path string) (map[string][]KeyID, string) {
+	if !pathExists(path) {
+		return map[string][]KeyID{}, ""
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return map[string][]KeyID{}
+		if errors.Is(err, os.ErrNotExist) {
+			return map[string][]KeyID{}, ""
+		}
+		return map[string][]KeyID{}, fmt.Sprintf("Invalid keybindings file %s: %s", path, err.Error())
 	}
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	data = text.StripBomBytes(data)
+	if err := jsonparse.Validate(data); err != nil {
+		return map[string][]KeyID{}, fmt.Sprintf("Invalid keybindings file %s: %s", path, err.Error())
+	}
 	var raw map[string]any
-	if jsjson.Unmarshal(data, &raw) != nil || raw == nil {
-		// loadRawConfig accepts any object, and an array is one: Object.entries lists its indexes as keys.
-		var list []any
-		if jsjson.Unmarshal(data, &list) != nil || list == nil {
-			return map[string][]KeyID{}
-		}
-		raw = make(map[string]any, len(list))
-		for i, value := range list {
-			raw[strconv.Itoa(i)] = value
-		}
+	if err := jsjson.Unmarshal(data, &raw); err != nil || raw == nil {
+		return map[string][]KeyID{}, fmt.Sprintf("Invalid keybindings file %s: expected a JSON object", path)
 	}
 	migrated, _ := migrateKeybindingsConfig(raw)
-	return decodeKeybindingsConfig(migrated)
+	return decodeKeybindingsConfig(migrated), ""
 }
 
 // syncToTUI installs upstream's merged KEYBINDINGS table and the user
