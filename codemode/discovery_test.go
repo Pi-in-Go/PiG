@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 )
 
+// pi: packages/codemode/src/ranking.ts
 // Ports packages/codemode/test/discovery.test.ts and packages/codemode/test/ranking.test.ts (schema references).
 
 func TestDiscover(t *testing.T) {

@@ -85,8 +85,13 @@ type providerSide struct {
 	waiting orderedTable[*hold, struct{}]
 	// waitingSince is when the first hold started waiting for a slot; zero while none waits.
 	waitingSince time.Time
-	// binding are the holds waiting for a slot to send their first binding.
+	// binding are the holds waiting for a slot to send their rebinding `bound` (pushes; first bindings go via answering).
 	binding orderedTable[*hold, struct{}]
+	// answering are the holds whose first binding goes in this turn's `bound`, past the window.
+	answering orderedTable[*hold, struct{}]
+	// answersScheduled is whether the turn's answers are scheduled: one microtask per turn, however often its set
+	// empties meanwhile.
+	answersScheduled bool
 	// bindingTurn: the waiting bindings take the next slot: the last one went to waiting state while they waited.
 	bindingTurn bool
 	// relay is set once a hold of this origin is relayed.
@@ -202,6 +207,8 @@ func (p *providerSide) closed() {
 	}
 	// A batch flushing later finds nothing of this side.
 	p.touchedHolds = nil
+	p.events = nil
+	p.answering.clear()
 	relay := p.relay
 	if relay == nil {
 		return
@@ -258,7 +265,7 @@ func (p *providerSide) relayTo(l *hostLink) int {
 // forward forwards a message from upstream link from for this origin's relayed holds, with this origin: `bound` and
 // `state` join the window's senders (their `ack` goes back to from), a reply ends its call, `gone` forgets its hold. A
 // link answers only for what was relayed over it: an entry, a notice or a reply naming a hold (or a call) this origin
-// did not relay over from is dropped (Q1); a `bound` or `state` left without entries is acknowledged to from at once.
+// did not relay over from is dropped (Q1); a `bound` or `state` left without entries is forwarded empty so acks credit in order.
 // Parts travel unchecked and unparsed: the end that parses a part checks it against its own link's limits.
 func (p *providerSide) forward(message link.ConsumerMessage, from *hostLink) error {
 	relay := p.relay
@@ -270,10 +277,33 @@ func (p *providerSide) forward(message link.ConsumerMessage, from *hostLink) err
 	}
 	switch forwarded := link.WithOrigin(message, link.Optional[int]{}).(type) {
 	case *link.BoundMessage:
+		// Forwarded also when no entry is left: acknowledged here, it would credit the upstream's oldest message of this
+		// origin, another sender's when the upstream is itself a relay (a provider behind it would push past its window).
+		// The downstream's ack of the empty message credits this one, in order.
 		kept, all := relayedOver(p, forwarded.Holds, func(entry link.BoundEntry) int { return entry.Hold }, from)
-		if len(kept) == 0 {
-			from.send(&link.AckMessage{Origin: link.Some(relay.origin)})
-			return nil
+		// A relayed hold whose latest upstream hold this `bound` answers is held upstream as a rebinding from now on,
+		// also when its entry is filtered here (withheld while it travelled): its provider spent the hold's first answer
+		// on it, and the empty message carries it on (invariant 2). A hold of the id upstream on another link is another
+		// hold: the `bound` answers an earlier one, released. Only the entries left show.
+		answers := false
+		for _, entry := range forwarded.Holds {
+			raw, found := p.entries.get(entry.Hold)
+			if !found {
+				continue
+			}
+			relayed, ok := raw.(*relayedHold)
+			if !ok {
+				continue
+			}
+			first := relayed.answeredOver(from)
+			if first && relayed.heldOn(from) {
+				answers = true
+			}
+		}
+		// A downstream's first answer goes after this host's own waiting state for the origin, as a call's answer does:
+		// else the consumer would see a commit of this host in the answer before the state that carries it.
+		if answers && p.waiting.len() > 0 {
+			p.sendWaiting(p.link.context)
 		}
 		holds := make([]int, len(kept))
 		for index, entry := range kept {
@@ -288,10 +318,6 @@ func (p *providerSide) forward(message link.ConsumerMessage, from *hostLink) err
 		p.send(forwarded)
 	case *link.StateMessage:
 		kept, all := relayedOver(p, forwarded.Holds, func(entry link.StateEntry) int { return entry.Hold }, from)
-		if len(kept) == 0 {
-			from.send(&link.AckMessage{Origin: link.Some(relay.origin)})
-			return nil
-		}
 		p.sent = append(p.sent, &sentRelayed{from: from})
 		if !all {
 			narrowed := *forwarded
@@ -323,7 +349,7 @@ func (p *providerSide) forward(message link.ConsumerMessage, from *hostLink) err
 		if err != nil {
 			return err
 		}
-		p.rejectRelayed(entry, cause, false)
+		p.rejectQueued(map[*relayedHold]struct{}{entry: {}}, func(*relayedHold) *data.ChordError { return cause })
 		entry.lost()
 		p.send(forwarded)
 	case *link.FailedMessage:
@@ -335,14 +361,15 @@ func (p *providerSide) forward(message link.ConsumerMessage, from *hostLink) err
 		if err != nil {
 			return err
 		}
-		p.rejectRelayed(entry, cause, false)
+		p.rejectQueued(map[*relayedHold]struct{}{entry: {}}, func(*relayedHold) *data.ChordError { return cause })
 		p.send(forwarded)
 	case *link.LoadingMessage:
 		entry := p.relayedHold(forwarded.Hold, from)
 		if entry == nil {
 			return nil
 		}
-		p.rejectRelayed(entry, data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: fmt.Sprintf("hold %d: rebinding", entry.id)}, nil), false)
+		err := data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: fmt.Sprintf("hold %d: rebinding", entry.id)}, nil)
+		p.rejectQueued(map[*relayedHold]struct{}{entry: {}}, func(*relayedHold) *data.ChordError { return err })
 		p.send(forwarded)
 	}
 	return nil
@@ -366,7 +393,7 @@ func (p *providerSide) unlinked(l *hostLink) {
 // upstreamDropped: the upstream link of relayed hold entry dropped with err: its calls fail, in flight or still waiting for
 // the upstream window (never resent), the hold goes loading downstream, and its path's next link holds it again.
 func (p *providerSide) upstreamDropped(entry *relayedHold, err *data.ChordError) {
-	p.rejectRelayed(entry, err, true)
+	p.rejectRelayed(entry, err)
 	p.send(&link.LoadingMessage{Hold: entry.id})
 }
 
@@ -378,27 +405,42 @@ func (p *providerSide) withheld(entry *relayedHold, cause data.FailureCause) {
 	if cause.Kind == data.FailureDenied {
 		err = revoked(fmt.Sprintf("hold %d", entry.id), err)
 	}
-	p.rejectRelayed(entry, err, true)
+	p.rejectRelayed(entry, err)
 	p.send(&link.FailedMessage{Hold: entry.id, Cause: link.WireCause{Kind: string(cause.Kind), Error: wireError(cause.Error)}})
 }
 
-// rejectRelayed answers err to the calls of relayed hold entry: those still waiting for the upstream window (all false), or
-// all of them. The waiting ones leave their window before any slot is counted free, so a freed slot never forwards a call
-// being rejected.
-func (p *providerSide) rejectRelayed(entry *relayedHold, err *data.ChordError, all bool) {
+// rejectRelayed answers err to every call of relayed hold entry, in flight or still waiting for the upstream window. The
+// waiting ones leave their window before any slot is counted free, so a freed slot never forwards a call being rejected.
+func (p *providerSide) rejectRelayed(entry *relayedHold, err *data.ChordError) {
 	var rejected []int
 	for _, id := range p.calls.keys() {
 		call, found := p.calls.get(id)
 		if !found || call.hold != providerEntry(entry) || call.relayed == nil {
 			continue
 		}
-		if call.relayed.unqueue() || all {
-			rejected = append(rejected, id)
-		}
+		call.relayed.unqueue()
+		rejected = append(rejected, id)
 	}
 	answer := link.WireErrorOf(err)
 	for _, id := range rejected {
 		p.reply(id, &link.ErrorMessage{Call: id, Error: answer})
+	}
+}
+
+// rejectQueued answers the calls of the relayed holds holds still waiting for the upstream window with errOf(hold), in
+// one pass over the calls however many holds; they leave their window before any slot is counted free.
+func (p *providerSide) rejectQueued(holds map[*relayedHold]struct{}, errOf func(*relayedHold) *data.ChordError) {
+	var rejected []*relayedCall
+	for _, call := range p.calls.values() {
+		if call.relayed != nil {
+			if _, ok := holds[call.relayed.hold]; ok && call.relayed.unqueue() {
+				rejected = append(rejected, call.relayed)
+			}
+		}
+	}
+	for _, call := range rejected {
+		id := call.message.Call
+		p.reply(id, &link.ErrorMessage{Call: id, Error: link.WireErrorOf(errOf(call.hold))})
 	}
 }
 
@@ -480,19 +522,33 @@ func (p *providerSide) reply(id int, reply link.OriginMessage) {
 	p.settle()
 }
 
-// bind: a hold's object is live: its `bound` goes now when a slot is free, else with the next free slot's bindings.
-func (p *providerSide) bind(h *hold, ctx context.Context) {
+// answer: a hold's object is live for the first time since it was held: its `bound` answers the `hold`, past the window,
+// in one message with every hold of this origin that binds for the first time in the same turn (a page's holds of
+// objects live already, a publication waking several): queued now, sent at the end of the turn (a microtask).
+func (p *providerSide) answer(h *hold) {
+	if !p.answersScheduled {
+		p.answersScheduled = true
+		p.link.host.loop().Queue(p.sendAnswers)
+	}
+	p.answering.set(h, struct{}{})
+}
+
+// rebind: a hold's object is live again (after a reload's restart, a failure, an admission's change), or a relay marked
+// its hold `rebind`: its `bound` goes now when a slot is free and nothing waits, else with the next free slot's
+// rebindings.
+func (p *providerSide) rebind(h *hold) {
 	if p.free() {
-		p.sendOwn(&link.BoundMessage{Holds: []link.BoundEntry{h.boundEntry(ctx)}})
+		p.sendOwn(&link.BoundMessage{Holds: []link.BoundEntry{h.boundEntry(p.link.context)}})
 		return
 	}
 	p.binding.set(h, struct{}{})
 }
 
-// unbind: a hold stopped waiting for a slot: it was forgotten.
+// unbind: a hold stopped waiting for a slot or for its turn's answers: it was forgotten.
 func (p *providerSide) unbind(h *hold) {
 	p.waiting.delete(h)
 	p.binding.delete(h)
+	p.answering.delete(h)
 	// Nothing waits any more: no wait to record.
 	if p.waiting.len() == 0 {
 		p.waitingSince = time.Time{}
@@ -561,7 +617,7 @@ func (p *providerSide) hold(message *link.HoldMessage) error {
 	// Whom it acts for is decided here once (callerOf), never passed on: a relay names it only on a route link.
 	request := holdRequest{
 		Type: message.Type, Version: message.Version, Fingerprint: message.Fingerprint, Params: message.Params,
-		Address: message.Address, Trace: message.Trace, TraceOrder: message.TraceOrder,
+		Address: message.Address, Trace: message.Trace, TraceOrder: message.TraceOrder, Rebind: message.Rebind,
 	}
 	if message.Chain != nil && l.trusted {
 		request.Chain = message.Chain
@@ -781,12 +837,18 @@ func (p *providerSide) ack() {
 		return
 	}
 	if sender.bound {
+		// The holds it bound, then one pass over the calls (never one per hold): theirs still waiting for the upstream
+		// window are rejected.
+		rebound := map[*relayedHold]struct{}{}
 		for _, id := range sender.holds {
-			entry := p.relayedHold(id, sender.from)
-			if entry == nil {
-				continue
+			if entry := p.relayedHold(id, sender.from); entry != nil {
+				rebound[entry] = struct{}{}
 			}
-			p.rejectRelayed(entry, data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: fmt.Sprintf("hold %d: rebound", id)}, nil), false)
+		}
+		if len(rebound) > 0 {
+			p.rejectQueued(rebound, func(h *relayedHold) *data.ChordError {
+				return data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: fmt.Sprintf("hold %d: rebound", h.id)}, nil)
+			})
 		}
 	}
 	// A relayed message implies the relay's number.
@@ -917,6 +979,29 @@ func (p *providerSide) sendWaiting(ctx context.Context) {
 	if len(entries) > 0 {
 		p.sendOwn(&link.StateMessage{Holds: entries})
 	}
+}
+
+// sendAnswers sends the turn's first bindings as one `bound`, past the window (answers: each hold's first), after the
+// waiting state, its snapshots taken in one synchronous step; none when every hold left meanwhile (released, unbound) or
+// the side closed.
+func (p *providerSide) sendAnswers() {
+	p.answersScheduled = false
+	if p.answering.len() == 0 {
+		return
+	}
+	ctx := p.link.context
+	// Every change committed before the snapshots reaches the consumer first, as before a call's answer: else a hold
+	// bound now would show a commit whose ops for another hold still wait (one commit torn across holds).
+	if p.waiting.len() > 0 {
+		p.sendWaiting(ctx)
+	}
+	holds := p.answering.keys()
+	p.answering.clear()
+	entries := make([]link.BoundEntry, len(holds))
+	for index, h := range holds {
+		entries[index] = h.boundEntry(ctx)
+	}
+	p.sendOwn(&link.BoundMessage{Holds: entries})
 }
 
 // waited: the waiting state went out (or its holds left): how long it waited for its slot is recorded.

@@ -13,6 +13,7 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/chord/next/host"
+	"github.com/Pi-in-Go/PiG/chord/next/surfaces"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
 	"github.com/Pi-in-Go/PiG/telemetry"
 )
@@ -21,7 +22,7 @@ import (
 // with shipped scripts, without building (no esbuild, no watcher), so a worker evaluates what the server built. Pi's runtime
 // itself runs, unchanged, in the Node subprocess of the host that loads the plugins (docs/plan/chord-plugins-node-evaluator.md):
 // per host it keeps the facet loaded for every plugin and passes the host its complete set at each reload (unchanged plugins,
-// the same digest, as the same facets; removed ones left out; a plugin whose build or evaluation failed keeps its loaded
+// the same digest from the same plugin directory: `pluginFile` binds it, as the same facets; removed ones left out; a plugin whose build or evaluation failed keeps its loaded
 // facet, left out at startup, and is reported with the host's report; at startup one of a required root rejects the load, as
 // *PluginError, once the host's load settled), and one reload runs after another per host. This
 // file is what the Go side keeps of it: starting that host, shipping scripts to it as data and reading its reports.
@@ -226,15 +227,25 @@ type scriptWire struct {
 	Built  builtWire  `json:"built"`
 }
 
+type pluginPackageWire struct {
+	Dir          string   `json:"dir"`
+	Top          string   `json:"top"`
+	Dependencies []string `json:"dependencies"`
+	External     []string `json:"external"`
+	Hash         string   `json:"hash"`
+}
+
 type pluginWire struct {
 	Name         string             `json:"name"`
 	Dir          string             `json:"dir"`
 	Root         string             `json:"root"`
+	Repo         string             `json:"repo"`
 	Required     bool               `json:"required"`
 	Layout       model.PluginLayout `json:"layout"`
 	Facets       map[string]string  `json:"facets"`
 	Dependencies []string           `json:"dependencies"`
 	External     []string           `json:"external"`
+	Package      *pluginPackageWire `json:"package,omitempty"`
 }
 
 // builtWire is a BuiltFacet as Pi's data has it: a script has its source and digest, a failed build its errors, an array
@@ -259,10 +270,20 @@ func scriptsWire(scripts []PluginScript) []scriptWire {
 	wire := make([]scriptWire, len(scripts))
 	for i, script := range scripts {
 		plugin := script.Plugin
+		var pkg *pluginPackageWire
+		if plugin.Layout == model.LayoutDirectory {
+			pkg = &pluginPackageWire{
+				Dir:          plugin.Dir,
+				Top:          plugin.Dir,
+				Dependencies: nonNil(plugin.Dependencies),
+				External:     nonNil(plugin.External),
+				Hash:         plugin.Manifest,
+			}
+		}
 		wire[i] = scriptWire{
 			Plugin: pluginWire{
-				Name: plugin.Name, Dir: plugin.Dir, Root: plugin.Root, Required: plugin.Required, Layout: plugin.Layout, Facets: plugin.Facets,
-				Dependencies: nonNil(plugin.Dependencies), External: nonNil(plugin.External),
+				Name: plugin.Name, Dir: plugin.Dir, Root: plugin.Root, Repo: plugin.Dir, Required: plugin.Required, Layout: plugin.Layout, Facets: plugin.Facets,
+				Dependencies: nonNil(plugin.Dependencies), External: nonNil(plugin.External), Package: pkg,
 			},
 			Built: builtWire{
 				Kind: script.Built.Kind, Plugin: script.Built.Plugin, Facet: script.Built.Facet,
@@ -378,7 +399,7 @@ func (r *PluginRuntime) Load(options RuntimeLoad, ctx context.Context) (*NodeHos
 		if reply, err = h.await(call, ctx); err == nil {
 			var report host.LoadReport
 			var required []host.PluginFailure
-			var runs map[string]string
+			var runs map[string]surfaces.LoadedScript
 			if report, required, runs, err = loadReport(reply.Result); err == nil {
 				h.runtime = r
 				h.setRuns(runs)
@@ -397,7 +418,7 @@ func (r *PluginRuntime) Load(options RuntimeLoad, ctx context.Context) (*NodeHos
 }
 
 // Reload reloads h (loaded by Load) with scripts, the complete set now, after its earlier reloads: unchanged plugins (the same
-// digest) as the same facets, new scripts evaluated, a plugin whose build or evaluation failed passed as its loaded facet (an
+// digest from the same plugin directory) as the same facets, new scripts evaluated, a plugin whose build or evaluation failed passed as its loaded facet (an
 // added one left out; both given to the host's closure rule), loaded plugins not in scripts left out. What the host committed
 // is the loaded set, also when the reload returns `aborted` after its commit (a *NodeError wrapping the ChordError, whose
 // details.committed says what the commit applied). It blocks until the report, and then until the frames the reload caused have been delivered to the Go host the link is attached to (NodeHost.Link): the process wrote them before its reply, the reader handed each to the host before it decoded the reply, and the host's deliveries have entered their listeners when Reload returns, as a host's own Reload leaves its watchers' listeners entered. ctx ends that last wait, not the report.
@@ -416,8 +437,8 @@ func (r *PluginRuntime) Reload(h *NodeHost, scripts []PluginScript, ctx context.
 }
 
 // Runs returns what h (loaded by Load) runs as of this runtime's last settled load or reload: each loaded plugin's name
-// and the digest of the script its facet came from (a new map per call). Returns an error if h was not loaded by r (ERNDL-1296).
-func (r *PluginRuntime) Runs(h *NodeHost) (map[string]string, error) {
+// and the script its facet came from, its digest and plugin directory (a new map per call). Returns an error if h was not loaded by r (ERNDL-1296, ERNDL-1548).
+func (r *PluginRuntime) Runs(h *NodeHost) (map[string]surfaces.LoadedScript, error) {
 	if h == nil || h.runtime != r {
 		return nil, errors.New("plugins.runs: the host was not loaded by this runtime")
 	}
@@ -479,11 +500,11 @@ func failures(wire []failureWire) []host.PluginFailure {
 
 // loadReport is the host's report of a load and, when plugins of a required root failed (the vendored runtime threw its
 // PluginError after the host's load settled), those failures.
-func loadReport(result json.RawMessage) (host.LoadReport, []host.PluginFailure, map[string]string, error) {
+func loadReport(result json.RawMessage) (host.LoadReport, []host.PluginFailure, map[string]surfaces.LoadedScript, error) {
 	var wire struct {
-		Failed   []failureWire     `json:"failed"`
-		Required []failureWire     `json:"required"`
-		Runs     map[string]string `json:"runs"`
+		Failed   []failureWire                    `json:"failed"`
+		Required []failureWire                    `json:"required"`
+		Runs     map[string]surfaces.LoadedScript `json:"runs"`
 	}
 	if err := json.Unmarshal(result, &wire); err != nil {
 		return host.LoadReport{}, nil, nil, err
@@ -491,7 +512,7 @@ func loadReport(result json.RawMessage) (host.LoadReport, []host.PluginFailure, 
 	return host.LoadReport{Failed: failures(wire.Failed)}, failures(wire.Required), wire.Runs, nil
 }
 
-func reloadReport(result json.RawMessage) (host.ReloadReport, map[string]string, error) {
+func reloadReport(result json.RawMessage) (host.ReloadReport, map[string]surfaces.LoadedScript, error) {
 	var wire struct {
 		Plugins struct {
 			Added   []string `json:"added"`
@@ -504,7 +525,7 @@ func reloadReport(result json.RawMessage) (host.ReloadReport, map[string]string,
 			Kind   string          `json:"kind"`
 			Cause  json.RawMessage `json:"cause"`
 		} `json:"objects"`
-		Runs map[string]string `json:"runs"`
+		Runs map[string]surfaces.LoadedScript `json:"runs"`
 	}
 	if err := json.Unmarshal(result, &wire); err != nil {
 		return host.ReloadReport{}, nil, err

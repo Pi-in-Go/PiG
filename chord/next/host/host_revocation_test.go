@@ -230,6 +230,18 @@ func revokedWire(message string) *delta.JsonObject {
 // goneOf is the next `gone` message of the peer.
 func goneOf(peer *RawPeer) *link.GoneMessage { return peer.Next("gone").(*link.GoneMessage) }
 
+// boundHolds takes `bound` messages from peer until count holds are bound (the holds of an origin that bind in one turn
+// share one): their ids, in the order they arrived.
+func boundHolds(peer *RawPeer, count int) []int {
+	ids := make([]int, 0, count)
+	for len(ids) < count {
+		for _, entry := range peer.Next("bound").(*link.BoundMessage).Holds {
+			ids = append(ids, entry.Hold)
+		}
+	}
+	return ids
+}
+
 // Mirrors revocation.test.ts "revocation keys › are computed once per principal object, compared as canonical JSON".
 // Calls `host.revoke(revocation, context)` as packages/chord/test/host/host.test.ts:1847 does (`host.revoke("S1", withTelemetry(span, context))`).
 func TestHostRevocationKeysAreComputedOncePerPrincipalObjectComparedAsCanonicalJSON(t *testing.T) {
@@ -252,8 +264,7 @@ func TestHostRevocationKeysAreComputedOncePerPrincipalObjectComparedAsCanonicalJ
 	peer, ends := rawParentLinks(t, host)
 	holdAs(t, peer, 0, revocationS1, Notes)
 	holdAs(t, peer, 1, guestPrincipal("S2"), Notes)
-	peer.Next("bound")
-	peer.Next("bound")
+	boundHolds(peer, 2)
 	must(t, host.Revoke(jsonObject("a", float64(1), "b", float64(2)), background))
 	must(t, host.Revoke(jsonObject("a", float64(1), "b", float64(3)), background))
 	transported(ends[0], ends[1])
@@ -320,9 +331,7 @@ func TestHostRevokeEndsThePrincipalsObjectsAtOnceWhateverReferencesRemain(t *tes
 		holdAs(t, parent, 0, revocationS1, Notes)
 		holdAs(t, parent, 1, revocationS1, Notes)
 		holdAs(t, parent, 2, ownerPrincipal(), Notes)
-		for range 3 {
-			parent.Next("bound")
-		}
+		boundHolds(parent, 3)
 		must(t, host.Revoke(jsonObject("session", "S1"), background))
 		transported(ends[0], ends[1])
 		gone := []*link.GoneMessage{goneOf(parent), goneOf(parent)}

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 package llama
 
+// pi: packages/coding-agent/src/extensions/llama/model-kind.ts
+
 import (
 	"reflect"
 	"regexp"

@@ -311,6 +311,7 @@ func ExtensionToolInfosScoped(runner ExtensionToolLister, allowed, excluded map[
 	admitted := filter.AllowsTool
 	out := make([]subprocess.ToolInfo, 0)
 	index := make(map[string]int)
+	outputSchemas := tools.BuiltinToolOutputSchemas()
 	for _, schema := range tools.BuiltinToolSchemas() {
 		sourceInfo := CreateSyntheticSourceInfo(BuiltinPathPrefix+schema.Name, SyntheticSourceInfoOptions{Source: "builtin"})
 		if !admitted(extension.ToolInfo{Name: schema.Name, SourceInfo: sourceInfo, Source: "builtin"}) {
@@ -324,6 +325,7 @@ func ExtensionToolInfosScoped(runner ExtensionToolLister, allowed, excluded map[
 		index[schema.Name] = len(out)
 		out = append(out, subprocess.ToolInfo{
 			Name: schema.Name, Description: schema.Description, Parameters: parameters,
+			OutputSchema:     outputSchemas[schema.Name],
 			PromptGuidelines: schema.PromptGuidelines,
 			SourceInfo:       sourceInfo,
 			Exposure:         extension.ToolExposureDirect,
@@ -341,6 +343,7 @@ func ExtensionToolInfosScoped(runner ExtensionToolLister, allowed, excluded map[
 		}
 		info := subprocess.ToolInfo{
 			Name: name, Description: tool.Definition.Description, Parameters: tool.Definition.Parameters,
+			OutputSchema:     tool.Definition.OutputSchema,
 			PromptGuidelines: tool.Definition.PromptGuidelines, SourceInfo: PiSourceInfoValue(sourceInfo),
 			Exposure: tool.Definition.Exposure,
 			// upstream: agent-session.ts:1507 (getAllTools copies the definition's reachesTools)

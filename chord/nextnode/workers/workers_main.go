@@ -550,7 +550,7 @@ func (w *worker) message(message ToWorker) {
 	}
 }
 
-// runs returns what this worker runs: its loaded host's plugins and their digests; empty before plugins.load settled (ERNDL-1296).
+// runs returns what this worker runs: its loaded host's plugins, each script's digest and directory; empty before plugins.load settled (ERNDL-1296, ERNDL-1548).
 func (w *worker) runs() Runs {
 	w.mu.Lock()
 	loaded := w.loaded

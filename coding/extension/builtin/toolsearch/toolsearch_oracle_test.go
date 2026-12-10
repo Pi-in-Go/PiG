@@ -80,23 +80,23 @@ func TestToolSearchMatchesPi(t *testing.T) {
 		}
 		probes = append(probes, spaceOutNonASCII(t, p))
 	}
-	type matchOut struct {
-		Name  string  `json:"name"`
-		Score float64 `json:"score"`
-	}
 	type result struct {
 		Docs   []map[string]string `json:"docs"`
-		Ranked []matchOut          `json:"ranked"`
+		Ranked []string            `json:"ranked"`
 		Tokens [][]string          `json:"tokens"`
 	}
 	var want []result
 	pioracle.Run(t, `
-const m = await load("pi-coding-agent/extensions/tool-search/tool.js");
+const m = await load("pi-codemode/ranking.js");
 emit(input.map((p) => {
-	const docs = p.tools.map((t) => m.createToolSearchDocument({ name: t.name, description: t.description, parameters: t.parameters }, t.namespace ?? undefined));
+	const docs = p.tools.map((t) => ({
+		name: t.name,
+		text: m.toolSearchText({ description: t.description, inputSchema: t.parameters }),
+		namespaceText: t.namespace ? [t.namespace.name, t.namespace.description ?? "", t.namespace.instructions ?? ""].join(" ") : undefined,
+	}));
 	return {
 		docs,
-		ranked: new m.Bm25Ranker().rank(p.query, docs, p.limit),
+		ranked: m.rankDocuments(p.query, docs, p.limit),
 		tokens: p.texts.concat([p.query]).map((x) => m.tokenize(x)),
 	};
 }));
@@ -126,23 +126,15 @@ emit(input.map((p) => {
 		ranked := NewBm25Ranker().Rank(p.Query, docs, p.Limit)
 		// Pi e033f255 (#11632) ranks a tool matching more of the query's distinct terms first. The order is compared for a query of one term (every match covers it)
 		// and the scores of every match; a many-term query is compared as the multiset of scores, where the limit keeps them all.
-		distinct := map[string]bool{}
-		for _, term := range Tokenize(p.Query) {
-			distinct[term] = true
-		}
+		// Pi v1.9.0 rankDocuments returns ranked names directly (no scores). Compare exact names and order.
 		mismatch := len(ranked) != len(w.Ranked)
-		if !mismatch && len(distinct) <= 1 {
+		if !mismatch {
 			for k := range ranked {
-				mismatch = mismatch || ranked[k].Name != w.Ranked[k].Name || ranked[k].Score != w.Ranked[k].Score
+				if ranked[k].Name != w.Ranked[k] {
+					mismatch = true
+					break
+				}
 			}
-		} else if !mismatch && len(w.Ranked) < p.Limit {
-			gotScores, wantScores := make([]float64, len(ranked)), make([]float64, len(ranked))
-			for k := range ranked {
-				gotScores[k], wantScores[k] = ranked[k].Score, w.Ranked[k].Score
-			}
-			slices.Sort(gotScores)
-			slices.Sort(wantScores)
-			mismatch = !slices.Equal(gotScores, wantScores)
 		}
 		if mismatch {
 			if bad++; bad <= 8 {
@@ -221,16 +213,15 @@ func TestToolSearchNameQueriesMatchPi(t *testing.T) {
 			probes = append(probes, probe{Names: names, Query: query, Limit: limit})
 		}
 	}
-	type matchOut struct {
-		Name  string  `json:"name"`
-		Score float64 `json:"score"`
-	}
-	var want [][]matchOut
+	var want [][]string
 	pioracle.Run(t, `
-const m = await load("pi-coding-agent/extensions/tool-search/tool.js");
+const m = await load("pi-codemode/ranking.js");
 emit(input.map((p) => {
-	const docs = p.names.map((name, i) => m.createToolSearchDocument({ name, description: i % 2 === 0 ? "Read a thread message." : "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans.", parameters: { type: "object", properties: {} } }));
-	return new m.Bm25Ranker().rank(p.query, docs, p.limit);
+	const docs = p.names.map((name, i) => ({
+		name,
+		text: m.toolSearchText({ description: i % 2 === 0 ? "Read a thread message." : "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans.", inputSchema: { type: "object", properties: {} } }),
+	}));
+	return m.rankDocuments(p.query, docs, p.limit);
 }));
 `, probes, &want)
 	for i, p := range probes {
@@ -261,17 +252,15 @@ emit(input.map((p) => {
 			return n, lead
 		}
 		gotLead, gotNames := leading(len(got), func(k int) string { return got[k].Name })
-		wantLead, wantNames := leading(len(want[i]), func(k int) string { return want[i][k].Name })
+		wantLead, wantNames := leading(len(want[i]), func(k int) string { return want[i][k] })
 		if gotLead != wantLead || (wantLead < p.Limit && !slices.Equal(gotNames, wantNames)) {
 			t.Errorf("query %q limit %d: exact names lead %v, want %v", p.Query, p.Limit, gotNames, wantNames)
 		}
 		if p.Limit == 50 {
 			gotAll, wantAll := make([]string, len(got)), make([]string, len(got))
 			for k := range got {
-				gotAll[k], wantAll[k] = got[k].Name, want[i][k].Name
+				gotAll[k], wantAll[k] = got[k].Name, want[i][k]
 			}
-			slices.Sort(gotAll)
-			slices.Sort(wantAll)
 			if !slices.Equal(gotAll, wantAll) {
 				t.Errorf("query %q: matches %v, want %v", p.Query, gotAll, wantAll)
 			}

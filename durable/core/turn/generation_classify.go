@@ -137,9 +137,10 @@ func (r *run) classifyFailure(req requestInfo, message *jv.Object, settings Sett
 func (r *run) retryOrFail(req requestInfo, message *jv.Object, settings Settings, stop string, overflow bool) {
 	// An overflow is never retried: only a compaction can make the next request fit.
 	retry := stop == "error" && !overflow && IsRetryableAssistantError(message) && settings.RetryEnabled && req.attempt <= settings.MaxRetries
+	from := r.now()
 	until := 0.0
 	if retry {
-		until = r.now() + RetryDelayMs(settings.BaseDelayMs, settings.MaxAgentDelayMs, req.attempt)
+		until = from + RetryDelayMs(settings.BaseDelayMs, settings.MaxAgentDelayMs, req.attempt)
 	}
 	r.commitDone(func(tx *session.Tx, _ *jv.Object) (*jv.Object, error) {
 		// Read before the first table write; only a failure uses it.
@@ -159,7 +160,7 @@ func (r *run) retryOrFail(req requestInfo, message *jv.Object, settings Settings
 		}
 		if retry {
 			at, attempt := any(until), any(req.attempt)
-			if err := live.Set("generation", jobj("attempt", attempt, "retry", jobj("at", at, "error", str(message, "errorMessage")))); err != nil {
+			if err := live.Set("generation", jobj("attempt", attempt, "retry", jobj("from", from, "at", at, "error", str(message, "errorMessage")))); err != nil {
 				return nil, err
 			}
 			cp := jobj("phase", phaseRetry, "attempt", attempt)

@@ -3013,12 +3013,6 @@ snippet = "return int64(f), true"
 
 [[hit]]
 check = "numbers"
-file = "coding/extension/builtin/codemode/description.go"
-func = "CreateDescription"
-snippet = "cost: int(math.Ceil(float64(jsstring.Length(section)) / charsPerToken)),"
-
-[[hit]]
-check = "numbers"
 file = "coding/extension/builtin/codemode/execute.go"
 func = "truncateOutput"
 snippet = "headChars := budget / 2"

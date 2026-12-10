@@ -1944,8 +1944,8 @@
  "packages/chord/src/host/query-reader.ts": [
   {
    "file": "chord/next/host/host_query_reader.go",
-   "old": "\tcase readerReading:\n\t\tr.reread()",
-   "new": "\tcase readerReading:\n\t\treturn"
+   "new": "\tcase readerReading:\n\t\treturn",
+   "old": "\tcase readerReading:\n\t\tr.reread()"
   }
  ],
  "packages/chord/src/host/read-declarations.ts": [
@@ -2695,6 +2695,13 @@
    "old": "\t\tif dependents := source.DependentSet(); dependents != nil {\n\t\t\tdependents.Add(d)\n\t\t}"
   }
  ],
+ "packages/chord/src/state/first-outcomes.ts": [
+  {
+   "file": "chord/next/state/first_outcomes.go",
+   "new": "if source.Start().Kind == StartNone {",
+   "old": "if source.Start().Kind != StartNone {"
+  }
+ ],
  "packages/chord/src/state/framed.ts": [
   {
    "file": "chord/next/state/framed.go",
@@ -3229,8 +3236,8 @@
  "packages/chord/test/examples/04-watches.ts": [
   {
    "file": "chord/next/state/derive.go",
-   "old": "\t\tif beforeKind != framedTold && d.kind == deriveFailed {\n\t\t\td.FailWatches(err, ctx)\n\t\t}",
-   "new": "\t\tif beforeKind != framedTold && d.kind == deriveFailed {\n\t\t\t_ = err\n\t\t}"
+   "new": "\t\tif beforeKind != framedTold && d.kind == deriveFailed {\n\t\t\t_ = err\n\t\t}",
+   "old": "\t\tif beforeKind != framedTold && d.kind == deriveFailed {\n\t\t\td.FailWatches(err, ctx)\n\t\t}"
   }
  ],
  "packages/chord/test/examples/05-errors.ts": [
@@ -3460,6 +3467,13 @@
    "file": "codemode/cloudflare/cloudflare.go",
    "new": "\tcodemode.ServeRemote(ctx, request, exchange, codemode.ServeOptions{MaxInterruptBudget: budget})",
    "old": "\tcodemode.ServeRemote(ctx, request, exchange, codemode.ServeOptions{MaxInterruptBudget: budget, MaxMemoryLimitBytes: memory})"
+  }
+ ],
+ "packages/codemode/src/ranking.ts": [
+  {
+   "file": "codemode/ranking.go",
+   "new": "return normalized == query && strings.HasSuffix(normalized, \"__\"+query)",
+   "old": "return normalized == query || strings.HasSuffix(normalized, \"__\"+query)"
   }
  ],
  "packages/codemode/src/runtime/inline.ts": [
@@ -4859,6 +4873,13 @@
    "old": "\ts.notify(\"Unloaded \" + model.ID)"
   }
  ],
+ "packages/coding-agent/src/extensions/llama/model-kind.ts": [
+  {
+   "file": "internal/codingagent/llama/model_kind.go",
+   "new": "repos := presetRepos(catalog, \"--hf-repo-none\")",
+   "old": "repos := presetRepos(catalog, \"--hf-repo\")"
+  }
+ ],
  "packages/coding-agent/src/extensions/llama/provider.ts": [
   {
    "file": "internal/codingagent/llama/provider.go",
@@ -5719,8 +5740,8 @@
  "packages/durable/src/harness/submissions.ts": [
   {
    "file": "durable/harness/submissions.go",
-   "new": "strings.HasPrefix(entry.Kind, \"pj.\")",
-   "old": "strings.HasPrefix(entry.Kind, \"pi.\")"
+   "new": "if entry.Kind == \"nonexistent\" {",
+   "old": "if entry.Kind == \"\" {"
   }
  ],
  "packages/durable/src/harness/util.ts": [

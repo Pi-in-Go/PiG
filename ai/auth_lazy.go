@@ -12,6 +12,7 @@ type LazyOAuthInput struct {
 	Name           string
 	IsSubscription bool
 	LoginLabel     string
+	SignedInLabel  string
 	// Load returns the flow. It runs at most once, at the first Login, Refresh or ToAuth; its error is returned by every one of those calls, as a rejected promise stays rejected.
 	Load func() (*OAuthAuth, error)
 }
@@ -21,7 +22,7 @@ type LazyOAuthInput struct {
 // upstream: packages/ai/src/auth/helpers.ts:40 (lazyOAuth)
 func LazyOAuth(input LazyOAuthInput) *OAuthAuth {
 	lazy := &lazyOAuth{
-		auth: OAuthAuth{Name: input.Name, IsSubscription: input.IsSubscription, LoginLabel: input.LoginLabel},
+		auth: OAuthAuth{Name: input.Name, IsSubscription: input.IsSubscription, LoginLabel: input.LoginLabel, SignedInLabel: input.SignedInLabel},
 		load: input.Load,
 	}
 	lazy.auth.Login, lazy.auth.Refresh, lazy.auth.ToAuth = lazy.login, lazy.refresh, lazy.toAuth

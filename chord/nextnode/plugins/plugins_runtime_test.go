@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/chord/next/host"
+	"github.com/Pi-in-Go/PiG/chord/next/surfaces"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/build"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
 )
@@ -217,6 +218,58 @@ func TestRuntimeKeepsTheLoadedFacetOfAPluginWhoseNewBuildOrEvaluationFailedAnAdd
 	}
 	if got := h.label("a"); got != "a1" {
 		t.Fatalf("label a = %q, want a1", got)
+	}
+}
+
+// runtime.test.ts › loading and reloading with complete sets › evaluates the same script anew when shipped from another
+// plugin directory, so pluginFile names the new one; the same directory keeps the facet (ERNDL-1548).
+func TestRuntimeEvaluatesTheSameScriptAnewWhenShippedFromAnotherPluginDirectorySoPluginFileNamesTheNewOneTheSameDirectoryKeepsTheFacet(t *testing.T) {
+	source := strings.Join([]string{
+		`import { constant, defineFacet, local, str } from "@earendil-works/chord";`,
+		`import { pluginFile } from "@earendil-works/chord/plugins";`,
+		`const Item = local("test.reader", { version: 1, params: {}, members: { label: str() } });`,
+		`export default defineFacet((host) => host.serve(Item, () => ({ label: constant(pluginFile("notes.txt")) })));`,
+	}, "\n")
+	first, second := tempRoot(t), tempRoot(t)
+	pcPluginSource(t, first, "reader", source)
+	pcPluginSource(t, second, "reader", source)
+	fromFirst, fromSecond := pcShipped(t, first), pcShipped(t, second)
+	// One content digest: only the directory tells them apart.
+	if fromSecond[0].Built.Digest != fromFirst[0].Built.Digest {
+		t.Fatalf("digests differ: %q vs %q", fromSecond[0].Built.Digest, fromFirst[0].Built.Digest)
+	}
+	h := pcRuntimeLoad(t, fromFirst, "")
+	if got, want := h.label("reader"), filepath.Join(fromFirst[0].Plugin.Dir, "notes.txt"); got != want {
+		t.Fatalf("label after load = %q, want %q", got, want)
+	}
+	again, err := h.runtime.Reload(h.node, pcShipped(t, first), background)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantNone := host.PluginChanges{Added: []string{}, Changed: []string{}, Removed: []string{}}
+	if !reflect.DeepEqual(again.Plugins, wantNone) {
+		t.Fatalf("same-dir reload plugins = %+v, want %+v", again.Plugins, wantNone)
+	}
+	moved, err := h.runtime.Reload(h.node, fromSecond, background)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMoved := host.PluginChanges{Added: []string{}, Changed: []string{"@test/reader"}, Removed: []string{}}
+	if !reflect.DeepEqual(moved.Plugins, wantMoved) {
+		t.Fatalf("other-dir reload plugins = %+v, want %+v", moved.Plugins, wantMoved)
+	}
+	if got, want := h.label("reader"), filepath.Join(fromSecond[0].Plugin.Dir, "notes.txt"); got != want {
+		t.Fatalf("label after move = %q, want %q", got, want)
+	}
+	runs, err := h.runtime.Runs(h.node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRuns := map[string]surfaces.LoadedScript{
+		"@test/reader": {Digest: fromSecond[0].Built.Digest, Dir: fromSecond[0].Plugin.Dir},
+	}
+	if !reflect.DeepEqual(runs, wantRuns) {
+		t.Fatalf("runs = %+v, want %+v", runs, wantRuns)
 	}
 }
 

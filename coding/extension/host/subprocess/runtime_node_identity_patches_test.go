@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -63,10 +64,36 @@ var vendoredIdentityPatches = map[string][][2]string{
 	},
 }
 
+// vendoredIdentityRegexPatches holds identity patches whose upstream literal
+// contains a secret or variable value matched by pattern rather than repeated
+// verbatim (e.g. Pi's Google OAuth client in client-identity.js, D26).
+var vendoredIdentityRegexPatches = map[string][]struct {
+	re   *regexp.Regexp
+	repl string
+}{
+	"pi-coding-agent/core/client-identity.js": {
+		{
+			re: regexp.MustCompile(`export const PI_GOOGLE_AI_ULTRA_CLIENT = \{\n\s+clientId: "[^"]+",\n\s+clientSecret: "[^"]+",\n\};`),
+			repl: "// pig divergence (D26, D65): PiG's product identity replaces Pi's; see automation/gen/pi-identity-patches.mjs.\n" +
+				"export const PI_GOOGLE_AI_ULTRA_CLIENT = {\n" +
+				"    clientId: process.env.PIG_GOOGLE_AI_ULTRA_CLIENT_ID ?? \"\",\n" +
+				"    clientSecret: process.env.PIG_GOOGLE_AI_ULTRA_CLIENT_SECRET ?? \"\",\n" +
+				"};",
+		},
+	},
+}
+
 // applyVendoredIdentityPatches returns want with the file's identity patches
 // applied, requiring every pinned line to be present.
 func applyVendoredIdentityPatches(t *testing.T, path string, want []byte) []byte {
 	t.Helper()
+	for _, patch := range vendoredIdentityRegexPatches[path] {
+		if len(patch.re.FindAll(want, -1)) != 1 {
+			t.Errorf("pinned %s no longer matches the identity pattern %q: update automation/gen/pi-identity-patches.mjs", path, patch.re.String())
+			continue
+		}
+		want = patch.re.ReplaceAllLiteral(want, []byte(patch.repl))
+	}
 	for _, patch := range vendoredIdentityPatches[path] {
 		if !bytes.Contains(want, []byte(patch[0])) {
 			t.Errorf("pinned %s no longer contains the identity literal %q: update automation/gen/pi-identity-patches.mjs", path, patch[0])

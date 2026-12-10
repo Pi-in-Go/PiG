@@ -136,6 +136,7 @@ type OAuthAuth struct {
 	Name           string
 	IsSubscription bool
 	LoginLabel     string
+	SignedInLabel  string
 	Login          func(context.Context, AuthInteraction, LoginOptions) (Credential, error)
 	Refresh        func(ctx context.Context, credential Credential) (Credential, error)
 	ToAuth         func(credential Credential) (ModelAuth, error)

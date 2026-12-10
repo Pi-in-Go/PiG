@@ -322,15 +322,15 @@ func inputDraft(draft Draft, now float64) *jv.Object {
 	return withInputModel(PickInputEntry(draft.Entry), UserDraft(draft.Content, now))
 }
 
-// checkInputEntry rejects an input entry whose kind is not a non-empty string outside the pi. prefix, as a TypeError
+// checkInputEntry rejects an input entry whose kind is not a non-empty string, as a TypeError
 // (submissions.ts checkInputEntry).
 func checkInputEntry(entry *jv.Object) error {
 	kind, has := entry.Get("kind")
-	if s, ok := kind.(string); !ok || s == "" || strings.HasPrefix(s, "pi.") {
+	if s, ok := kind.(string); !ok || s == "" {
 		if !has {
-			return session.NewTypeError("An input entry's kind must be a non-empty string not starting with \"pi.\", got undefined")
+			return session.NewTypeError("An input entry's kind must be a non-empty string, got undefined")
 		}
-		return session.NewTypeError("An input entry's kind must be a non-empty string not starting with \"pi.\", got " + jsString(kind))
+		return session.NewTypeError("An input entry's kind must be a non-empty string, got " + jsString(kind))
 	}
 	return nil
 }

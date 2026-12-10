@@ -165,8 +165,9 @@ func TestProviderEvents(t *testing.T) {
 			s := matchServer(t, rawLinkedOptions{})
 			provHoldMatch(t, s.Peer, 0)
 			provHoldMatch(t, s.Peer, 1)
-			s.Peer.Next("bound")
-			s.Peer.Next("bound")
+			if got := boundHolds(s.Peer, 2); !slices.Equal(got, []int{0, 1}) {
+				t.Fatalf("bound holds = %v, want [0 1]", got)
+			}
 			// Pi's `await peer.next` lets the peer's acks reach the host: both window slots (two `bound`) are free again before
 			// the turn, so the state goes out at once and not behind the window.
 			settle(s.Peer)
@@ -204,9 +205,10 @@ func TestProviderEvents(t *testing.T) {
 		// the event message overtakes it. The same order here.
 		t.Run("send a flush's events before the state held back by a full state window, which goes when a slot frees", func(t *testing.T) {
 			s := matchServer(t, rawLinkedOptions{NoAck: true})
+			// Two turns: two bounds fill the window.
 			provHoldMatch(t, s.Peer, 0)
-			provHoldMatch(t, s.Peer, 1)
 			s.Peer.Next("bound")
+			provHoldMatch(t, s.Peer, 1)
 			s.Peer.Next("bound")
 			settle(s.Peer)
 			forgetReceived(s.Peer)
@@ -241,21 +243,30 @@ func TestProviderEvents(t *testing.T) {
 			requireEqual(t, "origins", got, [][2]int{{-1, 1}, {3, 1}})
 		})
 
-		// Ports "send nothing to a variant without the member, and none before a bound the state window holds back".
-		t.Run("send nothing to a variant without the member, and none before a bound the state window holds back", func(t *testing.T) {
+		// Ports "send nothing to a binding before its bound: a first bound past the full window gets the events after it".
+		t.Run("send nothing to a binding before its bound: a first bound past the full window gets the events after it", func(t *testing.T) {
 			s := matchServer(t, rawLinkedOptions{NoAck: true, Child: ownerPrincipal()})
 			provHoldMatch(t, s.Peer, 0)
 			s.Peer.Next("bound")
-			// The window's two slots: the bound and a state, unacknowledged; a new hold's bound waits.
+			// The window's two slots: the bound and a state, unacknowledged; a new hold's bound is an answer, past it.
 			hostTurn(s.Server, func() { must(t, s.Probe.score(0).Set(1.0)) })
 			s.Peer.Next("state")
-			provHoldMatch(t, s.Peer, 1)
+			hostTurn(s.Server, func() {
+				hl := s.Server.(*chordHost).links[0]
+				params, err := link.JsonPart(jsonObject("id", float64(1)))
+				must(t, err)
+				must(t, hl.hold(&link.HoldMessage{
+					Hold: 1, Type: Match.Name, Version: Match.Version, Fingerprint: Match.Fingerprint,
+					Params: params, Address: serverWireAddress,
+				}))
+				must(t, s.Probe.paddle(0).Emit(sample(1)))
+			})
 			settle(s.Peer)
-			hostTurn(s.Server, func() { must(t, s.Probe.paddle(0).Emit(sample(1))) })
-			settle(s.Peer)
+			// The emit came before hold 1's bound (sent at the end of the turn it bound in): hold 0 only.
 			requireEqual(t, "holds", eventHolds(takeEvents(s.Peer)), [][]int{{0}})
-			s.Peer.Ack(link.Optional[int]{})
-			s.Peer.Next("bound")
+			if got := boundEntryIDs(s.Peer.Next("bound").(*link.BoundMessage)); !slices.Equal(got, []int{1}) {
+				t.Fatalf("bound holds = %v, want [1]", got)
+			}
 			hostTurn(s.Server, func() { must(t, s.Probe.paddle(0).Emit(sample(2))) })
 			settle(s.Peer)
 			requireEqual(t, "holds", eventHolds(takeEvents(s.Peer)), [][]int{{0, 1}})
@@ -489,8 +500,9 @@ func TestProviderEvents(t *testing.T) {
 			s := matchServer(t, rawLinkedOptions{})
 			provHoldMatch(t, s.Peer, 0)
 			provHoldMatch(t, s.Peer, 1)
-			s.Peer.Next("bound")
-			s.Peer.Next("bound")
+			if got := boundHolds(s.Peer, 2); !slices.Equal(got, []int{0, 1}) {
+				t.Fatalf("bound holds = %v, want [0 1]", got)
+			}
 			hostTurn(s.Server, func() { must(t, s.Probe.paddle(0).Emit(sample(1))) })
 			settle(s.Peer)
 			if got := len(takeEvents(s.Peer)); got != 1 {

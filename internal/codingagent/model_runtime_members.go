@@ -37,7 +37,7 @@ func (r *ModelRegistry) ModelProviderIDs() []string {
 	}
 	fileLoaded := r.config != nil
 	r.mu.RUnlock()
-	builtin := ai.ListProviders()
+	builtin := runtimeBuiltinProviderIDs()
 	native := r.nativeCollectionProviderIDs()
 	return slices.DeleteFunc(r.modelProviderIDs(), func(id string) bool {
 		// A models.json that failed to parse or validate defines no provider; one that did names its providers even when they compose to nothing (ModelConfig.load).

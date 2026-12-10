@@ -20,11 +20,12 @@ import {
   isToolModifier,
   markRuntimeStreamFunction,
   time
-} from "./chunk-WIU7ZYPL.js";
+} from "./chunk-2TDKDAZT.js";
 import {
   ModelRuntime,
-  getBranchSelection
-} from "./chunk-VOBPK4TQ.js";
+  getBranchSelection,
+  getClientIdentity
+} from "./chunk-RZXE6KD4.js";
 import {
   createBashTool,
   createCodingTools,
@@ -39,7 +40,7 @@ import {
   withFileMutationQueue
 } from "./chunk-U6GYREBA.js";
 import "./chunk-PNTN457B.js";
-import "./chunk-VGQVQTNM.js";
+import "./chunk-NU2GP45W.js";
 import "./chunk-EXJOO6OE.js";
 import "./chunk-LSKCOARN.js";
 import {
@@ -47,7 +48,6 @@ import {
 } from "./chunk-N5JUSVRL.js";
 import "./chunk-6NT6WWY6.js";
 import {
-  VERSION,
   getAgentDir,
   resolvePath
 } from "./chunk-DJMRY3QF.js";
@@ -59,20 +59,6 @@ import {
 import { join } from "node:path";
 import { Agent, setDefaultStreamFn } from "../../pi-agent-core/index.js";
 import { clampThinkingLevel, streamSimple } from "../../pi-ai/sdk-bundle/compat.js";
-
-// pi-dist/pi-coding-agent/core/client-identity.js
-import { PI_ATTRIBUTION } from "../../pi-ai/sdk-bundle/index.js";
-function getClientIdentity() {
-  return {
-    userAgent: "detailed",
-    // pig divergence (D26, D65): PiG's product identity replaces Pi's; see automation/gen/pi-identity-patches.mjs.
-    version: process.env.PIG_PRODUCT_VERSION ?? VERSION,
-    attribution: PI_ATTRIBUTION
-  };
-}
-__name(getClientIdentity, "getClientIdentity");
-
-// pi-dist/pi-coding-agent/core/sdk.js
 setDefaultStreamFn(streamSimple);
 function getDefaultAgentDir() {
   return getAgentDir();

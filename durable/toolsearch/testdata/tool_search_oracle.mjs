@@ -20,7 +20,7 @@ module.registerHooks({
 		return next(specifier, context);
 	},
 });
-const search = await import(pathToFileURL(`${packages}durable/src/search.ts`).href);
+const search = await import(pathToFileURL(`${packages}codemode/src/ranking.ts`).href);
 const toolSearch = await import(pathToFileURL(`${packages}durable/src/tool-search/tool-search.ts`).href);
 const tool = toolSearch.createToolSearchTool();
 const extension = toolSearch.createToolSearchExtension();

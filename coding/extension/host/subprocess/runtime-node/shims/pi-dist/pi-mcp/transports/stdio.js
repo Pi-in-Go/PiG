@@ -104,6 +104,10 @@ export class StdioTransport extends TransportEvents {
         child.stderr?.on("data", (chunk) => this.lines.readStderr(chunk));
         child.stderr?.on("error", (error) => this.emitError(error));
         child.on("close", () => {
+            // A server that ended on its own can leave children behind (a wrapper's server, a helper with pipes of
+            // its own); `close()` signals the group only while it knows the child.
+            if (!this.closed && USE_PROCESS_GROUPS)
+                killProcessTree(child, "SIGTERM");
             this.child = undefined;
             this.lines.end();
             this.emitClose();

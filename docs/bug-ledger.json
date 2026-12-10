@@ -1881,6 +1881,26 @@
       ]
     },
     {
+      "id": "BF-086d180",
+      "title": "Terminate the process group of a stdio MCP server that exited on its own so orphaned child processes do not…",
+      "symptom": "Terminate the process group of a stdio MCP server that exited on its own so orphaned child processes do not linger (Pi v1.9.0).",
+      "rootCause": "StdioTransport only killed the process group on explicit Close, leaving grandchild processes alive when the server wrapper exited on its own",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Terminate the process group of a stdio MCP server that exited on its own so orphaned child processes do not linger (Pi v1.9.0).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "086d180822",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-0885ded",
       "title": "A connection to an extension process ends when it is closed or fails even while the host's queue of incoming…",
       "symptom": "A connection to an extension process ends when it is closed or fails even while the host's queue of incoming frames is full.",
@@ -8146,8 +8166,7 @@
         }
       ],
       "tests": [
-        "coding/codemode_output_summary_test.go::TestCodemodeSummarizesUnionAndMultiLineOutputTypesInsteadOfInliningThem",
-        "coding/extension/builtin/codemode/reach_describe_test.go::TestDescribeOutputDescribesTheFieldsOfObjectFieldsOneLevelDeep"
+        "coding/codemode_output_summary_test.go::TestCodemodeSummarizesUnionAndMultiLineOutputTypesInsteadOfInliningThem"
       ]
     },
     {
@@ -22075,6 +22094,27 @@
       ]
     },
     {
+      "id": "BF-58f7044",
+      "title": "Warn when `keybindings.json` cannot be parsed instead of silently ignoring parse errors (Pi v1.9.0, #12818)",
+      "symptom": "Warn when `keybindings.json` cannot be parsed instead of silently ignoring parse errors (Pi v1.9.0, #12818).",
+      "rootCause": "keybindings loader discarded JSON parse failures without recording a load error for interactive mode to surface",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Warn when `keybindings.json` cannot be parsed instead of silently ignoring parse errors (Pi v1.9.0, #12818).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "58f7044001",
+          "date": "2026-12-08",
+          "pr": "12818"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-58f8238",
       "title": "Nightly `windows-concurrency-stress` now restores and links the cached Windows pinned Pi oracle before…",
       "symptom": "Nightly `windows-concurrency-stress` now restores and links the cached Windows pinned Pi oracle before running `automation/ci/windows-concurrency-stress.sh`, fixing missing `proper-lockfile` module failures in Go+Pi lock interop tests, and scheduled `ci.yml` / `nightly.yml` runs skip redundant work on an unchanged `main` while preserving the 5-day cache refresh cadence and stochastic nightly jobs.",
@@ -22505,6 +22545,25 @@
         "internal/execfile/execfile_unix_test.go::TestStartAfterWriteIsNeverBusy",
         "internal/execfile/execfile_unix_test.go::TestWriteLeavesNoDescriptorOpen"
       ]
+    },
+    {
+      "id": "BF-5ad8fd2",
+      "title": "fix(chord): bind loaded facets to plugin directory and track LoadedScript in runs (ERNDL-1548)",
+      "symptom": "fix(chord): bind loaded facets to plugin directory and track LoadedScript in runs (ERNDL-1548)",
+      "rootCause": "Port upstream ERNDL-1548 (,,): - Add surfaces.LoadedScript {Digest, Dir}, SetEntry.Dir, and LoadedFacets.Scripts() - Re-evaluate loaded facets on reload when either digest or plugin dir changes - Update PluginRuntime.Runs, NodeHost runs wire/snapshot, and vendored TS runtime/loaded/client/index + manifest hashes - Update workers.Runs, StartSet.Scripts, SameStart, RunsAll, and control JSON encoding to compare {Digest, Dir}",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "5ad8fd28b8",
+          "date": "2026-12-08"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-5af3a18",
@@ -23781,7 +23840,6 @@
         "codemode/declarations_test.go::TestResolveSchemaRefReturnsNothingForRemoteMissingAndMalformedReferences",
         "codemode/upstream_oracle_test.go::TestSchemaToTypeMatchesPi",
         "codemode/upstream_oracle_test.go::TestToolOutputTypeMatchesPi",
-        "coding/extension/builtin/codemode/description_helpers_test.go::TestMalformedRefInAToolSchemaRendersAsUnknownInTheDescription",
         "coding/extension/builtin/codemode/schema_uri_error_test.go::TestExecuteRunsWithAToolSchemaWithMalformedRefEncoding",
         "coding/extension/builtin/codemode/tool_refs_pi_test.go::TestDescribeOutputSummarizesFieldsBehindLocalSchemaReferences",
         "coding/extension/builtin/toolsearch/schema_refs_pi_test.go::TestSchemaRefsFollowsEscapedPointerSegments",
@@ -34518,6 +34576,25 @@
         "internal/weburl/weburl_test.go::TestWebURL",
         "internal/weburl/weburl_test.go::TestWebURLMatchesNode"
       ]
+    },
+    {
+      "id": "BF-7f6fdef",
+      "title": "fix(durable): minimal patching for out-of-order prompt sections and tools (ERNDL-1609)",
+      "symptom": "fix(durable): minimal patching for out-of-order prompt sections and tools (ERNDL-1609)",
+      "rootCause": "Ports upstream +: - Replace planTools and order-rewriting planSections with minimal section patching and ai.GetToolStateChanges in PlanSystemEntry. - Keep PlanSystemEntries wrapper for existing callers (e.g. prompt_pi_oracle_test.go). - Update GenerationTask prepare phase and thresholdCompaction to take a single optional *SystemDraft.",
+      "rootCauseSource": "commit",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "7f6fdefc7c",
+          "date": "2026-12-09"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-7f9ca19",
@@ -73367,7 +73444,7 @@
   "exemptCommits": {
     "Failure found by the integration build of unreleased work": 2,
     "Fix reverted before release": 2,
-    "Follow-up to unreleased work": 53,
+    "Follow-up to unreleased work": 54,
     "Repair of a merge between development branches": 9,
     "Review follow-up to unreleased work": 4,
     "test-only": 1

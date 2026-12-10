@@ -67,10 +67,14 @@ const (
 	RuleSetModelObject          = "set-model-takes-model-object"
 	RuleSettingsNotices         = "settings-manager-notices"
 	RuleInstallTelemetryRemoved = "settings-manager-install-telemetry-removed"
+	RuleFuzzyFilterPenalty      = "tui-fuzzy-filter-penalty"
 )
 
 // markdownTransformerSymbol names the changed method as apidiff reports it.
 const markdownTransformerSymbol = "(*Extension).MarkdownTransformer"
+
+// fuzzyFilterSymbol names the changed tui.FuzzyFilter function as apidiff reports it.
+const fuzzyFilterSymbol = "./tui.FuzzyFilter"
 
 // Getter is one Context method that gained an error result. Params is the
 // parameter list and Old and New are the result lists, as Go writes them.
@@ -303,6 +307,14 @@ func Rules() []Rule {
 			Changes: []Change{
 				{Symbol: "SettingsManager.GetEnableInstallTelemetry", Old: "func() (bool, error)", New: "removed", Since: "0.9.0"},
 				{Symbol: "SettingsManager.SetEnableInstallTelemetry", Old: "func(bool) error", New: "removed", Since: "0.9.0"},
+			},
+		},
+		{
+			ID:      RuleFuzzyFilterPenalty,
+			Summary: "tui.FuzzyFilter takes an optional trailing penalty callback",
+			Remedy:  "A call `tui.FuzzyFilter(items, query, getText)` still compiles with no penalty. To penalize matches, pass a trailing `func(T) float64` argument. Only a use of `tui.FuzzyFilter` as a function value with the three-parameter signature fails to compile: give it the signature func([]T, string, func(T) string, ...func(T) float64) []T.",
+			Changes: []Change{
+				{Symbol: fuzzyFilterSymbol, Old: "func([]T, string, func(T) string) []T", New: "func([]T, string, func(T) string, ...func(T) float64) []T", Since: "0.9.6"},
 			},
 		},
 	}

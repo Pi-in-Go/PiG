@@ -2,7 +2,7 @@
 
 # Extension SDK surface matrix
 
-Every extension-facing surface of Pi 1.8.0's extension API, and how each PiG extension runtime realizes it. The rows come from Pi's `packages/coding-agent/src/core/extensions/types.ts` and the declarations it re-exports or exposes through its members (`EventBus`, `ExecOptions`/`ExecResult`, `CacheWarmingDecisionEvent`, `ReadonlySessionManager`, `ModelRegistry`, `Theme`, `AgentToolResult`), read from `.upstream/v1.8.0`.
+Every extension-facing surface of Pi 1.9.0's extension API, and how each PiG extension runtime realizes it. The rows come from Pi's `packages/coding-agent/src/core/extensions/types.ts` and the declarations it re-exports or exposes through its members (`EventBus`, `ExecOptions`/`ExecResult`, `CacheWarmingDecisionEvent`, `ReadonlySessionManager`, `ModelRegistry`, `Theme`, `AgentToolResult`), read from `.upstream/v1.9.0`.
 
 A cell's status comes from the runtime itself: the Go SDK's exported identifiers, the Rust SDK's `pub` items, the Python SDK's classes, members and parameters and the Lisp SDK's exported symbols and the keyword and optional parameters of its exported functions, read from their source, and the Node runtime's objects, read by instantiating the runtime in Node (`test/parity/cmd/sdksurface/probe.mjs`), plus the properties it reads from an extension's definitions. [`test/parity/ledgers/sdk-surface.toml`](../test/parity/ledgers/sdk-surface.toml) names the symbol where a language's naming differs from the default rule and says why a realization is a stand-in; a named symbol that does not exist is `missing`. Payload, result and option fields that cross the subprocess wire are also checked against the host's Go decoding type, so a field an SDK sends but the host drops is `missing`. The PiG additive sections list surfaces PiG adds where Pi has none, such as the component kit (D107); the map names each one's symbols, and its cells are classified the same way.
 
@@ -10,7 +10,7 @@ A cell's status comes from the runtime itself: the Go SDK's exported identifiers
 - `stand-in/partial`: the symbol exists; the note says what differs and why.
 - `missing`: no symbol. Each missing cell is listed in [`test/parity/sdk-surface-exceptions.toml`](../test/parity/sdk-surface-exceptions.toml) with its reviewed reason, and `go test ./test/parity/cmd/sdksurface` fails on any other.
 
-The package sections list every runtime export of the modules Pi serves to extensions (`pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-ai/compat`, `pi-ai/models`, `pi-ai/providers/all`, `pi-agent-core`), from the compiler-derived inventory of Pi's `.d.ts` files (`test/parity/interfaces/upstream-v1.8.0.json`), and every public instance member of each exported class represented by that inventory. Static factories and overload-specific reachability are outside this probe. Only the Node runtime imports these modules. The probe loads each module the runtime serves and classifies every value by where its code lives, using the V8 inspector's function locations:
+The package sections list every runtime export of the modules Pi serves to extensions (`pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-ai/compat`, `pi-ai/models`, `pi-ai/providers/all`, `pi-agent-core`), from the compiler-derived inventory of Pi's `.d.ts` files (`test/parity/interfaces/upstream-v1.9.0.json`), and every public instance member of each exported class represented by that inventory. Static factories and overload-specific reachability are outside this probe. Only the Node runtime imports these modules. The probe loads each module the runtime serves and classifies every value by where its code lives, using the V8 inspector's function locations:
 
 - `Pi's own code`: the function originates in the vendored pinned modules or their dependencies; host import rewrites can still affect behavior (D73).
 - `bridged`: PiG's implementation in the extension runtime, a line-for-line port or a host bridge, locked by the D73 tests (`TestNodeRuntimeShimsExportEveryPinnedPiValue`, `TestPiTuiComponentsMatchThePinnedPackage`, `TestPiAiUtilitiesMatchThePinnedPackage`, `TestPiThemeHelpersMatchThePinnedPackage`).
@@ -21,15 +21,15 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 
 ## Summary
 
-529 extension API surfaces:
+533 extension API surfaces:
 
 | Runtime | implemented | stand-in/partial | missing (all with a reviewed exception) |
 |---|---|---|---|
-| Node runtime | 502 | 26 | 1 |
-| Go | 506 | 23 | 0 |
-| Rust | 504 | 25 | 0 |
-| Python | 506 | 23 | 0 |
-| Lisp | 510 | 19 | 0 |
+| Node runtime | 506 | 26 | 1 |
+| Go | 510 | 23 | 0 |
+| Rust | 508 | 25 | 0 |
+| Python | 510 | 23 | 0 |
+| Lisp | 514 | 19 | 0 |
 
 35 PiG-only surfaces:
 
@@ -41,16 +41,16 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | Python | 35 | 0 | 0 |
 | Lisp | 35 | 0 | 0 |
 
-1668 package exports and class members, Node runtime:
+1671 package exports and class members, Node runtime:
 
 | Module | Pi's own code | bridged | stand-in | missing (all with a reviewed exception) |
 |---|---|---|---|---|
-| `pi-coding-agent` | 909 | 11 | 0 | 10 |
+| `pi-coding-agent` | 909 | 11 | 0 | 11 |
 | `pi-tui` | 374 | 1 | 0 | 1 |
 | `pi-ai` | 107 | 7 | 0 | 0 |
-| `pi-ai/compat` | 160 | 15 | 0 | 0 |
+| `pi-ai/compat` | 161 | 15 | 0 | 0 |
 | `pi-ai/models` | 16 | 0 | 0 | 0 |
-| `pi-ai/providers/all` | 12 | 0 | 0 | 0 |
+| `pi-ai/providers/all` | 13 | 0 | 0 | 0 |
 | `pi-agent-core` | 45 | 0 | 0 | 0 |
 
 ## pi (ExtensionAPI)
@@ -157,6 +157,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi.getAllTools → description` | `ExtensionAPI.getAllTools → description` | implemented `api.getAllTools` | implemented `ToolInfo.Description` | implemented `ToolInfo.description` | implemented `Context.get_all_tools` | implemented `pig:ctx-get-all-tools` |
 | `pi.getAllTools → promptGuidelines` | `ExtensionAPI.getAllTools → promptGuidelines` | implemented `api.getAllTools` | implemented `ToolInfo.PromptGuidelines` | implemented `ToolInfo.prompt_guidelines` | implemented `Context.get_all_tools` | implemented `pig:ctx-get-all-tools` |
 | `pi.getAllTools → parameters` | `ExtensionAPI.getAllTools → parameters` | implemented `api.getAllTools` | implemented `ToolInfo.Parameters` | implemented `ToolInfo.parameters` | implemented `Context.get_all_tools` | implemented `pig:ctx-get-all-tools` |
+| `pi.getAllTools → outputSchema` | `ExtensionAPI.getAllTools → outputSchema` | implemented `api.getAllTools` | implemented `ToolInfo.OutputSchema` | implemented `ToolInfo.output_schema` | implemented `Context.get_all_tools` | implemented `pig:ctx-get-all-tools` |
 | `pi.getAllTools → reachesTools` | `ExtensionAPI.getAllTools → reachesTools` | implemented `api.getAllTools` | implemented `ToolInfo.ReachesTools` | implemented `ToolInfo.reaches_tools` | implemented `Context.get_all_tools` | implemented `pig:ctx-get-all-tools` |
 | `pi.getAllTools → exposure` | `ExtensionAPI.getAllTools → exposure` | implemented `api.getAllTools` | implemented `ToolInfo.Exposure` | implemented `ToolInfo.exposure` | implemented `Context.get_all_tools` | implemented `pig:ctx-get-all-tools` |
 | `pi.getAllTools → namespace` | `ExtensionAPI.getAllTools → namespace` | implemented `api.getAllTools` | implemented `ToolInfo.Namespace` | implemented `ToolInfo.namespace` | implemented `Context.get_all_tools` | implemented `pig:ctx-get-all-tools` |
@@ -1355,6 +1356,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `provider model.contextWindow` | `ProviderModelConfig.contextWindow` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider model.maxTokens` | `ProviderModelConfig.maxTokens` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider model.samplingParams` | `ProviderModelConfig.samplingParams` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
+| `provider model.samplingParamsByThinkingLevel` | `ProviderModelConfig.samplingParamsByThinkingLevel` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider model.compat` | `ProviderModelConfig.compat` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider model.id` | `ProviderModelConfig.id` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider model.name` | `ProviderModelConfig.name` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
@@ -1363,6 +1365,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `provider model.inputLimits` | `ProviderModelConfig.inputLimits` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider model.cost` | `ProviderModelConfig.cost` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider model.headers` | `ProviderModelConfig.headers` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
+| `provider model.rank` | `ProviderModelConfig.rank` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
+| `provider model.label` | `ProviderModelConfig.label` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 | `provider model.output` | `ProviderModelConfig.output` | implemented `api.registerProvider` | implemented `Extension.RegisterProvider` | implemented `Extension::register_provider` | implemented `Extension.register_provider` | implemented `pig:register-provider` |
 
 ## Renderers
@@ -1770,6 +1774,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-coding-agent: KeybindingsManager.getDefinition` | `KeybindingsManager.getDefinition` | missing [exception](#exceptions) |
 | `pi-coding-agent: KeybindingsManager.getEffectiveConfig` | `KeybindingsManager.getEffectiveConfig` | missing [exception](#exceptions) |
 | `pi-coding-agent: KeybindingsManager.getKeys` | `KeybindingsManager.getKeys` | missing [exception](#exceptions) |
+| `pi-coding-agent: KeybindingsManager.getLoadError` | `KeybindingsManager.getLoadError` | missing [exception](#exceptions) |
 | `pi-coding-agent: KeybindingsManager.getResolvedBindings` | `KeybindingsManager.getResolvedBindings` | missing [exception](#exceptions) |
 | `pi-coding-agent: KeybindingsManager.getUserBindings` | `KeybindingsManager.getUserBindings` | missing [exception](#exceptions) |
 | `pi-coding-agent: KeybindingsManager.matches` | `KeybindingsManager.matches` | missing [exception](#exceptions) |
@@ -2973,6 +2978,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-ai/compat: getSystemMessageText` | `function getSystemMessageText` | Pi's own code |
 | `pi-ai/compat: getToolStateChanges` | `function getToolStateChanges` | Pi's own code |
 | `pi-ai/compat: googleGenerativeAIApi` | `variable googleGenerativeAIApi` | Pi's own code |
+| `pi-ai/compat: googleInteractionsApi` | `variable googleInteractionsApi` | Pi's own code |
 | `pi-ai/compat: googleVertexApi` | `variable googleVertexApi` | Pi's own code |
 | `pi-ai/compat: hasApi` | `function hasApi` | Pi's own code |
 | `pi-ai/compat: hasNonAdditiveToolChanges` | `function hasNonAdditiveToolChanges` | Pi's own code |
@@ -3073,6 +3079,7 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 | `pi-ai/providers/all: getBuiltinModelDataGeneratedAt` | `function getBuiltinModelDataGeneratedAt` | Pi's own code |
 | `pi-ai/providers/all: getBuiltinModels` | `function getBuiltinModels` | Pi's own code |
 | `pi-ai/providers/all: getBuiltinProviders` | `function getBuiltinProviders` | Pi's own code |
+| `pi-ai/providers/all: googleAiUltraProvider` | `function googleAiUltraProvider` | Pi's own code |
 | `pi-ai/providers/all: radiusProvider` | `function radiusProvider` | Pi's own code |
 
 ## Package exports: pi-agent-core

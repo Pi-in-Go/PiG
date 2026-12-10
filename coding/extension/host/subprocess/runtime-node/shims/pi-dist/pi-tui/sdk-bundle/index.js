@@ -84,7 +84,7 @@ function fuzzyMatch(query, text) {
   return { matches: true, score: swappedMatch.score + 5 };
 }
 __name(fuzzyMatch, "fuzzyMatch");
-function fuzzyFilter(items, query, getText) {
+function fuzzyFilter(items, query, getText, getPenalty) {
   if (!query.trim()) {
     return items;
   }
@@ -107,6 +107,8 @@ function fuzzyFilter(items, query, getText) {
       }
     }
     if (allMatch) {
+      if (getPenalty)
+        totalScore += getPenalty(item);
       results.push({ item, totalScore });
     }
   }

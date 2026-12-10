@@ -187,6 +187,38 @@ func TestAgentSessionMCPDeclaresDirectlyExposedMCPToolsToTheModel(t *testing.T) 
 	requireEqual(t, "result text", mcpText(h.toolResult(t, "mcp__docs__search")), "direct guide\ndirect faq")
 }
 
+// Ports agent-session-mcp.test.ts "reaches a direct MCP tool whose parameter names providers reject from codemode, and says so" (Pi 3775f0fa27).
+func TestAgentSessionMCPReachesADirectMCPToolWhoseParameterNamesProvidersRejectFromCodemodeAndSaysSo(t *testing.T) {
+	tools := append(slices.Clone(mcpServerTools), map[string]any{
+		"name":        "vector",
+		"description": "Vector search.",
+		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"$vectorSearch": map[string]any{}}},
+	})
+	h := setupMCP(t, extension.McpExposureDirect, func() []map[string]any { return tools }, mcpSessionOptions{builtInTools: []string{"tool_search"}})
+	h.respond(
+		mcpToolCalls(mcpToolCall{"tool_search", ai.JsonObject{"query": "vector"}}),
+		mcpCodemode("return await tools.mcp__docs__vector({});"),
+		mcpDone(),
+	)
+	h.prompt(t, "go")
+	// tool_search cannot declare it, and codemode is activated for it.
+	if slices.Contains(h.declaredToolNames(), "mcp__docs__vector") {
+		t.Errorf("declared tools = %v, want no mcp__docs__vector", h.declaredToolNames())
+	}
+	if slices.Contains(h.session.ActiveToolNames(), "mcp__docs__vector") {
+		t.Errorf("active tools = %v, want no mcp__docs__vector", h.session.ActiveToolNames())
+	}
+	if !slices.Contains(h.session.ActiveToolNames(), "codemode") {
+		t.Errorf("active tools = %v, want codemode", h.session.ActiveToolNames())
+	}
+	if !slices.Contains(h.calls.all(), "vector:{}") {
+		t.Errorf("calls = %v, want vector:{}", h.calls.all())
+	}
+	mcpWaitFor(t, "demoted tool notification", func() bool {
+		return strings.Contains(strings.Join(h.notes.all(), "\n"), "docs: vector only reachable from codemode (parameter names providers reject)")
+	})
+}
+
 // Pi 1.2.0 agent-session-mcp.test.ts "tells scripts what directly exposed MCP tools resolve to".
 func TestAgentSessionMCPTellsScriptsWhatDirectlyExposedMCPToolsResolveTo(t *testing.T) {
 	h := setupMCP(t, extension.McpExposureDirect, nil, mcpSessionOptions{})

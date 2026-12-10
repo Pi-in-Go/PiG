@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
@@ -318,11 +317,11 @@ func isSettledSubmission(record durable.SubmissionRecord) bool {
 	return record.Status == durable.SubmissionDone || record.Status == durable.SubmissionUnanswered
 }
 
-// checkInputEntry rejects an input entry whose kind is not a non-empty string outside the pi. prefix with a TypeError
+// checkInputEntry rejects an input entry whose kind is not a non-empty string with a TypeError
 // (submissions.ts checkInputEntry).
 func checkInputEntry(entry durable.InputEntry) error {
-	if entry.Kind == "" || strings.HasPrefix(entry.Kind, "pi.") {
-		return &TypeError{Message: "An input entry's kind must be a non-empty string not starting with \"pi.\", got " + entry.Kind}
+	if entry.Kind == "" {
+		return &TypeError{Message: "An input entry's kind must be a non-empty string, got " + entry.Kind}
 	}
 	return nil
 }

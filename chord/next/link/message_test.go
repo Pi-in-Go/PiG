@@ -52,6 +52,20 @@ func everyKind() []link.Message {
 		first,
 		withIncarnation,
 		onlyIncarnation,
+		// A relay's re-hold of a hold that had its first bound (ERNDL-1477), alone and after the other optional fields.
+		func() *link.HoldMessage {
+			m := hold(5, link.Text("{}"))
+			m.Rebind = true
+			return m
+		}(),
+		func() *link.HoldMessage {
+			m := hold(6, link.Text("{}"))
+			m.Incarnation = incarnation
+			m.Limit = some(9)
+			m.Follows = &link.FollowSet{Members: []int{1}, N: 300}
+			m.Rebind = true
+			return m
+		}(),
 		&link.ReleaseMessage{Hold: 0},
 		&link.CallMessage{Call: 3, Hold: 0, Method: 1, Args: link.Text(`{"text":"x"}`)},
 		&link.CallMessage{Call: 4, Hold: 0, Method: 0},
@@ -419,7 +433,7 @@ func TestTheBinaryCodec(t *testing.T) {
 		message := hold(0, link.Text("{}"))
 		message.Type = "t"
 		forged := append([]byte{}, enc(message)...)
-		forged[len(forged)-1] = 32
+		forged[len(forged)-1] = 64
 		_, err := binary.Decode(forged)
 		requireErrorContains(t, err, "unknown hold flags")
 	})

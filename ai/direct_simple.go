@@ -35,6 +35,9 @@ func streamSimpleAs(ctx context.Context, api API, model *Model, transcript Trans
 	if err := strippedDirectAPIError(api, model, options.Env); err != nil {
 		return nil, err
 	}
+	if api == APIGoogleInteractions {
+		return StreamSimpleGoogleInteractions(ctx, model, transcript, options)
+	}
 	key, err := directSimpleAPIKey(meta, options)
 	if err != nil {
 		// The module's streamSimple asserts the key before its stream exists (for example openai-completions.ts streamSimple), so lazyApi's setup rejects.
@@ -77,6 +80,9 @@ func directSimpleAPIKey(meta ProviderMetadata, options StreamOptions) (string, e
 		allowed = []string{"authorization", "x-api-key", "cf-aig-authorization"}
 	case APIOpenAICompletions, APIOpenAIResponses:
 		allowed = []string{"authorization", "cf-aig-authorization"}
+	case APIGoogleInteractions:
+		// upstream: packages/ai/src/api/google-interactions.ts:stream checks Authorization header inside its stream body.
+		return "", nil
 	}
 	for name, value := range options.Headers {
 		if value == nil || trimJSWhitespace(*value) == "" {
@@ -132,6 +138,8 @@ func directAPIProviderFor(api API, model *Model, key string, env ProviderEnv) (P
 		return NewGoogleProvider(GoogleConfig{ModelMetadata: model, APIKey: key, Model: model.ID, ProviderID: meta.ProviderID, BaseURL: meta.BaseURL, ExtraHeaders: meta.Headers, ThinkingLevelMap: model.ThinkingLevelMap}), nil
 	case APIGoogleVertex:
 		return NewGoogleVertexAPIProvider(GoogleVertexConfig{ModelMetadata: model, APIKey: key, Model: model.ID, ProviderID: meta.ProviderID, BaseURL: meta.BaseURL, Headers: meta.Headers, ThinkingLevelMap: model.ThinkingLevelMap})
+	case APIGoogleInteractions:
+		return NewGoogleInteractionsProvider(GoogleInteractionsConfig{ModelMetadata: model, Model: model.ID, ProviderID: meta.ProviderID, BaseURL: meta.BaseURL, ExtraHeaders: meta.Headers}), nil
 	case APIMistralConversations:
 		return NewMistralAPIProvider(MistralConfig{ModelMetadata: model, APIKey: key, Model: model.ID, ProviderID: meta.ProviderID, BaseURL: meta.BaseURL, ExtraHeaders: meta.Headers, Reasoning: meta.Reasoning})
 	default:
@@ -142,7 +150,7 @@ func directAPIProviderFor(api API, model *Model, key string, env ProviderEnv) (P
 // directAPIKnown reports whether directAPIProviderFor builds a provider for api: the cases of its switch.
 func directAPIKnown(api API) bool {
 	switch api {
-	case APIAnthropicMessages, APIOpenAICompletions, APIOpenAIResponses, APIAzureOpenAIResponses, APIOpenAICodexResponses, APIBedrockConverseStream, APIGoogleGenerativeAI, APIGoogleVertex, APIMistralConversations:
+	case APIAnthropicMessages, APIOpenAICompletions, APIOpenAIResponses, APIAzureOpenAIResponses, APIOpenAICodexResponses, APIBedrockConverseStream, APIGoogleGenerativeAI, APIGoogleVertex, APIGoogleInteractions, APIMistralConversations:
 		return true
 	}
 	return false

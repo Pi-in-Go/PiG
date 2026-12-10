@@ -89,8 +89,10 @@ export function fuzzyMatch(query, text) {
 /**
  * Filter and sort items by fuzzy match quality (best matches first).
  * Supports whitespace- and slash-separated tokens: all tokens must match.
+ * `getPenalty` adds to an item's match score (lower is better), which demotes the item
+ * among similar matches without hiding it.
  */
-export function fuzzyFilter(items, query, getText) {
+export function fuzzyFilter(items, query, getText, getPenalty) {
     if (!query.trim()) {
         return items;
     }
@@ -117,6 +119,8 @@ export function fuzzyFilter(items, query, getText) {
             }
         }
         if (allMatch) {
+            if (getPenalty)
+                totalScore += getPenalty(item);
             results.push({ item, totalScore });
         }
     }

@@ -29,19 +29,14 @@ type ModelSearchItem struct {
 // the name and label when present.
 func GetModelSearchText(item ModelSearchItem) string {
 	id, provider := item.ID, item.Provider
-	return id + " " + provider + " " + provider + "/" + id + " " + provider + " " + id + searchSuffix(item)
-}
-
-func searchSuffix(item ModelSearchItem) string {
-	name := ""
+	nameSep, labelSep := "", ""
 	if item.Name != "" {
-		name = " " + item.Name
+		nameSep = " "
 	}
-	label := ""
 	if item.Label != "" {
-		label = " " + item.Label
+		labelSep = " "
 	}
-	return name + label
+	return id + " " + provider + " " + provider + "/" + id + " " + provider + " " + id + nameSep + item.Name + labelSep + item.Label
 }
 
 // Half a word-boundary match per rank step: a lower rank wins among near-equal matches, while a
@@ -60,7 +55,14 @@ func GetModelSearchPenalty(rank float64) float64 {
 // out of the leading position.
 func GetModelSelectorSearchText(item ModelSearchItem) string {
 	id, provider := item.ID, item.Provider
-	return provider + " " + provider + "/" + id + " " + provider + " " + id + searchSuffix(item)
+	nameSep, labelSep := "", ""
+	if item.Name != "" {
+		nameSep = " "
+	}
+	if item.Label != "" {
+		labelSep = " "
+	}
+	return provider + " " + provider + "/" + id + " " + provider + " " + id + nameSep + item.Name + labelSep + item.Label
 }
 
 // splitModelLabel is upstream splitModelLabel: the lower-cased value split at every run of characters that are neither letters nor

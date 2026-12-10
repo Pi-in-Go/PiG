@@ -607,9 +607,9 @@ func TestAnInputEntryWhoseKindIsNotANonEmptyStringOutsidePiIsATypeErrorThatWrite
 	for _, tc := range []struct {
 		kind any
 		got  string
-	}{{float64(123), "123"}, {"", ""}, {"pi.user", "pi.user"}, {"pi.compaction", "pi.compaction"}, {nil, "null"}} {
+	}{{float64(123), "123"}, {"", ""}, {nil, "null"}} {
 		_, err := r.admit(inputAs("x", inputEntry(tc.kind, nil), ""), oneAtATime)
-		want := `An input entry's kind must be a non-empty string not starting with "pi.", got ` + tc.got
+		want := `An input entry's kind must be a non-empty string, got ` + tc.got
 		if err == nil || err.Error() != want || !errors.Is(err, session.ErrTypeError) {
 			t.Fatalf("kind %v: err = %v, want the TypeError %q", tc.kind, err, want)
 		}
@@ -625,10 +625,10 @@ func TestAnInputEntryWhoseKindIsNotANonEmptyStringOutsidePiIsATypeErrorThatWrite
 	known := dataWrite("n")
 	known.RequestID = new("r-known")
 	r.must(known, oneAtATime)
-	again := inputAs("x", inputEntry("pi.user", nil), "")
+	again := inputAs("x", inputEntry("", nil), "")
 	again.RequestID = new("r-known")
 	if _, err := r.admit(again, oneAtATime); !errors.Is(err, session.ErrTypeError) {
-		t.Fatalf("a known request ID with a pi. kind: err = %v, want the TypeError", err)
+		t.Fatalf("a known request ID with an empty kind: err = %v, want the TypeError", err)
 	}
 	// Writes keep their kinds.
 	r.must(write("self"), oneAtATime)

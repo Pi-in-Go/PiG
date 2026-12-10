@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
@@ -466,8 +467,8 @@ func TestProviderOneMessagePerLinkPerCommit(t *testing.T) {
 			for id := range 3 {
 				provHold(t, s.Peer, id, specOf(Notes), jsonObject("session", "S1"))
 			}
-			for range 3 {
-				s.Peer.Next("bound")
+			if got := boundHolds(s.Peer, 3); !slices.Equal(got, []int{0, 1, 2}) {
+				t.Fatalf("bound holds = %v, want [0 1 2]", got)
 			}
 			meter := nexttest.Metered(t)
 			store, err := s.Server.Get(background, Notes, jsonObject("session", "S1"), GetOptions{})
@@ -975,35 +976,6 @@ func TestProviderWindow(t *testing.T) {
 			requireStrings(t, windowedKinds(s.Peer), []string{"state"})
 		})
 
-		// Ports "lets a hold that binds while the window is full wait: the waiting state first, its bound at the next slot".
-		t.Run("lets a hold that binds while the window is full wait: the waiting state first, its bound at the next slot", func(t *testing.T) {
-			s := slowConsumer(t)
-			provHold(t, s.Peer, 0, specOf(Notes), jsonObject("session", "S1"))
-			s.Peer.Next("bound")
-			addNote(t, s.Server, "S1", "a")
-			addNote(t, s.Server, "S1", "b")
-			provHold(t, s.Peer, 1, specOf(Notes), jsonObject("session", "S1"))
-			settle(s.Peer)
-			requireStrings(t, windowedKinds(s.Peer), []string{"state"})
-			s.Peer.Ack(link.Optional[int]{})
-			settle(s.Peer)
-			requireStrings(t, windowedKinds(s.Peer), []string{"state", "state"})
-			addNote(t, s.Server, "S1", "c")
-			s.Peer.Ack(link.Optional[int]{})
-			settle(s.Peer)
-			// Hold 1's snapshot is taken now, with every commit so far.
-			var bound *link.BoundMessage
-			for _, message := range s.Peer.Received() {
-				if candidate, ok := message.(*link.BoundMessage); ok {
-					bound = candidate
-				}
-			}
-			if bound == nil || len(bound.Holds) != 1 || bound.Holds[0].Hold != 1 {
-				t.Fatalf("bound = %+v, want one entry for hold 1", bound)
-			}
-			nexttest.RequireJSONEqual(t, editor.NamedBound(t, bound.Holds[0].Members)["count"], 3.0)
-		})
-
 		// Ports "overflows past 10,000 pending ops to a replacement with the current value (race 23)".
 		t.Run("overflows past 10,000 pending ops to a replacement with the current value (race 23)", func(t *testing.T) {
 			s := slowConsumer(t)
@@ -1027,6 +999,453 @@ func TestProviderWindow(t *testing.T) {
 			if cells := first[1].(*delta.JsonObject).Value("cells").(*delta.JsonObject); cells.Len() != 6000 {
 				t.Fatalf("cells = %d, want 6000", cells.Len())
 			}
+		})
+	})
+}
+
+// boundEntryIDs returns the hold ids carried by a bound message, in order.
+func boundEntryIDs(bound *link.BoundMessage) []int {
+	ids := make([]int, len(bound.Holds))
+	for i, h := range bound.Holds {
+		ids[i] = h.Hold
+	}
+	return ids
+}
+
+// TestProviderFirstBoundPastTheWindow ports describe 'a hold's first bound past the window (decision "Answers go past the window")' of provider.test.ts.
+func TestProviderFirstBoundPastTheWindow(t *testing.T) {
+	forEachCodec(t, func(t *testing.T) {
+		editor := editorWire(t)
+
+		// Ports "answers holds that bind in five turns without an ack: every bound in one round trip, the window counting them".
+		t.Run("answers holds that bind in five turns without an ack: every bound in one round trip, the window counting them", func(t *testing.T) {
+			s := slowConsumer(t)
+			for _, id := range []int{1, 2, 3, 4, 5} {
+				provHold(t, s.Peer, id, specOf(Notes), jsonObject("session", fmt.Sprintf("S%d", id)))
+				// The peer acknowledges nothing: before answers went past the window, the third waited for an ack.
+				if got := boundEntryIDs(s.Peer.Next("bound").(*link.BoundMessage)); !slices.Equal(got, []int{id}) {
+					t.Fatalf("bound holds = %v, want [%d]", got, id)
+				}
+			}
+			// A push waits until fewer than two of the five are unacknowledged.
+			addNote(t, s.Server, "S1", "a")
+			for range 3 {
+				s.Peer.Ack(link.Optional[int]{})
+			}
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), nil)
+			s.Peer.Ack(link.Optional[int]{})
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), []string{"state"})
+		})
+
+		// Ports "answers the holds that bind in one turn with one bound".
+		t.Run("answers the holds that bind in one turn with one bound", func(t *testing.T) {
+			s := notesServer(t, nil)
+			for id, session := range []string{"S1", "S2", "S3"} {
+				provHold(t, s.Peer, 10+id, specOf(Notes), jsonObject("session", session))
+				s.Peer.Next("bound")
+			}
+			// The objects are live: run all three holds in one turn of the host's loop, as JS delivers a turn's messages.
+			hostTurn(s.Server, func() {
+				hl := s.Server.(*chordHost).links[0]
+				for id, session := range []string{"S1", "S2", "S3"} {
+					params, err := link.JsonPart(jsonObject("session", session))
+					must(t, err)
+					must(t, hl.hold(&link.HoldMessage{
+						Hold: id, Type: Notes.Name, Version: Notes.Version, Fingerprint: Notes.Fingerprint,
+						Params: params, Address: serverWireAddress,
+					}))
+				}
+			})
+			if got := boundEntryIDs(s.Peer.Next("bound").(*link.BoundMessage)); !slices.Equal(got, []int{0, 1, 2}) {
+				t.Fatalf("bound holds = %v, want [0 1 2]", got)
+			}
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), nil)
+		})
+
+		// Ports "schedules one answer microtask per turn, however often holds come and go in it (Astra's round-6 case)".
+		t.Run("schedules one answer microtask per turn, however often holds come and go in it (Astra's round-6 case)", func(t *testing.T) {
+			s := slowConsumer(t)
+			provHold(t, s.Peer, 0, specOf(Notes), jsonObject("session", "S1"))
+			s.Peer.Next("bound")
+			// On a live object, in one turn: three holds each released at once, then a fourth.
+			// Because answersScheduled stays true when p.answering empties during the turn,
+			// only one sendAnswers microtask is queued on the host loop for the entire turn.
+			var scheduledBefore, scheduledAfter bool
+			var queued int
+			hostTurn(s.Server, func() {
+				hl := s.Server.(*chordHost).links[0]
+				provider, ok := hl.providers.get(0)
+				if !ok {
+					t.Fatal("missing provider side 0")
+				}
+				scheduledBefore = provider.answersScheduled
+				for _, id := range []int{1, 2, 3} {
+					was := provider.answersScheduled
+					must(t, hl.hold(notesHold(t, id)))
+					if !was && provider.answersScheduled {
+						queued++
+					}
+					provider.release(id)
+					if !provider.answersScheduled {
+						t.Fatalf("after releasing hold %d: answersScheduled = false, want true", id)
+					}
+				}
+				was := provider.answersScheduled
+				must(t, hl.hold(notesHold(t, 4)))
+				if !was && provider.answersScheduled {
+					queued++
+				}
+				scheduledAfter = provider.answersScheduled
+			})
+			settle(s.Peer)
+			if scheduledBefore || !scheduledAfter || queued != 1 {
+				t.Fatalf("answersScheduled before=%v after=%v queued=%d, want false, true, 1", scheduledBefore, scheduledAfter, queued)
+			}
+			var bounds [][]int
+			for _, msg := range s.Peer.Received() {
+				if b, ok := msg.(*link.BoundMessage); ok {
+					bounds = append(bounds, boundEntryIDs(b))
+				}
+			}
+			requireEqual(t, "bounds", bounds, [][]int{{4}})
+		})
+
+		// Ports "answers a hold that binds while the window is full at once, after the waiting state; the window counts both".
+		t.Run("answers a hold that binds while the window is full at once, after the waiting state; the window counts both", func(t *testing.T) {
+			s := slowConsumer(t)
+			provHold(t, s.Peer, 0, specOf(Notes), jsonObject("session", "S1"))
+			s.Peer.Next("bound")
+			addNote(t, s.Server, "S1", "a")
+			addNote(t, s.Server, "S1", "b")
+			provHold(t, s.Peer, 1, specOf(Notes), jsonObject("session", "S1"))
+			settle(s.Peer)
+			// The window's two slots: the first bound and a's state. Hold 1's bound goes past them, after b's waiting ops.
+			requireStrings(t, windowedKinds(s.Peer), []string{"state", "state", "bound"})
+			states := stateMessages(s.Peer)
+			waited := states[1]
+			if len(waited.Holds) != 1 || waited.Holds[0].Hold != 0 {
+				t.Fatalf("waited holds = %+v, want [0]", waited.Holds)
+			}
+			nexttest.RequireJSONEqual(t, editor.NamedState(t, waited.Holds[0].Members)["count"], []any{[]any{"r", 2.0}})
+			var bound *link.BoundMessage
+			for _, msg := range s.Peer.Received() {
+				if b, ok := msg.(*link.BoundMessage); ok {
+					bound = b
+					break
+				}
+			}
+			if bound == nil || !slices.Equal(boundEntryIDs(bound), []int{1}) {
+				t.Fatalf("bound = %+v, want [1]", bound)
+			}
+			nexttest.RequireJSONEqual(t, editor.NamedBound(t, bound.Holds[0].Members)["count"], 2.0)
+			// Four in flight: a push waits until fewer than two are unacknowledged.
+			addNote(t, s.Server, "S1", "c")
+			s.Peer.Ack(link.Optional[int]{})
+			s.Peer.Ack(link.Optional[int]{})
+			settle(s.Peer)
+			if len(stateMessages(s.Peer)) != 2 {
+				t.Fatalf("states = %d, want 2", len(stateMessages(s.Peer)))
+			}
+			s.Peer.Ack(link.Optional[int]{})
+			settle(s.Peer)
+			if len(stateMessages(s.Peer)) != 3 {
+				t.Fatalf("states = %d, want 3", len(stateMessages(s.Peer)))
+			}
+		})
+
+		// Ports "sends a first bound after the waiting state of the commit it shows: no commit torn across two holds".
+		t.Run("sends a first bound after the waiting state of the commit it shows: no commit torn across two holds", func(t *testing.T) {
+			Counter := mustContract(contracts.Local("app.counter-1477", contracts.LocalDeclaration{
+				Version: 1, Params: contracts.Params{},
+				Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Obj(contracts.Prop("n", contracts.Int())))},
+			}))
+			CounterDoc, err := documents.DefineDocument("counter-1477", documents.DocumentOptions{
+				Schema: contracts.Obj(contracts.Prop("n", contracts.Int())), Version: 1,
+				Initial: func() *delta.JsonObject { return jsonObject("n", 0.0) },
+			})
+			must(t, err)
+			CounterA := remoteOneVariant("app.counter-a-1477", contracts.Params{}, contracts.RemoteDeclaration{
+				State: []contracts.RemoteStateEntry{contracts.StateEntry("n", contracts.Obj(contracts.Prop("n", contracts.Int())))},
+			})
+			CounterB := remoteOneVariant("app.counter-b-1477", contracts.Params{}, contracts.RemoteDeclaration{
+				State: []contracts.RemoteStateEntry{contracts.StateEntry("n", contracts.Obj(contracts.Prop("n", contracts.Int())))},
+			})
+			counterNames := wireNames(t, CounterA, "v")
+			var setN func(n float64)
+			s := rawLinked(t, func(h FacetHost) error {
+				if err := h.Serve(Counter, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
+					doc := self.Document(CounterDoc).(*documents.Singleton)
+					setN = func(n float64) {
+						_, err := doc.Change(background, func(draft *delta.Object) (any, error) { return nil, draft.Set("n", n) })
+						must(t, err)
+					}
+					return contracts.MembersImplementation{
+						State: map[string]chord.Watchable[delta.JsonValue]{"n": Expose(doc)},
+					}, nil
+				}, ServeOptions{}); err != nil {
+					return err
+				}
+				if err := h.Serve(CounterA, func(_ *delta.JsonObject, _ data.Principal, self Self) (contracts.MembersImplementation, error) {
+					return contracts.MembersImplementation{
+						State: map[string]chord.Watchable[delta.JsonValue]{"n": Expose(self.Get(Counter, jsonObject()).Member("n"))},
+					}, nil
+				}, ServeOptions{}); err != nil {
+					return err
+				}
+				return h.Serve(CounterB, func(_ *delta.JsonObject, _ data.Principal, self Self) (contracts.MembersImplementation, error) {
+					return contracts.MembersImplementation{
+						State: map[string]chord.Watchable[delta.JsonValue]{"n": Expose(self.Get(Counter, jsonObject()).Member("n"))},
+					}, nil
+				}, ServeOptions{})
+			}, rawLinkedOptions{NoAck: true})
+			provHold(t, s.Peer, 0, specOf(CounterA), jsonObject())
+			s.Peer.Next("bound")
+			setN(1)
+			// The window is full (A's bound, its state of 1); A's ops of 2 wait.
+			s.Peer.Next("state")
+			setN(2)
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), nil)
+			provHold(t, s.Peer, 1, specOf(CounterB), jsonObject())
+			settle(s.Peer)
+			// A's 2 first, then B's snapshot of 2: the consumer never shows B at 2 while A shows 1.
+			requireStrings(t, windowedKinds(s.Peer), []string{"state", "bound"})
+			waited := stateMessages(s.Peer)[0]
+			if len(waited.Holds) != 1 || waited.Holds[0].Hold != 0 {
+				t.Fatalf("waited holds = %+v, want [0]", waited.Holds)
+			}
+			nexttest.RequireJSONEqual(t, counterNames.NamedState(t, waited.Holds[0].Members)["n"], []any{
+				[]any{"#", 0.0, []any{"n"}},
+				[]any{"s", 0.0, 2.0},
+			})
+			var bound *link.BoundMessage
+			for _, msg := range s.Peer.Received() {
+				if b, ok := msg.(*link.BoundMessage); ok {
+					bound = b
+					break
+				}
+			}
+			nexttest.RequireJSONEqual(t, counterNames.NamedBound(t, bound.Holds[0].Members)["n"], map[string]any{"n": 2.0})
+		})
+
+		// Ports "binds a hold a relay marked a rebinding as a push: under the window, its bound at the next slot".
+		t.Run("binds a hold a relay marked a rebinding as a push: under the window, its bound at the next slot", func(t *testing.T) {
+			s := slowConsumer(t)
+			provHold(t, s.Peer, 0, specOf(Notes), jsonObject("session", "S1"))
+			s.Peer.Next("bound")
+			addNote(t, s.Server, "S1", "a")
+			s.Peer.Next("state")
+			// The window is full. A relay's re-hold of a hold that had its first bound downstream (ERNDL-1477): no answer.
+			rebind := notesHold(t, 1)
+			rebind.Rebind = true
+			s.Peer.Send(rebind)
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), nil)
+			s.Peer.Ack(link.Optional[int]{})
+			if got := boundEntryIDs(s.Peer.Next("bound").(*link.BoundMessage)); !slices.Equal(got, []int{1}) {
+				t.Fatalf("bound holds = %v, want [1]", got)
+			}
+		})
+
+		// Ports "lets a rebinding that waits take turns with waiting state: the state first, the rebinding at the next slot".
+		t.Run("lets a rebinding that waits take turns with waiting state: the state first, the rebinding at the next slot", func(t *testing.T) {
+			s := slowConsumer(t)
+			provHold(t, s.Peer, 0, specOf(Notes), jsonObject("session", "S1"))
+			s.Peer.Next("bound")
+			addNote(t, s.Server, "S1", "a")
+			addNote(t, s.Server, "S1", "b")
+			rebind := notesHold(t, 1)
+			rebind.Rebind = true
+			s.Peer.Send(rebind)
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), []string{"state"})
+			s.Peer.Ack(link.Optional[int]{})
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), []string{"state", "state"})
+			addNote(t, s.Server, "S1", "c")
+			s.Peer.Ack(link.Optional[int]{})
+			settle(s.Peer)
+			var bound *link.BoundMessage
+			for _, msg := range s.Peer.Received() {
+				if b, ok := msg.(*link.BoundMessage); ok {
+					bound = b
+				}
+			}
+			if bound == nil || !slices.Equal(boundEntryIDs(bound), []int{1}) {
+				t.Fatalf("bound = %+v, want [1]", bound)
+			}
+			nexttest.RequireJSONEqual(t, editor.NamedBound(t, bound.Holds[0].Members)["count"], 3.0)
+		})
+
+		// Ports "gives waiting state, waiting rebindings and waiting state successive slots (Astra's round-4 control)".
+		t.Run("gives waiting state, waiting rebindings and waiting state successive slots (Astra's round-4 control)", func(t *testing.T) {
+			s := slowConsumer(t)
+			provHold(t, s.Peer, 0, specOf(Notes), jsonObject("session", "S1"))
+			s.Peer.Next("bound")
+			addNote(t, s.Server, "S1", "a")
+			s.Peer.Next("state")
+			addNote(t, s.Server, "S1", "b")
+			r1 := notesHold(t, 1)
+			r1.Rebind = true
+			s.Peer.Send(r1)
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), nil)
+			s.Peer.Ack(link.Optional[int]{})
+			settle(s.Peer)
+			// State first: it waited before the rebinding.
+			nexttest.RequireJSONEqual(t, editor.NamedState(t, s.Peer.Next("state").(*link.StateMessage).Holds[0].Members)["count"], []any{[]any{"r", 2.0}})
+			addNote(t, s.Server, "S1", "c")
+			r2 := notesHold(t, 2)
+			r2.Rebind = true
+			s.Peer.Send(r2)
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), nil)
+			s.Peer.Ack(link.Optional[int]{})
+			settle(s.Peer)
+			// Then the waiting rebindings, both in one bound, with every commit so far.
+			binding := s.Peer.Next("bound").(*link.BoundMessage)
+			if got := boundEntryIDs(binding); !slices.Equal(got, []int{1, 2}) {
+				t.Fatalf("bound holds = %v, want [1 2]", got)
+			}
+			nexttest.RequireJSONEqual(t, editor.NamedBound(t, binding.Holds[0].Members)["count"], 3.0)
+			nexttest.RequireJSONEqual(t, editor.NamedBound(t, binding.Holds[1].Members)["count"], 3.0)
+			r3 := notesHold(t, 3)
+			r3.Rebind = true
+			s.Peer.Send(r3)
+			settle(s.Peer)
+			s.Peer.Ack(link.Optional[int]{})
+			settle(s.Peer)
+			// Then the state waiting since; the new rebinding waits for the next slot.
+			requireStrings(t, windowedKinds(s.Peer), []string{"state"})
+			st := s.Peer.Next("state").(*link.StateMessage)
+			nexttest.RequireJSONEqual(t, editor.NamedState(t, st.Holds[0].Members)["count"], []any{[]any{"r", 3.0}})
+		})
+
+		// Ports "never starves a waiting rebinding while acks arrive, state and a new rebinding joining in the ack's turn (Astra's round-5 case)".
+		t.Run("never starves a waiting rebinding while acks arrive, state and a new rebinding joining in the ack's turn (Astra's round-5 case)", func(t *testing.T) {
+			s := slowConsumer(t)
+			provHold(t, s.Peer, 0, specOf(Notes), jsonObject("session", "S1"))
+			s.Peer.Next("bound")
+			addNote(t, s.Server, "S1", "a")
+			s.Peer.Next("state")
+			addNote(t, s.Server, "S1", "b")
+			r1 := notesHold(t, 1)
+			r1.Rebind = true
+			s.Peer.Send(r1)
+			settle(s.Peer)
+			s.Peer.Ack(link.Optional[int]{})
+			// The state had the contested slot: the rebindings have the next one.
+			s.Peer.Next("state")
+			addNote(t, s.Server, "S1", "c")
+			// No yield between the new rebinding and the ack.
+			r2 := notesHold(t, 2)
+			r2.Rebind = true
+			s.Peer.Send(r2)
+			s.Peer.Ack(link.Optional[int]{})
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), []string{"bound"})
+			if got := boundEntryIDs(s.Peer.Next("bound").(*link.BoundMessage)); !slices.Equal(got, []int{1, 2}) {
+				t.Fatalf("bound holds = %v, want [1 2]", got)
+			}
+		})
+
+		// Ports "lets a follow's first rows wait under the window like any state: no answer past it".
+		t.Run("lets a follow's first rows wait under the window like any state: no answer past it", func(t *testing.T) {
+			Feed := remoteOneVariant("app.feed-1477", contracts.Params{contracts.Prop("id", contracts.Int())}, contracts.RemoteDeclaration{
+				State: []contracts.RemoteStateEntry{
+					contracts.StateEntry("items", contracts.WhileFollowed(contracts.Int())),
+					contracts.StateEntry("title", contracts.Int()),
+				},
+			})
+			feedNames := wireNames(t, Feed, "v")
+			s := rawLinked(t, func(h FacetHost) error {
+				return h.Serve(Feed, func(params *delta.JsonObject, _ data.Principal, _ Self) (contracts.MembersImplementation, error) {
+					id := params.Value("id").(float64)
+					return contracts.MembersImplementation{
+						State: map[string]chord.Watchable[delta.JsonValue]{
+							"items": constantNumber(id),
+							"title": constantNumber(0),
+						},
+					}, nil
+				}, ServeOptions{})
+			}, rawLinkedOptions{NoAck: true})
+			// Two holds in two turns: two bounds fill the window.
+			for _, id := range []int{0, 1} {
+				provHold(t, s.Peer, id, specOf(Feed), jsonObject("id", float64(id)))
+				s.Peer.Next("bound")
+			}
+			s.Peer.Send(&link.FollowMessage{Hold: 0, Members: []int{feedNames.State["items"]}, N: 1})
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), nil)
+			s.Peer.Ack(link.Optional[int]{})
+			st := s.Peer.Next("state").(*link.StateMessage)
+			if len(st.Holds) != 1 || st.Holds[0].Hold != 0 || !slices.Equal(st.Holds[0].Fresh, []link.FreshMember{{Member: feedNames.State["items"], N: 1}}) {
+				t.Fatalf("state = %+v, want hold 0 fresh [{%d 1}]", st.Holds, feedNames.State["items"])
+			}
+			nexttest.RequireJSONEqual(t, feedNames.NamedState(t, st.Holds[0].Members)["items"], []any{[]any{"r", 0.0}})
+		})
+
+		// Ports "keeps rebindings under the window: a reload's restarted objects wait for a slot, then share one bound".
+		t.Run("keeps rebindings under the window: a reload's restarted objects wait for a slot, then share one bound", func(t *testing.T) {
+			s := slowConsumer(t)
+			provHold(t, s.Peer, 0, specOf(Notes), jsonObject("session", "S1"))
+			s.Peer.Next("bound")
+			provHold(t, s.Peer, 1, specOf(Notes), jsonObject("session", "S2"))
+			s.Peer.Next("bound")
+			facet := DefineFacet(func(h FacetHost, _ FacetSelf) error {
+				if _, err := serveNotes(h, nil); err != nil {
+					return err
+				}
+				return serveGrid(h)
+			})
+			reloadMust(t)(s.Server.Reload([]HostFacet{{Name: "@test/app", Facet: facet}}, background, ReloadOptions{}))
+			s.Peer.Next("loading")
+			s.Peer.Next("loading")
+			// Wait until both restarted objects are live and queued in provider.binding.
+			scopeEventually(t, "both rebindings waiting", func() bool {
+				waiting := 0
+				hostTurn(s.Server, func() {
+					if p, ok := s.Server.(*chordHost).links[0].providers.get(0); ok {
+						waiting = p.binding.len()
+					}
+				})
+				return waiting == 2
+			})
+			settle(s.Peer)
+			// Live again, both: pushes, so their bounds wait for the window.
+			requireStrings(t, windowedKinds(s.Peer), nil)
+			s.Peer.Ack(link.Optional[int]{})
+			if got := boundEntryIDs(s.Peer.Next("bound").(*link.BoundMessage)); !slices.Equal(got, []int{0, 1}) && !slices.Equal(got, []int{1, 0}) {
+				t.Fatalf("bound holds = %v, want [0 1]", got)
+			}
+		})
+
+		// Ports "sends nothing for a hold released in the turn it binds, and keeps nothing of it (GC)".
+		t.Run("sends nothing for a hold released in the turn it binds, and keeps nothing of it (GC)", func(t *testing.T) {
+			s := notesServer(t, nil)
+			provHold(t, s.Peer, 9, specOf(Notes), jsonObject("session", "S1"))
+			s.Peer.Next("bound")
+			var held weak.Pointer[hold]
+			hostTurn(s.Server, func() {
+				hl := s.Server.(*chordHost).links[0]
+				must(t, hl.hold(notesHold(t, 0)))
+				provider, ok := hl.providers.get(0)
+				if !ok {
+					t.Fatal("missing provider side 0")
+				}
+				entry, found := provider.entries.get(0)
+				if !found {
+					t.Fatal("hold 0 not registered before release")
+				}
+				held = weak.Make(entry.(*hold))
+				provider.release(0)
+			})
+			settle(s.Peer)
+			requireStrings(t, windowedKinds(s.Peer), nil)
+			expectCollected(t, held)
 		})
 	})
 }
@@ -1567,9 +1986,10 @@ func TestProviderAnswerAfterItsState(t *testing.T) {
 
 		t.Run("sends the waiting state before a result when the window is full: one message, every hold, past the window", func(t *testing.T) {
 			s := slowConsumer(t)
+			// Bound in two turns: two `bound` messages, the window's two slots.
 			provHold(t, s.Peer, 0, specOf(Notes), jsonObject("session", "S1"))
-			provHold(t, s.Peer, 1, specOf(Notes), jsonObject("session", "S2"))
 			s.Peer.Next("bound")
+			provHold(t, s.Peer, 1, specOf(Notes), jsonObject("session", "S2"))
 			s.Peer.Next("bound")
 			addNote(t, s.Server, "S2", "a")
 			addNote(t, s.Server, "S2", "b")

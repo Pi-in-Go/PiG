@@ -60,6 +60,7 @@ const (
 	holdChain       = 4
 	holdLimit       = 8
 	holdFollows     = 16
+	holdRebind      = 32
 	// deflatedFlag: a part's length prefix is its length doubled, plus one when the part is deflated.
 	deflatedFlag = 1
 )
@@ -331,6 +332,9 @@ func encodeFields(message Message, writer *writer) {
 		if typed.Follows != nil {
 			flags |= holdFollows
 		}
+		if typed.Rebind {
+			flags |= holdRebind
+		}
 		writer.byte(int(flags))
 		if typed.Principal != nil {
 			writer.json(typed.Principal)
@@ -474,7 +478,7 @@ func decodeFields(kind int, reader *reader) Message {
 		message.Address = WireAddress{Kind: reader.string()}
 		message.Address.Params = reader.json()
 		flags := reader.byte()
-		if flags > holdPrincipal|holdIncarnation|holdChain|holdLimit|holdFollows {
+		if flags > holdPrincipal|holdIncarnation|holdChain|holdLimit|holdFollows|holdRebind {
 			fail("binary: unknown hold flags")
 		}
 		if flags&holdPrincipal != 0 {
@@ -493,6 +497,9 @@ func decodeFields(kind int, reader *reader) Message {
 			members := reader.indexes()
 			n := reader.varint()
 			message.Follows = &FollowSet{Members: members, N: n}
+		}
+		if flags&holdRebind != 0 {
+			message.Rebind = true
 		}
 		return message
 	case kindFollow:

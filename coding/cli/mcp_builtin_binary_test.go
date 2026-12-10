@@ -348,12 +348,13 @@ func TestBuiltinMCPExtensionServesCodemodeServersInEveryMode(t *testing.T) {
 					t.Errorf("tools = %v, want no MCP tool declared to the model", first.Tools)
 				}
 			}
-			// The slow server is listed by name: its instructions are not known until it connects. The `docs` server connects
-			// within the wait for servers that a script names, and is listed with the first line of its instructions.
+			// The slow server never connects, so it stays in `<mcp_servers>` by name.
+			// In Pi v1.9.0 (extensions/mcp/index.ts), a codemode server appears in `<mcp_servers>` until it connects,
+			// then moves to `<codemode>` with the first line of its instructions (`- mcp__docs: Docs search.`).
 			if !strings.Contains(first.System, "- mcp__slow (codemode)\n") {
 				t.Errorf("system prompt lacks the slow server:\n%s", first.System)
 			}
-			if !strings.Contains(first.System, "mcp__docs (codemode)") {
+			if !strings.Contains(first.System, "mcp__docs (codemode)") && !strings.Contains(first.System, "- mcp__docs: Docs search.\n") {
 				t.Errorf("system prompt lacks the docs server:\n%s", first.System)
 			}
 			if len(requests[1].Results) != 1 || !strings.Contains(requests[1].Results[0], "q guide") {

@@ -36,7 +36,7 @@ func (m *InteractiveMode) synchronizeLoginCredential(ctx context.Context, provid
 	if redact == nil {
 		redact = func(text string) string { return text }
 	}
-	actionLabel := "Logged in to " + providerName
+	actionLabel := m.oauthSignedInLabel(providerID, providerName)
 	if authType == ai.CredentialAPIKey {
 		actionLabel = "Saved API key for " + providerName
 	}
@@ -54,7 +54,7 @@ func (m *InteractiveMode) completeProviderAuthentication(providerID, providerNam
 	if authPath == "" {
 		authPath = filepath.Join(m.opts.AgentDir, "auth.json")
 	}
-	actionLabel := "Logged in to " + providerName
+	actionLabel := m.oauthSignedInLabel(providerID, providerName)
 	if authType == ai.CredentialAPIKey {
 		actionLabel = "Saved API key for " + providerName
 	}
@@ -108,6 +108,13 @@ func (m *InteractiveMode) completeProviderAuthentication(providerID, providerNam
 	} else {
 		m.finishProviderAuthentication(providerID, actionLabel, previousModel, authPath, redact, refresh)
 	}
+}
+
+func (m *InteractiveMode) oauthSignedInLabel(providerID, providerName string) string {
+	if auth := m.providerAuth(providerID); auth.OAuth != nil && auth.OAuth.SignedInLabel != "" {
+		return auth.OAuth.SignedInLabel
+	}
+	return "Logged in to " + providerName
 }
 
 // postLoginModel selects only within the authenticated provider, preserving catalog order for Radius accounts without balanced.

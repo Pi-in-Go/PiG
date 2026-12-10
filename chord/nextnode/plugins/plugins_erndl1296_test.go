@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Pi-in-Go/PiG/chord/next/surfaces"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/build"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
 )
@@ -67,18 +68,18 @@ func TestPluginRuntimeRunsERNDL1296(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Runs after load: %v", err)
 	}
-	want := map[string]string{"@test/a": scriptA.Built.Digest}
+	want := map[string]surfaces.LoadedScript{"@test/a": {Digest: scriptA.Built.Digest, Dir: scriptA.Plugin.Dir}}
 	if !maps.Equal(got, want) {
 		t.Fatalf("Runs after load = %v, want %v", got, want)
 	}
 	// Mutating the returned map does not affect runtime state.
-	got["@test/a"] = "mutated"
+	got["@test/a"] = surfaces.LoadedScript{Digest: "mutated", Dir: "/mutated"}
 	got2, err := rt.Runs(h)
 	if err != nil || !maps.Equal(got2, want) {
 		t.Fatalf("Runs second call = %v (%v), want %v", got2, err, want)
 	}
 
-	// Reload replacing @test/a with a failed build keeps @test/a's loaded digest, adds @test/b.
+	// Reload replacing @test/a with a failed build keeps @test/a's loaded script, adds @test/b.
 	failedA := PluginScript{
 		Plugin: scriptA.Plugin,
 		Built:  model.BuiltFacet{Kind: model.BuiltFacetFailed, Plugin: "@test/a", Facet: "worker", Errors: []string{"broken"}},
@@ -90,7 +91,10 @@ func TestPluginRuntimeRunsERNDL1296(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Runs after reload: %v", err)
 	}
-	want3 := map[string]string{"@test/a": scriptA.Built.Digest, "@test/b": scriptB.Built.Digest}
+	want3 := map[string]surfaces.LoadedScript{
+		"@test/a": {Digest: scriptA.Built.Digest, Dir: scriptA.Plugin.Dir},
+		"@test/b": {Digest: scriptB.Built.Digest, Dir: scriptB.Plugin.Dir},
+	}
 	if !maps.Equal(got3, want3) {
 		t.Fatalf("Runs after reload = %v, want %v", got3, want3)
 	}

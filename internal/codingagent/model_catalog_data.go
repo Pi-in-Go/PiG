@@ -266,28 +266,40 @@ func (r *ModelRegistry) nativeCollectionProviderIDs() []string {
 func (r *ModelRegistry) modelProviderIDs() []string {
 	r.mu.RLock()
 	var configured []string
-	if r.config != nil {
+	if r.config != nil && len(r.config.Providers) > 0 {
 		configured = slices.Sorted(maps.Keys(r.config.Providers))
 	}
 	// Pi's ModelRuntime composes an extension provider into its Models map when the extension registers it, so the
 	// map, and getAll, list registered providers in registration order (model-runtime.ts:921-933, models.ts setProvider).
-	dynamic := make([]string, 0, len(r.dynamic))
-	for _, id := range r.dynamicOrder {
-		if _, ok := r.dynamic[id]; ok {
-			dynamic = append(dynamic, id)
+	var dynamic []string
+	if len(r.dynamic) > 0 {
+		dynamic = make([]string, 0, len(r.dynamic))
+		for _, id := range r.dynamicOrder {
+			if _, ok := r.dynamic[id]; ok {
+				dynamic = append(dynamic, id)
+			}
 		}
-	}
-	for _, id := range slices.Sorted(maps.Keys(r.dynamic)) {
-		if !slices.Contains(dynamic, id) {
-			dynamic = append(dynamic, id)
+		if len(dynamic) < len(r.dynamic) {
+			for _, id := range slices.Sorted(maps.Keys(r.dynamic)) {
+				if !slices.Contains(dynamic, id) {
+					dynamic = append(dynamic, id)
+				}
+			}
 		}
 	}
 	r.mu.RUnlock()
-	order := ai.ListProviders()
-	order = append(order, modelsJSONProviderOrder(r.modelConfigPath())...)
+	builtins := runtimeBuiltinProviderIDs()
+	jsonOrder := modelsJSONProviderOrder(r.modelConfigPath())
+	native := r.nativeCollectionProviderIDs()
+	if len(jsonOrder) == 0 && len(configured) == 0 && len(dynamic) == 0 && len(native) == 0 {
+		return slices.Clone(builtins)
+	}
+	order := make([]string, 0, len(builtins)+len(jsonOrder)+len(configured)+len(dynamic)+len(native))
+	order = append(order, builtins...)
+	order = append(order, jsonOrder...)
 	order = append(order, configured...)
 	order = append(order, dynamic...)
-	order = append(order, r.nativeCollectionProviderIDs()...)
+	order = append(order, native...)
 	seen := make(map[string]bool, len(order))
 	ids := make([]string, 0, len(order))
 	for _, id := range order {

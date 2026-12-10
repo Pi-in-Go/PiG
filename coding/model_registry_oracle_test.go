@@ -823,6 +823,10 @@ func registryOracleWithoutProviders(answers []any, providers []string) []any {
 // build must give Pi's answers with every list short of them. A scenario whose files, environment or ops name such a provider asks for what the build does
 // not have, and leaves it.
 func TestModelRegistryMatchesPi(t *testing.T) {
+	// Under D26, PiG omits google-ai-ultra until a PiG client is configured; supply a test client here so
+	// the oracle compares google-ai-ultra against Pi's built-in PI_GOOGLE_AI_ULTRA_CLIENT as well.
+	t.Setenv("PIG_GOOGLE_AI_ULTRA_CLIENT_ID", "oracle-test-client-id")
+	t.Setenv("PIG_GOOGLE_AI_ULTRA_CLIENT_SECRET", "oracle-test-client-secret")
 	scenarios := registryOracleScenarios()
 	input, err := json.Marshal(scenarios)
 	if err != nil {

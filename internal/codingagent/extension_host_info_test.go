@@ -140,3 +140,34 @@ func TestExtensionToolInfosKeepTheBuiltinParameterMemberOrder(t *testing.T) {
 	}
 	t.Fatal("read is not listed")
 }
+
+// Pi 1.9.0 getAllTools reports each tool's outputSchema for built-ins (read, bash, powershell) and extension tools.
+func TestExtensionToolInfosReportOutputSchema(t *testing.T) {
+	runner := inproc.NewRunner([]extension.Extension{{
+		Name: "ext",
+		Tools: map[string]extension.RegisteredTool{
+			"structured": {Definition: extension.ToolDefinition{
+				Name:         "structured",
+				Description:  "Structured",
+				Parameters:   json.RawMessage(`{"type":"object"}`),
+				OutputSchema: json.RawMessage(`{"type":"number"}`),
+			}},
+		},
+		ToolOrder: []string{"structured"},
+	}}, t.TempDir())
+	byName := map[string]subprocess.ToolInfo{}
+	for _, info := range ExtensionToolInfos(runner, nil, nil) {
+		byName[info.Name] = info
+	}
+	for _, name := range []string{"read", "bash", "powershell"} {
+		if len(byName[name].OutputSchema) == 0 {
+			t.Errorf("builtin %q missing OutputSchema in getAllTools", name)
+		}
+	}
+	if len(byName["edit"].OutputSchema) != 0 {
+		t.Errorf("edit unexpectedly has OutputSchema %s", byName["edit"].OutputSchema)
+	}
+	if string(byName["structured"].OutputSchema) != `{"type":"number"}` {
+		t.Errorf("structured OutputSchema = %s, want {\"type\":\"number\"}", byName["structured"].OutputSchema)
+	}
+}

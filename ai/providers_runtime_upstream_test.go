@@ -14,8 +14,11 @@ import (
 func TestBuiltinModelsRuntimeRegistersCatalog(t *testing.T) {
 	builtin := ai.BuiltinModels()
 	providers := builtin.GetProviders()
-	// The catalog without the provider a pig_strip_<api> build strips.
+	// The catalog without google-ai-ultra (requires an app-supplied Google client, excluded from BuiltinProviders()) and any provider a pig_strip_<api> build strips.
 	catalog := len(ai.ListProviders()) - len(ai.BuiltStrippedProviders())
+	if slices.Contains(ai.ListProviders(), string(ai.KnownProviderGoogleAIUltra)) {
+		catalog--
+	}
 	if len(providers) != len(ai.BuiltinProviders()) || len(providers) != catalog {
 		t.Fatalf("runtime providers=%d builtin providers=%d catalog providers=%d", len(providers), len(ai.BuiltinProviders()), catalog)
 	}

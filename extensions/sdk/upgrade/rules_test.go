@@ -804,3 +804,12 @@ func TestClassifyNamesTheMarkdownTransformerOptions(t *testing.T) {
 		t.Fatalf("drifts = %+v", drifts)
 	}
 }
+
+// A function value of tui.FuzzyFilter that still has the three-parameter signature is named with the new variadic one: a plain call compiles unchanged, so no rewrite exists.
+func TestClassifyNamesFuzzyFilterPenalty(t *testing.T) {
+	output := "# example.com/x\n./x.go:9:30: cannot use tui.FuzzyFilter[string] (value of type func(items []string, query string, getText func(string) string, getPenalty ...func(string) float64) []string) as func([]string, string, func(string) string) []string value in variable declaration\n"
+	drifts := upgrade.Classify(upgrade.ParseDiagnostics([]byte(output)), nil)
+	if len(drifts) != 1 || drifts[0].Rule != upgrade.RuleFuzzyFilterPenalty || drifts[0].Symbol != "./tui.FuzzyFilter" || drifts[0].Rewrites || !upgrade.Covers("./tui.FuzzyFilter") {
+		t.Fatalf("drifts = %+v", drifts)
+	}
+}

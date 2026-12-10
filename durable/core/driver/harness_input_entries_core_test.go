@@ -168,10 +168,8 @@ func TestCoreAnIdleInputIsPlacedAsItsEntry(t *testing.T) {
 func TestCoreAnInputEntryWithAnEmptyOrPiKindIsRejectedWritingNothing(t *testing.T) {
 	_, root := entriesChat(t, nil)
 	before := len(entriesOf(t, root))
-	for _, kind := range []string{"", "pi.user", "pi.compaction"} {
-		_, err := root.Submit(t.Context(), inputAsEntry("x", &durable.InputEntry{Kind: kind}, ""))
-		entriesErrContains(t, err, `An input entry's kind must be a non-empty string not starting with "pi.", got `+kind)
-	}
+	_, err := root.Submit(t.Context(), inputAsEntry("x", &durable.InputEntry{Kind: ""}, ""))
+	entriesErrContains(t, err, `An input entry's kind must be a non-empty string, got `)
 	if after := len(entriesOf(t, root)); after != before {
 		t.Fatalf("entries = %d, want %d: a rejected input wrote", after, before)
 	}

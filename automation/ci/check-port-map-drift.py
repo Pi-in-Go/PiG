@@ -65,15 +65,12 @@ class App:
     port_map: str = ""
 
 
-# apps/p3, apps/p3-mac, and apps/p3-windows still exist in .upstream/current/apps/ at the current pin
-# (upstream deleted them in a later release); drop them here when .upstream/pin advances past them.
 APPS = (
     App("apps/p2"),
     App("apps/p2-mac"),
-    App("apps/p3"),
-    App("apps/p3-mac"),
-    App("apps/p3-windows"),
     App("apps/p4", port_map="PORT_MAP_P4.md"),
+    App("apps/p4-mac"),
+    App("apps/p4-windows"),
 )
 APPS_RECORD = 'docs/parity/PORT_MAP.md "Package scope" and APPS in automation/ci/check-port-map-drift.py'
 

@@ -1866,7 +1866,7 @@ func (r *ModelRegistry) AvailableProviderCount() int {
 		}
 	}
 	// Check every built-in provider.
-	for _, pid := range ai.ListProviders() {
+	for _, pid := range runtimeBuiltinProviderIDs() {
 		if _, already := providers[pid]; already {
 			continue
 		}

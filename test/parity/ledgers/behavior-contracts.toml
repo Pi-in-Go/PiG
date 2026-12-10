@@ -1,4 +1,4 @@
-upstream_version = "1.8.0"
+upstream_version = "1.9.0"
 
 [[contract]]
 id = "coding-agent/extension-input/remapped-confirm"
@@ -2695,7 +2695,7 @@ evidence = [
 path = "packages/coding-agent/src/extensions/mcp/index.ts"
 start = "export function renderServersSection(servers: readonly McpServerListing[]): string | undefined {"
 end = "\n}\n\n/**\n * Whether a call that reaches"
-sha256 = "59ea7ffa5a39bbc00f0b842a781dfab09b1943a3ebabd66c220899d28d06b348"
+sha256 = "19fc0e15d7483d3a30825fbe1208dc2f1a2591e9b59787d325b2d8d850445f18"
 keybindings = []
 
 [[contract]]
@@ -4723,7 +4723,7 @@ evidence = [
 path = "packages/codemode/src/declarations.ts"
 start = "export function renderToolOutputType("
 end = "function renderGlobal("
-sha256 = "86cb32ea343a6df7246877f7c3d0deec8dca884cbd58608de8881ce486effd71"
+sha256 = "7b69adb62f5b68730924c58f497254d1e4b7c5d66b6e8561e00782c74255235c"
 keybindings = []
 
 [[contract]]
@@ -4769,30 +4769,6 @@ path = "packages/coding-agent/src/core/system-prompt.ts"
 start = "function renderProjectContext(contextFiles: Array<{ path: string; content: string }>): string {"
 end = "function buildRules("
 sha256 = "9a74d0092e783900ecd7c552a688b0f5f51e15829a85a9a05d302170ea3e3b7c"
-keybindings = []
-
-[[contract]]
-id = "coding-agent/codemode/render-tool-section"
-upstream_id = "render:packages/coding-agent/src/extensions/codemode/tool.ts#<module>.renderToolSection"
-family = "extensions-runtime"
-kind = "render-layout"
-claim = "a listed tool is a heading of its script identifier (with the raw name in backticks when they differ) followed by its trimmed sample (description and declaration), inside the description's per-namespace catalog under the inline budget, byte for byte over 600 seeded tool sets with identifier-hostile names, MCP output schemas, namespaces, deferred tools and budgets that sometimes equal a section's cost"
-status = "ported"
-pig_targets = [
-  "coding/extension/builtin/codemode/description.go#renderToolSection",
-  "coding/extension/builtin/codemode/description.go#CreateDescription"
-]
-evidence = [
-  "coding/extension/builtin/codemode/description_oracle_test.go#TestCodemodeDescriptionMatchesPi",
-  "coding/extension/builtin/codemode/description_upstream_test.go#TestCodemodeDescriptionListsEverythingWithoutABudget",
-  "test/parity/scenarios/extensions-runtime/79-codemode-tool-description.toml"
-]
-
-[contract.upstream]
-path = "packages/coding-agent/src/extensions/codemode/tool.ts"
-start = "function renderToolSection(declaration: Omit<CodemodeTool, \"execute\">): string {"
-end = "interface CatalogEntry {"
-sha256 = "1b871f27ffcc5e855979ff09719d4efbd535d405582f9ff8d09e50301add92d7"
 keybindings = []
 
 [[contract]]

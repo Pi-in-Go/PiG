@@ -597,14 +597,34 @@ func TestAStaticClientReconnectsWithoutAskingTheServersBase(t *testing.T) {
 	s.finish(t)
 }
 
+// ERNDL-1548 round 1 (Astra 2): a registered script binds no directory, so an unchanged one is never evaluated again.
 func TestFetchesOnlyChangedScriptsReloadsTheHostKeepsAnUnchangedPluginsFacet(t *testing.T) {
+	var evaluations atomic.Int32
+	stable := RegisteredScript{
+		Plugin: "@test/stable",
+		Digest: "same",
+		Run: func(require func(string) (any, error), module *Module) error {
+			evaluations.Add(1)
+			if _, err := require("@test/chord"); err != nil {
+				return err
+			}
+			module.Exports = ModuleExports{Default: host.DefineFacet(func(host.FacetHost, host.FacetSelf) error { return nil })}
+			return nil
+		},
+	}
 	a1, a2 := script("@test/a", "d1", "hello"), script("@test/a", "d2", "hello again")
-	s := setup(t, []RegisteredScript{a1}, []RegisteredScript{a2}, more{})
+	s := setup(t, []RegisteredScript{stable, a1}, []RegisteredScript{a2}, more{})
 	g := text(t, s.client.Host, greeting)
-	s.publish(t, setOf("B1", a2))
+	if got := evaluations.Load(); got != 1 {
+		t.Fatalf("evaluations after load = %d, want 1", got)
+	}
+	s.publish(t, setOf("B1", stable, a2))
 	until(t, func() bool { return valueOf(g) == "hello again" })
 	if f := s.fetchedNow(); !slices.Equal(f, []string{"/@test/a.d2.js"}) {
 		t.Fatalf("fetched = %v", f)
+	}
+	if got := evaluations.Load(); got != 1 {
+		t.Fatalf("evaluations after reload = %d, want 1", got)
 	}
 	s.finish(t)
 }

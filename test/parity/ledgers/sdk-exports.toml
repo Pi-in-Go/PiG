@@ -31,7 +31,7 @@ release_train = "0.5.2"
 trains = ["0.5.2"]
 max_gap_trains = 1
 high_use = 5
-identity_runtime = ["pi-coding-agent: KeybindingsManager", "pi-coding-agent: KeybindingsManager.getConflicts", "pi-coding-agent: KeybindingsManager.getDefinition", "pi-coding-agent: KeybindingsManager.getEffectiveConfig", "pi-coding-agent: KeybindingsManager.getKeys", "pi-coding-agent: KeybindingsManager.getResolvedBindings", "pi-coding-agent: KeybindingsManager.getUserBindings", "pi-coding-agent: KeybindingsManager.matches", "pi-coding-agent: KeybindingsManager.reload", "pi-coding-agent: KeybindingsManager.setUserBindings", "pi-coding-agent: defineTool", "pi-tui: StdinBuffer.[Symbol.captureRejectionSymbol]"]
+identity_runtime = ["pi-coding-agent: KeybindingsManager", "pi-coding-agent: KeybindingsManager.getConflicts", "pi-coding-agent: KeybindingsManager.getDefinition", "pi-coding-agent: KeybindingsManager.getEffectiveConfig", "pi-coding-agent: KeybindingsManager.getKeys", "pi-coding-agent: KeybindingsManager.getLoadError", "pi-coding-agent: KeybindingsManager.getResolvedBindings", "pi-coding-agent: KeybindingsManager.getUserBindings", "pi-coding-agent: KeybindingsManager.matches", "pi-coding-agent: KeybindingsManager.reload", "pi-coding-agent: KeybindingsManager.setUserBindings", "pi-coding-agent: defineTool", "pi-tui: StdinBuffer.[Symbol.captureRejectionSymbol]"]
 
 [lane.C2AgentLoop]
 owner = "C2Sessions lane follow-up (pi-agent-core Agent loop in the SDKs)"
@@ -413,6 +413,7 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-coding-agent: KeybindingsManager.getDefinition" = { node = "identity", go = "identity", rust = "identity", python = "identity", lisp = "identity" }
 "pi-coding-agent: KeybindingsManager.getEffectiveConfig" = { node = "identity", go = "identity", rust = "identity", python = "identity", lisp = "identity" }
 "pi-coding-agent: KeybindingsManager.getKeys" = { node = "identity", go = "identity", rust = "identity", python = "identity", lisp = "identity" }
+"pi-coding-agent: KeybindingsManager.getLoadError" = { node = "identity", go = "identity", rust = "identity", python = "identity", lisp = "identity" }
 "pi-coding-agent: KeybindingsManager.getResolvedBindings" = { node = "identity", go = "identity", rust = "identity", python = "identity", lisp = "identity" }
 "pi-coding-agent: KeybindingsManager.getUserBindings" = { node = "identity", go = "identity", rust = "identity", python = "identity", lisp = "identity" }
 "pi-coding-agent: KeybindingsManager.matches" = { node = "identity", go = "identity", rust = "identity", python = "identity", lisp = "identity" }
@@ -1601,6 +1602,7 @@ closing = "Pure helpers ported per SDK with vector tests from Pi at the pin (tes
 "pi-ai/compat: getSystemMessageText" = { go = "native:GetSystemMessageText", rust = "native:get_system_message_text", python = "native:get_system_message_text", lisp = "native:pig:get-system-message-text" }
 "pi-ai/compat: getToolStateChanges" = { go = "gap:SdkPiAiHelpers", rust = "gap:SdkPiAiHelpers", python = "gap:SdkPiAiHelpers", lisp = "gap:SdkPiAiHelpers" }
 "pi-ai/compat: googleGenerativeAIApi" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
+"pi-ai/compat: googleInteractionsApi" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: googleVertexApi" = { go = "gap:SdkExportsLedger", rust = "gap:SdkExportsLedger", python = "gap:SdkExportsLedger", lisp = "gap:SdkExportsLedger" }
 "pi-ai/compat: hasApi" = { go = "native:HasApi", rust = "native:has_api", python = "native:has_api", lisp = "native:pig:has-api-p" }
 "pi-ai/compat: hasNonAdditiveToolChanges" = { go = "native:HasNonAdditiveToolChanges", rust = "native:has_non_additive_tool_changes", python = "native:has_non_additive_tool_changes", lisp = "native:pig:has-non-additive-tool-changes-p" }

@@ -124,7 +124,19 @@ What a call resolves to depends on the tool:
 
 A call that fails, is blocked, or gets invalid arguments rejects with an `Error` that carries the tool's error text. Use `Promise.allSettled()` to keep the results of the calls that succeed.
 
-The `codemode` description lists tools with their TypeScript declarations, grouped by namespace (for example one MCP server). Tools with `deferred` exposure, which includes MCP tools with the default `codemode` exposure, are not listed, so the description stays the same while MCP servers connect. Listed declarations share a budget of 3000 estimated tokens (`codemode.inlineBudget` in [settings](settings.md#tools)). Scripts find the other tools with `searchTools()`, `describeTool()`, `describeNamespace()`, or by filtering `ALL_TOOLS`.
+## Find tools
+
+The `codemode` tool's description stays the same. While the tool is active, the `codemode` section of the system prompt names the tools scripts can call and lists their namespaces (for example one MCP server) one line each. Tools with `deferred` exposure, which includes MCP tools with the default `codemode` exposure, are not named, but their namespaces are listed; MCP servers that have not connected yet are listed in the `mcp_servers` section. PiG updates the section when a prompt starts and appends it to the conversation when it changed. Declarations are listed only within `codemode.inlineBudget` in [settings](settings.md#tools) (estimated tokens, default 0), except for the tools `only` mode hides from the model.
+
+Scripts look up APIs with `await api(...)`, which answers in compact TypeScript. Each argument is one of:
+
+- a namespace, in any spelling (`mcp__github`, `github`, `GitHub`): its tools' signatures, or the names of its tools when they would take more than about 6,000 characters;
+- a tool by name (`mcp__github__get_me`, `github.get_me`, or `get_me` for up to five tools of that name): its whole description and signature;
+- `{ query, namespace?, limit? }`: the best matches (default 6), the first two as signatures and the rest one line each; within a namespace small enough to show whole, the namespace;
+- `{ namespace }`: the namespace;
+- any other string: a search for it.
+
+Signatures show the first sentence of a description, marked `…` when there is more (search hits show up to 600 characters whole), and parameter notes up to 120 characters; outputs in lists are shown two levels deep. Ask for everything at once: `return await api("github", { query: "latest release" })`. `searchTools()`, `describeTool()`, `describeNamespace()`, and `ALL_TOOLS` answer as before.
 
 ### Migrating from prefix namespaces (Go embedders)
 

@@ -9,6 +9,7 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	"github.com/Pi-in-Go/PiG/chord/next/host"
+	"github.com/Pi-in-Go/PiG/chord/next/surfaces"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins"
 	"github.com/Pi-in-Go/PiG/internal/chord/chordjson"
 )
@@ -22,8 +23,9 @@ import (
 // A control message is JSON text on the channel (workers_channel.go), so each type writes and reads its own JSON in
 // upstream's key order. `unknown` errors are `any`.
 
-// Runs is what a worker runs (`PluginRuntime.Runs`): each loaded plugin's name and its script's digest (ERNDL-1296).
-type Runs map[string]string
+// Runs is what a worker runs (`PluginRuntime.Runs`): each loaded plugin's name and its script's digest with the plugin
+// directory its evaluation bound (ERNDL-1296, ERNDL-1548).
+type Runs map[string]surfaces.LoadedScript
 
 // CrossedError is an error as it crosses: its message, and a ChordError's code and reason.
 type CrossedError struct {
@@ -347,8 +349,12 @@ func (ToWorker) fromJSON(object *delta.JsonObject) (any, error) {
 
 func runsJSON(runs Runs) *delta.JsonObject {
 	obj := delta.NewJsonObject(len(runs))
-	for name, digest := range runs {
-		obj.Set(name, digest)
+	for name, script := range runs {
+		entry := delta.JsonObjectOf("digest", script.Digest)
+		if script.Dir != "" {
+			entry.Set("dir", script.Dir)
+		}
+		obj.Set(name, entry)
 	}
 	return obj
 }
@@ -360,8 +366,10 @@ func runsFromJSON(value any) Runs {
 	}
 	runs := make(Runs, obj.Len())
 	for name, raw := range obj.All() {
-		if digest, ok := raw.(string); ok {
-			runs[name] = digest
+		if entry, ok := raw.(*delta.JsonObject); ok {
+			digest, _ := entry.Value("digest").(string)
+			dir, _ := entry.Value("dir").(string)
+			runs[name] = surfaces.LoadedScript{Digest: digest, Dir: dir}
 		}
 	}
 	return runs

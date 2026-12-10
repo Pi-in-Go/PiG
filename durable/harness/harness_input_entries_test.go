@@ -156,19 +156,17 @@ func TestInputEntries(t *testing.T) {
 		closeHarness(t, harness)
 	})
 
-	// harness-input-entries.test.ts:122 it("rejects an input entry whose kind is not a non-empty string or starts with pi., writing nothing").
+	// harness-input-entries.test.ts it("rejects an input entry whose kind is not a non-empty string, writing nothing").
 	// The typed InputEntry.Kind is a string, so Pi's kind 123 has no form here; durable/core/inbox
 	// TestAnInputEntryWhoseKindIsNotANonEmptyStringOutsidePiIsATypeErrorThatWritesNothing rejects it on the JSON draft path.
-	t.Run("rejects an input entry whose kind is empty or starts with pi., writing nothing", func(t *testing.T) {
+	t.Run("rejects an input entry whose kind is empty, writing nothing", func(t *testing.T) {
 		setup := chatSetup(t)
 		harness, root := openChat(t, storage.NewMemoryStorage(), setup)
 		before := len(allEntries(t, root))
-		for _, kind := range []string{"", "pi.user", "pi.compaction"} {
-			_, err := root.Submit(testContext, inputWith("x", &durable.InputEntry{Kind: kind}, ""))
-			var typeError *TypeError
-			if want := `An input entry's kind must be a non-empty string not starting with "pi.", got ` + kind; err == nil || err.Error() != want || !errors.As(err, &typeError) {
-				t.Fatalf("kind %q: err = %v, want the TypeError %q", kind, err, want)
-			}
+		_, err := root.Submit(testContext, inputWith("x", &durable.InputEntry{Kind: ""}, ""))
+		var typeError *TypeError
+		if want := `An input entry's kind must be a non-empty string, got `; err == nil || err.Error() != want || !errors.As(err, &typeError) {
+			t.Fatalf("kind %q: err = %v, want the TypeError %q", "", err, want)
 		}
 		// The kind is checked before a known request ID returns its submission (submissions.ts admitSubmission).
 		known := durable.SubmissionDraft{Type: durable.SubmissionTypeWrite, Entry: &durable.EntryDraft{Kind: "note", Data: "n"}, RequestId: new("r-known")}
@@ -176,11 +174,10 @@ func TestInputEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 		before++
-		again := inputWith("x", &durable.InputEntry{Kind: "pi.user"}, "")
+		again := inputWith("x", &durable.InputEntry{Kind: ""}, "")
 		again.RequestId = new("r-known")
-		var typeError *TypeError
 		if _, err := root.Submit(testContext, again); !errors.As(err, &typeError) {
-			t.Fatalf("a known request ID with a pi. kind: err = %v, want the TypeError", err)
+			t.Fatalf("a known request ID with an empty kind: err = %v, want the TypeError", err)
 		}
 		if after := len(allEntries(t, root)); after != before {
 			t.Fatalf("entries = %d, want %d", after, before)

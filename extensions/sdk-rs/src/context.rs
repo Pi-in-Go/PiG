@@ -5550,6 +5550,13 @@ pub struct ToolInfo {
     pub description: String,
     #[serde(default)]
     pub parameters: serde_json::Value,
+    /// JSON Schema of `structured_content`, `None` when the definition has none (`types.ts:2125`).
+    #[serde(
+        default,
+        rename = "outputSchema",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub output_schema: Option<serde_json::Value>,
     /// `None` when the definition has no prompt guidelines.
     #[serde(
         default,

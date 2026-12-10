@@ -7,6 +7,7 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 )
 
+// pi: packages/ai/src/providers/faux.ts:463-488
 func TestFauxModelDefinitionRankAndLabel(t *testing.T) {
 	core := ai.CreateFauxCore(ai.RegisterFauxProviderOptions{
 		ProviderID: "llama.cpp",

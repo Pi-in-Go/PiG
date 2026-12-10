@@ -11,9 +11,16 @@ import (
 
 // Ports packages/chord/src/surfaces/loaded.ts. A host's loaded plugins (slice 10 D11, slice 11 §2): the facet loaded for each
 // plugin, and loads and reloads with complete sets, the same on a server or worker (the plugins runtime) and in a page or a
-// terminal (scripts that registered themselves). Unchanged plugins (the same digest) pass as the same facet values, removed
-// ones are left out; a plugin whose script failed (its build, its evaluation) keeps its loaded facet (left out at the first
-// load) and is named to the host, so its closure rule and its report see it.
+// terminal (scripts that registered themselves). Unchanged plugins (the same script, evaluated for the same plugin directory)
+// pass as the same facet values, removed ones are left out; a plugin whose script failed (its build, its evaluation) keeps its
+// loaded facet (left out at the first load) and is named to the host, so its closure rule and its report see it.
+
+// LoadedScript is the script a loaded facet came from: its digest, and the plugin directory its evaluation bound (`pluginFile`'s,
+// on Node; empty for a page's or terminal's registered script, which binds none) (ERNDL-1548).
+type LoadedScript struct {
+	Digest string `json:"digest"`
+	Dir    string `json:"dir,omitempty"`
+}
 
 // Prepared is a plugin's facet for a host, or why there is none: its script failed (Err).
 type Prepared struct {
@@ -22,18 +29,21 @@ type Prepared struct {
 	Err    error
 }
 
-// SetEntry is one plugin of a complete set: its name, its script's digest (nil when its build failed: nothing to compare)
-// and how to get its facet (evaluated only when the digest is new).
+// SetEntry is one plugin of a complete set: its name, its script's digest (nil when its build failed: nothing to compare),
+// the plugin directory its evaluation binds (empty when none), and how to get its facet (evaluated only when the digest or
+// the directory is new).
 type SetEntry struct {
 	Name    string
 	Digest  *string
+	Dir     string
 	Prepare func() Prepared
 }
 
-// loadedFacet is a plugin's facet as the host loaded it, with its script's digest.
+// loadedFacet is a plugin's facet as the host loaded it, with the script it came from.
 type loadedFacet struct {
 	facet  host.Facet
 	digest string
+	dir    string
 }
 
 // loadedEntry is a loaded plugin with its name: the map of Pi's `Map<string, LoadedFacet>` keeps insertion order, which the
@@ -87,22 +97,22 @@ func LoadFacets(h host.Host, core []host.HostFacet, entries []SetEntry, ctx cont
 	kept := &LoadedFacets{core: append([]host.HostFacet(nil), core...)}
 	for i, each := range prepared {
 		if each.Err == nil && !left[entries[i].Name] {
-			kept.loaded = append(kept.loaded, loadedEntry{entries[i].Name, loadedFacet{each.Facet, each.Digest}})
+			kept.loaded = append(kept.loaded, loadedEntry{entries[i].Name, loadedFacet{facet: each.Facet, digest: each.Digest, dir: entries[i].Dir}})
 		}
 	}
 	return kept, host.LoadReport{Failed: append(failed, report.Failed...)}, nil
 }
 
-// Digests returns what the host runs as of the last settled load or reload: each loaded plugin's name and the digest
-// of the script its loaded facet came from (a new map per call, ERNDL-1296).
-func (l *LoadedFacets) Digests() map[string]string {
+// Scripts returns what the host runs as of the last settled load or reload: each loaded plugin's name and the script
+// its loaded facet came from (a new map per call, ERNDL-1296, ERNDL-1548).
+func (l *LoadedFacets) Scripts() map[string]LoadedScript {
 	l.reloading.Lock()
 	defer l.reloading.Unlock()
-	digests := make(map[string]string, len(l.loaded))
+	scripts := make(map[string]LoadedScript, len(l.loaded))
 	for _, each := range l.loaded {
-		digests[each.name] = each.digest
+		scripts[each.name] = LoadedScript{Digest: each.digest, Dir: each.dir}
 	}
-	return digests
+	return scripts
 }
 
 // Reload reloads h with entries, the complete set now, after its earlier reloads: core facets and unchanged plugins as the
@@ -118,13 +128,14 @@ func (l *LoadedFacets) Reload(h host.Host, entries []SetEntry, ctx context.Conte
 	var next []loadedEntry
 	for _, entry := range entries {
 		loaded, has := l.find(entry.Name)
-		if entry.Digest != nil && has && *entry.Digest == loaded.digest {
+		// The same script evaluated for another directory binds another `pluginFile`: evaluated anew (ERNDL-1548).
+		if entry.Digest != nil && has && *entry.Digest == loaded.digest && entry.Dir == loaded.dir {
 			next = append(next, loadedEntry{entry.Name, loaded})
 			continue
 		}
 		prepared := entry.Prepare()
 		if prepared.Err == nil {
-			next = append(next, loadedEntry{entry.Name, loadedFacet{prepared.Facet, prepared.Digest}})
+			next = append(next, loadedEntry{entry.Name, loadedFacet{facet: prepared.Facet, digest: prepared.Digest, dir: entry.Dir}})
 			continue
 		}
 		failed = append(failed, host.PluginFailure{Plugin: entry.Name, Error: prepared.Err})

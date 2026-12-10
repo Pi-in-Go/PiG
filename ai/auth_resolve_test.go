@@ -216,6 +216,10 @@ func TestCheckProviderAuthDoesNotRefreshOAuth(t *testing.T) {
 
 func TestBuiltinProviderAuthCoversEveryCatalogProvider(t *testing.T) {
 	for _, providerID := range ListProviders() {
+		if providerID == GoogleAIUltraProviderID {
+			// packages/ai/src/providers/all.ts: google-ai-ultra requires an app-supplied Google client, so it has no built-in auth.
+			continue
+		}
 		auth, err := BuiltinProviderAuth(providerID)
 		if err != nil {
 			t.Errorf("%s: %v", providerID, err)

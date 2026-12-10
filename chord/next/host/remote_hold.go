@@ -41,6 +41,8 @@ type holdRequest struct {
 	TraceOrder []string
 	// Follows is the follow set carried when relayed (ERNDL-1242).
 	Follows *link.FollowSet
+	// Rebind is a relay's re-hold of a hold whose downstream had a `bound` (decision "Answers go past the window").
+	Rebind bool
 }
 
 // holdFollowed is a state member a bound hold follows: its index in the bound version, its source and subscription (which
@@ -160,6 +162,9 @@ type hold struct {
 	touchedFlag bool
 	// counted is whether the hold counts as one of the host's references (`host.activity`): from its arrival until it ends.
 	counted bool
+	// answered is whether its first `bound` went (its `hold`'s answer), or a relay marked its hold `rebind` (its
+	// downstream had its answer): every later one is a rebinding, under the window.
+	answered bool
 	// taps are its binding's taps on its instance's event members: their events go into the event flush's message; none
 	// for a variant without event members, and once its object no longer shows it live (state may still follow its
 	// instance then).
@@ -269,6 +274,10 @@ func (h *hold) unbound() bool { return h.object == nil && h.state.kind != holdRe
 // its params opened and parsed (a malformed part is a protocol error), its object taken and followed (`moved`) in the turn
 // it arrived. A hold that cannot be served here waits refused (refuse).
 func (h *hold) start(request holdRequest) {
+	// A relay's re-hold of a hold whose downstream had a `bound`: its binding is a rebinding.
+	if request.Rebind {
+		h.answered = true
+	}
 	hl := h.provider.link
 	host := hl.host
 	if !host.published() {
@@ -520,7 +529,11 @@ func (h *hold) bindHydrated(object *chordObject) {
 		return
 	}
 	h.state = holdState{kind: holdBinding}
-	h.provider.bind(h, h.provider.link.context)
+	if h.answered {
+		h.provider.rebind(h)
+	} else {
+		h.provider.answer(h)
+	}
 }
 
 // awaited returns the members its consumer follows now that its binding will carry (those granted), read off the
@@ -667,6 +680,7 @@ func (h *hold) boundEntry(ctx context.Context) link.BoundEntry {
 	h.changes = nil
 	h.failures = nil
 	h.retired = link.NoRetired
+	h.answered = true
 	countEncode(ctx)
 	entry := link.BoundEntry{Hold: h.id, Granted: contracts.GrantIndexes(instance.served.contract, version, granted), Members: snapshot, Failed: failures}
 	if h.follows.set.N > 0 {

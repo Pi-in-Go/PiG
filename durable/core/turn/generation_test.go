@@ -467,7 +467,7 @@ func TestGenerationRetriesATransientError(t *testing.T) {
 	if len(r.requests) != 0 {
 		t.Fatal("the retry started before its backoff ended")
 	}
-	if got, want := r.doc(turn.LiveDef, conv), `"generation":{"attempt":1,"retry":{"at":3000,"error":"Overloaded: try later"}}`; !strings.Contains(got, want) {
+	if got, want := r.doc(turn.LiveDef, conv), `"generation":{"attempt":1,"retry":{"from":1000,"at":3000,"error":"Overloaded: try later"}}`; !strings.Contains(got, want) {
 		t.Fatalf("live during backoff = %s", got)
 	}
 	r.advance(1999)

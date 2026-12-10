@@ -137,6 +137,8 @@ type harnessOptions struct {
 	provider ai.Provider
 	// transport is the Session's SessionOptions.Transport, the caller's own choice that outranks the settings'.
 	transport ai.Transport
+	// home overrides the PIG_HOME directory created for the harness when the caller already loaded extensions against it.
+	home string
 }
 
 type recoveryHarness struct {
@@ -150,7 +152,10 @@ type recoveryHarness struct {
 func newRecoveryHarness(t *testing.T, opts harnessOptions, responses ...scriptedResponse) *recoveryHarness {
 	t.Helper()
 	// Home and cwd are short temp directories, as upstream test/suite/harness.ts createTempDir makes (tmpdir()/pi-suite-<time>-<random>). The system prompt names the cwd and the docs bundle under PIG_HOME, and the faux provider counts their tokens, so t.TempDir's test-name paths pushed the tight compaction suites over their context window when TMPDIR was long.
-	home := suiteTempDir(t, "pig-home-")
+	home := opts.home
+	if home == "" {
+		home = suiteTempDir(t, "pig-home-")
+	}
 	t.Setenv("PIG_HOME", home)
 	agentDir := filepath.Join(home, "agent")
 	if err := os.MkdirAll(agentDir, 0o755); err != nil {

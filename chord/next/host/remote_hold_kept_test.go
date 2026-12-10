@@ -436,6 +436,27 @@ func TestHoldCallsInFlightAcrossALoadingUnbind(t *testing.T) {
 		}
 	})
 
+	// hold.test.ts: calls in flight across a `loading` unbind › keeps rebindings under the window (decision "Answers go past the window"): another grant's third bound waits for an ack
+	t.Run("keeps rebindings under the window (decision \"Answers go past the window\"): another grant's third bound waits for an ack", func(t *testing.T) {
+		k := keptServer(t, keptCode{n: 1}, keptOptions{noAck: true})
+		// The first bound (an answer) and B's rebinding (a push) fill the window.
+		k.reload(keptCode{n: 2, variant: "b"})
+		if got := k.peer.Next("bound").(*link.BoundMessage).Holds[0].Granted; len(got) != 0 {
+			t.Fatalf("second bound granted = %v, want []", got)
+		}
+		k.reload(keptCode{n: 3, variant: "a"})
+		k.sync()
+		for _, kind := range k.peer.Kinds() {
+			if kind == "bound" {
+				t.Fatalf("third bound did not wait for an ack: kinds = %v", k.peer.Kinds())
+			}
+		}
+		k.peer.Ack(link.Optional[int]{})
+		if got := k.peer.Next("bound").(*link.BoundMessage).Holds[0].Granted; !slices.Equal(got, []int{0, 1}) {
+			t.Fatalf("third bound granted = %v, want [0 1]", got)
+		}
+	})
+
 	// hold.test.ts: calls in flight across a `loading` unbind › a revocation racing the rebind ends the kept call with the link: no result
 	t.Run("a revocation racing the rebind ends the kept call with the link: no result", func(t *testing.T) {
 		ran := &keptRan{}

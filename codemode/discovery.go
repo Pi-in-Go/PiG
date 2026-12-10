@@ -114,7 +114,10 @@ func Discover(catalog DiscoveryCatalog, global DiscoveryGlobal, argsJSON json.Ra
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(res)
+		if res == nil {
+			res = []searchToolResult{}
+		}
+		return json.Marshal(res) //portlint:allow nilslicenull res is initialized non-nil above
 	case DiscoveryGlobalDescribeTool:
 		var arg any
 		if len(args) > 0 {
@@ -175,7 +178,7 @@ func CodemodeSection(catalog DiscoveryCatalog, budget int, inline map[string]boo
 		return "", false
 	}
 	namespaces := slices.Clone(catalog.Namespaces)
-	slices.SortStableFunc(namespaces, func(a, b DiscoveryNamespace) int {
+	slices.SortStableFunc(namespaces, func(a, b DiscoveryNamespace) int { //perf:ok small namespace list sorted once per prompt section
 		return localecompare.Compare(a.Name, b.Name)
 	})
 	var ungrouped []sectionEntry
@@ -196,7 +199,7 @@ func CodemodeSection(catalog DiscoveryCatalog, budget int, inline map[string]boo
 			OutputSchema: tool.OutputSchema,
 		}, ToolRenderOptions{})
 		text := heading + "\n" + jsstring.Trim(sample)
-		cost := (jsstring.Length(text) + charsPerToken - 1) / charsPerToken
+		cost := (jsstring.Length(text) + charsPerToken - 1) / charsPerToken //portlint:allow numbers integer ceiling division matches Math.ceil(len / 4)
 		entry := sectionEntry{name: tool.Name, text: text, cost: cost}
 		if tool.Namespace != "" {
 			if _, exists := groups[tool.Namespace]; exists {
@@ -254,7 +257,7 @@ func CodemodeSection(catalog DiscoveryCatalog, budget int, inline map[string]boo
 		namesChars += jsstring.Length(ns.Name) + 3
 	}
 	denom := max(len(namespaces), 1)
-	perLine := int(math.Floor(float64(namespaceLinesChars-namesChars)/float64(denom))) - 2
+	perLine := int(math.Floor(float64(namespaceLinesChars-namesChars)/float64(denom))) - 2 //portlint:allow numbers finite bounded positive denom
 	for _, ns := range namespaces {
 		whole := collapseWhitespace(jsstring.Trim(ns.Description))
 		var summary string
@@ -313,7 +316,7 @@ func selectDiscoveryDeclarations(groups [][]sectionEntry, budget int) map[string
 			continue
 		}
 		q := slices.Clone(entries)
-		slices.SortStableFunc(q, func(a, b sectionEntry) int {
+		slices.SortStableFunc(q, func(a, b sectionEntry) int { //perf:ok small per-namespace tool list sorted once per prompt section
 			return a.cost - b.cost
 		})
 		queues = append(queues, q)
@@ -1208,8 +1211,7 @@ func renderNote(property any, ctx *apiRenderContext) string {
 func isCompoundType(typ string) bool {
 	depth := 0
 	for i := 0; i < len(typ); i++ {
-		c := typ[i]
-		switch {
+		switch c := typ[i]; {
 		case c == '"':
 			for i++; i < len(typ) && typ[i] != '"'; i++ {
 				if typ[i] == '\\' {

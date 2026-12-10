@@ -16,7 +16,7 @@ driver = "cli-mode"
 override_base_args = true
 pig_bin = "/usr/bin/env"
 pi_bin = "/usr/bin/env"
-pig_args = ["go", "run", "./test/parity/scenarios/providers-faux-streaming/testdata/cache-retention/pig"]
+pig_args = ["go", "run", "./test/parity/testdata/cache-retention-pig"]
 pi_args = ["node", "./test/parity/scenarios/providers-faux-streaming/testdata/cache-retention/pi.mjs"]
 
 [cli]

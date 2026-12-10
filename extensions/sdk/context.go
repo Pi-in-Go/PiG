@@ -904,6 +904,9 @@ type ToolInfo struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	Parameters  json.RawMessage `json:"parameters"`
+	// OutputSchema is the JSON Schema of the tool's structuredContent, nil when the definition has none.
+	// upstream: types.ts:2125 (ToolInfo picks outputSchema)
+	OutputSchema json.RawMessage `json:"outputSchema,omitempty"`
 	// PromptGuidelines is nil when the definition has none.
 	PromptGuidelines []string   `json:"promptGuidelines,omitempty"`
 	SourceInfo       SourceInfo `json:"sourceInfo"`

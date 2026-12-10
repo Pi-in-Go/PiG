@@ -46,10 +46,19 @@ func GetImageProviders() []BuiltinImageProvider {
 
 // GetImageModels returns generated image models for provider in catalog order, matching Pi's Object.values(IMAGE_MODELS[provider]).
 func GetImageModels(provider BuiltinImageProvider) []ImageModel {
-	var models []ImageModel
-	for _, model := range GeneratedImageModels {
-		if model.Provider == string(provider) {
-			models = append(models, model)
+	n := 0
+	for i := range GeneratedImageModels {
+		if GeneratedImageModels[i].Provider == string(provider) {
+			n++
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	models := make([]ImageModel, 0, n)
+	for i := range GeneratedImageModels {
+		if GeneratedImageModels[i].Provider == string(provider) {
+			models = append(models, GeneratedImageModels[i])
 		}
 	}
 	return models

@@ -47,6 +47,12 @@ type relayedHold struct {
 	// heldBack is what its downstream was told holds it back (withheld), until it is told that it is admitted again; nil
 	// while none.
 	heldBack *data.FailureCause
+	// answered is whether its downstream had its answer: a `bound` for it was forwarded from the link it is held on, or on
+	// which a denial released it, with its entry or filtered away (withheld while it travelled: the provider spent the
+	// answer all the same), or its own `hold` came marked `rebind` (a relay behind this one forwarded one). Every later
+	// upstream hold of it (a route admitting it again, the path's next link) is marked a rebinding, which the provider
+	// binds under its window (decision "Answers go past the window").
+	answered bool
 	// follows is the follow set its downstream sent last (ERNDL-1242), carried on re-holds upstream.
 	follows *link.FollowSet
 }
@@ -59,9 +65,9 @@ func newRelayedHold(id int, downstream *providerSide, request holdRequest, from 
 	if bytes, ok := request.Params.(link.Bytes); ok {
 		request.Params = link.Bytes(append([]byte(nil), bytes...))
 	}
-	trace, order := request.Trace, request.TraceOrder
-	request.Trace, request.TraceOrder = nil, nil
-	h := &relayedHold{id: id, downstream: downstream, request: request, from: from, path: via, trace: trace, traceOrder: order, follows: request.Follows}
+	trace, order, rebind := request.Trace, request.TraceOrder, request.Rebind
+	request.Trace, request.TraceOrder, request.Rebind = nil, nil, false
+	h := &relayedHold{id: id, downstream: downstream, request: request, from: from, path: via, trace: trace, traceOrder: order, follows: request.Follows, answered: rebind}
 	adapter := downstream.link.host.telemetry
 	if !chordtelemetry.Untraced(adapter) {
 		h.relaying = chordtelemetry.NewOpenSpan(chordtelemetry.ParentOf(trace, adapter), "chord.relay", h.attributes("hold"))
@@ -176,10 +182,25 @@ func (h *relayedHold) attach(l *hostLink) {
 		Principal:   principal,
 		Incarnation: incarnation,
 		Follows:     h.follows,
+		Rebind:      h.answered,
 		Trace:       trace,
 		TraceOrder:  traceOrder,
 	})
 	h.relayed("ok", nil)
+}
+
+// answeredOver: a `bound` naming its id came from l and is forwarded downstream, with its entry or filtered away. From
+// the link it is held on, or on which a denial released it (its fence's record on the path), it answers this hold: its
+// next upstream holds are rebindings. From another link it answers an earlier hold of the id, released, and changes
+// nothing. Reports whether it was this hold's first answer (which goes after the relay's own waiting state when its
+// entry is left).
+func (h *relayedHold) answeredOver(l *hostLink) bool {
+	if !h.heldOn(l) && !h.path.releasedOn(h, l) {
+		return false
+	}
+	first := !h.answered
+	h.answered = true
+	return first
 }
 
 // dropped: the upstream link dropped: downstream its calls fail and the hold goes loading until the path's next link.

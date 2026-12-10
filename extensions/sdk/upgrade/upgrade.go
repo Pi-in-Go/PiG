@@ -55,6 +55,7 @@ const (
 	RuleSetModelObject          = impl.RuleSetModelObject
 	RuleSettingsNotices         = impl.RuleSettingsNotices
 	RuleInstallTelemetryRemoved = impl.RuleInstallTelemetryRemoved
+	RuleFuzzyFilterPenalty      = impl.RuleFuzzyFilterPenalty
 )
 
 // Rules returns every rule, in the order the SDK changed.

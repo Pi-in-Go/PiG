@@ -53,7 +53,8 @@ type codemodeHarness struct {
 
 func newCodemodeHarness(t *testing.T, opts codemodeHarnessOptions, responses ...scriptedResponse) *codemodeHarness {
 	t.Helper()
-	t.Setenv("PIG_HOME", t.TempDir())
+	home := suiteTempDir(t, "pig-home-")
+	t.Setenv("PIG_HOME", home)
 	host := subprocess.NewHost(t.TempDir())
 	t.Cleanup(func() { host.Shutdown("codemode Session complete") })
 	var configs []subprocess.ExtConfig
@@ -89,7 +90,7 @@ func newCodemodeHarness(t *testing.T, opts codemodeHarnessOptions, responses ...
 		ext.Name, ext.Path, ext.ResolvedPath, ext.SourceInfo, ext.Replaceable, ext.Hidden = entry.Name, entry.Path(), entry.Path(), info, true, true
 		loaded = append([]extension.Extension{ext}, loaded...)
 	}
-	h.recoveryHarness = newBoundaryHarness(t, harnessOptions{tools: opts.tools, settings: opts.settings, extensions: loaded, runtime: h.extensionRuntime}, responses...)
+	h.recoveryHarness = newBoundaryHarness(t, harnessOptions{home: home, tools: opts.tools, settings: opts.settings, extensions: loaded, runtime: h.extensionRuntime}, responses...)
 	// upstream's createHarness binds the extensions to the session before the first prompt.
 	if err := h.session.BindExtensions(t.Context(), ExtensionBindings{}); err != nil {
 		t.Fatal(err)

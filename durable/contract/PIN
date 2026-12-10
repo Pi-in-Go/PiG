@@ -1,5 +1,5 @@
 # The reference the corpus is captured from (CONTRACT section 1). `make durable-contract-setup` checks it out.
 repo   https://github.com/earendil-works/pi
-main   867444aa64f64a5dd69efe74a620530fa5fd37ea
+main   1a6ac0bd5f435e21e35f1f9314ac24765664820d
 release v1.0.4
 node   >=24.19

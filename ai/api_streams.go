@@ -108,6 +108,9 @@ func GoogleGenerativeAIAPI() *ProviderStreams { return apiStreams(APIGoogleGener
 // GoogleVertexAPI is the google-vertex API (googleVertexApi).
 func GoogleVertexAPI() *ProviderStreams { return apiStreams(APIGoogleVertex) }
 
+// GoogleInteractionsAPI is the google-interactions API (googleInteractionsApi).
+func GoogleInteractionsAPI() *ProviderStreams { return apiStreams(APIGoogleInteractions) }
+
 // MistralConversationsAPI is the mistral-conversations API (mistralConversationsApi).
 func MistralConversationsAPI() *ProviderStreams { return apiStreams(APIMistralConversations) }
 

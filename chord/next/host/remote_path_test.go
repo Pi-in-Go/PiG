@@ -409,3 +409,38 @@ func TestGatedPathADenialBeforeTheFenceRanCancelsItALostLinkDropsItAndTheNextLin
 	log, _ = g.snapshot()
 	expectLog(t, log, "a@1", "a denied", "a admitted", "a denied", "a admitted", "a dropped", "a@2")
 }
+
+// path.test.ts: a gated path (slice 14 §2.3) › tells that a denial released a holder on the current link until its fence holds it again or the link is lost
+func TestGatedPathTellsThatADenialReleasedAHolderOnTheCurrentLinkUntilItsFenceHoldsItAgainOrTheLinkIsLost(t *testing.T) {
+	g := gatedPathRig(t, "a", "b")
+	a, b := g.holder("a"), g.holder("b")
+	first, second := g.newLink("1"), g.newLink("2")
+	g.in(func() {
+		g.path.attach(a)
+		g.path.attach(b)
+		g.path.connected(first)
+		g.path.withhold(a, deniedCause)
+		// Released on the link while denied, and still while its fence waits; never for another link or holder.
+		if !g.path.releasedOn(a, first) || g.path.releasedOn(a, second) || g.path.releasedOn(b, first) {
+			t.Fatalf("releasedOn = [%v, %v, %v], want [true, false, false]",
+				g.path.releasedOn(a, first), g.path.releasedOn(a, second), g.path.releasedOn(b, first))
+		}
+		g.path.forward(a)
+		if !g.path.releasedOn(a, first) {
+			t.Fatal("releasedOn(a, first) while fence waits = false, want true")
+		}
+	})
+	g.pong(first)
+	g.in(func() {
+		if g.path.releasedOn(a, first) {
+			t.Fatal("releasedOn(a, first) after fence = true, want false")
+		}
+		g.path.withhold(a, deniedCause)
+		g.path.disconnected(first)
+		g.path.connected(second)
+		if g.path.releasedOn(a, first) || g.path.releasedOn(a, second) {
+			t.Fatalf("releasedOn after link change = [%v, %v], want [false, false]",
+				g.path.releasedOn(a, first), g.path.releasedOn(a, second))
+		}
+	})
+}

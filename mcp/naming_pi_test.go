@@ -75,3 +75,12 @@ func TestMcpServerSummaryTakesTheFirstLineOfTheConfiguredDescriptionElseOfTheIns
 		t.Fatalf("summary = %q", got)
 	}
 }
+
+func TestMcpServerSummarySkipsHeadingLinesThatEndInAColon(t *testing.T) {
+	if got := mcp.McpServerSummary("", "Azure MCP server usage rules:\n- Use azd for deployments."); got != "- Use azd for deployments." {
+		t.Fatalf("summary = %q, want %q", got, "- Use azd for deployments.")
+	}
+	if got := mcp.McpServerSummary("", "Only a heading:"); got != "Only a heading:" {
+		t.Fatalf("summary = %q, want %q", got, "Only a heading:")
+	}
+}

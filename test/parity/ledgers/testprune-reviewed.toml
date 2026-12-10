@@ -1,1 +1,29 @@
 # Reviewed per-file ledger for testprune lint: each entry satisfies the expected-value finding of exactly one commit+path.
+
+[[entry]]
+path = "internal/codingagent/llama/ui_test.go"
+commit = "722c3ae830"
+class = "CITE"
+cite = "packages/coding-agent/src/extensions/llama/ui.ts:1"
+reason = "Pi v1.9.0 (#12926) ranks and labels llama.cpp router models, changing the expected UI list text."
+
+[[entry]]
+path = "coding/extension/builtin/codemode/create_extension_test.go"
+commit = "3fdc828afc"
+class = "CITE"
+cite = "packages/coding-agent/src/extensions/codemode/tool.ts:1"
+reason = "Pi v1.9.0 codemode api() follow-ons changed the codemode tool description and default inlineBudget to 0."
+
+[[entry]]
+path = "coding/extension/builtin/codemode/run_test.go"
+commit = "3fdc828afc"
+class = "CITE"
+cite = "packages/coding-agent/src/extensions/codemode/execute.ts:1"
+reason = "Pi v1.9.0 codemode api() follow-ons updated execute prelude and discovery output."
+
+[[entry]]
+path = "coding/mcpext/extension_test.go"
+commit = "3fdc828afc"
+class = "CITE"
+cite = "packages/coding-agent/src/extensions/mcp/index.ts:1"
+reason = "Pi v1.9.0 MCP extension follow-ons updated tool exposure and mcp_servers section rendering."

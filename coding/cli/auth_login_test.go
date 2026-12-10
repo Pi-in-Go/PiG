@@ -229,6 +229,21 @@ func TestAuthLoginSignsInWithAnAccountInTheBrowserWithoutAskingForAMethod(t *tes
 	}
 }
 
+func TestAuthLoginReportsSignInWithProvidersOwnText(t *testing.T) {
+	auth := bothMethods()
+	auth.OAuth.SignedInLabel = "Login Test plan connected"
+	runtime, _ := authTestRuntime(t, nil, authTestProvider(auth, authLoginTestProviderID))
+	terminal := newScriptedTerminal("the-code")
+	if code := runAuthLoginForTest(t.Context(), []string{authLoginTestProviderID}, runtime, terminal, nonexistentAgentDir); code != 0 {
+		t.Fatalf("code %d, errors %q", code, terminal.errors)
+	}
+	if !slices.ContainsFunc(terminal.lines, func(line string) bool {
+		return strings.HasPrefix(line, "Login Test plan connected. Credentials saved to")
+	}) {
+		t.Fatalf("lines %q lack custom SignedInLabel", terminal.lines)
+	}
+}
+
 func threeMethodSelect(ctx context.Context, interaction ai.AuthInteraction) (string, error) {
 	return interaction.Prompt(ctx, ai.AuthSelectPrompt{Message: "Sign in to Login Test:", Options: []ai.AuthSelectOption{
 		{ID: "browser", Label: "Browser"}, {ID: "device", Label: "Device code"}, {ID: "copy", Label: "Copy code"},

@@ -166,7 +166,7 @@ var themeBehavior = map[string]string{
 
 var keybindingBehavior = map[string]string{
 	"matches": "matches raw legacy or Kitty/CSI-u input against the current ordered keys for one action", "getKeys": "returns current ordered KeyId values for one action", "getDefinition": "returns the registered action definition", "getConflicts": "returns conflicts derived from effective bindings", "setUserBindings": "atomically replaces user overrides and recomputes resolved bindings",
-	"getUserBindings": "returns current user override configuration", "getResolvedBindings": "returns the ordered resolved action mapping", "reload": "reloads config-path bindings in place so captured manager identity stays stable", "getEffectiveConfig": "returns the effective configured action-to-key mapping",
+	"getUserBindings": "returns current user override configuration", "getResolvedBindings": "returns the ordered resolved action mapping", "reload": "reloads config-path bindings in place so captured manager identity stays stable", "getLoadError": "returns the warning for a keybindings file that could not be used, or undefined when it loaded or does not exist", "getEffectiveConfig": "returns the effective configured action-to-key mapping",
 }
 
 func memberProperty(id string) string {
@@ -378,7 +378,7 @@ func memberCitation(root, property string) string {
 	case "pkg:coding-agent/.#Theme", "pkg:coding-agent/.#ThemeColor", "pkg:coding-agent/.#ThemeBg", "pkg:coding-agent/.#ThemeToken", "pkg:coding-agent/.#ThemeAppearance", "pkg:coding-agent/.#ThemeStyle":
 		return "packages/coding-agent/src/modes/interactive/theme/theme.ts:57-127,186-456,727-745#" + strings.TrimPrefix(root, "pkg:coding-agent/.#") + citationMember(property)
 	case "pkg:coding-agent/.#KeybindingsManager":
-		if property == "reload" || property == "getEffectiveConfig" || property == "" {
+		if property == "reload" || property == "getLoadError" || property == "getEffectiveConfig" || property == "" {
 			return "packages/coding-agent/src/core/keybindings.ts:340-390#KeybindingsManager" + citationMember(property)
 		}
 		return "packages/tui/src/keybindings.ts:191-262#KeybindingsManager" + citationMember(property) + "; packages/coding-agent/src/core/keybindings.ts:340-390#KeybindingsManager inheritance"

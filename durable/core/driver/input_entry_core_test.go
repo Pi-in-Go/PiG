@@ -50,11 +50,9 @@ func TestCoreSubmissionsPlaceAnInputAsItsInputEntryAndRejectAReservedKind(t *tes
 	if entry.Kind != "note" || string(data) != `{"author":"ada"}` || len(entry.Model) != 1 || !reflect.DeepEqual(entry.Model[0], ai.UserMessage{Content: ai.UserText("hi"), Timestamp: 42}) {
 		t.Fatalf("entry = %#v", entry)
 	}
-	for _, kind := range []string{"pi.user", ""} {
-		_, err = root.Submit(t.Context(), durable.SubmissionDraft{Type: durable.SubmissionTypeInput, Content: ai.UserText("no"), InputEntry: &durable.InputEntry{Kind: kind}})
-		want := `An input entry's kind must be a non-empty string not starting with "pi.", got ` + kind
-		if err == nil || err.Error() != want {
-			t.Fatalf("kind %q: error = %v, want %q", kind, err, want)
-		}
+	_, err = root.Submit(t.Context(), durable.SubmissionDraft{Type: durable.SubmissionTypeInput, Content: ai.UserText("no"), InputEntry: &durable.InputEntry{Kind: ""}})
+	want := `An input entry's kind must be a non-empty string, got `
+	if err == nil || err.Error() != want {
+		t.Fatalf("kind %q: error = %v, want %q", "", err, want)
 	}
 }

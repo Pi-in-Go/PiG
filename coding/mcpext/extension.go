@@ -201,6 +201,12 @@ func configuredExposures(entry McpServerEntry) map[extension.McpExposure]bool {
 	return exposures
 }
 
+// isDemoted reports whether a tool configured `direct` has parameter names providers reject. Declared, it would make
+// every request fail, so it gets tool exposure `codemode`: callable from scripts, never declared, not even by tool_search.
+func isDemoted(entry McpServerEntry, tool mcp.Tool) bool {
+	return extension.GetMcpToolExposure(entry.Config, tool.Name) == extension.McpExposureDirect && !mcp.IsMcpInputSchemaDeclarable(tool.InputSchema)
+}
+
 // hasDirectTools reports whether some of the server's tools are declared to the model, so the first prompt waits for them.
 func hasDirectTools(entry McpServerEntry) bool {
 	return configuredExposures(entry)[extension.McpExposureDirect]
@@ -586,16 +592,20 @@ func (e *Extension) registerTools(connection *Connection) {
 	}
 	var register []extension.ToolDefinition
 	for _, tool := range connection.Tools() {
+		toolExposure := ToToolExposure(extension.GetMcpToolExposure(entry.Config, tool.Name))
+		if isDemoted(entry, tool) {
+			toolExposure = extension.ToolExposureCodemode
+		}
 		definition := CreateMcpToolDefinition(McpToolOptions{
-			Server:    name,
-			Tool:      tool,
-			Name:      assignName(tool.Name, name+"\x00"+tool.Name),
-			Exposure:  extension.GetMcpToolExposure(entry.Config, tool.Name),
-			Namespace: namespace,
-			Timeout:   int(connection.Timeout().Milliseconds()),
-			GetClient: func(context.Context) (McpToolCaller, error) { return e.currentClient(name, tool.Name) },
-			Lane:      e.lane(name),
-			Renderers: e.renderers(),
+			Server:       name,
+			Tool:         tool,
+			Name:         assignName(tool.Name, name+"\x00"+tool.Name),
+			ToolExposure: toolExposure,
+			Namespace:    namespace,
+			Timeout:      int(connection.Timeout().Milliseconds()),
+			GetClient:    func(context.Context) (McpToolCaller, error) { return e.currentClient(name, tool.Name) },
+			Lane:         e.lane(name),
+			Renderers:    e.renderers(),
 			ReadableResources: func() bool {
 				return slices.ContainsFunc(e.serversWithResources(), func(s *server) bool { return s.entry.Name == name })
 			},
@@ -752,17 +762,23 @@ func (e *Extension) deactivateResourceTools(definitions []extension.ToolDefiniti
 // tools' exposure asks for: codemode for `codemode` unless
 // `autoEnableCodemode` is false, tool_search for `deferred`.
 func (e *Extension) ensureDiscoveryActive(ctx EventContext) {
-	// From the config, so the tool is active before the servers connect. Resource tools share
-	// their server's exposure.
+	// From the config, so the tool is active before the servers connect, and from connected
+	// servers' demoted tools. Resource tools share their server's exposure.
 	exposures := map[extension.McpExposure]bool{}
 	e.mu.Lock()
 	servers := slices.Clone(e.servers)
 	autoEnable := e.autoEnableCodemode
 	e.mu.Unlock()
 	for _, s := range servers {
-		if s.enabled() {
-			for exposure := range configuredExposures(s.entry) {
-				exposures[exposure] = true
+		if !s.enabled() {
+			continue
+		}
+		for exposure := range configuredExposures(s.entry) {
+			exposures[exposure] = true
+		}
+		if conn := s.connection.Load(); conn != nil {
+			if slices.ContainsFunc(conn.Tools(), func(tool mcp.Tool) bool { return isDemoted(s.entry, tool) }) {
+				exposures[extension.McpExposureCodemode] = true
 			}
 		}
 	}
@@ -1087,11 +1103,21 @@ func (e *Extension) reportProblems(ctx EventContext, only []*server) {
 	}
 	e.mu.Unlock()
 	for _, s := range servers {
-		if s.connection.Load() == nil {
+		conn := s.connection.Load()
+		if conn == nil {
 			continue
 		}
-		if state := s.connection.Load().State(); state == StateNeedsAuth || state == StateFailed {
+		if state := conn.State(); state == StateNeedsAuth || state == StateFailed {
 			lines = append(lines, s.entry.Name+": "+describeState(s, true))
+		}
+		var demoted []string
+		for _, tool := range conn.Tools() {
+			if isDemoted(s.entry, tool) {
+				demoted = append(demoted, tool.Name)
+			}
+		}
+		if len(demoted) > 0 {
+			lines = append(lines, s.entry.Name+": "+strings.Join(demoted, ", ")+" only reachable from codemode (parameter names providers reject)")
 		}
 	}
 	if len(lines) == 0 {
@@ -1660,6 +1686,8 @@ func (e *Extension) BeforeAgentStart(ctx EventContext, options *extension.BuildS
 		}
 	}
 	e.waitForDirectServers(ctx)
+	// A connected server's demoted tools need codemode.
+	e.ensureDiscoveryActive(ctx)
 	if options == nil {
 		return
 	}

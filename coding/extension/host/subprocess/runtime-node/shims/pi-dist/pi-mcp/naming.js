@@ -28,10 +28,11 @@ export function mcpNamespace(server) {
 }
 /**
  * A server's one-line summary for the system prompt: the first line of its configured `description`,
- * else of the instructions it sent in `initialize`; empty when it has neither.
+ * else of the instructions it sent in `initialize`; empty when it has neither. Heading lines that end
+ * in `:` ("Azure MCP server usage rules:") are skipped when a line follows.
  */
 export function mcpServerSummary(description, instructions) {
-    const text = description?.trim() || instructions?.trim() || "";
-    return (text.split("\n", 1)[0] ?? "").trim();
+    const lines = (description?.trim() || instructions?.trim() || "").split("\n").map((line) => line.trim());
+    return lines.find((line) => line !== "" && !line.endsWith(":")) ?? lines[0] ?? "";
 }
 //# sourceMappingURL=naming.js.map
