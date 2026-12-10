@@ -272,9 +272,12 @@ func loadGraph(root string, hot []string) (goGraph, error) {
 			return goGraph{}, fmt.Errorf("go list -deps -test: %w", err)
 		}
 		pkg := normalizeImportPath(listed.ImportPath)
-		for _, imported := range listed.Imports {
-			if to := normalizeImportPath(imported); to != pkg {
-				graph.Imports[pkg] = append(graph.Imports[pkg], to)
+		// Only record production package imports so test-only helpers (e.g. internal/testenv) do not trigger every hot package's benchmarks.
+		if listed.ImportPath == pkg {
+			for _, imported := range listed.Imports {
+				if to := normalizeImportPath(imported); to != pkg {
+					graph.Imports[pkg] = append(graph.Imports[pkg], to)
+				}
 			}
 		}
 		record := func(into map[string][]string, files []string) {
