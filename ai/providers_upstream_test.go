@@ -346,8 +346,10 @@ func TestListProvidersMatchesPinnedBarrelKeys(t *testing.T) {
 	for _, provider := range BuiltinProviders() {
 		built = append(built, provider.ID)
 	}
-	// A build with a pig_strip_<api> tag builds the barrel's providers without the one it strips.
-	want = slices.DeleteFunc(want, func(id string) bool { return slices.Contains(BuiltStrippedProviders(), id) })
+	// A build with a pig_strip_<api> tag builds the barrel's providers without google-ai-ultra (requires an app-supplied Google client) and any provider it strips.
+	want = slices.DeleteFunc(want, func(id string) bool {
+		return id == GoogleAIUltraProviderID || slices.Contains(BuiltStrippedProviders(), id)
+	})
 	if !slices.Equal(built, want) {
 		t.Fatalf("BuiltinProviders() ids = %v\nwant %v", built, want)
 	}
