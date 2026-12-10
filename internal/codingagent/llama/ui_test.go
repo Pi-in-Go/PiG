@@ -75,7 +75,7 @@ func TestLlamaViewShowModelsSortsDescribesAndSelects(t *testing.T) {
 	actions := make(chan LlamaManagerAction, 1)
 	go func() { actions <- view.ShowModels("http://127.0.0.1:8080", models) }()
 	text := waitFor(t, view, "http://127.0.0.1:8080", "Download model…")
-	order := []string{"alpha", "beta", "gamma", "zeta", "Download model…"}
+	order := []string{"alpha", "gamma", "beta", "zeta", "Download model…"}
 	last := -1
 	for _, id := range order {
 		index := strings.Index(text, id)
@@ -91,8 +91,8 @@ func TestLlamaViewShowModelsSortsDescribesAndSelects(t *testing.T) {
 	}
 	view.HandleInput(keyDown)
 	view.HandleInput(keyEnter)
-	if action := result(t, actions); action.Type != LlamaManagerActionModel || action.Model.ID != "beta" {
-		t.Fatalf("action = %+v, want beta", action)
+	if action := result(t, actions); action.Type != LlamaManagerActionModel || action.Model.ID != "gamma" {
+		t.Fatalf("action = %+v, want gamma", action)
 	}
 
 	go func() { actions <- view.ShowModels("url", nil) }()
@@ -276,10 +276,10 @@ func TestCompactCountAndContextLabels(t *testing.T) {
 		}
 	}
 	model := LlamaModelInfo{Status: LlamaModelInfoStatus{Value: LlamaModelStatusLoaded, Args: []string{"--ctx-size", "512"}}}
-	if got := modelDescription(model); got != "loaded · 512 context" {
+	if got := modelDescription(LlamaCatalogEntry{Model: model, Kind: LlamaModelKind{Type: LlamaModelKindUnknown}}); got != "loaded · 512 context" {
 		t.Fatalf("description = %q", got)
 	}
-	if got := modelDescription(LlamaModelInfo{Status: LlamaModelInfoStatus{Value: LlamaModelStatusUnloaded}}); got != "" {
+	if got := modelDescription(LlamaCatalogEntry{Model: LlamaModelInfo{Status: LlamaModelInfoStatus{Value: LlamaModelStatusUnloaded}}, Kind: LlamaModelKind{Type: LlamaModelKindUnknown}}); got != "" {
 		t.Fatalf("unloaded description = %q", got)
 	}
 }

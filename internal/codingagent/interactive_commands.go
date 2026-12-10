@@ -190,11 +190,17 @@ func (m *InteractiveMode) modelArgCompletions(prefix string) []tui.AutocompleteI
 		items = m.scopedModelItems(items)
 	}
 	filtered := tui.FuzzyFilter(items, prefix, func(item tui.ModelSelectorItem) string {
-		return tui.GetModelSearchText(tui.ModelSearchItem{ID: item.ID, Provider: item.Provider, Name: item.Name})
+		return tui.GetModelSearchText(tui.ModelSearchItem{ID: item.ID, Provider: item.Provider, Name: item.Name, Label: item.Label})
+	}, func(item tui.ModelSelectorItem) float64 {
+		return tui.GetModelSearchPenalty(item.Rank)
 	})
 	out := make([]tui.AutocompleteItem, 0, len(filtered))
 	for _, item := range filtered {
-		out = append(out, tui.AutocompleteItem{Value: item.FQ(), Label: item.ID, Description: item.Provider})
+		description := item.Provider
+		if item.Label != "" {
+			description = item.Provider + " · " + item.Label
+		}
+		out = append(out, tui.AutocompleteItem{Value: item.FQ(), Label: item.ID, Description: description})
 	}
 	return out
 }

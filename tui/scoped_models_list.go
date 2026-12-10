@@ -19,6 +19,8 @@ type ModelItem struct {
 	FullID   string // "provider/model-id"
 	Name     string // display name
 	Provider string
+	Rank     float64
+	Label    string
 }
 
 // ScopedModelsConfig configures the scoped-models list.
@@ -313,7 +315,13 @@ func (s *ScopedModelsList) refresh() {
 		// Upstream searches item.model.id (the bare id); FullID carries it
 		// either bare or provider-qualified depending on the caller.
 		id := strings.TrimPrefix(model.FullID, model.Provider+"/")
-		return GetModelSearchText(ModelSearchItem{ID: id, Provider: model.Provider, Name: model.Name})
+		return GetModelSearchText(ModelSearchItem{ID: id, Provider: model.Provider, Name: model.Name, Label: model.Label})
+	}, func(item scopedModelEntry) float64 {
+		model, ok := s.models[item.fullID]
+		if !ok {
+			return 0
+		}
+		return GetModelSearchPenalty(model.Rank)
 	})
 	s.cursor = min(s.cursor, max(0, len(s.filteredItems)-1))
 	s.fixScroll()
@@ -400,7 +408,11 @@ func (s *ScopedModelsList) renderRow(i int) string {
 			nameText = fg(th.Muted, " ("+name+")")
 		}
 	}
-	return prefix + status + id + nameText + badge
+	labelText := ""
+	if available && m.Label != "" {
+		labelText = fg(th.Muted, " · "+m.Label)
+	}
+	return prefix + status + id + nameText + labelText + badge
 }
 
 // footerParts mirrors upstream getFooterText's key hints and enabled count.

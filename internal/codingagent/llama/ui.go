@@ -115,9 +115,13 @@ func jsNumberValue(text string) (float64, bool) {
 	return value, !math.IsNaN(value)
 }
 
-func modelDescription(model LlamaModelInfo) string {
+func modelDescription(entry LlamaCatalogEntry) string {
+	model := entry.Model
 	var details []string
-	loaded := model.Status.Value == LlamaModelStatusLoaded || model.Status.Value == LlamaModelStatusSleeping
+	if label := LlamaModelLabel(entry.Kind); label != "" {
+		details = append(details, label)
+	}
+	loaded := LlamaModelIsLoaded(model)
 	if loaded {
 		details = append(details, "loaded")
 	} else if model.Status.Value != LlamaModelStatusUnloaded {
@@ -520,23 +524,13 @@ func (v *LlamaView) showList(list *tui.FilterableList, title string, before []tu
 
 // ShowModels mirrors LlamaView.showModels.
 func (v *LlamaView) ShowModels(serverURL string, models []LlamaModelInfo) LlamaManagerAction {
-	sorted := slices.Clone(models)
-	sortx.Stable(sorted, func(left, right LlamaModelInfo) int {
-		leftLoaded := left.Status.Value == LlamaModelStatusLoaded
-		rightLoaded := right.Status.Value == LlamaModelStatusLoaded
-		if leftLoaded != rightLoaded {
-			if leftLoaded {
-				return -1
-			}
-			return 1
-		}
-		return localeCompare(left.ID, right.ID)
-	})
+	sorted := ClassifyLlamaModels(models)
+	sortx.Stable(sorted, CompareLlamaEntries)
 	labels := make([]string, 0, len(sorted)+1)
 	descriptions := make([]string, 0, len(sorted)+1)
-	for _, model := range sorted {
-		labels = append(labels, model.ID)
-		descriptions = append(descriptions, modelDescription(model))
+	for _, entry := range sorted {
+		labels = append(labels, entry.Model.ID)
+		descriptions = append(descriptions, modelDescription(entry))
 	}
 	labels = append(labels, "Download model…")
 	descriptions = append(descriptions, "Hugging Face owner/repository[:quant]")
@@ -550,7 +544,7 @@ func (v *LlamaView) ShowModels(serverURL string, models []LlamaModelInfo) LlamaM
 	case index == len(sorted):
 		return LlamaManagerAction{Type: LlamaManagerActionDownload}
 	}
-	return LlamaManagerAction{Type: LlamaManagerActionModel, Model: sorted[index]}
+	return LlamaManagerAction{Type: LlamaManagerActionModel, Model: sorted[index].Model}
 }
 
 // Select mirrors LlamaView.select.

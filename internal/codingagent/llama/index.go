@@ -34,10 +34,6 @@ type CommandContext struct {
 
 const catalogSyncTimeout = 15 * time.Second
 
-func modelIsLoaded(model LlamaModelInfo) bool {
-	return model.Status.Value == LlamaModelStatusLoaded || model.Status.Value == LlamaModelStatusSleeping
-}
-
 func isConnectionError(err error) bool {
 	message := strings.ToLower(err.Error())
 	return strings.Contains(message, "fetch failed") || strings.Contains(message, "timeout") || strings.Contains(message, "network")
@@ -140,7 +136,7 @@ func (s *commandSession) restoreLoaded(loaded []LlamaModelInfo) error {
 func (s *commandSession) loadModel(catalog []LlamaModelInfo, target LlamaModelInfo) error {
 	var loaded []LlamaModelInfo
 	for _, model := range catalog {
-		if model.ID != target.ID && modelIsLoaded(model) {
+		if model.ID != target.ID && LlamaModelIsLoaded(model) {
 			loaded = append(loaded, model)
 		}
 	}
@@ -309,7 +305,7 @@ func (s *commandSession) runAction(catalog []LlamaModelInfo, action LlamaManager
 	switch {
 	case action.Type == LlamaManagerActionDownload:
 		return s.downloadModel()
-	case modelIsLoaded(action.Model):
+	case LlamaModelIsLoaded(action.Model):
 		return s.unloadModel(action.Model)
 	case action.Model.Status.Value == LlamaModelStatusUnloaded:
 		return s.loadModel(catalog, action.Model)

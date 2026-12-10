@@ -70,7 +70,7 @@ func TestProviderExposesDecisionModelsReportedByTheCatalogAsNativeSystemOneClass
 	if !reflect.DeepEqual(propsModels, []string{"legacy", "qwen"}) {
 		t.Fatalf("props models = %v", propsModels)
 	}
-	if got := modelIDs(controller.Provider.GetModels()); !reflect.DeepEqual(got, []string{"qwen", "legacy"}) {
+	if got := modelIDs(controller.Provider.GetModels()); !reflect.DeepEqual(got, []string{"legacy", "qwen"}) {
 		t.Fatalf("chat models = %v", got)
 	}
 	type stored struct{ ID, API, BaseURL string }
@@ -91,12 +91,12 @@ func TestProviderExposesDecisionModelsReportedByTheCatalogAsNativeSystemOneClass
 		storedModels = append(storedModels, stored{model.ID, model.API, model.BaseURL})
 	}
 	if want := []stored{
-		{"qwen", "openai-completions", url + "/v1"},
 		{"legacy", "openai-completions", url + "/v1"},
-		{"qwen", "llama-cpp-classify", url},
+		{"qwen", "openai-completions", url + "/v1"},
 		{"kev", "typesafe-system-one", url + "/v1"},
 		{"laya", "typesafe-system-one", url + "/v1"},
 		{"legacy", "llama-cpp-classify", url},
+		{"qwen", "llama-cpp-classify", url},
 	}; !reflect.DeepEqual(storedModels, want) {
 		t.Fatalf("cached models = %v, want %v", storedModels, want)
 	}
@@ -139,14 +139,14 @@ func TestProviderExposesDecisionModelsReportedByTheCatalogAsNativeSystemOneClass
 	if err := restored.Provider.RefreshModels(RefreshModelsContext{Ctx: context.Background(), Credential: credential, Stored: cached, Publish: publishInto(&cached), AllowNetwork: false}); err != nil {
 		t.Fatal(err)
 	}
-	if got := modelIDs(restored.Provider.GetModels()); !reflect.DeepEqual(got, []string{"qwen", "legacy"}) {
+	if got := modelIDs(restored.Provider.GetModels()); !reflect.DeepEqual(got, []string{"legacy", "qwen"}) {
 		t.Fatalf("restored chat models = %v", got)
 	}
 	var restoredClassifiers [][2]string
 	for _, model := range classifierModels(restored.Provider.GetAllModels()) {
 		restoredClassifiers = append(restoredClassifiers, [2]string{model.ID, model.API})
 	}
-	if want := [][2]string{{"qwen", "llama-cpp-classify"}, {"kev", "typesafe-system-one"}, {"laya", "typesafe-system-one"}, {"legacy", "llama-cpp-classify"}}; !reflect.DeepEqual(restoredClassifiers, want) {
+	if want := [][2]string{{"kev", "typesafe-system-one"}, {"laya", "typesafe-system-one"}, {"legacy", "llama-cpp-classify"}, {"qwen", "llama-cpp-classify"}}; !reflect.DeepEqual(restoredClassifiers, want) {
 		t.Fatalf("restored classifiers = %v, want %v", restoredClassifiers, want)
 	}
 }

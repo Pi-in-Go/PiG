@@ -269,7 +269,7 @@ func (runtime *ModelRuntime) RuntimeModels() []icodingagent.RuntimeModel {
 		added := make([]icodingagent.RuntimeModel, 0, len(virtuals))
 		for _, model := range virtuals {
 			ids[model.ID] = true
-			added = append(added, icodingagent.RuntimeModel{Provider: provider, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning || model.Capabilities.MaxThinking != ""})
+			added = append(added, icodingagent.RuntimeModel{Provider: provider, ID: model.ID, Name: model.DisplayName, Reasoning: model.ProviderMeta.Reasoning || model.Capabilities.MaxThinking != "", Rank: model.Rank, Label: model.Label})
 		}
 		models = slices.DeleteFunc(models, func(model icodingagent.RuntimeModel) bool { return model.Provider == provider && ids[model.ID] })
 		last := -1
