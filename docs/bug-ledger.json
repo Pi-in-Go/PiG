@@ -22255,6 +22255,25 @@
       ]
     },
     {
+      "id": "BF-599ca39",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "Fixes four v1.9.0 round-3 regressions caused by upstream changes and stale generated artifacts: - internal/pigdocs: regenerate pages.zst and pages_gen.go after content/codemode.md changed. - internal/codingagent/llama: preserve absence of rank on restored Model and ClassifierModel entries during JSON marshaling instead of emitting rank:0 when stored entries had no rank field.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "599ca3961e",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-59b5dae",
       "title": "OpenCode and OpenCode Go requests go to the protocol-specific endpoints instead of the shared base…",
       "symptom": "OpenCode and OpenCode Go requests go to the protocol-specific endpoints instead of the shared base: OpenAI-compatible models at `/inference/openai/v1`, Anthropic models at `/inference/anthropic`, Google models at `/inference/google/v1beta` and Jev at `/inference/systemone/v1` (the same paths under `/inference/go` for OpenCode Go).",
@@ -31403,6 +31422,32 @@
       "tests": []
     },
     {
+      "id": "BF-72622cd",
+      "title": "fix(codemode,mcp): update vendored SDK, description parity, and MCP prompt tests for v1.9.0",
+      "symptom": "fix(codemode,mcp): update vendored SDK, description parity, and MCP prompt tests for v1.9.0",
+      "rootCause": "- coding/extension/host/subprocess: provide on() and getActiveTools() on mock pi in TestPiCodemodeRunsFromTheVendoredSDK (v1.9.0 createCodemodeExtension registers before_agent_start). - coding/extension/builtin/codemode: match JS Map last-write-wins semantics for duplicate namespace names in CreateCodemodeSection; restore v1.9.0 description_oracle_test.go probing createCodemodeToolDefinition().description and createCodemodeSection. - test/parity: update 79-codemode-tool-description scenario and codemode-description-pi.mjs for v1.9.0 createCodemodeToolDefinition/createCodemodeSection. - coding/cli: update TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt and…",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "72622cd00c",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": [
+        "coding/cli/mcp_builtin_binary_test.go::TestBuiltinMCPExtensionConnectsServersRegisteredByExtensions",
+        "coding/cli/mcp_builtin_binary_test.go::TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt",
+        "coding/extension/builtin/codemode/description_oracle_test.go::TestCodemodeDescriptionMatchesPi",
+        "coding/extension/builtin/codemode/description_oracle_test.go::TestCodemodeDescriptionProbesDump",
+        "coding/extension/builtin/codemode/description_oracle_test.go::TestCodemodeDescriptionProbesParity",
+        "coding/extension/host/subprocess/runtime_node_vendored_test.go::TestPiCodemodeRunsFromTheVendoredSDK"
+      ]
+    },
+    {
       "id": "BF-72bf4f2",
       "title": "extensions (MCP): a server an extension registers at run time (`pi.registerMcpServer` and its SDK forms)…",
       "symptom": "extensions (MCP): a server an extension registers at run time (`pi.registerMcpServer` and its SDK forms) reached the built-in MCP extension only after the call had returned, and a second server registered while an earlier one was still connecting waited until that connection attempt had ended or timed out.",
@@ -35410,6 +35455,25 @@
       "tests": []
     },
     {
+      "id": "BF-8239d34",
+      "title": "fix(chord/surfaces): restore intl_gen.go for pinned Node v24.22.2 (ICU 78.3)",
+      "symptom": "fix(chord/surfaces): restore intl_gen.go for pinned Node v24.22.2 (ICU 78.3)",
+      "rootCause": "Commit accidentally regenerated chord/next/surfaces/intl_gen.go with Node v24.14.1 (ICU 78.2) instead of the pinned Node v24.22.2 (ICU 78.3) in .node-version, causing ko/fr-CH formatting regressions and CI driftNode ICU mismatch failures.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "8239d34126",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-8241433",
       "title": "A Mistral stream chunk with a member of an unexpected type is read as Pi's JavaScript reads it instead of…",
       "symptom": "A Mistral stream chunk with a member of an unexpected type is read as Pi's JavaScript reads it instead of ending the turn with a JSON decode error: a finish reason that is not a string ends the turn with `Provider stopped with: \u003cits string form\u003e`, a content item's non-string text ends it with Pi's `text.replace is not a function`, a content item that is not an object is skipped, a `tool_calls` value that is not an array ends it with `toolCalls is not iterable` (a string with Pi's error for its first character), a usage that is not an object reads as zeros, a prompt count sent as a string counts as its number, and a cached-token count that is not a number reads as 0.",
@@ -36673,6 +36737,25 @@
       "tests": [
         "internal/codingagent/footer_startup_thinking_test.go::TestNewFooterShowsTheSessionThinkingLevelBeforeTheStartupBind"
       ]
+    },
+    {
+      "id": "BF-878790d",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- durable/core/host/cf/src/host.ts \u0026 timers.ts: dispose timers on HostSession.discard() and unref background (timerClass === 2) timers in TimeoutTimers so discarded/unclosed sessions do not hold the Node event loop open.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "878790da78",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-87a6ac5",

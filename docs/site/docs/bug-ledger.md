@@ -831,6 +831,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-59693cd](#bf-59693cd) | Interactive mode: after choosing an entry in `/tree` the chat first redrew at the old position and, about a… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-5981d80](#bf-5981d80) | chore(release): fix all 5 Bookkeeping checks for PiG 0.9.5 | PiG's own defect | All platforms | Unreleased |
 | [BF-598e27f](#bf-598e27f) | Escape over an open autocomplete list during compaction now closes the list and lets compaction continue, as… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-599ca39](#bf-599ca39) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-59b5dae](#bf-59b5dae) | OpenCode and OpenCode Go requests go to the protocol-specific endpoints instead of the shared base… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-59c1814](#bf-59c1814) | A Pi extension that starts the harness again (`process.execPath process.argv[1] ...`) and ends it with… | PiG's own defect | Windows | 0.8.0 |
 | [BF-59e2efb](#bf-59e2efb) | A Chord HTTP connection kept after a host, relay or socket handler it was admitted by was removed and then… | PiG's own defect | All platforms | 0.7.0 |
@@ -1182,6 +1183,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-71e0f20](#bf-71e0f20) | A fullscreen or inline exit writes the cursor show and bracketed paste off (`CSI ?25h`, `CSI ?2004l`) in Pi's… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-7236618](#bf-7236618) | Follows Pi e03dca7a3843: `Session.Reload` (and the reload of every SDK's `AgentSession`) did not emit… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-725e104](#bf-725e104) | The upstream test inventory records Pi's `shell-path-exists.test.ts` as ported instead of partial: Pi mocks… | PiG's own defect | Windows | 0.5.2 |
+| [BF-72622cd](#bf-72622cd) | fix(codemode,mcp): update vendored SDK, description parity, and MCP prompt tests for v1.9.0 | PiG's own defect | All platforms | Unreleased |
 | [BF-72bf4f2](#bf-72bf4f2) | extensions (MCP): a server an extension registers at run time (`pi.registerMcpServer` and its SDK forms)… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-72db80f](#bf-72db80f) | fix(durable): a streamed partial commits the text of its own events | PiG's own defect | All platforms | Unreleased |
 | [BF-72e0ca2](#bf-72e0ca2) | A Kitty image in a padded or colored box, or with text beside it, is no longer dropped from the fullscreen… | PiG's own defect | All platforms | 0.7.0 |
@@ -1331,6 +1333,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-81e584b-2](#bf-81e584b-2) | Live-Pi oracle `TestMistralMessagesPayloadMatchesPi` (`ai/mistral_messages_payload_oracle_test.go`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-81f580b](#bf-81f580b) | GitHub Copilot models on the Responses API (GPT, Grok, MAI-Code) no longer fill omitted optional tool… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-82253c8](#bf-82253c8) | fix(chord/nextnode/workers): a process's exit joins its output readers and ends its channel | PiG's own defect | All platforms | Unreleased |
+| [BF-8239d34](#bf-8239d34) | fix(chord/surfaces): restore intl_gen.go for pinned Node v24.22.2 (ICU 78.3) | PiG's own defect | All platforms | Unreleased |
 | [BF-8241433](#bf-8241433) | A Mistral stream chunk with a member of an unexpected type is read as Pi's JavaScript reads it instead of… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-825b4ab](#bf-825b4ab) | `pig config` no longer clips ` No resources found` and the `(n/total)` scroll row to the terminal width, as… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
 | [BF-82903da](#bf-82903da) | Searching in `/login`, `/logout`, `/scoped-models` and `/resume` highlights the best match when you type a… | PiG's own defect | All platforms | 0.8.0 |
@@ -1379,6 +1382,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-86c411a](#bf-86c411a) | fix(builtin): codemode and tool_search declare their parameters in TypeBox key order | PiG's own defect | All platforms | Unreleased |
 | [BF-873f87d](#bf-873f87d) | Chord: a context linked from two abort sources now reports the reason of the source that aborted first when… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-8780292](#bf-8780292) | The footer's thinking level no longer reads `thinking off` in the first frames of an interactive start | PiG's own defect | All platforms | 0.7.0 |
+| [BF-878790d](#bf-878790d) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-87a6ac5](#bf-87a6ac5) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-87ea4f9](#bf-87ea4f9) | A session whose model has no known context window (a model an extension registers without a `contextWindow`… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
 | [BF-87faba8](#bf-87faba8) | Loading several source-based extensions (Go, Rust, Lisp or Node directories) hashes their sources together… | PiG's own defect | All platforms | 0.8.0 |
@@ -13833,6 +13837,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `internal/codingagent/custom_editor_test.go::TestCustomEditorActionLoopSkipsInterruptAndExit`, `internal/codingagent/custom_editor_test.go::TestCustomEditorEscapeOverAutocompleteGoesToTheEditor`, `internal/codingagent/interactive_test.go::TestInteractiveMode_EscapeClosesAutocompleteDuringCompactionWithoutAborting`
 - **Release note:** Escape over an open autocomplete list during compaction now closes the list and lets compaction continue, as in Pi. Previously it aborted the compaction and left the list open.
 
+### BF-599ca39
+
+**Fix in shipped code**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix in shipped code
+- **Root cause:** Fixes four v1.9.0 round-3 regressions caused by upstream changes and stale generated artifacts: - internal/pigdocs: regenerate pages.zst and pages_gen.go after content/codemode.md changed. - internal/codingagent/llama: preserve absence of rank on restored Model and ClassifierModel entries during JSON marshaling instead of emitting rank:0 when stored entries had no rank field.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `599ca3961e` (2026-12-10)
+- **Tests:** None recorded.
+
 ### BF-59b5dae
 
 **OpenCode and OpenCode Go requests go to the protocol-specific endpoints instead of the shared base…**
@@ -18709,6 +18726,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** None recorded.
 - **Release note:** The upstream test inventory records Pi's `shell-path-exists.test.ts` as ported instead of partial: Pi mocks `accessSync` and `spawnSync`, PiG's Windows alias and Unix cases match them case for case, and the native Windows check ran and passed on the Windows runner. The release gate no longer reports it as an open hot-path gap.
 
+### BF-72622cd
+
+**fix(codemode,mcp): update vendored SDK, description parity, and MCP prompt tests for v1.9.0**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(codemode,mcp): update vendored SDK, description parity, and MCP prompt tests for v1.9.0
+- **Root cause:** - coding/extension/host/subprocess: provide on() and getActiveTools() on mock pi in TestPiCodemodeRunsFromTheVendoredSDK (v1.9.0 createCodemodeExtension registers before_agent_start). - coding/extension/builtin/codemode: match JS Map last-write-wins semantics for duplicate namespace names in CreateCodemodeSection; restore v1.9.0 description_oracle_test.go probing createCodemodeToolDefinition().description and createCodemodeSection. - test/parity: update 79-codemode-tool-description scenario and codemode-description-pi.mjs for v1.9.0 createCodemodeToolDefinition/createCodemodeSection. - coding/cli: update TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt and…
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `72622cd00c` (2026-12-10)
+- **Tests:** `coding/cli/mcp_builtin_binary_test.go::TestBuiltinMCPExtensionConnectsServersRegisteredByExtensions`, `coding/cli/mcp_builtin_binary_test.go::TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt`, `coding/extension/builtin/codemode/description_oracle_test.go::TestCodemodeDescriptionMatchesPi`, `coding/extension/builtin/codemode/description_oracle_test.go::TestCodemodeDescriptionProbesDump`, `coding/extension/builtin/codemode/description_oracle_test.go::TestCodemodeDescriptionProbesParity`, `coding/extension/host/subprocess/runtime_node_vendored_test.go::TestPiCodemodeRunsFromTheVendoredSDK`
+
 ### BF-72bf4f2
 
 **extensions (MCP): a server an extension registers at run time (`pi.registerMcpServer` and its SDK forms)…**
@@ -20767,6 +20797,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `82253c81c3` (2026-10-31)
 - **Tests:** None recorded.
 
+### BF-8239d34
+
+**fix(chord/surfaces): restore intl_gen.go for pinned Node v24.22.2 (ICU 78.3)**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(chord/surfaces): restore intl_gen.go for pinned Node v24.22.2 (ICU 78.3)
+- **Root cause:** Commit accidentally regenerated chord/next/surfaces/intl_gen.go with Node v24.14.1 (ICU 78.2) instead of the pinned Node v24.22.2 (ICU 78.3) in .node-version, causing ko/fr-CH formatting regressions and CI driftNode ICU mismatch failures.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `8239d34126` (2026-12-10)
+- **Tests:** None recorded.
+
 ### BF-8241433
 
 **A Mistral stream chunk with a member of an unexpected type is read as Pi's JavaScript reads it instead of…**
@@ -21429,6 +21472,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `8780292204` (2026-10-29), `b48dfa93ff` (2026-10-29)
 - **Tests:** `internal/codingagent/footer_startup_thinking_test.go::TestNewFooterShowsTheSessionThinkingLevelBeforeTheStartupBind`
 - **Release note:** The footer's thinking level no longer reads `thinking off` in the first frames of an interactive start. PiG drew the footer and the editor border before the startup bind told them the Session's level, so a frame painted in that window showed `• thinking off` (and the neutral border) where Pi shows the configured level, `• medium` by default; with an extension loaded the bind comes later and the window is longer. The Session's level was right all along (`get_state` and the first request carry it); only the presentation lagged. Pi builds its footer with the Session and reads `session.state.thinkingLevel` on every render (`footer.ts` `render`, `interactive-mode.ts` `init`), so the footer and the editor are now seeded with the Session's level when they are built, for the default level, `--thinking` and settings overrides, and `off`, whichever extension host is loaded.
+
+### BF-878790d
+
+**Fix in shipped code**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix in shipped code
+- **Root cause:** - durable/core/host/cf/src/host.ts & timers.ts: dispose timers on HostSession.discard() and unref background (timerClass === 2) timers in TimeoutTimers so discarded/unclosed sessions do not hold the Node event loop open.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `878790da78` (2026-12-10)
+- **Tests:** None recorded.
 
 ### BF-87a6ac5
 

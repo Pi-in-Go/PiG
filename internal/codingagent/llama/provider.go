@@ -84,10 +84,11 @@ type Model struct {
 	Label            string            `json:"label,omitempty"`
 	Compat           ModelCompat       `json:"compat"`
 
-	// restored is set for a model read back from the models store, whose stored compat object is kept as stored (restoredCompat; none when the
-	// stored model had none): Compat carries the members the provider reads, restoredCompat what the model is published with.
+	// restored is set for a model read back from the models store, whose stored compat object (restoredCompat) and presence of rank
+	// (restoredRank) are kept as stored: Compat carries the members the provider reads, restoredCompat what the model is published with.
 	restored       bool
 	restoredCompat json.RawMessage
+	restoredRank   bool
 }
 
 // MarshalJSON writes a restored model with the compat object it was stored with, as Pi publishes the stored object itself.
@@ -105,6 +106,9 @@ func (m Model) MarshalJSON() ([]byte, error) {
 		object.Delete("compat")
 	} else {
 		object.Set("compat", m.restoredCompat)
+	}
+	if !m.restoredRank {
+		object.Delete("rank")
 	}
 	return object.MarshalJSON()
 }
@@ -130,6 +134,24 @@ type ClassifierModel struct {
 	Label         string    `json:"label,omitempty"`
 	// Compat is how a System One decision model takes images (toPiClassifierModel); absent on a model that takes none.
 	Compat *ai.SystemOneCompat `json:"compat,omitempty"`
+
+	restored     bool
+	restoredRank bool
+}
+
+// MarshalJSON omits rank on a restored classifier model that was stored without one, as Pi publishes the stored object itself.
+func (m ClassifierModel) MarshalJSON() ([]byte, error) {
+	type plain ClassifierModel
+	data, err := json.Marshal(plain(m))
+	if err != nil || !m.restored || m.restoredRank {
+		return data, err
+	}
+	object, err := orderedjson.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	object.Delete("rank")
+	return object.MarshalJSON()
 }
 
 // AuthContext mirrors pi-ai AuthContext. Env reports ok=false for an unset or
@@ -607,6 +629,7 @@ func restoredModels(stored *ai.ModelsStoreEntry) ([]Model, []ClassifierModel) {
 		var kind struct {
 			Type, Provider string
 			Compat         json.RawMessage `json:"compat"`
+			Rank           json.RawMessage `json:"rank"`
 		}
 		if json.Unmarshal(raw, &kind) != nil || kind.Provider != LlamaProviderID {
 			continue
@@ -615,12 +638,13 @@ func restoredModels(stored *ai.ModelsStoreEntry) ([]Model, []ClassifierModel) {
 		case "", "chat":
 			var model Model
 			if json.Unmarshal(raw, &model) == nil && model.API == openAICompletionsAPI {
-				model.restored, model.restoredCompat = true, kind.Compat
+				model.restored, model.restoredCompat, model.restoredRank = true, kind.Compat, len(kind.Rank) > 0
 				models = append(models, model)
 			}
 		case "classifier":
 			var model ClassifierModel
 			if json.Unmarshal(raw, &model) == nil && (model.API == llamaCppClassifyAPI || model.API == typesafeSystemOneAPI) {
+				model.restored, model.restoredRank = true, len(kind.Rank) > 0
 				classifiers = append(classifiers, model)
 			}
 		}
