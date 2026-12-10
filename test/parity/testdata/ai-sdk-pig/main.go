@@ -144,9 +144,7 @@ func main() {
 
 func buildCatalogSnapshot() map[string]any {
 	providers := ai.ListProviders()
-	runtimeProviders := ai.ListRuntimeProviders()
 	slices.Sort(providers)
-	slices.Sort(runtimeProviders)
 	byProvider := make(map[string]any, len(providers))
 	total := 0
 	for _, provider := range providers {
@@ -187,12 +185,16 @@ func buildCatalogSnapshot() map[string]any {
 			"reasoningCount":  reasoningCount,
 		}
 	}
+	builtinProviders := ai.BuiltinModels().GetProviders()
+	runtimeProviders := make([]string, 0, len(builtinProviders))
 	var runtimeImageProviderIDs []string
-	for _, provider := range ai.BuiltinModels().GetProviders() {
+	for _, provider := range builtinProviders {
+		runtimeProviders = append(runtimeProviders, provider.ID)
 		if provider.GenerateImages != nil {
 			runtimeImageProviderIDs = append(runtimeImageProviderIDs, provider.ID)
 		}
 	}
+	slices.Sort(runtimeProviders)
 	slices.Sort(runtimeImageProviderIDs)
 	return map[string]any{
 		"byProvider":              byProvider,

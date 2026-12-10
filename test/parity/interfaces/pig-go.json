@@ -345632,6 +345632,17 @@
       "shapeHash": "sha256:836ff579e77fb36823a81fcb9745090c4b6d5814257f3ca10a5a02bf9573b3d6"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/llama#ClassifierModel.MarshalJSON",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent/llama",
+      "name": "ClassifierModel.MarshalJSON",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() ([]byte, error)"
+      },
+      "shapeHash": "sha256:57179946cef7df4d918e29b424f6d9096a9653a12925304bcb5da9ee7ff359ee"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/llama#ClassifierModel.aiModel",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent/llama",
       "name": "ClassifierModel.aiModel",

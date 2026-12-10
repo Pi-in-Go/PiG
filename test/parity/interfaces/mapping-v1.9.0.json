@@ -18299,8 +18299,8 @@
       ],
       "evidence": [
         "test:ai/builtin_provider_modules_upstream_test.go#TestBuiltinProvidersMatchPinnedProviderModules",
-        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi",
-        "test:ai/auth_resolve_test.go#TestBuiltinProviderAuthCoversEveryCatalogProvider"
+        "test:ai/providers_upstream_test.go#TestListProvidersMatchesPinnedBarrelKeys",
+        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi"
       ]
     },
     {
@@ -21888,8 +21888,8 @@
       ],
       "evidence": [
         "test:ai/builtin_provider_modules_upstream_test.go#TestBuiltinProvidersMatchPinnedProviderModules",
-        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi",
-        "test:ai/auth_resolve_test.go#TestBuiltinProviderAuthCoversEveryCatalogProvider"
+        "test:ai/providers_upstream_test.go#TestListProvidersMatchesPinnedBarrelKeys",
+        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi"
       ]
     },
     {
@@ -32229,7 +32229,7 @@
       "evidence": [
         "test:ai/builtin_provider_modules_upstream_test.go#TestBuiltinProvidersMatchPinnedProviderModules",
         "test:ai/known_provider_upstream_test.go#TestKnownProviderConstantsMatchTheUpstreamUnionAndTheCatalog",
-        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi"
+        "test:ai/providers_upstream_test.go#TestListProvidersMatchesPinnedBarrelKeys"
       ]
     },
     {
@@ -66906,8 +66906,8 @@
       ],
       "evidence": [
         "test:ai/builtin_provider_modules_upstream_test.go#TestBuiltinProvidersMatchPinnedProviderModules",
-        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi",
-        "test:ai/auth_resolve_test.go#TestBuiltinProviderAuthCoversEveryCatalogProvider"
+        "test:ai/providers_upstream_test.go#TestListProvidersMatchesPinnedBarrelKeys",
+        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi"
       ]
     },
     {
@@ -70676,8 +70676,8 @@
       ],
       "evidence": [
         "test:ai/builtin_provider_modules_upstream_test.go#TestBuiltinProvidersMatchPinnedProviderModules",
-        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi",
-        "test:ai/auth_resolve_test.go#TestBuiltinProviderAuthCoversEveryCatalogProvider"
+        "test:ai/providers_upstream_test.go#TestListProvidersMatchesPinnedBarrelKeys",
+        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi"
       ]
     },
     {
@@ -81229,7 +81229,7 @@
       "evidence": [
         "test:ai/builtin_provider_modules_upstream_test.go#TestBuiltinProvidersMatchPinnedProviderModules",
         "test:ai/known_provider_upstream_test.go#TestKnownProviderConstantsMatchTheUpstreamUnionAndTheCatalog",
-        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi"
+        "test:ai/providers_upstream_test.go#TestListProvidersMatchesPinnedBarrelKeys"
       ]
     },
     {
@@ -98203,13 +98203,47 @@
     },
     {
       "id": "pkg:ai/providers/google-ai-ultra.models#GOOGLE_AI_ULTRA_CLASSIFIER_MODELS",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:316ff77136f42da694098ea3ac223e90b244bbaeb317ca4237dd1039f59a4054"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:316ff77136f42da694098ea3ac223e90b244bbaeb317ca4237dd1039f59a4054",
+      "rationale": "Derived by the interface gap detector: GOOGLE_AI_ULTRA_CLASSIFIER_MODELS is Go ai/provider_catalogs.go#GoogleAIUltraClassifierModels (name rule N2), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "ai/provider_catalogs.go#GoogleAIUltraClassifierModels"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:ai/provider_catalogs.go#GoogleAIUltraClassifierModels"
+      ],
+      "evidence": [
+        "test:ai/provider_catalogs_test.go#TestProviderCatalogCasesCoverEveryModelsFile",
+        "test:ai/provider_catalogs_test.go#TestProviderCatalogExportsMatchOracleData",
+        "test:ai/provider_catalogs_test.go#TestProviderCatalogExportsReturnCopies"
+      ]
     },
     {
       "id": "pkg:ai/providers/google-ai-ultra.models#GOOGLE_AI_ULTRA_IMAGE_MODELS",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:f29f3e3cbac2f698818ff9feef5b9b3f09220f0c6772754d0339fece5db184aa"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:f29f3e3cbac2f698818ff9feef5b9b3f09220f0c6772754d0339fece5db184aa",
+      "rationale": "Derived by the interface gap detector: GOOGLE_AI_ULTRA_IMAGE_MODELS is Go ai/provider_catalogs.go#GoogleAIUltraImageModels (name rule N2), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "ai/provider_catalogs.go#GoogleAIUltraImageModels"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "public-api-tested",
+        "shape": "complete"
+      },
+      "production": [
+        "public-api:ai/provider_catalogs.go#GoogleAIUltraImageModels"
+      ],
+      "evidence": [
+        "test:ai/provider_catalogs_test.go#TestProviderCatalogCasesCoverEveryModelsFile",
+        "test:ai/provider_catalogs_test.go#TestProviderCatalogExportsMatchOracleData",
+        "test:ai/provider_catalogs_test.go#TestProviderCatalogExportsReturnCopies"
+      ]
     },
     {
       "id": "pkg:ai/providers/google-ai-ultra.models#GOOGLE_AI_ULTRA_MODELS",
@@ -99698,8 +99732,8 @@
       ],
       "evidence": [
         "test:ai/builtin_provider_modules_upstream_test.go#TestBuiltinProvidersMatchPinnedProviderModules",
-        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi",
-        "test:ai/auth_resolve_test.go#TestBuiltinProviderAuthCoversEveryCatalogProvider"
+        "test:ai/providers_upstream_test.go#TestListProvidersMatchesPinnedBarrelKeys",
+        "test:ai/union_variants_upstream_test.go#TestModelInputModalityVariantsMatchPi"
       ]
     },
     {

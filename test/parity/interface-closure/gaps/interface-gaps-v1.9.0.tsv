@@ -107,8 +107,6 @@ pkg:ai/compat#GoogleInteractionsOptions::property:timeoutMs	ai	child-gap
 pkg:ai/compat#GoogleInteractionsOptions::property:toolChoice	ai	child-gap	
 pkg:ai/compat#GoogleInteractionsOptions::property:transport	ai	child-gap	
 pkg:ai/compat#GoogleInteractionsOptions::property:websocketConnectTimeoutMs	ai	child-gap	
-pkg:ai/providers/google-ai-ultra.models#GOOGLE_AI_ULTRA_CLASSIFIER_MODELS	ai	not-exercised	ai/provider_catalogs.go#GoogleAIUltraClassifierModels
-pkg:ai/providers/google-ai-ultra.models#GOOGLE_AI_ULTRA_IMAGE_MODELS	ai	not-exercised	ai/provider_catalogs.go#GoogleAIUltraImageModels
 pkg:chord/.#Brand	chord	no-go-symbol	
 pkg:chord/.#ByEq	chord	no-go-symbol	
 pkg:chord/.#ByEq::construct:0	chord	child-gap	
