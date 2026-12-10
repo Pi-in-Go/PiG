@@ -93,6 +93,22 @@ func (r *ModelRegistry) isPlainGenerated(id string) bool {
 	return radius == nil && !registered && !configured
 }
 
+// ownsOnlyOwnProviderModels reports whether GetProviderModelData(id) can only contain models whose ProviderID equals id.
+// Bundled catalogs, Radius providers, and models.json provider entries all stamp every model with id; only a registered
+// native provider, remote catalog overlay, or extension registration (which may run ModifyModels) can emit another ProviderID.
+func (r *ModelRegistry) ownsOnlyOwnProviderModels(id string) bool {
+	if r.GetProvider(id) != nil {
+		return false
+	}
+	if len(r.remoteOverlayModels(id)) > 0 {
+		return false
+	}
+	r.mu.RLock()
+	_, registered := r.dynamic[id]
+	r.mu.RUnlock()
+	return !registered
+}
+
 // plainModelData builds the models of a plain bundled catalog in catalog order.
 func plainModelData(generated []ai.GeneratedModel) []*ai.Model {
 	if len(generated) == 0 {
@@ -145,6 +161,9 @@ func (r *ModelRegistry) modelData(provider, modelID string) *ai.Model {
 					return model
 				}
 			}
+			continue
+		}
+		if id != provider && r.ownsOnlyOwnProviderModels(id) {
 			continue
 		}
 		for _, model := range r.GetProviderModelData(id) {
