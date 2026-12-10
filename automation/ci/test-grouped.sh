@@ -64,6 +64,7 @@ if [[ -n "${CI:-}" ]]; then
   COUNT_FLAG=(-count=1)
 fi
 RUN_FLAG=()
+SHORT_FLAG=()
 RACE_FLAG=()
 # A run under -race takes the nightly race gate's timeout (race-timeout.sh, PIG_RACE_TIMEOUT); a plain run takes plain-timeout.sh (PIG_PLAIN_TIMEOUT) so no whole-package go test falls back to go test's 10-minute default.
 # shellcheck source=automation/ci/race-timeout.sh
@@ -89,6 +90,17 @@ GUARD_PKGS=(
   ./internal/testenv
   ./test/ci-images
   ./test/docs-drift
+)
+# Core packages exercised by the pure-Go fast-unit tier (go test -short).
+FAST_UNIT_PKGS=(
+  ./ai
+  ./agent
+  ./tui
+  ./coding
+  ./internal/codingagent
+  ./internal/testenv
+  ./coding/cli
+  ./coding/extension/host/subprocess
 )
 
 all_pkgs=$(go list ./...)
@@ -226,7 +238,7 @@ fi
 
 # Build once, then reuse everywhere. Agents should not rediscover build-cache
 # contention between test packages; the scheduler handles it by default.
-if [[ "$MODE" != "report" ]]; then
+if [[ "$MODE" != "report" && "$MODE" != "fast-unit" ]]; then
   fixture_exports=$("$ROOT/automation/ci/test-fixtures.sh" --exports)
   eval "$fixture_exports"
 fi
@@ -236,7 +248,7 @@ fi
 # Only the heavy packages run those child builds, so changed mode warms the cache only when it tests one of them.
 # Callers that already warmed every flag set (for example CI after `make test-warm`) set PIG_GO_WARMED=1 to skip repeating the four `go list -export` passes.
 # Local runs already have a warm Go build cache across invocations, so only warm automatically under CI (or when PIG_GO_WARM=1 is explicitly requested).
-if [[ "${PIG_GO_WARMED:-0}" != 1 && ( -n "${CI:-}" || "${PIG_GO_WARM:-0}" == 1 ) && "$MODE" != "report" && ( "$MODE" != changed || ${#HEAVY_PKGS[@]} -gt 0 ) ]]; then
+if [[ "${PIG_GO_WARMED:-0}" != 1 && ( -n "${CI:-}" || "${PIG_GO_WARM:-0}" == 1 ) && "$MODE" != "report" && "$MODE" != "fast-unit" && ( "$MODE" != changed || ${#HEAVY_PKGS[@]} -gt 0 ) ]]; then
   echo "[test-grouped] warming the Go build cache"
   go list -export -f '' ./... >/dev/null
   go list -trimpath -export -f '' ./... >/dev/null
@@ -288,7 +300,7 @@ HERMETIC_PKGS=()
 hermetic_cache_should_enable() {
   [[ "${PIG_GO_HERMETIC_TEST_CACHE:-0}" == "1" ]] || return 1
   [[ -n "${CI:-}" ]] || return 1
-  [[ "$MODE" != "stress" && "$MODE" != "report" ]] || return 1
+  [[ "$MODE" != "stress" && "$MODE" != "report" && "$MODE" != "fast-unit" ]] || return 1
   # Only pull_request runs are eligible; release branches, nightly schedules, main pushes,
   # workflow_dispatch, merge_group, and unset events always enforce -count=1.
   [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" ]] || return 1
@@ -452,11 +464,11 @@ run_group_raw() {
   if [[ -n "$JSON_DIR" ]]; then
     JSON_LABEL=$((JSON_LABEL + 1))
     # The tests get no copy of the checkout lock: a process they leak would otherwise hold it and block every later run here.
-    TMPDIR="$SCRATCH" go test -json -p "$parallel" ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- | python3 "$ROOT/automation/ci/test-json-report.py" --out "$JSON_DIR/$JSON_LABEL-${label//[^A-Za-z0-9]/-}.json" ${failed_summary:+--failed-out "$failed_summary"} || status=$?
+    TMPDIR="$SCRATCH" go test -json -p "$parallel" ${SHORT_FLAG[@]+"${SHORT_FLAG[@]}"} ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- | python3 "$ROOT/automation/ci/test-json-report.py" --out "$JSON_DIR/$JSON_LABEL-${label//[^A-Za-z0-9]/-}.json" ${failed_summary:+--failed-out "$failed_summary"} || status=$?
   elif [[ "$flake_retry_active" == "1" ]]; then
-    TMPDIR="$SCRATCH" go test -json -p "$parallel" ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- | python3 "$ROOT/automation/ci/test-json-report.py" --failed-out "$failed_summary" || status=$?
+    TMPDIR="$SCRATCH" go test -json -p "$parallel" ${SHORT_FLAG[@]+"${SHORT_FLAG[@]}"} ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- | python3 "$ROOT/automation/ci/test-json-report.py" --failed-out "$failed_summary" || status=$?
   else
-    TMPDIR="$SCRATCH" go test -p "$parallel" ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- || status=$?
+    TMPDIR="$SCRATCH" go test -p "$parallel" ${SHORT_FLAG[@]+"${SHORT_FLAG[@]}"} ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${COUNT_FLAG[@]+"${COUNT_FLAG[@]}"} ${RACE_FLAG[@]+"${RACE_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} ${RUN_FLAG[@]+"${RUN_FLAG[@]}"} "${pkgs[@]}" 9>&- || status=$?
   fi
   if [[ $status -ne 0 && "$flake_retry_active" == "1" && -f "$failed_summary" ]]; then
     if TMPDIR="$SCRATCH" python3 "$ROOT/automation/ci/go-test-retry.py" --failed-json "$failed_summary" --flake-log "${PIG_TEST_FLAKE_LOG:-$ROOT/build/flakes.jsonl}" -- ${TAG_FLAG[@]+"${TAG_FLAG[@]}"} ${test_timeout[@]+"${test_timeout[@]}"} 9>&-; then
@@ -737,6 +749,15 @@ case "$MODE" in
     fi
     exit "$status"
     ;;
+  fast-unit)
+    # Pure-Go fast unit tier: runs go test -short across core packages so
+    # subprocess-spawning E2E/oracle tests skip via testenv.RequireSubprocess.
+    # Local developer inner-loop only; never used by queue or full-run CI jobs.
+    fast_unit_pkgs=()
+    while IFS= read -r pkg; do [[ -n "$pkg" ]] && fast_unit_pkgs+=("$pkg"); done < <(go list "${FAST_UNIT_PKGS[@]}")
+    SHORT_FLAG=(-short)
+    run_group fast-unit "$FAST_PARALLEL" "${fast_unit_pkgs[@]}"
+    ;;
   cli)
     # cli [<first> <last>]: CI runs the shards in two jobs; make test-cli runs all of them.
     run_cli_shards "$SUBPROCESS_PARALLEL" "${2:-1}" "${3:-$CLI_SHARDS}"
@@ -827,7 +848,7 @@ case "$MODE" in
     if [[ ${#SERIAL_PKGS[@]} -eq 0 ]]; then echo '  (none)'; else printf '  %s\n' "${SERIAL_PKGS[@]}"; fi
     ;;
   *)
-    echo "usage: $0 [default|fast|fast-parallel|fast-sharded [<part> <total>]|cli [<first> <last>]|subprocess [<first> <last>]|conformance [<first> <last>]|changed|stress|report]" >&2
+    echo "usage: $0 [default|fast|fast-parallel|fast-sharded [<part> <total>]|fast-unit|cli [<first> <last>]|subprocess [<first> <last>]|conformance [<first> <last>]|changed|stress|report]" >&2
     exit 2
     ;;
 esac

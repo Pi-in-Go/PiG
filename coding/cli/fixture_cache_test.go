@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 func TestPigBinaryDoesNotReplaceConfigRoot(t *testing.T) {
@@ -17,6 +19,7 @@ func TestPigBinaryDoesNotReplaceConfigRoot(t *testing.T) {
 }
 
 func TestPigBinaryBuildsHavePackageLifetime(t *testing.T) {
+	testenv.RequireSubprocess(t, "pig-binary")
 	for _, tc := range []struct {
 		name  string
 		build func(*testing.T) string

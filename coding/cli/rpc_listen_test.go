@@ -19,6 +19,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
 	"github.com/Pi-in-Go/PiG/coding/rpcclient"
 	"github.com/Pi-in-Go/PiG/internal/testbudget"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // halfCloseConn ends a connection's write side on Close, as a client's stdin end: the server still flushes its records to the open read side.
@@ -95,6 +96,7 @@ func startListenServerBinary(t *testing.T, binary string, env []string, args ...
 // startListenServerBinaryAt is startListenServerBinary with the server's working directory set to cwd ("" keeps the test's).
 func startListenServerBinaryAt(t *testing.T, cwd, binary string, env []string, args ...string) *listenServer {
 	t.Helper()
+	testenv.RequireSubprocess(t, "rpc-listen")
 	s := &listenServer{t: t, errBuf: &lockedBuffer{}, exited: make(chan struct{}), budget: testbudget.Wait(t)}
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = cwd
@@ -116,10 +118,21 @@ func startListenServerBinaryAt(t *testing.T, cwd, binary string, env []string, a
 	t.Cleanup(func() {
 		select {
 		case <-s.exited:
+			return
 		default:
-			_ = cmd.Process.Kill()
-			<-s.exited
 		}
+		if runtime.GOOS != "windows" {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			timer := time.NewTimer(s.budget)
+			defer timer.Stop()
+			select {
+			case <-s.exited:
+				return
+			case <-timer.C:
+			}
+		}
+		_ = cmd.Process.Kill()
+		<-s.exited
 	})
 	return s
 }

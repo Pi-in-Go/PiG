@@ -23,6 +23,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell"
 	"github.com/Pi-in-Go/PiG/extensions/sdk"
 	"github.com/Pi-in-Go/PiG/internal/testbudget"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 	"github.com/Pi-in-Go/PiG/internal/toolchain"
 )
 
@@ -1476,6 +1477,7 @@ def new_extension():
 
 func writePackedRustFactoryCrate(t *testing.T, packageName, extName, toolName string) string {
 	t.Helper()
+	testenv.RequireSubprocess(t, "packed-rust")
 	dir := t.TempDir()
 	sdkRoot, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "extensions", "sdk-rs"))
 	if err != nil {
@@ -1571,6 +1573,7 @@ pub fn new_extension() -> Extension {
 
 func writePackedFactoryModule(t testing.TB, modulePath, extName, toolName string, includeModelRuntime ...bool) string {
 	t.Helper()
+	testenv.RequireSubprocess(t, "packed-go")
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), fmt.Appendf(nil, "module %s\n\ngo 1.26\n\nrequire github.com/Pi-in-Go/PiG/extensions/sdk v0.0.0\n", modulePath), 0o644); err != nil {
 		t.Fatal(err)

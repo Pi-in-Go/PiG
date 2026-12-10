@@ -339,6 +339,10 @@ func TestListenRecoversASharedExtensionCrash(t *testing.T) {
 		}
 	}
 	requireCellCounts(t, s, 1, 1, "after the crash")
+	s.signal(syscall.SIGTERM)
+	if code := s.waitForExit(); code != 128+int(syscall.SIGTERM) {
+		t.Fatalf("exit %d, want %d\n%s", code, 128+int(syscall.SIGTERM), s.stderr())
+	}
 }
 
 func TestListenSessionShutdownReachesEverySessionOnSIGTERM(t *testing.T) {

@@ -138,4 +138,8 @@ func TestListenNewSessionKeepsTheSharedProcessesAndAnswers(t *testing.T) {
 			t.Fatalf("after new_session %s = %q, want 3: the replacement session runs in the shared process\n%s", tool, got, s.stderr())
 		}
 	}
+	s.signal(syscall.SIGTERM)
+	if code := s.waitForExit(); code != 128+int(syscall.SIGTERM) {
+		t.Fatalf("exit %d, want %d\n%s", code, 128+int(syscall.SIGTERM), s.stderr())
+	}
 }

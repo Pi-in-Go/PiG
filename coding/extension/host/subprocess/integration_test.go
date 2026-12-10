@@ -17,6 +17,7 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
 
@@ -43,6 +44,7 @@ func testExtensionBinaryPath(dir, name string) string {
 // buildFixture returns the package-owned wire fixture, or the caller's prebuilt artifact.
 func buildFixture(t *testing.T) string {
 	t.Helper()
+	testenv.RequireSubprocess(t, "go-fixture")
 	if p, ok := mustUsePrebuilt(t, envFixtureExtBin); ok {
 		return p
 	}
@@ -1089,6 +1091,7 @@ func TestHost_Integration_GracefulShutdownNoCrash(t *testing.T) {
 // buildSDKFixture returns the package-owned SDK fixture, or the caller's prebuilt artifact.
 func buildSDKFixture(t *testing.T) string {
 	t.Helper()
+	testenv.RequireSubprocess(t, "go-sdk-fixture")
 	if p, ok := mustUsePrebuilt(t, envSDKFixtureBin); ok {
 		return p
 	}

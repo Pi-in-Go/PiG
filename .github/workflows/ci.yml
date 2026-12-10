@@ -47,6 +47,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   # Key on the branch name (not github.ref) so a push to release/** or integration/**
@@ -200,7 +201,7 @@ jobs:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
           BRANCH: ${{ github.base_ref || github.ref_name }}
-          FULL_REQUESTED: ${{ github.event.pull_request.draft != true && (contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.action == 'ready_for_review' || steps.classify.outputs.os-specific == 'true' || steps.plan.outputs.full == 'true') }}
+          FULL_REQUESTED: ${{ github.event.pull_request.draft != true && (contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.action == 'ready_for_review' || steps.classify.outputs.os-specific == 'true') }}
           PR_DRAFT: ${{ github.event.pull_request.draft == true }}
           PORTMAP_REQUESTED: ${{ steps.classify.outputs.portmap }}
         shell: bash
@@ -258,6 +259,12 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.product == 'false'
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -267,6 +274,7 @@ jobs:
           submodules: true
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: false
@@ -349,10 +357,14 @@ jobs:
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
       image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     # Fast shallow bookkeeping gates (history gates run in parallel in bookkeeping-history).
     timeout-minutes: 20
     permissions:
       contents: read
+      packages: read
     # The job installs the Pi oracle (make upstream-mirror): a test that cannot find its Pi source fails here instead of skipping (internal/pioracle.Missing).
     env:
       PIG_REQUIRE_PI_ORACLE: "1"
@@ -516,9 +528,16 @@ jobs:
     # Runs in parallel with Bookkeeping and the verification shards so fetch-depth: 0 and full-history scans stay off the shard-gating
     # critical path while still blocking CI result.
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 30
     permissions:
       contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -526,7 +545,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        if: needs.changes.outputs.skip-unchanged != 'true'
+        if: (needs.changes.outputs.skip-unchanged != 'true') && needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: false
@@ -604,12 +623,19 @@ jobs:
     needs: [changes, bookkeeping]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           # The job restores its own Go build cache below; setup-go's copy would download a second, older one.
@@ -630,6 +656,7 @@ jobs:
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           node-version-file: .node-version
       - name: Build, vet and go fix every package
@@ -653,12 +680,19 @@ jobs:
     needs: [changes, verdict]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.verdict.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') }}
     runs-on: ubuntu-24.04
+    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
+    container:
+      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: false
@@ -691,6 +725,9 @@ jobs:
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
       image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     # Applies to every shard of the Linux matrix (conformance, portmap, test-fast and the rest);
     # slowest leg is Linux / test-fast across three dispatched runs (45131680807, 45061942294, 45034549861):
     # 41:27, 34:07, 28:54 (worst 41:27, 69% of 60; 3x = 124:21 -> 125).
@@ -1100,6 +1137,9 @@ jobs:
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
       image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 40
     # The job installs the Pi oracle (make upstream-mirror): a test that cannot find its Pi source fails here instead of skipping (internal/pioracle.Missing).
     env:
@@ -1334,6 +1374,9 @@ jobs:
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
       image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     # Four dispatched runs (45131680807, 45061942294, 45034549861, 45005979260): 29:23, 27:58, 28:15, 31:08 (worst 31:08, 69% of 45; 3x = 93:24 -> 95).
     timeout-minutes: 95
     steps:
@@ -1439,6 +1482,9 @@ jobs:
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
       image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1527,6 +1573,9 @@ jobs:
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
       image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -1644,6 +1693,9 @@ jobs:
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
       image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 45
     env:
       PIG_REQUIRE_PI_ORACLE: "1"
@@ -1811,6 +1863,9 @@ jobs:
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
       image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 30
     strategy:
       fail-fast: false

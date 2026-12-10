@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // oracleProcesses bounds the node processes one oracle comparison runs at once. oracleProbesPerProcess is the fewest probes worth a process of their own: a node process loads the pinned Pi before it renders anything.
@@ -45,6 +46,7 @@ func runPiOracle[R any](ctx context.Context, script string, probes any) ([]R, er
 // The split changes nothing the oracle computes. It divides the wall time of the large sweeps, which Pi's JavaScript, not the Go comparison, dominates, and it touches no Go state, so it is safe in any test.
 func piOracleProbes[P, R any](t *testing.T, script string, probes []P) []R {
 	t.Helper()
+	testenv.RequireSubprocess(t, "pi-oracle")
 	parts := max(1, min(oracleProcesses, len(probes)/oracleProbesPerProcess))
 	size := (len(probes) + parts - 1) / parts
 	results := make([][]R, parts)

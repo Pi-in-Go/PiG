@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // requireExtensionTool fails the test loud when a required extension
@@ -36,6 +38,7 @@ func buildExecSDKFixture(t *testing.T) string {
 // buildGoSDKFixture compiles testdata/<name>, a Go SDK extension. The build is CGO-free, so it drops -race from an inherited GOFLAGS, which the run that builds a race-enabled pig sets.
 func buildGoSDKFixture(t *testing.T, name string) string {
 	t.Helper()
+	testenv.RequireSubprocess(t, "go-sdk-fixture")
 	binPath := testExecutable(filepath.Join(t.TempDir(), name))
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()

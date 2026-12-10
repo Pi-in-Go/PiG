@@ -76,8 +76,9 @@ func TestLightPRChangedRunAlwaysIncludesTreeWideGuardPackages(t *testing.T) {
 }
 
 // TestPortmapShardsAreQueueOnlyAndPromoteOnPortmapEdits verifies that all 12 portmap shards stay in
-// tier queue (off ordinary light PR runs) and that editing docs/parity/PORT_MAP.md or
-// test/parity/cmd/portmapcheck/** promotes the PR via classify-changes.sh.
+// tier queue (off ordinary light PR runs), that editing docs/parity/PORT_MAP.md or
+// test/parity/cmd/portmapcheck/** sets portmap=true without promoting to Windows/macOS (os-specific=false),
+// and that Linux-only installer scripts do not trigger os-specific=true while Windows installers do.
 func TestPortmapShardsAreQueueOnlyAndPromoteOnPortmapEdits(t *testing.T) {
 	light := planWith(t, "pull_request", "label", "false")
 	if light.Full || !light.FullRequired {
@@ -127,8 +128,42 @@ func TestPortmapShardsAreQueueOnlyAndPromoteOnPortmapEdits(t *testing.T) {
 			if err != nil {
 				t.Fatalf("classify-changes.sh: %v\n%s", err, out)
 			}
-			if !strings.Contains(string(out), "os-specific=true") {
-				t.Errorf("editing %s did not promote to full run:\n%s", path, out)
+			if !strings.Contains(string(out), "portmap=true") {
+				t.Errorf("editing %s did not set portmap=true:\n%s", path, out)
+			}
+			if !strings.Contains(string(out), "os-specific=false") {
+				t.Errorf("editing %s unexpectedly set os-specific=true:\n%s", path, out)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"automation/ci/install-apt-packages.sh", "os-specific=false"},
+		{"automation/ci/install-zstd.sh", "os-specific=false"},
+		{"automation/ci/install-sbcl.sh", "os-specific=false"},
+		{"automation/ci/install-shellcheck.sh", "os-specific=false"},
+		{"automation/ci/install-gremlins.sh", "os-specific=false"},
+		{"automation/ci/install-native-test-packages.sh", "os-specific=false"},
+		{"automation/ci/install-npm-toolchain.sh", "os-specific=false"},
+		{"automation/ci/install-windows-tools.ps1", "os-specific=true"},
+		{"automation/ci/install-sbcl.ps1", "os-specific=true"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			runGitIn(t, repo, "checkout", "-q", "--detach", base)
+			write(tc.path, "changed\n")
+			runGitIn(t, repo, "add", "-A")
+			runGitIn(t, repo, "commit", "-q", "-m", tc.path)
+			head := runGitIn(t, repo, "rev-parse", "HEAD")
+			cmd := testenv.ScriptCommand(t, script, "pull_request", base, head)
+			cmd.Dir = repo
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("classify-changes.sh: %v\n%s", err, out)
+			}
+			if !strings.Contains(string(out), tc.want) {
+				t.Errorf("editing %s: want %s, got:\n%s", tc.path, tc.want, out)
 			}
 		})
 	}

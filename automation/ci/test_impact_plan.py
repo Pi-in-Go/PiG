@@ -49,7 +49,29 @@ class ImpactPlanTest(unittest.TestCase):
         )
         self.assertFalse(plan["full"])
         self.assertEqual(plan["macos_pkgs"], ["github.com/Pi-in-Go/PiG/internal/nativeplatform"])
+        self.assertEqual(plan["windows_pkgs"], [])
+
+    def test_windows_file_in_shared_package_triggers_only_windows_os_target(self):
+        plan = impact_plan.compute_plan(
+            event="pull_request",
+            branch="fix/win-clip",
+            changed_files=["internal/nativeplatform/clipboard_windows.go"],
+            affected_packages=["github.com/Pi-in-Go/PiG/internal/nativeplatform"],
+        )
+        self.assertFalse(plan["full"])
         self.assertEqual(plan["windows_pkgs"], ["github.com/Pi-in-Go/PiG/internal/nativeplatform"])
+        self.assertEqual(plan["macos_pkgs"], [])
+
+    def test_neutral_file_in_shared_os_package_triggers_both_os_targets(self):
+        plan = impact_plan.compute_plan(
+            event="pull_request",
+            branch="fix/shared-clip",
+            changed_files=["internal/nativeplatform/common.go"],
+            affected_packages=["github.com/Pi-in-Go/PiG/internal/nativeplatform"],
+        )
+        self.assertFalse(plan["full"])
+        self.assertEqual(plan["windows_pkgs"], ["github.com/Pi-in-Go/PiG/internal/nativeplatform"])
+        self.assertEqual(plan["macos_pkgs"], ["github.com/Pi-in-Go/PiG/internal/nativeplatform"])
 
     def test_auto_shards_when_exceeding_30_packages(self):
         pkgs = [f"github.com/Pi-in-Go/PiG/pkg{i:02d}" for i in range(65)]
@@ -63,6 +85,7 @@ class ImpactPlanTest(unittest.TestCase):
 
     def test_full_fallback_triggers(self):
         for kwargs in [
+            {"event": "merge_group", "branch": "main", "changed_files": ["ai/models.go"], "affected_packages": ["ai"]},
             {"event": "schedule", "branch": "main", "changed_files": ["ai/models.go"], "affected_packages": ["ai"]},
             {"event": "workflow_dispatch", "branch": "main", "changed_files": ["ai/models.go"], "affected_packages": ["ai"]},
             {"event": "pull_request", "branch": "release/0.9.5", "changed_files": ["ai/models.go"], "affected_packages": ["ai"]},
@@ -138,18 +161,16 @@ class ImpactPlanTest(unittest.TestCase):
             self.assertIn(want_substr, plan["full_reason"])
 
 
-    def test_cidag_full_without_label_forces_impact_full(self):
-        # When ci-plan/cidag prints full=true on a PR without ci:full label, ci.yml passes --full-requested
-        # so impact-plan.py agrees and emits full=true.
+    def test_full_requested_flag_forces_impact_full(self):
         plan = impact_plan.compute_plan(
             event="pull_request",
-            branch="feat/no-label",
+            branch="feat/full",
             changed_files=["ai/models.go"],
             affected_packages=["ai"],
             full_label=True,
         )
         self.assertTrue(plan["full"])
-        self.assertIn("ci-plan full", plan["full_reason"])
+        self.assertIn("full-requested", plan["full_reason"])
         out = impact_plan.format_github_output(plan)
         kv = dict(line.split("=", 1) for line in out.strip().splitlines())
         self.assertEqual(kv["full"], "true")
@@ -224,6 +245,35 @@ class ImpactPlanTest(unittest.TestCase):
         )
         self.assertFalse(pin["run_conformance"])
         self.assertTrue(pin["run_durable"])
+
+    def test_automation_images_does_not_trigger_full_matrix(self):
+        plan = impact_plan.compute_plan(
+            event="pull_request",
+            branch="chore/image-bump",
+            changed_files=["automation/images/ci-go/Dockerfile"],
+            affected_packages=[],
+            portmap_requested=False,
+        )
+        self.assertFalse(plan["full"])
+        self.assertEqual(plan["full_reason"], "")
+
+    def test_extensions_markdown_does_not_trigger_conformance(self):
+        md_only = impact_plan.compute_plan(
+            event="pull_request",
+            branch="docs/ext-readme",
+            changed_files=["extensions/README.md", "extensions/sdk-ts/README.md"],
+            affected_packages=[],
+            portmap_requested=False,
+        )
+        self.assertFalse(md_only["run_conformance"])
+
+        code_edit = impact_plan.compute_plan(
+            event="pull_request",
+            branch="feat/ext-ts",
+            changed_files=["extensions/sdk-ts/index.ts"],
+            affected_packages=[],
+        )
+        self.assertTrue(code_edit["run_conformance"])
 
 
 if __name__ == "__main__":

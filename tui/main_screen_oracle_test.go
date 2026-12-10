@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 type stoppedOracleTimer struct{}
@@ -277,6 +278,7 @@ func TestMainScreenFixtureIsCurrent(t *testing.T) {
 // replayed scenario overflows, so the shared one would keep it (CI test-fast assert-clean-tmp). Node reads TMPDIR, and TEMP or TMP on Windows.
 func piOracleCommand(t *testing.T, script, arg string) *exec.Cmd {
 	t.Helper()
+	testenv.RequireSubprocess(t, "pi-oracle")
 	tmp := t.TempDir()
 	cmd := exec.CommandContext(t.Context(), "node", script, arg)
 	cmd.Env = append(os.Environ(), "TMPDIR="+tmp, "TEMP="+tmp, "TMP="+tmp)

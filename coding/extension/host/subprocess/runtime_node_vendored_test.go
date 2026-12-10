@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -488,6 +489,7 @@ func TestVendoredPiDistMatchesThePinnedPackage(t *testing.T) {
 // prints a difference and exits non-zero when the two disagree.
 func runPinnedComparison(t *testing.T, pinnedEntry []string, shim, script string) {
 	t.Helper()
+	testenv.RequireSubprocess(t, "node-oracle")
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Fatalf("node is required: %v", err)

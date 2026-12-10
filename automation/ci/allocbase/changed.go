@@ -102,11 +102,13 @@ func selectChanged(in selectionInput) ([]selected, error) {
 			add("."+owner, "data file "+file)
 		default:
 			sources = append(sources, file)
-			kind := "data file "
-			if strings.HasSuffix(base, ".go") {
-				kind = "source file "
+			if dir != "" || strings.HasSuffix(base, ".go") {
+				kind := "data file "
+				if strings.HasSuffix(base, ".go") {
+					kind = "source file "
+				}
+				add("./"+dir, kind+file)
 			}
-			add("./"+dir, kind+file)
 		}
 	}
 	recorded := map[string]int64{}
@@ -135,7 +137,9 @@ func selectChanged(in selectionInput) ([]selected, error) {
 		}
 		changed := map[string]string{}
 		for _, file := range sources {
-			changed[importPath(graph.Module, path.Dir(file))] = file
+			if d := path.Dir(file); d != "." || strings.HasSuffix(file, ".go") {
+				changed[importPath(graph.Module, d)] = file
+			}
 			for _, owner := range graph.Embeds[file] {
 				changed[owner] = file
 				// The embedding package is measured too, not only what imports it: the file is in its binary.
@@ -268,9 +272,12 @@ func loadGraph(root string, hot []string) (goGraph, error) {
 			return goGraph{}, fmt.Errorf("go list -deps -test: %w", err)
 		}
 		pkg := normalizeImportPath(listed.ImportPath)
-		for _, imported := range listed.Imports {
-			if to := normalizeImportPath(imported); to != pkg {
-				graph.Imports[pkg] = append(graph.Imports[pkg], to)
+		// Only record production package imports so test-only helpers (e.g. internal/testenv) do not trigger every hot package's benchmarks.
+		if listed.ImportPath == pkg {
+			for _, imported := range listed.Imports {
+				if to := normalizeImportPath(imported); to != pkg {
+					graph.Imports[pkg] = append(graph.Imports[pkg], to)
+				}
 			}
 		}
 		record := func(into map[string][]string, files []string) {

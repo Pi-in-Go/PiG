@@ -12,6 +12,7 @@ import (
 // RequireQualifiedNode returns the node on PATH once it is the release .node-version names. WHATWG URL parsing (ada) and ICU data change between Node releases, so an oracle that compares a Go port with Node's answers describes one release only: Node 22.19 and 24.19 reject an ASCII host with an "xn--" label that Node 24.22 and 26 accept. A different release fails the test with that explanation, where a comparison would report differences that are not port bugs.
 func RequireQualifiedNode(t testing.TB) string {
 	t.Helper()
+	RequireSubprocess(t, "node")
 	path := node(t)
 	pin, err := os.ReadFile(filepath.Join(ModuleRoot(t), ".node-version"))
 	if err != nil {

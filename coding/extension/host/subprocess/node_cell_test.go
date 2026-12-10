@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // N8 (docs/additive-features.md D20; blog-pack EXTENSION-ARCH.md item N8):
@@ -112,6 +114,7 @@ func nodeCellProcessesForMarker(t testing.TB, marker string) []int {
 
 func nodeCellRequireNode(t testing.TB) {
 	t.Helper()
+	testenv.RequireSubprocess(t, "node-cell")
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Fatalf("node is required for the Node-cell fixture: %v", err)
 	}
