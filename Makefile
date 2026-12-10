@@ -357,6 +357,13 @@ pre-push: ## CI's cheap checks run locally the CI way: DCO, source-hygiene, shel
 
 .PHONY: pre-push
 
+pre-push-fast: ## Run the full local pre-push gate set in parallel with per-gate logs under tmp/pre-push-gates/
+	@./automation/ci/pre-push-gates.sh
+
+pre-push-xd6702: pre-push-fast ## Alias for pre-push-fast on high-core workstations
+
+.PHONY: pre-push-fast pre-push-xd6702
+
 # Long real-PTY sessions run on PiG and Pi; see docs/testing/journeys.md.
 JOURNEY_BASE ?= @{upstream}
 journeys: parity-deps ## Run every PTY journey against PiG and Pi (CI); timings in tmp/journeys/timing.json
