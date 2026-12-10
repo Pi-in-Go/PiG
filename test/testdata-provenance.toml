@@ -337,21 +337,6 @@ owner = "pi"
 generator = "internal/codingagent/tools/testdata/bash_executor.mjs"
 
 [[golden]]
-paths = ["internal/codingagent/tools/testdata/bash_operations_oracle_golden.json.gz"]
-owner = "pi"
-generator = "internal/codingagent/tools/testdata/bash_operations.mjs"
-
-[[golden]]
-paths = ["internal/codingagent/tools/testdata/bash_tool_oracle_golden.json.gz"]
-owner = "pi"
-generator = "internal/codingagent/tools/testdata/bash_tool.mjs"
-
-[[golden]]
-paths = ["internal/codingagent/tools/testdata/edit_tool_oracle_golden.json.gz"]
-owner = "pi"
-generator = "internal/codingagent/tools/testdata/edit_tool.mjs"
-
-[[golden]]
 paths = ["internal/codingagent/tools/testdata/edit_tool_seeded_oracle_golden.json.gz"]
 owner = "pi"
 generator = "internal/codingagent/tools/testdata/edit_tool_seeded.mjs"
@@ -362,24 +347,9 @@ owner = "pi"
 generator = "internal/codingagent/tools/latest_release_tag_oracle_test.go"
 
 [[golden]]
-paths = ["internal/codingagent/tools/testdata/ls_tool_oracle_golden.json.gz"]
-owner = "pi"
-generator = "internal/codingagent/tools/testdata/ls_tool.mjs"
-
-[[golden]]
-paths = ["internal/codingagent/tools/testdata/mutation_queue_oracle_golden.json.gz"]
-owner = "pi"
-generator = "internal/codingagent/tools/testdata/mutation_queue.mjs"
-
-[[golden]]
 paths = ["internal/codingagent/tools/testdata/output_accumulator_oracle_golden.json.gz"]
 owner = "pi"
 generator = "internal/codingagent/tools/output_accumulator_oracle_test.go"
-
-[[golden]]
-paths = ["internal/codingagent/tools/testdata/read_path_oracle_golden.json.gz"]
-owner = "pi"
-generator = "internal/codingagent/tools/read_path_oracle_test.go"
 
 [[golden]]
 paths = ["internal/codingagent/tools/testdata/render_text_output_oracle_golden.json.gz"]

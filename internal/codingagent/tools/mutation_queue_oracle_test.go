@@ -1,10 +1,13 @@
 package tools
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -14,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Pi-in-Go/PiG/internal/pioracle"
+	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
 
 	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
@@ -127,12 +130,26 @@ func TestWithFileMutationQueueMatchesPi(t *testing.T) {
 // piMutationQueueOutcomes runs scenarios through the pinned Pi's withFileMutationQueue (testdata/mutation_queue.mjs) and returns what it did.
 func piMutationQueueOutcomes(t *testing.T, scenarios []mutationQueueScenario) []mutationQueueOutcome {
 	t.Helper()
+	input, err := json.Marshal(scenarios)
+	if err != nil {
+		t.Fatal(err)
+	}
 	script, err := filepath.Abs("testdata/mutation_queue.mjs")
 	if err != nil {
 		t.Fatal(err)
 	}
+	cmd := exec.CommandContext(t.Context(), "node", script, pigversion.UpstreamPackageVersion)
+	cmd.Stdin = bytes.NewReader(input)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	output, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
+	}
 	var want []mutationQueueOutcome
-	pioracle.RunScriptGolden(t, "testdata/mutation_queue_oracle_golden.json.gz", script, scenarios, &want)
+	if err := json.Unmarshal(output, &want); err != nil {
+		t.Fatal(err)
+	}
 	return want
 }
 
