@@ -18,6 +18,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/rpcclient"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/testbudget"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // lockedBuffer collects a child's stderr, which reaches it through exec's copy goroutine: that goroutine runs on its own schedule, so a test that saw an event on another stream must waitFor a line the child wrote before the event, not read String() at once.
@@ -102,6 +103,7 @@ func startRPCProcessAt(t *testing.T, cwd string, env []string, args ...string) *
 // startRPCCommandAt runs binary with argv, a command line that starts RPC mode, and serves its protocol streams.
 func startRPCCommandAt(t *testing.T, cwd string, env []string, binary string, argv ...string) *rpcProcess {
 	t.Helper()
+	testenv.RequireSubprocess(t, "rpc")
 	cmd := exec.Command(binary, argv...)
 	cmd.Dir = cwd
 	cmd.Env = append(os.Environ(), env...)

@@ -17,6 +17,7 @@ import (
 	sdkjson "github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
 	"github.com/Pi-in-Go/PiG/internal/requestvalidity"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // payloadGen draws random transcripts for the payload oracles: text and image user content, assistant thinking and tool calls of the target model
@@ -213,6 +214,7 @@ func payloadTranscript(t *testing.T, raw json.RawMessage) ai.TranscriptContext {
 // piPayloads runs a node script over the probes and returns, per probe, the payload JSON Pi handed to onPayload or "" when it produced none.
 func piPayloads(t *testing.T, script string, probes any) []string {
 	t.Helper()
+	testenv.RequireSubprocess(t, "pi-oracle")
 	input, err := json.Marshal(probes)
 	if err != nil {
 		t.Fatal(err)

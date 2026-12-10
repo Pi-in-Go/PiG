@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // providerOracleTransport, when set, is the transport both providers are asked to use (the Codex provider tries a WebSocket first otherwise); PI_ORACLE_TRANSPORT carries it to Pi.
@@ -38,6 +39,7 @@ var generatedFunctionCallID = regexp.MustCompile(`"(\w*)_\d{13}_(\d+)"`)
 // providerStreamOracle runs Pi's provider (the installed pi-ai dist, over a replaced global fetch) and Pig's provider over the same response bodies, served by a real HTTP server, and compares the event types and the final message. pi names the Pi api file, its lazy export, the model api and the model provider; newProvider builds Pig's provider against a base URL. d120 compares a tool call id that Pig generated for a call streamed without one (D120) as the empty id Pi keeps.
 func providerStreamOracle(t *testing.T, pi [4]string, d120 bool, bodies [][][]byte, newProvider func(baseURL string) Provider) {
 	t.Helper()
+	testenv.RequireSubprocess(t, "pi-oracle")
 	// Every body also runs with its integers written as floats (12.0; jsjson.NormalizeIntegers) with truncated UTF-8 sequences (one U+FFFD per maximal subpart, as TextDecoder) with NUL, solidus, backspace, form-feed and \\u escapes inside strings, with SSE id/retry/comment/unknown fields, with a duplicated type member (the last wins), and with trailing text after the JSON. PIG_ORACLE_KEY_CASE=all|type|number selects other variants instead (member-name case differs from Pi: open question).
 	modes := []string{"float", "utf8", "escapes", "sse", "dup", "garbage"}
 	if mode := os.Getenv("PIG_ORACLE_KEY_CASE"); mode != "" {

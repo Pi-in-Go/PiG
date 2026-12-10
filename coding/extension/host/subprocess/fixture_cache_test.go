@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 func TestFixtureBuildsHavePackageLifetime(t *testing.T) {
+	testenv.RequireSubprocess(t, "go-fixture")
 	for _, tc := range []struct {
 		name  string
 		env   string

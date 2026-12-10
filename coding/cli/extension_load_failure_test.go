@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 func TestExtensionLoadDiagnosticsMatchUpstreamFormat(t *testing.T) {
@@ -58,6 +59,7 @@ type startupRun struct {
 
 func runPigStartup(t *testing.T, binary, home, agentDir, cwd, stdin string, args ...string) startupRun {
 	t.Helper()
+	testenv.RequireSubprocess(t, "pig-cli")
 	cmd := exec.Command(binary, append([]string{"--model", "test-faux/faux-1", "--offline"}, args...)...)
 	cmd.Dir = cwd
 	cmd.Env = append(os.Environ(), "HOME="+home, "PIG_HOME="+filepath.Join(home, "pig"), "PIG_CODING_AGENT_DIR="+agentDir, "PIG_TEST_FAUX=1")

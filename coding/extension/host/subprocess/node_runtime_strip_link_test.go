@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // stripGoList runs `go list [-tags tags] args...` from this package's module.
@@ -28,6 +30,7 @@ func stripGoList(t *testing.T, tags string, args ...string) []string {
 // build or process without the node-extensions feature (D92).
 func skipWithoutNodeExtensions(t testing.TB) {
 	t.Helper()
+	testenv.RequireSubprocess(t, "node-extension")
 	if err := nodeRuntimeUnavailable(); err != nil {
 		t.Skip(err)
 	}

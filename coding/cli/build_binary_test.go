@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/internal/testbudget"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // testExecutable returns path as a name the platform can start: Windows runs
@@ -31,6 +32,7 @@ type sharedTestBinary struct {
 
 func (b *sharedTestBinary) get(t *testing.T) (string, error) {
 	t.Helper()
+	testenv.RequireSubprocess(t, "pig-binary")
 	return b.built.Do(t, func(ctx context.Context) (string, error) { return compilePigBinary(ctx, b.release, b.race) })
 }
 

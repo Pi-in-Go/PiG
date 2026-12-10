@@ -12,11 +12,13 @@ import (
 
 	"github.com/Pi-in-Go/PiG/internal/nodeerrno"
 	"github.com/Pi-in-Go/PiG/internal/pilock"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // piCodingAgentPackage is Pi 0.87.1's pinned pi-coding-agent package.
 func piCodingAgentPackage(t *testing.T) string {
 	t.Helper()
+	testenv.RequireSubprocess(t, "pi-oracle")
 	root, err := filepath.Abs(filepath.Join("..", "extensions", "sdk-ts", "node_modules", "@earendil-works", "pi-coding-agent"))
 	if err != nil {
 		t.Fatal(err)
