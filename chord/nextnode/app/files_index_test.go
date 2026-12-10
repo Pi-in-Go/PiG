@@ -12,6 +12,7 @@ import (
 // files_test.go.
 
 func TestFilesIndexTakesSpaceNamesOfLowerCaseDigitsDotUnderscoreAndDashAtMost64(t *testing.T) {
+	t.Parallel()
 	for _, space := range []string{"shared", "artifacts", "a.b_c-1", strings.Repeat("x", 64)} {
 		if err := CheckSpace(space); err != nil {
 			t.Fatalf("CheckSpace(%q) = %v", space, err)
@@ -26,6 +27,7 @@ func TestFilesIndexTakesSpaceNamesOfLowerCaseDigitsDotUnderscoreAndDashAtMost64(
 }
 
 func TestFilesIndexTakesPathsOfNonEmptySegmentsWithoutDotOrDotDotTheRootOnlyAsAFolder(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"a", "docs/report.md", "a b/ü/.hidden", strings.Repeat("x", 1024)} {
 		if err := CheckPath(path, PathFile); err != nil {
 			t.Fatalf("CheckPath(%q) = %v", path, err)
@@ -42,6 +44,7 @@ func TestFilesIndexTakesPathsOfNonEmptySegmentsWithoutDotOrDotDotTheRootOnlyAsAF
 }
 
 func TestFilesIndexNamesTheFolderAPathIsIn(t *testing.T) {
+	t.Parallel()
 	for path, want := range map[string]string{"a": "", "docs/a": "docs", "docs/sub/a": "docs/sub"} {
 		if got := ParentOf(path); got != want {
 			t.Fatalf("ParentOf(%q) = %q, want %q", path, got, want)

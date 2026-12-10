@@ -81,6 +81,7 @@ func nqExpectOne(t *testing.T, messages []string, want string) {
 }
 
 func TestNamedQueryTheMemberCheckRefusesAnythingButWhatSelfQueriesReturnedAListedQueryWithoutABuilderAndASecondSchema(t *testing.T) {
+	t.Parallel()
 	nqExpectOne(t, nqBroken(t, func(StoreSelf) nqNamed { return nqNamed{} }),
 		`teams: no builder for the listed query "ofTeam"`)
 	// Pi's `5`: no object at all, and an object holding what self.queries did not return.
@@ -145,6 +146,7 @@ func nqListed(self StoreSelf) contracts.NamedQuery[delta.JsonValue, delta.JsonVa
 }
 
 func TestNamedQueryStagingRefusesTheQueriesAnAttemptRefusesTheNamedBuildersAndTheTable(t *testing.T) {
+	t.Parallel()
 	for _, each := range []struct {
 		what    string
 		declare func(self StoreSelf)
@@ -377,6 +379,7 @@ func nqItems(items []delta.JsonValue) []string {
 }
 
 func TestNamedQueryAJoinedQueryReadsAPageAtATimeWithoutALiveRead(t *testing.T) {
+	t.Parallel()
 	host, _ := nqHosted(t, memoryStore(t), &nqProbe{})
 	teams := mustGet(t, host, nqClub, jsonObject()).Queries("teams")["ofTeam"]
 	args := jsonObject("team", "u12")
@@ -396,6 +399,7 @@ func TestNamedQueryAJoinedQueryReadsAPageAtATimeWithoutALiveRead(t *testing.T) {
 }
 
 func TestNamedQueryTheMappingsProjectionGetsOnlyTheColumnsReadsAndPartnerReadsListAlsoWhenTheQueryOrdersOrMatchesByOthers(t *testing.T) {
+	t.Parallel()
 	// Review round 1 (Sol 7): the statement selects the key, the order and the match columns for the store; the mapping does
 	// not see them.
 	var seen [][]string
@@ -456,6 +460,7 @@ func TestNamedQueryTheMappingsProjectionGetsOnlyTheColumnsReadsAndPartnerReadsLi
 }
 
 func TestNamedQueryAPublisherWhoseNewCodeDeclaresNoTableServesItsSetNoMore(t *testing.T) {
+	t.Parallel()
 	// Sol 2, Astra S1: the binding must not outlive the last table. As Pi's case, the reload hands the same `club` back
 	// (a plugin value that is not the same is new code: the club and the page restart, see the next test).
 	chordStore := memoryStore(t)
@@ -502,6 +507,7 @@ func nqWaitFails(t *testing.T, host Host, page *Reference, message string) {
 }
 
 func TestNamedQueryAPageFailsWhenItsSetIsUnboundAndHealsWhenItIsBoundAgain(t *testing.T) {
+	t.Parallel()
 	// Mine (Pi has no case of its own): the failed run is the member's failure, and a set bound again compiles and runs the
 	// read once more, so the member's next value is whole.
 	chordStore := memoryStore(t)
@@ -522,6 +528,7 @@ func TestNamedQueryAPageFailsWhenItsSetIsUnboundAndHealsWhenItIsBoundAgain(t *te
 }
 
 func TestNamedQueryAClubThatRestartsWithTheSessionsGivesItsPagesWatchTheUnservedSet(t *testing.T) {
+	t.Parallel()
 	// Mine: a new club plugin value is new code: the club and the page restart with the sessions, and which of three ends
 	// comes first is not an ordering of Pi's design. The sessions' successor drops the set when it activates (attempt.ts
 	// #bindSets, after its old attempt closed); the page's old attempt seals (its reference then holds the last rows) at the
@@ -570,6 +577,7 @@ func nqFailedMessages(calls []chord.WatchCall[delta.JsonValue]) []string {
 }
 
 func TestNamedQueryAnUnknownQueryOfAMemberIsInvalidAndARemoteObjectHasNone(t *testing.T) {
+	t.Parallel()
 	// Mine (Pi has no case of its own): a reference's member resolves to the object's own query; none of that name is
 	// `invalid/member`, and a remote object has no `queries` member at all.
 	host, _ := nqHosted(t, memoryStore(t), &nqProbe{})
@@ -580,6 +588,7 @@ func TestNamedQueryAnUnknownQueryOfAMemberIsInvalidAndARemoteObjectHasNone(t *te
 }
 
 func TestNamedQueryAPageChecksItsArgumentsByTheContractsSchemaAndWhatTheBuilderReturns(t *testing.T) {
+	t.Parallel()
 	// Mine (Pi has no case of its own): the arguments are a trust boundary (`invalid/args`), and the builder is plugin code.
 	built := store.NewQuery
 	for _, each := range []struct {
@@ -615,6 +624,7 @@ func TestNamedQueryAPageChecksItsArgumentsByTheContractsSchemaAndWhatTheBuilderR
 }
 
 func TestNamedQueryATargetIsWhatReadingItReadsAndDecodesAStoredRowAsItsPageDoes(t *testing.T) {
+	t.Parallel()
 	// Mine: the reader's contract (Pi's query-reader.ts takes `provided().target(args, context)`): its spec names the query,
 	// the table's SQL name and its owner, and its decode is the page's.
 	host, _ := nqHosted(t, memoryStore(t), &nqProbe{})
@@ -638,6 +648,7 @@ func TestNamedQueryATargetIsWhatReadingItReadsAndDecodesAStoredRowAsItsPageDoes(
 }
 
 func TestNamedQueryAReferenceTellsItsFollowersOfEveryOtherInstanceOfItsObject(t *testing.T) {
+	t.Parallel()
 	// Mine (Pi's reference.ts `followInstance` is covered through query-reader.test.ts): a restart's successor is told of
 	// once, and a released follower is told no more. The caller waits on each new instance being live: a call to the club
 	// parks until it is.
@@ -667,6 +678,7 @@ func TestNamedQueryAReferenceTellsItsFollowersOfEveryOtherInstanceOfItsObject(t 
 }
 
 func TestNamedQueryASetMovedToAnotherPluginsTableInOneReloadIsBoundToTheNewTable(t *testing.T) {
+	t.Parallel()
 	// Opus S6, round 2 S3: the old owner's binding goes at its seal, not at the end of its teardown. Its native's close ends
 	// only when the new owner is live, so its teardown is still running when the new owner binds.
 	chordStore := memoryStore(t)
@@ -721,6 +733,7 @@ func TestNamedQueryASetMovedToAnotherPluginsTableInOneReloadIsBoundToTheNewTable
 }
 
 func TestNamedQueryAHostThatClosedServesNoSetAnymore(t *testing.T) {
+	t.Parallel()
 	// Go's own check of `Host.close`'s `unbindSets` (the objects' sets are dropped when every object is torn down).
 	chordStore := memoryStore(t)
 	host, _ := nqHosted(t, chordStore, &nqProbe{})
@@ -734,6 +747,7 @@ func TestNamedQueryAHostThatClosedServesNoSetAnymore(t *testing.T) {
 }
 
 func TestNamedQueryTwoTablesOfOneObjectExposingOneSetAreRefusedWhereTheyAreDeclaredNamingBoth(t *testing.T) {
+	t.Parallel()
 	twice := exLocal("app.twice", contracts.Params{}, contracts.Mem("n", contracts.Int()))
 	second := nqMust(store.DefineTable("second", store.TableOptions{
 		Version: 1, Columns: slices.Clone(nqSessionColumns.Schemas), Key: []string{"id"}, Exposes: nqSessionColumns,
@@ -772,6 +786,7 @@ func TestNamedQueryTwoTablesOfOneObjectExposingOneSetAreRefusedWhereTheyAreDecla
 }
 
 func TestNamedQueryStagingAcceptsTheOwnNamedQueryCountedAsAnAttemptDoes(t *testing.T) {
+	t.Parallel()
 	// What an attempt accepts, staging accepts: the object's own named query, counted (Pi: `self.count(named(self).all, {})`
 	// is the one declaration of that test that is no refusal).
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return nqServeCounted(h, func(StoreSelf) {}) }, loadedOptions{Store: memoryStore(t)})
@@ -819,6 +834,7 @@ func nqTitles(t *testing.T, page *Reference) []string {
 }
 
 func TestNamedQueryAUsedColumnDroppedFailsExactlyTheReadsUsingItBeforeAnySQLRestoredTheyHeal(t *testing.T) {
+	t.Parallel()
 	club := nqClubPlugin(&nqProbe{})
 	host, _ := nqHostedWith(t, memoryStore(t), club)
 	page := mustGet(t, host, nqTeamPage, jsonObject("team", "u12"))
@@ -854,6 +870,7 @@ func TestNamedQueryAUsedColumnDroppedFailsExactlyTheReadsUsingItBeforeAnySQLRest
 }
 
 func TestNamedQueryASetExposedNoMoreIsNotServedTwoTablesExposingOneNameAreRefusedNamingBoth(t *testing.T) {
+	t.Parallel()
 	club := nqClubPlugin(&nqProbe{})
 	host, errs := nqHostedWith(t, memoryStore(t), club)
 	page := mustGet(t, host, nqTeamPage, jsonObject("team", "u12"))
@@ -896,6 +913,7 @@ func TestNamedQueryASetExposedNoMoreIsNotServedTwoTablesExposingOneNameAreRefuse
 }
 
 func TestNamedQueryAReaderNeedsAStore(t *testing.T) {
+	t.Parallel()
 	// Pi: `reading a named query needs a store` (`readerSite`); no Pi case reaches it.
 	host, errs := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(nqCounted, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
@@ -926,6 +944,7 @@ func nqPageRows(t *testing.T, page *Reference) string {
 }
 
 func TestNamedQueryAJoinedQueryMapsEachRowWithItsPartnersProjectedColumnsInThePartnersOrder(t *testing.T) {
+	t.Parallel()
 	probe := &nqProbe{}
 	host, _ := nqHosted(t, memoryStore(t), probe)
 	page := mustGet(t, host, nqTeamPage, jsonObject("team", "u12"))
@@ -943,6 +962,7 @@ func TestNamedQueryAJoinedQueryMapsEachRowWithItsPartnersProjectedColumnsInThePa
 }
 
 func TestNamedQueryAColumnSetAcrossItsPublishersReloadsUnchangedCodeAndAnUnusedColumnAddedNoReaderRestartsEqualRowsSendNothing(t *testing.T) {
+	t.Parallel()
 	club := nqClubPlugin(&nqProbe{})
 	host, errs := nqHostedWith(t, memoryStore(t), club)
 	page := mustGet(t, host, nqTeamPage, jsonObject("team", "u12"))

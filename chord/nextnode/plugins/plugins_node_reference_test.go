@@ -187,6 +187,7 @@ func rfReferences(t *testing.T, node *NodeHost, n int) {
 // A reference reads a constant and a derived member, calls methods with and without arguments, and a method's result is
 // data (reference.test.ts: members, methods; the params reach the factory).
 func TestNodeGetReadsAMemberAndCallsAMethodOfALocalTypeThePluginsServe(t *testing.T) {
+	t.Parallel()
 	ref := rfGet(t, rfNode(t))
 	if got := rfRead(t, ref, "label"); got != "thing-a" {
 		t.Fatalf("label = %v, want thing-a", got)
@@ -217,6 +218,7 @@ func TestNodeGetReadsAMemberAndCallsAMethodOfALocalTypeThePluginsServe(t *testin
 // A method's arguments are checked by the Node host as Pi checks them: invalid args fail `invalid`, a throw is an error with
 // its message and a ChordError keeps its code, as *NodeError.
 func TestNodeGetCallErrorsCrossAsNodeErrorsWithTheChordError(t *testing.T) {
+	t.Parallel()
 	ref := rfGet(t, rfNode(t))
 	_, err := ref.Call("add", "not a number", background)
 	var invalid *data.ChordError
@@ -238,6 +240,7 @@ func TestNodeGetCallErrorsCrossAsNodeErrorsWithTheChordError(t *testing.T) {
 // A watch holds the current value and gets one frame per change, in order, with the ops that turn the previous value into
 // the new one (watch.test.ts's frames); the member's watch ends `ended` when the reference is released.
 func TestNodeGetWatchesAMemberInOrder(t *testing.T) {
+	t.Parallel()
 	ref := rfGet(t, rfNode(t))
 	watch, err := ref.Member("count").Watch(background)
 	if err != nil {
@@ -302,6 +305,7 @@ func TestNodeGetWatchesAMemberInOrder(t *testing.T) {
 // A watch that was stopped stops on the Node host too: the frames of a later change do not reach another watch of its id, and
 // a stop is idempotent; a watch aborted by its context ends `aborted`.
 func TestNodeGetAWatchStoppedOrAbortedEndsHereAndThere(t *testing.T) {
+	t.Parallel()
 	ref := rfGet(t, rfNode(t))
 	stopped, err := ref.Member("count").Watch(background)
 	if err != nil {
@@ -333,6 +337,7 @@ func TestNodeGetAWatchStoppedOrAbortedEndsHereAndThere(t *testing.T) {
 
 // A keyed member reads a document by key (absent: found false) and watches one, nil while it is absent.
 func TestNodeGetReadsAndWatchesAKeyedMember(t *testing.T) {
+	t.Parallel()
 	ref := rfGet(t, rfNode(t))
 	notes := ref.Keyed("notes")
 	if value, found, err := notes.Get(background, "a"); err != nil || found || value != nil {
@@ -365,6 +370,7 @@ func TestNodeGetReadsAndWatchesAKeyedMember(t *testing.T) {
 // Release is exact: the Node host's count of references (`host.activity`) is one while the reference is held and none after
 // its release, whichever way the references were made (two gets are two holds), and a second release changes nothing.
 func TestNodeGetReleaseIsExact(t *testing.T) {
+	t.Parallel()
 	node := rfNode(t)
 	rfReferences(t, node, 0)
 	first, err := node.Get(background, rfThing, rfParams("a"), host.GetOptions{})
@@ -404,6 +410,7 @@ func isReleased(err error) bool {
 // The reference's state follows the Node host's: live once its object is, with every change in order for a watch, and ended
 // when it is released.
 func TestNodeGetStateIsLiveAndAWatchEndsWithTheRelease(t *testing.T) {
+	t.Parallel()
 	ref := rfGet(t, rfNode(t))
 	if state := ref.State().Value(); !reflect.DeepEqual(state, &host.RefState{Kind: host.RefStateLive}) {
 		t.Fatalf("state = %+v, want live", state)
@@ -426,6 +433,7 @@ func TestNodeGetStateIsLiveAndAWatchEndsWithTheRelease(t *testing.T) {
 // `get` waits while the object is not live until the ReadyTimeout of its options, then fails with Pi's error (`unavailable`);
 // a type no plugin serves is that case (host.test.ts, "a type not served here").
 func TestNodeGetWaitsForTheReadyTimeoutThenFailsUnavailable(t *testing.T) {
+	t.Parallel()
 	node := rfNode(t)
 	short := 400 * time.Millisecond
 	start := time.Now()
@@ -449,6 +457,7 @@ func TestNodeGetWaitsForTheReadyTimeoutThenFailsUnavailable(t *testing.T) {
 
 // Aborting the context of a `get` that waits aborts it on the Node host: it fails `aborted` at once and holds nothing.
 func TestNodeGetAbortsWhenItsContextDoes(t *testing.T) {
+	t.Parallel()
 	node := rfNode(t)
 	long := time.Minute
 	ctx, cancel := context.WithCancel(background)
@@ -477,6 +486,7 @@ func TestNodeGetAbortsWhenItsContextDoes(t *testing.T) {
 
 // A call that waits is aborted with its context, on the Node host: the method's own signal aborts.
 func TestNodeGetACallAbortsWhenItsContextDoes(t *testing.T) {
+	t.Parallel()
 	ref := rfGet(t, rfNode(t))
 	ctx, cancel := context.WithCancel(background)
 	result := make(chan error, 1)
@@ -499,6 +509,7 @@ func TestNodeGetACallAbortsWhenItsContextDoes(t *testing.T) {
 // The contract is Pi's own check on the Node host: a contract of another fingerprint (a different declaration of the same
 // type) is refused by the host's binding, and a remote contract is not held through this API.
 func TestNodeGetRefusesAContractThePluginsDoNotServeAndARemoteOne(t *testing.T) {
+	t.Parallel()
 	node := rfNode(t)
 	other := mustContract(contracts.Local("test.thing", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Str())},
@@ -524,6 +535,7 @@ func TestNodeGetRefusesAContractThePluginsDoNotServeAndARemoteOne(t *testing.T) 
 
 // A contract that crossed with a fingerprint its rebuilt declaration does not have is refused before it is bound.
 func TestNodeGetRefusesContractDataThatHashesDifferently(t *testing.T) {
+	t.Parallel()
 	node := rfNode(t)
 	wire, err := ContractDataOf(rfThing)
 	if err != nil {
@@ -562,6 +574,7 @@ func mustDeclared(t *testing.T, contract *contracts.Contract) *contracts.Contrac
 // When the process ends, a reference is `loading` for good, as a lost link's (its watch of the state gets that frame), and its
 // calls and reads fail with the process's exit.
 func TestNodeGetAProcessThatEndsLeavesTheReferenceLoading(t *testing.T) {
+	t.Parallel()
 	node := rfNode(t)
 	ref := rfGet(t, node)
 	states, err := ref.State().Watch(background)

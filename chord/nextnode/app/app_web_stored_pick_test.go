@@ -2,8 +2,6 @@ package app
 
 import (
 	"testing"
-
-	"github.com/Pi-in-Go/PiG/internal/browsertest"
 )
 
 // Not upstream's: Pi has no test of a pick that is stored before a page opens, and its page does not apply one. D636: a page
@@ -24,7 +22,7 @@ export default defineFacet((_host, self) => {
 }
 
 func TestThePagesLanguageFollowsAPickStoredBeforeThePageOpens(t *testing.T) {
-	browser := browsertest.Start(t)
+	browser := sharedBrowser.NewPage(t)
 	s := webBrowserApp(t, versionedEntry(t, "1", ""), freePort(t), map[string]map[string]string{"arabic": arabic}, nil)
 	// Stored before the page opens.
 	chooseLocale(t, s, "ar")
@@ -43,7 +41,7 @@ func TestThePagesLanguageFollowsAPickStoredBeforeThePageOpens(t *testing.T) {
 }
 
 func TestAPageAppliesAThemeStoredBeforeItOpens(t *testing.T) {
-	browser := browsertest.Start(t)
+	browser := sharedBrowser.NewPage(t)
 	s := webBrowserApp(t, versionedEntry(t, "1", ""), freePort(t), map[string]map[string]string{
 		"first":  lightTheme("first", "#111111"),
 		"second": lightTheme("second", "#222222"),

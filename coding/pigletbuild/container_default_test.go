@@ -39,6 +39,7 @@ func testDefaultContainer(release string, lookPath executableLookup, run contain
 }
 
 func TestDefaultContainerImageIsTheCIGoImageBase(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", "automation", "images", "ci-go", "Dockerfile"))
 	if err != nil {
 		t.Fatal(err)
@@ -264,6 +265,7 @@ func writeFakeContainerOutputs(args []string, output string, opts Options, targe
 // TestCreateContainerMountpointsUnderReadOnlyInput guards the engine failure "make mountpoint
 // …: read-only file system": nested input mounts need their mountpoints in the host input dir.
 func TestCreateContainerMountpointsUnderReadOnlyInput(t *testing.T) {
+	t.Parallel()
 	sourceDir := t.TempDir()
 	sourceFile := filepath.Join(t.TempDir(), "prompt.md")
 	if err := os.WriteFile(sourceFile, []byte("prompt"), 0o644); err != nil {

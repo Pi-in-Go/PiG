@@ -7,6 +7,7 @@ import (
 
 // TestSinfConstants checks the multiples of pi/2 against the bit patterns in libm's sinf.rs:15-21.
 func TestSinfConstants(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		got  float64
 		bits uint64
@@ -21,6 +22,7 @@ func TestSinfConstants(t *testing.T) {
 // float32), and it is not always the correctly rounded one, which is why lanczos3 needs it (TestResizeLanczos3MatchesPhoton and
 // TestResizeLanczos3MatchesPhotonOnStripsAndNearOneRatios compare the resulting pixels with Photon's).
 func TestSinfStaysWithinOneStepOfTheCorrectlyRoundedSine(t *testing.T) {
+	t.Parallel()
 	differ := 0
 	for i := range 3_000_000 {
 		x := float32(i) * (3 * math.Pi / 3_000_000)

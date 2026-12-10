@@ -98,6 +98,7 @@ func settledHeap() uint64 {
 
 // reference.test.ts › references › are hydrated when got; their state members are watchables.
 func TestReferencesAreHydratedWhenGotTheirStateMembersAreWatchables(t *testing.T) {
+	t.Parallel()
 	host := refLoadCounter(t)
 	counter := refGet(t, host, refCounter, jsonObject())
 	nexttest.RequireJSONEqual(t, kmMember(t, counter, "doc"), kmN(0))
@@ -115,6 +116,7 @@ func TestReferencesAreHydratedWhenGotTheirStateMembersAreWatchables(t *testing.T
 
 // reference.test.ts › references › keep their last state after release, which is idempotent; a watch, a call and a member's source reject released.
 func TestReferencesKeepTheirLastStateAfterReleaseWhichIsIdempotent(t *testing.T) {
+	t.Parallel()
 	host := refLoadCounter(t)
 	counter := refGet(t, host, refCounter, jsonObject())
 	if _, err := counter.Call("bump", nil, background); err != nil {
@@ -144,6 +146,7 @@ func TestReferencesKeepTheirLastStateAfterReleaseWhichIsIdempotent(t *testing.T)
 
 // reference.test.ts › references › keep each member at release as their object has it: a computed derive is not computed again, a dirty one once.
 func TestReferencesKeepEachMemberAtReleaseAsTheirObjectHasIt(t *testing.T) {
+	t.Parallel()
 	twice := mustContract(contracts.Local("app.twice", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{},
 		Members: []contracts.LocalEntry{
@@ -216,6 +219,7 @@ func TestReferencesKeepEachMemberAtReleaseAsTheirObjectHasIt(t *testing.T) {
 
 // reference.test.ts › references › that never had a value throw their end after release.
 func TestReferencesThatNeverHadAValueThrowTheirEndAfterRelease(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(refViewer, func(params *delta.JsonObject, _ Self) (contracts.MembersImplementation, error) {
 			return contracts.MembersImplementation{
@@ -240,6 +244,7 @@ func TestReferencesThatNeverHadAValueThrowTheirEndAfterRelease(t *testing.T) {
 
 // reference.test.ts › references › end their watches when released, while other references keep the object.
 func TestReferencesEndTheirWatchesWhenReleasedWhileOtherReferencesKeepTheObject(t *testing.T) {
+	t.Parallel()
 	host := refLoadCounter(t)
 	first := refGet(t, host, refCounter, jsonObject())
 	second := refGet(t, host, refCounter, jsonObject())
@@ -262,6 +267,7 @@ func TestReferencesEndTheirWatchesWhenReleasedWhileOtherReferencesKeepTheObject(
 // reference.test.ts › references › declared with self.get keep their object alive and are released when the declaring
 // object ends.
 func TestReferencesDeclaredWithSelfGetKeepTheirObjectAliveAndAreReleasedWhenTheDeclaringObjectEnds(t *testing.T) {
+	t.Parallel()
 	inner := mustContract(contracts.Local("app.inner", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
 		Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
@@ -302,6 +308,7 @@ func TestReferencesDeclaredWithSelfGetKeepTheirObjectAliveAndAreReleasedWhenTheD
 
 // reference.test.ts › cycles (Q5) › fail a two-object cycle with invalid/cycle and keep nothing.
 func TestCyclesQ5FailATwoObjectCycleWithInvalidCycleAndKeepNothing(t *testing.T) {
+	t.Parallel()
 	a, b, _ := refCycleTypes()
 	var runs [2]atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -352,6 +359,7 @@ func refCycleFactory(next *contracts.Contract, runs *atomic.Int32) LocalFactory 
 
 // reference.test.ts › cycles (Q5) › fail a three-object cycle.
 func TestCyclesQ5FailAThreeObjectCycle(t *testing.T) {
+	t.Parallel()
 	a, b, c := refCycleTypes()
 	var runs atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -370,6 +378,7 @@ func TestCyclesQ5FailAThreeObjectCycle(t *testing.T) {
 
 // reference.test.ts › cycles (Q5) › fail an object that gets itself.
 func TestCyclesQ5FailAnObjectThatGetsItself(t *testing.T) {
+	t.Parallel()
 	a, _, _ := refCycleTypes()
 	var runs atomic.Int32
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return h.Serve(a, refCycleFactory(a, &runs), ServeOptions{}) }, loadedOptions{})
@@ -424,6 +433,7 @@ func TestGC10000CallsOnOneReferenceRetainFlatMemory(t *testing.T) {
 
 // reference.test.ts › GC › a released reference keeps neither its contract nor its object.
 func TestGCAReleasedReferenceKeepsNeitherItsContractNorItsObject(t *testing.T) {
+	t.Parallel()
 	var objects []weak.Pointer[attempt]
 	var mu sync.Mutex
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -461,6 +471,7 @@ func TestGCAReleasedReferenceKeepsNeitherItsContractNorItsObject(t *testing.T) {
 
 // reference.test.ts › GC › a released reference whose state was read keeps no host.
 func TestGCAReleasedReferenceWhoseStateWasReadKeepsNoHost(t *testing.T) {
+	t.Parallel()
 	var reference *Reference
 	var hosts []weak.Pointer[chordHost]
 	func() {
@@ -495,6 +506,7 @@ func TestGCAReleasedReferenceWhoseStateWasReadKeepsNoHost(t *testing.T) {
 // reference.test.ts › GC › a released reference whose state was read after a failure keeps neither the failure's error nor
 // the host.
 func TestGCAReleasedReferenceWhoseStateWasReadAfterAFailureKeepsNeitherTheFailuresErrorNorTheHost(t *testing.T) {
+	t.Parallel()
 	var reference *Reference
 	var errs []weak.Pointer[data.ChordError]
 	var hosts []weak.Pointer[chordHost]
@@ -527,6 +539,7 @@ func TestGCAReleasedReferenceWhoseStateWasReadAfterAFailureKeepsNeitherTheFailur
 // reference.test.ts › GC › a hold released while it waits unbound keeps nothing: the reference and its contract leave the
 // index and its clock.
 func TestGCAHoldReleasedWhileItWaitsUnboundKeepsNothingTheReferenceAndItsContractLeaveTheIndexAndItsClock(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	mustLoad(t)(host.Load(nil, background))
 	var references []weak.Pointer[Reference]
@@ -552,6 +565,7 @@ func TestGCAHoldReleasedWhileItWaitsUnboundKeepsNothingTheReferenceAndItsContrac
 // reference.test.ts › GC › a released hold keeps neither its object, nor its state's watches, nor a remote object without a
 // link.
 func TestGCAReleasedHoldKeepsNeitherItsObjectNorItsStatesWatchesNorARemoteObjectWithoutALink(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var objects []weak.Pointer[attempt]
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -609,6 +623,7 @@ func TestGCAReleasedHoldKeepsNeitherItsObjectNorItsStatesWatchesNorARemoteObject
 // reference.test.ts › release › rejects the calls made through the reference with released and aborts their handlers'
 // contexts.
 func TestReleaseRejectsTheCallsMadeThroughTheReferenceWithReleasedAndAbortsTheirHandlersContexts(t *testing.T) {
+	t.Parallel()
 	slow := mustContract(contracts.Local("app.slow", contracts.LocalDeclaration{
 		Params:  contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("wait", contracts.NewMethod())},
@@ -650,6 +665,7 @@ func TestReleaseRejectsTheCallsMadeThroughTheReferenceWithReleasedAndAbortsTheir
 // reference.test.ts › release › reads, watches and calls after the object ended carry the end's reason; the holder's own
 // release has none.
 func TestReleaseReadsWatchesAndCallsAfterTheObjectEndedCarryTheEndsReasonTheHoldersOwnReleaseHasNone(t *testing.T) {
+	t.Parallel()
 	ended := mustContract(contracts.Local("app.ended", contracts.LocalDeclaration{
 		Params:  contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int()), contracts.Mem("m", contracts.NewMethod())},
@@ -733,6 +749,7 @@ func refTwoHost(t *testing.T, seen func(two *Reference)) Host {
 // reference.test.ts › remote references › have every member of every variant; variant is undefined before live and released
 // after release.
 func TestRemoteReferencesHaveEveryMemberOfEveryVariantVariantIsUndefinedBeforeLiveAndReleasedAfterRelease(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var seen []any
 	host := refTwoHost(t, func(two *Reference) {
@@ -763,6 +780,7 @@ func TestRemoteReferencesHaveEveryMemberOfEveryVariantVariantIsUndefinedBeforeLi
 
 // reference.test.ts › a given member its last grant lacks, at its reference's end (ERNDL-1536).
 func TestGivenMemberLastGrantLacksAtReferencesEnd(t *testing.T) {
+	t.Parallel()
 	two := mustContract(contracts.Remote("test.two", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{},
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return serverAddress(), nil },
@@ -947,6 +965,7 @@ func TestGivenMemberLastGrantLacksAtReferencesEnd(t *testing.T) {
 // the Go mechanism is Reference.Variant, which names the variant a remote reference is bound to and is the one place a
 // local contract's reference reports none.
 func TestRemoteReferenceTypesNarrowOnVariantRefInPicksVariants(t *testing.T) {
+	t.Parallel()
 	host := refTwoHost(t, func(*Reference) {})
 	two := refGet(t, host, refTwo, jsonObject())
 	if granted, err := two.Granted(); err != nil || len(granted) != 0 {
@@ -964,6 +983,7 @@ func TestRemoteReferenceTypesNarrowOnVariantRefInPicksVariants(t *testing.T) {
 // reference.test.ts › remote reference types › a held reference's variant may be undefined (before its first binding) and
 // still narrows. Type-level in Pi: Held is Reference, and Variant reports bound false before the first binding.
 func TestRemoteReferenceTypesAHeldReferencesVariantMayBeUndefinedBeforeItsFirstBindingAndStillNarrows(t *testing.T) {
+	t.Parallel()
 	// A type nobody serves: a held reference waits unbound.
 	host := newHost(t, HostOptions{Address: new(Server.Address(nil)), Principal: ownerPrincipal(), OnError: func(HostError) {}})
 	mustLoad(t)(host.Load(nil, background))
@@ -1134,6 +1154,7 @@ func refSourcePins(host Host, notes *documents.Keyed, key string) (pins int, has
 // reference.test.ts › keyed state members (slice 6a §12) › a consumer's at(key) is the provider's per-key source, loaded
 // before it goes live; retirement carries the flag.
 func TestKeyedStateMembersAConsumersAtKeyIsTheProvidersPerKeySourceLoadedBeforeItGoesLiveRetirementCarriesTheFlag(t *testing.T) {
+	t.Parallel()
 	n := refServeNotes(t, false)
 	refWrite(t, n.Store, "a", "x")
 	view := refGet(t, n.Host, refNoteView, jsonObject("id", "a", "copy", float64(1)))
@@ -1155,6 +1176,7 @@ func TestKeyedStateMembersAConsumersAtKeyIsTheProvidersPerKeySourceLoadedBeforeI
 // reference.test.ts › keyed state members (slice 6a §12) › two consumers of one key each hold their own pin (references own
 // their keys); each released once, with its reference.
 func TestKeyedStateMembersTwoConsumersOfOneKeyEachHoldTheirOwnPinReferencesOwnTheirKeysEachReleasedOnceWithItsReference(t *testing.T) {
+	t.Parallel()
 	n := refServeNotes(t, false)
 	refWrite(t, n.Store, "a", "x")
 	first := refGet(t, n.Host, refNoteView, jsonObject("id", "a", "copy", float64(1)))
@@ -1196,6 +1218,7 @@ func TestKeyedStateMembersTwoConsumersOfOneKeyEachHoldTheirOwnPinReferencesOwnTh
 // reference.test.ts › keyed state members (slice 6a §12) › a re-exposed keyed member resolves to the ultimate provider's
 // source (no second tracker).
 func TestKeyedStateMembersAReExposedKeyedMemberResolvesToTheUltimateProvidersSourceNoSecondTracker(t *testing.T) {
+	t.Parallel()
 	n := refServeNotes(t, true)
 	refWrite(t, n.Store, "a", "x")
 	view := refGet(t, n.Host, refNoteView, jsonObject("id", "a", "copy", float64(1)))
@@ -1211,6 +1234,7 @@ func TestKeyedStateMembersAReExposedKeyedMemberResolvesToTheUltimateProvidersSou
 
 // reference.test.ts › keyed state members (slice 6a §12) › ref.member.get and watch work anywhere; at(key) only in a factory.
 func TestKeyedStateMembersRefMemberGetAndWatchWorkAnywhereAtKeyOnlyInAFactory(t *testing.T) {
+	t.Parallel()
 	n := refServeNotes(t, false)
 	notes := n.Store.Keyed("notes")
 	if _, found, err := notes.Get(background, "a"); err != nil || found {
@@ -1276,6 +1300,7 @@ func refSeeded(t *testing.T) *store.ChordStore {
 // at once with its pin; it rejects released. Pi lets the release land between the slot's read and the pin with two
 // microtasks; Go holds the key's cold read at the store (where the watch waits on its own task) and releases then.
 func TestKeyedStateMembersAWatchKeySettlingAfterItsReferenceWasReleasedIsEndedAtOnceWithItsPinItRejectsReleased(t *testing.T) {
+	t.Parallel()
 	gate := newReadGate()
 	st := openMemoryStore(t, func(db sqlite.SqliteDatabase) sqlite.SqliteDatabase {
 		return &readGateDatabase{SqliteDatabase: db, gate: gate}
@@ -1312,6 +1337,7 @@ func TestKeyedStateMembersAWatchKeySettlingAfterItsReferenceWasReleasedIsEndedAt
 // reference.test.ts › keyed state members (slice 6a §12) › a retained released factory reference keeps no provider: its
 // at(key) drops the source.
 func TestKeyedStateMembersARetainedReleasedFactoryReferenceKeepsNoProviderItsAtKeyDropsTheSource(t *testing.T) {
+	t.Parallel()
 	var objects []weak.Pointer[chordObject]
 	var n *refNotes
 	func() {
@@ -1354,6 +1380,7 @@ func TestKeyedStateMembersARetainedReleasedFactoryReferenceKeepsNoProviderItsAtK
 // reference.test.ts › keyed state members (slice 6a §12) › a persisted key a consumer pins is loaded from the store before the
 // consumer goes live.
 func TestKeyedStateMembersAPersistedKeyAConsumerPinsIsLoadedFromTheStoreBeforeTheConsumerGoesLive(t *testing.T) {
+	t.Parallel()
 	st := refSeeded(t)
 	host, _ := refPersistedNotes(t, st, refPersistedMemo(1))
 	view := refGet(t, host, refNoteView, jsonObject("id", "a", "copy", float64(1)))
@@ -1364,6 +1391,7 @@ func TestKeyedStateMembersAPersistedKeyAConsumerPinsIsLoadedFromTheStoreBeforeTh
 // reference.test.ts › keyed state members (slice 6a §12) › a pin load that fails its provider parks the consumer failed {
 // waiting } on it (a dependency failure).
 func TestKeyedStateMembersAPinLoadThatFailsItsProviderParksTheConsumerFailedWaitingOnItADependencyFailure(t *testing.T) {
+	t.Parallel()
 	st := refSeeded(t)
 	host, errs := refPersistedNotes(t, st, refPersistedMemo(2))
 	provider := refGet(t, host, refNoteStore, jsonObject())
@@ -1391,6 +1419,7 @@ func TestKeyedStateMembersAPinLoadThatFailsItsProviderParksTheConsumerFailedWait
 // reference.test.ts › keyed state members (slice 6a §12) › a failed provider's ref.member.get rejects with the failure's
 // cause.
 func TestKeyedStateMembersAFailedProvidersRefMemberGetRejectsWithTheFailuresCause(t *testing.T) {
+	t.Parallel()
 	st := refSeeded(t)
 	host, _ := refPersistedNotes(t, st, refPersistedMemo(2))
 	provider := refGet(t, host, refNoteStore, jsonObject())
@@ -1405,6 +1434,7 @@ func TestKeyedStateMembersAFailedProvidersRefMemberGetRejectsWithTheFailuresCaus
 // reference.test.ts › keyed state members (slice 6a §12) › a provider returning something else for a keyed member fails
 // broken.
 func TestKeyedStateMembersAProviderReturningSomethingElseForAKeyedMemberFailsBroken(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		// Plugin code returning a wrong value for the keyed member.
 		return h.Serve(refNoteStore, func(*delta.JsonObject, Self) (contracts.MembersImplementation, error) {
@@ -1440,6 +1470,7 @@ func (r *releasingTarget) unhold(holder holder) {}
 // reference again; Go cannot wrap a method, so the binding binds to a target whose `hold` releases it, the same call
 // sequence inside `bind`.
 func TestABindingReleasedWhileItBindsFixRound5EndsCleanlyWhenItsObjectsHoldReleasesItAtOnceKeepingNothingSol(t *testing.T) {
+	t.Parallel()
 	host := refLoadCounter(t)
 	h := host.(*chordHost)
 	var released weak.Pointer[Reference]
@@ -1467,6 +1498,7 @@ func TestABindingReleasedWhileItBindsFixRound5EndsCleanlyWhenItsObjectsHoldRelea
 // reference.test.ts › a binding moved by a retry alone (decision "References share one wire hold") › keeps its reference,
 // member handles, state watch and member watch; the sibling it leaves stays failed
 func TestABindingMovedByARetryAloneKeepsItsReferenceMemberHandlesStateWatchAndMemberWatchTheSiblingItLeavesStaysFailed(t *testing.T) {
+	t.Parallel()
 	rig := rawProvider(t, rawLinkedOptions{Limits: link.PartLimits{Part: new(64.0)}})
 	a := mustHold(t, rig.Client, Notes, jsonObject("session", "S1"))
 	b := mustHold(t, rig.Client, Notes, jsonObject("session", "S1"))
@@ -1575,6 +1607,7 @@ func (l *erndl1476GateLink) sentOf(kind string) []string {
 }
 
 func TestHoldDeclaredFollowSetERNDL1476(t *testing.T) {
+	t.Parallel()
 	panel := mustContract(contracts.Remote("app.declared", contracts.RemoteDeclaration{
 		Version:     1,
 		Params:      contracts.Params{},
@@ -1890,6 +1923,7 @@ func TestHoldDeclaredFollowSetERNDL1476(t *testing.T) {
 }
 
 func TestFollowMembersLeaseERNDL1476(t *testing.T) {
+	t.Parallel()
 	board := mustContract(contracts.Remote("app.lease-board", contracts.RemoteDeclaration{
 		Version:     1,
 		Params:      contracts.Params{},

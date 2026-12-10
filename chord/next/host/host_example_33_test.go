@@ -19,6 +19,7 @@ import (
 // --- 33-reload.ts --------------------------------------------------------------------------------------------------
 
 func TestExample33Reload(t *testing.T) {
+	t.Parallel()
 	// The notes store: a list, its banner, and `add` (which can be told to wait, to show a call across a swap).
 	notes := exLocal("example.notes", contracts.Params{},
 		contracts.Mem("list", exArr(exStr())), contracts.Mem("banner", exStr()),

@@ -31,6 +31,7 @@ func names(t *testing.T, dir string) []string {
 }
 
 func TestBlobFilesWriteThroughTheirStagingFileReadRangesRemove(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	blobs := NewBlobs(filepath.Join(base, "blobs"))
 	if err := blobs.Write("b1", []byte("hello blob"), filepath.Join(base, "staging", "b1")); err != nil {
@@ -57,6 +58,7 @@ func TestBlobFilesWriteThroughTheirStagingFileReadRangesRemove(t *testing.T) {
 }
 
 func TestBlobFilesSweepTheOnesTheIndexDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	blobs := NewBlobs(filepath.Join(base, "blobs"))
 	if err := blobs.Prepare(); err != nil {
@@ -80,6 +82,7 @@ func TestBlobFilesSweepTheOnesTheIndexDoesNotKnow(t *testing.T) {
 }
 
 func TestBlobFilesPutABlobIntoAnotherHostsDirectoryAsAHardLinkNeverOverAnExistingOne(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	blobs := NewBlobs(filepath.Join(base, "a"))
 	if err := blobs.Write("b1", []byte("shared"), filepath.Join(base, "staging")); err != nil {

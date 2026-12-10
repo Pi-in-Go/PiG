@@ -74,6 +74,7 @@ func tokenFile(t *testing.T, s *kitServer, path string, owner *delta.JsonObject)
 }
 
 func TestOwnerLinkServesAPageReadingTheFragmentSignsTheOwnerInOnceAndRefusesTheTokenASecondTime(t *testing.T) {
+	t.Parallel()
 	s, token := ownerServer(t, "", ownerPrincipal())
 	defer s.close()
 	if status := s.send("GET", "/whoami", nil, "").status; status != 401 {
@@ -141,6 +142,7 @@ func TestOwnerLinkRefusesAnExpiredTokenAWrongOneAndThePreviousStarts(t *testing.
 }
 
 func TestOwnerLinkGivesANewLinkAtEachStartTheOldOneNoLongerSignsIn(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first, old := ownerServer(t, dir, ownerPrincipal())
 	first.close()
@@ -155,6 +157,7 @@ func TestOwnerLinkGivesANewLinkAtEachStartTheOldOneNoLongerSignsIn(t *testing.T)
 }
 
 func TestOwnerTokenFileIsWrittenAtFirstStartWithMode0600SignsInAsTheOwnerAndIsKeptAcrossStarts(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "owner-token")
 	first, _ := ownerServer(t, dir, ownerPrincipal())
@@ -176,6 +179,7 @@ func TestOwnerTokenFileIsWrittenAtFirstStartWithMode0600SignsInAsTheOwnerAndIsKe
 }
 
 func TestOwnerTokenFileIsReplacedAtTheNextStartWhenItsSecretNoLongerMatchesItsSignIn(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "owner-token")
 	first, _ := ownerServer(t, dir, ownerPrincipal())
@@ -195,6 +199,7 @@ func TestOwnerTokenFileIsReplacedAtTheNextStartWhenItsSecretNoLongerMatchesItsSi
 }
 
 func TestOwnerTokenFileIsReplacedAtTheNextStartOnceItsSignInWasRevoked(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "owner-token")
 	first, _ := ownerServer(t, dir, ownerPrincipal())
@@ -212,6 +217,7 @@ func TestOwnerTokenFileIsReplacedAtTheNextStartOnceItsSignInWasRevoked(t *testin
 }
 
 func TestAnOwnerTheAppChoosesSignsTheOwnerLinkAndTheOwnerTokenFileInAsThatPrincipal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "owner-token")
 	s, link := ownerServer(t, dir, adaUser())
@@ -227,6 +233,7 @@ func TestAnOwnerTheAppChoosesSignsTheOwnerLinkAndTheOwnerTokenFileInAsThatPrinci
 }
 
 func TestAUserOwnersTokenFileIsKeptAcrossStartsAlsoWithTheOwnersFieldsInAnotherOrder(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "owner-token")
 	first, _ := ownerServer(t, dir, adaUser())
@@ -242,6 +249,7 @@ func TestAUserOwnersTokenFileIsKeptAcrossStartsAlsoWithTheOwnersFieldsInAnotherO
 }
 
 func TestTheOwnerTokenFileIsReplacedWhenTheOwnerChangesItsSignInRevokedTheOldOwnersOthersStay(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "owner-token")
 	first, _ := ownerServer(t, dir, adaUser())

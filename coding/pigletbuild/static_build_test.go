@@ -22,6 +22,7 @@ func neverCalled(t *testing.T, name string) func() (bool, error) {
 func answer(v bool) func() (bool, error) { return func() (bool, error) { return v, nil } }
 
 func TestStaticCgoDefaultForCgoFreeBuild(t *testing.T) {
+	t.Parallel()
 	target := Target{OS: "linux", Arch: "amd64"}
 	got, err := withStaticCgoDefault([]string{"PATH=/bin"}, target, answer(false), answer(false))
 	if err != nil || !slices.Equal(got, []string{"PATH=/bin", "CGO_ENABLED=0"}) {
@@ -30,6 +31,7 @@ func TestStaticCgoDefaultForCgoFreeBuild(t *testing.T) {
 }
 
 func TestStaticCgoDefaultKeepsExplicitEnvironment(t *testing.T) {
+	t.Parallel()
 	target := Target{OS: "linux", Arch: "amd64"}
 	for _, value := range []string{"CGO_ENABLED=1", "CGO_ENABLED=0", "CGO_ENABLED="} {
 		env := []string{"PATH=/bin", value}
@@ -41,6 +43,7 @@ func TestStaticCgoDefaultKeepsExplicitEnvironment(t *testing.T) {
 }
 
 func TestStaticCgoDefaultKeepsGoEnvFileSetting(t *testing.T) {
+	t.Parallel()
 	env := []string{"PATH=/bin"}
 	got, err := withStaticCgoDefault(env, Target{OS: "linux", Arch: "amd64"}, answer(true), neverCalled(t, "go list"))
 	if err != nil || !slices.Equal(got, env) {
@@ -49,6 +52,7 @@ func TestStaticCgoDefaultKeepsGoEnvFileSetting(t *testing.T) {
 }
 
 func TestStaticCgoDefaultKeepsCgoWhenBuildNeedsIt(t *testing.T) {
+	t.Parallel()
 	env := []string{"PATH=/bin"}
 	got, err := withStaticCgoDefault(env, Target{OS: "linux", Arch: "amd64"}, answer(false), answer(true))
 	if err != nil || !slices.Equal(got, env) {
@@ -57,6 +61,7 @@ func TestStaticCgoDefaultKeepsCgoWhenBuildNeedsIt(t *testing.T) {
 }
 
 func TestStaticCgoDefaultFollowsAndroidLinkerRequirement(t *testing.T) {
+	t.Parallel()
 	got, err := withStaticCgoDefault(nil, Target{OS: "android", Arch: "amd64"}, answer(false), answer(false))
 	if err != nil || !slices.Equal(got, []string{"CGO_ENABLED=1"}) {
 		t.Fatalf("android/amd64 env = %v, %v; want CGO_ENABLED=1", got, err)
@@ -64,6 +69,7 @@ func TestStaticCgoDefaultFollowsAndroidLinkerRequirement(t *testing.T) {
 }
 
 func TestStaticCgoDefaultPropagatesProbeErrors(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("boom")
 	fail := func() (bool, error) { return false, boom }
 	target := Target{OS: "linux", Arch: "amd64"}

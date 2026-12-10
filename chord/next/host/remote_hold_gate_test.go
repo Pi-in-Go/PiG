@@ -136,6 +136,7 @@ func gateServeGated(t testing.TB, h FacetHost, code int, gate, entered signal, p
 }
 
 func TestCallsOverALinkWhileARestartWaitsACallArrivingWhileTheOldAttemptDrainsAndTheSuccessorsRequestOpensWaitsForTheNewCodeNeverNotReady(t *testing.T) {
+	t.Parallel()
 	gate, opened, entered := newSignal(), newSignal(), newSignal()
 	t.Cleanup(gate.fire)
 	t.Cleanup(opened.fire)
@@ -180,6 +181,7 @@ func TestCallsOverALinkWhileARestartWaitsACallArrivingWhileTheOldAttemptDrainsAn
 
 // A reload runs the new factory on a recording self first; its references are inert and take `at(key)` as Pi's INERT does.
 func TestReloadARecordedFactoryMayPinAKeyOnItsInertReference(t *testing.T) {
+	t.Parallel()
 	s := linked(t, func(h FacetHost) error {
 		must(t, gateServeProvider(h, "p1", false, false))
 		return gateServeGated(t, h, 1, nil, nil, false, false)

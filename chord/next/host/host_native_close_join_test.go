@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/chord"
@@ -16,6 +17,7 @@ import (
 // microtask once the closer settled), so a test's `delivered()` (deliveredOn) waits for a closer that runs, and does not wait for
 // one parked on a gate through chordctx.Receive (`await gate.promise` still pending).
 func TestNativeCloseIsAnOwnedTaskTheJoinWaitsForWhileItRunsAndNotWhileItIsParked(t *testing.T) {
+	t.Parallel()
 	served := func(t *testing.T, closer func(ctx context.Context)) (Host, *Reference) {
 		t.Helper()
 		host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -29,17 +31,19 @@ func TestNativeCloseIsAnOwnedTaskTheJoinWaitsForWhileItRunsAndNotWhileItIsParked
 	}
 
 	t.Run("a closer that runs is waited for", func(t *testing.T) {
-		var closed atomic.Bool
-		host, ref := served(t, func(context.Context) {
-			// Work of its own that takes a while (a flush, a socket): not a wait for the test.
-			time.Sleep(50 * time.Millisecond)
-			closed.Store(true)
+		synctest.Test(t, func(t *testing.T) {
+			var closed atomic.Bool
+			host, ref := served(t, func(context.Context) {
+				// Work of its own that takes a while (a flush, a socket): not a wait for the test.
+				time.Sleep(50 * time.Millisecond)
+				closed.Store(true)
+			})
+			ref.Release()
+			deliveredOn(host)
+			if !closed.Load() {
+				t.Fatal("delivered() returned before the native's close ran to its end")
+			}
 		})
-		ref.Release()
-		deliveredOn(host)
-		if !closed.Load() {
-			t.Fatal("delivered() returned before the native's close ran to its end")
-		}
 	})
 
 	t.Run("a closer parked through chordctx.Receive is not", func(t *testing.T) {

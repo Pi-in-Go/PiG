@@ -92,6 +92,7 @@ func cbWithTelemetry(t *testing.T) (*NodeHost, *probe, *telemetry.InMemoryTeleme
 // The spans of a plugin's request, with their attributes, events, children and status, and a measurement, are in the app's
 // recorder in the order the plugin made them: what the recorder would hold had the plugin run in the app's process.
 func TestTelemetryASpansOfAPluginAreRecordedInTheAppsAdapter(t *testing.T) {
+	t.Parallel()
 	node, p, recorder := cbWithTelemetry(t)
 	carrier, _ := p.must("work", nil).(map[string]any)
 	spans := pluginSpans(recorder)
@@ -163,6 +164,7 @@ func TestTelemetryASpansOfAPluginAreRecordedInTheAppsAdapter(t *testing.T) {
 // A thrown Error gives the span an error status with the Error's name and message; a thrown value that is no Error a bare
 // error status; a status the span set itself wins over the automatic one.
 func TestTelemetryAThrowingSpanHasPisErrorStatus(t *testing.T) {
+	t.Parallel()
 	_, p, recorder := cbWithTelemetry(t)
 	p.must("fails", nil)
 	var got []telemetry.SpanStatus
@@ -183,6 +185,7 @@ func TestTelemetryAThrowingSpanHasPisErrorStatus(t *testing.T) {
 // another scope: the recorded span has the carrier as its parent context and no local parent), and `inject` of such a parent is
 // the carrier it was made from.
 func TestTelemetryAForeignCarrierIsExtractedByTheAdapter(t *testing.T) {
+	t.Parallel()
 	_, p, recorder := cbWithTelemetry(t)
 	injected := p.must("foreign", nil)
 	if want := map[string]any{"pi-memory-scope": "other", "pi-memory-span": "7", "pi-memory-trace": "other:1"}; !reflect.DeepEqual(injected, want) {
@@ -197,6 +200,7 @@ func TestTelemetryAForeignCarrierIsExtractedByTheAdapter(t *testing.T) {
 // Links go to spans of the proxy only (a context that is not one is dropped, as the recorder drops an unknown one); a span
 // that settled ignores its setters and starts only inert children, and has a carrier all the same.
 func TestTelemetryLinksAndSettledSpansFollowTheRecorder(t *testing.T) {
+	t.Parallel()
 	_, p, recorder := cbWithTelemetry(t)
 	injected := p.must("linked", nil)
 	spans := cbRecorded(recorder)
@@ -221,6 +225,7 @@ func TestTelemetryLinksAndSettledSpansFollowTheRecorder(t *testing.T) {
 // so a trace crosses from one plugin host to the next through the adapter: here a Go span continues the first host's span
 // through the second host.
 func TestTelemetryACarrierOfOneProcessResolvesThroughAnother(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	_, first := cbStart(t, cbTelemetryOps, func(load *RuntimeLoad) { load.Telemetry = recorder })
 	other, _ := cbStart(t, cbTelemetryOps, func(load *RuntimeLoad) { load.Telemetry = recorder })
@@ -241,6 +246,7 @@ func TestTelemetryACarrierOfOneProcessResolvesThroughAnother(t *testing.T) {
 
 // A span still open when the process ends ends with an error status: the process's callback never returns.
 func TestTelemetryASpanOpenWhenTheProcessEndsEndsWithAnErrorStatus(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	node, p := cbStart(t, `open: async (_a, ctx) => ctx.telemetry.startSpan({ name: "plugin.open" }, () => new Promise(() => {})),`, func(load *RuntimeLoad) { load.Telemetry = recorder })
 	go func() { _, _ = p.call("open", nil) }()
@@ -260,6 +266,7 @@ func TestTelemetryASpanOpenWhenTheProcessEndsEndsWithAnErrorStatus(t *testing.T)
 // work. The Node host calls the Go function synchronously (RuntimeLoad.PrincipalAttributes), so a span the host records for a
 // request carries what the app's hook said of the request's principal.
 func TestTelemetryThePrincipalAttributesHookOfTheAppStampsTheHostsSpans(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	var asked atomic.Int32
 	_, p := cbStart(t, cbTelemetryOps, func(load *RuntimeLoad) {

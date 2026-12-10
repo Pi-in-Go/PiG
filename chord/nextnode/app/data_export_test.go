@@ -152,6 +152,7 @@ func storeArchiveOf(t *testing.T, path string) archived {
 }
 
 func TestPackRunningExportsBothStoresAtOnePointWhileTheyAreWritten(t *testing.T) {
+	t.Parallel()
 	const preloaded, pads, exports = 1000, 3, 8
 	dir := filepath.Join(t.TempDir(), "host")
 	if err := os.MkdirAll(filepath.Join(dir, "files"), 0o700); err != nil {

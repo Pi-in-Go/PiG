@@ -28,6 +28,7 @@ func newTestBackoff(loop *fakeLoop) (*backoff, *[]string) {
 func untilOf(backoff *backoff, identity string) (int64, bool) { return backoff.until(identity) }
 
 func TestBackoffOpensAWindowOf1sAfterTheFirstFailureDoublingUpTo60sAndCallsDueAtItsEnd(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	backoff, dues := newTestBackoff(loop)
 	var windows []int64
@@ -45,6 +46,7 @@ func TestBackoffOpensAWindowOf1sAfterTheFirstFailureDoublingUpTo60sAndCallsDueAt
 }
 
 func TestBackoffTellsWhenARunningWindowEndsAFailedReferencesRetryAt(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	backoff := newBackoff(loop, func(string) {})
 	loop.Advance(5_000)
@@ -69,6 +71,7 @@ func TestBackoffTellsWhenARunningWindowEndsAFailedReferencesRetryAt(t *testing.T
 }
 
 func TestBackoffIsWaitingOnlyInsideAWindow(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	backoff := newBackoff(loop, func(string) {})
 	backoff.failed("a")
@@ -82,6 +85,7 @@ func TestBackoffIsWaitingOnlyInsideAWindow(t *testing.T) {
 }
 
 func TestBackoffSkipEndsAWindowWithoutDueAndKeepsItsDelayDeleteStartsOver(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	backoff, dues := newTestBackoff(loop)
 	backoff.failed("a")
@@ -100,6 +104,7 @@ func TestBackoffSkipEndsAWindowWithoutDueAndKeepsItsDelayDeleteStartsOver(t *tes
 }
 
 func TestBackoffEndedKeepsARunningWindowAndDropsAPassedOne(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	backoff, dues := newTestBackoff(loop)
 	backoff.failed("a")
@@ -115,6 +120,7 @@ func TestBackoffEndedKeepsARunningWindowAndDropsAPassedOne(t *testing.T) {
 }
 
 func TestBackoffAFailureInsideARunningWindowReplacesItOneDueAfterTheDoubledDelay(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	backoff, dues := newTestBackoff(loop)
 	backoff.failed("a")
@@ -130,6 +136,7 @@ func TestBackoffAFailureInsideARunningWindowReplacesItOneDueAfterTheDoubledDelay
 }
 
 func TestBackoffClearForgetsEveryIdentityWithItsTimer(t *testing.T) {
+	t.Parallel()
 	loop := newFakeLoop()
 	backoff := newBackoff(loop, func(string) {})
 	backoff.failed("a")
@@ -141,6 +148,7 @@ func TestBackoffClearForgetsEveryIdentityWithItsTimer(t *testing.T) {
 }
 
 func TestNextDelay(t *testing.T) {
+	t.Parallel()
 	delay := time.Duration(0)
 	var got []time.Duration
 	for range 9 {

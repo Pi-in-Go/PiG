@@ -7,7 +7,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: automation/ci/ci-image-inputs.sh <go|parity>" >&2
+  echo "usage: automation/ci/ci-image-inputs.sh <go|parity|ci>" >&2
   exit 2
 }
 
@@ -37,6 +37,26 @@ case "$1" in
       automation/images/npm-runtime/package-lock.json
     )
     ;;
+  ci)
+    files=(
+      .go-version
+      .node-version
+      .upstream/pin
+      automation/dev/toolchains.lock
+      automation/ci/install-apt-packages.sh
+      automation/ci/install-native-test-packages.sh
+      automation/ci/build-libxcb.sh
+      automation/ci/install-npm-toolchain.sh
+      automation/ci/install-zstd.sh
+      automation/ci/install-sbcl.sh
+      automation/ci/fetch-pinned.sh
+      automation/ci/npm-toolchain/package.json
+      automation/ci/npm-toolchain/package-lock.json
+      durable/core/budget/tinygo-install.sh
+      docker/ci/Dockerfile
+      docker/ci/Dockerfile.dockerignore
+    )
+    ;;
   *) usage ;;
 esac
 
@@ -48,8 +68,11 @@ digest() {
   for file in "${files[@]}"; do
     printf '%s %s\n' "$file" "$(digest < "$root/$file")"
   done
-  # The parity checks compare the image's Rust against the version the workflows pin; the pin is an input of the checks, not of the bytes.
-  if [ "$1" = parity ]; then
+  # The parity checks and the pre-baked CI image read RUST_VERSION (and ci also reads NPM_VERSION) from ci.yml.
+  if [ "$1" = parity ] || [ "$1" = ci ]; then
     printf 'rust %s\n' "$(awk '$1 == "RUST_VERSION:" { print $2; exit }' "$root/.github/workflows/ci.yml")"
+  fi
+  if [ "$1" = ci ]; then
+    printf 'npm %s\n' "$(awk '$1 == "NPM_VERSION:" { print $2; exit }' "$root/.github/workflows/ci.yml")"
   fi
 } | digest

@@ -71,11 +71,14 @@ type answer struct {
 
 // Browser is one headless Chromium with one page.
 type Browser struct {
-	t       testing.TB
-	command *exec.Cmd
-	exited  chan struct{}
-	profile string
-	socket  *websocket.Conn
+	t                testing.TB
+	command          *exec.Cmd
+	exited           chan struct{}
+	profile          string
+	socket           *websocket.Conn
+	shared           *Shared
+	browserContextID string
+	targetID         string
 
 	mu        sync.Mutex
 	writeMu   sync.Mutex
@@ -468,6 +471,17 @@ func (b *Browser) Close() {
 	}
 	b.closed = true
 	b.mu.Unlock()
+	if b.shared != nil {
+		if b.socket != nil {
+			_ = b.socket.Close()
+			<-b.done
+		}
+		b.shared.disposeContext(b.targetID, b.browserContextID)
+		if b.t.Failed() {
+			b.t.Logf("Chromium's standard error: %s", b.stderr)
+		}
+		return
+	}
 	if b.socket == nil {
 		// Start failed before the connection was made: nothing to ask, and no reader to wait for.
 		_ = b.command.Process.Kill()
@@ -505,3 +519,252 @@ func (b *Browser) Emulate(feature, value string) {
 
 // webSocketDialer is gorilla/websocket's DefaultDialer with the TLS peer's chain checked like every other (pig additive (D191)).
 var webSocketDialer = websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: 45 * time.Second, TLSClientConfig: tlsdistrust.Harden(&tls.Config{MinVersion: tls.VersionTLS12})}
+
+// Shared holds one headless Chromium process shared across tests in a package
+// (typically initialized lazily via NewPage and torn down in TestMain).
+// Each test gets an isolated incognito BrowserContext and its own page target.
+type Shared struct {
+	once    sync.Once
+	mu      sync.Mutex
+	command *exec.Cmd
+	exited  chan struct{}
+	profile string
+	port    string
+	control *Browser
+	stderr  *tail
+	noBin   bool
+	err     error
+	closed  bool
+}
+
+func (s *Shared) ensureStarted(ctx context.Context) error {
+	s.once.Do(func() {
+		binary := Binary(ctx)
+		if binary == "" {
+			s.noBin = true
+			return
+		}
+		profile, err := os.MkdirTemp("", "chord-browser-shared-")
+		if err != nil {
+			s.err = err
+			return
+		}
+		args := []string{
+			"--headless=new", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage",
+			"--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank",
+		}
+		command := exec.Command(binary, args...) //nolint:gosec // G204: the binary is the test runner's own choice (CHROMIUM_BIN)
+		stderr := &tail{}
+		command.Stderr = stderr
+		if err := command.Start(); err != nil {
+			_ = os.RemoveAll(profile)
+			s.err = err
+			return
+		}
+		s.command = command
+		s.exited = make(chan struct{})
+		s.profile = profile
+		s.stderr = stderr
+		go func() {
+			_ = command.Wait()
+			close(s.exited)
+		}()
+
+		//portlint:allow ctxbackground shared Chromium process outlives the first caller's test context until Shared.Close
+		startCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		portFile := filepath.Join(profile, "DevToolsActivePort")
+		var port, wsPath string
+		err = Poll(startCtx, 60*time.Second, "Chromium's port", func(context.Context) (bool, error) {
+			text, err := os.ReadFile(portFile)
+			if err != nil || !strings.Contains(string(text), "\n") {
+				return false, err
+			}
+			parts := strings.SplitN(strings.TrimSpace(string(text)), "\n", 2)
+			port = strings.TrimSpace(parts[0])
+			if len(parts) > 1 {
+				wsPath = strings.TrimSpace(parts[1])
+			}
+			return port != "", nil
+		})
+		if err != nil {
+			s.err = err
+			return
+		}
+		s.port = port
+		browserWS := "ws://127.0.0.1:" + port + wsPath
+		if wsPath == "" {
+			req, err := http.NewRequestWithContext(startCtx, http.MethodGet, "http://127.0.0.1:"+port+"/json/version", nil)
+			if err != nil {
+				s.err = err
+				return
+			}
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				s.err = err
+				return
+			}
+			body, err := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if err != nil {
+				s.err = err
+				return
+			}
+			var ver struct {
+				WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+			}
+			if err := json.Unmarshal(body, &ver); err != nil || ver.WebSocketDebuggerURL == "" {
+				s.err = fmt.Errorf("Chromium /json/version: %s (%w)", body, err)
+				return
+			}
+			browserWS = ver.WebSocketDebuggerURL
+		}
+		sock, _, err := webSocketDialer.DialContext(startCtx, browserWS, nil) //nolint:bodyclose // gorilla/websocket hands back a handshake response whose body is already read and closed
+		if err != nil {
+			s.err = err
+			return
+		}
+		sock.SetReadLimit(64 << 20)
+		ctrl := &Browser{
+			//portlint:allow ctxbackground shared control connection outlives individual test contexts until Shared.Close
+			base: context.Background(), socket: sock, pending: map[int]chan answer{},
+			loaded: map[string]bool{}, listeners: map[string]func(json.RawMessage){}, done: make(chan struct{}),
+			stderr: stderr,
+		}
+		//portlint:allow golifetime read ends when the control socket closes in Shared.Close
+		go ctrl.read()
+		s.control = ctrl
+	})
+	return s.err
+}
+
+// NewPage creates an isolated incognito BrowserContext and page target on the
+// shared Chromium instance. The context and target are disposed on t.Cleanup.
+func (s *Shared) NewPage(t testing.TB) *Browser {
+	t.Helper()
+	if err := s.ensureStarted(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s.noBin {
+		if os.Getenv("CHORD_REQUIRE_CHROMIUM") != "" {
+			t.Fatal("no Chromium, and CHORD_REQUIRE_CHROMIUM is set: set CHROMIUM_BIN (or put chromium-docker on the PATH)")
+		}
+		t.Skip("no Chromium: set CHROMIUM_BIN (or put chromium-docker on the PATH)")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+
+	rawCtx, err := s.control.Call(ctx, "Target.createBrowserContext", map[string]any{"disposeOnDetach": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ctxRes struct {
+		BrowserContextID string `json:"browserContextId"`
+	}
+	if err := json.Unmarshal(rawCtx, &ctxRes); err != nil || ctxRes.BrowserContextID == "" {
+		t.Fatalf("Target.createBrowserContext: %s (%v)", rawCtx, err)
+	}
+
+	rawTarget, err := s.control.Call(ctx, "Target.createTarget", map[string]any{
+		"url":              "about:blank",
+		"browserContextId": ctxRes.BrowserContextID,
+	})
+	if err != nil {
+		s.disposeContext("", ctxRes.BrowserContextID)
+		t.Fatal(err)
+	}
+	var targetRes struct {
+		TargetID string `json:"targetId"`
+	}
+	if err := json.Unmarshal(rawTarget, &targetRes); err != nil || targetRes.TargetID == "" {
+		s.disposeContext("", ctxRes.BrowserContextID)
+		t.Fatalf("Target.createTarget: %s (%v)", rawTarget, err)
+	}
+
+	pageWS := "ws://127.0.0.1:" + s.port + "/devtools/page/" + targetRes.TargetID
+	socket, _, err := webSocketDialer.DialContext(ctx, pageWS, nil) //nolint:bodyclose // gorilla/websocket hands back a handshake response whose body is already read and closed
+	if err != nil {
+		s.disposeContext(targetRes.TargetID, ctxRes.BrowserContextID)
+		t.Fatal(err)
+	}
+	socket.SetReadLimit(64 << 20)
+
+	b := &Browser{
+		stderr:           s.stderr,
+		t:                t,
+		base:             context.WithoutCancel(t.Context()),
+		socket:           socket,
+		shared:           s,
+		browserContextID: ctxRes.BrowserContextID,
+		targetID:         targetRes.TargetID,
+		pending:          map[int]chan answer{},
+		loaded:           map[string]bool{},
+		listeners:        map[string]func(json.RawMessage){},
+		done:             make(chan struct{}),
+	}
+	t.Cleanup(b.Close)
+	//portlint:allow golifetime read ends when the page socket closes in b.Close
+	go b.read()
+	for _, method := range []string{"Page.enable", "Runtime.enable"} {
+		if _, err := b.Call(ctx, method, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := b.Call(ctx, "Page.setLifecycleEventsEnabled", map[string]any{"enabled": true}); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func (s *Shared) disposeContext(targetID, browserContextID string) {
+	s.mu.Lock()
+	closed := s.closed
+	ctrl := s.control
+	s.mu.Unlock()
+	if closed || ctrl == nil {
+		return
+	}
+	//portlint:allow ctxbackground cleanup runs in t.Cleanup after the test context may be canceled
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if targetID != "" {
+		_, _ = ctrl.Call(ctx, "Target.closeTarget", map[string]any{"targetId": targetID})
+	}
+	if browserContextID != "" {
+		_, _ = ctrl.Call(ctx, "Target.disposeBrowserContext", map[string]any{"browserContextId": browserContextID})
+	}
+}
+
+// Close shuts down the shared Chromium process and removes its profile directory.
+func (s *Shared) Close() {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.closed = true
+	ctrl := s.control
+	cmd := s.command
+	exited := s.exited
+	profile := s.profile
+	s.mu.Unlock()
+	if ctrl != nil {
+		//portlint:allow ctxbackground TestMain teardown has no request context
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		_, _ = ctrl.Call(ctx, "Browser.close", nil)
+		cancel()
+		_ = ctrl.socket.Close()
+		<-ctrl.done
+	}
+	if cmd != nil && exited != nil {
+		select {
+		case <-exited:
+		case <-time.After(10 * time.Second):
+			_ = cmd.Process.Kill()
+			<-exited
+		}
+	}
+	if profile != "" {
+		_ = os.RemoveAll(profile)
+	}
+}

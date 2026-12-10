@@ -189,6 +189,7 @@ func (h *prHosted) migrated() bool {
 }
 
 func TestNamedQueryProvidersRestartAWriteAdmittedBeforeTheSealAndPausedAcrossItPublishesThenNoOldStatementRuns(t *testing.T) {
+	t.Parallel()
 	// Test list 17: the old attempt's reads stay registered until its admitted work settled.
 	chordStore, _, holdNextCommit := faultyStore(t)
 	h := prHost(t, chordStore)
@@ -236,6 +237,7 @@ func TestNamedQueryProvidersRestartAWriteAdmittedBeforeTheSealAndPausedAcrossItP
 }
 
 func TestNamedQueryProvidersRestartARemovedProvidersReadsLeaveTheIndexItsReadersKeepTheirRowsAndAnotherOwnersCommitRunsNothing(t *testing.T) {
+	t.Parallel()
 	// Round 2 (Opus S2): `Reads.Retire` at the old attempt's end, with no successor and no hold to mask it.
 	chordStore := memoryStore(t)
 	h := prHost(t, chordStore)
@@ -286,6 +288,7 @@ func TestNamedQueryProvidersRestartARemovedProvidersReadsLeaveTheIndexItsReaders
 }
 
 func TestNamedQueryProvidersRestartRunsNoStatementCompiledForTheTableAsItWasNoFailedFrameWhileAnotherOwnerCommits(t *testing.T) {
+	t.Parallel()
 	// Round 1 (Sol 3, Opus S1; test list 11a): the other owner commits between the migration's commits, and that commit
 	// runs no read at all. Pi's `store.commit` wrapper acts after the commit that records the table `migrating`; here the
 	// commit step the reload starts is held, the other owner's commit queues behind it, and both run before the
@@ -339,6 +342,7 @@ func prTexts(t *testing.T, screen *Reference) []string {
 }
 
 func TestNamedQueryProvidersRestartAListsMoreDuringTheMigrationWaitsForTheSuccessorNoReadOfTheOldStatementIsRegistered(t *testing.T) {
+	t.Parallel()
 	// Round 2 (Sol): `more` on the retired query registered a read of the old plan, which stayed in the index and failed
 	// "no such column" on the next commit. Pi acts after the commit that records the table `migrating`: here the commit step
 	// the reload starts is held; the other owner's commit and the `more` come behind it.
@@ -403,6 +407,7 @@ func TestNamedQueryProvidersRestartAListsMoreDuringTheMigrationWaitsForTheSucces
 }
 
 func TestNamedQueryProvidersRestartKeepsNothingOfTheOldCodesNamedQueryOnceItsReadersReadTheSuccessors(t *testing.T) {
+	t.Parallel()
 	h := prHost(t, memoryStore(t))
 	view := mustGet(t, h.Host, prView, jsonObject())
 	screen := following(t, mustGet(t, h.Host, prScreen, jsonObject()), "items")

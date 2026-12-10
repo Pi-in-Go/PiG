@@ -72,6 +72,7 @@ func ordSorted(m *contracts.OrderedMember, rows []delta.JsonValue) []delta.JsonV
 }
 
 func TestSortedSplicesERNDL1317(t *testing.T) {
+	t.Parallel()
 	rowsMember := ordMember(t)
 
 	splicesOf := func(t *testing.T, before, after []delta.JsonValue) ([]delta.Op, []delta.JsonValue) {
@@ -167,6 +168,7 @@ func TestSortedSplicesERNDL1317(t *testing.T) {
 }
 
 func TestAscendingSplicesERNDL1317(t *testing.T) {
+	t.Parallel()
 	t.Run("coalesces touching splices, drops no-ops, rejects non-ascending or nested", func(t *testing.T) {
 		rows := ordRowsOf("abxyef")
 		ops := []delta.Op{
@@ -194,6 +196,7 @@ func TestAscendingSplicesERNDL1317(t *testing.T) {
 }
 
 func TestOrderedWindowERNDL1317(t *testing.T) {
+	t.Parallel()
 	rowsMember := ordMember(t)
 	loop := NewLoop()
 	batch := state.NewBatch(func(err state.BatchError) { t.Errorf("batch err: %v", err.Error) }, nil)
@@ -324,6 +327,7 @@ func (o *testOrderedWindowOwner) retired(w *orderedWindow) {
 }
 
 func TestOrderedListEndToEndERNDL1317(t *testing.T) {
+	t.Parallel()
 	rowsMember := ordMember(t)
 	SourceContract := mustContract(contracts.Local("app.source", contracts.LocalDeclaration{
 		Version: 1,
@@ -481,6 +485,7 @@ func TestOrderedListEndToEndERNDL1317(t *testing.T) {
 }
 
 func TestOrderedRefusalsERNDL1317(t *testing.T) {
+	t.Parallel()
 	rowsMember := ordMember(t)
 	SourceContract := mustContract(contracts.Local("app.source", contracts.LocalDeclaration{
 		Version: 1,
@@ -628,6 +633,7 @@ func ordNextValue(t *testing.T, ch <-chan chord.WatchCall[delta.JsonValue], ctx 
 }
 
 func TestOrderedSourceProjectionAndFailureERNDL1381(t *testing.T) {
+	t.Parallel()
 	rowsMember := ordMember(t)
 	SourceContract := mustContract(contracts.Local("app.proj_source", contracts.LocalDeclaration{
 		Version: 1,
@@ -763,6 +769,7 @@ func TestOrderedSourceProjectionAndFailureERNDL1381(t *testing.T) {
 }
 
 func TestOrderedOverChangingInputERNDL1399(t *testing.T) {
+	t.Parallel()
 	rowsMember := ordMember(t)
 	SourceContract := mustContract(contracts.Local("app.over_source", contracts.LocalDeclaration{
 		Version: 1,

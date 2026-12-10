@@ -14,6 +14,7 @@ import (
 // A table read runs on a handler's goroutine, outside the host's sections, and checks its object is live: that check reads
 // the state the object's end (a section) writes. Run with -race: the read must be a section of its own.
 func TestAttemptTableReadsFromAHandlerGoroutineDoNotRaceWithTheObjectsEnd(t *testing.T) {
+	t.Parallel()
 	// The seal lands among the reads only some of the time: many hosts make a race certain to show.
 	for range 25 {
 		tableReadsRaceWithTheObjectsEnd(t)

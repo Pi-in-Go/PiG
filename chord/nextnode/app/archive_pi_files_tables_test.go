@@ -11,6 +11,7 @@ import (
 // The tables of the Go `Files` facet are Pi's: a Pi-made Files table is read by the Go facet as it is (no refusal, no migration), because
 // each table's version, key, indexes and fingerprint are the same in the store Pi made and in a fresh Go kit store.
 func TestGoFilesTablesAreIdenticalToPis(t *testing.T) {
+	t.Parallel()
 	_, pi := piPacks(t)
 	fresh := filesOf(t, fixtureOptions{Store: kitStore})
 	fresh.close()

@@ -14,6 +14,7 @@ import (
 // Ports packages/chord/test/node/app/secrets.test.ts, "keeps the mode 0600 under a permissive umask". The umask is the
 // process's: the test sets it and restores it, and runs on its own (no t.Parallel).
 func TestSecretFilesKeepTheirModeUnderAPermissiveUmask(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	previous := syscall.Umask(0)
 	_, err := WriteSecret(filepath.Join(dir, "s"), "x", SecretCreate)

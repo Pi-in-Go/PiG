@@ -18,6 +18,7 @@ import (
 // --- 18-routines.ts ------------------------------------------------------------------------------------------------
 
 func TestExample18Routines(t *testing.T) {
+	t.Parallel()
 	session := exObj(exProp("archived", exBool()))
 	catalog := exLocal("example.catalog", contracts.Params{},
 		contracts.Mem("sessions", contracts.Map(session)), contracts.Mem("archive", contracts.NewMethod(exObj(exProp("session", exStr())))))

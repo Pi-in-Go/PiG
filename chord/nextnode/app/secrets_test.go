@@ -14,6 +14,7 @@ import (
 // files, no temporary file left).
 
 func TestSecretsTokensAndHashes(t *testing.T) {
+	t.Parallel()
 	token := NewToken()
 	if !regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`).MatchString(token) {
 		t.Fatalf("token = %q", token)
@@ -47,6 +48,7 @@ func modeOf(t *testing.T, path string) os.FileMode {
 }
 
 func TestSecretFilesCreateNeverOverwritesReplaceSwapsWholeLeavesNoTemporaryFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "secret")
 	if _, found, err := ReadSecret(path); err != nil || found {
@@ -80,6 +82,7 @@ func TestSecretFilesCreateNeverOverwritesReplaceSwapsWholeLeavesNoTemporaryFile(
 }
 
 func TestSecretFileKeepsItsFirstValue(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "cookie-secret")
 	first, err := SecretFile(path)
 	if err != nil || !regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`).MatchString(first) {

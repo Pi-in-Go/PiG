@@ -11,6 +11,7 @@ import (
 // that runs them (worker.ts startWorker): directories 0700 and stores 0600, also when they existed looser before.
 
 func TestPrivateDirectoryMakesAMissingDirectoryAndTightensAnExistingOne(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("modes are not enforced on Windows")
 	}
@@ -42,6 +43,7 @@ func TestPrivateDirectoryMakesAMissingDirectoryAndTightensAnExistingOne(t *testi
 }
 
 func TestPrivateStoreCreatesTheFileAt0600AndTightensItsJournalFiles(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("modes are not enforced on Windows")
 	}
@@ -75,6 +77,7 @@ func TestPrivateStoreCreatesTheFileAt0600AndTightensItsJournalFiles(t *testing.T
 }
 
 func TestStartWorkerMakesItsDirectoryAndStoresPrivate(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("modes are not enforced on Windows")
 	}

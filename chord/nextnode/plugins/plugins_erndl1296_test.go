@@ -11,6 +11,7 @@ import (
 )
 
 func TestPluginRuntimeRunsERNDL1296(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	rt := NewPluginRuntime()
 

@@ -587,6 +587,7 @@ func (s *nativeFake) count() int { return len(s.snapshot()) }
 // --- on -------------------------------------------------------------------------------------------------------------
 
 func TestOnCallsFirstWithTheCurrentValueAsRThenOncePerChangeWithItsOps(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	e.store(nil, func(doc *singletonDoc, self Self) { self.On(doc.s, e.handler(self, &log, nil)) })
@@ -598,6 +599,7 @@ func TestOnCallsFirstWithTheCurrentValueAsRThenOncePerChangeWithItsOps(t *testin
 }
 
 func TestOnNeverOverlapsCallsChangesDuringACallFoldIntoTheNextWhichIsNotAbortedByThem(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	gate := e.newGate()
 	var log routineLog
@@ -643,6 +645,7 @@ func TestOnNeverOverlapsCallsChangesDuringACallFoldIntoTheNextWhichIsNotAbortedB
 }
 
 func TestOnAfterAThrowReportsKeepsTheWatchAndCallsAgainWithTheWholeValueAfter1sDoublingSuccessResets(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	var failing atomic.Int32
@@ -691,6 +694,7 @@ func TestOnAfterAThrowReportsKeepsTheWatchAndCallsAgainWithTheWholeValueAfter1sD
 }
 
 func TestOnAfterAThrowRetriesAChangeFoldedBehindTheThrowingCallAfterTheBackoffOnceNoThirdCallNoTimer(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	gate := e.newGate()
 	var log routineLog
@@ -718,6 +722,7 @@ func TestOnAfterAThrowRetriesAChangeFoldedBehindTheThrowingCallAfterTheBackoffOn
 }
 
 func TestOnAfterAThrowMakesOneRetryPerThrowAChangeDuringAFailingRetryWaitsForItsBackoffNoTimerLeft(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	e.item(nil, func(doc *singletonDoc, self Self) {
@@ -753,6 +758,7 @@ func TestOnAfterAThrowMakesOneRetryPerThrowAChangeDuringAFailingRetryWaitsForIts
 }
 
 func TestOnAfterAThrowBacksOffEvenWhenTheFailedCallChangedItsOwnSourceNoBurst(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	e.store(nil, func(doc *singletonDoc, self Self) {
@@ -786,6 +792,7 @@ func TestOnAfterAThrowBacksOffEvenWhenTheFailedCallChangedItsOwnSourceNoBurst(t 
 }
 
 func TestOnAfterAThrowRetriesWithTheValueThatArrivedDuringTheFailedCallAsAWholeValue(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	e.store(nil, func(doc *singletonDoc, self Self) {
@@ -808,6 +815,7 @@ func TestOnAfterAThrowRetriesWithTheValueThatArrivedDuringTheFailedCallAsAWholeV
 }
 
 func TestOnAfterAThrowFoldsChangesMadeDuringASlowRetryIntoOneCallWithTheNewestValue(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	gate := e.newGate()
 	var log routineLog
@@ -840,6 +848,7 @@ func TestOnAfterAThrowFoldsChangesMadeDuringASlowRetryIntoOneCallWithTheNewestVa
 }
 
 func TestOnAfterAThrowWaitsForTheNextGoodValueWhenItsSourceFailsDuringTheBackoffTheRetryIsDropped(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	var set func(n float64) error
@@ -880,6 +889,7 @@ func TestOnAfterAThrowWaitsForTheNextGoodValueWhenItsSourceFailsDuringTheBackoff
 }
 
 func TestOnAfterAThrowClearsItsRetryTimerWhenItsObjectEndsDuringTheBackoff(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	e.item(nil, func(doc *singletonDoc, self Self) {
 		self.On(doc.s, func(chord.WatchCall[delta.JsonValue], Ctx) *Handled { return Threw(errors.New("always")) })
@@ -895,6 +905,7 @@ func TestOnAfterAThrowClearsItsRetryTimerWhenItsObjectEndsDuringTheBackoff(t *te
 }
 
 func TestOnAfterAThrowReportsARetirementAgainOnTheRetryAfterTheCallThatGotItThrew(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	source := newJSONFake(nObject(0))
 	var log routineLog
@@ -920,6 +931,7 @@ func TestOnAfterAThrowReportsARetirementAgainOnTheRetryAfterTheCallThatGotItThre
 }
 
 func TestOnAfterAThrowCallsAtOnceWithTheNewestWholeValueWhenTheSourceChangesDuringTheBackoff(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	e.store(nil, func(doc *singletonDoc, self Self) {
@@ -948,6 +960,7 @@ func TestOnAfterAThrowCallsAtOnceWithTheNewestWholeValueWhenTheSourceChangesDuri
 }
 
 func TestOnFoldsEveryChangeMadeDuringTheFirstCallIntoOneNextCall03Not013(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	gate := e.newGate()
 	var log routineLog
@@ -974,6 +987,7 @@ func TestOnFoldsEveryChangeMadeDuringTheFirstCallIntoOneNextCall03Not013(t *test
 }
 
 func TestOnFollowsAnAppsJSONWatchableWhoseWatchIsChordsSharedWatchWithOpsAsItsTypeSays(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	source := newJSONFake(nObject(0))
 	var log routineLog
@@ -989,6 +1003,7 @@ func TestOnFollowsAnAppsJSONWatchableWhoseWatchIsChordsSharedWatchWithOpsAsItsTy
 }
 
 func TestOnReportsARetirementAsRetiredFoldedWithTheChangesAroundItIntoOneCallAndGoesOn(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	gate := e.newGate()
 	source := newJSONFake(nObject(0))
@@ -1021,6 +1036,7 @@ func TestOnReportsARetirementAsRetiredFoldedWithTheChangesAroundItIntoOneCallAnd
 }
 
 func TestOnFoldsANativeSourceToItsNewestValueAfterABusyCall(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	gate := e.newGate()
 	source := newNativeFake("a")
@@ -1064,6 +1080,7 @@ func TestOnFoldsANativeSourceToItsNewestValueAfterABusyCall(t *testing.T) {
 
 // "takes every value a busy call left buffered before calling again: [0, 20], also when it set them itself".
 func TestOnTakesEveryValueABusyCallLeftBufferedBeforeCallingAgain0And20AlsoWhenItSetThemItself(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	source := newNativeFake(0.0)
 	var mu sync.Mutex
@@ -1142,6 +1159,7 @@ func (endedWatchable) Watch(context.Context) (chord.NativeWatchHandle[any], erro
 }
 
 func TestOnReportsASourceWhoseWatchCannotBeTakenASourceThatEndedMeanwhileEndsItQuietly(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var calls atomic.Int32
 	e.store(nil, func(_ *singletonDoc, self Self) {
@@ -1163,6 +1181,7 @@ func TestOnReportsASourceWhoseWatchCannotBeTakenASourceThatEndedMeanwhileEndsItQ
 }
 
 func TestOnEndsWithoutAReportWhenItsSourceEnds(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	other := mustContract(contracts.Local("app.other", contracts.LocalDeclaration{
 		Version: 1,
@@ -1202,6 +1221,7 @@ func TestOnEndsWithoutAReportWhenItsSourceEnds(t *testing.T) {
 }
 
 func TestOnIsNotCalledForItsSourcesFailuresItWaitsForTheNextValueADeriveHealing(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	e.store(nil, func(doc *singletonDoc, self Self) {
@@ -1231,6 +1251,7 @@ func TestOnIsNotCalledForItsSourcesFailuresItWaitsForTheNextValueADeriveHealing(
 }
 
 func TestOnDropsAValueQueuedBehindABusyCallWhenAFailureFollowsItTheNextCallIsTheHealedValue(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	gate, entered := e.newGate(), e.newGate()
 	var log routineLog
@@ -1288,6 +1309,7 @@ var (
 )
 
 func TestOnStartsOnASourceFailedNowNoCallAndNoReportUntilItsFirstGoodValueAReferenceMember(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	var errs *hostErrors
@@ -1343,6 +1365,7 @@ func TestOnStartsOnASourceFailedNowNoCallAndNoReportUntilItsFirstGoodValueARefer
 }
 
 func TestOnFollowsAReferenceMemberTheProvidersValueFirstThenItsChanges(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var log routineLog
 	var bumper func() error
@@ -1370,6 +1393,7 @@ func TestOnFollowsAReferenceMemberTheProvidersValueFirstThenItsChanges(t *testin
 }
 
 func TestOnConvergesWhenItWritesItsOwnSourceAnUnchangedDraftCommitsNothing(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var calls atomic.Int32
 	e.store(nil, func(doc *singletonDoc, self Self) {
@@ -1393,6 +1417,7 @@ func TestOnConvergesWhenItWritesItsOwnSourceAnUnchangedDraftCommitsNothing(t *te
 }
 
 func TestOnFollowsANativeSourceOneCallPerNewValueWithoutOpsEndsWithIt(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	source := newNativeFake("a")
 	var mu sync.Mutex
@@ -1431,6 +1456,7 @@ func TestOnFollowsANativeSourceOneCallPerNewValueWithoutOpsEndsWithIt(t *testing
 }
 
 func TestOnReleasesItsWatchWhenItsObjectEndsACallThatThrowsAsItEndsIsNotReported(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	source := newNativeFake(0.0)
 	e.item(nil, func(_ *singletonDoc, self Self) {
@@ -1458,6 +1484,7 @@ func TestOnReleasesItsWatchWhenItsObjectEndsACallThatThrowsAsItEndsIsNotReported
 // --- onLive ---------------------------------------------------------------------------------------------------------
 
 func TestOnLiveIsCalledOnceWhenItsObjectIsLiveReturningEndsIt(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var calls atomic.Int32
 	e.store(nil, func(_ *singletonDoc, self Self) {
@@ -1474,6 +1501,7 @@ func TestOnLiveIsCalledOnceWhenItsObjectIsLiveReturningEndsIt(t *testing.T) {
 }
 
 func TestOnLiveRestartsAfterAThrowWithTheBackoffResetAfterARunOfAtLeastAMinute(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var mu sync.Mutex
 	var starts []int64
@@ -1505,6 +1533,7 @@ func TestOnLiveRestartsAfterAThrowWithTheBackoffResetAfterARunOfAtLeastAMinute(t
 }
 
 func TestOnLiveIsAbortedByItsOwnersEndNoReportNoRestart(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var calls atomic.Int32
 	e.item(nil, func(_ *singletonDoc, self Self) {
@@ -1530,6 +1559,7 @@ func TestOnLiveIsAbortedByItsOwnersEndNoReportNoRestart(t *testing.T) {
 // the section that admits it, then `onLive` in that turn and the first `on` call after its watch; the call's commit lands
 // afterwards, and `on 1` is the call after it.
 func TestRoutinesStartInTheTurnTheirObjectWentLiveNextToAMethodCallAdmittedInThatTurn(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var mu sync.Mutex
 	var order []string
@@ -1579,6 +1609,7 @@ func TestRoutinesStartInTheTurnTheirObjectWentLiveNextToAMethodCallAdmittedInTha
 }
 
 func TestRoutinesNeverStartARoutineCallOnceTheObjectEndedInItsFirstTurnNoCallNoReportNoRejection(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var mu sync.Mutex
 	var calls []string
@@ -1621,6 +1652,7 @@ func TestRoutinesNeverStartARoutineCallOnceTheObjectEndedInItsFirstTurnNoCallNoR
 }
 
 func TestRoutinesAreInTheDrainBeforeTheirHandlerRunsAHandlerReleasingTheLastReferenceKeepsNativesOpen(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	gate := e.newGate()
 	var mu sync.Mutex
@@ -1670,6 +1702,7 @@ func TestRoutinesAreInTheDrainBeforeTheirHandlerRunsAHandlerReleasingTheLastRefe
 }
 
 func TestRoutinesMakeNoCallQueuedBehindABusyOneOnceTheObjectEnded(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	gate := e.newGate()
 	var log routineLog
@@ -1692,6 +1725,7 @@ func TestRoutinesMakeNoCallQueuedBehindABusyOneOnceTheObjectEnded(t *testing.T) 
 }
 
 func TestRoutinesReleaseTheirCallsCtxGetReferencesWhenEachCallSettles(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	other := mustContract(contracts.Local("app.other", contracts.LocalDeclaration{
 		Version: 1,
@@ -1732,6 +1766,7 @@ func TestRoutinesReleaseTheirCallsCtxGetReferencesWhenEachCallSettles(t *testing
 }
 
 func TestRoutinesActAsTheOwnersCallerPrincipal(t *testing.T) {
+	t.Parallel()
 	seen := make(chan any, 1)
 	watcher := mustContract(contracts.Remote("app.watcher", contracts.RemoteDeclaration{Params: contracts.Params{},
 		Version:     1,
@@ -1756,6 +1791,7 @@ func TestRoutinesActAsTheOwnersCallerPrincipal(t *testing.T) {
 // Carries "routines and the end › type their handler by the source's kind: ops and retired for a JSON watchable, the value
 // alone for a native one" (a type-level check upstream, owner class a): the Go mechanism is the handler types.
 func TestOnTypesTheirHandlerByTheSourcesKindOpsAndRetiredForAJSONWatchableTheValueAloneForANativeOne(t *testing.T) {
+	t.Parallel()
 	json := reflect.TypeFor[OnHandler[delta.JsonValue]]()
 	native := reflect.TypeFor[OnNativeHandler[any]]()
 	for _, field := range []string{"Value", "Ops", "Retired"} {
@@ -1789,6 +1825,7 @@ func TestOnTypesTheirHandlerByTheSourcesKindOpsAndRetiredForAJSONWatchableTheVal
 }
 
 func TestRoutinesAreAbortedByHostCloseWhichDrainsTheirRunningCallsBoundedByCloseTimeout(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	var mu sync.Mutex
 	var ended []string
@@ -2008,6 +2045,7 @@ func TestOnFollowsRefStateAReferenceOverALinkGoingLoadingAndLiveAgain(t *testing
 // TestRoutineSpansTraceEachRoutineCallAsARootItsCommitsEventsOfItAThrowRoutineFailed runs `it("traces each routine call as a
 // root, its commits events of it, a throw `routine_failed`")` of packages/chord/test/host/routines.test.ts.
 func TestRoutineSpansTraceEachRoutineCallAsARootItsCommitsEventsOfItAThrowRoutineFailed(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	e.telemetry = telemetry.NewInMemoryTelemetryContext()
 	var seen []float64
@@ -2090,6 +2128,7 @@ func TestRoutineSpansTraceEachRoutineCallAsARootItsCommitsEventsOfItAThrowRoutin
 // TestRoutineSpansLinkACallToTheMethodSpanWhoseCommitChangedItsSource runs `it("links a call to the method span whose commit
 // changed its source (review L7)")`.
 func TestRoutineSpansLinkACallToTheMethodSpanWhoseCommitChangedItsSource(t *testing.T) {
+	t.Parallel()
 	e := newRoutinesEnv(t)
 	e.telemetry = telemetry.NewInMemoryTelemetryContext()
 	e.store(nil, func(doc *singletonDoc, self Self) {

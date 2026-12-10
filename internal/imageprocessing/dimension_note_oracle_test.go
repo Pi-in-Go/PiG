@@ -1,14 +1,11 @@
 package imageprocessing
 
 import (
-	"bytes"
-	"encoding/json"
 	"math/rand/v2"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
-	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/internal/pioracle"
 )
 
 type dimensionNoteProbe struct {
@@ -39,26 +36,12 @@ func TestFormatDimensionNoteMatchesPi(t *testing.T) {
 			probes = append(probes, dimensionNoteProbe{OriginalWidth: numerator, OriginalHeight: 9, Width: width, Height: 5, WasResized: true})
 		}
 	}
-	input, err := json.Marshal(probes)
-	if err != nil {
-		t.Fatal(err)
-	}
 	script, err := filepath.Abs("testdata/dimension_note.mjs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "node", script, pigversion.UpstreamPackageVersion)
-	cmd.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
-	}
 	var want []*string
-	if err := json.Unmarshal(output, &want); err != nil {
-		t.Fatal(err)
-	}
+	pioracle.RunScriptGolden(t, "testdata/dimension_note_oracle_golden.json.gz", script, probes, &want)
 	mismatches, notes := 0, 0
 	for i, probe := range probes {
 		got := formatDimensionNote(ResizedImage{OriginalWidth: probe.OriginalWidth, OriginalHeight: probe.OriginalHeight, Width: probe.Width, Height: probe.Height, WasResized: probe.WasResized})

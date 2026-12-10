@@ -15,6 +15,7 @@ import (
 // host's: a span the host records for a principal's work carries the attributes the hook returns for that principal. Without the hook
 // the host stamps `chord.principal` (the principal's key), so the hook's value in its place shows the host used it.
 func TestTheAppsHookStampsTheServerHostsOwnSpans(t *testing.T) {
+	t.Parallel()
 	recorder := telemetry.NewInMemoryTelemetryContext()
 	store := &ingested{TelemetryContext: recorder}
 	var mu sync.Mutex

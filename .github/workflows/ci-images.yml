@@ -18,6 +18,16 @@ on:
       - .upstream/pin
       - .github/workflows/ci.yml
       - .dockerignore
+      - docker/ci/**
+      - automation/dev/toolchains.lock
+      - automation/ci/install-apt-packages.sh
+      - automation/ci/install-native-test-packages.sh
+      - automation/ci/build-libxcb.sh
+      - automation/ci/install-npm-toolchain.sh
+      - automation/ci/install-zstd.sh
+      - automation/ci/install-sbcl.sh
+      - automation/ci/npm-toolchain/**
+      - durable/core/budget/tinygo-install.sh
       - automation/images/**
       - automation/ci/build-ci-image.sh
       - automation/ci/ci-image-inputs.sh
@@ -34,6 +44,16 @@ on:
       - .upstream/pin
       - .github/workflows/ci.yml
       - .dockerignore
+      - docker/ci/**
+      - automation/dev/toolchains.lock
+      - automation/ci/install-apt-packages.sh
+      - automation/ci/install-native-test-packages.sh
+      - automation/ci/build-libxcb.sh
+      - automation/ci/install-npm-toolchain.sh
+      - automation/ci/install-zstd.sh
+      - automation/ci/install-sbcl.sh
+      - automation/ci/npm-toolchain/**
+      - durable/core/budget/tinygo-install.sh
       - automation/images/**
       - automation/ci/build-ci-image.sh
       - automation/ci/ci-image-inputs.sh
@@ -564,3 +584,136 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           PUBLICATION: ${{ runner.temp }}/publication
         run: ./automation/ci/propose-ci-image-change.py pin --publication "$PUBLICATION"
+  # Pre-baked Ubuntu 24.04 CI container image (docker/ci/Dockerfile), content-hashed from all its
+  # input files via automation/ci/ci-image-inputs.sh ci and published to ghcr.io/pi-in-go/pig-ci:<hash>.
+  prebaked-ci-verify:
+    name: Verify pre-baked CI Dockerfile
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 15
+    outputs:
+      image-hash: ${{ steps.hash.outputs.hash }}
+      image-ref: ${{ steps.hash.outputs.ref }}
+      exists: ${{ steps.exists.outputs.exists }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compute pre-baked CI image content hash
+        id: hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          hash="$(./automation/ci/ci-image-inputs.sh ci)"
+          tag="${hash:0:16}"
+          ref="ghcr.io/pi-in-go/pig-ci:${tag}"
+          {
+            echo "hash=$hash"
+            echo "tag=$tag"
+            echo "ref=$ref"
+          } >> "$GITHUB_OUTPUT"
+          echo "Pre-baked CI image reference: $ref"
+      - name: Lint pre-baked CI Dockerfile
+        shell: bash
+        run: docker buildx build --check -f docker/ci/Dockerfile .
+      - name: Check whether content-hashed image is already published
+        id: exists
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.hash.outputs.ref }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin >/dev/null 2>&1 || true
+          if docker manifest inspect "$IMAGE_REF" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Pre-baked CI image already published: $IMAGE_REF"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Pre-baked CI image not yet published for $IMAGE_REF; merge to main or dispatch to build and publish."
+          fi
+          docker logout ghcr.io >/dev/null 2>&1 || true
+
+  prebaked-ci-publish:
+    name: Build and publish pre-baked CI image
+    needs: [prebaked-ci-verify]
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.prebaked-ci-verify.result == 'success' && needs.prebaked-ci-verify.outputs.exists != 'true')
+        || (github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main')
+      )
+    environment:
+      name: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compute pre-baked CI image content hash
+        id: hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          hash="$(./automation/ci/ci-image-inputs.sh ci)"
+          tag="${hash:0:16}"
+          ref="ghcr.io/pi-in-go/pig-ci:${tag}"
+          {
+            echo "hash=$hash"
+            echo "tag=$tag"
+            echo "ref=$ref"
+          } >> "$GITHUB_OUTPUT"
+      - name: Log in to GHCR
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check if content-hashed tag already exists
+        id: check
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.hash.outputs.ref }}
+        run: |
+          set -euo pipefail
+          if docker manifest inspect "$IMAGE_REF" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Image $IMAGE_REF already exists in GHCR; skipping build."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and verify pre-baked CI image
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.hash.outputs.ref }}
+        run: |
+          set -euo pipefail
+          docker build -f docker/ci/Dockerfile -t "$IMAGE_REF" .
+          docker run --rm "$IMAGE_REF" bash -euo pipefail -c '
+            test "${PIG_CI_PREBAKED:-}" = "1"
+            go version
+            node --version
+            npm --version
+            rustc --version
+            tinygo version
+            zstd --version
+            sbcl --version
+            gremlins --version
+            test -d /opt/pig-ci/upstream/current/packages/coding-agent
+          '
+      - name: Push content-hashed pre-baked CI image
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.hash.outputs.ref }}
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE_REF"

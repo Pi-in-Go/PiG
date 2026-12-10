@@ -77,6 +77,7 @@ func toolResultBMP() ai.ImageContent {
 
 // Ports all seven case sites in packages/coding-agent/test/tool-result-images.test.ts:65-145. The production Session normalizer owns this same result.Content slice.
 func TestUpstreamNormalizeToolResultImages(t *testing.T) {
+	t.Parallel()
 	normalize := func(content []ai.ToolResultMessageContent, resize bool) []ai.ToolResultMessageContent {
 		return NormalizeToolResultImages(agent.AgentToolResult{Content: content}, resize).Content
 	}

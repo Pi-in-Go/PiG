@@ -20,6 +20,7 @@ import (
 
 // Mirrors "native sources as derive sources › `ref.state` is a derive source: a state member can show a dependency's reachability".
 func TestNativeSourcesAsDeriveSourcesRefStateIsADeriveSourceAStateMemberCanShowADependencysReachability(t *testing.T) {
+	t.Parallel()
 	flaky := mustContract(contracts.Local("app.flaky", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())}, Members: []contracts.LocalEntry{}}))
 	watcher := exLocal("app.watcher", contracts.Params{}, contracts.Mem("flaky", contracts.Str()))
 	var flakySelf Self
@@ -71,6 +72,7 @@ func TestNativeSourcesAsDeriveSourcesRefStateIsADeriveSourceAStateMemberCanShowA
 
 // Mirrors "GC of handed-out errors › a failure call's fresh error kept by its listener keeps nothing of its host once the host closes".
 func TestGCOfHandedOutErrorsAFailureCallsFreshErrorKeptByItsListenerKeepsNothingOfItsHostOnceTheHostCloses(t *testing.T) {
+	t.Parallel()
 	num, err := documents.DefineDocument("app.num", documents.DocumentOptions{
 		Schema:  contracts.Obj(contracts.Prop("n", contracts.Int())),
 		Version: 1,

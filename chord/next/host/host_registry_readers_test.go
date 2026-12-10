@@ -153,6 +153,7 @@ func rvMember(t testing.TB, ref *Reference, member string) delta.JsonValue {
 func rvWithin(timeout time.Duration) GetOptions { return GetOptions{ReadyTimeout: &timeout} }
 
 func TestOlderReadersGetTheCompositionMappedBackWithAcceptsOldValueOncePerComposition(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	var mapped []float64
 	host, _ := rvPlugins(t, HostOptions{Telemetry: meter.Telemetry}, rvPlugin("@app/sum", func(h FacetHost, self FacetSelf) error {
@@ -190,6 +191,7 @@ func TestOlderReadersGetTheCompositionMappedBackWithAcceptsOldValueOncePerCompos
 }
 
 func TestOlderReadersWithoutAValueMappingAndForAReaderNewerThanTheProviderParkReadersFailedWaitingContractMismatch(t *testing.T) {
+	t.Parallel()
 	newer := exLocal("app.newer", contracts.Params{}, contracts.Mem("total", contracts.Int()))
 	older := exLocal("app.older", contracts.Params{}, contracts.Mem("total", contracts.Int()))
 	host, errs := rvPlugins(t, HostOptions{}, rvPlugin("@app/sum", func(h FacetHost, _ FacetSelf) error {
@@ -263,6 +265,7 @@ type overdueTimer struct {
 func (t *overdueTimer) Stop() bool { return t.state.CompareAndSwap(timerPending, timerStopped) }
 
 func TestReadersAHostRegistryWhoseDeadlineElapsedBeforeItsFirstLookReportsWhyTheRegistryIsNotUsable(t *testing.T) {
+	t.Parallel()
 	const deadline = 5 * time.Millisecond
 	host, _ := rvPlugins(t, HostOptions{loop: &overdueLoop{Loop: NewLoop(), delay: deadline}}, rvPlugin("@app/sum", func(h FacetHost, _ FacetSelf) error {
 		return rvServeSum(h, rvTotalCompose, nil)
@@ -303,6 +306,7 @@ func (l *directTimerLoop) AfterFunc(d time.Duration, job func()) Timer {
 // setup that asks for the registry is the one place the publication is pending while a `registry` call runs: the load's section
 // publishes after its setups.
 func TestReadersAHostRegistryWhoseDeadlineFiresAfterLoadStartedAndBeforeThePublicationDidNotBecomeLive(t *testing.T) {
+	t.Parallel()
 	const deadline = 5 * time.Millisecond
 	host := newHost(t, HostOptions{loop: &directTimerLoop{Loop: NewLoop()}})
 	asked := make(chan error, 1)
@@ -342,6 +346,7 @@ func TestReadersAHostRegistryWhoseDeadlineFiresAfterLoadStartedAndBeforeThePubli
 }
 
 func TestReadersAHostRegistryWhoseDeadlineElapsedBeforeItsFirstLookStillReturnsAValueItFindsThere(t *testing.T) {
+	t.Parallel()
 	const deadline = 5 * time.Millisecond
 	host, _ := rvPlugins(t, HostOptions{loop: &overdueLoop{Loop: NewLoop(), delay: deadline}}, rvPlugin("@app/sum", func(h FacetHost, _ FacetSelf) error {
 		return rvServeSum(h, rvTotalCompose, nil)
@@ -355,6 +360,7 @@ func TestReadersAHostRegistryWhoseDeadlineElapsedBeforeItsFirstLookStillReturnsA
 }
 
 func TestOlderReadersDropAnOlderReadersLastGoodMappingAfterAContributorItWasBuiltFromFailedLive(t *testing.T) {
+	t.Parallel()
 	current := rvRegistry(t, "app.mapped", 2)
 	old := rvRegistry(t, "app.mapped", 1)
 	contributor := exLocal("app.contributor", contracts.Params{}, contracts.Mem("n", contracts.Int()))
@@ -405,6 +411,7 @@ func TestOlderReadersDropAnOlderReadersLastGoodMappingAfterAContributorItWasBuil
 type rvResource struct{ closed atomic.Bool }
 
 func TestOlderReadersNeverHandOutAMappedNativeWhoseContributorFailedAndClosedItSol(t *testing.T) {
+	t.Parallel()
 	current := rvRegistry(t, "app.resources", 2)
 	old := rvRegistry(t, "app.resources", 1)
 	owner := mustContract(contracts.Local("app.owner", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{}}))
@@ -466,6 +473,7 @@ func TestOlderReadersNeverHandOutAMappedNativeWhoseContributorFailedAndClosedItS
 }
 
 func TestReadersActivateOnceTheRegistryHasAValueAReaderOfARegistryNobodyServesParksFailedWaitingLoadWaitsForNothing(t *testing.T) {
+	t.Parallel()
 	started := time.Now()
 	host, errs := rvPlugins(t, HostOptions{}, rvPlugin("@app/reader", func(h FacetHost, _ FacetSelf) error { return rvServeReader(h, rvSum) }))
 	if time.Since(started) >= time.Second {
@@ -502,6 +510,7 @@ func rvFirstGoodCompose(table registries.RegistryTable[any]) (any, error) {
 }
 
 func TestReadersAReaderParkedOnAFirstComposeThatThrewGoesOnAtTheFirstGoodComposition(t *testing.T) {
+	t.Parallel()
 	host, errs := rvPlugins(t, HostOptions{},
 		rvPlugin("@app/sum", func(h FacetHost, _ FacetSelf) error {
 			if err := rvServeSum(h, rvFirstGoodCompose, nil); err != nil {
@@ -530,6 +539,7 @@ func TestReadersAReaderParkedOnAFirstComposeThatThrewGoesOnAtTheFirstGoodComposi
 }
 
 func TestReadersHostRegistryWaitsThroughNoValueUntilAFirstGoodCompositionWokenByItItsWaitThenGone(t *testing.T) {
+	t.Parallel()
 	host, _ := rvPlugins(t, HostOptions{}, rvPlugin("@app/sum", func(h FacetHost, self FacetSelf) error {
 		if err := rvServeSum(h, rvFirstGoodCompose, nil); err != nil {
 			return err
@@ -556,6 +566,7 @@ func TestReadersHostRegistryWaitsThroughNoValueUntilAFirstGoodCompositionWokenBy
 }
 
 func TestReadersOnceLiveALaterThrowingComposeChangesNothingForTheReaderItsValueKeepsTheLastGoodOne(t *testing.T) {
+	t.Parallel()
 	host, _ := rvPlugins(t, HostOptions{}, rvPlugin("@app/sum", func(h FacetHost, self FacetSelf) error {
 		if err := rvServeSum(h, func(table registries.RegistryTable[any]) (any, error) {
 			sum := rvTotalOf(table)
@@ -587,6 +598,7 @@ func TestReadersOnceLiveALaterThrowingComposeChangesNothingForTheReaderItsValueK
 }
 
 func TestReadersMemoryAnEndedReaderIsCollectedWhileTheRegistryLivesItsDeriveAndItsReadLeaveTheValue(t *testing.T) {
+	t.Parallel()
 	reader := exLocal("app.reader-id", contracts.Params{contracts.Prop("id", contracts.Int())}, contracts.Mem("total", contracts.Int()))
 	var made weak.Pointer[attempt]
 	host, _ := rvPlugins(t, HostOptions{}, rvPlugin("@app/sum", func(h FacetHost, self FacetSelf) error {
@@ -622,6 +634,7 @@ type rvOldValue struct {
 }
 
 func TestValuesMemoryDropsAnOlderVersionsMappingOnceItsLastReaderEndedSol(t *testing.T) {
+	t.Parallel()
 	current := rvRegistry(t, "app.version-gc", 2)
 	old := rvRegistry(t, "app.version-gc", 1)
 	reader := exLocal("app.old-reader", contracts.Params{contracts.Prop("id", contracts.Int())}, contracts.Mem("n", contracts.Int()))
@@ -656,6 +669,7 @@ func TestValuesMemoryDropsAnOlderVersionsMappingOnceItsLastReaderEndedSol(t *tes
 type rvBig struct{ payload []float64 }
 
 func TestValuesMemoryKeepsNoOldCompositionOnceItsReadersStoppedWaitingAndNobodyFollowsItOpus(t *testing.T) {
+	t.Parallel()
 	big := rvRegistry(t, "app.big", 1)
 	counter := exLocal("app.counter", contracts.Params{}, contracts.Mem("set", contracts.NewMethod(contracts.Int())))
 	waiting := mustContract(contracts.Local("app.waiting", contracts.LocalDeclaration{Version: 1, Params: contracts.Params{}, Members: []contracts.LocalEntry{}}))
@@ -718,6 +732,7 @@ var _ state.NativeObserver[any] = (*rvEnds)(nil)
 // Pi: "a value an app keeps after `host.close` keeps no closed host, and reads its last composition (Sol, Astra)": the value of
 // `host.registry` kept past `host.close` ends its observation with the host, holds no closed host, and reads its last composition.
 func TestValuesMemoryAValueAnAppKeepsAfterHostCloseKeepsNoClosedHostAndReadsItsLastCompositionSolAstra(t *testing.T) {
+	t.Parallel()
 	kept := rvRegistryOf("app.kept", 1)
 	recorder := &rvEnds{}
 	ctx, cancel := context.WithCancel(background)

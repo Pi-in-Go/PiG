@@ -30,6 +30,7 @@ func (b *fakeBuilder) Build(context.Context, BuilderRequest) (BuilderResult, err
 }
 
 func TestBuilderReadinessJSONHasNoFormatVersion(t *testing.T) {
+	t.Parallel()
 	encoded, err := json.Marshal(BuilderReadiness{Builder: "native", Ready: true})
 	if err != nil {
 		t.Fatal(err)
@@ -40,6 +41,7 @@ func TestBuilderReadinessJSONHasNoFormatVersion(t *testing.T) {
 }
 
 func TestSelectBuilderAutoUsesFirstReadyWithoutExecuting(t *testing.T) {
+	t.Parallel()
 	first := &fakeBuilder{name: "container", readiness: BuilderReadiness{Ready: false, Code: "unavailable", Remedy: "start engine"}}
 	second := &fakeBuilder{name: "native", readiness: BuilderReadiness{Ready: true}}
 	selected, readiness, err := selectBuilder(context.Background(), []BuilderBackend{first, second}, "auto", BuilderRequest{})
@@ -52,6 +54,7 @@ func TestSelectBuilderAutoUsesFirstReadyWithoutExecuting(t *testing.T) {
 }
 
 func TestSelectBuilderExplicitNeverFallsBack(t *testing.T) {
+	t.Parallel()
 	first := &fakeBuilder{name: "container", readiness: BuilderReadiness{Ready: false, Code: "login-required", Remedy: "log in"}}
 	second := &fakeBuilder{name: "native", readiness: BuilderReadiness{Ready: true}}
 	_, _, err := selectBuilder(context.Background(), []BuilderBackend{first, second}, "container", BuilderRequest{})
@@ -64,6 +67,7 @@ func TestSelectBuilderExplicitNeverFallsBack(t *testing.T) {
 }
 
 func TestExecuteBuildHonorsCancellationBeforeExecution(t *testing.T) {
+	t.Parallel()
 	builder := &fakeBuilder{name: "native", readiness: BuilderReadiness{Ready: true}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -74,6 +78,7 @@ func TestExecuteBuildHonorsCancellationBeforeExecution(t *testing.T) {
 }
 
 func TestExecuteBuildDoesNotFallbackAfterExecutionFailure(t *testing.T) {
+	t.Parallel()
 	first := &fakeBuilder{name: "container", readiness: BuilderReadiness{Ready: true}, err: errors.New("build failed")}
 	second := &fakeBuilder{name: "native", readiness: BuilderReadiness{Ready: true}, result: BuilderResult{Artifact: "unexpected"}}
 	_, err := executeBuild(context.Background(), []BuilderBackend{first, second}, "auto", BuilderRequest{})
@@ -86,6 +91,7 @@ func TestExecuteBuildDoesNotFallbackAfterExecutionFailure(t *testing.T) {
 }
 
 func TestSelectBuilderReportsAllAutoRemediation(t *testing.T) {
+	t.Parallel()
 	container := &fakeBuilder{name: "container", readiness: BuilderReadiness{Code: "engine", Message: "engine stopped", Remedy: "start engine"}}
 	native := &fakeBuilder{name: "native", readiness: BuilderReadiness{Code: "source", Message: "source missing", Remedy: "set PIG_SOURCE_ROOT"}}
 	_, _, err := selectBuilder(context.Background(), []BuilderBackend{container, native}, "auto", BuilderRequest{})

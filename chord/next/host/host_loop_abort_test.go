@@ -18,6 +18,7 @@ import (
 var errAborted = errors.New("aborted by the test")
 
 func TestOnAbortFromOutsideASectionIsAHopTheJoinWaitsFor(t *testing.T) {
+	t.Parallel()
 	h := joinHost(t)
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	var ran atomic.Bool
@@ -30,6 +31,7 @@ func TestOnAbortFromOutsideASectionIsAHopTheJoinWaitsFor(t *testing.T) {
 }
 
 func TestOnAbortInASectionQueuesItsWorkAfterTheSection(t *testing.T) {
+	t.Parallel()
 	h := joinHost(t)
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	var order []string
@@ -44,6 +46,7 @@ func TestOnAbortInASectionQueuesItsWorkAfterTheSection(t *testing.T) {
 }
 
 func TestOnAbortOnAnAbortedContextQueuesAtOnce(t *testing.T) {
+	t.Parallel()
 	h := joinHost(t)
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	cancel(errAborted)
@@ -56,6 +59,7 @@ func TestOnAbortOnAnAbortedContextQueuesAtOnce(t *testing.T) {
 }
 
 func TestOnAbortStopKeepsItsWorkFromBeingQueued(t *testing.T) {
+	t.Parallel()
 	h := joinHost(t)
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	var ran atomic.Bool
@@ -71,6 +75,7 @@ func TestOnAbortStopKeepsItsWorkFromBeingQueued(t *testing.T) {
 }
 
 func TestOnAbortListensToASourceOfAnotherPackageToo(t *testing.T) {
+	t.Parallel()
 	h := joinHost(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	ran := make(chan struct{})
@@ -82,6 +87,7 @@ func TestOnAbortListensToASourceOfAnotherPackageToo(t *testing.T) {
 }
 
 func TestOnAbortNowRunsInsideTheCancelThatAbortsTheContext(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	var ran atomic.Bool
 	onAbortNow(ctx, func() { ran.Store(true) })
@@ -92,6 +98,7 @@ func TestOnAbortNowRunsInsideTheCancelThatAbortsTheContext(t *testing.T) {
 }
 
 func TestOnAbortNowRunsOnceAndNotAfterItsStop(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := chordctx.WithCancel(chordctx.Background())
 	var runs atomic.Int32
 	stopped := onAbortNow(ctx, func() { runs.Add(1) })

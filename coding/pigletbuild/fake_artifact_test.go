@@ -42,6 +42,7 @@ func writeFakePigArtifact(t *testing.T, dir, name string) string {
 // target; an explicit Windows output without an extension is refused before
 // the build, since Windows could not start it.
 func TestNativeArtifactPath(t *testing.T) {
+	t.Parallel()
 	windows := Target{OS: "windows", Arch: "amd64"}
 	linux := Target{OS: "linux", Arch: "amd64"}
 	for _, tc := range []struct {

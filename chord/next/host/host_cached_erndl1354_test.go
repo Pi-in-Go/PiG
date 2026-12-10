@@ -18,6 +18,7 @@ import (
 // self.Cache loads at activation, updates synchronously on commit adoption, exposes via a `cached` member
 // on references, and supports synchronous tx.Check step checks over own and referenced caches without failing the object.
 func TestCachedTableAndCachedMemberHostERNDL1354(t *testing.T) {
+	t.Parallel()
 	itemsTable, err := store.DefineTable("items", store.TableOptions{
 		Version: 1,
 		Columns: []store.ColumnProp{
@@ -212,6 +213,7 @@ func TestCachedTableAndCachedMemberHostERNDL1354(t *testing.T) {
 // cache.Subscribe receives each commit's changes after every cache of the commit adopted it; a panicking
 // listener is removed and reported as listener_error while the commit stands; and subscribing on an ended cache fails.
 func TestCachedTableChangeFeedHostERNDL1354(t *testing.T) {
+	t.Parallel()
 	notesTable, err := store.DefineTable("notes", store.TableOptions{
 		Version: 1,
 		Columns: []store.ColumnProp{
@@ -321,6 +323,7 @@ func TestCachedTableChangeFeedHostERNDL1354(t *testing.T) {
 }
 
 func TestSubscribeCommitMultiTableAndPanicERNDL1389(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := memoryStore(t)
 	defer func() { _ = st.Close(ctx) }()

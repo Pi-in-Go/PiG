@@ -20,6 +20,7 @@ import (
 // wire hold")' of packages/chord/test/remote/remote-object.test.ts (Pi 47e9d74f9 + 90ed3e3b1).
 
 func TestReferencesSharingOneWireHoldAcceptedDifferences(t *testing.T) {
+	t.Parallel()
 	// remote-object.test.ts: references sharing one wire hold › the accepted differences › presence and activity at the provider: one entry and count per hold; a non-final release changes neither
 	t.Run("presence and activity at the provider: one entry and count per hold; a non-final release changes neither", func(t *testing.T) {
 		hosts := linked(t, func(host FacetHost) error { _, err := serveNotes(host, nil); return err }, linkedOptions{})
@@ -165,6 +166,7 @@ func TestReferencesSharingOneWireHoldAcceptedDifferences(t *testing.T) {
 // one between two references: each reference's watch gets the hold's commits in commit order, whichever reference's
 // callback runs first.
 func TestRemoteObjectWatchesGetTheHoldsCommitsInCommitOrder(t *testing.T) {
+	t.Parallel()
 	rig := rhProvider(t)
 	a := rhHoldRef(t, rig.Client, Notes, rhNotes("S1"))
 	b := rhHoldRef(t, rig.Client, Notes, rhNotes("S1"))

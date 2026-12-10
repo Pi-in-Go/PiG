@@ -14,6 +14,7 @@ import (
 // share one wire hold")' of packages/chord/test/remote/remote-object.test.ts (Pi 47e9d74f9 + 90ed3e3b1).
 
 func TestReferencesSharingOneWireHoldAdmission(t *testing.T) {
+	t.Parallel()
 	// remote-object.test.ts: references sharing one wire hold › admission (accepted difference 2) › a relay's authorize turned false after A is held: B joins with no hold upstream and no authorization
 	t.Run("a relay's authorize turned false after A is held: B joins with no hold upstream and no authorization", func(t *testing.T) {
 		var allowed atomic.Bool

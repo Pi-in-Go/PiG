@@ -57,6 +57,7 @@ func waitMember(tab *reloadTab, name, member, want string) {
 }
 
 func TestAServerPluginsObjectHoldsTheTypesTheGoServerServesOverTheNodeHostsLinkAsTheServer(t *testing.T) {
+	t.Parallel()
 	tab := startReloadTab(t)
 	s := startReload(t, map[string]map[string]string{"lang": {"server.ts": languagePlugin, "web.ts": languageWeb}})
 	tab.signIn(s)

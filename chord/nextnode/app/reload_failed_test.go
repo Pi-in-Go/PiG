@@ -10,6 +10,7 @@ import (
 // are in reload_web_test.go. Through a real page in Chromium (reload_web_support_test.go), as Pi's.
 
 func TestAReloadWhoseNewCodeFailsKeepsAWorkerPluginWhoseNewBuildEvaluationSetupFailsOnItsOldCodeThePageUntouched(t *testing.T) {
+	t.Parallel()
 	for _, broken := range []string{"build", "evaluation", "setup"} {
 		t.Run(broken, func(t *testing.T) {
 			tab := startReloadTab(t)
@@ -49,6 +50,7 @@ func TestAReloadWhoseNewCodeFailsKeepsAWorkerPluginWhoseNewBuildEvaluationSetupF
 // it; its native then fails to open. A runtime state (§21: failed opens stay per object after the commit): the old code is gone, the
 // page shows the failure with the last values, and the next fix applies.
 func TestAReloadWhoseNewCodeFailsShowsAFailureWithTheLastValuesWhenNewCodePassesStagingAndFailsAtActivationUntilAFix(t *testing.T) {
+	t.Parallel()
 	tab := startReloadTab(t)
 	s := startReload(t, map[string]map[string]string{
 		"latch":   latchPlugin(t),

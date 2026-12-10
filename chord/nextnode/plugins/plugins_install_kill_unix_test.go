@@ -20,6 +20,7 @@ import (
 // ignores it is killed once the stop grace (five seconds) has passed; the install returns the abort's reason then, not when the command chooses to end. Pi sends
 // SIGTERM and never kills. The fake npm ignores SIGTERM and runs until killed.
 func TestInstallDependenciesKillsACommandThatIgnoresTheAbortsSigtermAfterTheStopGrace(t *testing.T) {
+	t.Parallel()
 	tools := tempRoot(t)
 	root := tempRoot(t)
 	writePlugin(t, root, "deps", "@test/deps", map[string]string{}, nil)

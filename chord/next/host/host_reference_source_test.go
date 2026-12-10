@@ -108,6 +108,7 @@ func rootReplacement(value float64) []any {
 // Own test, mirrors reference-source.test.ts › following the live attempt › passes the member's frames on as they are, and
 // keeps a derive member lazy while nothing watches it.
 func TestReferenceSourceFollowingTheLiveAttemptPassesTheMembersFramesOnAsTheyAreAndKeepsADeriveMemberLazyWhileNothingWatchesIt(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	doc := newMemberDoc(h.batch, memberCount(0))
 	count, computes := h.counting(t, doc, -1)
@@ -147,6 +148,7 @@ func TestReferenceSourceFollowingTheLiveAttemptPassesTheMembersFramesOnAsTheyAre
 // with no extra hop (`expect(lists[0]).toBe(own[0])`): the watch of the member source and the watch of the bound document
 // get the same ops.
 func TestReferenceSourcePassesTheBoundDocumentsFramesOnWithoutACopy(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	doc := newMemberDoc(h.batch, memberCount(0))
 	m := h.member(doc)
@@ -165,6 +167,7 @@ func TestReferenceSourcePassesTheBoundDocumentsFramesOnWithoutACopy(t *testing.T
 // Own test, mirrors reference-source.test.ts › a failed object's members › keep their last values and get the failure
 // once; a new watch opens at the last value (slice 6a §1.4): failed, then re-bound by the retried attempt.
 func TestReferenceSourceAFailedObjectsMembersKeepTheirLastValuesAndGetTheFailureOnceANewWatchOpensAtTheLastValue(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	doc, retried := newMemberDoc(h.batch, memberCount(0)), newMemberDoc(h.batch, memberCount(0))
 	count, _ := h.counting(t, doc, -1)
@@ -196,6 +199,7 @@ func TestReferenceSourceAFailedObjectsMembersKeepTheirLastValuesAndGetTheFailure
 // Own test, mirrors reference-source.test.ts › re-binding when a new attempt goes live › recovers a consumer's derive that
 // failed on the provider's earlier error, and the derives downstream.
 func TestReferenceSourceRebindingRecoversAConsumersDeriveThatFailedOnTheProvidersEarlierErrorAndTheDerivesDownstream(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	first, second := newMemberDoc(h.batch, memberCount(0)), newMemberDoc(h.batch, memberCount(1))
 	count, _ := h.counting(t, first, 1)
@@ -230,6 +234,7 @@ func TestReferenceSourceRebindingRecoversAConsumersDeriveThatFailedOnTheProvider
 // Own test, mirrors reference-source.test.ts › re-binding when a new attempt goes live › re-binds a consumer's derive over a
 // retried provider's derive member, and its watches get frames again.
 func TestReferenceSourceRebindingRebindsAConsumersDeriveOverARetriedProvidersDeriveMemberAndItsWatchesGetFramesAgain(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	first, second := newMemberDoc(h.batch, memberCount(0)), newMemberDoc(h.batch, memberCount(0))
 	count, _ := h.counting(t, first, -1)
@@ -263,6 +268,7 @@ func TestReferenceSourceRebindingRebindsAConsumersDeriveOverARetriedProvidersDer
 // Own test, mirrors reference-source.test.ts › re-binding when a new attempt goes live › sends one frame from the last value
 // when the new attempt's member differs.
 func TestReferenceSourceRebindingSendsOneFrameFromTheLastValueWhenTheNewAttemptsMemberDiffers(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	label := func(text string) *state.Derive {
 		return h.derive(t, nil, func([]any) (delta.JsonValue, error) { return text, nil })
@@ -281,6 +287,7 @@ func TestReferenceSourceRebindingSendsOneFrameFromTheLastValueWhenTheNewAttempts
 // Own test, mirrors reference-source.test.ts › subscribers, directly › are fed the member's calls: a failure, then its
 // recovery at the re-bind as a root replacement.
 func TestReferenceSourceSubscribersDirectlyAreFedTheMembersCallsAFailureThenItsRecoveryAtTheRebindAsARootReplacement(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	first, second := newMemberDoc(h.batch, memberCount(0)), newMemberDoc(h.batch, memberCount(2))
 	count, _ := h.counting(t, first, 2)
@@ -305,6 +312,7 @@ func TestReferenceSourceSubscribersDirectlyAreFedTheMembersCallsAFailureThenItsR
 // Own test, mirrors reference-source.test.ts › a member the new attempt's variant lacks › fails: its watch gets one failure
 // call and stays open, reads fail invalid/member; a later attempt brings it back.
 func TestReferenceSourceAMemberTheNewAttemptsVariantLacksFailsItsWatchGetsOneFailureCallAndStaysOpenAndALaterAttemptBringsItBack(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	m := h.member(state.NewConstant(float64(1)))
 	calls := nexttest.ChangesOf(h.watch(t, m))
@@ -336,6 +344,7 @@ func TestReferenceSourceAMemberTheNewAttemptsVariantLacksFailsItsWatchGetsOneFai
 // Own test, mirrors reference-source.test.ts › an ended object's members › mark the derives over them: a consumer's derive
 // keeps no cached value, its read fails released; and the watches of the member end `ended`.
 func TestReferenceSourceAnEndedObjectsMembersMarkTheDerivesOverThemAndEndTheirWatches(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	m := h.member(state.NewConstant(float64(4)))
 	twice := h.times(t, m, 2)
@@ -364,6 +373,7 @@ func TestReferenceSourceAnEndedObjectsMembersMarkTheDerivesOverThemAndEndTheirWa
 // Own test: a watch opened on a failed member starts at its last good value and its first call is the failure; one with
 // no last value cannot open (member-source.ts `openWatch`, as `Source.openWatch` starts one).
 func TestReferenceSourceAWatchOpenedOnAFailedMemberStartsAtItsLastGoodValueAndGetsTheFailureFirst(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	doc := newMemberDoc(h.batch, memberCount(1))
 	count, _ := h.counting(t, doc, 9)
@@ -395,6 +405,7 @@ func TestReferenceSourceAWatchOpenedOnAFailedMemberStartsAtItsLastGoodValueAndGe
 // Own test, mirrors reference-source.test.ts › member sources and memory › a failed attempt is collected after a retry while
 // the object, its member source and a retained watch live.
 func TestReferenceSourceAFailedAttemptIsCollectedAfterARebindWhileTheMemberSourceAndARetainedWatchLive(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	second := newMemberDoc(h.batch, memberCount(0))
 	next, _ := h.counting(t, second, -1)
@@ -420,6 +431,7 @@ func TestReferenceSourceAFailedAttemptIsCollectedAfterARebindWhileTheMemberSourc
 // Own test, mirrors reference-source.test.ts › member sources and memory › an ended object's member sources are collected
 // with it.
 func TestReferenceSourceAnEndedObjectsMemberSourcesAreCollectedWithIt(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	ref := func() weak.Pointer[referenceSource] {
 		doc := newMemberDoc(h.batch, memberCount(0))
@@ -438,6 +450,7 @@ func TestReferenceSourceAnEndedObjectsMemberSourcesAreCollectedWithIt(t *testing
 // Own test of referenceSource.OpenWatch (member-source.ts `openWatch`: `watch.observeAbort`): aborting the context a watch was
 // opened with ends it `aborted`, and it stops following the member source.
 func TestReferenceSourceAWatchEndsAbortedWithItsContextAndStopsFollowing(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	m := h.member(newMemberDoc(h.batch, memberCount(0)))
 	abort, cancel := chordctx.WithCancel(memberBackground)
@@ -620,6 +633,7 @@ func msFailRetry(t testing.TB, host Host, self Self, failure *data.ChordError, r
 // reference-source.test.ts › following the live attempt › passes the member's frames on as they are, and keeps a derive member
 // lazy while nothing watches it.
 func TestHostReferenceSourceFollowingTheLiveAttemptPassesTheMembersFramesOnAsTheyAreAndKeepsADeriveMemberLazyWhileNothingWatchesIt(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	s := msServe(t, loadedOptions{Telemetry: meter.Telemetry})
 	nexttest.RequireJSONEqual(t, kmMember(t, s.Store, "count"), float64(0))
@@ -663,6 +677,7 @@ func TestHostReferenceSourceFollowingTheLiveAttemptPassesTheMembersFramesOnAsThe
 // reference-source.test.ts › a failed object's members › keep their last values and get the failure once; a new watch opens
 // at the last value (slice 6a §1.4).
 func TestHostReferenceSourceAFailedObjectsMembersKeepTheirLastValuesAndGetTheFailureOnceANewWatchOpensAtTheLastValue(t *testing.T) {
+	t.Parallel()
 	s := msServe(t, loadedOptions{})
 	msAdd(t, s.Store, "a")
 	counted := kmWatch(t, s.Store.Member("count"))
@@ -700,6 +715,7 @@ func TestHostReferenceSourceAFailedObjectsMembersKeepTheirLastValuesAndGetTheFai
 // reference-source.test.ts › a failed object's members › re-exposed from another object hold with the re-exposing object;
 // the provider's source goes on.
 func TestHostReferenceSourceReExposedFromAnotherObjectHoldWithTheReExposingObjectTheProvidersSourceGoesOn(t *testing.T) {
+	t.Parallel()
 	note := contracts.Obj(contracts.Prop("title", contracts.Str()))
 	memo, err := documents.DefineDocument("memo", documents.DocumentOptions{
 		Schema: note, Version: 1, Keyed: true, Initial: func() *delta.JsonObject { return jsonObject("title", "") },
@@ -780,6 +796,7 @@ func TestHostReferenceSourceReExposedFromAnotherObjectHoldWithTheReExposingObjec
 // reference-source.test.ts › the window of a live failure › every member follows on while an admitted commit of the object
 // runs, then all hold (audit A10).
 func TestHostReferenceSourceTheWindowOfALiveFailureEveryMemberFollowsOnWhileAnAdmittedCommitOfTheObjectRunsThenAllHold(t *testing.T) {
+	t.Parallel()
 	counter := kmDefine("counter", documents.DocumentOptions{})
 	persisted := kmDefine("own", documents.DocumentOptions{
 		Persist: true, CheckpointWhen: func(*delta.JsonObject, []delta.Op, documents.CheckpointInfo) bool { return false },
@@ -853,6 +870,7 @@ func TestHostReferenceSourceTheWindowOfALiveFailureEveryMemberFollowsOnWhileAnAd
 // reference-source.test.ts › re-binding when a new attempt goes live › recovers a consumer's derive that failed on the
 // provider's earlier error, and the derives downstream.
 func TestHostReferenceSourceRebindingRecoversAConsumersDeriveThatFailedOnTheProvidersEarlierErrorAndTheDerivesDownstream(t *testing.T) {
+	t.Parallel()
 	counted := mustContract(contracts.Local("app.counted", contracts.LocalDeclaration{
 		Params:  contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("count", contracts.Int()), contracts.Mem("add", contracts.NewMethod(contracts.Str()))},
@@ -914,6 +932,7 @@ func TestHostReferenceSourceRebindingRecoversAConsumersDeriveThatFailedOnTheProv
 // reference-source.test.ts › re-binding when a new attempt goes live › re-binds a consumer's derive over a retried provider's
 // derive member, and its watches get frames again.
 func TestHostReferenceSourceRebindingReBindsAConsumersDeriveOverARetriedProvidersDeriveMemberAndItsWatchesGetFramesAgain(t *testing.T) {
+	t.Parallel()
 	s := msServe(t, loadedOptions{})
 	viewer, err := s.Host.Get(background, msViewer, jsonObject(), GetOptions{})
 	must(t, err)
@@ -943,6 +962,7 @@ func TestHostReferenceSourceRebindingReBindsAConsumersDeriveOverARetriedProvider
 // reference-source.test.ts › re-binding when a new attempt goes live › sends one frame from the last value when the new
 // attempt's member differs.
 func TestHostReferenceSourceRebindingSendsOneFrameFromTheLastValueWhenTheNewAttemptsMemberDiffers(t *testing.T) {
+	t.Parallel()
 	shown := mustContract(contracts.Local("app.shown", contracts.LocalDeclaration{
 		Params:  contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("label", contracts.Str())},
@@ -1070,6 +1090,7 @@ func (s *msSubscriber) EndAfterDelivery()      { s.push("ended") }
 // reference-source.test.ts › subscribers, directly › are fed the member's calls: a failure, then its recovery at the re-bind
 // as a root replacement.
 func TestHostReferenceSourceSubscribersDirectlyAreFedTheMembersCallsAFailureThenItsRecoveryAtTheRebindAsARootReplacement(t *testing.T) {
+	t.Parallel()
 	counted := mustContract(contracts.Local("app.counted", contracts.LocalDeclaration{
 		Params:  contracts.Params{},
 		Version: 1, Members: []contracts.LocalEntry{contracts.Mem("count", contracts.Int()), contracts.Mem("add", contracts.NewMethod(contracts.Str()))},
@@ -1125,6 +1146,7 @@ func TestHostReferenceSourceSubscribersDirectlyAreFedTheMembersCallsAFailureThen
 // reference-source.test.ts › a member the new attempt's variant lacks › fails: its watch gets one failure call and stays open,
 // reads throw invalid/member; a later attempt brings it back.
 func TestHostReferenceSourceAMemberTheNewAttemptsVariantLacksFailsItsWatchGetsOneFailureCallAndStaysOpenReadsThrowInvalidMemberALaterAttemptBringsItBack(t *testing.T) {
+	t.Parallel()
 	two := mustContract(contracts.Remote("app.two", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{},
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return serverAddress(), nil },
@@ -1188,6 +1210,7 @@ func TestHostReferenceSourceAMemberTheNewAttemptsVariantLacksFailsItsWatchGetsOn
 // reference-source.test.ts › an ended object's members › mark the derives over them: a consumer's derive keeps no cached value,
 // its read throws released.
 func TestHostReferenceSourceAnEndedObjectsMembersMarkTheDerivesOverThemALiveConsumersDeriveComputesOnceMoreOnTheLastValue(t *testing.T) {
+	t.Parallel()
 	paged := mustContract(contracts.Local("app.paged", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
 		Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
@@ -1241,6 +1264,7 @@ func TestHostReferenceSourceAnEndedObjectsMembersMarkTheDerivesOverThemALiveCons
 }
 
 func TestHostReferenceSourceAnEndedObjectsMembersReExposedKeepTheLastValueAWatchThroughItEndsWithTheDependencyANewOneOpensAtThatValue(t *testing.T) {
+	t.Parallel()
 	paged := mustContract(contracts.Local("app.paged", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Int())},
 		Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
@@ -1288,6 +1312,7 @@ func TestHostReferenceSourceAnEndedObjectsMembersReExposedKeepTheLastValueAWatch
 // reference-source.test.ts › member sources and memory › a failed attempt is collected after a retry while the object, its
 // member source and a retained watch live.
 func TestHostReferenceSourceAFailedAttemptIsCollectedAfterARetryWhileTheObjectItsMemberSourceAndARetainedWatchLive(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var attempts []weak.Pointer[attempt]
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -1330,6 +1355,7 @@ func TestHostReferenceSourceAFailedAttemptIsCollectedAfterARetryWhileTheObjectIt
 
 // reference-source.test.ts › member sources and memory › an ended object's member sources are collected with it.
 func TestHostReferenceSourceAnEndedObjectsMemberSourcesAreCollectedWithIt(t *testing.T) {
+	t.Parallel()
 	var refs []weak.Pointer[referenceSource]
 	func() {
 		s := msServe(t, loadedOptions{})
@@ -1347,6 +1373,7 @@ func TestHostReferenceSourceAnEndedObjectsMemberSourcesAreCollectedWithIt(t *tes
 // reference-source.test.ts › what a reference keeps (decision "References are the only indirection") › keeps nothing of an
 // ended instance while it waits with an open watch, its failure's error included.
 func TestHostReferenceSourceWhatAReferenceKeepsKeepsNothingOfAnEndedInstanceWhileItWaitsWithAnOpenWatchItsFailuresErrorIncluded(t *testing.T) {
+	t.Parallel()
 	count := mustContract(contracts.Local("app.kept", contracts.LocalDeclaration{
 		Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -1420,6 +1447,7 @@ func TestHostReferenceSourceWhatAReferenceKeepsKeepsNothingOfAnEndedInstanceWhil
 // reference-source.test.ts › what a reference keeps (decision "References are the only indirection") › never takes values
 // from an instance it never attached to: a reference made while its object is failed has none.
 func TestHostReferenceSourceWhatAReferenceKeepsNeverTakesValuesFromAnInstanceItNeverAttachedToAReferenceMadeWhileItsObjectIsFailedHasNone(t *testing.T) {
+	t.Parallel()
 	s := msServe(t, loadedOptions{})
 	msAdd(t, s.Store, "a")
 	counted := kmWatch(t, s.Store.Member("count"))
@@ -1439,6 +1467,7 @@ func TestHostReferenceSourceWhatAReferenceKeepsNeverTakesValuesFromAnInstanceItN
 // reference-source.test.ts › what a reference keeps (decision "References are the only indirection") › computes a consumer's
 // derive over a watched reference member once per commit (cost guard).
 func TestHostReferenceSourceWhatAReferenceKeepsComputesAConsumersDeriveOverAWatchedReferenceMemberOncePerCommitCostGuard(t *testing.T) {
+	t.Parallel()
 	meter := nexttest.Metered(t)
 	s := msServe(t, loadedOptions{Telemetry: meter.Telemetry})
 	viewer, err := s.Host.Get(background, msViewer, jsonObject(), GetOptions{})
@@ -1466,6 +1495,7 @@ func TestHostReferenceSourceWhatAReferenceKeepsComputesAConsumersDeriveOverAWatc
 // reference-source.test.ts › a reference keeps the last values of its attached instance's variant (final review) › keeps an
 // unread member of a remote contract served on its host when the type is removed (Astra).
 func TestHostReferenceSourceAReferenceKeepsTheLastValuesOfItsAttachedInstancesVariantKeepsAnUnreadMemberOfARemoteContractServedOnItsHostWhenTheTypeIsRemovedAstra(t *testing.T) {
+	t.Parallel()
 	typ := mustContract(contracts.Remote("app.remote-unread", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{},
 		HostAddress: func(*delta.JsonObject) (contracts.Address, error) { return serverAddress(), nil },
@@ -1494,6 +1524,7 @@ func TestHostReferenceSourceAReferenceKeepsTheLastValuesOfItsAttachedInstancesVa
 // reference-source.test.ts › a failed object lets its ended instance go (final review) › collects the instance while a
 // reference keeps its last value with an open watch (Astra, GC).
 func TestHostReferenceSourceAFailedObjectLetsItsEndedInstanceGoCollectsTheInstanceWhileAReferenceKeepsItsLastValueWithAnOpenWatchAstraGC(t *testing.T) {
+	t.Parallel()
 	typ := mustContract(contracts.Local("app.failed-gc", contracts.LocalDeclaration{
 		Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -1552,6 +1583,7 @@ func msUnseen(t *testing.T) (batch *state.Batch, source *referenceSource, seen *
 // reference-source.test.ts: a member its reference has not seen › starts and opens watches as on a fresh failed snapshot:
 // the failure, no last value from before (Pi main 47e9d74f9)
 func TestReferenceSourceUnseenStartsAndOpensWatchesAsOnAFreshFailedSnapshotTheFailureNoLastValueFromBefore(t *testing.T) {
+	t.Parallel()
 	_, source, _ := msUnseen(t)
 	start := source.Start()
 	if start.Kind != state.StartFailed || start.Error == nil || start.Error.Error() != "x threw" || start.HasLast {
@@ -1565,6 +1597,7 @@ func TestReferenceSourceUnseenStartsAndOpensWatchesAsOnAFreshFailedSnapshotTheFa
 // reference-source.test.ts: a member its reference has not seen › held or vanished, keeps no last value from before either
 // (Pi main 47e9d74f9)
 func TestReferenceSourceUnseenHeldOrVanishedKeepsNoLastValueFromBeforeEither(t *testing.T) {
+	t.Parallel()
 	heldBatch, held, _ := msUnseen(t)
 	replicaCommit(t, heldBatch, func() { held.hold() })
 	if start := held.Start(); start.Kind != state.StartFailed || start.HasLast {
@@ -1581,6 +1614,7 @@ func TestReferenceSourceUnseenHeldOrVanishedKeepsNoLastValueFromBeforeEither(t *
 // reference-source.test.ts: a member its reference has not seen › once seen, starts at the member's last value, and stays
 // seen (Pi main 47e9d74f9)
 func TestReferenceSourceUnseenOnceSeenStartsAtTheMembersLastValueAndStaysSeen(t *testing.T) {
+	t.Parallel()
 	_, source, seen := msUnseen(t)
 	*seen = true
 	if start := source.Start(); start.Kind != state.StartFailed || !start.HasLast || start.Last != 7.0 {
@@ -1597,6 +1631,7 @@ func TestReferenceSourceUnseenOnceSeenStartsAtTheMembersLastValueAndStaysSeen(t 
 // reference-source.test.ts: an ended reference's source (ERNDL-1536) › reads, before its end, the bound member's value,
 // its held value while its target failed, its own failure; keeps it.
 func TestHostReferenceSourceAnEndedReferencesSourceReadsBeforeItsEndAndKeepsIt(t *testing.T) {
+	t.Parallel()
 	batch := state.NewBatch(func(state.BatchError) {}, nil)
 	endErr := data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: "app.x: released"}, nil)
 	bound := newReferenceSource(batch, nil, msNone{}, nil)
@@ -1642,6 +1677,7 @@ func TestHostReferenceSourceAnEndedReferencesSourceReadsBeforeItsEndAndKeepsIt(t
 // reference-source.test.ts: an ended reference's source (ERNDL-1536) › keeps the state it is handed at its end, marks
 // its dependents (an admission learns of the end so), ends its subscribers.
 func TestHostReferenceSourceAnEndedReferencesSourceKeepsHandedStateMarksDependentsEndsSubscribers(t *testing.T) {
+	t.Parallel()
 	batch := state.NewBatch(func(state.BatchError) {}, nil)
 	endErr := data.NewChordError(data.ChordErrorInit{Code: data.CodeReleased, Message: "app.x: released"}, nil)
 	source := newReferenceSource(batch, nil, msNone{}, nil)

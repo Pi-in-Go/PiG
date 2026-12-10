@@ -8,7 +8,10 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math/rand/v2"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/ai"
@@ -40,24 +43,13 @@ func TestGetTextOutputMatchesPi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imageData := func() string {
-		width, height := 1+rng.IntN(300), 1+rng.IntN(300)
-		img := image.NewRGBA(image.Rect(0, 0, width, height))
-		var encoded bytes.Buffer
-		switch rng.IntN(7) {
-		case 0, 1:
-			_ = png.Encode(&encoded, img)
-		case 2:
-			_ = jpeg.Encode(&encoded, img, nil)
-		case 3:
-			_ = gif.Encode(&encoded, img, nil)
-		case 4:
-			encoded.Write(webp)
-		case 5:
-			encoded.WriteString(pick("garbage", "\x89PNG\r\n\x1a\n", "\xff\xd8\xff", "GIF89a"))
-		}
-		return base64.StdEncoding.EncodeToString(encoded.Bytes())
+	type imgSpec struct {
+		caseIdx, blockIdx int
+		width, height     int
+		kind              int
+		garbage           string
 	}
+	var imgSpecs []imgSpec
 	text := func() string {
 		var b strings.Builder
 		for range rng.IntN(6) {
@@ -65,21 +57,54 @@ func TestGetTextOutputMatchesPi(t *testing.T) {
 		}
 		return b.String()
 	}
-	var cases []textOutputCase
-	for range 2500 {
+	cases := make([]textOutputCase, 0, 2500)
+	for ci := range 2500 {
 		c := textOutputCase{ShowImages: rng.IntN(2) == 0, Images: pick("", "kitty", "iterm2")}
 		for range rng.IntN(5) {
 			if rng.IntN(2) == 0 {
 				c.Content = append(c.Content, textOutputBlock{Type: "text", Text: text()})
 				continue
 			}
-			c.Content = append(c.Content, textOutputBlock{Type: "image", Data: imageData(), MimeType: pick("image/png", "image/jpeg", "image/gif", "image/webp", "image/png", "", "image/unknown", "image/bmp")})
+			spec := imgSpec{caseIdx: ci, blockIdx: len(c.Content), width: 1 + rng.IntN(300), height: 1 + rng.IntN(300), kind: rng.IntN(7)}
+			if spec.kind == 5 {
+				spec.garbage = pick("garbage", "\x89PNG\r\n\x1a\n", "\xff\xd8\xff", "GIF89a")
+			}
+			imgSpecs = append(imgSpecs, spec)
+			c.Content = append(c.Content, textOutputBlock{Type: "image", MimeType: pick("image/png", "image/jpeg", "image/gif", "image/webp", "image/png", "", "image/unknown", "image/bmp")})
 		}
 		cases = append(cases, c)
 	}
+	var nextImg atomic.Int64
+	var imgWG sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), max(1, len(imgSpecs))) {
+		imgWG.Go(func() {
+			for {
+				i := int(nextImg.Add(1)) - 1
+				if i >= len(imgSpecs) {
+					return
+				}
+				spec := imgSpecs[i]
+				var encoded bytes.Buffer
+				switch spec.kind {
+				case 0, 1:
+					_ = png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, spec.width, spec.height)))
+				case 2:
+					_ = jpeg.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, spec.width, spec.height)), nil)
+				case 3:
+					_ = gif.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, spec.width, spec.height)), nil)
+				case 4:
+					encoded.Write(webp)
+				case 5:
+					encoded.WriteString(spec.garbage)
+				}
+				cases[spec.caseIdx].Content[spec.blockIdx].Data = base64.StdEncoding.EncodeToString(encoded.Bytes())
+			}
+		})
+	}
+	imgWG.Wait()
 
 	var want []string
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/render_text_output_oracle_golden.json.gz", `
 const { setCapabilities } = await load("pi-tui/index.js");
 const { getTextOutput } = await load("pi-coding-agent/core/tools/render-utils.js");
 const out = [];

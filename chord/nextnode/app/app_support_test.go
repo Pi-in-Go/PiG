@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	chordhttp "github.com/Pi-in-Go/PiG/chord/nextnode/http"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins"
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
+	"github.com/Pi-in-Go/PiG/internal/browsertest"
 )
 
 // Test support for StartServer and StartWorker (Pi's test/node/app/support.ts): an app started in a temporary data directory with a
@@ -35,6 +38,14 @@ var (
 	testOwner  = delta.JsonObjectOf("kind", "owner")
 )
 
+var (
+	activeServers atomic.Int64
+	sharedBrowser browsertest.Shared
+	// serverSlots bounds concurrent live StartServer instances so parallel tests on
+	// high-core hosts (e.g. 96 cores) do not exhaust per-user inotify watch limits.
+	serverSlots = make(chan struct{}, 16)
+)
+
 func TestMain(m *testing.M) {
 	switch os.Getenv(appFixtureEnv) {
 	case "worker":
@@ -44,7 +55,15 @@ func TestMain(m *testing.M) {
 		runSeamChild()
 		return
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	sharedBrowser.Close()
+	if code == 0 {
+		if leaked := waitForNoGoroutinesOf("chord/nextnode/app.", "chord/nextnode/http.", "chord/nextnode/workers.", "chord/nextnode/plugins."); len(leaked) > 0 {
+			fmt.Fprintf(os.Stderr, "goroutines outlive the server:\n%s\n", strings.Join(leaked, "\n\n"))
+			code = 1
+		}
+	}
+	os.Exit(code)
 }
 
 // apiModules are the tests' API as the server and the fixture worker have it.
@@ -198,13 +217,21 @@ func startUnbuilt(t testing.TB, plugins map[string]map[string]string, edit func(
 	for dir, files := range plugins {
 		writePlugin(t, options.Root, dir, "@test/"+dir, files)
 	}
+	serverSlots <- struct{}{}
+	activeServers.Add(1)
 	app, err := StartServer(options, background)
 	if err != nil {
+		activeServers.Add(-1)
+		<-serverSlots
 		t.Fatal(err)
 	}
 	// Registered first, so it runs after the close and the join: no goroutine of the app, its HTTP component, its workers or its plugins outlives it.
+	// When other parallel tests still have live servers, TestMain enforces the same leak check once all tests finish.
 	t.Cleanup(func() {
-		noGoroutinesOf(t, "chord/nextnode/app.", "chord/nextnode/http.", "chord/nextnode/workers.", "chord/nextnode/plugins.")
+		<-serverSlots
+		if activeServers.Add(-1) == 0 {
+			noGoroutinesOf(t, "chord/nextnode/app.", "chord/nextnode/http.", "chord/nextnode/workers.", "chord/nextnode/plugins.")
+		}
 	})
 	t.Cleanup(func() { closeAndWait(t, app) })
 	// Runs before the close: a started app that ran its test reported nothing. An app the test closed itself is not asked: a close

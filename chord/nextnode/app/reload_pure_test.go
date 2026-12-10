@@ -26,6 +26,7 @@ func expectEqual(t testing.TB, what string, got, want any) {
 func isFailedFrame(frame string) bool { return strings.HasPrefix(frame, `"failed`) }
 
 func TestAReloadOfPureCodeStaysLiveWhileARunningCallFinishesOnTheOldCodeThenShowsTheNewCodesSnapshot(t *testing.T) {
+	t.Parallel()
 	for _, placement := range []string{"worker", "server"} {
 		t.Run("on the "+placement, func(t *testing.T) {
 			tab := startReloadTab(t)
@@ -118,6 +119,7 @@ func TestAReloadOfPureCodeStaysLiveWhileARunningCallFinishesOnTheOldCodeThenShow
 // The audit's F1, as decided (decision "Reload restarts every affected object"): the server object restarts; its successor's hold of
 // the worker object starts `loading`, so the view shows `loading` once, then the new code.
 func TestAReloadOfPureCodeShowsLoadingOnceThenTheNewCodeForAPureServerObjectOverAWorkerObjectWhenOnlyItReloads(t *testing.T) {
+	t.Parallel()
 	tab := startReloadTab(t)
 	s := startReload(t, map[string]map[string]string{
 		"latch":   latchPlugin(t),

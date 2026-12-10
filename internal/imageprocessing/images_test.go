@@ -80,6 +80,7 @@ func decodeBoundsJPEG(t *testing.T, b []byte) (w, h int) {
 }
 
 func TestNormalizeToolResultImagesResizesBeforeHistory(t *testing.T) {
+	t.Parallel()
 	input := makePNGImage(t, 2200, 1100, color.RGBA{10, 20, 30, 255})
 	result := agent.AgentToolResult{
 		Content: []ai.ToolResultMessageContent{ai.TextContent{Text: "screenshot"}, ai.ImageContent{
@@ -121,6 +122,7 @@ func TestNormalizeToolResultImagesResizesBeforeHistory(t *testing.T) {
 // BMP is converted to PNG and reports the conversion; only the resize is
 // skipped. A supported format with resize disabled passes through untouched.
 func TestNormalizeToolResultImagesConvertsWhenAutoResizeDisabled(t *testing.T) {
+	t.Parallel()
 	bmpBytes := makeBMPImage(t, 6, 6, color.RGBA{200, 50, 50, 255})
 	result := agent.AgentToolResult{
 		Content: []ai.ToolResultMessageContent{ai.TextContent{Text: "shot"}, ai.ImageContent{MimeType: "image/bmp", Data: base64.StdEncoding.EncodeToString(bmpBytes)}},
@@ -144,6 +146,7 @@ func TestNormalizeToolResultImagesConvertsWhenAutoResizeDisabled(t *testing.T) {
 // processImage's convertedHint. Supported inputs re-encoded only for size do
 // not report a conversion.
 func TestNormalizeToolResultImagesEmitsConversionHint(t *testing.T) {
+	t.Parallel()
 	bmpBytes := makeBMPImage(t, 6, 6, color.RGBA{200, 50, 50, 255})
 	result := agent.AgentToolResult{
 		Content: []ai.ToolResultMessageContent{ai.TextContent{Text: "shot"}, ai.ImageContent{MimeType: "image/bmp", Data: base64.StdEncoding.EncodeToString(bmpBytes)}},
@@ -160,6 +163,7 @@ func TestNormalizeToolResultImagesEmitsConversionHint(t *testing.T) {
 // TestImageConversionHint pins the processImage convertedFrom semantics: only an
 // unsupported declared input MIME that changed format reports a conversion.
 func TestImageConversionHint(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in, out, want string
 	}{
@@ -179,6 +183,7 @@ func TestImageConversionHint(t *testing.T) {
 }
 
 func TestResizeBelowThresholdNoop(t *testing.T) {
+	t.Parallel()
 	// 800×600 solid-red PNG (no alpha) should round-trip with no change.
 	in := makePNGImage(t, 800, 600, color.RGBA{255, 0, 0, 255})
 	out, mime, err := ResizeImageForLLM(in)
@@ -201,6 +206,7 @@ func TestResizeBelowThresholdNoop(t *testing.T) {
 }
 
 func TestResizeOver2048Resizes(t *testing.T) {
+	t.Parallel()
 	// 4096×2048 → longest side must be 2048 in output.
 	// Use JPEG input to avoid OOM (4096×4096 PNG is huge).
 	in := makeJPEGImage(t, 4096, 2048, color.RGBA{0, 128, 0, 255})
@@ -229,6 +235,7 @@ func TestResizeOver2048Resizes(t *testing.T) {
 }
 
 func TestResizeFitsUnderThresholdForCompressibleInput(t *testing.T) {
+	t.Parallel()
 	// Smooth gradient: highly compressible. 4000×4000 PNG is huge but
 	// the 2048×2048 JPEG output should comfortably fit under 1 MB.
 	img := image.NewRGBA(image.Rect(0, 0, 4000, 4000))
@@ -255,6 +262,7 @@ func TestResizeFitsUnderThresholdForCompressibleInput(t *testing.T) {
 }
 
 func TestResizeReencodesIfOverThreshold(t *testing.T) {
+	t.Parallel()
 	// Oversized noisy input should be resized to the configured bounds and the
 	// resulting base64 payload must fit under the upstream byte limit. Depending
 	// on the image content, either PNG or JPEG may be the first candidate under
@@ -298,6 +306,7 @@ func TestResizeReencodesIfOverThreshold(t *testing.T) {
 }
 
 func TestResizePreservesAlpha(t *testing.T) {
+	t.Parallel()
 	// 3000×3000 PNG with alpha: the longest side exceeds the limit, so it is
 	// resized. Pi picks the smaller of the PNG and the JPEG candidate
 	// (image-resize-core.ts, e7a0df27) and has no alpha rule, so a translucent
@@ -332,6 +341,7 @@ func TestResizePreservesAlpha(t *testing.T) {
 }
 
 func TestPNGCandidateKeepsAlpha(t *testing.T) {
+	t.Parallel()
 	img := image.NewNRGBA(image.Rect(0, 0, 8, 8))
 	for i := 0; i < len(img.Pix); i += 4 {
 		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = 0, 255, 0, 128
@@ -359,6 +369,7 @@ func TestPNGCandidateKeepsAlpha(t *testing.T) {
 // TestExifOrientationApplied pins the no-EXIF path: a plain JPEG below the
 // resize threshold keeps its dimensions 1:1 and is returned untransformed.
 func TestExifOrientationApplied(t *testing.T) {
+	t.Parallel()
 	in := makeJPEGImage(t, 100, 200, color.RGBA{255, 0, 255, 255})
 	out, mime, err := ResizeImageForLLM(in)
 	if err != nil {
@@ -417,6 +428,7 @@ func labelGrid(t *testing.T, img image.Image) [][]int {
 // disintegration/imaging v1.6.2, the previous implementation, so this table
 // pins the replacement to the exact prior behavior.
 func TestFixOrientationAllCases(t *testing.T) {
+	t.Parallel()
 	src := labelledImage(2, 3)
 	cases := []struct {
 		name string
@@ -489,6 +501,7 @@ func jpegWithExifOrientation(t *testing.T, w, h int, orientation uint16) []byte 
 // valid orientation, the out-of-range values the tag reader must reject, and
 // the inputs that carry no readable tag at all.
 func TestReadExifOrientationParsesAllValues(t *testing.T) {
+	t.Parallel()
 	for v := uint16(1); v <= 8; v++ {
 		data := jpegWithExifOrientation(t, 4, 6, v)
 		if got := getExifOrientation(data); got != exifOrientation(v) {
@@ -524,6 +537,7 @@ func TestReadExifOrientationParsesAllValues(t *testing.T) {
 // stored 4×6 with a quarter-turn orientation tag decodes upright as 6×4, and an
 // unrotated or unreadable tag leaves the stored dimensions alone.
 func TestDecodeAutoOrientedAppliesExif(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		orientation  uint16
 		wantW, wantH int
@@ -551,6 +565,7 @@ func TestDecodeAutoOrientedAppliesExif(t *testing.T) {
 // TestResizeImageDimensions pins the resampler's output geometry, including the
 // degenerate 1-pixel targets the shrink loop in prepareImageForLLM walks down to.
 func TestDecodeSupportedWebP(t *testing.T) {
+	t.Parallel()
 	data, err := base64.StdEncoding.DecodeString(
 		"UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoBAAEAAgA0JaACdLoB+AADsAD+8MQL/yC5YXXI1/8gP+QH/ID/+PIAAAA=",
 	)
@@ -567,6 +582,7 @@ func TestDecodeSupportedWebP(t *testing.T) {
 }
 
 func TestResizeImageDimensions(t *testing.T) {
+	t.Parallel()
 	src := labelledImage(9, 6)
 	cases := [][2]int{{3, 2}, {18, 12}, {9, 6}, {1, 1}, {1, 6}, {9, 1}}
 	for _, tc := range cases {
@@ -578,6 +594,7 @@ func TestResizeImageDimensions(t *testing.T) {
 }
 
 func TestDetectFormat(t *testing.T) {
+	t.Parallel()
 	cases := map[string][]byte{
 		"png":  {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3},
 		"jpeg": {0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0},
@@ -594,6 +611,7 @@ func TestDetectFormat(t *testing.T) {
 }
 
 func TestDetectSupportedImageMimeType(t *testing.T) {
+	t.Parallel()
 	validPNG := append(append([]byte{}, pngSignature...), []byte{
 		0, 0, 0, 13, 'I', 'H', 'D', 'R',
 		0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0,
@@ -631,6 +649,7 @@ func TestDetectSupportedImageMimeType(t *testing.T) {
 
 // utils/mime.ts:25 detectSupportedImageMimeTypeFromFile opens the file and sniffs its first 4100 bytes: an unopenable file rejects with the open error, an empty file is no image, and a signature past the window is not seen.
 func TestDetectSupportedImageMimeTypeFromFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := dir + "/sample.gif"
 	if err := os.WriteFile(path, []byte("GIF89a\x00"), 0o644); err != nil {
@@ -659,6 +678,7 @@ func TestDetectSupportedImageMimeTypeFromFile(t *testing.T) {
 }
 
 func TestImageHasAlphaDetection(t *testing.T) {
+	t.Parallel()
 	// Opaque RGBA → no alpha.
 	opaque := image.NewRGBA(image.Rect(0, 0, 10, 10))
 	for y := range 10 {
@@ -710,6 +730,7 @@ func makeBMPImage(t *testing.T, w, h int, c color.RGBA) []byte {
 }
 
 func TestNormalizeToolResultImagesUsesProfileAndRetainsFailures(t *testing.T) {
+	t.Parallel()
 	data := makePNGImage(t, 80, 40, color.RGBA{255, 0, 0, 255})
 	original := ai.ImageContent{Data: base64.StdEncoding.EncodeToString(data), MimeType: "image/png"}
 	result := agent.AgentToolResult{Content: []ai.ToolResultMessageContent{ai.TextContent{Text: "read"}, original}}
@@ -727,6 +748,7 @@ func TestNormalizeToolResultImagesUsesProfileAndRetainsFailures(t *testing.T) {
 }
 
 func TestToolImageInputLimitsAcceptNodeBase64(t *testing.T) {
+	t.Parallel()
 	data := base64.StdEncoding.EncodeToString(makePNGImage(t, 40, 20, color.RGBA{255, 0, 0, 255}))
 	wrapped := " \t" + data[:10] + "#" + data[10:]
 	result := NormalizeToolResultImagesWithOptions(agent.AgentToolResult{Content: []ai.ToolResultMessageContent{ai.TextContent{Text: "tool"}, ai.ImageContent{Data: wrapped, MimeType: "image/png"}}}, true, &ai.ModelImageResizeOptions{MaxWidth: 10})

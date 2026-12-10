@@ -92,6 +92,7 @@ func TestConfiguredBuildersWithoutConfigTriesNativeThenContainer(t *testing.T) {
 }
 
 func TestLocalizeContainerPigletUsesOnlyResolvedReadOnlyInputs(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	extension := filepath.Join(root, "extension")
 	sdkReplacement := filepath.Join(root, "sdk")
@@ -289,6 +290,7 @@ func hostMountSource(args []string, target string) string {
 }
 
 func TestContainerBuilderProbeSupportsDockerAndPodman(t *testing.T) {
+	t.Parallel()
 	for _, engine := range []string{"docker", "podman"} {
 		t.Run(engine, func(t *testing.T) {
 			var executable string
@@ -311,6 +313,7 @@ func TestContainerBuilderProbeSupportsDockerAndPodman(t *testing.T) {
 }
 
 func TestContainerBuilderProbeDoesNotPullOrAuthenticate(t *testing.T) {
+	t.Parallel()
 	var calls [][]string
 	builder := containerBuilder{
 		config:   ContainerBuilderConfig{Name: "docker", Engine: "docker", Image: "example.com/pig@sha256:" + strings.Repeat("a", 64)},
@@ -339,6 +342,7 @@ func TestContainerBuilderProbeDoesNotPullOrAuthenticate(t *testing.T) {
 }
 
 func TestContainerBuilderProbeAcceptsDigestPinnedImageWithoutProtocolVersion(t *testing.T) {
+	t.Parallel()
 	builder := containerBuilder{
 		config:   ContainerBuilderConfig{Name: "docker", Engine: "docker", Image: "example.com/pig@sha256:" + strings.Repeat("a", 64)},
 		lookPath: func(string) (string, error) { return "/usr/bin/docker", nil },
@@ -356,6 +360,7 @@ func TestContainerBuilderProbeAcceptsDigestPinnedImageWithoutProtocolVersion(t *
 }
 
 func TestContainerBuilderProbeRejectsWrongLocalImagePlatform(t *testing.T) {
+	t.Parallel()
 	builder := containerBuilder{
 		config:   ContainerBuilderConfig{Name: "docker", Engine: "docker", Image: "example.com/pig@sha256:" + strings.Repeat("a", 64)},
 		lookPath: func(string) (string, error) { return "/usr/bin/docker", nil },
@@ -373,6 +378,7 @@ func TestContainerBuilderProbeRejectsWrongLocalImagePlatform(t *testing.T) {
 }
 
 func TestContainerBuilderProbeReportsMissingLocalImage(t *testing.T) {
+	t.Parallel()
 	builder := containerBuilder{
 		config:   ContainerBuilderConfig{Name: "docker", Engine: "docker", Image: "example.com/pig@sha256:" + strings.Repeat("a", 64)},
 		lookPath: func(string) (string, error) { return "/usr/bin/docker", nil },
@@ -394,6 +400,7 @@ func TestContainerBuilderProbeReportsMissingLocalImage(t *testing.T) {
 // pods, which is where a container build actually runs, so the identity must
 // still resolve from the kernel's own view of the ids.
 func TestContainerUserIdentityResolvesWithoutAPasswdEntry(t *testing.T) {
+	t.Parallel()
 	noPasswdEntry := func() (*user.User, error) {
 		return nil, errors.New("user: unknown userid 1000")
 	}
@@ -408,6 +415,7 @@ func TestContainerUserIdentityResolvesWithoutAPasswdEntry(t *testing.T) {
 
 // A passwd entry, when there is one, still wins.
 func TestContainerUserIdentityPrefersThePasswdEntry(t *testing.T) {
+	t.Parallel()
 	identity, err := containerIdentityFrom(
 		func() (*user.User, error) { return &user.User{Uid: "501", Gid: "20"}, nil },
 		func() int { return 1000 }, func() int { return 1000 })
@@ -422,6 +430,7 @@ func TestContainerUserIdentityPrefersThePasswdEntry(t *testing.T) {
 // On Windows the build container runs as the image's default user: no --user
 // argument, and neither the account nor the numeric ids are looked up.
 func TestContainerUserArgsOnWindowsLookUpNoIdentity(t *testing.T) {
+	t.Parallel()
 	args, err := containerUserArgsFor("windows",
 		func() (*user.User, error) { t.Fatal("looked up the account on Windows"); return nil, nil },
 		func() int { t.Fatal("read the uid on Windows"); return -1 },
@@ -433,6 +442,7 @@ func TestContainerUserArgsOnWindowsLookUpNoIdentity(t *testing.T) {
 
 // Elsewhere the container runs as the invoking user's uid:gid.
 func TestContainerUserArgsPassTheInvokingUser(t *testing.T) {
+	t.Parallel()
 	args, err := containerUserArgsFor("linux",
 		func() (*user.User, error) { return &user.User{Uid: "501", Gid: "20"}, nil },
 		func() int { return 1000 }, func() int { return 1000 })
@@ -444,6 +454,7 @@ func TestContainerUserArgsPassTheInvokingUser(t *testing.T) {
 // With neither a passwd entry nor numeric ids, it must fail loudly rather
 // than emit a nonsense --user value.
 func TestContainerUserIdentityFailsWithNoIdentityAtAll(t *testing.T) {
+	t.Parallel()
 	_, err := containerIdentityFrom(
 		func() (*user.User, error) { return nil, errors.New("no entry") },
 		func() int { return -1 }, func() int { return -1 })

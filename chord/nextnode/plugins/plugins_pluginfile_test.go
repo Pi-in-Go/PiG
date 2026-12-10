@@ -10,6 +10,7 @@ import (
 
 // Ports evaluate.ts `pluginFile`: imported anywhere but a facet script it throws, naming the path it was given.
 func TestPluginFileOutsideAFacetScriptThrows(t *testing.T) {
+	t.Parallel()
 	got, err := PluginFile("data/x.json")
 	if got != "" {
 		t.Fatalf("path = %q, want none", got)
@@ -23,6 +24,7 @@ func TestPluginFileOutsideAFacetScriptThrows(t *testing.T) {
 // Ports runtime.ts `new PluginError(required, failed, problems = [])`: the message names each required plugin, then each problem, and
 // the lists are the ones given.
 func TestNewPluginErrorNamesRequiredPluginsThenProblems(t *testing.T) {
+	t.Parallel()
 	err := NewPluginError(nil, nil, model.DiscoveryProblem{Path: "/roots/a", Error: "missing"})
 	if got, want := err.Error(), "required plugin failed at load: /roots/a: missing"; got != want {
 		t.Fatalf("message = %q, want %q", got, want)
@@ -37,6 +39,7 @@ func TestNewPluginErrorNamesRequiredPluginsThenProblems(t *testing.T) {
 
 // Pi 23cba8556: RolloutHost is a tagged union with kind "reloaded", "stopped", or "failed".
 func TestRolloutHostKindValuesMatchPi(t *testing.T) {
+	t.Parallel()
 	if got := string(RolloutReloaded); got != "reloaded" {
 		t.Errorf("reloaded RolloutHostKind = %q, want %q", got, "reloaded")
 	}

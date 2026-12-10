@@ -263,6 +263,7 @@ func lsExpect(t *testing.T, what string, got, want any) {
 
 // Pi: describe("the invariant")
 func TestListTheInvariant(t *testing.T) {
+	t.Parallel()
 	for _, seed := range []uint32{1, 2, 3, 4} {
 		t.Run(fmt.Sprintf("after every frame the value is a gapless prefix of the true order (seed %d)", seed), func(t *testing.T) {
 			const first = 5
@@ -634,6 +635,7 @@ func TestListPages(t *testing.T) {
 
 // Pi: describe("arguments that follow a value")
 func TestListArgumentsThatFollowAValue(t *testing.T) {
+	t.Parallel()
 	t.Run("switch every page in one frame, and start again at a first page of the other rows", func(t *testing.T) {
 		w := lsHosted(t, 2, 5, nil, nil)
 		mustCall(t, w.rows, "write", []any{
@@ -660,6 +662,7 @@ func TestListArgumentsThatFollowAValue(t *testing.T) {
 
 // Pi: describe("reload")
 func TestListReload(t *testing.T) {
+	t.Parallel()
 	reload := func(w *lsWorld, facets ...HostFacet) error {
 		_, err := w.host.Reload(facets, background, ReloadOptions{})
 		return err
@@ -771,6 +774,7 @@ func TestListReload(t *testing.T) {
 
 // Pi: describe("declaration and memory")
 func TestListDeclarationAndMemory(t *testing.T) {
+	t.Parallel()
 	t.Run("refuses a list without a name, a second list of a name, no page size, and several sources", func(t *testing.T) {
 		chordStore := memoryStore(t)
 		host := newHost(t, HostOptions{Store: chordStore, OnError: (&hostErrors{}).push})

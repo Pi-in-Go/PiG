@@ -22,6 +22,7 @@ func (s *recordingSender) Stop() { s.mu.Lock(); s.stops++; s.mu.Unlock() }
 // Pi worker.ts: the close is Promise.race([send(true), sleep(1 s)]); the final send queues behind a periodic send in flight and the
 // one bound covers both.
 func TestWorkerCloseBoundCoversAPeriodicSendStillInFlight(t *testing.T) {
+	t.Parallel()
 	ticked := make(chan struct{}) // a periodic send that ends only when the test does
 	t.Cleanup(func() { close(ticked) })
 	sender := &recordingSender{}
@@ -38,6 +39,7 @@ func TestWorkerCloseBoundCoversAPeriodicSendStillInFlight(t *testing.T) {
 }
 
 func TestWorkerCloseSendsTheFinalPartialSendOnceThePeriodicOneEnded(t *testing.T) {
+	t.Parallel()
 	ticked := make(chan struct{})
 	close(ticked)
 	sender := &recordingSender{}

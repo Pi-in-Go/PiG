@@ -12,6 +12,7 @@ import (
 // packages/chord/test/remote/remote-object.test.ts (Pi 47e9d74f9 + 90ed3e3b1).
 
 func TestReferencesSharingOneWireHoldCost(t *testing.T) {
+	t.Parallel()
 	// remote-object.test.ts: references sharing one wire hold › cost › two references, one hold: one encode per commit
 	t.Run("two references, one hold: one encode per commit", func(t *testing.T) {
 		meter := telemetry.NewInMemoryTelemetryContext()

@@ -10,6 +10,7 @@ import (
 )
 
 func TestDecodePNMPixels(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		data string
@@ -48,6 +49,7 @@ func TestDecodePNMPixels(t *testing.T) {
 }
 
 func TestDecodePNMRefuses(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, data string }{
 		{"maxval zero", "P5\n1 1\n0\n\x01"},
 		{"maxval too big", "P5\n1 1\n65536\n\x01\x02"},
@@ -67,6 +69,7 @@ func TestDecodePNMRefuses(t *testing.T) {
 }
 
 func TestDecodeRoutesPNM(t *testing.T) {
+	t.Parallel()
 	img, err := Decode([]byte("P6\n1 1\n255\n\x01\x02\x03"))
 	if err != nil {
 		t.Fatal(err)

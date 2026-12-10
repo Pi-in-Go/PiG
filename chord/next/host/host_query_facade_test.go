@@ -17,6 +17,7 @@ import (
 
 // Ports packages/chord/test/host/named-query.test.ts (ERNDL-1290: a facade re-exposes a reference's named queries, D115, D125).
 func TestQueryFacadeERNDL1290(t *testing.T) {
+	t.Parallel()
 	itemSchema := exObj(exProp("id", exStr()), exProp("name", exStr()))
 	wrongItemSchema := exObj(exProp("id", exStr()), exProp("title", exStr()))
 	byNameArg := exObj(exProp("name", exStr()))

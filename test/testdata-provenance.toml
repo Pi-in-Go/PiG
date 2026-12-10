@@ -270,3 +270,103 @@ paths = ["coding/testdata/tool_schema_request_bodies.golden.json"]
 owner = "pig"
 invariant = "TestRequestBodiesAreUnchangedByHoldingToolSchemasOnce"
 why = "The length and SHA-256 of every request body the session sent through seven provider shapes before tool schemas were held once (written from commit 9cd955810e). The test is a before and after guard of a refactor, so only a body taken from the code before the change can state it; the provider conformance tests hold the bodies themselves against Pi."
+
+[[golden]]
+paths = ["internal/photonimage/testdata/lanczos_oracle_golden.json"]
+owner = "pi"
+generator = "internal/photonimage/lanczos_oracle_test.go"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/dimension_note_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/imageprocessing/testdata/dimension_note.mjs"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/exif_orientation_oracle_golden.json"]
+owner = "pi"
+generator = "internal/imageprocessing/exif_orientation_oracle_test.go"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/mime_oracle_golden.json.gz", "internal/imageprocessing/testdata/mime_from_file_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/imageprocessing/mime_oracle_test.go"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/process_image_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/imageprocessing/process_image_oracle_test.go"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/process_image_formats_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/imageprocessing/process_image_formats_oracle_test.go"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/process_image_png_oracle_golden.json.gz", "internal/imageprocessing/testdata/process_image_no_pixels_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/imageprocessing/process_image_png_oracle_test.go"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/process_image_tiff_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/imageprocessing/process_image_tiff_oracle_test.go"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/resize_format_oracle_golden.json"]
+owner = "pi"
+generator = "internal/imageprocessing/resize_format_oracle_test.go"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/resize_strategy_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/imageprocessing/resize_strategy_oracle_test.go"
+
+[[golden]]
+paths = ["internal/imageprocessing/testdata/tool_result_images_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/imageprocessing/tool_result_images_oracle_test.go"
+
+[[golden]]
+paths = ["internal/codingagent/tools/testdata/ansi_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/codingagent/tools/testdata/ansi.mjs"
+
+[[golden]]
+paths = ["internal/codingagent/tools/testdata/bash_executor_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/codingagent/tools/testdata/bash_executor.mjs"
+
+[[golden]]
+paths = ["internal/codingagent/tools/testdata/edit_tool_seeded_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/codingagent/tools/testdata/edit_tool_seeded.mjs"
+
+[[golden]]
+paths = ["internal/codingagent/tools/testdata/latest_release_tag_oracle_golden.json"]
+owner = "pi"
+generator = "internal/codingagent/tools/latest_release_tag_oracle_test.go"
+
+[[golden]]
+paths = ["internal/codingagent/tools/testdata/output_accumulator_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/codingagent/tools/output_accumulator_oracle_test.go"
+
+[[golden]]
+paths = ["internal/codingagent/tools/testdata/render_text_output_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/codingagent/tools/render_text_output_oracle_test.go"
+
+[[golden]]
+paths = ["internal/codingagent/tools/testdata/sanitize_binary_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/codingagent/tools/sanitize_binary_oracle_test.go"
+
+[[golden]]
+paths = ["internal/codingagent/tools/testdata/truncate_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/codingagent/tools/testdata/truncate.mjs"
+
+[[golden]]
+paths = ["internal/codingagent/tools/testdata/unicode_normalize_cp_oracle_golden.json.gz", "internal/codingagent/tools/testdata/unicode_normalize_seq_oracle_golden.json.gz"]
+owner = "pi"
+generator = "internal/codingagent/tools/unicode_normalize_oracle_test.go"

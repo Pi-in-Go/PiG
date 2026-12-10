@@ -12,6 +12,7 @@ import (
 // link.test.ts › a closed memory link: keeps no listener set after its close: accepting it keeps no host. (The test
 // lives in the link package in Pi; Go's link tests cannot import the host.)
 func TestAClosedMemoryLinkKeepsNoHost(t *testing.T) {
+	t.Parallel()
 	a, b := link.MemoryLinkPair()
 	a.Close()
 	a.Flushed()

@@ -19,6 +19,7 @@ import (
 // --- 31-parked-dependencies.ts -------------------------------------------------------------------------------------
 
 func TestExample31ParkedDependencies(t *testing.T) {
+	t.Parallel()
 	// The server's notes (the notes plugin), placed on the server.
 	notes := exRemote("example.notes", contracts.Params{}, exServerAddress, contracts.RemoteDeclaration{
 		State:   []contracts.RemoteStateEntry{contracts.StateEntry("list", exArr(exStr()))},

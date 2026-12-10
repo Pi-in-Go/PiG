@@ -15,6 +15,7 @@ import (
 // temporary directory (the same pid, another owner) survives, and a temporary directory whose name holds glob characters
 // is searched all the same.
 func TestRemoveSocketDirsOfRemovesOnlyTheDirectoriesOfItsOwner(t *testing.T) {
+	t.Parallel()
 	// Short: a socket's path must fit a unix address.
 	root, err := os.MkdirTemp("", "[x*?")
 	if err != nil {
@@ -55,6 +56,7 @@ func TestRemoveSocketDirsOfRemovesOnlyTheDirectoriesOfItsOwner(t *testing.T) {
 // of owner, not the 26 of a random text, which made every path 18 bytes longer and failed `bind: invalid argument` from a
 // temporary directory of about 50 bytes.
 func TestASocketUnderALongTemporaryDirectoryBindsWithTheOwnerAWorkerGets(t *testing.T) {
+	t.Parallel()
 	tmp := os.TempDir()
 	pad := 60 - len(tmp) - 1
 	if pad < 1 {

@@ -48,6 +48,7 @@ var snoop = mustRemote("test.snoop", contracts.RemoteDeclaration{
 })
 
 func TestAWorkersDataExportLocalRefusesAPluginCallWithAWrongTokenOrNoTokenAndExportsNothing(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin, "snoop": snoopPlugin}, projectOptions(t))
 	p1 := holdNotes(t, s, "p1")
 	defer p1.Release()

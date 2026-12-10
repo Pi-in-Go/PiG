@@ -166,6 +166,7 @@ func untilBase(t testing.TB, app *App) {
 }
 
 func TestWebSurfaceServesThePageWithTheBootstrapTheScriptsAndTheStylesheetsTheFilesForever(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": webPlugin}, withWeb(webEntry(t, webStarted), false))
 	headers := ownerHeaders(t, s.app)
 	answer := surfaceGet(t, s.port, "/", headers)
@@ -215,6 +216,7 @@ func TestWebSurfaceServesThePageWithTheBootstrapTheScriptsAndTheStylesheetsTheFi
 }
 
 func TestWebSurfaceAnswersTheCurrentBaseHashPubliclyAndRefusesThePageAndFilesToARequestWithoutASignIn(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, nil, withWeb(webEntry(t, webStarted), false))
 	base := surfaceGet(t, s.port, "/_chord/web/base", nil)
 	if base.status != 200 || string(base.body) != `"`+s.app.Web.Base()+`"` || base.headers.Get("Cache-Control") != "no-store" {
@@ -237,6 +239,7 @@ func TestWebSurfaceAnswersTheCurrentBaseHashPubliclyAndRefusesThePageAndFilesToA
 }
 
 func TestWebSurfaceRebuildsTheBaseBundleAtEachStartTheSameCodeGivesTheSameHashOtherCodeAnother(t *testing.T) {
+	t.Parallel()
 	main := webEntry(t, webStarted)
 	first := startTestApp(t, nil, withWeb(main, false))
 	hash := first.app.Web.Base()
@@ -266,6 +269,7 @@ func TestWebSurfaceRebuildsTheBaseBundleAtEachStartTheSameCodeGivesTheSameHashOt
 }
 
 func TestWebSurfaceServesEachWebFacetAsAScriptThatRegistersItselfAndTheSetAsOneCombinedFileNoEval(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": webPlugin}, withWeb(webEntry(t, webStarted), false))
 	headers := ownerHeaders(t, s.app)
 	current, release := webScripts(t, s.app)
@@ -301,6 +305,7 @@ func TestWebSurfaceServesEachWebFacetAsAScriptThatRegistersItselfAndTheSetAsOneC
 }
 
 func TestWebSurfaceKeepsAPluginsAssetsWhileItKeepsItsOldScriptAfterFailedBuildsOpusL4FableM3(t *testing.T) {
+	t.Parallel()
 	pictured := map[string]string{
 		"web.ts":   "import { defineFacet } from \"@test/app/v1\";\nimport icon from \"./icon.svg?url\";\nexport default defineFacet(() => { void icon; });",
 		"icon.svg": "<svg/>",
@@ -337,6 +342,7 @@ func TestWebSurfaceKeepsAPluginsAssetsWhileItKeepsItsOldScriptAfterFailedBuildsO
 }
 
 func TestWebSurfacePublishesANewSetOnARolloutWithoutWaitingForClientsThePreviousFilesStayServed(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": webPlugin}, withWeb(webEntry(t, webStarted), false))
 	headers := ownerHeaders(t, s.app)
 	current, release := webScripts(t, s.app)
@@ -394,6 +400,7 @@ func surfaceApp(t testing.TB) started {
 }
 
 func TestAppRunsTheWebAndTheTerminalSurfacesWithTheirOwnBaseBundles(t *testing.T) {
+	t.Parallel()
 	s := surfaceApp(t)
 	if s.app.Web == nil || s.app.Tui == nil || s.app.Web.Base() == "" || s.app.Tui.Base() == "" || s.app.Web.Base() == s.app.Tui.Base() {
 		t.Fatalf("surfaces: web %+v, tui %+v", s.app.Web, s.app.Tui)
@@ -420,6 +427,7 @@ func TestAppRunsTheWebAndTheTerminalSurfacesWithTheirOwnBaseBundles(t *testing.T
 // entries import a package that exports only an unbuilt dist/ builds both bases through the given tsconfig's `paths` (without it
 // the imports do not resolve: TestConditionsResolvesThroughAGivenTsconfigsPaths...).
 func TestAppSurfacesBuildTheirBasesThroughAGivenTsconfigsPathsPi53af02378(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for file, body := range map[string]string{
 		"workspace/aiish/package.json":          `{"name":"aiish","type":"module","exports":{"./utils/*":{"import":"./dist/utils/*.js"}}}`,
@@ -450,6 +458,7 @@ func TestAppSurfacesBuildTheirBasesThroughAGivenTsconfigsPathsPi53af02378(t *tes
 }
 
 func TestAppAppliesChangesToTheServerThenTheWebAndTheTerminalSurfacesEachWithItsOwnPlugins(t *testing.T) {
+	t.Parallel()
 	s := surfaceApp(t)
 	if err := os.WriteFile(filepath.Join(s.root, "lines", "tui.ts"), []byte("import { defineFacet } from \"@test/app/v1\";\nexport default defineFacet(() => { void 1; });"), 0o644); err != nil {
 		t.Fatal(err)
@@ -489,6 +498,7 @@ func TestAppAppliesChangesToTheServerThenTheWebAndTheTerminalSurfacesEachWithIts
 }
 
 func TestAppMarksBaseForAChangeOfTheWebSurfacesBaseBundleInputs(t *testing.T) {
+	t.Parallel()
 	for file, text := range map[string]string{"style.css": ":root { --brand: blue; }\n", "main.ts": "import \"./style.css\";\nglobalThis.started = 2;\n"} {
 		t.Run(file, func(t *testing.T) {
 			main := webEntry(t, webStarted)
@@ -507,6 +517,7 @@ func TestAppMarksBaseForAChangeOfTheWebSurfacesBaseBundleInputs(t *testing.T) {
 // An app with an HTTP stack of its own serves the surface itself (Pi 22fe46c7b: webSurface(server, { routes: false })): the surface
 // contributes no Http routes and gives file, pageAssets and base. Forced difference: Go's optional routes flag is the pointer Routes.
 func TestAnAppServingTheSurfaceItselfRoutesFalseContributesNoRoutesAndGivesTheFilesThePagesAssetsAndTheBaseHash(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(t.TempDir(), "plugins")
 	if err := os.MkdirAll(filepath.Join(root, "notes"), 0o755); err != nil {
 		t.Fatal(err)

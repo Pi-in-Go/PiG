@@ -100,6 +100,7 @@ func expectError(t *testing.T, err error, contains string) {
 }
 
 func TestTarReadsBackWhatItWroteLongPathsEmptyAndMultiBlockFilesDataLeftUnread(t *testing.T) {
+	t.Parallel()
 	long := "files/" + strings.Repeat("d", 90) + "/" + strings.Repeat("f", 90)
 	big := strings.Repeat("y", 1500)
 	archive := mustArchive(t, tarEntryOf("manifest.json", "{}"), tarEntryOf(long, "long"), tarEntryOf("files/empty", ""),
@@ -118,6 +119,7 @@ func TestTarReadsBackWhatItWroteLongPathsEmptyAndMultiBlockFilesDataLeftUnread(t
 }
 
 func TestTarRefusesToWriteAPathItWouldRefuseToRead(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/abs", "a/../b", "a//b", "./a", "a\\b"} {
 		_, err := archiveOf(t, tarEntryOf(path, "x"))
 		expectError(t, err, "is refused")
@@ -125,6 +127,7 @@ func TestTarRefusesToWriteAPathItWouldRefuseToRead(t *testing.T) {
 }
 
 func TestTarRefusesAbsolutePathsAndDotDotWhenReading(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/etc/passwd", "files/../../evil", "../evil"} {
 		_, err := entriesOf(patched(t, 0, path))
 		expectError(t, err, "is refused")
@@ -132,6 +135,7 @@ func TestTarRefusesAbsolutePathsAndDotDotWhenReading(t *testing.T) {
 }
 
 func TestTarRefusesSymbolicLinksHardLinksDevicesAndFifos(t *testing.T) {
+	t.Parallel()
 	for _, flag := range []string{"1", "2", "3", "4", "6"} {
 		_, err := entriesOf(patched(t, 156, flag))
 		expectError(t, err, "is refused (files only)")
@@ -139,6 +143,7 @@ func TestTarRefusesSymbolicLinksHardLinksDevicesAndFifos(t *testing.T) {
 }
 
 func TestTarRefusesAHeaderWhoseChecksumDoesNotHoldAndATruncatedArchive(t *testing.T) {
+	t.Parallel()
 	tampered := mustArchive(t, tarEntryOf("files/a", "x"))
 	tampered[6] = 'b'
 	_, err := entriesOf(tampered)
@@ -151,6 +156,7 @@ func TestTarRefusesAHeaderWhoseChecksumDoesNotHoldAndATruncatedArchive(t *testin
 }
 
 func TestTarRefusesAnEntryWhoseDataIsNotItsSize(t *testing.T) {
+	t.Parallel()
 	_, err := archiveOf(t, TarEntry{Path: "a", Size: 5, Data: strings.NewReader("abc")})
 	expectError(t, err, "is 3 bytes, not 5")
 	_, err = archiveOf(t, TarEntry{Path: "a", Size: 2, Data: strings.NewReader("abc")})

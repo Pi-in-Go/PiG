@@ -533,6 +533,7 @@ func tlEqual(t *testing.T, what string, got, want any) {
 
 // Pi: describe("a commit group of two owners")
 func TestTilingACommitGroupOfTwoOwners(t *testing.T) {
+	t.Parallel()
 	t.Run("a run patched into a merged page: the page knows its rows, so a later rename and delete reach it", func(t *testing.T) {
 		// Review round 1 (Fable B1, Opus S2): pages [s5 s4] [s3 s2] [s1].
 		w := tlHosted(t, 2, 5)
@@ -632,6 +633,7 @@ func TestTilingACommitGroupOfTwoOwners(t *testing.T) {
 
 // Pi: describe("one commit, several pages")
 func TestTilingOneCommitSeveralPages(t *testing.T) {
+	t.Parallel()
 	t.Run("a merge by the first page's run and the second page's run after it: the merged page knows the new row", func(t *testing.T) {
 		// Review round 1 (Astra B1): pages [s6 s5 s4 s3] [s2 s1]; one commit of the club drops four rows and adds s7
 		// (touched between s3 and s1).
@@ -722,6 +724,7 @@ func (w *tlWorld) install() {
 
 // Pi: describe("a row another owner's commit lets in, in the group that merged its pages")
 func TestTilingARowAnotherOwnersCommitLetsInInTheGroupThatMergedItsPages(t *testing.T) {
+	t.Parallel()
 	// Code review round 1 (Sol 7): pages of two; row 35 is hidden by an `exists` in the gates' set. One group: the rows'
 	// owner deletes 20 and 40 (the pages merge), the gates' owner lets 35 in (the run for the second page's old interval
 	// brings it). The merged page must know 35, or its delete is skipped.
@@ -855,6 +858,7 @@ func TestTilingARowAnotherOwnersCommitLetsInInTheGroupThatMergedItsPages(t *test
 
 // Pi: describe("a publisher's migration that changes the order (code review round 2, Sol)")
 func TestTilingAPublishersMigrationThatChangesTheOrder(t *testing.T) {
+	t.Parallel()
 	// The list joins another plugin's set and orders by its `touched`. Only the publisher reloads: its migration turns the
 	// order around. The provider and the list's object keep their code and their attempts.
 	touchProps := []store.ColumnProp{store.Col("id", store.Int()), store.Col("touched", store.Int())}
@@ -965,6 +969,7 @@ func TestTilingAPublishersMigrationThatChangesTheOrder(t *testing.T) {
 
 // Pi: describe("switches and failures")
 func TestTilingSwitchesAndFailures(t *testing.T) {
+	t.Parallel()
 	t.Run("a switch waits for every page of the new arguments: no page that has not run is shown", func(t *testing.T) {
 		// Review round 1 (Sol 5): three pages, the joined table held (its owner migrates it), then other arguments.
 		w := tlHosted(t, 2, 6)
@@ -1119,6 +1124,7 @@ func (r tlRow) json() string {
 
 // Pi: describe("the invariant, with two owners and commit groups")
 func TestTilingTheInvariantWithTwoOwnersAndCommitGroups(t *testing.T) {
+	t.Parallel()
 	for seed := uint32(1); seed <= 16; seed++ {
 		t.Run(fmt.Sprintf("after every adoption the value is a gapless prefix of the true order, row by row (seed %d)", seed), func(t *testing.T) {
 			first := 2 + int(seed%2)

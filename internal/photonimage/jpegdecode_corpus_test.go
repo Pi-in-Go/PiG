@@ -187,6 +187,7 @@ func jdcLoadRows(t *testing.T) map[string]jdcRow {
 // every sampling, size, restart interval, colour space and scan script; tables and markers in every place; streams cut short or
 // damaged. Every width, height and SHA-256 of the RGBA pixels must be Photon's, and where Photon throws DecodeJPEG must fail.
 func TestDecodeJPEGMatchesPhoton(t *testing.T) {
+	t.Parallel()
 	cases := jdcCorpus()
 	if dir := *jpegDecodeDump; dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

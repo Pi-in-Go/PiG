@@ -74,6 +74,7 @@ func write(t *testing.T, reference *host.Reference, text string) {
 }
 
 func TestAppExportsARunningWorkersDataWithoutStoppingItTheWorkerPacksItsOwnStore(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	p1 := holdNotes(t, s, "p1")
 	defer p1.Release()
@@ -112,6 +113,7 @@ func TestAppExportsARunningWorkersDataWithoutStoppingItTheWorkerPacksItsOwnStore
 }
 
 func TestAppRefusesTheWorkersDataObjectToAnyPrincipalButTheServers(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	p1 := holdNotes(t, s, "p1")
 	defer p1.Release()
@@ -124,6 +126,7 @@ func TestAppRefusesTheWorkersDataObjectToAnyPrincipalButTheServers(t *testing.T)
 }
 
 func TestAppExportsWithoutAWorkerUnderItsLockAHoldArrivingMeanwhileStartsTheWorkerAfterIt(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	p1 := holdNotes(t, s, "p1")
 	write(t, p1, "one")
@@ -476,6 +479,7 @@ func observe(t *testing.T, found *workers.Workers, key string, done <-chan struc
 // A test that fails before it closes `done` leaves no watcher behind: observe's goroutine ends with its test, so the leak checks of
 // the tests after it do not fail for it (one failed export test took 88 others down through it).
 func TestObserveEndsItsWatcherWithItsTestWhenTheCallerNeverClosesDone(t *testing.T) {
+	t.Parallel()
 	t.Run("caller that fails before closing done", func(t *testing.T) {
 		s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 		p1 := holdNotes(t, s, "p1")
@@ -486,6 +490,7 @@ func TestObserveEndsItsWatcherWithItsTestWhenTheCallerNeverClosesDone(t *testing
 }
 
 func TestAppLeavesAFailedAddressFailedAfterAnExport(t *testing.T) {
+	t.Parallel()
 	var failing atomic.Bool
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, func(o *AppOptions) {
 		kind := testWorker(t, project, "")
@@ -530,6 +535,7 @@ func TestAppLeavesAFailedAddressFailedAfterAnExport(t *testing.T) {
 }
 
 func TestAppRoundTripsAWorkersDocumentsAndTablesAndRefusesAnExistingAddressAndAnotherApp(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	p1 := holdNotes(t, s, "p1")
 	write(t, p1, "buy milk")

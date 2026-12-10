@@ -12,6 +12,7 @@ import (
 // the new code. The page watches the finished runs' entries. Through a real page in Chromium (reload_web_support_test.go), as Pi's.
 
 func TestAJobRunningAcrossAReloadAcrossARestartOf(t *testing.T) {
+	t.Parallel()
 	for _, change := range []struct {
 		name   string
 		native bool

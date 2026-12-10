@@ -16,6 +16,7 @@ import (
 
 // Mirrors "... › are reported besides rejecting: a change started in a root and not awaited, its fn settled first".
 func TestDocumentsTransactionsTheirContextsEndCancelledAreReportedBesidesRejectingAChangeStartedInARootAndNotAwaitedItsFnSettledFirst(t *testing.T) {
+	t.Parallel()
 	var list *singletonDoc
 	run := restartable(t, func(_ int, self Self) { list = stateOf(self, attemptListDoc) }, loadedOptions{})
 	settled := make(chan struct{})
@@ -62,6 +63,7 @@ func TestDocumentsTransactionsTheirContextsEndCancelledAreReportedBesidesRejecti
 // Mirrors "... › are reported for a caller's cancellation while the change waits on the line" on a host: the object's
 // owner reports it as `transaction_cancelled` with the cancellation's cause.
 func TestDocumentsTransactionsTheirContextsEndCancelledAreReportedForACallersCancellationWhileTheChangeWaitsOnTheLineOnAHost(t *testing.T) {
+	t.Parallel()
 	var list *singletonDoc
 	run := restartable(t, func(_ int, self Self) { list = stateOf(self, attemptListDoc) }, loadedOptions{})
 	gate := make(chan struct{})

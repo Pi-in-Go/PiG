@@ -40,6 +40,7 @@ const workerBaseOps = evaluateOpsPrelude + `
 // external, and nothing reads them while the facet is evaluated. A literal `import("./lazy.ts")` is refused at the build (a file
 // of a plugin is read through pluginFile), so no lazily loaded file of a plugin can differ from its build.
 func TestWorkerBaseALazyImportOfAPluginScriptReadsNothingUntilTheCodeAsksAndALiteralOneIsRefused(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "lazy", "@test/lazy", map[string]string{
 		"worker.ts":    "export default { setup: () => {}, later: (name: string) => import(name) };",
@@ -62,6 +63,7 @@ func TestWorkerBaseALazyImportOfAPluginScriptReadsNothingUntilTheCodeAsksAndALit
 // refuses `import.meta` and a free `__dirname` or `__filename` in each file, naming that file and line (the PiG form of "name
 // each source file"), and leaves a local `const __dirname` alone: it is built, and the script evaluates to the module's own value.
 func TestWorkerBaseModuleLocationsAreRefusedInEachFileNamingItAndALocalDirnameStaysTheModulesOwn(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "where", "@test/where", map[string]string{
 		"worker.ts":    "import { here } from \"./sub/here.ts\";\nexport default { setup: () => here };",
@@ -123,6 +125,7 @@ console.log(` + expression + `);`
 // mechanism; PiG's is mapStack in the Node host, which reads each script's inline source map (BuildFacet's), so the same
 // throw is read through the probe: the file and line of the throw, of the file that called it, and of the entry.
 func TestWorkerBaseAStackThroughTheEntryAndTwoFilesNamesEachSourceFileAndLine(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "chain", "@test/chain", map[string]string{
 		"worker.ts": "import { failLater } from \"./lazy.ts\";\nexport default { setup: () => {}, fail: () => failLater() };",
@@ -162,6 +165,7 @@ func walkNames(t *testing.T, dir string) []string {
 // are that record for a facet; its inputs are the facet's file and the plugin files it imports, a package it bundles is left out,
 // and the plugin's directory is as it was. (The conditions case is TestConditionsResolves... in chord/nextnode/surfaces.)
 func TestWorkerBaseAFacetsInputsAreItsFileAndThePluginFilesItImportsNoPackageNothingWritten(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	dir := writePlugin(t, root, "graph", "@test/graph", map[string]string{
 		"worker.ts":   "import { where } from \"installed\";\nimport { more } from \"./sub/more.ts\";\nexport default { setup: () => [where, more] };",
@@ -202,6 +206,7 @@ func TestWorkerBaseAFacetsInputsAreItsFileAndThePluginFilesItImportsNoPackageNot
 // a facet's build is the script a plugin runs, so an import that does not resolve fails it, as a failed result (never a thrown
 // error) naming the file, line and column, with no script and so no inputs.
 func TestWorkerBaseABuildReadsNoTsconfigPathsAndAnImportThatDoesNotResolveIsAFailedResultNamingIt(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	dir := writePlugin(t, root, "static", "@test/static", map[string]string{
 		"worker.ts":     "import { where } from \"pkg\";\nexport default { setup: () => where };",
@@ -238,6 +243,7 @@ func TestWorkerBaseABuildReadsNoTsconfigPathsAndAnImportThatDoesNotResolveIsAFai
 // bare import dropped (the plugin never runs its effect), and the plugin's own package saying it drops nothing of the plugin's
 // own files. A Go process links every package and runs each init by the language, so no Go form of the worker base can differ.
 func TestWorkerBaseASideEffectsFalsePackageIsDroppedByAPluginBuildAsPisBuildFacetDoesTheOwnPackageNothing(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t)
 	writePlugin(t, root, "own", "@test/se", map[string]string{
 		"worker.ts": "import \"./effect.ts\";\nexport default { setup: () => \"entry\" };",

@@ -18,6 +18,7 @@ import (
 // the section folded as the frames of one publication fold into the single microtask upstream queues for it. Without the
 // hold the first commit's frame is delivered while the section still runs.
 func TestFollowObserverSectionHoldsTheDeliverySchedulerSoTwoCommitsOfOneSectionAreOneCall(t *testing.T) {
+	t.Parallel()
 	typ := exLocal("app.held", contracts.Params{}, contracts.Mem("n", contracts.Int()))
 	observed := make(chan FollowObserver[any], 1)
 	host, _ := rvPlugins(t, HostOptions{}, rvPlugin("@app/held", func(h FacetHost, _ FacetSelf) error {
@@ -93,6 +94,7 @@ func (r sectionRecorder) Run(work func()) {
 // Own test: a publication step hands each host's followed calls to a section of that host, once: the calls of two sources of
 // one loop enter one section (not one each), and the source of another loop gets its own. Nothing enters before the step ends.
 func TestPublicationStepFlushesEachHostsFollowedCallsInOneSectionOfThatHost(t *testing.T) {
+	t.Parallel()
 	var sections []string
 	loopA := sectionRecorder{Loop: NewLoop(), name: "A", sections: &sections}
 	loopB := sectionRecorder{Loop: NewLoop(), name: "B", sections: &sections}

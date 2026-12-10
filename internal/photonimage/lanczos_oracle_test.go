@@ -1,8 +1,9 @@
 package photonimage
 
 import (
-	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"image"
 	"math/rand/v2"
 	"testing"
@@ -19,7 +20,7 @@ type resizeOracleCase struct {
 }
 
 // TestResizeLanczos3MatchesPhoton runs Photon's `resize(image, w, h, SamplingFilter.Lanczos3)` (@silvia-odwyer/photon under Node, as Pi
-// loads it) and ResizeLanczos3 over 300 images and sizes and compares every byte of the result: noise, ramps (where the weighted sums fall
+// loads it) and ResizeLanczos3 over 300 images and sizes and compares every byte of the result (via SHA-256 of the raw RGBA bytes): noise, ramps (where the weighted sums fall
 // on rounding ties), flat areas, alpha, shrinking and enlarging, equal sizes, one-pixel sides.
 func TestResizeLanczos3MatchesPhoton(t *testing.T) {
 	rng := rand.New(rand.NewPCG(20261129, 3))
@@ -34,6 +35,7 @@ func TestResizeLanczos3MatchesPhoton(t *testing.T) {
 	}
 	var cases []resizeOracleCase
 	var sources []*image.NRGBA
+	live := pioracle.Live()
 	for i := range 300 {
 		w, h := side(), side()
 		toW, toH := side(), side()
@@ -63,38 +65,35 @@ func TestResizeLanczos3MatchesPhoton(t *testing.T) {
 			}
 		}
 		sources = append(sources, img)
-		cases = append(cases, resizeOracleCase{Pixels: base64.StdEncoding.EncodeToString(img.Pix), Width: w, Height: h, ToW: toW, ToH: toH})
+		c := resizeOracleCase{Width: w, Height: h, ToW: toW, ToH: toH}
+		if live {
+			c.Pixels = base64.StdEncoding.EncodeToString(img.Pix)
+		}
+		cases = append(cases, c)
 	}
 	var want []string
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/lanczos_oracle_golden.json", `
 const { loadPhoton } = await load("pi-coding-agent/utils/photon.js");
+const { createHash } = await import("node:crypto");
 const photon = await loadPhoton();
 const out = [];
 for (const c of input) {
 	const image = new photon.PhotonImage(new Uint8Array(Buffer.from(c.pixels, "base64")), c.width, c.height);
 	const resized = photon.resize(image, c.toWidth, c.toHeight, photon.SamplingFilter.Lanczos3);
-	out.push(Buffer.from(resized.get_raw_pixels()).toString("base64"));
+	out.push(createHash("sha256").update(resized.get_raw_pixels()).digest("hex"));
 	resized.free();
 	image.free();
 }
 emit(out);`, cases, &want)
 	failures := 0
 	for i, c := range cases {
-		expected, err := base64.StdEncoding.DecodeString(want[i])
-		if err != nil {
-			t.Fatal(err)
-		}
 		got := ResizeLanczos3(sources[i], c.ToW, c.ToH)
-		if !bytes.Equal(got.Pix, expected) {
+		sum := sha256.Sum256(got.Pix)
+		gotHex := hex.EncodeToString(sum[:])
+		if gotHex != want[i] {
 			failures++
-			differing := 0
-			for j := range expected {
-				if j < len(got.Pix) && got.Pix[j] != expected[j] {
-					differing++
-				}
-			}
 			if failures <= 8 {
-				t.Errorf("case %d (%dx%d to %dx%d, pattern %d): %d of %d bytes differ", i, c.Width, c.Height, c.ToW, c.ToH, i%5, differing, len(expected))
+				t.Errorf("case %d (%dx%d to %dx%d, pattern %d): sha256 %s, want %s", i, c.Width, c.Height, c.ToW, c.ToH, i%5, gotHex, want[i])
 			}
 		}
 	}

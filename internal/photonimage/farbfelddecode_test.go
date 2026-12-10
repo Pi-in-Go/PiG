@@ -10,6 +10,7 @@ import (
 )
 
 func TestDecodeFarbfeldConvertsSixteenBitSamplesLikeToRGBA8(t *testing.T) {
+	t.Parallel()
 	// (v + 128) / 257 is image color.rs:408-421; the pairs are where the rounding switches.
 	for _, tc := range []struct {
 		sample uint16
@@ -26,6 +27,7 @@ func TestDecodeFarbfeldConvertsSixteenBitSamplesLikeToRGBA8(t *testing.T) {
 }
 
 func TestDecodeFarbfeldReadsBigEndianRowMajor(t *testing.T) {
+	t.Parallel()
 	img, err := DecodeFarbfeld(farbfeldFile(2, 2, []uint16{
 		0x0100, 0x0200, 0x0300, 0x0400, 0x0500, 0x0600, 0x0700, 0x0800,
 		0x0900, 0x0A00, 0x0B00, 0x0C00, 0x0D00, 0x0E00, 0x0F00, 0x1000,
@@ -44,6 +46,7 @@ func TestDecodeFarbfeldReadsBigEndianRowMajor(t *testing.T) {
 }
 
 func TestDecodeFarbfeldRefusesWhatImageRefuses(t *testing.T) {
+	t.Parallel()
 	whole := farbfeldFile(2, 1, []uint16{1, 2, 3, 4, 5, 6, 7, 8})
 	for n := range len(whole) {
 		if _, err := DecodeFarbfeld(whole[:n]); err == nil {
@@ -65,6 +68,7 @@ func TestDecodeFarbfeldRefusesWhatImageRefuses(t *testing.T) {
 }
 
 func TestDecodeRoutesFarbfeld(t *testing.T) {
+	t.Parallel()
 	img, err := Decode(farbfeldFile(1, 1, []uint16{0xFFFF, 0, 0, 0xFFFF}))
 	if err != nil {
 		t.Fatal(err)

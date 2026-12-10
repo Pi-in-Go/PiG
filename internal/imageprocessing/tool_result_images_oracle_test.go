@@ -43,7 +43,7 @@ func TestNormalizeToolResultImagesMatchesPi(t *testing.T) {
 		probes = append(probes, content)
 	}
 	var want [][]toolBlock
-	pioracle.Run(t, `
+	pioracle.RunGolden(t, "testdata/tool_result_images_oracle_golden.json.gz", `
 const { normalizeToolResultImages } = await load("pi-coding-agent/utils/tool-result-images.js");
 const out = [];
 for (const content of input) {

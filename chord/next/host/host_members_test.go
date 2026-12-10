@@ -110,6 +110,7 @@ func (membersOwner) AssertUsable() error      { return nil }
 // contract that the implementation does not own is not implemented, whatever its name. (An inherited `toString` has no
 // Go form: the implementation lists only the members it owns.) The host adds the object's label to the error.
 func TestMemberCheckRefusesAMethodTheImplementationDoesNotOwn(t *testing.T) {
+	t.Parallel()
 	named := membersLocal(t, "app.named", contracts.Params{}, contracts.Mem("toString", contracts.NewMethod()))
 	_, err := membersCheck(named, nil)
 	wantMembersError(t, err, "toString: a method is a function")
@@ -122,6 +123,7 @@ func TestMemberCheckRefusesAMethodTheImplementationDoesNotOwn(t *testing.T) {
 // Own test, mirrors members.test.ts › the member check (Q14) › names a derive in errors by its member when exposed, else
 // by its position.
 func TestMemberCheckNamesADeriveInErrorsByItsMemberWhenExposedElseByItsPosition(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	bad := struct{ value int }{1}
 	report := func(string, bool) func(error) { return func(error) {} }
@@ -147,6 +149,7 @@ func TestMemberCheckNamesADeriveInErrorsByItsMemberWhenExposedElseByItsPosition(
 // Own test: attachDerives reports each derive's failure under the member exposing it (`derive_failed`), accepts a native
 // source behind a derive, and fails with what a source's getter throws (members.ts `attachDerives`).
 func TestAttachDerivesReportsUnderTheExposingMemberAcceptsNativeSourcesAndPropagatesAThrowingGetter(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	failing := func([]any) (delta.JsonValue, error) { return nil, errors.New("compute failed") }
 	exposedDerive := state.NewDerive([]any{state.NewConstant(float64(1))}, failing, h.batch)
@@ -188,6 +191,7 @@ func TestAttachDerivesReportsUnderTheExposingMemberAcceptsNativeSourcesAndPropag
 // Own test of checkImplementation (members.ts): a local contract's members are checked as given: methods are functions,
 // state members JSON watchables, keyed members keyed document handles; the order is the variant's.
 func TestCheckImplementationChecksALocalContractsMembersAsGiven(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	store := membersLocal(t, "app.store", contracts.Params{},
 		contracts.Mem("add", contracts.NewMethod()),
@@ -251,6 +255,7 @@ func TestCheckImplementationChecksALocalContractsMembersAsGiven(t *testing.T) {
 // Own test of checkImplementation (members.ts): a remote factory returns `{ variant, members }` naming one of the
 // contract's current variants; the members are checked against that variant's.
 func TestCheckImplementationChecksARemoteContractsGrantedMembers(t *testing.T) {
+	t.Parallel()
 	two := membersRemote(t, "app.two", contracts.RemoteDeclaration{
 		State: []contracts.RemoteStateEntry{
 			contracts.StateEntry("m", contracts.Int()),
@@ -274,6 +279,7 @@ func TestCheckImplementationChecksARemoteContractsGrantedMembers(t *testing.T) {
 // other value is plain whatever it is, a throwing getter fails the contribution, and a registry's value that closes a
 // cycle of registries is refused `invalid/cycle`.
 func TestContributionOfFollowsWatchablesAndNativesLeavesOtherValuesPlainAndFollowsAnotherRegistrysValue(t *testing.T) {
+	t.Parallel()
 	h := newMemberHarness(t)
 	record := registries.NewRegistryRecord("app.menu", h.batch, func(registries.RegistryError) {}, nil)
 	contributor := registries.Contributor{Plugin: "@test/app"}
@@ -320,6 +326,7 @@ func TestContributionOfFollowsWatchablesAndNativesLeavesOtherValuesPlainAndFollo
 
 // members.test.ts › the member check (Q14) › refuses an inherited property for a member.
 func TestHostGetRefusesAnInheritedPropertyForAMember(t *testing.T) {
+	t.Parallel()
 	named := mustContract(contracts.Local("app.named", contracts.LocalDeclaration{
 		Version: 1,
 		Params:  contracts.Params{contracts.Prop("id", contracts.Int())},
@@ -339,6 +346,7 @@ func TestHostGetRefusesAnInheritedPropertyForAMember(t *testing.T) {
 
 // members.test.ts › the member check (Q14) › names a derive in errors by its member when exposed, else by its position.
 func TestHostGetNamesADeriveInErrorsByItsMemberWhenExposedElseByItsPosition(t *testing.T) {
+	t.Parallel()
 	named := mustContract(contracts.Local("app.named", contracts.LocalDeclaration{
 		Version: 1,
 		Params:  contracts.Params{contracts.Prop("n", contracts.Int())},
@@ -397,6 +405,7 @@ var (
 // members.test.ts › host-keyed keyed members › are read by address through a reference, pinned by `at(address)` in another
 // factory; strings refused.
 func TestHostKeyedKeyedMembersAreReadByAddressThroughAReferencePinnedByAtAddressInAnotherFactoryStringsRefused(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		if err := h.Serve(hkStore, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
 			meta := self.Document(hkMeta).(*documents.Keyed)
@@ -444,6 +453,7 @@ func TestHostKeyedKeyedMembersAreReadByAddressThroughAReferencePinnedByAtAddress
 
 // members.test.ts › host-keyed keyed members › refuse a handle keyed otherwise.
 func TestHostKeyedKeyedMembersRefuseAHandleKeyedOtherwise(t *testing.T) {
+	t.Parallel()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
 		return h.Serve(hkStore, func(_ *delta.JsonObject, self Self) (contracts.MembersImplementation, error) {
 			return contracts.MembersImplementation{

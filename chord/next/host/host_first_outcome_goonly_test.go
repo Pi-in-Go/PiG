@@ -49,6 +49,7 @@ func barrierFacet() Facet {
 }
 
 func TestStartBarrierAHostObjectParkedOnADocumentWhoseAdmissionSourceFailedHasItsFirstOutcome(t *testing.T) {
+	t.Parallel()
 	address := Server.Address(nil)
 	host := newHost(t, HostOptions{Address: &address, Principal: serverPrincipal(), OnError: func(HostError) {}})
 	defer closeHosts(t, host)
@@ -78,6 +79,7 @@ func TestStartBarrierAHostObjectParkedOnADocumentWhoseAdmissionSourceFailedHasIt
 // A document's admission that parks it (denied, or failed on its source) is its first outcome: objects parked on it do not wait
 // for it (object.ts:1049 `if (firstPass) this.#settleFirstOutcome()` after admission.ts:336 and attempt.ts:874 `firstPass: true`).
 func TestStartBarrierADocumentWhoseAdmissionParksItHasItsFirstOutcome(t *testing.T) {
+	t.Parallel()
 	for name, mode := range map[string]string{"a denial": "none", "a source that throws": "throw"} {
 		t.Run(name, func(t *testing.T) {
 			s := admServed(t, admDocCode{Built: &admLog{}}, admOptions{})
@@ -98,6 +100,7 @@ func TestStartBarrierADocumentWhoseAdmissionParksItHasItsFirstOutcome(t *testing
 // attempt.ts:1560 `{ kind: "parked", shown: pinned, firstPass: true }`: an attempt parked on a key that failed to load has its
 // first outcome (reference-keys.test.ts › a key whose first pin still loads › the object fails and stays failed).
 func TestStartBarrierAnObjectParkedOnAKeyThatFailedToLoadHasItsFirstOutcome(t *testing.T) {
+	t.Parallel()
 	c := kmColdServe(t, "a")
 	c.hold()
 	abort, cancel := chordctx.WithCancel(background)

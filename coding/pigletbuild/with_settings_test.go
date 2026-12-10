@@ -14,6 +14,7 @@ import (
 )
 
 func TestBakePigletInlinesAgentShapeAndStripsBuildOrigins(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "p.md"), []byte("BAKED PROMPT BODY"), 0o644); err != nil {
 		t.Fatal(err)
@@ -77,6 +78,7 @@ func TestBakePigletInlinesAgentShapeAndStripsBuildOrigins(t *testing.T) {
 }
 
 func TestBakePigletRejectsBareSkillName(t *testing.T) {
+	t.Parallel()
 	_, err := piglet.Bake(&piglet.Piglet{Name: "bad", Skills: []piglet.SkillEntry{{Name: "local-only"}}}, "")
 	if err == nil {
 		t.Fatal("piglet.Bake succeeded with bare skill name")

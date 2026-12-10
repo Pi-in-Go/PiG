@@ -126,6 +126,7 @@ func decoderUses(t *testing.T, fset *token.FileSet, file string, src any) []stri
 }
 
 func TestNoProductionCodeDecodesWithTheGoDecoders(t *testing.T) {
+	t.Parallel()
 	root := repositoryRoot(t)
 	fset := token.NewFileSet()
 	checked := 0
@@ -152,6 +153,7 @@ func TestNoProductionCodeDecodesWithTheGoDecoders(t *testing.T) {
 
 // The check above finds what it is meant to find.
 func TestDecoderUsesFindsGoDecoderCalls(t *testing.T) {
+	t.Parallel()
 	const source = `package p
 
 import (

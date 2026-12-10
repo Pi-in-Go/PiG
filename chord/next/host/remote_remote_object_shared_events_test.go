@@ -98,6 +98,7 @@ func rsWatchClosed(t testing.TB, closed <-chan struct{}) {
 }
 
 func TestReferencesSharingOneWireHoldEvents(t *testing.T) {
+	t.Parallel()
 	// remote-object.test.ts: references sharing one wire hold › events › a subscription survives its reference's retry alone after too_large/part: the private hold's events reach it
 	t.Run("a subscription survives its reference's retry alone after too_large/part: the private hold's events reach it", func(t *testing.T) {
 		rig := rawProvider(t, rsPart64())

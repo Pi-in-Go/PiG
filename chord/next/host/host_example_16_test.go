@@ -18,6 +18,7 @@ import (
 // --- 16-presence-and-activity.ts -----------------------------------------------------------------------------------
 
 func TestExample16PresenceAndActivity(t *testing.T) {
+	t.Parallel()
 	doc := exRemote("example.doc", contracts.Params{exProp("id", exStr())}, exServerAddress, contracts.RemoteDeclaration{
 		State:   []contracts.RemoteStateEntry{contracts.StateEntry("viewers", exInt())},
 		Methods: []contracts.RemoteMethodEntry{contracts.Meth("think", contracts.NewMethod(contracts.Schema{}, exInt()))},

@@ -952,6 +952,7 @@ func BenchmarkSlice14Subagents(b *testing.B) {
 // the store's index of reads, which do not depend on the machine (Pi: :565-567, :588, :683, :701, :712). The times of the script
 // are Pi's budgets on Pi's machine and are not asserted.
 func TestBenchSlice14Exact(t *testing.T) {
+	t.Parallel()
 	t.Run("a touch of a club session at the mix", func(t *testing.T) {
 		mix := b14Mixed(t, 1)
 		defer mix.close()

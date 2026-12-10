@@ -14,6 +14,15 @@ set -euo pipefail
 # fails the install instead of leaving every bundled copy in place.
 cd "$(dirname "${BASH_SOURCE[0]}")/npm-toolchain"
 
+if [ "${PIG_CI_PREBAKED:-}" = "1" ] && [ -x /opt/pig-ci/npm-toolchain/node_modules/.bin/npm ]; then
+  want_npm="$(node -e 'console.log(require("./package.json").dependencies.npm)')"
+  if [ "$(/opt/pig-ci/npm-toolchain/node_modules/.bin/npm --version 2>/dev/null || true)" = "$want_npm" ]; then
+    ln -snf /opt/pig-ci/npm-toolchain/node_modules node_modules
+    exit 0
+  fi
+fi
+
+
 npm ci --ignore-scripts --no-audit --no-fund
 
 dependencies=$(node -e '

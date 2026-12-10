@@ -21,6 +21,7 @@ func (f failingClose) Close(ctx context.Context) error { return errors.Join(f.St
 // lock release: the first rejection ends the chain there (later steps do not run) and rejects `close` with it, and every later
 // call returns the same promise. A step that fails leaves the later ones undone, the data directory's lock included.
 func TestAppCloseStopsAtTheFirstFailedStepAndLeavesTheLaterStepsUndone(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, nil, nil)
 	// Registered after the app's own cleanups, so it runs before them: the steps Close did not run are made here, so nothing outlives the test.
 	t.Cleanup(func() {

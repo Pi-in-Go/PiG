@@ -12,6 +12,29 @@ FAST_PARALLEL=${TEST_FAST_PARALLEL:-12}
 SUBPROCESS_PARALLEL=${TEST_SUBPROCESS_PARALLEL:-2}
 SERIAL_PARALLEL=${TEST_SERIAL_PARALLEL:-1}
 STRESS_COUNT=${TEST_STRESS_COUNT:-3}
+detect_cpus() {
+  local cpus=4
+  if command -v nproc >/dev/null 2>&1; then
+    cpus=$(nproc 2>/dev/null || echo 4)
+  elif command -v getconf >/dev/null 2>&1; then
+    cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+  elif command -v sysctl >/dev/null 2>&1; then
+    cpus=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
+  fi
+  [[ "$cpus" =~ ^[0-9]+$ && "$cpus" -ge 1 ]] || cpus=4
+  echo "$cpus"
+}
+# Concurrent shard execution cap for run_sharded_pkg / run_cli_shards / run_sharded:
+# defaults to min(nproc, FAST_PARALLEL) so a 4-CPU CI runner runs up to 4 shards
+# concurrently (bounded by TEST_FAST_PARALLEL), while TEST_SHARD_PARALLEL overrides.
+HOST_CPUS=$(detect_cpus)
+if [[ -n "${TEST_SHARD_PARALLEL:-}" ]]; then
+  SHARD_PARALLEL="$TEST_SHARD_PARALLEL"
+elif (( HOST_CPUS < FAST_PARALLEL )); then
+  SHARD_PARALLEL="$HOST_CPUS"
+else
+  SHARD_PARALLEL="$FAST_PARALLEL"
+fi
 # cmd/pig runs as CLI_SHARDS separate go test processes (test-shard-pattern.sh), each under go test's 10-minute package timeout. One process for the whole package needs more than 10 minutes on a 4-CPU runner. The Windows cli-1 to cli-8 jobs in .github/workflows/ci.yml run the same shards, one parallel job each; test/ci-images checks that the two agree.
 CLI_SHARDS=8
 CLI_PKG=./coding/cli
@@ -212,7 +235,8 @@ fi
 # Tests that build Pig, a packed extension cell or a Piglet run their own `go build` in a child process. Those builds share no work with the `go test` action graph, so on a cold Go build cache (the first run after go.mod or go.sum changes) each one recompiles the whole dependency graph while the 12-way package pool competes for the same cores, and a build bounded by the 2-minute extension-validation deadline is killed. Compile each flag set once here so every child build links from the cache: -trimpath changes every package's action ID, and CGO_ENABLED changes every package that reaches net or os/user. The default set serves go test itself, the default-CGO -trimpath set serves `pig build` and native Piglet Binary builds (coding/cli/build_command.go, coding/pigletbuild/native_build.go), and the CGO_ENABLED=0 -trimpath set serves extension and packed-cell builds (coding/extension/host/subprocess/builder.go, coding/extension/host/runtimecell/go_packed.go). An extension or packed-cell build compiles PiG as a dependency module, and -trimpath then maps its source directories to github.com/Pi-in-Go/PiG@<version>/... where the main-module builds above map them to github.com/Pi-in-Go/PiG/..., so those builds share no compiled PiG package with them (about 60 packages for the Porter extension). Building the in-repo Porter extension module with GOWORK=off (the packed build's setting) compiles that dependency-module set once.
 # Only the heavy packages run those child builds, so changed mode warms the cache only when it tests one of them.
 # Callers that already warmed every flag set (for example CI after `make test-warm`) set PIG_GO_WARMED=1 to skip repeating the four `go list -export` passes.
-if [[ "${PIG_GO_WARMED:-0}" != 1 && "$MODE" != "report" && ( "$MODE" != changed || ${#HEAVY_PKGS[@]} -gt 0 ) ]]; then
+# Local runs already have a warm Go build cache across invocations, so only warm automatically under CI (or when PIG_GO_WARM=1 is explicitly requested).
+if [[ "${PIG_GO_WARMED:-0}" != 1 && ( -n "${CI:-}" || "${PIG_GO_WARM:-0}" == 1 ) && "$MODE" != "report" && ( "$MODE" != changed || ${#HEAVY_PKGS[@]} -gt 0 ) ]]; then
   echo "[test-grouped] warming the Go build cache"
   go list -export -f '' ./... >/dev/null
   go list -trimpath -export -f '' ./... >/dev/null
@@ -227,6 +251,8 @@ echo "[test-grouped] serial-exclusive ($SERIAL_PARALLEL): ${#SERIAL_PKGS[@]} pac
 
 SCRATCH=
 AGENT_GUARD=
+SCRATCH_SUFFIX=
+SHARD_WORK_DIRS=()
 # Every group of every run in this checkout uses the same scratch and agent-directory paths. Tests read TMPDIR and the agent-directory variables, and the go test cache keys a result on the values a test read, so a fresh random path per run made every result uncacheable: rerunning make test-changed with nothing changed took 3,764 CPU-seconds. The paths are emptied before each group and removed after it, and a lock keeps two runs in one checkout from sharing them.
 STABLE_KEY=$(printf '%s' "$ROOT" | cksum | cut -d' ' -f1)
 STABLE_BASE="${TMPDIR:-/tmp}"
@@ -240,7 +266,15 @@ if [[ "$MODE" != "report" ]]; then
     flock 9
   fi
 fi
-trap '[[ -z "$SCRATCH" ]] || rm -rf "$SCRATCH"; [[ -z "$AGENT_GUARD" ]] || rm -rf "$AGENT_GUARD" "$AGENT_GUARD.manifest"' EXIT
+cleanup_grouped() {
+  [[ -z "$SCRATCH" ]] || rm -rf "$SCRATCH"
+  [[ -z "$AGENT_GUARD" ]] || rm -rf "$AGENT_GUARD" "$AGENT_GUARD.manifest"
+  if [[ ${#SHARD_WORK_DIRS[@]} -gt 0 ]]; then
+    rm -rf "${SHARD_WORK_DIRS[@]}"
+  fi
+  rm -rf "$STABLE_BASE/pig-tests.$STABLE_KEY".* "$STABLE_BASE/pig-agent-guard.$STABLE_KEY".* 2>/dev/null || true
+}
+trap cleanup_grouped EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -294,6 +328,7 @@ if hermetic_cache_should_enable; then
   fi
 fi
 
+# shellcheck disable=SC2030,SC2031
 run_group() {
   local label="$1" parallel="$2"
   shift 2
@@ -313,6 +348,51 @@ run_group() {
     done
     if [[ ${#hermetic_subset[@]} -gt 0 ]]; then
       local split_status=0
+      if [[ ${#nonhermetic_subset[@]} -gt 0 && "$parallel" -gt 1 ]]; then
+        # Overlap the hermetic (cached) and non-hermetic (-count=1) subsets with isolated
+        # scratch/agent-guard directories and buffered logs instead of running them serially.
+        local work_dir nonherm_pid herm_pid nonherm_rc=0 herm_rc=0 nonherm_json=0 herm_json=0
+        work_dir=$(mktemp -d "$STABLE_BASE/pig-split-logs.$STABLE_KEY.XXXXXX")
+        SHARD_WORK_DIRS+=("$work_dir")
+        if [[ -n "$JSON_DIR" ]]; then
+          JSON_LABEL=$((JSON_LABEL + 1))
+          nonherm_json=$JSON_LABEL
+          JSON_LABEL=$((JSON_LABEL + 1))
+          herm_json=$JSON_LABEL
+        fi
+        (
+          SCRATCH=
+          AGENT_GUARD=
+          SCRATCH_SUFFIX=".nonhermetic"
+          SHARD_WORK_DIRS=()
+          trap '[[ -z "$SCRATCH" ]] || rm -rf "$SCRATCH"; [[ -z "$AGENT_GUARD" ]] || rm -rf "$AGENT_GUARD" "$AGENT_GUARD.manifest"' EXIT
+          [[ -z "$JSON_DIR" ]] || JSON_LABEL=$((nonherm_json - 1))
+          run_group_raw "$label (non-hermetic -count=1)" "$parallel" "${nonhermetic_subset[@]}"
+        ) 9>&- >"$work_dir/nonhermetic.log" 2>&1 &
+        nonherm_pid=$!
+        (
+          SCRATCH=
+          AGENT_GUARD=
+          SCRATCH_SUFFIX=".hermetic"
+          SHARD_WORK_DIRS=()
+          trap '[[ -z "$SCRATCH" ]] || rm -rf "$SCRATCH"; [[ -z "$AGENT_GUARD" ]] || rm -rf "$AGENT_GUARD" "$AGENT_GUARD.manifest"' EXIT
+          COUNT_FLAG=()
+          [[ -z "$JSON_DIR" ]] || JSON_LABEL=$((herm_json - 1))
+          run_group_raw "$label (hermetic cached)" "$parallel" "${hermetic_subset[@]}"
+        ) 9>&- >"$work_dir/hermetic.log" 2>&1 &
+        herm_pid=$!
+        wait "$nonherm_pid" || nonherm_rc=$?
+        wait "$herm_pid" || herm_rc=$?
+        cat "$work_dir/nonhermetic.log"
+        cat "$work_dir/hermetic.log"
+        rm -rf "$work_dir"
+        if [[ "$nonherm_rc" -ne 0 ]]; then
+          split_status=$nonherm_rc
+        elif [[ "$herm_rc" -ne 0 ]]; then
+          split_status=$herm_rc
+        fi
+        return "$split_status"
+      fi
       if [[ ${#nonhermetic_subset[@]} -gt 0 ]]; then
         run_group_raw "$label (non-hermetic -count=1)" "$parallel" "${nonhermetic_subset[@]}" || split_status=$?
       fi
@@ -326,6 +406,7 @@ run_group() {
   run_group_raw "$label" "$parallel" "${pkgs[@]}"
 }
 
+# shellcheck disable=SC2030,SC2031
 run_group_raw() {
   local label="$1" parallel="$2"
   shift 2
@@ -340,10 +421,10 @@ run_group_raw() {
   # Run under a private temporary directory so a test that leaks scratch files or directories fails this group instead of filling the shared one, and remove it on every exit path.
   local status=0
   # The paths are predictable, so each must be a fresh directory this run created: a path another user holds fails the group instead of receiving its files. run_group runs under || in changed mode, where set -e does not apply.
-  SCRATCH="$STABLE_BASE/pig-tests.$STABLE_KEY"
+  local suffix="${SCRATCH_SUFFIX:-}"
+  SCRATCH="$STABLE_BASE/pig-tests.$STABLE_KEY$suffix"
   # Run under seeded agent directories. A lane or a developer exports PIG_CODING_AGENT_DIR for the pig that is running the tests, and a test that does not replace it writes that real directory. The guard fails the group when any seeded file changes or appears, whether or not the tests passed.
-  AGENT_GUARD="$STABLE_BASE/pig-agent-guard.$STABLE_KEY"
-  # umask 077 makes mkdir create each directory private without the separate chmod that mkdir -m runs afterwards, which Git Bash on Windows refuses on a directory in the temporary directory ("cannot change permissions: Permission denied").
+  AGENT_GUARD="$STABLE_BASE/pig-agent-guard.$STABLE_KEY$suffix"
   if ! { rm -rf "$SCRATCH" "$AGENT_GUARD" "$AGENT_GUARD.manifest" && (umask 077 && mkdir "$SCRATCH" "$AGENT_GUARD"); }; then
     echo "[test-grouped] cannot create the scratch directories $SCRATCH and $AGENT_GUARD for $label" >&2
     SCRATCH=
@@ -394,50 +475,186 @@ run_group_raw() {
   return "$status"
 }
 
+# run_shard_pool <concurrency> <go_parallel>: execute the shards queued in POOL_LABELS, POOL_PKGS,
+# and POOL_PATTERNS with up to <concurrency> concurrent workers, each with isolated TMPDIR and
+# agent-dir-guard directories and buffered log output, continuing past failures so one run reports all.
+POOL_LABELS=()
+POOL_PKGS=()
+POOL_PATTERNS=()
+# shellcheck disable=SC2030,SC2031
+run_shard_pool() {
+  local concurrency="$1" go_parallel="$2" total="${#POOL_LABELS[@]}" status=0 slot
+  [[ "$total" -gt 0 ]] || return 0
+  if (( concurrency <= 1 || total == 1 )); then
+    for ((slot = 0; slot < total; slot++)); do
+      RUN_FLAG=(-run "${POOL_PATTERNS[$slot]}")
+      run_group "${POOL_LABELS[$slot]}" "$go_parallel" "${POOL_PKGS[$slot]}" || status=$?
+      RUN_FLAG=()
+    done
+    return "$status"
+  fi
+  local work_dir has_wait_n=0
+  work_dir=$(mktemp -d "$STABLE_BASE/pig-shard-logs.$STABLE_KEY.XXXXXX")
+  SHARD_WORK_DIRS+=("$work_dir")
+  if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )); then
+    has_wait_n=1
+  fi
+  local active_pids=() active_slots=() next_pids=() next_slots=() i pid aslot rc slot_json_label=0
+  reap_shard_pool() {
+    next_pids=()
+    next_slots=()
+    if [[ ${#active_pids[@]} -gt 0 ]]; then
+      for i in "${!active_pids[@]}"; do
+        pid="${active_pids[$i]}"
+        aslot="${active_slots[$i]}"
+        if [[ -f "$work_dir/$aslot.rc" ]] || ! kill -0 "$pid" 2>/dev/null; then
+          wait "$pid" 2>/dev/null || true
+          rc=1
+          if [[ -f "$work_dir/$aslot.rc" ]]; then
+            rc=$(cat "$work_dir/$aslot.rc")
+          fi
+          [[ ! -f "$work_dir/$aslot.log" ]] || cat "$work_dir/$aslot.log"
+          if [[ "$rc" -ne 0 ]]; then
+            status=$rc
+          fi
+        else
+          next_pids+=("$pid")
+          next_slots+=("$aslot")
+        fi
+      done
+    fi
+    active_pids=(${next_pids[@]+"${next_pids[@]}"})
+    active_slots=(${next_slots[@]+"${next_slots[@]}"})
+  }
+  for ((slot = 0; slot < total; slot++)); do
+    while (( ${#active_pids[@]} >= concurrency )); do
+      if (( has_wait_n == 1 )); then
+        wait -n 2>/dev/null || true
+      else
+        wait "${active_pids[0]}" 2>/dev/null || true
+      fi
+      reap_shard_pool
+    done
+    if [[ -n "$JSON_DIR" ]]; then
+      JSON_LABEL=$((JSON_LABEL + 1))
+      slot_json_label=$JSON_LABEL
+    fi
+    (
+      SCRATCH=
+      AGENT_GUARD=
+      SCRATCH_SUFFIX=".s$((slot + 1))"
+      SHARD_WORK_DIRS=()
+      trap '[[ -z "$SCRATCH" ]] || rm -rf "$SCRATCH"; [[ -z "$AGENT_GUARD" ]] || rm -rf "$AGENT_GUARD" "$AGENT_GUARD.manifest"' EXIT
+      RUN_FLAG=(-run "${POOL_PATTERNS[$slot]}")
+      [[ -z "$JSON_DIR" ]] || JSON_LABEL=$((slot_json_label - 1))
+      shard_rc=0
+      run_group "${POOL_LABELS[$slot]}" "$go_parallel" "${POOL_PKGS[$slot]}" || shard_rc=$?
+      printf '%s\n' "$shard_rc" >"$work_dir/$slot.rc"
+      exit "$shard_rc"
+    ) 9>&- >"$work_dir/$slot.log" 2>&1 &
+    active_pids+=("$!")
+    active_slots+=("$slot")
+  done
+  if [[ ${#active_pids[@]} -gt 0 ]]; then
+    for i in "${!active_pids[@]}"; do
+      wait "${active_pids[$i]}" 2>/dev/null || true
+    done
+    reap_shard_pool
+  fi
+  rm -rf "$work_dir"
+  return "$status"
+}
+
+# shard_concurrency_for_pkg <pkg>: subprocess/conformance shards stay bounded by SUBPROCESS_PARALLEL;
+# other sharded packages use SHARD_PARALLEL (bounded by min(nproc, TEST_FAST_PARALLEL)).
+shard_concurrency_for_pkg() {
+  local pkg="$1" cap="$SHARD_PARALLEL"
+  if [[ "$pkg" == "$SUBPROCESS_PKG" || "$pkg" == "$CONFORMANCE_PKG" ]]; then
+    if (( SUBPROCESS_PARALLEL < cap )); then
+      cap="$SUBPROCESS_PARALLEL"
+    fi
+  fi
+  echo "$cap"
+}
+
 # run_cli_shards <parallel> [<first> <last>]: run the cmd/pig shards first..last (default every shard), continuing past a failing shard so one run reports all of them.
 run_cli_shards() {
-  local parallel="$1" first="${2:-1}" last="${3:-$CLI_SHARDS}" shard status=0 pattern
+  local parallel="$1" first="${2:-1}" last="${3:-$CLI_SHARDS}" shard pattern
   if ! [[ "$first" =~ ^[0-9]+$ && "$last" =~ ^[0-9]+$ ]] || (( first < 1 || last > CLI_SHARDS || first > last )); then
     echo "[test-grouped] cli: shard range $first..$last is not within 1..$CLI_SHARDS" >&2
     return 2
   fi
+  POOL_LABELS=()
+  POOL_PKGS=()
+  POOL_PATTERNS=()
   for ((shard = first; shard <= last; shard++)); do
     pattern=$("$ROOT/automation/ci/test-shard-pattern.sh" "$shard" "$CLI_SHARDS" "$CLI_PKG")
-    RUN_FLAG=(-run "$pattern")
-    run_group "cli shard $shard of $CLI_SHARDS" "$parallel" "$CLI_PKG" || status=$?
-    RUN_FLAG=()
+    POOL_LABELS+=("cli shard $shard of $CLI_SHARDS")
+    POOL_PKGS+=("$CLI_PKG")
+    POOL_PATTERNS+=("$pattern")
   done
-  return "$status"
+  run_shard_pool "$SHARD_PARALLEL" "$parallel"
 }
 
 # run_sharded_pkg <label> <parallel> <package> <shards> [<first> <last>]: run each shard of the package, or the shards first..last, as its own go test process, continuing past a failing shard, after proving the shard patterns select every listed test exactly once.
 run_sharded_pkg() {
-  local label="$1" parallel="$2" pkg="$3" shards="$4" first="${5:-1}" last="${6:-$4}" shard status=0 pattern
+  local label="$1" parallel="$2" pkg="$3" shards="$4" first="${5:-1}" last="${6:-$4}" shard pattern concurrency
   if ! [[ "$first" =~ ^[0-9]+$ && "$last" =~ ^[0-9]+$ ]] || (( first < 1 || last > shards || first > last )); then
     echo "[test-grouped] $pkg: shard range $first..$last is not within 1..$shards" >&2
     return 2
   fi
   "$ROOT/automation/ci/check-shard-union.sh" "$pkg" "$shards" || return $?
+  POOL_LABELS=()
+  POOL_PKGS=()
+  POOL_PATTERNS=()
   for ((shard = first; shard <= last; shard++)); do
     pattern=$("$ROOT/automation/ci/test-shard-pattern.sh" "$shard" "$shards" "$pkg")
-    RUN_FLAG=(-run "$pattern")
-    run_group "$label $pkg shard $shard of $shards" "$parallel" "$pkg" || status=$?
-    RUN_FLAG=()
+    POOL_LABELS+=("$label $pkg shard $shard of $shards")
+    POOL_PKGS+=("$pkg")
+    POOL_PATTERNS+=("$pattern")
   done
-  return "$status"
+  concurrency=$(shard_concurrency_for_pkg "$pkg")
+  run_shard_pool "$concurrency" "$parallel"
 }
 
 # run_sharded <parallel> [<package>...]: run the sharded packages, or only the named ones.
+# Fast-sharded packages share one bounded worker pool so slow tail shards of one package do not stall the next.
 run_sharded() {
-  local parallel="$1" status=0 pkg
+  local parallel="$1" status=0 pkg shards shard pattern
   shift
-  local only=("$@")
+  local only=("$@") fast_pool_pkgs=() bounded_pkgs=()
   for pkg in ${SHARD_COUNT_PKGS[@]+"${SHARD_COUNT_PKGS[@]}"}; do
     if [[ ${#only[@]} -gt 0 ]]; then
       local hit=
       for o in "${only[@]}"; do [[ "$o" == "$pkg" ]] && hit=1; done
       [[ -n "$hit" ]] || continue
     fi
+    if [[ "$pkg" == "$SUBPROCESS_PKG" || "$pkg" == "$CONFORMANCE_PKG" ]]; then
+      bounded_pkgs+=("$pkg")
+    else
+      fast_pool_pkgs+=("$pkg")
+    fi
+  done
+  if [[ ${#fast_pool_pkgs[@]} -gt 0 ]]; then
+    POOL_LABELS=()
+    POOL_PKGS=()
+    POOL_PATTERNS=()
+    for pkg in "${fast_pool_pkgs[@]}"; do
+      shards=$(shard_count_get "$pkg")
+      if ! "$ROOT/automation/ci/check-shard-union.sh" "$pkg" "$shards"; then
+        status=$?
+        continue
+      fi
+      for ((shard = 1; shard <= shards; shard++)); do
+        pattern=$("$ROOT/automation/ci/test-shard-pattern.sh" "$shard" "$shards" "$pkg")
+        POOL_LABELS+=("sharded $pkg shard $shard of $shards")
+        POOL_PKGS+=("$pkg")
+        POOL_PATTERNS+=("$pattern")
+      done
+    done
+    run_shard_pool "$SHARD_PARALLEL" "$parallel" || status=$?
+  fi
+  for pkg in ${bounded_pkgs[@]+"${bounded_pkgs[@]}"}; do
     run_sharded_pkg sharded "$parallel" "$pkg" "$(shard_count_get "$pkg")" || status=$?
   done
   return "$status"

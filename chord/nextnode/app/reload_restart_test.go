@@ -15,6 +15,7 @@ import (
 // Chromium (reload_web_support_test.go), as Pi's.
 
 func TestAReloadRestartingAnObjectWithNativesStaysLiveWhileTheOldCodeDrainsThenShowsLoadingAndAFreshSnapshotFromTheNewCode(t *testing.T) {
+	t.Parallel()
 	for _, placement := range []string{"worker", "server"} {
 		t.Run("on the "+placement, func(t *testing.T) {
 			tab := startReloadTab(t)
@@ -87,6 +88,7 @@ func TestAReloadRestartingAnObjectWithNativesStaysLiveWhileTheOldCodeDrainsThenS
 }
 
 func TestAReloadRestartingAnObjectWithNativesCutsARunningCallOffAtTheReloadDrainBoundThenRunsTheWaitingCallOnTheNewCode(t *testing.T) {
+	t.Parallel()
 	for _, placement := range []string{"worker", "server"} {
 		t.Run("on the "+placement, func(t *testing.T) {
 			tab := startReloadTab(t)

@@ -136,6 +136,7 @@ func (f *qqFixture) open() Opened {
 }
 
 func TestQueryReaderQueueTwoMovesWhileAReadRunsReadOnceWithTheLaterTarget(t *testing.T) {
+	t.Parallel()
 	f := newQQ(t)
 	f.args.n.Store(1)
 	opened := make(chan Opened, 1)
@@ -168,6 +169,7 @@ func TestQueryReaderQueueTwoMovesWhileAReadRunsReadOnceWithTheLaterTarget(t *tes
 }
 
 func TestQueryReaderQueueACloseDropsTheQueuedReadAndDetachesTheReading(t *testing.T) {
+	t.Parallel()
 	f := newQQ(t)
 	f.args.n.Store(1)
 	opened := make(chan Opened, 1)
@@ -207,6 +209,7 @@ func TestQueryReaderQueueACloseDropsTheQueuedReadAndDetachesTheReading(t *testin
 }
 
 func TestQueryReaderQueueAMoveBeforeTheFirstReadOnlyWakesItsAttempt(t *testing.T) {
+	t.Parallel()
 	f := newQQ(t)
 	f.host.batch.Section(func() { f.reader.begin(background) })
 	f.move(2)
@@ -268,6 +271,7 @@ func (h *qqHandle) UnfollowQueries(QueryFollower) {
 // reader's close lets go of what its arguments follow: the source's dependent set no longer holds the given query, and the
 // provider's instances are no longer followed, while the source itself lives on and keeps changing.
 func TestQueryReaderQueueACloseReleasesTheSourceItFollowedAndTheProvidersInstances(t *testing.T) {
+	t.Parallel()
 	f := newQQ(t)
 	source := &qqSourced{qqArguments: f.args}
 	handle := &qqHandle{NamedQueryHandle: f.reader.given.(*GivenQuery).Handle}
@@ -298,6 +302,7 @@ func TestQueryReaderQueueACloseReleasesTheSourceItFollowedAndTheProvidersInstanc
 // rethrows); any other failure of the source, a chord error of another code or a plain one, is the read's failure as it is (Pi's
 // case for the arguments without a value covers the `not_ready` side).
 func TestQueryReaderArgumentsThatFailWithAnythingButNotReadyFailTheReadWithThatErrorAsItIs(t *testing.T) {
+	t.Parallel()
 	f := newQQ(t)
 	given := func(err error) *GivenQuery {
 		return NewGivenQuery(f.reader.given.(*GivenQuery).Handle, GivenArguments{Kind: GivenFollowing, Source: &qqFailing{err: err}}, f.host.batch)
@@ -340,6 +345,7 @@ func (s *qqFailing) DependentSet() *state.DependentSet { return nil }
 // adds the wake and never takes it away): what takes the wake off the readers the attempt waited on is the attempt, which
 // no later close does while the object lives; a wake left behind would flag the finished attempt at every run of the query.
 func TestNamedQueryAnAttemptThatWaitedOnAReaderDoesNotFollowItOnceItIsBuilt(t *testing.T) {
+	t.Parallel()
 	chordStore := memoryStore(t)
 	club := nqClubPlugin(&nqProbe{})
 	host := newHost(t, HostOptions{Store: chordStore})

@@ -49,6 +49,7 @@ func startWithAStalledScan(t *testing.T) *stalledScan {
 }
 
 func TestAppAnswersBeforeTheScanOfItsOwnCodeFinishedTheScanRunsAfterTheStart(t *testing.T) {
+	t.Parallel()
 	scan := startWithAStalledScan(t)
 	if got := surfaceGet(t, scan.port, "/_chord/owner", nil).status; got != 200 {
 		t.Fatalf("owner page = %d, want 200 while the scan is held", got)
@@ -73,6 +74,7 @@ func TestAppAnswersBeforeTheScanOfItsOwnCodeFinishedTheScanRunsAfterTheStart(t *
 // 2 s), HTTP answers no more, and the scan's read ends only later (the process can exit then); its result is dropped: nothing reported,
 // nothing recorded, `baseWatched` settles when the scan ends.
 func TestAppClosesWithoutWaitingForAScanOfItsOwnCodeStalledOnAReadItsLateResultIsDropped(t *testing.T) {
+	t.Parallel()
 	scan := startWithAStalledScan(t)
 	<-scan.entered
 	began := time.Now()

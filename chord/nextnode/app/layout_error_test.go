@@ -10,6 +10,7 @@ import (
 // cannot be made is the error of the same call (the ones before it are made, the ones after it are not tried).
 
 func TestTheLayoutOfADataDirectoryReturnsTheErrorOfTheFirstDirectoryItCannotMake(t *testing.T) {
+	t.Parallel()
 	dataDir := filepath.Join(t.TempDir(), "data")
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		t.Fatal(err)

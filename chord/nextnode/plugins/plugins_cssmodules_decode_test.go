@@ -16,6 +16,7 @@ import (
 // decodeUTF8 is `new TextDecoder().decode(data)`: the WHATWG vectors, then every byte string of up to three bytes from the
 // bytes that tell decoders apart, and random longer ones, against Node's own decoder.
 func TestDecodeUTF8GivesTheWHATWGDecodersMaximalSubpartReplacements(t *testing.T) {
+	t.Parallel()
 	for _, each := range []struct{ in, want string }{
 		{"", ""},
 		{"a\u00e9\u20ac\U0001f600", "a\u00e9\u20ac\U0001f600"},
@@ -40,6 +41,7 @@ func TestDecodeUTF8GivesTheWHATWGDecodersMaximalSubpartReplacements(t *testing.T
 }
 
 func TestDecodeUTF8GivesWhatNodesTextDecoderGivesForEveryShortSequenceAndRandomOnes(t *testing.T) {
+	t.Parallel()
 	path, err := discoverNode(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -65,6 +65,7 @@ func fakeNode(t *testing.T, stdout, stderr string, code int) {
 // The address is a named pipe with an unguessable name, and only the current user is in its DACL (and the DACL does not
 // inherit): the pipe the process connects to cannot be opened by another user.
 func TestListenNodeIsANamedPipeOnlyTheCurrentUserCanOpen(t *testing.T) {
+	t.Parallel()
 	listener, address, cleanup, err := listenNode()
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +133,7 @@ func TestListenNodeIsANamedPipeOnlyTheCurrentUserCanOpen(t *testing.T) {
 // The listener accepts a second connection to the same address after the first (the channel's second connection of one
 // process): each is its own stream.
 func TestListenNodeAcceptsASecondConnectionToTheSameAddress(t *testing.T) {
+	t.Parallel()
 	listener, address, cleanup, err := listenNode()
 	if err != nil {
 		t.Fatal(err)
@@ -166,6 +168,7 @@ func TestListenNodeAcceptsASecondConnectionToTheSameAddress(t *testing.T) {
 
 // Node's `net.connect(address)` reaches the pipe at the address: the form the driver is handed.
 func TestListenNodeAddressIsOneNodesNetConnectReaches(t *testing.T) {
+	t.Parallel()
 	node, err := discoverNode(background, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -200,6 +203,7 @@ func TestListenNodeAddressIsOneNodesNetConnectReaches(t *testing.T) {
 // pipe's buffer when the reader is busy), as one to a unix socket does: a pipe with no buffer would hold the write, and the
 // process with it, until the peer read.
 func TestListenNodeAWriteCompletesWhileThePeerDoesNotRead(t *testing.T) {
+	t.Parallel()
 	listener, address, cleanup, err := listenNode()
 	if err != nil {
 		t.Fatal(err)

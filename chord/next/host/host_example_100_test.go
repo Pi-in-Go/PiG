@@ -52,6 +52,7 @@ func ex100RowTexts(t testing.TB, v delta.JsonValue) []string {
 }
 
 func TestExample100FollowLeases(t *testing.T) {
+	t.Parallel()
 	noteSchema := contracts.Obj(
 		contracts.Prop("id", contracts.Int()),
 		contracts.Prop("text", contracts.Str()),

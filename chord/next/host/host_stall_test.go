@@ -80,6 +80,7 @@ func TestStallABlockOnARawChannelBeforeTheFirstHostCallIsReported(t *testing.T) 
 
 // The package's reporter fails the binary with what it is given.
 func TestStallTheReporterOfThePackageTestsPanicsWithTheReport(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if got := recover(); got != "the stacks" {
 			t.Fatalf("recovered %v, want the report", got)

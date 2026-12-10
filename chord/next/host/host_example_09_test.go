@@ -20,6 +20,7 @@ import (
 // --- 09-calls.ts ---------------------------------------------------------------------------------------------------
 
 func TestExample09Calls(t *testing.T) {
+	t.Parallel()
 	files := exRemote("example.files", contracts.Params{}, exServerAddress, contracts.RemoteDeclaration{
 		Methods: []contracts.RemoteMethodEntry{
 			contracts.Meth("whoami", contracts.NewMethod(contracts.Schema{}, exStr())),

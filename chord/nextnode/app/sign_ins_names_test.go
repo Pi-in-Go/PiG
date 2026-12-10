@@ -24,6 +24,7 @@ func upgradeOldCookie(token string) string {
 }
 
 func TestTheKitsCookieIsChordSignInAndTheNameItHadBeforeSignsNobodyIn(t *testing.T) {
+	t.Parallel()
 	s := newKitServer(t, kitServerOptions{})
 	defer s.close()
 	_, token, set := s.issue(ownerPrincipal(), "b", "browser")
@@ -41,6 +42,7 @@ func TestTheKitsCookieIsChordSignInAndTheNameItHadBeforeSignsNobodyIn(t *testing
 }
 
 func TestTheKitsStoredDocumentIsChordAppSignInsWithTheFieldSignIns(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := newKitServer(t, kitServerOptions{Dir: dir})
 	s.issue(ownerPrincipal(), "x", "device")

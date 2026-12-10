@@ -41,6 +41,7 @@ func projectOptions(t *testing.T) func(*AppOptions) {
 }
 
 func TestAppStartsAWorkerPerAddressWithTheKitsStartDataAndItsOwnDirectoryTwoKindsSideBySide(t *testing.T) {
+	t.Parallel()
 	members := mustRemote("test.members", contracts.RemoteDeclaration{
 		Version: 1, Params: contracts.Params{contracts.Prop("id", contracts.Str())},
 		HostAddress: func(params *delta.JsonObject) (contracts.Address, error) {
@@ -80,6 +81,7 @@ export default defineFacet((host) => host.serve(Members, (_params, _principal, s
 }
 
 func TestAppAWorkersDirectoryKeepsItsStoreAndFilesAcrossItsProcessesRestarts(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	p1 := holdNotes(t, s, "p1")
 	if _, err := p1.Call("write", "kept", background); err != nil {
@@ -138,6 +140,7 @@ func TestAppAWorkersDirectoryKeepsItsStoreAndFilesAcrossItsProcessesRestarts(t *
 // The module a worker writes for its HostData holds the start's secret token: it is there while the worker runs (the NodeHost loads
 // it), mode 0600, and gone once the worker ended.
 func TestAppAWorkersHostDataModuleHoldingItsTokenIsPrivateWhileItRunsAndGoneAfterItsEnd(t *testing.T) {
+	t.Parallel()
 	s := startTestApp(t, map[string]map[string]string{"notes": notesPlugin}, projectOptions(t))
 	p1 := holdNotes(t, s, "p1")
 	defer p1.Release()

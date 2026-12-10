@@ -187,6 +187,7 @@ func sameRows(t *testing.T, what string, got, want piDescription) {
 // `table.startsWith("chord.app.files:")`, `record.owner === OWNER`), and the plugins' records reach `store.sqlite`; each table's rows are
 // the number Pi's own export of the host counted.
 func TestImportsAPiMadeArchiveWithItsFilesIndex(t *testing.T) {
+	t.Parallel()
 	archive, pi := piPacks(t)
 	s := startTestApp(t, nil, projectOptions(t))
 	address := projectAddress("p9")

@@ -10,6 +10,7 @@ import (
 // The targets of a publish are the keys of a map, listed by name. No two keys are equal, and two have one name only when
 // an OS or an architecture holds a slash; sortedTargets then leaves them as slices.SortedFunc did.
 func TestSortedTargetsOrder(t *testing.T) {
+	t.Parallel()
 	if got := sortedTargets(maps.Keys(map[Target]string{})); got != nil {
 		t.Fatalf("sortedTargets of no target = %#v, want nil", got)
 	}

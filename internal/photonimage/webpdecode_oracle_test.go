@@ -61,6 +61,7 @@ func webpSHA256(b []byte) string {
 // testdata/photon-webpdecode-corpus.tsv is what testdata/webpdecode_oracle.mjs printed for the files under both Photon 0.3.3 and
 // photon-node 0.3.4 (image 0.24.9); PHOTON_WEBP_CORPUS_DIR=dir writes the files of the corpus to dir for the script.
 func TestDecodeWebPMatchesPhoton(t *testing.T) {
+	t.Parallel()
 	corpus := webpCorpus()
 
 	if dir := os.Getenv("PHOTON_WEBP_CORPUS_DIR"); dir != "" {

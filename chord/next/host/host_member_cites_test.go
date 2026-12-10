@@ -11,6 +11,7 @@ import (
 // Ports packages/chord/test/host/ctx.test.ts:153 ("a local handler's ctx.principal is the host's, its incarnation this host's"):
 // the host's incarnation is one value for its run, and another host's is another (`readonly incarnation`, host.ts:261).
 func TestHostIncarnationIsOneValuePerRunOfAHost(t *testing.T) {
+	t.Parallel()
 	a := newHost(t, HostOptions{OnError: noopOnError})
 	b := newHost(t, HostOptions{OnError: noopOnError})
 	first := a.Incarnation()
@@ -25,6 +26,7 @@ func TestHostIncarnationIsOneValuePerRunOfAHost(t *testing.T) {
 // Ports the contract of packages/chord/src/host/host.ts:265 principalAttributes(principal, context): the hook's attributes,
 // else `chord.principal`, the principal key; none without a principal.
 func TestHostPrincipalAttributesAreTheHooksElseThePrincipalKeyAndNoneWithoutAPrincipal(t *testing.T) {
+	t.Parallel()
 	user := delta.JsonObjectOf("kind", "user", "id", "u1")
 	plain := newHost(t, HostOptions{OnError: noopOnError})
 	if got := plain.PrincipalAttributes(nil, background); len(got) != 0 {

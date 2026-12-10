@@ -52,6 +52,7 @@ func runVendored(t *testing.T, script func(pi func(path string) string) string) 
 // a non-vocabulary type) is refused naming where it sits, so a plugin never registers a contract that changes after the fact.
 // A Go schema is JSON data and has neither Symbol keys nor getters, so only a TypeScript plugin can hit this path.
 func TestNodeHostSnapshotSchemaRefusesSymbolKeysAccessorsAndCyclesNamingThePath(t *testing.T) {
+	t.Parallel()
 	runVendored(t, func(pi func(string) string) string {
 		return strings.Join([]string{
 			fmt.Sprintf(`const { snapshotSchema } = await import(%s);`, pi("contracts/snapshot.ts")),
@@ -71,6 +72,7 @@ func TestNodeHostSnapshotSchemaRefusesSymbolKeysAccessorsAndCyclesNamingThePath(
 // language.test.ts › the render scope › "is current only while a render runs, and a nested render restores the outer", on the
 // vendored language.ts (the Go half is TestANestedRenderInAnotherLanguageLeavesTheOuterRenderInItsOwn... in chord/next/surfaces).
 func TestNodeHostRenderScopeIsCurrentOnlyWhileARenderRunsAndANestedRenderRestoresTheOuter(t *testing.T) {
+	t.Parallel()
 	runVendored(t, func(pi func(string) string) string {
 		return strings.Join([]string{
 			fmt.Sprintf(`const { createLanguage, currentLanguage, inLanguage } = await import(%s);`, pi("surfaces/language.ts")),

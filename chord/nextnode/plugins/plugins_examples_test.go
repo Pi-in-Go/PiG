@@ -456,6 +456,7 @@ func exFailures(t *testing.T, failed []host.PluginFailure) map[string]string {
 // child of a Go host: Pi's memory link between its two hosts is one link per Node host here. The server's local types (Index,
 // Clock) are read through the probe of the server's Node host.
 func TestExample35PluginsLoadEditMarkBuildRollOut(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	root := filepath.Join(exCopy(t, "35-plugins", "plugins"), "plugins")
 	plugins, collected := exComponent(t, []string{root}, cache, []KindEntry{exNodeKind("server"), exNodeKind("worker")}, nil)
@@ -571,6 +572,7 @@ func TestExample35PluginsLoadEditMarkBuildRollOut(t *testing.T) {
 
 // Ports examples/36-plugin-failures/main.ts: one Node host (kind "server"); the app's local types are read through the probe.
 func TestExample36PluginFailures(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	base := exCopy(t, "36-plugin-failures", "plugins")
 	root := filepath.Join(base, "plugins")
@@ -790,6 +792,7 @@ func TestExample36PluginFailures(t *testing.T) {
 // Ports examples/37-plugin-imports/main.ts: the build inlines a plugin's own files, copies of other plugins' files and its npm
 // dependencies, leaves host packages, `chord.external` packages and Node builtins external; every refusal is a build error.
 func TestExample37PluginImports(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	base := exCopy(t, "37-plugin-imports", "plugins", "app", "deps")
 	root := filepath.Join(base, "plugins")
@@ -893,6 +896,7 @@ func TestExample37PluginImports(t *testing.T) {
 
 // Ports examples/38-watch-and-rollout/main.ts: two Node hosts (kind "server", kind "worker"), each with a Go host as its child.
 func TestExample38WatchAndRollout(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	base := exCopy(t, "38-watch-and-rollout", "plugins", "app")
 	root, app := filepath.Join(base, "plugins"), filepath.Join(base, "app")
@@ -1078,6 +1082,7 @@ func exBrowser(t *testing.T) (*Plugins, string) {
 // assets), a build that a browser refuses is a failed result, and a copy of the build (a structured clone: here JSON) is the
 // same build. The example reads `plugins/` in place.
 func TestExample39BrowserBuild(t *testing.T) {
+	t.Parallel()
 	plugins, root := exBrowser(t)
 	built := exBuild(t, plugins, nil)
 	var gallery, bad *model.BuiltFacet
@@ -1155,6 +1160,7 @@ func TestExample39BrowserBuild(t *testing.T) {
 // Ports examples/39-browser-build/main.ts step 4: where the build runs (a page; a Node host stands in, as Node does in Pi), the
 // copy of the script is evaluated with the host packages and loaded, and its logo is read (through the probe).
 func TestExample39BrowserBuildEvaluatedOnAPage(t *testing.T) {
+	t.Parallel()
 	plugins, _ := exBrowser(t)
 	built := exBuild(t, plugins, nil)
 	text, err := json.Marshal(built)
@@ -1317,6 +1323,7 @@ func exRefused(failure host.PluginFailure) string {
 // of the hosts it created itself (the server's `Greetings` registry; a page host with the web's modules) is read through the
 // probe: a registry read declared in the probe's own object, and an op that makes the page in the Node process.
 func TestExample49PluginAPI(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	app := exAcmeApp(t, cache)
 	root, err := filepath.Abs(filepath.Join("testdata", "examples", "49-plugin-api", "plugins"))
@@ -1541,6 +1548,7 @@ func TestExample50PluginImports(t *testing.T) {
 // the root, a build and a reload change the plugin `hello` in place (what the example holds of `hello` is read through the
 // probe: the reference is held on the Node host).
 func TestExample51SingleFilePlugin(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	app := exAcmeApp(t, cache)
 	// The example turns a file into a directory: it works on a copy of `plugins/`.

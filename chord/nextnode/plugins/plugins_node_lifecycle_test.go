@@ -88,6 +88,7 @@ func exitOf(t *testing.T, node *NodeHost) *NodeExit {
 // the same on the process's stderr, with the stack mapped through the plugin's source map as `mapStack` does (`crash/
 // helper.ts:2:8`, not `/chord-plugins/...`), before it reports the `fatal`: the exit's stderr has the text, and its Code is 1.
 func TestNodeAnUncaughtExceptionIsPrintedOnStderrWithItsMappedStackAndEndsWithCode1(t *testing.T) {
+	t.Parallel()
 	var out lifecycleOutput
 	node := loadLifecycle(t, out.options(), lifecyclePlugin(t, "// A helper.\nexport function later(): never {\n\tthrow new Error(\"plugin crashed\", { cause: new RangeError(\"root\") });\n}"))
 	exit := exitOf(t, node)
@@ -113,6 +114,7 @@ func TestNodeAnUncaughtExceptionIsPrintedOnStderrWithItsMappedStackAndEndsWithCo
 
 // Node's text for a thrown value that is no Error: the value, and the hint that names how to find where it was thrown.
 func TestNodeAThrownStringIsPrintedAsNodePrintsIt(t *testing.T) {
+	t.Parallel()
 	var out lifecycleOutput
 	script := handmade(t, "@test/p", "worker", `(function (require, module, exports) {
 		module.exports = { default: require("@earendil-works/chord").defineFacet(() => { setTimeout(() => { throw "just text"; }, 0); }) };
@@ -146,6 +148,7 @@ func nodeVersionOf(t *testing.T) string {
 // so it is printed and fatal as one, with code 1; a reason that is no Error is wrapped as Node wraps it
 // (`UnhandledPromiseRejection`, code ERR_UNHANDLED_REJECTION).
 func TestNodeAnUnhandledRejectionIsAnUncaughtExceptionAsNodesDefaultMakesIt(t *testing.T) {
+	t.Parallel()
 	for _, each := range []struct {
 		name, reject, message string
 	}{
@@ -174,6 +177,7 @@ func TestNodeAnUnhandledRejectionIsAnUncaughtExceptionAsNodesDefaultMakesIt(t *t
 // function it awaits returns, which the test lets happen after Load returned: with no such order, the process of a slow
 // machine (Windows) ended before it sent the load's report, and the load failed with the exit instead.
 func TestNodeAPluginsProcessExitEndsOnlyTheHostWithItsCode(t *testing.T) {
+	t.Parallel()
 	script := handmade(t, "@test/p", "worker", `(function (require, module, exports) {
 		const go = require("@acme/go");
 		module.exports = { default: require("@earendil-works/chord").defineFacet(() => { go.gate().then(() => { process.exit(7); }); }) };
@@ -213,6 +217,7 @@ func TestNodeAPluginsProcessExitEndsOnlyTheHostWithItsCode(t *testing.T) {
 // killed once its stop grace ran. Exited closes and the NodeExit says why: the signal that ended it, and that the Go side
 // did it for a link it closed.
 func TestNodeAPluginsInfiniteLoopEndsWithTheGoHostsHeartbeatOnTheLink(t *testing.T) {
+	t.Parallel()
 	grace := 200 * time.Millisecond
 	_, node := probeNode(t, `echo: async (args) => args, spin: async () => { for (;;) {} }`, NodeOptions{StopGrace: &grace, OnOutput: func(NodeStream, []byte) {}}, nil)
 	ping, closeAfter := 100*time.Millisecond, 300*time.Millisecond
@@ -251,6 +256,7 @@ func TestNodeAPluginsInfiniteLoopEndsWithTheGoHostsHeartbeatOnTheLink(t *testing
 // compressor, which inflates asynchronously and holds the later messages of the link meanwhile: the case where the frames
 // are far behind the reply.
 func TestEndToEndTheFramesAReloadCausedAreDeliveredAlsoWhenTheirPartsInflateAsynchronously(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "notes")
 	c := pcNew(t, root)
 	address := workerKind.Address(nil)
@@ -290,6 +296,7 @@ func TestEndToEndTheFramesAReloadCausedAreDeliveredAlsoWhenTheirPartsInflateAsyn
 // 0.31 s to `started` against 0.63 s on the reference machine). The process writes the cache once it is up, and after a load or
 // reload, not as it exits (TestNodeTheCompileCacheIsWrittenBeforeTheProcessExits).
 func TestNodeTheSubprocessKeepsV8sCompileCacheInTheExtractedTree(t *testing.T) {
+	t.Parallel()
 	cache := t.TempDir()
 	node, _, err := NewPluginRuntime(NodeOptions{CacheDir: cache}).Load(RuntimeLoad{Kind: "worker", Principal: workerPrincipal, Peer: serverPrincipal}, background)
 	if err != nil {
@@ -342,6 +349,7 @@ func loadEmpty(t *testing.T, runtime *PluginRuntime) *NodeHost {
 // Warm blocks until a spare process is up to `started`, at most one is kept (a second Warm waits for the first's and returns
 // nil), and the next Load takes it: the host it returns is that process, loaded, and the runtime has no spare left.
 func TestNodeWarmStartsOneSpareTheNextLoadTakes(t *testing.T) {
+	t.Parallel()
 	runtime := warmRuntime(t, NodeOptions{})
 	if err := runtime.Warm(background); err != nil {
 		t.Fatal(err)
@@ -379,6 +387,7 @@ func TestNodeWarmStartsOneSpareTheNextLoadTakes(t *testing.T) {
 // KeepWarm: after each Load has its process the runtime starts the next spare in the background, so the Load after finds one;
 // two hosts are two processes.
 func TestNodeKeepWarmStartsTheNextSpareAfterEachLoad(t *testing.T) {
+	t.Parallel()
 	runtime := warmRuntime(t, NodeOptions{KeepWarm: true})
 	first := loadEmpty(t, runtime)
 	// Warm waits for the spare the first Load started in the background.
@@ -401,6 +410,7 @@ func TestNodeKeepWarmStartsTheNextSpareAfterEachLoad(t *testing.T) {
 // Close closes the spare (its exit is a requested one) and ends the runtime: a Load or Warm after it is refused. A host a
 // Load returned before is the caller's and keeps running.
 func TestNodeRuntimeCloseClosesTheSpareAndRefusesLaterLoads(t *testing.T) {
+	t.Parallel()
 	runtime := warmRuntime(t, NodeOptions{KeepWarm: true})
 	kept := loadEmpty(t, runtime)
 	if err := runtime.Warm(background); err != nil {
@@ -467,6 +477,7 @@ func processEnded(t *testing.T, s *spare) {
 
 // Close while the background spare is still starting cancels and joins that start: no process is left, nothing is reported.
 func TestNodeRuntimeCloseWhileTheKeptSpareIsStartingLeavesNoProcess(t *testing.T) {
+	t.Parallel()
 	reported := make(chan NodeHostError, 1)
 	runtime := warmRuntime(t, NodeOptions{KeepWarm: true, OnError: func(err NodeHostError) { reported <- err }})
 	loadEmpty(t, runtime)
@@ -488,6 +499,7 @@ func TestNodeRuntimeCloseWhileTheKeptSpareIsStartingLeavesNoProcess(t *testing.T
 // A Close whose ctx ends while a Warm the caller started is still starting returns the cause, and the process that start
 // finishes is stopped, not left running until the Go process exits (a Node host no Load took has no heartbeat to end it).
 func TestNodeRuntimeClosePastItsDeadlineStillStopsTheSpareThatIsStarting(t *testing.T) {
+	t.Parallel()
 	runtime := warmRuntime(t, NodeOptions{})
 	warmed := make(chan error, 1)
 	go func() { warmed <- runtime.Warm(background) }()
@@ -509,6 +521,7 @@ func TestNodeRuntimeClosePastItsDeadlineStillStopsTheSpareThatIsStarting(t *test
 
 // A spare whose process ended meanwhile is not handed out: the Load starts a process of its own.
 func TestNodeALoadDoesNotTakeASpareThatDied(t *testing.T) {
+	t.Parallel()
 	runtime := warmRuntime(t, NodeOptions{})
 	if err := runtime.Warm(background); err != nil {
 		t.Fatal(err)
@@ -558,6 +571,7 @@ func TestNodeAFailedKeptSpareIsReportedAndTheNextLoadStartsItsOwn(t *testing.T) 
 // The plugins component warms and closes its runtime: Plugins.Warm starts the spare its Load takes; Close of a component
 // whose spare nothing took closes the spare.
 func TestPluginsWarmStartsTheSpareLoadTakesAndCloseClosesAnUntakenOne(t *testing.T) {
+	t.Parallel()
 	root := tempRoot(t, "contracts", "notes")
 	c := pcNew(t, root)
 	if err := c.Warm(background); err != nil {
@@ -720,6 +734,7 @@ func (h *closingHost) closeResult(t *testing.T) error {
 // the host answers while a call is running that does not end, the grace passes after the answer, and Close waits on: for
 // the closeTimeout and the grace, from the answer, not the grace from the close. The order is the test's, not the machine's.
 func TestNodeCloseDoesNotKillAHostThatIsStillClosingWithinItsCloseTimeout(t *testing.T) {
+	t.Parallel()
 	grace := 200 * time.Millisecond
 	h := startClosing(t, grace)
 	if h.grace.length != grace {
@@ -748,6 +763,7 @@ func TestNodeCloseDoesNotKillAHostThatIsStillClosingWithinItsCloseTimeout(t *tes
 
 // A host still running its close when its closeTimeout and the grace have passed since it answered is killed.
 func TestNodeCloseKillsAHostThatIsStillClosingPastItsCloseTimeoutAndTheGrace(t *testing.T) {
+	t.Parallel()
 	h := startClosing(t, 200*time.Millisecond)
 	exit := h.answered(t)
 	if !exit.pass() {
@@ -762,6 +778,7 @@ func TestNodeCloseKillsAHostThatIsStillClosingPastItsCloseTimeoutAndTheGrace(t *
 
 // A process that never answers the close (its loop is stalled) is killed once the grace passed, as before.
 func TestNodeCloseKillsAHostThatDoesNotAnswerWithinTheGrace(t *testing.T) {
+	t.Parallel()
 	grace := 200 * time.Millisecond
 	started := make(chan struct{})
 	var once sync.Once
@@ -787,6 +804,7 @@ func TestNodeCloseKillsAHostThatDoesNotAnswerWithinTheGrace(t *testing.T) {
 // A process that does not exit when its channel ended or it was told to close is killed after the same 5 s grace Pi's workers
 // give a worker (`GRACE = 5_000` in packages/chord/src/node/workers/workers.ts:182); NodeOptions.StopGrace replaces it.
 func TestNodeTheDefaultStopGraceIsPisFiveSeconds(t *testing.T) {
+	t.Parallel()
 	if got := (&NodeHost{}).stopGrace(); got != 5*time.Second {
 		t.Fatalf("default stop grace = %v, want 5s (Pi workers.ts:182 GRACE)", got)
 	}
@@ -799,6 +817,7 @@ func TestNodeTheDefaultStopGraceIsPisFiveSeconds(t *testing.T) {
 // The context of the work the process asked of this side (a bridged proxy's request, NodeMember.Value) lives as long as the
 // process does: it is not ended before and is ended once the process is.
 func TestNodeLifeContextEndsWithTheProcess(t *testing.T) {
+	t.Parallel()
 	_, node := probeNode(t, `echo: async (args) => args`, NodeOptions{OnOutput: func(NodeStream, []byte) {}}, nil)
 	if err := node.life.Err(); err != nil {
 		t.Fatalf("life ended while the process runs: %v", err)

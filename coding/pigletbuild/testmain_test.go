@@ -23,6 +23,11 @@ var (
 	fakeGHOnce sync.Once
 	fakeGHBin  string
 	fakeGHErr  error
+
+	smallPigletOnce sync.Once
+	smallPigletDir  string
+	smallPigletBin  string
+	smallPigletErr  error
 )
 
 func TestMain(m *testing.M) {
@@ -35,6 +40,9 @@ func TestMain(m *testing.M) {
 	code := testenv.RunScoped(m, "pig-plb-")
 	if fakeGHBin != "" {
 		_ = os.RemoveAll(fakeGHBin)
+	}
+	if smallPigletDir != "" {
+		_ = os.RemoveAll(smallPigletDir)
 	}
 	os.Exit(code)
 }

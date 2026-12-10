@@ -41,6 +41,7 @@ func revocationCanonical(t *testing.T, value delta.JsonValue) string {
 // Own test mirroring "are computed once per principal object, compared as canonical JSON": two principals revoked twice
 // each call revokedBy twice in all, and a revocation spelled with another key order is the same key.
 func TestRevocationKeysAreComputedOncePerPrincipalObjectComparedAsCanonicalJSON(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	keys := newRevocationKeys(RevokedBy[delta.JsonValue](func(data.Principal) ([]delta.JsonValue, error) {
 		calls++
@@ -65,6 +66,7 @@ func TestRevocationKeysAreComputedOncePerPrincipalObjectComparedAsCanonicalJSON(
 
 // Own test mirroring "keep no principal alive": the cache holds a principal weakly, and goes on working for the others.
 func TestRevocationKeysKeepNoPrincipalAlive(t *testing.T) {
+	t.Parallel()
 	keys := newRevocationKeys(RevokedBy[delta.JsonValue](func(principal data.Principal) ([]delta.JsonValue, error) {
 		return []delta.JsonValue{delta.JsonObjectOf("session", principal.Value("session"))}, nil
 	}).erased())
@@ -103,6 +105,7 @@ func TestRevocationKeysKeepNoPrincipalAlive(t *testing.T) {
 // Own test of what Pi's `revokes` does when `revokedBy` throws: the throw reaches the caller and nothing is cached, so the
 // next call asks `revokedBy` again.
 func TestRevocationKeysReturnTheErrorOfRevokedByAndCacheNothing(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("boom")
 	calls := 0
 	keys := newRevocationKeys(func(data.Principal) ([]delta.JsonValue, error) {
@@ -126,6 +129,7 @@ func TestRevocationKeysReturnTheErrorOfRevokedByAndCacheNothing(t *testing.T) {
 
 // Own test of `revokedBy === undefined`: nothing revokes, and an absent function stays absent through the host's cast.
 func TestRevocationKeysWithoutRevokedByRevokeNothing(t *testing.T) {
+	t.Parallel()
 	var absent RevokedBy[delta.JsonValue]
 	if absent.erased() != nil {
 		t.Fatal("an absent revokedBy erased is not nil")
@@ -138,6 +142,7 @@ func TestRevocationKeysWithoutRevokedByRevokeNothing(t *testing.T) {
 
 // Own test of the cast: the typed revocations become JSON values in order.
 func TestRevokedByErasedKeepsTheOrderOfTheRevocations(t *testing.T) {
+	t.Parallel()
 	erased := RevokedBy[string](func(data.Principal) ([]string, error) { return []string{"a", "b"}, nil }).erased()
 	values, err := erased(revocationGuest("S1"))
 	if err != nil || !reflect.DeepEqual(values, []delta.JsonValue{"a", "b"}) {
@@ -228,6 +233,7 @@ func goneOf(peer *RawPeer) *link.GoneMessage { return peer.Next("gone").(*link.G
 // Mirrors revocation.test.ts "revocation keys › are computed once per principal object, compared as canonical JSON".
 // Calls `host.revoke(revocation, context)` as packages/chord/test/host/host.test.ts:1847 does (`host.revoke("S1", withTelemetry(span, context))`).
 func TestHostRevocationKeysAreComputedOncePerPrincipalObjectComparedAsCanonicalJSON(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	calls := 0
 	address := serverAddress()
@@ -267,6 +273,7 @@ func TestHostRevocationKeysAreComputedOncePerPrincipalObjectComparedAsCanonicalJ
 
 // Mirrors "revocation keys › keep no principal alive (a WeakMap keyed by the principal the host cached them for)".
 func TestHostRevocationKeysKeepNoPrincipalAlive(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var cached []weak.Pointer[delta.JsonObject]
 	address := serverAddress()
@@ -689,6 +696,7 @@ func TestHostRevokeSendsRevokeOnEveryRouteLinkAndOnNoneMadeLater(t *testing.T) {
 
 // Mirrors "GC of revoked objects › keeps no revoked object, however many references its holders still have".
 func TestHostRevokeKeepsNoRevokedObject(t *testing.T) {
+	t.Parallel()
 	host, parent, _, _ := revocationWorker(t, nil)
 	defer closeHosts(t, host)
 	chord := host.(*chordHost)
@@ -797,6 +805,7 @@ var remoteThere = mustContract(declareRemote("app.remote", contracts.RemoteDecla
 
 // Mirrors "revocation of this host's own requests over its paths (fix round 1) › ends a guest's ctx.get waiting for its route before any link exists, at once (Astra 1, Sol 1)".
 func TestHostRevokeEndsAGuestsCtxGetWaitingForItsRouteBeforeAnyLinkExists(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{Principal: jsonObject("kind", "owner"), RevokedBy: grantRevokedBy, OnError: func(HostError) {}})
 	stuck := make(chan struct{})
 	defer close(stuck)
@@ -848,6 +857,7 @@ func awaitUnbound(t testing.TB, host Host) {
 
 // Mirrors "› never lets the revoked request bind on the route's later link (Astra 1)".
 func TestHostRevokeNeverLetsTheRevokedRequestBindOnTheRoutesLaterLink(t *testing.T) {
+	t.Parallel()
 	host := newHost(t, HostOptions{Principal: jsonObject("kind", "owner"), RevokedBy: grantRevokedBy, OnError: func(HostError) {}})
 	gate := make(chan ResolvedLink)
 	mustRoute(t)(host.Route(thereKind, RouteOptions{

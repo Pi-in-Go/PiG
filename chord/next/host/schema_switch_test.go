@@ -514,6 +514,7 @@ func ssChecksum(t testing.TB, path string) string {
 }
 
 func TestSchemaSwitchFixturesAreThoseOfPi(t *testing.T) {
+	t.Parallel()
 	for path, want := range map[string]string{
 		filepath.Join("testdata", "schema-switch", "stored", "store.db"):      ssStoreSHA256,
 		filepath.Join("testdata", "schema-switch", "stored", "archive.jsonl"): ssArchiveSHA256,
@@ -526,6 +527,7 @@ func TestSchemaSwitchFixturesAreThoseOfPi(t *testing.T) {
 }
 
 func TestSchemaSwitchFingerprints(t *testing.T) {
+	t.Parallel()
 	t.Run("keeps every fingerprint and normal form of contracts, documents, tables, json columns and jobs", func(t *testing.T) {
 		got, want := ssFingerprints(t, ssDeclared()), ssRecorded(t).Value("fingerprints").(*delta.JsonObject)
 		// Local contracts, tables, documents and job match Pi's recorded schema-switch values byte for byte.
@@ -542,6 +544,7 @@ func TestSchemaSwitchFingerprints(t *testing.T) {
 }
 
 func TestSchemaSwitchStoredData(t *testing.T) {
+	t.Parallel()
 	t.Run("reads a store and an archive written before the switch: documents, tables, a migrated table, stopped runs", func(t *testing.T) {
 		got, want := ssStoredReads(t, ssDeclared()), ssRecorded(t).Value("stored").(*delta.JsonObject)
 		if !ssStructurallyEqual(got, want) {
