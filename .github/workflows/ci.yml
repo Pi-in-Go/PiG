@@ -200,7 +200,7 @@ jobs:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
           BRANCH: ${{ github.base_ref || github.ref_name }}
-          FULL_REQUESTED: ${{ github.event.pull_request.draft != true && (contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.action == 'ready_for_review' || steps.classify.outputs.os-specific == 'true' || steps.plan.outputs.full == 'true') }}
+          FULL_REQUESTED: ${{ github.event.pull_request.draft != true && (contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.action == 'ready_for_review' || steps.classify.outputs.os-specific == 'true') }}
           PR_DRAFT: ${{ github.event.pull_request.draft == true }}
           PORTMAP_REQUESTED: ${{ steps.classify.outputs.portmap }}
         shell: bash

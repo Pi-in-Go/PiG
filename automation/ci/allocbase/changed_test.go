@@ -163,6 +163,27 @@ func TestSelectionOfAFileOutsideEveryPackage(t *testing.T) {
 	}
 }
 
+// Non-Go files in the repository root (such as Makefile) must not mark the root Go package as changed,
+// while root .go files and go.mod still select the right hot packages.
+func TestSelectionIgnoresRootNonGoFiles(t *testing.T) {
+	withRootImporter := func(in *selectionInput) {
+		in.Graph = func() (goGraph, error) {
+			g := testGraph()
+			g.Imports[testModule+"/tui"] = []string{testModule}
+			return g, nil
+		}
+	}
+	if got := selection(t, []string{"Makefile", ".gitignore"}, nil, withRootImporter); len(got) != 0 {
+		t.Fatalf("root non-Go files selected %q, want none", got)
+	}
+	if got, want := selection(t, []string{"embed.go"}, nil, withRootImporter), []string{"./tui: imports changed package "}; !slices.Equal(got, want) {
+		t.Fatalf("root .go file selected %q, want %q", got, want)
+	}
+	if got := selection(t, []string{"go.mod"}, nil, withRootImporter); len(got) != len(testHot) {
+		t.Fatalf("go.mod selected %q, want every hot package", got)
+	}
+}
+
 // A benchmark in a package outside the tool's list is not in the nightly's run, so it owes no row.
 func TestSelectionLeavesAPackageOutsideTheListAlone(t *testing.T) {
 	got := selection(t, []string{"internal/cold/bench_test.go", "internal/cold/x.go"}, []string{"internal/cold/bench_test.go"}, nil)

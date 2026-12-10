@@ -34,11 +34,13 @@ FULL_TRIGGER_FILES = {
 
 FULL_TRIGGER_PREFIXES = (
     "automation/make/",
-    "automation/images/",
 )
 
+WINDOWS_ONLY_RE = re.compile(r"(_windows(_[^/]+)?\.go|\.ps1)$")
+MACOS_ONLY_RE = re.compile(r"(_darwin(_[^/]+)?\.(go|s))$")
+
 WINDOWS_PATTERNS = (
-    re.compile(r"_windows(_test)?\.go$"),
+    WINDOWS_ONLY_RE,
     re.compile(r"^internal/crossspawn/"),
     re.compile(r"^internal/nativeplatform/"),
     re.compile(r"^internal/shellconfig/"),
@@ -48,7 +50,7 @@ WINDOWS_PATTERNS = (
 )
 
 MACOS_PATTERNS = (
-    re.compile(r"_darwin(_test)?\.go$"),
+    MACOS_ONLY_RE,
     re.compile(r"^internal/nativeplatform/"),
     re.compile(r"^cmd/pig/"),
     re.compile(r"^docs/site/public/install\.sh$"),
@@ -120,7 +122,7 @@ def compute_plan(
     elif branch.startswith("release/"):
         full_reason = f"branch={branch}"
     elif full_label:
-        full_reason = "full-requested (ci:full, ready_for_review, os-specific, or ci-plan full)"
+        full_reason = "full-requested (ci:full, ready_for_review, or os-specific)"
     elif module_wide:
         full_reason = "module-wide change"
     else:
@@ -150,8 +152,14 @@ def compute_plan(
     linux_pkgs = sorted(set(affected_packages))
     linux_shards = shard_packages(linux_pkgs, max_per_shard=max_per_shard)
 
-    win_triggered = any(matches_any(f, WINDOWS_PATTERNS) for f in changed_files)
-    mac_triggered = any(matches_any(f, MACOS_PATTERNS) for f in changed_files)
+    win_triggered = any(
+        not MACOS_ONLY_RE.search(f) and matches_any(f, WINDOWS_PATTERNS)
+        for f in changed_files
+    )
+    mac_triggered = any(
+        not WINDOWS_ONLY_RE.search(f) and matches_any(f, MACOS_PATTERNS)
+        for f in changed_files
+    )
 
     windows_pkgs = linux_pkgs if win_triggered else []
     macos_pkgs = linux_pkgs if mac_triggered else []
@@ -165,7 +173,12 @@ def compute_plan(
 
     subsystems: dict[str, bool] = {}
     for key, prefixes in SUBSYSTEM_RULES.items():
-        hit = any(f.startswith(prefixes) for f in changed_files) or any(
+        files_for_key = (
+            [f for f in changed_files if not (f.startswith("extensions/") and f.endswith(".md"))]
+            if key == "run_conformance"
+            else changed_files
+        )
+        hit = any(f.startswith(prefixes) for f in files_for_key) or any(
             any(pkg.startswith(p.rstrip("/")) or f"/{p.rstrip('/')}" in pkg for p in prefixes)
             for pkg in linux_pkgs
         )

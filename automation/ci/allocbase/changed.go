@@ -102,11 +102,13 @@ func selectChanged(in selectionInput) ([]selected, error) {
 			add("."+owner, "data file "+file)
 		default:
 			sources = append(sources, file)
-			kind := "data file "
-			if strings.HasSuffix(base, ".go") {
-				kind = "source file "
+			if dir != "" || strings.HasSuffix(base, ".go") {
+				kind := "data file "
+				if strings.HasSuffix(base, ".go") {
+					kind = "source file "
+				}
+				add("./"+dir, kind+file)
 			}
-			add("./"+dir, kind+file)
 		}
 	}
 	recorded := map[string]int64{}
@@ -135,7 +137,9 @@ func selectChanged(in selectionInput) ([]selected, error) {
 		}
 		changed := map[string]string{}
 		for _, file := range sources {
-			changed[importPath(graph.Module, path.Dir(file))] = file
+			if d := path.Dir(file); d != "." || strings.HasSuffix(file, ".go") {
+				changed[importPath(graph.Module, d)] = file
+			}
 			for _, owner := range graph.Embeds[file] {
 				changed[owner] = file
 				// The embedding package is measured too, not only what imports it: the file is in its binary.

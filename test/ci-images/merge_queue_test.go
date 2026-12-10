@@ -733,15 +733,22 @@ func TestLightRunCannotSatisfyCIResultWithoutAMergeQueue(t *testing.T) {
 	if output, err := ciResultRun(t, merge(labelPR, map[string]string{"IMPACT_FULL": "false"}), "aaaa"); err == nil {
 		t.Errorf("a run with FULL=true and IMPACT_FULL=false satisfied CI result in label mode\n%s", output)
 	}
-	// Verify ci.yml feeds steps.plan.outputs.full == 'true' into the impact step so cidag full + no label forces impact full.
+	// Verify ci.yml decouples impact FULL_REQUESTED from steps.plan.outputs.full so non-draft PRs
+	// use impact-plan.py by default when PIG_PR_CI_LIGHT is unset, while still honoring ci:full,
+	// ready_for_review, os-specific, and draft guards.
 	workflow := readWorkflow(t, "ci.yml")
 	foundImpact := false
 	for _, step := range workflow.Jobs["changes"].Steps {
 		if step.Name == "Compute impact-driven CI plan" {
 			foundImpact = true
 			fr := step.Env["FULL_REQUESTED"]
-			if !strings.Contains(fr, "steps.plan.outputs.full == 'true'") {
-				t.Errorf("changes.impact FULL_REQUESTED = %q, want steps.plan.outputs.full == 'true' so cidag full forces impact full", fr)
+			if strings.Contains(fr, "steps.plan.outputs.full == 'true'") {
+				t.Errorf("changes.impact FULL_REQUESTED = %q, must not include steps.plan.outputs.full == 'true' so default PRs use impact-plan.py", fr)
+			}
+			for _, want := range []string{"github.event.pull_request.draft != true", "'ci:full'", "ready_for_review", "steps.classify.outputs.os-specific == 'true'"} {
+				if !strings.Contains(fr, want) {
+					t.Errorf("changes.impact FULL_REQUESTED = %q, want %q", fr, want)
+				}
 			}
 			if !strings.Contains(step.Run, "--full-requested") {
 				t.Errorf("changes.impact run does not pass --full-requested: %s", step.Run)
