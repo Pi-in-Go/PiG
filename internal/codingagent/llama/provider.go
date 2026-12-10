@@ -141,17 +141,37 @@ type ClassifierModel struct {
 
 // MarshalJSON omits rank on a restored classifier model that was stored without one, as Pi publishes the stored object itself.
 func (m ClassifierModel) MarshalJSON() ([]byte, error) {
+	if m.restored && !m.restoredRank {
+		//perf:ok cold llama model persistence; delegates to plain struct without rank
+		return json.Marshal(struct {
+			Type          string              `json:"type"`
+			ID            string              `json:"id"`
+			Name          string              `json:"name"`
+			API           string              `json:"api"`
+			Provider      string              `json:"provider"`
+			BaseURL       string              `json:"baseUrl"`
+			Input         []string            `json:"input"`
+			Cost          ModelCost           `json:"cost"`
+			ContextWindow int                 `json:"contextWindow"`
+			Label         string              `json:"label,omitempty"`
+			Compat        *ai.SystemOneCompat `json:"compat,omitempty"`
+		}{
+			Type:          m.Type,
+			ID:            m.ID,
+			Name:          m.Name,
+			API:           m.API,
+			Provider:      m.Provider,
+			BaseURL:       m.BaseURL,
+			Input:         m.Input,
+			Cost:          m.Cost,
+			ContextWindow: m.ContextWindow,
+			Label:         m.Label,
+			Compat:        m.Compat,
+		})
+	}
 	type plain ClassifierModel
-	data, err := json.Marshal(plain(m))
-	if err != nil || !m.restored || m.restoredRank {
-		return data, err
-	}
-	object, err := orderedjson.Parse(data)
-	if err != nil {
-		return nil, err
-	}
-	object.Delete("rank")
-	return object.MarshalJSON()
+	//perf:ok cold llama model persistence; delegates to plain struct
+	return json.Marshal(plain(m))
 }
 
 // AuthContext mirrors pi-ai AuthContext. Env reports ok=false for an unset or

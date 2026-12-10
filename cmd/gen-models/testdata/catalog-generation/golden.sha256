@@ -1,6 +1,6 @@
-0709051160799d3afdec0009c7bf14ab249fbcdb63b6ec0717ff6e49699084aa  ./catalog/models.all.json
-0a4d7965faad0c97103251fc0ec85a8fcc32281d38cd4cf34eea9a6f6b863c17  ./catalog/models.json
-3b68461bec3bc6a720c669b59209be99d7d24a7fe94c65b43e0336c47c0e6ea3  ./catalog/providers.json
+d1ad3518118dc9ca1c0fd5e948dba1110fd4c0776c68a58f863a6b631a7a2d98  ./catalog/models.all.json
+c22bc6008463fa674c3c41e8a1cb1496c5fcf2555299f640161b149e77483218  ./catalog/models.json
+57e884d5a5ab99f60ced11b8aa12265148d9430a8af097b268716e4ddef16b2b  ./catalog/providers.json
 0739e99847beef682fde91bbe84f84f8d374bc7af1d65f468960dadd16b23d35  ./catalog/providers/amazon-bedrock.all.json
 21e62bfbdce3495c2a131549521127010fd0dff329b5a9723d4ce9534d11cf4a  ./catalog/providers/amazon-bedrock.json
 1212da8a5cd14266e8c8f161b01918226615d74fbcc6aefb1ebe2fad42364fbe  ./catalog/providers/ant-ling.all.json
@@ -23,6 +23,8 @@ e5cf70059345754beead8c1fd7f873a2905e5060fedb910bab0b7e6690289228  ./catalog/prov
 5308bc5f5ec2e83bff68c2c552611bdf7e437896c812ea6fc2c9d4010902ff70  ./catalog/providers/fireworks.json
 88a8690b1441a7b11b442d95a27660e673da574f7d95ac39b859a92d2664c96d  ./catalog/providers/github-copilot.all.json
 d87afb912bb247d2e2af7aac4e4bbf420f8e8fb33e07f397dfb2fa8ed94a3d38  ./catalog/providers/github-copilot.json
+402dc3f7493ddf297a540010d242fdafcd4c1e4c426143374e5b3952b6074d76  ./catalog/providers/google-ai-ultra.all.json
+af52af4c622750454f772249029784543d53f6b4832e8dd31b52088089d149ad  ./catalog/providers/google-ai-ultra.json
 5b187e9d6b3abf88af919054e596250ae129a49ca1bb3954c150cfaef417ae85  ./catalog/providers/google-vertex.all.json
 9fa49bde7545912834eda54246b4329b31f67d14323da0a057566a9442196aee  ./catalog/providers/google-vertex.json
 dd31f061fe6d1dc94e2413f716359fe5a1b3ff88fc770120d7103e5d3720f29d  ./catalog/providers/google.all.json
@@ -94,6 +96,7 @@ c02cd54a68320c8f422df0557884f915dc3900a8b563a04063a16757966121db  ./data/cloudfl
 d137bd20fd7594ed376b71d77fb261183c059ed7057a1c34705f44aea470e085  ./data/deepseek.json
 05139d52e2427217df785976d821687729a08be7cd7a4cdb00a3dbe8151ab242  ./data/fireworks.json
 13a14a3632706e09a1b5165f9803844ab7211ce2d6e6c12121c303b73a37fcd7  ./data/github-copilot.json
+bc1ac90332d01d0e56d2d854a9368d8b64d1b2dec44751ed49ed5dc44b257537  ./data/google-ai-ultra.json
 8c0fb957bcc9618456695bdd10dfefba9109046832f72368a200bbfff3f73e59  ./data/google-vertex.json
 a996c4621a640aff572124eae36fa93a11ca41df11e8df39aa07c75296a4ddde  ./data/google.json
 545c10fbc0b0ee2d159df103a16a479ac2b13113edfc89c8b6262d26890a0dd1  ./data/groq.json
