@@ -118,10 +118,21 @@ func startListenServerBinaryAt(t *testing.T, cwd, binary string, env []string, a
 	t.Cleanup(func() {
 		select {
 		case <-s.exited:
+			return
 		default:
-			_ = cmd.Process.Kill()
-			<-s.exited
 		}
+		if runtime.GOOS != "windows" {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			timer := time.NewTimer(s.budget)
+			defer timer.Stop()
+			select {
+			case <-s.exited:
+				return
+			case <-timer.C:
+			}
+		}
+		_ = cmd.Process.Kill()
+		<-s.exited
 	})
 	return s
 }
