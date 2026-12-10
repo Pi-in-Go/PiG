@@ -22,6 +22,7 @@ func providerCatalogCases() []providerCatalogCase {
 		{"fireworks", FireworksModels, FireworksImageModels, FireworksClassifierModels},
 		{"github-copilot", GitHubCopilotModels, GitHubCopilotImageModels, GitHubCopilotClassifierModels},
 		{"google", GoogleModels, GoogleImageModels, GoogleClassifierModels},
+		{"google-ai-ultra", GoogleAIUltraModels, GoogleAIUltraImageModels, GoogleAIUltraClassifierModels},
 		{"google-vertex", GoogleVertexModels, GoogleVertexImageModels, GoogleVertexClassifierModels},
 		{"groq", GroqModels, GroqImageModels, GroqClassifierModels},
 		{"huggingface", HuggingFaceModels, HuggingFaceImageModels, HuggingFaceClassifierModels},

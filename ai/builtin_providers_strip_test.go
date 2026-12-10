@@ -35,7 +35,7 @@ func TestStrippedProvidersAreNotBuilt(t *testing.T) {
 				absent = append(absent, strippedAPIProviders[api])
 			}
 			resetCompatModels(t)
-			want := slices.DeleteFunc(ListProviders(), func(id string) bool { return slices.Contains(absent, id) })
+			want := slices.DeleteFunc(builtCatalogProviders(), func(id string) bool { return slices.Contains(absent, id) })
 			var built []string
 			for _, provider := range BuiltinProviders() {
 				built = append(built, provider.ID)

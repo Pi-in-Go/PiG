@@ -50,10 +50,10 @@ func panics(call func()) (panicked bool) {
 	return false
 }
 
-// builtCatalogProviders is ListProviders without BuiltStrippedProviders: the providers BuiltinProviders builds in this test binary, in catalog order.
+// builtCatalogProviders is ListProviders without non-builtin providers (google-ai-ultra) and BuiltStrippedProviders: the providers BuiltinProviders builds in this test binary, in catalog order.
 func builtCatalogProviders() []string {
 	stripped := BuiltStrippedProviders()
-	return slices.DeleteFunc(ListProviders(), func(id string) bool { return slices.Contains(stripped, id) })
+	return slices.DeleteFunc(ListProviders(), func(id string) bool { return id == GoogleAIUltraProviderID || slices.Contains(stripped, id) })
 }
 
 // The tagged twins agree with the strip state the build recorded: an API is in BuiltStrippedAPIs exactly when it is stripped at start, and its provider is then stripped.
