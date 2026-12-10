@@ -9,7 +9,7 @@ set -euo pipefail
 # The package must be public for anonymous pulls (GitHub package settings, once).
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-repo="${FETCH_OCI_REPO:-michaelkinsy/pig-ci-tools}" registry=ghcr.io
+repo="${FETCH_OCI_REPO:-pi-in-go/pig-ci-tools}" registry=ghcr.io
 sc=0.11.0
 assets=(
   "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 https://github.com/koalaman/shellcheck/releases/download/v$sc/shellcheck-v$sc.linux.x86_64.tar.xz"

@@ -5,7 +5,7 @@ set -euo pipefail
 # Downloads one release asset that CI installs, and accepts it only when its sha256 is the pinned digest.
 #   fetch-pinned.sh <sha256> <destination> <url>...
 # Sources, in order: (1) the digest-keyed cache (FETCH_CACHE_DIR, default ~/.cache/pig-ci-downloads, restored by actions/cache); (2) the same bytes as an
-# OCI blob on ghcr.io (FETCH_OCI_REPO, default michaelkinsy/pig-ci-tools; a blob's address is its sha256, so the pin is the address; published by
+# OCI blob on ghcr.io (FETCH_OCI_REPO, default pi-in-go/pig-ci-tools; a blob's address is its sha256, so the pin is the address; published by
 # mirror-ci-tools.yml), which is not served by the release-asset endpoint that returns 504; (3) each URL, release assets. Every network fetch retries
 # transient failures including HTTP 5xx (FETCH_RETRIES, default 6, with FETCH_RETRY_DELAY seconds apart, default 10). A body whose digest differs from the
 # pin is discarded and the next source is tried, so no source widens what is trusted. A verified download is stored in the cache. Exit status is
@@ -54,7 +54,7 @@ accept() {
   return 1
 }
 
-oci_repo="${FETCH_OCI_REPO-michaelkinsy/pig-ci-tools}" registry="${FETCH_OCI_REGISTRY:-ghcr.io}" scheme="${FETCH_OCI_SCHEME:-https}"
+oci_repo="${FETCH_OCI_REPO-pi-in-go/pig-ci-tools}" registry="${FETCH_OCI_REGISTRY:-ghcr.io}" scheme="${FETCH_OCI_SCHEME:-https}"
 if [ -n "$oci_repo" ]; then
   if token=$(curl --fail --silent --show-error --location "${retry[@]}" "$scheme://$registry/token?service=$registry&scope=repository:$oci_repo:pull" |
     sed -n 's/.*"token" *: *"\([^"]*\)".*/\1/p') && [ -n "$token" ] &&

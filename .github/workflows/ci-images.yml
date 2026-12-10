@@ -34,6 +34,7 @@ on:
       - automation/ci/propose-ci-image-change.py
       - automation/ci/check-npm-lock-integrity.py
       - automation/ci/seed-ci-image-bases.sh
+      - automation/ci/fetch-pinned.sh
       - .github/workflows/ci-images.yml
   push:
     branches: [main]
@@ -60,6 +61,7 @@ on:
       - automation/ci/propose-ci-image-change.py
       - automation/ci/check-npm-lock-integrity.py
       - automation/ci/seed-ci-image-bases.sh
+      - automation/ci/fetch-pinned.sh
       - .github/workflows/ci-images.yml
   schedule:
     - cron: '23 5 * * 3'
@@ -81,7 +83,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  REGISTRY: ghcr.io/michaelkinsy
+  REGISTRY: ghcr.io/pi-in-go
   SYFT_IMAGE: pig-ci-base-syft:1.45.1
   GRYPE_IMAGE: pig-ci-base-grype:0.114.0
 
@@ -168,7 +170,7 @@ jobs:
           fi
           IMAGE_REF=$(sed -n 's/^IMAGE_REF=//p' "$pin")
           PINNED_INPUTS=$(sed -n 's/^INPUTS_SHA256=//p' "$pin")
-          [[ "$IMAGE_REF" =~ ^ghcr\.io/michaelkinsy/pig-ci-[a-z]+@sha256:[0-9a-f]{64}$ ]] || { echo "$pin: IMAGE_REF must be a ghcr.io/michaelkinsy/pig-ci-* reference pinned by digest, got '$IMAGE_REF'" >&2; exit 1; }
+          [[ "$IMAGE_REF" =~ ^ghcr\.io/pi-in-go/pig-ci-[a-z]+@sha256:[0-9a-f]{64}$ ]] || { echo "$pin: IMAGE_REF must be a ghcr.io/pi-in-go/pig-ci-* reference pinned by digest, got '$IMAGE_REF'" >&2; exit 1; }
           [[ "$PINNED_INPUTS" =~ ^[0-9a-f]{64}$ ]] || { echo "$pin: INPUTS_SHA256 is not a SHA-256" >&2; exit 1; }
           current=$(./automation/ci/ci-image-inputs.sh "$IMAGE")
           {

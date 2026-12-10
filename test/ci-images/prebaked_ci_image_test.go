@@ -87,7 +87,12 @@ func TestPrebakedCIImageWorkflowWiring(t *testing.T) {
 			t.Fatalf("%s trigger: %v", event, err)
 		}
 		paths := "\n" + strings.Join(trigger.Paths, "\n") + "\n"
-		for _, want := range []string{"docker/ci/**", "automation/dev/toolchains.lock", "automation/ci/install-native-test-packages.sh"} {
+		for _, want := range []string{
+			"docker/ci/**",
+			"automation/dev/toolchains.lock",
+			"automation/ci/install-native-test-packages.sh",
+			"automation/ci/fetch-pinned.sh",
+		} {
 			if !strings.Contains(paths, "\n"+want+"\n") {
 				t.Errorf("ci-images.yml %s trigger ignores %s", event, want)
 			}
@@ -116,23 +121,101 @@ func TestPrebakedCIImageWorkflowWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ci struct {
-		Jobs map[string]struct {
-			Outputs   map[string]string
-			Container struct {
-				Image string
+		Permissions map[string]string
+		Jobs        map[string]struct {
+			Outputs     map[string]string
+			Permissions map[string]string
+			Container   struct {
+				Image       string
+				Credentials struct {
+					Username string
+					Password string
+				}
+			}
+			Steps []struct {
+				Uses string
+				If   string
 			}
 		}
 	}
 	if err := yaml.Unmarshal(ciData, &ci); err != nil {
 		t.Fatal(err)
 	}
+	if got := ci.Permissions["packages"]; got != "read" {
+		t.Errorf("ci.yml top-level permissions.packages = %q, want read", got)
+	}
+	for _, jobName := range []string{"bookkeeping", "bookkeeping-history"} {
+		if got := ci.Jobs[jobName].Permissions["packages"]; got != "read" {
+			t.Errorf("ci.yml job %s permissions.packages = %q, want read", jobName, got)
+		}
+	}
 	if ci.Jobs["changes"].Outputs["prebaked-image"] == "" {
 		t.Error("ci.yml changes job does not expose prebaked-image output")
 	}
-	for _, jobName := range []string{"bookkeeping", "linux", "node-runtime", "durable-cf-host", "durable-contract-ref", "durable-contract", "linux-impact", "portmap-impact"} {
-		got := ci.Jobs[jobName].Container.Image
-		if got != "${{ needs.changes.outputs.prebaked-image }}" {
+	containerJobs := []string{
+		"docs",
+		"bookkeeping",
+		"bookkeeping-history",
+		"preflight",
+		"preflight-platforms",
+		"linux",
+		"node-runtime",
+		"durable-cf-host",
+		"durable-contract-ref",
+		"durable-contract",
+		"linux-impact",
+		"portmap-impact",
+	}
+	for _, jobName := range containerJobs {
+		job, ok := ci.Jobs[jobName]
+		if !ok {
+			t.Fatalf("ci.yml missing job %s", jobName)
+		}
+		if got := job.Container.Image; got != "${{ needs.changes.outputs.prebaked-image }}" {
 			t.Errorf("ci.yml job %s container.image = %q, want ${{ needs.changes.outputs.prebaked-image }}", jobName, got)
+		}
+		if got := job.Container.Credentials.Username; got != "${{ github.actor }}" {
+			t.Errorf("ci.yml job %s container.credentials.username = %q, want ${{ github.actor }}", jobName, got)
+		}
+		if got := job.Container.Credentials.Password; got != "${{ secrets.GITHUB_TOKEN }}" {
+			t.Errorf("ci.yml job %s container.credentials.password = %q, want ${{ secrets.GITHUB_TOKEN }}", jobName, got)
+		}
+	}
+	for _, jobName := range []string{"docs", "bookkeeping-history", "preflight", "preflight-platforms"} {
+		for _, step := range ci.Jobs[jobName].Steps {
+			if strings.HasPrefix(step.Uses, "actions/setup-go@") || strings.HasPrefix(step.Uses, "actions/setup-node@") {
+				if !strings.Contains(step.If, "needs.changes.outputs.prebaked-image == ''") {
+					t.Errorf("ci.yml job %s step %s if = %q, want prebaked-image guard", jobName, step.Uses, step.If)
+				}
+			}
+		}
+	}
+}
+
+func TestCIWorkflowsAndScriptsUsePiInGoGHCRNamespace(t *testing.T) {
+	root := repoRoot(t)
+	files := []struct {
+		rel      string
+		wantText string
+	}{
+		{"automation/ci/fetch-pinned.sh", "pi-in-go/pig-ci-tools"},
+		{"automation/ci/mirror-ci-tools.sh", "pi-in-go/pig-ci-tools"},
+		{"automation/ci/build-ci-image.sh", "ghcr.io/pi-in-go"},
+		{"automation/ci/propose-ci-image-change.py", "ghcr\\.io/pi-in-go/pig-ci-"},
+		{".github/workflows/ci-images.yml", "REGISTRY: ghcr.io/pi-in-go"},
+		{".github/workflows/ci.yml", "ghcr.io/pi-in-go/pig-ci"},
+	}
+	for _, tc := range files {
+		data, err := os.ReadFile(filepath.Join(root, tc.rel))
+		if err != nil {
+			t.Fatalf("read %s: %v", tc.rel, err)
+		}
+		text := string(data)
+		if strings.Contains(text, "michaelkinsy") {
+			t.Errorf("%s still references stale michaelkinsy GHCR namespace", tc.rel)
+		}
+		if !strings.Contains(text, tc.wantText) {
+			t.Errorf("%s missing expected %q", tc.rel, tc.wantText)
 		}
 	}
 }

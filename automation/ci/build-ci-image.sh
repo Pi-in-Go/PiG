@@ -23,7 +23,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=/dev/null
 . "$root/automation/images/$image_dir/metadata.env"
 
-registry="${REGISTRY:-ghcr.io/michaelkinsy}"
+registry="${REGISTRY:-ghcr.io/pi-in-go}"
 platform="${PLATFORM:-linux/amd64}"
 revision="${SOURCE_REVISION:-$(git -C "$root" rev-parse HEAD)}"
 case "$revision" in
