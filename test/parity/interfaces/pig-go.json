@@ -330738,6 +330738,17 @@
       "shapeHash": "sha256:9f921b0d645d262778fe26bdf2928fddc34adea94eefae075778b323fc6302de"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#runtimeBuiltinProviderIDsCache",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "runtimeBuiltinProviderIDsCache",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "struct{once sync.Once; withoutUltra []string; withUltra []string}"
+      },
+      "shapeHash": "sha256:9c6b1d3022a78288d3458f7f4dbc07904d32be2eda7f1a806d3c77cbf142b305"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#runtimeErrorPath",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "runtimeErrorPath",
@@ -349909,6 +349920,17 @@
         "type": "func() []string"
       },
       "shapeHash": "sha256:9f921b0d645d262778fe26bdf2928fddc34adea94eefae075778b323fc6302de"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/tools#BuiltinToolOutputSchemas",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent/tools",
+      "name": "BuiltinToolOutputSchemas",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() map[string]encoding/json.RawMessage"
+      },
+      "shapeHash": "sha256:9f7c5a0f297d8316f0c773caf4e781b0b5238797fe949fa4a5a985eccb8bd997"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent/tools#BuiltinToolSchemas",
@@ -420221,17 +420243,6 @@
         "type": "searchSourceSpan"
       },
       "shapeHash": "sha256:d59f1dafed96ea6d30793dc790c0cfeb3bdfb86dde6b597c7b6e0a3f313e65df"
-    },
-    {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#searchSuffix",
-      "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "searchSuffix",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(item ModelSearchItem) string"
-      },
-      "shapeHash": "sha256:ba7c7ab73c1ef78f63fde0bb547ec2e9b2182ff465e52530244fb03427a5e57d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#secretInputHint",

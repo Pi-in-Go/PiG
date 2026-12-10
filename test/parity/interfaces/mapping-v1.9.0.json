@@ -20150,6 +20150,7 @@
       ],
       "evidence": [
         "test:ai/known_provider_upstream_test.go#TestKnownProviderConstantsMatchTheUpstreamUnionAndTheCatalog",
+        "test:ai/providers_runtime_upstream_test.go#TestBuiltinModelsRuntimeRegistersCatalog",
         "test:ai/google_interactions_test.go#TestGoogleAIUltraProviderNotInBuiltinProviders"
       ]
     },
@@ -64854,11 +64855,11 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "complete",
+        "production": "public-api-tested",
         "shape": "complete"
       },
       "production": [
-        "call:ai/images_registry.go#GetImageProviders"
+        "public-api:ai/images_registry.go#GetImageProviders"
       ],
       "evidence": [
         "test:ai/images_registry_builtin_provider_test.go#TestGetImageProvidersAreBuiltinImageProvidersWithModels",
@@ -64876,11 +64877,11 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "complete",
+        "production": "public-api-tested",
         "shape": "complete"
       },
       "production": [
-        "call:ai/images_registry.go#GetImageProviders"
+        "public-api:ai/images_registry.go#GetImageProviders"
       ],
       "evidence": [
         "test:ai/images_registry_builtin_provider_test.go#TestGetImageProvidersAreBuiltinImageProvidersWithModels",
@@ -68893,6 +68894,7 @@
       ],
       "evidence": [
         "test:ai/known_provider_upstream_test.go#TestKnownProviderConstantsMatchTheUpstreamUnionAndTheCatalog",
+        "test:ai/providers_runtime_upstream_test.go#TestBuiltinModelsRuntimeRegistersCatalog",
         "test:ai/google_interactions_test.go#TestGoogleAIUltraProviderNotInBuiltinProviders"
       ]
     },
