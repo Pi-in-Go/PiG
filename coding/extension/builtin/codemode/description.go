@@ -107,19 +107,24 @@ func CreateCodemodeSection(tools []extension.ToolInfo, active map[string]bool, m
 			listed = append(listed, tool)
 		}
 	}
-	seenNS := map[string]bool{}
+	nsIndex := map[string]int{}
 	var namespaces []sandbox.DiscoveryNamespace
 	var catalogTools []sandbox.DiscoveryTool
 	inline := map[string]bool{}
 	for _, tool := range listed {
-		if tool.Namespace != nil && !seenNS[tool.Namespace.Name] {
-			seenNS[tool.Namespace.Name] = true
-			namespaces = append(namespaces, sandbox.DiscoveryNamespace{
+		if tool.Namespace != nil {
+			ns := sandbox.DiscoveryNamespace{
 				Name:         tool.Namespace.Name,
 				Description:  tool.Namespace.Description,
 				Instructions: tool.Namespace.Instructions,
 				Aliases:      tool.Namespace.Aliases,
-			})
+			}
+			if idx, exists := nsIndex[tool.Namespace.Name]; exists {
+				namespaces[idx] = ns
+			} else {
+				nsIndex[tool.Namespace.Name] = len(namespaces)
+				namespaces = append(namespaces, ns)
+			}
 		}
 		if hidden(tool) {
 			inline[tool.Name] = true
