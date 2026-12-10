@@ -2296,7 +2296,7 @@ allocs = 133
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkDuplicateGoFolderStartup"
-allocs = 13871
+allocs = 13300
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2786,7 +2786,7 @@ allocs = 801
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkReload_PackedCellWarmCache/fixed"
-allocs = 1475
+allocs = 1442
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -3286,7 +3286,7 @@ allocs = 69861
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerScopedReopenCustomProvider"
-allocs = 807051
+allocs = 54273
 
 [[benchmark]]
 package = "./internal/codingagent"
