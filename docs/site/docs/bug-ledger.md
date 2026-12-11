@@ -2097,6 +2097,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-cf4fff8](#bf-cf4fff8) | A project whose only configuration is a project `mcp.json` (`.pig/mcp.json`, or `.pi/mcp.json` with… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-cf648c7](#bf-cf648c7) | A restarted extension, isolated or in a recovered packed cell, now offers the commands, flags, shortcuts and… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-cf6c634](#bf-cf6c634) | The `env` daemon kills the commands it started when it receives `SIGTERM`, `SIGINT` or `SIGHUP`, then exits… | A fix Pi shipped that PiG ported | Windows | 0.7.0 |
+| [BF-cf6f275](#bf-cf6f275) | Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill | PiG's own defect | Windows | Unreleased |
 | [BF-cf7916b](#bf-cf7916b) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-cf7f368](#bf-cf7f368) | A local file listed as a Package with `autoload: false` still loads as one enabled extension, and when a… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-cf8566b](#bf-cf8566b) | fix(chord): spans of the SQLite store carry the store's own capabilities | PiG's own defect | All platforms | Unreleased |
@@ -2461,6 +2462,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-f0f349c](#bf-f0f349c) | Chord store/sync: cancelling a store import while it waits for input triggered a data race under the Go race… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-f105c62](#bf-f105c62) | A terminal client's device pairing counted the poll interval from the start of the previous poll, so a slow… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-f12896b](#bf-f12896b) | Interactive startup writes the terminal color query before its first frame, as Pi does: starting the renderer… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-f146541](#bf-f146541) | Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing | PiG's own defect | All platforms | Unreleased |
 | [BF-f19efb1](#bf-f19efb1) | A `session_compact` handler's passive custom message reaches the overflow retry (D138, Pi #9051) | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-f1a59f9](#bf-f1a59f9) | An OpenAI Responses event's `output_index` matches an output item as a key of Pi's `Map` does: a string… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f1ed7db](#bf-f1ed7db) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
@@ -31421,6 +31423,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `env/daemon/sys_windows_test.go::TestWindowsDaemonHandlesNoExitSignal`, `env/remote_daemon_signal_test.go::TestConnectionCloseKillsRunningCommands`, `env/remote_daemon_signal_test.go::TestDaemonKillsItsCommandsOnTerminationSignals`, `env/remote_daemon_signal_test.go::TestDaemonTerminationKillsTheWholeProcessTreeOfACommand`
 - **Release note:** The `env` daemon kills the commands it started when it receives `SIGTERM`, `SIGINT` or `SIGHUP`, then exits with status 128 plus the signal. `Connection.Close()` sends `SIGTERM`, which used to end the daemon before its kill-all ran and left running commands, and the processes they started, behind as orphans. On Windows nothing changes: the daemon cannot catch `TerminateProcess`. Carried forward from Pi b6d5c2ec, past the 1.4.0+b3a29f11 pin.
 
+### BF-cf6f275
+
+**Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill**
+
+- **Source:** PiG's own defect
+- **Symptom:** Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.
+- **Root cause:** Closing a stdio MCP transport could hang waiting on pipes or leave child processes alive on Windows without explicit close-deadline teardown and tree kill
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `cf6f275328` (2026-12-11)
+- **Tests:** `mcp/stdio_unix_test.go`
+- **Release note:** Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.
+
 ### BF-cf7916b
 
 **Fix in shipped code**
@@ -36446,6 +36462,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `f12896bcc6` (2026-10-13)
 - **Tests:** `internal/codingagent/interactive_init_state_pty_test.go::TestInitBuildsTheInteractiveStateBeforeTheSessionBindChild`, `internal/codingagent/startup_color_wait_render_test.go::TestRenderRequestedWhileStartupWaitsForTheTerminalColorsPaints`, `internal/codingagent/startup_query_order_pty_test.go::TestStartupWritesTheTerminalColorQueryBeforeTheFirstFrame`, `internal/codingagent/startup_query_order_pty_test.go::TestStartupWritesTheTerminalColorQueryBeforeTheFirstFrameChild`
 - **Release note:** Interactive startup writes the terminal color query before its first frame, as Pi does: starting the renderer only requests the first frame, which paints while startup waits for the terminal's colors. In fullscreen the alternate screen is still entered first. The color round trip is now under way when the editor first shows, so input typed at the first frame waits on the same startup work as in Pi.
+
+### BF-f146541
+
+**Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing**
+
+- **Source:** PiG's own defect
+- **Symptom:** Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.
+- **Root cause:** Pi v1.9.1 added a box-drawing visible-width fast path and incremental streaming inline markdown lexing to reduce TUI render overhead
+- **User impact:** Wrong display
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `f146541972` (2026-12-11)
+- **Tests:** `tui/markdown_block_reuse_upstream_test.go`, `tui/widthx/box_drawing_width_test.go`
+- **Release note:** Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.
 
 ### BF-f19efb1
 

@@ -56901,6 +56901,28 @@
       ]
     },
     {
+      "id": "BF-cf6f275",
+      "title": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill",
+      "symptom": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.",
+      "rootCause": "Closing a stdio MCP transport could hang waiting on pipes or leave child processes alive on Windows without explicit close-deadline teardown and tree kill",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cf6f275328",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "mcp/stdio_unix_test.go"
+      ]
+    },
+    {
       "id": "BF-cf7916b",
       "title": "Fix in shipped code",
       "symptom": "Fix in shipped code",
@@ -67715,6 +67737,29 @@
         "internal/codingagent/startup_color_wait_render_test.go::TestRenderRequestedWhileStartupWaitsForTheTerminalColorsPaints",
         "internal/codingagent/startup_query_order_pty_test.go::TestStartupWritesTheTerminalColorQueryBeforeTheFirstFrame",
         "internal/codingagent/startup_query_order_pty_test.go::TestStartupWritesTheTerminalColorQueryBeforeTheFirstFrameChild"
+      ]
+    },
+    {
+      "id": "BF-f146541",
+      "title": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing",
+      "symptom": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.",
+      "rootCause": "Pi v1.9.1 added a box-drawing visible-width fast path and incremental streaming inline markdown lexing to reduce TUI render overhead",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f146541972",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "tui/markdown_block_reuse_upstream_test.go",
+        "tui/widthx/box_drawing_width_test.go"
       ]
     },
     {
