@@ -190,7 +190,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/sqlite` and `durable/storage/sqlite` use `sqlite.BoundLimit` (`LIMIT +?`) so bound-limit SQLite queries stay prepared (`ERNDL-1297`).",
       "origin": "release note",
       "commits": [
@@ -1889,7 +1889,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Terminate the process group of a stdio MCP server that exited on its own so orphaned child processes do not linger (Pi v1.9.0).",
       "origin": "release note",
       "commits": [
@@ -3790,11 +3790,11 @@
       "origin": "release note",
       "commits": [
         {
-          "hash": "105a93fed1",
+          "hash": "09636a039b",
           "date": "2026-11-11"
         },
         {
-          "hash": "b1e177314f",
+          "hash": "105a93fed1",
           "date": "2026-11-11"
         },
         {
@@ -4795,7 +4795,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/sync`: `PullSession` clears its `pulling` flag if applying a downloaded body fails (`ERNDL-1155`).",
       "origin": "release note",
       "commits": [
@@ -4938,13 +4938,18 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as hiding an overlay or updating the editor) after the owner loop has entered shutdown (fixes #624).",
       "origin": "release note",
       "commits": [
         {
           "hash": "6d8d05f166",
           "date": "2026-12-06"
+        },
+        {
+          "hash": "b15184147b",
+          "date": "2026-12-06",
+          "pr": "626"
         }
       ],
       "tests": [
@@ -6433,7 +6438,7 @@
       "userImpact": "Lost or altered data",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/sync`: `FileSystemSyncRemote` serializes per-session writes, `FileSyncStateStore` flushes before atomic rename, and torn state files are treated as lost (`ERNDL-1155`).",
       "origin": "release note",
       "commits": [
@@ -11829,7 +11834,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -12728,6 +12733,10 @@
         {
           "hash": "a87afdafc9",
           "date": "2026-11-07"
+        },
+        {
+          "hash": "1dc0e091e8",
+          "date": "2026-11-08"
         }
       ],
       "tests": [
@@ -16667,6 +16676,10 @@
         {
           "hash": "e7e37b38ad",
           "date": "2026-11-06"
+        },
+        {
+          "hash": "1dc0e091e8",
+          "date": "2026-11-08"
         }
       ],
       "tests": [
@@ -19635,10 +19648,6 @@
       "origin": "release note",
       "commits": [
         {
-          "hash": "3467950fd9",
-          "date": "2026-11-09"
-        },
-        {
           "hash": "5043738f10",
           "date": "2026-11-09"
         },
@@ -19652,6 +19661,10 @@
         },
         {
           "hash": "4812c0127b",
+          "date": "2026-11-10"
+        },
+        {
+          "hash": "679ce1ccdb",
           "date": "2026-11-10"
         }
       ],
@@ -22102,7 +22115,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Warn when `keybindings.json` cannot be parsed instead of silently ignoring parse errors (Pi v1.9.0, #12818).",
       "origin": "release note",
       "commits": [
@@ -28624,6 +28637,10 @@
         {
           "hash": "6cab7f05fc",
           "date": "2026-11-13"
+        },
+        {
+          "hash": "df8bf3ed04",
+          "date": "2026-11-13"
         }
       ],
       "tests": [
@@ -30427,6 +30444,10 @@
           "date": "2026-11-12"
         },
         {
+          "hash": "6ddd922ddd",
+          "date": "2026-11-12"
+        },
+        {
           "hash": "bc197ac2ba",
           "date": "2026-11-12"
         },
@@ -30455,7 +30476,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`ai` and `codemode`: propagate `sessionId` to classifier and image model calls and preserve `reasoning_details` signatures across indices (`Pi 0e2fa0b813`, `a9ee7a3580`).",
       "origin": "release note",
       "commits": [
@@ -34096,7 +34117,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Test harness stability: `mcptest.InMemoryTransport.Close` now waits for both `deliverLoop` goroutines to exit (fixing goroutine leaks in `coding` MCP session tests), `30-provider-object-login` synchronizes on the provider completion popup before submitting `/login`, `TestNamedQueryProvidersRestart` avoids a `deliveredOn`/`holdNextCommit` deadlock, and `flushRelay` settles the relay server loop before flushing worker links.",
       "origin": "release note",
       "commits": [
@@ -34111,6 +34132,11 @@
         {
           "hash": "bf85ddd24f",
           "date": "2026-12-08"
+        },
+        {
+          "hash": "e294372e5d",
+          "date": "2026-12-08",
+          "pr": "640"
         }
       ],
       "tests": [
@@ -39232,12 +39258,16 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).",
       "origin": "release note",
       "commits": [
         {
           "hash": "90d6a2de6a",
+          "date": "2026-12-09"
+        },
+        {
+          "hash": "cd6ef9ffd3",
           "date": "2026-12-09"
         }
       ],
@@ -44555,7 +44585,7 @@
           "date": "2026-11-01"
         },
         {
-          "hash": "bbb5a57a3f",
+          "hash": "a77f9109b6",
           "date": "2026-11-01"
         },
         {
@@ -44771,7 +44801,7 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "8ece4ea7e5",
+          "hash": "2146a62c7e",
           "date": "2026-11-06"
         },
         {
@@ -44814,8 +44844,8 @@
           "date": "2026-11-06"
         },
         {
-          "hash": "d54a4ece3c",
-          "date": "2026-11-06"
+          "hash": "1dc0e091e8",
+          "date": "2026-11-08"
         },
         {
           "hash": "e6d2c34401",
@@ -44894,7 +44924,7 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -44947,7 +44977,7 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -45029,7 +45059,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -45066,7 +45096,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -45133,7 +45163,7 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "046bae5681",
+          "hash": "1dc0e091e8",
           "date": "2026-11-08"
         },
         {
@@ -45222,6 +45252,10 @@
           "date": "2026-11-08"
         },
         {
+          "hash": "8b2e009f72",
+          "date": "2026-11-08"
+        },
+        {
           "hash": "981a62878f",
           "date": "2026-11-08"
         },
@@ -45261,10 +45295,6 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "1488c993df",
-          "date": "2026-11-11"
-        },
-        {
           "hash": "5042dd06e8",
           "date": "2026-11-11"
         },
@@ -45275,6 +45305,10 @@
         {
           "hash": "e3373144bb",
           "date": "2026-11-11"
+        },
+        {
+          "hash": "2444dfd084",
+          "date": "2026-11-12"
         },
         {
           "hash": "2a91f78e42",
@@ -45342,10 +45376,6 @@
           "date": "2026-11-12"
         },
         {
-          "hash": "8c698d0e45",
-          "date": "2026-11-12"
-        },
-        {
           "hash": "a191c2884c",
           "date": "2026-11-12"
         },
@@ -45356,6 +45386,10 @@
         {
           "hash": "ce81455f7f",
           "date": "2026-11-12"
+        },
+        {
+          "hash": "cc8cf7931c",
+          "date": "2026-11-13"
         },
         {
           "hash": "de0ec395b2",
@@ -45440,8 +45474,8 @@
           "date": "2026-11-12"
         },
         {
-          "hash": "e707cbe86b",
-          "date": "2026-11-12"
+          "hash": "cc8cf7931c",
+          "date": "2026-11-13"
         },
         {
           "hash": "50c06c75eb",
@@ -45511,6 +45545,10 @@
         {
           "hash": "adc7e2e688",
           "date": "2026-11-13"
+        },
+        {
+          "hash": "b648318c81",
+          "date": "2026-11-13"
         }
       ],
       "tests": [
@@ -45538,11 +45576,11 @@
           "date": "2026-11-13"
         },
         {
-          "hash": "c3634bf629",
+          "hash": "93283ae4c9",
           "date": "2026-11-13"
         },
         {
-          "hash": "e2eaee47a0",
+          "hash": "c3634bf629",
           "date": "2026-11-13"
         }
       ],
@@ -45571,6 +45609,10 @@
         },
         {
           "hash": "6cab7f05fc",
+          "date": "2026-11-13"
+        },
+        {
+          "hash": "df8bf3ed04",
           "date": "2026-11-13"
         }
       ],
@@ -45608,6 +45650,10 @@
       "commits": [
         {
           "hash": "29b020152d",
+          "date": "2026-11-13"
+        },
+        {
+          "hash": "93283ae4c9",
           "date": "2026-11-13"
         },
         {
@@ -45785,6 +45831,10 @@
         {
           "hash": "c693784140",
           "date": "2026-11-14"
+        },
+        {
+          "hash": "eb027a1225",
+          "date": "2026-11-15"
         }
       ],
       "tests": [
@@ -46557,7 +46607,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "macOS",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that release automatically when their holder exits, with `ProcessLockState` probing and one-release legacy socket waiting (`#12635`).",
       "origin": "release note",
       "commits": [
@@ -47221,7 +47271,7 @@
       "userImpact": "Wrong output or ordering",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/next/data`: `SameJson` now walks deeply nested values (\u003e256 levels) iteratively instead of recursing, preventing stack overflows on 5,000+ deep JSON structures (`4e761f8a8d`).",
       "origin": "release note",
       "commits": [
@@ -47455,7 +47505,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock `fetch` option propagation (`tierA-12822`), `llama` provider request/error handling (`tierB-12903`), and `packagemanager` reconciliation edge cases (`tierA-12817`).",
       "origin": "release note",
       "commits": [
@@ -48911,6 +48961,7 @@
         "chord/next/surfaces/surfaces_connection_test.go::TestAsksCanRetryOneQuestionAtATimeClosesWhileItIsOpenAskNothingMoreTheNextCloseAsksAgain",
         "chord/next/surfaces/surfaces_connection_test.go::TestDoesNotWaitForCanRetryTheNextAttemptGoesAheadALateNoAfterItOpenedClosesItReportedWaiting",
         "chord/next/surfaces/surfaces_connection_test.go::TestOneWakeWithASlowCheckTheNextAttemptGoesAtOnceBesideTheOneCheck",
+        "chord/next/surfaces/surfaces_connection_test.go::TestReconnectsAfterAGrowingPauseAndReportsItsStates",
         "chord/next/surfaces/surfaces_connection_test.go::TestRetriesAtOnceADropSoonAfterAWakeTheSocketThatWasAwayOncePerWake",
         "chord/next/surfaces/surfaces_connection_test.go::TestStopReportsTheAttemptItEndedAsWaitingOnceAndNothingBetweenAttempts"
       ]
@@ -52681,7 +52732,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish exiting, and make `runSsh` stop on cancellation and settle only after `ssh` exits (upstream `d1e8cced2`).",
       "origin": "release note",
       "commits": [
@@ -53474,10 +53525,15 @@
       "userImpact": "Credential or permission exposure",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Subprocess extensions registering an OAuth provider no longer panic when resolving credentials: `attachProviderOperations` wires the bridged `login`, `refreshToken`, and `getApiKey` callbacks onto `ProviderConfig.OAuth` (propagating `getApiKey` RPC errors), and `composeProvider` falls back to the stored access token when `GetAPIKey` is nil (#602).",
       "origin": "release note",
       "commits": [
+        {
+          "hash": "a055deee3d",
+          "date": "2026-12-02",
+          "pr": "613"
+        },
         {
           "hash": "c207661a93",
           "date": "2026-12-02"
@@ -53615,13 +53671,18 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Interactive `/reload` and extension `resources_discover` now preserve and reload Piglet-declared file-origin and inline/baked skills (including after `/new`, `/resume`, and `/fork` session replacement), keeping `[Skills]`, `\u003cavailable_skills\u003e`, and `/skill:\u003cname\u003e` commands intact (#628).",
       "origin": "release note",
       "commits": [
         {
           "hash": "c2c021ff10",
           "date": "2026-12-06"
+        },
+        {
+          "hash": "7a6d9d246e",
+          "date": "2026-12-07",
+          "pr": "629"
         }
       ],
       "tests": [
@@ -57235,7 +57296,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/surfaces`: follow watch-acquired active language values and deduplicate start-only active theme picks (`ERNDL-1291`).",
       "origin": "release note",
       "commits": [
@@ -58334,7 +58395,8 @@
         }
       ],
       "tests": [
-        "durable/core/driver/harness_blocked_core_test.go::TestBlockedTasks"
+        "durable/core/driver/harness_blocked_core_test.go::TestBlockedTasks",
+        "durable/harness/harness_restart_failure_test.go::TestTheRestartLimitOnTheNormalPath"
       ]
     },
     {
@@ -65526,6 +65588,10 @@
           "date": "2026-11-07"
         },
         {
+          "hash": "532d7923e5",
+          "date": "2026-11-08"
+        },
+        {
           "hash": "55afdd2772",
           "date": "2026-11-08"
         },
@@ -72024,6 +72090,10 @@
         },
         {
           "hash": "d5b70c4804",
+          "date": "2026-11-14"
+        },
+        {
+          "hash": "dcc8b30545",
           "date": "2026-11-14"
         },
         {

@@ -374,5 +374,4 @@ version = "1.8.0"
 reason = "Historical Pi 1.8.0 bug-ledger entry and pre-v1.9.0 parity batch changelog fragment."
 paths = [
   "docs/site/docs/bug-ledger.md",
-  "changelog.d/port-batch-1891b7dac2.md",
 ]
