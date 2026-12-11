@@ -949,19 +949,25 @@ func markedLatexStartAt(src []rune, pos int, next *int) int {
 	if src[pos] <= 0xFFFF && markedLatexOpener(src[pos+1:]) {
 		return 0
 	}
-	if *next < pos+2 {
-		*next = len(src) + 1
-		for q := pos + 2; q < len(src); q++ {
-			if src[q-1] == '\n' && markedLatexOpener(src[q:]) {
-				*next = q
-				break
-			}
+	// Pi v1.9.1 markdown.ts:165 searches only up to the first blank line (/\n[ \t]*\n/) in src[pos+1:].
+	_ = next
+	for q := pos + 2; q < len(src); q++ {
+		if src[q-1] != '\n' {
+			continue
+		}
+		// Stop at /\n[ \t]*\n/ (blank line).
+		k := q
+		for k < len(src) && (src[k] == ' ' || src[k] == '\t') {
+			k++
+		}
+		if k < len(src) && src[k] == '\n' {
+			return -1
+		}
+		if markedLatexOpener(src[q:]) {
+			return q - pos - 1
 		}
 	}
-	if *next > len(src) {
-		return -1
-	}
-	return *next - pos - 1
+	return -1
 }
 
 // markedLatexOpener is / {0,3}(?:\$\$|\\\[)/ at the start of src.

@@ -2336,5 +2336,6 @@ func (m *InteractiveMode) run(ctx context.Context) error {
 	m.startInitialMessages(ctx)
 	mark("interactive-ready")
 	m.frontendInputReady()
+	m.maybePlayStartupSplash()
 	return m.inputLoop(ctx, os.Stdin)
 }

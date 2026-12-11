@@ -31,7 +31,7 @@ func copilotRuntimeModel(t *testing.T, services *AgentSessionServices, api ai.AP
 // (packages/ai/test/openai-completions-tool-choice.test.ts:1771, :1809).
 func TestModelRuntimeCopilotCompletionsReasoning(t *testing.T) {
 	services := newRuntimeTestServices(t)
-	model := copilotRuntimeModel(t, services, ai.APIOpenAICompletions, "gemini-4-argon")
+	model := copilotRuntimeModel(t, services, ai.APIOpenAICompletions, "gemini-4-carbon")
 	const sse = "data: {\"id\":\"chatcmpl-copilot-reasoning\",\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":null}]}\n\n" +
 		"data: {\"id\":\"chatcmpl-copilot-reasoning\",\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":40,\"prompt_tokens_details\":{\"cached_tokens\":0},\"reasoning_tokens\":30}}\n\n" +
 		"data: [DONE]\n\n"

@@ -336,6 +336,8 @@ func seedPiChangelogVersion(t *testing.T, agentDir string) {
 		t.Fatalf("seed changelog: %s is not valid JSON: %v", settingsPath, err)
 	}
 	settings["lastChangelogVersion"] = coding.UpstreamPackageVersion
+	// Suppress Pi v1.9.1+ one-time fullscreen Radius startup morph in parity oracle runs.
+	settings["radiusIntroShown"] = true
 	encoded, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		t.Fatalf("seed changelog: re-marshal %s: %v", settingsPath, err)

@@ -678,7 +678,7 @@ func TestInteractiveQuitWhileABuiltInProviderTurnStreams(t *testing.T) {
 			if err := os.MkdirAll(agent, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(agent, "settings.json"), []byte(`{"terminal":{"showTerminalProgress":true}}`), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(agent, "settings.json"), []byte(`{"terminal":{"showTerminalProgress":true},"radiusIntroShown":true}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			raw := filepath.Join(root, "terminal-bytes")

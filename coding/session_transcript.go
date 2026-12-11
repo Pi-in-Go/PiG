@@ -217,9 +217,10 @@ func syncModelSection(base, built ai.OrderedSections) ai.OrderedSections {
 	idx := -1
 	cwdIdx := -1
 	for i := range base {
-		if base[i].Name == "model" {
+		switch base[i].Name {
+		case "model":
 			idx = i
-		} else if base[i].Name == "cwd" {
+		case "cwd":
 			cwdIdx = i
 		}
 	}

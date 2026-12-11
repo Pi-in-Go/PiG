@@ -116,7 +116,8 @@ To turn cache warming off, choose `off` for **Cache warming** in `/settings`, or
 | `markdown.codeBlockIndent` | string | `"  "` | Prefix that indents rendered code blocks. |
 | `markdown.mermaid` | string | `streaming` | Mermaid rendering mode: `off`, `final`, or `streaming`. |
 | `quietStartup` | boolean \| `"header"` | `false` | `true` hides the startup header and the loaded-resource listing. `"header"` keeps the header (version and key hints) but hides the model scope line and the loaded-resource listing. `--verbose` overrides both. |
-| `radiusIntroShown` | boolean | `false` | Preserved for settings compatibility with Pi (`settings.json` round-trip); PiG omits Pi's Radius startup promotional animation (D2, D87) |
+| `radiusIntroShown` | boolean | `false` | Preserved for settings compatibility with Pi (`settings.json` round-trip) and reused by PiG to record whether the one-time fullscreen startup splash has played (D2, D87). |
+| `startupSplash` | boolean | `true` | PiG-only (D87). Play a one-time fullscreen 3D pig sprite splash on first interactive startup when `quietStartup` is `false` and `radiusIntroShown` is `false`. Press any key to skip; replay on demand in fullscreen mode with the splash command. |
 | `collapseChangelog` | boolean | `false` | Show a condensed changelog after an update. Also condenses extension Package changelogs to one line per Package. |
 | `lastChangelogVersion` | string |  | Last changelog version shown. PiG writes this. |
 | `extensionChangelogVersions` | object |  | Last seen changelog version per extension package, keyed by package source and scope. PiG writes this. |

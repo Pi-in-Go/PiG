@@ -19,9 +19,9 @@ import (
 // Ports packages/mcp/src/transports/stdio.ts.
 
 const (
-	defaultCloseTimeoutMs  = 2_000
-	stdinCloseGraceMs      = 500 // how long a server gets to exit on its own after stdin closes, before SIGTERM
-	stdoutReadChunkBytes   = 64 * 1024
+	defaultCloseTimeoutMs = 2_000
+	stdinCloseGraceMs     = 500 // how long a server gets to exit on its own after stdin closes, before SIGTERM
+	stdoutReadChunkBytes  = 64 * 1024
 )
 
 // StdioTransportOptions configure a [StdioTransport].

@@ -36,7 +36,7 @@ func newRunPromptFixture(t *testing.T, replies int) *runPromptFixture {
 		"models": []any{map[string]any{"id": "test", "name": "Test", "contextWindow": 100000, "maxTokens": 4096}},
 	}}})
 	// An existing settings.json skips the first-time setup dialog (D88) in interactive mode.
-	f.write(t, filepath.Join(f.agentDir, "settings.json"), "{}")
+	f.write(t, filepath.Join(f.agentDir, "settings.json"), `{"radiusIntroShown":true}`)
 	f.write(t, filepath.Join(f.agentDir, "models.json"), string(models))
 	f.write(t, filepath.Join(f.cwd, "AGENTS.md"), "BASE-CONTEXT-MARK")
 	f.skill(t, "demo", "DEMO-SKILL-MARK")

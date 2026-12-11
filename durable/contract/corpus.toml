@@ -10,7 +10,7 @@
 
 [pin]
 reference = "earendil-works/pi"
-commit = "1a6ac0bd5f435e21e35f1f9314ac24765664820d"
+commit = "85d8aa1104042064da11f68c1f77cbd931dbb769"
 release = "1.0.4"
 
 [[scenario]]

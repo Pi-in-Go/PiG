@@ -485,6 +485,7 @@ type imageSettingsWire struct {
 type settingsWire struct {
 	LastChangelogVersion       string                  `json:"lastChangelogVersion,omitempty"`
 	RadiusIntroShown           *bool                   `json:"radiusIntroShown,omitempty"`
+	StartupSplash              *bool                   `json:"startupSplash,omitempty"`
 	ExtensionChangelogVersions map[string]string       `json:"extensionChangelogVersions,omitzero"`
 	DefaultProvider            *string                 `json:"defaultProvider,omitempty"`
 	DefaultModel               *string                 `json:"defaultModel,omitempty"`
@@ -735,6 +736,9 @@ type Settings struct {
 	// RadiusIntroShown records whether the Pi to Radius startup animation has played.
 	// Mirrors upstream settings.radiusIntroShown (settings-schema.ts).
 	RadiusIntroShown *bool `json:"radiusIntroShown,omitempty"`
+	// StartupSplash controls PiG's one-time fullscreen 3D pig sprite startup splash. Nil means true.
+	// pig divergence (D87): replaces Pi's Radius startup promotional animation.
+	StartupSplash *bool `json:"startupSplash,omitempty"`
 	// ExtensionChangelogVersions records the last changelog version seen per extension package, keyed by GetSourcePackageKey.
 	// Mirrors upstream settings.extensionChangelogVersions (settings-schema.ts).
 	ExtensionChangelogVersions map[string]string `json:"extensionChangelogVersions,omitzero"`
@@ -1186,6 +1190,7 @@ func cloneSettings(s Settings) Settings {
 		ModelThinkingLevels:            maps.Clone(s.ModelThinkingLevels),
 		LastChangelogVersion:           s.LastChangelogVersion,
 		RadiusIntroShown:               cloneBoolPtr(s.RadiusIntroShown),
+		StartupSplash:                  cloneBoolPtr(s.StartupSplash),
 		ExtensionChangelogVersions:     maps.Clone(s.ExtensionChangelogVersions),
 		Compaction:                     cloneCompactionSettings(s.Compaction),
 		BranchSummary:                  cloneBranchSummary(s.BranchSummary),
@@ -1253,6 +1258,7 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 	w := settingsWire{
 		LastChangelogVersion:        s.LastChangelogVersion,
 		RadiusIntroShown:            s.RadiusIntroShown,
+		StartupSplash:               s.StartupSplash,
 		DefaultProvider:             optionalString(s.DefaultProvider, s.emptyStrings.defaultProvider),
 		DefaultModel:                optionalString(s.DefaultModel, s.emptyStrings.defaultModel),
 		DefaultThinkingLevel:        s.DefaultThinkingLevel,
@@ -1431,6 +1437,7 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	s.ignored = ignored
 	s.LastChangelogVersion = w.LastChangelogVersion
 	s.RadiusIntroShown = w.RadiusIntroShown
+	s.StartupSplash = w.StartupSplash
 	s.DefaultProvider, s.emptyStrings.defaultProvider = presentString(w.DefaultProvider)
 	s.DefaultModel, s.emptyStrings.defaultModel = presentString(w.DefaultModel)
 	s.DefaultThinkingLevel = w.DefaultThinkingLevel
@@ -1736,6 +1743,12 @@ func (s Settings) GetCommandPrefix() string      { return s.CommandPrefix }
 func (s Settings) GetMaskSecretInput() bool {
 	// pig divergence (D80): the user can restore Pi's plain-text input behavior with false.
 	return s.MaskSecretInput == nil || *s.MaskSecretInput
+}
+
+// GetStartupSplash reports whether PiG's fullscreen startup splash is enabled (default true).
+// pig divergence (D87): replaces Pi's Radius startup promotional animation.
+func (s Settings) GetStartupSplash() bool {
+	return s.StartupSplash == nil || *s.StartupSplash
 }
 
 // GetShowImages returns whether inline images should be rendered. Default true.
@@ -2614,6 +2627,20 @@ func (sm *SettingsManager) GetRadiusIntroShown() bool {
 func (sm *SettingsManager) SetRadiusIntroShown() error {
 	return sm.UpdateGlobal(func(s *Settings) {
 		s.RadiusIntroShown = new(true)
+	})
+}
+
+// GetStartupSplash reports whether PiG's fullscreen startup splash is enabled (default true).
+// pig divergence (D87): replaces Pi's Radius startup promotional animation.
+func (sm *SettingsManager) GetStartupSplash() bool {
+	return readMerged(sm, func(s *Settings) bool { return s.GetStartupSplash() })
+}
+
+// SetStartupSplash sets whether PiG's fullscreen startup splash is enabled in global settings.
+// pig divergence (D87): replaces Pi's Radius startup promotional animation.
+func (sm *SettingsManager) SetStartupSplash(enabled bool) error {
+	return sm.UpdateGlobal(func(s *Settings) {
+		s.StartupSplash = &enabled
 	})
 }
 
@@ -4394,6 +4421,9 @@ func mergeSettings(global, project Settings) Settings {
 	}
 	if project.RadiusIntroShown != nil {
 		m.RadiusIntroShown = cloneBoolPtr(project.RadiusIntroShown)
+	}
+	if project.StartupSplash != nil {
+		m.StartupSplash = cloneBoolPtr(project.StartupSplash)
 	}
 	if project.CommandPrefix != "" || project.emptyStrings.commandPrefix {
 		m.CommandPrefix, m.emptyStrings.commandPrefix = project.CommandPrefix, project.emptyStrings.commandPrefix

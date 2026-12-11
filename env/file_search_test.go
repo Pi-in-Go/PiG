@@ -57,11 +57,12 @@ func runMockSearchDaemon(input io.Reader, output io.Writer, token string) int {
 		case "searchOpen":
 			path, _ := obj["path"].(string)
 			info, statErr := os.Stat(path)
-			if statErr != nil {
+			switch {
+			case statErr != nil:
 				reply = &daemon.Frame{Kind: daemon.FrameError, ID: frame.ID, JSON: daemon.Object{"code": "ENOENT", "message": "not found", "path": path}}
-			} else if !info.IsDir() {
+			case !info.IsDir():
 				reply = &daemon.Frame{Kind: daemon.FrameError, ID: frame.ID, JSON: daemon.Object{"code": "ENOTDIR", "message": "not a directory", "path": path}}
-			} else {
+			default:
 				mu.Lock()
 				h := nextHandle
 				nextHandle++

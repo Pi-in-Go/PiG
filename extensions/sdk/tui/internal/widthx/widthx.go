@@ -55,7 +55,7 @@ func VisibleWidth(s string) int {
 	if isPrintableASCII(s) {
 		return len(s)
 	}
-	if w, ok := asciiVisibleWidth(s); ok {
+	if w, ok := simpleVisibleWidth(s); ok {
 		return w
 	}
 	clean := s
@@ -73,21 +73,22 @@ func VisibleWidth(s string) int {
 	return width
 }
 
-// asciiVisibleWidth is upstream visibleWidth specialized to text whose
-// visible bytes (outside extractAnsiCode escapes) are all ASCII, computed in
-// one pass without the tab replacement, stripping or segmentation copies.
+// simpleVisibleWidth is upstream visibleWidth specialized to text whose
+// visible bytes (outside extractAnsiCode escapes) are ASCII, Box Drawing
+// (U+2500..U+257F), or Block Elements (U+2580..U+259F), computed in one pass
+// without the tab replacement, stripping or segmentation copies.
 // It is exact, not an approximation: after stripping, every ASCII byte is
 // its own grapheme except CR LF (both zero width), a printable byte has
 // graphemeWidth 1, a tab expands to three spaces, and every other ASCII
 // control byte is \p{Control} with width 0. Replacing tabs before stripping
 // cannot move an escape's terminator (m|G|K|H|J, BEL or ESC \), so the
-// escapes found here are the ones upstream strips. A Box Drawing character
-// that no other non-ASCII character follows directly is one cell, the
-// borders of tables and frames; a combining mark, a variation selector or a
-// zero width joiner after it is another non-ASCII byte. ok is false as soon
-// as a non-ASCII visible byte that is not Box Drawing appears; pi_width_diff_test.go holds the result to
-// upstream.
-func asciiVisibleWidth(s string) (width int, ok bool) {
+// escapes found here are the ones upstream strips. A Box Drawing or Block
+// Element character that no other non-ASCII character follows directly is one
+// cell; a combining mark, a variation selector or a zero width joiner after
+// it is another non-ASCII byte. ok is false as soon as a non-ASCII visible
+// byte outside U+2500..U+259F appears; pi_width_diff_test.go holds the result
+// to upstream.
+func simpleVisibleWidth(s string) (width int, ok bool) {
 	for i := 0; i < len(s); {
 		c := s[i]
 		switch {
@@ -100,7 +101,7 @@ func asciiVisibleWidth(s string) (width int, ok bool) {
 				i += n
 				continue
 			}
-		case boxDrawingAt(s, i):
+		case boxOrBlockAt(s, i):
 			width++
 			i += 3
 			continue
@@ -112,9 +113,13 @@ func asciiVisibleWidth(s string) (width int, ok bool) {
 	return width, true
 }
 
-// boxDrawingAt reports a Box Drawing character (U+2500 to U+257F, UTF-8 E2 94 80 to E2 95 BF) at s[i]. Each has East Asian Width ambiguous or neutral, so visibleWidth gives it one cell, and none is a grapheme extender.
-func boxDrawingAt(s string, i int) bool {
-	return i+2 < len(s) && s[i] == 0xE2 && (s[i+1] == 0x94 || s[i+1] == 0x95) && s[i+2]&0xC0 == 0x80
+// boxOrBlockAt reports a Box Drawing (U+2500..U+257F, UTF-8 E2 94 80..E2 95 BF) or Block Element (U+2580..U+259F, UTF-8 E2 96 80..E2 96 9F) character at s[i]. Each has East Asian Width ambiguous or neutral, so visibleWidth gives it one cell, and none is a grapheme extender.
+func boxOrBlockAt(s string, i int) bool {
+	if i+2 >= len(s) || s[i] != 0xE2 {
+		return false
+	}
+	b1, b2 := s[i+1], s[i+2]
+	return (b1 == 0x94 || b1 == 0x95) && b2&0xC0 == 0x80 || b1 == 0x96 && b2 >= 0x80 && b2 <= 0x9F
 }
 
 // NormalizeTerminalOutput rewrites Thai/Lao AM vowels to compatibility
