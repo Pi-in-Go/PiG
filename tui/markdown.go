@@ -55,7 +55,7 @@ type Markdown struct {
 	rowBuf         []string
 	// inlinesOn is set while a render of a document that is not a quote or list item fills the inline renderings of memos;
 	// highlightsOn is the same for its highlighted code, which the document keeps for a quote or list item.
-	inlinesOn, highlightsOn bool
+	inlinesOn, highlightsOn, lexedInlinesOn bool
 	// markdownMemos is what the render that is running keeps for the next one of a longer or equal text. It is set only
 	// while a render runs; between renders memosRef holds it weakly, as markdown.ts holds its rendered blocks in a WeakRef:
 	// a full garbage collection releases it, and the next render rebuilds it.
@@ -86,6 +86,10 @@ type markdownMemos struct {
 	// not.
 	highlights, nextHighlights map[highlightKey][]string
 	highlightsEpoch            HighlightEpoch
+	// lexedInlines holds the lexed inline tokens of the last render's unchanged blocks when inlinesOn is off (e.g. a
+	// custom theme whose style functions are opaque). Ports markdown.ts lexReusingInline (#12982): reused only when the
+	// document has no link reference definitions and marked's inline state (inLink, inRawBlock) is clear before and after.
+	lexedInlines, nextLexedInlines map[string][]markedToken
 	// resume is what the last render kept to resume the next one of a longer text from (markdown_resume.go).
 	resume *resumeState
 }
@@ -204,6 +208,7 @@ func (m *Markdown) Invalidate() {
 	if memos := m.memos(); memos != nil {
 		clear(memos.inlines)
 		clear(memos.highlights)
+		clear(memos.lexedInlines)
 		memos.resume = nil
 	}
 	m.textChanged()
@@ -329,6 +334,31 @@ func (m *Markdown) endInlines() {
 	m.inlines, m.nextInlines = m.nextInlines, m.inlines
 }
 
+// startLexedInlines starts reusing the last render's lexed inline tokens when rendered inline caching is off.
+func (m *Markdown) startLexedInlines() {
+	if m.inlinesOn {
+		return
+	}
+	if m.nextLexedInlines == nil {
+		m.nextLexedInlines = map[string][]markedToken{}
+	}
+	m.lexedInlinesOn = true
+}
+
+// endLexedInlines keeps only this render's lexed inline tokens, or drops them when the document defines reference links.
+func (m *Markdown) endLexedInlines(hasLinks bool) {
+	if !m.lexedInlinesOn {
+		return
+	}
+	m.lexedInlinesOn = false
+	clear(m.lexedInlines)
+	if hasLinks {
+		clear(m.nextLexedInlines)
+		return
+	}
+	m.lexedInlines, m.nextLexedInlines = m.nextLexedInlines, m.lexedInlines
+}
+
 // startHighlights starts reusing the last render's highlighted code for a document rendered in its own style. The code of
 // a quote or list item renders through a child of the document and is kept by the document (highlightCode).
 func (m *Markdown) startHighlights() {
@@ -375,7 +405,10 @@ func (m *Markdown) highlightCode(highlight func(code, lang string) []string, lan
 }
 
 // renderInline is the inline rendering of text with style.
-var renderInline = (*Markdown).renderInlineMarkdown
+var (
+	renderInline = (*Markdown).renderInlineMarkdown
+	lexInline    = lexMarkedInline
+)
 
 //perf:hot
 func (m *Markdown) Render(width int) []string { return m.render(width, false) }
@@ -462,6 +495,7 @@ func (m *Markdown) renderDocument(content string, width, contentWidth int, borro
 	m.inlineState = state
 	m.holdMemos()
 	m.startInlines()
+	m.startLexedInlines()
 	m.startHighlights()
 	key, resumable := m.resumeKey(width, contentWidth)
 	previous := m.resume
@@ -483,6 +517,7 @@ func (m *Markdown) renderDocument(content string, width, contentWidth int, borro
 		}
 	}
 	m.endInlines()
+	m.endLexedInlines(len(state.links) > 0)
 	m.endHighlights()
 	m.inlineState = nil
 	state.release()
@@ -893,7 +928,38 @@ func ansiSpan(open, close, text string) string {
 
 // renderInlineMarkdown lexes one inline source with marked's rules and the document's lexer state, then renders the tokens.
 func (m *Markdown) renderInlineMarkdown(s string, style inlineStyleContext) string {
-	return m.renderInlineTokens(lexMarkedInline(s, m.lexerState()), style)
+	state := m.lexerState()
+	if m.lexedInlinesOn && len(state.links) == 0 && !state.inLink && !state.inRawBlock {
+		tokens, ok := m.nextLexedInlines[s]
+		if !ok {
+			tokens, ok = m.lexedInlines[s]
+		}
+		if ok {
+			state.lexedBracket = state.lexedBracket || strings.Contains(s, "[")
+			m.nextLexedInlines[s] = tokens
+			return m.renderInlineTokens(tokens, style)
+		}
+		tokens = lexInline(s, state)
+		if len(state.links) == 0 && !state.inLink && !state.inRawBlock {
+			m.nextLexedInlines[s] = cloneMarkedTokens(tokens)
+		}
+		return m.renderInlineTokens(tokens, style)
+	}
+	return m.renderInlineTokens(lexInline(s, state), style)
+}
+
+func cloneMarkedTokens(tokens []markedToken) []markedToken {
+	if len(tokens) == 0 {
+		return nil
+	}
+	out := make([]markedToken, len(tokens))
+	copy(out, tokens)
+	for i := range out {
+		if len(out[i].tokens) > 0 {
+			out[i].tokens = cloneMarkedTokens(out[i].tokens)
+		}
+	}
+	return out
 }
 
 // lexerState is the document's marked lexer state, created for a component used outside Render.

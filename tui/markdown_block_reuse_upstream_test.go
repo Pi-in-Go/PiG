@@ -146,3 +146,61 @@ func TestMarkdownReusedHighlightingEqualsAFreshRender(t *testing.T) {
 		}
 	}
 }
+
+// Ports the "Streaming lex" tests of packages/tui/test/markdown.test.ts (#12982).
+func TestUpstreamMarkdownStreamingLex(t *testing.T) {
+	t.Run("runs the inline pass only for blocks that changed", func(t *testing.T) {
+		mdCaseSetup(t)
+		pauseGC(t)
+		var lexed []string
+		previous := lexInline
+		t.Cleanup(func() { lexInline = previous })
+		lexInline = func(src string, state *markedInlineState) []markedToken {
+			lexed = append(lexed, src)
+			return previous(src, state)
+		}
+		markdown := NewMarkdownWithOptions("First **one**.\n\nSecond", 0, 0, mdUpstreamTheme(), nil, nil)
+		markdown.Render(80)
+		lexed = nil
+		markdown.SetText("First **one**.\n\nSecond grows.\n\nThird")
+		markdown.Render(80)
+		if want := []string{"Second grows.", "Third"}; !slices.Equal(lexed, want) {
+			t.Fatalf("lexed = %q, want %q", lexed, want)
+		}
+	})
+
+	t.Run("renders every streamed prefix as a fresh render does", func(t *testing.T) {
+		mdCaseSetup(t)
+		SetCapabilities(TerminalCapabilities{TrueColor: false, Hyperlinks: false})
+		texts := []string{
+			"# Title\n\nSee issue\n#6665 for details.\n\n- one\n- two\n  - nested *em*\n\n1. Both\n+++ answers\n",
+			"Intro.\n\n```ts\nconst a = 1;\n```\n\n| a | b |\n|---|---|\n| *x* | `y` |\n\n> quote **bold**\n> more\n\nEnd.\n",
+			"One.\n\n<!-- c1 -->\n\n- item\n  <!-- c2 -->\n\nTwo $x^2$.\n\n$$\n\\frac{1}{2}\n$$\n\nThree.\n",
+			// An unclosed inline tag changes how later blocks lex: no autolinks inside <a>, no emphasis inside <pre>.
+			"A <a href=x>open\n\nwww.example.com\n\n</a> www.example.org\n\nB <pre>raw\n\n*not em*\n\n</pre> *em*\n",
+			// Reference definitions resolve links in earlier blocks.
+			"See [foo].\n\nMore [foo].\n\n[foo]: https://a.example\n\nTail [foo].\n",
+			"CRLF **one**\r\n\r\n- a\r\n- b\r\n\r\nTwo\r\n",
+		}
+		for _, text := range texts {
+			for _, step := range []int{1, 5} {
+				markdown := NewMarkdownWithOptions("", 1, 0, mdUpstreamTheme(), nil, nil)
+				for end := step; end < len(text); end += step {
+					prefix := text[:end]
+					markdown.SetText(prefix)
+					got := markdown.Render(60)
+					want := NewMarkdownWithOptions(prefix, 1, 0, mdUpstreamTheme(), nil, nil).Render(60)
+					if !slices.Equal(got, want) {
+						t.Fatalf("step %d prefix %q:\n got %q\nwant %q", step, prefix, got, want)
+					}
+				}
+				markdown.SetText(text)
+				got := markdown.Render(60)
+				want := NewMarkdownWithOptions(text, 1, 0, mdUpstreamTheme(), nil, nil).Render(60)
+				if !slices.Equal(got, want) {
+					t.Fatalf("step %d final %q:\n got %q\nwant %q", step, text, got, want)
+				}
+			}
+		}
+	})
+}
