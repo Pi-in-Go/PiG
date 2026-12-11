@@ -97,13 +97,13 @@ func listFilesOver(ctx context.Context, connection *Connection, path string, opt
 type LocalExecutionEnvOptions struct {
 	node.NodeExecutionEnvOptions
 	// Connection is a connection to this machine's daemon, `NewConnection(ConnectionOptions{Command: []string{daemon}})` with
-	// LocalDaemon for `daemon`, for ListFiles.
+	// LocalDaemon for `daemon`, for ListFiles and OpenFileSearch.
 	Connection *Connection
 }
 
-// LocalExecutionEnv is a NodeExecutionEnv with ListFiles through a pi-env daemon on the same machine, so local and
-// remote environments list files with the same code. Everything else is NodeExecutionEnv's. The connection belongs to the
-// caller, who closes it; several environments may share it.
+// LocalExecutionEnv is a NodeExecutionEnv with ListFiles and OpenFileSearch through a pi-env daemon on the same
+// machine, so local and remote environments list and search files with the same code. Everything else is
+// NodeExecutionEnv's. The connection belongs to the caller, who closes it; several environments may share it.
 type LocalExecutionEnv struct {
 	*node.NodeExecutionEnv
 	connection *Connection
@@ -127,4 +127,13 @@ func (e *LocalExecutionEnv) ListFiles(ctx context.Context, path string, options 
 		return durableenv.FileListing{}, err
 	}
 	return listFilesOver(ctx, e.connection, resolved, options)
+}
+
+// OpenFileSearch starts a fuzzy file search below path through the daemon.
+func (e *LocalExecutionEnv) OpenFileSearch(ctx context.Context, path string, options *durableenv.FileSearchOptions) (durableenv.FileSearch, error) {
+	resolved, err := e.AbsolutePath(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	return openFileSearchOver(ctx, e.connection, resolved, options)
 }
