@@ -156,10 +156,9 @@ func TestStartupSplashSkipOnKeypressAndAutoClose(t *testing.T) {
 				clock.at(0)
 				done := false
 				a := newPigStartupSplashAnimation(func() int { return 24 }, logoTestScreen(), piglogin.Default(), logoRgb{220, 220, 220}, logoRgb{12, 14, 18}, func() time.Time { return clock.now }, func() { done = true })
-				// Kitty key release is ignored.
-				a.HandleInput("\x1b[97;1:3u")
-				if done || !a.running {
-					t.Fatal("key release dismissed the startup splash")
+				// Kitty key release is filtered by tui.ShouldDeliverKey before HandleInput.
+				if tui.ShouldDeliverKey(a, "\x1b[97;1:3u") {
+					t.Fatal("key release should not be delivered to startup splash")
 				}
 				a.HandleInput(key.seq)
 				if !done || a.running {

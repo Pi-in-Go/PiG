@@ -136,6 +136,7 @@ func settingsSchema() *Schema {
 	return Object([]Prop{
 		Optional("$schema", String(D("JSON Schema reference."))),
 		Optional("lastChangelogVersion", String()),
+		Optional("radiusIntroShown", Boolean(D("The Pi to Radius startup animation has played; remove to play it again."))),
 		Optional("extensionChangelogVersions", Record(String(), D("Last seen changelog version per extension package."))),
 		Optional("defaultProvider", String()),
 		Optional("defaultModel", String()),

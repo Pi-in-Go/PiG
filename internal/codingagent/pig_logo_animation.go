@@ -1081,7 +1081,7 @@ func (a *pigLogoAnimation) close() {
 
 func (a *pigLogoAnimation) HandleInput(data string) {
 	if a.options.skipOnAnyKey {
-		if data != "" && !tui.IsKeyRelease(data) {
+		if data != "" {
 			a.finish()
 		}
 		return

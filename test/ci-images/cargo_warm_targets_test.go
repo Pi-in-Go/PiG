@@ -300,6 +300,8 @@ func windowsWarmStepCoversShard(expr, shard string) bool {
 		return false
 	}
 	switch {
+	case strings.HasPrefix(shard, "native-"):
+		return strings.Contains(expr, "startsWith(matrix.shard, 'native-')")
 	case strings.HasPrefix(shard, "cli-"):
 		return strings.Contains(expr, "startsWith(matrix.shard, 'cli-')")
 	case strings.HasPrefix(shard, "extension-"):
