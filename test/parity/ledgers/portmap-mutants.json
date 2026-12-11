@@ -3472,8 +3472,8 @@
  "packages/codemode/src/ranking.ts": [
   {
    "file": "codemode/ranking.go",
-   "new": "return normalized == query && strings.HasSuffix(normalized, \"__\"+query)",
-   "old": "return normalized == query || strings.HasSuffix(normalized, \"__\"+query)"
+   "old": "\t\tif score == 0 {",
+   "new": "\t\tif score != 0 {"
   }
  ],
  "packages/codemode/src/runtime/inline.ts": [
