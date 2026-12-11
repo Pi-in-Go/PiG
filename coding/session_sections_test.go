@@ -3,6 +3,7 @@ package coding
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/agent"
@@ -67,9 +68,9 @@ func TestSessionDefaultSectionsReachEventsProviderAndPersistenceOnce(t *testing.
 			t.Fatal(err)
 		}
 	}
-	want := []string{"preamble", "tools", "rules", "docs", "cwd"}
+	want := []string{"preamble", "tools", "rules", "docs", "model", "cwd"}
 	if pigstrip.Has(pigstrip.ListFeatures, pigstrip.Docs) {
-		want = []string{"preamble", "tools", "rules", "cwd"} // a Piglet that strips docs has no docs section
+		want = []string{"preamble", "tools", "rules", "model", "cwd"} // a Piglet that strips docs has no docs section
 	}
 	check := func(messages []agent.AgentMessage) {
 		t.Helper()
@@ -209,5 +210,80 @@ func TestSessionSectionsDiffReplacesAndRemovesOnlyChangedState(t *testing.T) {
 	}
 	if got := ai.GetCurrentSystemPrompt([]ai.Message{*systems[0], *systems[1], *systems[2]}); got != "base\n\n<cwd>\n/work\n</cwd>" {
 		t.Fatalf("replay %q", got)
+	}
+}
+
+// Ported from packages/coding-agent/test/system-prompt-updates.test.ts (#12969):
+// names the request's model and patches only that section after a model switch.
+func TestSessionNamesModelAndPatchesOnlyModelSectionAfterModelSwitch(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	provider := &transcriptCaptureProvider{}
+	m1 := &ai.Model{ID: "faux-1", DisplayName: "One", Provider: provider, Capabilities: ai.ModelCapabilities{ContextWindow: 128_000}}
+	m2 := &ai.Model{ID: "faux-2", DisplayName: "Two", Provider: provider, Capabilities: ai.ModelCapabilities{ContextWindow: 128_000}}
+	sess, err := NewSession(newTestServices(t), SessionOptions{Model: m1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := sess.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := sess.Send(context.Background(), "one"); err != nil {
+		t.Fatal(err)
+	}
+	if len(provider.requests) != 1 {
+		t.Fatalf("requests = %d, want 1", len(provider.requests))
+	}
+	head, ok := provider.requests[0].Messages()[0].(ai.SystemMessage)
+	if !ok {
+		t.Fatalf("first message = %T, want ai.SystemMessage", provider.requests[0].Messages()[0])
+	}
+	wantModel1 := "<model>\nYou are powered by the model One (id: faux-1, provider: " + provider.ID() + ").\n</model>"
+	var gotModel1 string
+	for _, sec := range head.Sections {
+		if sec.Name == "model" && sec.Value != nil {
+			gotModel1 = *sec.Value
+		}
+	}
+	if gotModel1 != wantModel1 {
+		t.Fatalf("head model section = %q, want %q", gotModel1, wantModel1)
+	}
+
+	if err := sess.SetModel(m2); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sess.SystemPrompt(), "You are powered by the model Two (id: faux-2") {
+		t.Fatalf("SystemPrompt() after SetModel = %q, missing model Two", sess.SystemPrompt())
+	}
+	if _, err := sess.Send(context.Background(), "two"); err != nil {
+		t.Fatal(err)
+	}
+	if len(provider.requests) != 2 {
+		t.Fatalf("requests = %d, want 2", len(provider.requests))
+	}
+	var lastSys ai.SystemMessage
+	for _, msg := range provider.requests[1].Messages() {
+		if sys, ok := msg.(ai.SystemMessage); ok {
+			lastSys = sys
+		}
+	}
+	wantPatch := ai.OrderedSections{{
+		Name:  "model",
+		Value: new("<model>\nYou are powered by the model Two (id: faux-2, provider: " + provider.ID() + ").\n</model>"),
+	}}
+	if !reflect.DeepEqual(lastSys.Sections, wantPatch) {
+		t.Fatalf("update sections = %#v, want %#v", lastSys.Sections, wantPatch)
+	}
+	var allMsgs []ai.Message
+	for _, msg := range sess.Messages() {
+		if msg.System != nil {
+			allMsgs = append(allMsgs, *msg.System)
+		}
+	}
+	if got := ai.GetCurrentSystemPrompt(allMsgs); got != sess.SystemPrompt() {
+		t.Fatalf("replayed system prompt differs from SystemPrompt():\ngot:  %q\nwant: %q", got, sess.SystemPrompt())
 	}
 }

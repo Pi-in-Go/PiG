@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
 
@@ -31,6 +32,8 @@ type Skill struct {
 
 // Options configures BuildDefaultPrompt.
 type Options struct {
+	// Model is the model the prompt is sent to, rendered as the `model` section before `cwd`.
+	Model *extension.SystemPromptModel
 	// Cwd is the working directory shown to the model.
 	Cwd string
 	// Tools are the selected tool names in the order the model sees them. Nil selects read, bash, edit, and write; an empty slice selects none.
@@ -145,6 +148,10 @@ func BuildSystemPromptSections(o Options) ai.OrderedSections {
 			sections = append(sections, section{"skills", skills})
 		}
 	}
+	// Some models (Qwen4) reason far less on agent turns when the prompt does not name them.
+	if o.Model != nil {
+		sections = append(sections, section{"model", renderModel(*o.Model)})
+	}
 	cwd := o.Cwd
 	if cwd == "" {
 		cwd = "."
@@ -155,6 +162,14 @@ func BuildSystemPromptSections(o Options) ai.OrderedSections {
 		out = append(out, ai.PromptSection{Name: s.name, Value: new("<" + s.name + ">\n" + s.content + "\n</" + s.name + ">")})
 	}
 	return out
+}
+
+func renderModel(m extension.SystemPromptModel) string {
+	details := "id: " + m.ID + ", provider: " + m.Provider
+	if m.Name == m.ID {
+		details = "provider: " + m.Provider
+	}
+	return "You are powered by the model " + m.Name + " (" + details + ")."
 }
 
 // PigExamplesLocation is PiG's examples directory. pig additive (D22): PiG's examples are published in its repository, not materialized beside the documentation bundle.

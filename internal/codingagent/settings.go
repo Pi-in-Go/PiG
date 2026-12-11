@@ -484,6 +484,7 @@ type imageSettingsWire struct {
 // settingsWire mirrors upstream settings JSON.
 type settingsWire struct {
 	LastChangelogVersion       string                  `json:"lastChangelogVersion,omitempty"`
+	RadiusIntroShown           *bool                   `json:"radiusIntroShown,omitempty"`
 	ExtensionChangelogVersions map[string]string       `json:"extensionChangelogVersions,omitzero"`
 	DefaultProvider            *string                 `json:"defaultProvider,omitempty"`
 	DefaultModel               *string                 `json:"defaultModel,omitempty"`
@@ -731,6 +732,9 @@ type Settings struct {
 	// "what's new" display to only new entries since last run.
 	// Mirrors upstream settings.lastChangelogVersion (settings-manager.ts:66).
 	LastChangelogVersion string `json:"lastChangelogVersion,omitempty"`
+	// RadiusIntroShown records whether the Pi to Radius startup animation has played.
+	// Mirrors upstream settings.radiusIntroShown (settings-schema.ts).
+	RadiusIntroShown *bool `json:"radiusIntroShown,omitempty"`
 	// ExtensionChangelogVersions records the last changelog version seen per extension package, keyed by GetSourcePackageKey.
 	// Mirrors upstream settings.extensionChangelogVersions (settings-schema.ts).
 	ExtensionChangelogVersions map[string]string `json:"extensionChangelogVersions,omitzero"`
@@ -1181,6 +1185,7 @@ func cloneSettings(s Settings) Settings {
 		DefaultTools:                   slices.Clone(s.DefaultTools),
 		ModelThinkingLevels:            maps.Clone(s.ModelThinkingLevels),
 		LastChangelogVersion:           s.LastChangelogVersion,
+		RadiusIntroShown:               cloneBoolPtr(s.RadiusIntroShown),
 		ExtensionChangelogVersions:     maps.Clone(s.ExtensionChangelogVersions),
 		Compaction:                     cloneCompactionSettings(s.Compaction),
 		BranchSummary:                  cloneBranchSummary(s.BranchSummary),
@@ -1247,6 +1252,7 @@ func (s Settings) themeSetting() *string {
 func (s Settings) MarshalJSON() ([]byte, error) {
 	w := settingsWire{
 		LastChangelogVersion:        s.LastChangelogVersion,
+		RadiusIntroShown:            s.RadiusIntroShown,
 		DefaultProvider:             optionalString(s.DefaultProvider, s.emptyStrings.defaultProvider),
 		DefaultModel:                optionalString(s.DefaultModel, s.emptyStrings.defaultModel),
 		DefaultThinkingLevel:        s.DefaultThinkingLevel,
@@ -1424,6 +1430,7 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	}
 	s.ignored = ignored
 	s.LastChangelogVersion = w.LastChangelogVersion
+	s.RadiusIntroShown = w.RadiusIntroShown
 	s.DefaultProvider, s.emptyStrings.defaultProvider = presentString(w.DefaultProvider)
 	s.DefaultModel, s.emptyStrings.defaultModel = presentString(w.DefaultModel)
 	s.DefaultThinkingLevel = w.DefaultThinkingLevel
@@ -2593,6 +2600,20 @@ func (sm *SettingsManager) GetLastChangelogVersion() string {
 func (sm *SettingsManager) SetLastChangelogVersion(version string) error {
 	return sm.UpdateGlobal(func(s *Settings) {
 		s.LastChangelogVersion = version
+	})
+}
+
+// GetRadiusIntroShown reports whether the Pi to Radius startup animation has played.
+// Mirrors upstream getRadiusIntroShown (settings-manager.ts).
+func (sm *SettingsManager) GetRadiusIntroShown() bool {
+	return readMerged(sm, func(s *Settings) bool { return s.RadiusIntroShown != nil && *s.RadiusIntroShown })
+}
+
+// SetRadiusIntroShown records that the Pi to Radius startup animation has played in global settings.
+// Mirrors upstream setRadiusIntroShown (settings-manager.ts).
+func (sm *SettingsManager) SetRadiusIntroShown() error {
+	return sm.UpdateGlobal(func(s *Settings) {
+		s.RadiusIntroShown = new(true)
 	})
 }
 
@@ -4370,6 +4391,9 @@ func mergeSettings(global, project Settings) Settings {
 	// deepMergeSettings lets every project key override, lastChangelogVersion included (settings-manager.ts getLastChangelogVersion reads the merged view).
 	if project.LastChangelogVersion != "" {
 		m.LastChangelogVersion = project.LastChangelogVersion
+	}
+	if project.RadiusIntroShown != nil {
+		m.RadiusIntroShown = cloneBoolPtr(project.RadiusIntroShown)
 	}
 	if project.CommandPrefix != "" || project.emptyStrings.commandPrefix {
 		m.CommandPrefix, m.emptyStrings.commandPrefix = project.CommandPrefix, project.emptyStrings.commandPrefix

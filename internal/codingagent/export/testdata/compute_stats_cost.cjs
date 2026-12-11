@@ -9,4 +9,4 @@ if (start < 0 || end <= start) throw new Error("computeStats not found");
 const entries = JSON.parse(process.argv[3]);
 const context = {};
 vm.runInNewContext(`${templateJs.slice(start, end)}\nresult = computeStats(${JSON.stringify(entries)});`, context);
-process.stdout.write(JSON.stringify(context.result.cost));
+process.stdout.write(JSON.stringify(context.result));

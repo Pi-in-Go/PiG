@@ -535,7 +535,7 @@ jobs:
           product_skip=false; review_skip=false; codeql_skip=false
           [ "$PRODUCT" = false ] && product_skip=true
           { [ "$EVENT" != pull_request ] || [ "$PRIVATE" = true ] || [ "$product_skip" = true ]; } && review_skip=true
-          { [ "$PRIVATE" = true ] || [ "$product_skip" = true ]; } && codeql_skip=true
+          [ "$PRIVATE" = true ] && codeql_skip=true
           expect "Changed paths" "$CHANGES" false
           expect "Source assurance" "$SOURCE" "$product_skip"
           expect "Secret scanning (Gitleaks + TruffleHog)" "$SECRET_SCAN" false

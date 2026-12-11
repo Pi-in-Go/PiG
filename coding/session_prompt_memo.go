@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	codingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 )
 
@@ -19,6 +20,8 @@ type runSystemPromptMemo struct {
 	whole      bool
 	hidden     *map[string]struct{}
 	active     []string
+	hasModel   bool
+	model      extension.SystemPromptModel
 	sections   ai.OrderedSections
 	text       string
 }
@@ -28,10 +31,15 @@ func (s *Session) runSystemPromptLocked(run *codingagent.BeforeAgentStartRun) (s
 	structured, whole := s.structuredSystemPrompt, s.buildsRunPromptWhole()
 	hidden := s.loadout.hidden.Load()
 	active := s.ActiveToolNames()
+	var model extension.SystemPromptModel
+	hasModel := false
+	if pm := s.promptModel(); pm != nil {
+		model, hasModel = *pm, true
+	}
 	memo := &s.runSystemPromptMemo
 	memo.mu.Lock()
 	defer memo.mu.Unlock()
-	if memo.set && memo.run == run && memo.structured == structured && memo.whole == whole && memo.hidden == hidden && slices.Equal(memo.active, active) && equalSections(memo.sections, s.baseSystemSections) {
+	if memo.set && memo.run == run && memo.structured == structured && memo.whole == whole && memo.hidden == hidden && slices.Equal(memo.active, active) && memo.hasModel == hasModel && memo.model == model && equalSections(memo.sections, s.baseSystemSections) {
 		return memo.text, nil
 	}
 	sections, err := s.effectiveSystemSectionsFor(run)
@@ -40,6 +48,7 @@ func (s *Session) runSystemPromptLocked(run *codingagent.BeforeAgentStartRun) (s
 	}
 	text := ai.GetCurrentSystemPrompt([]ai.Message{ai.SystemMessage{Sections: sections}})
 	memo.set, memo.run, memo.structured, memo.whole, memo.hidden, memo.active = true, run, structured, whole, hidden, active
+	memo.hasModel, memo.model = hasModel, model
 	memo.sections, memo.text = cloneSystemSections(s.baseSystemSections), text
 	return text, nil
 }

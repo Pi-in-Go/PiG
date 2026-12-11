@@ -141,7 +141,7 @@ func (s *Session) loaderSystemPromptResources() *SystemPromptResources {
 // buildSystemPromptOptions mirrors _rebuildSystemPrompt (agent-session.ts:1371-1394): registry snippets and guidelines plus the resource-loader state. Without resources, a caller-supplied prompt is the custom prompt, as Pi's system prompt override is.
 func (s *Session) buildSystemPromptOptions(toolNames []string) *extension.BuildSystemPromptOptions {
 	snippets, guidelines := s.toolPromptMetadata()
-	options := &extension.BuildSystemPromptOptions{Cwd: s.CWD(), SelectedTools: append([]string{}, toolNames...), HiddenTools: s.HiddenDeclarationNames(), ToolSnippets: snippets, ToolGuidelines: guidelines}
+	options := &extension.BuildSystemPromptOptions{Model: s.promptModel(), Cwd: s.CWD(), SelectedTools: append([]string{}, toolNames...), HiddenTools: s.HiddenDeclarationNames(), ToolSnippets: snippets, ToolGuidelines: guidelines}
 	if resources := s.effectiveSystemPromptResources(); resources != nil {
 		options.CustomPrompt = resources.CustomPrompt
 		options.CustomPromptSet = resources.CustomPromptSet
@@ -154,6 +154,21 @@ func (s *Session) buildSystemPromptOptions(toolNames []string) *extension.BuildS
 		}
 	}
 	return new(extension.NormalizeBuildSystemPromptOptions(*options))
+}
+
+// promptModel returns the model section's identity: always the model the next request goes to.
+//
+// upstream: packages/coding-agent/src/core/agent-session.ts:_promptModel
+func (s *Session) promptModel() *extension.SystemPromptModel {
+	model := s.Model()
+	if model == nil {
+		return nil
+	}
+	name := model.DisplayName
+	if name == "" {
+		name = model.ID
+	}
+	return &extension.SystemPromptModel{ID: model.ID, Name: name, Provider: providerID(model)}
 }
 
 // Prompt awaits command/input dispatch, optional resource expansion, queueing or an ordinary turn. Extension command arguments retain all text after the first space. Invocation options do not replace system-prompt construction state.

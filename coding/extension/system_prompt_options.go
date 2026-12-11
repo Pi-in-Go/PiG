@@ -50,6 +50,9 @@ type BuildSystemPromptOptions struct {
 	AppendSystemPrompt string `json:"appendSystemPrompt"`
 	// Sections holds additional XML-wrapped sections in authored order. Event handlers mutate the per-run collection, not the Session's base options.
 	Sections *ai.OrderedSections `json:"sections,omitempty"`
+	// Model is the model the prompt is sent to, rendered as the `model` section.
+	// Agent sessions set it from the request's model, so it follows model switches.
+	Model *SystemPromptModel `json:"model,omitempty"`
 	// Cwd is the working directory shown to the LLM.
 	Cwd string `json:"cwd"`
 	// ContextFiles are pre-loaded AGENTS.md / CLAUDE.md files in the
@@ -105,12 +108,24 @@ func NormalizeBuildSystemPromptOptions(input BuildSystemPromptOptions) BuildSyst
 		}
 	}
 	out.Sections = &sections
+	if input.Model != nil {
+		out.Model = new(*input.Model)
+	}
 	out.ContextFiles = append([]SystemPromptContextFile{}, input.ContextFiles...)
 	out.Skills = append([]SystemPromptSkill{}, input.Skills...)
 	if input.ForceSystemPrompt != nil {
 		out.ForceSystemPrompt = new(*input.ForceSystemPrompt)
 	}
 	return out
+}
+
+// SystemPromptModel identifies the model a system prompt is sent to.
+//
+// upstream: packages/coding-agent/src/core/system-prompt.ts:SystemPromptModel
+type SystemPromptModel struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Provider string `json:"provider"`
 }
 
 // SystemPromptContextFile mirrors the upstream anonymous
@@ -163,6 +178,7 @@ func (o BuildSystemPromptOptions) MarshalJSON() ([]byte, error) {
 		PromptGuidelines   []string                  `json:"promptGuidelines"`
 		AppendSystemPrompt string                    `json:"appendSystemPrompt"`
 		Sections           json.RawMessage           `json:"sections"`
+		Model              *SystemPromptModel        `json:"model,omitempty"`
 		Cwd                string                    `json:"cwd"`
 		ContextFiles       []SystemPromptContextFile `json:"contextFiles"`
 		Skills             []SystemPromptSkill       `json:"skills"`
@@ -176,6 +192,7 @@ func (o BuildSystemPromptOptions) MarshalJSON() ([]byte, error) {
 		PromptGuidelines:   nonNil(o.PromptGuidelines),
 		AppendSystemPrompt: o.AppendSystemPrompt,
 		Sections:           sections,
+		Model:              o.Model,
 		Cwd:                o.Cwd,
 		ContextFiles:       nonNil(o.ContextFiles),
 		Skills:             nonNil(o.Skills),

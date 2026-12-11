@@ -110,6 +110,9 @@ func (s *Session) rebuildSystemPrompt(toolNames []string) {
 				}
 			}
 		}
+		if s.systemPromptResources.Load() != nil {
+			s.baseSystemSections = syncModelSection(s.baseSystemSections, sections)
+		}
 	}
 	s.baseSystemPrompt.Store(new(ai.GetCurrentSystemPrompt([]ai.Message{ai.SystemMessage{Sections: s.baseSystemSections}})))
 }
@@ -152,7 +155,7 @@ func normalizePromptGuidelines(guidelines []string) []string {
 // buildToolSystemPromptSections uses executable definitions' prompt metadata, including extension overrides.
 func (s *Session) buildToolSystemPromptSections(names []string) ai.OrderedSections {
 	hints, guidelines := s.toolPromptMetadata()
-	options := prompts.Options{Cwd: s.services.CWD(), Tools: names, HiddenTools: s.HiddenDeclarationNames(), ToolHints: hints, ToolGuidelines: guidelines}
+	options := prompts.Options{Model: s.promptModel(), Cwd: s.services.CWD(), Tools: names, HiddenTools: s.HiddenDeclarationNames(), ToolHints: hints, ToolGuidelines: guidelines}
 	var resources *SystemPromptResources
 	if s.systemPromptResources.Load() == nil {
 		resources = s.loaderSystemPromptResources()
