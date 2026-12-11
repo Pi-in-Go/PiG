@@ -6,6 +6,8 @@ import (
 	"context"
 	"os/exec"
 	"strconv"
+	"sync"
+	"time"
 
 	"github.com/Pi-in-Go/PiG/internal/nodespawn"
 )
@@ -19,12 +21,48 @@ func bgContext() context.Context { return context.Background() }
 // command line that runs a .cmd shim or a command PATH does not resolve.
 func setStdioProcAttr(*exec.Cmd) {}
 
-func trackProcessGroup(int)   {}
-func untrackProcessGroup(int) {}
+var (
+	liveMu      sync.Mutex
+	liveServers = map[int]struct{}{}
+)
 
-// KillLiveProcessGroups does nothing on Windows: servers are not started in
-// process groups there.
-func KillLiveProcessGroups() {}
+func trackProcessGroup(pid int) {
+	liveMu.Lock()
+	liveServers[pid] = struct{}{}
+	liveMu.Unlock()
+}
+
+func untrackProcessGroup(pid int) {
+	liveMu.Lock()
+	delete(liveServers, pid)
+	liveMu.Unlock()
+}
+
+// KillLiveProcessGroups synchronously kills the process trees of every stdio
+// server still running on Windows when the host exits without closing them
+// (upstream's process "exit" hook, #12980).
+func KillLiveProcessGroups() {
+	liveMu.Lock()
+	pids := make([]int, 0, len(liveServers))
+	for pid := range liveServers {
+		pids = append(pids, pid)
+	}
+	liveMu.Unlock()
+	if len(pids) == 0 {
+		return
+	}
+	args := make([]string, 0, 2+2*len(pids))
+	args = append(args, "/F", "/T")
+	for _, pid := range pids {
+		args = append(args, "/PID", strconv.Itoa(pid))
+	}
+	ctx, cancel := context.WithTimeout(bgContext(), 2*time.Second)
+	defer cancel()
+	//nolint:gosec // G204 (class a): program is the literal taskkill; args are fixed /F /T plus /PID entries for MCP server processes PiG started.
+	kill := exec.CommandContext(ctx, "taskkill", args...)
+	nodespawn.HideWindow(kill, nodespawn.Ignore, nodespawn.Ignore, nodespawn.Ignore)
+	_ = kill.Run()
+}
 
 // killProcessGroupOnExit does nothing on Windows: servers are not started in
 // process groups there.

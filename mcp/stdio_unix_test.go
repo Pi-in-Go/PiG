@@ -3,6 +3,8 @@
 package mcp_test
 
 import (
+	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"sync/atomic"
@@ -191,4 +193,82 @@ func TestStdioTransportSendsSIGTERMAfterTheStdinGracePeriod(t *testing.T) {
 		t.Fatalf("close took %s; SIGTERM did not follow the 500ms grace period", elapsed)
 	}
 	waitProcessGone(t, pid)
+}
+
+func detachHelperCmd(cmd *exec.Cmd, windowsOnly bool) {
+	if windowsOnly {
+		return
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+}
+
+// Ports packages/mcp/test/stdio.test.ts "finishes closing at the deadline when an unreachable helper keeps the pipes open" (#12979).
+func TestStdioTransportFinishesClosingAtTheDeadlineWhenAnUnreachableHelperKeepsThePipesOpen(t *testing.T) {
+	command, args, env := fixtureStdioOptions("escaping-launcher-server")
+	transport := mcp.NewStdioTransport(mcp.StdioTransportOptions{Command: command, Args: args, Env: env, CloseTimeoutMs: 100})
+	var closeEvents atomic.Int32
+	transport.OnClose(func() { closeEvents.Add(1) })
+	if err := transport.Start(); err != nil {
+		t.Fatal(err)
+	}
+	killGroupOnCleanup(t, transport.PID())
+	pattern := regexp.MustCompile(`helper (\d+)`)
+	helper := 0
+	for i := 0; i < 200 && helper == 0; i++ {
+		if match := pattern.FindStringSubmatch(transport.Stderr()); match != nil {
+			helper, _ = strconv.Atoi(match[1])
+		} else {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if helper == 0 {
+		t.Fatal("no helper pid in stderr")
+	}
+	t.Cleanup(func() { _ = syscall.Kill(helper, syscall.SIGKILL) })
+
+	startedAt := time.Now()
+	done := make(chan error, 1)
+	go func() { done <- transport.Close() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Close() did not finish within 3s")
+	}
+	// The deadline: the stdin grace (capped at CloseTimeoutMs) plus CloseTimeoutMs.
+	if elapsed := time.Since(startedAt); elapsed < 200*time.Millisecond || elapsed >= time.Second {
+		t.Fatalf("close took %s, want ~200ms (<1s)", elapsed)
+	}
+	if got := closeEvents.Load(); got != 1 {
+		t.Fatalf("close events = %d, want 1", got)
+	}
+	if !processAlive(helper) {
+		t.Fatalf("helper %d exited, want unreachable helper still alive", helper)
+	}
+}
+
+// Ports packages/mcp/test/stdio.test.ts "kills the server's tree when the host exits without closing it" (#12980).
+func TestStdioTransportKillsTheServersTreeWhenTheHostExitsWithoutClosingIt(t *testing.T) {
+	command, args, env := fixtureStdioOptions("exiting-host")
+	cmd := exec.Command(command, args...)
+	cmd.Env = os.Environ()
+	for k, v := range env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	output, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("exiting-host failed: %v", err)
+	}
+	match := regexp.MustCompile(`helper (\d+)`).FindSubmatch(output)
+	if match == nil {
+		t.Fatalf("no helper pid in output %q", output)
+	}
+	helper, _ := strconv.Atoi(string(match[1]))
+	if helper <= 0 {
+		t.Fatalf("invalid helper pid %d", helper)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(helper, syscall.SIGKILL) })
+	waitProcessGone(t, helper)
 }

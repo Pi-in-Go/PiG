@@ -108,3 +108,7 @@ func cmdExeStderr(t *testing.T, command string) string {
 	}
 	return stderr.String()
 }
+
+func detachHelperCmd(cmd *exec.Cmd, _ bool) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
+}
