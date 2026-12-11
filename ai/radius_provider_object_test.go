@@ -30,9 +30,9 @@ func TestRadiusProviderIsThePiProviderObject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	balanced, found := findPiMessagesModel(models, "balanced")
-	if !found || balanced.ProviderMeta.ProviderID != "radius" || balanced.ProviderMeta.API != APIPiMessages {
-		t.Fatalf("baseline = %+v, %t", balanced, found)
+	model, found := findPiMessagesModel(models, "deepseek-v4.1-flash")
+	if !found || model.ProviderMeta.ProviderID != "radius" || model.ProviderMeta.API != APIPiMessages {
+		t.Fatalf("baseline = %+v, %t", model, found)
 	}
 }
 
