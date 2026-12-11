@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+// pi: packages/env/src/file-search.ts
+
 package env
 
 // Tests for fuzzy file search client API (packages/env/src/file-search.ts, packages/env/test/file-search.test.ts).
