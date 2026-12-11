@@ -1161,7 +1161,7 @@ allocs = 21166
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkStreamingHTTPSConnectionReuse"
-allocs = 276
+allocs = 80
 
 [[benchmark]]
 package = "./ai"

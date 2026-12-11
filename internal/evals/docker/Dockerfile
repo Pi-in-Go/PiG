@@ -4,7 +4,7 @@
 # Base images are pinned by digest of the tag written beside it (the multi-platform index), so a rebuilt tag cannot change
 # the evaluator. Dependabot's docker ecosystem refreshes each digest; the Go release in the tag is .go-version
 # (make compliance rejects any other), so a Go release moves with that pin, not with a digest refresh.
-FROM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS builder
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS builder
 WORKDIR /src
 # Build against the repository mount; only the staged binaries persist.
 RUN --mount=type=bind,source=.,target=/src,rw \

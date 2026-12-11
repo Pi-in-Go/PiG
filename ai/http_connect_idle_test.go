@@ -111,6 +111,13 @@ func BenchmarkStreamingHTTPSConnectionReuse(b *testing.B) {
 	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())
 	transport.TLSClientConfig.RootCAs = roots
+	// Warm the TLS session and idle pool so the benchmark measures steady-state connection reuse rather than a cold handshake on -benchtime=5x.
+	if warm, err := client.Get(server.URL); err != nil {
+		b.Fatal(err)
+	} else {
+		_, _ = io.Copy(io.Discard, warm.Body)
+		_ = warm.Body.Close()
+	}
 	b.ReportAllocs()
 	for b.Loop() {
 		response, err := client.Get(server.URL)

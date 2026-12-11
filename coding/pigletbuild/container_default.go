@@ -17,7 +17,7 @@ const defaultContainerBuilderName = "container"
 // defaultContainerImage is the digest-pinned Go image of the ci-go CI image
 // (automation/images/ci-go/Dockerfile GO_IMAGE). It is public, so the builder works without a
 // registry login.
-const defaultContainerImage = "golang:1.27.4-alpine3.24@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf"
+const defaultContainerImage = "golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968"
 
 // containerEngineEnv overrides the built-in container builder's engine choice.
 const containerEngineEnv = "PIG_CONTAINER_ENGINE"
