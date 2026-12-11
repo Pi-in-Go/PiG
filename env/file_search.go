@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 package env
 
 // Ports packages/env/src/file-search.ts

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 package env
 
 // Tests for kept terminals client API (packages/env/src/terminal.ts, packages/env/test/kept-terminal.test.ts).
