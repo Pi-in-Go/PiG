@@ -32,6 +32,12 @@ func TestMain(m *testing.M) {
 	if len(os.Args) >= 5 && os.Args[1] == "vanishing-entry-daemon" && os.Args[2] == "serve" && os.Args[3] == "--token" {
 		os.Exit(runVanishingEntryDaemon(os.Stdin, os.Stdout, os.Args[4]))
 	}
+	if len(os.Args) >= 5 && os.Args[1] == "mock-kept-pty-daemon" && os.Args[2] == "serve" && os.Args[3] == "--token" {
+		os.Exit(runMockKeptPtyDaemon(os.Stdin, os.Stdout, os.Args[4]))
+	}
+	if len(os.Args) >= 5 && os.Args[1] == "mock-search-daemon" && os.Args[2] == "serve" && os.Args[3] == "--token" {
+		os.Exit(runMockSearchDaemon(os.Stdin, os.Stdout, os.Args[4]))
+	}
 	if len(os.Args) >= 4 && os.Args[1] == "serve" && os.Args[2] == "--token" {
 		options := daemon.Options{Version: "test"}
 		// A test of the silence exit sets how long the daemon waits for a silent client; pings follow quickly so it is noticed.

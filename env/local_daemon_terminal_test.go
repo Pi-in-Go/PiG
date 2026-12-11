@@ -37,7 +37,7 @@ func TestOpenTerminalOverTheLocalDaemonOfThePackagedLayout(t *testing.T) {
 	t.Cleanup(connection.Close)
 	output := newCollector()
 	terminal, err := OpenTerminal(background, connection, TerminalOptions{
-		Cwd: t.TempDir(), Argv: []string{"sh", "-c", "test -t 0 && echo LOCAL-TTY; exit 4"}, Cols: 80, Rows: 24, OnData: output.onData,
+		Cwd: t.TempDir(), Argv: []string{"sh", "-c", "test -t 0 && echo LOCAL-TTY; exit 4"}, Cols: 80, Rows: 24, OnData: output.onTerminalData,
 	})
 	if err != nil {
 		t.Fatal(err)

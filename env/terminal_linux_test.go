@@ -21,7 +21,7 @@ import (
 func terminalOutput(t *testing.T, connection *Connection, options TerminalOptions) string {
 	t.Helper()
 	output := newCollector()
-	options.Cwd, options.Cols, options.Rows, options.OnData = t.TempDir(), 80, 24, output.onData
+	options.Cwd, options.Cols, options.Rows, options.OnData = t.TempDir(), 80, 24, output.onTerminalData
 	terminal, err := OpenTerminal(background, connection, options)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func TestTerminalForegroundOfANameCutInsideACharacterHasNoName(t *testing.T) {
 		output := newCollector()
 		terminal, err := OpenTerminal(background, connection, TerminalOptions{
 			Cwd: cwd, Argv: []string{"/bin/sh", "-i"}, Env: map[string]string{"PS1": "$ ", "TERM": "dumb"},
-			Cols: 80, Rows: 24, OnData: output.onData,
+			Cols: 80, Rows: 24, OnData: output.onTerminalData,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -210,7 +210,7 @@ func TestTerminalThatCannotStartFailsWithTheSystemsWords(t *testing.T) {
 		} {
 			terminal, err := OpenTerminal(background, connection, TerminalOptions{
 				Cwd: cwd, Argv: test.argv, Env: map[string]string{"PATH": test.path}, InheritEnv: &inherit,
-				Cols: 80, Rows: 24, OnData: func([]byte) {},
+				Cols: 80, Rows: 24, OnData: func([]byte, int64) {},
 			})
 			if test.want == "" {
 				if err != nil {

@@ -36,19 +36,24 @@ func terminalConnection(t *testing.T) (*Connection, string) {
 type collector struct {
 	mu      sync.Mutex
 	data    []byte
+	offsets []int64
 	changed chan struct{}
 }
 
 func newCollector() *collector { return &collector{changed: make(chan struct{})} }
 
 func (c *collector) onData(data []byte) {
+	c.onTerminalData(data, 0)
+}
+
+func (c *collector) onTerminalData(data []byte, offset int64) {
 	c.mu.Lock()
 	c.data = append(c.data, data...)
+	c.offsets = append(c.offsets, offset)
 	close(c.changed)
 	c.changed = make(chan struct{})
 	c.mu.Unlock()
 }
-
 func (c *collector) bytes() []byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -153,7 +158,7 @@ func TestOpenTerminalRunsAProgramInATerminalWithInputResizingAndItsExitCode(t *t
 		output := newCollector()
 		terminal, err := OpenTerminal(background, connection, TerminalOptions{
 			Cwd: cwd, Argv: []string{"/bin/sh"}, Env: map[string]string{"PS1": "$ ", "TERM": "xterm-256color"},
-			Cols: 80, Rows: 24, OnData: output.onData,
+			Cols: 80, Rows: 24, OnData: output.onTerminalData,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -205,7 +210,7 @@ func TestOpenTerminalReportsTheJobInTheForegroundNotTheShellAtItsPrompt(t *testi
 			Cwd: cwd,
 			// Interactive, for job control: the shell puts each job in front of the terminal.
 			Argv: []string{"/bin/sh", "-i"}, Env: map[string]string{"PS1": "$ ", "TERM": "xterm-256color"},
-			Cols: 80, Rows: 24, OnData: output.onData,
+			Cols: 80, Rows: 24, OnData: output.onTerminalData,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -264,7 +269,7 @@ func TestOpenTerminalDeliversRawBytesNotDecodedText(t *testing.T) {
 		connection, cwd := terminalConnection(t)
 		output := newCollector()
 		terminal, err := OpenTerminal(background, connection, TerminalOptions{
-			Cwd: cwd, Argv: []string{"sh", "-c", `printf 'a\377b'`}, Cols: 80, Rows: 24, OnData: output.onData,
+			Cwd: cwd, Argv: []string{"sh", "-c", `printf 'a\377b'`}, Cols: 80, Rows: 24, OnData: output.onTerminalData,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -284,7 +289,7 @@ func TestOpenTerminalKeepsInputInOrder(t *testing.T) {
 	eachDaemon(t, func(t *testing.T) {
 		connection, cwd := terminalConnection(t)
 		terminal, err := OpenTerminal(background, connection, TerminalOptions{
-			Cwd: cwd, Argv: []string{"sh", "-c", "head -c 40000 > input.txt"}, Cols: 80, Rows: 24, OnData: func([]byte) {},
+			Cwd: cwd, Argv: []string{"sh", "-c", "head -c 40000 > input.txt"}, Cols: 80, Rows: 24, OnData: func([]byte, int64) {},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -314,7 +319,7 @@ func TestOpenTerminalKillsTheProgramOnClose(t *testing.T) {
 	eachDaemon(t, func(t *testing.T) {
 		connection, cwd := terminalConnection(t)
 		terminal, err := OpenTerminal(background, connection, TerminalOptions{
-			Cwd: cwd, Argv: []string{"sleep", "100"}, Cols: 80, Rows: 24, OnData: func([]byte) {},
+			Cwd: cwd, Argv: []string{"sleep", "100"}, Cols: 80, Rows: 24, OnData: func([]byte, int64) {},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -331,7 +336,7 @@ func TestOpenTerminalKillsTheProgramOnClose(t *testing.T) {
 func TestOpenTerminalFailsToOpenInAMissingDirectory(t *testing.T) {
 	eachDaemon(t, func(t *testing.T) {
 		connection, cwd := terminalConnection(t)
-		_, err := OpenTerminal(background, connection, TerminalOptions{Cwd: filepath.Join(cwd, "missing"), Cols: 80, Rows: 24, OnData: func([]byte) {}})
+		_, err := OpenTerminal(background, connection, TerminalOptions{Cwd: filepath.Join(cwd, "missing"), Cols: 80, Rows: 24, OnData: func([]byte, int64) {}})
 		if _, ok := errors.AsType[*RemoteError](err); !ok {
 			t.Fatalf("error = %T %v", err, err)
 		}
@@ -374,11 +379,11 @@ func TestPtyRequestsAreValidated(t *testing.T) {
 			}
 		}
 		// A resize beyond the limits fails on a running terminal, which is not shut down by it.
-		terminal, err := OpenTerminal(background, connection, TerminalOptions{Cwd: cwd, Argv: []string{"sleep", "100"}, Cols: 80, Rows: 24, OnData: func([]byte) {}})
+		terminal, err := OpenTerminal(background, connection, TerminalOptions{Cwd: cwd, Argv: []string{"sleep", "100"}, Cols: 80, Rows: 24, OnData: func([]byte, int64) {}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = connection.Request(background, "ptyResize", Json{"target": terminal.id, "cols": 0, "rows": 24}, RequestOptions{Session: terminal.session})
+		_, err = connection.Request(background, "ptyResize", Json{"target": terminal.request.ID, "cols": 0, "rows": 24}, RequestOptions{Session: terminal.request.Session})
 		if remoteCode(err) != "EINVAL" {
 			t.Errorf("resize to zero columns: error = %v", err)
 		}
@@ -397,7 +402,7 @@ func TestOpenTerminalRunsTheUsersShellAsALoginShellByDefault(t *testing.T) {
 		inherit := false
 		terminal, err := OpenTerminal(background, connection, TerminalOptions{
 			Cwd: cwd, Env: map[string]string{"SHELL": "/bin/sh", "PS1": "", "TERM": "dumb"}, InheritEnv: &inherit,
-			Cols: 80, Rows: 24, OnData: output.onData,
+			Cols: 80, Rows: 24, OnData: output.onTerminalData,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -437,7 +442,7 @@ func TestOpenTerminalKillsEverythingInTheSessionOnCloseAndOnALostConnection(t *t
 				}
 				terminal, err := OpenTerminal(background, connection, TerminalOptions{
 					// Not interactive, so the child stays in the shell's process group, which is what the daemon kills.
-					Cwd: cwd, Argv: []string{"/bin/sh", "-c", script}, Cols: 80, Rows: 24, OnData: output.onData,
+					Cwd: cwd, Argv: []string{"/bin/sh", "-c", script}, Cols: 80, Rows: 24, OnData: output.onTerminalData,
 				})
 				if err != nil {
 					t.Fatal(err)
@@ -473,7 +478,7 @@ func TestOpenTerminalEndsWhenTheProgramExitsThoughABackgroundJobHoldsTheTerminal
 		// open so EXIT_GRACE ends the terminal request on both Linux and macOS.
 		script := `if command -v setsid >/dev/null 2>&1; then setsid sh -c 'printf "job:%s:\n" $$; exec sleep 60' & else python3 -c "import os, sys, time; os.setsid(); sys.stdout.write(f'job:{os.getpid()}:\n'); sys.stdout.flush(); time.sleep(60)" & fi; sleep 0.2; exit 3`
 		terminal, err := OpenTerminal(background, connection, TerminalOptions{
-			Cwd: cwd, Argv: []string{"/bin/sh", "-c", script}, Cols: 80, Rows: 24, OnData: output.onData,
+			Cwd: cwd, Argv: []string{"/bin/sh", "-c", script}, Cols: 80, Rows: 24, OnData: output.onTerminalData,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -512,7 +517,7 @@ func TestNewRemoteTerminalKeepsWhatItIsGivenAndWriteTakesBytesOrText(t *testing.
 		connection, cwd := terminalConnection(t)
 		output := newCollector()
 		terminal, err := OpenTerminal(background, connection, TerminalOptions{
-			Cwd: cwd, Argv: []string{"/bin/sh"}, Env: map[string]string{"PS1": "", "TERM": "dumb"}, Cols: 80, Rows: 24, OnData: output.onData,
+			Cwd: cwd, Argv: []string{"/bin/sh"}, Env: map[string]string{"PS1": "", "TERM": "dumb"}, Cols: 80, Rows: 24, OnData: output.onTerminalData,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -531,7 +536,7 @@ func TestNewRemoteTerminalKeepsWhatItIsGivenAndWriteTakesBytesOrText(t *testing.
 		aborted := make(chan struct{})
 		settled := make(chan TerminalExit, 1)
 		settled <- TerminalExit{ExitCode: 7}
-		rebuilt := NewRemoteTerminal(connection, terminal.id, terminal.session, terminal.Pid+1, settled, func() { close(aborted) })
+		rebuilt := NewRemoteTerminal(TerminalRequest{Connection: connection, ID: terminal.request.ID, Session: terminal.request.Session, Abort: func() { close(aborted) }}, terminal.Pid+1, settled, nil)
 		if rebuilt.Pid != terminal.Pid+1 {
 			t.Errorf("Pid = %d, want the pid given", rebuilt.Pid)
 		}
@@ -562,7 +567,7 @@ func TestOpenTerminalWriteOfMoreThanAFrameArrivesWholeAndInOrder(t *testing.T) {
 		output := newCollector()
 		size := maxFrame + 3*terminalWriteChunk/2 + 7 // more than one frame, not a multiple of the chunk
 		terminal, err := OpenTerminal(background, connection, TerminalOptions{
-			Cwd: cwd, Cols: 80, Rows: 24, OnData: output.onData,
+			Cwd: cwd, Cols: 80, Rows: 24, OnData: output.onTerminalData,
 			// Raw mode passes every byte, including the ones a cooked terminal treats as controls; READY says it is on.
 			Argv: []string{"sh", "-c", fmt.Sprintf("stty raw -echo; echo READY; head -c %d > input.bin", size)},
 		})
@@ -605,7 +610,7 @@ func TestOpenTerminalCancelledBeforeItStartedAbandonsTheOpenAndKillsTheProgram(t
 		cancel()
 		// The context is done before the request leaves, so it wins over a started event that needs a round trip.
 		terminal, err := OpenTerminal(ctx, connection, TerminalOptions{
-			Cwd: cwd, Argv: []string{"sh", "-c", `echo $$ > pid.tmp && mv pid.tmp pid && exec sleep 100`}, Cols: 80, Rows: 24, OnData: func([]byte) {},
+			Cwd: cwd, Argv: []string{"sh", "-c", `echo $$ > pid.tmp && mv pid.tmp pid && exec sleep 100`}, Cols: 80, Rows: 24, OnData: func([]byte, int64) {},
 		})
 		if terminal != nil || !errors.Is(err, context.Canceled) {
 			t.Fatalf("OpenTerminal = %v, %v; want nil, context.Canceled", terminal, err)
@@ -631,7 +636,7 @@ func TestOpenTerminalFailsWhenTheRequestEndsWithoutStarting(t *testing.T) {
 	connection := scriptedConnection(t, syncLine+helloResult+`sleep 1; `+ptyResult+`exec sleep 30`, nil)
 	done := make(chan error, 1)
 	go func() {
-		terminal, err := OpenTerminal(background, connection, TerminalOptions{Cwd: "/", Cols: 80, Rows: 24, OnData: func([]byte) {}})
+		terminal, err := OpenTerminal(background, connection, TerminalOptions{Cwd: "/", Cols: 80, Rows: 24, OnData: func([]byte, int64) {}})
 		if terminal != nil {
 			err = fmt.Errorf("OpenTerminal returned a terminal %v with %w", terminal, err)
 		}
