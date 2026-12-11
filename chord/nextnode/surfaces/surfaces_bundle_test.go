@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evanw/esbuild/pkg/api"
+
 	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins/model"
 	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
@@ -242,5 +244,328 @@ func TestAssetsCollectsTheFontsAndImagesTheBasesStylesheetNamesAsFilesUnderAsset
 	}
 	if got := base.Files[assets[0]].Mime; got != "font/woff2" {
 		t.Fatalf("mime = %q, want font/woff2", got)
+	}
+}
+
+// lazyProject is a page entry loading `lazy.ts` at the first call, both importing `shared.ts`; `lazy.ts` imports a stylesheet.
+func lazyProject() map[string]string {
+	return map[string]string{
+		"main.ts":   "import { shared } from \"./shared.ts\";\nglobalThis.shared = shared;\nglobalThis.load = () => import(\"./lazy.ts\");\n",
+		"lazy.ts":   "import \"./lazy.css\";\nimport { shared } from \"./shared.ts\";\nexport const lazy = shared;\n",
+		"shared.ts": "export const shared = { made: Math.random() };\n",
+		"lazy.css":  ".lazy { color: red; }\n",
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle.test.ts "builds a literal import() as a chunk under lazy/, its shared modules in a chunk the script preloads" (Pi 7aa7326ce).
+func TestLazyChunksBuildsALiteralImportAsAChunkUnderLazyItsSharedModulesInAChunkTheScriptPreloads(t *testing.T) {
+	dir := project(t, lazyProject())
+	base, err := BuildBase(filepath.Join(dir, "main.ts"), PlatformBrowser, "/_chord/web/", BaseResolution{Conditions: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chunks []string
+	for p := range base.Files {
+		if strings.HasPrefix(p, "/_chord/web/lazy/") {
+			chunks = append(chunks, p)
+		}
+	}
+	slices.Sort(chunks)
+	if len(chunks) != 2 ||
+		!regexp.MustCompile(`^/_chord/web/lazy/chunk\.[A-Z0-9]+\.js$`).MatchString(chunks[0]) ||
+		!regexp.MustCompile(`^/_chord/web/lazy/lazy\.[A-Z0-9]+\.js$`).MatchString(chunks[1]) {
+		t.Fatalf("chunks = %v, want [chunk.<hash>.js, lazy.<hash>.js]", chunks)
+	}
+	shared, lazy := chunks[0], chunks[1]
+	if !slices.Equal(base.Preload, []string{shared}) {
+		t.Fatalf("preload = %v, want [%s]", base.Preload, shared)
+	}
+	script := scriptOf(base)
+	if !strings.Contains(script, `import("`+lazy+`")`) {
+		t.Fatalf("script does not import %s: %s", lazy, script)
+	}
+	if !strings.Contains(script, `from"`+shared+`"`) {
+		t.Fatalf("script does not import shared %s: %s", shared, script)
+	}
+	if !strings.Contains(string(base.Files[lazy].Bytes), `from"`+shared+`"`) {
+		t.Fatalf("lazy chunk does not import shared %s: %s", shared, string(base.Files[lazy].Bytes))
+	}
+	if strings.Contains(script, "Math.random") {
+		t.Fatalf("shared module should be in shared chunk only: %s", script)
+	}
+	if got := base.Files[lazy].Mime; got != JavaScript {
+		t.Fatalf("lazy mime = %q, want %q", got, JavaScript)
+	}
+	if !strings.Contains(string(base.Files[base.Style].Bytes), ".lazy") {
+		t.Fatalf("base style lacks .lazy: %s", string(base.Files[base.Style].Bytes))
+	}
+	for _, file := range []string{"main.ts", "lazy.ts", "shared.ts", "lazy.css"} {
+		full := filepath.Join(dir, file)
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := base.Inputs[full]; got != model.ContentHash(raw) {
+			t.Fatalf("input %s hash = %q, want %q", file, got, model.ContentHash(raw))
+		}
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle.test.ts "refuses a fully dynamic import() in the app's code and in a package it imports, naming its file and line" (Pi 2f5ff45cc).
+func TestLazyChunksRefusesAFullyDynamicImportInTheAppsCodeAndInAPackageItImportsNamingItsFileAndLine(t *testing.T) {
+	dir := project(t, map[string]string{
+		"main.ts":                    "const name = \"./x.ts\";\nglobalThis.load = () => import(name);\n",
+		"uses-dep.ts":                "import { load } from \"dep\";\nglobalThis.load = load;\n",
+		"workspace/dep/package.json": `{"name":"dep","type":"module","exports":"./index.js"}`,
+		"workspace/dep/index.js":     "export const load = (url) => import(url);\n",
+	}, "dep")
+	cases := []struct {
+		entry string
+		file  string
+		line  string
+	}{
+		{"main.ts", "main.ts", "2"},
+		{"uses-dep.ts", "workspace/dep/index.js", "1"},
+	}
+	for _, tc := range cases {
+		_, err := BuildBase(filepath.Join(dir, tc.entry), PlatformBrowser, "/_chord/web/", BaseResolution{Conditions: []string{}})
+		if err == nil {
+			t.Fatalf("%s: expected error for fully dynamic import()", tc.entry)
+		}
+		msg := filepath.ToSlash(err.Error())
+		if !strings.Contains(msg, tc.file+":"+tc.line+":") || !strings.Contains(msg, `This "import" expression will not be bundled`) {
+			t.Fatalf("%s: err = %s, want file %s line %s and unsupported-dynamic-import message", tc.entry, msg, tc.file, tc.line)
+		}
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle.test.ts "refuses a literal import() whose file does not resolve, also when the call handles its failure" (Pi 2f5ff45cc).
+func TestLazyChunksRefusesALiteralImportWhoseFileDoesNotResolveAlsoWhenTheCallHandlesItsFailure(t *testing.T) {
+	dir := project(t, map[string]string{
+		"main.ts": "globalThis.load = () => import(\"./not-here.ts\").catch(() => undefined);\n",
+	})
+	_, err := BuildBase(filepath.Join(dir, "main.ts"), PlatformBrowser, "/_chord/web/", BaseResolution{Conditions: []string{}})
+	if err == nil {
+		t.Fatal("expected error for unresolved literal import()")
+	}
+	if !strings.Contains(err.Error(), `Importing "./not-here.ts" was allowed even though it could not be resolved`) || !strings.Contains(err.Error(), "main.ts:1:") {
+		t.Fatalf("err = %s", err)
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle.test.ts "bundles every file a template target matches, each a chunk and an input (a file added later needs a restart)" (Pi 2f5ff45cc).
+func TestLazyChunksBundlesEveryFileATemplateTargetMatchesEachAChunkAndAnInput(t *testing.T) {
+	dir := project(t, map[string]string{
+		"main.ts":         "globalThis.load = (lang: string) => import(`./langs/${lang}.ts`);\n",
+		"langs/python.ts": "export const name = \"Python\";\n",
+		"langs/rust.ts":   "export const name = \"Rust\";\n",
+	})
+	base, err := BuildBase(filepath.Join(dir, "main.ts"), PlatformBrowser, "/_chord/web/", BaseResolution{Conditions: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chunks []string
+	for p := range base.Files {
+		if strings.HasPrefix(p, "/_chord/web/lazy/") && !strings.HasPrefix(p, "/_chord/web/lazy/chunk.") {
+			chunks = append(chunks, p)
+		}
+	}
+	slices.Sort(chunks)
+	if len(chunks) != 2 ||
+		!regexp.MustCompile(`^/_chord/web/lazy/python\.[A-Z0-9]+\.js$`).MatchString(chunks[0]) ||
+		!regexp.MustCompile(`^/_chord/web/lazy/rust\.[A-Z0-9]+\.js$`).MatchString(chunks[1]) {
+		t.Fatalf("chunks = %v, want [python.<hash>.js, rust.<hash>.js]", chunks)
+	}
+	for _, file := range []string{"langs/python.ts", "langs/rust.ts"} {
+		if _, ok := base.Inputs[filepath.Join(dir, filepath.FromSlash(file))]; !ok {
+			t.Fatalf("inputs missing %s", file)
+		}
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle.test.ts "bundles both files of a conditional target, each a chunk and an input" (Pi 2f5ff45cc).
+func TestLazyChunksBundlesBothFilesOfAConditionalTargetEachAChunkAndAnInput(t *testing.T) {
+	dir := project(t, map[string]string{
+		"main.ts": "globalThis.load = (lang: string) => import(lang === \"ts\" ? \"./ts.ts\" : \"./js.ts\");\n",
+		"ts.ts":   "export const name = \"TypeScript\";\n",
+		"js.ts":   "export const name = \"JavaScript\";\n",
+	})
+	base, err := BuildBase(filepath.Join(dir, "main.ts"), PlatformBrowser, "/_chord/web/", BaseResolution{Conditions: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chunks []string
+	for p := range base.Files {
+		if strings.HasPrefix(p, "/_chord/web/lazy/") {
+			chunks = append(chunks, p)
+		}
+	}
+	slices.Sort(chunks)
+	if len(chunks) != 2 ||
+		!regexp.MustCompile(`^/_chord/web/lazy/js\.[A-Z0-9]+\.js$`).MatchString(chunks[0]) ||
+		!regexp.MustCompile(`^/_chord/web/lazy/ts\.[A-Z0-9]+\.js$`).MatchString(chunks[1]) {
+		t.Fatalf("chunks = %v, want [js.<hash>.js, ts.<hash>.js]", chunks)
+	}
+	for _, file := range []string{"ts.ts", "js.ts"} {
+		if _, ok := base.Inputs[filepath.Join(dir, file)]; !ok {
+			t.Fatalf("inputs missing %s", file)
+		}
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle.test.ts "serves every file an output imports, a lazy import back to the entry included" (Pi 2f5ff45cc).
+func TestLazyChunksServesEveryFileAnOutputImportsALazyImportBackToTheEntryIncluded(t *testing.T) {
+	dir := project(t, map[string]string{
+		"main.ts":    "export const main = 42;\nglobalThis.load = () => import(\"./drawing.ts\");\n",
+		"drawing.ts": "export const back = () => import(\"./main.ts\");\n",
+	})
+	base, err := BuildBase(filepath.Join(dir, "main.ts"), PlatformBrowser, "/_chord/web/", BaseResolution{Conditions: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if base.Script != "/_chord/web/base."+base.Hash+".js" {
+		t.Fatalf("script = %q, want /_chord/web/base.%s.js", base.Script, base.Hash)
+	}
+	urlPattern := regexp.MustCompile(`"(/_chord/web/[^"]+)"`)
+	for p, file := range base.Files {
+		for _, m := range urlPattern.FindAllStringSubmatch(string(file.Bytes), -1) {
+			if _, ok := base.Files[m[1]]; !ok {
+				t.Fatalf("%s imports %s, which is not served", p, m[1])
+			}
+		}
+	}
+	if len(base.Preload) != 1 || !strings.Contains(string(base.Files[base.Preload[0]].Bytes), "42") {
+		t.Fatalf("preload = %v, want 1 chunk containing 42", base.Preload)
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle.test.ts "runs the entry's code also in a package whose package.json says sideEffects: false" (Pi 2f5ff45cc).
+func TestLazyChunksRunsTheEntrysCodeAlsoInAPackageWhosePackageJSONSaysSideEffectsFalse(t *testing.T) {
+	dir := project(t, map[string]string{
+		"package.json": `{"name":"app","sideEffects":false}`,
+		"main.ts":      "globalThis.started = true;\n",
+	})
+	base, err := BuildBase(filepath.Join(dir, "main.ts"), PlatformBrowser, "/_chord/web/", BaseResolution{Conditions: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(scriptOf(base), "globalThis.started=!0") {
+		t.Fatalf("script = %s, want globalThis.started=!0", scriptOf(base))
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle.test.ts "keeps a terminal's base one CommonJS script, its lazy import inlined" (Pi 7aa7326ce).
+func TestLazyChunksKeepsATerminalsBaseOneCommonJSScriptItsLazyImportInlined(t *testing.T) {
+	dir := project(t, lazyProject())
+	base, err := BuildBase(filepath.Join(dir, "main.ts"), PlatformSandbox, "/_chord/tui/", BaseResolution{Conditions: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p := range base.Files {
+		if strings.Contains(p, "/lazy/") {
+			t.Fatalf("terminal bundle has lazy chunk %s", p)
+		}
+	}
+	if len(base.Preload) != 0 {
+		t.Fatalf("terminal preload = %v, want empty", base.Preload)
+	}
+	if strings.Contains(scriptOf(base), "import(") {
+		t.Fatalf("terminal script still has import(): %s", scriptOf(base))
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle-win32.test.ts "serves the script, stylesheet and chunks it names for native Windows output paths" (Pi 2f5ff45cc).
+func TestWindowsOutputPathsServesTheScriptStylesheetAndChunksItNames(t *testing.T) {
+	result := api.BuildResult{
+		OutputFiles: []api.OutputFile{
+			{Path: `C:\base.js`, Contents: []byte{0}},
+			{Path: `C:\base.css`, Contents: []byte{0}},
+			{Path: `C:\lazy\chunk.SHARED.js`, Contents: []byte{0}},
+			{Path: `C:\lazy\draw.ABC.js`, Contents: []byte{0}},
+		},
+		Metafile: `{"inputs":{},"outputs":{` +
+			`"C:/base.js":{"imports":[{"path":"C:/lazy/chunk.SHARED.js","kind":"import-statement"},{"path":"C:/lazy/draw.ABC.js","kind":"dynamic-import"}]},` +
+			`"C:/base.css":{"imports":[]},` +
+			`"C:/lazy/chunk.SHARED.js":{"imports":[]},` +
+			`"C:/lazy/draw.ABC.js":{"imports":[{"path":"C:/lazy/chunk.SHARED.js","kind":"import-statement"}]}}}`,
+	}
+	win32Key := func(p string) string {
+		s := strings.ReplaceAll(p, `\`, "/")
+		return strings.TrimPrefix(s, "C:/")
+	}
+	outputs, err := outputKeysWith(result, win32Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle := servedOutputs(outputs, "/p/")
+	if bundle.Script != "/p/base."+bundle.Hash+".js" {
+		t.Fatalf("script = %q", bundle.Script)
+	}
+	if bundle.Style != "/p/base."+bundle.Hash+".css" {
+		t.Fatalf("style = %q", bundle.Style)
+	}
+	if !slices.Equal(bundle.Preload, []string{"/p/lazy/chunk.SHARED.js"}) {
+		t.Fatalf("preload = %v", bundle.Preload)
+	}
+	var gotKeys []string
+	for k := range bundle.Files {
+		gotKeys = append(gotKeys, k)
+	}
+	slices.Sort(gotKeys)
+	wantKeys := []string{bundle.Script, bundle.Style, "/p/lazy/chunk.SHARED.js", "/p/lazy/draw.ABC.js"}
+	slices.Sort(wantKeys)
+	if !slices.Equal(gotKeys, wantKeys) {
+		t.Fatalf("files = %v, want %v", gotKeys, wantKeys)
+	}
+}
+
+// Ports packages/chord/test/node/surfaces/bundle-entry.test.ts "calls the entry resolver once per build, for the script's import of the entry only" (Pi 602763087).
+func TestBaseEntryResolverCallsTheEntryResolverOncePerBuildForTheScriptsImportOfTheEntryOnly(t *testing.T) {
+	files := map[string]string{
+		"main.ts": "import { a } from \"./a.ts\";\nimport { b } from \"./b.ts\";\nglobalThis.out = a + b;\n",
+		"a.ts":    "import { c } from \"./c.ts\";\nexport const a = c + 1;\n",
+		"b.ts":    "import { c } from \"./c.ts\";\nexport const b = c + 2;\n",
+		"c.ts":    "export const c = 3;\n",
+	}
+	dir := project(t, files)
+	var entryCalls, otherCalls int
+	counted := func(plugin api.Plugin) api.Plugin {
+		return api.Plugin{
+			Name: plugin.Name,
+			Setup: func(build api.PluginBuild) {
+				wrapped := build
+				wrapped.OnResolve = func(opts api.OnResolveOptions, cb func(api.OnResolveArgs) (api.OnResolveResult, error)) {
+					build.OnResolve(opts, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
+						if args.Importer == "<stdin>" {
+							entryCalls++
+						} else {
+							otherCalls++
+						}
+						return cb(args)
+					})
+				}
+				plugin.Setup(wrapped)
+			},
+		}
+	}
+	runBuild := func(opts api.BuildOptions) api.BuildResult {
+		plugins := slices.Clone(opts.Plugins)
+		for i, pl := range plugins {
+			if pl.Name == "chord-base-entry" {
+				plugins[i] = counted(pl)
+			}
+		}
+		opts.Plugins = plugins
+		return api.Build(opts)
+	}
+	base, err := buildBaseWith(filepath.Join(dir, "main.ts"), PlatformBrowser, "/_chord/web/", BaseResolution{Conditions: []string{}}, runBuild)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(base.Inputs) != 4 {
+		t.Fatalf("inputs = %d, want 4", len(base.Inputs))
+	}
+	if entryCalls != 1 || otherCalls != 0 {
+		t.Fatalf("calls = {entry: %d, other: %d}, want {entry: 1, other: 0}", entryCalls, otherCalls)
 	}
 }
