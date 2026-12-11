@@ -428,7 +428,7 @@ jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
     needs: [changes]
-    if: github.event.repository.private == false && needs.changes.outputs.product == 'true'
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
