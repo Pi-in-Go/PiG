@@ -411,6 +411,9 @@ type ToolOutputLimits struct {
 // Arguments are validated against Parameters before Execute; DefineTool types both.
 type ToolRegistration struct {
 	ai.ToolSchema
+	// Namespace is the tool's own code-mode namespace, over its extension's: an extension whose tools fall into several
+	// namespaces (one per MCP server) declares each with its tools.
+	Namespace *ToolNamespace
 	// Replay defaults to unsafe.
 	Replay ToolReplay
 	// ExecutionMode defaults to the settings' toolExecution. One sequential call makes its whole round sequential.
@@ -469,6 +472,8 @@ type PromptInput struct {
 
 // PromptSection is one system prompt section; the agent's sections render in order before each request.
 type PromptSection struct {
+	// Key names the section, unique in its extension; `instructions` is reserved. A tagged section's key matches
+	// `^[a-z][a-z0-9_-]*$` (it is the tag); an untagged one's is any non-empty text, such as a file's path.
 	Key string
 	// Render returns nil to omit the section.
 	Render func(ctx context.Context, input PromptInput) (*string, error)

@@ -94,8 +94,8 @@ func DiscoveryCatalog(agent durable.Agent) (cm.DiscoveryCatalog, error) {
 	return cm.DiscoveryCatalog{Tools: tools, Namespaces: namespaces}, nil
 }
 
-// NamespacesOf is the namespace of each tool the extensions bring, by tool name: its extension's `Namespace`. A tool several
-// extensions name belongs to the first one's (with none when the first declares none).
+// NamespacesOf is the namespace of each tool the extensions bring, by tool name: its own `Namespace`, else its extension's.
+// A tool several extensions name belongs to the first one's (with none when it and the first declare none).
 func NamespacesOf(extensions []*durable.Extension) map[string]*durable.ToolNamespace {
 	namespaces := map[string]*durable.ToolNamespace{}
 	seen := map[string]bool{}
@@ -105,22 +105,33 @@ func NamespacesOf(extensions []*durable.Extension) map[string]*durable.ToolNames
 				continue
 			}
 			seen[tool.Name] = true
-			if extension.Namespace != nil {
-				namespaces[tool.Name] = extension.Namespace
+			namespace := tool.Namespace
+			if namespace == nil {
+				namespace = extension.Namespace
+			}
+			if namespace != nil {
+				namespaces[tool.Name] = namespace
 			}
 		}
 	}
 	return namespaces
 }
 
-// declaredNamespaces are the namespaces the extensions declare, by name (the first declaration of a name wins), sorted by name.
+// declaredNamespaces are the namespaces the extensions declare, theirs and their tools' own, by name (the first declaration
+// of a name wins), sorted by name.
 func declaredNamespaces(extensions []*durable.Extension) []*durable.ToolNamespace {
 	byName := map[string]bool{}
 	var declared []*durable.ToolNamespace
-	for _, extension := range extensions {
-		if namespace := extension.Namespace; namespace != nil && !byName[namespace.Name] {
+	declare := func(namespace *durable.ToolNamespace) {
+		if namespace != nil && !byName[namespace.Name] {
 			byName[namespace.Name] = true
 			declared = append(declared, namespace)
+		}
+	}
+	for _, extension := range extensions {
+		declare(extension.Namespace)
+		for _, tool := range extension.Tools {
+			declare(tool.Namespace)
 		}
 	}
 	slices.SortStableFunc(declared, func(a, b *durable.ToolNamespace) int { return localecompare.Compare(a.Name, b.Name) })

@@ -201,6 +201,7 @@ func TestRegistry(t *testing.T) {
 			{new(durable.Extension{Name: "x", Tools: []*durable.ToolRegistration{registryTool("read"), registryTool("read")}}), "two tools named read"},
 			{new(durable.Extension{Name: "x", Sections: []*durable.PromptSection{Section("a", text("1")), Section("a", text("2"))}}), "two sections"},
 			{new(durable.Extension{Name: "x", Sections: []*durable.PromptSection{Section("Bad Key", text(""))}}), "must match"},
+			{new(durable.Extension{Name: "x", Sections: []*durable.PromptSection{Section("", text(""), SectionOptions{Tag: new(false)})}}), "empty key"},
 			{new(durable.Extension{Name: "x", Sections: []*durable.PromptSection{Section("instructions", text(""))}}), "reserved"},
 			{new(durable.Extension{Name: "x", Tasks: []durable.AnyTask{registryTask("pi.generation").Erased()}}), "already installed"},
 			{new(durable.Extension{Name: "x", Tasks: []durable.AnyTask{registryTask("app.index").Erased()}}), "already installed"},
@@ -221,6 +222,20 @@ func TestRegistry(t *testing.T) {
 		mustInstall(t, registry, new(durable.Extension{Name: "tasks", Tasks: []durable.AnyTask{registryTask("app.index", 2).Erased()}}))
 		if got := registry.Snapshot().Task("app.index").AnyDefinition().Version; got != 2 {
 			t.Fatalf("version %d", got)
+		}
+	})
+
+	// harness-registry.test.ts it("takes any non-empty key for an untagged section") (Pi 72a81685f)
+	t.Run("takes any non-empty key for an untagged section", func(t *testing.T) {
+		registry := CreateRegistry()
+		files := new(durable.Extension{
+			Name:     "files",
+			Sections: []*durable.PromptSection{Section("/repo/AGENTS.md", text("<file>…</file>"), SectionOptions{Tag: new(false)})},
+		})
+		mustInstall(t, registry, files)
+		installed := registry.Snapshot().Installed()
+		if len(installed) != 1 || installed[0] != files {
+			t.Fatalf("installed = %v, want [%v]", installed, files)
 		}
 	})
 
