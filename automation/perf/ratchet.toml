@@ -199,7 +199,7 @@
 "process.rpc_ext0_turn.bytes" = 305000
 "process.rpc_ext0_turn.allocs_growth" = 1.3
 
-# process: what one streamed message_update costs the host per subscribing TypeScript extension, over a 24-delta faux stream to one and to four extensions less the same turn with agent_end subscribers, per update and subscriber (TestRPCMessageUpdateProcessGate). The shared encoding of the update is paid once, so the cost per subscriber falls as subscribers are added. Measured on go1.27.4: 122 / 23,920 at one subscriber and 55 / 9,005 at four; the ceilings add about 6%.
+# process: what one streamed message_update costs the host per subscribing TypeScript extension, over a 24-delta faux stream to one and to four extensions less the same turn with agent_end subscribers, per update and subscriber (TestRPCMessageUpdateProcessGate). The shared encoding of the update is paid once, so the cost per subscriber falls as subscribers are added. Measured on go1.27.5: 122 / 23,920 at one subscriber and 55 / 9,005 at four; the ceilings add about 6%.
 "process.rpc_message_update_ext1.allocs" = 130
 "process.rpc_message_update_ext1.bytes" = 25500
 "process.rpc_message_update_ext4.allocs" = 59

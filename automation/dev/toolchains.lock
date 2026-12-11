@@ -5,7 +5,7 @@
 # go.dev's JSON index. It uses a row here only when go.dev is unreachable.
 # Columns: tool version os arch source url sha256
 # A row names a host other than go.dev: Google's download host, which serves the go.dev archive, or actions/go-versions.
-go	1.27.4	linux	amd64	dl.google.com	https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz	7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+go	1.27.5	linux	amd64	dl.google.com	https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz	174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
 #
 # tinygo rows pin the TinyGo that builds the Durable core: durable/core/budget/build-wasm.sh refuses any other version, and
 # tinygo-install.sh downloads the archive and checks its digest. The pin is the version the runtime fork in

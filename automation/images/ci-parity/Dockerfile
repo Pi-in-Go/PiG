@@ -4,7 +4,7 @@ ARG GO_BUILDER=cgr.dev/chainguard/go:latest-dev@sha256:72f9b391f511f88e7154aaaa5
 ARG WOLFI_BASE=cgr.dev/chainguard/wolfi-base:latest@sha256:81211e15a86ea1d5357f284482af45730c51de45eaf10ad9ce205d6bfc2df323
 
 # GO_VERSION must equal .go-version; make compliance checks it.
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 
 FROM ${GO_BUILDER} AS go-toolchain
 ARG TARGETARCH

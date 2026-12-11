@@ -6,7 +6,7 @@
 # k8sbench's pins), and the Pi
 # reference checkout pinned in durable/contract/PIN. Build it with bench/k8s/image/build.sh, which passes the commit and prints the digest-pinned
 # reference the runner needs. Every download is pinned by version and sha256; the base images are pinned by digest.
-ARG GO_IMAGE=golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea
+ARG GO_IMAGE=golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 ARG RUNTIME_IMAGE=debian:bookworm-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587
 
 FROM ${GO_IMAGE} AS build
