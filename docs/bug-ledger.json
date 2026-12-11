@@ -69517,6 +69517,28 @@
       "tests": []
     },
     {
+      "id": "BF-f5e6c14",
+      "title": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as…",
+      "symptom": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).",
+      "rootCause": "resolveSocketDir and ensureSockRuntimeDirLocked used XDG_RUNTIME_DIR without verifying the directory exists and is writable, causing EACCES on WSL2 when /run/user/1000 is absent",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f5e6c14439",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/socket_runtime_dir_test.go"
+      ]
+    },
+    {
       "id": "BF-f5ecdc2",
       "title": "Settings and `models.json` compat objects keep the members PiG does not model, as Pi 1.2.0 does",
       "symptom": "Both were dropped on load (Pi 1.2.0 `settings-manager.ts` getGlobalSettings and deepMergeSettings, `provider-composer.ts` mergeCompat, `config-schemas.test.ts`).",

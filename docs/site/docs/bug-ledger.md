@@ -2517,6 +2517,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-f56733c](#bf-f56733c) | The provider id `ollama` no longer has a base URL of its own | PiG's own defect | All platforms | 0.8.0 |
 | [BF-f589900](#bf-f589900) | fix(tui): delete D155; PageUp and PageDown paging follows Pi | PiG's own defect | All platforms | Unreleased |
 | [BF-f5dd13f](#bf-f5dd13f) | fix(photonimage): lint findings of the PNG inflater and the GIF decoder | PiG's own defect | All platforms | Unreleased |
+| [BF-f5e6c14](#bf-f5e6c14) | Fall back to `$TMPDIR/pig-<uid>` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as… | PiG's own defect | Windows | Unreleased |
 | [BF-f5ecdc2](#bf-f5ecdc2) | Settings and `models.json` compat objects keep the members PiG does not model, as Pi 1.2.0 does | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f5efecf](#bf-f5efecf) | Chord's objects no longer answer a call `not_ready` during a reload while the caller sees them `live`: a call… | A fix Pi shipped that PiG ported | All platforms | 0.8.0 |
 | [BF-f6305d9](#bf-f6305d9) | A `new_session`, `fork`, `clone` or `switch_session` in the same RPC batch as a `compact` aborts the… | PiG's own defect | All platforms | 0.5.0 |
@@ -37228,6 +37229,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `f5dd13f465` (2026-10-30)
 - **Tests:** None recorded.
+
+### BF-f5e6c14
+
+**Fall back to `$TMPDIR/pig-<uid>` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fall back to `$TMPDIR/pig-<uid>` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).
+- **Root cause:** resolveSocketDir and ensureSockRuntimeDirLocked used XDG_RUNTIME_DIR without verifying the directory exists and is writable, causing EACCES on WSL2 when /run/user/1000 is absent
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `f5e6c14439` (2026-12-11)
+- **Tests:** `coding/extension/host/subprocess/socket_runtime_dir_test.go`
+- **Release note:** Fall back to `$TMPDIR/pig-<uid>` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).
 
 ### BF-f5ecdc2
 
