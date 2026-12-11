@@ -23,7 +23,7 @@ to move only this directory.
 Use `/settings` to change a setting from inside a session. PiG writes the file
 for you and applies the change without a restart. When the file cannot be
 written, PiG prints `Failed to save settings: <error>`, so you know the change
-will not survive a restart; Pi 1.9.0 reports the failed write only in the
+will not survive a restart; Pi 1.9.1 reports the failed write only in the
 settings warnings of a later start (D633).
 
 ## Where PiG reads settings
@@ -123,6 +123,7 @@ set it in `~/.pig/agent/settings.json`:
 | `showHardwareCursor` | boolean | `false` | Show the terminal's own cursor. |
 | `markdown` | object |  | Markdown rendering: `codeBlockIndent`, `mermaid`. |
 | `quietStartup` | boolean | `false` | Suppress the startup banner. |
+| `radiusIntroShown` | boolean | `false` | Preserved for settings compatibility with Pi (`settings.json` round-trip); PiG omits Pi's Radius startup promotional animation (D2, D87) |
 | `collapseChangelog` | boolean | `false` | Show a condensed changelog. Also condenses extension Package changelogs to one line per Package. |
 | `lastChangelogVersion` | string |  | Last changelog version shown. PiG writes this. |
 | `extensionChangelogVersions` | object |  | Last seen changelog version per extension package, keyed by package source and scope. PiG writes this. |

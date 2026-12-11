@@ -2006,6 +2006,29 @@
       "tests": []
     },
     {
+      "id": "BF-08fe8af",
+      "title": "fix(tui): port v1.9.1 box-drawing width fast path and streaming inline lexing",
+      "symptom": "fix(tui): port v1.9.1 box-drawing width fast path and streaming inline lexing",
+      "rootCause": "- Reuse lexed inline tokens for unchanged blocks during Markdown streaming when inline rendering caching is off (custom themes), gated on empty link definitions and clear inline lexer state, and port Streaming lex tests.",
+      "rootCauseSource": "commit",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "08fe8afbd4",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": [
+        "tui/markdown_block_reuse_upstream_test.go::TestUpstreamMarkdownStreamingLex",
+        "tui/widthx/box_drawing_width_test.go::TestBoxDrawingStaysOnTheFastPath",
+        "tui/widthx/visible_width_upstream_test.go::TestUpstreamVisibleWidthFramedLines"
+      ]
+    },
+    {
       "id": "BF-091224f",
       "title": "An extension process that dies while pig is quitting no longer produces a crash notice after the quit has…",
       "symptom": "A quit that coincided with a crash used to return while the loop was still reporting it, so the notice reached a session that was already gone, and a connection that no extension held as its current one (a second connection of an extension, one a reload replaced) was neither closed nor waited for at all.",
@@ -58975,6 +58998,29 @@
         "test/extension-conformance/timer_calls_test.go::TestHostCallAwaitedByARunningHandlerIsNotHeldForTheLoopTurn",
         "test/parity/scenarios/rpc/70-rpc-command-chain-timer-send.toml",
         "test/parity/scenarios/rpc/71-rpc-command-chain-timer-dialog.toml"
+      ]
+    },
+    {
+      "id": "BF-d6cc449",
+      "title": "fix(mcp): port v1.9.1 stdio close deadline pipe teardown and Windows exit tree kill",
+      "symptom": "fix(mcp): port v1.9.1 stdio close deadline pipe teardown and Windows exit tree kill",
+      "rootCause": "- Track running stdio server PIDs on Windows and synchronously run taskkill /F /T in KillLiveProcessGroups on host exit. - Port escaping-launcher-server, helper-server, and exiting-host fixtures and unit tests.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "d6cc4494d9",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": [
+        "mcp/fixtures_test.go::TestMain",
+        "mcp/stdio_unix_test.go::TestStdioTransportFinishesClosingAtTheDeadlineWhenAnUnreachableHelperKeepsThePipesOpen",
+        "mcp/stdio_unix_test.go::TestStdioTransportKillsTheServersTreeWhenTheHostExitsWithoutClosingIt"
       ]
     },
     {

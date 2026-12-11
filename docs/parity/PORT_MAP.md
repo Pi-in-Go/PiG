@@ -275,6 +275,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/ai/src/providers/zai.ts` | `ai/provider_constructors.go` (provider metadata; the catalog rows come from the generated model table and register through the coding-agent model registry) | ✅ |
 | `packages/coding-agent/src/modes/interactive/components/easter-egg-3d.lazy.ts` | `internal/codingagent/pig_logo_animation_play.go + internal/codingagent/startup_header.go + internal/codingagent/interactive_easter_eggs.go (header click and fullscreen /arminsayshi; D87: PiG's pig models; the dynamic import is designed out, Go links the module)` | ✅ |
 | `packages/coding-agent/src/modes/interactive/components/easter-egg-3d.ts` | `internal/codingagent/pig_egg3d.go + internal/codingagent/pig_logo_animation.go + internal/codingagent/pig_logo_animation_play.go (D87: the Pi-logo kind with the pig of the PiG mark and its running pig; the Armin kind with the sprite's pig head)` | ✅ |
+| `packages/coding-agent/src/modes/interactive/components/easter-egg-radius.ts` | — (intentionally omitted under D2 and D87; `radiusIntroShown` settings roundtrip in `internal/codingagent/settings.go`) | n/a |
 | `packages/coding-agent/src/modes/interactive/components/radius-login-selector.ts` | `internal/codingagent/radius_login_selector.go (Radius top-level login option shimmer; static rows proven by oauth/27-28, shimmer frames compared with the pinned Pi by TestRadiusLoginMenuRendersLikePi)` | ✅ |
 | `packages/coding-agent/src/modes/interactive/components/status-indicator.ts` | `internal/codingagent/interactive_status.go + interactive_events.go + tui/status_indicator.go + tui/editor_status.go (working/compaction/retry border, branchSummary, summarization retry replacement and session-clear lifecycle)` | ✅ |
 | `packages/coding-agent/src/rpc-entry.ts` | `(npm package export wrapper for --mode rpc; pig exposes the CLI mode directly)` | n/a |
@@ -1306,6 +1307,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | Upstream | PiG | Status |
 |---|---|---|
 | `packages/env/src/connection.ts` | `env/connection.go` | ✅ |
+| `packages/env/src/file-search.ts` | `env/file_search.go` | ✅ |
 | `packages/env/src/errors.ts` | `env/errors.go` | ✅ |
 | `packages/env/src/index.ts` | `(re-export barrel: the exports are the Go package surface)` | n/a |
 | `packages/env/src/remote-env.ts` | `env/remote_env.go + env/paths.go` | ✅ |

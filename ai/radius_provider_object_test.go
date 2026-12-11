@@ -122,7 +122,7 @@ func TestRadiusProviderObjectStreamsPiMessages(t *testing.T) {
 		t.Fatalf("NewRadiusProvider returns %T", value)
 	}
 	models.SetProvider(provider)
-	model := models.GetModel("radius", "balanced")
+	model := models.GetModel("radius", "deepseek-v4.1-flash")
 	if model == nil {
 		t.Fatal("no balanced model")
 	}

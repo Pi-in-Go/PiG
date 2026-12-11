@@ -32,7 +32,7 @@ import {
   uuidv7,
   validateToolArguments,
   validateToolCall
-} from "./chunk-5GINYXE7.js";
+} from "./chunk-ZKP6AHON.js";
 import {
   StreamingJsonParser,
   ToolCallArgumentsStream,
@@ -76,7 +76,7 @@ import {
   resolveTranscriptTools,
   toToolDeclaration,
   withoutInitialSystemMessage
-} from "./chunk-LJTHGQB2.js";
+} from "./chunk-SDDXWX4B.js";
 import {
   PI_AI_VERSION,
   PI_ATTRIBUTION,
@@ -94,7 +94,7 @@ import {
   mergeClientIdentity,
   renderSystemMessageUpdate,
   withClientIdentity
-} from "./chunk-GJRRQQRL.js";
+} from "./chunk-TMQY7FX2.js";
 import "./chunk-SHUYVCID.js";
 export {
   AI_TELEMETRY_SCHEMA,

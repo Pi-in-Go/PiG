@@ -1,6 +1,6 @@
 {
- "pin": "1.9.0",
- "package": "pi-coding-agent@1.9.0",
+ "pin": "1.9.1",
+ "package": "pi-coding-agent@1.9.1",
  "module": "pi-coding-agent",
  "export": "BorderedLoader",
  "cases": [

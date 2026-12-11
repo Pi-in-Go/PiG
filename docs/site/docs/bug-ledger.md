@@ -97,6 +97,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-08ab103](#bf-08ab103) | fix(childwait): the zero-byte read's OVERLAPPED is heap allocated and pinned; the child's pipe end can be… | PiG's own defect | All platforms | Unreleased |
 | [BF-08bf076](#bf-08bf076) | An extension login callback (`onPrompt`, `onSelect`, `onManualCodeInput`) whose prompt fails for a reason… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-08edd46](#bf-08edd46) | A terminal that went away while an extension's remote editor, an extension title, a clipboard copy (OSC 52)… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-08fe8af](#bf-08fe8af) | fix(tui): port v1.9.1 box-drawing width fast path and streaming inline lexing | PiG's own defect | All platforms | Unreleased |
 | [BF-091224f](#bf-091224f) | An extension process that dies while pig is quitting no longer produces a crash notice after the quit has… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-0920a00](#bf-0920a00) | `/llama` pointed at llama-swap no longer ends in a bare "llama.cpp returned HTTP 404" when you load or unload… | A Pi defect that PiG fixed first | All platforms | 0.7.0 |
 | [BF-093cf5c](#bf-093cf5c) | Provider error text is written the way Pi writes it | PiG's own defect | All platforms | 0.5.0 |
@@ -2169,6 +2170,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d65dffb](#bf-d65dffb) | fix(ai): port openai 7.59.0 normalizeChatCompletionStream | PiG's own defect | All platforms | Unreleased |
 | [BF-d6613f8](#bf-d6613f8) | A tool call whose arguments were cut inside a surrogate pair (the codemode card cuts a call's arguments at 77… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d6aaf72](#bf-d6aaf72) | A `setTimeout(0)` or `setImmediate` callback that an extension queues while an RPC stdin command runs (a… | PiG's own defect | All platforms | 0.5.2 |
+| [BF-d6cc449](#bf-d6cc449) | fix(mcp): port v1.9.1 stdio close deadline pipe teardown and Windows exit tree kill | PiG's own defect | Windows | Unreleased |
 | [BF-d6e0dca](#bf-d6e0dca) | The extension SDK surface matrix and the extension API pages say that `setEditorComponent` and… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-d71c4e2](#bf-d71c4e2) | Lower- and upper-casing in `tui`, `internal/codingagent` and `internal/nodespawn` keeps a lone UTF-16… | PiG's own defect | Windows | 0.7.0 |
 | [BF-d71c4e2-2](#bf-d71c4e2-2) | A glob filter, model scope or other `internal/minimatch` pattern with a numeric brace range beyond 2^53… | PiG's own defect | All platforms | 0.7.0 |
@@ -3705,6 +3707,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `08edd46dfc` (2026-11-03, #397), `3cc0c71d33` (2026-11-03, #397)
 - **Tests:** None recorded.
 - **Release note:** A terminal that went away while an extension's remote editor, an extension title, a clipboard copy (OSC 52), the external-editor notice or the startup model-scope notice wrote to it now ends the session with exit 129 like Pi, instead of the write error being discarded and the session carrying on (#397).
+
+### BF-08fe8af
+
+**fix(tui): port v1.9.1 box-drawing width fast path and streaming inline lexing**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(tui): port v1.9.1 box-drawing width fast path and streaming inline lexing
+- **Root cause:** - Reuse lexed inline tokens for unchanged blocks during Markdown streaming when inline rendering caching is off (custom themes), gated on empty link definitions and clear inline lexer state, and port Streaming lex tests.
+- **User impact:** Wrong display
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `08fe8afbd4` (2026-12-10)
+- **Tests:** `tui/markdown_block_reuse_upstream_test.go::TestUpstreamMarkdownStreamingLex`, `tui/widthx/box_drawing_width_test.go::TestBoxDrawingStaysOnTheFastPath`, `tui/widthx/visible_width_upstream_test.go::TestUpstreamVisibleWidthFramedLines`
 
 ### BF-091224f
 
@@ -32413,6 +32428,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `463879414a` (2026-10-21), `58563ba284` (2026-10-21), `5a182154fc` (2026-10-21), `7a4ddb3733` (2026-10-21), `8506081bd3` (2026-10-21), `d6aaf72307` (2026-10-21)
 - **Tests:** `extensions/sdk/request_lifetime_race_test.go::TestNormalCompletionPublishedBeforeResponseIsVisible`, `extensions/sdk/request_lifetime_race_test.go::TestRetainedContextParentSelectionRacesNormalResponse`, `internal/jsloop/turns_test.go::TestReleaseRunsOnlyTheCallbacksHeldForItsOwner`, `test/extension-conformance/timer_calls_test.go::TestHostCallAwaitedByARunningHandlerIsNotHeldForTheLoopTurn`, `test/parity/scenarios/rpc/70-rpc-command-chain-timer-send.toml`, `test/parity/scenarios/rpc/71-rpc-command-chain-timer-dialog.toml`
 - **Release note:** A `setTimeout(0)` or `setImmediate` callback that an extension queues while an RPC stdin command runs (a `model_select` handler during `set_model`, say) now reaches the client after the command's response, as in Pi, instead of before it in about one run in ten. Pi runs the command's microtasks and writes its response before its loop runs a timer, so the Node runtime now holds its timer callbacks from the moment the host reads the command until the host has written the response, and the host waits for the runtime's acknowledgement of that hold before it sends the command's first event. A handler that is still awaiting real I/O (a child process, a dialog) is not held back, because Pi's loop turns while it waits and runs the timer. A call that a Go, Rust or Python extension makes through a context whose request returned runs on arrival while another request of the extension is in flight, instead of waiting for a loop turn that waits for that request: a handler that kept an earlier request's context and awaited a call through it used to hang the run.
+
+### BF-d6cc449
+
+**fix(mcp): port v1.9.1 stdio close deadline pipe teardown and Windows exit tree kill**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(mcp): port v1.9.1 stdio close deadline pipe teardown and Windows exit tree kill
+- **Root cause:** - Track running stdio server PIDs on Windows and synchronously run taskkill /F /T in KillLiveProcessGroups on host exit. - Port escaping-launcher-server, helper-server, and exiting-host fixtures and unit tests.
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `d6cc4494d9` (2026-12-10)
+- **Tests:** `mcp/fixtures_test.go::TestMain`, `mcp/stdio_unix_test.go::TestStdioTransportFinishesClosingAtTheDeadlineWhenAnUnreachableHelperKeepsThePipesOpen`, `mcp/stdio_unix_test.go::TestStdioTransportKillsTheServersTreeWhenTheHostExitsWithoutClosingIt`
 
 ### BF-d6e0dca
 

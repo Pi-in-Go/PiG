@@ -150,8 +150,8 @@ func TestOpenFileSearchRemoteAndLocal(t *testing.T) {
 		Cwd:        root,
 	})
 	local := NewLocalExecutionEnv(LocalExecutionEnvOptions{
-		NodeExecutionEnvOptions: node.NodeExecutionEnvOptions{Cwd: root},
-		Connection:              mockSearchConnection(t),
+		Cwd:        root,
+		Connection: mockSearchConnection(t),
 	})
 
 	for name, fs := range map[string]durableenv.FileSystem{"remote": remote, "local": local} {

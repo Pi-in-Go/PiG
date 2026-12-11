@@ -186,7 +186,7 @@ func TestRadiusEnvironmentKeyMakesPublicCatalogAvailable(t *testing.T) {
 	if available != len(ai.ListModels("radius")) {
 		t.Fatalf("available radius models = %d, want the public catalog %d", available, len(ai.ListModels("radius")))
 	}
-	if entry, ok := registry.Resolve("radius", "balanced"); !ok || entry.APIKey != "env-key" {
+	if entry, ok := registry.Resolve("radius", "deepseek-v4.1-flash"); !ok || entry.APIKey != "env-key" {
 		t.Fatalf("radius/balanced = %+v, %t", entry, ok)
 	}
 }

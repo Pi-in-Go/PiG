@@ -47,7 +47,7 @@
     },
     {
       "path": "pi-dist/pi-tui/components/markdown.js",
-      "sha256": "2126d62e8f270a24b9a6a94118e9ec326f8439f1bcb9efd51b3d77b138122588"
+      "sha256": "8a7450f0581e1fb677d44d8229fc9b258f5e3255e698ca6262a34c77f25505d5"
     },
     {
       "path": "pi-dist/pi-tui/components/mouse-region.js",

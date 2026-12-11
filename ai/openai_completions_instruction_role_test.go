@@ -133,7 +133,7 @@ func TestOpenAICompletionsInstructionRoleDefaultsToSystem(t *testing.T) {
 
 	t.Run("OAuth provider on completions path uses system", func(t *testing.T) {
 		// GitHub Copilot is an OAuth provider with openai-completions models.
-		model := localToolChoiceModel("gemini-3.8-flash", "Copilot Completions")
+		model := localToolChoiceModel("gemini-4-carbon", "Copilot Completions")
 		model.ProviderMeta.ProviderID = "github-copilot"
 		model.ProviderMeta.BaseURL = "https://api.individual.githubcopilot.com"
 		model.ProviderMeta.Compat = nil
@@ -272,9 +272,9 @@ func TestOpenAICompletionsInstructionRoleRealPathsWithoutCatalogCompat(t *testin
 			t.Fatal(err)
 		}
 		// Clone the built-in catalog model and clear SupportsDeveloperRole to match the post-regeneration catalog.
-		generated, ok := LookupModelExact("github-copilot/gemini-3.8-flash")
+		generated, ok := LookupModelExact("github-copilot/gemini-4-carbon")
 		if !ok {
-			t.Fatal("missing catalog model github-copilot/gemini-3.8-flash")
+			t.Fatal("missing catalog model github-copilot/gemini-4-carbon")
 		}
 		model := generated.ToModel()
 		if model.ProviderMeta.Compat != nil {
@@ -284,7 +284,7 @@ func TestOpenAICompletionsInstructionRoleRealPathsWithoutCatalogCompat(t *testin
 		}
 		provider, err := NewCopilotProvider(CopilotProviderConfig{
 			Auth:          auth,
-			Model:         "gemini-3.8-flash",
+			Model:         "gemini-4-carbon",
 			API:           APIOpenAICompletions,
 			Reasoning:     true,
 			ModelMetadata: model,

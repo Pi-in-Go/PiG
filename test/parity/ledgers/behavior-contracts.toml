@@ -1,4 +1,4 @@
-upstream_version = "1.9.0"
+upstream_version = "1.9.1"
 
 [[contract]]
 id = "coding-agent/extension-input/remapped-confirm"
@@ -220,7 +220,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/interactive-mode.ts"
 start = "\t\tif (this.renderer.mode === \"fullscreen\") this.showFullscreenModelScopeNotice();\n"
 end = "\t/**\n\t * Update terminal title with session name and cwd.\n\t */"
-sha256 = "26b10e96cfa0c4914bcb82f114ffac8ba0ca05fa07001b57b0f96b3772face4a"
+sha256 = "daae57540635e94ced54b6b343cd0a6404b4ac5fdb241392b92931f8a3453155"
 keybindings = ["app.clear"]
 
 # This contract covers only the two model-cycle actions in setupKeyHandlers.
@@ -1663,8 +1663,8 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/components/easter-egg-3d.ts"
 start = "\thandleInput(data: string): void {"
 end = "\thandleMouse(event: TuiMouseEvent): TuiMouseEventResult {"
-sha256 = "cea38a2123d3fb9170080fb7ce24b6e8e02f053fe2c2a2b6a636f052d71f6fb1"
-keybindings = ["tui.select.cancel", "app.clear"]
+sha256 = "3ecfa5d3d6b30dc2f7ac2f26a65f026bc3d1747fb3f6b66dfb02f03dc0ec3c25"
+keybindings = ["app.clear", "tui.select.cancel", "tui.select.confirm"]
 
 [[contract]]
 id = "coding-agent/easter-egg-3d/block-raster"
@@ -1684,7 +1684,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/components/easter-egg-3d.ts"
 start = "\trender(\n\t\twidth: number,"
 end = "\tprivate renderHalo(strength: number): void {"
-sha256 = "c05d585cbd687db00e507613783853641ec7a60807372bef9319d2ff7bc5912e"
+sha256 = "4af3f2bf9c6db04398c31689e03fc5262b88d6955fb1fc730151dc7480933451"
 keybindings = []
 
 [[contract]]
@@ -1704,7 +1704,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/components/easter-egg-3d.ts"
 start = "\tprivate renderHalo(strength: number): void {"
 end = "\tprivate visibleFaces("
-sha256 = "bd2144cc0e2803dbd15e40271533d20a4d4a3566141ad2786b709485fee62712"
+sha256 = "4c70467b959e7a7dd13bbf1615630a955b5065d684dfe0dccee8330886bf0bbc"
 keybindings = []
 
 [[contract]]
@@ -1726,7 +1726,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/components/easter-egg-3d.ts"
 start = "\trender(width: number): string[] {"
 end = "\t/** Each block's displacement from its place in the model at `time`, in grid units. */"
-sha256 = "bfa35aed241718b212e70e680f64c3ca47ab57615580177fe56f5a10293ebbef"
+sha256 = "b9cb380468b1d7bbe50e8725985981a6d5c6bc810f29a0438779fe14bc0dc7e2"
 keybindings = []
 
 [[contract]]
@@ -2944,7 +2944,7 @@ evidence = [
 path = "packages/tui/src/utils.ts"
 start = "export function visibleWidth(str: string): number {"
 end = "\nexport function stripTerminalSequences("
-sha256 = "a62de7fdc4def0cd916d68b8dcb58d27e54f04ce70c1c83176be8006ed208d4d"
+sha256 = "b77f2d7269c4d904900c6708dfeb5aaa2fb9e40ac45b87e61a60e698c75ee2bc"
 keybindings = []
 
 [[contract]]
@@ -3195,7 +3195,7 @@ evidence = [
 path = "packages/tui/src/components/markdown.ts"
 start = "\trender(width: number): readonly string[] {"
 end = "\n\t/** Render one top-level block to output lines"
-sha256 = "6d7e26014e5c96cd5039acd77a757ccf6aad80ba884cadbf0d84b20395430297"
+sha256 = "a065c80046ca58b71413cc6daa677bdcab8fc1f7e0fc502d2b0adf3d2856a46e"
 keybindings = []
 
 [[contract]]

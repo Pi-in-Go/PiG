@@ -235,7 +235,7 @@ func TestRadiusModelsProviderIsTheListedRadiusProvider(t *testing.T) {
 		t.Fatalf("listed radius provider = %+v", listed)
 	}
 	models, err := listed.GetModels()
-	if balanced, ok := findPiMessagesModel(models, "balanced"); err != nil || !ok || balanced.ProviderMeta.API != APIPiMessages {
+	if balanced, ok := findPiMessagesModel(models, "deepseek-v4.1-flash"); err != nil || !ok || balanced.ProviderMeta.API != APIPiMessages {
 		t.Fatalf("baseline models = %d, %v", len(models), err)
 	}
 

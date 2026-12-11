@@ -10,7 +10,7 @@ Use counts (`uses`) are the number of the 255 scanned npm packages that import t
 
 | Module | Rows | type-only (identity by kind) | Node served | Go gaps | Rust gaps | Python gaps | Lisp gaps |
 |---|---|---|---|---|---|---|---|
-| `pi-coding-agent` | 931 | 312 | 920 | 260 | 260 | 260 | 260 |
+| `pi-coding-agent` | 933 | 313 | 922 | 260 | 260 | 260 | 260 |
 | `pi-tui` | 376 | 87 | 375 | 106 | 106 | 106 | 106 |
 | `pi-ai` | 114 | 208 | 114 | 82 | 82 | 82 | 82 |
 | `pi-ai/compat` | 176 | 215 | 176 | 141 | 141 | 141 | 141 |
@@ -664,6 +664,7 @@ None.
 | `SettingsManager.getPromptTemplatePaths` | 0 | served | native:SettingsManager.GetPromptTemplatePaths | native:SettingsManager::get_prompt_template_paths | native:SettingsManager.get_prompt_template_paths | native:pig:settings-get-prompt-template-paths |
 | `SettingsManager.getProviderRetrySettings` | 0 | served | native:SettingsManager.GetProviderRetrySettings | native:SettingsManager::get_provider_retry_settings | native:SettingsManager.get_provider_retry_settings | native:pig:settings-get-provider-retry-settings |
 | `SettingsManager.getQuietStartup` | 0 | served | native:SettingsManager.GetQuietStartup | native:SettingsManager::get_quiet_startup | native:SettingsManager.get_quiet_startup | native:pig:settings-get-quiet-startup |
+| `SettingsManager.getRadiusIntroShown` | 0 | served | divergence:D2 | divergence:D2 | divergence:D2 | divergence:D2 |
 | `SettingsManager.getRetryEnabled` | 0 | served | native:SettingsManager.GetRetryEnabled | native:SettingsManager::get_retry_enabled | native:SettingsManager.get_retry_enabled | native:pig:settings-get-retry-enabled |
 | `SettingsManager.getRetrySettings` | 0 | served | native:SettingsManager.GetRetrySettings | native:SettingsManager::get_retry_settings | native:SettingsManager.get_retry_settings | native:pig:settings-get-retry-settings |
 | `SettingsManager.getSessionDir` | 0 | served | native:SettingsManager.GetSessionDir | native:SettingsManager::get_session_dir | native:SettingsManager.get_session_dir | native:pig:settings-get-session-dir |
@@ -732,6 +733,7 @@ None.
 | `SettingsManager.setProjectTrusted` | 0 | served | native:SettingsManager.SetProjectTrusted | native:SettingsManager::set_project_trusted | native:SettingsManager.set_project_trusted | native:pig:settings-set-project-trusted |
 | `SettingsManager.setPromptTemplatePaths` | 0 | served | native:SettingsManager.SetPromptTemplatePaths | native:SettingsManager::set_prompt_template_paths | native:SettingsManager.set_prompt_template_paths | native:pig:settings-set-prompt-template-paths |
 | `SettingsManager.setQuietStartup` | 0 | served | native:SettingsManager.SetQuietStartup | native:SettingsManager::set_quiet_startup | native:SettingsManager.set_quiet_startup | native:pig:settings-set-quiet-startup |
+| `SettingsManager.setRadiusIntroShown` | 0 | served | divergence:D2 | divergence:D2 | divergence:D2 | divergence:D2 |
 | `SettingsManager.setRetryEnabled` | 0 | served | native:SettingsManager.SetRetryEnabled | native:SettingsManager::set_retry_enabled | native:SettingsManager.set_retry_enabled | native:pig:settings-set-retry-enabled |
 | `SettingsManager.setSessionShareDestination` | 0 | served | native:SettingsManager.SetSessionShareDestination | native:SettingsManager::set_session_share_destination | native:SettingsManager.set_session_share_destination | native:pig:settings-set-session-share-destination |
 | `SettingsManager.setShellCommandPrefix` | 0 | served | native:SettingsManager.SetShellCommandPrefix | native:SettingsManager::set_shell_command_prefix | native:SettingsManager.set_shell_command_prefix | native:pig:settings-set-shell-command-prefix |

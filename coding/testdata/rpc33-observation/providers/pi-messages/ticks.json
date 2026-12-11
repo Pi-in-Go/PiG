@@ -1,5 +1,5 @@
 {
-  "piVersion": "1.9.0",
+  "piVersion": "1.9.1",
   "node": "v24.19.0",
   "scenarios": [
     {
@@ -115,7 +115,7 @@
         },
         "stopReason": "toolUse",
         "responseId": "r1",
-        "durationMs": 29
+        "durationMs": 49
       }
     },
     {
@@ -266,7 +266,7 @@
         },
         "stopReason": "toolUse",
         "responseId": "r1",
-        "durationMs": 1
+        "durationMs": 2
       }
     },
     {
@@ -892,7 +892,7 @@
         },
         "stopReason": "toolUse",
         "responseId": "r1",
-        "durationMs": 1
+        "durationMs": 2
       }
     },
     {
@@ -1537,7 +1537,7 @@
         },
         "stopReason": "toolUse",
         "responseId": "r1",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -1622,7 +1622,7 @@
         },
         "stopReason": "error",
         "errorMessage": "p stream ended without a terminal event",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -1694,7 +1694,7 @@
         },
         "stopReason": "error",
         "errorMessage": "Unterminated string in JSON at position 32 (line 1 column 33)",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -1763,7 +1763,7 @@
         "stopReason": "error",
         "errorMessage": "backend failed",
         "responseId": "r2",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -1838,7 +1838,7 @@
         },
         "stopReason": "error",
         "errorMessage": "p stream ended without a terminal event",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -1973,7 +1973,7 @@
         },
         "stopReason": "error",
         "errorMessage": "Expected ',' or '}' after property value in JSON at position 20 (line 1 column 21)",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -2036,7 +2036,7 @@
         },
         "stopReason": "error",
         "errorMessage": "Unexpected token 'o', \"oops\" is not valid JSON",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -2151,7 +2151,7 @@
         },
         "stopReason": "error",
         "errorMessage": "Unexpected non-whitespace character after JSON at position 17 (line 2 column 1)",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -2226,7 +2226,7 @@
         },
         "stopReason": "error",
         "errorMessage": "body failed",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {

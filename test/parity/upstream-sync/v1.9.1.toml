@@ -1,0 +1,213 @@
+from = "1.9.0"
+to = "1.9.1"
+
+[[files]]
+path = "packages/ai/src/utils/version.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.1] Package version constant; PiG derives coding.UpstreamVersion from .upstream/pin."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/bundle.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_bundle_test.go#TestLazyChunksBuildsALiteralImportAsAChunkUnderLazyItsSharedModulesInAChunkTheScriptPreloads"]
+rationale = "[v1.9.1] Ported esbuild lazy page modules, chord:base-entry resolver, and Windows path normalization."
+
+[[files]]
+path = "packages/chord/src/node/surfaces/web.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/app/app_surfaces_test.go"]
+rationale = "[v1.9.1] Ported GET /_chord/web/lazy/:file chunk serving."
+
+[[files]]
+path = "packages/chord/src/web/page.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:chord/nextnode/surfaces/surfaces_pagescripts_proof_test.go"]
+rationale = "[v1.9.1] Ported modulepreload links and type=module base bundle script tag."
+
+[[files]]
+path = "packages/coding-agent/src/core/agent-session.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/session_sections_test.go"]
+rationale = "[v1.9.1] Ported <model> prompt section and dynamic patching on SetModel/CycleModel."
+
+[[files]]
+path = "packages/coding-agent/src/core/extensions/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.1] TypeScript barrel re-export of SystemPromptModel."
+
+[[files]]
+path = "packages/coding-agent/src/core/extensions/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:coding/session_prompt_options_version_test.go"]
+rationale = "[v1.9.1] Ported SystemPromptModel in coding/extension/system_prompt_options.go."
+
+[[files]]
+path = "packages/coding-agent/src/core/model-resolver.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/credential_refresh_hang_upstream_test.go"]
+rationale = "[v1.9.1] Updated defaultModelPerProvider.radius to deepseek-v4.1-flash."
+
+[[files]]
+path = "packages/coding-agent/src/core/settings-manager.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/settings_accessors_roundtrip_test.go#TestSettingsManagerRadiusIntroShown"]
+rationale = "[v1.9.1] Ported GetRadiusIntroShown and SetRadiusIntroShown accessors."
+
+[[files]]
+path = "packages/coding-agent/src/core/settings-schema.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/settings_accessors_roundtrip_test.go#TestSettingsManagerRadiusIntroShown"]
+rationale = "[v1.9.1] Ported radiusIntroShown global setting field."
+
+[[files]]
+path = "packages/coding-agent/src/core/system-prompt.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:internal/codingagent/prompts/sections_test.go"]
+rationale = "[v1.9.1] Ported <model> section before <cwd> in system prompt builder."
+
+[[files]]
+path = "packages/coding-agent/src/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.1] TypeScript barrel re-export."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/easter-egg-3d.lazy.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.1] Radius startup morph intentionally omitted under D2 and D87."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/easter-egg-3d.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.1] Radius startup morph intentionally omitted under D2 and D87."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/components/easter-egg-radius.ts"
+change = "added"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.1] Pi-logo-to-Radius promotional startup morph and /radius replay intentionally omitted under D2 and D87."
+
+[[files]]
+path = "packages/coding-agent/src/modes/interactive/interactive-mode.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.1] Interactive startup Radius promotional morph and /radius replay intentionally omitted under D2 and D87; clean /login preserved."
+
+[[files]]
+path = "packages/coding-agent/src/package-manager-cli.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.1] Node/Bun global-install shebang preservation applies only to npm/bun JS launchers, not the standalone Go binary."
+
+[[files]]
+path = "packages/durable/src/codemode/describe.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/codemode/describe_test.go"]
+rationale = "[v1.9.1] Ported per-tool code-mode namespace resolution."
+
+[[files]]
+path = "packages/durable/src/env/index.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"]
+rationale = "[v1.9.1] Ported FileSearch interface and options types."
+
+[[files]]
+path = "packages/durable/src/harness/registry.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/harness_registry_test.go"]
+rationale = "[v1.9.1] Ported per-tool code-mode namespaces and untagged prompt section keys."
+
+[[files]]
+path = "packages/durable/src/harness/types.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:durable/harness/harness_registry_test.go"]
+rationale = "[v1.9.1] Ported ToolRegistration namespace and untagged section key types."
+
+[[files]]
+path = "packages/env/src/file-search.ts"
+change = "added"
+disposition = "ported"
+evidence = ["test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"]
+rationale = "[v1.9.1] Ported fuzzy file search client API and match marks."
+
+[[files]]
+path = "packages/env/src/index.ts"
+change = "modified"
+disposition = "designed-out"
+evidence = []
+rationale = "[v1.9.1] TypeScript barrel re-export."
+
+[[files]]
+path = "packages/env/src/list-files.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/file_search_test.go#TestOpenFileSearchRemoteAndLocal"]
+rationale = "[v1.9.1] Ported shared file listing and search helpers."
+
+[[files]]
+path = "packages/env/src/remote-env.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/kept_terminal_test.go#TestKeptTerminalOpenListAttachWriteResizeForegroundClose"]
+rationale = "[v1.9.1] Ported kept terminals and file search methods on RemoteEnv."
+
+[[files]]
+path = "packages/env/src/ssh.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/kept_terminal_test.go#TestKeptTerminalOpenListAttachWriteResizeForegroundClose"]
+rationale = "[v1.9.1] Ported SSH transport support for kept terminals and file search."
+
+[[files]]
+path = "packages/env/src/terminal.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:env/kept_terminal_test.go#TestKeptTerminalOpenListAttachWriteResizeForegroundClose"]
+rationale = "[v1.9.1] Ported kept terminals client API."
+
+[[files]]
+path = "packages/mcp/src/transports/stdio.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:mcp/stdio_test.go"]
+rationale = "[v1.9.1] Ported stdio close deadline pipe teardown and Windows exit tree kill."
+
+[[files]]
+path = "packages/tui/src/components/markdown.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/markdown_test.go"]
+rationale = "[v1.9.1] Ported streaming inline markdown lexing."
+
+[[files]]
+path = "packages/tui/src/utils.ts"
+change = "modified"
+disposition = "ported"
+evidence = ["test:tui/widthx/box_drawing_width_test.go"]
+rationale = "[v1.9.1] Ported box-drawing visible-width fast path."
+

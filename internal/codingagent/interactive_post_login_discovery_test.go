@@ -28,7 +28,7 @@ func TestPostLoginModelSelectionRules(t *testing.T) {
 		{"empty no default", "custom", nil, "", `, but no default model is configured for provider "custom". Use /model to select a model.`},
 		{"empty catalog", "openai", nil, "", ", but no models are available for that provider. Use /model to select a model."},
 		{"missing default", "openai", []string{"other"}, "", `, but its default model "` + providerDefault("openai") + `" is not available. Use /model to select a model.`},
-		{"radius default", "radius", []string{"fast", "balanced"}, "balanced", ""},
+		{"radius default", "radius", []string{"fast", "deepseek-v4.1-flash"}, "deepseek-v4.1-flash", ""},
 		{"radius catalog order", "radius", []string{"powerful", "fast"}, "powerful", ""},
 		{"llama empty", "llama.cpp", nil, "", ". No llama.cpp models are available. Use /llama to download or load a model, then /model to select it."},
 		{"llama loaded", "llama.cpp", []string{"local"}, "", ""},

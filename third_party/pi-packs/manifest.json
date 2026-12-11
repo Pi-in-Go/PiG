@@ -1,54 +1,54 @@
 {
-	"commit": "1a6ac0bd5f435e21e35f1f9314ac24765664820d",
-	"version": "1.9.0",
-	"package_version": "1.9.0",
+	"commit": "85d8aa1104042064da11f68c1f77cbd931dbb769",
+	"version": "1.9.1",
+	"package_version": "1.9.1",
 	"license": {
 		"file": "LICENSE",
 		"sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7",
 		"text": "Pi's LICENSE at the pinned commit"
 	},
 	"packs": {
-		"earendil-works-chord-1.9.0.tgz": {
+		"earendil-works-chord-1.9.1.tgz": {
 			"name": "@earendil-works/chord",
-			"version": "1.9.0",
+			"version": "1.9.1",
 			"license": "MIT",
-			"bytes": 4421481,
-			"integrity": "sha512-ocnbJT25rZ6F/lrMEiyo4BDt9NU7V+C95TkAsFRt+W3i2syyd52YBwvTFhC/5sxsof5JvLS2t09r3OjWxCkL8g=="
+			"bytes": 4429109,
+			"integrity": "sha512-lnKKkVTbUOTk4O/rJt2RTDd0RHL8LUd5BloPrWUNCVPpN/uf+iUZzIfwugcGo2YkmPPlg4C/tiAXa93XWH2JnQ=="
 		},
-		"earendil-works-pi-ai-1.9.0.tgz": {
+		"earendil-works-pi-ai-1.9.1.tgz": {
 			"name": "@earendil-works/pi-ai",
-			"version": "1.9.0",
+			"version": "1.9.1",
 			"license": "MIT",
-			"bytes": 973554,
-			"integrity": "sha512-9KCbKoXv6a79bButLXfH0qShNkpVo1H4HSJYt2vd1jTvi8UZUb9TpCozy9kydn+JbAKW2e6QJ5LCF0veyPzdqQ=="
+			"bytes": 973662,
+			"integrity": "sha512-FggSmghKAXQ6eV+Miyh92BND/T8/4ovgffeQfdylMNHtu9Rfw06ziRUtPhByNKPGKnOphytIyrHzFZZl6pkLdQ=="
 		},
-		"earendil-works-pi-codemode-1.9.0.tgz": {
+		"earendil-works-pi-codemode-1.9.1.tgz": {
 			"name": "@earendil-works/pi-codemode",
-			"version": "1.9.0",
+			"version": "1.9.1",
 			"license": "MIT",
 			"bytes": 147320,
-			"integrity": "sha512-AWPuvCBXKFQvoQIYY0o+nx2/9F5vqveqeetRl9zqLYssIqZITs1YYLfBKXnYBTebp/pbHE/uCF78FbZoST9AQA=="
+			"integrity": "sha512-hl5xmJAuHgJFcn/5L3TXqu3ylsJDyskHrwGEQXDt9YLE7PB6764hwUrkjyrc9XaD30Cs/bO+rwy99fFlW3Fg8w=="
 		},
-		"earendil-works-pi-durable-1.9.0.tgz": {
+		"earendil-works-pi-durable-1.9.1.tgz": {
 			"name": "@earendil-works/pi-durable",
-			"version": "1.9.0",
+			"version": "1.9.1",
 			"license": "MIT",
-			"bytes": 1131062,
-			"integrity": "sha512-TneNJdOxRQJFRBknHBSWwAVWSxnl3Z10iPkKvHNz2koI1XmFZpCkiA60sg3QA66l2wBOvyhPCZtM3d2ZUzPygw=="
+			"bytes": 1133886,
+			"integrity": "sha512-O6miezd1GCO+7y3JDNTBqKhINDqFp2/3VuCpUNw/kRxJpblCeV0WmunzE101+bZvFiQPmKGffYGQxVkmS17YGA=="
 		},
-		"earendil-works-pi-schema-1.9.0.tgz": {
+		"earendil-works-pi-schema-1.9.1.tgz": {
 			"name": "@earendil-works/pi-schema",
-			"version": "1.9.0",
+			"version": "1.9.1",
 			"license": "MIT",
-			"bytes": 145263,
-			"integrity": "sha512-KKYboNWHuV0X47B5vSI+/L5Z00xvw+Qv/GEMX+LwzDhPyZSA2uViW5Up8w9iNn6qysmcPkvsSF9owNOWMNpojw=="
+			"bytes": 145274,
+			"integrity": "sha512-ytlBmE+JpuitEl0Hx41mMIt1h5T9yqBd89uF8Q4KLpvibXOa58VSGEBV6X6b3WNQ2lcLZ9fENT7Yt0upiTpzCg=="
 		},
-		"earendil-works-pi-telemetry-1.9.0.tgz": {
+		"earendil-works-pi-telemetry-1.9.1.tgz": {
 			"name": "@earendil-works/pi-telemetry",
-			"version": "1.9.0",
+			"version": "1.9.1",
 			"license": "MIT",
-			"bytes": 51970,
-			"integrity": "sha512-MJgw21PLcXRl2Gu1zLSgIY8zJIBum78+K548+qY5TIXuFDjrIk9IyMiLksbpGrA0sit94RFPASUClf8QSHRhwA=="
+			"bytes": 51971,
+			"integrity": "sha512-9uywDQ+U8pa9HXTTVKHPZkOpNFMQDstflmORF+jCCWLmquYcxkXnm70HgmAvCYStoN8VF7ktvJv99+Bso2ne7g=="
 		}
 	}
 }
