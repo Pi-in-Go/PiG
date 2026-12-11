@@ -882,6 +882,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-5eb8bb9](#bf-5eb8bb9) | `tool_search` and codemode `searchTools()` rank a tool that matches more of the query's distinct terms, in… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-5ec5204](#bf-5ec5204) | fix(durable/core): join split surrogates through jv.AppendConcat, not byte slices | PiG's own defect | All platforms | Unreleased |
 | [BF-5ec5f5f](#bf-5ec5f5f) | The built-in bash, read and list tool cards now show an image block that has no MIME type as `[Image… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-5ef0da7](#bf-5ef0da7) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-5efaf92](#bf-5efaf92) | The embedded Node runtime and the packed Go, Rust, Python and Lisp SDK bundles were not regenerated when… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-5f03fa4](#bf-5f03fa4) | An extension that a child agent session's resource loader loads now receives the session's events, as in Pi… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-5f03fa4-2](#bf-5f03fa4-2) | The contexts of those extensions read the child session: `ctx.model`, `ctx.scopedModels` (the session's… | PiG's own defect | All platforms | 0.5.2 |
@@ -14542,6 +14543,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `5ec5f5f282` (2026-10-09)
 - **Tests:** `internal/codingagent/render_utils_pi_test.go::TestRenderUtilsReplaceTabsAndTextOutputMatchPi`
 - **Release note:** The built-in bash, read and list tool cards now show an image block that has no MIME type as `[Image: [image/unknown]]`, as Pi's `getTextOutput` does. They previously showed `[Image: []]`.
+
+### BF-5ef0da7
+
+**Fix in shipped code**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix in shipped code
+- **Root cause:** - Add radiusIntroShown to internal/codingagent/configschema/settings.go and regenerate docs/schemas/* (make generate-schemas). - Remove direct tui.IsKeyRelease call from pig_logo_animation.go (TUI filters key releases via tui.ShouldDeliverKey) and update pig_startup_splash_test.go. - Seed radiusIntroShown:true in name_handler_sleep_tmux_test.go and extension_upgrade_startup_test.go so fresh-home startup tests are not perturbed by the one-time splash. - Remove stray blank line in changelog.d/pi-v191-.md.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `5ef0da7875` (2026-12-11)
+- **Tests:** `coding/cli/extension_upgrade_startup_test.go::TestInteractiveStartupAsksToUpgrade`, `internal/codingagent/pig_startup_splash_test.go::TestStartupSplashSkipOnKeypressAndAutoClose`
 
 ### BF-5efaf92
 

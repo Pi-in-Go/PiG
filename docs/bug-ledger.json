@@ -23623,6 +23623,28 @@
       ]
     },
     {
+      "id": "BF-5ef0da7",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Add radiusIntroShown to internal/codingagent/configschema/settings.go and regenerate docs/schemas/* (make generate-schemas). - Remove direct tui.IsKeyRelease call from pig_logo_animation.go (TUI filters key releases via tui.ShouldDeliverKey) and update pig_startup_splash_test.go. - Seed radiusIntroShown:true in name_handler_sleep_tmux_test.go and extension_upgrade_startup_test.go so fresh-home startup tests are not perturbed by the one-time splash. - Remove stray blank line in changelog.d/pi-v191-.md.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "5ef0da7875",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "coding/cli/extension_upgrade_startup_test.go::TestInteractiveStartupAsksToUpgrade",
+        "internal/codingagent/pig_startup_splash_test.go::TestStartupSplashSkipOnKeypressAndAutoClose"
+      ]
+    },
+    {
       "id": "BF-5efaf92",
       "title": "The embedded Node runtime and the packed Go, Rust, Python and Lisp SDK bundles were not regenerated when…",
       "symptom": "The embedded Node runtime and the packed Go, Rust, Python and Lisp SDK bundles were not regenerated when `sendUserMessage` gained `expandPromptTemplates` and the Node theme gained `sourceInfo`, so shipped Node extensions saw no `ctx.ui.theme.sourceInfo` and the packed Lisp SDK rejected `:expand-prompt-templates`.",
