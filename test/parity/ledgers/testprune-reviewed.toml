@@ -83,3 +83,17 @@ commit = "a368bf8f8c"
 class = "CITE"
 cite = "packages/env/src/remote-env.ts:1"
 reason = "RemoteExecutionEnv.JoinPath uses the remote daemon's OS path separator (\\ on Windows, / on Unix); compare against filepath.FromSlash."
+
+[[entry]]
+path = "coding/extension/builtin/codemode/reach_describe_test.go"
+commit = "659bbe2f61"
+class = "CITE"
+cite = "packages/coding-agent/src/extensions/codemode/execute.lazy.ts:1"
+reason = "Pi v1.10.0 (d3a56cf94) updated codemode reachesTools to return empty while waiting on pending namespaces directly."
+
+[[entry]]
+path = "coding/mcp_session_upstream_test.go"
+commit = "659bbe2f61"
+class = "CITE"
+cite = "packages/coding-agent/src/core/radius-mcp.ts:1"
+reason = "Pi v1.10.0 (d3a56cf94) updated MCP extension pending namespace declarations and connecting status in agent-session-mcp tests."
