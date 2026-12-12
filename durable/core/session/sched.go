@@ -522,13 +522,17 @@ func (s *Scheduler) Resume() {
 // again at once, and may make blocked tasks runnable.
 func (s *Scheduler) RegistryChanged() {
 	s.notifyBlocked()
-	s.sleeping.Range(func(id ID) bool {
-		if rec, live := s.live.get(id); live && isGateSleep(rec) {
-			s.gateWoken.Add(id)
-			s.runnable.Add(id)
+	for _, chunk := range s.sleeping.chunks {
+		for _, item := range chunk {
+			if !item.live {
+				continue
+			}
+			if rec, live := s.live.get(item.key); live && isGateSleep(rec) {
+				s.gateWoken.Add(item.key)
+				s.runnable.Add(item.key)
+			}
 		}
-		return true
-	})
+	}
 	s.kick()
 }
 

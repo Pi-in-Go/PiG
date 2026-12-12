@@ -2506,13 +2506,22 @@ func (t *TuiMainScreen) applyLineResetsCachedWithCursor(lines []string, cursorRo
 			line = widthx.ResolveFakeCursorLine(line, t.showHardwareCursor)
 		}
 		t.resetLinesBuilt++
-		out[i] = widthx.ApplyLineReset(stripOsc133ZonePrefix(line))
-		if ids := extractKittyImageIDs(out[i]); len(ids) > 0 {
-			if kittyIDs == nil {
-				kittyIDs = make(map[int][]int)
+		cleaned := stripOsc133ZonePrefix(line)
+		reset := widthx.ApplyLineReset(cleaned)
+		if reset == cleaned {
+			if ids := extractKittyImageIDs(reset); len(ids) > 0 {
+				if kittyIDs == nil {
+					kittyIDs = make(map[int][]int)
+				}
+				kittyIDs[i] = ids
 			}
-			kittyIDs[i] = ids
+		} else if strings.Contains(cleaned, widthx.CursorMarker) && widthx.IsImageLine(reset) {
+			// Mirrors upstream TuiMainScreen (tui-main-screen.ts:260,395,646): prepareLine strips CURSOR_MARKER
+			// before fullRender/doRender checks isImageLine to decide whether to append SEGMENT_RESET,
+			// while kittyRows is only populated when the pre-prepared line was already an image line.
+			reset = strings.TrimSuffix(reset, widthx.SegmentReset)
 		}
+		out[i] = reset
 	}
 	t.resetKittyWork = t.resetKittyIDs
 	t.resetKittyIDs = kittyIDs
