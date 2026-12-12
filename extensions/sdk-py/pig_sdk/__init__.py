@@ -5274,7 +5274,7 @@ class Extension:
             try:
                 self._call("settlePendingNamespace", args)
             except Exception:
-                pass
+                return  # best-effort settle when host connection is already closing
 
         if ready is not None:
             if hasattr(ready, "add_done_callback"):

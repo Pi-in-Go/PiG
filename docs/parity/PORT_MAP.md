@@ -999,6 +999,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/chord/src/node/http/router.ts` | `chord/nextnode/http/router.go`, `chord/nextnode/http/websocket.go` (WebSocketHandle) | ✅ |
 | `packages/chord/src/node/http/upgrades.ts` | `chord/nextnode/http/upgrades.go` (Pi 5f89cc0a7df6: the link's `opened(close)`, close = end(upgraded) as revocation does: Terminate, then the link's seal; chord/nextnode/http/upgrades_test.go TestTheLinksEndpointGivesOpenedWhatTerminatesThatLinkAtOnceTheOthersStayOpen. The hook's returned function is attached before the hook runs (Node emits a terminated socket's close on a later turn; a Go goroutine can emit it first): TestTheLinksEndpointRunsWhatOpenedReturnedWhenItEndedTheLinkBeforeReturning) | ✅ |
 | `packages/chord/src/node/plugins/build.ts` | `chord/nextnode/plugins/build/build_facet.go (scoped CSS modules through ScopeCSSModule, url() assets of stylesheets in a browser build), chord/nextnode/plugins/build/build_sourcemap.go`, `chord/nextnode/plugins/model/model_built.go` | 🟡 |
+| `packages/chord/src/node/plugins/published-exports.ts` | `chord/nextnode/plugins/build/build_published_exports.go` | 🟡 |
 | `packages/chord/src/node/plugins/discover.ts` | `chord/nextnode/plugins/model/model_discover.go` | 🟡 |
 | `packages/chord/src/node/plugins/evaluate.ts` | `chord/nextnode/plugins/plugins_pluginfile.go (pluginFile outside a facet script); Pi's file runs verbatim in the Node subprocess: chord/nextnode/plugins/node/pi/chord/src/node/plugins/evaluate.ts, node/host.mjs` | ✅ |
 | `packages/chord/src/node/plugins/index.ts` | `(barrel: Go imports the package)` | n/a |
@@ -1215,6 +1216,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/durable/src/harness/submissions.ts` | `durable/harness/submissions.go` | ✅ |
 | `packages/durable/src/harness/task-graph.ts` | `durable/harness/task_graph.go` | ✅ |
 | `packages/durable/src/harness/tool.ts` | `durable/harness/tool.go`, `durable/harness/tool_nested.go` | 🟡 |
+| `packages/durable/src/harness/namespaces.ts` | `(partial: pending durable harness namespaces)` | 🟡 |
 | `packages/durable/src/harness/transcript.ts` | `durable/harness/transcript.go` | ✅ |
 | `packages/durable/src/harness/types.ts` | `durable/harness/types.go`, `durable/harness_types.go`, `durable/harness/agent.go`, `durable/tasks.go`, `durable/signals.go`, `durable/harness/registry.go; Pi 5e24c6b1: ToolNamespace and Extension.Namespace (durable/harness_types.go)` | 🟡 |
 | `packages/durable/src/harness/usage.ts` | `durable/harness/usage.go` | ✅ |
@@ -1310,6 +1312,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/env/src/file-search.ts` | `env/file_search.go` | ✅ |
 | `packages/env/src/errors.ts` | `env/errors.go` | ✅ |
 | `packages/env/src/index.ts` | `(re-export barrel: the exports are the Go package surface)` | n/a |
+| `packages/env/src/paths.ts` | `(partial: platform paths shared with p4)` | 🟡 |
 | `packages/env/src/remote-env.ts` | `env/remote_env.go + env/paths.go` | ✅ |
 | `packages/env/src/ssh.ts` | `env/ssh.go` | 🟡 |
 | `packages/env/src/terminal.ts` | `env/terminal.go` | ✅ |

@@ -1,3 +1,4 @@
+// pi: packages/chord/src/node/plugins/published-exports.ts
 package build
 
 import (
