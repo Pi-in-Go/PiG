@@ -55,8 +55,8 @@ func TestPostLoginModelBranches(t *testing.T) {
 		{name: "no default", provider: "custom", models: []string{"first"}, wantError: `Saved API key for Provider, but no default model is configured for provider "custom". Use /model to select a model.`},
 		{name: "no models", provider: "opencode-go", defaultID: "kimi-k2.6", wantError: "Saved API key for Provider, but no models are available for that provider. Use /model to select a model."},
 		{name: "missing default", provider: "opencode-go", defaultID: "kimi-k2.6", models: []string{"other"}, wantError: `Saved API key for Provider, but its default model "kimi-k2.6" is not available. Use /model to select a model.`},
-		{name: "radius prefers balanced", provider: "radius", defaultID: "balanced", models: []string{"z-first", "balanced"}, wantID: "balanced"},
-		{name: "radius catalog order", provider: "radius", defaultID: "balanced", models: []string{"z-first", "a-last"}, wantID: "z-first"},
+		{name: "radius prefers deepseek-v4.1-flash", provider: "radius", defaultID: "deepseek-v4.1-flash", models: []string{"z-first", "deepseek-v4.1-flash"}, wantID: "deepseek-v4.1-flash"},
+		{name: "radius catalog order", provider: "radius", defaultID: "deepseek-v4.1-flash", models: []string{"z-first", "a-last"}, wantID: "z-first"},
 		{name: "llama empty", provider: "llama.cpp", wantError: "Saved API key for Provider. No llama.cpp models are available. Use /llama to download or load a model, then /model to select it."},
 		{name: "llama loaded", provider: "llama.cpp", models: []string{"loaded"}},
 	} {

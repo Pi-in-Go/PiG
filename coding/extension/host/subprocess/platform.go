@@ -26,6 +26,15 @@ func resolveSocketDirForGOOS(goos, xdgRuntimeDir, tmpDir, systemTempDir string, 
 	return filepath.Join(tmpDir, fmt.Sprintf("pig-%d", uid))
 }
 
+// isXDGRuntimeSocketBase reports whether base is the socket directory derived
+// from xdgRuntimeDir on Unix.
+func isXDGRuntimeSocketBase(goos, base, xdgRuntimeDir string) bool {
+	if goos == "windows" || xdgRuntimeDir == "" {
+		return false
+	}
+	return filepath.Clean(base) == filepath.Join(xdgRuntimeDir, "pig")
+}
+
 // socketRuntimeDirPrefix is the os.MkdirTemp prefix of a Host's private runtime directory.
 const socketRuntimeDirPrefix = "h"
 

@@ -164,6 +164,9 @@ func TestInteractiveStartupAsksToUpgrade(t *testing.T) {
 	binary := buildPigBinaryForSignalTest(t)
 	t.Run("yes", func(t *testing.T) {
 		home, agentDir, extension := startupDriftFixture(t)
+		if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"radiusIntroShown":true}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		session := startSpriteSession(t, binary, filepath.Join(home, "pig"), agentDir)
 		session.await("asking", 0, "Run pig extension upgrade ")
 		session.await("the question", 0, "now? [y/N] ")
@@ -176,6 +179,9 @@ func TestInteractiveStartupAsksToUpgrade(t *testing.T) {
 	})
 	t.Run("no", func(t *testing.T) {
 		home, agentDir, extension := startupDriftFixture(t)
+		if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"radiusIntroShown":true}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		session := startSpriteSession(t, binary, filepath.Join(home, "pig"), agentDir)
 		session.await("the question", 0, "now? [y/N] ")
 		session.send("\r")

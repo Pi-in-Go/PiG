@@ -85,6 +85,9 @@ def new_extension() -> pig_sdk.Extension:
 		return string(out), err
 	}
 	home, agentDir := filepath.Join(work, "home"), filepath.Join(work, "agent")
+	if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"radiusIntroShown":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	// tmux runs a command given as separate arguments itself, without a shell, so the pane's process is pig. new-session prints its process
 	// ID, which is also the ID of the terminal session that pig leads.
 	created, err := tmux("new-session", "-d", "-P", "-F", "#{pane_pid}", "-s", "pig", "-x", "120", "-y", "40", "-c", filepath.Join(work, "cwd"),

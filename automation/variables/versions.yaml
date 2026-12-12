@@ -6,9 +6,9 @@ node-extension-floor: 22.13.0
 rust: 1.97.1
 npm: 12.2.1
 pi:
-  ref: v1.9.0
-  commit: 1a6ac0bd5f435e21e35f1f9314ac24765664820d
-  package: 1.9.0
-  version: 1.9.0
+  ref: v1.9.1
+  commit: 85d8aa1104042064da11f68c1f77cbd931dbb769
+  package: 1.9.1
+  version: 1.9.1
 sbcl: 2.6.9
 tinygo: 0.44.0

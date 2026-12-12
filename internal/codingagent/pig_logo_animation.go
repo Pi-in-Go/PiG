@@ -901,6 +901,10 @@ type pigLogoAnimationOptions struct {
 	logoRow    int
 	// clearColumns and clearRows are the cells of the clicked logo, which the 3D pig replaces: the head's, or the text mark's.
 	clearColumns, clearRows int
+	// autoCloseAfter, when positive, automatically triggers the reverse exit after this many seconds.
+	autoCloseAfter float64
+	// skipOnAnyKey dismisses the overlay immediately on any keypress or click and shows the skip hint.
+	skipOnAnyKey bool
 }
 
 type logoExit struct {
@@ -1035,6 +1039,9 @@ func (a *pigLogoAnimation) startTimer(parent context.Context, spawn func(func())
 }
 
 func (a *pigLogoAnimation) tick(requestRender func()) {
+	if a.exit == nil && a.options.autoCloseAfter > 0 && a.elapsed() >= a.options.autoCloseAfter {
+		a.close()
+	}
 	if (a.exit != nil && a.exitProgress() >= 1) || a.now().Sub(a.lastRender) > time.Second {
 		a.finish()
 		return
@@ -1073,6 +1080,12 @@ func (a *pigLogoAnimation) close() {
 }
 
 func (a *pigLogoAnimation) HandleInput(data string) {
+	if a.options.skipOnAnyKey {
+		if data != "" {
+			a.finish()
+		}
+		return
+	}
 	keybindings := tui.GetKeybindings()
 	if keybindings.Matches(data, "tui.select.cancel") || keybindings.Matches(data, "app.clear") {
 		a.close()
@@ -1081,7 +1094,11 @@ func (a *pigLogoAnimation) HandleInput(data string) {
 
 func (a *pigLogoAnimation) HandleMouse(event tui.TuiMouseEvent) *tui.TuiMouseDispatchResult {
 	if event.Type == tui.MouseClick {
-		a.close()
+		if a.options.skipOnAnyKey {
+			a.finish()
+		} else {
+			a.close()
+		}
 	}
 	render := false
 	return &tui.TuiMouseDispatchResult{Handled: true, Render: &render}
@@ -1387,13 +1404,18 @@ func (a *pigLogoAnimation) hint(width, height int, alpha float64, background log
 	if alpha <= 0 {
 		return nil
 	}
-	key := "escape"
-	if keys := tui.GetKeybindings().GetKeys("tui.select.cancel"); len(keys) > 0 {
-		key = keys[0]
+	var key, text string
+	if a.options.skipOnAnyKey {
+		key = "any key"
+		text = key + " to skip"
+	} else {
+		key = "escape"
+		if keys := tui.GetKeybindings().GetKeys("tui.select.cancel"); len(keys) > 0 {
+			key = keys[0]
+		}
+		key = tui.FormatKeyText(key, false)
+		text = key + " to return"
 	}
-	key = tui.FormatKeyText(key, false)
-	text := key + " to return"
-	// Pi measures the hint in UTF-16 code units; the key names and the text are ASCII.
 	if len(text) > width {
 		return nil
 	}

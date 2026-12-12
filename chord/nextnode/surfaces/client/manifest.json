@@ -1,9 +1,9 @@
 {
-	"commit": "1a6ac0bd5f435e21e35f1f9314ac24765664820d",
-	"pin": "1a6ac0bd5f435e21e35f1f9314ac24765664820d",
+	"commit": "85d8aa1104042064da11f68c1f77cbd931dbb769",
+	"pin": "85d8aa1104042064da11f68c1f77cbd931dbb769",
 	"patches": [],
-	"piSchema": "1.9.0",
-	"piTelemetry": "1.9.0",
+	"piSchema": "1.9.1",
+	"piTelemetry": "1.9.1",
 	"react": {
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
@@ -1072,7 +1072,7 @@
 		},
 		{
 			"path": "pi/chord/src/web/page.ts",
-			"sha256": "204196bed91af1bd0fa6b780608ef6ca3b7ccf55f28320a79211ce09b352da99"
+			"sha256": "510905ba7d79d40c8cda6b5bcfbb242216aefa09a0767ce19d15bc8e8d72d217"
 		},
 		{
 			"path": "pi/chord/src/web/scripts.ts",
@@ -1128,7 +1128,7 @@
 		},
 		{
 			"path": "pi/node_modules/@earendil-works/pi-schema/package.json",
-			"sha256": "fbd078efcc9cd9c6ede9729bace1a7a269ca019ad96fc8acffd78cc6865ec75a"
+			"sha256": "5d65a7ba7c0b20cc43b32be290f1cb56367ddf5ee9592baf035b9a9f19bb986a"
 		},
 		{
 			"path": "pi/node_modules/@earendil-works/pi-schema/src/annotations.ts",
@@ -1192,7 +1192,7 @@
 		},
 		{
 			"path": "pi/node_modules/@earendil-works/pi-telemetry/package.json",
-			"sha256": "a963f873e774c4bc0131f0f74977cb56c04b901d260be2f21fdd14afba419d47"
+			"sha256": "a3d7140eb0270da880e045030d6f39c2ab822bddb585ba0284e9975cf2c35c48"
 		},
 		{
 			"path": "pi/node_modules/@earendil-works/pi-telemetry/src/index.ts",

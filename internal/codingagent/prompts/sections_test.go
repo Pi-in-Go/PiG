@@ -4,9 +4,11 @@ package prompts
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 )
 
 // Ported from system-prompt-updates.test.ts: patches replace only changed
@@ -59,5 +61,32 @@ func TestStructuredAddendumRetainsAgentAndCLIInstructions(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("addendum count = %d", count)
+	}
+}
+
+// Ported from packages/coding-agent/test/system-prompt.test.ts (#12969):
+// names the model before the working directory, also with a custom prompt.
+func TestBuildSystemPromptNamesModelBeforeCwd(t *testing.T) {
+	model := &extension.SystemPromptModel{ID: "qwen/qwen4-35b-a3b", Name: "Qwen4 35B A3B", Provider: "openrouter"}
+	prompt := BuildDefaultPrompt(Options{Cwd: "/tmp", Model: model, Tools: []string{}})
+	wantSub := "<model>\nYou are powered by the model Qwen4 35B A3B (id: qwen/qwen4-35b-a3b, provider: openrouter).\n</model>\n\n<cwd>"
+	if !strings.Contains(prompt, wantSub) {
+		t.Fatalf("prompt = %q, want substring %q", prompt, wantSub)
+	}
+
+	sameName := &extension.SystemPromptModel{ID: model.ID, Name: model.ID, Provider: model.Provider}
+	custom := BuildDefaultPrompt(Options{
+		CustomPrompt: "You are Exact.",
+		AppendMode:   "replace",
+		Cwd:          "/tmp",
+		Model:        sameName,
+	})
+	wantCustom := "You are Exact.\n\n<model>\nYou are powered by the model qwen/qwen4-35b-a3b (provider: openrouter).\n</model>\n\n<cwd>\n/tmp\n</cwd>"
+	if custom != wantCustom {
+		t.Fatalf("custom = %q, want %q", custom, wantCustom)
+	}
+
+	if strings.Contains(BuildDefaultPrompt(Options{Cwd: "/tmp"}), "<model>") {
+		t.Fatal("prompt without model must not contain <model>")
 	}
 }

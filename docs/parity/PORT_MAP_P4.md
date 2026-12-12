@@ -4,9 +4,9 @@
 
 Upstream `apps/p4` to `apps/piggy/` (`Pi-in-Go/piggy` submodule) file map.
 
-- **PiG upstream pin:** `v1.9.0` (`1a6ac0bd5f435e21e35f1f9314ac24765664820d`)
+- **PiG upstream pin:** `v1.9.1` (`85d8aa1104042064da11f68c1f77cbd931dbb769`)
 - **Piggy submodule pin:** `61bdcf6030a21d1ae3d395c0a0bd020f597f1ce6` (`apps/piggy/`)
-- **Piggy inventory upstream commit:** not recorded in Piggy `docs/parity/inventory/` at `61bdcf6030` (110 inventory rows cite 70 `apps/p4` files absent from `.upstream/current/apps/p4` at `v1.9.0`, including post-`v1.9.0` plugins `admin`; only files present at the pin have rows below).
+- **Piggy inventory upstream commit:** not recorded in Piggy `docs/parity/inventory/` at `61bdcf6030` (111 inventory rows cite 71 `apps/p4` files absent from `.upstream/current/apps/p4` at `v1.9.1`, including post-`v1.9.1` plugins `admin`; only files present at the pin have rows below).
 - **Generator:** `python3 automation/gen/gen-port-map-p4.py`
 
 Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / host-provided.
@@ -15,11 +15,11 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 
 ## Summary
 
-- **Upstream `apps/p4` non-test source files at `v1.9.0`:** 924
-- **Cited by Piggy inventory (1067 feature rows, 624 port overlay rows):** 346
-- **Inventory rows citing files absent at `v1.9.0`:** 110 rows across 70 files (omitted from tables below)
-- **Uncited (no inventory row cites the file, marked `⬜`):** 578
-- **Status breakdown:** `✅` 188 · `🟡` 84 · `⬜` 646 · `n/a` 6
+- **Upstream `apps/p4` non-test source files at `v1.9.1`:** 1041
+- **Cited by Piggy inventory (1067 feature rows, 624 port overlay rows):** 345
+- **Inventory rows citing files absent at `v1.9.1`:** 111 rows across 71 files (omitted from tables below)
+- **Uncited (no inventory row cites the file, marked `⬜`):** 696
+- **Status breakdown:** `✅` 187 · `🟡` 84 · `⬜` 764 · `n/a` 6
 
 ## `apps/p4/bench/`
 
@@ -125,7 +125,9 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/backup/backup-settings.tsx` | (not started) | ⬜ |
 | `apps/p4/plugins/backup/catch-up.ts` | `apps/piggy/internal/backup/contract.go`, `apps/piggy/internal/backup/server.go`, `apps/piggy/internal/backup/store.go` | ✅ |
 | `apps/p4/plugins/backup/chunked-remote.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/backup/commands.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/backup/contract.ts` | `apps/piggy/internal/backup/contract.go`, `apps/piggy/internal/runtime/plugins_p4_ops.go` | ✅ |
+| `apps/p4/plugins/backup/contract.web.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/backup/deletions.ts` | `apps/piggy/internal/backup/server.go` | ✅ |
 | `apps/p4/plugins/backup/device.ts` | `apps/piggy/internal/backup/store.go` | ✅ |
 | `apps/p4/plugins/backup/folder.ts` | `apps/piggy/internal/backup/targets.go` | ✅ |
@@ -135,6 +137,7 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/backup/plugin.ts` | `apps/piggy/internal/runtime/plugins_p4_ops.go` | 🟡 |
 | `apps/p4/plugins/backup/radius-remote.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/backup/radius.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/backup/restore-card.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/backup/restore.ts` | `apps/piggy/internal/backup/restore.go`, `apps/piggy/internal/runtime/backup_ops.go` | ✅ |
 | `apps/p4/plugins/backup/server-backup.ts` | `apps/piggy/internal/backup/server.go` | ✅ |
 | `apps/p4/plugins/backup/server.ts` | (no inventory row cites this file) | ⬜ |
@@ -267,7 +270,9 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/environments/contract.worker.ts` | `apps/piggy/internal/harness/environments/environments.go` | ✅ |
 | `apps/p4/plugins/environments/hosts.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/environments/keeper.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/environments/kept-terminals.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/environments/local-mode.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/environments/machine-settings-parts.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/environments/machines.ts` | `apps/piggy/internal/harness/environments/environments.go` | ✅ |
 | `apps/p4/plugins/environments/messages.ts` | (not started) | ⬜ |
 | `apps/p4/plugins/environments/node-process.ts` | (no inventory row cites this file) | ⬜ |
@@ -281,25 +286,37 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 
 | upstream | piggy | status |
 |---|---|---|
+| `apps/p4/plugins/files/answer.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/complete.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/contract.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/contract.web.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/crumbs.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/dotted.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/download.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/file-expansion.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/file-index.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/file-link.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/file-mention-web.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/file-mention.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/file-open.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/file-pane.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/file-path.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/file-preview.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/file-source.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/file-type.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/file-view.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/files-object.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/files-pane.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/files-rows.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/files-tree.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/folders.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/machine-files.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/media-viewer.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/messages.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/page-viewer.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/pdf-viewer.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/picker.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/picture-viewer.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/places.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/plugin.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/search.ts` | (no inventory row cites this file) | ⬜ |
@@ -308,10 +325,13 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/files/size.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/spot.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/start.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/text-viewer.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/transfer.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/upload-card.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/upload.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/uploads.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/viewer-load.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/files/viewer-pick.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/web.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/files/worker.ts` | (no inventory row cites this file) | ⬜ |
 
@@ -333,9 +353,11 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/harness/messages.ts` | (not started) | ⬜ |
 | `apps/p4/plugins/harness/pair.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/harness/plugin.ts` | `apps/piggy/internal/runtime/plugins_p4.go` | 🟡 |
+| `apps/p4/plugins/harness/reply.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/harness/runtime.ts` | `apps/piggy/internal/harness/runtime.go`, `apps/piggy/internal/runtime/durable_ops.go`, `apps/piggy/internal/runtime/runtime.go`, `apps/piggy/internal/runtime/workers.go` | ✅ |
 | `apps/p4/plugins/harness/senders.ts` | `apps/piggy/internal/harness/parts_helpers.go` | ✅ |
 | `apps/p4/plugins/harness/settings.ts` | `apps/piggy/internal/harness/settings.go` | ✅ |
+| `apps/p4/plugins/harness/tool-allowlist.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/harness/tool-names.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/harness/waits.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/harness/wakeups.ts` | `apps/piggy/internal/harness/wakeups.go` | ✅ |
@@ -416,6 +438,7 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 |---|---|---|
 | `apps/p4/plugins/mcp/command-line.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/mcp/connection.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/mcp/contract.server.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/mcp/contract.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/mcp/credential.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/mcp/mcp-server.ts` | (no inventory row cites this file) | ⬜ |
@@ -495,6 +518,8 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/prompt/messages.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/prompt/plugin.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/prompt/project-context.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/prompt/prompt-context-object.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/prompt/prompt-context.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/prompt/server.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/prompt/store.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/prompt/web.tsx` | (no inventory row cites this file) | ⬜ |
@@ -542,19 +567,21 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | upstream | piggy | status |
 |---|---|---|
 | `apps/p4/plugins/radius/account-machines.tsx` | (no inventory row cites this file) | ⬜ |
-| `apps/p4/plugins/radius/account-models.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/account-settings.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/radius/account-switches.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/account.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/channel.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/commands.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/connector.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/contract.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/enrollment-sheet.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/radius/kept-thing.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/machine-channels.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/machine-connections.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/machine-settings.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/machine.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/machines.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/radius/mcp-sync.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/messages.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/model-provider-settings.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/radius/model-provider.ts` | (no inventory row cites this file) | ⬜ |
@@ -614,7 +641,7 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/sessions/choice-checks.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/contract.ts` | `apps/piggy/internal/runtime/durable_ops.go`, `apps/piggy/internal/server/server.go`, `apps/piggy/internal/sessions/agent_thing.go`, `apps/piggy/internal/sessions/contract.go`, `apps/piggy/internal/sessions/own_agent.go`, `apps/piggy/internal/sessions/worker_conversation.go` | ✅ |
 | `apps/p4/plugins/sessions/contract.web.ts` | (not started) | ⬜ |
-| `apps/p4/plugins/sessions/contract.worker.ts` | `apps/piggy/internal/sessions/contract.go` | ✅ |
+| `apps/p4/plugins/sessions/conversation-location.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/defaults-form.tsx` | (not started) | ⬜ |
 | `apps/p4/plugins/sessions/defaults.ts` | `apps/piggy/internal/sessions/defaults.go`, `apps/piggy/internal/sessions/tables.go` | ✅ |
 | `apps/p4/plugins/sessions/facts.ts` | `apps/piggy/internal/sessions/facts.go` | ✅ |
@@ -633,6 +660,7 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/sessions/nearest-defaults.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/own-agent.ts` | `apps/piggy/internal/sessions/own_agent.go` | ✅ |
 | `apps/p4/plugins/sessions/pages.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/sessions/place.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/plugin.ts` | `apps/piggy/internal/runtime/plugins_p4.go` | 🟡 |
 | `apps/p4/plugins/sessions/presence.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/recent.ts` | (no inventory row cites this file) | ⬜ |
@@ -640,6 +668,7 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/sessions/reporter.ts` | `apps/piggy/internal/sessions/worker.go` | ✅ |
 | `apps/p4/plugins/sessions/server.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/session-access.ts` | `apps/piggy/internal/runtime/workers.go`, `apps/piggy/internal/sessions/session_access.go` | ✅ |
+| `apps/p4/plugins/sessions/session-agent.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/session-location.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/session-mark.tsx` | (not started) | ⬜ |
 | `apps/p4/plugins/sessions/session-tools.ts` | (no inventory row cites this file) | ⬜ |
@@ -649,9 +678,11 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/sessions/start-pass.ts` | `apps/piggy/internal/sessions/start_pass.go` | ✅ |
 | `apps/p4/plugins/sessions/start.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/status.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/sessions/stop.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/store.ts` | `apps/piggy/internal/sessions/store.go` | ✅ |
 | `apps/p4/plugins/sessions/sweep.ts` | `apps/piggy/internal/sessions/start_pass.go` | ✅ |
 | `apps/p4/plugins/sessions/tables.ts` | `apps/piggy/internal/sessions/tables.go` | ✅ |
+| `apps/p4/plugins/sessions/time-ago.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/tools.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/sessions/web.tsx` | `apps/piggy/internal/runtime/plugins_p4.go` | 🟡 |
 | `apps/p4/plugins/sessions/worker.ts` | (no inventory row cites this file) | ⬜ |
@@ -712,6 +743,98 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/ssh/tester.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/ssh/web.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/ssh/worker.ts` | (no inventory row cites this file) | ⬜ |
+
+## `apps/p4/plugins/subagents/`
+
+| upstream | piggy | status |
+|---|---|---|
+| `apps/p4/plugins/subagents/agent-list.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/agents.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/card-words.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/card.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/contract.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/contract.web.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/legacy.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/messages.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/names.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/orphans.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/outcome.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/plugin.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/server.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/subagent-title.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/subagents-bar.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/tasks.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/tool.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/web.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/subagents/worker.ts` | (no inventory row cites this file) | ⬜ |
+
+## `apps/p4/plugins/terminals/`
+
+| upstream | piggy | status |
+|---|---|---|
+| `apps/p4/plugins/terminals/attach-socket.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/attach.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/call-line.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/color-levels.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/color-space.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/contract.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/contract.web.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/empty-pane.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/ghostty-module.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/ghostty-wasm.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/ghostty.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/host.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/kept-tag.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/key-row.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/keyboard-input.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/keys.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/list-width.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/location-words.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/locations.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/machine-terminals-part.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/machine-terminals.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/messages.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/new-terminal.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/output-pump.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/output-ring.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/output-wait.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/pane-button.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/pane-controls.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/plain-text.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/plugin.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/pointer-input.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/row-drawing.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/running.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/screen-capture.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/screen.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/selection-hold.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/server.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/session-location.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/socket-protocol.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/store.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminal-footer.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminal-list.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminal-mark.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminal-palette.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminal-route.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminal-session.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminal-switcher.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminal-theme.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminal-view.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminals-object.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/terminals-pane.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/tool-answers.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/tool-cards.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/tool-names.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/tool-text.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/tool-wait.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/tools-object.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/tools.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/typed-change.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/unseen.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/viewer.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/web.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/terminals/worker.ts` | (no inventory row cites this file) | ⬜ |
 
 ## `apps/p4/plugins/things/`
 
@@ -840,8 +963,6 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/things/pick-sheet.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/things/picker-shell.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/things/picker.ts` | `apps/piggy/internal/things/lists_extra.go` | ⬜ |
-| `apps/p4/plugins/things/plain-make.tsx` | (no inventory row cites this file) | ⬜ |
-| `apps/p4/plugins/things/plain-tools.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/things/plugin.ts` | `apps/piggy/internal/runtime/plugins_p4_workspace.go` | 🟡 |
 | `apps/p4/plugins/things/presence-paths.ts` | `apps/piggy/internal/things/rules.go` | ✅ |
 | `apps/p4/plugins/things/private-choice.tsx` | (no inventory row cites this file) | ⬜ |
@@ -877,7 +998,6 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/things/sheet-frame.tsx` | `apps/piggy/internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/things/shown-targets.ts` | `apps/piggy/internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/things/sign-outs.ts` | `apps/piggy/internal/things/lifecycle.go`, `apps/piggy/internal/things/world.go` | 🟡 |
-| `apps/p4/plugins/things/starter-kinds.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/things/store.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/things/summaries.ts` | `apps/piggy/internal/things/lifecycle.go` | ⬜ |
 | `apps/p4/plugins/things/summary.ts` | (no inventory row cites this file) | ⬜ |
@@ -933,6 +1053,8 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 
 | upstream | piggy | status |
 |---|---|---|
+| `apps/p4/plugins/transcript/answer-chips.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/transcript/answer-mentions.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/arrivals.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/blocks.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/cards.ts` | (no inventory row cites this file) | ⬜ |
@@ -944,9 +1066,13 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/transcript/content.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/contract.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/contract.web.ts` | `apps/piggy/internal/runtime/plugins_p4.go`, `apps/piggy/internal/runtime/web_entry.go` | 🟡 |
+| `apps/p4/plugins/transcript/conversation-figures.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/conversation-model.ts` | `apps/piggy/internal/runtime/plugins_p4.go`, `apps/piggy/internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/transcript/draft.ts` | `apps/piggy/internal/runtime/plugins_p4.go` | ✅ |
+| `apps/p4/plugins/transcript/figures.tsx` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/transcript/known-mentions.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/list/estimate.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/transcript/list/glide.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/list/heights.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/list/layout.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/list/virtual-list.tsx` | `apps/piggy/internal/runtime/plugins_p4.go`, `apps/piggy/internal/runtime/web_entry.go` | ✅ |
@@ -959,6 +1085,8 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/transcript/message-time.ts` | `apps/piggy/internal/runtime/plugins_p4.go` | ✅ |
 | `apps/p4/plugins/transcript/messages.ts` | `apps/piggy/internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/transcript/model-choice.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/transcript/path-mentions.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/transcript/path-reader.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/plugin.ts` | `apps/piggy/internal/runtime/plugins_p4.go` | 🟡 |
 | `apps/p4/plugins/transcript/quote-text.ts` | `apps/piggy/internal/runtime/plugins_p4.go` | ✅ |
 | `apps/p4/plugins/transcript/row-cache.ts` | `apps/piggy/internal/runtime/plugins_p4.go`, `apps/piggy/internal/runtime/web_entry.go` | ✅ |
@@ -981,8 +1109,6 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/transcript/session-view.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/shown.ts` | `apps/piggy/internal/runtime/plugins_p4.go`, `apps/piggy/internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/transcript/stand-ins/markdown.tsx` | `apps/piggy/internal/runtime/plugins_p4.go` | ✅ |
-| `apps/p4/plugins/transcript/stand-ins/marker.tsx` | (no inventory row cites this file) | ⬜ |
-| `apps/p4/plugins/transcript/stand-ins/ticker.tsx` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/suggestions.tsx` | `apps/piggy/internal/runtime/plugins_p4.go` | ✅ |
 | `apps/p4/plugins/transcript/touch.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/transcript/transcript-context.ts` | (no inventory row cites this file) | ⬜ |
@@ -1014,6 +1140,7 @@ Status: `✅` ported, `🟡` partial, `⬜` not started, `n/a` not applicable / 
 | `apps/p4/plugins/translations-de/catalogs/sessions.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/translations-de/catalogs/sign-in.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/translations-de/catalogs/ssh.ts` | (no inventory row cites this file) | ⬜ |
+| `apps/p4/plugins/translations-de/catalogs/subagents.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/translations-de/catalogs/things-page.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/translations-de/catalogs/things.ts` | (no inventory row cites this file) | ⬜ |
 | `apps/p4/plugins/translations-de/catalogs/tools.ts` | (no inventory row cites this file) | ⬜ |

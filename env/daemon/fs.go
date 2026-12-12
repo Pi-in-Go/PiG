@@ -191,6 +191,9 @@ func fsync(path string) (Object, *Failure) {
 }
 
 func fsyncDir(path string) (Object, *Failure) {
+	if stats, err := os.Stat(path); err == nil && !stats.IsDir() {
+		return nil, newFailure("ENOTDIR", "ENOTDIR: not a directory, open '"+path+"'").withPath(path)
+	}
 	directory, err := openDirectoryForFlush(path)
 	if err != nil {
 		return nil, ioFailure(err, "open", path)

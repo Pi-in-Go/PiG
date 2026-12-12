@@ -11,9 +11,10 @@ import (
 	"github.com/Pi-in-Go/PiG/durable"
 )
 
-var sectionKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+// tagKeyPattern matches a tagged section's key: its text goes between `<key>` and `</key>`.
+var tagKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
-const sectionKeySource = `/^[a-z][a-z0-9_-]*$/`
+const tagKeySource = `/^[a-z][a-z0-9_-]*$/`
 
 // RegistryReader is the read side of a registry consumed by a Harness.
 type RegistryReader interface {
@@ -181,7 +182,8 @@ func (registry *registryImpl) publishLocked(extensions []*durable.Extension) err
 	return nil
 }
 
-// validateExtension checks unique tool names and section keys within one extension, and valid, unreserved section keys.
+// validateExtension checks unique tool names and section keys within one extension; section keys non-empty and unreserved,
+// a tagged section's key a valid tag name.
 func validateExtension(extension *durable.Extension) error {
 	tools := map[string]bool{}
 	for _, tool := range extension.Tools {
@@ -193,8 +195,12 @@ func validateExtension(extension *durable.Extension) error {
 	sections := map[string]bool{}
 	for _, section := range extension.Sections {
 		key := section.Key
-		if !sectionKeyPattern.MatchString(key) {
-			return &TypeError{Message: fmt.Sprintf("Section key %s must match %s", jsonQuote(key), sectionKeySource)}
+		if key == "" {
+			return &TypeError{Message: fmt.Sprintf("Extension %s has a section with an empty key", extension.Name)}
+		}
+		// The key of a tagged section is its text's tag; an untagged section's key only names it.
+		if (section.Tag == nil || *section.Tag) && !tagKeyPattern.MatchString(key) {
+			return &TypeError{Message: fmt.Sprintf("Tagged section key %s must match %s", jsonQuote(key), tagKeySource)}
 		}
 		if key == InstructionsKey {
 			return fmt.Errorf("Section key %s is reserved for the agent's instructions", key)

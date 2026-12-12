@@ -4239,7 +4239,7 @@ var Input = class {
 };
 
 // pi-dist/pi-tui/components/markdown.js
-import { Marked, Tokenizer } from "../../../marked/lib/marked.esm.js";
+import { Lexer, Marked, Tokenizer } from "../../../marked/lib/marked.esm.js";
 import markedCjkFriendly from "../../../marked-cjk-friendly/dist/index.js";
 
 // pi-dist/pi-tui/latex.js
@@ -5690,7 +5690,8 @@ var LATEX_MARKDOWN_EXTENSIONS = [
     name: "latexBlock",
     level: "block",
     start(source) {
-      const match = /(?:^|\n) {0,3}(?:\$\$|\\\[)/.exec(source);
+      const blankLine = /\n[ \t]*\n/.exec(source);
+      const match = /(?:^|\n) {0,3}(?:\$\$|\\\[)/.exec(blankLine ? source.slice(0, blankLine.index) : source);
       return match ? match.index + (match[0].startsWith("\n") ? 1 : 0) : void 0;
     },
     tokenizer: tokenizeBlockLatex
@@ -5758,6 +5759,67 @@ markdownParser.use({
   tokenizer: { emStrong: markedCjkFriendly().tokenizer?.emStrong },
   extensions: [...LATEX_MARKDOWN_EXTENSIONS]
 });
+function lexReusingInline(source, previous) {
+  const lexer = new Lexer(markdownParser.defaults);
+  const tokens = lexer.tokens;
+  lexer.blockTokens(source.replace(/\r\n?/g, "\n"), tokens);
+  const reusable = Object.keys(tokens.links).length === 0 ? /* @__PURE__ */ new Map() : void 0;
+  const queue = lexer.inlineQueue;
+  const inlineStateClear = /* @__PURE__ */ __name(() => !lexer.state.inLink && !lexer.state.inRawBlock, "inlineStateClear");
+  let next = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const arrays = /* @__PURE__ */ new Set();
+    collectTokenArrays(tokens[i], arrays);
+    let end = next;
+    while (end < queue.length && arrays.has(queue[end].tokens))
+      end++;
+    const isLast = i === tokens.length - 1;
+    const clearBefore = inlineStateClear();
+    const cached = reusable && clearBefore && !isLast ? previous?.get(tokens[i].raw) : void 0;
+    if (cached) {
+      tokens[i] = cached;
+    } else {
+      for (let q = next; q < end; q++)
+        lexer.inlineTokens(queue[q].src, queue[q].tokens);
+    }
+    next = end;
+    if (reusable && clearBefore && !isLast && inlineStateClear())
+      reusable.set(tokens[i].raw, tokens[i]);
+  }
+  for (; next < queue.length; next++)
+    lexer.inlineTokens(queue[next].src, queue[next].tokens);
+  return { tokens, reusable };
+}
+__name(lexReusingInline, "lexReusingInline");
+function collectTokenArrays(token, into) {
+  const add = /* @__PURE__ */ __name((tokens) => {
+    if (!tokens)
+      return;
+    into.add(tokens);
+    for (const child of tokens)
+      collectTokenArrays(child, into);
+  }, "add");
+  switch (token.type) {
+    case "list":
+      for (const item of token.items)
+        add(item.tokens);
+      break;
+    case "table":
+      for (const cell of token.header)
+        add(cell.tokens);
+      for (const row of token.rows)
+        for (const cell of row)
+          add(cell.tokens);
+      break;
+    case "blockquote":
+    case "heading":
+    case "paragraph":
+    case "text":
+      add(token.tokens);
+      break;
+  }
+}
+__name(collectTokenArrays, "collectTokenArrays");
 var Markdown = class {
   static {
     __name(this, "Markdown");
@@ -5779,6 +5841,9 @@ var Markdown = class {
   // about ten times the size of its source, and every message of a long transcript keeps a Markdown component. The
   // tokens survive a burst of re-renders, such as a theme preview, and are collected afterwards.
   cachedTokens;
+  // The last lex's top-level blocks by source, so the next lex runs the inline pass only for changed blocks (see
+  // lexReusingInline). Held weakly like the tokens, which hold the same blocks.
+  lexedBlocks;
   // The last render's top-level blocks. While a message streams only its last block changes, so a render styles and
   // wraps only that block. Each render keeps only the blocks it used, which drops a streamed block's earlier versions.
   // Held weakly like the tokens: the blocks repeat the source in their keys and the code in their highlighting, and
@@ -5826,7 +5891,9 @@ var Markdown = class {
     const cached = this.cachedTokens?.deref();
     let tokens = cached?.source === normalizedText ? cached.tokens : void 0;
     if (!tokens) {
-      tokens = markdownParser.lexer(normalizedText);
+      const lexed = lexReusingInline(normalizedText, this.lexedBlocks?.deref());
+      tokens = lexed.tokens;
+      this.lexedBlocks = lexed.reusable && new WeakRef(lexed.reusable);
       trimPartialClosingFences(tokens);
       removeHtmlCommentBlocks(tokens);
       this.cachedTokens = new WeakRef({ source: normalizedText, tokens });

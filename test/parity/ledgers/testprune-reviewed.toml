@@ -27,3 +27,59 @@ commit = "3fdc828afc"
 class = "CITE"
 cite = "packages/coding-agent/src/extensions/mcp/index.ts:1"
 reason = "Pi v1.9.0 MCP extension follow-ons updated tool exposure and mcp_servers section rendering."
+
+[[entry]]
+path = "chord/nextnode/surfaces/surfaces_pagescripts_proof_test.go"
+commit = "7abf9c05b3"
+class = "CITE"
+cite = "packages/chord/src/web/page.ts:1"
+reason = "Pi v1.9.1 lazy browser page modules switched the base bundle script tag to type=module with modulepreload links."
+
+[[entry]]
+path = "ai/radius_test.go"
+commit = "ec15592a11"
+class = "CITE"
+cite = "packages/coding-agent/src/core/model-resolver.ts:26"
+reason = "Pi v1.9.1 replaced the built-in Radius baseline model balanced with deepseek-v4.1-flash."
+
+[[entry]]
+path = "internal/codingagent/credential_refresh_hang_upstream_test.go"
+commit = "ec15592a11"
+class = "CITE"
+cite = "packages/coding-agent/src/core/model-resolver.ts:26"
+reason = "Pi v1.9.1 updated defaultModelPerProvider.radius from balanced to deepseek-v4.1-flash."
+
+[[entry]]
+path = "internal/codingagent/interactive_post_login_integration_test.go"
+commit = "ec15592a11"
+class = "CITE"
+cite = "packages/coding-agent/src/core/model-resolver.ts:26"
+reason = "Pi v1.9.1 updated defaultModelPerProvider.radius from balanced to deepseek-v4.1-flash."
+
+[[entry]]
+path = "internal/codingagent/radius_models_test.go"
+commit = "ec15592a11"
+class = "CITE"
+cite = "packages/coding-agent/src/core/model-resolver.ts:26"
+reason = "Pi v1.9.1 replaced the built-in Radius baseline model balanced with deepseek-v4.1-flash."
+
+[[entry]]
+path = "tui/widthx/box_drawing_width_test.go"
+commit = "f146541972"
+class = "CITE"
+cite = "packages/tui/src/utils.ts:1"
+reason = "Pi v1.9.1 added a box-drawing visible-width fast path in packages/tui/src/utils.ts."
+
+[[entry]]
+path = "internal/codingagent/interactive_post_login_discovery_test.go"
+commit = "f5e6c14439"
+class = "CITE"
+cite = "packages/coding-agent/src/core/model-resolver.ts:26"
+reason = "Pi v1.9.1 updated defaultModelPerProvider.radius from balanced to deepseek-v4.1-flash; test fixture updated to match pinned Pi v1.9.1."
+
+[[entry]]
+path = "env/remote_direct_test.go"
+commit = "a368bf8f8c"
+class = "CITE"
+cite = "packages/env/src/remote-env.ts:1"
+reason = "RemoteExecutionEnv.JoinPath uses the remote daemon's OS path separator (\\ on Windows, / on Unix); compare against filepath.FromSlash."

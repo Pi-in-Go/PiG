@@ -3,7 +3,7 @@ import type { HostExtension, HostRegistrySource, HostTask } from "../registry.ts
 import { CompactionTask, GenerationTask, ToolTask } from "./define.ts"
 import { INSTRUCTIONS_KEY } from "./agent.ts"
 
-const SECTION_KEY = /^[a-z][a-z0-9_-]*$/
+const TAG_KEY = /^[a-z][a-z0-9_-]*$/
 const BUILTIN: readonly HostTask[] = [GenerationTask, ToolTask, CompactionTask]
 
 class State {
@@ -42,8 +42,9 @@ function validate(extension: HostExtension) {
     tools.add(tool.name)
   }
   const sections = new Set<string>()
-  for (const { key } of extension.sections ?? []) {
-    if (!SECTION_KEY.test(key)) throw new TypeError(`Section key ${JSON.stringify(key)} must match ${SECTION_KEY}`)
+  for (const { key, tag } of extension.sections ?? []) {
+    if (key === "") throw new TypeError(`Extension ${extension.name} has a section with an empty key`)
+    if (tag !== false && !TAG_KEY.test(key)) throw new TypeError(`Tagged section key ${JSON.stringify(key)} must match ${TAG_KEY}`)
     if (key === INSTRUCTIONS_KEY) throw new Error(`Section key ${key} is reserved for the agent's instructions`)
     if (sections.has(key)) throw new Error(`Extension ${extension.name} has two sections with key ${key}`)
     sections.add(key)

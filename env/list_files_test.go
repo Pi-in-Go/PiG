@@ -59,8 +59,12 @@ func TestNodePlatformNamesTheRemoteSystemAsNodeDoes(t *testing.T) {
 		arch = runtime.GOARCH
 	}
 	got := NodePlatform(info)
-	if got.Platform != runtime.GOOS {
-		t.Errorf("NodePlatform(%q, %q).Platform = %q, want %q", info.OS, info.Arch, got.Platform, runtime.GOOS)
+	wantPlatform := runtime.GOOS
+	if wantPlatform == "windows" {
+		wantPlatform = "win32"
+	}
+	if got.Platform != wantPlatform {
+		t.Errorf("NodePlatform(%q, %q).Platform = %q, want %q", info.OS, info.Arch, got.Platform, wantPlatform)
 	}
 	// CI runs the darwin-x64 release daemon on arm64 macOS through Rosetta, so it reports x64 to an arm64 host.
 	rosetta := runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" && got.Arch == "x64"

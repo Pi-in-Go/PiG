@@ -22,7 +22,7 @@ func TestRunPromptOptionEditsReachEveryTurnInEveryMode(t *testing.T) {
 				t.Fatal(err)
 			}
 			// An existing settings.json skips the first-time setup dialog (D88) in interactive mode.
-			if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte("{}"), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"radiusIntroShown":true}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			chat := startScriptedChatServer(t, chatCall("read", map[string]any{"path": "missing.txt"}), chatText("done"))

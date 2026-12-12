@@ -2006,6 +2006,29 @@
       "tests": []
     },
     {
+      "id": "BF-08fe8af",
+      "title": "fix(tui): port v1.9.1 box-drawing width fast path and streaming inline lexing",
+      "symptom": "fix(tui): port v1.9.1 box-drawing width fast path and streaming inline lexing",
+      "rootCause": "- Reuse lexed inline tokens for unchanged blocks during Markdown streaming when inline rendering caching is off (custom themes), gated on empty link definitions and clear inline lexer state, and port Streaming lex tests.",
+      "rootCauseSource": "commit",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "08fe8afbd4",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": [
+        "tui/markdown_block_reuse_upstream_test.go::TestUpstreamMarkdownStreamingLex",
+        "tui/widthx/box_drawing_width_test.go::TestBoxDrawingStaysOnTheFastPath",
+        "tui/widthx/visible_width_upstream_test.go::TestUpstreamVisibleWidthFramedLines"
+      ]
+    },
+    {
       "id": "BF-091224f",
       "title": "An extension process that dies while pig is quitting no longer produces a crash notice after the quit has…",
       "symptom": "A quit that coincided with a crash used to return while the loop was still reporting it, so the notice reached a session that was already gone, and a connection that no extension held as its current one (a second connection of an extension, one a reload replaced) was neither closed nor waited for at all.",
@@ -13632,6 +13655,27 @@
       ]
     },
     {
+      "id": "BF-391cb46",
+      "title": "fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in…",
+      "symptom": "fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in parity-1 harnesses",
+      "rootCause": "OrderedSections.UnmarshalJSON decoded section values with encoding/json.Unmarshal instead of jsstring.UnmarshalKeepingSurrogates, turning lone UTF-16 surrogates in system prompt sections into U+FFFD before provider sanitizeSurrogates could strip them.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "391cb468d9",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "test/parity/scenarios/tools/35-lone-surrogate-read.toml"
+      ]
+    },
+    {
       "id": "BF-397866f",
       "title": "A Go MCP client that declares an empty capability, such as `sampling` or `elicitation`, now sends it as `{}`",
       "symptom": "The capability used to be left out of `initialize`, so a server could not see that the client supports it.",
@@ -23597,6 +23641,28 @@
       ],
       "tests": [
         "internal/codingagent/render_utils_pi_test.go::TestRenderUtilsReplaceTabsAndTextOutputMatchPi"
+      ]
+    },
+    {
+      "id": "BF-5ef0da7",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Add radiusIntroShown to internal/codingagent/configschema/settings.go and regenerate docs/schemas/* (make generate-schemas). - Remove direct tui.IsKeyRelease call from pig_logo_animation.go (TUI filters key releases via tui.ShouldDeliverKey) and update pig_startup_splash_test.go. - Seed radiusIntroShown:true in name_handler_sleep_tmux_test.go and extension_upgrade_startup_test.go so fresh-home startup tests are not perturbed by the one-time splash. - Remove stray blank line in changelog.d/pi-v191-.md.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "5ef0da7875",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "coding/cli/extension_upgrade_startup_test.go::TestInteractiveStartupAsksToUpgrade",
+        "internal/codingagent/pig_startup_splash_test.go::TestStartupSplashSkipOnKeypressAndAutoClose"
       ]
     },
     {
@@ -46762,6 +46828,31 @@
       ]
     },
     {
+      "id": "BF-a368bf8",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Suppress startupSplash when PIG_NO_SPLASH or PIG_TEST_FAUX is set, export PIG_NO_SPLASH=1 in internal/testenv.IsolateAgentEnv, and unset both in splash unit tests. - Refresh durable/contract/corpus.toml (U-harness-registry, U-codemode-describe) against .upstream/v1.9.1. - Run make interface-go and make interface-gaps-update. - Fix Windows env tests: USERPROFILE in isolateGitConfiguration, Windows-illegal filenames in list_files_oracle_test.go, filepath.FromSlash in remote_direct_test.go, ENOTDIR check in env/daemon/fs.go fsyncDir, and non-Windows POSIX mode checks in ssh_known_hosts_semantics_test.go.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a368bf8f8c",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "env/remote_direct_test.go::TestRemoteExecutionEnvDirectOperations",
+        "env/ssh_known_hosts_semantics_test.go::TestForgetHostKeyKeepsOtherHostsAndKnownHostsKeepsItsModes",
+        "internal/codingagent/pig_startup_splash_test.go::TestSplashCommandReplaysOnDemand",
+        "internal/codingagent/pig_startup_splash_test.go::TestStartupSplashTriggerMatrix",
+        "tui/markdown_marked_lexer_rules_test.go::TestMarkedBlockRulesEqualTheirPatterns"
+      ]
+    },
+    {
       "id": "BF-a3859aa",
       "title": "An OpenAI-compatible provider that streams a tool call without an id or a function name (OpenRouter and GLM…",
       "symptom": "An OpenAI-compatible provider that streams a tool call without an id or a function name (OpenRouter and GLM do) no longer leaves the session failing every later turn with `tool messages must include a non-empty string tool_call_id`.",
@@ -47856,6 +47947,27 @@
       ],
       "tests": [
         "durable/harness/waiter_cancel_test.go::TestAWaitSettledAfterItsContextWasCancelledFailsWithTheCancellation"
+      ]
+    },
+    {
+      "id": "BF-a847478",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Fix goimports in env/ssh_known_hosts_semantics_test.go and env/terminal.go. - Seed radiusIntroShown:true in test/parity/runner/snapshot.go even when settings.json is absent (including PI_HOME/agent) and in 3 coding/cli PTY tests.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a847478cea",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "env/list_files_test.go::TestNodePlatformNamesTheRemoteSystemAsNodeDoes"
       ]
     },
     {
@@ -56248,6 +56360,25 @@
       ]
     },
     {
+      "id": "BF-cc98d48",
+      "title": "fix: export PIG_NO_SPLASH=1 in parity tmux env and trim BuildSystemPromptSections allocs",
+      "symptom": "fix: export PIG_NO_SPLASH=1 in parity tmux env and trim BuildSystemPromptSections allocs",
+      "rootCause": "- Export PIG_NO_SPLASH=1 in test/parity/runner/driver_tmux.go tmuxEnvPrefix so interactive-tmux parity tests compare Pi and PiG without the PiG startup splash. - Pre-allocate sections and out slices and collapse renderModel concatenation in internal/codingagent/prompts/coding.go, bringing TestRPCExtensionTurnProcessGate to 4850.60 allocs (ceiling 4900) and 772876 bytes (ceiling 780000).",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "cc98d4857c",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-cc9cc2f",
       "title": "A pig that ended while an extension cell was still starting, or right after one had started, left an empty…",
       "symptom": "A pig that ended while an extension cell was still starting, or right after one had started, left an empty `pig-packed-*.log` file in the temporary directory: the exit killed only the processes it already knew of, and the removal of the log of a killed process ran in a goroutine the exit outran.",
@@ -56875,6 +57006,28 @@
         "env/remote_daemon_signal_test.go::TestConnectionCloseKillsRunningCommands",
         "env/remote_daemon_signal_test.go::TestDaemonKillsItsCommandsOnTerminationSignals",
         "env/remote_daemon_signal_test.go::TestDaemonTerminationKillsTheWholeProcessTreeOfACommand"
+      ]
+    },
+    {
+      "id": "BF-cf6f275",
+      "title": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill",
+      "symptom": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.",
+      "rootCause": "Closing a stdio MCP transport could hang waiting on pipes or leave child processes alive on Windows without explicit close-deadline teardown and tree kill",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cf6f275328",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "mcp/stdio_unix_test.go"
       ]
     },
     {
@@ -58975,6 +59128,29 @@
         "test/extension-conformance/timer_calls_test.go::TestHostCallAwaitedByARunningHandlerIsNotHeldForTheLoopTurn",
         "test/parity/scenarios/rpc/70-rpc-command-chain-timer-send.toml",
         "test/parity/scenarios/rpc/71-rpc-command-chain-timer-dialog.toml"
+      ]
+    },
+    {
+      "id": "BF-d6cc449",
+      "title": "fix(mcp): port v1.9.1 stdio close deadline pipe teardown and Windows exit tree kill",
+      "symptom": "fix(mcp): port v1.9.1 stdio close deadline pipe teardown and Windows exit tree kill",
+      "rootCause": "- Track running stdio server PIDs on Windows and synchronously run taskkill /F /T in KillLiveProcessGroups on host exit. - Port escaping-launcher-server, helper-server, and exiting-host fixtures and unit tests.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "d6cc4494d9",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": [
+        "mcp/fixtures_test.go::TestMain",
+        "mcp/stdio_unix_test.go::TestStdioTransportFinishesClosingAtTheDeadlineWhenAnUnreachableHelperKeepsThePipesOpen",
+        "mcp/stdio_unix_test.go::TestStdioTransportKillsTheServersTreeWhenTheHostExitsWithoutClosingIt"
       ]
     },
     {
@@ -67672,6 +67848,29 @@
       ]
     },
     {
+      "id": "BF-f146541",
+      "title": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing",
+      "symptom": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.",
+      "rootCause": "Pi v1.9.1 added a box-drawing visible-width fast path and incremental streaming inline markdown lexing to reduce TUI render overhead",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f146541972",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "tui/markdown_block_reuse_upstream_test.go",
+        "tui/widthx/box_drawing_width_test.go"
+      ]
+    },
+    {
       "id": "BF-f19efb1",
       "title": "A `session_compact` handler's passive custom message reaches the overflow retry (D138, Pi #9051)",
       "symptom": "A `session_compact` handler's passive custom message reaches the overflow retry (D138, Pi #9051).",
@@ -69424,6 +69623,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-f5e6c14",
+      "title": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as…",
+      "symptom": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).",
+      "rootCause": "resolveSocketDir and ensureSockRuntimeDirLocked used XDG_RUNTIME_DIR without verifying the directory exists and is writable, causing EACCES on WSL2 when /run/user/1000 is absent",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f5e6c14439",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/socket_runtime_dir_test.go"
+      ]
     },
     {
       "id": "BF-f5ecdc2",

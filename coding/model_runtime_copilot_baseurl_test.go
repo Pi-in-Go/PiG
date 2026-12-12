@@ -108,7 +108,7 @@ func TestModelRuntimeCopilotCompletionsCompat(t *testing.T) {
 	if err := services.Auth().Set("github-copilot", ai.Credential{Type: ai.CredentialOAuth, Refresh: "github-access-token", Access: access, Expires: time.Now().Add(time.Hour).UnixMilli()}); err != nil {
 		t.Fatal(err)
 	}
-	model := services.ModelRuntime().GetModel("github-copilot", "gemini-3.8-flash")
+	model := services.ModelRuntime().GetModel("github-copilot", "gemini-4-carbon")
 	if model == nil || model.ProviderMeta.API != ai.APIOpenAICompletions {
 		t.Fatal("catalog has no github-copilot gemini-3.8-flash openai-completions model")
 	}

@@ -4,9 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -20,26 +20,29 @@ import (
 
 // Ports packages/chord/src/node/surfaces/bundle.ts. Base bundles (slice 11 §1, decision "Slice 11, P3"): a client kind's base
 // code built on the server at start by esbuild from the app's entry (its start code, its API with the kind's module, Chord,
-// React: inlined once), named by the hash of everything it is made of, served forever. A page's is a browser script with its
-// stylesheet and assets; a terminal's one CommonJS script the sandbox evaluates with its own `require` (its allowed builtins
-// only). Packages resolve as the server process resolves them, so a base reads the same package files as the server runs:
-// with its conditions (`--conditions`), and through a tsconfig's `paths` for a server that resolves through them; every file it
-// read is recorded with its bytes' hash (BaseInputs).
+// React: inlined once), named by the hash of everything it is made of, served forever. A page's is an ES module script with its
+// stylesheet and assets, and a lazy chunk for each literal `import("…")` in it (decision "Lazy page modules"): fetched at the
+// first call, sharing the main script's modules through shared chunks (React once); a fully dynamic `import(x)` is refused, in
+// a package it imports too. A terminal's is one CommonJS script the sandbox evaluates with its own `require` (its allowed
+// builtins only). Packages resolve as the server process resolves them, so a base reads the same package files as the server
+// runs: with its conditions (`--conditions`), and through a tsconfig's `paths` for a server that resolves through them; every
+// file it read is recorded with its bytes' hash (BaseInputs).
 //
 // Forced Go differences. esbuild's Go API (pin 0.28.2, as the plugins component's builds) replaces its JavaScript API; a
 // failing build is an error naming its messages. A Go process has no `execArgv`: the server process's conditions are
 // those of NODE_OPTIONS (see D601).
 
-// BaseBundle is a built base bundle: its hash, its script's and stylesheet's paths (under the surface's prefix), every file by
-// path, and the files esbuild read for it with their bytes' hashes (the app's base code: a file that differs from them
-// outdates the bundle).
+// BaseBundle is a built base bundle: its hash, its script's and stylesheet's paths (under the surface's prefix), the chunks
+// the script imports statically (a page preloads them; none for a terminal), every file by path, and the files esbuild read for
+// it with their bytes' hashes (the app's base code, its lazy chunks' too: a file that differs from them outdates the bundle).
 type BaseBundle struct {
 	Hash   string
 	Script string
 	// Style is the stylesheet's path; empty when the bundle imports no CSS.
-	Style  string
-	Files  map[string]ServedFile
-	Inputs model.BaseInputs
+	Style   string
+	Preload []string
+	Files   map[string]ServedFile
+	Inputs  model.BaseInputs
 }
 
 // BasePlatform is where a base bundle runs.
@@ -61,12 +64,27 @@ type BaseResolution struct {
 	Tsconfig   string
 }
 
+// baseEntrySpecifier is the specifier the script imports the app's entry by (baseEntryPlugin).
+const baseEntrySpecifier = "chord:base-entry"
+
+// lazyFolder is the folder of a page's chunks, under the surface's prefix.
+const lazyFolder = "lazy/"
+
 // BuildBase builds the base bundle of entry for platform, its files under prefix (`/_chord/web/`): the script
-// `base.<hash>.js`, the stylesheet `base.<hash>.css` when it imports CSS, assets under `assets/` by their own hashes.
-// Packages resolve by resolution. It fails with esbuild's messages.
+// `base.<hash>.js`, the stylesheet `base.<hash>.css` when it imports CSS (a lazy chunk's CSS included), a page's chunks
+// under `lazy/` and assets under `assets/`, each by its own hash. Packages resolve by resolution. It fails with esbuild's
+// messages.
 func BuildBase(entry string, platform BasePlatform, prefix string, resolution BaseResolution, ctxs ...context.Context) (*BaseBundle, error) {
+	return buildBaseWith(entry, platform, prefix, resolution, api.Build, ctxs...)
+}
+
+func buildBaseWith(entry string, platform BasePlatform, prefix string, resolution BaseResolution, runBuild func(api.BuildOptions) api.BuildResult, ctxs ...context.Context) (*BaseBundle, error) {
 	if len(ctxs) > 0 && ctxs[0] != nil && ctxs[0].Err() != nil {
 		return nil, context.Cause(ctxs[0])
+	}
+	absEntry, err := filepath.Abs(entry)
+	if err != nil {
+		return nil, err
 	}
 	browser := platform == PlatformBrowser
 	recorder := build.NewRecorder()
@@ -74,17 +92,25 @@ func BuildBase(entry string, platform BasePlatform, prefix string, resolution Ba
 	if resolving == nil {
 		resolving = ProcessConditions(nil, os.Getenv("NODE_OPTIONS"))
 	}
+	// Outputs are never written: an absolute root of the entry's own drive, which keys them (outputKeys).
+	outdir := filepath.VolumeName(absEntry) + string(os.PathSeparator)
 	options := api.BuildOptions{
-		EntryPoints: []string{entry}, Outdir: "/", EntryNames: "base", AssetNames: "assets/[name]-[hash]", PublicPath: prefix,
+		// The script is a module of its own importing the entry (baseEntryPlugin).
+		Stdin:      &api.StdinOptions{Contents: `import "` + baseEntrySpecifier + `";`, ResolveDir: filepath.Dir(absEntry), Loader: api.LoaderJS},
+		Outdir:     outdir,
+		EntryNames: "base", AssetNames: "assets/[name]-[hash]", PublicPath: prefix,
 		Write: false, Bundle: true,
+		// What the script imports statically: the chunks a page preloads (a terminal's script imports none).
+		Metafile:         true,
 		MinifyWhitespace: true, MinifyIdentifiers: true, MinifySyntax: true, LegalComments: api.LegalCommentsNone,
 		// The given tsconfig for every file (its `paths` are how the server resolves); else none: TypeScript is stripped, JSX
 		// compiled with the automatic React runtime.
 		JSX:    api.JSXAutomatic,
 		Define: map[string]string{"process.env.NODE_ENV": `"production"`},
 		// Fonts and images a stylesheet's `url()` (or a script) names: files under `assets/`, named by their content.
-		Loader:   assetLoaders(),
-		Plugins:  []api.Plugin{recorder.Plugin()},
+		Loader: assetLoaders(),
+		// Every file read, a lazy chunk's too: an edit of any outdates the bundle.
+		Plugins:  []api.Plugin{baseEntryPlugin(absEntry), recorder.Plugin()},
 		LogLevel: api.LogLevelSilent,
 	}
 	if resolution.Tsconfig == "" {
@@ -93,7 +119,17 @@ func BuildBase(entry string, platform BasePlatform, prefix string, resolution Ba
 		options.Tsconfig = resolution.Tsconfig
 	}
 	if browser {
-		options.Format, options.Platform, options.Target = api.FormatIIFE, api.PlatformBrowser, api.ES2022
+		// How a page's base is built: an ES module, each literal `import("…")` a chunk of its own under lazyFolder, the
+		// modules a chunk shares with the script (or another chunk) in shared chunks under lazyFolder that both import, so each
+		// module runs once (one React). A fully dynamic `import(x)` is refused in everything the base bundles, the packages it
+		// imports included, and so is a literal one whose file does not resolve: the error names its file and line.
+		options.Format, options.Platform, options.Target = api.FormatESModule, api.PlatformBrowser, api.ES2022
+		options.Splitting = true
+		options.ChunkNames = lazyFolder + "[name].[hash]"
+		options.LogOverride = map[string]api.LogLevel{
+			"unsupported-dynamic-import": api.LogLevelError,
+			"ignored-dynamic-import":     api.LogLevelError,
+		}
 		// Custom conditions drop esbuild's default `module`, which a browser build keeps; the platform stays its own.
 		options.Conditions = append(slices.Clone(resolving), "module")
 	} else {
@@ -101,37 +137,160 @@ func BuildBase(entry string, platform BasePlatform, prefix string, resolution Ba
 		options.Engines = []api.Engine{{Name: api.EngineNode, Version: "22"}}
 		options.Conditions = slices.Clone(resolving)
 	}
-	result := api.Build(options)
+	result := runBuild(options)
 	if len(result.Errors) > 0 {
 		return nil, errors.New(strings.Join(api.FormatMessages(result.Errors, api.FormatMessagesOptions{Kind: api.ErrorMessage}), "\n"))
 	}
-	outputs := slices.Clone(result.OutputFiles)
-	slices.SortFunc(outputs, func(a, b api.OutputFile) int { return strings.Compare(a.Path, b.Path) })
+	outputs, err := outputKeys(result, outdir)
+	if err != nil {
+		return nil, err
+	}
+	bundle := servedOutputs(outputs, prefix)
+	bundle.Inputs = recorder.Inputs()
+	return bundle, nil
+}
+
+// baseEntryPlugin resolves the script's import of entry (baseEntrySpecifier) as esbuild resolves an entry point (a directory
+// to its index), its side effects kept as an entry point's are, also in a package whose package.json says `"sideEffects":
+// false`. The script is a module of its own so that nothing imports it: a chunk importing the entry back gets a chunk of the
+// entry's code, while the script keeps the name Chord gives it.
+func baseEntryPlugin(entry string) api.Plugin {
+	return api.Plugin{
+		Name: "chord-base-entry",
+		Setup: func(build api.PluginBuild) {
+			build.OnResolve(api.OnResolveOptions{Filter: `^chord:base-entry$`}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
+				resolved := build.Resolve(entry, api.ResolveOptions{Kind: args.Kind, ResolveDir: args.ResolveDir})
+				if len(resolved.Errors) > 0 {
+					return api.OnResolveResult{Errors: resolved.Errors}, nil
+				}
+				return api.OnResolveResult{Path: resolved.Path, Namespace: resolved.Namespace, SideEffects: api.SideEffectsTrue}, nil
+			})
+		},
+	}
+}
+
+type outputFile struct {
+	key      string
+	contents []byte
+}
+
+// bundleOutputs are a build's outputs and static imports keyed by their path under outdir (`base.js`, `lazy/…`, `assets/…`).
+type bundleOutputs struct {
+	files   []outputFile
+	imports map[string][]string
+}
+
+type metafileJSON struct {
+	Outputs map[string]struct {
+		Imports []struct {
+			Path string `json:"path"`
+			Kind string `json:"kind"`
+		} `json:"imports"`
+	} `json:"outputs"`
+}
+
+// outputKeys keys result's outputs under outdir, normalizing the native paths of the outputs and of the metafile's edges
+// (relative to esbuild's working directory, this process's) once.
+func outputKeys(result api.BuildResult, outdir string) (bundleOutputs, error) {
+	return outputKeysWith(result, func(p string) string {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			abs = p
+		}
+		rel, err := filepath.Rel(outdir, abs)
+		if err != nil {
+			rel = abs
+		}
+		return filepath.ToSlash(rel)
+	})
+}
+
+func outputKeysWith(result api.BuildResult, keyOf func(string) string) (bundleOutputs, error) {
+	var meta metafileJSON
+	if result.Metafile != "" {
+		if err := json.Unmarshal([]byte(result.Metafile), &meta); err != nil {
+			return bundleOutputs{}, err
+		}
+	}
+	imports := make(map[string][]string, len(meta.Outputs))
+	for outPath, output := range meta.Outputs {
+		var static []string
+		for _, imp := range output.Imports {
+			if imp.Kind == "import-statement" {
+				static = append(static, keyOf(imp.Path))
+			}
+		}
+		imports[keyOf(outPath)] = static
+	}
+	files := make([]outputFile, len(result.OutputFiles))
+	for i, output := range result.OutputFiles {
+		files[i] = outputFile{key: keyOf(output.Path), contents: output.Contents}
+	}
+	return bundleOutputs{files: files, imports: imports}, nil
+}
+
+// servedOutputs turns outputs into served files under prefix: the script and stylesheet renamed `base.<hash>` (the hash of
+// every output: a changed chunk changes the base too), chunks and assets at their own content-named paths. A chunk's own
+// stylesheet is dropped: esbuild puts it into the base's too, which the page loads.
+func servedOutputs(outputs bundleOutputs, prefix string) *BaseBundle {
+	kept := make([]outputFile, 0, len(outputs.files))
+	for _, file := range outputs.files {
+		if strings.HasPrefix(file.key, lazyFolder) && strings.HasSuffix(file.key, ".css") {
+			continue
+		}
+		kept = append(kept, file)
+	}
+	slices.SortFunc(kept, func(a, b outputFile) int { return strings.Compare(a.key, b.key) })
 	sum := sha256.New()
-	for _, output := range outputs {
-		sum.Write([]byte(output.Path))
-		sum.Write(output.Contents)
+	for _, file := range kept {
+		sum.Write([]byte(file.key))
+		sum.Write(file.contents)
 	}
 	//portlint:allow utf16units hex text is ASCII: bytes equal UTF-16 units, sliced at the same offset as Pi's .slice(0, 16)
 	digest := hex.EncodeToString(sum.Sum(nil))[:16]
-	bundle := &BaseBundle{Hash: digest, Files: map[string]ServedFile{}, Inputs: recorder.Inputs()}
-	for _, output := range result.OutputFiles {
-		extension := filepath.Ext(output.Path)
-		if filepath.Base(output.Path) == "base"+extension {
-			target := prefix + "base." + digest + extension
-			mime := CSS
-			if extension == ".js" {
-				bundle.Script, mime = target, JavaScript
-			} else {
-				bundle.Style = target
+	servedPath := func(key string) string {
+		if key == "base.js" || key == "base.css" {
+			return prefix + "base." + digest + strings.TrimPrefix(key, "base")
+		}
+		return prefix + key
+	}
+	files := make(map[string]ServedFile, len(kept))
+	hasStyle := false
+	for _, file := range kept {
+		if file.key == "base.css" {
+			hasStyle = true
+		}
+		files[servedPath(file.key)] = ServedFile{Mime: MimeOf(file.key), Bytes: file.contents}
+	}
+	chunks := staticChunks(outputs.imports, "base.js")
+	preload := make([]string, len(chunks))
+	for i, chunk := range chunks {
+		preload[i] = servedPath(chunk)
+	}
+	style := ""
+	if hasStyle {
+		style = servedPath("base.css")
+	}
+	return &BaseBundle{Hash: digest, Script: servedPath("base.js"), Style: style, Preload: preload, Files: files}
+}
+
+// staticChunks are the chunks from imports statically, and theirs, by key: what a page preloads beside its script.
+func staticChunks(imports map[string][]string, from string) []string {
+	found := map[string]bool{}
+	order := []string{}
+	var visit func(key string)
+	visit = func(key string) {
+		for _, chunk := range imports[key] {
+			if found[chunk] {
+				continue
 			}
-			bundle.Files[target] = ServedFile{Mime: mime, Bytes: output.Contents}
-		} else {
-			//portlint:allow pathseparators the path is converted to slashes first (filepath.ToSlash), and path.Base splits URL paths
-			bundle.Files[prefix+"assets/"+path.Base(filepath.ToSlash(output.Path))] = ServedFile{Mime: MimeOf(output.Path), Bytes: output.Contents}
+			found[chunk] = true
+			order = append(order, chunk)
+			visit(chunk)
 		}
 	}
-	return bundle, nil
+	visit(from)
+	return order
 }
 
 // assetLoaders is the file loader of every extension of AssetExtensions.

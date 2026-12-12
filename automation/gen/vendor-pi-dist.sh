@@ -60,7 +60,7 @@ sed 's#^export { Marked } from "marked";$#export { Marked } from "../../marked/l
   "$tui/dist/index.js" >"$dist/pi-tui/index.js"
 sed 's#^import { eastAsianWidth } from "get-east-asian-width";$#import { eastAsianWidth } from "../../get-east-asian-width/index.js";#' \
   "$tui/dist/utils.js" >"$dist/pi-tui/utils.js"
-sed -e 's#^import { Marked, Tokenizer } from "marked";$#import { Marked, Tokenizer } from "../../../marked/lib/marked.esm.js";#' \
+sed -e 's#^import { Lexer, Marked, Tokenizer } from "marked";$#import { Lexer, Marked, Tokenizer } from "../../../marked/lib/marked.esm.js";#' \
   -e 's#^import markedCjkFriendly from "marked-cjk-friendly";$#import markedCjkFriendly from "../../../marked-cjk-friendly/dist/index.js";#' \
   "$tui/dist/components/markdown.js" >"$dist/pi-tui/components/markdown.js"
 

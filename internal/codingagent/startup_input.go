@@ -67,6 +67,9 @@ func hiddenSubmitCommand(text string) string {
 		return "arminsayshi"
 	case "/dementedelves":
 		return "dementedelves"
+	// pig divergence (D87): /splash replays PiG's fullscreen pig sprite startup splash on demand.
+	case "/splash":
+		return "splash"
 	}
 	return ""
 }
@@ -89,6 +92,10 @@ func (m *InteractiveMode) setupEditorSubmitHandler(ctx context.Context) {
 			return
 		case "dementedelves":
 			m.handleDementedDelves()
+			m.editor.SetText("")
+			return
+		case "splash":
+			m.handleStartupSplash()
 			m.editor.SetText("")
 			return
 		}

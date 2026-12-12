@@ -1307,12 +1307,12 @@ func TestNewCopilotProviderCatalogCompat(t *testing.T) {
 				t.Errorf("claude-opus-5 tools must keep eager_input_streaming (compat unset): %s", body)
 			}
 		}},
-		{"gemini-3.8-flash", APIOpenAICompletions, func(t *testing.T, body string) {
+		{"gemini-4-carbon", APIOpenAICompletions, func(t *testing.T, body string) {
 			if !strings.Contains(body, `"role":"system"`) || strings.Contains(body, `"role":"developer"`) {
-				t.Errorf("gemini-3.8-flash must send the system role: %s", body)
+				t.Errorf("gemini-4-carbon must send the system role: %s", body)
 			}
 			if strings.Contains(body, `"store"`) {
-				t.Errorf("gemini-3.8-flash must omit store (catalog compat supportsStore=false): %s", body)
+				t.Errorf("gemini-4-carbon must omit store (catalog compat supportsStore=false): %s", body)
 			}
 		}},
 	}

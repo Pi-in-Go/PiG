@@ -152,6 +152,9 @@ func applyPromptOptionEdits(target *extension.BuildSystemPromptOptions, raw json
 	if _, ok := fields["appendSystemPrompt"]; ok {
 		target.AppendSystemPrompt = edited.AppendSystemPrompt
 	}
+	if _, ok := fields["model"]; ok {
+		target.Model = edited.Model
+	}
 	if _, ok := fields["cwd"]; ok {
 		target.Cwd = edited.Cwd
 	}

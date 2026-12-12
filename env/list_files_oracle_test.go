@@ -53,11 +53,14 @@ func writeGenerated(t *testing.T, random *rand.Rand, seed int) generatedTree {
 		count := 2 + random.IntN(6)
 		for range count {
 			name := treeNames[random.IntN(len(treeNames))]
-			// APFS refuses names that are not UTF-8 (EILSEQ), so macOS trees have none.
-			if random.IntN(40) == 0 && runtime.GOOS != "darwin" {
+			if runtime.GOOS == "windows" && (strings.ContainsAny(name, "*?:<>|\"") || strings.HasSuffix(name, ".")) {
+				continue
+			}
+			// APFS refuses names that are not UTF-8 (EILSEQ), and Windows rejects non-UTF-8 / reserved names.
+			if random.IntN(40) == 0 && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 				name = "bad\xffname"
 			}
-			if random.IntN(60) == 0 && runtime.GOOS != "darwin" {
+			if random.IntN(60) == 0 && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 				name = "cut\xe2\x82"
 			}
 			path := filepath.Join(dir, name)
@@ -250,18 +253,18 @@ func TestListFilesExcludeSourcesMatchPisDaemon(t *testing.T) {
 		}},
 		{"core.excludesfile in the XDG config", func(t *testing.T, home, root string) {
 			mustDo(os.MkdirAll(filepath.Join(home, "config", "git"), 0o755))
-			mustDo(os.WriteFile(filepath.Join(home, "config", "git", "config"), []byte("[core]\nexcludesFile = "+filepath.Join(home, "xdg-excludes")+"\n"), 0o644))
+			mustDo(os.WriteFile(filepath.Join(home, "config", "git", "config"), []byte("[core]\nexcludesFile = ~/xdg-excludes\n"), 0o644))
 			mustDo(os.WriteFile(filepath.Join(home, "xdg-excludes"), []byte("*.g\n"), 0o644))
 		}},
 		{"GIT_CONFIG_GLOBAL replaces the other configuration", func(t *testing.T, home, root string) {
-			mustDo(os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[core]\nexcludesfile = "+filepath.Join(home, "ignored-excludes")+"\n"), 0o644))
+			mustDo(os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[core]\nexcludesfile = ~/ignored-excludes\n"), 0o644))
 			mustDo(os.WriteFile(filepath.Join(home, "ignored-excludes"), []byte("*.h\n"), 0o644))
-			mustDo(os.WriteFile(filepath.Join(home, "global-config"), []byte("[core]\nexcludesfile = "+filepath.Join(home, "chosen-excludes")+"\n"), 0o644))
+			mustDo(os.WriteFile(filepath.Join(home, "global-config"), []byte("[core]\nexcludesfile = ~/chosen-excludes\n"), 0o644))
 			mustDo(os.WriteFile(filepath.Join(home, "chosen-excludes"), []byte("*.g\n"), 0o644))
 			t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, "global-config"))
 		}},
 		{"the system configuration", func(t *testing.T, home, root string) {
-			mustDo(os.WriteFile(filepath.Join(home, "system-config"), []byte("[core]\nexcludesfile = "+filepath.Join(home, "system-excludes")+"\n"), 0o644))
+			mustDo(os.WriteFile(filepath.Join(home, "system-config"), []byte("[core]\nexcludesfile = ~/system-excludes\n"), 0o644))
 			mustDo(os.WriteFile(filepath.Join(home, "system-excludes"), []byte("*.g\n"), 0o644))
 			t.Setenv("GIT_CONFIG_SYSTEM", filepath.Join(home, "system-config"))
 		}},

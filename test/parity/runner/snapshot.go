@@ -130,7 +130,10 @@ func snapshotEnvDirs(t *testing.T, sourcePath string, envVars []string, preserve
 		// On the pi side, re-pin the changelog-seen version to the
 		// upstream tag under test so pi's "what's new" overlay stays
 		// suppressed across pin bumps. See seedPiChangelogVersion.
-		if strings.HasPrefix(k, "PI_") {
+		if k == "PI_HOME" {
+			_ = os.MkdirAll(filepath.Join(tmp, "agent"), 0o700)
+			seedPiChangelogVersion(t, filepath.Join(tmp, "agent"))
+		} else if strings.HasPrefix(k, "PI_") {
 			seedPiChangelogVersion(t, tmp)
 		}
 		switch k {
@@ -329,6 +332,14 @@ func seedPiChangelogVersion(t *testing.T, agentDir string) {
 	settingsPath := filepath.Join(agentDir, "settings.json")
 	raw, err := os.ReadFile(settingsPath)
 	if err != nil {
+		if os.IsNotExist(err) {
+			// Even when a fixture has no settings.json, suppress Pi v1.9.1's one-time fullscreen Radius startup intro.
+			encoded, _ := json.MarshalIndent(map[string]any{
+				"lastChangelogVersion": coding.UpstreamPackageVersion,
+				"radiusIntroShown":     true,
+			}, "", "  ")
+			_ = os.WriteFile(settingsPath, encoded, 0o600)
+		}
 		return
 	}
 	var settings map[string]any
@@ -336,6 +347,8 @@ func seedPiChangelogVersion(t *testing.T, agentDir string) {
 		t.Fatalf("seed changelog: %s is not valid JSON: %v", settingsPath, err)
 	}
 	settings["lastChangelogVersion"] = coding.UpstreamPackageVersion
+	// Suppress Pi v1.9.1+ one-time fullscreen Radius startup morph in parity oracle runs.
+	settings["radiusIntroShown"] = true
 	encoded, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		t.Fatalf("seed changelog: re-marshal %s: %v", settingsPath, err)

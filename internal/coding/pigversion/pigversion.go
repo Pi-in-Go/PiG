@@ -9,18 +9,18 @@ package pigversion
 const PigVersion = "0.9.5"
 
 // UpstreamRef is the pinned tag or commit of Pi.
-const UpstreamRef = "v1.9.0"
+const UpstreamRef = "v1.9.1"
 
 // UpstreamVersion is the pinned Pi build's display and ledger version: the
 // release version for a tag, the release version plus +<commit[:8]> for a commit.
-const UpstreamVersion = "1.9.0"
+const UpstreamVersion = "1.9.1"
 
 // UpstreamPackageVersion is the version Pi's package.json files and `pi --version` report.
-const UpstreamPackageVersion = "1.9.0"
+const UpstreamPackageVersion = "1.9.1"
 
 // UpstreamCommit is the exact Pi commit of the pin.
-const UpstreamCommit = "1a6ac0bd5f435e21e35f1f9314ac24765664820d"
+const UpstreamCommit = "85d8aa1104042064da11f68c1f77cbd931dbb769"
 
 // Version combines the PiG release line with the upstream Pi build as semver
 // build metadata.
-const Version = PigVersion + "+1.9.0"
+const Version = PigVersion + "+1.9.1"

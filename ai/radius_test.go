@@ -101,9 +101,9 @@ func findPiMessagesModel(models []*Model, id string) (*Model, bool) {
 // Ported from radius-provider.test.ts "ships a static public catalog for the default gateway".
 func TestRadiusProviderShipsPublicCatalogForDefaultGateway(t *testing.T) {
 	provider := NewRadiusGatewayProvider(RadiusProviderOptions{})
-	balanced, ok := findPiMessagesModel(provider.GetModels(), "balanced")
-	if !ok || balanced.ProviderMeta.ProviderID != "radius" || balanced.ProviderMeta.API != APIPiMessages || provider.Name() != "Radius" || provider.Gateway() != DefaultRadiusGateway {
-		t.Fatalf("balanced = %+v, %t", balanced, ok)
+	model, ok := findPiMessagesModel(provider.GetModels(), "deepseek-v4.1-flash")
+	if !ok || model.ProviderMeta.ProviderID != "radius" || model.ProviderMeta.API != APIPiMessages || provider.Name() != "Radius" || provider.Gateway() != DefaultRadiusGateway {
+		t.Fatalf("deepseek-v4.1-flash = %+v, %t", model, ok)
 	}
 }
 
@@ -235,7 +235,7 @@ func TestRadiusModelsProviderIsTheListedRadiusProvider(t *testing.T) {
 		t.Fatalf("listed radius provider = %+v", listed)
 	}
 	models, err := listed.GetModels()
-	if balanced, ok := findPiMessagesModel(models, "balanced"); err != nil || !ok || balanced.ProviderMeta.API != APIPiMessages {
+	if balanced, ok := findPiMessagesModel(models, "deepseek-v4.1-flash"); err != nil || !ok || balanced.ProviderMeta.API != APIPiMessages {
 		t.Fatalf("baseline models = %d, %v", len(models), err)
 	}
 

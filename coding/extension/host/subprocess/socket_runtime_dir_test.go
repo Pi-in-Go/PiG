@@ -276,3 +276,108 @@ func TestEnsureSockRuntimeDirRequiresAPrivateOwnedBase(t *testing.T) {
 		t.Fatalf("a symlinked base was accepted: runtime directory %q", dir)
 	}
 }
+
+func TestResolveSocketDir_MissingXDGFallsBackToTMPDIR(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("XDG_RUNTIME_DIR is Unix-only")
+	}
+	missing := filepath.Join(t.TempDir(), "missing")
+	tmp := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", missing)
+	t.Setenv("TMPDIR", tmp)
+
+	got := resolveSocketDir()
+	want := filepath.Join(tmp, fmt.Sprintf("pig-%d", currentUserID()))
+	if got != want {
+		t.Fatalf("resolveSocketDir() = %q, want %q", got, want)
+	}
+}
+
+func TestResolveSocketDir_FileXDGFallsBackToTMPDIR(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("XDG_RUNTIME_DIR is Unix-only")
+	}
+	file := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", file)
+	t.Setenv("TMPDIR", tmp)
+
+	got := resolveSocketDir()
+	want := filepath.Join(tmp, fmt.Sprintf("pig-%d", currentUserID()))
+	if got != want {
+		t.Fatalf("resolveSocketDir() = %q, want %q", got, want)
+	}
+}
+
+func TestEnsureSocketRuntimeDir_UnwritableXDGFallsBackToTMPDIR(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("XDG_RUNTIME_DIR and POSIX permissions are Unix-only")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory write permissions")
+	}
+
+	t.Run("read-only XDG_RUNTIME_DIR", func(t *testing.T) {
+		roXDG := testenv.ShortTempDir(t, "pig-ro-xdg-")
+		t.Cleanup(func() { _ = os.Chmod(roXDG, 0o700) })
+		if err := os.Chmod(roXDG, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		fallbackTmp := testenv.ShortTempDir(t, "pig-tmp-")
+		t.Setenv("XDG_RUNTIME_DIR", roXDG)
+		t.Setenv("TMPDIR", fallbackTmp)
+
+		socketDir := resolveSocketDir()
+		if wantXDG := filepath.Join(roXDG, "pig"); socketDir != wantXDG {
+			t.Fatalf("resolveSocketDir() = %q, want %q", socketDir, wantXDG)
+		}
+		host := &Host{socketDir: socketDir}
+		dir, err := host.ensureSockRuntimeDir()
+		if err != nil {
+			t.Fatalf("ensureSockRuntimeDir() failed: %v", err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+		wantBase := filepath.Join(fallbackTmp, fmt.Sprintf("pig-%d", currentUserID()))
+		if filepath.Dir(dir) != wantBase {
+			t.Fatalf("runtime dir = %q, want under %q", dir, wantBase)
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			t.Fatalf("runtime dir %q stat: %v, %v", dir, info, err)
+		}
+	})
+
+	t.Run("deleted XDG_RUNTIME_DIR under read-only parent", func(t *testing.T) {
+		parent := testenv.ShortTempDir(t, "pig-run-")
+		t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+		xdg := filepath.Join(parent, "u")
+		if err := os.Mkdir(xdg, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		fallbackTmp := testenv.ShortTempDir(t, "pig-tmp-")
+		t.Setenv("XDG_RUNTIME_DIR", xdg)
+		t.Setenv("TMPDIR", fallbackTmp)
+
+		host := &Host{socketDir: resolveSocketDir()}
+		if err := os.Remove(xdg); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(parent, 0o500); err != nil {
+			t.Fatal(err)
+		}
+
+		dir, err := host.ensureSockRuntimeDir()
+		if err != nil {
+			t.Fatalf("ensureSockRuntimeDir() failed: %v", err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+		wantBase := filepath.Join(fallbackTmp, fmt.Sprintf("pig-%d", currentUserID()))
+		if filepath.Dir(dir) != wantBase {
+			t.Fatalf("runtime dir = %q, want under %q", dir, wantBase)
+		}
+	})
+}

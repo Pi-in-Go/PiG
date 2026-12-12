@@ -5,15 +5,18 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/internal/testenv"
+	"github.com/Pi-in-Go/PiG/mcp"
 )
 
 // The stdio fixtures of packages/mcp/test/fixtures, run as the test binary
@@ -55,6 +58,15 @@ func TestMain(m *testing.M) {
 		return
 	case "exiting-wrapper-server":
 		runExitingWrapperFixture()
+		return
+	case "escaping-launcher-server":
+		runEscapingLauncherFixture()
+		return
+	case "helper-server":
+		runHelperServerFixture()
+		return
+	case "exiting-host":
+		runExitingHostFixture()
 		return
 	case "cwd":
 		wd, err := os.Getwd()
@@ -242,4 +254,58 @@ func runExitingWrapperFixture() {
 	}
 	fmt.Fprintf(os.Stderr, "helper %d\n", helper.Process.Pid)
 	time.Sleep(50 * time.Millisecond)
+}
+
+// runEscapingLauncherFixture is escaping-launcher-server.mjs (#12979): it hands
+// stdout and stderr to a detached helper outside its process group, reports the
+// helper's pid on stderr, then exits when stdin closes.
+func runEscapingLauncherFixture() {
+	helper := exec.Command(os.Args[0])
+	helper.Env = append(os.Environ(), fixtureEnv+"=sigterm-sleep")
+	helper.Stdout, helper.Stderr = os.Stdout, os.Stderr
+	detachHelperCmd(helper, false)
+	if err := helper.Start(); err != nil {
+		panic(err)
+	}
+	fmt.Fprintf(os.Stderr, "helper %d\n", helper.Process.Pid)
+	_, _ = io.Copy(io.Discard, os.Stdin)
+}
+
+// runHelperServerFixture is helper-server.mjs (#12980): it starts a helper with
+// pipes of its own, reports its pid on stderr, and keeps running.
+func runHelperServerFixture() {
+	helper := exec.Command(os.Args[0])
+	helper.Env = append(os.Environ(), fixtureEnv+"=sigterm-sleep")
+	detachHelperCmd(helper, true)
+	if err := helper.Start(); err != nil {
+		panic(err)
+	}
+	fmt.Fprintf(os.Stderr, "helper %d\n", helper.Process.Pid)
+	sleepForever()
+}
+
+// runExitingHostFixture is exiting-host.mjs (#12980): it starts helper-server,
+// prints the helper's pid once known, runs the exit hook, and exits without
+// closing the transport.
+func runExitingHostFixture() {
+	pattern := regexp.MustCompile(`helper (\d+)`)
+	command, args, env := fixtureStdioOptions("helper-server")
+	transport := mcp.NewStdioTransport(mcp.StdioTransportOptions{
+		Command: command,
+		Args:    args,
+		Env:     env,
+		OnStderr: func(chunk string) {
+			match := pattern.FindStringSubmatch(chunk)
+			if match == nil {
+				return
+			}
+			fmt.Printf("helper %s\n", match[1])
+			mcp.KillLiveProcessGroups()
+			os.Exit(0)
+		},
+	})
+	if err := transport.Start(); err != nil {
+		panic(err)
+	}
+	sleepForever()
 }

@@ -2977,10 +2977,25 @@ func (h *Host) ensureSockRuntimeDirLocked() (string, error) {
 	if h.sockRuntimeDir != "" || h.sockRuntimeErr != nil {
 		return h.sockRuntimeDir, h.sockRuntimeErr
 	}
-	base := socketRuntimeBase(runtime.GOOS, h.socketDir, currentUserID(), os.Getenv("LOCALAPPDATA"))
+	uid := currentUserID()
+	localAppData := os.Getenv("LOCALAPPDATA") //perf:ok cold host startup fallback when XDG_RUNTIME_DIR is unwritable
+	base := socketRuntimeBase(runtime.GOOS, h.socketDir, uid, localAppData)
 	if err := os.MkdirAll(base, 0o700); err != nil {
-		h.sockRuntimeErr = err
-		return "", err
+		if !isXDGRuntimeSocketBase(runtime.GOOS, base, os.Getenv("XDG_RUNTIME_DIR")) { //perf:ok cold host startup fallback when XDG_RUNTIME_DIR is unwritable
+			h.sockRuntimeErr = err
+			return "", err
+		}
+		fallback := resolveSocketDirForGOOS(runtime.GOOS, "", os.Getenv("TMPDIR"), os.TempDir(), uid) //perf:ok cold host startup fallback when XDG_RUNTIME_DIR is unwritable
+		fallbackBase := socketRuntimeBase(runtime.GOOS, fallback, uid, localAppData)
+		if fallbackBase == base {
+			h.sockRuntimeErr = err
+			return "", err
+		}
+		if fallbackErr := os.MkdirAll(fallbackBase, 0o700); fallbackErr != nil {
+			h.sockRuntimeErr = fallbackErr
+			return "", fallbackErr
+		}
+		base = fallbackBase
 	}
 	if err := secureSocketRuntimeBase(base); err != nil {
 		h.sockRuntimeErr = err
@@ -5954,11 +5969,19 @@ func (h *Host) attemptRestart(me *managedExt) {
 
 // resolveSocketDir returns the platform-appropriate socket directory. Windows
 // uses its per-user temporary directory without a Unix uid. Unix prefers
-// $XDG_RUNTIME_DIR/pig and otherwise uses $TMPDIR/pig-<uid>.
+// $XDG_RUNTIME_DIR/pig when XDG_RUNTIME_DIR points to an existing directory
+// and otherwise uses $TMPDIR/pig-<uid>.
 func resolveSocketDir() string {
+	xdg := os.Getenv("XDG_RUNTIME_DIR")
+	if runtime.GOOS != "windows" && xdg != "" {
+		//perf:ok cold host startup WSL2 XDG_RUNTIME_DIR existence check
+		if info, err := os.Stat(xdg); err != nil || !info.IsDir() {
+			xdg = ""
+		}
+	}
 	return resolveSocketDirForGOOS(
 		runtime.GOOS,
-		os.Getenv("XDG_RUNTIME_DIR"),
+		xdg,
 		os.Getenv("TMPDIR"),
 		os.TempDir(),
 		currentUserID(),

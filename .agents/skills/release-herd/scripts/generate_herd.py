@@ -83,29 +83,164 @@ PALETTE = [
     "#35B88A",  # seafoam emerald
 ]
 
-# Crisp 5x7 pixel bitmap font for the "PiG <version>" banner.
+# Bold 6x8 / 7x8 pixel bitmap font (0.5.0-style chunky block letters) for "PiG <version>".
 PIXEL_FONT: dict[str, list[str]] = {
-    "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
-    "i": ["00100", "00000", "01100", "00100", "00100", "00100", "01110"],
-    "G": ["01110", "10001", "10000", "10111", "10001", "10001", "01110"],
-    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
-    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
-    "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
-    "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
-    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
-    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
-    "6": ["01110", "10000", "11110", "10001", "10001", "10001", "01110"],
-    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
-    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
-    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
-    ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
-    "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
-    " ": ["000", "000", "000", "000", "000", "000", "000"],
-    "r": ["00000", "00000", "10110", "11001", "10000", "10000", "10000"],
-    "c": ["00000", "00000", "01110", "10000", "10000", "10001", "01110"],
-    "v": ["00000", "00000", "10001", "10001", "10001", "01010", "00100"],
-    "a": ["00000", "00000", "01110", "00001", "01111", "10001", "01111"],
-    "b": ["10000", "10000", "11110", "10001", "10001", "10001", "11110"],
+    "P": [
+        "111110",
+        "110011",
+        "110011",
+        "111110",
+        "110000",
+        "110000",
+        "110000",
+        "110000",
+    ],
+    "i": [
+        "0110",
+        "0110",
+        "0000",
+        "0110",
+        "0110",
+        "0110",
+        "0110",
+        "1111",
+    ],
+    "G": [
+        "011110",
+        "110011",
+        "110000",
+        "110111",
+        "110011",
+        "110011",
+        "110011",
+        "011110",
+    ],
+    "0": [
+        "011110",
+        "110011",
+        "110011",
+        "110111",
+        "111011",
+        "110011",
+        "110011",
+        "011110",
+    ],
+    "1": [
+        "00110",
+        "01110",
+        "11110",
+        "00110",
+        "00110",
+        "00110",
+        "00110",
+        "11111",
+    ],
+    "2": [
+        "011110",
+        "110011",
+        "000011",
+        "000110",
+        "001100",
+        "011000",
+        "110000",
+        "111111",
+    ],
+    "3": [
+        "011110",
+        "110011",
+        "000011",
+        "001110",
+        "000011",
+        "000011",
+        "110011",
+        "011110",
+    ],
+    "4": [
+        "000110",
+        "001110",
+        "011110",
+        "110110",
+        "111111",
+        "000110",
+        "000110",
+        "000110",
+    ],
+    "5": [
+        "111111",
+        "110000",
+        "111110",
+        "000011",
+        "000011",
+        "000011",
+        "110011",
+        "011110",
+    ],
+    "6": [
+        "011110",
+        "110000",
+        "110000",
+        "111110",
+        "110011",
+        "110011",
+        "110011",
+        "011110",
+    ],
+    "7": [
+        "111111",
+        "000011",
+        "000110",
+        "001100",
+        "001100",
+        "011000",
+        "011000",
+        "011000",
+    ],
+    "8": [
+        "011110",
+        "110011",
+        "110011",
+        "011110",
+        "110011",
+        "110011",
+        "110011",
+        "011110",
+    ],
+    "9": [
+        "011110",
+        "110011",
+        "110011",
+        "011111",
+        "000011",
+        "000011",
+        "110011",
+        "011110",
+    ],
+    ".": [
+        "000",
+        "000",
+        "000",
+        "000",
+        "000",
+        "000",
+        "110",
+        "110",
+    ],
+    "-": [
+        "00000",
+        "00000",
+        "00000",
+        "11111",
+        "11111",
+        "00000",
+        "00000",
+        "00000",
+    ],
+    " ": ["000", "000", "000", "000", "000", "000", "000", "000"],
+    "r": ["00000", "00000", "11011", "11100", "11000", "11000", "11000", "11000"],
+    "c": ["00000", "00000", "01111", "11000", "11000", "11000", "11000", "01111"],
+    "v": ["00000", "00000", "110011", "110011", "110011", "011110", "011110", "001100"],
+    "a": ["00000", "00000", "011110", "000011", "011111", "110011", "110011", "011111"],
+    "b": ["110000", "110000", "111110", "110011", "110011", "110011", "110011", "111110"],
 }
 
 BOTS = {"dependabot[bot]", "github-actions[bot]", "coderabbitai[bot]"}
@@ -240,16 +375,26 @@ def draw_background(seed: int, hill_y0: float) -> Image.Image:
     for sx, sy, slen, scol, plus in star_specs:
         draw_pixel_star(d, sx, sy, slen, scol, plus)
 
-    for _ in range(95):
-        tx = rng.randrange(20, W - 20, 4)
+    # Richer 0.5.0-style pixel grass tufts and warm scattered dirt specks across the hill.
+    DIRT_SPECK = (196, 174, 134)
+    GRASS_BRIGHT = (76, 128, 96)
+    for _ in range(130):
+        tx = rng.randrange(16, W - 24, 4)
         hy = (int(round(hill_y0 + k * (tx - W / 2) ** 2)) // 4) * 4
-        ty = rng.randrange(hy + 16, H - 16, 4)
-        col = rng.choice([HILL_DARK, GRASS_DARK, HILL_LIGHT])
-        if rng.random() < 0.45:
-            d.rectangle((tx, ty, tx + 3, ty + 3), fill=col)
-            d.rectangle((tx + 4, ty + 4, tx + 7, ty + 7), fill=col)
-            d.rectangle((tx + 8, ty, tx + 11, ty + 3), fill=col)
+        ty = rng.randrange(hy + 12, H - 16, 4)
+        roll = rng.random()
+        if roll < 0.35:
+            col = rng.choice([GRASS_BRIGHT, HILL_LIGHT, HILL_DARK])
+            d.rectangle((tx, ty + 4, tx + 3, ty + 7), fill=col)
+            d.rectangle((tx + 4, ty, tx + 7, ty + 7), fill=col)
+            d.rectangle((tx + 8, ty + 4, tx + 11, ty + 7), fill=col)
+            d.rectangle((tx + 4, ty + 8, tx + 7, ty + 11), fill=GRASS_DARK)
+        elif roll < 0.55:
+            d.rectangle((tx, ty, tx + 3, ty + 3), fill=DIRT_SPECK)
+            if rng.random() < 0.4:
+                d.rectangle((tx + 8, ty + 4, tx + 11, ty + 7), fill=DIRT_SPECK)
         else:
+            col = rng.choice([HILL_DARK, GRASS_DARK, HILL_LIGHT])
             d.rectangle((tx, ty, tx + 7, ty + 3), fill=col)
     return img
 
@@ -260,8 +405,8 @@ def measure_pixel_text(text: str, scale: int) -> tuple[int, int]:
         glyph = PIXEL_FONT.get(ch, PIXEL_FONT.get(ch.lower(), PIXEL_FONT[" "]))
         width += len(glyph[0]) * scale
         if idx < len(text) - 1:
-            width += scale + 2
-    return width, 7 * scale
+            width += scale
+    return width, 8 * scale
 
 
 def draw_pixel_text(
@@ -280,50 +425,55 @@ def draw_pixel_text(
             for gx, bit in enumerate(row):
                 if bit == "1":
                     px0, py0 = cx + gx * scale, y + gy * scale
-                    d.rectangle((px0 + 3, py0 + 3, px0 + scale + 3, py0 + scale + 2), fill=shadow)
+                    d.rectangle((px0 + 4, py0 + 4, px0 + scale + 3, py0 + scale + 3), fill=shadow)
         for gy, row in enumerate(glyph):
             for gx, bit in enumerate(row):
                 if bit == "1":
                     px0, py0 = cx + gx * scale, y + gy * scale
-                    d.rectangle((px0, py0, px0 + scale, py0 + scale - 1), fill=fill)
-        cx += (len(glyph[0]) + 1) * scale + 2
+                    d.rectangle((px0, py0, px0 + scale - 1, py0 + scale - 1), fill=fill)
+        cx += (len(glyph[0]) + 1) * scale
 
 
 def draw_banner(img: Image.Image, pole_x: int, top_y: int, version: str) -> tuple[int, int, int, int]:
-    """Draw a rippled 16-bit swallowtail banner streaming left from pole_x."""
+    """Draw a chunky 0.5.0-style waving pixel swallowtail banner streaming left from pole_x."""
     label = f"PiG {version.lstrip('v')}"
     scale = 7 if len(label) <= 9 else (6 if len(label) <= 11 else 5)
     tw, th = measure_pixel_text(label, scale)
-    pad_x = 34
-    notch = 36
+    pad_x = 30
+    notch = 38
     bw = tw + pad_x * 2 + notch
-    bh = th + 42
-    x1 = pole_x - 3
+    bh = th + 44
+    x1 = pole_x - 4
     x0 = x1 - bw
-    y0 = top_y + 12
+    y0 = top_y + 10
     y1 = y0 + bh
 
     d = ImageDraw.Draw(img)
-    step = 16
-    top_pts = []
-    bot_pts = []
-    for x in range(x0, x1 + 1, step):
-        frac = (x - x0) / max(1, x1 - x0)
-        wave = round(math.sin(frac * math.pi * 2.0) * 6 / 4) * 4
-        top_pts.append((x, y0 + wave))
-        bot_pts.append((x, y1 + wave))
-    top_pts.append((x1, y0))
-    bot_pts.append((x1, y1))
-
+    # Draw stepped pixel-art wave columns for authentic 16-bit ripple
+    grid = 4
     mid_y = (y0 + y1) // 2
-    poly = top_pts + list(reversed(bot_pts)) + [(x0 + notch, mid_y)]
-    d.polygon(poly, fill=BANNER_FILL)
-    for i in range(len(top_pts) - 1):
-        d.line([top_pts[i], top_pts[i + 1]], fill=BANNER_TEAL, width=6)
-    for i in range(len(bot_pts) - 1):
-        d.line([bot_pts[i], bot_pts[i + 1]], fill=BANNER_TEAL, width=6)
-    d.line([(x1, y0), (x1, y1)], fill=BANNER_TEAL, width=6)
-    d.line([top_pts[0], (x0 + notch, mid_y), bot_pts[0]], fill=BANNER_TEAL, width=6)
+    for x in range(x0, x1, grid):
+        frac = (x - x0) / max(1, x1 - x0)
+        wave = round(math.sin(frac * math.pi * 2.2) * 8 / grid) * grid
+        yt = y0 + wave
+        yb = y1 + wave
+        # Swallowtail V-notch cutout on left
+        if x < x0 + notch:
+            ratio = (x - x0) / max(1, notch)
+            half_gap = int((1.0 - ratio) * (bh / 2))
+            # top half above notch, bottom half below notch
+            d.rectangle((x, yt, x + grid - 1, mid_y + wave - half_gap), fill=BANNER_FILL)
+            d.rectangle((x, mid_y + wave + half_gap, x + grid - 1, yb), fill=BANNER_FILL)
+            # notch outline
+            d.rectangle((x, mid_y + wave - half_gap - 4, x + grid - 1, mid_y + wave - half_gap + 3), fill=BANNER_TEAL)
+            d.rectangle((x, mid_y + wave + half_gap - 3, x + grid - 1, mid_y + wave + half_gap + 4), fill=BANNER_TEAL)
+        else:
+            d.rectangle((x, yt, x + grid - 1, yb), fill=BANNER_FILL)
+        # Chunky top & bottom pixel borders + dark underside shadow
+        d.rectangle((x, yt, x + grid - 1, yt + 7), fill=BANNER_TEAL)
+        d.rectangle((x, yb - 7, x + grid - 1, yb), fill=BANNER_TEAL)
+        d.rectangle((x, yb + 1, x + grid - 1, yb + 4), fill=BANNER_SHADOW)
+    d.rectangle((x1 - 7, y0, x1, y1), fill=BANNER_TEAL)
 
     tx = x0 + notch + ((x1 - (x0 + notch)) - tw) // 2
     ty = y0 + (bh - th) // 2
@@ -443,6 +593,8 @@ def render_herd(version: str, handles: list[str], out_dir: pathlib.Path, seed: i
         "banner": list(banner_box),
     }
 
+    # Collect tag draws so we can render crisp 2x native typography after 2x NEAREST pixel upscale!
+    tag_draws: list[tuple[str, int, int, int, int]] = []
     idx = 0
     for r_idx, count in enumerate(row_counts):
         row_handles = handles[idx : idx + count]
@@ -476,22 +628,33 @@ def render_herd(version: str, handles: list[str], out_dir: pathlib.Path, seed: i
             tx0 = max(12, min(round(x_right + 16 - tw), tag_cx - tw // 2))
             tx1 = tx0 + tw
             ty0, ty1 = tag_top, tag_top + tag_h
-            d.rectangle((tx0, ty0, tx1, ty1), fill=TAG_BG, outline=TAG_DARK, width=2)
-            d.text(((tx0 + tx1) / 2, (ty0 + ty1) / 2), handle, font=tag_font, fill=TAG_DARK, anchor="mm")
+            tag_draws.append((handle, tx0, ty0, tx1, ty1))
 
-            layout_boxes[f"pig {handle}"] = [px_x, pig_top, px_x + sp_w, pig_top + sp_h]
-            layout_boxes[f"tag {handle}"] = [tx0, ty0, tx1, ty1]
+            layout_boxes[f"pig {handle}"] = [px_x * 2, pig_top * 2, (px_x + sp_w) * 2, (pig_top + sp_h) * 2]
+            layout_boxes[f"tag {handle}"] = [tx0 * 2, ty0 * 2, tx1 * 2, ty1 * 2]
+
+    # Upscale pixel art 2x (2752x1536) with NEAREST for razor-sharp pixels, then draw crisp 2x tags.
+    out_w, out_h = W * 2, H * 2
+    hi = canvas.resize((out_w, out_h), Image.Resampling.NEAREST)
+    hd = ImageDraw.Draw(hi)
+    hi_font = mono_font(font_px * 2)
+    for handle, tx0, ty0, tx1, ty1 in tag_draws:
+        hd.rectangle((tx0 * 2, ty0 * 2, tx1 * 2, ty1 * 2), fill=TAG_BG, outline=TAG_DARK, width=4)
+        hd.text(((tx0 + tx1), (ty0 + ty1)), handle, font=hi_font, fill=TAG_DARK, anchor="mm")
+
+    for k_box in ("gopher", "leader", "pole", "banner"):
+        layout_boxes[k_box] = [v * 2 for v in layout_boxes[k_box]]
 
     out_dir.mkdir(parents=True, exist_ok=True)
     ver = version.lstrip("v")
     png_path = out_dir / f"PiG-v{ver}-herd.png"
     jpg_path = out_dir / f"PiG-v{ver}-herd.jpg"
     json_path = out_dir / "herd-layout.json"
-    canvas.save(png_path)
-    canvas.save(jpg_path, quality=95)
-    meta = {"version": ver, "width": W, "height": H, "handles": handles, "boxes": layout_boxes}
+    hi.save(png_path)
+    hi.save(jpg_path, quality=95)
+    meta = {"version": ver, "width": out_w, "height": out_h, "handles": handles, "boxes": layout_boxes}
     json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {png_path} ({W}x{H}, {len(handles)} contributors + leader = {len(handles)+1} pigs, rows={row_counts})")
+    print(f"Wrote {png_path} ({out_w}x{out_h}, {len(handles)} contributors + leader = {len(handles)+1} pigs, rows={row_counts})")
     print(f"Wrote {jpg_path} and {json_path}")
     return meta
 

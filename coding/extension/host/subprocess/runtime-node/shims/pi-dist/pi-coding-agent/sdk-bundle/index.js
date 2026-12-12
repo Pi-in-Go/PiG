@@ -125,7 +125,7 @@ import {
   wrapRegisteredTools,
   writeBugReportArchive,
   writeRawStdout
-} from "./chunk-2TDKDAZT.js";
+} from "./chunk-5DVY4DKI.js";
 import {
   CredentialSynchronizationError,
   InMemoryCodingAgentModelsStore,
@@ -9277,7 +9277,7 @@ function playEasterEgg3d(tui, egg) {
   if (tui.hasOverlay())
     return true;
   const screen = tui.getScreenLines();
-  import("./chunk-UAANET2K.js").then((module) => module.playEasterEgg3d(tui, screen, egg), () => {
+  import("./chunk-LKK3YWGQ.js").then((module) => module.playEasterEgg3d(tui, screen, egg), () => {
   });
   return true;
 }
@@ -9286,6 +9286,12 @@ function playPiLogo3d(tui, column, row) {
   playEasterEgg3d(tui, { kind: "pi-logo", column, row });
 }
 __name(playPiLogo3d, "playPiLogo3d");
+function playRadius3d(tui, onLogin) {
+  if (tui.hasOverlay())
+    return false;
+  return playEasterEgg3d(tui, { kind: "radius", onLogin });
+}
+__name(playRadius3d, "playRadius3d");
 function playArmin3d(tui) {
   return playEasterEgg3d(tui, { kind: "armin" });
 }
@@ -14531,6 +14537,8 @@ ${onboarding()}`, this.getStartupExpansionState(), 1, 0);
     });
     await this.updateAvailableProviderCount();
     this.ui.renderNow();
+    if (!this.settingsManager.getRadiusIntroShown() && this.playRadius())
+      this.settingsManager.setRadiusIntroShown();
     void loadAllHighlightLanguages().then(() => {
       if (!this.isInitialized)
         return;
@@ -16333,6 +16341,11 @@ ${message}`, ["Yes", "No"], {
       }
       if (text === "/arminsayshi") {
         this.handleArminSaysHi();
+        this.editor.setText("");
+        return;
+      }
+      if (text === "/radius") {
+        this.playRadius();
         this.editor.setText("");
         return;
       }
@@ -19342,6 +19355,17 @@ ${theme.fg("muted", debugLogPath)}`, 1, 1));
     this.chatContainer.addChild(new ArminComponent(this.ui));
     this.ui.requestRender();
   }
+  /** Plays the Pi to Radius easter egg. It offers the Radius login only when Radius is not signed in yet. */
+  playRadius() {
+    if (this.session.modelRuntime.getProviderAuthStatus(RADIUS_PROVIDER_ID).configured) {
+      return playRadius3d(this.renderer, void 0);
+    }
+    return playRadius3d(this.renderer, () => {
+      this.handleLoginCommand(RADIUS_PROVIDER_ID).catch((error) => {
+        this.showError(`Radius login failed: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    });
+  }
   handleDementedDelves() {
     this.chatContainer.addChild(new Spacer28(1));
     this.chatContainer.addChild(new EarendilAnnouncementComponent());
@@ -20821,7 +20845,7 @@ ${otherErrors.join("\n")}`;
 __name(validateThemeJson, "validateThemeJson");
 
 // pi-dist/pi-coding-agent/package-manager-cli.js
-import { existsSync as existsSync8, mkdirSync as mkdirSync5, mkdtempSync as mkdtempSync3, readdirSync as readdirSync2, readFileSync as readFileSync10, renameSync as renameSync3, rmSync as rmSync7, writeFileSync as writeFileSync6 } from "node:fs";
+import { existsSync as existsSync8, mkdirSync as mkdirSync5, mkdtempSync as mkdtempSync3, readdirSync as readdirSync2, readFileSync as readFileSync10, renameSync as renameSync3, rmSync as rmSync7, statSync, writeFileSync as writeFileSync6 } from "node:fs";
 import { delimiter, dirname as dirname6, join as join14, resolve as resolve7 } from "node:path";
 import { ModelsError } from "../../pi-ai/sdk-bundle/index.js";
 import { Markdown as Markdown8 } from "../../../pi-tui.mjs";
@@ -22308,6 +22332,56 @@ function readVersionOnPath() {
   return result.status === 0 ? result.stdout.trim() || void 0 : void 0;
 }
 __name(readVersionOnPath, "readVersionOnPath");
+function getInstalledLauncherPath(packageName) {
+  const currentPackageDir = getPackageDir();
+  const nodeModulesRoot = resolve7(currentPackageDir, ...PACKAGE_NAME.split("/").map(() => ".."));
+  const packageDir = packageName === PACKAGE_NAME ? currentPackageDir : join14(nodeModulesRoot, ...packageName.split("/"));
+  const packageJson = JSON.parse(stripBom(readFileSync10(join14(packageDir, "package.json"), "utf8")));
+  const bin = packageJson.bin;
+  const relativePath = typeof bin === "string" ? bin : bin && typeof bin === "object" ? bin[APP_NAME] : void 0;
+  return typeof relativePath === "string" ? join14(packageDir, relativePath) : void 0;
+}
+__name(getInstalledLauncherPath, "getInstalledLauncherPath");
+function readBunLauncherShebang() {
+  try {
+    const launcherPath = getInstalledLauncherPath(PACKAGE_NAME);
+    if (!launcherPath)
+      return void 0;
+    const firstLine3 = readFileSync10(launcherPath, "utf8").split("\n", 1)[0].replace(/\r$/, "");
+    return /^#!.*[/\s]bun(?:\s|$)/.test(firstLine3) ? firstLine3 : void 0;
+  } catch {
+    return void 0;
+  }
+}
+__name(readBunLauncherShebang, "readBunLauncherShebang");
+function restoreLauncherShebang(packageName, shebang) {
+  let launcherPath;
+  try {
+    launcherPath = getInstalledLauncherPath(packageName);
+    if (!launcherPath)
+      return;
+    const content = readFileSync10(launcherPath, "utf8");
+    if (!content.startsWith("#!"))
+      return;
+    const newlineIndex = content.indexOf("\n");
+    const firstLine3 = (newlineIndex === -1 ? content : content.slice(0, newlineIndex)).replace(/\r$/, "");
+    if (firstLine3 === shebang)
+      return;
+    const rest = newlineIndex === -1 ? "\n" : content.slice(newlineIndex);
+    const temporaryPath = `${launcherPath}.tmp.${process.pid}-${Date.now()}`;
+    try {
+      writeFileSync6(temporaryPath, `${shebang}${rest}`, { mode: statSync(launcherPath).mode & 4095 });
+      renameSync3(temporaryPath, launcherPath);
+    } finally {
+      rmSync7(temporaryPath, { force: true });
+    }
+    console.log(chalk6.dim(`Kept ${shebang} in ${launcherPath}`));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(chalk6.yellow(`Warning: could not restore ${shebang} in ${launcherPath ?? `the ${packageName} launcher`}: ${message}`));
+  }
+}
+__name(restoreLauncherShebang, "restoreLauncherShebang");
 function prepareWindowsNpmSelfUpdate() {
   if (process.platform !== "win32") {
     return;
@@ -22637,6 +22711,7 @@ async function handlePackageCommand(args, runtimeOptions = {}) {
           if (selfUpdatePlan.note) {
             printSelfUpdateNote(selfUpdatePlan.note);
           }
+          const bunLauncherShebang = installMethod === "bun" ? readBunLauncherShebang() : void 0;
           try {
             if (installMethod === "npm") {
               prepareWindowsNpmSelfUpdate();
@@ -22651,6 +22726,9 @@ async function handlePackageCommand(args, runtimeOptions = {}) {
             printSelfUpdateFallback(selfUpdateCommand);
             process.exitCode = 1;
             return true;
+          }
+          if (bunLauncherShebang) {
+            restoreLauncherShebang(selfUpdatePlan.packageName, bunLauncherShebang);
           }
           console.log(chalk6.green(`Updated ${APP_NAME} from ${VERSION} to ${selfUpdatePlan.version}`));
           if (installMethod === "npm") {

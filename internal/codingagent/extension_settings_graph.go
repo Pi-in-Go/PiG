@@ -339,6 +339,10 @@ func (g *GraphSettingsManager) Call(_ context.Context, method string, raw json.R
 		return optStr(sm.GetLastChangelogVersion()), nil
 	case "setLastChangelogVersion":
 		return nil, setString(args, 0, sm.SetLastChangelogVersion)
+	case "getRadiusIntroShown":
+		return sm.GetRadiusIntroShown(), nil
+	case "setRadiusIntroShown":
+		return nil, sm.SetRadiusIntroShown()
 	case "getSessionDir":
 		dir, err := sm.GetSessionDir()
 		return optStr(dir), err

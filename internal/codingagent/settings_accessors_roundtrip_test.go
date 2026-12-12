@@ -255,3 +255,34 @@ func TestSettingsManagerProjectPathSettersWriteTheProjectFile(t *testing.T) {
 		t.Errorf("a project path setter wrote the global settings file")
 	}
 }
+
+// Ported from packages/coding-agent/test/settings-manager.test.ts (cc2a1db91):
+// radiusIntroShown is recorded in global settings and resets when the key is removed.
+func TestSettingsManagerRadiusIntroShown(t *testing.T) {
+	manager, agentDir, projectDir := settingsAccessorsManager(t, `{"theme":"dark"}`, true)
+	settingsPath := filepath.Join(agentDir, "settings.json")
+	if manager.GetRadiusIntroShown() {
+		t.Fatal("GetRadiusIntroShown() = true before set, want false")
+	}
+	if err := manager.SetRadiusIntroShown(); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if !manager.GetRadiusIntroShown() {
+		t.Fatal("GetRadiusIntroShown() = false after set, want true")
+	}
+	file := settingsAccessorsFile(t, settingsPath)
+	expectSetting(t, "theme", file["theme"], "dark")
+	expectSetting(t, "radiusIntroShown", file["radiusIntroShown"], true)
+	if !NewSettingsManagerWithProjectTrust(projectDir, agentDir, true).GetRadiusIntroShown() {
+		t.Fatal("reloaded GetRadiusIntroShown() = false, want true")
+	}
+	if err := os.WriteFile(settingsPath, []byte(`{"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if NewSettingsManagerWithProjectTrust(projectDir, agentDir, true).GetRadiusIntroShown() {
+		t.Fatal("GetRadiusIntroShown() = true after key removed, want false")
+	}
+}

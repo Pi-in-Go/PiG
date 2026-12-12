@@ -90,7 +90,7 @@ func TestRuntimeDiscoveryIncludesRadiusCatalog(t *testing.T) {
 			t.Fatalf("radius model %s API = %q", model.ID, model.API)
 		}
 	}
-	balanced, ok := LookupModelExact("radius/balanced")
+	balanced, ok := LookupModelExact("radius/deepseek-v4.1-flash")
 	if !ok || balanced.Enabled == nil || !*balanced.Enabled || balanced.Lab == "" || len(balanced.Providers) != 1 {
 		t.Fatalf("Radius generated evidence = %+v, %t", balanced, ok)
 	}

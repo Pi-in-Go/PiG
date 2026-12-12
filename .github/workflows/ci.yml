@@ -2166,7 +2166,7 @@ jobs:
         run: ./automation/ci/install-sbcl.ps1 -Cache (Join-Path $env:RUNNER_TEMP 'sbcl-installer') -GithubEnv
       - name: Restore the Cargo registry and test targets
         id: cache-cargo
-        if: startsWith(matrix.shard, 'cli-') || startsWith(matrix.shard, 'extension-') || matrix.shard == 'sdk-smoke'
+        if: startsWith(matrix.shard, 'native-') || startsWith(matrix.shard, 'cli-') || startsWith(matrix.shard, 'extension-') || matrix.shard == 'sdk-smoke'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -2178,13 +2178,14 @@ jobs:
             cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-
       - name: Warm the Rust SDK Cargo target
         # Builds pig-sdk and its dependencies into the job's SharedCargoTargetDir before go test starts, so no test compiles the Rust SDK cold inside its 120 s wait budget.
-        if: startsWith(matrix.shard, 'cli-') || startsWith(matrix.shard, 'extension-') || matrix.shard == 'sdk-smoke'
+        if: startsWith(matrix.shard, 'native-') || startsWith(matrix.shard, 'cli-') || startsWith(matrix.shard, 'extension-') || matrix.shard == 'sdk-smoke'
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
         run: |
           set -euo pipefail
           case "$SHARD" in
+            native-*) targets=(env-oracle) ;;
             cli-*) targets=(cli) ;;
             extension-host-1) targets=(runtimecell subprocess) ;;
             extension-host-*) targets=(subprocess) ;;

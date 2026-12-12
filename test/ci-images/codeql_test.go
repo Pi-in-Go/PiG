@@ -105,3 +105,25 @@ func TestCodeQLCoversGoAndInterpretedSDKs(t *testing.T) {
 		t.Fatal("CodeQL must initialize, build Go, and analyze")
 	}
 }
+
+func TestCodeQLRunsOnDocsOnlyPullRequests(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), ".github/workflows/security.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		Jobs map[string]struct {
+			If string
+		}
+	}
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	got := workflow.Jobs["codeql"].If
+	if strings.Contains(got, "needs.changes.outputs.product") {
+		t.Fatalf("codeql if = %q; must not gate on product so docs-only PRs satisfy the code_scanning ruleset", got)
+	}
+	if got != "github.event.repository.private == false" {
+		t.Fatalf("codeql if = %q, want %q", got, "github.event.repository.private == false")
+	}
+}

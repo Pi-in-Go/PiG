@@ -44,7 +44,7 @@ func TestBuiltinModelsRuntimeRegistersCatalog(t *testing.T) {
 	if anthropic == nil || anthropic.ProviderMeta.API != ai.APIAnthropicMessages {
 		t.Fatal("missing Anthropic API model")
 	}
-	radius := services.ModelRuntime().GetModel("radius", "balanced")
+	radius := services.ModelRuntime().GetModel("radius", "deepseek-v4.1-flash")
 	if radius == nil || radius.ProviderMeta.API != ai.APIPiMessages || radius.ProviderMeta.ProviderID != "radius" {
 		t.Fatal("missing Radius model")
 	}

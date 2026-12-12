@@ -47,11 +47,13 @@ type WebSurfaceOptions struct {
 }
 
 // PageAssets is what a page includes, in this order: Bootstrap as an inline script with the response's nonce (before the
-// stylesheets: it records how each one's load ended), then the stylesheets Styles (the base bundle's first, then each plugin's)
-// and the scripts Plugins and Script (deferred, in that order). PageScripts writes the tags.
+// stylesheets: it records how each one's load ended), then the stylesheets Styles (the base bundle's first, then each plugin's),
+// the chunks the base script imports (Preload, fetched beside it), and the scripts Plugins (deferred) and Script (the base, an
+// ES module: run after the plugins' script, which it reads). PageScripts writes the tags.
 type PageAssets struct {
 	Bootstrap string
 	Script    string
+	Preload   []string
 	Plugins   string
 	Styles    []string
 }
@@ -154,6 +156,7 @@ func webRoutes(options WebSurfaceOptions, building *surfaceBuild) []http.HttpRou
 		{Key: "GET " + WebPrefix + ":file", Route: http.HttpRouteOptions{Public: options.Public, Handler: serve}},
 		{Key: "GET " + WebPrefix + "plugin/:file", Route: http.HttpRouteOptions{Public: options.Public, Handler: serve}},
 		{Key: "GET " + WebPrefix + "assets/:file", Route: http.HttpRouteOptions{Public: options.Public, Handler: serve}},
+		{Key: "GET " + WebPrefix + "lazy/:file", Route: http.HttpRouteOptions{Public: options.Public, Handler: serve}},
 		// Asked by a page before it reconnects: another base means its code is outdated. Public: an outdated page whose sign-in
 		// ended still learns it should reload.
 		{Key: "GET " + WebPrefix + "base", Route: http.HttpRouteOptions{Public: true, Handler: func(_ http.HttpRequest, ctx host.Ctx) (http.HttpResponse, error) {
@@ -195,7 +198,8 @@ func unavailable(err error) (http.HttpResponse, error) {
 	return http.HttpResponse{Kind: http.KindError, Status: 503}, nil
 }
 
-// pageAssets is what the page includes now: the bootstrap, the base script, the current combined file, the stylesheets.
+// pageAssets is what the page includes now: the bootstrap, the base script and its shared chunks, the current combined file,
+// the stylesheets.
 func pageAssets(base *BaseBundle, published *PublishedScripts) PageAssets {
 	set := published.Set()
 	var styles []string
@@ -207,7 +211,7 @@ func pageAssets(base *BaseBundle, published *PublishedScripts) PageAssets {
 			styles = append(styles, *entry.CSS)
 		}
 	}
-	return PageAssets{Bootstrap: PageBootstrap(base.Hash, set), Script: base.Script, Plugins: set.Combined, Styles: styles}
+	return PageAssets{Bootstrap: PageBootstrap(base.Hash, set), Script: base.Script, Preload: base.Preload, Plugins: set.Combined, Styles: styles}
 }
 
 // PageBootstrap is the page's inline bootstrap: the base hash and each plugin's stylesheet (set's, the combined file's) for
@@ -233,12 +237,17 @@ func PageBootstrap(hash string, set next.ScriptSet) string {
 	return "globalThis.chordPage=" + page + ";" + watching + "globalThis." + next.Register + "=function(p,d,f){chordPage.queued.push([p,d,f])};"
 }
 
-// PageScripts is the page's tags for assets: the inline bootstrap with nonce, the stylesheets, then the deferred scripts.
+// PageScripts is the page's tags for assets: the inline bootstrap with nonce, the stylesheets, the base's chunks preloaded,
+// then the scripts. A module script runs, as a deferred one does, once the document is parsed, in document order with the
+// deferred scripts: the plugins' script registers its facets before the base bundle runs.
 func PageScripts(assets PageAssets, nonce string) string {
 	lines := []string{`<script nonce="` + nonce + `">` + assets.Bootstrap + `</script>`}
 	for _, href := range assets.Styles {
 		lines = append(lines, `<link rel="stylesheet" href="`+href+`">`)
 	}
-	lines = append(lines, `<script defer src="`+assets.Plugins+`"></script>`, `<script defer src="`+assets.Script+`"></script>`)
+	for _, href := range assets.Preload {
+		lines = append(lines, `<link rel="modulepreload" href="`+href+`">`)
+	}
+	lines = append(lines, `<script defer src="`+assets.Plugins+`"></script>`, `<script type="module" src="`+assets.Script+`"></script>`)
 	return strings.Join(lines, "\n")
 }

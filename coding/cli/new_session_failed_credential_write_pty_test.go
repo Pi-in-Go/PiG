@@ -68,7 +68,7 @@ func TestInteractiveNewSessionAfterFailedCredentialWriteKeepsTheLogin(t *testing
 		case r.URL.Path == "/copilot_internal/v2/token":
 			_, _ = fmt.Fprintf(w, `{"token":"tid=fresh;exp=4102444800;proxy-ep=127.0.0.1:%d","expires_at":4102444800}`, port)
 		case r.URL.Path == "/models":
-			_, _ = fmt.Fprint(w, `{"data":[{"id":"gemini-3.8-flash","model_picker_enabled":true,"policy":{"state":"enabled"},"capabilities":{"supports":{"tool_calls":true}}}]}`)
+			_, _ = fmt.Fprint(w, `{"data":[{"id":"gemini-4-carbon","model_picker_enabled":true,"policy":{"state":"enabled"},"capabilities":{"supports":{"tool_calls":true}}}]}`)
 		case strings.HasSuffix(r.URL.Path, "/chat/completions"):
 			recorder.ServeHTTP(w, r)
 		default:
@@ -103,14 +103,14 @@ func TestInteractiveNewSessionAfterFailedCredentialWriteKeepsTheLogin(t *testing
 	home := shortTempDir(t)
 	agentDir := filepath.Join(home, "agent")
 	seedFirstRunDone(t, agentDir)
-	if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"defaultProvider":"github-copilot","defaultModel":"gemini-3.8-flash"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"defaultProvider":"github-copilot","defaultModel":"gemini-4-carbon","radiusIntroShown":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// The second provider's entry makes auth.json larger than the file size limit the process runs under, so the rewrite after a refresh is cut short.
 	writeAuth := func(expires int64) []byte {
 		t.Helper()
 		data, err := json.Marshal(map[string]any{
-			"github-copilot": map[string]any{"type": "oauth", "refresh": "ghu_FAKEREFRESH", "access": fmt.Sprintf("tid=1;exp=4102444800;proxy-ep=127.0.0.1:%d", port), "expires": expires, "availableModelIds": []string{"gemini-3.8-flash"}},
+			"github-copilot": map[string]any{"type": "oauth", "refresh": "ghu_FAKEREFRESH", "access": fmt.Sprintf("tid=1;exp=4102444800;proxy-ep=127.0.0.1:%d", port), "expires": expires, "availableModelIds": []string{"gemini-4-carbon"}},
 			"zz-filler":      map[string]any{"type": "api_key", "key": strings.Repeat("k", 1500)},
 		})
 		if err != nil {

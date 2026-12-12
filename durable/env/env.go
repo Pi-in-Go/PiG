@@ -346,6 +346,11 @@ type FileSystem interface {
 	// right now (an older remote daemon, or an environment without a lister, where upstream leaves the method undefined),
 	// so callers fall back to their own walk. options may be nil.
 	ListFiles(ctx context.Context, path string, options *ListFilesOptions) (FileListing, error)
+	// OpenFileSearch is upstream's optional `openFileSearch?`: a fuzzy search for files and directories below a
+	// directory, for completion. Fails with a not_supported FileError when the environment cannot search right now (an
+	// older remote daemon, or an environment without a searcher, where upstream leaves the method undefined). options
+	// may be nil.
+	OpenFileSearch(ctx context.Context, path string, options *FileSearchOptions) (FileSearch, error)
 	OpenDirReader(ctx context.Context, path string) (DirReader, error)
 	// Watch reports changes to files and directories, for hosts that load resources from the environment. When it
 	// returns a watcher, coverage is established: a host that watches before it loads cannot miss a change made during
@@ -394,6 +399,61 @@ type FileListing struct {
 	Entries []FileListEntry
 	// Truncated is whether a bound in ListFilesOptions ended the listing early.
 	Truncated bool
+}
+
+// FileSearchOptions configure FileSystem.OpenFileSearch; a nil field takes its default.
+type FileSearchOptions struct {
+	// Gitignore is as ListFilesOptions.Gitignore; nil means true. Hidden entries are always searched.
+	Gitignore *bool
+	// Exclude names entries to skip with everything below them.
+	Exclude []string
+	// Defer names directories that are listed but read only once a query names them (`node_modules/`), such as
+	// dependencies and caches; `*.ext` matches a suffix (`*.app`). Directories the system hides by a flag (macOS's
+	// `~/Library`) are deferred too.
+	Defer []string
+	// MaxEntries is the most entries the search holds; nil means 500 000. The walk reads shallow and visible
+	// directories first.
+	MaxEntries *float64
+}
+
+// FileSearchMatch is one match of a FileSearch query.
+type FileSearchMatch struct {
+	// Path is relative to the searched directory, with `/` separators on every system.
+	Path string `json:"path"`
+	// Dir reports whether the entry is a directory. A symbolic link is not followed and counts as a file.
+	Dir bool `json:"dir"`
+	// Marks are UTF-16 offsets into Path of the characters the query matched, ascending, for highlighting; nil for none.
+	Marks []int `json:"marks,omitempty"` //portlint:allow emptydrop Marks is omitted when no match indices are present
+}
+
+// FileSearchResult is the result of a FileSearch.Query call.
+type FileSearchResult struct {
+	// Matches are ordered best first.
+	Matches []FileSearchMatch `json:"matches"`
+	// Scanned is the number of entries the search holds so far.
+	Scanned int `json:"scanned"`
+	// Complete reports that the walk is over: later queries see no more entries.
+	Complete bool `json:"complete"`
+	// Truncated reports that MaxEntries ended the walk.
+	Truncated bool `json:"truncated"`
+}
+
+// FileSearchQueryOptions configure FileSearch.Query; a nil field takes its default.
+type FileSearchQueryOptions struct {
+	// Limit is the maximum number of matches to return; nil means 20 (at most 200).
+	Limit *int
+}
+
+// FileSearch is a fuzzy search below a directory (see FileSystem.OpenFileSearch): its walk runs in the background
+// until it completes or the search is closed; each query ranks what it found so far.
+type FileSearch interface {
+	// Query returns the best Limit (default 20) entries for text: fzf-like matching of the path, files whose name
+	// matches first, then the best directory named exactly text above them. A text naming a directory before its
+	// last `/` (`src/ma`) is matched below that directory, whose part of the tree the walk then reads first; an empty
+	// rest lists the directory's own entries, directories first. Space-separated words and fzf's `'`, `^`, `$` and `!`
+	// apply. options may be nil.
+	Query(ctx context.Context, text string, options *FileSearchQueryOptions) (FileSearchResult, error)
+	Close(ctx context.Context) error
 }
 
 // ShellSpillOptions spills the complete output to a temporary file once it exceeds either threshold.

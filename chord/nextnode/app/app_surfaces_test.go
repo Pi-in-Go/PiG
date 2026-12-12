@@ -497,6 +497,86 @@ func TestAppAppliesChangesToTheServerThenTheWebAndTheTerminalSurfacesEachWithIts
 	}
 }
 
+// Ports packages/chord/test/node/surfaces/web.test.ts "loads the base as a module after the plugins' script, preloads its shared chunk, serves its chunks forever" (Pi 7aa7326ce).
+func TestWebSurfaceLoadsTheBaseAsAModuleAfterThePluginsScriptPreloadsItsSharedChunkAndServesItsChunksForever(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	main := filepath.Join(dir, "main.ts")
+	for file, text := range map[string]string{
+		"main.ts":   "import { shared } from \"./shared.ts\";\nglobalThis.load = () => [shared, import(\"./lazy.ts\")];\n",
+		"shared.ts": "export const shared = { made: Math.random() };\n",
+		"lazy.ts":   "import { shared } from \"./shared.ts\";\nexport const lazy = shared;\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := startTestApp(t, map[string]map[string]string{"notes": webPlugin}, withWeb(main, false))
+	headers := ownerHeaders(t, s.app)
+	html := string(surfaceGet(t, s.port, "/", headers).body)
+	sharedMatch := regexp.MustCompile(`<link rel="modulepreload" href="(/_chord/web/lazy/chunk\.[A-Z0-9]+\.js)">`).FindStringSubmatch(html)
+	if len(sharedMatch) != 2 {
+		t.Fatalf("html lacks modulepreload link:\n%s", html)
+	}
+	shared := sharedMatch[1]
+	if strings.Index(html, "modulepreload") >= strings.Index(html, "<script defer") {
+		t.Fatalf("modulepreload should precede <script defer:\n%s", html)
+	}
+	if !regexp.MustCompile(`<script defer src="/_chord/web/plugins\.[0-9a-f]{16}\.js"></script>\n<script type="module" src="/_chord/web/base\.[0-9a-f]{16}\.js"></script>`).MatchString(html) {
+		t.Fatalf("html lacks expected script tags:\n%s", html)
+	}
+	baseHash := s.app.Web.Base()
+	baseJS := string(surfaceGet(t, s.port, "/_chord/web/base."+baseHash+".js", headers).body)
+	lazyMatch := regexp.MustCompile(`import\("(/_chord/web/lazy/lazy\.[A-Z0-9]+\.js)"\)`).FindStringSubmatch(baseJS)
+	if len(lazyMatch) != 2 {
+		t.Fatalf("base script lacks lazy import:\n%s", baseJS)
+	}
+	for _, url := range []string{shared, lazyMatch[1]} {
+		file := surfaceGet(t, s.port, url, headers)
+		if file.status != 200 {
+			t.Fatalf("%s: status = %d, want 200", url, file.status)
+		}
+		if got := file.headers.Get("Content-Type"); got != nodesurfaces.JavaScript {
+			t.Fatalf("%s: content-type = %q, want %q", url, got, nodesurfaces.JavaScript)
+		}
+		if got := file.headers.Get("Cache-Control"); got != "private, max-age=31536000, immutable" {
+			t.Fatalf("%s: cache-control = %q", url, got)
+		}
+	}
+}
+
+// Ports packages/chord/test/node/app/app.test.ts "answers a file only a lazy chunk of the page's base read: restart needed" (Pi 7aa7326ce).
+func TestAppMarksBaseForAChangeOfALazyChunkOfTheWebSurfacesBaseBundle(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := filepath.Join(dir, "main.ts")
+	lazy := filepath.Join(dir, "lazy.ts")
+	if err := os.WriteFile(main, []byte("globalThis.load = () => import(\"./lazy.ts\");\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lazy, []byte("export const v = 1;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := startTestApp(t, nil, withWeb(main, true))
+	if len(s.app.Plugins.Component.Marks().Base) > 0 {
+		t.Fatal("base is marked at start")
+	}
+	if err := os.WriteFile(lazy, []byte("export const v = 2;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	untilBase(t, s.app)
+	applied, err := s.app.ApplyChanges(background)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(applied.RestartNeeded, []string{lazy}) {
+		t.Fatalf("RestartNeeded = %v, want [%s]", applied.RestartNeeded, lazy)
+	}
+}
+
 func TestAppMarksBaseForAChangeOfTheWebSurfacesBaseBundleInputs(t *testing.T) {
 	t.Parallel()
 	for file, text := range map[string]string{"style.css": ":root { --brand: blue; }\n", "main.ts": "import \"./style.css\";\nglobalThis.started = 2;\n"} {
@@ -598,6 +678,7 @@ func TestAnAppServingTheSurfaceItselfRoutesFalseContributesNoRoutesAndGivesTheFi
 	want := nodesurfaces.PageAssets{
 		Bootstrap: nodesurfaces.PageBootstrap(base, set),
 		Script:    "/_chord/web/base." + base + ".js",
+		Preload:   []string{},
 		Plugins:   set.Combined,
 		Styles:    []string{"/_chord/web/base." + base + ".css"},
 	}

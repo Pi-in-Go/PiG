@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -63,6 +64,9 @@ func TestRemoteExecutionEnvShellEnvReachesInheritingCommands(t *testing.T) {
 // Pi: packages/env/src/remote-env.ts:53 (shellPath)
 // RemoteExecutionEnvOptions.shellPath: an explicit shell on the remote machine runs string commands (packages/env/src/remote-env.ts:878).
 func TestRemoteExecutionEnvShellPathRunsStringCommands(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX /bin/sh")
+	}
 	t.Parallel()
 	shell := filepath.Join(t.TempDir(), "marker-shell")
 	writeProgram(t, shell, "#!/bin/sh\nprintf 'custom-shell:'\nexec /bin/sh \"$@\"\n")

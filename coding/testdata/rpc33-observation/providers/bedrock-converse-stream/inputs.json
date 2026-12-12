@@ -1,5 +1,5 @@
 {
-  "piVersion": "1.9.0",
+  "piVersion": "1.9.1",
   "awsSdkClientBedrockRuntime": "3.1127.0",
   "smithyCore": "3.42.0",
   "smithyNodeHttpHandler": "4.12.1",

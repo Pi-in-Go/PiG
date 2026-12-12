@@ -68,6 +68,9 @@ func copySystemPromptOptions(options *extension.BuildSystemPromptOptions) extens
 		sections := cloneSystemSections(*options.Sections)
 		c.Sections = &sections
 	}
+	if options.Model != nil {
+		c.Model = new(*options.Model)
+	}
 	c.ContextFiles = slices.Clone(options.ContextFiles)
 	c.Skills = slices.Clone(options.Skills)
 	return c
@@ -84,6 +87,7 @@ func sameSystemPromptOptions(a, b *extension.BuildSystemPromptOptions) bool {
 		sameElements(a.PromptGuidelines, b.PromptGuidelines) &&
 		a.AppendSystemPrompt == b.AppendSystemPrompt &&
 		(a.Sections == nil) == (b.Sections == nil) && (a.Sections == nil || equalSections(*a.Sections, *b.Sections)) &&
+		(a.Model == nil) == (b.Model == nil) && (a.Model == nil || *a.Model == *b.Model) &&
 		a.Cwd == b.Cwd &&
 		sameElements(a.ContextFiles, b.ContextFiles) &&
 		sameElements(a.Skills, b.Skills)

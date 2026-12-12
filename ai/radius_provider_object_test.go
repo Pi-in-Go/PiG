@@ -30,9 +30,9 @@ func TestRadiusProviderIsThePiProviderObject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	balanced, found := findPiMessagesModel(models, "balanced")
-	if !found || balanced.ProviderMeta.ProviderID != "radius" || balanced.ProviderMeta.API != APIPiMessages {
-		t.Fatalf("baseline = %+v, %t", balanced, found)
+	model, found := findPiMessagesModel(models, "deepseek-v4.1-flash")
+	if !found || model.ProviderMeta.ProviderID != "radius" || model.ProviderMeta.API != APIPiMessages {
+		t.Fatalf("baseline = %+v, %t", model, found)
 	}
 }
 
@@ -122,7 +122,7 @@ func TestRadiusProviderObjectStreamsPiMessages(t *testing.T) {
 		t.Fatalf("NewRadiusProvider returns %T", value)
 	}
 	models.SetProvider(provider)
-	model := models.GetModel("radius", "balanced")
+	model := models.GetModel("radius", "deepseek-v4.1-flash")
 	if model == nil {
 		t.Fatal("no balanced model")
 	}

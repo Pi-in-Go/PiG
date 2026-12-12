@@ -103,7 +103,7 @@ func TestRPCFreshPromptDeclaresStructuredSystemOnce(t *testing.T) {
 		if system["role"] != "system" || system["content"] != "" || !ok {
 			t.Fatalf("system %#v", system)
 		}
-		expected := []string{"preamble", "tools", "rules", "docs", "cwd"}
+		expected := []string{"preamble", "tools", "rules", "docs", "model", "cwd"}
 		if len(sections) != len(expected) {
 			t.Fatalf("sections %#v", sections)
 		}

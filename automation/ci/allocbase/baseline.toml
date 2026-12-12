@@ -556,7 +556,7 @@ allocs = 2
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkGoogleMappedThinkingRequest"
-allocs = 70
+allocs = 65
 
 [[benchmark]]
 package = "./ai"
@@ -571,7 +571,7 @@ allocs = 150
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkGoogleVertexHookedRequest"
-allocs = 81
+allocs = 74
 
 [[benchmark]]
 package = "./ai"
@@ -1451,7 +1451,7 @@ allocs = 13
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkCatalogModelAuth/per-1000-entries"
-allocs = 11994
+allocs = 11741
 
 [[benchmark]]
 package = "./coding"
@@ -1466,7 +1466,7 @@ allocs = 2
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkExtensionAppendEntry/event"
-allocs = 35
+allocs = 34
 
 [[benchmark]]
 package = "./coding"
@@ -1476,7 +1476,7 @@ allocs = 59
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkGetBranchSelection"
-allocs = 12
+allocs = 14
 
 [[benchmark]]
 package = "./coding"
@@ -1486,37 +1486,37 @@ allocs = 103
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkIndependentAPIRequest"
-allocs = 707
+allocs = 669
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkInjectedCredentialAvailability/per-1000-entries"
-allocs = 21237
+allocs = 20300
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkModelAvailabilitySnapshot/1"
-allocs = 371
+allocs = 355
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkModelAvailabilitySnapshot/1000"
-allocs = 10231
+allocs = 9934
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkModelRegistryMetadata/per-1000-entries"
-allocs = 9918
+allocs = 9759
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkModelRuntimeObservation/openai-completions"
-allocs = 2508
+allocs = 2463
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkModelRuntimeObservation/openai-responses"
-allocs = 1997
+allocs = 1973
 
 [[benchmark]]
 package = "./coding"
@@ -1526,57 +1526,57 @@ allocs = 197
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkNativeModelLookup"
-allocs = 4
+allocs = 3
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkPrintPipelineDeltas/extension/deltas=1000"
-allocs = 60230
+allocs = 56890
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkPrintPipelineDeltas/extension/deltas=10000"
-allocs = 573605
+allocs = 543237
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkPrintPipelineDeltas/openai-text/deltas=1000"
-allocs = 39121
+allocs = 39021
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkPrintPipelineDeltas/openai-text/deltas=10000"
-allocs = 355215
+allocs = 357316
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkPrintPipelineDeltas/text/deltas=1000"
-allocs = 48436
+allocs = 45993
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkPrintPipelineDeltas/text/deltas=10000"
-allocs = 453541
+allocs = 433175
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkProviderRegistration"
-allocs = 235
+allocs = 225
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkRegistryNamespaceSwitch/1"
-allocs = 316
+allocs = 305
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkRegistryNamespaceSwitch/128"
-allocs = 12555
+allocs = 12671
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkRuntimeNewSession"
-allocs = 2884
+allocs = 2935
 
 [[benchmark]]
 package = "./coding"
@@ -1586,47 +1586,47 @@ allocs = 2050
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSameContextMessagesPerRequest/exchanges=500"
-allocs = 20501
+allocs = 20503
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSameContextMessagesPerRequest/exchanges=5000"
-allocs = 205006
+allocs = 205007
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=0"
-allocs = 892
+allocs = 956
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=16384"
-allocs = 862
+allocs = 921
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=4096"
-allocs = 862
+allocs = 921
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBashLifecycle/bytes=64"
-allocs = 861
+allocs = 920
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBeforeSettleBoundary/bytes=0"
-allocs = 2808
+allocs = 2846
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBeforeSettleBoundary/bytes=64"
-allocs = 2629
+allocs = 2658
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionBeforeSettleBoundary/bytes=65536"
-allocs = 2661
+allocs = 2694
 
 [[benchmark]]
 package = "./coding"
@@ -1636,17 +1636,17 @@ allocs = 8579
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionDynamicTools/128"
-allocs = 1307
+allocs = 1312
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionDynamicTools/8"
-allocs = 233
+allocs = 238
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionNameNotifications"
-allocs = 2285
+allocs = 2428
 
 [[benchmark]]
 package = "./coding"
@@ -1656,32 +1656,32 @@ allocs = 11
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionQueueReentrantPublication/empty"
-allocs = 7
+allocs = 8
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionQueueReentrantPublication/ordinary"
-allocs = 19
+allocs = 20
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionQueueReentrantPublication/overflow"
-allocs = 1064
+allocs = 1065
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionRegistryMetadataRefresh"
-allocs = 204
+allocs = 199
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionReplaceInnerCacheWarming/empty"
-allocs = 15
+allocs = 14
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionReplaceInnerCacheWarming/history"
-allocs = 1478
+allocs = 1477
 
 [[benchmark]]
 package = "./coding"
@@ -1701,47 +1701,47 @@ allocs = 0
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionSendLongTurnEvents/discarded"
-allocs = 38159
+allocs = 38149
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionSendLongTurnEvents/drained"
-allocs = 120846
+allocs = 120842
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionSendLongTurnEvents/unread"
-allocs = 38160
+allocs = 38149
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionSendWithSubscriber"
-allocs = 1177
+allocs = 1207
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionStartupWithoutTranscript"
-allocs = 1097
+allocs = 1148
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionToolRegistry/0"
-allocs = 1326
+allocs = 1396
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionToolRegistry/1024"
-allocs = 53801
+allocs = 53868
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionToolRegistry/64"
-allocs = 4710
+allocs = 4778
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkSessionWaitForIdleSuspension"
-allocs = 15
+allocs = 16
 
 [[benchmark]]
 package = "./coding"
@@ -2866,12 +2866,12 @@ allocs = 54215
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkAboveEditorWidgetLayout"
-allocs = 9
+allocs = 8
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkActiveKeyDiagnostics"
-allocs = 52
+allocs = 53
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -2891,7 +2891,7 @@ allocs = 34
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkAppendTurnMessages"
-allocs = 86
+allocs = 87
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -2936,7 +2936,7 @@ allocs = 33
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkBashExecutionMessageWire/0"
-allocs = 34
+allocs = 35
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -2961,7 +2961,7 @@ allocs = 20001
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkBranchRefsOf10000/GetBranch"
-allocs = 292389
+allocs = 287512
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -2981,17 +2981,17 @@ allocs = 3023
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkBuiltInHeaderRender/compact"
-allocs = 137
+allocs = 135
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkBuiltInHeaderRender/expanded"
-allocs = 161
+allocs = 158
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkChangelogCommandRender"
-allocs = 6410
+allocs = 6405
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3006,22 +3006,22 @@ allocs = 46
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkClipboardCopyUTF8/ascii_limit"
-allocs = 26
+allocs = 27
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkClipboardCopyUTF8/ordinary"
-allocs = 5
+allocs = 6
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkClipboardCopyUTF8/paired_surrogate_limit"
-allocs = 21
+allocs = 22
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkClipboardImageCommand"
-allocs = 78
+allocs = 79
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3031,7 +3031,7 @@ allocs = 29409
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkCloneLabeledSession"
-allocs = 26211
+allocs = 26888
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3076,7 +3076,7 @@ allocs = 166
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkCopilotAccountAvailability"
-allocs = 250
+allocs = 239
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3101,17 +3101,17 @@ allocs = 111
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkEarendilAnnouncementRender"
-allocs = 1
+allocs = 0
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkExtensionCatalogEncoding/cached/per-1000-entries"
-allocs = 16883
+allocs = 17333
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkExtensionCatalogEncoding/uncached/per-1000-entries"
-allocs = 19434
+allocs = 20286
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3131,7 +3131,7 @@ allocs = 2
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkExtensionHeaderContainer"
-allocs = 3
+allocs = 2
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3151,7 +3151,7 @@ allocs = 103
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkExtensionSessionProjection"
-allocs = 85040
+allocs = 85039
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3166,7 +3166,7 @@ allocs = 2580
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkInteractiveInputLifecycle"
-allocs = 36
+allocs = 37
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3186,12 +3186,12 @@ allocs = 14
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkInteractiveSessionReload/0"
-allocs = 853
+allocs = 875
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkInteractiveSessionReload/1000"
-allocs = 21801
+allocs = 21822
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3226,22 +3226,22 @@ allocs = 34
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkLoadedResourcesOriginalMixedLayouts/false"
-allocs = 301
+allocs = 292
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkLoadedResourcesOriginalMixedLayouts/true"
-allocs = 308
+allocs = 299
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkLoginArgumentCompletions"
-allocs = 926
+allocs = 933
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkLongTranscriptSurfaceRender"
-allocs = 1
+allocs = 0
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3261,7 +3261,7 @@ allocs = 10033
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkMermaidOversizedTransform"
-allocs = 558
+allocs = 563
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3271,12 +3271,12 @@ allocs = 3453
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelCommandCachedMatch/1"
-allocs = 115
+allocs = 111
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelCommandCachedMatch/1000"
-allocs = 3177
+allocs = 3174
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3286,17 +3286,17 @@ allocs = 69861
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerScopedReopenCustomProvider"
-allocs = 54273
+allocs = 54268
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerSnapshotAndRender/per-1000-entries"
-allocs = 23088
+allocs = 22775
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerSnapshotAndRenderCustomProvider"
-allocs = 12274
+allocs = 12268
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3321,17 +3321,17 @@ allocs = 63
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelThinkingSubmenu"
-allocs = 1901
+allocs = 1909
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelsJSONLoad"
-allocs = 4956
+allocs = 5189
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkNativeCredentialCycle"
-allocs = 97
+allocs = 93
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3356,12 +3356,12 @@ allocs = 45
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkPromptTemplateExpansion/many_arguments"
-allocs = 276
+allocs = 277
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkPromptTemplateExpansion/ordinary"
-allocs = 36
+allocs = 38
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3371,82 +3371,82 @@ allocs = 18
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkReadEntries50Of10000/Page/GetEntry"
-allocs = 1851
+allocs = 1825
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkReadEntries50Of10000/Page/ReadEntries"
-allocs = 1599
+allocs = 1574
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkReadEntries50Of10000/Spread/GetEntry"
-allocs = 1851
+allocs = 1825
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkReadEntries50Of10000/Spread/ReadEntries"
-allocs = 1596
+allocs = 1570
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRegisterExtensionProviderAndRead"
-allocs = 375
+allocs = 372
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRemoteCustomFocusLifecycle/10"
-allocs = 74
+allocs = 77
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRemoteCustomFocusLifecycle/1000"
-allocs = 75
+allocs = 77
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRequestAuthProviderProjection/per-1000-entries"
-allocs = 18340
+allocs = 20294
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRunKeybindingsMigration/all_surrogate_names"
-allocs = 60999
+allocs = 61223
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRunKeybindingsMigration/ordinary"
-allocs = 133
+allocs = 135
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRuntimeInteractiveRebind/0"
-allocs = 3608
+allocs = 3652
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRuntimeInteractiveRebind/1000"
-allocs = 46711
+allocs = 46755
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkRuntimeModelsSelection/per-1000-entries"
-allocs = 16769
+allocs = 18416
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkScopedModelsSelection"
-allocs = 108
+allocs = 102
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSessionClone"
-allocs = 25710
+allocs = 26201
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSessionOpen"
-allocs = 35469
+allocs = 34017
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3461,17 +3461,17 @@ allocs = 1583
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSessionSelectorDeleteRefresh/1"
-allocs = 62
+allocs = 60
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSessionSelectorDeleteRefresh/1000"
-allocs = 18098
+allocs = 18096
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSessionSelectorRename/bytes-0"
-allocs = 171
+allocs = 170
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3481,17 +3481,17 @@ allocs = 172
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSessionSelectorRename/bytes-65536"
-allocs = 178
+allocs = 174
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSessionSelectorScopeLoading/10"
-allocs = 2442
+allocs = 2406
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkSessionSelectorScopeLoading/1000"
-allocs = 1136353
+allocs = 1125374
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3596,32 +3596,32 @@ allocs = 8495
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStartupChangelogRecordedVersionAhead"
-allocs = 71
+allocs = 68
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStartupInputHandoff"
-allocs = 20
+allocs = 21
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStartupSessionSelectorRender"
-allocs = 88
+allocs = 87
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStatusLifecycle/fullscreen/editor=default"
-allocs = 427
+allocs = 422
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStatusLifecycle/fullscreen/editor=embedded"
-allocs = 327
+allocs = 319
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStatusLifecycle/fullscreen/editor=standalone"
-allocs = 390
+allocs = 382
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3631,12 +3631,12 @@ allocs = 160
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStatusLifecycle/regular/editor=embedded"
-allocs = 60
+allocs = 61
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkStatusLifecycle/regular/editor=standalone"
-allocs = 127
+allocs = 128
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3656,32 +3656,32 @@ allocs = 14
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/none/1024"
-allocs = 7302
+allocs = 7303
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/none/4096"
-allocs = 29058
+allocs = 29059
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/pending/1024"
-allocs = 17547
+allocs = 16524
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/pending/4096"
-allocs = 70023
+allocs = 65928
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/responsive/1024"
-allocs = 17548
+allocs = 16524
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkTerminalInputBurst/responsive/4096"
-allocs = 70023
+allocs = 65928
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3711,17 +3711,17 @@ allocs = 0
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkToolExecutionStartFileCall"
-allocs = 105
+allocs = 104
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkToolsExpansionMountedTranscript/1"
-allocs = 184
+allocs = 195
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkToolsExpansionMountedTranscript/1000"
-allocs = 125109
+allocs = 131054
 
 [[benchmark]]
 package = "./internal/codingagent"
@@ -3731,37 +3731,37 @@ allocs = 83
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkUserBashOwnerRoundTrip/0"
-allocs = 113
+allocs = 111
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkUserBashOwnerRoundTrip/1024"
-allocs = 110
+allocs = 107
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkUserBashOwnerRoundTrip/1048576"
-allocs = 110
+allocs = 109
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkUserBashOwnerRoundTrip/65536"
-allocs = 110
+allocs = 109
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkWireModelCatalogBinding/encoded/per-1000-entries"
-allocs = 38365
+allocs = 40106
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkWireModelCatalogBinding/legacy/per-1000-entries"
-allocs = 39824
+allocs = 41492
 
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkWriteCardFrames/warm=off/200KB"
-allocs = 247280
+allocs = 240621
 
 [[benchmark]]
 package = "./internal/codingagent"

@@ -147,11 +147,11 @@ func TestPostLoginModelDiscoveryUpstream(t *testing.T) {
 		changed, timeout bool
 	}{
 		// Upstream packages/coding-agent/test/suite/regressions/7027-credential-refresh-hang.test.ts:184, both table rows.
-		{"selects balanced from fast balanced", []string{"fast", "balanced"}, "balanced", false, false},
+		{"selects balanced from fast balanced", []string{"fast", "deepseek-v4.1-flash"}, "deepseek-v4.1-flash", false, false},
 		{"selects fast from fast powerful", []string{"fast", "powerful"}, "fast", false, false},
 		// Upstream packages/coding-agent/test/suite/regressions/7027-credential-refresh-hang.test.ts:197,204,212.
 		{"reports an empty catalog only after refresh", nil, "", false, false},
-		{"preserves a model selected during refresh", []string{"fast", "balanced"}, "", true, false},
+		{"preserves a model selected during refresh", []string{"fast", "deepseek-v4.1-flash"}, "", true, false},
 		{"bounds refresh to 15 seconds", nil, "", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -166,7 +166,7 @@ func TestPostLoginModelDiscoveryUpstream(t *testing.T) {
 				mode.opts.Model = unknown
 				blocked := &interactiveCatalogStore{InMemoryModelsStore: store, release: make(chan struct{}), started: make(chan context.Context, 4)}
 				registry.SetModelsStore(blocked)
-				if DefaultModelPerProvider()["radius"] != "balanced" {
+				if DefaultModelPerProvider()["radius"] != "deepseek-v4.1-flash" {
 					t.Fatal("wrong Radius default")
 				}
 				before := time.Now()

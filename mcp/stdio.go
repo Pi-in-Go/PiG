@@ -19,10 +19,9 @@ import (
 // Ports packages/mcp/src/transports/stdio.ts.
 
 const (
-	defaultCloseTimeoutMs  = 2_000
-	stdinCloseGraceMs      = 500 // how long a server gets to exit on its own after stdin closes, before SIGTERM
-	stdoutReadChunkBytes   = 64 * 1024
-	forcedPipeCloseTimeout = time.Second
+	defaultCloseTimeoutMs = 2_000
+	stdinCloseGraceMs     = 500 // how long a server gets to exit on its own after stdin closes, before SIGTERM
+	stdoutReadChunkBytes  = 64 * 1024
 )
 
 // StdioTransportOptions configure a [StdioTransport].
@@ -197,8 +196,8 @@ func (t *StdioTransport) Start() error {
 			killProcessGroupOnExit(cmd, exited)
 		}
 		t.lineReader().end()
-		close(exited)
 		t.EmitClose()
+		close(exited)
 	}()
 	return nil
 }
@@ -288,8 +287,9 @@ func (t *StdioTransport) Close() error {
 	termTimer := time.AfterFunc(grace, func() { killProcessTree(cmd, exited, false) })
 	killTimer := time.AfterFunc(grace+closeTimeout, func() {
 		killProcessTree(cmd, exited, true)
-		// A descendant that inherited the pipes must not hold Close forever.
-		time.AfterFunc(forcedPipeCloseTimeout, t.closePipes)
+		// A process no kill reaches (another process group; on Windows, the child of a server that
+		// already exited) can hold the pipes open forever, and Close waits for them.
+		t.closePipes()
 	})
 	defer termTimer.Stop()
 	defer killTimer.Stop()

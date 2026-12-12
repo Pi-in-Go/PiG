@@ -44,7 +44,10 @@ func TestInteractiveQuitWithATimerSettleHandlerAndAHangingShutdownComparedWithPi
 		{"pi", true, func() []string {
 			return append([]string{node, piCLI}, append(slices.Clone(common), "-e", faux, "-e", fixture)...)
 		},
-			func(root, agent string) []string { return []string{"PI_CODING_AGENT_DIR=" + agent, "PI_OFFLINE=1"} }, []string{"RPC_SHUTDOWN_SETTLED_WAIT=4000"}},
+			func(root, agent string) []string {
+				_ = os.WriteFile(filepath.Join(agent, "settings.json"), []byte(`{"radiusIntroShown":true}`), 0o600)
+				return []string{"PI_CODING_AGENT_DIR=" + agent, "PI_OFFLINE=1"}
+			}, []string{"RPC_SHUTDOWN_SETTLED_WAIT=4000"}},
 		{"pig-node", true, func() []string { return append([]string{pigBinary}, append(slices.Clone(common), "-e", fixture)...) },
 			func(root, agent string) []string {
 				return []string{"PIG_CODING_AGENT_DIR=" + agent, "PIG_HOME=" + root, "PIG_OFFLINE=1", "PIG_TEST_FAUX=1", "PIG_TEST_FAUX_SCENARIO=parity-basic"}

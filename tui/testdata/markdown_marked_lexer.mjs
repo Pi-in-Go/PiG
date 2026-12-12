@@ -90,6 +90,7 @@ const canonical = (tokens) => {
 };
 
 let parser = null;
+let capturedDefaults = null;
 const recorded = [];
 const lexer = marked.Marked.prototype.lexer;
 marked.Marked.prototype.lexer = function (src, options) {
@@ -104,6 +105,30 @@ marked.Marked.prototype.lexer = function (src, options) {
   recorded.push({ src, form: canonical(tokens) });
   return tokens;
 };
+function snapBlockTree(arr) {
+  const out = arr.map((t) => {
+    const copy = { ...t };
+    if (t.type === "blockquote" && Array.isArray(t.tokens)) {
+      copy.tokens = snapBlockTree(t.tokens);
+    } else if (t.type === "list" && Array.isArray(t.items)) {
+      copy.items = t.items.map((item) => ({ ...item, tokens: Array.isArray(item.tokens) ? snapBlockTree(item.tokens) : item.tokens }));
+    }
+    return copy;
+  });
+  if (arr.links) out.links = arr.links;
+  return out;
+}
+const origBlockTokens = marked.Lexer.prototype.blockTokens;
+marked.Lexer.prototype.blockTokens = function (...args) {
+  capturedDefaults ??= this.options;
+  const [src, tokens] = args;
+  const isTop = tokens === this.tokens;
+  const res = origBlockTokens.apply(this, args);
+  if (isTop) {
+    recorded.push({ src, tokens: snapBlockTree(tokens) });
+  }
+  return res;
+};
 
 const identity = (text) => text;
 const theme = {
@@ -111,7 +136,16 @@ const theme = {
   listBullet: identity, bold: identity, italic: identity, strikethrough: identity, underline: identity,
 };
 new Markdown("x", 0, 0, theme).render(80);
-if (parser === null) throw new Error("Markdown.render did not lex through Marked.prototype.lexer");
+if (parser === null && capturedDefaults !== null) {
+  parser = {
+    lexer(src) {
+      const tokens = marked.Lexer.lex(src, capturedDefaults);
+      recorded.push({ src, form: canonical(tokens) });
+      return tokens;
+    },
+  };
+}
+if (parser === null) throw new Error("Markdown.render did not lex through Marked.prototype.lexer or Lexer.prototype.blockTokens");
 
 const { sources, render } = JSON.parse(input);
 const out = sources.map((source, index) => {
@@ -131,8 +165,11 @@ const out = sources.map((source, index) => {
     } catch (error) {
       if (!String(error.message).startsWith("Infinite loop")) throw error;
     }
-    if (recorded.length === 0 || recorded[0].src !== normalized || recorded[0].form !== form) {
-      throw new Error(`render lexed ${JSON.stringify(recorded.map((r) => r.src))} for ${JSON.stringify(normalized)}\n  render: ${recorded[0]?.form}\n  direct: ${form}`);
+    const first = recorded[0];
+    const renderForm = first ? (first.form ?? canonical(first.tokens)) : undefined;
+    const normLF = normalized.replace(/\r\n?/g, "\n");
+    if (recorded.length === 0 || (first.src !== normalized && first.src !== normLF) || renderForm !== form) {
+      throw new Error(`render lexed ${JSON.stringify(recorded.map((r) => r.src))} for ${JSON.stringify(normalized)}\n  render: ${renderForm}\n  direct: ${form}`);
     }
   }
   return form;

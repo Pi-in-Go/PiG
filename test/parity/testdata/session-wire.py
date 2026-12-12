@@ -39,7 +39,7 @@ def setup(root, url):
     (agent / "models.json").write_text(json.dumps({"providers": {"wire-audit": {
         "baseUrl": url, "api": "openai-completions", "apiKey": "not-a-secret", "models": [model]}}}))
     (agent / "auth.json").write_text("{}")
-    (agent / "settings.json").write_text(json.dumps({"theme": "dark", "quietStartup": True,
+    (agent / "settings.json").write_text(json.dumps({"theme": "dark", "quietStartup": True, "radiusIntroShown": True,
         "enableInstallTelemetry": False, "compaction": {"enabled": False}, "retry": {"enabled": False}}))
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "LANG": "C.UTF-8", "TERM": "xterm-256color",
            "PI_CODING_AGENT_DIR": str(agent), "PIG_CODING_AGENT_DIR": str(agent),

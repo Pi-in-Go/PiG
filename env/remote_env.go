@@ -1345,3 +1345,12 @@ func (e *RemoteExecutionEnv) ListFiles(ctx context.Context, path string, options
 	}
 	return listFilesOver(ctx, e.Connection, resolved, options)
 }
+
+// OpenFileSearch starts a fuzzy file search below path through the daemon; it fails with not_supported for a daemon released before `searchOpen`.
+func (e *RemoteExecutionEnv) OpenFileSearch(ctx context.Context, path string, options *durableenv.FileSearchOptions) (durableenv.FileSearch, error) {
+	resolved, err := e.resolvePath(ctx, path)
+	if err != nil {
+		return nil, toFileError(err, path)
+	}
+	return openFileSearchOver(ctx, e.Connection, resolved, options)
+}

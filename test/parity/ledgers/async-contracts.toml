@@ -1,4 +1,4 @@
-version = "1.9.0"
+version = "1.9.1"
 
 [[files]]
 path = "packages/agent/src/agent-loop.ts"
@@ -1248,10 +1248,10 @@ rationale = ""
 
 [[files]]
 path = "packages/chord/src/node/surfaces/bundle.ts"
-disposition = "translated"
-contracts = ["awaited"]
-evidence = ["test:chord/nextnode/surfaces/surfaces_bundle_test.go#TestConditionsResolvesWithTheGivenConditionsTheSourceAsInputNotDistEachWithItsBytesHash", "test:chord/nextnode/surfaces/surfaces_bundle_test.go#TestConditionsTakesTheServerProcessesConditionsByDefaultItsFlagsAndAQuotedNODEOPTIONS", "test:chord/nextnode/app/app_surfaces_test.go#TestWebSurfaceRebuildsTheBaseBundleAtEachStartTheSameCodeGivesTheSameHashOtherCodeAnother"]
-rationale = "bundle.ts buildBase(entry, platform, prefix, conditions): one `await build({...})` of esbuild (write: false, in memory) and then a synchronous assembly of the hash, the served files and the recorded inputs; it takes no signal and nothing is cancellable (an esbuild failure rejects with its error, which the surface's callers report). Every caller waits for the whole build; there is no ordering beyond that (the hash is the sorted outputs'). Go BuildBase is the same esbuild Go API call, blocking on the caller's goroutine without a context (api.Build has none), the same options and the same assembly; its failure is returned as the error. Cancelling is by the callers, not the build: the surface build goroutine (surfaces_build.go) lets a waiter's context end its own wait while the build runs on (language mechanics: Go's context replaces Pi's absent signal). Verified at Pi v1.7.0. Re-audited at Pi v1.8.0 (867444aa): Go port updated to match v1.8.0."
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
 
 [[files]]
 path = "packages/chord/src/node/surfaces/node-base.ts"
@@ -1843,10 +1843,10 @@ rationale = "language.ts followLanguage(host, report, context): `await followAct
 
 [[files]]
 path = "packages/chord/src/web/page.ts"
-disposition = "translated"
-contracts = ["awaited", "cancellable", "detached-owned", "microtask-ordering"]
-evidence = ["test:chord/nextnode/surfaces/client_manifest_test.go#TestClientVendoredFilesAreExactlyTheManifests", "test:chord/nextnode/app/app_web_browser_test.go#TestAPageLoadsThePluginsAppliesAnEditInPlaceKeepingThePagesStateAndFollowsTheTheme", "test:chord/nextnode/app/app_web_browser_test.go#TestAPageReloadsWhenTheServerComesBackWithAnotherBaseBundle"]
-rationale = "page.ts startPage(options): takes the bootstrap the server wrote, then `await startClient({... open: a WebSocket whose open and message events call events.opened/received ..., fetchScript: scripts.fetch (a <script src> that resolves once the script registered, rejects on an error event or a load that registered nothing), serverBase: async fetch(`${PREFIX}base`, {cache: 'no-store'}) returning undefined on any failure, outdated: location.reload, styles: PageStyles })`, then (telemetry on) `setInterval(send(false), 3000)` fire-and-forget and a visibilitychange handler that sends at once when the page is hidden, then `await followThemes(...)`, `await followLanguage(...)`, then `options.render(host)`; it resolves with the client. Failures of the startClient chain reject startPage (the page shows nothing). Reconnection and updates are client.ts's (rows above); cancellation is the page's lifetime (a reload ends everything). Vendored client (D601, draft: not yet approved): the file is shipped byte-for-byte under chord/nextnode/surfaces/client and TestClientVendoredFilesAreExactlyTheManifests re-checks its sha256 against the manifest, so the code that runs is Pi's own and its async behaviour is Pi's by construction; the evidence tests run it in a real engine. TestAPageLoadsThePluginsAppliesAnEditInPlaceKeepingThePagesStateAndFollowsTheTheme runs startPage, an edit and the theme in Chromium, TestAPageReloadsWhenTheServerComesBackWithAnotherBaseBundle the serverBase / outdated path."
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
 
 [[files]]
 path = "packages/chord/src/web/scripts.ts"
@@ -2256,10 +2256,10 @@ rationale = "SessionManager.list/listAll (:1916-2060) and listSessionsFromDir (:
 
 [[files]]
 path = "packages/coding-agent/src/core/settings-manager.ts"
-disposition = "translated"
-contracts = ["awaited", "microtask-ordering"]
-evidence = ["test:internal/codingagent/settings_write_queue_async_test.go#TestSettingsSettersOfSeveralGoroutinesWriteInOrderAndReturnAfterTheirOwnWrite", "test:internal/codingagent/settings_write_queue_async_test.go#TestSettingsSetterCalledFromInsideAWriteReturnsAndWritesAfterIt", "test:internal/codingagent/settings_write_queue_async_test.go#TestSettingsSetterCalledFromInsideAWriteReturnsNilAndItsFailureIsOnlyRecorded", "test:internal/codingagent/settings_write_queue_async_test.go#TestSettingsWriteFailureIsRecordedOnceAndTheQueueGoesOn", "test:internal/codingagent/settings_write_queue_async_test.go#TestSettingsWriteAfterAFailedOneSavesWhatItDidNotSave", "test:internal/codingagent/settings_write_queue_async_test.go#TestQueuedProjectWriteIsRefusedWhenTheTrustWasWithdrawnBeforeItRuns", "test:internal/codingagent/settings_write_queue_async_test.go#TestSettingsFlushAndReloadWaitForAWriteInProgress", "test:internal/codingagent/settings_write_queue_oracle_test.go#TestSettingsWriteQueueErrorPathMatchesPi", "test:internal/codingagent/settings_flush_writes_async_test.go#TestFlushSettingsWritesWaitsForAWriteInProgress", "test:internal/codingagent/settings_flush_writes_async_test.go#TestSettingsWriteThatEndsItsGoroutineDoesNotStrandTheQueue", "test:coding/cli/settings_write_exit_async_test.go#TestExitProcessWaitsForASettingsWriteInProgress", "test:coding/runtime_close_settings_writes_async_test.go#TestRuntimeCloseWaitsForASettingsWriteInProgress"]
-rationale = "settings-manager.ts: a setter changes the value in memory and chains its write on writeQueue (:576-588 enqueueWrite, :635-642 save, :644-660 saveProjectSettings). Each queued write is a microtask that writes the file synchronously; a write that throws is recorded and the queue goes on (:585-587); the fields a setter marked stay marked until a write of their scope succeeds (:578-584), so the next write also saves them, in marking order; a project write repeats assertProjectTrustedForWrite when it runs (:579-581); reload() (:500-501) and flush() (:670-672) await the queue; reload and a trust change forget the marks (:481, :511-514). Go: internal/codingagent/settings_writer.go settingsWriter with settings.go changeGlobal, changeProject and carryUnsaved. The write is queued under the manager lock, in the order of the changes, and performed before the setter returns: on the caller, or on the goroutine that is performing writes, for which the caller waits. Pi's microtask has run before the caller resumes from its next await on I/O or a timer, so done before the call returns is its Go form; a writer goroutine of its own would let a reader find a stale file where Pi cannot (the predecessor's port did, in 77 tests). Difference left, not observable upstream: code in the same synchronous block as the setter finds the old file in Pi, and a trust withdrawal or a lock release in that block is what Pi's write finds, where PiG has written; 197 setter call sites of packages/coding-agent src and test were searched for a read of the settings file, a new SettingsManager, a trust change or a lock change before the next await and none exists (the oracle test records what Pi does for a trust withdrawal in the setter's block). The setter also returns the failure of its write (D633); a setter called from inside a write of the same manager returns nil at once, its write follows the one in progress as Pi's later microtask does, and its failure is only recorded. Before this change the setter wrote synchronously under the manager lock, so no path gained file I/O; the write now runs outside that lock. A storage whose withLock waits for a setter made on another goroutine deadlocks as it did before; Pi's withLock is synchronous and cannot await. Mutations, each red (job ac2-set2): a setter returning while another goroutine performs writes (q1) and a last-in-first-out queue (q2): TestSettingsSettersOfSeveralGoroutinesWriteInOrderAndReturnAfterTheirOwnWrite; a re-entrant setter that waits (q3): the two CalledFromInsideAWrite tests; failure not recorded (q4), panic not caught (q5), failure not returned (q6): TestSettingsWriteFailureIsRecordedOnceAndTheQueueGoesOn; no carry of an unsaved change (q7, q10), marks forgotten on failure (q8) or kept after success (q9, q18), carried keys unordered (q19, q20), marks kept by reload (q11) or by a trust change (q12): TestSettingsWriteAfterAFailedOneSavesWhatItDidNotSave and the oracle test TestSettingsWriteQueueErrorPathMatchesPi, which compares recorded errors and file bytes with Pi; no trust check when the write runs (q13): TestQueuedProjectWriteIsRefusedWhenTheTrustWasWithdrawnBeforeItRuns; Flush (q14) and Load (q15) not waiting: TestSettingsFlushAndReloadWaitForAWriteInProgress; FlushSettingsWrites not waiting (q16) and a release that is not deferred (q17): the two tests of settings_flush_writes_async_test.go. Exit: the process exit and Runtime.Close wait for a write that a setter on another goroutine is performing, as flush() lets a caller do (:670-672): TestExitProcessWaitsForASettingsWriteInProgress and TestRuntimeCloseWaitsForASettingsWriteInProgress, each red in two runs when exitProcess (x1) or Runtime.Close (x2) does not call FlushSettingsWrites; the deferred flush of coding/cli main.go has no test of its own. Red first on the release line's base 1accad07e9, where the setter wrote only its own change (two runs): TestSettingsWriteAfterAFailedOneSavesWhatItDidNotSave (stored theme <nil>, want dark). The callers that show the returned failure are D633, with one test per caller (docs/parity/divergences/D633.md). Verified at Pi v1.7.0."
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
 
 [[files]]
 path = "packages/coding-agent/src/core/tools/bash.ts"
@@ -2508,17 +2508,17 @@ rationale = "Hosts call copy() unawaited from handleInput; it awaits copyToClipb
 
 [[files]]
 path = "packages/coding-agent/src/modes/interactive/components/easter-egg-3d.lazy.ts"
-disposition = "translated"
-contracts = ["detached-owned", "ui-handoff"]
-evidence = ["test:internal/codingagent/pig_logo_animation_test.go#TestClickingTheHeaderPigPlaysTheAnimation", "test:internal/codingagent/pig_logo_animation_test.go#TestHeaderPigClickIgnoredWhileAnOverlayOrTheAnimationIsOpen", "scenario:test/parity/scenarios/fullscreen/11-logo-click-animation.toml"]
-rationale = "D87: PiG plays its pig version of the Pi-logo egg; /arminsayshi keeps the inline pig head, so playArmin3d has no counterpart. playPiLogo3d (playEasterEgg3d) returns synchronously after the fullscreen and overlay checks and the screen capture; the unawaited import().then() then starts easter-egg-3d.ts and swallows only a failed import. Go links the module, so the click handler calls playPigLogoAnimation on the owner loop in the same order: fullscreen check, overlay check, screen capture, then the playing flag. Its color wait is the easter-egg-3d.ts row."
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
 
 [[files]]
 path = "packages/coding-agent/src/modes/interactive/components/easter-egg-3d.ts"
-disposition = "translated"
-contracts = ["awaited", "detached-owned", "ui-handoff", "cancellable"]
-evidence = ["test:internal/codingagent/pig_logo_animation_test.go#TestHeaderPigClickIgnoredWhileAnOverlayOrTheAnimationIsOpen", "test:internal/codingagent/pig_logo_animation_test.go#TestPigLogoAnimationColors", "test:internal/codingagent/pig_logo_animation_test.go#TestPigLogoAnimationTimer", "test:internal/codingagent/pig_logo_animation_test.go#TestClickingTheHeaderPigPlaysTheAnimation", "scenario:test/parity/scenarios/fullscreen/11-logo-click-animation.toml"]
-rationale = "D87: the Pi-logo kind as Pi 1.0.0 pi-logo-animation.ts drew it. playEasterEgg3d sets playing, awaits queryTerminalColors (100 ms timeout) and then, on the event loop, falls back to the theme's colors, returns if an overlay opened meanwhile, and shows the overlay. Go waits for the query on a background task owned by the mode's lifetime (cancelled and joined at exit) and posts the rest to the owner loop; a query that fails to write shows nothing and clears playing. The setInterval frame timer maps to a worker owned by the same lifetime that posts each tick to the owner loop and stops after finish, after a second without a render, or on Dispose, which cancels and joins it; a tick queued before Dispose runs nothing."
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
 
 [[files]]
 path = "packages/coding-agent/src/modes/interactive/components/extension-editor.ts"
@@ -2620,10 +2620,10 @@ rationale = "Session-replacing commands and export_html await off the input loop
 
 [[files]]
 path = "packages/coding-agent/src/package-manager-cli.ts"
-disposition = "translated"
-contracts = ["awaited", "cancellable"]
-evidence = ["test:coding/cli/package_async_ext_b_test.go#TestRefreshModelCatalogsAbortsAtFifteenSecondsAndReleasesTheTimer", "test:internal/codingagent/selfupdate_steps_async_ext_b_test.go#TestRunPackageManagerStepsRunsStepsInOrderAndStopsAtTheFirstFailure"]
-rationale = "Package aliases route before Session/model startup; removal, installation and update complete before success output and child diagnostics precede the thrown error (package-manager-cli.ts:961-1245, carried by the earlier CLI parity/scenario evidence of this row, not re-mutated by WExtB). refreshModelCatalogs (:611-624) creates the model runtime and refreshes under ONE 15 s abort signal released in finally: Go coding/cli/package_model_catalogs.go:29 uses one context.WithTimeout(15000 ms) with defer cancel(), passed to createPackageModelRuntime and Refresh; an aborted refresh returns \"Model catalog refresh timed out.\". TestRefreshModelCatalogsAbortsAtFifteenSecondsAndReleasesTheTimer (synctest) asserts the refresh is still pending at 15 s-1 ms, ends with the timeout message at 15 s, the runtime creation deadline is start+15 s and the refresh ran under that same context, and that the signal is released when a refresh returns in time; red under a 150 s timeout (assertions refresh did not end at 15 s) and under dropping defer cancel() (15 s signal was not released). runSelfUpdate (:734-756) awaits each step of command.steps ?? [command] strictly in order and rejects at the first failing step: Go internal/codingagent/selfupdate_tier.go runPackageManagerSteps runs steps sequentially, stops at the first failure and wraps it with the step display; TestRunPackageManagerStepsRunsStepsInOrderAndStopsAtTheFirstFailure asserts order uninstall,install,verify, that verify never runs after install fails and that the error names the failing step; red when the step error is ignored (later step runs, nil error). runConfiguredSelfUpdate (:758-768) runs one configured command (coding/cli/self_update_configured.go, single step, error -> exit 1). The managed-install npm-ci/lockfile staging path (runManagedSelfUpdate :197-247, fetchInstallerArtifact) has no PiG counterpart: native self-update ownership is D39. The handleConfigCommand TUI await order (:876-958) is covered only by the earlier scenario evidence of this row."
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
 
 [[files]]
 path = "packages/coding-agent/src/utils/abort.ts"
@@ -2802,10 +2802,10 @@ rationale = "formatResult awaits truncate, which writes the full text to output.
 
 [[files]]
 path = "packages/durable/src/env/index.ts"
-disposition = "no-runtime-async"
+disposition = "pending"
 contracts = []
 evidence = []
-rationale = "The runtime exports are synchronous (ok, err, getOrThrow, getOrUndefined, toError and the FileError and ExecutionError classes, env/index.ts:6-65); every Promise in the file is the return type of an interface method (TextLineReader, BinaryReader, DirReader, FileWatcher, Env file and shell operations, cleanup). The ordering and error contracts of those methods belong to the Env implementations (the node and in-memory envs) and to the callers that await them (tools/read.ts, harness); the Go declarations are in durable/env. Re-confirmed at Pi e7a0df27 (5f312dac renames FileWatcher.close to stop): still declarations only. Re-audited at Pi c23b9ec1: the async skeleton of packages/durable/src/env/index.ts (every async, await, Promise, then/catch/finally, signal, abort, throw, timer and yield line, imports excluded) is identical to this file at v1.5.0, so the contract above carries unchanged. Re-audited at Pi v1.8.0 (867444aa): Go port updated to match v1.8.0."
+rationale = ""
 
 [[files]]
 path = "packages/durable/src/env/node-watch.ts"
@@ -3291,11 +3291,18 @@ evidence = []
 rationale = ""
 
 [[files]]
+path = "packages/env/src/file-search.ts"
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
+
+[[files]]
 path = "packages/env/src/list-files.ts"
-disposition = "translated"
-contracts = ["awaited", "cancellable"]
-evidence = ["test:env/conformance_test.go#TestLocalExecutionEnvConformance", "test:env/conformance_test.go#TestRemoteExecutionEnvOverAPipeConformance", "test:env/list_files_test.go#TestListFilesCancelsAListingInTheDaemon", "test:env/list_files_test.go#TestListFilesIsNotSupportedByDaemonsReleasedBeforeIt", "test:env/list_files_test.go#TestListFilesNamesTheFirstInvalidBoundInPisOrder", "test:env/remote_abort_test.go#TestRemoteFileOperationsStopWaitingForTheConnectionWhenAborted"]
-rationale = "listFilesOver awaits its steps in order and settles with a Result: the bounds check, the abort check, connection.info() for the listFiles feature, the listFiles request with the context's signal, and a second abort check after the reply (:30-56); a thrown error becomes a FileError. Go's listFilesOver blocks on Connection.Info and Connection.Request in the same order with the same checks and returns (FileListing, error); the request takes the context, so a cancelled context sends the daemon's cancel as Pi's signal does and the reply settles aborted. LocalExecutionEnv.listFiles awaits absolutePath before listFilesOver; Go's ListFiles calls AbsolutePath first. The conformance cases include listFiles with an aborted context (aborted), and TestListFilesCancelsAListingInTheDaemon shows a cancel that follows the request stops the daemon's walk. | Delta v1.5.0+c23b9ec1: listFilesOver passes the context's abort signal to `connection.info(context.abortSignal)` for the listFiles feature check, so an abort while the connection is still starting ends the wait with aborted (the step before the request; the later steps, request with the signal and the abort check after the reply, are unchanged). Go listFilesOver passes ctx to Connection.Info, which since this delta honours it (TestRemoteFileOperationsStopWaitingForTheConnectionWhenAborted)."
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
 
 [[files]]
 path = "packages/env/src/process.ts"
@@ -3306,10 +3313,10 @@ rationale = "process.ts openProcess(connection, options): awaited. It awaits con
 
 [[files]]
 path = "packages/env/src/remote-env.ts"
-disposition = "translated"
-contracts = ["awaited", "concurrent-joined", "cancellable", "detached-owned"]
-evidence = ["test:env/remote_write_abort_test.go#TestRemoteWriteFileAbortedBetweenChunksSettlesTheChunksInFlightAndStops", "test:env/remote_write_abort_test.go#TestRemoteAppendFileAbortedDuringTheTransferAppendsEverythingThenFails", "test:env/remote_write_abort_test.go#TestRemoteExecThrowingOnOutputCancelsTheCommandAndFailsWithTheCallbackError", "test:env/remote_test.go#TestRemoteExecutionEnv", "test:env/conformance_test.go#TestRemoteExecutionEnvOverAPipeConformance", "test:env/differential_test.go#TestRemoteExecutionEnvAgainstNodeExecutionEnv", "test:env/remote_shell_options_test.go#TestShellCleanupKillsRunningCommands", "test:env/remote_env_temp_join_test.go#TestRemoteExecutionEnvCreateTempDirAbortsBeforeTouchingTheDaemon", "test:env/regressions_test.go#TestRemoteWatcherOutlivesTheContextThatOpenedIt", "test:env/watch_test.go#TestRemoteWatcherFailsToOpenOverTheDirectoryBudgetLikeNodeFileWatcher", "test:env/watch_semantics_test.go#TestRemoteWatcherStopReturnsOnlyAfterTheWatchRequestHasFinished", "test:env/remote_watch_abort_test.go#TestRemoteExecutionEnvWatchWithAnAbortedContextFailsAbortedBeforeTouchingTheConnection", "test:env/remote_abort_test.go#TestRemoteExecOnAHostThatDoesNotAnswer", "test:env/remote_abort_test.go#TestRemoteFileOperationsStopWaitingForTheConnectionWhenAborted"]
-rationale = "Every RemoteExecutionEnv method awaits its daemon requests in order and settles with a Result; Go's methods block on Connection calls and return (value, error). #fileOp checks the signal after resolving the path and, for appendFile, again after the transfer (:401-425); Go's fileOp does the same with the context. readRange (:96-127), readFile's decoding loop (:496-516) and #write (:587-626) keep up to READ_DEPTH or WRITE_DEPTH requests in flight: Go starts them with Connection.Start and waits on the oldest Call, so replies are consumed in request order and an abandoned Call settles without a reader, as Pi's `.catch(() => {})` promises do. readRange and readFile check the signal after each awaited read. #write checks writeFile's signal before each chunk after the first, then settles every chunk in flight (Promise.allSettled) and fails with the first rejection or aborted; appendFile ignores the signal during the transfer; the handle is closed in a finally after the chunks settle. Go's write keeps that order with settleAll and a deferred close. watch resolves its targets with Promise.all; #resolve only awaits the shared connection info, so Go resolves them in order with the same results and first error. exec forwards the caller's signal to its own AbortController and aborts it when onOutput throws (:866-906); Go derives the request context from context.Background, cancels it from the caller's context with context.AfterFunc and from a failing callback, and onOutput runs on the connection's reader goroutine, so every call finishes before the reply that settles Exec. cleanup kills the running commands without awaiting them, as Go's Cleanup does. Pi sends requests other than exec, scanLines and watch without a signal; Go passes the operation's context to them, so a cancelled context also sends a cancel frame for those requests. The daemon (Pi's daemon/src/main.rs and Go's env/daemon) honours a cancel only for exec, watch and scanLines, so the extra frame changes no result. Pi 5f312dac: watcher.stop(context) after an aborted open. | Delta v1.5.0+c23b9ec1: (1) Every path resolution and info lookup now carries the call's signal: #resolve(path, signal) awaits connection.info(signal), and absolutePath, copy, move, the file operations, tempdir and the multi-target resolver (`targets.map(async ...)`, joined with Promise.all and the first rejection wins) pass context.abortSignal, so a file operation waiting for a connection that does not start ends with aborted instead of waiting for the start timeout. Go passes ctx through the same calls (TestRemoteFileOperationsStopWaitingForTheConnectionWhenAborted). (2) exec owns an AbortController joined from the caller's signal plus a local timeout timer: the daemon enforces the timeout once the command runs, and this timer also covers starting the connection and a daemon that stopped answering, so it aborts the controller after timeout seconds (timedOut = true, nothing if already aborted); the cwd resolution runs under controller.signal, after it and after each failure `if (controller.signal.aborted) return err(stopped())` where stopped() is a timeout ExecutionError when the timer fired and aborted otherwise; the request passes controller.signal, and a callback error also aborts the controller; the outcome of a RemoteError code timeout/aborted maps to the same ExecutionErrors. The timer is cleared and the signal listener removed on every path. Go Exec creates the request context from context.Background, joined to ctx by context.AfterFunc(ctx, cancel), arms time.AfterFunc(timeout) that sets timedOut and cancels, and maps stopped() the same way; the callers wait on the request (TestRemoteExecOnAHostThatDoesNotAnswer: a connection that does not start and a daemon that stopped answering, both ending at the timeout and when aborted; remote_exec_abort_order_test.go). Re-audited at Pi v1.8.0 (867444aa): Go port updated to match v1.8.0."
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
 
 [[files]]
 path = "packages/env/src/ssh.ts"
@@ -3320,10 +3327,10 @@ rationale = ""
 
 [[files]]
 path = "packages/env/src/terminal.ts"
-disposition = "translated"
-contracts = ["awaited", "cancellable", "detached-owned", "microtask-ordering"]
-evidence = ["test:env/terminal_test.go#TestOpenTerminalRunsAProgramInATerminalWithInputResizingAndItsExitCode", "test:env/terminal_test.go#TestOpenTerminalFailsToOpenInAMissingDirectory", "test:env/terminal_test.go#TestOpenTerminalKillsTheProgramOnClose", "test:env/terminal_test.go#TestOpenTerminalKeepsInputInOrder", "test:env/terminal_test.go#TestOpenTerminalWriteOfMoreThanAFrameArrivesWholeAndInOrder", "test:env/terminal_test.go#TestOpenTerminalReportsTheJobInTheForegroundNotTheShellAtItsPrompt", "test:env/terminal_test.go#TestOpenTerminalKillsEverythingInTheSessionOnCloseAndOnALostConnection", "test:env/terminal_test.go#TestNewRemoteTerminalKeepsWhatItIsGivenAndWriteTakesBytesOrText", "test:env/terminal_test.go#TestOpenTerminalCancelledBeforeItStartedAbandonsTheOpenAndKillsTheProgram", "test:env/terminal_test.go#TestOpenTerminalFailsWhenTheRequestEndsWithoutStarting"]
-rationale = "openTerminal starts the pty request with its own AbortController and returns a promise that the started event resolves and a failure of the request before it rejects (:94-127); exited is the request's promise, settling with the exit code or the daemon's error (aborted after close, lost on a lost connection). Go's OpenTerminal starts the request on a context from context.Background that Close cancels, blocks until the started event or the call's end, and a goroutine waits for the call and delivers how it ended on a channel; it ends when the call settles, which the reply, Close or the loss of the connection causes. RemoteTerminal.Exited latches that result with sync.Once, so it can be awaited many times as the promise can. write and resize send requests without awaiting them and swallow their errors, which exited reports (:85-90); in Pi each request runs until its await of the shared, already resolved connection promise, so requests in a row are sent in call order. Go's request starts the call with Connection.Start, which writes the frame before returning, and never waits for it; the Connection owns the pending call until its reply. foreground awaits its request; Go's Foreground blocks on it with the caller's context. onData runs on the connection's reader in output order. Go adds a context to OpenTerminal that only abandons the open: cancelling it before the started event returns the context's error and cancels the pty request, so the daemon kills a program that was starting (TestOpenTerminalCancelledBeforeItStartedAbandonsTheOpenAndKillsTheProgram). Go also returns `The terminal ended before it started` when the request ends without a started event, where Pi's open promise stays pending because started settles only from the started event (:116) or a rejected request (:125) (TestOpenTerminalFailsWhenTheRequestEndsWithoutStarting)."
+disposition = "pending"
+contracts = []
+evidence = []
+rationale = ""
 
 [[files]]
 path = "packages/env/src/watch.ts"

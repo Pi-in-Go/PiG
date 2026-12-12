@@ -105,10 +105,10 @@ func TestInteractiveModelPickedAfterNewSessionKeepsItsListedWindowAndCredential(
 		seed, list func(agentDir, base string)
 	}{
 		{
-			name: "oauth", provider: "github-copilot", start: "gemini-3.8-flash", listed: "claude-fable-5.2", wantAuth: "Bearer tid=1;",
+			name: "oauth", provider: "github-copilot", start: "gemini-4-carbon", listed: "claude-fable-5.2", wantAuth: "Bearer tid=1;",
 			seed: func(agentDir, base string) {
 				writeJSON(filepath.Join(agentDir, "auth.json"), m{"github-copilot": m{"type": "oauth", "refresh": "ghu_FAKEREFRESH", "access": "tid=1;exp=4102444800;proxy-ep=" + strings.TrimPrefix(base, "https://"),
-					"expires": time.Now().Add(time.Hour).UnixMilli(), "availableModelIds": []string{"gemini-3.8-flash", "claude-fable-5.2"}}})
+					"expires": time.Now().Add(time.Hour).UnixMilli(), "availableModelIds": []string{"gemini-4-carbon", "claude-fable-5.2"}}})
 			},
 			list: func(agentDir, base string) {
 				if err := ai.NewFileModelsStore(filepath.Join(agentDir, "models-store.json")).Write(t.Context(), "github-copilot", storeRow("github-copilot", "claude-fable-5.2", base)); err != nil {
@@ -148,7 +148,7 @@ func TestInteractiveModelPickedAfterNewSessionKeepsItsListedWindowAndCredential(
 			home := shortTempDir(t)
 			agentDir := filepath.Join(home, "agent")
 			seedFirstRunDone(t, agentDir)
-			writeJSON(filepath.Join(agentDir, "settings.json"), m{"defaultProvider": shape.provider, "defaultModel": shape.start})
+			writeJSON(filepath.Join(agentDir, "settings.json"), m{"defaultProvider": shape.provider, "defaultModel": shape.start, "radiusIntroShown": true})
 			shape.seed(agentDir, server.URL)
 			certPath := filepath.Join(home, "server-ca.pem")
 			if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {

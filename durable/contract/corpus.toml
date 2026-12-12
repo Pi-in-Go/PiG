@@ -10,7 +10,7 @@
 
 [pin]
 reference = "earendil-works/pi"
-commit = "1a6ac0bd5f435e21e35f1f9314ac24765664820d"
+commit = "85d8aa1104042064da11f68c1f77cbd931dbb769"
 release = "1.0.4"
 
 [[scenario]]
@@ -618,7 +618,7 @@ id = "U-codemode-describe"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/codemode-describe.test.ts"
-sha256 = "174cdc1b9a43a991e2da421c35255cfcd8d9693b8003695a2b49e8cf230a35b2"
+sha256 = "4af6b885ccc1e5c6a319cd6634fcbf829b77c4fe90420567bc8923a20bcb0a7d"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"
@@ -1079,7 +1079,7 @@ id = "U-harness-registry"
 family = "upstream-test"
 runner = "vitest"
 source = "packages/durable/test/harness-registry.test.ts"
-sha256 = "be2e2ec5b3bd216182bd0357bc000d25088360a570061271992a4659373c146f"
+sha256 = "0f296e245fd68761f02539f0d8a2651df2deaeeec2bac64698776bf0dde2de2f"
 owner = "dcore-loop"
 levels = ["tests"]
 status = "ready"

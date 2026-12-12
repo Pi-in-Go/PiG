@@ -86,6 +86,31 @@ func TestDescribePutsAToolInItsExtensionsNamespaceTheFirstExtensionNamingAToolWi
 	}
 }
 
+// Ports packages/durable/test/codemode-describe.test.ts "puts a tool in its own namespace over its extension's, and lists the tools' namespaces too" (Pi e69eb3ce0).
+func TestDescribePutsAToolInItsOwnNamespaceOverItsExtensionsAndListsTheToolsNamespacesToo(t *testing.T) {
+	slack := durable.ToolNamespace{Name: "mcp__slack", Description: "Slack MCP server"}
+	issues := describeTool("list_issues", "List issues.", func(tool *durable.ToolRegistration) { tool.Namespace = &github })
+	channels := describeTool("list_channels", "List channels.", func(tool *durable.ToolRegistration) { tool.Namespace = &slack })
+	other := describeTool("other", "Another tool.")
+	extensions := []*durable.Extension{describeExtension("mcp", []*durable.ToolRegistration{issues, channels, other}, durable.ToolNamespace{Name: "mcp", Description: "MCP"})}
+	namespaces := NamespacesOf(extensions)
+	if got := namespaces["list_issues"]; got == nil || *got != github {
+		t.Errorf("list_issues is in %+v, want %+v", got, github)
+	}
+	if got := namespaces["list_channels"]; got == nil || *got != slack {
+		t.Errorf("list_channels is in %+v, want %+v", got, slack)
+	}
+	if got := namespaces["other"]; got == nil || got.Name != "mcp" {
+		t.Errorf("other is in %+v, want mcp", got)
+	}
+	section := *mustSection(t, []*durable.ToolRegistration{issues, channels, other}, extensions, 0)
+	for _, want := range []string{"- mcp__github: GitHub MCP server", "- mcp__slack: Slack MCP server"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("section lacks %q:\n%s", want, section)
+		}
+	}
+}
+
 // Ports packages/durable/test/codemode-describe.test.ts "lists each namespace in one line, then the names of the other tools" (Pi fac8a1e85).
 func TestDescribeListsEachNamespaceInOneLineThenTheNamesOfTheOtherTools(t *testing.T) {
 	read, issues := describeTool("read", "Read a file."), describeTool("list_issues", "List issues.")

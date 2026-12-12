@@ -99,12 +99,17 @@ func (s *Session) effectiveSystemSections() (ai.OrderedSections, error) {
 func (s *Session) effectiveSystemSectionsFor(run *codingagent.BeforeAgentStartRun) (ai.OrderedSections, error) {
 	desired := s.baseSystemSections
 	if run == nil {
+		if s.structuredSystemPrompt && s.buildsRunPromptWhole() {
+			desired = s.withCurrentModelSection(desired)
+		}
 		return desired, nil
 	}
 	if !s.structuredSystemPrompt {
 		return prompts.ApplyCustomSystemPromptSections(desired, run.Sections)
 	}
-	built := run.BaseSections(s.ActiveToolNames(), s.hiddenDeclarations())
+	runCopy := *run
+	runCopy.Options.Model = s.promptModel()
+	built := runCopy.BaseSections(s.ActiveToolNames(), s.hiddenDeclarations())
 	// The caller's sections are not compared with a rendering of the base options: the skills section follows the loadout too (system-prompt.ts:177), so they stop being that rendering when the read tool leaves it.
 	if s.buildsRunPromptWhole() {
 		return prompts.ApplyCustomSystemPromptSections(built, run.Sections)
@@ -176,10 +181,70 @@ func (s *Session) systemPrompt() string {
 			return prompt
 		}
 	}
+	if s.structuredSystemPrompt && s.buildsRunPromptWhole() {
+		s.toolRegistryMu.RLock()
+		desired := s.withCurrentModelSection(s.baseSystemSections)
+		same := equalSections(desired, s.baseSystemSections)
+		s.toolRegistryMu.RUnlock()
+		if !same {
+			return ai.GetCurrentSystemPrompt([]ai.Message{ai.SystemMessage{Sections: desired}})
+		}
+	}
 	if baseline := s.baseSystemPrompt.Load(); baseline != nil {
 		return *baseline
 	}
 	return ""
+}
+
+// withCurrentModelSection returns sections with the `model` section updated for the Session's current model.
+func (s *Session) withCurrentModelSection(sections ai.OrderedSections) ai.OrderedSections {
+	var built ai.OrderedSections
+	if model := s.promptModel(); model != nil {
+		built = prompts.BuildSystemPromptSections(prompts.Options{Model: model, Cwd: "."})
+	}
+	return syncModelSection(sections, built)
+}
+
+// syncModelSection updates, inserts (before cwd), or removes the `model` section of base to match built.
+func syncModelSection(base, built ai.OrderedSections) ai.OrderedSections {
+	var want *ai.PromptSection
+	for i := range built {
+		if built[i].Name == "model" {
+			want = &built[i]
+			break
+		}
+	}
+	idx := -1
+	cwdIdx := -1
+	for i := range base {
+		switch base[i].Name {
+		case "model":
+			idx = i
+		case "cwd":
+			cwdIdx = i
+		}
+	}
+	if want == nil {
+		if idx < 0 {
+			return base
+		}
+		out := cloneSystemSections(base)
+		return slices.Delete(out, idx, idx+1)
+	}
+	if idx >= 0 {
+		if base[idx].Value != nil && want.Value != nil && *base[idx].Value == *want.Value {
+			return base
+		}
+		out := cloneSystemSections(base)
+		out[idx] = ai.PromptSection{Name: "model", Value: new(*want.Value)}
+		return out
+	}
+	out := cloneSystemSections(base)
+	entry := ai.PromptSection{Name: "model", Value: new(*want.Value)}
+	if cwdIdx >= 0 {
+		return slices.Insert(out, cwdIdx, entry)
+	}
+	return append(out, entry)
 }
 
 func cloneSystemSections(sections ai.OrderedSections) ai.OrderedSections {

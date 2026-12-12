@@ -73,6 +73,12 @@ func (env *NodeExecutionEnv) ListFiles(ctx context.Context, path string, options
 	return durableenv.FileListing{}, durableenv.NewFileError(durableenv.FileErrorNotSupported, "This environment does not list files", path, nil)
 }
 
+// OpenFileSearch fails with not_supported: upstream's NodeExecutionEnv leaves the optional openFileSearch undefined.
+// LocalExecutionEnv in the env package adds it through a pi-env daemon.
+func (env *NodeExecutionEnv) OpenFileSearch(ctx context.Context, path string, options *durableenv.FileSearchOptions) (durableenv.FileSearch, error) {
+	return nil, durableenv.NewFileError(durableenv.FileErrorNotSupported, "This environment does not search files", path, nil)
+}
+
 // NewNodeExecutionEnv constructs an environment rooted at options.Cwd.
 func NewNodeExecutionEnv(options NodeExecutionEnvOptions) *NodeExecutionEnv {
 	env := &NodeExecutionEnv{

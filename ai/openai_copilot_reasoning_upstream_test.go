@@ -86,7 +86,7 @@ func TestOpenAICompletionsTopLevelReasoningTokensUpstream(t *testing.T) {
 	request := Context{Messages: []Message{UserMessage{Content: UserText("Reply with exactly OK")}}}
 	models := map[string]func() *Model{
 		// Pi's own case (:1790) names this catalog model; the others are fixture records of the shapes a built-in provider, a Moonshot-style provider and a custom model give.
-		"github-copilot/gemini-4-argon": func() *Model { return toolChoiceModel(t, "github-copilot", "gemini-4-argon", false) },
+		"github-copilot/gemini-4-carbon": func() *Model { return toolChoiceModel(t, "github-copilot", "gemini-4-carbon", false) },
 		"fixture openai without compat": func() *Model { return zzEffortFixture("openai", "zz-fixture-plain", nil, nil) },
 		"fixture moonshotai": func() *Model {
 			return zzEffortFixture("moonshotai", "zz-fixture-moonshot", &ModelCompat{SupportsReasoningEffort: new(true), SupportsStore: new(false), SupportsDeveloperRole: new(false), MaxTokensField: "max_tokens", ThinkingFormat: "openai"}, zzLowHighMax)
@@ -166,7 +166,7 @@ func TestParseChunkUsageTopLevelReasoningTokens(t *testing.T) {
 }
 
 // openai-completions-tool-choice.test.ts:1809 "sends reasoning_effort for GitHub Copilot completions models with effort levels": Pi's rows are the
-// catalog model gemini-4-argon at low and high. The other levels, a level-less request, the effort map with a max level, other providers' shapes and a
+// catalog model gemini-4-carbon at low and high. The other levels, a level-less request, the effort map with a max level, other providers' shapes and a
 // custom base URL model are fixture records (see zzEffortFixture): they test the map -> reasoning_effort behaviour, not models.dev's data.
 func TestGitHubCopilotCompletionsReasoningEffortUpstream(t *testing.T) {
 	catalog := func(provider, id string) func() *Model {
@@ -189,8 +189,8 @@ func TestGitHubCopilotCompletionsReasoningEffortUpstream(t *testing.T) {
 		level ThinkingLevel
 		want  string // "" = no reasoning_effort member
 	}{
-		{"copilot gemini-4-argon low (Pi)", catalog("github-copilot", "gemini-4-argon"), "low", `"low"`},
-		{"copilot gemini-4-argon high (Pi)", catalog("github-copilot", "gemini-4-argon"), "high", `"high"`},
+		{"copilot gemini-4-carbon low (Pi)", catalog("github-copilot", "gemini-4-carbon"), "low", `"low"`},
+		{"copilot gemini-4-carbon high (Pi)", catalog("github-copilot", "gemini-4-carbon"), "high", `"high"`},
 		{"copilot fixture low-medium-high: medium", copilot(zzLowMediumHigh), "medium", `"medium"`},
 		{"copilot fixture low-medium-high: no level", copilot(zzLowMediumHigh), "", ""},
 		{"copilot fixture low-medium-high: low", copilot(zzLowMediumHigh), "low", `"low"`},

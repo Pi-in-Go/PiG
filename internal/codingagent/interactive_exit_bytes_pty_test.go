@@ -299,7 +299,7 @@ func TestExitBytesChild(t *testing.T) {
 	if err := os.MkdirAll(agentDir, 0o755); err != nil {
 		fail("%v", err)
 	}
-	settings := `{"terminal":{"showTerminalProgress":` + os.Getenv(exitBytesProgressEnv) + `}}`
+	settings := `{"terminal":{"showTerminalProgress":` + os.Getenv(exitBytesProgressEnv) + `},"radiusIntroShown":true}`
 	if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(settings), 0o600); err != nil {
 		fail("%v", err)
 	}

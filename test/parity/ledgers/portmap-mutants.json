@@ -3472,8 +3472,8 @@
  "packages/codemode/src/ranking.ts": [
   {
    "file": "codemode/ranking.go",
-   "old": "\t\tif score == 0 {",
-   "new": "\t\tif score != 0 {"
+   "new": "\t\tif score != 0 {",
+   "old": "\t\tif score == 0 {"
   }
  ],
  "packages/codemode/src/runtime/inline.ts": [
@@ -6144,6 +6144,13 @@
    "file": "env/errors.go",
    "new": "\t\treturn durableenv.NewFileError(fileError.Code, fileError.Message, fallbackPath, fileError)\n",
    "old": "\t\treturn fileError\n"
+  }
+ ],
+ "packages/env/src/file-search.ts": [
+  {
+   "file": "env/file_search.go",
+   "new": "\t\treturn nil, nil",
+   "old": "\t\treturn nil, durableenv.NewFileError(durableenv.FileErrorInvalid, \"maxEntries must be a positive safe integer\", path, nil)"
   }
  ],
  "packages/evals/evals/documentation-audit.eval.ts": [
