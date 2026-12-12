@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 const root = resolve(process.env.PI_UPSTREAM ?? ".upstream/current", "packages/codemode/src");
 const load = (file) => import(pathToFileURL(resolve(root, file)).href);
 const declarations = await load("declarations.ts");
-const { toCodemodeIdentifier } = await load("identifier.ts");
+const { toCodemodeIdentifier } = await load("names.ts");
 const { parseCodemodeSource, CODEMODE_SOURCE_GRAMMAR, CodemodeSourceError } = await load("source.ts");
 const prelude = await load("runtime/prelude-source.ts");
 

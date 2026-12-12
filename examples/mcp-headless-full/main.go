@@ -24,3 +24,6 @@ func main() {
 	e := mcpext.NewHeadless(host{}, mcpext.Options{})
 	fmt.Println(e != nil)
 }
+
+func (host) RegisterPendingNamespace(extension.ToolNamespace, *extension.PendingNamespaceReady) {}
+func (host) GetPendingNamespaces() []extension.PendingNamespace                                 { return nil }

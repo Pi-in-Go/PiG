@@ -16,7 +16,7 @@ SPDX-License-Identifier: MIT
 
 [![CI](https://github.com/Pi-in-Go/PiG/actions/workflows/ci.yml/badge.svg)](https://github.com/Pi-in-Go/PiG/actions/workflows/ci.yml)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![CodeQL](https://github.com/Pi-in-Go/PiG/actions/workflows/security.yml/badge.svg)](https://github.com/Pi-in-Go/PiG/actions/workflows/security.yml)<br>
 [![Latest release](https://img.shields.io/github/v/release/Pi-in-Go/PiG?sort=semver)](https://github.com/Pi-in-Go/PiG/releases)
-[![Pi pin 1.9.1](https://img.shields.io/badge/Pi%20pin-1.9.1-8A2BE2)](https://github.com/earendil-works/pi/releases/tag/v1.9.1)
+[![Pi pin 1.10.0](https://img.shields.io/badge/Pi%20pin-1.10.0-8A2BE2)](https://github.com/earendil-works/pi/releases/tag/v1.10.0)
 [![Pi port progress](.github/badges/parity-coverage.svg)](test/parity/generated/coverage.md)
 [![Minimum Go version](https://img.shields.io/github/go-mod/go-version/Pi-in-Go/PiG?label=Go%20%E2%89%A5)](go.mod)<br>
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Pi-in-Go/PiG/badge)](https://scorecard.dev/viewer/?uri=github.com/Pi-in-Go/PiG)
@@ -65,7 +65,7 @@ nix run github:Pi-in-Go/PiG
 
 You can also download an archive from [GitHub Releases](https://github.com/Pi-in-Go/PiG/releases) or [build from source](#build-from-source). [pi-in-go.dev/install](https://pi-in-go.dev/install) covers every method, including updates and uninstalling.
 
-> **Status:** PiG is a pre-stable 0.x release checked against Pi 1.9.1 with paired parity scenarios ([port status](test/parity/generated/coverage.md), [file map](docs/parity/PORT_MAP.md)). Any observable difference from Pi is either a bug or a documented divergence. Windows support is a preview.
+> **Status:** PiG is a pre-stable 0.x release checked against Pi 1.10.0 with paired parity scenarios ([port status](test/parity/generated/coverage.md), [file map](docs/parity/PORT_MAP.md)). Any observable difference from Pi is either a bug or a documented divergence. Windows support is a preview.
 
 ## Works everywhere you work
 
@@ -127,7 +127,7 @@ PiG adds a Go implementation to the Pi ecosystem and follows the Pi reference im
 - Prefer changes that reduce the cost of the next upstream sync.
 - Share generally useful findings with the broader ecosystem when the contribution route permits it.
 
-The pinned Pi release is 1.9.1 at commit `85d8aa1104042064da11f68c1f77cbd931dbb769`. The pin names the behavior oracle. It does not claim that every upstream change is already ported: [`test/parity/generated/coverage.md`](test/parity/generated/coverage.md) reports verified behavior, and the upgrade ledgers under [`test/parity/upstream-sync/`](test/parity/upstream-sync/) list each upstream change and its disposition.
+The pinned Pi release is 1.10.0 at commit `23b38e60d3506a7fefc2b31db65e680f4d7a8350`. The pin names the behavior oracle. It does not claim that every upstream change is already ported: [`test/parity/generated/coverage.md`](test/parity/generated/coverage.md) reports verified behavior, and the upgrade ledgers under [`test/parity/upstream-sync/`](test/parity/upstream-sync/) list each upstream change and its disposition.
 
 PiG's current package scope covers Pi's agent, AI, coding-agent, and TUI
 packages. It does not implement Pi's experimental remote Session packages or
@@ -145,7 +145,7 @@ its standalone telemetry and evaluation packages. See
 - Main verification gate: `make check`
 - Full verification and coverage refresh: `make verify`
 
-`pig version` prints the PiG release and the pinned Pi release as separate fields. The interactive startup line prints PiG's version as `<PiG release>+<Pi release>`, for example `0.9.5+1.9.1`: the Pi release is semver build metadata, so the version sorts as the PiG release. `pig --version` and `pig -v` print the pinned Pi package version alone, exactly as `pi --version` does, so a launcher that checks Pi's version reads it. That change is new in PiG 0.8.0: PiG 0.7.0 prints its own version with the Pi release as build metadata for `pig --version`. Neither command reads user configuration.
+`pig version` prints the PiG release and the pinned Pi release as separate fields. The interactive startup line prints PiG's version as `<PiG release>+<Pi release>`, for example `0.9.5+1.10.0`: the Pi release is semver build metadata, so the version sorts as the PiG release. `pig --version` and `pig -v` print the pinned Pi package version alone, exactly as `pi --version` does, so a launcher that checks Pi's version reads it. That change is new in PiG 0.8.0: PiG 0.7.0 prints its own version with the Pi release as build metadata for `pig --version`. Neither command reads user configuration.
 
 ## Repository map
 

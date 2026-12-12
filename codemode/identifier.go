@@ -5,7 +5,7 @@ import "strings"
 // ToCodemodeIdentifier returns the identifier a script uses for a tool: characters that are not valid in a
 // JavaScript identifier become `_`.
 //
-// Ports packages/codemode/src/identifier.ts.
+// Ports packages/codemode/src/names.ts.
 func ToCodemodeIdentifier(name string) string {
 	var identifier strings.Builder
 	for _, char := range name {

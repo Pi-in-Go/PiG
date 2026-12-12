@@ -19,6 +19,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
 	"github.com/Pi-in-Go/PiG/coding/packagecontent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/configroot"
 	"github.com/Pi-in-Go/PiG/internal/packagemanager"
 	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/tui"
@@ -233,7 +234,7 @@ type authRegistrationProjection struct {
 const authRegistrationProjectionFile = "auth-registration.json"
 
 func (r *authContributionRegistry) projectionEntry(config subprocess.ExtConfig) (string, string, string, bool) {
-	cacheRoot := filepath.Join(codingagent.ConfigRoot(), "cache")
+	cacheRoot := configroot.CacheRoot(codingagent.ConfigRoot())
 	entries, errs := subprocess.CurrentCacheEntries([]subprocess.ExtConfig{config}, cacheRoot)
 	if len(errs) > 0 || len(entries) != 1 {
 		return "", "", "", false

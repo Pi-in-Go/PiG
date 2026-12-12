@@ -19,6 +19,7 @@ import (
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/output"
+	cm "github.com/Pi-in-Go/PiG/codemode"
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/env"
 	"github.com/Pi-in-Go/PiG/durable/session"
@@ -50,6 +51,8 @@ type ToolTaskInput struct {
 	Call         *ai.ToolCall    `json:"call,omitempty"`
 	// Progress false commits no running output, details, or diagnostics to the slot; the result still gets them.
 	Progress *bool `json:"progress,omitempty"`
+	// Namespace, when non-empty, says the call names a tool of this namespace that may still arrive (Kind "nested").
+	Namespace string `json:"namespace,omitempty"`
 	// Unoffered is a call to a tool its request did not offer: it settles tool_unavailable without resolving the name (Kind "model").
 	Unoffered bool `json:"unoffered,omitempty"`
 }
@@ -130,6 +133,8 @@ type ToolTaskCheckpoint struct {
 	// Checkpoint is what the call last parked with, set only with HasCheckpoint.
 	Checkpoint    durable.JsonValue
 	HasCheckpoint bool
+	// Tool is the tool the call resolved to when it differs from the name the call was made with.
+	Tool string
 	// argumentsJSON is Arguments in the call's member order, which the stored intent keeps (tool.ts:163); nil: sorted.
 	argumentsJSON json.RawMessage
 }
@@ -150,6 +155,7 @@ type toolCheckpointWire struct {
 	Replay     durable.ToolReplay  `json:"replay"`
 	Wake       *durable.WakeReason `json:"wake,omitempty"`
 	Checkpoint json.RawMessage     `json:"checkpoint,omitempty"`
+	Tool       string              `json:"tool,omitempty"`
 }
 
 // MarshalJSON writes {"phase":"call"}, or the execute or parked checkpoint with its arguments and replay, and its wake and
@@ -164,7 +170,7 @@ func (checkpoint ToolTaskCheckpoint) MarshalJSON() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	wire := toolCheckpointWire{Phase: checkpoint.Phase, Arguments: arguments, Replay: checkpoint.Replay}
+	wire := toolCheckpointWire{Phase: checkpoint.Phase, Arguments: arguments, Replay: checkpoint.Replay, Tool: checkpoint.Tool}
 	if checkpoint.Phase == toolPhaseExecute {
 		wire.Wake = checkpoint.Wake
 	}
@@ -183,7 +189,7 @@ func (checkpoint *ToolTaskCheckpoint) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
 	}
-	decoded := ToolTaskCheckpoint{Phase: wire.Phase, Replay: wire.Replay, Wake: wire.Wake}
+	decoded := ToolTaskCheckpoint{Phase: wire.Phase, Replay: wire.Replay, Wake: wire.Wake, Tool: wire.Tool}
 	if len(wire.Arguments) > 0 && string(wire.Arguments) != "null" {
 		// The object's decode goes through a struct member, so the map is the struct's field, not an interface tree.
 		var object struct {
@@ -231,10 +237,11 @@ var ToolTask durable.Task[ToolTaskInput, ToolTaskCheckpoint, ToolTaskResult, *To
 func init() {
 	ToolTask = durable.DefineTask(durable.TaskDefinition[ToolTaskInput, ToolTaskCheckpoint, ToolTaskResult, *ToolHooks]{
 		Name:    "pi.tool",
-		Version: 4,
+		Version: 5,
 		Initial: func(ToolTaskInput) ToolTaskCheckpoint { return ToolTaskCheckpoint{Phase: toolPhaseCall} },
 		// Version 1 had only model-issued calls, without `kind`; version 3 added `unoffered`, absent in version 2 inputs;
-		// version 4 added parked and the optional fields of execute, absent in older checkpoints.
+		// version 4 added parked and the optional fields of execute, absent in older checkpoints; version 5 added the
+		// nested input's namespace and the checkpoints' tool, absent in older ones.
 		Migrate: func(input durable.JsonValue, checkpoint durable.JsonValue, fromVersion int) (ToolTaskInput, ToolTaskCheckpoint, error) {
 			typedInput, err := durable.FromJsonValue[ToolTaskInput](input)
 			if err != nil {
@@ -256,24 +263,32 @@ func init() {
 }
 
 func toolCallPhase(ctx context.Context, task toolRecord, runtime toolRuntime) error {
-	call, err := readCall(ctx, runtime, task.Input)
+	made, err := readCall(ctx, runtime, task.Input)
 	if err != nil {
 		return err
 	}
 	if CutOffTooOften(task.Restarts, runtime) {
-		return toolEndCutOff(ctx, runtime, task, call)
+		return toolEndCutOff(ctx, runtime, task, made)
 	}
 	var tool *durable.ToolRegistration
 	if !isUnoffered(task.Input) {
-		tool, err = findTool(ctx, runtime, task.Input, call.Name)
+		tool, err = findTool(ctx, runtime, task.Input, made.Name)
 		if err != nil {
 			return err
 		}
 	}
 	if tool == nil {
-		unavailable := HarnessError("tool_unavailable", fmt.Sprintf("Tool %s is not available", call.Name))
-		return rejectTool(ctx, runtime, task.Input, call, nil, unavailable)
+		until, message, err := missingTool(ctx, runtime, task.Input, made.Name)
+		if err != nil {
+			return err
+		}
+		if until != nil {
+			return parkAtGate(ctx, runtime, task.Input, made, nil, GateSleep{Until: until})
+		}
+		unavailable := HarnessError("tool_unavailable", message)
+		return rejectTool(ctx, runtime, task.Input, made, nil, unavailable)
 	}
+	call := resolvedCall(ctx, made, tool.Name)
 	args, invalidReason := prepareArguments(tool, call.Arguments)
 	if invalidReason == "" {
 		args, invalidReason = validateArguments(tool, call, args)
@@ -334,7 +349,7 @@ func toolCallPhase(ctx context.Context, task toolRecord, runtime toolRuntime) er
 	if err != nil {
 		return err
 	}
-	intent := ToolTaskCheckpoint{Phase: toolPhaseExecute, Arguments: final, Replay: replayOf(tool), argumentsJSON: finalJSON}
+	intent := ToolTaskCheckpoint{Phase: toolPhaseExecute, Arguments: final, Replay: replayOf(tool), Tool: renamedTool(task.Input, call), argumentsJSON: finalJSON}
 	if err := commitIntent(ctx, runtime, intent); err != nil {
 		return err
 	}
@@ -354,10 +369,11 @@ func replayOf(tool *durable.ToolRegistration) durable.ToolReplay {
 func toolParkedPhase(ctx context.Context, task toolRecord, runtime toolRuntime) error {
 	parked := *task.State.Checkpoint
 	wake := task.State.Wake
-	call, err := readCall(ctx, runtime, task.Input)
+	made, err := readCall(ctx, runtime, task.Input)
 	if err != nil {
 		return err
 	}
+	call := resolvedCall(ctx, made, parked.Tool)
 	if CutOffTooOften(task.Restarts, runtime) {
 		return toolEndCutOff(ctx, runtime, task, call)
 	}
@@ -373,7 +389,7 @@ func toolParkedPhase(ctx context.Context, task toolRecord, runtime toolRuntime) 
 	}
 	intent := ToolTaskCheckpoint{
 		Phase: toolPhaseExecute, Arguments: parked.Arguments, Replay: replayOf(tool), argumentsJSON: parked.argumentsJSON,
-		Wake: wake, Checkpoint: parked.Checkpoint, HasCheckpoint: parked.HasCheckpoint,
+		Wake: wake, Checkpoint: parked.Checkpoint, HasCheckpoint: parked.HasCheckpoint, Tool: parked.Tool,
 	}
 	if err := commitIntent(ctx, runtime, intent); err != nil {
 		return err
@@ -407,6 +423,11 @@ func commitIntent(ctx context.Context, runtime toolRuntime, intent ToolTaskCheck
 			if found.Kind == FoundSlotNested {
 				if err := found.Slot.Set("arguments", shown); err != nil {
 					return nil, err
+				}
+				if intent.Tool != "" {
+					if err := found.Slot.Set("name", intent.Tool); err != nil {
+						return nil, err
+					}
 				}
 			}
 		}
@@ -449,10 +470,11 @@ func parkAtGate(ctx context.Context, runtime toolRuntime, input ToolTaskInput, c
 // toolExecutePhase is recovery after intent: rerun only when the stored and the current policy both say safe.
 func toolExecutePhase(ctx context.Context, task toolRecord, runtime toolRuntime) error {
 	checkpoint := *task.State.Checkpoint
-	call, err := readCall(ctx, runtime, task.Input)
+	made, err := readCall(ctx, runtime, task.Input)
 	if err != nil {
 		return err
 	}
+	call := resolvedCall(ctx, made, checkpoint.Tool)
 	// Also before an interruption result: its afterTool hooks may be what cut the task off.
 	if CutOffTooOften(task.Restarts, runtime) {
 		return toolEndCutOff(ctx, runtime, task, call)
@@ -527,7 +549,7 @@ func toolEndCutOff(ctx context.Context, runtime toolRuntime, task toolRecord, ca
 }
 
 func toolAbort(ctx context.Context, task toolRecord, runtime toolRuntime) error {
-	call, err := readCall(ctx, runtime, task.Input)
+	made, err := readCall(ctx, runtime, task.Input)
 	if err != nil {
 		return err
 	}
@@ -535,6 +557,11 @@ func toolAbort(ctx context.Context, task toolRecord, runtime toolRuntime) error 
 		return err
 	}
 	checkpoint := task.State.Checkpoint
+	resolved := ""
+	if checkpoint != nil && checkpoint.Phase != toolPhaseCall {
+		resolved = checkpoint.Tool
+	}
+	call := resolvedCall(ctx, made, resolved)
 	// Abandoned after a restart (TaskOptions.AbandonOnRestart): say whether the call may have run (tool.ts abort). An
 	// unoffered call could not run in any case, and its result says so.
 	code, message := "aborted", fmt.Sprintf("Tool %s was aborted", call.Name)
@@ -646,16 +673,103 @@ func findTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, nam
 	if err != nil {
 		return nil, err
 	}
-	candidates := agent.Callable
 	if input.Kind == ToolTaskModel {
-		candidates = agent.Tools
+		for _, tool := range agent.Tools {
+			if tool.Name == name {
+				return tool, nil
+			}
+		}
+		return nil, nil
 	}
-	for _, tool := range candidates {
-		if tool.Name == name {
-			return tool, nil
+	if input.Namespace == "" {
+		for _, tool := range agent.Callable {
+			if tool.Name == name {
+				return tool, nil
+			}
+		}
+		return nil, nil
+	}
+	found, ok := cm.FindToolNamed(toolsUnder(agent.Callable, input.Namespace), func(t *durable.ToolRegistration) string { return t.Name }, name)
+	if !ok {
+		return nil, nil
+	}
+	return found, nil
+}
+
+// toolsUnder returns the tools named <namespace>__<tool>.
+func toolsUnder(tools []*durable.ToolRegistration, namespace string) []*durable.ToolRegistration {
+	prefix := namespace + "__"
+	var out []*durable.ToolRegistration
+	for _, tool := range tools {
+		if strings.HasPrefix(tool.Name, prefix) {
+			out = append(out, tool)
 		}
 	}
-	return nil, nil
+	return out
+}
+
+// resolvedCall returns the call as it runs: named after the tool it resolved to when that differs from the made name.
+func resolvedCall(ctx context.Context, call ai.ToolCall, toolName string) ai.ToolCall {
+	if toolName == "" || toolName == call.Name {
+		return call
+	}
+	if span := chordctx.Telemetry(ctx); span != telemetry.NoopTelemetryContext {
+		span.SetAttributes(telemetry.SpanAttributes{telemetry.Attr("tool.name", toolName)})
+	}
+	call.Name = toolName
+	return call
+}
+
+// renamedTool is the checkpoint's tool name when the call runs under a name different from the one it was made with.
+func renamedTool(input ToolTaskInput, call ai.ToolCall) string {
+	if input.Kind == ToolTaskNested && input.Call != nil && input.Call.Name != call.Name {
+		return call.Name
+	}
+	return ""
+}
+
+const (
+	pendingToolWaitMs = 60_000
+	pendingUntilMemo  = "pi.tool.pendingUntil"
+	missingToolList   = 10
+)
+
+// missingTool reports why a call's tool did not resolve, or until when the call waits for it while its namespace is pending.
+func missingTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, name string) (until *float64, message string, err error) {
+	unavailable := fmt.Sprintf("Tool %s is not available", name)
+	if input.Kind != ToolTaskNested || input.Namespace == "" {
+		return nil, unavailable, nil
+	}
+	namespace := input.Namespace
+	agent, err := runtime.Agent(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	if slices.Contains(PendingNamespaces(agent.Extensions), namespace) {
+		winner, err := runtime.MemoCandidate(ctx, pendingUntilMemo, runtime.Now()+pendingToolWaitMs)
+		if err != nil {
+			return nil, "", err
+		}
+		deadline, _ := winner.(float64)
+		if runtime.Now() < deadline {
+			return &deadline, "", nil
+		}
+		return nil, fmt.Sprintf("%s: %s is still connecting after a minute", unavailable, namespace), nil
+	}
+	under := toolsUnder(agent.Callable, namespace)
+	if len(under) == 0 {
+		return nil, fmt.Sprintf("%s: %s has no tools", unavailable, namespace), nil
+	}
+	limit := min(len(under), missingToolList)
+	names := make([]string, limit)
+	for i := range limit {
+		names[i] = under[i].Name
+	}
+	listed := strings.Join(names, ", ")
+	if len(under) > missingToolList {
+		listed += ", ..."
+	}
+	return nil, fmt.Sprintf("%s: %s has no such tool. Its tools: %s", unavailable, namespace, listed), nil
 }
 
 // prepareArguments returns the call's arguments as repaired by the tool; a failing repair makes them invalid, and
@@ -836,7 +950,7 @@ func runTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call
 		defer hold.release()
 	}
 	if err == nil {
-		err = settleTool(commitCtx, runtime, input, call, ending, settled, measured)
+		err = settleTool(commitCtx, runtime, input, call, ending, settled, measured, tool.StructuredOutputSchema != nil)
 	}
 	output.SettleAndAwait(pending, err)
 	return err
@@ -927,6 +1041,7 @@ func parkTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, cal
 		Replay:        replayOf(tool),
 		Checkpoint:    park.Checkpoint,
 		HasCheckpoint: park.HasCheckpoint,
+		Tool:          renamedTool(input, call),
 		argumentsJSON: intent.argumentsJSON,
 	}
 	streams := input.Kind != ToolTaskNested || input.Progress == nil || *input.Progress
@@ -1532,7 +1647,7 @@ func sameContent(left, right []ai.ToolResultMessageContent) bool {
 // and completes or ends aborted with the entry ID. control applies only when the task completes. The result's durationMs
 // is the call's whole span, from the task's StartedAt to now on the Harness clock, parks, reruns, and downtime included
 // (spec suspendable §4.2); a record from before lifecycle times keeps measured, the last attempt's execution time.
-func settleTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call ai.ToolCall, ending toolEnding, result durable.ToolExecutionResult, measured *int64) error {
+func settleTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, call ai.ToolCall, ending toolEnding, result durable.ToolExecutionResult, measured *int64, structured bool) error {
 	// A crash in between leaves the call in execute: a safe rerun reattaches to the calls, an interruption ends here. Every live
 	// nested call the task owns, also those an earlier attempt made and this one never called again.
 	nestedIds, err := nestedCallIds(ctx, runtime)
@@ -1560,7 +1675,7 @@ func settleTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, c
 		found := FindSlot(live, runtime.TaskId())
 		var settled ToolTaskResult
 		if input.Kind == ToolTaskNested {
-			nested := nestedResult(runtime.TaskId(), result, duration)
+			nested := nestedResult(runtime.TaskId(), result, duration, structured)
 			if nested.Usage != nil {
 				if err := RecordUsage(tx, runtime.ConversationId(), UsageTools, call.Name, *nested.Usage); err != nil {
 					return nil, err
@@ -1655,7 +1770,7 @@ func rejectTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, c
 	if err != nil {
 		return err
 	}
-	return settleTool(ctx, runtime, input, call, toolCompleted, settled, nil)
+	return settleTool(ctx, runtime, input, call, toolCompleted, settled, nil, false)
 }
 
 // settleFromSlot settles an error result built from the call's slot (fromSlot): an interruption, the restart limit, or an
@@ -1681,7 +1796,7 @@ func settleFromSlot(ctx context.Context, runtime toolRuntime, input ToolTaskInpu
 	} else if truncation != nil {
 		settled.Diagnostics = append(slices.Clone(result.Diagnostics), *truncation)
 	}
-	return settleTool(ctx, runtime, input, call, ending, settled, nil)
+	return settleTool(ctx, runtime, input, call, ending, settled, nil, false)
 }
 
 // reportToolError reports a failure of the tool's code as an extension error, naming its extension when the agent

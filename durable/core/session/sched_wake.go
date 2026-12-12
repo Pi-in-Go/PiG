@@ -15,6 +15,9 @@ func (s *Scheduler) notDue(rec *jv.Object) bool {
 	if taskStatus(rec) != StatusSleeping || getBool(rec, "abortRequested") {
 		return false
 	}
+	if s.gateWoken.Has(mustInt(rec, "id")) {
+		return false
+	}
 	until, _ := getNum(getObj(rec, "state"), "until")
 	return until > s.env.Now()
 }
@@ -83,7 +86,7 @@ func (s *Scheduler) anyRunnable(now float64) bool {
 				continue
 			}
 		}
-		if status == StatusSleeping && !aborted {
+		if status == StatusSleeping && !aborted && !s.gateWoken.Has(mustInt(rec, "id")) {
 			if until, _ := getNum(getObj(rec, "state"), "until"); until > now {
 				continue
 			}

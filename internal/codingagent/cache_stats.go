@@ -1,6 +1,7 @@
 package codingagent
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 
@@ -134,9 +135,16 @@ func detectMiss(prev *previousCacheRequest, message *agent.AssistantMessage, pri
 		missedTokens: missedTokens,
 		missedCost:   price.cost(source),
 		idleMillis:   max(int64(0), message.Timestamp-prev.timestamp),
-		modelChanged: message.Provider+"/"+message.ModelID != prev.modelKey,
+		modelChanged: servedModelKey(message) != prev.modelKey,
 		price:        price,
 	}
+}
+
+// servedModelKey is the model that served the request. Cache entries belong to it,
+// and cache-warm usage entries record it, so configured and served IDs spelled
+// differently (e.g. "claude-opus-5.5" vs "claude-opus-5-5") do not read as a model switch.
+func servedModelKey(message *agent.AssistantMessage) string {
+	return message.Provider + "/" + cmp.Or(message.ResponseModel, message.ModelID)
 }
 
 func asPreviousCacheRequest(message *agent.AssistantMessage, reportedCache bool) *previousCacheRequest {
@@ -150,7 +158,7 @@ func asPreviousCacheRequest(message *agent.AssistantMessage, reportedCache bool)
 	}
 	return &previousCacheRequest{
 		promptTokens:  promptTokens,
-		modelKey:      message.Provider + "/" + message.ModelID,
+		modelKey:      servedModelKey(message),
 		timestamp:     message.Timestamp,
 		reportedCache: reportedCache || usage.CacheRead+usage.CacheWrite > 0,
 	}

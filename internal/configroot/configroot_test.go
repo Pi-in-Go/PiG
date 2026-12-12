@@ -154,3 +154,48 @@ func TestDocsDirIsThePigdocsBundleUnderTheConfigRoot(t *testing.T) {
 		t.Fatalf("the bundle directory %q is not under <config root>/docs", got)
 	}
 }
+
+// CacheRoot honors an absolute XDG_CACHE_HOME (after ~ expansion) when PIG_HOME is unset and configRoot is the ambient config root,
+// ignores relative XDG_CACHE_HOME values per the XDG Base Directory Specification, and keeps isolated PIG_HOME or explicit roots self-contained.
+func TestCacheRootHonorsAbsoluteXDGCacheHome(t *testing.T) {
+	home := t.TempDir()
+	xdgConfig := filepath.Join(home, "xdg-cfg")
+	xdgCache := filepath.Join(home, "xdg-cache")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PIG_HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", xdgConfig)
+	t.Setenv("XDG_CACHE_HOME", xdgCache)
+
+	ambientRoot := filepath.Join(xdgConfig, "pig")
+	if got, want := configroot.CacheRoot(ambientRoot), filepath.Join(xdgCache, "pig"); got != want {
+		t.Fatalf("absolute XDG_CACHE_HOME: got %q, want %q", got, want)
+	}
+	if got, want := configroot.CacheRoot(""), filepath.Join(xdgCache, "pig"); got != want {
+		t.Fatalf("empty configRoot uses ambient: got %q, want %q", got, want)
+	}
+
+	t.Setenv("XDG_CACHE_HOME", "~/my-cache")
+	if got, want := configroot.CacheRoot(ambientRoot), filepath.Join(home, "my-cache", "pig"); got != want {
+		t.Fatalf("tilde XDG_CACHE_HOME: got %q, want %q", got, want)
+	}
+
+	for _, rel := range []string{"rel/cache", "./cache", "../cache", ""} {
+		t.Setenv("XDG_CACHE_HOME", rel)
+		if got, want := configroot.CacheRoot(ambientRoot), filepath.Join(ambientRoot, "cache"); got != want {
+			t.Fatalf("XDG_CACHE_HOME=%q: got %q, want %q", rel, got, want)
+		}
+	}
+
+	t.Setenv("XDG_CACHE_HOME", xdgCache)
+	explicit := filepath.Join(home, "isolated-root")
+	if got, want := configroot.CacheRoot(explicit), filepath.Join(explicit, "cache"); got != want {
+		t.Fatalf("explicit isolated configRoot: got %q, want %q", got, want)
+	}
+
+	pigHome := filepath.Join(home, "pig-home")
+	t.Setenv("PIG_HOME", pigHome)
+	if got, want := configroot.CacheRoot(pigHome), filepath.Join(pigHome, "cache"); got != want {
+		t.Fatalf("PIG_HOME set ignores XDG_CACHE_HOME: got %q, want %q", got, want)
+	}
+}

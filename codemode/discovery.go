@@ -28,6 +28,8 @@ type DiscoveryTool struct {
 }
 
 // DiscoveryNamespace is a namespace in a DiscoveryCatalog. Aliases are other names scripts may look it up by.
+// Pending: its tools may still arrive (an MCP server connecting), so a script may call them before they are listed
+// ([ExecuteOptions.PendingNamespaces]); while the catalog has none of them, it is listed as connecting.
 //
 // Ports packages/codemode/src/discovery.ts (DiscoveryNamespace).
 type DiscoveryNamespace struct {
@@ -35,6 +37,7 @@ type DiscoveryNamespace struct {
 	Description  string
 	Instructions string
 	Aliases      []string
+	Pending      bool
 }
 
 // DiscoveryCatalog is what the discovery globals answer from: the tools a script can call and the namespaces they
@@ -91,6 +94,98 @@ const (
 const CodemodeDescription = "Run JavaScript in a sandbox: the input is the raw body of an async function (not JSON, no code fence). Tools are `await tools.<name>(args)`: the tools you are offered, and the tools and namespaces in the `codemode` section. Calls resolve to JSON values, or text for tools without an output type, and reject on failure, unless a tool with an output type resolves with a value reporting it (check its fields). Only what you `return` or `text()` comes back, so filter, join and count inside the script.\n" +
 	"Before first use, `return await api(...)` shows APIs: a namespace (signatures, or its tool names when it is large), tools by name (with their whole documentation), or `{ query: \"what you want to do\", namespace? }` to search. Ask for everything you need in one call; \"…\" marks text cut short.\n" +
 	"Also: `console.log()`, `image(dataUrlOrImageBlock)`, `exit()`, `store(key, value)`/`load(key)` across calls, an optional first line `// @options: {\"max_output_tokens\": 10000, \"timeout_ms\": 60000}`."
+
+// pendingNote is how a pending namespace without listed tools is marked where it is listed: what a script can do about it.
+const pendingNote = "connecting: its tools are not listed yet; a call to one by name waits for it"
+
+// isConnecting reports whether a namespace shows as connecting: it is pending and none of its tools are there yet.
+func isConnecting(ns DiscoveryNamespace, toolCount int) bool {
+	return ns.Pending && toolCount == 0
+}
+
+// NamedNamespaces returns the namespaces a discovery call names, for a host to wait for those still pending before it
+// answers: a namespace or a namespace's tool by name (`api("blender")`, `api("blender.render")`,
+// `describeTool("mcp__blender__render")`), or the namespace of a search within one. A search across namespaces names
+// none: it answers from what is there, listing the connecting namespaces it could not search.
+//
+// Ports packages/codemode/src/discovery.ts (namedNamespaces).
+func NamedNamespaces(catalog DiscoveryCatalog, global DiscoveryGlobal, argsJSON json.RawMessage) []DiscoveryNamespace {
+	var args []json.RawMessage
+	if len(argsJSON) > 0 {
+		_ = json.Unmarshal(argsJSON, &args)
+	}
+	seen := map[string]bool{}
+	var named []DiscoveryNamespace
+	byName := func(name string) {
+		wanted := looseName(name)
+		for _, ns := range catalog.Namespaces {
+			if seen[ns.Name] {
+				continue
+			}
+			matched := false
+			if alias := looseName(ns.Name); wanted == alias || strings.HasPrefix(wanted, alias+"__") {
+				matched = true
+			} else {
+				for _, a := range ns.Aliases {
+					if alias := looseName(a); wanted == alias || strings.HasPrefix(wanted, alias+"__") {
+						matched = true
+						break
+					}
+				}
+			}
+			if matched {
+				seen[ns.Name] = true
+				named = append(named, ns)
+			}
+		}
+	}
+	byRawString := func(raw json.RawMessage) {
+		var name *string
+		if json.Unmarshal(raw, &name) == nil && name != nil {
+			byName(*name)
+		}
+	}
+	byRawObjectNamespace := func(raw json.RawMessage) {
+		var obj struct {
+			Namespace *string `json:"namespace"`
+		}
+		if json.Unmarshal(raw, &obj) == nil && obj.Namespace != nil {
+			byName(*obj.Namespace)
+		}
+	}
+	byAPIArg := func(raw json.RawMessage) {
+		var name *string
+		if json.Unmarshal(raw, &name) == nil {
+			if name != nil {
+				byName(*name)
+			}
+			return
+		}
+		byRawObjectNamespace(raw)
+	}
+	switch global {
+	case DiscoveryGlobalAPI:
+		for _, arg := range args {
+			var list []json.RawMessage
+			if json.Unmarshal(arg, &list) == nil && list != nil {
+				for _, elem := range list {
+					byAPIArg(elem)
+				}
+				continue
+			}
+			byAPIArg(arg)
+		}
+	case DiscoveryGlobalSearchTools:
+		if len(args) > 1 {
+			byRawObjectNamespace(args[1])
+		}
+	case DiscoveryGlobalDescribeTool, DiscoveryGlobalDescribeNamespace:
+		if len(args) > 0 {
+			byRawString(args[0])
+		}
+	}
+	return named
+}
 
 // Discover answers a call of discovery global `global` with the script's spread arguments `argsJSON` (a JSON array).
 // Returns the JSON-encoded result (nil for JavaScript `undefined`) or an error for invalid arguments.
@@ -252,13 +347,19 @@ func CodemodeSection(catalog DiscoveryCatalog, budget int, inline map[string]boo
 	if len(namespaces) > 0 {
 		lines = append(lines, `Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:`)
 	}
+	heads := make([]string, len(namespaces))
 	namesChars := 0
-	for _, ns := range namespaces {
-		namesChars += jsstring.Length(ns.Name) + 3
+	for i, ns := range namespaces {
+		head := ns.Name
+		if isConnecting(ns, len(groups[ns.Name])) {
+			head = ns.Name + " (" + pendingNote + ")"
+		}
+		heads[i] = head
+		namesChars += jsstring.Length(head) + 3
 	}
 	denom := max(len(namespaces), 1)
 	perLine := int(math.Floor(float64(namespaceLinesChars-namesChars)/float64(denom))) - 2 //portlint:allow numbers finite bounded positive denom
-	for _, ns := range namespaces {
+	for i, ns := range namespaces {
 		whole := collapseWhitespace(jsstring.Trim(ns.Description))
 		var summary string
 		wholeLen := jsstring.Length(whole)
@@ -270,7 +371,7 @@ func CodemodeSection(catalog DiscoveryCatalog, budget int, inline map[string]boo
 		default:
 			summary = ""
 		}
-		line := "- " + ns.Name
+		line := "- " + heads[i]
 		if summary != "" {
 			line += ": " + summary
 		}
@@ -792,6 +893,7 @@ func (a *apiAnswer) search(query string, namespace *string, limit int) {
 			a.line(`// no namespace named "` + *namespace + `"`)
 		} else {
 			a.line(`// nothing matches "` + query + `"` + where)
+			a.unsearched(within)
 		}
 		return
 	}
@@ -810,6 +912,25 @@ func (a *apiAnswer) search(query string, namespace *string, limit int) {
 		lines = append(lines, `// full signatures: api("<name>")`)
 	}
 	a.blocks = append(a.blocks, strings.Join(lines, "\n"))
+	a.unsearched(within)
+}
+
+// unsearched notes the connecting namespaces a search could not search, among within or all.
+func (a *apiAnswer) unsearched(within []DiscoveryNamespace) {
+	candidates := within
+	if candidates == nil {
+		candidates = a.catalog.Namespaces
+	}
+	var names []string
+	for _, ns := range candidates {
+		if isConnecting(ns, len(toolsOfNamespace(a.catalog, ns.Name))) {
+			names = append(names, ns.Name)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	a.line("// not searched, still connecting: " + strings.Join(names, ", ") + "; look again in a later script, or call a tool by name")
 }
 
 func (a *apiAnswer) header(name string) string {
@@ -817,21 +938,29 @@ func (a *apiAnswer) header(name string) string {
 		return ""
 	}
 	a.headers[name] = true
-	var instructions string
-	for _, ns := range a.catalog.Namespaces {
-		if ns.Name == name {
-			instructions = ns.Instructions
+	var found *DiscoveryNamespace
+	for i := range a.catalog.Namespaces {
+		if a.catalog.Namespaces[i].Name == name {
+			found = &a.catalog.Namespaces[i]
 			break
 		}
 	}
+	title := "// " + name
+	if found != nil && isConnecting(*found, len(toolsOfNamespace(a.catalog, found.Name))) {
+		title = "// " + name + " (" + pendingNote + ")"
+	}
+	var instructions string
+	if found != nil {
+		instructions = found.Instructions
+	}
 	text := jsstring.Trim(collapseWhitespace(instructions))
 	if text == "" {
-		return "// " + name
+		return title
 	}
 	if jsstring.Length(text) > instructionsChars {
-		return fmt.Sprintf("// %s (instructions: describeNamespace(%q))", name, name)
+		return fmt.Sprintf("%s (instructions: describeNamespace(%q))", title, name)
 	}
-	return "// " + name + "\n// " + escapeComment(text)
+	return title + "\n// " + escapeComment(text)
 }
 
 func (a *apiAnswer) text() string {

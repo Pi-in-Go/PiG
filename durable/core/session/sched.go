@@ -243,6 +243,8 @@ type Scheduler struct {
 	waiters map[ID]*orderedSet[ID]
 	// sleeping holds the sleeping live tasks, due or not: the candidates of wakeDue.
 	sleeping *orderedSet[ID]
+	// gateWoken holds sleeping gate tasks (pi.tool in phase call) woken early by a registry change.
+	gateWoken *orderedSet[ID]
 	// wakeTimer is the timer for the earliest sleep, without OnWake while scheduling runs.
 	wakeTimer struct {
 		set    bool
@@ -294,7 +296,7 @@ func NewScheduler(sess *Session, loop *Loop, env Env) *Scheduler {
 		live: newTaskMap(), invocations: map[ID]*invocation{},
 		taskWaiters: map[ID][]*taskWaiter{}, idleWaiters: map[ID][]*idleWaiter{},
 		contexts: map[ID]*keptContext{}, idleOrder: newOrderedSet[ID](), idleDeferred: map[ID]struct{}{}, dirtyScopes: map[ID]struct{}{}, dirtyTasks: map[ID]struct{}{}, failedMigrations: map[ID]failedMigration{}, migrations: map[ID]*migration{}, edges: map[ID]ID{}, settled: map[ID]taskNode{},
-		below: map[treeNode]*orderedSet[treeNode]{}, roots: newOrderedSet[ID](), unloaded: newOrderedSet[ID](), intent: newOrderedSet[ID](), runnable: newOrderedSet[ID](), finalizeChecks: newOrderedSet[ID](), waiters: map[ID]*orderedSet[ID]{}, sleeping: newOrderedSet[ID](), dropQueue: newOrderedSet[treeNode](), abandoned: newOrderedSet[ID](),
+		below: map[treeNode]*orderedSet[treeNode]{}, roots: newOrderedSet[ID](), unloaded: newOrderedSet[ID](), intent: newOrderedSet[ID](), runnable: newOrderedSet[ID](), finalizeChecks: newOrderedSet[ID](), waiters: map[ID]*orderedSet[ID]{}, sleeping: newOrderedSet[ID](), gateWoken: newOrderedSet[ID](), dropQueue: newOrderedSet[treeNode](), abandoned: newOrderedSet[ID](),
 	}
 	sess.OnFail = func(err error) { s.report(err, obj("kind", "storage_failed")) }
 	sess.MembershipKeys = s.membershipKeys
@@ -520,7 +522,30 @@ func (s *Scheduler) Resume() {
 // again at once, and may make blocked tasks runnable.
 func (s *Scheduler) RegistryChanged() {
 	s.notifyBlocked()
+	for _, chunk := range s.sleeping.chunks {
+		for _, item := range chunk {
+			if !item.live {
+				continue
+			}
+			if rec, live := s.live.get(item.key); live && isGateSleep(rec) {
+				s.gateWoken.Add(item.key)
+				s.runnable.Add(item.key)
+			}
+		}
+	}
 	s.kick()
+}
+
+func isGateSleep(rec *jv.Object) bool {
+	if taskStatus(rec) != StatusSleeping || getBool(rec, "abortRequested") {
+		return false
+	}
+	kind, _ := getStr(rec, "kind")
+	if kind != "pi.tool" {
+		return false
+	}
+	phase, _ := getStr(getObj(getObj(rec, "state"), "checkpoint"), "phase")
+	return phase == "call"
 }
 
 // Join calls then once every running invocation has ended.

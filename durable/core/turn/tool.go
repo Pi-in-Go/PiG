@@ -10,13 +10,14 @@ import (
 	"github.com/Pi-in-Go/PiG/durable/core/session"
 )
 
-// ToolDef is the pi.tool task definition (tool.ts ToolTask, version 4): input {kind: "model", assistant, callId, unoffered?}, first
+// ToolDef is the pi.tool task definition (tool.ts ToolTask, version 5): input {kind: "model", assistant, callId, unoffered?}, first
 // checkpoint {phase: "call"}. Version 1 had only model-issued calls and no kind (migrateToolTask); version 3 added `unoffered`;
-// version 4 (Pi v1.6.0) added the `parked` phase, which this core explicitly rejects as unimplemented suspendable work if encountered.
+// version 4 (Pi v1.6.0) added the `parked` phase, which this core explicitly rejects as unimplemented suspendable work if encountered;
+// version 5 (Pi v1.10.0) added the nested input's `namespace` and the checkpoints' `tool`.
 // Read-only: assigned once at initialization.
 var ToolDef = &session.TaskDef{
 	Name:    KindTool,
-	Version: 4,
+	Version: 5,
 	Initial: func(any) any {
 		o := jv.NewObject()
 		o.Set("phase", "call")

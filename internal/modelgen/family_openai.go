@@ -40,6 +40,7 @@ func OpenAIStandardCosts() map[string]*Obj {
 		"gpt-6.1-terra": rates(1, 5, 0.05, 1.25),
 		"gpt-6.2-astra": rates(8, 40, 0.4, 10),
 		"gpt-6.2-sol":   rates(2, 10, 0.1, 2.5),
+		"gpt-6.3-astra": rates(8, 40, 0.4, 10),
 	}
 }
 
@@ -61,7 +62,7 @@ func OpenAIStandardCost(id string) *Obj {
 var OpenAIToolSearchModelIDs = map[string]bool{
 	"gpt-5.6-sol": true, "gpt-5.6-terra": true, "gpt-5.6-luna": true,
 	"gpt-6-astra": true, "gpt-6-sol": true, "gpt-6-luna": true, "gpt-6.1-sol": true, "gpt-6.1-terra": true,
-	"gpt-6.2-astra": true, "gpt-6.2-sol": true,
+	"gpt-6.2-astra": true, "gpt-6.2-sol": true, "gpt-6.3-astra": true,
 }
 
 // OpenAI documents configuration_update for the GPT-6 family; the Codex backend applies it to the
@@ -71,7 +72,7 @@ var OpenAIToolSearchModelIDs = map[string]bool{
 // OpenAIMidConvoEffortModelIDs are the models that take reasoning effort changes as configuration_update input items.
 var OpenAIMidConvoEffortModelIDs = map[string]bool{
 	"gpt-6-astra": true, "gpt-6-sol": true, "gpt-6-luna": true, "gpt-6.1-sol": true, "gpt-6.1-terra": true,
-	"gpt-6.2-astra": true, "gpt-6.2-sol": true,
+	"gpt-6.2-astra": true, "gpt-6.2-sol": true, "gpt-6.3-astra": true,
 }
 
 // OpenAIMidConvoModelIDs are the models that accept mid-conversation developer messages.
@@ -103,12 +104,12 @@ func SupportsOpenAIXhigh(modelID string) bool {
 
 var gpt6ModelIDs = map[string]bool{
 	"gpt-6-astra": true, "gpt-6-sol": true, "gpt-6-luna": true, "gpt-6.1-sol": true, "gpt-6.1-terra": true,
-	"gpt-6.2-astra": true, "gpt-6.2-sol": true,
+	"gpt-6.2-astra": true, "gpt-6.2-sol": true, "gpt-6.3-astra": true,
 }
 
-// GPT-6 models that reject reasoning.effort "none", so `off` is unavailable. For GPT-6.2 see
-// https://developers.openai.com/api/docs/models/gpt-6.2-sol
-var gpt6NoNoneEffortModelIDs = map[string]bool{"gpt-6-astra": true, "gpt-6.1-sol": true, "gpt-6.2-astra": true, "gpt-6.2-sol": true}
+// GPT-6 models that reject reasoning.effort "none", so `off` is unavailable. For GPT-6.2 and GPT-6.3 see
+// https://developers.openai.com/api/docs/guides/reasoning#reasoning-effort
+var gpt6NoNoneEffortModelIDs = map[string]bool{"gpt-6-astra": true, "gpt-6.1-sol": true, "gpt-6.2-astra": true, "gpt-6.2-sol": true, "gpt-6.3-astra": true}
 
 // applyOpenAIFamilyRules sets the thinking levels of GPT models on any host.
 func applyOpenAIFamilyRules(model ChatModel) {

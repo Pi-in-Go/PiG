@@ -1,0 +1,6 @@
+{
+  "autoEnableCodemode": false,
+  "mcpServers": {
+    "slow": { "command": "sleep", "args": ["300"], "description": "Never answers initialize" }
+  }
+}

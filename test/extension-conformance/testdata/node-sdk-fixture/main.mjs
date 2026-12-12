@@ -261,6 +261,15 @@ export default function (pi) {
     }
     ctx.ui.notify(`mcp_register_run:${reads.join("|")}`, "info");
   } });
+  pi.registerCommand("pending_namespace_probe", { description: "Register, list, and settle a pending namespace", handler: async (_args, ctx) => {
+    let resolveReady;
+    const ready = new Promise((resolve) => { resolveReady = resolve; });
+    pi.registerPendingNamespace({ name: "conformance_pending", description: "Pending probe" }, ready);
+    const before = pi.getPendingNamespaces().map(({ namespace }) => namespace.name);
+    resolveReady();
+    await ready;
+    ctx.ui.notify(`pending_namespace_probe:${before.join(",")}`, "info");
+  } });
   // registry-model-probe registers the provider of the active model again with the argument as the model's name, then reads the model (TestARegistryWriteIsVisibleToTheNextModelReadAcrossSDKs).
   pi.registerCommand("registry-model-probe", {
     description: "Register the active model's provider with a new name, then read the model",

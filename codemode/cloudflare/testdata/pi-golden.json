@@ -1,5 +1,5 @@
 {
- "pin": "1.9.1",
+ "pin": "1.10.0",
  "constants": {
   "defaultRemoteMemoryLimitBytes": 33554432
  },
@@ -35,7 +35,8 @@
      "code": "let n = 0; for (let i = 0; i < 100; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -57,7 +58,8 @@
      "code": "let n = 0; for (let i = 0; i < 10000; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -79,7 +81,8 @@
      "code": "let n = 0; for (let i = 0; i < 100000; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -101,7 +104,8 @@
      "code": "let n = 0; for (let i = 0; i < 100; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -124,7 +128,8 @@
      "code": "let n = 0; for (let i = 0; i < 10000; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -147,7 +152,8 @@
      "code": "let n = 0; for (let i = 0; i < 100000; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -170,7 +176,8 @@
      "code": "let n = 0; for (let i = 0; i < 100; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     },
     "interruptBudget": 1000000000
    },
@@ -193,7 +200,8 @@
      "code": "let n = 0; for (let i = 0; i < 1000000; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     },
     "interruptBudget": 1000000000
    },
@@ -217,7 +225,8 @@
      "code": "let n = 0; for (let i = 0; i < 1000000; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     },
     "interruptBudget": 5
    },
@@ -241,7 +250,8 @@
      "code": "let n = 0; for (let i = 0; i < 100; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -263,7 +273,8 @@
      "code": "let n = 0; for (let i = 0; i < 1000000; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     },
     "interruptBudget": 1000000000
    },
@@ -287,7 +298,8 @@
      "code": "let n = 0; for (let i = 0; i < 1000000; i++) n += i; return n",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     },
     "interruptBudget": 1
    },
@@ -311,7 +323,8 @@
      "code": "const a = []; for (;;) a.push(\"x\".repeat(1000) + a.length)",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -333,6 +346,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "memoryLimitBytes": 268435456
     }
    },
@@ -355,6 +369,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "memoryLimitBytes": 1048576
     }
    },
@@ -376,7 +391,8 @@
      "code": "const a = []; for (;;) a.push(\"x\".repeat(1000) + a.length)",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -398,6 +414,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "memoryLimitBytes": 268435456
     }
    },
@@ -420,6 +437,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "memoryLimitBytes": 1048576
     }
    },
@@ -441,7 +459,8 @@
      "code": "const a = []; for (;;) a.push(\"x\".repeat(1000) + a.length)",
      "tools": [],
      "globals": [],
-     "store": {}
+     "store": {},
+     "pendingNamespaces": []
     }
    },
    "frames": [
@@ -463,6 +482,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "memoryLimitBytes": 268435456
     }
    },
@@ -485,6 +505,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "memoryLimitBytes": 1048576
     }
    },
@@ -507,6 +528,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "deterministic": {
       "startedAt": 1700000000000,
       "seed": 42
@@ -517,7 +539,7 @@
     [
      {
       "type": "started",
-      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 262144, heap 33554432, budget 100000"
+      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 262144, heap 33554432, budget 100000"
      },
      {
       "type": "done",
@@ -541,6 +563,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "deterministic": {
       "startedAt": 1700000000000,
       "seed": 42
@@ -552,7 +575,7 @@
     [
      {
       "type": "started",
-      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 262144, heap 1048576, budget 100000"
+      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 262144, heap 1048576, budget 100000"
      },
      {
       "type": "done",
@@ -576,6 +599,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "deterministic": {
       "startedAt": 1700000000000,
       "seed": 42
@@ -588,7 +612,7 @@
     [
      {
       "type": "started",
-      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 262144, heap 33554432, budget 77"
+      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 262144, heap 33554432, budget 77"
      },
      {
       "type": "done",
@@ -612,6 +636,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "deterministic": {
       "startedAt": 1700000000000,
       "seed": 42
@@ -622,7 +647,7 @@
     [
      {
       "type": "started",
-      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 262144, heap 2097152, budget 100000"
+      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 262144, heap 2097152, budget 100000"
      },
      {
       "type": "done",
@@ -646,6 +671,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "deterministic": {
       "startedAt": 1700000000000,
       "seed": 42
@@ -657,7 +683,7 @@
     [
      {
       "type": "started",
-      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 262144, heap 1048576, budget 100000"
+      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 262144, heap 1048576, budget 100000"
      },
      {
       "type": "done",
@@ -681,6 +707,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "deterministic": {
       "startedAt": 1700000000000,
       "seed": 42
@@ -693,7 +720,7 @@
     [
      {
       "type": "started",
-      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 262144, heap 2097152, budget 77"
+      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 262144, heap 2097152, budget 77"
      },
      {
       "type": "done",
@@ -717,6 +744,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "deterministic": {
       "startedAt": 1700000000000,
       "seed": 42
@@ -727,7 +755,7 @@
     [
      {
       "type": "started",
-      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 262144, heap 67108864, budget 100000"
+      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 262144, heap 67108864, budget 100000"
      },
      {
       "type": "done",
@@ -751,6 +779,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "deterministic": {
       "startedAt": 1700000000000,
       "seed": 42
@@ -762,7 +791,7 @@
     [
      {
       "type": "started",
-      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 262144, heap 1048576, budget 100000"
+      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 262144, heap 1048576, budget 100000"
      },
      {
       "type": "done",
@@ -786,6 +815,7 @@
      "tools": [],
      "globals": [],
      "store": {},
+     "pendingNamespaces": [],
      "deterministic": {
       "startedAt": 1700000000000,
       "seed": 42
@@ -798,7 +828,7 @@
     [
      {
       "type": "started",
-      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude a26db9b9, deterministic 1, stack 262144, heap 67108864, budget 77"
+      "fingerprint": "quickjs-wasi 3.6.2, quickjs 0.17.0, prelude 2b8d5cf1, deterministic 1, stack 262144, heap 67108864, budget 77"
      },
      {
       "type": "done",

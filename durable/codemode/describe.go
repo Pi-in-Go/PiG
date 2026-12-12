@@ -4,12 +4,11 @@ package codemode
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 
 	cm "github.com/Pi-in-Go/PiG/codemode"
 	"github.com/Pi-in-Go/PiG/durable"
-	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
+	"github.com/Pi-in-Go/PiG/durable/harness"
 )
 
 // DefaultInlineBudget is the default token budget of the tool declarations in the `codemode` section: none, so the
@@ -82,13 +81,14 @@ func DiscoveryCatalog(agent durable.Agent) (cm.DiscoveryCatalog, error) {
 			Namespace:    nsName,
 		})
 	}
-	declared := declaredNamespaces(agent.Extensions)
+	declared := harness.DeclaredNamespaces(agent.Extensions)
 	namespaces := make([]cm.DiscoveryNamespace, len(declared))
 	for i, ns := range declared {
 		namespaces[i] = cm.DiscoveryNamespace{
 			Name:         ns.Name,
 			Description:  ns.Description,
 			Instructions: ns.Instructions,
+			Pending:      ns.Pending,
 		}
 	}
 	return cm.DiscoveryCatalog{Tools: tools, Namespaces: namespaces}, nil
@@ -115,27 +115,6 @@ func NamespacesOf(extensions []*durable.Extension) map[string]*durable.ToolNames
 		}
 	}
 	return namespaces
-}
-
-// declaredNamespaces are the namespaces the extensions declare, theirs and their tools' own, by name (the first declaration
-// of a name wins), sorted by name.
-func declaredNamespaces(extensions []*durable.Extension) []*durable.ToolNamespace {
-	byName := map[string]bool{}
-	var declared []*durable.ToolNamespace
-	declare := func(namespace *durable.ToolNamespace) {
-		if namespace != nil && !byName[namespace.Name] {
-			byName[namespace.Name] = true
-			declared = append(declared, namespace)
-		}
-	}
-	for _, extension := range extensions {
-		declare(extension.Namespace)
-		for _, tool := range extension.Tools {
-			declare(tool.Namespace)
-		}
-	}
-	slices.SortStableFunc(declared, func(a, b *durable.ToolNamespace) int { return localecompare.Compare(a.Name, b.Name) })
-	return declared
 }
 
 // Section is the `codemode` section: what the `offered` tools (offered to the model, callable by scripts too) resolve to
@@ -176,13 +155,14 @@ func Section(tools []*durable.ToolRegistration, extensions []*durable.Extension,
 			Namespace:    nsName,
 		}
 	}
-	declared := declaredNamespaces(extensions)
+	declared := harness.DeclaredNamespaces(extensions)
 	namespaces := make([]cm.DiscoveryNamespace, len(declared))
 	for i, ns := range declared {
 		namespaces[i] = cm.DiscoveryNamespace{
 			Name:         ns.Name,
 			Description:  ns.Description,
 			Instructions: ns.Instructions,
+			Pending:      ns.Pending,
 		}
 	}
 	var parts []string

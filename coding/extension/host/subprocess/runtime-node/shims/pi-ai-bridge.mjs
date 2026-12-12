@@ -140,3 +140,16 @@ export function bridgeCodexWebSocketHelpers() {
   registerSessionResourceCleanup(closeOpenAICodexWebSocketSessions);
   return { closeOpenAICodexWebSocketSessions, getOpenAICodexWebSocketDebugStats, resetOpenAICodexWebSocketDebugStats };
 }
+
+// bridgeAnthropicMessagesStreams returns api/anthropic-messages' anthropicMessagesStreams(settings):
+// stream and streamSimple with settings applied as defaults to every request (request options win).
+export function bridgeAnthropicMessagesStreams() {
+  const { stream, streamSimple } = bridgeApi("anthropic-messages");
+  function anthropicMessagesStreams(settings) {
+    return {
+      stream: (model, context, options) => stream(model, context, { ...settings, ...options }),
+      streamSimple: (model, context, options) => streamSimple(model, context, { ...settings, ...options }),
+    };
+  }
+  return { anthropicMessagesStreams };
+}

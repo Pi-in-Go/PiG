@@ -196,3 +196,20 @@ func TestDiscoverExtensionPathsDefaultsTheAgentDirectoryToTheConfiguredOne(t *te
 		t.Errorf("discovered %v, want %v", got, want)
 	}
 }
+
+// .upstream/main ef78485a9 packages/coding-agent/test/extensions-discovery.test.ts (#13027)
+func TestDiscoverExtensionPathsLoadsConfiguredSymlinkToDiscoveredExtensionOnce(t *testing.T) {
+	tempDir := t.TempDir()
+	extensionPath := filepath.Join(tempDir, "extensions", "foo.ts")
+	aliasPath := filepath.Join(tempDir, "alias.ts")
+	writeExtensionTree(t, tempDir, map[string]string{"extensions/foo.ts": discoverCommandExtension})
+	testenv.Symlink(t, extensionPath, aliasPath)
+
+	got, _, err := discoverExtensionPaths([]string{aliasPath}, tempDir, tempDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{extensionPath}; !slices.Equal(got, want) {
+		t.Fatalf("discovered paths = %v, want %v", got, want)
+	}
+}

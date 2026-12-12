@@ -101,10 +101,13 @@ func (r *toolRun) abortAll(ids []ID, then func()) {
 
 // nestedResultOf is a nested call's result, as stored and returned: strict JSON, without content, which only the model reads,
 // and without control, which only model-issued calls apply.
-func nestedResultOf(taskID ID, result *jv.Object, durationMs *float64) *jv.Object {
+func nestedResultOf(taskID ID, result *jv.Object, durationMs *float64, structured bool) *jv.Object {
 	out := jobj("taskId", float64(taskID))
 	if value, ok := result.Get("structuredOutput"); ok {
 		out.Set("structuredOutput", jv.Clone(value))
+	}
+	if structured {
+		out.Set("structured", true)
 	}
 	isError, _ := result.Get("isError")
 	out.Set("isError", isError == true)

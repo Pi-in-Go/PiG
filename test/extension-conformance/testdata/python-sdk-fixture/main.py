@@ -1812,6 +1812,13 @@ def new_extension() -> pig_sdk.Extension:
         ctx.notify("mcp_register_run:%s" % "|".join(reads), "info")
 
     ext.command("mcp_register_run", "Register two MCP servers and report the active tools after each", mcp_register_run)
+    def pending_namespace_probe(ctx, _args):
+        settle = ctx.register_pending_namespace({"name": "conformance_pending", "description": "Pending probe"})
+        before = [entry.namespace["name"] for entry in ctx.get_pending_namespaces()]
+        settle()
+        ctx.notify("pending_namespace_probe:%s" % ",".join(before), "info")
+
+    ext.command("pending_namespace_probe", "Register, list, and settle a pending namespace", pending_namespace_probe)
     # provider_probe_register and provider_probe_unregister register and unregister a plain provider after the extension connected.
     # registry-model-probe registers the provider of the active model again with the argument as the model's name, then reads the model (TestARegistryWriteIsVisibleToTheNextModelReadAcrossSDKs).
     def registry_model_probe(ctx, name):

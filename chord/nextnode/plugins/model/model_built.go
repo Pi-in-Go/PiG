@@ -4,9 +4,26 @@ import "context"
 
 // AppApi is the app's API (slice 12 §1): the package plugins import it as and the versions it provides, newest first
 // (`{ name: "@acme/app", versions: ["v3", "v2"] }`). Its modules are host packages (`@acme/app/v3`, `@acme/app/v3/web`).
+// With Files, its other subpaths are files it publishes (`@acme/app/v3/notes`, a built-in plugin's contract): copies.
 type AppApi struct {
 	Name     string
 	Versions []string
+	Files    *ApiFiles
+}
+
+// ApiFiles is where the files an app's API publishes come from: an import of a subpath of a listed version that is none
+// of its Modules (`@acme/app/v3/notes`, `@acme/app/v3/web/notes`) resolves from the API package's directory through its
+// `package.json` `exports`, under Conditions, and is inlined as a copy: recorded in Copied and Inputs, so an edit of it
+// rebuilds every importer, whichever root the importer lies in. The copy's own API imports follow the same rules.
+type ApiFiles struct {
+	// Dir is the API package's real directory (a checkout's, or the installed package's).
+	Dir string
+	// Modules are the API's own modules below a version (`server`, `worker`, `web`, `testing`): never copied; one the kind's
+	// host packages lack is refused, as without Files.
+	Modules []string
+	// Conditions are the `exports` conditions a published file's import resolves with (`source`: the files as written, not a
+	// compiled copy); every other import of the build resolves as without Files.
+	Conditions []string
 }
 
 // Platform is where a built script runs: Node (a server, a worker, a TUI) or a browser (a page).

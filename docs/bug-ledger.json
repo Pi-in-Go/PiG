@@ -3005,6 +3005,28 @@
       ]
     },
     {
+      "id": "BF-0c56a15",
+      "title": "Fix v1.10.0 perf-lint, subprocess stub, codemode, symlink, and CLI tests",
+      "symptom": "Fix v1.10.0 perf-lint, subprocess stub, codemode, symlink, and CLI tests",
+      "rootCause": "- Annotate cold os.Lstat in loadContextFileProbed with //perf:ok matching firstContextFilePathProbed. - Include anthropic-messages bridge helper in runtime_node_vendored_test.go stub expectations. - Update codemode VmStartData test expectations for pendingNamespaces and refresh prelude sha256. - Use testenv.RequireDirectoryLink for the directory link in TestLoadProjectContextFilesSameFileThroughDifferentPaths and register the two file-symlink test callers in internal/testenv/symlink_callers_test.go. - Accept both settled and pending-namespace missing-tool errors in TestStockToolsFlagRowsOfTheScopeTable.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "0c56a15da5",
+          "date": "2026-12-12"
+        }
+      ],
+      "tests": [
+        "coding/cli/piglet_registry_scope_test.go::TestStockToolsFlagRowsOfTheScopeTable",
+        "internal/codingagent/context_files_symlink_test.go::TestLoadProjectContextFilesSameFileThroughDifferentPaths"
+      ]
+    },
+    {
       "id": "BF-0c7d23f",
       "title": "A model's `bash`, `powershell`, `grep`, `find` or `ls` call is now drawn by the tool's built-in card, as Pi…",
       "symptom": "A model's `bash`, `powershell`, `grep`, `find` or `ls` call is now drawn by the tool's built-in card, as Pi does and as `read`, `write` and `edit` already were.",
@@ -16792,6 +16814,32 @@
       "tests": []
     },
     {
+      "id": "BF-4576864",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Add ToolNamespace.Pending, Extension.Namespaces, NestedCallOptions.Namespace, and NestedToolExecutionResult.Structured. - Add harness.DeclaredNamespaces / PendingNamespaces, pending-namespace resolution (FindToolNamed), 60s gate sleep with registry-change wake, and resolved tool name propagation in both durable/harness and durable/core. - Bump durable/codemode ModuleVersion to 3, record pendingNamespaces in start data, pass namespace to ExecuteTool, and read structured from NestedToolExecutionResult.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "pi-port",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "4576864406",
+          "date": "2026-12-12"
+        }
+      ],
+      "tests": [
+        "durable/codemode/constants_test.go::TestExportedConstantsAndDocumentMatchPi",
+        "durable/core/turn/tool_v2_test.go::TestToolTaskRecordIsAVersion2ModelCall",
+        "durable/harness/tool_task_v1_records_test.go::TestAPendingVersion1ToolTaskMigratesAndRunsAsAModelIssuedCall",
+        "durable/harness/tool_task_v1_records_test.go::TestAVersion1ToolTaskInterruptedAfterIntentSettlesInterrupted",
+        "durable/harness/tool_task_v1_records_test.go::TestAVersion2ToolTaskIsReservedUnderVersion5AndRunsAsAModelIssuedCall",
+        "durable/harness/tool_task_v2_test.go::TestToolTaskIsVersion5"
+      ]
+    },
+    {
       "id": "BF-4579493",
       "title": "The terminal's frame and bundle limits count bytes, as Pi's `Buffer.byteLength` checks do, again",
       "symptom": "The terminal's frame and bundle limits count bytes, as Pi's `Buffer.byteLength` checks do, again.",
@@ -18398,6 +18446,25 @@
       "tests": [
         "internal/codingagent/trust_store_multi_oracle_test.go::TestProjectTrustStoreMultiEntryFilesMatchPi"
       ]
+    },
+    {
+      "id": "BF-4b18cd1",
+      "title": "fix(perf,chord): resolve v1.10.0 alloc regressions, binary ceilings, and intl tables",
+      "symptom": "fix(perf,chord): resolve v1.10.0 alloc regressions, binary ceilings, and intl tables",
+      "rootCause": "- internal/codingagent/context_files.go: check cwd canonicality lazily once per walk, use os.Lstat before os.Stat to detect symlinked context files without O(depth^2) EvalSymlinks calls, and collect/reverse ancestor slices instead of repeated prepend allocations. - coding/extension/host/subprocess/host_extension_api.go: reuse a package-level sentinel error and early-return in pendingNamespaceTracker.releaseOwner when no pending namespaces are tracked (0 cold allocs). - chord/next/surfaces/intl_gen.go: remove spurious und locale entry introduced when intl tables were generated without en_US.UTF-8 default locale (ICU 78.3, CLDR 48.0).",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "4b18cd19d4",
+          "date": "2026-12-12"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-4b6e822",
@@ -24988,6 +25055,25 @@
       ]
     },
     {
+      "id": "BF-6382b56",
+      "title": "fix(v1.10.0): clear any-trap, lint-rust, pin fixtures, Track-4 goldens, and behavior contracts",
+      "symptom": "fix(v1.10.0): clear any-trap, lint-rust, pin fixtures, Track-4 goldens, and behavior contracts",
+      "rootCause": "- extensions/sdk-rs \u0026 test/extension-conformance/testdata/rust-sdk-fixture: resolve clippy (needless_borrows_for_generic_args, chunks_exact_to_as_chunks, needless_late_init) and rustfmt findings and regenerate extensions/sdk-rs/sdk.zst + bundle_pack.go. - test/parity/ledgers/behavior-contracts.toml \u0026 test/parity/pin-ledgers/v1.10.0/behavior-contracts.toml: update upstream sha256s for init-post-header-order and 4 TUI utils/render contracts and update tui/container/render end anchor after SEGMENT_RESET insertion.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "6382b568be",
+          "date": "2026-12-12"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-6389d44",
       "title": "Unscoped syntax-highlighted code (plain identifiers, operators, spaces, and punctuation) now takes the active…",
       "symptom": "Unscoped syntax-highlighted code (plain identifiers, operators, spaces, and punctuation) now takes the active theme text foreground instead of inheriting the terminal default foreground, keeping code readable when the terminal and PiG use contrasting themes.",
@@ -27575,6 +27661,32 @@
         "internal/jsloop/turns_test.go::TestTurnsRunATickAfterItsToolCallsEndWhicheverArrivesFirst",
         "internal/jsloop/turns_test.go::TestTurnsRunTicksAtTheTickBoundaryBeforeTimers",
         "test/extension-conformance/timer_calls_test.go::TestNodeTimerCallbackNotificationsWaitForTheEndOfTheRun"
+      ]
+    },
+    {
+      "id": "BF-659bbe2",
+      "title": "Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx`…",
+      "symptom": "Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).",
+      "rootCause": "Ported Pi v1.10.0 upstream fixes across ai, tui, coding, and internal/codingagent",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "659bbe2f61",
+          "date": "2026-12-12"
+        }
+      ],
+      "tests": [
+        "coding/session_prompt_options_rebuild_test.go",
+        "internal/codingagent/cache_stats_upstream_test.go",
+        "internal/modelgen/providers/qwen_token_plan_thinking_test.go",
+        "tui/main_screen_line_reuse_upstream_test.go",
+        "tui/widthx/grapheme_iter_test.go"
       ]
     },
     {

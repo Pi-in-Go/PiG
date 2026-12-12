@@ -11,19 +11,18 @@ import (
 // ModuleVersion is the version of everything in this package that turns stored results into what a script sees: result
 // mapping, globals, start data. Bump it when that changes, so a call started before an upgrade is not replayed by
 // different code.
-const ModuleVersion = 2
+const ModuleVersion = 3
 
 // ToolName is the name of the code mode tool.
 const ToolName = "codemode"
 
-// declaredTool is one tool as the script sees it: `tools.<jsName>`. Structured: the tool declares a structured output
-// schema, so an error result with a value resolves with it. Hidden: an internal tool of this extension (`pi.codemode.*`),
-// which scripts reach only through a global such as `models.classify()`; never in `tools`, `ALL_TOOLS`, or tool search.
+// declaredTool is one tool as the script sees it: `tools.<jsName>`. Hidden: an internal tool of this extension
+// (`pi.codemode.*`), which scripts reach only through a global such as `models.classify()`; never in `tools`,
+// `ALL_TOOLS`, or tool search.
 type declaredTool struct {
 	Name        string `json:"name"`
 	JSName      string `json:"jsName"`
 	Description string `json:"description"`
-	Structured  bool   `json:"structured,omitempty"`
 	Hidden      bool   `json:"hidden,omitempty"`
 }
 
@@ -41,9 +40,11 @@ type start struct {
 	// Fingerprint is the VM's fingerprint, recorded by the first run before any call is admitted.
 	Fingerprint *string `json:"fingerprint,omitempty"`
 	// Deadline is `startedAt + timeout_ms` when the script set one.
-	Deadline *float64         `json:"deadline,omitempty"`
-	Tools    []declaredTool   `json:"tools"`
-	Globals  []declaredGlobal `json:"globals"`
+	Deadline *float64       `json:"deadline,omitempty"`
+	Tools    []declaredTool `json:"tools"`
+	// PendingNamespaces are namespaces whose tools may still arrive (ToolNamespace.Pending).
+	PendingNamespaces []string         `json:"pendingNamespaces"`
+	Globals           []declaredGlobal `json:"globals"`
 	// MaxOutputTokens is `max_output_tokens` of the script's options line, or the default.
 	MaxOutputTokens int                        `json:"maxOutputTokens"`
 	Store           map[string]json.RawMessage `json:"store"`

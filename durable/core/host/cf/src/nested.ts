@@ -18,7 +18,7 @@ type Runtime = {
   snapshot(token: unknown, ...args: unknown[]): Promise<any>
 }
 
-export type NestedOptions = { key?: string; progress?: boolean }
+export type NestedOptions = { key?: string; progress?: boolean; namespace?: string }
 
 /** tool.ts checkKey. */
 function checkKey(key: string): void {
@@ -59,7 +59,7 @@ export function nestedExecutor(runtime: Runtime, parentCallId: string, resumes: 
     if (options.key !== undefined) checkKey(options.key)
     // The memo first, once per attempt; a failed one is tried again by the next call.
     madeNestedMemo ??= runtime.memo(MADE_NESTED_CALLS, true, callContext).catch((error: unknown) => { madeNestedMemo = undefined; throw error })
-    const admission = madeNestedMemo.then(() => startNestedCall(runtime, parentCallId, name, toolArgs, { key, progress: options.progress, abandonOnRestart: !resumes }, callContext))
+    const admission = madeNestedMemo.then(() => startNestedCall(runtime, parentCallId, name, toolArgs, { key, progress: options.progress, namespace: options.namespace, abandonOnRestart: !resumes }, callContext))
     admissions.push(admission)
     const id = await admission
     const settled = await runtime.waitForTask(id, callContext)
@@ -70,7 +70,7 @@ export function nestedExecutor(runtime: Runtime, parentCallId: string, resumes: 
 }
 
 /** tool.ts startNestedCall: nested call `key` of `parentCallId` in one commit. A key already made returns that call's task when it names the same tool and arguments. */
-async function startNestedCall(runtime: Runtime, parentCallId: string, name: string, args: any, options: { key: string; progress: boolean | undefined; abandonOnRestart: boolean }, context: Context): Promise<number> {
+async function startNestedCall(runtime: Runtime, parentCallId: string, name: string, args: any, options: { key: string; progress: boolean | undefined; namespace?: string; abandonOnRestart: boolean }, context: Context): Promise<number> {
   const key = options.key
   const call = { type: "toolCall", id: `${parentCallId}/${key}`, name, arguments: copyJson(args, { omitUndefinedProperties: true }) as any }
   let id: number | undefined
@@ -87,7 +87,7 @@ async function startNestedCall(runtime: Runtime, parentCallId: string, name: str
       replayed = state.result !== undefined
       return undefined
     }
-    const input = { kind: "nested", parent: runtime.taskId, parentCallId, key, call, ...(options.progress === false ? { progress: false } : {}) }
+    const input = { kind: "nested", parent: runtime.taskId, parentCallId, key, call, ...(options.progress === false ? { progress: false } : {}), ...(options.namespace === undefined ? {} : { namespace: options.namespace }) }
     const created = await tx.createTask(ToolTask, input, { ownership: { kind: "task", taskId: runtime.taskId }, abandonOnRestart: options.abandonOnRestart })
     state.taskId = created
     const live = await tx.doc(LiveDoc, runtime.conversationId)

@@ -11,8 +11,14 @@ func AmazonBedrockProvider() *ModelsProvider { return builtinProvider("amazon-be
 // AntLingProvider is the built-in "ant-ling" provider.
 func AntLingProvider() *ModelsProvider { return builtinProvider("ant-ling") }
 
-// AnthropicProvider is the built-in "anthropic" provider.
-func AnthropicProvider() *ModelsProvider { return builtinProvider("anthropic") }
+// AnthropicProvider is the built-in "anthropic" provider; optional settings apply to every request,
+// e.g. AnthropicMessagesSettings{ClaudeCodeToolNames: new(false)}.
+func AnthropicProvider(settings ...AnthropicMessagesSettings) *ModelsProvider {
+	if len(settings) == 0 {
+		return builtinProvider("anthropic")
+	}
+	return builtinProviderWithAPI("anthropic", AnthropicMessagesStreams(settings[0]))
+}
 
 // AzureProvider is the built-in "azure" provider.
 func AzureProvider() *ModelsProvider { return builtinProvider("azure") }

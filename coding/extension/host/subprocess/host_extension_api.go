@@ -232,6 +232,7 @@ func (h *Host) untrackVirtualModel(me *managedExt, ref VirtualModelRef) {
 func (h *Host) releaseExtensionAPI(me, successor *managedExt) {
 	h.releaseMcpServers(me, successor)
 	h.releaseVirtualModels(me, successor)
+	h.releasePendingNamespaces(me)
 }
 
 // releaseMcpServers removes the MCP servers an extension registered, but those a replacement generation registered too.
@@ -824,4 +825,214 @@ func jsonEqual(a, b any) bool {
 	default:
 		return a == b
 	}
+}
+
+// ── Pending namespaces ───────────────────────────────────────────────────────
+
+// pig divergence (D73): bounds the subprocess wire bridge settled pending-namespace error history; in-process Pi holds the Promise object directly.
+const maxSettledPendingNamespaces = 256
+
+type trackedPendingNamespace struct {
+	id     string
+	owner  *managedExt
+	ready  *extension.PendingNamespaceReady
+	settle func(error)
+}
+
+type pendingNamespaceTracker struct {
+	mu           sync.Mutex
+	nextID       uint64
+	byID         map[string]*trackedPendingNamespace
+	byReady      map[*extension.PendingNamespaceReady]string
+	settled      map[string]error
+	settledOrder []string
+}
+
+func (t *pendingNamespaceTracker) register(owner *managedExt, requestedID string, ready *extension.PendingNamespaceReady, settle func(error)) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.byID == nil {
+		t.byID = make(map[string]*trackedPendingNamespace)
+		t.byReady = make(map[*extension.PendingNamespaceReady]string)
+	}
+	id := requestedID
+	if id == "" || t.byID[id] != nil {
+		t.nextID++
+		id = fmt.Sprintf("pns-%d", t.nextID)
+	}
+	t.byID[id] = &trackedPendingNamespace{
+		id:     id,
+		owner:  owner,
+		ready:  ready,
+		settle: settle,
+	}
+	t.byReady[ready] = id
+	return id
+}
+
+func (t *pendingNamespaceTracker) idForReady(ready *extension.PendingNamespaceReady) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.byReady != nil {
+		if id, ok := t.byReady[ready]; ok {
+			return id
+		}
+	}
+	if t.byID == nil {
+		t.byID = make(map[string]*trackedPendingNamespace)
+		t.byReady = make(map[*extension.PendingNamespaceReady]string)
+	}
+	t.nextID++
+	id := fmt.Sprintf("pns-%d", t.nextID)
+	t.byID[id] = &trackedPendingNamespace{
+		id:    id,
+		ready: ready,
+	}
+	t.byReady[ready] = id
+	return id
+}
+
+func (t *pendingNamespaceTracker) recordSettledLocked(id string, err error) {
+	if t.settled == nil {
+		t.settled = make(map[string]error)
+	}
+	if _, exists := t.settled[id]; !exists {
+		t.settledOrder = append(t.settledOrder, id)
+		for len(t.settledOrder) > maxSettledPendingNamespaces {
+			oldest := t.settledOrder[0]
+			t.settledOrder = t.settledOrder[1:]
+			delete(t.settled, oldest)
+		}
+	}
+	t.settled[id] = err
+}
+
+func (t *pendingNamespaceTracker) settle(id string, err error) {
+	t.mu.Lock()
+	entry := t.byID[id]
+	if entry != nil {
+		delete(t.byID, id)
+		delete(t.byReady, entry.ready)
+		t.recordSettledLocked(id, err)
+	}
+	t.mu.Unlock()
+	if entry != nil && entry.settle != nil {
+		entry.settle(err)
+	}
+}
+
+var errPendingNamespaceDisconnected = errors.New("extension disconnected")
+
+func (t *pendingNamespaceTracker) releaseOwner(owner *managedExt) {
+	if owner == nil {
+		return
+	}
+	var toSettle []func(error)
+	t.mu.Lock()
+	if len(t.byID) == 0 {
+		t.mu.Unlock()
+		return
+	}
+	for id, entry := range t.byID {
+		if entry.owner != owner {
+			continue
+		}
+		delete(t.byID, id)
+		delete(t.byReady, entry.ready)
+		t.recordSettledLocked(id, errPendingNamespaceDisconnected)
+		if entry.settle != nil {
+			toSettle = append(toSettle, entry.settle)
+		}
+	}
+	t.mu.Unlock()
+	for _, settle := range toSettle {
+		settle(errPendingNamespaceDisconnected)
+	}
+}
+
+func (t *pendingNamespaceTracker) lookup(id string) (*extension.PendingNamespaceReady, error, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if entry := t.byID[id]; entry != nil {
+		return entry.ready, nil, true
+	}
+	if err, ok := t.settled[id]; ok {
+		return nil, err, true
+	}
+	return nil, nil, false
+}
+
+func (h *Host) releasePendingNamespaces(me *managedExt) {
+	h.pendingNamespaces.releaseOwner(me)
+}
+
+func (h *Host) handleRegisterPendingNamespace(me *managedExt, call *CallPayload) (*CallResultPayload, error) {
+	if me != nil && me.shuttingDown.Load() {
+		return nil, errors.New("extension was replaced")
+	}
+	var args PendingNamespaceRegisterArgs
+	if err := json.Unmarshal(call.Args, &args); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", call.Method, err)
+	}
+	if args.Namespace.Name == "" {
+		return nil, errors.New("pending namespace name is required")
+	}
+	ready, settle := extension.NewPendingNamespaceReady()
+	h.providerRuntime.RegisterPendingNamespace(args.Namespace, ready)
+	id := h.pendingNamespaces.register(me, args.ID, ready, settle)
+	result, err := json.Marshal(PendingNamespaceRegisterResult{ID: id})
+	return &CallResultPayload{Result: result}, err
+}
+
+func (h *Host) handleSettlePendingNamespace(call *CallPayload) (*CallResultPayload, error) {
+	var args PendingNamespaceSettleArgs
+	if err := json.Unmarshal(call.Args, &args); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", call.Method, err)
+	}
+	var settleErr error
+	if args.Error != "" {
+		settleErr = errors.New(args.Error)
+	}
+	h.pendingNamespaces.settle(args.ID, settleErr)
+	return &CallResultPayload{}, nil
+}
+
+func (h *Host) handleGetPendingNamespaces() (*CallResultPayload, error) {
+	entries := h.providerRuntime.GetPendingNamespaces()
+	out := make([]PendingNamespaceEntry, 0, len(entries))
+	for _, entry := range entries {
+		id := h.pendingNamespaces.idForReady(entry.Ready)
+		out = append(out, PendingNamespaceEntry{
+			ID:        id,
+			Namespace: entry.Namespace,
+		})
+	}
+	result, err := json.Marshal(PendingNamespacesResult{Namespaces: out})
+	return &CallResultPayload{Result: result}, err
+}
+
+func (h *Host) handleWaitPendingNamespace(ctx context.Context, call *CallPayload) (*CallResultPayload, error) {
+	var args PendingNamespaceWaitArgs
+	if err := json.Unmarshal(call.Args, &args); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", call.Method, err)
+	}
+	ready, settledErr, found := h.pendingNamespaces.lookup(args.ID)
+	if !found {
+		result, err := json.Marshal(PendingNamespaceWaitResult{})
+		return &CallResultPayload{Result: result}, err
+	}
+	if ready != nil {
+		select {
+		case <-ready.Done():
+			settledErr = ready.Err()
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	var res PendingNamespaceWaitResult
+	if settledErr != nil {
+		res.Error = settledErr.Error()
+	}
+	result, err := json.Marshal(res)
+	return &CallResultPayload{Result: result}, err
 }

@@ -125,7 +125,7 @@ func TestTheRequestCarriesTheStartDataAndTheRequestedBudget(t *testing.T) {
 	want := RemoteRequest{
 		Data: VmStartData{Code: "return 1", MemoryLimitBytes: 4 << 20, Store: map[string]string{"k": `{"a":1}`},
 			Tools:   []VmStartTool{{Name: "my-tool", JSName: "my_tool", Description: "adds"}},
-			Globals: []VmStartGlobal{{Name: "g", Spread: true}}},
+			Globals: []VmStartGlobal{{Name: "g", Spread: true}}, PendingNamespaces: []string{}},
 		InterruptBudget: 77,
 	}
 	got, _ := json.Marshal(requests[0])

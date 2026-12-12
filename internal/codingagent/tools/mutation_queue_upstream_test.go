@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/internal/resolvepath"
 	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
@@ -59,6 +60,42 @@ func TestFileMutationQueueUpstream(t *testing.T) {
 	// .upstream/v1.1.0/packages/coding-agent/test/file-mutation-queue.test.ts:77
 	t.Run("uses the same queue for symlink aliases", func(t *testing.T) {
 		testMutationOrder(t, true)
+	})
+	// .upstream/main ef78485a9 packages/coding-agent/test/file-mutation-queue.test.ts (#13027)
+	t.Run("on Windows uses the same queue for a missing file named in different casing", func(t *testing.T) {
+		t.Cleanup(resolvepath.OverridePlatform("windows"))
+		dir := t.TempDir()
+		synctest.Test(t, func(t *testing.T) {
+			var order []string
+			q := NewFileMutationQueue()
+			firstStarted := make(chan struct{})
+			var wg sync.WaitGroup
+			wg.Go(func() {
+				if err := q.With(filepath.Join(dir, "new.txt"), func() error {
+					order = append(order, "lower:start")
+					close(firstStarted)
+					time.Sleep(30 * time.Millisecond)
+					order = append(order, "lower:end")
+					return nil
+				}); err != nil {
+					t.Error(err)
+				}
+			})
+			<-firstStarted
+			wg.Go(func() {
+				if err := q.With(filepath.Join(dir, "NEW.txt"), func() error {
+					order = append(order, "upper:start")
+					order = append(order, "upper:end")
+					return nil
+				}); err != nil {
+					t.Error(err)
+				}
+			})
+			wg.Wait()
+			if want := []string{"lower:start", "lower:end", "upper:start", "upper:end"}; !slices.Equal(order, want) {
+				t.Fatalf("order = %v, want %v", order, want)
+			}
+		})
 	})
 }
 

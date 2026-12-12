@@ -410,7 +410,7 @@ func Prune(configRoot string, _ bool, dryRun bool) (runtimecell.CacheReport, err
 
 // prune is Prune, with the report's byte counts left zero unless sized is set.
 func prune(configRoot string, dryRun, sized bool) (runtimecell.CacheReport, error) {
-	cacheRoot := filepath.Join(configRoot, "cache")
+	cacheRoot := configroot.CacheRoot(configRoot)
 	// Fingerprints only classify existing entries. With none, hashing every staged tree cannot change the report, so a first start skips it and still requires a staged SDK. HasCacheEntries reads outside the cache GC lock, so the empty answer is confirmed by a dry run under that lock; a build published in between takes the classified path below.
 	if entries, err := runtimecell.HasCacheEntries(cacheRoot); err == nil && !entries {
 		sdks, err := stagedSDKs(configRoot)

@@ -97,6 +97,34 @@ pub struct ToolNamespace {
     pub instructions: Option<String>,
 }
 
+/// Upstream `PendingNamespace` (`types.ts`): a tool namespace whose tools are still coming.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PendingNamespace {
+    /// Host settlement/wait identifier for this pending namespace.
+    #[serde(default)]
+    pub id: String,
+    /// The declared namespace metadata.
+    pub namespace: ToolNamespace,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct PendingNamespaceRegisterResult {
+    #[serde(default)]
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct PendingNamespacesResult {
+    #[serde(default)]
+    pub namespaces: Vec<PendingNamespace>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct PendingNamespaceWaitResult {
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
 /// The read-only view of a tool that [`Context::tools`] and [`ToolLoadout`] list: upstream `AgentTool` without `execute`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AgentTool {

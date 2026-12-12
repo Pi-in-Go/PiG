@@ -199,14 +199,14 @@ func TestLoadProjectContextFilesNestedWorktreeKeepsDifferentFilename(t *testing.
 	}
 }
 
-func TestLoadProjectContextFiles_DeduplicatesByLoadedPath(t *testing.T) {
+func TestLoadProjectContextFiles_DeduplicatesByRealPath(t *testing.T) {
 	realDir := t.TempDir()
 	writeContextFile(t, filepath.Join(realDir, "AGENTS.md"), "same")
 	aliasParent := t.TempDir()
 	alias := filepath.Join(aliasParent, "alias")
 	testenv.RequireDirectoryLink(t, realDir, alias)
 	files := LoadProjectContextFiles(realDir, alias)
-	if len(files) != 2 || files[0].Path != filepath.Join(alias, "AGENTS.md") || files[1].Path != filepath.Join(realDir, "AGENTS.md") {
+	if len(files) != 1 || files[0].Path != filepath.Join(alias, "AGENTS.md") {
 		t.Fatalf("context files = %#v", files)
 	}
 }

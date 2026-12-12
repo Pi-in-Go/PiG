@@ -68,13 +68,13 @@
     "mutation": "internal/chord/chordjson/chordjson.go:88: if err != nil { -> if err == nil { (TestCopy, TestOmitsUnsetObjectEntriesWithoutNormalizingArrays FAIL); internal/chord/chordjson/chordjson.go:172: if err := json.Unmarshal(encoded, &stored); err != nil { -> if err := json.Unmarshal(encoded, &stored); err == nil { (TestOmitsUnsetObjectEntriesWithoutNormalizingArrays, TestStored FAIL); internal/chord/chordjson/chordjson.go:107: if err != nil { -> if err == nil { (TestCopy FAIL); internal/chord/chordjson/chordjson.go:168: if err != nil { -> if err == nil { (TestOmitsUnsetObjectEntriesWithoutNormalizingArrays, TestStored FAIL); compiled test FAIL (go test -overlay without -cover), baseline PASS"
   },
   {
-    "upstream": "packages/codemode/src/identifier.ts",
+    "upstream": "packages/codemode/src/names.ts",
     "package": "./codemode",
     "tests": [
       "TestToCodemodeIdentifierMatchesPi",
       "TestExposesToolsUnderNormalizedIdentifiersAndListsThemInALL_TOOLS"
     ],
-    "upstream_reference": "packages/codemode/src/identifier.ts:1-13 (toCodemodeIdentifier) compared with a Node-recorded oracle by codemode/upstream_oracle_test.go; packages/codemode/test/sandbox.test.ts 'exposes tools under normalized identifiers'",
+    "upstream_reference": "packages/codemode/src/names.ts:1-13 (toCodemodeIdentifier) compared with a Node-recorded oracle by codemode/upstream_oracle_test.go; packages/codemode/test/sandbox.test.ts 'exposes tools under normalized identifiers'",
     "mutation": "codemode/identifier.go: if identifier.Len() > 0 { -> if false { (TestToCodemodeIdentifierMatchesPi FAIL); codemode/identifier.go: identifier.Len() == 0 {\n\t\treturn \"_\" -> identifier.Len() == 0 {\n\t\treturn \"__\" (TestToCodemodeIdentifierMatchesPi FAIL); codemode/identifier.go: char == '_' || char == '$' || -> char == '_' || (TestToCodemodeIdentifierMatchesPi FAIL); compiled test FAIL (go test -overlay without -cover), baseline PASS"
   },
   {

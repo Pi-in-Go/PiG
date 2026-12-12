@@ -14,15 +14,15 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`.
 
 ## Summary
 
-230 surfaces.
+232 surfaces.
 
 | Runtime | implemented | exercised by a conformance fixture | holes |
 |---|---|---|---|
-| Node runtime | 228 | 228 | 0 |
-| Go | 230 | 230 | 0 |
-| Rust | 230 | 230 | 0 |
-| Python | 230 | 230 | 0 |
-| Lisp | 230 | 230 | 0 |
+| Node runtime | 230 | 230 | 0 |
+| Go | 232 | 232 | 0 |
+| Rust | 232 | 232 | 0 |
+| Python | 232 | 232 | 0 |
+| Lisp | 232 | 232 | 0 |
 
 ## pi (ExtensionAPI)
 
@@ -47,6 +47,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`.
 | `pi.exec` | exercised | exercised | exercised | exercised | exercised |
 | `pi.getActiveTools` | exercised | exercised | exercised | exercised | exercised |
 | `pi.getAllTools` | exercised | exercised | exercised | exercised | exercised |
+| `pi.registerPendingNamespace` | exercised | exercised | exercised | exercised | exercised |
+| `pi.getPendingNamespaces` | exercised | exercised | exercised | exercised | exercised |
 | `pi.getSettings` | exercised | exercised | exercised | exercised | exercised |
 | `pi.setActiveTools` | exercised | exercised | exercised | exercised | exercised |
 | `pi.getCommands` | exercised | exercised | exercised | exercised | exercised |

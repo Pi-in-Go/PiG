@@ -5427,12 +5427,6 @@ snippet = "session, endSession := context.WithCancel(context.Background())"
 [[hit]]
 check = "ctxbackground"
 file = "coding/mcpext/extension.go"
-func = "Extension.reconnectSignedIn"
-snippet = "wg.Go(func() { _ = connection.Reconnect(context.Background()) })"
-
-[[hit]]
-check = "ctxbackground"
-file = "coding/mcpext/extension.go"
 func = "Extension.startConnection"
 snippet = "_, _ = connection.GetClient(context.Background())"
 

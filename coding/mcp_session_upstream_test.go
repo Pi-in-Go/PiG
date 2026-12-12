@@ -5,6 +5,7 @@ package coding
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	builtincodemode "github.com/Pi-in-Go/PiG/coding/extension/builtin/codemode"
 	"github.com/Pi-in-Go/PiG/coding/extension/builtin/toolsearch"
 	"github.com/Pi-in-Go/PiG/coding/mcpext"
 	"github.com/Pi-in-Go/PiG/mcp"
@@ -594,19 +596,19 @@ func TestAgentSessionMCPListsAServerBeforeItConnectsAndAppendsItsSummaryWithTheN
 	h.prompt(t, "second")
 
 	systemMessages := h.systemMessages()
-	// The first request lists the server by name; once connected, the codemode section lists it with its summary,
-	// as an appended patch.
+	// The first request lists the server as connecting; once connected, the codemode section lists it with its
+	// summary, as an appended patch (Pi d3a56cf94).
 	if len(systemMessages) != 2 {
 		t.Fatalf("system messages = %d, want 2", len(systemMessages))
 	}
-	if first, _ := mcpServersSectionOf(systemMessages[0]); !strings.Contains(first, "- mcp__slow (codemode)\n") {
-		t.Errorf("first section = %q", first)
+	if first, has := mcpServersSectionOf(systemMessages[0]); has {
+		t.Errorf("first mcp_servers section = %q, want none", first)
 	}
-	if firstCM, has := sectionOf(systemMessages[0], "codemode"); has {
-		t.Errorf("first codemode section = %q, want none", firstCM)
+	if firstCM, _ := sectionOf(systemMessages[0], "codemode"); !strings.Contains(firstCM, "\n- mcp__slow (connecting: its tools are not listed yet; a call to one by name waits for it)") {
+		t.Errorf("first codemode section = %q", firstCM)
 	}
 	if secondServers, has := mcpServersSectionOf(systemMessages[1]); has {
-		t.Errorf("second mcp_servers section = %q, want cleared (nil)", secondServers)
+		t.Errorf("second mcp_servers section = %q, want none", secondServers)
 	}
 	if secondCM, _ := sectionOf(systemMessages[1], "codemode"); !strings.Contains(secondCM, "\n- mcp__slow: Slow docs.\n") {
 		t.Errorf("second codemode section = %q", secondCM)
@@ -661,12 +663,15 @@ func TestAgentSessionMCPWaitsForServersWithDirectToolsBeforeListingTheServers(t 
 
 	h.prompt(t, "start")
 
-	// The servers connected meanwhile stay in the servers section until the next prompt.
-	if section, _ := h.serversSection(); !strings.Contains(section, "- mcp__slow (codemode): Slow docs.") {
-		t.Errorf("servers section = %q", section)
+	// The sections are taken before the wait; the server connected meanwhile shows with the next prompt (Pi d3a56cf94).
+	if section, present := h.serversSection(); present {
+		t.Errorf("servers section = %q, want none", section)
 	}
-	if section, present := h.section("codemode"); present {
-		t.Errorf("codemode section = %q, want none", section)
+	if section, _ := h.section("codemode"); !strings.Contains(section, "- mcp__slow (connecting: its tools are not listed yet; a call to one by name waits for it)") {
+		t.Errorf("codemode section = %q", section)
+	}
+	if !slices.Contains(h.declaredToolNames(), "mcp__slow__search") {
+		t.Errorf("declared tools = %v, want mcp__slow__search", h.declaredToolNames())
 	}
 }
 
@@ -682,7 +687,13 @@ func TestAgentSessionMCPLeavesServersWithOnlyDirectToolsOutOfTheServersSection(t
 }
 
 func TestAgentSessionMCPWaitsForTheServersACodemodeScriptNames(t *testing.T) {
-	for _, call := range []string{"tools.mcp__slow__search", "tools.mcp.slow.search", "tools.MCP__Slow__Search"} {
+	for _, call := range []string{
+		"tools.mcp__slow__search",
+		"tools.mcp.slow.search",
+		"tools.mcp__slow.search",
+		"tools.MCP__Slow__Search",
+		"tools.MCP.Slow.Search",
+	} {
 		t.Run(call, func(t *testing.T) {
 			h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, 30*time.Millisecond)
 			h.respond(mcpCodemode(`return (await `+call+`({ query: "q" })).structuredContent;`), mcpDone())
@@ -699,8 +710,69 @@ func TestAgentSessionMCPWaitsForTheServersACodemodeScriptNames(t *testing.T) {
 			}
 			requireEqual(t, "script result", got, map[string]any{"hits": []any{"q guide", "q faq"}})
 			requireEqual(t, "server calls", h.calls.all(), []string{`search:{"query":"q"}`})
+			details, ok := result.Details.(builtincodemode.ToolDetails)
+			if !ok || len(details.Calls) != 1 || details.Calls[0].Name != "mcp__slow__search" || details.Calls[0].Status != builtincodemode.StatusOK {
+				t.Fatalf("details = %#v", result.Details)
+			}
 		})
 	}
+}
+
+// Ports .upstream/main d3a56cf94 packages/coding-agent/test/suite/agent-session-mcp.test.ts.
+func TestAgentSessionMCPPendingNamespaceErrorsAndDiscovery(t *testing.T) {
+	t.Run("fails a script's call to a tool the connecting server does not bring", func(t *testing.T) {
+		h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, 30*time.Millisecond)
+		h.respond(mcpCodemode(`return await tools.mcp__slow__nope({});`), mcpDone())
+		h.prompt(t, "go")
+		result := h.toolResult(t, "codemode")
+		if !result.IsError {
+			t.Fatalf("expected error, got %s", mcpText(result))
+		}
+		want := `Tool "mcp__slow__nope" is not available: mcp__slow has no such tool. Its tools: mcp__slow__search, mcp__slow__fail, mcp__slow__shot`
+		if !strings.Contains(mcpText(result), want) {
+			t.Fatalf("result = %q, want substring %q", mcpText(result), want)
+		}
+		if len(h.calls.all()) != 0 {
+			t.Fatalf("calls = %v, want empty", h.calls.all())
+		}
+	})
+
+	t.Run("waits for a connecting server before a script looks up tools", func(t *testing.T) {
+		h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, 30*time.Millisecond)
+		h.respond(mcpCodemode(`return await api("mcp__slow");`), mcpDone())
+		h.prompt(t, "go")
+		result := h.toolResult(t, "codemode")
+		if result.IsError || !strings.Contains(mcpText(result), "mcp__slow__search") {
+			t.Fatalf("result = (err=%v) %q", result.IsError, mcpText(result))
+		}
+	})
+
+	t.Run("fails a script's call to a server that failed to connect, with why", func(t *testing.T) {
+		h := setupSlow(t, mcpSessionOptions{
+			createTransport: func(mcpext.McpServerEntry, string, mcp.AuthProvider) (mcp.Transport, error) {
+				time.Sleep(30 * time.Millisecond)
+				return nil, errors.New("spawn blender ENOENT")
+			},
+		}, extension.McpExposureCodemode, 0)
+		h.respond(mcpCodemode(`return await tools.mcp__slow__search({});`), mcpDone())
+		h.prompt(t, "go")
+		result := h.toolResult(t, "codemode")
+		want := `Tool "mcp__slow__search" is not available: mcp__slow failed to connect: spawn blender ENOENT`
+		if !strings.Contains(mcpText(result), want) {
+			t.Fatalf("result = %q, want substring %q", mcpText(result), want)
+		}
+	})
+
+	t.Run("answers a search across namespaces without waiting for a connecting server, and says so", func(t *testing.T) {
+		h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, never)
+		h.respond(mcpCodemode(`return await api({ query: "search" });`), mcpDone())
+		h.prompt(t, "go")
+		result := h.toolResult(t, "codemode")
+		want := "// not searched, still connecting: mcp__slow; look again in a later script, or call a tool by name"
+		if !strings.Contains(mcpText(result), want) {
+			t.Fatalf("result = %q, want substring %q", mcpText(result), want)
+		}
+	})
 }
 
 func TestAgentSessionMCPWaitsForServersWhoseScriptIdentifiersDifferFromTheirNames(t *testing.T) {

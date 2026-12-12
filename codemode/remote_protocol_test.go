@@ -90,9 +90,9 @@ func TestWireRepliesAndRequestsHaveUpstreamsJSONShape(t *testing.T) {
 	}
 
 	request := RemoteRequest{Data: VmStartData{Code: "c", Tools: []VmStartTool{{Name: "n", JSName: "j", Description: ""}}, Globals: []VmStartGlobal{{Name: "g"}},
-		MemoryLimitBytes: 8, Store: map[string]string{"k": "1"}}, InterruptBudget: 5}
+		PendingNamespaces: []string{}, MemoryLimitBytes: 8, Store: map[string]string{"k": "1"}}, InterruptBudget: 5}
 	got, _ := json.Marshal(request)
-	const want = `{"data":{"code":"c","tools":[{"name":"n","jsName":"j","description":""}],"globals":[{"name":"g","spread":false}],"memoryLimitBytes":8,"store":{"k":"1"}},"interruptBudget":5}`
+	const want = `{"data":{"code":"c","tools":[{"name":"n","jsName":"j","description":""}],"globals":[{"name":"g","spread":false}],"pendingNamespaces":[],"memoryLimitBytes":8,"store":{"k":"1"}},"interruptBudget":5}`
 	if string(got) != want {
 		t.Fatalf("request = %s\nwant      %s", got, want)
 	}

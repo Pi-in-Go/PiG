@@ -2,7 +2,7 @@
 
 # Extension SDK surface matrix
 
-Every extension-facing surface of Pi 1.9.1's extension API, and how each PiG extension runtime realizes it. The rows come from Pi's `packages/coding-agent/src/core/extensions/types.ts` and the declarations it re-exports or exposes through its members (`EventBus`, `ExecOptions`/`ExecResult`, `CacheWarmingDecisionEvent`, `ReadonlySessionManager`, `ModelRegistry`, `Theme`, `AgentToolResult`), read from `.upstream/v1.9.1`.
+Every extension-facing surface of Pi 1.10.0's extension API, and how each PiG extension runtime realizes it. The rows come from Pi's `packages/coding-agent/src/core/extensions/types.ts` and the declarations it re-exports or exposes through its members (`EventBus`, `ExecOptions`/`ExecResult`, `CacheWarmingDecisionEvent`, `ReadonlySessionManager`, `ModelRegistry`, `Theme`, `AgentToolResult`), read from `.upstream/v1.10.0`.
 
 A cell's status comes from the runtime itself: the Go SDK's exported identifiers, the Rust SDK's `pub` items, the Python SDK's classes, members and parameters and the Lisp SDK's exported symbols and the keyword and optional parameters of its exported functions, read from their source, and the Node runtime's objects, read by instantiating the runtime in Node (`test/parity/cmd/sdksurface/probe.mjs`), plus the properties it reads from an extension's definitions. [`test/parity/ledgers/sdk-surface.toml`](../test/parity/ledgers/sdk-surface.toml) names the symbol where a language's naming differs from the default rule and says why a realization is a stand-in; a named symbol that does not exist is `missing`. Payload, result and option fields that cross the subprocess wire are also checked against the host's Go decoding type, so a field an SDK sends but the host drops is `missing`. The PiG additive sections list surfaces PiG adds where Pi has none, such as the component kit (D107); the map names each one's symbols, and its cells are classified the same way.
 
@@ -10,7 +10,7 @@ A cell's status comes from the runtime itself: the Go SDK's exported identifiers
 - `stand-in/partial`: the symbol exists; the note says what differs and why.
 - `missing`: no symbol. Each missing cell is listed in [`test/parity/sdk-surface-exceptions.toml`](../test/parity/sdk-surface-exceptions.toml) with its reviewed reason, and `go test ./test/parity/cmd/sdksurface` fails on any other.
 
-The package sections list every runtime export of the modules Pi serves to extensions (`pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-ai/compat`, `pi-ai/models`, `pi-ai/providers/all`, `pi-agent-core`), from the compiler-derived inventory of Pi's `.d.ts` files (`test/parity/interfaces/upstream-v1.9.1.json`), and every public instance member of each exported class represented by that inventory. Static factories and overload-specific reachability are outside this probe. Only the Node runtime imports these modules. The probe loads each module the runtime serves and classifies every value by where its code lives, using the V8 inspector's function locations:
+The package sections list every runtime export of the modules Pi serves to extensions (`pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-ai/compat`, `pi-ai/models`, `pi-ai/providers/all`, `pi-agent-core`), from the compiler-derived inventory of Pi's `.d.ts` files (`test/parity/interfaces/upstream-v1.10.0.json`), and every public instance member of each exported class represented by that inventory. Static factories and overload-specific reachability are outside this probe. Only the Node runtime imports these modules. The probe loads each module the runtime serves and classifies every value by where its code lives, using the V8 inspector's function locations:
 
 - `Pi's own code`: the function originates in the vendored pinned modules or their dependencies; host import rewrites can still affect behavior (D73).
 - `bridged`: PiG's implementation in the extension runtime, a line-for-line port or a host bridge, locked by the D73 tests (`TestNodeRuntimeShimsExportEveryPinnedPiValue`, `TestPiTuiComponentsMatchThePinnedPackage`, `TestPiAiUtilitiesMatchThePinnedPackage`, `TestPiThemeHelpersMatchThePinnedPackage`).
@@ -21,15 +21,15 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 
 ## Summary
 
-533 extension API surfaces:
+535 extension API surfaces:
 
 | Runtime | implemented | stand-in/partial | missing (all with a reviewed exception) |
 |---|---|---|---|
-| Node runtime | 506 | 26 | 1 |
-| Go | 510 | 23 | 0 |
-| Rust | 508 | 25 | 0 |
-| Python | 510 | 23 | 0 |
-| Lisp | 514 | 19 | 0 |
+| Node runtime | 508 | 26 | 1 |
+| Go | 512 | 23 | 0 |
+| Rust | 510 | 25 | 0 |
+| Python | 512 | 23 | 0 |
+| Lisp | 516 | 19 | 0 |
 
 35 PiG-only surfaces:
 
@@ -168,6 +168,8 @@ Regenerate with `go run ./test/parity/cmd/sdksurface`; `make sdk-surface-drift` 
 
 | Surface | Pi declaration | Node runtime | Go | Rust | Python | Lisp |
 |---|---|---|---|---|---|---|
+| `pi.registerPendingNamespace` | `ExtensionAPI.registerPendingNamespace` | implemented `api.registerPendingNamespace` | implemented `Extension.RegisterPendingNamespace` | implemented `Context::register_pending_namespace` | implemented `Extension.register_pending_namespace` | implemented `pig:register-pending-namespace` |
+| `pi.getPendingNamespaces` | `ExtensionAPI.getPendingNamespaces` | implemented `api.getPendingNamespaces` | implemented `Extension.GetPendingNamespaces` | implemented `Context::get_pending_namespaces` | implemented `Extension.get_pending_namespaces` | implemented `pig:get-pending-namespaces` |
 | `pi.getSettings` | `ExtensionAPI.getSettings` | implemented `api.getSettings` | implemented `Context.GetSettings` | implemented `Context::get_settings` | implemented `Context.get_settings` | implemented `pig:ctx-get-settings` |
 | `pi.setActiveTools` | `ExtensionAPI.setActiveTools` | implemented `api.setActiveTools` | implemented `Context.SetActiveTools` | implemented `Context::set_active_tools` | implemented `Context.set_active_tools` | implemented `pig:ctx-set-active-tools` |
 | `pi.getCommands` | `ExtensionAPI.getCommands` | implemented `api.getCommands` | implemented `Context.GetCommands` | implemented `Context::get_commands` | implemented `Context.get_commands` | implemented `pig:ctx-get-commands` |

@@ -28,6 +28,25 @@ func newGraphemeIter(s string) graphemeIter {
 	return graphemeIter{remaining: s, state: -1}
 }
 
+// startsWithStandaloneWidth1 reports whether s starts with a 2-byte UTF-8 rune
+// in the standalone single-cell Latin, Greek, or Cyrillic ranges (excluding
+// soft hyphen U+00AD and Cyrillic combining marks U+0483..U+0489).
+// Mirrors upstream isStandaloneGraphemeUnit (utils.ts, #12990) for 1-cell 2-byte UTF-8 runs.
+func startsWithStandaloneWidth1(s string) bool {
+	if len(s) < 2 { //portlint:allow utf16units UTF-8 byte length check for 2-byte BMP runes (U+00A0..U+052F)
+		return false
+	}
+	b0, b1 := s[0], s[1]
+	if b0 < 0xC2 || b0 > 0xD4 || b1&0xC0 != 0x80 {
+		return false
+	}
+	r := rune(b0&0x1F)<<6 | rune(b1&0x3F)
+	if r >= 0xA0 && r <= 0x2FF {
+		return r != 0xAD
+	}
+	return r >= 0x370 && r <= 0x52F && (r < 0x483 || r > 0x489)
+}
+
 // Next advances to the next cluster and reports whether there was one.
 func (g *graphemeIter) Next() bool {
 	s := g.remaining
@@ -36,9 +55,16 @@ func (g *graphemeIter) Next() bool {
 		g.width = 0
 		return false
 	}
-	if c := s[0]; c >= 0x20 && c <= 0x7E && (len(s) == 1 || s[1] < utf8.RuneSelf) {
-		g.cluster, g.remaining, g.width, g.state = s[:1], s[1:], 1, -1
-		return true
+	if c := s[0]; c >= 0x20 && c <= 0x7E {
+		if len(s) == 1 || s[1] < utf8.RuneSelf || startsWithStandaloneWidth1(s[1:]) {
+			g.cluster, g.remaining, g.width, g.state = s[:1], s[1:], 1, -1
+			return true
+		}
+	} else if startsWithStandaloneWidth1(s) {
+		if len(s) == 2 || s[2] < utf8.RuneSelf || startsWithStandaloneWidth1(s[2:]) { //portlint:allow utf16units UTF-8 byte indexing/slicing for 2-byte BMP runes (U+00A0..U+052F)
+			g.cluster, g.remaining, g.width, g.state = s[:2], s[2:], 1, -1 //portlint:allow utf16units UTF-8 byte slicing for 2-byte BMP runes (U+00A0..U+052F)
+			return true
+		}
 	}
 	g.cluster, g.remaining = FirstGrapheme(s)
 	g.width, g.state = GraphemeWidth(g.cluster), -1

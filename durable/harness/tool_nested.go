@@ -99,11 +99,12 @@ func abortAll(ctx context.Context, runtime toolRuntime, ids []durable.TaskId) er
 
 // nestedResult is a nested call's result, as stored and returned: strict JSON, without Output, which only the model
 // reads, and without Control, which only model-issued calls apply.
-func nestedResult(taskId durable.TaskId, result durable.ToolExecutionResult, durationMs *int64) durable.NestedToolExecutionResult {
+func nestedResult(taskId durable.TaskId, result durable.ToolExecutionResult, durationMs *int64, structured bool) durable.NestedToolExecutionResult {
 	nested := durable.NestedToolExecutionResult{
 		TaskId:              taskId,
 		StructuredOutput:    result.StructuredOutput,
 		HasStructuredOutput: result.HasStructuredOutput,
+		Structured:          structured,
 		IsError:             result.IsError != nil && *result.IsError,
 		Details:             result.Details,
 		HasDetails:          result.HasDetails,
@@ -378,6 +379,9 @@ func startNestedCall(ctx context.Context, runtime NestedCaller, parentCallId, na
 		input := ToolTaskInput{Kind: ToolTaskNested, Parent: runtime.TaskId(), ParentCallId: parentCallId, Key: key, Call: &call}
 		if progress != nil && !*progress {
 			input.Progress = progress
+		}
+		if option.Namespace != "" {
+			input.Namespace = option.Namespace
 		}
 		created, err := durable.CreateTask(tx, ToolTask, input, durable.TaskOptions{
 			Ownership:        durable.TaskOwnership{Kind: durable.TaskOwnedByTask, TaskId: runtime.TaskId()},

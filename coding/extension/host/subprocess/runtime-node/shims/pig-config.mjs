@@ -1,7 +1,7 @@
 // Pi modules resolve the same agent and project directories as the host.
 // PiG-owned runtime caches remain under its separate product root.
 import { homedir } from "node:os";
-import { join, parse, sep } from "node:path";
+import { isAbsolute, join, parse, sep } from "node:path";
 
 // pig divergence (D2): sharing Pi state requires the host's explicit opt-in.
 const usePiDirs = process.env.PIG_USE_PI_DIRS === "1";
@@ -41,13 +41,17 @@ function expandHome(path) {
   return path;
 }
 
-// internal/configroot Resolve: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable falls through to the next choice. It throws,
-// and never returns a relative path, when the home directory is needed and cannot be found. Pi-sharing mode (PIG_USE_PI_DIRS=1) does not move it (D2).
+// internal/configroot Resolve: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable or a relative XDG_CONFIG_HOME (after ~ expansion)
+// falls through to the next choice. It throws, and never returns a relative path, when the home directory is needed and cannot be found. Pi-sharing
+// mode (PIG_USE_PI_DIRS=1) does not move it (D2).
 export function getConfigRoot() {
   const pigHome = process.env.PIG_HOME;
   if (pigHome) return expandHome(pigHome);
   const xdgConfigHome = process.env.XDG_CONFIG_HOME;
-  if (xdgConfigHome) return joinClean(expandHome(xdgConfigHome), "pig");
+  if (xdgConfigHome) {
+    const base = expandHome(xdgConfigHome);
+    if (isAbsolute(base)) return joinClean(base, "pig");
+  }
   return joinClean(homeDirectory(), ".pig");
 }
 

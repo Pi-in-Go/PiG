@@ -493,3 +493,69 @@ type FileMutationEnterResult struct {
 type FileMutationExitArgs struct {
 	Ticket string `json:"ticket"`
 }
+
+// ── Pending namespaces ───────────────────────────────────────────────────────
+
+// CallRegisterPendingNamespace (ext→host) declares a tool namespace whose tools
+// are still coming until settled by CallSettlePendingNamespace or extension
+// disconnect. Args is PendingNamespaceRegisterArgs; result is
+// PendingNamespaceRegisterResult. Allowed before the register frame as well as
+// at runtime.
+//
+// upstream: loader.ts (registerPendingNamespace)
+const CallRegisterPendingNamespace = "registerPendingNamespace"
+
+// CallSettlePendingNamespace (ext→host) settles a pending namespace previously
+// declared with CallRegisterPendingNamespace. Args is PendingNamespaceSettleArgs.
+const CallSettlePendingNamespace = "settlePendingNamespace"
+
+// CallGetPendingNamespaces (ext→host) returns all currently pending namespaces
+// on the runtime. Result is PendingNamespacesResult. Allowed before the register
+// frame as well as at runtime.
+//
+// upstream: loader.ts (getPendingNamespaces)
+const CallGetPendingNamespaces = "getPendingNamespaces"
+
+// CallWaitPendingNamespace (ext→host) blocks until the pending namespace named
+// by ID settles (or the call context is cancelled). Args is
+// PendingNamespaceWaitArgs; result is PendingNamespaceWaitResult.
+const CallWaitPendingNamespace = "waitPendingNamespace"
+
+// PendingNamespaceRegisterArgs is the argument of CallRegisterPendingNamespace.
+type PendingNamespaceRegisterArgs struct {
+	Namespace extension.ToolNamespace `json:"namespace"`
+	// ID is an optional client-chosen settlement token. When empty, the host assigns one.
+	ID string `json:"id,omitempty"`
+}
+
+// PendingNamespaceRegisterResult is the reply of CallRegisterPendingNamespace.
+type PendingNamespaceRegisterResult struct {
+	ID string `json:"id"`
+}
+
+// PendingNamespaceSettleArgs is the argument of CallSettlePendingNamespace.
+type PendingNamespaceSettleArgs struct {
+	ID    string `json:"id"`
+	Error string `json:"error,omitempty"`
+}
+
+// PendingNamespaceEntry is one currently pending namespace in PendingNamespacesResult.
+type PendingNamespaceEntry struct {
+	ID        string                  `json:"id"`
+	Namespace extension.ToolNamespace `json:"namespace"`
+}
+
+// PendingNamespacesResult is the reply of CallGetPendingNamespaces.
+type PendingNamespacesResult struct {
+	Namespaces []PendingNamespaceEntry `json:"namespaces"`
+}
+
+// PendingNamespaceWaitArgs is the argument of CallWaitPendingNamespace.
+type PendingNamespaceWaitArgs struct {
+	ID string `json:"id"`
+}
+
+// PendingNamespaceWaitResult is the reply of CallWaitPendingNamespace.
+type PendingNamespaceWaitResult struct {
+	Error string `json:"error,omitempty"`
+}

@@ -58,7 +58,9 @@
     (check-equal "/x/pig" (home "" "/x//y/.." "/h"))
     (check-equal "/h/a" (home "~/a/../a" "/x" "/h"))
     (check-equal "~u/a" (home "~u/a" "" "/h"))
-    (check-equal "/h" (home "~" "" "/h"))))
+    (check-equal "/h" (home "~" "" "/h"))
+    (check-equal "/h/.pig" (home "" "rel" "/h"))
+    (check-equal "/h/.pig" (home "" "./rel/" "/h"))))
 
 (deftest tool-input-and-params-keep-javascripts-key-order
   (with-host (host (core-extension))

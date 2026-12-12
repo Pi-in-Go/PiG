@@ -182,12 +182,19 @@
          (core-clean-path (concatenate 'string (core-home-directory) "/" (subseq path 2))))
         (t path)))
 
+(defun core-absolute-path-p (path)
+  (and (plusp (length path)) (char= (char path 0) #\/)))
+
 (defun ctx-config-home (ctx)
-  "The pig config root: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable falls through; a leading ~ or ~/ expands."
+  "The pig config root: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable or relative XDG_CONFIG_HOME falls through; a leading ~ or ~/ expands."
   (declare (ignore ctx))
   (let ((pig-home (sb-posix:getenv "PIG_HOME")) (xdg (sb-posix:getenv "XDG_CONFIG_HOME")))
     (cond ((and pig-home (plusp (length pig-home))) (core-expand-home pig-home))
-          ((and xdg (plusp (length xdg))) (core-clean-path (concatenate 'string (core-expand-home xdg) "/pig")))
+          ((and xdg (plusp (length xdg)))
+           (let ((base (core-expand-home xdg)))
+             (if (core-absolute-path-p base)
+                 (core-clean-path (concatenate 'string base "/pig"))
+                 (core-clean-path (concatenate 'string (core-home-directory) "/.pig")))))
           (t (core-clean-path (concatenate 'string (core-home-directory) "/.pig"))))))
 
 ;;; ---------------------------------------------------------------- tool arguments in JavaScript's order

@@ -3,6 +3,7 @@ package extension
 import (
 	"context"
 	"encoding/json"
+	"sync"
 )
 
 // ToolRenderResultOptions mirrors upstream ToolRenderResultOptions.
@@ -162,6 +163,54 @@ type ToolNamespace struct {
 	// Instructions is longer usage guidance, such as MCP server instructions. It is not part of tool listings; tools
 	// that describe the namespace on request (codemode's describeNamespace()) return it.
 	Instructions string `json:"instructions,omitempty"`
+}
+
+// PendingNamespace is a namespace whose tools are still coming, such as the tools of an MCP server
+// that is still connecting (see [API.RegisterPendingNamespace]).
+//
+// upstream: types.ts (PendingNamespace)
+type PendingNamespace struct {
+	Namespace ToolNamespace
+	// Ready settles when the namespace stops being pending: Done closes once its tools are registered
+	// or it failed, and Err() returns nil on success or why the tools will not come.
+	Ready *PendingNamespaceReady
+}
+
+// PendingNamespaceReady is the Go equivalent of upstream PendingNamespace.ready (Promise<void>):
+// Done() closes when the namespace stops being pending, and Err() returns the failure reason (nil on success).
+type PendingNamespaceReady struct {
+	done chan struct{}
+	once sync.Once
+	err  error
+}
+
+// NewPendingNamespaceReady creates a pending namespace readiness handle and its single-use settle function.
+func NewPendingNamespaceReady() (*PendingNamespaceReady, func(error)) {
+	r := &PendingNamespaceReady{done: make(chan struct{})}
+	return r, func(err error) {
+		r.once.Do(func() {
+			r.err = err
+			close(r.done)
+		})
+	}
+}
+
+// Done returns a channel that is closed once the namespace stops being pending.
+func (r *PendingNamespaceReady) Done() <-chan struct{} {
+	if r == nil {
+		closed := make(chan struct{})
+		close(closed)
+		return closed
+	}
+	return r.done
+}
+
+// Err returns the error with which the namespace settled, or nil once its tools are registered.
+func (r *PendingNamespaceReady) Err() error {
+	if r == nil {
+		return nil
+	}
+	return r.err
 }
 
 // ToolDefinition mirrors upstream ToolDefinition<TParams, TDetails, TState>.

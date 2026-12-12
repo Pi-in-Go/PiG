@@ -146,7 +146,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/ai/src/models.ts` | `ai/models_runtime*.go + ai/models_provider.go + ai/models_catalog_codec.go + ai/models_options.go + ai/model_utils.go (native provider collection, auth, publication, streams and model helpers; complete models-runtime.test.ts cases)`, `ai/classifier.go`, `ai/types.go` | ✅ |
 | `packages/ai/src/models-store.ts` | `ai/models_store.go (ModelsStoreEntry, ModelsStore, InMemoryModelsStore; ai/models_store_test.go, ai/radius_test.go TestRadiusProviderRestoresStoredCatalogOffline)`, `ai/operation_options.go` | ✅ |
 | `packages/ai/src/model-catalog.ts` | `ai/model_catalog.go (ChatModelCatalog, ImageModelCatalog and ClassifierModelCatalog, the ordered per-provider records) + cmd/gen-models/main.go (collectRows: the flatten of the API-grouped catalog, run at generation time into ai/models_generated.go where upstream runs flattenModelCatalog per provider at module load; the Go catalog holds the same records in the same order); cmd/gen-models/main_test.go (TestCollectCatalogSplitsTypesInBarrelOrder, TestCollectCatalogOrdersNumericIDsLikeObjectFromEntries, TestCollectCatalogListsEveryBarrelProviderInBarrelOrder) and ai/builtin_catalog_upstream_test.go (TestBuiltinCatalogsMatchOracleProviderData compares every generated record with the pinned provider data)` | ✅ |
-| `packages/ai/src/providers/all.ts` | `ai/builtin_providers.go` (builtinModels, builtinProviders, getBuiltinModels, getAllBuiltinModels, getBuiltinClassifierModel and getBuiltinClassifierModels), `ai/images_registry.go` (getBuiltinImageModel and getBuiltinImageModels), `ai/compat.go` (getBuiltinModel), `ai/registry.go` (getBuiltinProviders and getBuiltinModelDataGeneratedAt); the radiusProvider re-export is ai/radius NewRadiusProvider and the register_builtins wiring holds no member of this file | ✅ |
+| `packages/ai/src/providers/all.ts` | `ai/builtin_providers.go` (builtinModels, builtinProviders, getBuiltinModels, getAllBuiltinModels, getBuiltinClassifierModel and getBuiltinClassifierModels), `ai/images_registry.go` (getBuiltinImageModel and getBuiltinImageModels), `ai/compat.go` (getBuiltinModel), `ai/registry.go` (getBuiltinProviders and getBuiltinModelDataGeneratedAt); the radiusProvider re-export is ai/radius NewRadiusProvider and the register_builtins wiring holds no member of this file | 🟡 |
 | `packages/ai/src/providers/compat-schema.ts` | `internal/codingagent/configschema/compat_a.go + internal/codingagent/configschema/compat_b.go (schema trees; the typed Go compat structs carry the runtime shape); byte-equal to the pinned Pi package schemas by TestRenderedSchemasAreByteEqualToThePinnedPiPackage`, `ai/types.go`, `ai/openai.go`, `ai/types_unions.go`, `ai/system_one.go` | ✅ |
 | `packages/ai/src/providers/model-schema.ts` | `internal/codingagent/configschema/model.go (schema trees); TestRenderedSchemasAreByteEqualToThePinnedPiPackage`, `ai/types.go` | ✅ |
 | `packages/ai/src/providers/schema-builders.ts` | `internal/codingagent/configschema/pischema.go (OpenObject, StringLiteral, StringRecord; OneOf)` | ✅ |
@@ -750,7 +750,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/codemode/src/declarations.ts` | `codemode/declarations.go (SchemaToType, RenderToolSignature, RenderToolSample, RenderDeclarations; resolveSchemaRef: the segment walk is internal/schemaref, which tool search shares so a pig_strip_codemode build links neither codemode nor wazero for it; a $ref with malformed percent-encoding renders as `unknown`); TestSchemaToTypeMatchesPi, TestToolSignatureAndSampleMatchPi and TestRenderDeclarationsMatchesPi compare Pi's declarations.js on a deterministic corpus and seeded-random schemas (codemode/testdata/upstream-oracle.mjs), and every declarations.test.ts case is ported (test-mapping-v1.0.4.json)` | ✅ |
 | `packages/codemode/src/discovery.ts` | `codemode/discovery.go` | ✅ |
 | `packages/codemode/src/ranking.ts` | `codemode/ranking.go` | ✅ |
-| `packages/codemode/src/identifier.ts` | `codemode/identifier.go` | ✅ |
+| `packages/codemode/src/names.ts` | `codemode/names.go`, `codemode/identifier.go` | 🟡 |
 | `packages/codemode/src/index.ts` | `(Go has no barrel exports: the exports are the codemode package)` | n/a |
 | `packages/codemode/src/portable.ts` | `(Go has no barrel exports: the exports are the codemode package)` | n/a |
 | `packages/codemode/src/runtime/execution.ts` | `codemode/execution.go (Execution, the host's deadline and result handling); codemode/vmlauncher.go (VmLauncher, VmChannel, VmEvents); codemode/sandbox.go (CodemodeSandboxBase); codemode/run.go (CodemodeSandboxBase.start); codemode/remote.go (RemoteCodemodeSandbox.close)` | ✅ |
@@ -762,7 +762,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/codemode/src/runtime/vm.ts` | `codemode/vmdriver.go (startVm, VmSession); codemode/engine.go; codemode/engine_wazero.go; codemode/deterministic.go (deterministic mode, prng, fnv1a, VirtualClock)` | ✅ |
 | `packages/codemode/src/runtime/worker.ts` | `(no worker thread: QuickJS runs on wazero in the host process, codemode/engine.go)` | n/a |
 | `packages/codemode/src/source.ts` | `codemode/source.go` | ✅ |
-| `packages/codemode/src/types.ts` | `codemode/types.go`, `codemode/sandbox.go`, `codemode/run.go`, `codemode/remote.go` | ✅ |
+| `packages/codemode/src/types.ts` | `codemode/types.go`, `codemode/sandbox.go`, `codemode/run.go`, `codemode/remote.go` | 🟡 |
 | `packages/codemode/src/wasm.ts` | `codemode/assets_quickjs.go`, `codemode/wasm.go` | ✅ |
 
 ## `packages/chord/src/`
@@ -999,6 +999,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/chord/src/node/http/router.ts` | `chord/nextnode/http/router.go`, `chord/nextnode/http/websocket.go` (WebSocketHandle) | ✅ |
 | `packages/chord/src/node/http/upgrades.ts` | `chord/nextnode/http/upgrades.go` (Pi 5f89cc0a7df6: the link's `opened(close)`, close = end(upgraded) as revocation does: Terminate, then the link's seal; chord/nextnode/http/upgrades_test.go TestTheLinksEndpointGivesOpenedWhatTerminatesThatLinkAtOnceTheOthersStayOpen. The hook's returned function is attached before the hook runs (Node emits a terminated socket's close on a later turn; a Go goroutine can emit it first): TestTheLinksEndpointRunsWhatOpenedReturnedWhenItEndedTheLinkBeforeReturning) | ✅ |
 | `packages/chord/src/node/plugins/build.ts` | `chord/nextnode/plugins/build/build_facet.go (scoped CSS modules through ScopeCSSModule, url() assets of stylesheets in a browser build), chord/nextnode/plugins/build/build_sourcemap.go`, `chord/nextnode/plugins/model/model_built.go` | 🟡 |
+| `packages/chord/src/node/plugins/published-exports.ts` | `chord/nextnode/plugins/build/build_published_exports.go` | 🟡 |
 | `packages/chord/src/node/plugins/discover.ts` | `chord/nextnode/plugins/model/model_discover.go` | 🟡 |
 | `packages/chord/src/node/plugins/evaluate.ts` | `chord/nextnode/plugins/plugins_pluginfile.go (pluginFile outside a facet script); Pi's file runs verbatim in the Node subprocess: chord/nextnode/plugins/node/pi/chord/src/node/plugins/evaluate.ts, node/host.mjs` | ✅ |
 | `packages/chord/src/node/plugins/index.ts` | `(barrel: Go imports the package)` | n/a |
@@ -1214,9 +1215,10 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/durable/src/harness/scheduler.ts` | `durable/harness/scheduler.go`, `durable/harness/scheduler_parked.go`, `durable/types.go` | ✅ |
 | `packages/durable/src/harness/submissions.ts` | `durable/harness/submissions.go` | ✅ |
 | `packages/durable/src/harness/task-graph.ts` | `durable/harness/task_graph.go` | ✅ |
-| `packages/durable/src/harness/tool.ts` | `durable/harness/tool.go`, `durable/harness/tool_nested.go` | ✅ |
+| `packages/durable/src/harness/tool.ts` | `durable/harness/tool.go`, `durable/harness/tool_nested.go` | 🟡 |
+| `packages/durable/src/harness/namespaces.ts` | `(partial: pending durable harness namespaces)` | 🟡 |
 | `packages/durable/src/harness/transcript.ts` | `durable/harness/transcript.go` | ✅ |
-| `packages/durable/src/harness/types.ts` | `durable/harness/types.go`, `durable/harness_types.go`, `durable/harness/agent.go`, `durable/tasks.go`, `durable/signals.go`, `durable/harness/registry.go; Pi 5e24c6b1: ToolNamespace and Extension.Namespace (durable/harness_types.go)` | ✅ |
+| `packages/durable/src/harness/types.ts` | `durable/harness/types.go`, `durable/harness_types.go`, `durable/harness/agent.go`, `durable/tasks.go`, `durable/signals.go`, `durable/harness/registry.go; Pi 5e24c6b1: ToolNamespace and Extension.Namespace (durable/harness_types.go)` | 🟡 |
 | `packages/durable/src/harness/usage.ts` | `durable/harness/usage.go` | ✅ |
 | `packages/durable/src/harness/util.ts` | `durable/harness/util.go` | ✅ |
 | `packages/durable/src/harness/view.ts` | `durable/harness/view.go` | ✅ |
@@ -1279,7 +1281,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/durable/src/tools/write.ts` | `durable/tools/write.go` | ✅ |
 | `packages/durable/src/truncate.ts` | `durable/truncate.go` | ✅ |
 | `packages/durable/src/types.ts` | `durable/types.go`, `durable/documents.go`, `durable/entries.go`, `durable/tasks.go`, `durable/signals.go` | ✅ |
-| `packages/durable/src/codemode/codemode.ts` | `durable/codemode/tool.go (createCodemodeTool, createCodemodeExtension); durable/codemode/docs.go (the documents and stored shapes); durable/codemode/call.go (CodemodeCall); Pi 5e24c6b1: ToolOptions.Namespaces removed; the start data lists the namespaces the selected extensions declare (call.go), the section renders from Agent.Extensions (tool.go)` | ✅ |
+| `packages/durable/src/codemode/codemode.ts` | `durable/codemode/tool.go (createCodemodeTool, createCodemodeExtension); durable/codemode/docs.go (the documents and stored shapes); durable/codemode/call.go (CodemodeCall); Pi 5e24c6b1: ToolOptions.Namespaces removed; the start data lists the namespaces the selected extensions declare (call.go), the section renders from Agent.Extensions (tool.go)` | 🟡 |
 | `packages/durable/src/codemode/describe.ts` | `durable/codemode/describe.go; Pi 5e24c6b1: NamespacesOf and declaredNamespaces replace Namespace and namespaceOf (prefix namespaces removed); Section takes the selected extensions and lists each declared namespace as `## <name>` and its description` | ✅ |
 | `packages/durable/src/codemode/index.ts` | `(barrel re-exports; Go has no barrel exports)` | n/a |
 | `packages/durable/src/codemode/models.ts` | `durable/codemode/models.go` | ✅ |
@@ -1310,6 +1312,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/env/src/file-search.ts` | `env/file_search.go` | ✅ |
 | `packages/env/src/errors.ts` | `env/errors.go` | ✅ |
 | `packages/env/src/index.ts` | `(re-export barrel: the exports are the Go package surface)` | n/a |
+| `packages/env/src/paths.ts` | `(partial: platform paths shared with p4)` | 🟡 |
 | `packages/env/src/remote-env.ts` | `env/remote_env.go + env/paths.go` | ✅ |
 | `packages/env/src/ssh.ts` | `env/ssh.go` | 🟡 |
 | `packages/env/src/terminal.ts` | `env/terminal.go` | ✅ |

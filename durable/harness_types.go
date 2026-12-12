@@ -345,6 +345,9 @@ type NestedCallOptions struct {
 	Key *string
 	// Progress false commits no running output, details, or diagnostics to the call's slot; the result still gets them.
 	Progress *bool
+	// Namespace, when non-empty, says the call names a tool of this namespace (<namespace>__<tool>) that may still
+	// arrive, as code mode calls a pending namespace's tools.
+	Namespace string
 	// ArgumentsJSON is args as JSON text in the caller's member order, such as the text a script's object came from. A Go
 	// map has no order, and Pi keeps the order of the arguments object: the stored call, its slot, validation, hooks and
 	// the execute intent write args' members in this order. Members it lacks follow in sorted order. Nil: sorted order.
@@ -363,11 +366,13 @@ type NestedToolExecutionResult struct {
 	// (unavailable, invalid, blocked, interrupted, aborted); Diagnostics say what went wrong.
 	StructuredOutput    JsonValue
 	HasStructuredOutput bool
-	IsError             bool
-	Details             JsonValue
-	HasDetails          bool
-	Diagnostics         []ToolDiagnostic
-	Usage               *ai.Usage
+	// Structured is true when the tool ran and declares StructuredOutputSchema: StructuredOutput is its value, not its output.
+	Structured  bool
+	IsError     bool
+	Details     JsonValue
+	HasDetails  bool
+	Diagnostics []ToolDiagnostic
+	Usage       *ai.Usage
 	// DurationMs is the span from the tool task's first run (StartedAt) to its result on the Harness clock, hooks, parks,
 	// crash downtime, and reruns included; results that never executed have one too. A record written before StartedAt
 	// existed keeps the execution time of the last attempt. Nil when absent.
@@ -527,6 +532,7 @@ type ToolNamespace struct {
 	Name         string
 	Description  string
 	Instructions string
+	Pending      bool
 }
 
 // Extension is a named bundle of code, installed in a registry and selected by conversations by name.
@@ -535,9 +541,12 @@ type Extension struct {
 	// Namespace is the code-mode namespace of this extension's tools (a tool named by several extensions belongs to the
 	// first one's). The `codemode` section lists it while the extension is selected, also before it has any tools.
 	Namespace *ToolNamespace
-	Tools     []*ToolRegistration
-	Sections  []*PromptSection
-	Hooks     []HookRegistration
+	// Namespaces are additional namespaces this extension declares besides its own and its tools', such as those of MCP
+	// servers whose tools are not there yet.
+	Namespaces []*ToolNamespace
+	Tools      []*ToolRegistration
+	Sections   []*PromptSection
+	Hooks      []HookRegistration
 	// Wraps apply where this extension is selected, in order.
 	Wraps []Wrap
 	// Tasks are resolved by name for every task, whichever conversations select this extension.

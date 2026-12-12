@@ -89,9 +89,9 @@ mod extension_api;
 mod footer_data;
 pub use extension_api::{
     AgentTool, AgentToolCall, AgentToolCallOutcome, AgentToolResult, ExecuteToolOptions,
-    ExecuteToolUpdate, ModelRoute, ModelRouteFn, ModelRouteRequest, RegisteredMcpServer,
-    ToolAnnotations, ToolExposure, ToolLoadout, ToolLoadoutChanges, ToolNamespace,
-    ToolPrepareLoadout, ToolReach, ToolReachesTools, VirtualModel,
+    ExecuteToolUpdate, ModelRoute, ModelRouteFn, ModelRouteRequest, PendingNamespace,
+    RegisteredMcpServer, ToolAnnotations, ToolExposure, ToolLoadout, ToolLoadoutChanges,
+    ToolNamespace, ToolPrepareLoadout, ToolReach, ToolReachesTools, VirtualModel,
 };
 pub use footer_data::{BranchChangeSubscription, FooterData};
 mod replaced_session;

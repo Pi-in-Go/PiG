@@ -89,18 +89,29 @@ func (s *Session) queueUserInput(ctx context.Context, text string, images []ai.I
 	return DispositionQueued, nil
 }
 
-// GetSystemPromptOptions returns the live base prompt inputs used by command contexts. Mutations apply to this options object, not the Agent's active tool registry. Rebuilding the tool prompt replaces the object; previously borrowed options remain unchanged.
+// GetSystemPromptOptions returns the live base prompt inputs used by command contexts, set to name the model the next request goes to.
+// A model switch does not rebuild them, so `before_agent_start` and `getSystemPromptOptions()` would otherwise show the model of the last
+// rebuild, and a prompt an extension builds from them would send it (Pi ab248388f). Mutations apply to this options object, not the Agent's
+// active tool registry. Rebuilding the tool prompt replaces the object; previously borrowed options remain unchanged.
 func (s *Session) GetSystemPromptOptions() *extension.BuildSystemPromptOptions {
-	if options := s.baseSystemPromptOptions.Load(); options != nil {
-		return options
+	options := s.baseSystemPromptOptions.Load()
+	if options == nil {
+		s.toolRegistryMu.RLock()
+		built := s.buildSystemPromptOptions(s.ActiveToolNames())
+		s.toolRegistryMu.RUnlock()
+		if s.baseSystemPromptOptions.CompareAndSwap(nil, built) {
+			options = built
+		} else {
+			options = s.baseSystemPromptOptions.Load()
+		}
 	}
-	s.toolRegistryMu.RLock()
-	defer s.toolRegistryMu.RUnlock()
-	options := s.buildSystemPromptOptions(s.ActiveToolNames())
-	if s.baseSystemPromptOptions.CompareAndSwap(nil, options) {
-		return options
+	model := s.promptModel()
+	s.systemPromptOptionsWatch.mu.Lock()
+	if (options.Model == nil) != (model == nil) || (model != nil && *options.Model != *model) {
+		options.Model = model
 	}
-	return s.baseSystemPromptOptions.Load()
+	s.systemPromptOptionsWatch.mu.Unlock()
+	return options
 }
 
 // SystemPromptResources is the resource-loader input of Pi's _rebuildSystemPrompt (agent-session.ts:1379-1391): the system prompt override, the joined append text, the loaded context files and the loaded skills.
