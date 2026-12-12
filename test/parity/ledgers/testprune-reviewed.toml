@@ -76,3 +76,10 @@ commit = "f5e6c14439"
 class = "CITE"
 cite = "packages/coding-agent/src/core/model-resolver.ts:26"
 reason = "Pi v1.9.1 updated defaultModelPerProvider.radius from balanced to deepseek-v4.1-flash; test fixture updated to match pinned Pi v1.9.1."
+
+[[entry]]
+path = "env/remote_direct_test.go"
+commit = "a368bf8f8c"
+class = "CITE"
+cite = "packages/env/src/remote-env.ts:1"
+reason = "RemoteExecutionEnv.JoinPath uses the remote daemon's OS path separator (\\ on Windows, / on Unix); compare against filepath.FromSlash."
