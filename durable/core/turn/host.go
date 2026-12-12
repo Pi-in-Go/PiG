@@ -107,6 +107,8 @@ type Agent struct {
 	Tools    []Tool
 	// Callable are the tools a running tool's nested calls (executeTool) resolve among: enabled and callable by tools.
 	Callable []Tool
+	// PendingNamespaces are the declared namespaces whose tools may still arrive (ToolNamespace.pending).
+	PendingNamespaces []string
 	// Instructions and Cwd are the agent's optional base instructions and working directory (the render input).
 	Instructions, Cwd string
 	// MaxTurns is the tool rounds one run takes at most (AgentState.maxTurns); 0: no limit (the stored value is an integer 1 or more).

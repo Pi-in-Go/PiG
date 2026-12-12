@@ -438,6 +438,13 @@ func agentOf(o *jv.Object) *turn.Agent {
 		return out
 	}
 	a.Tools, a.Callable = toolsOf("tools"), toolsOf("callable")
+	if pending, ok := valueOf(o, "pendingNamespaces").([]any); ok {
+		for _, name := range pending {
+			if s, ok := name.(string); ok {
+				a.PendingNamespaces = append(a.PendingNamespaces, s)
+			}
+		}
+	}
 	sections, _ := valueOf(o, "sections").([]any)
 	for _, s := range sections {
 		so := asObject(s)

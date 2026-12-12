@@ -5,12 +5,12 @@ package turn
 
 import (
 	"errors"
-	"math"
-	"strings"
-
 	"github.com/Pi-in-Go/PiG/durable/core/internal/delta"
 	"github.com/Pi-in-Go/PiG/durable/core/jv"
 	"github.com/Pi-in-Go/PiG/durable/core/session"
+	"math"
+	"slices"
+	"strings"
 )
 
 // The built-in pi.tool task (src/harness/tool.ts): it resolves the called tool among its phase agent's tools, validates,
@@ -121,21 +121,136 @@ func (r *toolRun) readCallFrom(entry *jv.Object, then func(call *jv.Object, ok b
 // findTool resolves the called tool among the phase agent's tools; then receives nil when the agent has no such tool.
 func (r *toolRun) findTool(name string, then func(*Tool)) {
 	r.agent(func(agent *Agent) {
-		// A model-issued call resolves among the tools the model is offered, a nested call among those tools may call.
-		list := agent.Tools
-		if r.isNested() {
-			list = agent.Callable
-		}
 		var found *Tool
-		for i := range list {
-			if nameOf(list[i].Declaration) == name {
-				found = &list[i]
-				break
+		if !r.isNested() {
+			for i := range agent.Tools {
+				if nameOf(agent.Tools[i].Declaration) == name {
+					found = &agent.Tools[i]
+					break
+				}
 			}
+		} else if ns := str(r.input, "namespace"); ns == "" {
+			for i := range agent.Callable {
+				if nameOf(agent.Callable[i].Declaration) == name {
+					found = &agent.Callable[i]
+					break
+				}
+			}
+		} else {
+			found = findToolNamed(toolsUnder(agent.Callable, ns), name)
 		}
 		// resolveTool is an async function: the phase's `await resolveTool(...)` resumes one hop after it returns (tool.ts).
 		r.hops(resolveToolReturnHops, func() { then(found) })
 	})
+}
+
+func toolsUnder(tools []Tool, namespace string) []Tool {
+	prefix := namespace + "__"
+	var out []Tool
+	for i := range tools {
+		if strings.HasPrefix(nameOf(tools[i].Declaration), prefix) {
+			out = append(out, tools[i])
+		}
+	}
+	return out
+}
+
+func comparableName(name string) string {
+	var b strings.Builder
+	b.Grow(len(name))
+	for i := range len(name) {
+		c := name[i]
+		switch {
+		case c >= 'A' && c <= 'Z':
+			b.WriteByte(c + ('a' - 'A'))
+		case (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'):
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+func findToolNamed(tools []Tool, name string) *Tool {
+	for i := range tools {
+		if nameOf(tools[i].Declaration) == name {
+			return &tools[i]
+		}
+	}
+	wanted := comparableName(name)
+	var match *Tool
+	matches := 0
+	for i := range tools {
+		if comparableName(nameOf(tools[i].Declaration)) == wanted {
+			match = &tools[i]
+			matches++
+		}
+	}
+	if matches == 1 {
+		return match
+	}
+	return nil
+}
+
+const (
+	pendingToolWaitMs = 60_000
+	pendingUntilMemo  = "pi.tool.pendingUntil"
+	missingToolList   = 10
+)
+
+func (r *toolRun) missingTool(name string, then func(until *float64, message string)) {
+	unavailable := "Tool " + name + " is not available"
+	ns := str(r.input, "namespace")
+	if !r.isNested() || ns == "" {
+		then(nil, unavailable)
+		return
+	}
+	r.agent(func(agent *Agent) {
+		if slices.Contains(agent.PendingNamespaces, ns) {
+			r.rt.Memo(pendingUntilMemo, r.now()+pendingToolWaitMs, func(winner any, err error) {
+				if err != nil {
+					r.fail(err)
+					return
+				}
+				until, _ := winner.(float64)
+				if r.now() < until {
+					then(&until, "")
+					return
+				}
+				then(nil, unavailable+": "+ns+" is still connecting after a minute")
+			})
+			return
+		}
+		under := toolsUnder(agent.Callable, ns)
+		if len(under) == 0 {
+			then(nil, unavailable+": "+ns+" has no tools")
+			return
+		}
+		limit := min(len(under), missingToolList)
+		names := make([]string, limit)
+		for i := range limit {
+			names[i] = nameOf(under[i].Declaration)
+		}
+		listed := strings.Join(names, ", ")
+		if len(under) > missingToolList {
+			listed += ", ..."
+		}
+		then(nil, unavailable+": "+ns+" has no such tool. Its tools: "+listed)
+	})
+}
+
+func (r *toolRun) parkAtGate(call *jv.Object, until float64) {
+	r.commit(func(tx *session.Tx, _ *jv.Object) (*jv.Object, error) {
+		live, err := tx.Doc(LiveDef, session.DocArgs{Owner: r.conv})
+		if err != nil {
+			return nil, err
+		}
+		if slot := ToolSlotOf(live, r.rt.TaskID()); slot != nil {
+			if err := slot.Set("status", "sleeping"); err != nil {
+				return nil, err
+			}
+		}
+		return jobj("status", session.StatusSleeping, "checkpoint", jobj("phase", phaseCall), "until", until), nil
+	}, r.finished)
 }
 
 // resolveToolReturnHops is the hop from resolveTool returning its tool to the phase resuming.
@@ -164,6 +279,7 @@ type callRun struct {
 	call     *jv.Object
 	tool     *Tool
 	name     string
+	renamed  string
 	args     *jv.Object
 	final    *jv.Object
 	blocked  string
@@ -190,8 +306,24 @@ func (c *callRun) read(call *jv.Object, _ bool) {
 func (c *callRun) found(tool *Tool) {
 	r := c.r
 	if tool == nil {
-		r.reject(c.call, nil, HarnessError("tool_unavailable", "Tool "+c.name+" is not available"))
+		r.missingTool(c.name, func(until *float64, message string) {
+			if until != nil {
+				r.parkAtGate(c.call, *until)
+				return
+			}
+			r.reject(c.call, nil, HarnessError("tool_unavailable", message))
+		})
 		return
+	}
+	resolved := nameOf(tool.Declaration)
+	if resolved != "" && resolved != c.name {
+		c.call = c.call.Shallow()
+		c.call.Set("name", resolved)
+		c.name = resolved
+		if r.isNested() {
+			c.renamed = resolved
+		}
+		r.rt.ToolCall(resolved, str(c.call, "id"))
 	}
 	c.tool = tool
 	c.args = objField(c.call, "arguments")
@@ -307,6 +439,11 @@ func (c *callRun) showRunning(tx *session.Tx) error {
 			if err := slot.Set("arguments", jv.Clone(c.final)); err != nil {
 				return err
 			}
+			if c.renamed != "" {
+				if err := slot.Set("name", c.renamed); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
@@ -316,6 +453,9 @@ func (c *callRun) stored() { c.r.commit(c.intent, c.run) }
 
 func (c *callRun) intent(*session.Tx, *jv.Object) (*jv.Object, error) {
 	intent := jobj("phase", phaseExecute, "arguments", c.final, "replay", c.replay)
+	if c.renamed != "" {
+		intent.Set("tool", c.renamed)
+	}
 	return jobj("status", "running", "checkpoint", intent), nil
 }
 
@@ -330,7 +470,13 @@ func (c *callRun) start() { c.r.runTool(c.call, c.tool, c.final) }
 func (r *toolRun) execute(cp *jv.Object) {
 	args := objField(cp, "arguments")
 	replay := str(cp, "replay")
+	resolved := str(cp, "tool")
 	r.readCall(func(call *jv.Object, _ bool) {
+		if resolved != "" && resolved != str(call, "name") {
+			call = call.Shallow()
+			call.Set("name", resolved)
+			r.rt.ToolCall(resolved, str(call, "id"))
+		}
 		// Also before an interruption result: its `afterTool` hooks may be what cut the task off.
 		if r.cutOffTooOften(r.task) {
 			r.endCutOff(call)
@@ -385,7 +531,17 @@ func (r *toolRun) endCutOff(call *jv.Object) {
 // abort ends the call aborted with the durable partial output.
 func (g *ToolTask) abort(rt *session.Runtime, task *jv.Object, done func(error)) {
 	r := g.newRun(rt, task, done)
+	cp := checkpointOf(task)
+	resolved := ""
+	if str(cp, "phase") != phaseCall {
+		resolved = str(cp, "tool")
+	}
 	r.readCall(func(call *jv.Object, _ bool) {
+		if resolved != "" && resolved != str(call, "name") {
+			call = call.Shallow()
+			call.Set("name", resolved)
+			r.rt.ToolCall(resolved, str(call, "id"))
+		}
 		// Abandoned after a restart (abandonOnRestart): say whether the call may have run (tool.ts abort). An unoffered call could not run in
 		// any case, and its result says so.
 		code, message := "aborted", "Tool "+str(call, "name")+" was aborted"
@@ -415,10 +571,10 @@ func (g *ToolTask) abort(rt *session.Runtime, task *jv.Object, done func(error))
 // the entry ID. build receives the slot so interruption and abort can report the durable partial output. then, when given,
 // runs after the commit instead of ending the phase.
 func (r *toolRun) settle(call *jv.Object, end ending, build func(slot *delta.Obj) *jv.Object, durationMs *float64) {
-	r.settleThen(call, end, build, durationMs, r.finished)
+	r.settleThen(call, end, build, durationMs, false, r.finished)
 }
 
-func (r *toolRun) settleThen(call *jv.Object, end ending, build func(slot *delta.Obj) *jv.Object, durationMs *float64, then func()) {
+func (r *toolRun) settleThen(call *jv.Object, end ending, build func(slot *delta.Obj) *jv.Object, durationMs *float64, structured bool, then func()) {
 	// A crash in between leaves the call in execute: a safe rerun reattaches to the calls, an interruption ends here.
 	r.nestedCallIds(func(nestedIds []ID) {
 		if len(nestedIds) == 0 {
@@ -426,7 +582,7 @@ func (r *toolRun) settleThen(call *jv.Object, end ending, build func(slot *delta
 			// cannot change before then (no admission starts after the call ended, and those underway were awaited), so it is read
 			// now and the settling commit starts after the ticks of all three awaits, on one chain.
 			made := r.madeNested()
-			r.hops(ownedTasksResumeTicks+memoResumeTicks+promiseAllResumeTicks, func() { r.settleCommit(call, end, build, durationMs, made, then) })
+			r.hops(ownedTasksResumeTicks+memoResumeTicks+promiseAllResumeTicks, func() { r.settleCommit(call, end, build, durationMs, structured, made, then) })
 			return
 		}
 		// `await runtime.ownedTasks()` resumes one tick after the read job ends, `await runtime.memo(...)` three (#read over an
@@ -436,13 +592,13 @@ func (r *toolRun) settleThen(call *jv.Object, end ending, build func(slot *delta
 			made := r.madeNested()
 			r.hops(memoResumeTicks, func() {
 				// Mark them all before waiting for any: one may run until a sibling is cancelled.
-				r.abortAll(nestedIds, func() { r.settleCommit(call, end, build, durationMs, made, then) })
+				r.abortAll(nestedIds, func() { r.settleCommit(call, end, build, durationMs, structured, made, then) })
 			})
 		})
 	})
 }
 
-func (r *toolRun) settleCommit(call *jv.Object, end ending, build func(slot *delta.Obj) *jv.Object, measured *float64, made bool, then func()) {
+func (r *toolRun) settleCommit(call *jv.Object, end ending, build func(slot *delta.Obj) *jv.Object, measured *float64, structured bool, made bool, then func()) {
 	r.commit(func(tx *session.Tx, current *jv.Object) (*jv.Object, error) {
 		// Pi v1.6.0 tool.ts settle: the call's whole span (now - startedAt), falling back to measured only for records
 		// created before lifecycle timestamps existed.
@@ -461,7 +617,7 @@ func (r *toolRun) settleCommit(call *jv.Object, end ending, build func(slot *del
 		result := build(slot)
 		var settled *jv.Object
 		if r.isNested() {
-			nested := nestedResultOf(r.rt.TaskID(), result, durationMs)
+			nested := nestedResultOf(r.rt.TaskID(), result, durationMs, structured)
 			if usage := objField(nested, "usage"); usage != nil {
 				if err := recordUsageTx(tx, r.conv, UsageTools, str(call, "name"), usage); err != nil {
 					return nil, err
@@ -871,7 +1027,7 @@ func (x *toolExec) resume() {
 		x.r.fail(x.err)
 		return
 	}
-	x.r.settleThen(x.call, x.end, x.build, &x.duration, x.finish)
+	x.r.settleThen(x.call, x.end, x.build, &x.duration, x.tool.StructuredOutput, x.finish)
 }
 
 func (x *toolExec) build(*delta.Obj) *jv.Object { return x.settled }

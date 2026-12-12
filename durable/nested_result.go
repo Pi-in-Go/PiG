@@ -12,6 +12,7 @@ import (
 type nestedResultWire struct {
 	TaskId           TaskId           `json:"taskId"`
 	StructuredOutput *JsonValue       `json:"structuredOutput,omitempty"`
+	Structured       bool             `json:"structured,omitempty"`
 	IsError          bool             `json:"isError"`
 	Details          *JsonValue       `json:"details,omitempty"`
 	Diagnostics      []ToolDiagnostic `json:"diagnostics"`
@@ -21,7 +22,7 @@ type nestedResultWire struct {
 
 // MarshalJSON writes the members in declaration order, leaving out the absent ones.
 func (result NestedToolExecutionResult) MarshalJSON() ([]byte, error) {
-	wire := nestedResultWire{TaskId: result.TaskId, IsError: result.IsError, Diagnostics: result.Diagnostics, Usage: result.Usage, DurationMs: result.DurationMs}
+	wire := nestedResultWire{TaskId: result.TaskId, Structured: result.Structured, IsError: result.IsError, Diagnostics: result.Diagnostics, Usage: result.Usage, DurationMs: result.DurationMs}
 	if wire.Diagnostics == nil {
 		wire.Diagnostics = []ToolDiagnostic{}
 	}
@@ -39,6 +40,7 @@ func (result *NestedToolExecutionResult) UnmarshalJSON(data []byte) error {
 	var wire struct {
 		TaskId           TaskId           `json:"taskId"`
 		StructuredOutput json.RawMessage  `json:"structuredOutput"`
+		Structured       bool             `json:"structured"`
 		IsError          bool             `json:"isError"`
 		Details          json.RawMessage  `json:"details"`
 		Diagnostics      []ToolDiagnostic `json:"diagnostics"`
@@ -48,7 +50,7 @@ func (result *NestedToolExecutionResult) UnmarshalJSON(data []byte) error {
 	if err := jsstring.UnmarshalKeepingSurrogates(data, &wire); err != nil {
 		return err
 	}
-	*result = NestedToolExecutionResult{TaskId: wire.TaskId, IsError: wire.IsError, Diagnostics: wire.Diagnostics, Usage: wire.Usage, DurationMs: wire.DurationMs}
+	*result = NestedToolExecutionResult{TaskId: wire.TaskId, Structured: wire.Structured, IsError: wire.IsError, Diagnostics: wire.Diagnostics, Usage: wire.Usage, DurationMs: wire.DurationMs}
 	if wire.StructuredOutput != nil {
 		value, err := decodeJsonValue(wire.StructuredOutput)
 		if err != nil {

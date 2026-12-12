@@ -546,6 +546,7 @@ func (s *Scheduler) track(prev *jv.Object, rec *jv.Object) {
 		n := nodeOf(rec)
 		s.live.delete(id)
 		s.sleeping.Delete(id)
+		s.gateWoken.Delete(id)
 		s.intent.Delete(id)
 		s.runnable.Delete(id)
 		s.finalizeChecks.Delete(id)
@@ -591,6 +592,7 @@ func (s *Scheduler) track(prev *jv.Object, rec *jv.Object) {
 	} else {
 		s.sleeping.Delete(id)
 	}
+	s.gateWoken.Delete(id)
 }
 
 // relist lists start under its parent node in below while it is a live task or has nodes listed below it, and unlists it

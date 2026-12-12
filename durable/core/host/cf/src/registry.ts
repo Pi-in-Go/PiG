@@ -3,12 +3,13 @@
 // issued under an older snapshot still resolves after a reload (spec §7.5: handover at the next phase boundary).
 
 /** What the host needs of a tool, section, hook or task definition: structural, so the pi-durable types and plain objects fit. */
-export type HostTool = { name: string; description?: string; parameters?: unknown; constrainedSampling?: unknown; replay?: "safe" | "unsafe"; executionMode?: string; outputLimits?: unknown; callers?: readonly ("model" | "tools")[]; deferred?: true; structuredOutputSchema?: unknown; prepareArguments?: (args: unknown) => unknown; execute: (...args: any[]) => unknown }
+export type HostToolNamespace = { readonly name: string; readonly description: string; readonly instructions?: string; readonly pending?: boolean }
+export type HostTool = { name: string; description?: string; parameters?: unknown; constrainedSampling?: unknown; replay?: "safe" | "unsafe"; executionMode?: string; outputLimits?: unknown; callers?: readonly ("model" | "tools")[]; deferred?: true; structuredOutputSchema?: unknown; prepareArguments?: (args: unknown) => unknown; namespace?: HostToolNamespace; execute: (...args: any[]) => unknown }
 export type HostSection = { key: string; tag?: boolean; render: (...args: any[]) => unknown }
 export type HostHook = { task: string; handlers: Record<string, ((...args: any[]) => unknown) | undefined> }
 export type HostWrap = { kind: "tool"; tool: string; wrap: (tool: any) => any } | { kind: "section"; section: string; wrap: (section: any) => any }
 export type HostTask = { definition: { name: string; version?: number; phases?: Record<string, unknown>; abort?: unknown; [key: string]: unknown } }
-export type HostExtension = { name: string; tools?: readonly HostTool[]; sections?: readonly HostSection[]; hooks?: readonly HostHook[]; wraps?: readonly HostWrap[]; tasks?: readonly HostTask[] }
+export type HostExtension = { name: string; namespace?: HostToolNamespace; namespaces?: readonly HostToolNamespace[]; tools?: readonly HostTool[]; sections?: readonly HostSection[]; hooks?: readonly HostHook[]; wraps?: readonly HostWrap[]; tasks?: readonly HostTask[] }
 
 export interface HostRegistrySource {
   snapshot(): { installed(): readonly HostExtension[]; task(name: string): HostTask | undefined; tasks(): readonly HostTask[] }

@@ -94,7 +94,7 @@ const ATTEMPT_DELTA = `[["s",["generation"],{"attempt":1}]]`
 /** The pi.live document's version at the pin (harness/live.ts `LiveDoc`): 4, with `run.turns` and `run.first`, `trigger` for a compaction's reason, and `from` on retry backoff. */
 const LIVE_VERSION = 4
 /** The task definitions' versions at the pin (GenerationTask in generation.ts, ToolTask in tool.ts). */
-const TASK_VERSION: Record<string, number> = { "pi.generation": 3, "pi.tool": 4 }
+const TASK_VERSION: Record<string, number> = { "pi.generation": 3, "pi.tool": 5 }
 /** A delta that sets pi.live's `generation` (the attempt, and the retry a failed attempt waits for). */
 const generationDelta = (generation: Rec) => `[["s",["generation"],${JSON.stringify(generation)}]]`
 const INTERRUPTED_REQUEST = (attempt: number) => `The host stopped while the model was answering, on attempt ${attempt}`

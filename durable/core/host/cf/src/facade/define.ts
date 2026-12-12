@@ -18,6 +18,6 @@ export function hookTask(task: { definition: { name: string } }, input: unknown)
 /** The built-in tasks the core runs. Extensions name them in `hook()` and read their results; the phases live in the core. */
 const builtin = (name: string, version = 1) => ({ definition: { name, version } })
 export const GenerationTask = builtin("pi.generation", 3)
-/** tool.ts ToolTask, version 4: version 1 had only model-issued calls, so its input becomes `{ kind: "model", ...input }`; version 3 added `unoffered`; version 4 (Pi v1.6.0) added `parked`. The checkpoint stays. */
-export const ToolTask = { definition: { name: "pi.tool", version: 4, initial: () => ({ phase: "call" }), migrate: (input: unknown, checkpoint: unknown, fromVersion: number) => ({ input: fromVersion === 1 ? { kind: "model", ...(input as object) } : input, checkpoint }) } }
+/** tool.ts ToolTask, version 5: version 1 had only model-issued calls, so its input becomes `{ kind: "model", ...input }`; version 3 added `unoffered`; version 4 (Pi v1.6.0) added `parked`; version 5 (Pi v1.10.0) added nested `namespace` and checkpoint `tool`. The checkpoint stays. */
+export const ToolTask = { definition: { name: "pi.tool", version: 5, initial: () => ({ phase: "call" }), migrate: (input: unknown, checkpoint: unknown, fromVersion: number) => ({ input: fromVersion === 1 ? { kind: "model", ...(input as object) } : input, checkpoint }) } }
 export const CompactionTask = builtin("pi.compaction")
