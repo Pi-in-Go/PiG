@@ -47,23 +47,52 @@ func qwenTokenPlanModels(ctx *ProviderContext, source, baseURL string, modelIds 
 			return modelIds == nil || modelIds[model.ID]
 		},
 		Map: func(model ChatModel, source *ModelsDevModel) (ChatModel, error) {
-			thinkingLevelMap := GetEffortThinkingLevelMap(source.ReasoningOptions)
-			if thinkingLevelMap == nil && qwenTokenPlanReasoningEffortFallbackModelIDs[model.Str("id")] {
+			options := source.ReasoningOptions
+			effortLevels := GetEffortThinkingLevelMap(options)
+			// The qwen format turns thinking off with enable_thinking: false, not with a reasoning_effort value,
+			// so a model with the toggle supports off even when its effort values lack "none" (#12996).
+			var thinkingLevelMap *Obj
+			if effortLevels != nil {
+				if v, ok := effortLevels.Get("off"); ok && v == nil && hasToggleOption(options) {
+					thinkingLevelMap = effortLevels.Clone()
+					thinkingLevelMap.Delete("off")
+				} else {
+					thinkingLevelMap = effortLevels
+				}
+			} else if qwenTokenPlanReasoningEffortFallbackModelIDs[model.Str("id")] {
 				thinkingLevelMap = qwenTokenPlanFallbackThinkingLevels()
 			}
-			var compat *Obj
 			if thinkingLevelMap != nil {
-				compat = qwenTokenPlanCompat()
-			} else {
-				compat = Spread(qwenTokenPlanCompat(), O("supportsReasoningEffort", false))
+				return Spread(model, O("compat", qwenTokenPlanCompat(), "thinkingLevelMap", thinkingLevelMap)), nil
 			}
-			out := Spread(model, O("compat", compat))
-			if thinkingLevelMap != nil {
-				out.Set("thinkingLevelMap", thinkingLevelMap)
+			// Toggle-only models otherwise think up to the whole response limit. thinking_budget caps them; it is
+			// only for models without effort levels, because the gateway rejects it next to reasoning_effort
+			// (#12996). Kimi's entries list a budget without a range and stay uncapped until verified.
+			compat := Spread(qwenTokenPlanCompat(), O("supportsReasoningEffort", false))
+			if hasBudgetRangeOption(options) {
+				compat.Set("thinkingTokenBudgetField", "thinking_budget")
 			}
-			return out, nil
+			return Spread(model, O("compat", compat)), nil
 		},
 	})
+}
+
+func hasToggleOption(options []ModelsDevReasoningOption) bool {
+	for _, option := range options {
+		if option.Type == "toggle" {
+			return true
+		}
+	}
+	return false
+}
+
+func hasBudgetRangeOption(options []ModelsDevReasoningOption) bool {
+	for _, option := range options {
+		if option.Type == "budget_tokens" && option.Max != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func qwenCompletionsCompat() *Obj { return O("supportsStrictMode", true) }

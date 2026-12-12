@@ -24,6 +24,7 @@ var openaiShortContextCappedModelIDs = map[string]bool{
 	"gpt-6.1-terra": true,
 	"gpt-6.2-astra": true,
 	"gpt-6.2-sol":   true,
+	"gpt-6.3-astra": true,
 }
 
 var openaiLongContextPricingModelIDs = func() map[string]bool {

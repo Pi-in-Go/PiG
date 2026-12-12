@@ -22,6 +22,8 @@ type API interface {
 	GetActiveTools() []string
 	SetActiveTools(names []string)
 	GetMcpServers() []extension.RegisteredMcpServer
+	RegisterPendingNamespace(namespace extension.ToolNamespace, ready *extension.PendingNamespaceReady)
+	GetPendingNamespaces() []extension.PendingNamespace
 	RegisterToolRenderer(resolver extension.ToolRendererResolver)
 }
 
@@ -47,6 +49,12 @@ func (h apiHost) GetAllTools() []extension.ToolInfo              { return h.api.
 func (h apiHost) GetActiveTools() []string                       { return h.api.GetActiveTools() }
 func (h apiHost) SetActiveTools(names []string)                  { h.api.SetActiveTools(names) }
 func (h apiHost) GetMcpServers() []extension.RegisteredMcpServer { return h.api.GetMcpServers() }
+func (h apiHost) RegisterPendingNamespace(namespace extension.ToolNamespace, ready *extension.PendingNamespaceReady) {
+	h.api.RegisterPendingNamespace(namespace, ready)
+}
+func (h apiHost) GetPendingNamespaces() []extension.PendingNamespace {
+	return h.api.GetPendingNamespaces()
+}
 
 // providerKeys is the part of the session's model registry that resolves the token of a provider (`/login <provider>`).
 type providerKeys interface {

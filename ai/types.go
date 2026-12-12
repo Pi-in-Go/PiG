@@ -859,7 +859,9 @@ type StreamOptions struct {
 	Fetch *http.Client `json:"-"`
 	// AnthropicClient replaces the Anthropic Messages provider's client construction entirely: the provider sends its request through it and skips federation, OAuth and API-key header assembly, as Pi's `AnthropicOptions.client` does (anthropic-messages.ts:286-290, 607-609). Other providers ignore it.
 	AnthropicClient AnthropicClient `json:"-"`
-	MaxTokens       int
+	// ClaudeCodeToolNames controls whether Anthropic OAuth (Claude Pro/Max) requests send tools under Claude Code's names (`bash` as `Bash`, `read` as `Read`, ...) and map reply tool calls back. Nil defaults to true (anthropic-messages.ts:AnthropicOptions.claudeCodeToolNames).
+	ClaudeCodeToolNames *bool `json:"claudeCodeToolNames,omitempty"`
+	MaxTokens           int
 	// Region selects the Bedrock request region. An inference-profile ARN's embedded region takes precedence.
 	Region string `json:"region,omitempty"`
 	// Profile selects the AWS shared credentials profile for a Bedrock request.

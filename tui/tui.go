@@ -951,7 +951,10 @@ type TuiMainScreen struct {
 	windowVersion   uint64
 	resetInComposed bool
 	// resetResolve is how resetInPrev's fake cursors were resolved.
-	resetResolve fakeCursorResolution
+	resetResolve            fakeCursorResolution
+	resetShowHardwareCursor bool
+	// resetLinesBuilt counts lines rebuilt by applyLineResetsCachedWithCursor (not reused from cache).
+	resetLinesBuilt int
 
 	// logDirectory mirrors upstream TuiBase.logDirectory: the directory for
 	// the differential-render overflow crash log. Empty falls back to the OS
@@ -2502,6 +2505,7 @@ func (t *TuiMainScreen) applyLineResetsCachedWithCursor(lines []string, cursorRo
 		} else if resolve {
 			line = widthx.ResolveFakeCursorLine(line, t.showHardwareCursor)
 		}
+		t.resetLinesBuilt++
 		out[i] = widthx.ApplyLineReset(stripOsc133ZonePrefix(line))
 		if ids := extractKittyImageIDs(out[i]); len(ids) > 0 {
 			if kittyIDs == nil {
@@ -2559,18 +2563,19 @@ func (t *TuiMainScreen) drawFrame(gate frameGate) (began bool) {
 	if composed || t.resetInComposed {
 		kept = 0
 	}
+	showHardwareCursor := t.showHardwareCursor
 	resolution := fakeCursorsResolved
 	if unresolved {
 		resolution = fakeCursorsByResets
-		if t.showHardwareCursor {
+		if showHardwareCursor {
 			resolution = fakeCursorsByResetsWithHardwareCursor
 		}
 	}
 	// The last frame's results hold for this frame's equal input only when its fake cursors were resolved the same way.
-	if resolution != t.resetResolve {
+	if resolution != t.resetResolve || showHardwareCursor != t.resetShowHardwareCursor {
 		kept, intact = 0, false
 	}
-	t.windowVersion, t.resetInComposed, t.resetResolve = rootVersion, composed, resolution
+	t.windowVersion, t.resetInComposed, t.resetResolve, t.resetShowHardwareCursor = rootVersion, composed, resolution, showHardwareCursor
 	// The differential scan starts where this frame's lines may first differ
 	// from the last frame's when the last frame's are the reset cache's.
 	diffFrom := 0
@@ -2677,17 +2682,13 @@ func (t *TuiMainScreen) drawFrame(gate frameGate) (began bool) {
 	}
 
 	// Find first/last changed buffer rows.
+	// A missing row differs from every line, also from an empty one, so added and removed rows count as changed (tui-main-screen.ts #12991).
 	firstChanged, lastChanged := -1, -1
 	maxLen := max(len(t.prevLines), len(newLines))
 	for i := diffFrom; i < maxLen; i++ {
-		var oldL, newL string
-		if i < len(t.prevLines) {
-			oldL = t.prevLines[i]
-		}
-		if i < len(newLines) {
-			newL = newLines[i]
-		}
-		if oldL != newL {
+		oldExists := i < len(t.prevLines)
+		newExists := i < len(newLines)
+		if oldExists != newExists || t.prevLines[i] != newLines[i] {
 			if firstChanged == -1 {
 				firstChanged = i
 			}
@@ -2695,12 +2696,6 @@ func (t *TuiMainScreen) drawFrame(gate frameGate) (began bool) {
 		}
 	}
 	appendedLines := len(newLines) > len(t.prevLines)
-	if appendedLines {
-		if firstChanged == -1 {
-			firstChanged = len(t.prevLines)
-		}
-		lastChanged = len(newLines) - 1
-	}
 
 	if renderCaptureOn() && len(newLines) != len(t.prevLines) {
 		appendRenderCapture(t.prevLines, newLines, firstChanged, lastChanged, hardwareCursorRow, prevViewportTop, height)
@@ -3137,9 +3132,12 @@ func (t *TuiMainScreen) CaptureRenderState() TuiMainScreenRenderState {
 	}
 }
 
+// redrawLine stands for a row whose terminal content is unknown: no rendered line equals it, so the next frame redraws the row.
+const redrawLine = "\x1b_pi:redraw\x07"
+
 // RestoreRenderState restores a previously captured render state so the next
 // differential render is computed against the pre-switch screen. Image lines are
-// blanked and the Kitty image-id set is cleared, since those images are no longer
+// replaced with redrawLine and the Kitty image-id set is cleared, since those images are no longer
 // on the terminal after the switch. Mirrors upstream
 // TuiMainScreen.restoreRenderState.
 func (t *TuiMainScreen) RestoreRenderState(state TuiMainScreenRenderState) {
@@ -3148,12 +3146,19 @@ func (t *TuiMainScreen) RestoreRenderState(state TuiMainScreenRenderState) {
 	restored := make([]string, len(state.PreviousLines))
 	for i, line := range state.PreviousLines {
 		if IsImageLine(line) {
-			restored[i] = ""
+			restored[i] = redrawLine
 			continue
 		}
 		restored[i] = line
 	}
 	t.prevLines = restored
+	t.resetInPrev = nil
+	t.resetOutPrev = nil
+	t.resetOutWork = nil
+	t.resetAgree = 0
+	t.resetHasCursor = false
+	t.resetKittyIDs = nil
+	t.resetKittyWork = nil
 	t.previousKittyImageIDs = nil
 	t.prevWidth = state.PreviousWidth
 	t.prevHeight = state.PreviousHeight

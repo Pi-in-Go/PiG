@@ -2882,7 +2882,9 @@ def _config_home() -> str:
         return _expand_home(pig_home)
     xdg = os.environ.get("XDG_CONFIG_HOME", "")
     if xdg:
-        return _join(_expand_home(xdg), "pig")
+        base = _expand_home(xdg)
+        if os.path.isabs(base):
+            return _join(base, "pig")
     return _join(_home_directory(), ".pig")
 
 

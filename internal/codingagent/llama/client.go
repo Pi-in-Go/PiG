@@ -92,10 +92,18 @@ type LlamaModelInfo struct {
 	Meta *LlamaModelMeta
 }
 
+// LlamaChatTemplateCaps mirrors LlamaServerProps.chat_template_caps.
+type LlamaChatTemplateCaps struct {
+	// ReasoningEffortLevels are the reasoning effort levels the chat template renders distinctly, lowest first.
+	// Reported since ggml-org/llama.cpp#31271; older servers omit it.
+	ReasoningEffortLevels []string
+}
+
 // LlamaServerProps mirrors the /props fields upstream reads.
 type LlamaServerProps struct {
-	ModelsAutoload bool
-	ChatTemplate   string
+	ModelsAutoload   bool
+	ChatTemplate     string
+	ChatTemplateCaps *LlamaChatTemplateCaps
 }
 
 // LlamaModelEvent mirrors one /models/sse event.
@@ -432,6 +440,19 @@ func (c *LlamaClient) Props(ctx context.Context, model string) (LlamaServerProps
 		props.ModelsAutoload = autoload == true
 	}
 	props.ChatTemplate, _ = stringField(payload, "chat_template")
+	if caps, ok := objectField(payload, "chat_template_caps"); ok {
+		if rawLevels, ok := objectField(caps, "reasoning_effort_levels"); ok {
+			if list, ok := rawLevels.([]any); ok {
+				levels := make([]string, 0, len(list))
+				for _, item := range list {
+					if level, ok := item.(string); ok {
+						levels = append(levels, level)
+					}
+				}
+				props.ChatTemplateCaps = &LlamaChatTemplateCaps{ReasoningEffortLevels: levels}
+			}
+		}
+	}
 	return props, nil
 }
 

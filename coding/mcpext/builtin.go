@@ -136,3 +136,11 @@ func (a *piAdapter) GetActiveTools() []string { return a.pi.GetActiveTools() }
 func (a *piAdapter) SetActiveTools(names []string) { a.pi.SetActiveTools(names) }
 
 func (a *piAdapter) GetMcpServers() []extension.RegisteredMcpServer { return a.pi.GetMcpServers() }
+
+func (a *piAdapter) RegisterPendingNamespace(namespace extension.ToolNamespace, ready *extension.PendingNamespaceReady) {
+	a.pi.RegisterPendingNamespace(namespace, ready)
+}
+
+func (a *piAdapter) GetPendingNamespaces() []extension.PendingNamespace {
+	return a.pi.GetPendingNamespaces()
+}

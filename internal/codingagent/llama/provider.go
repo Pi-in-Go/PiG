@@ -37,14 +37,59 @@ const llamaCppClassifyAPI = "llama-cpp-classify"
 const typesafeSystemOneAPI = "typesafe-system-one"
 
 // ThinkingLevelMap mirrors the thinkingLevelMap object toPiModel builds, in
-// upstream key order; nil entries serialize as null.
+// upstream key order; nil entries serialize as null. Off is omitted when nil
+// so a template without a "none" level leaves off unmapped; Max is included
+// (as null when nil) when hasMax is set.
 type ThinkingLevelMap struct {
-	Off     *string `json:"off"`
+	Off     *string `json:"off,omitempty"`
 	Minimal *string `json:"minimal"`
 	Low     *string `json:"low"`
 	Medium  *string `json:"medium"`
 	High    *string `json:"high"`
 	XHigh   *string `json:"xhigh"`
+	Max     *string `json:"max,omitempty"`
+
+	hasMax bool
+}
+
+// MarshalJSON preserves key order and emits `"max": null` for graded templates while omitting `"off"` when unmapped.
+func (m ThinkingLevelMap) MarshalJSON() ([]byte, error) {
+	if m.hasMax || m.Max != nil {
+		//perf:ok cold llama model serialization
+		return json.Marshal(struct {
+			Off     *string `json:"off,omitempty"`
+			Minimal *string `json:"minimal"`
+			Low     *string `json:"low"`
+			Medium  *string `json:"medium"`
+			High    *string `json:"high"`
+			XHigh   *string `json:"xhigh"`
+			Max     *string `json:"max"`
+		}{m.Off, m.Minimal, m.Low, m.Medium, m.High, m.XHigh, m.Max})
+	}
+	//perf:ok cold llama model serialization
+	return json.Marshal(struct {
+		Off     *string `json:"off,omitempty"`
+		Minimal *string `json:"minimal"`
+		Low     *string `json:"low"`
+		Medium  *string `json:"medium"`
+		High    *string `json:"high"`
+		XHigh   *string `json:"xhigh"`
+	}{m.Off, m.Minimal, m.Low, m.Medium, m.High, m.XHigh})
+}
+
+// UnmarshalJSON restores ThinkingLevelMap including whether `"max"` was explicitly present (even as null).
+func (m *ThinkingLevelMap) UnmarshalJSON(data []byte) error {
+	type plain ThinkingLevelMap
+	var decoded plain
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*m = ThinkingLevelMap(decoded)
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(data, &raw) == nil {
+		_, m.hasMax = raw["max"]
+	}
+	return nil
 }
 
 // ModelCost mirrors Model.cost.
@@ -57,13 +102,14 @@ type ModelCost struct {
 
 // ModelCompat mirrors the openai-completions compat object toPiModel builds.
 type ModelCompat struct {
-	SupportsStore            bool   `json:"supportsStore"`
-	SupportsReasoningEffort  bool   `json:"supportsReasoningEffort"`
-	SupportsUsageInStreaming bool   `json:"supportsUsageInStreaming"`
-	SupportsStrictMode       bool   `json:"supportsStrictMode"`
-	MaxTokensField           string `json:"maxTokensField"`
-	ThinkingFormat           string `json:"thinkingFormat,omitempty"`
-	ThinkingTokenBudgetField string `json:"thinkingTokenBudgetField,omitempty"`
+	SupportsStore            bool                                 `json:"supportsStore"`
+	SupportsReasoningEffort  bool                                 `json:"supportsReasoningEffort"`
+	SupportsUsageInStreaming bool                                 `json:"supportsUsageInStreaming"`
+	SupportsStrictMode       bool                                 `json:"supportsStrictMode"`
+	MaxTokensField           string                               `json:"maxTokensField"`
+	ThinkingFormat           string                               `json:"thinkingFormat,omitempty"`
+	ThinkingTokenBudgetField string                               `json:"thinkingTokenBudgetField,omitempty"`
+	ChatTemplateKwargs       map[string]ai.ChatTemplateKwargValue `json:"chatTemplateKwargs,omitempty"`
 }
 
 // Model mirrors the pi-ai Model<"openai-completions"> the provider publishes
@@ -430,37 +476,133 @@ func toPiClassifierModel(entry LlamaCatalogEntry, serverURL string, cachedContex
 	return result
 }
 
-func toPiModel(entry LlamaCatalogEntry, serverURL string, props *LlamaServerProps, cachedContextWindow int) Model {
+// llamaThinking holds the fields of a chat model that say whether it thinks and how Pi asks for it.
+type llamaThinking struct {
+	reasoning                bool
+	thinkingLevelMap         *ThinkingLevelMap
+	supportsReasoningEffort  bool
+	thinkingFormat           string
+	thinkingTokenBudgetField string
+	chatTemplateKwargs       map[string]ai.ChatTemplateKwargValue
+}
+
+// effortLevels are Pi's thinking levels above `off`, spelled as llama.cpp's `reasoning_effort` values.
+var effortLevels = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+
+// effortKwargs returns template kwargs for a template with effort levels, as llama-ui sends them.
+// `enable_thinking` is explicit, so a level turns thinking on even where the server or preset sets
+// `reasoning = off`; llama.cpp's top-level `reasoning_effort` only ever turns it off. The effort is
+// the level mapped through `thinkingLevelMap`, and absent for off unless the map gives one.
+func effortKwargs() map[string]ai.ChatTemplateKwargValue {
+	return map[string]ai.ChatTemplateKwargValue{
+		"enable_thinking":  map[string]any{"$var": "thinking.enabled"},
+		"reasoning_effort": map[string]any{"$var": "thinking.effort"},
+	}
+}
+
+// thinkingFromProps derives how a model thinks from its `/props`. A template that renders distinct
+// effort levels gets exactly those levels through `chat_template_kwargs`. For off it gets
+// `reasoning_effort: "none"` only when it renders "none" as a level of its own, which is what
+// llama.cpp does for a top-level "none". A template that only reads `enable_thinking` gets on and
+// off (and budgeted levels per D90). Older servers report no effort levels, so their thinking
+// models also take this path.
+func thinkingFromProps(props LlamaServerProps) llamaThinking {
+	var levels []string
+	if props.ChatTemplateCaps != nil {
+		levels = props.ChatTemplateCaps.ReasoningEffortLevels
+	}
+	hasEffort := slices.ContainsFunc(effortLevels, func(level string) bool {
+		return slices.Contains(levels, level)
+	})
+	if hasEffort {
+		levelPtr := func(name string) *string {
+			if slices.Contains(levels, name) {
+				return new(name)
+			}
+			return nil
+		}
+		// `off: null` would hide off, so a template without a "none" level leaves off unmapped.
+		m := &ThinkingLevelMap{
+			Off:     levelPtr("none"),
+			Minimal: levelPtr("minimal"),
+			Low:     levelPtr("low"),
+			Medium:  levelPtr("medium"),
+			High:    levelPtr("high"),
+			XHigh:   levelPtr("xhigh"),
+			Max:     levelPtr("max"),
+			hasMax:  true,
+		}
+		return llamaThinking{
+			reasoning:               true,
+			thinkingLevelMap:        m,
+			supportsReasoningEffort: false,
+			thinkingFormat:          "chat-template",
+			chatTemplateKwargs:      effortKwargs(),
+		}
+	}
+	if strings.Contains(props.ChatTemplate, "enable_thinking") {
+		// pig divergence (D90): Pi maps only off and medium and sends no budget. Every budgeted level is offered and sends its thinking_budget_tokens; xhigh would send high's budget, so it stays unsupported.
+		off, minimal, low, medium, high := "off", "minimal", "low", "medium", "high"
+		return llamaThinking{
+			reasoning:                true,
+			thinkingLevelMap:         &ThinkingLevelMap{Off: &off, Minimal: &minimal, Low: &low, Medium: &medium, High: &high},
+			supportsReasoningEffort:  false,
+			thinkingFormat:           "qwen-chat-template",
+			thinkingTokenBudgetField: "thinking_budget_tokens",
+		}
+	}
+	return llamaThinking{}
+}
+
+// storedThinking extracts the thinking fields of a stored catalog entry.
+func storedThinking(model Model) llamaThinking {
+	var levelMap *ThinkingLevelMap
+	if model.ThinkingLevelMap != nil {
+		copied := *model.ThinkingLevelMap
+		levelMap = &copied
+	}
+	return llamaThinking{
+		reasoning:                model.Reasoning,
+		thinkingLevelMap:         levelMap,
+		supportsReasoningEffort:  model.Compat.SupportsReasoningEffort,
+		thinkingFormat:           model.Compat.ThinkingFormat,
+		thinkingTokenBudgetField: model.Compat.ThinkingTokenBudgetField,
+		chatTemplateKwargs:       maps.Clone(model.Compat.ChatTemplateKwargs),
+	}
+}
+
+func toPiModel(entry LlamaCatalogEntry, serverURL string, thinking llamaThinking, cachedContextWindow int) Model {
 	model := entry.Model
 	contextWindow := contextWindowOf(model, cachedContextWindow)
-	reasoning := props != nil && strings.Contains(props.ChatTemplate, "enable_thinking")
 	inferenceURL, _ := LlamaInferenceURL(serverURL)
 	input := []string{"text"}
 	if model.Architecture.includesInput("image") {
 		input = []string{"text", "image"}
 	}
-	result := Model{
-		ID:            model.ID,
-		Name:          model.ID,
-		API:           openAICompletionsAPI,
-		Provider:      LlamaProviderID,
-		BaseURL:       inferenceURL,
-		Reasoning:     reasoning,
-		Input:         input,
-		ContextWindow: contextWindow,
-		MaxTokens:     contextWindow,
-		Rank:          LlamaModelRank(entry.Kind),
-		Label:         LlamaModelLabel(entry.Kind),
-		Compat:        ModelCompat{SupportsUsageInStreaming: true, MaxTokensField: "max_tokens"},
+	return Model{
+		ID:               model.ID,
+		Name:             model.ID,
+		API:              openAICompletionsAPI,
+		Provider:         LlamaProviderID,
+		BaseURL:          inferenceURL,
+		Reasoning:        thinking.reasoning,
+		ThinkingLevelMap: thinking.thinkingLevelMap,
+		Input:            input,
+		ContextWindow:    contextWindow,
+		MaxTokens:        contextWindow,
+		Rank:             LlamaModelRank(entry.Kind),
+		Label:            LlamaModelLabel(entry.Kind),
+		Compat: ModelCompat{
+			SupportsStore:            false,
+			SupportsReasoningEffort:  thinking.supportsReasoningEffort,
+			SupportsUsageInStreaming: true,
+			SupportsStrictMode:       false,
+			MaxTokensField:           "max_tokens",
+			ThinkingFormat:           thinking.thinkingFormat,
+			ThinkingTokenBudgetField: thinking.thinkingTokenBudgetField,
+			ChatTemplateKwargs:       maps.Clone(thinking.chatTemplateKwargs),
+		},
 	}
-	if reasoning {
-		// pig divergence (D90): Pi maps only off and medium and sends no budget. Every budgeted level is offered and sends its thinking_budget_tokens; xhigh would send high's budget, so it stays unsupported.
-		off, minimal, low, medium, high := "off", "minimal", "low", "medium", "high"
-		result.ThinkingLevelMap = &ThinkingLevelMap{Off: &off, Minimal: &minimal, Low: &low, Medium: &medium, High: &high}
-		result.Compat.ThinkingFormat = "qwen-chat-template"
-		result.Compat.ThinkingTokenBudgetField = "thinking_budget_tokens"
-	}
-	return result
 }
 
 // SetCatalog mirrors LlamaProviderController.setCatalog.
@@ -470,7 +612,7 @@ func (c *LlamaProviderController) SetCatalog(catalog []LlamaModelInfo, serverURL
 	classifiers := make([]ClassifierModel, 0, len(selectable))
 	for _, entry := range selectable {
 		if isChatModel(entry.Model) {
-			models = append(models, toPiModel(entry, serverURL, nil, 0))
+			models = append(models, toPiModel(entry, serverURL, llamaThinking{}, 0))
 		}
 		classifiers = append(classifiers, toPiClassifierModel(entry, serverURL, 0))
 	}
@@ -674,10 +816,12 @@ func restoredModels(stored *ai.ModelsStoreEntry) ([]Model, []ClassifierModel) {
 
 func (c *LlamaProviderController) refreshModels(refresh RefreshModelsContext) error {
 	cachedContextWindows := map[string]int{}
+	cachedThinking := map[string]llamaThinking{}
 	if refresh.Stored != nil {
 		restored, restoredClassifiers := restoredModels(refresh.Stored)
 		for _, model := range restored {
 			cachedContextWindows[model.ID] = model.ContextWindow
+			cachedThinking[model.ID] = storedThinking(model)
 		}
 		for _, model := range restoredClassifiers {
 			cachedContextWindows[model.ID] = model.ContextWindow
@@ -718,7 +862,7 @@ func (c *LlamaProviderController) refreshModels(refresh RefreshModelsContext) er
 	}
 	selectable := selectableEntries(catalog, routerAutoload)
 	chat := slices.DeleteFunc(slices.Clone(selectable), func(entry LlamaCatalogEntry) bool { return !isChatModel(entry.Model) })
-	refreshed, err := classifyModels(ctx, client, chat, serverURL, cachedContextWindows)
+	refreshed, err := classifyModels(ctx, client, chat, serverURL, cachedContextWindows, cachedThinking)
 	if err != nil || ctx.Err() != nil {
 		return err
 	}
@@ -773,7 +917,7 @@ func selectableEntries(catalog []LlamaModelInfo, routerAutoload bool) []LlamaCat
 
 // classifyModels mirrors the Promise.all over selectable models: one joined
 // request per loaded model, results in catalog order, first rejection wins.
-func classifyModels(ctx context.Context, client *LlamaClient, selectable []LlamaCatalogEntry, serverURL string, cachedContextWindows map[string]int) ([]Model, error) {
+func classifyModels(ctx context.Context, client *LlamaClient, selectable []LlamaCatalogEntry, serverURL string, cachedContextWindows map[string]int, cachedThinking map[string]llamaThinking) ([]Model, error) {
 	results := make([]Model, len(selectable))
 	groupCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -781,12 +925,12 @@ func classifyModels(ctx context.Context, client *LlamaClient, selectable []Llama
 	var once sync.Once
 	var firstErr error
 	for index, entry := range selectable {
-		// Only loaded models expose their chat template without side effects. Unloaded autoload presets would need to be
-		// loaded, while querying sleeping models may wake them. Those models remain without thinking support until they
-		// are loaded and a later catalog refresh discovers it. Decision models need no template, and llama.cpp reports
-		// them in the catalog regardless of their status.
-		if entry.Model.Status.Value != LlamaModelStatusLoaded {
-			results[index] = toPiModel(entry, serverURL, nil, cachedContextWindows[entry.Model.ID])
+		// Loaded and sleeping models report their chat template without loading anything: a sleeping
+		// model answers `/props` from the props it cached when it fell asleep, and stays asleep. Unloaded
+		// models would have to load, so they keep the thinking support found while they last ran (#10702).
+		// Decision models need no template, and llama.cpp reports them in the catalog regardless of status.
+		if entry.Model.Status.Value != LlamaModelStatusLoaded && entry.Model.Status.Value != LlamaModelStatusSleeping {
+			results[index] = toPiModel(entry, serverURL, cachedThinking[entry.Model.ID], cachedContextWindows[entry.Model.ID])
 			continue
 		}
 		group.Go(func() {
@@ -795,7 +939,7 @@ func classifyModels(ctx context.Context, client *LlamaClient, selectable []Llama
 				once.Do(func() { firstErr = err; cancel(err) })
 				return
 			}
-			results[index] = toPiModel(entry, serverURL, &props, cachedContextWindows[entry.Model.ID])
+			results[index] = toPiModel(entry, serverURL, thinkingFromProps(props), cachedContextWindows[entry.Model.ID])
 		})
 	}
 	group.Wait()

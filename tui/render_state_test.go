@@ -319,8 +319,8 @@ func TestTUIRestoreRenderStateBlanksImageLines(t *testing.T) {
 
 	tu.mu.Lock()
 	defer tu.mu.Unlock()
-	if tu.prevLines[1] != "" {
-		t.Fatalf("image line was not blanked on restore: %q", tu.prevLines[1])
+	if tu.prevLines[1] != redrawLine {
+		t.Fatalf("image line was not marked with redrawLine on restore: %q", tu.prevLines[1])
 	}
 	if tu.prevLines[0] != "text" || tu.prevLines[2] != "more" {
 		t.Fatalf("non-image lines were altered: %v", tu.prevLines)

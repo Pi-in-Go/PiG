@@ -105,13 +105,17 @@ func discoverContextFiles(cwd, agentDir string, loadProject bool) (loaded []Cont
 			agentDir = absolute
 		}
 	}
-	seen := make(map[string]struct{})
+	// Keyed by real path and platform casing: the agent dir can name an ancestor's
+	// file through a symlink or, on Windows, in different casing (`C:\Temp\demo`
+	// vs `C:\Temp\Demo`), and the same file must be injected only once.
+	seenPathKeys := make(map[string]struct{})
 
 	// 1. Global context from agent config dir.
 	if agentDir != "" {
 		if cf := loadContextFileFromDir(agentDir); cf != nil {
-			if _, dup := seen[cf.Path]; !dup {
-				seen[cf.Path] = struct{}{}
+			pathKey := ResourcePathKey(cf.Path)
+			if _, dup := seenPathKeys[pathKey]; !dup {
+				seenPathKeys[pathKey] = struct{}{}
 				loaded = append(loaded, *cf)
 			}
 		}
@@ -136,17 +140,23 @@ func discoverContextFiles(cwd, agentDir string, loadProject bool) (loaded []Cont
 			if !loadProject && !home.isAncestorHome(dir, cwd) {
 				if path := firstContextFilePathProbed(&probe, dir); path != "" {
 					isShadowed := shadowed != "" && resolvepath.PathsEqual(filepath.Join(canonicalPath(dir), filepath.Base(path)), shadowed)
-					if _, dup := seen[path]; !dup && !isShadowed {
-						seen[path] = struct{}{}
-						skipped = append([]string{path}, skipped...)
+					if !isShadowed {
+						pathKey := ResourcePathKey(path)
+						if _, dup := seenPathKeys[pathKey]; !dup {
+							seenPathKeys[pathKey] = struct{}{}
+							skipped = append([]string{path}, skipped...)
+						}
 					}
 				}
 			} else if cf := loadContextFileProbed(&probe, dir); cf != nil {
 				// upstream: packages/coding-agent/src/core/resource-loader.ts:loadProjectContextFiles compares the directory's real path plus the file name, so a symlinked context file never equals the shadowed path.
 				isShadowed := shadowed != "" && resolvepath.PathsEqual(filepath.Join(canonicalPath(dir), filepath.Base(cf.Path)), shadowed)
-				if _, dup := seen[cf.Path]; !dup && !isShadowed {
-					seen[cf.Path] = struct{}{}
-					ancestors = append([]ContextFile{*cf}, ancestors...)
+				if !isShadowed {
+					pathKey := ResourcePathKey(cf.Path)
+					if _, dup := seenPathKeys[pathKey]; !dup {
+						seenPathKeys[pathKey] = struct{}{}
+						ancestors = append([]ContextFile{*cf}, ancestors...)
+					}
 				}
 			}
 			parent := nodefs.ParentDir(dir, clean)

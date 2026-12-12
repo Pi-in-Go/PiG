@@ -16,6 +16,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/pigsdk"
 	"github.com/Pi-in-Go/PiG/internal/bytesize"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/configroot"
 )
 
 func runExtensionsCommand(args []string) int {
@@ -86,7 +87,7 @@ func runExtensionsCommand(args []string) int {
 		}
 	}
 
-	cacheRoot := filepath.Join(codingagent.ConfigRoot(), "cache")
+	cacheRoot := configroot.CacheRoot(codingagent.ConfigRoot())
 	current, resolutionErrors := currentExtensionCacheRoots(cacheRoot)
 	if command == "prune" {
 		if err := requireCompleteCurrentCacheRoots(resolutionErrors); err != nil {
@@ -181,7 +182,7 @@ var automaticCacheLimit int64 = 5 << 30
 // entries that were in use still records its marker; a failed or cancelled one does not, and runs again at
 // the next start. It runs in the background (startAutomaticExtensionCacheGC), never before pig accepts input.
 func runAutomaticExtensionCacheGC(ctx context.Context, configs []subprocess.ExtConfig) error {
-	cacheRoot := filepath.Join(codingagent.ConfigRoot(), "cache")
+	cacheRoot := configroot.CacheRoot(codingagent.ConfigRoot())
 	if err := os.MkdirAll(cacheRoot, 0o755); err != nil {
 		return err
 	}

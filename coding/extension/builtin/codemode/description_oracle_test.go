@@ -260,7 +260,7 @@ func goDescription(p descriptionProbe) (string, string) {
 	for _, name := range p.Active {
 		active[name] = true
 	}
-	section, _ := codemode.CreateCodemodeSection(tools, active, p.Mode, p.Budget)
+	section, _ := codemode.CreateCodemodeSection(tools, nil, active, p.Mode, p.Budget)
 	return section, ""
 }
 

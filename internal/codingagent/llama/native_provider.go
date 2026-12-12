@@ -130,8 +130,15 @@ func (m Model) aiChatModel() *ai.Model {
 }
 
 func (m *ThinkingLevelMap) levels() ai.ThinkingLevelMap {
-	return ai.ThinkingLevelMap{
-		"off": m.Off, "minimal": m.Minimal, "low": m.Low,
+	out := ai.ThinkingLevelMap{
+		"minimal": m.Minimal, "low": m.Low,
 		"medium": m.Medium, "high": m.High, "xhigh": m.XHigh,
 	}
+	if m.Off != nil {
+		out["off"] = m.Off
+	}
+	if m.hasMax || m.Max != nil {
+		out["max"] = m.Max
+	}
+	return out
 }

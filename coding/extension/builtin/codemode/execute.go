@@ -705,11 +705,12 @@ func Execute(ctx context.Context, toolCallID string, params json.RawMessage, onU
 	for i, tool := range callable {
 		sandboxTools[i] = sandbox.Tool{Name: tool.Name, Description: samples[tool.Name], Execute: run.nestedCall(tool), AwaitsInitiation: true}
 	}
+	pending := createPendingCalls(tc, options, run)
 	deadline := math.Inf(1)
 	if parsed.Options.TimeoutMs != nil {
 		deadline = float64(*parsed.Options.TimeoutMs)
 	}
-	globals := discoveryGlobals(callable, tc)
+	globals := discoveryGlobalsWithPending(callable, pending, tc)
 	if options.Models {
 		if models := modelRuntimeOf(tc); models != nil {
 			var sessionID string
@@ -756,7 +757,11 @@ func Execute(ctx context.Context, toolCallID string, params json.RawMessage, onU
 	if session := sessionOf(tc); session != nil {
 		store = storeOf(session.branch())
 	}
-	result, err := box.Execute(ctx, parsed.Code, sandbox.ExecuteOptions{Store: store})
+	result, err := box.Execute(ctx, parsed.Code, sandbox.ExecuteOptions{
+		Store:             store,
+		PendingNamespaces: pending.names,
+		ExecutePending:    pending.execute,
+	})
 	if err != nil {
 		return agent.AgentToolResult{}, err
 	}

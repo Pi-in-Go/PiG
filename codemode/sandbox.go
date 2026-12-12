@@ -174,6 +174,8 @@ func (s *Sandbox) Execute(ctx context.Context, code string, options ExecuteOptio
 		timeoutMs = options.TimeoutMs
 	}
 	e := newExecution(s, code, timeoutMs, options.Store, append([]Tool(nil), s.tools...), append([]Tool(nil), s.globals...))
+	e.pendingNamespaces = append([]string(nil), options.PendingNamespaces...)
+	e.executePending = options.ExecutePending
 	s.running[e] = struct{}{}
 	s.mu.Unlock()
 	defer func() {

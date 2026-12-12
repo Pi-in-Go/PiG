@@ -10,6 +10,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
+	"github.com/Pi-in-Go/PiG/internal/resolvepath"
 )
 
 // FileMutationQueue serialises concurrent mutations of one file, in the order
@@ -35,15 +36,20 @@ import (
 // before an earlier caller. The chain below removes that race by deciding
 // each caller's position atomically, under q.mu, and having callers wait on
 // a channel handed to them at that moment rather than a second Lock() race.
+type queuedFile struct {
+	path string
+	info os.FileInfo
+}
+
 type FileMutationQueue struct {
 	mu     sync.Mutex
-	chains map[string]chan struct{} // path -> signal closed when its holder's fn returns
-	files  map[string]os.FileInfo
+	chains map[string]chan struct{} // comparison key -> signal closed when its holder's fn returns
+	files  map[string]queuedFile
 }
 
 // NewFileMutationQueue returns a ready-to-use queue.
 func NewFileMutationQueue() *FileMutationQueue {
-	return &FileMutationQueue{chains: make(map[string]chan struct{}), files: make(map[string]os.FileInfo)}
+	return &FileMutationQueue{chains: make(map[string]chan struct{}), files: make(map[string]queuedFile)}
 }
 
 // With runs fn once every mutation registered earlier for the same canonical
@@ -101,35 +107,36 @@ type MutationTicket struct {
 // the reserving goroutine actually runs its mutation.
 func (q *FileMutationQueue) Reserve(filePath string) (*MutationTicket, error) {
 	q.mu.Lock()
-	key, err := canonicalKey(filePath)
+	realPath, key, err := canonicalPathAndKey(filePath)
 	if err != nil {
 		q.mu.Unlock()
 		return nil, err
 	}
 	//perf:ok once per file mutation call, which reads and writes the file; the identity of the file is what D190 orders by
-	info, err := os.Stat(key)
+	info, err := os.Stat(realPath)
 	if err != nil && !isMissingPathError(err) {
 		q.mu.Unlock()
 		return nil, err
 	}
 	info = pinned(info)
 	var prev []<-chan struct{}
-	for path, pending := range q.chains {
-		observed := q.files[path]
+	for pathKey, pending := range q.chains {
+		entry := q.files[pathKey]
+		observed := entry.info
 		if observed == nil && info != nil {
 			// A queued write may have created a file that was missing at registration.
 			//perf:ok only for a queued call whose file was missing when it queued, and only while a call for an existing file is queued behind it
-			observed, _ = os.Stat(path)
+			observed, _ = os.Stat(entry.path)
 			observed = pinned(observed)
 		}
 		// pig divergence (D190): a mutation also waits for earlier mutations of the same existing file reached by another canonical path (a hard link, or a case alias on a case-insensitive filesystem); Pi keys only by realpath, so it runs them at once and one overwrites the other.
-		if path == key || (info != nil && observed != nil && os.SameFile(info, observed)) {
+		if pathKey == key || (info != nil && observed != nil && os.SameFile(info, observed)) {
 			prev = append(prev, pending)
 		}
 	}
 	next := make(chan struct{})
 	q.chains[key] = next
-	q.files[key] = info
+	q.files[key] = queuedFile{path: realPath, info: info}
 	q.mu.Unlock()
 	return &MutationTicket{q: q, key: key, prev: prev, next: next}, nil
 }
@@ -200,23 +207,30 @@ func pinned(info os.FileInfo) os.FileInfo {
 // file that does not exist yet (a fresh write target) has no realpath to
 // resolve. Every other EvalSymlinks error (permission denied, too many
 // levels of symlinks, and so on) propagates, matching upstream's rethrow.
+// Platform casing too: a file that does not exist yet has no real path, so on
+// Windows `a.txt` and `A.txt` would otherwise get separate queues for one file.
 func canonicalKey(p string) (string, error) {
+	_, key, err := canonicalPathAndKey(p)
+	return key, err
+}
+
+func canonicalPathAndKey(p string) (realPath, key string, err error) {
 	abs, err := nodepath.Resolve(p)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	real, err := filepath.EvalSymlinks(abs)
 	if err == nil {
-		return real, nil
+		return real, resolvepath.ComparisonKey(real), nil
 	}
 	if isMissingPathError(err) {
-		return abs, nil
+		return abs, resolvepath.ComparisonKey(abs), nil
 	}
 	// filepath.EvalSymlinks reports a symlink loop with a plain error where realpath rejects with ELOOP.
 	if err.Error() == "EvalSymlinks: too many links" { //portlint:allow erroridentity path/filepath returns an unexported errors.New with this text and no sentinel (symlink.go)
-		return "", &fs.PathError{Op: "realpath", Path: abs, Err: syscall.ELOOP}
+		return "", "", &fs.PathError{Op: "realpath", Path: abs, Err: syscall.ELOOP}
 	}
-	return "", err
+	return "", "", err
 }
 
 // isMissingPathError mirrors upstream's isMissingPathError: only the Node

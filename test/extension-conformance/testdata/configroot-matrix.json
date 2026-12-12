@@ -1,5 +1,5 @@
 {
- "comment": "Shared env matrix for the PiG config root policy: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. Env values: absent = unset, \"\" = set and empty. <HOME> stands for the HOME (USERPROFILE on Windows) of the run; HOME \"\" makes the home directory unavailable. want null = resolution fails. Read by internal/configroot, the Go, Python and Rust SDK tests, the Node getter test and the cross-language comparison in test/extension-conformance. A tilde expansion and the XDG and default joins are lexically cleaned as Go's filepath.Join cleans them (repeated, trailing and . separators, name/..), and an absolute remainder after ~/ stays under the home directory; a literal PIG_HOME is never cleaned.",
+ "comment": "Shared env matrix for the PiG config root policy: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. Env values: absent = unset, \"\" = set and empty. <HOME> stands for the HOME (USERPROFILE on Windows) of the run; HOME \"\" makes the home directory unavailable. want null = resolution fails. Per the XDG Base Directory Specification, a relative XDG_CONFIG_HOME (after ~ expansion) is ignored and falls through to ~/.pig. Read by internal/configroot, the Go, Python and Rust SDK tests, the Node getter test and the cross-language comparison in test/extension-conformance. A tilde expansion and the XDG and default joins are lexically cleaned as Go's filepath.Join cleans them (repeated, trailing and . separators, name/..), and an absolute remainder after ~/ stays under the home directory; a literal PIG_HOME is never cleaned.",
  "cases": [
   {
    "name": "pig-home-absolute",
@@ -112,7 +112,7 @@
    "env": {
     "XDG_CONFIG_HOME": "rel"
    },
-   "want": "rel/pig"
+   "want": "<HOME>/.pig"
   },
   {
    "name": "pig-home-empty-xdg-tilde",
@@ -224,7 +224,7 @@
    "env": {
     "XDG_CONFIG_HOME": "./rel/"
    },
-   "want": "rel/pig"
+   "want": "<HOME>/.pig"
   },
   {
    "name": "gopi-home-is-not-read",
@@ -232,6 +232,14 @@
     "GOPI_HOME": "/srv/gopi"
    },
    "want": "<HOME>/.pig"
+  },
+  {
+   "name": "home-failure-relative-xdg",
+   "env": {
+    "HOME": "",
+    "XDG_CONFIG_HOME": "rel"
+   },
+   "want": null
   }
  ]
 }

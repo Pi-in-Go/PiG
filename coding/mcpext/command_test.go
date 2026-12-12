@@ -391,6 +391,9 @@ func (*sessionStartAPI) GetAllTools() []extension.ToolInfo              { return
 func (*sessionStartAPI) GetActiveTools() []string                       { return nil }
 func (*sessionStartAPI) SetActiveTools([]string)                        {}
 func (*sessionStartAPI) RegisterTool(extension.ToolDefinition)          {}
+func (*sessionStartAPI) RegisterPendingNamespace(extension.ToolNamespace, *extension.PendingNamespaceReady) {
+}
+func (*sessionStartAPI) GetPendingNamespaces() []extension.PendingNamespace { return nil }
 
 func (a *sessionStartAPI) OnSessionStart(handler func(context.Context, extension.SessionStartEvent) error) {
 	a.onSessionStart = handler

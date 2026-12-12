@@ -1,6 +1,7 @@
 package mcpext
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -75,6 +76,10 @@ type Host interface {
 	SetActiveTools(names []string)
 	// GetMcpServers returns the servers extensions registered.
 	GetMcpServers() []extension.RegisteredMcpServer
+	// RegisterPendingNamespace declares a namespace whose tools are still coming until ready settles.
+	RegisterPendingNamespace(namespace extension.ToolNamespace, ready *extension.PendingNamespaceReady)
+	// GetPendingNamespaces returns the namespaces declared with RegisterPendingNamespace that are still pending.
+	GetPendingNamespaces() []extension.PendingNamespace
 }
 
 // EventContext is the extension context an event handler receives.
@@ -553,19 +558,62 @@ func (s *toolSet) names() []string {
 	return slices.Clone(s.order)
 }
 
+// serverNamespace returns the namespace of a server's tools. Its summary comes from the config's
+// description or the server's instructions, known once it connected.
+func serverNamespace(entry McpServerEntry, instructions string) extension.ToolNamespace {
+	return extension.ToolNamespace{
+		Name: mcp.McpNamespace(entry.Name),
+		// `describeNamespace("docs")` finds `mcp__docs` (Pi 1.2.0 extensions/mcp/index.ts:392-394, 24382bed).
+		Aliases:      []string{entry.Name},
+		Description:  truncateChars(mcp.McpServerSummary(entry.Config.Description, instructions), maxServerDescriptionChars),
+		Instructions: instructions,
+	}
+}
+
+// declarePending makes the server's namespace pending while attempt connects it, when some of its
+// tools are not declared to the model: codemode scripts can call them before they are registered,
+// and the call waits. The namespace's ready settles with an error explaining why the tools will not
+// come when the attempt failed or the server needs a sign-in.
+func (e *Extension) declarePending(s *server, attempt <-chan struct{}) {
+	if !hasIndirectTools(s.entry) {
+		return
+	}
+	ready, settle := extension.NewPendingNamespaceReady()
+	e.host.RegisterPendingNamespace(serverNamespace(s.entry, ""), ready)
+	e.background.Go(func() {
+		<-attempt
+		conn := s.connection.Load()
+		if conn != nil {
+			switch conn.State() {
+			case StateFailed:
+				settle(errors.New(firstLine(cmp.Or(conn.Error(), "unknown error"))))
+				return
+			case StateNeedsAuth:
+				settle(fmt.Errorf("it needs a sign-in (/mcp login %s)", s.entry.Name))
+				return
+			}
+		}
+		settle(nil)
+	})
+}
+
+// declarePendingReconnect declares a reconnect pending like a first connect while the server has no
+// tools registered, such as after a failure.
+func (e *Extension) declarePendingReconnect(s *server, attempt <-chan struct{}) {
+	e.toolMu.Lock()
+	hasTools := e.serverTools[s.entry.Name] != nil && len(e.serverTools[s.entry.Name].names()) > 0
+	e.toolMu.Unlock()
+	if !hasTools {
+		e.declarePending(s, attempt)
+	}
+}
+
 // registerTools registers the tools a connection offers. It is the connection's
 // OnTools callback.
 func (e *Extension) registerTools(connection *Connection) {
 	name := connection.Entry.Name
 	entry := e.currentEntry(connection)
-	namespace := extension.ToolNamespace{
-		Name: mcp.McpNamespace(name),
-		// `describeNamespace("docs")` finds `mcp__docs` (Pi 1.2.0 extensions/mcp/index.ts:392-394, 24382bed).
-		Aliases: []string{name},
-		// The `codemode` section lists the namespace with this summary once the server is connected.
-		Description:  truncateChars(mcp.McpServerSummary(entry.Config.Description, connection.Instructions()), maxServerDescriptionChars),
-		Instructions: connection.Instructions(),
-	}
+	namespace := serverNamespace(entry, connection.Instructions())
 
 	e.toolMu.Lock()
 	previous := e.serverTools[name]
@@ -887,7 +935,14 @@ func (e *Extension) reconnectSignedIn(ctx EventContext) {
 	}
 	var wg sync.WaitGroup
 	for _, connection := range signedIn {
-		wg.Go(func() { _ = connection.Reconnect(context.Background()) })
+		done := make(chan struct{})
+		if s := e.findServer(connection.Entry.Name); s != nil {
+			e.declarePendingReconnect(s, done)
+		}
+		wg.Go(func() {
+			defer close(done)
+			_ = connection.Reconnect(context.Background())
+		})
 	}
 	wg.Wait()
 	e.ensureDiscoveryActive(ctx)
@@ -1004,6 +1059,7 @@ func (e *Extension) startConnection(ctx EventContext, s *server, after <-chan st
 		}
 		_, _ = connection.GetClient(context.Background())
 	})
+	e.declarePending(s, ready)
 	return ready
 }
 
@@ -1269,7 +1325,11 @@ func (e *Extension) SignIn(ctx context.Context, name string, prompt McpSignInPro
 	}
 	// The challenge that asked for this sign-in (for example for more scope) is answered.
 	connection.ClearChallenge()
-	if err := connection.Reconnect(ctx); err != nil {
+	done := make(chan struct{})
+	e.declarePendingReconnect(s, done)
+	err = connection.Reconnect(ctx)
+	close(done)
+	if err != nil {
 		return "Signed in, but " + err.Error()
 	}
 	return ""
@@ -1322,6 +1382,7 @@ func (e *Extension) beginReconnect(name string) func(ctx context.Context) string
 	ready := make(chan struct{})
 	s.ready = ready
 	e.mu.Unlock()
+	e.declarePendingReconnect(s, ready)
 	return func(ctx context.Context) string {
 		defer close(ready)
 		if previous != nil {
@@ -1683,6 +1744,9 @@ func (e *Extension) BeforeAgentStart(ctx EventContext, options *extension.BuildS
 			if (tool.Exposure == extension.ToolExposureCodemode || tool.Exposure == extension.ToolExposureDeferred) && tool.Namespace != nil {
 				listed[tool.Namespace.Name] = true
 			}
+		}
+		for _, entry := range e.host.GetPendingNamespaces() {
+			listed[entry.Namespace.Name] = true
 		}
 	}
 	e.waitForDirectServers(ctx)

@@ -6383,7 +6383,10 @@ fn config_home_from(get: impl Fn(&str) -> Option<String>) -> io::Result<String> 
         return expand(root);
     }
     if let Some(root) = var("XDG_CONFIG_HOME") {
-        return Ok(join_clean(&expand(root)?, "pig"));
+        let base = expand(root)?;
+        if std::path::Path::new(&base).is_absolute() || base.starts_with('/') {
+            return Ok(join_clean(&base, "pig"));
+        }
     }
     Ok(join_clean(&home()?, ".pig"))
 }

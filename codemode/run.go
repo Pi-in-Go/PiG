@@ -97,6 +97,7 @@ func (s *Sandbox) Start(ctx context.Context, code string, options RunOptions) (*
 		return nil, errSandboxClosed
 	}
 	e := newExecution(s, code, timeoutMs, options.Store, nil, nil)
+	e.pendingNamespaces = append([]string(nil), options.PendingNamespaces...)
 	e.deterministic = &VmDeterministic{StartedAt: options.StartedAt, Seed: options.Seed}
 	e.control = &options
 	e.startTools, e.startGlobals = tools, globals

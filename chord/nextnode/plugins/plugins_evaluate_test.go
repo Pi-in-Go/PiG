@@ -38,8 +38,13 @@ const evaluateOpsPrelude = `
 	run: (a, hostPackages) => evaluate.evaluateFacet(a.script.built, { hostPackages, plugin: a.script.plugin }),
 	facetOf: async (a) => ops.run(a, await ops.packages(a)),
 	collected: async (ref) => {
+		const { setFlagsFromString } = await import("node:v8");
+		const { runInNewContext } = await import("node:vm");
+		setFlagsFromString("--allow-natives-syntax");
+		const compiled = runInNewContext("(function () { %FinalizeOptimization(); })");
 		for (let round = 0; round < 10 && ref.deref() !== undefined; round++) {
 			await new Promise((resolve) => setImmediate(resolve));
+			compiled();
 			globalThis.gc();
 		}
 		return ref.deref() === undefined;

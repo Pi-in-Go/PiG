@@ -113,6 +113,18 @@ func TestCacheStatsUpstream(t *testing.T) {
 			}
 		}
 	})
+	// #13009 (.upstream/main d71e7d693 packages/coding-agent/test/cache-stats.test.ts)
+	t.Run("does not flag a model switch after a cache warm recorded with the served model ID", func(t *testing.T) {
+		firstServed := cacheStatsAssistant(0, 0, 100000, ai.UsageCost{CacheWrite: .375}, "claude-opus-5.5", 0)
+		firstServed.ResponseModel = "claude-opus-5-5"
+		missMessage := cacheStatsAssistant(0, 0, 110000, ai.UsageCost{CacheWrite: .4125}, "claude-opus-5.5", 600000)
+		missMessage.ResponseModel = "claude-opus-5-5"
+		warm := UsageEntry{Type: "usage", ID: "usage-cache_warm", Timestamp: time.UnixMilli(500000).UTC().Format(time.RFC3339Nano), Kind: "cache_warm", Provider: "test", Model: "claude-opus-5-5", Usage: ai.Usage{CacheRead: 100000, TotalTokens: 100000}}
+		got := cacheStatsSession(t, firstServed, warm).detectCacheMiss(missMessage)
+		if got == nil || got.missedTokens != 100000 || got.modelChanged {
+			t.Fatalf("miss = %+v", got)
+		}
+	})
 	// .upstream/v0.87.1/packages/coding-agent/test/cache-stats.test.ts:164
 	t.Run("returns undefined for healthy turns", func(t *testing.T) {
 		healthy := cacheStatsAssistant(0, 105000, 2000, ai.UsageCost{CacheRead: .0315, CacheWrite: .0075}, "", 120000)

@@ -18,8 +18,9 @@ type VmStartData struct {
 	Code    string          `json:"code"`
 	Tools   []VmStartTool   `json:"tools"`
 	Globals []VmStartGlobal `json:"globals"`
-	// MemoryLimitBytes is the QuickJS heap limit; zero means none (`undefined` upstream, which JSON omits).
-	MemoryLimitBytes uint32 `json:"memoryLimitBytes,omitempty"`
+	// PendingNamespaces are namespaces whose tools may arrive while the script runs: their undeclared members call by name.
+	PendingNamespaces []string `json:"pendingNamespaces,omitempty"`
+	MemoryLimitBytes  uint32   `json:"memoryLimitBytes,omitempty"`
 	// Store is the snapshot for load(): key to JSON text.
 	Store map[string]string `json:"store"`
 	// Deterministic, when set, runs the VM deterministically (Sandbox.Start): UTC, a virtual clock starting at StartedAt (ms

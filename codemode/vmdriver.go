@@ -178,9 +178,13 @@ func (s *vmSession) start(options startVMOptions) {
 	if s.failed(x) {
 		return
 	}
-	toolsArg, globalsArg, storeArg := vm.newString(marshalNoEscape(data.Tools)), vm.newString(marshalNoEscape(data.Globals)), vm.newString(storeJSON(data.Store))
-	api, x := vm.callFunction(prelude, vm.undefined, bridge, toolsArg, globalsArg, storeArg)
-	for _, h := range []uint32{prelude, toolsArg, globalsArg, storeArg} {
+	pending := data.PendingNamespaces
+	if pending == nil {
+		pending = []string{}
+	}
+	toolsArg, globalsArg, storeArg, pendingArg := vm.newString(marshalNoEscape(data.Tools)), vm.newString(marshalNoEscape(data.Globals)), vm.newString(storeJSON(data.Store)), vm.newString(marshalNoEscape(pending))
+	api, x := vm.callFunction(prelude, vm.undefined, bridge, toolsArg, globalsArg, storeArg, pendingArg)
+	for _, h := range []uint32{prelude, toolsArg, globalsArg, storeArg, pendingArg} {
 		vm.free(h)
 	}
 	if s.failed(x) {

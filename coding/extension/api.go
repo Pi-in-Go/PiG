@@ -399,6 +399,16 @@ type API interface {
 	// upstream: types.ts:1196
 	GetAllTools() []ToolInfo
 
+	// RegisterPendingNamespace declares a namespace whose tools are still coming, until `ready` settles,
+	// for example the tools of an MCP server on its first connect. Declaring a name again replaces the
+	// earlier declaration.
+	// upstream: types.ts (registerPendingNamespace)
+	RegisterPendingNamespace(namespace ToolNamespace, ready *PendingNamespaceReady)
+
+	// GetPendingNamespaces returns the namespaces declared with [RegisterPendingNamespace] that are still pending.
+	// upstream: types.ts (getPendingNamespaces)
+	GetPendingNamespaces() []PendingNamespace
+
 	// GetSettings returns a copy of the effective settings (global and project
 	// settings merged, with overrides).
 	// upstream: types.ts:1708 (getSettings)

@@ -12,7 +12,9 @@ var openaiCodexModelList = []struct {
 	id, name      string
 	contextWindow float64
 }{
-	// Context windows are the defaults /backend-api/codex/models returns (checked November 2026).
+	// Context windows are the defaults /backend-api/codex/models returns (checked November 2026; GPT-6.3
+	// Astra December 2026).
+	{"gpt-6.3-astra", "GPT-6.3 Astra", 272000},
 	{"gpt-6.2-astra", "GPT-6.2 Astra", 272000},
 	{"gpt-6.2-sol", "GPT-6.2 Sol", 500000},
 	{"gpt-6.1-sol", "GPT-6.1 Sol", 500000},
@@ -37,6 +39,7 @@ var openaiCodexAdditionalToolsModelIDs = map[string]bool{
 	"gpt-6.1-terra": true,
 	"gpt-6.2-astra": true,
 	"gpt-6.2-sol":   true,
+	"gpt-6.3-astra": true,
 }
 
 func openaiCodex() ProviderDefinition {
