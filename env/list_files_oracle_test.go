@@ -253,18 +253,18 @@ func TestListFilesExcludeSourcesMatchPisDaemon(t *testing.T) {
 		}},
 		{"core.excludesfile in the XDG config", func(t *testing.T, home, root string) {
 			mustDo(os.MkdirAll(filepath.Join(home, "config", "git"), 0o755))
-			mustDo(os.WriteFile(filepath.Join(home, "config", "git", "config"), []byte("[core]\nexcludesFile = "+filepath.Join(home, "xdg-excludes")+"\n"), 0o644))
+			mustDo(os.WriteFile(filepath.Join(home, "config", "git", "config"), []byte("[core]\nexcludesFile = ~/xdg-excludes\n"), 0o644))
 			mustDo(os.WriteFile(filepath.Join(home, "xdg-excludes"), []byte("*.g\n"), 0o644))
 		}},
 		{"GIT_CONFIG_GLOBAL replaces the other configuration", func(t *testing.T, home, root string) {
-			mustDo(os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[core]\nexcludesfile = "+filepath.Join(home, "ignored-excludes")+"\n"), 0o644))
+			mustDo(os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[core]\nexcludesfile = ~/ignored-excludes\n"), 0o644))
 			mustDo(os.WriteFile(filepath.Join(home, "ignored-excludes"), []byte("*.h\n"), 0o644))
-			mustDo(os.WriteFile(filepath.Join(home, "global-config"), []byte("[core]\nexcludesfile = "+filepath.Join(home, "chosen-excludes")+"\n"), 0o644))
+			mustDo(os.WriteFile(filepath.Join(home, "global-config"), []byte("[core]\nexcludesfile = ~/chosen-excludes\n"), 0o644))
 			mustDo(os.WriteFile(filepath.Join(home, "chosen-excludes"), []byte("*.g\n"), 0o644))
 			t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, "global-config"))
 		}},
 		{"the system configuration", func(t *testing.T, home, root string) {
-			mustDo(os.WriteFile(filepath.Join(home, "system-config"), []byte("[core]\nexcludesfile = "+filepath.Join(home, "system-excludes")+"\n"), 0o644))
+			mustDo(os.WriteFile(filepath.Join(home, "system-config"), []byte("[core]\nexcludesfile = ~/system-excludes\n"), 0o644))
 			mustDo(os.WriteFile(filepath.Join(home, "system-excludes"), []byte("*.g\n"), 0o644))
 			t.Setenv("GIT_CONFIG_SYSTEM", filepath.Join(home, "system-config"))
 		}},

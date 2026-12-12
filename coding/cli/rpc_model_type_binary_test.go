@@ -75,7 +75,7 @@ func TestRPCModelObjectsCarryTheRegistryModelType(t *testing.T) {
 		`{"id":"custom","type":"set_model","provider":"custom-typeless","modelId":"typeless-1"}`,
 	}, {
 		`{"id":"custom-state","type":"get_state"}`,
-		`{"id":"radius","type":"set_model","provider":"radius","modelId":"balanced"}`,
+		`{"id":"radius","type":"set_model","provider":"radius","modelId":"deepseek-v4.1-flash"}`,
 	}})
 	modelType := func(id string, raw json.RawMessage) (string, bool) {
 		t.Helper()
@@ -130,13 +130,13 @@ func TestRPCModelObjectsCarryTheRegistryModelType(t *testing.T) {
 			t.Errorf("get_available_models %s/%s: type %q (present %t), want \"chat\"", head.Provider, head.ID, got, ok)
 		}
 	}
-	for _, id := range []string{"custom-typeless/typeless-1", "custom-typeless/written-chat", "radius/balanced"} {
+	for _, id := range []string{"custom-typeless/typeless-1", "custom-typeless/written-chat", "radius/deepseek-v4.1-flash"} {
 		if !listed[id] {
 			t.Errorf("get_available_models does not list %s", id)
 		}
 	}
 	if got, ok := modelType("set_model", responses["radius"]); !ok || got != "chat" {
-		t.Errorf("set_model radius/balanced: type %q (present %t), want \"chat\" (the Radius baseline catalog's)", got, ok)
+		t.Errorf("set_model radius/deepseek-v4.1-flash: type %q (present %t), want \"chat\" (the Radius baseline catalog's)", got, ok)
 	}
 	if got, ok := modelType("set_model", responses["custom"]); ok {
 		t.Errorf("set_model custom-typeless/typeless-1: type %q, want none", got)

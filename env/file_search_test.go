@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -47,8 +49,8 @@ func runMockSearchDaemon(input io.Reader, output io.Writer, token string) int {
 				Kind: daemon.FrameResult,
 				ID:   frame.ID,
 				JSON: daemon.Object{
-					"protocol": 1, "version": "1.9.1", "os": "linux", "arch": "x86_64",
-					"home": "/", "separator": "/", "tmpdir": "/tmp", "cwd": "/",
+					"protocol": 1, "version": "1.9.1", "os": runtime.GOOS, "arch": "x86_64",
+					"home": os.TempDir(), "separator": string(filepath.Separator), "tmpdir": os.TempDir(), "cwd": os.TempDir(),
 					"driveCwds": daemon.Object{}, "pid": os.Getpid(),
 					"features": []string{"search"},
 				},

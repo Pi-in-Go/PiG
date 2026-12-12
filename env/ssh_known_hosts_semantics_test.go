@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
-	"runtime"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -96,6 +96,9 @@ func writeScanSsh(t *testing.T, knownHostsLine string, code int) string {
 // ssh.ts scanHostKey: the key ssh records before authentication is returned even when authentication fails (the SshError is tolerated), with the
 // ssh-keygen fingerprints of the captured file; no recorded key is "No host key received from <host>".
 func TestScanHostKeyReturnsTheRecordedKeyEvenWhenAuthenticationFails(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX /bin/sh")
+	}
 	t.Parallel()
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("ssh-keygen is not installed")

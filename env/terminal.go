@@ -285,11 +285,11 @@ func followTerminal(
 					rows, _ := event["rows"].(float64)
 					//portlint:allow numbers attached offsets and dimensions come from the daemon's kept terminal state
 					attached = &TerminalAttached{
-						From:    int64(from), //portlint:allow numbers daemon wire protocol returns integer byte offset
+						From:    int64(from),    //portlint:allow numbers daemon wire protocol returns integer byte offset
 						Skipped: int64(skipped), //portlint:allow numbers daemon wire protocol returns integer skipped count
-						End:     int64(end), //portlint:allow numbers daemon wire protocol returns integer end offset
-						Cols:    int(cols), //portlint:allow numbers daemon wire protocol returns integer column count
-						Rows:    int(rows), //portlint:allow numbers daemon wire protocol returns integer row count
+						End:     int64(end),     //portlint:allow numbers daemon wire protocol returns integer end offset
+						Cols:    int(cols),      //portlint:allow numbers daemon wire protocol returns integer column count
+						Rows:    int(rows),      //portlint:allow numbers daemon wire protocol returns integer row count
 					}
 				}
 				pid, _ := event["pid"].(float64)
@@ -408,10 +408,10 @@ func ListTerminals(ctx context.Context, connection *Connection, scope string) ([
 			ID:        id,
 			Pid:       int(pid), //portlint:allow numbers daemon wire protocol returns integer pid
 			Tag:       entry["tag"],
-			Cols:      int(cols), //portlint:allow numbers daemon wire protocol returns integer column count
-			Rows:      int(rows), //portlint:allow numbers daemon wire protocol returns integer row count
+			Cols:      int(cols),        //portlint:allow numbers daemon wire protocol returns integer column count
+			Rows:      int(rows),        //portlint:allow numbers daemon wire protocol returns integer row count
 			StartedAt: int64(startedAt), //portlint:allow numbers daemon wire protocol returns integer timestamp
-			End:       int64(end), //portlint:allow numbers daemon wire protocol returns integer end offset
+			End:       int64(end),       //portlint:allow numbers daemon wire protocol returns integer end offset
 			ExitCode:  exitCode,
 		})
 	}
