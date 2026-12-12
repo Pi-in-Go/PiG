@@ -292,18 +292,12 @@ pkg:chord/surfaces#webSurface	chord	no-go-symbol
 pkg:chord/surfaces#webSurface::call:0	chord	child-gap	
 pkg:chord/workers#ProcessLockState	chord	no-go-symbol	
 pkg:chord/workers/child#ProcessLockState	chord	no-go-symbol	
-pkg:codemode/.#CodemodeRunOptions	codemode	child-gap	codemode/types.go#RunOptions
-pkg:codemode/.#CodemodeRunOptions::property:pendingNamespaces	codemode	not-exercised	codemode/types.go#RunOptions.PendingNamespaces
 pkg:codemode/.#findToolNamed	codemode	child-gap	codemode/names.go#FindToolNamed
 pkg:codemode/.#findToolNamed::call:0	codemode	signature-mismatch	codemode/names.go#FindToolNamed
-pkg:codemode/cloudflare#CodemodeRunOptions	codemode	child-gap	codemode/types.go#RunOptions
-pkg:codemode/cloudflare#CodemodeRunOptions::property:pendingNamespaces	codemode	not-exercised	codemode/types.go#RunOptions.PendingNamespaces
 pkg:codemode/cloudflare#findToolNamed	codemode	child-gap	codemode/names.go#FindToolNamed
 pkg:codemode/cloudflare#findToolNamed::call:0	codemode	signature-mismatch	codemode/names.go#FindToolNamed
 pkg:codemode/names#findToolNamed	codemode	child-gap	codemode/names.go#FindToolNamed
 pkg:codemode/names#findToolNamed::call:0	codemode	signature-mismatch	codemode/names.go#FindToolNamed
-pkg:codemode/portable#CodemodeRunOptions	codemode	child-gap	codemode/types.go#RunOptions
-pkg:codemode/portable#CodemodeRunOptions::property:pendingNamespaces	codemode	not-exercised	codemode/types.go#RunOptions.PendingNamespaces
 pkg:codemode/portable#findToolNamed	codemode	child-gap	codemode/names.go#FindToolNamed
 pkg:codemode/portable#findToolNamed::call:0	codemode	signature-mismatch	codemode/names.go#FindToolNamed
 pkg:coding-agent/.#ExtensionAPI	coding-agent	child-gap	coding/extension/api.go#API
@@ -318,18 +312,10 @@ pkg:coding-agent/.#RpcSessionState	coding-agent	child-gap	coding/rpcclient/types
 pkg:coding-agent/.#RpcSessionState::property:model	coding-agent	undecidable	coding/cli/rpc_types.go#RPCSessionState.Model
 pkg:coding-agent/.#ShellConfig	coding-agent	child-gap	internal/codingagent/tools/shell_config.go#ShellConfig
 pkg:coding-agent/.#ShellConfig::property:shell	coding-agent	member-missing	internal/codingagent/tools/shell_config.go#ShellConfig
-pkg:durable/.#Extension	durable	child-gap	durable/harness_types.go#Extension
-pkg:durable/.#Extension::property:namespaces	durable	member-missing	durable/harness_types.go#Extension
-pkg:durable/.#NestedCallOptions	durable	type-mismatch	durable/harness_types.go#NestedCallOptions
-pkg:durable/.#NestedToolExecutionResult	durable	type-mismatch	durable/harness_types.go#NestedToolExecutionResult
 pkg:durable/.#ToolExecutionApi	durable	child-gap	durable/harness_types.go#ToolExecutionApi
 pkg:durable/.#ToolExecutionApi::property:executeTool	durable	child-gap	durable/harness_types.go#ToolExecutionApi.ExecuteTool
 pkg:durable/.#ToolExecutionApi::property:executeTool::call:0	durable	signature-mismatch	durable/harness_types.go#ToolExecutionApi.ExecuteTool
 pkg:durable/.#ToolExecutionApi::property:executeTool::call:1	durable	signature-mismatch	durable/harness_types.go#ToolExecutionApi.ExecuteTool
-pkg:durable/.#ToolNamespace	durable	type-mismatch	durable/harness_types.go#ToolNamespace
-pkg:durable/.#ToolTaskCheckpoint	durable	type-mismatch	durable/harness/tool.go#ToolTaskCheckpoint
-pkg:durable/.#ToolTaskInput	durable	type-mismatch	durable/harness/tool.go#ToolTaskInput
-pkg:durable/codemode#CODEMODE_MODULE_VERSION	durable	type-mismatch	durable/codemode/docs.go#ModuleVersion
 pkg:durable/env#ExecutionEnv	durable	child-gap	durable/env/env.go#ExecutionEnv
 pkg:durable/env#ExecutionEnv::property:flushDir	durable	not-exercised	durable/env/env.go#FileSystem.FlushDir
 pkg:durable/env#ExecutionEnv::property:flushDir::call:0	durable	not-exercised	durable/env/env.go#FileSystem.FlushDir

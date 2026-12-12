@@ -159336,6 +159336,17 @@
       "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#errPendingNamespaceDisconnected",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "errPendingNamespaceDisconnected",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "error"
+      },
+      "shapeHash": "sha256:6320ac68bd22b44fdcc4619eb1bb6166e15ab5fc8e78dbf2401aeda8f9e49a1d"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#errSockRuntimeRemoved",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
       "name": "errSockRuntimeRemoved",
@@ -303106,6 +303117,17 @@
       "shapeHash": "sha256:df15fa996bd9c0282e1eb3d8a3a22605feceab5b5b4c5aa3f9c6c6674bde2c9a"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ancestorContextPathKey",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ancestorContextPathKey",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(cwd string, path string, isSymlink bool, cwdChecked *bool, cwdCanonical *bool) string"
+      },
+      "shapeHash": "sha256:1e131ffed4c49bb7d7b6f6c3ee4b1bbf4c92592f3e6e40a1d46066717d69e28f"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#announcementImage",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "announcementImage",
@@ -313485,9 +313507,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(probe *github.com/Pi-in-Go/PiG/internal/nodefs.PathProbe, dir string) string"
+        "type": "func(probe *github.com/Pi-in-Go/PiG/internal/nodefs.PathProbe, dir string) (string, bool)"
       },
-      "shapeHash": "sha256:0b7bf94ae9818cfb71c75032c2cc71e284055250527970e95dd15b4039107ab2"
+      "shapeHash": "sha256:6f70ac60a6e589e9bf1b2b1378cc59144b95475f5e1749bd4756bb08ce417fcd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#firstLine",
@@ -318050,9 +318072,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(probe *github.com/Pi-in-Go/PiG/internal/nodefs.PathProbe, dir string) *ContextFile"
+        "type": "func(probe *github.com/Pi-in-Go/PiG/internal/nodefs.PathProbe, dir string) (*ContextFile, bool)"
       },
-      "shapeHash": "sha256:4895299f52597a8c56d770fae68bdb7c086924e57460319017c455788ff42bad"
+      "shapeHash": "sha256:543056fed94b47a2b6b778e3ae9c8faf079bebe72a5756103a365967a9d8df70"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#loadHighlightLanguages",

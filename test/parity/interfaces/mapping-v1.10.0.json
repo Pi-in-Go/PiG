@@ -154212,8 +154212,26 @@
     },
     {
       "id": "pkg:codemode/.#CodemodeRunOptions",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:615ac34db0dc79db3a06fd2eb73201af78848651a2ba8c9d31dae8afcf93b278"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:615ac34db0dc79db3a06fd2eb73201af78848651a2ba8c9d31dae8afcf93b278",
+      "rationale": "Derived by the interface gap detector: CodemodeRunOptions is Go codemode/types.go#RunOptions (name rule N4), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/types.go#RunOptions"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:codemode/execution.go#execution.forwardCall"
+      ],
+      "evidence": [
+        "test:codemode/deterministic_test.go#TestDeterministicRunsMakeTheSameCallsAndOutputForTheSameStartSeedAndResults",
+        "test:codemode/deterministic_test.go#TestDeterministicRunsNumberCallsToGlobalsWithToolsAndAnswerErrorsAsRejections",
+        "test:codemode/deterministic_test.go#TestDeterministicRunsRejectRejectionPropertiesThatAreNotAnObjectAndToolsSharingAScriptName"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:codemode/.#CodemodeRunOptions::property:globals",
@@ -154327,8 +154345,23 @@
     },
     {
       "id": "pkg:codemode/.#CodemodeRunOptions::property:pendingNamespaces",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:cfe7020d94048566bc246be60d5ad0137e48d021775ca6544ef9f5968faa0ab5"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:cfe7020d94048566bc246be60d5ad0137e48d021775ca6544ef9f5968faa0ab5",
+      "rationale": "Derived by the interface gap detector: CodemodeRunOptions::property:pendingNamespaces is Go codemode/types.go#RunOptions.PendingNamespaces (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/types.go#RunOptions.PendingNamespaces"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/codemode/call.go#call.execute"
+      ],
+      "evidence": [
+        "test:codemode/pending_namespaces_test.go#TestDeterministicPendingNamespaces"
+      ]
     },
     {
       "id": "pkg:codemode/.#CodemodeRunOptions::property:seed",
@@ -158769,8 +158802,26 @@
     },
     {
       "id": "pkg:codemode/cloudflare#CodemodeRunOptions",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:615ac34db0dc79db3a06fd2eb73201af78848651a2ba8c9d31dae8afcf93b278"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:615ac34db0dc79db3a06fd2eb73201af78848651a2ba8c9d31dae8afcf93b278",
+      "rationale": "Derived by the interface gap detector: CodemodeRunOptions is Go codemode/types.go#RunOptions (name rule N4), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/types.go#RunOptions"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:codemode/execution.go#execution.forwardCall"
+      ],
+      "evidence": [
+        "test:codemode/deterministic_test.go#TestDeterministicRunsMakeTheSameCallsAndOutputForTheSameStartSeedAndResults",
+        "test:codemode/deterministic_test.go#TestDeterministicRunsNumberCallsToGlobalsWithToolsAndAnswerErrorsAsRejections",
+        "test:codemode/deterministic_test.go#TestDeterministicRunsRejectRejectionPropertiesThatAreNotAnObjectAndToolsSharingAScriptName"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:codemode/cloudflare#CodemodeRunOptions::property:globals",
@@ -158884,8 +158935,23 @@
     },
     {
       "id": "pkg:codemode/cloudflare#CodemodeRunOptions::property:pendingNamespaces",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:cfe7020d94048566bc246be60d5ad0137e48d021775ca6544ef9f5968faa0ab5"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:cfe7020d94048566bc246be60d5ad0137e48d021775ca6544ef9f5968faa0ab5",
+      "rationale": "Derived by the interface gap detector: CodemodeRunOptions::property:pendingNamespaces is Go codemode/types.go#RunOptions.PendingNamespaces (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/types.go#RunOptions.PendingNamespaces"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/codemode/call.go#call.execute"
+      ],
+      "evidence": [
+        "test:codemode/pending_namespaces_test.go#TestDeterministicPendingNamespaces"
+      ]
     },
     {
       "id": "pkg:codemode/cloudflare#CodemodeRunOptions::property:seed",
@@ -161326,7 +161392,7 @@
       "id": "pkg:codemode/cloudflare#VmStartData::property:pendingNamespaces",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:fc2e8e7d74c4712ccaf21904902520899373fd53637af01176b8fc7862cb3e14",
-      "rationale": "Derived by the interface gap detector: VmStartData::property:pendingNamespaces is Go codemode/remote_protocol.go#VmStartData.PendingNamespaces (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: VmStartData::property:pendingNamespaces is Go codemode/remote_protocol.go#VmStartData.PendingNamespaces (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "codemode/remote_protocol.go#VmStartData.PendingNamespaces"
       ],
@@ -161339,7 +161405,8 @@
         "call:codemode/execution.go#execution.launch"
       ],
       "evidence": [
-        "reach:codemode/execution.go#execution.launch"
+        "test:codemode/remote_protocol_test.go#TestWireRepliesAndRequestsHaveUpstreamsJSONShape",
+        "test:codemode/wire_oracle_test.go#TestWireBehaviorMatchesPi"
       ]
     },
     {
@@ -163403,8 +163470,26 @@
     },
     {
       "id": "pkg:codemode/portable#CodemodeRunOptions",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:615ac34db0dc79db3a06fd2eb73201af78848651a2ba8c9d31dae8afcf93b278"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:615ac34db0dc79db3a06fd2eb73201af78848651a2ba8c9d31dae8afcf93b278",
+      "rationale": "Derived by the interface gap detector: CodemodeRunOptions is Go codemode/types.go#RunOptions (name rule N4), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/types.go#RunOptions"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:codemode/execution.go#execution.forwardCall"
+      ],
+      "evidence": [
+        "test:codemode/deterministic_test.go#TestDeterministicRunsMakeTheSameCallsAndOutputForTheSameStartSeedAndResults",
+        "test:codemode/deterministic_test.go#TestDeterministicRunsNumberCallsToGlobalsWithToolsAndAnswerErrorsAsRejections",
+        "test:codemode/deterministic_test.go#TestDeterministicRunsRejectRejectionPropertiesThatAreNotAnObjectAndToolsSharingAScriptName"
+      ],
+      "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
     {
       "id": "pkg:codemode/portable#CodemodeRunOptions::property:globals",
@@ -163518,8 +163603,23 @@
     },
     {
       "id": "pkg:codemode/portable#CodemodeRunOptions::property:pendingNamespaces",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:cfe7020d94048566bc246be60d5ad0137e48d021775ca6544ef9f5968faa0ab5"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:cfe7020d94048566bc246be60d5ad0137e48d021775ca6544ef9f5968faa0ab5",
+      "rationale": "Derived by the interface gap detector: CodemodeRunOptions::property:pendingNamespaces is Go codemode/types.go#RunOptions.PendingNamespaces (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "codemode/types.go#RunOptions.PendingNamespaces"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/codemode/call.go#call.execute"
+      ],
+      "evidence": [
+        "test:codemode/pending_namespaces_test.go#TestDeterministicPendingNamespaces"
+      ]
     },
     {
       "id": "pkg:codemode/portable#CodemodeRunOptions::property:seed",
@@ -165809,7 +165909,7 @@
       "id": "pkg:codemode/portable#VmStartData::property:pendingNamespaces",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:fc2e8e7d74c4712ccaf21904902520899373fd53637af01176b8fc7862cb3e14",
-      "rationale": "Derived by the interface gap detector: VmStartData::property:pendingNamespaces is Go codemode/remote_protocol.go#VmStartData.PendingNamespaces (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: VmStartData::property:pendingNamespaces is Go codemode/remote_protocol.go#VmStartData.PendingNamespaces (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "codemode/remote_protocol.go#VmStartData.PendingNamespaces"
       ],
@@ -165822,7 +165922,8 @@
         "call:codemode/execution.go#execution.launch"
       ],
       "evidence": [
-        "reach:codemode/execution.go#execution.launch"
+        "test:codemode/remote_protocol_test.go#TestWireRepliesAndRequestsHaveUpstreamsJSONShape",
+        "test:codemode/wire_oracle_test.go#TestWireBehaviorMatchesPi"
       ]
     },
     {
@@ -215070,7 +215171,7 @@
       "id": "pkg:coding-agent/.#PendingNamespace",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:95f2eaebb36812a035e0f9e41a4dafcf7549c5b9be2b31699095799f668396f9",
-      "rationale": "Derived by the interface gap detector: PendingNamespace is Go coding/extension/tool.go#PendingNamespace (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: PendingNamespace is Go coding/extension/tool.go#PendingNamespace (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "coding/extension/tool.go#PendingNamespace"
       ],
@@ -215083,7 +215184,9 @@
         "call:coding/extension/builtin/codemode/description.go#CreateCodemodeSection"
       ],
       "evidence": [
-        "reach:coding/extension/builtin/codemode/description.go#CreateCodemodeSection"
+        "test:coding/extension/host/subprocess/pending_namespace_wire_test.go#TestPendingNamespaceSettlesOnOwnerDisconnect",
+        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected",
+        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresPendingNamespaceWithSanitizedServerName"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -215091,7 +215194,7 @@
       "id": "pkg:coding-agent/.#PendingNamespace::property:namespace",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:8c11d168e53ba11af7b6deeaf9775e217717064591f5a55a6b3ba84f5e964302",
-      "rationale": "Derived by the interface gap detector: PendingNamespace::property:namespace is Go coding/extension/tool.go#PendingNamespace.Namespace (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: PendingNamespace::property:namespace is Go coding/extension/tool.go#PendingNamespace.Namespace (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "coding/extension/tool.go#PendingNamespace.Namespace"
       ],
@@ -215104,14 +215207,16 @@
         "call:coding/extension/builtin/codemode/description.go#CreateCodemodeSection"
       ],
       "evidence": [
-        "reach:coding/extension/builtin/codemode/description.go#CreateCodemodeSection"
+        "test:coding/extension/host/subprocess/pending_namespace_wire_test.go#TestPendingNamespaceSettlesOnOwnerDisconnect",
+        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected",
+        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresPendingNamespaceWithSanitizedServerName"
       ]
     },
     {
       "id": "pkg:coding-agent/.#PendingNamespace::property:ready",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:60f40f8d44a19c33d91115ea4300195727ce9083a336ddc4158a6e6199f91aa2",
-      "rationale": "Derived by the interface gap detector: PendingNamespace::property:ready is Go coding/extension/tool.go#PendingNamespace.Ready (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: PendingNamespace::property:ready is Go coding/extension/tool.go#PendingNamespace.Ready (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "coding/extension/tool.go#PendingNamespace.Ready"
       ],
@@ -215124,7 +215229,9 @@
         "call:coding/extension/builtin/codemode/run.go#isEntrySettled"
       ],
       "evidence": [
-        "reach:coding/extension/builtin/codemode/run.go#isEntrySettled"
+        "test:coding/extension/host/subprocess/pending_namespace_wire_test.go#TestPendingNamespaceSettlesOnOwnerDisconnect",
+        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected",
+        "test:coding/mcpext/extension_test.go#TestAgentSessionMCPDeclaresPendingNamespaceWithSanitizedServerName"
       ],
       "asyncContract": "An awaited Promise is a blocking Go call that returns the value or error; AbortSignal is the context.Context argument; no detached goroutine."
     },
@@ -249972,8 +250079,25 @@
     },
     {
       "id": "pkg:durable/.#Extension",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:03859cdcf0ec1eb4ffdc1127e995cfba08d47f6190a14ac6f7dd1b72a60a6408"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:03859cdcf0ec1eb4ffdc1127e995cfba08d47f6190a14ac6f7dd1b72a60a6408",
+      "rationale": "Derived by the interface gap detector: Extension is Go durable/harness_types.go#Extension (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness_types.go#Extension"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/codemode/describe.go#NamespacesOf"
+      ],
+      "evidence": [
+        "test:durable/codemode/codemode_pi_oracle_test.go#TestCodemodeDeclarationsMatchPi",
+        "test:durable/examples/spec_usage_upstream_test.go#TestSpecUsageHostSequenceRuns",
+        "test:durable/harness/agent_resolve_pi_oracle_test.go#TestResolveAgentMatchesPi"
+      ]
     },
     {
       "id": "pkg:durable/.#Extension::property:hooks",
@@ -250043,8 +250167,23 @@
     },
     {
       "id": "pkg:durable/.#Extension::property:namespaces",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:409daf80549feef807bd05d4b5ae511299bf3cce6445072c0d0217205e03ad59"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:409daf80549feef807bd05d4b5ae511299bf3cce6445072c0d0217205e03ad59",
+      "rationale": "Derived by the interface gap detector: Extension::property:namespaces is Go durable/harness_types.go#Extension.Namespaces (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness_types.go#Extension.Namespaces"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/harness/namespaces.go#DeclaredNamespaces"
+      ],
+      "evidence": [
+        "reach:durable/harness/namespaces.go#DeclaredNamespaces"
+      ]
     },
     {
       "id": "pkg:durable/.#Extension::property:sections",
@@ -252548,8 +252687,25 @@
     },
     {
       "id": "pkg:durable/.#NestedCallOptions",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:ccb88139b0be9c21f1b7d484fb982844c01738e42529a7e5cdff6bdb1f03ff3a"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:ccb88139b0be9c21f1b7d484fb982844c01738e42529a7e5cdff6bdb1f03ff3a",
+      "rationale": "Derived by the interface gap detector: NestedCallOptions is Go durable/harness_types.go#NestedCallOptions (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness_types.go#NestedCallOptions"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/codemode/call.go#call.callTool"
+      ],
+      "evidence": [
+        "test:durable/core/driver/harness_nested_core_test.go#TestCoreANestedKeyReturnsItsCallAndRecordsUsage",
+        "test:durable/core/driver/harness_nested_slots_core_test.go#TestCoreANestedCallMadeWithProgressFalseCommitsOnlyItsStatus",
+        "test:durable/examples/parallel_children_example_test.go#TestExample42ParallelChildren"
+      ]
     },
     {
       "id": "pkg:durable/.#NestedCallState",
@@ -252597,8 +252753,25 @@
     },
     {
       "id": "pkg:durable/.#NestedToolExecutionResult",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:4a0e3ec83f19ef0047b2eaa73c2e2dbbeb624a00efa12d772c1789dee6b6171b"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:4a0e3ec83f19ef0047b2eaa73c2e2dbbeb624a00efa12d772c1789dee6b6171b",
+      "rationale": "Derived by the interface gap detector: NestedToolExecutionResult is Go durable/harness_types.go#NestedToolExecutionResult (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness_types.go#NestedToolExecutionResult"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/codemode/call.go#call.callTool"
+      ],
+      "evidence": [
+        "test:durable/codemode/codemode_helpers_pi_oracle_test.go#TestCodemodeHelpersMatchPi",
+        "test:durable/core/driver/harness_nested_core_test.go#TestCoreANestedCallToAnUnavailableToolIsAnErrorResult",
+        "test:durable/core/driver/harness_nested_core_test.go#TestCoreANestedCallsStructuredOutput"
+      ]
     },
     {
       "id": "pkg:durable/.#NestedToolSlot",
@@ -257632,7 +257805,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:durable/harness/tool.go#toolApi.MemoCandidate"
+        "call:durable/harness/tool.go#missingTool"
       ],
       "evidence": [
         "test:durable/core/driver/harness_tasks_core_test.go#TestCoreTaskRejectsRuntimeOperationsAfterTheInvocationEndsAndStopsItsWatches",
@@ -259941,8 +260114,25 @@
     },
     {
       "id": "pkg:durable/.#ToolNamespace",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:b8e2b8dbd1706af602830c9cbba9f655714a19db42af0d9543222e0b8a0ffd1b"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:b8e2b8dbd1706af602830c9cbba9f655714a19db42af0d9543222e0b8a0ffd1b",
+      "rationale": "Derived by the interface gap detector: ToolNamespace is Go durable/harness_types.go#ToolNamespace (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness_types.go#ToolNamespace"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/codemode/describe.go#DiscoveryCatalog"
+      ],
+      "evidence": [
+        "test:durable/codemode/describe_pi_oracle_test.go#TestDescribeMatchesPiOnSeededToolSets",
+        "test:durable/codemode/call_replay_pi_test.go#TestDescribeNamespaceListsEveryToolOfItsNamespaceAndMatchesItByIdentifier",
+        "test:durable/codemode/describe_test.go#TestDescribePutsAToolInItsOwnNamespaceOverItsExtensionsAndListsTheToolsNamespacesToo"
+      ]
     },
     {
       "id": "pkg:durable/.#ToolPark",
@@ -260056,13 +260246,47 @@
     },
     {
       "id": "pkg:durable/.#ToolTaskCheckpoint",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:069ef4f059251c1d0887e64047ba2163033716686ea73f36edb6361153a7177c"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:069ef4f059251c1d0887e64047ba2163033716686ea73f36edb6361153a7177c",
+      "rationale": "Derived by the interface gap detector: ToolTaskCheckpoint is Go durable/harness/tool.go#ToolTaskCheckpoint (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness/tool.go#ToolTaskCheckpoint"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/harness/tool.go#cancelTool"
+      ],
+      "evidence": [
+        "test:durable/harness/tool_checkpoint_order_test.go#TestAToolCheckpointKeepsALoneSurrogateInItsArguments",
+        "test:durable/harness/tool_checkpoint_order_test.go#TestAToolCheckpointKeepsItsArgumentsInTheirStoredOrderWhenDecoded",
+        "test:durable/harness/tool_checkpoint_order_test.go#TestAToolCheckpointWithoutArgumentsShowsAnEmptyObject"
+      ]
     },
     {
       "id": "pkg:durable/.#ToolTaskInput",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:f4f064d818171e08251e1528c0937f76b3a6276faa6fd7da5ee196a6cd2eaade"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:f4f064d818171e08251e1528c0937f76b3a6276faa6fd7da5ee196a6cd2eaade",
+      "rationale": "Derived by the interface gap detector: ToolTaskInput is Go durable/harness/tool.go#ToolTaskInput (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/harness/tool.go#ToolTaskInput"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/harness/generation.go#createToolTask"
+      ],
+      "evidence": [
+        "test:durable/harness/tool_nested_records_test.go#TestANestedCallWhoseAdmissionWasCommittingWhenItsCallerReturnedIsAborted",
+        "test:durable/harness/tool_nested_restart_test.go#TestTheSlotsOfNestedCallsAnEarlierAttemptFinishedAreClearedWhenTheRerunMakesNone",
+        "test:durable/harness/tool_nested_test.go#TestANestedCallIsItsOwnToolTaskAndItsResultGoesToTheCaller"
+      ]
     },
     {
       "id": "pkg:durable/.#ToolTaskResult",
@@ -261805,8 +262029,24 @@
     },
     {
       "id": "pkg:durable/codemode#CODEMODE_MODULE_VERSION",
-      "disposition": "pending",
-      "upstreamShapeHash": "sha256:6fc96c4a5a8e27632648317782ef51499f03eff1a9c8ec34c1c5a39af439a35c"
+      "disposition": "ported",
+      "upstreamShapeHash": "sha256:6fc96c4a5a8e27632648317782ef51499f03eff1a9c8ec34c1c5a39af439a35c",
+      "rationale": "Derived by the interface gap detector: CODEMODE_MODULE_VERSION is Go durable/codemode/docs.go#ModuleVersion (name rule N4), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
+      "pigTargets": [
+        "durable/codemode/docs.go#ModuleVersion"
+      ],
+      "layers": {
+        "behavior": "complete",
+        "production": "complete",
+        "shape": "complete"
+      },
+      "production": [
+        "call:durable/codemode/call.go#call.execute"
+      ],
+      "evidence": [
+        "test:durable/codemode/codemode_pi_oracle_test.go#TestCodemodeDeclarationsMatchPi",
+        "test:durable/codemode/constants_test.go#TestExportedConstantsAndDocumentMatchPi"
+      ]
     },
     {
       "id": "pkg:durable/codemode#CODEMODE_TOOL_NAME",

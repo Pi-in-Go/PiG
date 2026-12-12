@@ -301,7 +301,7 @@ Raw PORT_MAP rows: 1262. Breakdown: 129 n/a (designed out) · 92 🟡 partial ·
 - **Four core packages (agent, ai, coding-agent, tui):** 542 / 554 intended-portable files ✅ (97.8%) from 612 rows; 510 behavioral (94.1%), 0 weak-only, 32 untested.
 - **Shipped surface (agent, ai, codemode, coding-agent, mcp, schema, telemetry, tui; coding-agent without ):** 625 / 646 intended-portable files ✅ (96.7%) from 715 rows; 539 behavioral (86.2%), 0 weak-only, 86 untested.
 - **Whole monorepo (12 packages):** 1040 / 1133 intended-portable files ✅ (91.8%) from 1262 rows; 795 behavioral (76.4%), 0 weak-only, 245 untested.
-- **Interface closure:** 15829 of 16222 semantic interface IDs closed (585 designed-out, 393 pending, 15244 ported). A file-level ✅ does not close an interface ID.
+- **Interface closure:** 15843 of 16222 semantic interface IDs closed (585 designed-out, 379 pending, 15258 ported). A file-level ✅ does not close an interface ID.
 
 Behavioral evidence includes paired scenarios and reviewed mutation-proven unit tests; the family table below counts paired scenarios only.
 Weak scenarios not counted as behavioral verification: 4 boot-only, 4 registration-only, 1 smoke-only.
