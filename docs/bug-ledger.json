@@ -16792,6 +16792,32 @@
       "tests": []
     },
     {
+      "id": "BF-4576864",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Add ToolNamespace.Pending, Extension.Namespaces, NestedCallOptions.Namespace, and NestedToolExecutionResult.Structured. - Add harness.DeclaredNamespaces / PendingNamespaces, pending-namespace resolution (FindToolNamed), 60s gate sleep with registry-change wake, and resolved tool name propagation in both durable/harness and durable/core. - Bump durable/codemode ModuleVersion to 3, record pendingNamespaces in start data, pass namespace to ExecuteTool, and read structured from NestedToolExecutionResult.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "pi-port",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "4576864406",
+          "date": "2026-12-12"
+        }
+      ],
+      "tests": [
+        "durable/codemode/constants_test.go::TestExportedConstantsAndDocumentMatchPi",
+        "durable/core/turn/tool_v2_test.go::TestToolTaskRecordIsAVersion2ModelCall",
+        "durable/harness/tool_task_v1_records_test.go::TestAPendingVersion1ToolTaskMigratesAndRunsAsAModelIssuedCall",
+        "durable/harness/tool_task_v1_records_test.go::TestAVersion1ToolTaskInterruptedAfterIntentSettlesInterrupted",
+        "durable/harness/tool_task_v1_records_test.go::TestAVersion2ToolTaskIsReservedUnderVersion5AndRunsAsAModelIssuedCall",
+        "durable/harness/tool_task_v2_test.go::TestToolTaskIsVersion5"
+      ]
+    },
+    {
       "id": "BF-4579493",
       "title": "The terminal's frame and bundle limits count bytes, as Pi's `Buffer.byteLength` checks do, again",
       "symptom": "The terminal's frame and bundle limits count bytes, as Pi's `Buffer.byteLength` checks do, again.",
@@ -18398,6 +18424,25 @@
       "tests": [
         "internal/codingagent/trust_store_multi_oracle_test.go::TestProjectTrustStoreMultiEntryFilesMatchPi"
       ]
+    },
+    {
+      "id": "BF-4b18cd1",
+      "title": "fix(perf,chord): resolve v1.10.0 alloc regressions, binary ceilings, and intl tables",
+      "symptom": "fix(perf,chord): resolve v1.10.0 alloc regressions, binary ceilings, and intl tables",
+      "rootCause": "- internal/codingagent/context_files.go: check cwd canonicality lazily once per walk, use os.Lstat before os.Stat to detect symlinked context files without O(depth^2) EvalSymlinks calls, and collect/reverse ancestor slices instead of repeated prepend allocations. - coding/extension/host/subprocess/host_extension_api.go: reuse a package-level sentinel error and early-return in pendingNamespaceTracker.releaseOwner when no pending namespaces are tracked (0 cold allocs). - chord/next/surfaces/intl_gen.go: remove spurious und locale entry introduced when intl tables were generated without en_US.UTF-8 default locale (ICU 78.3, CLDR 48.0).",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "4b18cd19d4",
+          "date": "2026-12-12"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-4b6e822",
@@ -24986,6 +25031,25 @@
       "tests": [
         "internal/codingagent/interactive_exit_hint_test.go::TestFrontendExitWritesNoResumeHint"
       ]
+    },
+    {
+      "id": "BF-6382b56",
+      "title": "fix(v1.10.0): clear any-trap, lint-rust, pin fixtures, Track-4 goldens, and behavior contracts",
+      "symptom": "fix(v1.10.0): clear any-trap, lint-rust, pin fixtures, Track-4 goldens, and behavior contracts",
+      "rootCause": "- extensions/sdk-rs \u0026 test/extension-conformance/testdata/rust-sdk-fixture: resolve clippy (needless_borrows_for_generic_args, chunks_exact_to_as_chunks, needless_late_init) and rustfmt findings and regenerate extensions/sdk-rs/sdk.zst + bundle_pack.go. - test/parity/ledgers/behavior-contracts.toml \u0026 test/parity/pin-ledgers/v1.10.0/behavior-contracts.toml: update upstream sha256s for init-post-header-order and 4 TUI utils/render contracts and update tui/container/render end anchor after SEGMENT_RESET insertion.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "6382b568be",
+          "date": "2026-12-12"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-6389d44",
