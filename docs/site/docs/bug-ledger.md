@@ -1740,6 +1740,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a30388b](#bf-a30388b) | GPT-5.4 and GPT-5.5 no longer fail with `Missing namespace for function_call` after switching from another… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-a31c30a](#bf-a31c30a) | Extensions: a call that a handler of a TypeScript extension makes just before a reload invalidates the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-a3391bc](#bf-a3391bc) | env: closing a connection at the moment its daemon was being started left that daemon process unreaped, a… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-a368bf8](#bf-a368bf8) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-a3859aa](#bf-a3859aa) | An OpenAI-compatible provider that streams a tool call without an id or a function name (OpenRouter and GLM… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-a397ee9](#bf-a397ee9) | Stopping and continuing `pig` (Ctrl+Z, then `fg`) while it asks for an API key at the login prompt no longer… | PiG's own defect | macOS | 0.8.0 |
 | [BF-a3bfab2](#bf-a3bfab2) | A Radius gateway config cached on an OAuth credential is sanitized as Pi does | PiG's own defect | All platforms | 0.5.0 |
@@ -26492,6 +26493,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `a3391bc58e` (2026-11-12)
 - **Tests:** `env/connection_close_during_start_test.go::TestConnectionWaitsForADaemonItStartedWhileItWasClosed`
 - **Release note:** env: closing a connection at the moment its daemon was being started left that daemon process unreaped, a zombie holding its pipes, until PiG exited. The start that finds the connection closed now waits for the daemon it has just signalled.
+
+### BF-a368bf8
+
+**Fix in shipped code**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix in shipped code
+- **Root cause:** - Suppress startupSplash when PIG_NO_SPLASH or PIG_TEST_FAUX is set, export PIG_NO_SPLASH=1 in internal/testenv.IsolateAgentEnv, and unset both in splash unit tests. - Refresh durable/contract/corpus.toml (U-harness-registry, U-codemode-describe) against .upstream/v1.9.1. - Run make interface-go and make interface-gaps-update. - Fix Windows env tests: USERPROFILE in isolateGitConfiguration, Windows-illegal filenames in list_files_oracle_test.go, filepath.FromSlash in remote_direct_test.go, ENOTDIR check in env/daemon/fs.go fsyncDir, and non-Windows POSIX mode checks in ssh_known_hosts_semantics_test.go.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `a368bf8f8c` (2026-12-11)
+- **Tests:** `env/remote_direct_test.go::TestRemoteExecutionEnvDirectOperations`, `env/ssh_known_hosts_semantics_test.go::TestForgetHostKeyKeepsOtherHostsAndKnownHostsKeepsItsModes`, `internal/codingagent/pig_startup_splash_test.go::TestSplashCommandReplaysOnDemand`, `internal/codingagent/pig_startup_splash_test.go::TestStartupSplashTriggerMatrix`, `tui/markdown_marked_lexer_rules_test.go::TestMarkedBlockRulesEqualTheirPatterns`
 
 ### BF-a3859aa
 
