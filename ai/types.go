@@ -480,7 +480,7 @@ func (s *OrderedSections) UnmarshalJSON(data []byte) error {
 		var value *string
 		if string(raw) != "null" {
 			var text string
-			if err := json.Unmarshal(raw, &text); err != nil {
+			if err := jsstring.UnmarshalKeepingSurrogates(raw, &text); err != nil {
 				return fmt.Errorf("system message section %q: %w", name, err)
 			}
 			value = &text

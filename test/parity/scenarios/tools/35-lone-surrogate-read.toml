@@ -37,4 +37,4 @@ timeout_seconds = 240
 [assert]
 exit_code = 0
 output_equal = true
-both_contain = ["message/assistant: AT[<f0><9f><98><80>] AL[\\ud83d] AR[<f0><9f><98><80>] AQ[\\ud83d]", "models.json: request 1: MX[\\ud83d] RS[\\ud83d]", "session Pi wrote, extension provider: lines Pi wrote, kept byte for byte: 10 of 10"]
+both_contain = ["message/assistant: AT[<f0><9f><98><80>] AL[\\ud83d] AR[<f0><9f><98><80>] AQ[\\ud83d]", "models.json: request 1: MX[\\ud83d] NM[] MX[] RS[\\ud83d]", "session Pi wrote, extension provider: lines Pi wrote, kept byte for byte: 10 of 10"]

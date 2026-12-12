@@ -39,7 +39,7 @@ def run(root, name, args, interactive):
     work = root / name / "work"
     work.mkdir()
     report = root / name / "report"
-    (agent / "settings.json").write_text(json.dumps({"quietStartup": True, "enableInstallTelemetry": False}))
+    (agent / "settings.json").write_text(json.dumps({"quietStartup": True, "enableInstallTelemetry": False, "radiusIntroShown": True}))
     env = {**os.environ, "HOME": str(root / name), "PIG_CODING_AGENT_DIR": str(agent), "PI_CODING_AGENT_DIR": str(agent),
            "PI_SKIP_VERSION_CHECK": "1", "TERM": "xterm-256color", "RUN_MODE_REPORT": str(report)}
     command = [*BINARY, "--offline", "--no-extensions", "--no-skills", "--no-prompt-templates", "-e", EXTENSION, *args]

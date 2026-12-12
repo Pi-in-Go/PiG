@@ -94,7 +94,7 @@ def run_case(root, provider, model, api, requested, expected, resumed=False, suf
             config["models"] = [{"id": model, "reasoning": True, "contextWindow": 128000, "maxTokens": 1024, "thinkingLevelMap": levels}]
             config["compat"] = {"supportsReasoningEffort": True}
         (agent / "models.json").write_text(json.dumps({"providers": {provider: config}}))
-        (agent / "settings.json").write_text(json.dumps({"defaultThinkingLevel": "off" if resumed else "medium", "quietStartup": True, "enableInstallTelemetry": False}))
+        (agent / "settings.json").write_text(json.dumps({"defaultThinkingLevel": "off" if resumed else "medium", "quietStartup": True, "enableInstallTelemetry": False, "radiusIntroShown": True}))
         env = {**os.environ, "HOME": str(root), "PIG_CODING_AGENT_DIR": str(agent), "PI_CODING_AGENT_DIR": str(agent), "PI_SKIP_VERSION_CHECK": "1", "TERM": "xterm-256color"}
         spec = f"{provider}/{model}"
         if requested and suffix:
