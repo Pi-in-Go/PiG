@@ -47929,6 +47929,27 @@
       ]
     },
     {
+      "id": "BF-a847478",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Fix goimports in env/ssh_known_hosts_semantics_test.go and env/terminal.go. - Seed radiusIntroShown:true in test/parity/runner/snapshot.go even when settings.json is absent (including PI_HOME/agent) and in 3 coding/cli PTY tests.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a847478cea",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "env/list_files_test.go::TestNodePlatformNamesTheRemoteSystemAsNodeDoes"
+      ]
+    },
+    {
       "id": "BF-a8a04f4",
       "title": "`PIG_DEBUG` writes its log with mode 0600 and refuses a symlink or a file owned by another user in the shared…",
       "symptom": "`PIG_DEBUG` writes its log with mode 0600 and refuses a symlink or a file owned by another user in the shared temporary directory; `PIG_DEBUG_KEYS` logs typed text and pastes only by length, so a key entered at a masked login prompt no longer reaches the log; `pig-render.log` is private (0600).",
