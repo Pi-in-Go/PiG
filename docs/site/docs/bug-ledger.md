@@ -2078,6 +2078,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-cc05ab3](#bf-cc05ab3) | Aborting a turn whose model is served by an extension provider (`registerProvider` with `streamSimple`) now… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-cc38705](#bf-cc38705) | An extension's `SessionManager.branchWithSummary(id, summary)` without the `fromHook` argument writes a… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-cc9370b](#bf-cc9370b) | A Node extension's `setWidget`, `setHeader` and `setFooter` factories receive the same `tui` as a… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-cc98d48](#bf-cc98d48) | fix: export PIG_NO_SPLASH=1 in parity tmux env and trim BuildSystemPromptSections allocs | PiG's own defect | All platforms | Unreleased |
 | [BF-cc9cc2f](#bf-cc9cc2f) | A pig that ended while an extension cell was still starting, or right after one had started, left an empty… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-ccaade2](#bf-ccaade2) | The `/thinking` selector edits its search like Pi's input, selects with the input's submit key, and no longer… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-cd7fa1c](#bf-cd7fa1c) | A read-only config root no longer prints warnings at every start | PiG's own defect | All platforms | 0.5.0 |
@@ -31161,6 +31162,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `1848633092` (2026-10-13), `2a055a7a3a` (2026-10-13), `a9058bf992` (2026-10-13), `ab0ee713e2` (2026-10-13), `cc9370b309` (2026-10-13), `d87b70c54c` (2026-10-13), `ec2080a75f` (2026-10-13)
 - **Tests:** `coding/extension/host/subprocess/host_calls_test.go::TestReadLoopWidgetPushOrdersAgainstQueuedSlotCalls`, `coding/extension/host/subprocess/node_library_bundle_test.go::TestNodeLibraryBundlesKeepSharedIdentitiesWithoutRawCatalogLoads`, `coding/extension/host/subprocess/runtime_node_overlay_handle_test.go::TestNodeFactoryTuiShowOverlayHandleIsSynchronous`, `coding/extension/host/subprocess/runtime_node_overlay_handle_test.go::TestNodeSurfaceFactoryTuiShowsOverlays`, `coding/extension/host/subprocess/ui_bridge_raw_overlay_test.go::TestRawOverlayEndsWithItsConnection`, `coding/extension/host/subprocess/ui_bridge_raw_overlay_test.go::TestRawOverlayShowsAtOnceAndEndsWithItsHide`, `coding/extension/host/subprocess/ui_bridge_raw_overlay_test.go::TestRawOverlayWithoutTUIIsNotShown`, `coding/extension/host/subprocess/ui_bridge_test.go::TestFocusedCustomComponentsStack` and 21 more in docs/bug-ledger.json
 - **Release note:** A Node extension's `setWidget`, `setHeader` and `setFooter` factories receive the same `tui` as a `ctx.ui.custom` factory, as in Pi: `showOverlay`, `hideOverlay`, `setFocus` and `terminal` work there, and `tui.requestRender()` also redraws the overlays the extension shows.
+
+### BF-cc98d48
+
+**fix: export PIG_NO_SPLASH=1 in parity tmux env and trim BuildSystemPromptSections allocs**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix: export PIG_NO_SPLASH=1 in parity tmux env and trim BuildSystemPromptSections allocs
+- **Root cause:** - Export PIG_NO_SPLASH=1 in test/parity/runner/driver_tmux.go tmuxEnvPrefix so interactive-tmux parity tests compare Pi and PiG without the PiG startup splash. - Pre-allocate sections and out slices and collapse renderModel concatenation in internal/codingagent/prompts/coding.go, bringing TestRPCExtensionTurnProcessGate to 4850.60 allocs (ceiling 4900) and 772876 bytes (ceiling 780000).
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `cc98d4857c` (2026-12-11)
+- **Tests:** None recorded.
 
 ### BF-cc9cc2f
 

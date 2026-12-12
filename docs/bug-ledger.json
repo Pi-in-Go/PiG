@@ -56339,6 +56339,25 @@
       ]
     },
     {
+      "id": "BF-cc98d48",
+      "title": "fix: export PIG_NO_SPLASH=1 in parity tmux env and trim BuildSystemPromptSections allocs",
+      "symptom": "fix: export PIG_NO_SPLASH=1 in parity tmux env and trim BuildSystemPromptSections allocs",
+      "rootCause": "- Export PIG_NO_SPLASH=1 in test/parity/runner/driver_tmux.go tmuxEnvPrefix so interactive-tmux parity tests compare Pi and PiG without the PiG startup splash. - Pre-allocate sections and out slices and collapse renderModel concatenation in internal/codingagent/prompts/coding.go, bringing TestRPCExtensionTurnProcessGate to 4850.60 allocs (ceiling 4900) and 772876 bytes (ceiling 780000).",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "cc98d4857c",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-cc9cc2f",
       "title": "A pig that ended while an extension cell was still starting, or right after one had started, left an empty…",
       "symptom": "A pig that ended while an extension cell was still starting, or right after one had started, left an empty `pig-packed-*.log` file in the temporary directory: the exit killed only the processes it already knew of, and the removal of the log of a killed process ran in a goroutine the exit outran.",
