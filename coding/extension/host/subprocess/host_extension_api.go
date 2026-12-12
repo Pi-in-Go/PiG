@@ -829,7 +829,7 @@ func jsonEqual(a, b any) bool {
 
 // ── Pending namespaces ───────────────────────────────────────────────────────
 
-// pig divergence (D19): bounds the subprocess wire bridge settled pending-namespace error history; in-process Pi holds the Promise object directly.
+// pig divergence (D73): bounds the subprocess wire bridge settled pending-namespace error history; in-process Pi holds the Promise object directly.
 const maxSettledPendingNamespaces = 256
 
 type trackedPendingNamespace struct {
