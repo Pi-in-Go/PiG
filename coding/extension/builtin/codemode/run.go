@@ -5,15 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 	sandbox "github.com/Pi-in-Go/PiG/codemode"
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
-	"slices"
-	"strings"
-	"sync"
-	"time"
 )
 
 func utf16Units(s string) []uint16 { return jsstring.ToUTF16(s) }

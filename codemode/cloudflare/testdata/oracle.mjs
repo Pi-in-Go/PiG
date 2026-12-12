@@ -32,7 +32,7 @@ async function execute(object, request) {
 	return frames;
 }
 
-const data = (code, extra = {}) => ({ code, tools: [], globals: [], store: {}, ...extra });
+const data = (code, extra = {}) => ({ code, tools: [], globals: [], store: {}, pendingNamespaces: [], ...extra });
 const deterministic = { startedAt: 1_700_000_000_000, seed: 42 };
 const loop = (n) => `let n = 0; for (let i = 0; i < ${n}; i++) n += i; return n`;
 const oom = `const a = []; for (;;) a.push("x".repeat(1000) + a.length)`;

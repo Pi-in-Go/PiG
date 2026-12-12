@@ -143,7 +143,7 @@
     },
     {
       "path": "pi-dist/pi-tui/tui-main-screen.js",
-      "sha256": "fef3ed227841de68e28dba8467c7514a47189a9748b49aaac96f0e57d1ef3456"
+      "sha256": "ae88dff0482aaa7bfc96f7a88896e4a9166130231d436acef207255e641452a9"
     },
     {
       "path": "pi-dist/pi-tui/undo-stack.js",

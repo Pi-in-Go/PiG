@@ -31,7 +31,7 @@ func newGraphemeIter(s string) graphemeIter {
 // soft hyphen U+00AD and Cyrillic combining marks U+0483..U+0489).
 // Mirrors upstream isStandaloneGraphemeUnit (utils.ts, #12990) for 1-cell 2-byte UTF-8 runs.
 func startsWithStandaloneWidth1(s string) bool {
-	if len(s) < 2 {
+	if len(s) < 2 { //portlint:allow utf16units UTF-8 byte length check for 2-byte BMP runes (U+00A0..U+052F)
 		return false
 	}
 	b0, b1 := s[0], s[1]
@@ -59,8 +59,8 @@ func (g *graphemeIter) Next() bool {
 			return true
 		}
 	} else if startsWithStandaloneWidth1(s) {
-		if len(s) == 2 || s[2] < utf8.RuneSelf || startsWithStandaloneWidth1(s[2:]) {
-			g.cluster, g.remaining, g.width, g.state = s[:2], s[2:], 1, -1
+		if len(s) == 2 || s[2] < utf8.RuneSelf || startsWithStandaloneWidth1(s[2:]) { //portlint:allow utf16units UTF-8 byte indexing/slicing for 2-byte BMP runes (U+00A0..U+052F)
+			g.cluster, g.remaining, g.width, g.state = s[:2], s[2:], 1, -1 //portlint:allow utf16units UTF-8 byte slicing for 2-byte BMP runes (U+00A0..U+052F)
 			return true
 		}
 	}

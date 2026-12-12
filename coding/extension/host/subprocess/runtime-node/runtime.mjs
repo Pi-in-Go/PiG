@@ -2574,6 +2574,8 @@ export class Runtime {
     this.virtualModelUnregistrations = [];
     // The virtual models this extension registered, by provider and id. The declaration travels to the Host; the route stays here and runs when the Host routes a request (loader.ts:480-490).
     this.virtualModels = new Map();
+    // Cached readiness promises for pending namespaces by host settlement ID.
+    this.pendingNamespaceWaits = new Map();
     // ctx.executeTool calls in flight, by the id the Host knows them by.
     this.nestedCalls = new Map();
     // BashOperations objects a user_bash reply named by handle; the host releases one when it drops the object.
@@ -2849,6 +2851,8 @@ export class Runtime {
       registerMcpServer: (name, config) => this.registerMcpServer(name, config),
       unregisterMcpServer: (name) => this.unregisterMcpServer(name),
       getMcpServers: () => this.getMcpServers(),
+      registerPendingNamespace: (namespace, ready) => this.registerPendingNamespace(namespace, ready),
+      getPendingNamespaces: () => this.getPendingNamespaces(),
       registerVirtualModel: (model) => this.registerVirtualModel(model),
       unregisterVirtualModel: (provider, id) => this.unregisterVirtualModel(provider, id),
       getCommands: action(() => structuredClone(this.state.commands || [])),
@@ -3119,6 +3123,52 @@ export class Runtime {
   // loader.ts:475-478. The live registry: the servers earlier-loaded extensions committed, and not the ones this factory has only queued.
   getMcpServers() {
     return this.factoryCall("getMcpServers", {})?.servers ?? [];
+  }
+
+  // loader.ts (registerPendingNamespace): declare a tool namespace whose tools are still coming until ready settles.
+  registerPendingNamespace(namespace, ready) {
+    const result = this.factoryCall("registerPendingNamespace", { namespace });
+    const id = result?.id;
+    const normalized = Promise.resolve(ready).then(() => undefined);
+    normalized.catch(() => {});
+    if (!id) return;
+    this.pendingNamespaceWaits.set(id, normalized);
+    const settle = (err) => {
+      if (this.pendingNamespaceWaits.get(id) === normalized) this.pendingNamespaceWaits.delete(id);
+      const args = err === undefined
+        ? { id }
+        : { id, error: err instanceof Error ? err.message : String(err) };
+      const conn = this.conn || this.earlyConn;
+      if (conn && !conn.closed) conn.call("settlePendingNamespace", args, "").catch(() => {});
+    };
+    normalized.then(() => settle(), (err) => settle(err));
+  }
+
+  // loader.ts (getPendingNamespaces): return currently pending namespaces with live Promise<void> readiness handles.
+  getPendingNamespaces() {
+    const entries = this.factoryCall("getPendingNamespaces", {})?.namespaces ?? [];
+    return entries.map(({ id, namespace }) => ({
+      namespace,
+      ready: this.waitPendingNamespace(id),
+    }));
+  }
+
+  waitPendingNamespace(id) {
+    const cached = this.pendingNamespaceWaits.get(id);
+    if (cached) return cached;
+    const conn = this.conn || this.earlyConn;
+    const promise = (conn && !conn.closed
+      ? conn.call("waitPendingNamespace", { id }, "")
+      : Promise.resolve({})
+    ).then((res) => {
+      if (res?.error) throw new Error(res.error);
+    });
+    promise.catch(() => {});
+    this.pendingNamespaceWaits.set(id, promise);
+    promise.finally(() => {
+      if (this.pendingNamespaceWaits.get(id) === promise) this.pendingNamespaceWaits.delete(id);
+    });
+    return promise;
   }
 
   // loader.ts:480-490. The declaration carries the VirtualModelDefinition fields but route (virtual-models.ts:84-102); the Host calls the route with virtual_model_route. Pi ignores any other property of the object, so none travels: the Host rejects unknown register-frame fields.
@@ -6179,7 +6229,7 @@ export class Runtime {
     // notify and LoginOptions.getDeviceId are synchronous in Pi (auth/types.ts:160, 208).
     const providerCallback = method === "provider.callback" && (args.method === "notify" || args.method === "getDeviceId");
     const themeMethod = ["ui.getTheme", "ui.setTheme", "ui.theme", "ui.addAutocompleteProvider", "ui.autocomplete.invoke", "ui.autocomplete.current"].includes(method);
-    if (!facetMethod && !themeMethod && !["registerTool", "registerDeclaration", "registerMcpServer", "unregisterMcpServer", "registerVirtualModel", "unregisterVirtualModel", "mcpServers.check", "getMcpServers", "getCallableTools", "getAllTools", "getActiveTools", "getCommands", "hasPendingMessages", "getContextUsage", "getSystemPrompt", "getSystemPromptOptions", "isIdle", "tool.reachesTools", "setLabel", "setSessionName", "sendMessage", "xref.hello", "xref.op", "provider.config", "events.on", "events.off", "events.emit", "events.settle", "ui.custom.control", "ui.custom.showOverlay", "ui.custom.hideOverlay", "ui.custom.setFocus"].includes(method) && method !== "provider.retain" && method !== "provider.release" && !providerMethod && !providerCallback) {
+    if (!facetMethod && !themeMethod && !["registerTool", "registerDeclaration", "registerMcpServer", "unregisterMcpServer", "registerVirtualModel", "unregisterVirtualModel", "registerPendingNamespace", "getPendingNamespaces", "mcpServers.check", "getMcpServers", "getCallableTools", "getAllTools", "getActiveTools", "getCommands", "hasPendingMessages", "getContextUsage", "getSystemPrompt", "getSystemPromptOptions", "isIdle", "tool.reachesTools", "setLabel", "setSessionName", "sendMessage", "xref.hello", "xref.op", "provider.config", "events.on", "events.off", "events.emit", "events.settle", "ui.custom.control", "ui.custom.showOverlay", "ui.custom.hideOverlay", "ui.custom.setFocus"].includes(method) && method !== "provider.retain" && method !== "provider.release" && !providerMethod && !providerCallback) {
       throw new Error(`Host method ${method} is not a synchronous bridge operation`);
     }
     if (!this.conn) throw new Error("runtime not connected");

@@ -6,7 +6,7 @@ Generated from `1259` PORT_MAP entries and `1035` parity scenarios.
 
 - **Porting:** 1046 / 1130 intended-portable entries ✅ (92.6%).
 - **Behavior verification:** 801 / 1046 ported entries (76.6%); 0 weak-only, 245 untested.
-- **Upstream test porting:** 1119 ported / 0 partial / 6 pending (11 other dispositions; [file mapping](../interfaces/test-mapping-v1.9.1.json)). Of the partial/pending files, 0 deferred to 0.3.x by the [release policy](../interfaces/test-porting-policy-v1.9.1.json) (`deferred-0.3.x`).
+- **Upstream test porting:** 1121 ported / 0 partial / 8 pending (11 other dispositions; [file mapping](../interfaces/test-mapping-v1.10.0.json)). Of the partial/pending files, 0 deferred to 0.3.x by the [release policy](../interfaces/test-porting-policy-v1.10.0.json) (`deferred-0.3.x`).
 
 Raw PORT_MAP rows: 1259. Breakdown: 129 n/a (designed out) · 83 🟡 partial · 1 ⬜ not started. See docs/parity/DIVERGENCES.md for the documented exceptions.
 
@@ -30,7 +30,7 @@ Raw PORT_MAP rows: 1259. Breakdown: 129 n/a (designed out) · 83 🟡 partial ·
 - **Four core packages (agent, ai, coding-agent, tui):** 543 / 554 intended-portable files ✅ (98.0%) from 612 rows; 511 behavioral (94.1%), 0 weak-only, 32 untested.
 - **Shipped surface (agent, ai, codemode, coding-agent, mcp, schema, telemetry, tui; coding-agent without ):** 628 / 646 intended-portable files ✅ (97.2%) from 715 rows; 542 behavioral (86.3%), 0 weak-only, 86 untested.
 - **Whole monorepo (12 packages):** 1046 / 1130 intended-portable files ✅ (92.6%) from 1259 rows; 801 behavioral (76.6%), 0 weak-only, 245 untested.
-- **Interface closure:** 15806 of 16157 semantic interface IDs closed (588 designed-out, 351 pending, 15218 ported). A file-level ✅ does not close an interface ID.
+- **Interface closure:** 15829 of 16222 semantic interface IDs closed (585 designed-out, 393 pending, 15244 ported). A file-level ✅ does not close an interface ID.
 
 Behavioral evidence includes paired scenarios and reviewed mutation-proven Go unit tests. Unit tests are listed separately; last run refers only to paired scenarios, not unit execution or exhaustive parity.
 

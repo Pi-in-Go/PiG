@@ -20,12 +20,12 @@ import {
   isToolModifier,
   markRuntimeStreamFunction,
   time
-} from "./chunk-5DVY4DKI.js";
+} from "./chunk-VMUVSOE4.js";
 import {
   ModelRuntime,
   getBranchSelection,
   getClientIdentity
-} from "./chunk-RZXE6KD4.js";
+} from "./chunk-3WBN3MNF.js";
 import {
   createBashTool,
   createCodingTools,
@@ -45,7 +45,8 @@ import "./chunk-EXJOO6OE.js";
 import "./chunk-LSKCOARN.js";
 import {
   createToolNameMatcher
-} from "./chunk-N5JUSVRL.js";
+} from "./chunk-IIQMXZAD.js";
+import "./chunk-6WZRZOCA.js";
 import "./chunk-6NT6WWY6.js";
 import {
   getAgentDir,

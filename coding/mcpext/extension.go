@@ -941,7 +941,7 @@ func (e *Extension) reconnectSignedIn(ctx EventContext) {
 		}
 		wg.Go(func() {
 			defer close(done)
-			_ = connection.Reconnect(context.Background())
+			_ = connection.Reconnect(context.Background()) //portlint:allow ctxbackground background reconnect runs out-of-band after sign-in
 		})
 	}
 	wg.Wait()

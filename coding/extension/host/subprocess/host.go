@@ -420,6 +420,7 @@ type Host struct {
 	configLoader func() ([]ExtConfig, error)
 
 	providerRuntime       *extension.ExtensionRuntime
+	pendingNamespaces     pendingNamespaceTracker
 	nativeProviders       map[*Conn]map[string]*nativeProviderProxy
 	nativeProviderHandles map[string]*nativeProviderProxy
 
@@ -5977,7 +5978,7 @@ func resolveSocketDir() string {
 		//perf:ok cold host startup WSL2 XDG_RUNTIME_DIR existence check
 		if !filepath.IsAbs(xdg) {
 			xdg = ""
-		} else if info, err := os.Stat(xdg); err != nil || !info.IsDir() {
+		} else if info, err := os.Stat(xdg); err != nil || !info.IsDir() { //perf:ok cold host startup WSL2 XDG_RUNTIME_DIR existence check
 			xdg = ""
 		}
 	}

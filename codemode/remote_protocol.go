@@ -19,7 +19,7 @@ type VmStartData struct {
 	Tools   []VmStartTool   `json:"tools"`
 	Globals []VmStartGlobal `json:"globals"`
 	// PendingNamespaces are namespaces whose tools may arrive while the script runs: their undeclared members call by name.
-	PendingNamespaces []string `json:"pendingNamespaces,omitempty"`
+	PendingNamespaces []string `json:"pendingNamespaces,omitempty"` //portlint:allow emptydrop PendingNamespaces is omitted when no namespaces are pending
 	MemoryLimitBytes  uint32   `json:"memoryLimitBytes,omitempty"`
 	// Store is the snapshot for load(): key to JSON text.
 	Store map[string]string `json:"store"`

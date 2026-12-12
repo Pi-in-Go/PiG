@@ -642,6 +642,23 @@ func Extension() *sdk.Extension {
 		ctx.Notify("mcp_register_run:"+strings.Join(reads, "|"), "info")
 		return nil
 	})
+	ext.Command("pending_namespace_probe", "Register, list, and settle a pending namespace", func(ctx sdk.Context, _ string) error {
+		ready, settle := sdk.NewPendingNamespaceReady()
+		if err := ctx.RegisterPendingNamespace(sdk.ToolNamespace{Name: "conformance_pending", Description: "Pending probe"}, ready); err != nil {
+			return err
+		}
+		before, err := ctx.GetPendingNamespaces()
+		if err != nil {
+			return err
+		}
+		var beforeNames []string
+		for _, entry := range before {
+			beforeNames = append(beforeNames, entry.Namespace.Name)
+		}
+		settle(nil)
+		ctx.Notify("pending_namespace_probe:"+strings.Join(beforeNames, ","), "info")
+		return nil
+	})
 	// provider_probe_register and provider_probe_unregister register and unregister a plain provider after the extension connected.
 	ext.Command("provider_probe_register", "Register a provider with one model", func(ctx sdk.Context, _ string) error {
 		var config sdk.ProviderConfig

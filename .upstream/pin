@@ -4,7 +4,7 @@
 # ref: a release tag, or the full commit of a pinned pi-mono commit.
 # package_version: what Pi's package.json files and `pi --version` report.
 # version: the display and ledger version (a commit pin appends +<commit[:8]>).
-ref=v1.9.1
-commit=85d8aa1104042064da11f68c1f77cbd931dbb769
-package_version=1.9.1
-version=1.9.1
+ref=v1.10.0
+commit=23b38e60d3506a7fefc2b31db65e680f4d7a8350
+package_version=1.10.0
+version=1.10.0

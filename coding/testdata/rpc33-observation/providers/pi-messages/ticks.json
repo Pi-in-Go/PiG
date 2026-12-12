@@ -1,5 +1,5 @@
 {
-  "piVersion": "1.9.1",
+  "piVersion": "1.10.0",
   "node": "v24.19.0",
   "scenarios": [
     {
@@ -115,7 +115,7 @@
         },
         "stopReason": "toolUse",
         "responseId": "r1",
-        "durationMs": 49
+        "durationMs": 39
       }
     },
     {
@@ -266,7 +266,7 @@
         },
         "stopReason": "toolUse",
         "responseId": "r1",
-        "durationMs": 2
+        "durationMs": 1
       }
     },
     {
@@ -1763,7 +1763,7 @@
         "stopReason": "error",
         "errorMessage": "backend failed",
         "responseId": "r2",
-        "durationMs": 1
+        "durationMs": 0
       }
     },
     {
@@ -2151,7 +2151,7 @@
         },
         "stopReason": "error",
         "errorMessage": "Unexpected non-whitespace character after JSON at position 17 (line 2 column 1)",
-        "durationMs": 1
+        "durationMs": 0
       }
     },
     {

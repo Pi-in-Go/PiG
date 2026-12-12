@@ -109,7 +109,7 @@ type ModelCompat struct {
 	MaxTokensField           string                               `json:"maxTokensField"`
 	ThinkingFormat           string                               `json:"thinkingFormat,omitempty"`
 	ThinkingTokenBudgetField string                               `json:"thinkingTokenBudgetField,omitempty"`
-	ChatTemplateKwargs       map[string]ai.ChatTemplateKwargValue `json:"chatTemplateKwargs,omitempty"`
+	ChatTemplateKwargs       map[string]ai.ChatTemplateKwargValue `json:"chatTemplateKwargs,omitempty"` //portlint:allow emptydrop ChatTemplateKwargs is omitted when template has no thinking kwargs
 }
 
 // Model mirrors the pi-ai Model<"openai-completions"> the provider publishes

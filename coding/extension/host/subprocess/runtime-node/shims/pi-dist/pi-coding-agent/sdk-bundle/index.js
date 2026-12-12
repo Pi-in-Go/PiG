@@ -7,7 +7,7 @@ import {
   openBrowser,
   questionTerminal,
   updateMcpServerConfig
-} from "./chunk-4G2HFX3V.js";
+} from "./chunk-6MVNQDAQ.js";
 import {
   ArminComponent
 } from "./chunk-OCAAQZUH.js";
@@ -125,13 +125,13 @@ import {
   wrapRegisteredTools,
   writeBugReportArchive,
   writeRawStdout
-} from "./chunk-5DVY4DKI.js";
+} from "./chunk-VMUVSOE4.js";
 import {
   CredentialSynchronizationError,
   InMemoryCodingAgentModelsStore,
   ModelRuntime,
   VIRTUAL_MODEL_STATE_ENTRY
-} from "./chunk-RZXE6KD4.js";
+} from "./chunk-3WBN3MNF.js";
 import {
   convertToPng,
   createBashToolDefinition,
@@ -173,7 +173,7 @@ import {
   CODEMODE_TOOL_NAME,
   createCodemodeSection,
   createCodemodeToolDefinition
-} from "./chunk-Z77VH7HJ.js";
+} from "./chunk-ANMGSX7D.js";
 import {
   SETTINGS_DEFAULTS,
   addUsageToTotals,
@@ -231,9 +231,11 @@ import {
   READ_MCP_RESOURCE_TOOL,
   ReadOnlyAuthStorage,
   getMcpToolExposure,
-  raceWithAbortSignal,
   readStoredCredential
-} from "./chunk-N5JUSVRL.js";
+} from "./chunk-IIQMXZAD.js";
+import {
+  raceWithAbortSignal
+} from "./chunk-6WZRZOCA.js";
 import {
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_LINES,
@@ -329,6 +331,7 @@ function createCodemodeExtension(options = {}) {
       ...createCodemodeToolDefinition({
         appendEntry: /* @__PURE__ */ __name((customType, data) => pi.appendEntry(customType, data), "appendEntry"),
         models: options.models ?? true,
+        getPendingNamespaces: /* @__PURE__ */ __name(() => pi.getPendingNamespaces(), "getPendingNamespaces"),
         getToolNamespace: /* @__PURE__ */ __name((name) => pi.getAllTools().find((tool) => tool.name === name)?.namespace, "getToolNamespace"),
         getToolGuidelines: /* @__PURE__ */ __name(() => new Map(pi.getAllTools().map((tool) => [tool.name, tool.promptGuidelines ?? []])), "getToolGuidelines"),
         getMode,
@@ -341,7 +344,7 @@ function createCodemodeExtension(options = {}) {
       const active = new Set(pi.getActiveTools());
       const tools = pi.getAllTools();
       listed2 = new Set(tools.filter((tool) => tool.exposure === "direct" && active.has(tool.name)).map((tool) => tool.name));
-      const section = active.has(CODEMODE_TOOL_NAME) ? createCodemodeSection(tools, active, getMode(), options.inlineBudget ?? readInlineBudget(pi)) : void 0;
+      const section = active.has(CODEMODE_TOOL_NAME) ? createCodemodeSection(tools, pi.getPendingNamespaces(), active, getMode(), options.inlineBudget ?? readInlineBudget(pi)) : void 0;
       if (section)
         sections[CODEMODE_TOOL_NAME] = section;
       else
@@ -787,7 +790,7 @@ function createMcpResourceToolDefinitions(options) {
 __name(createMcpResourceToolDefinitions, "createMcpResourceToolDefinitions");
 
 // pi-dist/pi-coding-agent/extensions/mcp/runtime.lazy.js
-var loadMcpRuntime = /* @__PURE__ */ __name(() => import("./chunk-UDO64WS3.js"), "loadMcpRuntime");
+var loadMcpRuntime = /* @__PURE__ */ __name(() => import("./chunk-ZJEELYX7.js"), "loadMcpRuntime");
 
 // pi-dist/pi-coding-agent/extensions/mcp/ui.js
 import { Container as Container3, Input, SelectList, Spacer as Spacer2, Text as Text3, truncateToWidth, visibleWidth } from "../../../pi-tui.mjs";
@@ -1315,6 +1318,17 @@ function comparable(name) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 __name(comparable, "comparable");
+function serverNamespace(entry, instructions) {
+  const description = truncate(mcpServerSummary(entry.config.description, instructions), MAX_SERVER_DESCRIPTION_CHARS);
+  return {
+    name: mcpNamespace(entry.name),
+    // `describeNamespace("docs")` finds `mcp__docs`.
+    aliases: [entry.name],
+    ...description ? { description } : {},
+    ...instructions ? { instructions } : {}
+  };
+}
+__name(serverNamespace, "serverNamespace");
 function describeState(server, withError = true) {
   if (!isEnabled(server))
     return "disabled";
@@ -1438,14 +1452,7 @@ function createMcpExtension(options = {}) {
     const registerTools = /* @__PURE__ */ __name((connection) => {
       const server = connection.entry.name;
       const entry = findServer(server)?.entry ?? connection.entry;
-      const description = truncate(mcpServerSummary(entry.config.description, connection.instructions), MAX_SERVER_DESCRIPTION_CHARS);
-      const namespace = {
-        name: mcpNamespace(server),
-        // `describeNamespace("docs")` finds `mcp__docs`.
-        aliases: [server],
-        ...description ? { description } : {},
-        ...connection.instructions ? { instructions: connection.instructions } : {}
-      };
+      const namespace = serverNamespace(entry, connection.instructions);
       const previous = serverTools.get(server) ?? /* @__PURE__ */ new Set();
       const current = /* @__PURE__ */ new Set();
       const plain = [...new Set(connection.tools.map((tool) => tool.name))].map((tool) => createMcpToolName(server, tool));
@@ -1558,6 +1565,23 @@ function createMcpExtension(options = {}) {
       const reason = needsCodemode && hasCodemode && !autoEnableCodemode ? " (autoEnableCodemode is false)" : "";
       ctx.ui.notify(`MCP tools are only reachable from the codemode or tool_search tool, but neither is active${reason}; they cannot be called.`, "warning");
     }, "ensureDiscoveryActive");
+    const declarePending = /* @__PURE__ */ __name((server, attempt) => {
+      if (!hasIndirectTools(server.entry))
+        return;
+      const ready = attempt.then(() => {
+        const connection = server.connection;
+        if (connection?.state === "failed")
+          throw new Error(firstLine(connection.error ?? "unknown error"));
+        if (connection?.state === "needs-auth") {
+          throw new Error(`it needs a sign-in (/mcp login ${server.entry.name})`);
+        }
+      });
+      pi.registerPendingNamespace(serverNamespace(server.entry), ready);
+    }, "declarePending");
+    const declarePendingReconnect = /* @__PURE__ */ __name((server, attempt) => {
+      if ((serverTools.get(server.entry.name)?.size ?? 0) === 0)
+        declarePending(server, attempt);
+    }, "declarePendingReconnect");
     const tokensAtSignIn = /* @__PURE__ */ new Map();
     const storedTokens = /* @__PURE__ */ __name((connection) => {
       const url = connection.oauthUrl;
@@ -1576,7 +1600,13 @@ function createMcpExtension(options = {}) {
         return;
       for (const [connection] of signedIn)
         tokensAtSignIn.delete(connection);
-      await Promise.allSettled(signedIn.map(([connection]) => connection.reconnect()));
+      await Promise.allSettled(signedIn.map(([connection]) => {
+        const attempt = connection.reconnect();
+        const server = findServer(connection.entry.name);
+        if (server)
+          declarePendingReconnect(server, attempt.catch(() => void 0));
+        return attempt;
+      }));
       ensureDiscoveryActive(ctx);
     }, "reconnectSignedIn");
     const createConnection = /* @__PURE__ */ __name(async (server, isCurrent) => {
@@ -1620,6 +1650,7 @@ function createMcpExtension(options = {}) {
         await connection.getClient().catch(() => void 0);
       })();
       server.ready = ready.catch(() => void 0);
+      declarePending(server, server.ready);
       return ready;
     }, "startConnection");
     const waitForServers = /* @__PURE__ */ __name(async (waiting, signal) => {
@@ -1694,7 +1725,9 @@ Run /mcp to fix.`, "warning");
       }
       connection.challenge = void 0;
       try {
-        await connection.reconnect();
+        const attempt = connection.reconnect();
+        declarePendingReconnect(server, attempt.catch(() => void 0));
+        await attempt;
       } catch (error) {
         return `Signed in, but ${errorMessage2(error)}`;
       }
@@ -1719,6 +1752,7 @@ Run /mcp to fix.`, "warning");
         await connection.reconnect();
       })();
       server.ready = ready.catch(() => void 0);
+      declarePendingReconnect(server, server.ready);
       try {
         await ready;
         return void 0;
@@ -2091,7 +2125,10 @@ ${url.href}`, "info");
       }
     }, "waitForDirectServers");
     pi.on("before_agent_start", async (event, ctx) => {
-      const listed2 = new Set(event.systemPromptOptions.sections[CODEMODE_TOOL_NAME] !== void 0 ? pi.getAllTools().filter((tool) => tool.exposure === "codemode" || tool.exposure === "deferred").map((tool) => tool.namespace?.name) : []);
+      const listed2 = new Set(event.systemPromptOptions.sections[CODEMODE_TOOL_NAME] !== void 0 ? [
+        ...pi.getAllTools().filter((tool) => tool.exposure === "codemode" || tool.exposure === "deferred").map((tool) => tool.namespace?.name),
+        ...pi.getPendingNamespaces().map(({ namespace }) => namespace.name)
+      ] : []);
       await waitForDirectServers(ctx);
       ensureDiscoveryActive(ctx);
       const { sections } = event.systemPromptOptions;
@@ -5587,10 +5624,16 @@ var LlamaClient = class {
     const payload = await this.request(`/props${query}`, { signal: options.signal });
     if (typeof payload !== "object" || payload === null)
       return {};
-    const { models_autoload: modelsAutoload, chat_template: chatTemplate } = payload;
+    const { models_autoload: modelsAutoload, chat_template: chatTemplate, chat_template_caps: caps } = payload;
+    const levels = typeof caps === "object" && caps !== null ? caps.reasoning_effort_levels : void 0;
     return {
       ...typeof modelsAutoload === "boolean" ? { models_autoload: modelsAutoload } : {},
-      ...typeof chatTemplate === "string" ? { chat_template: chatTemplate } : {}
+      ...typeof chatTemplate === "string" ? { chat_template: chatTemplate } : {},
+      ...Array.isArray(levels) && {
+        chat_template_caps: {
+          reasoning_effort_levels: levels.filter((level) => typeof level === "string")
+        }
+      }
     };
   }
   async load(model, signal) {
@@ -6056,19 +6099,56 @@ function isLlamaClassifierModel(model) {
   return isModelType(model, "classifier") && (model.api === "llama-cpp-classify" || model.api === "typesafe-system-one");
 }
 __name(isLlamaClassifierModel, "isLlamaClassifierModel");
-function toPiModel({ model, kind }, serverUrl, props, cachedContextWindow) {
+var NO_THINKING = { reasoning: false, compat: { supportsReasoningEffort: false } };
+var EFFORT_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
+var EFFORT_KWARGS = {
+  enable_thinking: { $var: "thinking.enabled" },
+  reasoning_effort: { $var: "thinking.effort" }
+};
+function thinkingFromProps(props) {
+  const levels = props.chat_template_caps?.reasoning_effort_levels ?? [];
+  if (EFFORT_LEVELS.some((level) => levels.includes(level))) {
+    const thinkingLevelMap = levels.includes("none") ? { off: "none" } : {};
+    for (const level of EFFORT_LEVELS)
+      thinkingLevelMap[level] = levels.includes(level) ? level : null;
+    return {
+      reasoning: true,
+      thinkingLevelMap,
+      compat: { supportsReasoningEffort: false, thinkingFormat: "chat-template", chatTemplateKwargs: EFFORT_KWARGS }
+    };
+  }
+  if (props.chat_template?.includes("enable_thinking")) {
+    return {
+      reasoning: true,
+      thinkingLevelMap: { off: "off", minimal: null, low: null, medium: "medium", high: null, xhigh: null },
+      compat: { supportsReasoningEffort: false, thinkingFormat: "qwen-chat-template" }
+    };
+  }
+  return NO_THINKING;
+}
+__name(thinkingFromProps, "thinkingFromProps");
+function storedThinking(model) {
+  return {
+    reasoning: model.reasoning,
+    ...model.thinkingLevelMap && { thinkingLevelMap: model.thinkingLevelMap },
+    compat: {
+      supportsReasoningEffort: model.compat?.supportsReasoningEffort ?? false,
+      ...model.compat?.thinkingFormat && { thinkingFormat: model.compat.thinkingFormat },
+      ...model.compat?.chatTemplateKwargs && { chatTemplateKwargs: model.compat.chatTemplateKwargs }
+    }
+  };
+}
+__name(storedThinking, "storedThinking");
+function toPiModel({ model, kind }, serverUrl, thinking = NO_THINKING, cachedContextWindow) {
   const contextWindow = contextWindowOf(model, cachedContextWindow);
-  const reasoning = props?.chat_template?.includes("enable_thinking") === true;
   return {
     id: model.id,
     name: model.id,
     api: "openai-completions",
     provider: LLAMA_PROVIDER_ID,
     baseUrl: llamaInferenceUrl(serverUrl),
-    reasoning,
-    ...reasoning && {
-      thinkingLevelMap: { off: "off", minimal: null, low: null, medium: "medium", high: null, xhigh: null }
-    },
+    reasoning: thinking.reasoning,
+    ...thinking.thinkingLevelMap && { thinkingLevelMap: thinking.thinkingLevelMap },
     input: model.architecture?.input_modalities?.includes("image") ? ["text", "image"] : ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow,
@@ -6077,11 +6157,10 @@ function toPiModel({ model, kind }, serverUrl, props, cachedContextWindow) {
     label: llamaModelLabel(kind),
     compat: {
       supportsStore: false,
-      supportsReasoningEffort: false,
       supportsUsageInStreaming: true,
       supportsStrictMode: false,
       maxTokensField: "max_tokens",
-      ...reasoning && { thinkingFormat: "qwen-chat-template" }
+      ...thinking.compat
     }
   };
 }
@@ -6142,6 +6221,7 @@ function createLlamaProvider() {
     getAllModels: /* @__PURE__ */ __name(() => [...models, ...classifiers], "getAllModels"),
     refreshModels: /* @__PURE__ */ __name(async (context) => {
       const cachedContextWindows = /* @__PURE__ */ new Map();
+      const cachedThinking = /* @__PURE__ */ new Map();
       if (context.stored) {
         const stored = context.stored.models.filter((model) => model.provider === LLAMA_PROVIDER_ID);
         const restored = stored.filter((model) => isModelType(model, "chat") && model.api === "openai-completions");
@@ -6149,6 +6229,8 @@ function createLlamaProvider() {
         for (const model of [...restored, ...restoredClassifiers]) {
           cachedContextWindows.set(model.id, model.contextWindow);
         }
+        for (const model of restored)
+          cachedThinking.set(model.id, storedThinking(model));
         if (!await context.publish({
           update: /* @__PURE__ */ __name(() => {
             models = restored;
@@ -6173,12 +6255,13 @@ function createLlamaProvider() {
         return;
       const selectable = selectableEntries(catalog, routerAutoload);
       const refreshed = await Promise.all(selectable.filter((entry) => isChatModel(entry.model)).map(async (entry) => {
-        const cachedContextWindow = cachedContextWindows.get(entry.model.id);
-        if (entry.model.status.value !== "loaded") {
-          return toPiModel(entry, serverUrl, void 0, cachedContextWindow);
+        const { id, status } = entry.model;
+        const cachedContextWindow = cachedContextWindows.get(id);
+        if (status.value !== "loaded" && status.value !== "sleeping") {
+          return toPiModel(entry, serverUrl, cachedThinking.get(id), cachedContextWindow);
         }
-        const props = await client.props({ model: entry.model.id, signal: context.signal });
-        return toPiModel(entry, serverUrl, props, cachedContextWindow);
+        const props = await client.props({ model: id, signal: context.signal });
+        return toPiModel(entry, serverUrl, thinkingFromProps(props), cachedContextWindow);
       }));
       const refreshedClassifiers = selectable.map((entry) => toPiClassifierModel(entry, serverUrl, cachedContextWindows.get(entry.model.id)));
       if (context.signal.aborted)
@@ -6871,7 +6954,7 @@ var builtInExtensions = [
 ];
 
 // pi-dist/pi-coding-agent/extensions/mcp/cli.lazy.js
-var loadMcpCommand = /* @__PURE__ */ __name(() => import("./chunk-QQGYAPI6.js"), "loadMcpCommand");
+var loadMcpCommand = /* @__PURE__ */ __name(() => import("./chunk-LDBRBQYZ.js"), "loadMcpCommand");
 
 // pi-dist/pi-coding-agent/migrations.js
 import chalk3 from "../../../chalk/source/index.js";
@@ -7135,10 +7218,14 @@ function detectMiss(prev, message, models) {
     missedTokens,
     missedCost: missedTokens * Math.max(0, paidPerToken - readPerToken),
     idleMs: Math.max(0, message.timestamp - prev.timestamp),
-    modelChanged: `${message.provider}/${message.model}` !== prev.modelKey
+    modelChanged: servedModelKey(message) !== prev.modelKey
   };
 }
 __name(detectMiss, "detectMiss");
+function servedModelKey(message) {
+  return `${message.provider}/${message.responseModel ?? message.model}`;
+}
+__name(servedModelKey, "servedModelKey");
 function asPreviousRequest(message, reportedCache) {
   const usage = message.usage;
   const promptTokens = usage.input + usage.cacheRead + usage.cacheWrite;
@@ -7146,7 +7233,7 @@ function asPreviousRequest(message, reportedCache) {
     return void 0;
   return {
     promptTokens,
-    modelKey: `${message.provider}/${message.model}`,
+    modelKey: servedModelKey(message),
     timestamp: message.timestamp,
     reportedCache: reportedCache || usage.cacheRead + usage.cacheWrite > 0
   };
@@ -13910,6 +13997,7 @@ function llamaCppPostLoginGuidance(actionLabel, availableModelCount) {
 }
 __name(llamaCppPostLoginGuidance, "llamaCppPostLoginGuidance");
 var RADIUS_LOGIN_INTRO = "Radius is a service crafted for Pi by the builders of Pi, Earendil Works";
+var RADIUS_INTRO_ENABLED = false;
 var AUTH_TYPE_ORDER = { oauth: 0, api_key: 1 };
 function createFuzzyAutocompleteItems(items, prefix, getSearchText, toAutocompleteItem, getPenalty) {
   const filtered = fuzzyFilter8(items, prefix, getSearchText, getPenalty);
@@ -14537,8 +14625,9 @@ ${onboarding()}`, this.getStartupExpansionState(), 1, 0);
     });
     await this.updateAvailableProviderCount();
     this.ui.renderNow();
-    if (!this.settingsManager.getRadiusIntroShown() && this.playRadius())
+    if (RADIUS_INTRO_ENABLED && !this.settingsManager.getRadiusIntroShown() && this.playRadius()) {
       this.settingsManager.setRadiusIntroShown();
+    }
     void loadAllHighlightLanguages().then(() => {
       if (!this.isInitialized)
         return;
@@ -16344,7 +16433,7 @@ ${message}`, ["Yes", "No"], {
         this.editor.setText("");
         return;
       }
-      if (text === "/radius") {
+      if (RADIUS_INTRO_ENABLED && text === "/radius") {
         this.playRadius();
         this.editor.setText("");
         return;

@@ -1,6 +1,6 @@
 {
- "pin": "1.9.1",
- "package": "pi-tui@1.9.1",
+ "pin": "1.10.0",
+ "package": "pi-tui@1.10.0",
  "module": "pi-tui",
  "export": "wrapTextWithAnsi",
  "cases": [

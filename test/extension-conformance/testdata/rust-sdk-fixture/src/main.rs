@@ -2650,6 +2650,32 @@ fn main() {
             CommandResult::Ok
         },
     );
+    ext.command(
+        "pending_namespace_probe",
+        "Register, list, and settle a pending namespace",
+        |ctx, _| {
+            let id = match ctx.register_pending_namespace(pig_sdk::ToolNamespace {
+                name: "conformance_pending".to_string(),
+                description: Some("Pending probe".to_string()),
+                ..Default::default()
+            }) {
+                Ok(id) => id,
+                Err(err) => return CommandResult::Error(err.to_string()),
+            };
+            let before = match ctx.get_pending_namespaces() {
+                Ok(entries) => entries
+                    .into_iter()
+                    .map(|entry| entry.namespace.name)
+                    .collect::<Vec<_>>(),
+                Err(err) => return CommandResult::Error(err.to_string()),
+            };
+            if let Err(err) = ctx.settle_pending_namespace(&id, None) {
+                return CommandResult::Error(err.to_string());
+            }
+            ctx.notify(&format!("pending_namespace_probe:{}", before.join(",")), "info");
+            CommandResult::Ok
+        },
+    );
     // registry-model-probe registers the provider of the active model again with the argument as the model's name, then reads the model (TestARegistryWriteIsVisibleToTheNextModelReadAcrossSDKs).
     ext.command(
         "registry-model-probe",
