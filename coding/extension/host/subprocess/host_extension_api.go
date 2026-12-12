@@ -921,27 +921,32 @@ func (t *pendingNamespaceTracker) settle(id string, err error) {
 	}
 }
 
+var errPendingNamespaceDisconnected = errors.New("extension disconnected")
+
 func (t *pendingNamespaceTracker) releaseOwner(owner *managedExt) {
 	if owner == nil {
 		return
 	}
-	disconnectErr := errors.New("extension disconnected")
 	var toSettle []func(error)
 	t.mu.Lock()
+	if len(t.byID) == 0 {
+		t.mu.Unlock()
+		return
+	}
 	for id, entry := range t.byID {
 		if entry.owner != owner {
 			continue
 		}
 		delete(t.byID, id)
 		delete(t.byReady, entry.ready)
-		t.recordSettledLocked(id, disconnectErr)
+		t.recordSettledLocked(id, errPendingNamespaceDisconnected)
 		if entry.settle != nil {
 			toSettle = append(toSettle, entry.settle)
 		}
 	}
 	t.mu.Unlock()
 	for _, settle := range toSettle {
-		settle(disconnectErr)
+		settle(errPendingNamespaceDisconnected)
 	}
 }
 
