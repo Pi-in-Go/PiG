@@ -861,6 +861,81 @@ func TestPluginsTheAppsAPIRequiredRootsAndInstallsInstallsAPluginIntoOneOfItsRoo
 	}
 }
 
+// plugins.test.ts › the app's API, required roots and installs (slice 12 §1, §5) › rebuilds a plugin of another root that
+// copied a file the API publishes, at one apply after its edit (ERNDL-1704).
+func TestPluginsTheAppsAPIRequiredRootsAndInstallsRebuildsAPluginOfAnotherRootThatCopiedAFileTheAPIPublishesAtOneApplyAfterItsEdit(t *testing.T) {
+	t.Parallel()
+	// The app's package: its plugins' root and, through an `exports` pattern, their contracts as `@acme/app/v3/<p>`.
+	app := realOf(t, tempRoot(t))
+	contract := func(votes string) string {
+		return strings.Join([]string{
+			`import { constant, defineFacet, int, local } from "@acme/app/v3";`,
+			`export const VOTES = ` + votes + `;`,
+			`export const Tally = local("polls.tally", { version: 1, params: {}, members: { votes: int() } });`,
+		}, "\n")
+	}
+	writeFiles(t, app, map[string]string{
+		"package.json":               `{"name":"@acme/app","exports":{"./v3/*":{"source":"./plugins/*/contract.ts","default":"./dist/plugins/*/contract.js"}}}`,
+		"plugins/package.json":       `{"chord":{"plugins":["*"]}}`,
+		"plugins/polls/package.json": `{"name":"polls","type":"module"}`,
+		"plugins/polls/contract.ts":  contract("1"),
+		"plugins/polls/worker.ts": strings.Join([]string{
+			`import { constant, defineFacet } from "@acme/app/v3";`,
+			`import { Tally, VOTES } from "./contract.ts";`,
+			`export default defineFacet((host) => host.serve(Tally, () => ({ votes: constant(VOTES) })));`,
+		}, "\n"),
+	})
+	user := tempRoot(t)
+	writePlugin(t, user, "shower", "shower", map[string]string{
+		"worker.ts": strings.Join([]string{
+			`import { defineFacet, local, str } from "@acme/app/v3";`,
+			`import { Tally, VOTES } from "@acme/app/v3/polls";`,
+			`const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });`,
+			`export default defineFacet((host) => host.serve(Shown, (_, self) => ({`,
+			`  label: self.derive([self.get(Tally, {}).votes], ([votes]) => VOTES + " " + votes),`,
+			`})));`,
+		}, "\n"),
+	}, nil)
+	c := pcNew(t, "", pcOptions{
+		modules: []string{"@acme/app/v3"},
+		roots:   []model.PluginRoot{{Path: filepath.Join(app, "plugins")}, {Path: user}},
+		api: &model.AppApi{
+			Name:     "@acme/app",
+			Versions: []string{"v3"},
+			Files:    &model.ApiFiles{Dir: app, Modules: []string{"worker"}, Conditions: []string{"source"}},
+		},
+	})
+	module := filepath.Join(t.TempDir(), "v3.mjs")
+	writeFiles(t, filepath.Dir(module), map[string]string{"v3.mjs": `export * from "` + c.src(t) + `index.ts";`})
+	shownOp := `shown: async (_args, { ctx }) => {
+		const Shown = next.local("c.shown", { version: 1, params: {}, members: { label: next.str() } });
+		return (await ctx.get(Shown, {})).label.value;
+	},`
+	h := c.loadWorker(t, shownOp, HostPackages{"@acme/app/v3": module})
+	if got := h.probe.must("shown", nil); got != "1 1" {
+		t.Fatalf("shown = %v, want %q", got, "1 1")
+	}
+	writeFiles(t, filepath.Join(app, "plugins", "polls"), map[string]string{"contract.ts": contract("2")})
+	// Both readers of the edited file: its own plugin and the other root's copy.
+	c.waitMarks(t, "dirty polls and shower", func(m PluginsState) bool {
+		return slices.Equal(m.Dirty, []string{"polls", "shower"})
+	})
+	step, err := c.Step("worker", h.node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rolled, err := c.Apply([]RolloutStep{step}, background)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rolled.Steps[0].Hosts[0].Report.Plugins.Changed; !slices.Equal(got, []string{"polls", "shower"}) {
+		t.Fatalf("changed = %v, want [polls shower]", got)
+	}
+	eventually(t, 5*time.Second, "shown label 2 2", func() bool {
+		return h.probe.must("shown", nil) == "2 2"
+	})
+}
+
 // pcItemText is the source of a worker facet serving `test.<name>` labelled label.
 func pcItemText(t *testing.T, name, label string) string {
 	t.Helper()
@@ -995,9 +1070,14 @@ const pcGCOps = `heap: async () => {
 },
 count: async () => globalThis.__made.length,
 collected: async ({ from, to }) => {
+	const { setFlagsFromString } = await import("node:v8");
+	const { runInNewContext } = await import("node:vm");
+	setFlagsFromString("--allow-natives-syntax");
+	const compiled = runInNewContext("(function () { %FinalizeOptimization(); })");
 	const refs = globalThis.__made.slice(from, to);
 	for (let round = 0; round < 10 && refs.some((ref) => ref.deref() !== undefined); round++) {
 		await new Promise((resolve) => setImmediate(resolve));
+		compiled();
 		globalThis.gc();
 	}
 	return refs.map((ref) => ref.deref() === undefined);

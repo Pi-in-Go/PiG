@@ -1,8 +1,8 @@
 # Behavior family: slash-commands
 # Surface: the text of the `mcp_servers` prompt section (extensions/mcp/index.ts renderServersSection)
 #
-# Upstream evidence (pinned pi 1.1.0): the agent directory configures one enabled stdio server with a description (`sleep 300`,
-# which never answers `initialize`) and codemode exposure. After the first prompt, the system message holds the section:
+# Upstream evidence (pinned pi 1.10.0): the agent directory configures autoEnableCodemode: false and one enabled stdio server with a description (`sleep 300`,
+# which never answers `initialize`) and codemode exposure (with codemode active, connecting servers move to `<codemode>` as pending namespaces). After the first prompt, the system message holds the section:
 # the intro that says codemode scripts call the tools of `codemode` servers, then the server's line with its namespace, how
 # its tools are reached and its description. testdata/mcp-prompt-section.ts prints that text through `/mcp-section-text`. The
 # crop is the printed text. The comparator is output_equal.
@@ -41,8 +41,8 @@ settle_seconds = 1
 
 [env]
 override_base_args = true
-pig = ["PIG_TEST_FAUX=1", "PIG_CODING_AGENT_DIR=testdata/mcp-slow-pig-agent"]
-pi = ["PI_CODING_AGENT_DIR=testdata/mcp-slow-pi-agent", "PI_SKIP_VERSION_CHECK=1"]
+pig = ["PIG_TEST_FAUX=1", "PIG_CODING_AGENT_DIR=testdata/mcp-section-pig-agent"]
+pi = ["PI_CODING_AGENT_DIR=testdata/mcp-section-pi-agent", "PI_SKIP_VERSION_CHECK=1"]
 pig_args = ["--session-dir", "{{TEMP}}/sessions"]
 pi_args = ["--session-dir", "{{TEMP}}/sessions"]
 pig_extensions = ["../../testdata/mcp-prompt-section.ts"]

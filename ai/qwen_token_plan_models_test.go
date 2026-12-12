@@ -355,3 +355,132 @@ func TestQwenTokenPlanSendsQwen38XHighReasoningEffort(t *testing.T) {
 		})
 	}
 }
+
+// captureModelCompletionsPayload streams one request for an explicit Model through OpenAI Completions
+// and returns the serialized request body.
+func captureModelCompletionsPayload(t *testing.T, model Model, level ModelThinkingLevel) map[string]any {
+	t.Helper()
+	var payload map[string]any
+	retries := 0
+	client := &http.Client{Transport: openAITestRoundTripperFunc(func(request *http.Request) (*http.Response, error) {
+		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+			return nil, err
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+			Body:       io.NopCloser(strings.NewReader("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1}}\n\n")),
+		}, nil
+	})}
+	stream, err := StreamSimple(context.Background(), &model, NormalizeContext(Context{Messages: []Message{UserMessage{Content: UserText("Hi")}}}), StreamOptions{
+		APIKey:     "test",
+		Thinking:   level.ReasoningOption(),
+		Fetch:      client,
+		MaxRetries: &retries,
+	})
+	if err != nil {
+		t.Fatalf("StreamSimple: %v", err)
+	}
+	if result := stream.Result(); result.StopReason != StopReasonStop {
+		t.Fatalf("result = %#v", result)
+	}
+	return payload
+}
+
+// Ports Pi 1685f685f (#13023 / #12996): Qwen Token Plan thinking off and toggle-only thinking_budget cap.
+func TestQwenTokenPlanThinkingOffAndBudgetCap(t *testing.T) {
+	qwen38Model := func(provider, id string) Model {
+		return Model{
+			ID: id,
+			ProviderMeta: ProviderMetadata{
+				ProviderID: provider,
+				API:        APIOpenAICompletions,
+				BaseURL:    "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
+				Reasoning:  true,
+				Compat: &ModelCompat{
+					ThinkingFormat:          "qwen",
+					SupportsStore:           new(false),
+					SupportsReasoningEffort: new(true),
+				},
+			},
+			ThinkingLevelMap: map[ModelThinkingLevel]*string{
+				ThinkingMinimal: nil,
+				ThinkingLow:     ptrString("low"),
+				ThinkingMedium:  ptrString("medium"),
+				ThinkingHigh:    nil,
+				ThinkingXHigh:   ptrString("xhigh"),
+				ThinkingMax:     nil,
+			},
+		}
+	}
+
+	for _, test := range qwen38Cases() {
+		t.Run("turns qwen3.8 thinking off for "+test.provider+"/"+test.modelID, func(t *testing.T) {
+			m := qwen38Model(test.provider, test.modelID)
+			if got := ClampThinkingLevel(&m, ThinkingOff); got != ThinkingOff {
+				t.Fatalf("ClampThinkingLevel(off) = %q, want off", got)
+			}
+			payload := captureModelCompletionsPayload(t, m, ThinkingOff)
+			if payload["enable_thinking"] != false {
+				t.Errorf("enable_thinking = %v, want false", payload["enable_thinking"])
+			}
+			if _, exists := payload["reasoning_effort"]; exists {
+				t.Errorf("payload has unexpected reasoning_effort: %v", payload["reasoning_effort"])
+			}
+			if _, exists := payload["thinking_budget"]; exists {
+				t.Errorf("payload has unexpected thinking_budget: %v", payload["thinking_budget"])
+			}
+		})
+
+		t.Run("sends no thinking_budget with reasoning_effort for "+test.provider+"/"+test.modelID, func(t *testing.T) {
+			m := qwen38Model(test.provider, test.modelID)
+			payload := captureModelCompletionsPayload(t, m, ThinkingMedium)
+			if payload["reasoning_effort"] != "medium" {
+				t.Errorf("reasoning_effort = %v, want medium", payload["reasoning_effort"])
+			}
+			if _, exists := payload["thinking_budget"]; exists {
+				t.Errorf("payload has unexpected thinking_budget: %v", payload["thinking_budget"])
+			}
+		})
+	}
+
+	for _, id := range []string{"glm-5.2", "glm-5.3"} {
+		t.Run("keeps thinking on for qwen-token-plan-individual/"+id, func(t *testing.T) {
+			gm := mustGeneratedModel(t, "qwen-token-plan-individual", id)
+			if slices.Contains(GetSupportedThinkingLevels(gm.ToModel()), ThinkingOff) {
+				t.Errorf("qwen-token-plan-individual/%s should not support thinking off", id)
+			}
+		})
+	}
+
+	for _, id := range []string{"qwen3.6-flash", "qwen3.7-max", "qwen3.7-plus"} {
+		t.Run("caps toggle-only thinking with thinking_budget for qwen-token-plan-individual/"+id, func(t *testing.T) {
+			m := Model{
+				ID:           id,
+				Capabilities: ModelCapabilities{MaxOutputTokens: 65536},
+				ProviderMeta: ProviderMetadata{
+					ProviderID: "qwen-token-plan-individual",
+					API:        APIOpenAICompletions,
+					BaseURL:    "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
+					Reasoning:  true,
+					Compat: &ModelCompat{
+						ThinkingFormat:           "qwen",
+						SupportsStore:            new(false),
+						SupportsReasoningEffort:  new(false),
+						ThinkingTokenBudgetField: ThinkingTokenBudgetFieldThinkingBudget,
+					},
+				},
+			}
+			payload := captureModelCompletionsPayload(t, m, ThinkingMedium)
+			if payload["enable_thinking"] != true {
+				t.Errorf("enable_thinking = %v, want true", payload["enable_thinking"])
+			}
+			if payload["thinking_budget"] != float64(8192) {
+				t.Errorf("thinking_budget = %v, want 8192", payload["thinking_budget"])
+			}
+			if _, exists := payload["reasoning_effort"]; exists {
+				t.Errorf("payload has unexpected reasoning_effort: %v", payload["reasoning_effort"])
+			}
+		})
+	}
+}

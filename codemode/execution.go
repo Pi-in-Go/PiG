@@ -31,16 +31,17 @@ type pendingCall struct {
 //
 // Ports packages/codemode/src/runtime/execution.ts (Execution).
 type execution struct {
-	sandbox   *Sandbox
-	code      string
-	timeoutMs float64
-	store     map[string]json.RawMessage
-	tools     map[string]Tool
-	toolOrder []Tool
-	globals   map[string]Tool
-	globalOrd []Tool
-	// callCtx carries the caller's values to the tools; each call gets a child that finish cancels.
-	callCtx context.Context
+	sandbox           *Sandbox
+	code              string
+	timeoutMs         float64
+	store             map[string]json.RawMessage
+	tools             map[string]Tool
+	toolOrder         []Tool
+	globals           map[string]Tool
+	globalOrd         []Tool
+	pendingNamespaces []string
+	executePending    func(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error)
+	callCtx           context.Context
 
 	done   chan struct{}
 	exited chan struct{}
@@ -153,11 +154,12 @@ func (e *execution) run(ctx context.Context) Result {
 // load, host.ts:147-151).
 func (e *execution) launch() {
 	data := VmStartData{
-		Code:             e.code,
-		Tools:            make([]VmStartTool, len(e.toolOrder)),
-		Globals:          make([]VmStartGlobal, len(e.globalOrd)),
-		MemoryLimitBytes: e.sandbox.options.MemoryLimitBytes,
-		Store:            serializeStore(e.store),
+		Code:              e.code,
+		Tools:             make([]VmStartTool, len(e.toolOrder)),
+		Globals:           make([]VmStartGlobal, len(e.globalOrd)),
+		PendingNamespaces: append([]string{}, e.pendingNamespaces...),
+		MemoryLimitBytes:  e.sandbox.options.MemoryLimitBytes,
+		Store:             serializeStore(e.store),
 	}
 	for i, t := range e.toolOrder {
 		data.Tools[i] = VmStartTool{t.Name, ToCodemodeIdentifier(t.Name), t.Description}
@@ -535,23 +537,33 @@ func (e *execution) startCall(id int, isTool bool, name, args string, argsDefine
 			table = e.tools
 		}
 		tool, found := table[name]
+		var late func(context.Context, string, json.RawMessage) (json.RawMessage, error)
+		if !found && isTool && e.executePending != nil {
+			if _, ok := PendingNamespaceOf(name, e.pendingNamespaces); ok {
+				late = e.executePending
+			}
+		}
 		var value json.RawMessage
 		var err error
 		switch {
-		case !found:
+		case !found && late == nil:
 			kind := "global"
 			if isTool {
 				kind = "tool"
 			}
 			err = fmt.Errorf("Unknown %s \"%s\"", kind, name)
-		case tool.Execute == nil:
+		case found && tool.Execute == nil:
 			err = fmt.Errorf("Tool %q has no Execute function", name)
 		default:
 			var raw json.RawMessage
 			if argsDefined {
 				raw = json.RawMessage(args)
 			}
-			value, err = tool.Execute(ctx, raw)
+			if found {
+				value, err = tool.Execute(ctx, raw)
+			} else {
+				value, err = late(ctx, name, raw)
+			}
 			if err == nil && len(value) > 0 && !json.Valid(value) {
 				err = fmt.Errorf("Tool %q returned invalid JSON", name)
 			}

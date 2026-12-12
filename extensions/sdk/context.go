@@ -2328,7 +2328,7 @@ func (c Context) SetToolsExpanded(expanded bool) {
 
 // ── Local state (cached from ready message) ──────────────────────────────────
 
-// ConfigHome returns the pig config root directory: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable falls through to the next choice, a leading ~ or ~/ expands to the home directory, and any other value stays literal. It returns an error, never a relative path, when the home directory is needed and cannot be found. It is the same policy as the host's internal/configroot and the Python, Rust and Node SDKs; test/extension-conformance runs one env matrix through all of them.
+// ConfigHome returns the pig config root directory: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable falls through to the next choice, a leading ~ or ~/ expands to the home directory, a relative XDG_CONFIG_HOME (after ~ expansion) is ignored per the XDG Base Directory Specification and falls through to ~/.pig, and any other PIG_HOME value stays literal. It returns an error, never a relative path, when the home directory is needed and cannot be found. It is the same policy as the host's internal/configroot and the Python, Rust, Lisp and Node SDKs; test/extension-conformance runs one env matrix through all of them.
 func (c Context) ConfigHome() (string, error) {
 	home := func() (string, error) {
 		dir, err := os.UserHomeDir()
@@ -2359,7 +2359,9 @@ func (c Context) ConfigHome() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return filepath.Join(base, "pig"), nil
+		if filepath.IsAbs(base) || strings.HasPrefix(base, "/") {
+			return filepath.Join(base, "pig"), nil
+		}
 	}
 	dir, err := home()
 	if err != nil {

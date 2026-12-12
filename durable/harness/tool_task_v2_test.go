@@ -14,9 +14,9 @@ import (
 // model-issued calls and no `kind`. Pi 1c6928b3 made it version 3: `unoffered` on a model-issued call's input. Pi 473515f9c
 // made it version 4: the parked phase and the optional wake and checkpoint of execute.
 
-func TestToolTaskIsVersion4(t *testing.T) {
-	if got := ToolTask.AnyDefinition().Version; got != 4 {
-		t.Fatalf("pi.tool version = %d, want 4 (tool.ts ToolTask)", got)
+func TestToolTaskIsVersion5(t *testing.T) {
+	if got := ToolTask.AnyDefinition().Version; got != 5 {
+		t.Fatalf("pi.tool version = %d, want 5 (tool.ts ToolTask)", got)
 	}
 }
 

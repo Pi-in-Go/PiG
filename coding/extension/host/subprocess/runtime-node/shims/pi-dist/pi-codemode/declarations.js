@@ -1,4 +1,4 @@
-import { toCodemodeIdentifier } from "./identifier.js";
+import { toCodemodeIdentifier } from "./names.js";
 export { toCodemodeIdentifier };
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const INDENT = "  ";

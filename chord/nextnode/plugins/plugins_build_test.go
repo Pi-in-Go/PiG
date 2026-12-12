@@ -1076,5 +1076,224 @@ func TestEsbuildBuildBundlesAFacetAndItsImportsOnceAnEditAfterTheBuildChangesNot
 	}
 }
 
+// Ports build.test.ts "building a facet: paths of host packages (ERNDL-1704) › refuses a path of a host package's package
+// the kind doesn't share, from the plugin and from its packages".
+func TestEsbuildBuildRefusesAPathOfAHostPackagesPackageTheKindDoesntShareFromThePluginAndFromItsPackages(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	dir := writePlugin(t, root, "second", "@test/second", map[string]string{
+		"web.tsx": strings.Join([]string{
+			`import { createPortal } from "react-dom";`,
+			`import { createRoot } from "react-dom/client";`,
+			`import { menu } from "lib";`,
+			"export default { setup: () => [createPortal, createRoot, menu] };",
+		}, "\n"),
+	}, map[string]any{"dependencies": map[string]any{"react-dom": "1.0.0", "lib": "1.0.0"}})
+	esbuildPackage(t, dir, "react-dom", "index.js", map[string]string{
+		"index.js":  "exports.createPortal = 1;",
+		"client.js": "exports.createRoot = 1;",
+	}, nil)
+	esbuildPackage(t, dir, "lib", "index.js", map[string]string{
+		"index.js": `exports.menu = require("react-dom/client");`,
+	}, nil)
+	_, plugin := esbuildDiscovered(t, "@test/second", root)
+	options := model.BuildOptions{HostPackages: []string{"react-dom", "react/jsx-runtime"}, Platform: model.PlatformBrowser}
+	esbuildMatches(t, esbuildErrors(t, esbuildBuild(t, plugin, "web", options)),
+		`node_modules/lib/index.js:1:24: "react-dom/client": not a host package; the app shares react-dom (another path can be shared on request)`,
+		`web.tsx:2:28: "react-dom/client": not a host package; the app shares react-dom (another path can be shared on request)`,
+	)
+}
+
+// esbuildPublishedAPIPackage writes an API package `@acme/app` in a directory of its own: its modules (`v3`,
+// `v3/worker`, `v3/web`) and, through two `exports` patterns, its plugins' contracts as files (`v3/<plugin>`,
+// `v3/web/<plugin>`), sources under `source` (build.test.ts's `apiPackage`).
+func esbuildPublishedAPIPackage(t *testing.T) string {
+	t.Helper()
+	dir := realOf(t, tempRoot(t))
+	manifest := `{
+		"name": "@acme/app",
+		"type": "module",
+		"exports": {
+			"./v3": "./api/index.js",
+			"./v3/worker": "./api/worker.js",
+			"./v3/web": "./api/web.js",
+			"./v3/*": { "source": "./plugins/*/contract.ts", "default": "./dist/plugins/*/contract.js" },
+			"./v3/web/*": { "source": "./plugins/*/contract.web.ts", "default": "./dist/plugins/*/contract.web.js" }
+		}
+	}`
+	writeFiles(t, dir, map[string]string{
+		"package.json":                  manifest,
+		"plugins/notes/contract.ts":     "import { local } from \"@acme/app/v3\";\nimport { NOTES } from \"./names.ts\";\nexport const Notes = local(NOTES);",
+		"plugins/notes/names.ts":        `export const NOTES = "acme.notes.notes";`,
+		"plugins/notes/contract.web.ts": "export * from \"./contract.ts\";\nexport const NotesChip = \"chip\";",
+		"plugins/pkgs/contract.ts":      `export { chunk } from "lodash";`,
+	})
+	return dir
+}
+
+// esbuildPublishing is the kind's options with the API publishing dir's files (build.test.ts's `publishing`).
+func esbuildPublishing(kind, dir string) model.BuildOptions {
+	options := esbuildAPIKind(kind)
+	apiCopy := esbuildAPI
+	apiCopy.Files = &model.ApiFiles{Dir: dir, Modules: []string{"worker", "web"}, Conditions: []string{"source"}}
+	options.Api = &apiCopy
+	return options
+}
+
+// Ports build.test.ts "building a facet: files the app's API publishes (ERNDL-1704) › inlines a published contract and
+// its relative imports as copies, for a plugin of any root".
+func TestEsbuildBuildInlinesAPublishedContractAndItsRelativeImportsAsCopiesForAPluginOfAnyRoot(t *testing.T) {
+	t.Parallel()
+	dir := esbuildPublishedAPIPackage(t)
+	root := tempRoot(t)
+	writePlugin(t, root, "mine", "@test/mine", map[string]string{
+		"worker.ts": "import { Notes } from \"@acme/app/v3/notes\";\nexport default { setup: () => Notes };",
+		"web.tsx":   "import { NotesChip, Notes } from \"@acme/app/v3/web/notes\";\nexport default { setup: () => [NotesChip, Notes] };",
+	}, nil)
+	_, plugin := esbuildDiscovered(t, "@test/mine", root)
+	worker := esbuildScript(t, esbuildBuild(t, plugin, "worker", esbuildPublishing("worker", dir)))
+	contract := filepath.Join(dir, "plugins/notes/contract.ts")
+	names := filepath.Join(dir, "plugins/notes/names.ts")
+	if want := []string{contract, names}; !reflect.DeepEqual(worker.Copied, want) {
+		t.Errorf("worker.Copied = %q, want %q", worker.Copied, want)
+	}
+	inputs := esbuildInputFiles(worker)
+	for _, want := range []string{contract, names} {
+		if !slices.Contains(inputs, want) {
+			t.Errorf("worker.Inputs = %q, want %q included", inputs, want)
+		}
+	}
+	if !strings.Contains(worker.Source, "acme.notes.notes") {
+		t.Errorf("worker.Source lacks published file contents: %s", worker.Source)
+	}
+	// The copy's own API import stays external; the published subpath is never required at run time.
+	if !strings.Contains(worker.Source, `require("@acme/app/v3")`) {
+		t.Errorf("worker.Source lacks external API require: %s", worker.Source)
+	}
+	if strings.Contains(worker.Source, `"@acme/app/v3/notes"`) {
+		t.Errorf("worker.Source should not require published subpath: %s", worker.Source)
+	}
+	if want := (&model.BuiltApi{Name: "@acme/app", Version: "v3"}); !reflect.DeepEqual(worker.Api, want) {
+		t.Errorf("worker.Api = %+v, want %+v", worker.Api, want)
+	}
+	web := esbuildScript(t, esbuildBuild(t, plugin, "web", esbuildPublishing("web", dir)))
+	if want := []string{contract, filepath.Join(dir, "plugins/notes/contract.web.ts"), names}; !reflect.DeepEqual(web.Copied, want) {
+		t.Errorf("web.Copied = %q, want %q", web.Copied, want)
+	}
+}
+
+// Ports build.test.ts "building a facet: files the app's API publishes (ERNDL-1704) › inlines a published contract's
+// relative imports for a single-file plugin too: they are the API's".
+func TestEsbuildBuildInlinesAPublishedContractsRelativeImportsForASingleFilePluginTooTheyAreTheAPIs(t *testing.T) {
+	t.Parallel()
+	dir := esbuildPublishedAPIPackage(t)
+	root := tempRoot(t)
+	writeFiles(t, root, map[string]string{
+		"solo.worker.ts": "import { Notes } from \"@acme/app/v3/notes\";\nexport default { setup: () => Notes };",
+	})
+	discovery, err := model.DiscoverPlugins(plainRoots(root), model.DiscoveryOptions{Kinds: kinds}, background)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var solo model.Plugin
+	for _, each := range discovery.Plugins {
+		if each.Name == "solo" {
+			solo = each
+		}
+	}
+	worker := esbuildScript(t, esbuildBuild(t, solo, "worker", esbuildPublishing("worker", dir)))
+	if want := []string{filepath.Join(dir, "plugins/notes/contract.ts"), filepath.Join(dir, "plugins/notes/names.ts")}; !reflect.DeepEqual(worker.Copied, want) {
+		t.Errorf("worker.Copied = %q, want %q", worker.Copied, want)
+	}
+}
+
+// Ports build.test.ts "building a facet: files the app's API publishes (ERNDL-1704) › a published file's conditions don't
+// change an ordinary dependency's exports".
+func TestEsbuildBuildAPublishedFilesConditionsDontChangeAnOrdinaryDependencysExports(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	dir := writePlugin(t, root, "reader", "@test/reader", map[string]string{
+		"web.tsx": "import { label } from \"labels\";\nexport default { setup: () => label };",
+	}, map[string]any{"dependencies": map[string]any{"labels": "1.0.0"}})
+	esbuildPackage(t, dir, "labels", "public.js", map[string]string{
+		"public.js": `export const label = "published-label";`,
+	}, map[string]any{"exports": map[string]any{"source": "./src/label.ts", "default": "./public.js"}})
+	_, plugin := esbuildDiscovered(t, "@test/reader", root)
+	plain := esbuildScript(t, esbuildBuild(t, plugin, "web", esbuildAPIKind("web")))
+	if !strings.Contains(plain.Source, "published-label") {
+		t.Errorf("plain.Source = %s, want published-label", plain.Source)
+	}
+	published := esbuildScript(t, esbuildBuild(t, plugin, "web", esbuildPublishing("web", tempRoot(t))))
+	if !strings.Contains(published.Source, "published-label") {
+		t.Errorf("published.Source = %s, want published-label", published.Source)
+	}
+}
+
+// Ports build.test.ts "building a facet: files the app's API publishes (ERNDL-1704) › never copies the API's own modules,
+// refuses a published file's packages, and counts its version".
+func TestEsbuildBuildNeverCopiesTheAPIsOwnModulesRefusesAPublishedFilesPackagesAndCountsItsVersion(t *testing.T) {
+	t.Parallel()
+	dir := esbuildPublishedAPIPackage(t)
+	root := tempRoot(t)
+	writePlugin(t, root, "bad", "@test/bad", map[string]string{
+		"worker.ts": strings.Join([]string{
+			`import { a } from "@acme/app/v3/web";`,
+			`import { b } from "@acme/app/v3/missing";`,
+			`import { c } from "@acme/app/v3/pkgs";`,
+			"export default { setup: () => [a, b, c] };",
+		}, "\n"),
+	}, nil)
+	_, plugin := esbuildDiscovered(t, "@test/bad", root)
+	failed := esbuildErrors(t, esbuildBuild(t, plugin, "worker", esbuildPublishing("worker", dir)))
+	// esbuild reports in the order its resolutions finish: the set is what counts.
+	if len(failed) != 3 {
+		t.Fatalf("got %d errors, want 3:\n%s", len(failed), strings.Join(failed, "\n"))
+	}
+	wantPatterns := []string{
+		`worker.ts:1:19: "@acme/app/v3/web": not available to worker facets`,
+		`worker.ts:2:19: Could not resolve "@acme/app/v3/missing"`,
+		// A published file imports host packages and the API only: it lies in no repository of the plugin's root.
+		`re:plugins/pkgs/contract\.ts:1:23: "lodash": neither a host package nor in the dependencies`,
+	}
+	for _, want := range wantPatterns {
+		matched := false
+		for _, got := range failed {
+			if pattern, isRe := strings.CutPrefix(want, "re:"); isRe {
+				if regexp.MustCompile(pattern).MatchString(got) {
+					matched = true
+					break
+				}
+			} else if got == want {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			t.Errorf("no error matched %q in:\n%s", want, strings.Join(failed, "\n"))
+		}
+	}
+	writePlugin(t, root, "mixed", "@test/mixed", map[string]string{
+		"worker.ts": "import { a } from \"@acme/app/v2\";\nimport { Notes } from \"@acme/app/v3/notes\";\nexport default { setup: () => [a, Notes] };",
+	}, nil)
+	_, mixed := esbuildDiscovered(t, "@test/mixed", root)
+	esbuildMatches(t, esbuildErrors(t, esbuildBuild(t, mixed, "worker", esbuildPublishing("worker", dir))),
+		"one facet imports one version of @acme/app: this one imports @acme/app/v2 (worker.ts) and @acme/app/v3 (worker.ts)",
+	)
+}
+
+// Ports build.test.ts "building a facet: files the app's API publishes (ERNDL-1704) › refuses a published subpath without
+// the API's files, as before".
+func TestEsbuildBuildRefusesAPublishedSubpathWithoutTheAPIsFilesAsBefore(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	writePlugin(t, root, "plain", "@test/plain", map[string]string{
+		"worker.ts": "import { Notes } from \"@acme/app/v3/notes\";\nexport default { setup: () => Notes };",
+	}, nil)
+	_, plugin := esbuildDiscovered(t, "@test/plain", root)
+	esbuildMatches(t, esbuildErrors(t, esbuildBuild(t, plugin, "worker", esbuildAPIKind("worker"))),
+		`worker.ts:1:23: "@acme/app/v3/notes": not available to worker facets`,
+	)
+}
+
 // noModuleIdentityText is the message of an `import.meta.url`, `__dirname` or `__filename` in a plugin script, as build.ts words it.
 const noModuleIdentityText = "import.meta.url, __dirname and __filename are not available in a plugin script (a file of the plugin is read through pluginFile(path) from \"@earendil-works/chord/plugins\")"

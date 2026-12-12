@@ -264,11 +264,16 @@ func (a *sessionAccountingAccumulator) addUsage(key string, usage *ai.Usage) {
 }
 
 func (a *sessionAccountingAccumulator) addCacheWaste(message sessionAccountingMessage) {
+	var responseModel string
+	if message.ResponseModel != nil {
+		responseModel = *message.ResponseModel
+	}
 	assistant := &agent.AssistantMessage{
-		Usage:     message.Usage,
-		Provider:  message.Provider,
-		ModelID:   message.ModelID,
-		Timestamp: message.Timestamp,
+		Usage:         message.Usage,
+		Provider:      message.Provider,
+		ModelID:       message.ModelID,
+		ResponseModel: responseModel,
+		Timestamp:     message.Timestamp,
 	}
 	if miss := detectMiss(a.cachePrev, assistant, a.prices); miss != nil {
 		a.stats.CacheWaste.MissedTokens += miss.missedTokens

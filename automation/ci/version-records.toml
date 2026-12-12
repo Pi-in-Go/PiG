@@ -383,3 +383,12 @@ paths = [
   "docs/release/0.9.5-release-notes-draft.md",
   "docs/site/docs/bug-ledger.md",
 ]
+
+[[record]]
+version = "1.9.1"
+reason = "Historical 0.9.5 release notes, bug-ledger entries, and v1.9.1 pin-bump changelog fragment."
+paths = [
+  "docs/release/0.9.5-release-notes-draft.md",
+  "docs/site/docs/bug-ledger.md",
+  "changelog.d/pi-v191-ec15592a11.md",
+]

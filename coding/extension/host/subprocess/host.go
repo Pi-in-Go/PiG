@@ -420,6 +420,7 @@ type Host struct {
 	configLoader func() ([]ExtConfig, error)
 
 	providerRuntime       *extension.ExtensionRuntime
+	pendingNamespaces     pendingNamespaceTracker
 	nativeProviders       map[*Conn]map[string]*nativeProviderProxy
 	nativeProviderHandles map[string]*nativeProviderProxy
 
@@ -844,7 +845,7 @@ func NewHostWithConfigRoot(cwd, configRoot string) *Host {
 	if strings.TrimSpace(configRoot) == "" {
 		configRoot = configroot.Dir()
 	}
-	cacheDir := filepath.Join(configRoot, "cache", "ext")
+	cacheDir := filepath.Join(configroot.CacheRoot(configRoot), "ext")
 	recoveryContext, recoveryCancel := context.WithCancel(context.Background())
 
 	return &Host{
@@ -5975,7 +5976,9 @@ func resolveSocketDir() string {
 	xdg := os.Getenv("XDG_RUNTIME_DIR")
 	if runtime.GOOS != "windows" && xdg != "" {
 		//perf:ok cold host startup WSL2 XDG_RUNTIME_DIR existence check
-		if info, err := os.Stat(xdg); err != nil || !info.IsDir() {
+		if !filepath.IsAbs(xdg) {
+			xdg = ""
+		} else if info, err := os.Stat(xdg); err != nil || !info.IsDir() { //perf:ok cold host startup WSL2 XDG_RUNTIME_DIR existence check
 			xdg = ""
 		}
 	}

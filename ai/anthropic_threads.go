@@ -441,7 +441,7 @@ func (p *anthropicProvider) sendThreaded(ctx, requestContext context.Context, re
 
 // recordThreadReply records where the session's next request can continue: after output, the clean reply to the thread request, whose
 // full request was thread.full.
-func (p *anthropicProvider) recordThreadReply(model *Model, thread *anthThreadRequest, params anthropicParams, isOAuthToken bool, output *AssistantMessage) {
+func (p *anthropicProvider) recordThreadReply(model *Model, thread *anthThreadRequest, params anthropicParams, claudeCodeToolNames bool, output *AssistantMessage) {
 	// ResponseModel is set only when a fallback model answered; the server does not store those replies, so they cannot be continued.
 	if output.ResponseID == "" || output.ResponseModel != "" {
 		return
@@ -450,7 +450,7 @@ func (p *anthropicProvider) recordThreadReply(model *Model, thread *anthThreadRe
 	// trailing tool calls).
 	converted, err := anthConvertMessagesDetailed(TransformMessages([]Message{*output}, model, func(id string, _ *Model, _ AssistantMessage) string {
 		return normalizeAnthropicToolCallID(id)
-	}), isOAuthToken, params.allowEmptySignature, params.managedProvider, params.toolDefinitions)
+	}), claudeCodeToolNames, params.allowEmptySignature, params.managedProvider, params.toolDefinitions)
 	if err != nil {
 		return
 	}

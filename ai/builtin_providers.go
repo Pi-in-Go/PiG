@@ -124,6 +124,10 @@ func builtinModuleStream(ctx context.Context, model *Model, transcript Transcrip
 // builtinProvider assembles one built-in provider: its chat models routed through the registered API implementations,
 // its image models and its classifier models.
 func builtinProvider(id string) *ModelsProvider {
+	return builtinProviderWithAPI(id, nil)
+}
+
+func builtinProviderWithAPI(id string, apiOverride *ProviderStreams) *ModelsProvider {
 	auth, err := BuiltinProviderAuth(id)
 	if err != nil {
 		panic(err)
@@ -134,7 +138,11 @@ func builtinProvider(id string) *ModelsProvider {
 		options.FilterModels = filterGitHubCopilotModels
 	}
 	if len(GetBuiltinModels(id)) > 0 {
-		options.API = withBuiltinStreamWrapper(id, &ProviderStreams{Stream: builtinModuleStream, StreamSimple: builtinModuleStream})
+		streams := apiOverride
+		if streams == nil {
+			streams = &ProviderStreams{Stream: builtinModuleStream, StreamSimple: builtinModuleStream}
+		}
+		options.API = withBuiltinStreamWrapper(id, streams)
 	}
 	if len(GetImageModels(BuiltinImageProvider(id))) > 0 {
 		options.Images = ProviderImageAPIMap{APIImagesOpenRouterChat: OpenRouterChatImagesAPI(), APIImagesOpenRouter: OpenRouterImagesAPI()}
@@ -153,7 +161,7 @@ var builtinProviderConstructors = map[string]func() *ModelsProvider{
 	"all":                           BuiltinProvider,
 	"amazon-bedrock":                AmazonBedrockProvider,
 	"ant-ling":                      AntLingProvider,
-	"anthropic":                     AnthropicProvider,
+	"anthropic":                     func() *ModelsProvider { return AnthropicProvider() },
 	"azure":                         AzureProvider,
 	"baseten":                       BasetenProvider,
 	"cerebras":                      CerebrasProvider,

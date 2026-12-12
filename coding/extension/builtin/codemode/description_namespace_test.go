@@ -80,7 +80,7 @@ func TestCreateCodemodeSectionListsNamespacesAndNamesAndHiddenDirectTools(t *tes
 	}
 	active := map[string]bool{"read": true, "codemode": true}
 
-	onSection, ok := codemode.CreateCodemodeSection(tools, active, codemode.ModeOn, 0)
+	onSection, ok := codemode.CreateCodemodeSection(tools, nil, active, codemode.ModeOn, 0)
 	if !ok {
 		t.Fatal("expected section in mode on")
 	}
@@ -90,7 +90,7 @@ func TestCreateCodemodeSectionListsNamespacesAndNamesAndHiddenDirectTools(t *tes
 	}
 
 	// Mode only includes active direct tools with their declarations and prompt guidelines even with budget 0.
-	onlySection, ok := codemode.CreateCodemodeSection(tools, active, codemode.ModeOnly, 0)
+	onlySection, ok := codemode.CreateCodemodeSection(tools, nil, active, codemode.ModeOnly, 0)
 	if !ok {
 		t.Fatal("expected section in mode only")
 	}

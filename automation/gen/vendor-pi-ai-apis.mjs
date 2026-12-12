@@ -38,15 +38,18 @@ export const apiModules = {
   },
 };
 
-// Values a stand-in exports beside stream and streamSimple that Pi's module keeps in process-local state, so the stand-in cannot copy Pi's module: the bridge supplies them.
-export const bridgedHelpers = { "openai-codex-responses": ["closeOpenAICodexWebSocketSessions", "getOpenAICodexWebSocketDebugStats", "resetOpenAICodexWebSocketDebugStats"] };
+// Values a stand-in exports beside stream and streamSimple that wrap the bridge or act on host-owned state, so the stand-in cannot copy Pi's module: the bridge supplies them.
+export const bridgedHelpers = {
+  "anthropic-messages": { factory: "bridgeAnthropicMessagesStreams", names: ["anthropicMessagesStreams"] },
+  "openai-codex-responses": { factory: "bridgeCodexWebSocketHelpers", names: ["closeOpenAICodexWebSocketSessions", "getOpenAICodexWebSocketDebugStats", "resetOpenAICodexWebSocketDebugStats"] },
+};
 
 export function stubSource(api) {
   const impl = Object.entries(apiModules).find(([, module]) => module.stub === api);
   const reexport = impl ? `export { ${impl[1].reexport.join(", ")} } from "./${impl[0].slice("api/".length)}";\n` : "";
   const helpers = bridgedHelpers[api];
-  const helperImport = helpers ? ", bridgeCodexWebSocketHelpers" : "";
-  const helperExport = helpers ? `export const { ${helpers.join(", ")} } = bridgeCodexWebSocketHelpers();\n` : "";
+  const helperImport = helpers ? `, ${helpers.factory}` : "";
+  const helperExport = helpers ? `export const { ${helpers.names.join(", ")} } = ${helpers.factory}();\n` : "";
   return `// PiG: the ${api} implementation runs in PiG's host (D74); see automation/gen/vendor-pi-dist.sh.\nimport { bridgeApi${helperImport} } from "../../../pi-ai-bridge.mjs";\n${reexport}export const { stream, streamSimple } = bridgeApi("${api}");\n${helperExport}`;
 }
 

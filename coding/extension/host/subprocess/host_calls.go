@@ -569,6 +569,14 @@ func (h *Host) runCallWithContext(me *managedExt, conn *Conn, callID string, cal
 		result, err = h.handleMcpServerCall(callCtx, me, call)
 	case call.Method == CallRegisterVirtualModel || call.Method == CallUnregisterVirtualModel:
 		result, err = h.handleVirtualModelCall(callCtx, me, call)
+	case call.Method == CallRegisterPendingNamespace:
+		result, err = h.handleRegisterPendingNamespace(me, call)
+	case call.Method == CallSettlePendingNamespace:
+		result, err = h.handleSettlePendingNamespace(call)
+	case call.Method == CallGetPendingNamespaces:
+		result, err = h.handleGetPendingNamespaces()
+	case call.Method == CallWaitPendingNamespace:
+		result, err = h.handleWaitPendingNamespace(callCtx, call)
 	case call.Method == CallExecuteTool || call.Method == CallExecuteToolCancel:
 		result, err = h.handleExecuteToolCall(callCtx, conn, call)
 	case strings.HasPrefix(call.Method, "sessionGraph."):

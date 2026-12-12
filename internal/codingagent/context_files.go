@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 
 	"github.com/Pi-in-Go/PiG/internal/nodefs"
 	"github.com/Pi-in-Go/PiG/internal/resolvepath"
@@ -82,8 +84,10 @@ func HasProjectContextFile(cwd string) bool {
 	var probe nodefs.PathProbe
 	dir, clean := cwd, false
 	for {
-		if !home.isAncestorHome(dir, cwd) && firstContextFilePathProbed(&probe, dir) != "" {
-			return true
+		if !home.isAncestorHome(dir, cwd) {
+			if path, _ := firstContextFilePathProbed(&probe, dir); path != "" {
+				return true
+			}
 		}
 		parent := nodefs.ParentDir(dir, clean)
 		if parent == dir {
@@ -105,13 +109,17 @@ func discoverContextFiles(cwd, agentDir string, loadProject bool) (loaded []Cont
 			agentDir = absolute
 		}
 	}
-	seen := make(map[string]struct{})
+	// Keyed by real path and platform casing: the agent dir can name an ancestor's
+	// file through a symlink or, on Windows, in different casing (`C:\Temp\demo`
+	// vs `C:\Temp\Demo`), and the same file must be injected only once.
+	seenPathKeys := make(map[string]struct{})
 
 	// 1. Global context from agent config dir.
 	if agentDir != "" {
 		if cf := loadContextFileFromDir(agentDir); cf != nil {
-			if _, dup := seen[cf.Path]; !dup {
-				seen[cf.Path] = struct{}{}
+			pathKey := ResourcePathKey(cf.Path)
+			if _, dup := seenPathKeys[pathKey]; !dup {
+				seenPathKeys[pathKey] = struct{}{}
 				loaded = append(loaded, *cf)
 			}
 		}
@@ -131,22 +139,30 @@ func discoverContextFiles(cwd, agentDir string, loadProject bool) (loaded []Cont
 		dir := cwd
 		var probe nodefs.PathProbe
 		clean := false
+		cwdChecked := false
+		cwdCanonical := false
 		for {
 			// A run that withholds the project keeps the home directory's file, unless the project is the home directory itself.
 			if !loadProject && !home.isAncestorHome(dir, cwd) {
-				if path := firstContextFilePathProbed(&probe, dir); path != "" {
+				if path, isSymlink := firstContextFilePathProbed(&probe, dir); path != "" {
 					isShadowed := shadowed != "" && resolvepath.PathsEqual(filepath.Join(canonicalPath(dir), filepath.Base(path)), shadowed)
-					if _, dup := seen[path]; !dup && !isShadowed {
-						seen[path] = struct{}{}
-						skipped = append([]string{path}, skipped...)
+					if !isShadowed {
+						pathKey := ancestorContextPathKey(cwd, path, isSymlink, &cwdChecked, &cwdCanonical)
+						if _, dup := seenPathKeys[pathKey]; !dup {
+							seenPathKeys[pathKey] = struct{}{}
+							skipped = append(skipped, path)
+						}
 					}
 				}
-			} else if cf := loadContextFileProbed(&probe, dir); cf != nil {
+			} else if cf, isSymlink := loadContextFileProbed(&probe, dir); cf != nil {
 				// upstream: packages/coding-agent/src/core/resource-loader.ts:loadProjectContextFiles compares the directory's real path plus the file name, so a symlinked context file never equals the shadowed path.
 				isShadowed := shadowed != "" && resolvepath.PathsEqual(filepath.Join(canonicalPath(dir), filepath.Base(cf.Path)), shadowed)
-				if _, dup := seen[cf.Path]; !dup && !isShadowed {
-					seen[cf.Path] = struct{}{}
-					ancestors = append([]ContextFile{*cf}, ancestors...)
+				if !isShadowed {
+					pathKey := ancestorContextPathKey(cwd, cf.Path, isSymlink, &cwdChecked, &cwdCanonical)
+					if _, dup := seenPathKeys[pathKey]; !dup {
+						seenPathKeys[pathKey] = struct{}{}
+						ancestors = append(ancestors, *cf)
+					}
 				}
 			}
 			parent := nodefs.ParentDir(dir, clean)
@@ -155,27 +171,54 @@ func discoverContextFiles(cwd, agentDir string, loadProject bool) (loaded []Cont
 			}
 			dir, clean = parent, true
 		}
+		slices.Reverse(ancestors)
+		slices.Reverse(skipped)
 		loaded = append(loaded, ancestors...)
 		withheld = skipped
 	}
 
 	return loaded, withheld
 }
+func ancestorContextPathKey(cwd, path string, isSymlink bool, cwdChecked, cwdCanonical *bool) string {
+	if !*cwdChecked {
+		*cwdChecked = true
+		*cwdCanonical = CanonicalizePath(cwd) == filepath.Clean(cwd)
+	}
+	if *cwdCanonical && !isSymlink && !IsSyntheticPath(path) {
+		if runtime.GOOS != "windows" {
+			return path
+		}
+		return resolvepath.ComparisonKey(path)
+	}
+	return ResourcePathKey(path)
+}
 
 // firstContextFilePathProbed returns the path of the first context candidate in dir that is a regular file, or "". It reads nothing.
 // pig additive (D211).
-func firstContextFilePathProbed(probe *nodefs.PathProbe, dir string) string {
+func firstContextFilePathProbed(probe *nodefs.PathProbe, dir string) (string, bool) {
 	for _, name := range contextCandidates {
 		if !probe.Set(dir, name).Exists() {
 			continue
 		}
 		p := filepath.Join(dir, name)
 		//perf:ok reached only for a directory that has a candidate, as in loadContextFileProbed
-		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
-			return p
+		info, err := os.Lstat(p)
+		if err != nil {
+			continue
+		}
+		isSymlink := info.Mode()&os.ModeSymlink != 0
+		if isSymlink {
+			//perf:ok reached only when a context candidate is itself a symlink
+			info, err = os.Stat(p)
+			if err != nil {
+				continue
+			}
+		}
+		if info.Mode().IsRegular() {
+			return p, isSymlink
 		}
 	}
-	return ""
+	return "", false
 }
 
 // loadContextFileFromDir checks context candidates in priority order.
@@ -183,11 +226,12 @@ func firstContextFilePathProbed(probe *nodefs.PathProbe, dir string) string {
 // Mirrors upstream resource-loader.ts:184-202 loadContextFileFromDir.
 func loadContextFileFromDir(dir string) *ContextFile {
 	var probe nodefs.PathProbe
-	return loadContextFileProbed(&probe, dir)
+	cf, _ := loadContextFileProbed(&probe, dir)
+	return cf
 }
 
 // loadContextFileProbed is loadContextFileFromDir with the probe an ancestor walk reuses at every level.
-func loadContextFileProbed(probe *nodefs.PathProbe, dir string) *ContextFile {
+func loadContextFileProbed(probe *nodefs.PathProbe, dir string) (*ContextFile, bool) {
 	for _, name := range contextCandidates {
 		// existsSync, then statSync, as Pi does: a missing candidate, the case in nearly every ancestor, costs one access(2)
 		// and neither a path string nor a FileInfo.
@@ -195,8 +239,19 @@ func loadContextFileProbed(probe *nodefs.PathProbe, dir string) *ContextFile {
 			continue
 		}
 		p := filepath.Join(dir, name)
-		info, err := os.Stat(p)
-		if err != nil || !info.Mode().IsRegular() {
+		//perf:ok reached only for a directory that has a candidate
+		info, err := os.Lstat(p)
+		if err != nil {
+			continue
+		}
+		isSymlink := info.Mode()&os.ModeSymlink != 0
+		if isSymlink {
+			info, err = os.Stat(p)
+			if err != nil {
+				continue
+			}
+		}
+		if !info.Mode().IsRegular() {
 			continue
 		}
 		data, err := os.ReadFile(p)
@@ -204,9 +259,9 @@ func loadContextFileProbed(probe *nodefs.PathProbe, dir string) *ContextFile {
 			reportCouldNotRead(p, err)
 			continue
 		}
-		return &ContextFile{Path: p, Content: text.StripBom(string(data))}
+		return &ContextFile{Path: p, Content: text.StripBom(string(data))}, isSymlink
 	}
-	return nil
+	return nil, false
 }
 
 func findShadowedContextFile(cwd string) string {

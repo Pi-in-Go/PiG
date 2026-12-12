@@ -10,10 +10,10 @@ Use counts (`uses`) are the number of the 255 scanned npm packages that import t
 
 | Module | Rows | type-only (identity by kind) | Node served | Go gaps | Rust gaps | Python gaps | Lisp gaps |
 |---|---|---|---|---|---|---|---|
-| `pi-coding-agent` | 933 | 313 | 922 | 260 | 260 | 260 | 260 |
+| `pi-coding-agent` | 933 | 314 | 922 | 260 | 260 | 260 | 260 |
 | `pi-tui` | 376 | 87 | 375 | 106 | 106 | 106 | 106 |
-| `pi-ai` | 114 | 208 | 114 | 82 | 82 | 82 | 82 |
-| `pi-ai/compat` | 176 | 215 | 176 | 141 | 141 | 141 | 141 |
+| `pi-ai` | 114 | 209 | 114 | 82 | 82 | 82 | 82 |
+| `pi-ai/compat` | 176 | 216 | 176 | 141 | 141 | 141 | 141 |
 | `pi-agent-core` | 45 | 35 | 45 | 45 | 45 | 45 | 45 |
 
 ## Lanes that own gaps

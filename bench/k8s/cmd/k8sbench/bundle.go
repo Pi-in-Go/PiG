@@ -66,8 +66,8 @@ type agentPins struct {
 // version whose sha512 the registry publishes.
 var publishedAgentPins = agentPins{
 	files: map[string]string{
-		"pi-agent/package.json":      "addb6e39eb3b0abd9097dbff178fe59a3391506f1d43e99acb0943f872419c56",
-		"pi-agent/package-lock.json": "0313595e5e2c9fb490f1b2aeb2612e33c46070d2e83f9cec95d74428f397ded8",
+		"pi-agent/package.json":      "a0096b702ef6f9a6819a015860ad40e6dab24c100bd94a0f7b0f5a3f26bc5897",
+		"pi-agent/package-lock.json": "2f250ebb39c2aeaff2e9bca4f448ef20b9f12bb15e823d62b73b327661584e2e",
 		piAgentCLI:                   "e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774",
 	},
 	tree: "f21d5305ce391d8e4ab284268fd2a788246a901726c5c25ec6c468324c83c813",

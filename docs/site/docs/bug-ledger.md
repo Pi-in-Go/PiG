@@ -135,6 +135,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-0bed50c](#bf-0bed50c) | fix(extensions): message identity survives a session switch and a handler's in-place edit; numbering costs… | PiG's own defect | All platforms | Unreleased |
 | [BF-0c44f84](#bf-0c44f84) | fix(chord): the base watches are renewed when the directory is another one, as Pi's identity check | PiG's own defect | All platforms | Unreleased |
 | [BF-0c4a06b](#bf-0c4a06b) | A Lisp extension's host call that the host had already answered no longer fails with `host-call-cancelled`… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-0c56a15](#bf-0c56a15) | Fix v1.10.0 perf-lint, subprocess stub, codemode, symlink, and CLI tests | PiG's own defect | All platforms | Unreleased |
 | [BF-0c7d23f](#bf-0c7d23f) | A model's `bash`, `powershell`, `grep`, `find` or `ls` call is now drawn by the tool's built-in card, as Pi… | PiG's own defect | Windows | 0.8.0 |
 | [BF-0ca206e](#bf-0ca206e) | An interactive start now prints the warnings about extensions still in a deprecated directory, with the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-0cced6a](#bf-0cced6a) | RPC mode now acts on an extension's `ctx.shutdown()` while idle, for example from a timer, instead of waiting… | PiG's own defect | All platforms | 0.7.0 |
@@ -638,6 +639,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-44f93fe](#bf-44f93fe) | A left click on a custom message or entry card now toggles it as it does in Pi: a message renderer receives… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
 | [BF-451287c](#bf-451287c) | `/reload` and every session replacement now install the configured git and npm packages that are missing and… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-4534a2b](#bf-4534a2b) | fix(durable): put the lifetime note of the publication goroutine on its line | PiG's own defect | All platforms | Unreleased |
+| [BF-4576864](#bf-4576864) | Fix in shipped code | A fix Pi shipped that PiG ported | All platforms | Unreleased |
 | [BF-4579493](#bf-4579493) | The terminal's frame and bundle limits count bytes, as Pi's `Buffer.byteLength` checks do, again | PiG's own defect | All platforms | 0.8.0 |
 | [BF-4599fab](#bf-4599fab) | fix(ai): an iteration's shared cancellation does not compare contexts | PiG's own defect | All platforms | Unreleased |
 | [BF-45c0b46](#bf-45c0b46) | Interactive mode: a `before_agent_start` handler's edit of `systemPromptOptions` (for example… | PiG's own defect | All platforms | 0.8.0 |
@@ -699,6 +701,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-4aba0cf](#bf-4aba0cf) | fix: report a Node pi.events handler error of a packed member before its ready frame | PiG's own defect | All platforms | Unreleased |
 | [BF-4ac21c8](#bf-4ac21c8) | fix(jsloop): run a tick whose tool call already ended at once, though no wait is open | PiG's own defect | All platforms | Unreleased |
 | [BF-4afdbac](#bf-4afdbac) | `ProjectTrustStore` reads entries in JavaScript order: `readTrustFile` named whichever invalid value Go's map… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-4b18cd1](#bf-4b18cd1) | fix(perf,chord): resolve v1.10.0 alloc regressions, binary ceilings, and intl tables | PiG's own defect | All platforms | Unreleased |
 | [BF-4b6e822](#bf-4b6e822) | MCP tools loaded by `tool_search` are no longer dropped on resume and `/reload` when an extension deactivates… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-4b9f5f8](#bf-4b9f5f8) | `/tree` with summarization no longer sends an attempt that was hidden from the model back to the summarizer | PiG's own defect | All platforms | 0.7.0 |
 | [BF-4bcc7da](#bf-4bcc7da) | `StreamProxy` merges the final tool call and reports abort and timeout as Pi does, and it no longer changes a… | PiG's own defect | All platforms | 0.5.0 |
@@ -931,6 +934,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-6323c8e](#bf-6323c8e) | fix(ai): a Bedrock model outside the catalog is a bedrock-converse-stream model of amazon-bedrock, so its own… | PiG's own defect | All platforms | Unreleased |
 | [BF-633152d](#bf-633152d) | Starting a Go extension no longer fails with `hash <dir> after its build: open …/release/deps/rmeta…: no… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-6334aa7](#bf-6334aa7) | A Piglet frontend that draws the run no longer has the session resume line (`To resume this session: ...`)… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-6382b56](#bf-6382b56) | fix(v1.10.0): clear any-trap, lint-rust, pin fixtures, Track-4 goldens, and behavior contracts | PiG's own defect | All platforms | Unreleased |
 | [BF-6389d44](#bf-6389d44) | Unscoped syntax-highlighted code (plain identifiers, operators, spaces, and punctuation) now takes the active… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-63b4fc8](#bf-63b4fc8) | `NodeExecutionEnv.Watch` gives a directory replaced at the same path a new watcher, reports changes to the… | A fix Pi shipped that PiG ported | macOS | 0.5.0 |
 | [BF-63bb0b7](#bf-63bb0b7) | `pig extension upgrade` now rewrites a `Context` getter call that is the only argument of a variadic call… | PiG's own defect | All platforms | 0.5.0 |
@@ -1050,6 +1054,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-65426f3](#bf-65426f3) | fix(rpc): pipelined set_models apply in input order, after the batch's synchronous responses | PiG's own defect | All platforms | Unreleased |
 | [BF-65932e6](#bf-65932e6) | fix(extensions): run a tick call after the tool_execution_end of the tool call that queued its callback… | PiG's own defect | All platforms | Unreleased |
 | [BF-65932e6-2](#bf-65932e6-2) | A notification, status or message that an extension queued with `setImmediate` or `setTimeout` from a tool… | PiG's own defect | All platforms | 0.5.2 |
+| [BF-659bbe2](#bf-659bbe2) | Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx`… | PiG's own defect | All platforms | Unreleased |
 | [BF-65ba6b5](#bf-65ba6b5) | A renderer that imported `keyText` or `keyHint` from its own copy of the extension package rendered hints… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-65d2ac1](#bf-65d2ac1) | A build with `pig_strip_codemode` no longer links the codemode engine through tool search | PiG's own defect | All platforms | 0.8.0 |
 | [BF-65eafc1](#bf-65eafc1) | A `write` tool call that streams a large file keeps the highlight of the whole file warm in steps of 4 KB… | PiG's own defect | All platforms | 0.8.0 |
@@ -4240,6 +4245,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `0c4a06b0e4` (2026-11-09), `f8180c331b` (2026-11-09)
 - **Tests:** `test/extension-conformance/session_before_signal_test.go::TestSessionBeforeSignalReachesEverySDKWhenAbortedDuringDispatch`
 - **Release note:** A Lisp extension's host call that the host had already answered no longer fails with `host-call-cancelled` when the request is cancelled before the waiting thread wakes, so a `ctx-notify` in a handler cancelled at that moment no longer ends the handler with no result.
+
+### BF-0c56a15
+
+**Fix v1.10.0 perf-lint, subprocess stub, codemode, symlink, and CLI tests**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix v1.10.0 perf-lint, subprocess stub, codemode, symlink, and CLI tests
+- **Root cause:** - Annotate cold os.Lstat in loadContextFileProbed with //perf:ok matching firstContextFilePathProbed. - Include anthropic-messages bridge helper in runtime_node_vendored_test.go stub expectations. - Update codemode VmStartData test expectations for pendingNamespaces and refresh prelude sha256. - Use testenv.RequireDirectoryLink for the directory link in TestLoadProjectContextFilesSameFileThroughDifferentPaths and register the two file-symlink test callers in internal/testenv/symlink_callers_test.go. - Accept both settled and pending-namespace missing-tool errors in TestStockToolsFlagRowsOfTheScopeTable.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `0c56a15da5` (2026-12-12)
+- **Tests:** `coding/cli/piglet_registry_scope_test.go::TestStockToolsFlagRowsOfTheScopeTable`, `internal/codingagent/context_files_symlink_test.go::TestLoadProjectContextFilesSameFileThroughDifferentPaths`
 
 ### BF-0c7d23f
 
@@ -11184,6 +11202,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `4534a2b904` (2026-10-26)
 - **Tests:** None recorded.
 
+### BF-4576864
+
+**Fix in shipped code**
+
+- **Source:** A fix Pi shipped that PiG ported
+- **Symptom:** Fix in shipped code
+- **Root cause:** - Add ToolNamespace.Pending, Extension.Namespaces, NestedCallOptions.Namespace, and NestedToolExecutionResult.Structured. - Add harness.DeclaredNamespaces / PendingNamespaces, pending-namespace resolution (FindToolNamed), 60s gate sleep with registry-change wake, and resolved tool name propagation in both durable/harness and durable/core. - Bump durable/codemode ModuleVersion to 3, record pendingNamespaces in start data, pass namespace to ExecuteTool, and read structured from NestedToolExecutionResult.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `4576864406` (2026-12-12)
+- **Tests:** `durable/codemode/constants_test.go::TestExportedConstantsAndDocumentMatchPi`, `durable/core/turn/tool_v2_test.go::TestToolTaskRecordIsAVersion2ModelCall`, `durable/harness/tool_task_v1_records_test.go::TestAPendingVersion1ToolTaskMigratesAndRunsAsAModelIssuedCall`, `durable/harness/tool_task_v1_records_test.go::TestAVersion1ToolTaskInterruptedAfterIntentSettlesInterrupted`, `durable/harness/tool_task_v1_records_test.go::TestAVersion2ToolTaskIsReservedUnderVersion5AndRunsAsAModelIssuedCall`, `durable/harness/tool_task_v2_test.go::TestToolTaskIsVersion5`
+
 ### BF-4579493
 
 **The terminal's frame and bundle limits count bytes, as Pi's `Buffer.byteLength` checks do, again**
@@ -12024,6 +12055,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `4afdbac644` (2026-10-10)
 - **Tests:** `internal/codingagent/trust_store_multi_oracle_test.go::TestProjectTrustStoreMultiEntryFilesMatchPi`
 - **Release note:** `ProjectTrustStore` reads entries in JavaScript order: `readTrustFile` named whichever invalid value Go's map iteration reached first, so a trust.json with several wrong-typed values reported a random key; Pi's `Object.entries` order (array-index keys, then insertion order) decides, and `read` now walks `orderedjson` keys. New live-Pi oracle `TestProjectTrustStoreMultiEntryFilesMatchPi` (`internal/codingagent/trust_store_multi_oracle_test.go`; 1,200 trust.json files x 1-5 get/getEntry/set/setMany operations; symlinked cwd, missing paths, astral and BMP-high keys); red before the fix (4-5 of 1,200, varying with map order); 8 mutations red (key order, null rejected, false-as-true, non-object check, UTF-16 key sort, null entry stops the ancestor walk, null delete, BOM). Extends `TestProjectTrustStoreMatchesPi`, which passed before the fix. Not compared: the V8 text after `Failed to read trust store <path>: `, file modes, cross-process locking.
+
+### BF-4b18cd1
+
+**fix(perf,chord): resolve v1.10.0 alloc regressions, binary ceilings, and intl tables**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(perf,chord): resolve v1.10.0 alloc regressions, binary ceilings, and intl tables
+- **Root cause:** - internal/codingagent/context_files.go: check cwd canonicality lazily once per walk, use os.Lstat before os.Stat to detect symlinked context files without O(depth^2) EvalSymlinks calls, and collect/reverse ancestor slices instead of repeated prepend allocations. - coding/extension/host/subprocess/host_extension_api.go: reuse a package-level sentinel error and early-return in pendingNamespaceTracker.releaseOwner when no pending namespaces are tracked (0 cold allocs). - chord/next/surfaces/intl_gen.go: remove spurious und locale entry introduced when intl tables were generated without en_US.UTF-8 default locale (ICU 78.3, CLDR 48.0).
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `4b18cd19d4` (2026-12-12)
+- **Tests:** None recorded.
 
 ### BF-4b6e822
 
@@ -15221,6 +15265,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `internal/codingagent/interactive_exit_hint_test.go::TestFrontendExitWritesNoResumeHint`
 - **Release note:** A Piglet frontend that draws the run no longer has the session resume line (`To resume this session: ...`) written over or under its exit screen: the host writes nothing to the terminal after the frontend closes. The ANSI renderer prints the hint exactly as before, and a run that fell back from the frontend to the ANSI renderer still prints it.
 
+### BF-6382b56
+
+**fix(v1.10.0): clear any-trap, lint-rust, pin fixtures, Track-4 goldens, and behavior contracts**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(v1.10.0): clear any-trap, lint-rust, pin fixtures, Track-4 goldens, and behavior contracts
+- **Root cause:** - extensions/sdk-rs & test/extension-conformance/testdata/rust-sdk-fixture: resolve clippy (needless_borrows_for_generic_args, chunks_exact_to_as_chunks, needless_late_init) and rustfmt findings and regenerate extensions/sdk-rs/sdk.zst + bundle_pack.go. - test/parity/ledgers/behavior-contracts.toml & test/parity/pin-ledgers/v1.10.0/behavior-contracts.toml: update upstream sha256s for init-post-header-order and 4 TUI utils/render contracts and update tui/container/render end anchor after SEGMENT_RESET insertion.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `6382b568be` (2026-12-12)
+- **Tests:** None recorded.
+
 ### BF-6389d44
 
 **Unscoped syntax-highlighted code (plain identifiers, operators, spaces, and punctuation) now takes the active…**
@@ -16885,6 +16942,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `4ac21c86c4` (2026-10-21), `65932e6efb` (2026-10-21)
 - **Tests:** `coding/extension/host/subprocess/callpayload_shape_test.go::TestCallPayloadKeepsUnkeyedLiteralShape`, `coding/extension/host/subprocess/timer_turns_test.go::TestNodeTickCallsOfAToolRunAfterItsEndWhenTheyArriveLate`, `coding/extension/host/subprocess/timer_turns_test.go::TestNodeTimerCallbackCallsWaitForTheLoopTurn`, `internal/jsloop/turns_test.go::TestTurnsForgetATickBoundaryWhenTheToolCallStartsAgain`, `internal/jsloop/turns_test.go::TestTurnsRunALateTickAtOnceWhileNoWaitIsOpen`, `internal/jsloop/turns_test.go::TestTurnsRunATickAfterItsToolCallsEndWhicheverArrivesFirst`, `internal/jsloop/turns_test.go::TestTurnsRunTicksAtTheTickBoundaryBeforeTimers`, `test/extension-conformance/timer_calls_test.go::TestNodeTimerCallbackNotificationsWaitForTheEndOfTheRun`
 - **Release note:** A notification, status or message that an extension queued with `setImmediate` or `setTimeout` from a tool that returned while a sibling tool in the same batch still awaited reached an RPC client behind the sibling's own output in up to two runs in five, where Pi writes it right after the first tool's `tool_execution_end`. The Node runtime is another process: it wrote the callback's host call a few hundred microseconds after the tool's answer, and the host passed that tool's `tool_execution_end` in about the same time, so a call that arrived after it waited for the next `tool_execution_end` of any tool. The call now says which tool call queued its callback (`origin_tool_call_id`). The host runs it behind that call's `tool_execution_end` when it arrives before the event, and at once when it arrives after, where the runtime says a sibling tool still runs and the loop turns.
+
+### BF-659bbe2
+
+**Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx`…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).
+- **Root cause:** Ported Pi v1.10.0 upstream fixes across ai, tui, coding, and internal/codingagent
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `659bbe2f61` (2026-12-12)
+- **Tests:** `coding/session_prompt_options_rebuild_test.go`, `internal/codingagent/cache_stats_upstream_test.go`, `internal/modelgen/providers/qwen_token_plan_thinking_test.go`, `tui/main_screen_line_reuse_upstream_test.go`, `tui/widthx/grapheme_iter_test.go`
+- **Release note:** Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).
 
 ### BF-65ba6b5
 

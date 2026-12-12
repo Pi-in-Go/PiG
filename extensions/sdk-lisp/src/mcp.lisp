@@ -56,6 +56,70 @@ or this extension's last registration call."
   (let ((ext (ctx-extension ctx)))
     (from-json (to-json (sb-thread:with-mutex ((extension-state-lock ext)) (mcp-servers (mcp-of ext)))))))
 
+
+(defun pending-namespace-register (ext namespace call)
+  (ensure-jsonable namespace "pending namespace")
+  (let ((reply (prov-call ext call "registerPendingNamespace" (obj "namespace" namespace))))
+    (if (hash-table-p reply) (or (jget reply "id") "") "")))
+
+(defun pending-namespace-settle (ext id error call)
+  (prov-call ext call "settlePendingNamespace"
+             (if (and error (not (equal error "")))
+                 (obj "id" id "error" (princ-to-string error))
+                 (obj "id" id)))
+  nil)
+
+(defun pending-namespace-wait (ext id call)
+  (let* ((reply (prov-call ext call "waitPendingNamespace" (obj "id" id)))
+         (err (and (hash-table-p reply) (jget reply "error"))))
+    (when (and (stringp err) (plusp (length err)))
+      (error "~A" err))
+    nil))
+
+(defun pending-namespace-list (ext call)
+  (let* ((reply (prov-call ext call "getPendingNamespaces" (obj)))
+         (entries (and (hash-table-p reply) (jget reply "namespaces"))))
+    (if (and (vectorp entries) (not (stringp entries)))
+        (progn
+          (loop for entry across entries
+                when (hash-table-p entry)
+                  do (let ((id (or (jget entry "id") "")))
+                       (setf (gethash "wait" entry)
+                             (lambda () (pending-namespace-wait ext id nil)))))
+          entries)
+        (vector))))
+
+(defun register-pending-namespace (ext namespace)
+  "Declare a tool namespace whose tools are still coming (Pi's registerPendingNamespace). Returns the settlement ID."
+  (pending-namespace-register ext namespace nil))
+
+(defun settle-pending-namespace (ext id &optional error)
+  "Settle a pending namespace previously declared with REGISTER-PENDING-NAMESPACE."
+  (pending-namespace-settle ext id error nil))
+
+(defun get-pending-namespaces (ext)
+  "Every currently pending tool namespace (Pi's getPendingNamespaces), as a vector of {\"id\", \"namespace\", \"wait\"} hash-tables."
+  (pending-namespace-list ext nil))
+
+(defun wait-pending-namespace (ext id)
+  "Block until the pending namespace identified by ID settles."
+  (pending-namespace-wait ext id nil))
+
+(defun ctx-register-pending-namespace (ctx namespace)
+  "Declare a pending tool namespace from a handler context."
+  (pending-namespace-register (ctx-extension ctx) namespace (prov-ctx-call ctx)))
+
+(defun ctx-settle-pending-namespace (ctx id &optional error)
+  "Settle a pending tool namespace from a handler context."
+  (pending-namespace-settle (ctx-extension ctx) id error (prov-ctx-call ctx)))
+
+(defun ctx-get-pending-namespaces (ctx)
+  "Every currently pending tool namespace from a handler context."
+  (pending-namespace-list (ctx-extension ctx) (prov-ctx-call ctx)))
+
+(defun ctx-wait-pending-namespace (ctx id)
+  "Block until the pending namespace identified by ID settles."
+  (pending-namespace-wait (ctx-extension ctx) id (prov-ctx-call ctx)))
 (def-register-contributor "mcp-servers" (ext payload)
   (let ((pending (mcp-pending (mcp-of ext))))
     (when pending (setf (gethash "mcp_servers" payload) (map 'simple-vector #'cdr pending)))))

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 func extensionArtifactName(goos, buildType string) string {
@@ -17,7 +18,7 @@ func resolveSocketDirForGOOS(goos, xdgRuntimeDir, tmpDir, systemTempDir string, 
 	if goos == "windows" {
 		return filepath.Join(systemTempDir, "pig")
 	}
-	if xdgRuntimeDir != "" {
+	if xdgRuntimeDir != "" && strings.HasPrefix(xdgRuntimeDir, "/") {
 		return filepath.Join(xdgRuntimeDir, "pig")
 	}
 	if tmpDir == "" {
@@ -29,7 +30,7 @@ func resolveSocketDirForGOOS(goos, xdgRuntimeDir, tmpDir, systemTempDir string, 
 // isXDGRuntimeSocketBase reports whether base is the socket directory derived
 // from xdgRuntimeDir on Unix.
 func isXDGRuntimeSocketBase(goos, base, xdgRuntimeDir string) bool {
-	if goos == "windows" || xdgRuntimeDir == "" {
+	if goos == "windows" || xdgRuntimeDir == "" || !strings.HasPrefix(xdgRuntimeDir, "/") {
 		return false
 	}
 	return filepath.Clean(base) == filepath.Join(xdgRuntimeDir, "pig")

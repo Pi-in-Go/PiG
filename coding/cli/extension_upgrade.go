@@ -19,6 +19,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
 	upgradeplan "github.com/Pi-in-Go/PiG/extensions/sdk/upgrade/plan"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/configroot"
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
 	"github.com/Pi-in-Go/PiG/internal/pigsdklock"
 )
@@ -268,7 +269,7 @@ func (u *extensionUpgrader) sdkDir() string {
 	return dir
 }
 
-func (u *extensionUpgrader) cacheRoot() string { return filepath.Join(u.configRoot, "cache") }
+func (u *extensionUpgrader) cacheRoot() string { return configroot.CacheRoot(u.configRoot) }
 
 func isGoSourceExtension(config subprocess.ExtConfig) bool {
 	return config.RuntimeLanguage == "go" && config.Source != ""

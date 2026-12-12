@@ -39,10 +39,10 @@ func checkNextState(next *durable.NextTaskState[durable.JsonValue, durable.JsonV
 	return nil
 }
 
-// corePinBuiltinVersions are the versions of the built-in tasks the core runs: aligned with Pi v1.6.0 (pi.tool version 4
+// corePinBuiltinVersions are the versions of the built-in tasks the core runs: aligned with Pi v1.10.0 (pi.tool version 5
 // and pi.generation version 3) for store/handoff compatibility while suspendable-work phases (parked, afterTools, yield)
 // remain unimplemented and are explicitly rejected in turn/tool_machine.go and turn/generation.go.
-var corePinBuiltinVersions = map[string]int{"pi.tool": 4, "pi.generation": 3}
+var corePinBuiltinVersions = map[string]int{"pi.tool": 5, "pi.generation": 3}
 
 // corePinVersion is the version the core stores for a task of def.
 func corePinVersion(def *durable.AnyTaskDefinition) int {

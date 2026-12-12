@@ -255,8 +255,9 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 		if err != nil {
 			return durable.ToolExecutionResult{}, err
 		}
-		tools[i] = declaredTool{Name: tool.Name, JSName: cm.ToCodemodeIdentifier(tool.Name), Description: sample, Structured: tool.StructuredOutputSchema != nil, Hidden: strings.HasPrefix(tool.Name, InternalPrefix)}
+		tools[i] = declaredTool{Name: tool.Name, JSName: cm.ToCodemodeIdentifier(tool.Name), Description: sample, Hidden: strings.HasPrefix(tool.Name, InternalPrefix)}
 	}
+	pending := harness.PendingNamespaces(agent.Extensions)
 	var globals []declaredGlobal
 	for _, name := range cm.DiscoveryGlobals {
 		globals = append(globals, declaredGlobal{Name: string(name), Spread: true})
@@ -312,7 +313,7 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 			if err != nil {
 				return nil, err
 			}
-			created := start{Version: ModuleVersion, StartedAt: now, Seed: seed, Tools: tools, Globals: globals, MaxOutputTokens: maxOutputTokens, Store: values.Values}
+			created := start{Version: ModuleVersion, StartedAt: now, Seed: seed, Tools: tools, PendingNamespaces: pending, Globals: globals, MaxOutputTokens: maxOutputTokens, Store: values.Values}
 			if created.Store == nil {
 				created.Store = map[string]json.RawMessage{}
 			}
@@ -392,15 +393,16 @@ func (c *call) execute(source string) (durable.ToolExecutionResult, error) {
 		startGlobals[i] = cm.DeclaredGlobal{Name: global.Name, Spread: global.Spread}
 	}
 	run, err := c.options.Sandbox.Start(c.controller, parsed.Code, cm.RunOptions{
-		StartedAt: c.start.StartedAt,
-		Seed:      c.start.Seed,
-		Tools:     startTools,
-		Globals:   startGlobals,
-		Store:     c.start.Store,
-		TimeoutMs: remaining,
-		OnStarted: func(fingerprint string) { c.post(func() { c.checkFingerprint(fingerprint) }) },
-		OnCall:    func(call cm.HostCall) { c.post(func() { c.onCall(call) }) },
-		OnIdle:    func(seq, issued int) { c.post(func() { c.onIdle(seq, issued) }) },
+		StartedAt:         c.start.StartedAt,
+		Seed:              c.start.Seed,
+		Tools:             startTools,
+		PendingNamespaces: c.start.PendingNamespaces,
+		Globals:           startGlobals,
+		Store:             c.start.Store,
+		TimeoutMs:         remaining,
+		OnStarted:         func(fingerprint string) { c.post(func() { c.checkFingerprint(fingerprint) }) },
+		OnCall:            func(call cm.HostCall) { c.post(func() { c.onCall(call) }) },
+		OnIdle:            func(seq, issued int) { c.post(func() { c.onIdle(seq, issued) }) },
 	})
 	if err != nil {
 		return durable.ToolExecutionResult{}, err
@@ -1237,20 +1239,26 @@ func (c *call) callTool(hostCall cm.HostCall, slot *modelSlot) (nestedDone, erro
 		}
 	}
 	key := fmt.Sprintf("c%d", hostCall.ID)
+	declared := false
+	for _, tool := range c.start.Tools {
+		if tool.Name == hostCall.Name {
+			declared = true
+			break
+		}
+	}
+	namespace := ""
+	if !declared {
+		namespace, _ = cm.PendingNamespaceOf(hostCall.Name, c.start.PendingNamespaces)
+	}
 	// The script's member order, which a Go map loses: the stored call, its slot and events, and models.* requests keep it.
-	result, err := c.api.ExecuteTool(c.work, hostCall.Name, args, durable.NestedCallOptions{Key: &key, ArgumentsJSON: hostCall.Args})
+	result, err := c.api.ExecuteTool(c.work, hostCall.Name, args, durable.NestedCallOptions{Key: &key, Namespace: namespace, ArgumentsJSON: hostCall.Args})
 	if err != nil {
 		return nestedDone{}, err
 	}
 	if hostCall.Name == GenerateImagesTool {
 		c.generatedImages.Add(int64(countImages(result)))
 	}
-	structured := false
-	for _, tool := range c.start.Tools {
-		if tool.Name == hostCall.Name {
-			structured = tool.Structured
-		}
-	}
+	structured := result.Structured
 	var diagnostics []string
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Severity == "error" {

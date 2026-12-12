@@ -429,6 +429,20 @@ class ToolNamespace(TypedDict):
     instructions: NotRequired[str]
 
 
+
+@dataclass
+class PendingNamespace:
+    """Upstream PendingNamespace: a tool namespace whose tools are still coming."""
+
+    namespace: ToolNamespace
+    id: str = ""
+    _wait: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+
+    def wait(self) -> None:
+        """Block until this pending namespace settles. Raises RuntimeError if it failed."""
+        if self._wait is not None:
+            self._wait()
+
 class ToolLoadoutChanges(TypedDict, total=False):
     """Upstream ToolLoadoutChanges."""
 
@@ -2882,7 +2896,9 @@ def _config_home() -> str:
         return _expand_home(pig_home)
     xdg = os.environ.get("XDG_CONFIG_HOME", "")
     if xdg:
-        return _join(_expand_home(xdg), "pig")
+        base = _expand_home(xdg)
+        if os.path.isabs(base):
+            return _join(base, "pig")
     return _join(_home_directory(), ".pig")
 
 
@@ -3139,6 +3155,23 @@ class Context:
         registration call.
         """
         return self.extension._get_mcp_servers()
+
+    def register_pending_namespace(
+        self,
+        namespace: ToolNamespace | dict[str, Any],
+        ready: Any = None,
+    ) -> Callable[[Exception | str | None], None]:
+        """Declare a tool namespace whose tools are still coming, as ``pi.registerPendingNamespace`` does.
+
+        Returns a single-use ``settle(error=None)`` callable. If ``ready`` is a
+        :class:`concurrent.futures.Future` or :class:`threading.Event`, settling
+        it also settles the pending namespace automatically.
+        """
+        return self.extension._register_pending_namespace(namespace, ready, self._call)
+
+    def get_pending_namespaces(self) -> list[PendingNamespace]:
+        """Currently pending tool namespaces, as ``pi.getPendingNamespaces()`` returns them."""
+        return self.extension._get_pending_namespaces(self._call)
 
     def register_virtual_model(self, model: VirtualModel) -> None:
         """Register a virtual model, as ``pi.registerVirtualModel`` does."""
@@ -5205,6 +5238,90 @@ class Extension:
     def _get_mcp_servers(self) -> list[dict[str, Any]]:
         with self._state_lock:
             return copy.deepcopy(self._mcp_servers)
+
+    def register_pending_namespace(
+        self,
+        namespace: ToolNamespace | dict[str, Any],
+        ready: Any = None,
+    ) -> Callable[[Exception | str | None], None]:
+        """Declare a tool namespace whose tools are still coming, as ``pi.registerPendingNamespace`` does."""
+        return self._register_pending_namespace(namespace, ready, self._call)
+
+    def get_pending_namespaces(self) -> list[PendingNamespace]:
+        """Currently pending tool namespaces, as ``pi.getPendingNamespaces()`` returns them."""
+        return self._get_pending_namespaces(self._call)
+
+    def _register_pending_namespace(
+        self,
+        namespace: ToolNamespace | dict[str, Any],
+        ready: Any,
+        call: Callable[[str, Any], dict[str, Any]],
+    ) -> Callable[[Exception | str | None], None]:
+        ns = dict(namespace)
+        _ensure_jsonable(ns, f"pending namespace {ns.get('name', '')}")
+        reply = call("registerPendingNamespace", {"namespace": ns})
+        result = reply.get("result") if isinstance(reply, dict) else None
+        ns_id = result.get("id", "") if isinstance(result, dict) else ""
+        settled = threading.Event()
+
+        def settle(error: Exception | str | None = None) -> None:
+            if settled.is_set() or not ns_id:
+                return
+            settled.set()
+            args: dict[str, Any] = {"id": ns_id}
+            if error is not None:
+                args["error"] = str(error)
+            try:
+                self._call("settlePendingNamespace", args)
+            except Exception:
+                return  # best-effort settle when host connection is already closing
+
+        if ready is not None:
+            if hasattr(ready, "add_done_callback"):
+                def _on_done(fut: Any) -> None:
+                    try:
+                        exc = fut.exception()
+                    except Exception as err:
+                        exc = err
+                    settle(exc)
+
+                ready.add_done_callback(_on_done)
+            elif isinstance(ready, threading.Event):
+                def _wait_event() -> None:
+                    ready.wait()
+                    settle(None)
+
+                threading.Thread(target=_wait_event, daemon=True).start()
+        return settle
+
+    def _get_pending_namespaces(self, call: Callable[[str, Any], dict[str, Any]]) -> list[PendingNamespace]:
+        reply = call("getPendingNamespaces", {})
+        result = reply.get("result") if isinstance(reply, dict) else None
+        entries = result.get("namespaces") if isinstance(result, dict) else None
+        if not isinstance(entries, list):
+            return []
+        out: list[PendingNamespace] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            ns_id = str(entry.get("id", ""))
+            ns = entry.get("namespace")
+            if not isinstance(ns, dict):
+                continue
+
+            def _make_wait(target_id: str) -> Callable[[], None]:
+                def _wait() -> None:
+                    if not target_id:
+                        return
+                    wait_reply = self._call("waitPendingNamespace", {"id": target_id})
+                    wait_result = wait_reply.get("result") if isinstance(wait_reply, dict) else None
+                    if isinstance(wait_result, dict) and wait_result.get("error"):
+                        raise RuntimeError(str(wait_result["error"]))
+
+                return _wait
+
+            out.append(PendingNamespace(namespace=ns, id=ns_id, _wait=_make_wait(ns_id)))
+        return out
 
     def register_virtual_model(self, model: VirtualModel) -> None:
         """Register a virtual model, as ``pi.registerVirtualModel`` does (loader.ts:480-490).

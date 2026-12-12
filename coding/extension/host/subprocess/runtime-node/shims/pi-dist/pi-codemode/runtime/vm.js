@@ -255,7 +255,7 @@ export async function startVm(options) {
             return vm.undefined;
         });
         // These handles live as long as the VM, which the caller disposes as a whole.
-        api = vm.withScope((scope) => scope.escape(vm.callFunction(vm.evalCode(PRELUDE_SOURCE, "codemode-prelude.js"), vm.undefined, bridge, vm.newString(JSON.stringify(data.tools)), vm.newString(JSON.stringify(data.globals)), vm.newString(JSON.stringify(data.store)))));
+        api = vm.withScope((scope) => scope.escape(vm.callFunction(vm.evalCode(PRELUDE_SOURCE, "codemode-prelude.js"), vm.undefined, bridge, vm.newString(JSON.stringify(data.tools)), vm.newString(JSON.stringify(data.globals)), vm.newString(JSON.stringify(data.store)), vm.newString(JSON.stringify(data.pendingNamespaces)))));
         settle = api.getProp("settle");
         const run = api.getProp("run");
         stalled = api.getProp("stalled");

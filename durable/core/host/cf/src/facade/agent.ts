@@ -241,12 +241,17 @@ export function agentJSON(agent: ResolvedAgent, id: (object: unknown) => number)
   const named = (extension: string | undefined) => extension === undefined ? {} : { extension }
   // constrainedSampling rides the declaration the core puts in the system entry (prompt.ts toToolDeclaration).
   const toolJSON = (t: HostTool) => ({ ...named(ofTool(t.name)), name: t.name, description: t.description ?? "", parameters: t.parameters ?? {}, ...(t.constrainedSampling === undefined ? {} : { constrainedSampling: t.constrainedSampling }), replay: t.replay ?? "unsafe", handler: id(t), ...(t.executionMode === undefined ? {} : { executionMode: t.executionMode }), ...(t.outputLimits === undefined ? {} : { outputLimits: t.outputLimits }), ...(t.structuredOutputSchema === undefined ? {} : { structuredOutput: true }), ...(t.prepareArguments === undefined ? {} : { prepare: id(t.prepareArguments) }) })
+  const declared = new Map<string, { pending?: boolean }>()
+  const declare = (ns: { name: string; pending?: boolean } | undefined) => { if (ns !== undefined && !declared.has(ns.name)) declared.set(ns.name, ns) }
+  for (const x of agent.extensions) { declare(x.namespace); for (const ns of x.namespaces ?? []) declare(ns); for (const t of x.tools ?? []) declare(t.namespace) }
+  const pendingNamespaces = [...declared.entries()].filter(([, ns]) => ns.pending === true).map(([name]) => name).sort((a, b) => a.localeCompare(b))
   return {
     ...(agent.model === undefined ? {} : { model: agent.model }),
     thinkingLevel: agent.thinkingLevel,
     extensions: agent.extensions.map(x => x.name),
     tools: agent.tools.map(toolJSON),
     callable: agent.callable.map(toolJSON),
+    ...(pendingNamespaces.length === 0 ? {} : { pendingNamespaces }),
     sections: agent.sections.map(s => ({ ...named(ofSection(s.key)), key: s.key, tag: s.tag ?? true, handler: id(s) })),
     // The hooks of the selected extensions, in extension order (agent.ts agentHooks): hook name to handler index.
     hooks: agent.extensions.flatMap(x => (x.hooks ?? []).map(hook => ({ extension: x.name, task: hook.task, handlers: Object.fromEntries(Object.entries(hook.handlers).filter(([, fn]) => typeof fn === "function").map(([name, fn]) => [name, id(fn)])) }))),

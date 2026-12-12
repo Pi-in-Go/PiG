@@ -18,7 +18,7 @@ for (const p of JSON.parse(line.slice('codemode-description-probes:'.length))) {
  try {
   const text = p.kind === 'description'
    ? m.createCodemodeToolDefinition({ models: p.models }).description.replace(docsRe, 'When a script does not work as described: <docs>.')
-   : (m.createCodemodeSection(p.tools, new Set(p.active ?? []), p.mode, p.budget) ?? '');
+   : (m.createCodemodeSection(p.tools, [], new Set(p.active ?? []), p.mode, p.budget) ?? '');
   row = [text, ''];
  } catch (e) {
   row = ['', String(e && e.message)];

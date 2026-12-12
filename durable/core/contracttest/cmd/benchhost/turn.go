@@ -169,7 +169,7 @@ func (e *engine) task(id int64, kind string, input *jv.Object, owner int64) *rec
 	case "pi.generation":
 		version = 3 // generation.ts GenerationTask version 3 (Pi v1.6.0)
 	case "pi.tool":
-		version = 4 // tool.ts ToolTask version 4 (Pi v1.6.0)
+		version = 5 // tool.ts ToolTask version 5 (Pi v1.10.0)
 	}
 	return rec.NewTask(id, e.conv, kind, version, input, owner, false, nil)
 }

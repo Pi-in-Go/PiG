@@ -106,6 +106,7 @@ type Fake struct {
 	ExecCalls           []ExecCall
 	ActiveTools         []string
 	AllTools            []extension.ToolInfo
+	PendingNamespaces   []extension.PendingNamespace
 	Commands            []extension.SlashCommandInfo
 	SetActiveToolsCalls [][]string
 	Settings            extension.Settings
@@ -390,6 +391,27 @@ func (f *Fake) UnregisterMcpServer(name string) {
 }
 func (f *Fake) GetMcpServers() []extension.RegisteredMcpServer {
 	return f.McpServers
+}
+func (f *Fake) RegisterPendingNamespace(namespace extension.ToolNamespace, ready *extension.PendingNamespaceReady) {
+	entry := extension.PendingNamespace{Namespace: namespace, Ready: ready}
+	for i, existing := range f.PendingNamespaces {
+		if existing.Namespace.Name == namespace.Name {
+			f.PendingNamespaces[i] = entry
+			return
+		}
+	}
+	f.PendingNamespaces = append(f.PendingNamespaces, entry)
+}
+func (f *Fake) GetPendingNamespaces() []extension.PendingNamespace {
+	var out []extension.PendingNamespace
+	for _, entry := range f.PendingNamespaces {
+		select {
+		case <-entry.Ready.Done():
+		default:
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 func (f *Fake) RegisterVirtualModel(model extension.ExtensionVirtualModel) {
 	f.RegisterVirtualModelCalls = append(f.RegisterVirtualModelCalls, model)

@@ -229,12 +229,14 @@ func utf16Length(text string) int {
 }
 
 // Where a resolved file lies (a real path), from the plugin being built: its own source, another plugin's of its root (a
-// copy), a package of its own `node_modules`, a plugin of another root, or no plugin.
+// copy), a file the app's API publishes (a copy), a package of its own `node_modules`, a plugin of another root, or no
+// plugin.
 type placeKind uint8
 
 const (
 	placeOwn placeKind = iota
 	placeCopied
+	placePublished
 	placePackage
 	placeOtherRoot
 	placeOutside
@@ -338,12 +340,17 @@ type importRules struct {
 	others       []model.Plugin
 	options      model.BuildOptions
 	hostPackages map[string]bool
-	ctx          context.Context
+	// hostPaths is the packages the host packages are paths of, each with the paths the kind shares (`react-dom`: `react-dom`).
+	hostPaths map[string][]string
+	ctx       context.Context
+	// published is the API package's published files by subpath (`ApiFiles`), its `package.json` read once per build.
+	publishedOnce sync.Once
+	published     PublishedExports
+	publishedErr  error
 	// manifests is what a directory of a package's `package.json` is, by directory.
 	manifests memo[manifestKind]
 	// listed is the plugin folders a `chord` package lists, by its directory.
-	listed memo[listedPlugins]
-
+	listed     memo[listedPlugins]
 	mu         sync.Mutex
 	readInputs map[string]string
 	readCopied map[string]bool
@@ -367,6 +374,7 @@ func newImportRules(own model.Plugin, kind, entry string, options model.BuildOpt
 		modules:      filepath.Join(own.Dir, "node_modules"),
 		options:      options,
 		hostPackages: map[string]bool{},
+		hostPaths:    map[string][]string{},
 		ctx:          ctx,
 		readInputs:   map[string]string{},
 		readCopied:   map[string]bool{},
@@ -381,6 +389,8 @@ func newImportRules(own model.Plugin, kind, entry string, options model.BuildOpt
 	}
 	for _, specifier := range options.HostPackages {
 		rules.hostPackages[specifier] = true
+		name := packageName(specifier)
+		rules.hostPaths[name] = append(rules.hostPaths[name], specifier)
 	}
 	rules.plugin = api.Plugin{Name: "chord-plugin-imports", Setup: rules.setup}
 	return rules
@@ -415,6 +425,8 @@ func (rules *importRules) setup(builder api.PluginBuild) {
 			return api.OnResolveResult{Errors: []api.Message{{Text: resolved.text}}}, nil
 		case resolvedExternal:
 			return api.OnResolveResult{Path: args.Path, External: true}, nil
+		case resolvedApiFile:
+			return rules.publishedFile(args.Path, args.Importer, resolved.subpath, resolved.files)
 		}
 		target := args.Path
 		if resolved.kind == resolvedPath {
@@ -620,17 +632,21 @@ type resolutionKind uint8
 
 const (
 	resolvedExternal resolutionKind = iota
+	resolvedApiFile
 	resolvedPackage
 	resolvedPath
 	resolvedError
 )
 
-// resolution is what an import becomes (see importRules.resolve): external, refused, a package, or a plugin file.
+// resolution is what an import becomes (see importRules.resolve): external, a published API file, refused, a package, or
+// a plugin file.
 type resolution struct {
-	kind  resolutionKind
-	path  string
-	asset bool
-	text  string
+	kind    resolutionKind
+	path    string
+	subpath string
+	files   *model.ApiFiles
+	asset   bool
+	text    string
 }
 
 // resolve is what an import of specifier from importer becomes: external, refused, a package esbuild resolves (one of the
@@ -650,7 +666,13 @@ func (rules *importRules) resolve(specifier, importer string, kind api.ResolveKi
 	if rules.hostPackages[specifier] {
 		return resolution{kind: resolvedExternal}
 	}
-	if rules.own.Layout == model.LayoutFile {
+	if shared, ok := rules.hostPaths[packageName(specifier)]; ok {
+		// Bundled, another path of a host package would be a second copy beside the host's (its own React contexts,
+		// module state): refused, whoever lists the package as a dependency.
+		return failure(`"` + specifier + `": not a host package; the app shares ` + strings.Join(shared, ", ") + ` (another path can be shared on request)`)
+	}
+	// A copied API file's own imports are the API's: a single-file plugin's only own file is its entry.
+	if rules.own.Layout == model.LayoutFile && importer == rules.entry {
 		directory := rules.own.Name + "/"
 		return failure(`"` + specifier + `": a single-file plugin imports only host packages (the app's API); make it a directory "` + directory + `" with a package.json`)
 	}
@@ -679,6 +701,10 @@ func (rules *importRules) resolve(specifier, importer string, kind api.ResolveKi
 	if strings.HasPrefix(specifier, ".") || filepath.IsAbs(specifier) {
 		return resolution{kind: resolvedPath, path: specifier, asset: asset}
 	}
+	if from.kind == placePublished {
+		// A published file imports host packages and the API only: it lies in no repository of the plugin's root.
+		return failure(`"` + specifier + `": neither a host package nor in the dependencies of plugin "` + rules.own.Name + `"`)
+	}
 	name := packageName(specifier)
 	if slices.Contains(rules.own.External, name) {
 		if !browser {
@@ -702,8 +728,9 @@ func newestVersion(app *model.AppApi) string {
 }
 
 // apiImport is an import of the app's API or of Chord when the app has an API (slice 12 §1): a listed version the kind
-// provides is external (its version recorded); an unlisted version, a module the kind lacks and Chord itself are refused.
-// It reports false for any other specifier.
+// provides is external (its version recorded); a file the API publishes (`ApiFiles`) is a copy (its version recorded
+// too); an unlisted version, a module the kind lacks and Chord itself are refused. It reports false for any other
+// specifier.
 func (rules *importRules) apiImport(specifier, importer string) (resolution, bool) {
 	app := rules.options.Api
 	if app == nil {
@@ -718,14 +745,20 @@ func (rules *importRules) apiImport(specifier, importer string) (resolution, boo
 		return resolution{}, false
 	}
 	provided := "this app provides " + strings.Join(app.Versions, ", ")
-	version, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(specifier, app.Name), "/"), "/")
+	version, rest, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(specifier, app.Name), "/"), "/")
 	if version == "" {
 		return failure(`"` + specifier + `": import a version of the app's API (` + provided + `)`)
 	}
 	if !slices.Contains(app.Versions, version) {
 		return failure(`"` + specifier + `": ` + app.Name + "/" + version + " is not available: " + provided)
 	}
-	if !rules.hostPackages[specifier] {
+	hosted := rules.hostPackages[specifier]
+	// The API's published files when specifier names one of them (no host package, no API module of its own).
+	var published *model.ApiFiles
+	if !hosted && app.Files != nil && !apiModule(rest, app.Files) {
+		published = app.Files
+	}
+	if !hosted && published == nil {
 		return failure(`"` + specifier + `": not available to ` + rules.kind + ` facets`)
 	}
 	rules.mu.Lock()
@@ -733,7 +766,43 @@ func (rules *importRules) apiImport(specifier, importer string) (resolution, boo
 		rules.versions = append(rules.versions, importedVersion{version: version, importer: importer})
 	}
 	rules.mu.Unlock()
-	return resolution{kind: resolvedExternal}, true
+	if published == nil {
+		return resolution{kind: resolvedExternal}, true
+	}
+	return resolution{kind: resolvedApiFile, subpath: "." + specifier[len(app.Name):], files: published}, true
+}
+
+// apiModule reports whether rest (the part of an API specifier below `<name>/<version>`) names one of the API's own
+// modules: the version's own entry, or one of files.Modules.
+func apiModule(rest string, files *model.ApiFiles) bool {
+	return rest == "" || slices.Contains(files.Modules, rest)
+}
+
+// publishedFile is the file an import of the published API subpath specifier copies: from the API package's own
+// `exports` under the files' conditions (publishedExports), never the importer's node_modules or the build's conditions,
+// so every plugin copies the running app's file and its other imports resolve as without `files`.
+func (rules *importRules) publishedFile(specifier, importer, subpath string, files *model.ApiFiles) (api.OnResolveResult, error) {
+	rules.publishedOnce.Do(func() {
+		rules.published, rules.publishedErr = publishedExports(files.Dir, files.Conditions)
+	})
+	if rules.publishedErr != nil {
+		return api.OnResolveResult{}, rules.publishedErr
+	}
+	target := rules.published(subpath)
+	// The real file, as esbuild resolves links; a pattern's target that names no file resolves to nothing.
+	var path string
+	if target != "" {
+		if real, err := filepath.EvalSymlinks(target); err == nil {
+			path = real
+		}
+	}
+	if path == "" {
+		return api.OnResolveResult{Errors: []api.Message{{Text: `Could not resolve "` + specifier + `"`}}}, nil
+	}
+	if checked := rules.checkFile(path, importer, specifier); checked != "" {
+		return api.OnResolveResult{Errors: []api.Message{{Text: checked}}}, nil
+	}
+	return api.OnResolveResult{Path: path}, nil
 }
 
 // checkKind is why the plugin file path (not a package's: npm packages name files as they like, `pdf.worker.mjs`) may not
@@ -816,7 +885,8 @@ func (rules *importRules) checkFile(path, importer, specifier string) string {
 	if to.kind == placeOwn && from.kind == placeOwn {
 		return ""
 	}
-	if to.kind == placeCopied && (from.kind == placeOwn || (from.kind == placeCopied && from.plugin == to.plugin)) {
+	if (to.kind == placeCopied && (from.kind == placeOwn || (from.kind == placeCopied && from.plugin == to.plugin))) ||
+		(to.kind == placePublished && (from.kind == placeOwn || from.kind == placePublished)) {
 		rules.mu.Lock()
 		rules.readCopied[path] = true
 		rules.mu.Unlock()
@@ -928,10 +998,33 @@ func (rules *importRules) place(path string) place {
 			if other.Root == rules.own.Root {
 				return place{kind: placeCopied, plugin: other}
 			}
+			if rules.publishedIn(path) {
+				return place{kind: placePublished}
+			}
 			return place{kind: placeOtherRoot, plugin: other}
 		}
 	}
+	if rules.publishedIn(path) {
+		return place{kind: placePublished}
+	}
 	return place{kind: placeOutside}
+}
+
+// publishedIn reports whether path lies in the API package's directory (and not under a `node_modules` below it): a file
+// the API publishes, or one such a file imports by relative path.
+func (rules *importRules) publishedIn(path string) bool {
+	if rules.options.Api == nil || rules.options.Api.Files == nil {
+		return false
+	}
+	dir := rules.options.Api.Files.Dir
+	if dir == "" || !model.Inside(dir, path) {
+		return false
+	}
+	rel, err := model.Relative(dir, path)
+	if err != nil {
+		return false
+	}
+	return !slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), "node_modules")
 }
 
 // sameKind is whether two kind names are the same kind: compared without case (`contract.Web.ts` is a web file).

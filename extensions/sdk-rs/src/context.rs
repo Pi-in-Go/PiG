@@ -4261,6 +4261,73 @@ impl Context {
         Ok(())
     }
 
+    /// Upstream `pi.registerPendingNamespace(namespace, ready)` (`types.ts`): declares a tool
+    /// namespace whose tools are still coming. Returns the settlement ID to pass to
+    /// [`Context::settle_pending_namespace`] once the namespace's tools are registered or failed.
+    pub fn register_pending_namespace(
+        &self,
+        namespace: crate::ToolNamespace,
+    ) -> io::Result<String> {
+        let reply = self.host_reply(
+            "registerPendingNamespace",
+            Some(serde_json::json!({ "namespace": namespace })),
+        )?;
+        serde_json::from_value::<crate::extension_api::PendingNamespaceRegisterResult>(reply)
+            .map(|result| result.id)
+            .map_err(|error| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("host reply to registerPendingNamespace: {error}"),
+                )
+            })
+    }
+
+    /// Settles a pending namespace previously declared with [`Context::register_pending_namespace`].
+    /// Pass `None` on success or `Some(reason)` when the namespace's tools will not arrive.
+    pub fn settle_pending_namespace(&self, id: &str, error: Option<&str>) -> io::Result<()> {
+        let args = match error {
+            Some(err) => serde_json::json!({ "id": id, "error": err }),
+            None => serde_json::json!({ "id": id }),
+        };
+        let _ = self.host_reply("settlePendingNamespace", Some(args))?;
+        Ok(())
+    }
+
+    /// Upstream `pi.getPendingNamespaces()` (`types.ts`): returns all currently pending tool
+    /// namespaces on the runtime.
+    pub fn get_pending_namespaces(&self) -> io::Result<Vec<crate::PendingNamespace>> {
+        let reply = self.host_reply("getPendingNamespaces", Some(serde_json::json!({})))?;
+        serde_json::from_value::<crate::extension_api::PendingNamespacesResult>(reply)
+            .map(|result| result.namespaces)
+            .map_err(|error| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("host reply to getPendingNamespaces: {error}"),
+                )
+            })
+    }
+
+    /// Blocks until the pending namespace identified by `id` settles. Returns `Ok(())` on success
+    /// or `Err` with the settlement failure reason.
+    pub fn wait_pending_namespace(&self, id: &str) -> io::Result<()> {
+        let reply = self.host_reply(
+            "waitPendingNamespace",
+            Some(serde_json::json!({ "id": id })),
+        )?;
+        let result =
+            serde_json::from_value::<crate::extension_api::PendingNamespaceWaitResult>(reply)
+                .map_err(|error| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("host reply to waitPendingNamespace: {error}"),
+                    )
+                })?;
+        if let Some(err) = result.error.filter(|s| !s.is_empty()) {
+            return Err(io::Error::other(err));
+        }
+        Ok(())
+    }
+
     /// The reply of an MCP registration call: every registered server after it.
     fn mcp_servers_call(
         &self,
@@ -6383,7 +6450,10 @@ fn config_home_from(get: impl Fn(&str) -> Option<String>) -> io::Result<String> 
         return expand(root);
     }
     if let Some(root) = var("XDG_CONFIG_HOME") {
-        return Ok(join_clean(&expand(root)?, "pig"));
+        let base = expand(root)?;
+        if std::path::Path::new(&base).is_absolute() || base.starts_with('/') {
+            return Ok(join_clean(&base, "pig"));
+        }
     }
     Ok(join_clean(&home()?, ".pig"))
 }

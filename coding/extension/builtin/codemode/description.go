@@ -97,7 +97,7 @@ func callableTools(tools []extension.AgentTool) []extension.AgentTool {
 // active set, keeps the section unchanged when `tool_search` loads a tool.
 //
 // Ports packages/coding-agent/src/extensions/codemode/tool.ts (createCodemodeSection).
-func CreateCodemodeSection(tools []extension.ToolInfo, active map[string]bool, mode string, budget int) (string, bool) {
+func CreateCodemodeSection(tools []extension.ToolInfo, pending []extension.PendingNamespace, active map[string]bool, mode string, budget int) (string, bool) {
 	hidden := func(tool extension.ToolInfo) bool {
 		return mode == ModeOnly && tool.Exposure == extension.ToolExposureDirect && active[tool.Name]
 	}
@@ -141,6 +141,20 @@ func CreateCodemodeSection(tools []extension.ToolInfo, active map[string]bool, m
 				InputSchema:  decl.InputSchema,
 				OutputSchema: decl.OutputSchema,
 				Namespace:    nsName,
+			})
+		}
+	}
+	for _, entry := range pending {
+		if idx, exists := nsIndex[entry.Namespace.Name]; exists {
+			namespaces[idx].Pending = true
+		} else {
+			nsIndex[entry.Namespace.Name] = len(namespaces)
+			namespaces = append(namespaces, sandbox.DiscoveryNamespace{
+				Name:         entry.Namespace.Name,
+				Description:  entry.Namespace.Description,
+				Instructions: entry.Namespace.Instructions,
+				Aliases:      entry.Namespace.Aliases,
+				Pending:      true,
 			})
 		}
 	}

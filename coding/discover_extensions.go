@@ -48,12 +48,9 @@ func discoverExtensionPaths(configuredPaths []string, cwd, agentDir string) ([]s
 	seen := map[string]bool{}
 	addPaths := func(paths []string) {
 		for _, p := range paths {
-			resolved, err := nodepath.Resolve(p)
-			if err != nil {
-				resolved = p
-			}
-			if !seen[resolved] {
-				seen[resolved] = true
+			pathKey := icodingagent.ResourcePathKey(p)
+			if !seen[pathKey] {
+				seen[pathKey] = true
 				allPaths = append(allPaths, p)
 			}
 		}

@@ -1072,10 +1072,9 @@ pub fn truncate_to_width(text: &str, max_width: i64, ellipsis: &str, pad: bool) 
     let mut kept: i64 = 0;
     let mut contiguous = true;
     let mut overflowed = false;
-    let exhausted;
     let has_ansi = text_chars.contains(&'\x1b');
     let has_tabs = text_chars.contains(&'\t');
-    if !has_ansi && !has_tabs {
+    let exhausted = if !has_ansi && !has_tabs {
         for seg in graphemes(&text_chars) {
             let w = grapheme_width(seg);
             if contiguous && kept + w <= target {
@@ -1090,7 +1089,7 @@ pub fn truncate_to_width(text: &str, max_width: i64, ellipsis: &str, pad: bool) 
                 break;
             }
         }
-        exhausted = !overflowed;
+        !overflowed
     } else {
         let mut i = 0;
         'outer: while i < text_chars.len() {
@@ -1144,8 +1143,8 @@ pub fn truncate_to_width(text: &str, max_width: i64, ellipsis: &str, pad: bool) 
             }
             i = end;
         }
-        exhausted = i >= text_chars.len();
-    }
+        i >= text_chars.len()
+    };
     if !overflowed && exhausted {
         return if pad {
             format!(

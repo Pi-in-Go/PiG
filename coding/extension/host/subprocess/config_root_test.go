@@ -39,6 +39,28 @@ func TestNewHostUsesXDGConfigRoot(t *testing.T) {
 	}
 }
 
+func TestNewHostUsesXDGCacheHomeForExtensionBuildCache(t *testing.T) {
+	home := t.TempDir()
+	xdgConfig := filepath.Join(home, "xdg-cfg")
+	xdgCache := filepath.Join(home, "xdg-cache")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PIG_HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", xdgConfig)
+	t.Setenv("XDG_CACHE_HOME", xdgCache)
+
+	host := NewHost(t.TempDir())
+	if want := filepath.Join(xdgCache, "pig", "ext"); host.builder.cacheDir != want {
+		t.Fatalf("builder cache dir with absolute XDG_CACHE_HOME = %q, want %q", host.builder.cacheDir, want)
+	}
+
+	t.Setenv("XDG_CACHE_HOME", "relative/cache")
+	host = NewHost(t.TempDir())
+	if want := filepath.Join(xdgConfig, "pig", "cache", "ext"); host.builder.cacheDir != want {
+		t.Fatalf("builder cache dir with relative XDG_CACHE_HOME = %q, want %q", host.builder.cacheDir, want)
+	}
+}
+
 func TestNewHostWithConfigRootIgnoresConflictingEnvironment(t *testing.T) {
 	t.Setenv("PIG_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

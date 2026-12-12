@@ -67,6 +67,50 @@ type AnthropicConfig struct {
 	// Authorization: Bearer instead of X-Api-Key, with DynamicHeaders and
 	// without the Claude Code identity.
 	UseBearerAuth bool
+	// ClaudeCodeToolNames controls whether OAuth requests rename tools to Claude Code's casing (`read` as `Read`). Nil defaults to true; a request's StreamOptions.ClaudeCodeToolNames wins.
+	ClaudeCodeToolNames *bool
+}
+
+// AnthropicMessagesSettings are settings applied to every request of AnthropicMessagesStreams or AnthropicProvider;
+// a request's own options win.
+// Ports packages/ai/src/api/anthropic-messages.ts AnthropicMessagesSettings.
+type AnthropicMessagesSettings struct {
+	ClaudeCodeToolNames *bool `json:"claudeCodeToolNames,omitempty"`
+}
+
+func applyAnthropicMessagesSettings(settings AnthropicMessagesSettings, options StreamOptions) StreamOptions {
+	if options.ClaudeCodeToolNames == nil && settings.ClaudeCodeToolNames != nil {
+		options.ClaudeCodeToolNames = settings.ClaudeCodeToolNames
+	}
+	return options
+}
+
+// AnthropicMessagesStreams returns Stream and StreamSimple with settings applied to every request;
+// a request's own options win.
+// Ports packages/ai/src/api/anthropic-messages.ts anthropicMessagesStreams.
+func AnthropicMessagesStreams(settings AnthropicMessagesSettings) *ProviderStreams {
+	base := apiStreams(APIAnthropicMessages)
+	return &ProviderStreams{
+		Stream: func(ctx context.Context, model *Model, transcript TranscriptContext, options StreamOptions) (*AssistantMessageEventStream, error) {
+			return base.Stream(ctx, model, transcript, applyAnthropicMessagesSettings(settings, options))
+		},
+		StreamSimple: func(ctx context.Context, model *Model, transcript TranscriptContext, options StreamOptions) (*AssistantMessageEventStream, error) {
+			return base.StreamSimple(ctx, model, transcript, applyAnthropicMessagesSettings(settings, options))
+		},
+	}
+}
+
+func (p *anthropicProvider) useClaudeCodeToolNames(isOAuthToken bool, opts StreamOptions) bool {
+	if !isOAuthToken {
+		return false
+	}
+	if opts.ClaudeCodeToolNames != nil {
+		return *opts.ClaudeCodeToolNames
+	}
+	if p.cfg.ClaudeCodeToolNames != nil {
+		return *p.cfg.ClaudeCodeToolNames
+	}
+	return true
 }
 
 type anthropicProvider struct {
@@ -1098,6 +1142,7 @@ type anthropicParams struct {
 	cacheControl        *anthCacheControl
 	allowEmptySignature bool
 	nativeToolChanges   bool
+	claudeCodeToolNames bool
 	// threadSession is the session whose requests use message threads; empty when threads don't apply.
 	threadSession string
 	// toolDefinitions converts tools for native tool_addition blocks; nil
@@ -1324,7 +1369,7 @@ func (p *anthropicProvider) streamResponse(ctx, requestContext context.Context, 
 			markStrictToolLimitsExceeded(opts.SessionID)
 			retry, err = request.withoutStrict()
 		case resp.StatusCode == http.StatusBadRequest && isThinkingSignatureError(b):
-			request.params.request.Messages, err = request.params.convertMessages(stripThinkingSignatures(request.params.conversation), request.client.isOAuthToken)
+			request.params.request.Messages, err = request.params.convertMessages(stripThinkingSignatures(request.params.conversation), request.params.claudeCodeToolNames)
 			if err != nil {
 				return err
 			}
@@ -1364,9 +1409,9 @@ func (p *anthropicProvider) streamResponse(ctx, requestContext context.Context, 
 			defer func() { _ = native.Close() }()
 			body = native
 		}
-		p.parseAnthropicSSE(ctx, body, builder, anthropicStreamNames{isOAuthToken: request.client.isOAuthToken, currentTools: request.params.tools, replied: func(output *AssistantMessage) {
+		p.parseAnthropicSSE(ctx, body, builder, anthropicStreamNames{claudeCodeToolNames: request.params.claudeCodeToolNames, currentTools: request.params.tools, replied: func(output *AssistantMessage) {
 			if thread != nil {
-				p.recordThreadReply(model, thread, request.params, request.client.isOAuthToken, output)
+				p.recordThreadReply(model, thread, request.params, request.params.claudeCodeToolNames, output)
 			}
 		}})
 		return nil
@@ -1599,6 +1644,7 @@ func (p *anthropicProvider) buildParams(model *Model, transcript TranscriptConte
 	// every later tool by value in a tool_addition block, which also expresses
 	// same-name redefinitions. Anthropic rejects a tool list where every tool is
 	// deferred, so an initial active tool must anchor the placeholder.
+	claudeCodeToolNames := p.useClaudeCodeToolNames(isOAuthToken, opts)
 	params := anthropicParams{
 		conversation:        afterInitial,
 		tools:               borrowedCurrentTools(messages),
@@ -1607,6 +1653,7 @@ func (p *anthropicProvider) buildParams(model *Model, transcript TranscriptConte
 		nativeToolChanges: supportsMidConversation &&
 			anthropicCompatFlag(model, func(c *ModelCompat) *bool { return c.SupportsMidConvoToolChanges }) &&
 			len(initialTools) > 0,
+		claudeCodeToolNames: claudeCodeToolNames,
 	}
 	params.disablePreferredStrictTools, params.preferredStrict = disablePreferredStrictTools, new(bool)
 	if opts.SessionID != "" && resolveAnthropicCacheRetention(opts.CacheRetention, env) != CacheRetentionNone && p.supportsMessageThreads(model) {
@@ -1625,7 +1672,7 @@ func (p *anthropicProvider) buildParams(model *Model, transcript TranscriptConte
 	supportsStrictTools := anthropicCompatFlag(model, func(c *ModelCompat) *bool { return c.SupportsStrictTools })
 	if params.nativeToolChanges {
 		params.toolDefinitions = func(tools []ToolSchema) ([]anthTool, error) {
-			return params.convertToolDefinitions(tools, isOAuthToken, supportsEager, supportsStrictTools, nil)
+			return params.convertToolDefinitions(tools, claudeCodeToolNames, supportsEager, supportsStrictTools, nil)
 		}
 	}
 	thinkingEnabled := opts.Thinking != ""
@@ -1660,7 +1707,7 @@ func (p *anthropicProvider) buildParams(model *Model, transcript TranscriptConte
 	})
 	// pig divergence (D130): Pi #10759. An explicit anthropic-beta header can drop the managed-effort betas, so each managed body field is sent only with its beta: the mid-conversation output_config markers with mid-conversation-output-config-2026-07-01 and block_binding with thinking-binding-controls-2026-08-01 (applySampling). Pi sends both regardless and the API rejects the request with 400.
 	params.effortMarkers = effortMessages && slices.Contains(betas, midConversationEffortBeta)
-	conversation, err := params.convertMessages(params.conversation, isOAuthToken)
+	conversation, err := params.convertMessages(params.conversation, claudeCodeToolNames)
 	if err != nil {
 		return anthropicParams{}, err
 	}
@@ -1682,7 +1729,7 @@ func (p *anthropicProvider) buildParams(model *Model, transcript TranscriptConte
 	if compat := p.cfg.Compat; compat == nil || compat.SupportsCacheControlOnTools == nil || *compat.SupportsCacheControlOnTools {
 		toolCacheControl = params.cacheControl
 	}
-	req.Tools, err = anthropicRequestTools(params, initialTools, isOAuthToken, supportsEager, supportsStrictTools, toolCacheControl)
+	req.Tools, err = anthropicRequestTools(params, initialTools, claudeCodeToolNames, supportsEager, supportsStrictTools, toolCacheControl)
 	if err != nil {
 		return anthropicParams{}, err
 	}
@@ -1929,14 +1976,14 @@ var anthropicBodyReadHops = bodyReadHops{buffered: 2, data: 3, end: 1, endAfterD
 // anthropicStreamNames maps streamed tool names back from Claude Code casing
 // for OAuth-token requests.
 type anthropicStreamNames struct {
-	isOAuthToken bool
-	currentTools []ToolSchema
+	claudeCodeToolNames bool
+	currentTools        []ToolSchema
 	// replied runs once the stream ended with a clean reply, before the diagnostics are attached (anthropic-messages.ts recordThreadReply); nil records nothing.
 	replied func(output *AssistantMessage)
 }
 
 func (names anthropicStreamNames) toolName(name string) string {
-	if names.isOAuthToken {
+	if names.claudeCodeToolNames {
 		return fromClaudeCodeName(name, names.currentTools)
 	}
 	return name

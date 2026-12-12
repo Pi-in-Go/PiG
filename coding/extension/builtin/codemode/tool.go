@@ -12,7 +12,6 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
-	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
 )
 
 // Options configures the extension.
@@ -34,6 +33,12 @@ type Options struct {
 	//
 	// Ports packages/coding-agent/src/extensions/codemode/tool.ts (CodemodeToolOptions.getListedTools).
 	GetListedTools func() map[string]bool
+	// GetPendingNamespaces returns the namespaces whose tools are still coming (`pi.getPendingNamespaces()`).
+	// A script may call their tools before they are registered, and its lookups that name one wait for it.
+	// Without it, no namespace is pending.
+	//
+	// Ports packages/coding-agent/src/extensions/codemode/tool.ts (CodemodeToolOptions.getPendingNamespaces).
+	GetPendingNamespaces func() []extension.PendingNamespace
 	// CacheDir holds wazero's on-disk compilation cache for the sandbox module; empty compiles in memory.
 	CacheDir string
 	// pig additive (D263).
@@ -166,7 +171,9 @@ func Definition(options Options) extension.ToolDefinition {
 		PrepareLoadout: func(loadout extension.ToolLoadout) *extension.ToolLoadoutChanges {
 			return prepareLoadout(loadout, options)
 		},
-		ReachesTools: scriptReach,
+		// A script waits for the tools it calls through pending namespaces itself, so nothing has to be registered
+		// before it starts.
+		ReachesTools: func(json.RawMessage) extension.ToolReach { return extension.ToolReach{} },
 		// Capable models write the script as raw text instead of a JSON-escaped string.
 		ConstrainedSampling: constrainedSampling(),
 		// The sandbox loads on the first call, not at startup.
@@ -177,41 +184,6 @@ func Definition(options Options) extension.ToolDefinition {
 		RenderCall:   codingagent.CodemodeRenderers.RenderCall,
 		RenderResult: codingagent.CodemodeRenderers.RenderResult,
 	}
-}
-
-// discoveryGlobalNames names the script globals that list or look up tools and namespaces, which the script may then call
-// by any name.
-var discoveryGlobalNames = lazyregexp.New(`\b(api\s*\(|(searchTools|describeNamespace|describeTool|ALL_TOOLS)\b)`)
-
-// scriptChains matches word and dotted-chain expressions (`\w+(?:\s*\.\s*\w+)*`).
-var scriptChains = lazyregexp.New(`\w+(?:\s*\.\s*\w+)*`)
-
-// chainDot matches `.` with surrounding whitespace inside a dotted chain.
-var chainDot = lazyregexp.New(`\s*\.\s*`)
-
-// scriptReach is the tools a script may call (ToolDefinition.ReachesTools): every tool when it uses a discovery global,
-// else the words of its source with dotted chains joined by `__`, as the sandbox resolves them, so
-// `tools.mcp__docs__search`, `tools.mcp.docs.search` and `tools["mcp__docs__" + name]` all name the `mcp__docs`
-// namespace.
-//
-// Ports packages/coding-agent/src/extensions/codemode/tool.ts (getScriptReach).
-func scriptReach(input json.RawMessage) extension.ToolReach {
-	var args struct {
-		Code json.RawMessage `json:"code"`
-	}
-	var code string
-	if json.Unmarshal(input, &args) != nil || json.Unmarshal(args.Code, &code) != nil {
-		return extension.ToolReach{}
-	}
-	if discoveryGlobalNames.MatchString(code) {
-		return extension.ToolReach{All: true}
-	}
-	matches := scriptChains.FindAllString(code, -1)
-	words := make([]string, len(matches))
-	for i, chain := range matches {
-		words[i] = chainDot.ReplaceAllString(chain, "__")
-	}
-	return extension.ToolReach{Words: words}
 }
 
 func constrainedSampling() json.RawMessage {
@@ -252,6 +224,7 @@ func CreateCodemodeExtension(options Options) extension.ExtensionFactory {
 		o := options
 		o.Models = !o.DisableModels
 		o.GetSettings = pi.GetSettings
+		o.GetPendingNamespaces = pi.GetPendingNamespaces
 		o.GetListedTools = func() map[string]bool {
 			listedMu.RLock()
 			defer listedMu.RUnlock()
@@ -281,7 +254,7 @@ func CreateCodemodeExtension(options Options) extension.ExtensionFactory {
 			listed = nextListed
 			listedMu.Unlock()
 			if active[ToolName] {
-				section, ok := CreateCodemodeSection(tools, active, o.mode(), o.effectiveInlineBudget())
+				section, ok := CreateCodemodeSection(tools, pi.GetPendingNamespaces(), active, o.mode(), o.effectiveInlineBudget())
 				setPromptSection(promptOptions, ToolName, section, ok)
 			} else {
 				setPromptSection(promptOptions, ToolName, "", false)

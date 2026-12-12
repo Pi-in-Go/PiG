@@ -50,6 +50,10 @@ type ExtensionRuntime struct {
 	mcpServers *McpServerRegistry
 	// mcpResourceClient serves mcp.listResources / listResourceTemplates / readResource to extensions.
 	mcpResourceClient McpResourceClient
+	// pendingNamespaces holds namespaces declared with API.RegisterPendingNamespace that are still pending.
+	// upstream: types.ts (ExtensionRuntimeState.pendingNamespaces)
+	pendingNamespaces     map[string]PendingNamespace
+	pendingNamespaceOrder []string
 	// pendingVirtualModelRegistrations queues virtual models registered while extensions load, until the runner binds.
 	// upstream: types.ts:2097 (ExtensionRuntime.pendingVirtualModelRegistrations)
 	pendingVirtualModelRegistrations *virtualModelRegistrationQueue
@@ -252,4 +256,46 @@ func (r *ExtensionRuntime) McpResourceClient() McpResourceClient {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.mcpResourceClient
+}
+
+// RegisterPendingNamespace declares a namespace whose tools are still coming until ready settles.
+// Declaring a name again replaces the earlier declaration.
+// upstream: loader.ts (registerPendingNamespace)
+func (r *ExtensionRuntime) RegisterPendingNamespace(namespace ToolNamespace, ready *PendingNamespaceReady) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.pendingNamespaces == nil {
+		r.pendingNamespaces = map[string]PendingNamespace{}
+	}
+	if _, exists := r.pendingNamespaces[namespace.Name]; !exists {
+		r.pendingNamespaceOrder = append(r.pendingNamespaceOrder, namespace.Name)
+	}
+	r.pendingNamespaces[namespace.Name] = PendingNamespace{Namespace: namespace, Ready: ready}
+}
+
+// GetPendingNamespaces returns the namespaces declared with RegisterPendingNamespace that have not yet settled.
+// upstream: loader.ts (getPendingNamespaces)
+func (r *ExtensionRuntime) GetPendingNamespaces() []PendingNamespace {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.pendingNamespaces) == 0 {
+		return nil
+	}
+	var out []PendingNamespace
+	var kept []string
+	for _, name := range r.pendingNamespaceOrder {
+		entry, ok := r.pendingNamespaces[name]
+		if !ok {
+			continue
+		}
+		select {
+		case <-entry.Ready.Done():
+			delete(r.pendingNamespaces, name)
+		default:
+			kept = append(kept, name)
+			out = append(out, entry)
+		}
+	}
+	r.pendingNamespaceOrder = kept
+	return out
 }

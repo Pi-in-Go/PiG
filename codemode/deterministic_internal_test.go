@@ -113,7 +113,7 @@ func TestDeterministicMessagesHaveUpstreamsJSONShape(t *testing.T) {
 		{WorkerToHostMessage{Type: MessageIdle, Seq: 2, Issued: 5}, `{"type":"idle","seq":2,"issued":5}`},
 		{WorkerToHostMessage{Type: MessageDone, Ok: true, Value: &value, Writes: &writes, During: &During{Seq: 2, Issued: 5}}, `{"type":"done","ok":true,"value":"1","writes":"[]","during":{"seq":2,"issued":5}}`},
 		{HostToWorkerMessage{Type: MessageResult, ID: 1, Ok: false, Seq: &seq, Now: &now, Properties: &properties}, `{"type":"result","id":1,"ok":false,"seq":3,"now":1768471201000,"properties":"{\"code\":7}"}`},
-		{VmStartData{Code: "c", Tools: []VmStartTool{}, Globals: []VmStartGlobal{}, Store: map[string]string{}, Deterministic: &VmDeterministic{StartedAt: 5, Seed: 4294967295}}, `{"code":"c","tools":[],"globals":[],"store":{},"deterministic":{"startedAt":5,"seed":4294967295}}`},
+		{VmStartData{Code: "c", Tools: []VmStartTool{}, Globals: []VmStartGlobal{}, PendingNamespaces: []string{}, Store: map[string]string{}, Deterministic: &VmDeterministic{StartedAt: 5, Seed: 4294967295}}, `{"code":"c","tools":[],"globals":[],"pendingNamespaces":[],"store":{},"deterministic":{"startedAt":5,"seed":4294967295}}`},
 	} {
 		got, err := json.Marshal(c.message)
 		if err != nil || string(got) != c.want {

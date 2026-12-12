@@ -12,6 +12,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/configroot"
 )
 
 // The daily collection of the shared extension cache runs in the background, after a mode has taken over the
@@ -95,7 +96,7 @@ func stopAutomaticExtensionCacheGC() {
 }
 
 func automaticCacheGCFailurePath() string {
-	return filepath.Join(codingagent.ConfigRoot(), "cache", ".auto-gc.error")
+	return filepath.Join(configroot.CacheRoot(codingagent.ConfigRoot()), ".auto-gc.error")
 }
 
 // recordAutomaticCacheGCResult keeps a failure where `pig extensions cache stats` shows it. The collection

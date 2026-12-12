@@ -322,6 +322,13 @@
                      (pig:ctx-register-mcp-server ctx name (pig:obj "url" (concatenate 'string "https://" name ".invalid/mcp")))
                      (push (core-join (coerce (pig:ctx-get-active-tools ctx) 'list)) reads))
                    (core-info ctx (concatenate 'string "mcp_register_run:" (core-join (nreverse reads) "|"))))))
+  (pig:command ext "pending_namespace_probe" "Register, list, and settle a pending namespace"
+               (lambda (ctx args) (declare (ignore args))
+                 (let* ((id (pig:register-pending-namespace ext (pig:obj "name" "conformance_pending" "description" "Pending probe")))
+                        (before (loop for entry across (pig:get-pending-namespaces ext)
+                                      collect (pig:jget (pig:jget entry "namespace") "name"))))
+                   (pig:settle-pending-namespace ext id)
+                   (core-info ctx (concatenate 'string "pending_namespace_probe:" (core-join before ","))))))
   (pig:command ext "commands-probe" "Read the host's slash commands"
                (lambda (ctx args) (declare (ignore args))
                  (core-info ctx (pig:to-json (coerce (loop for c across (pig:ctx-get-commands ctx)

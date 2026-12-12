@@ -21,7 +21,7 @@
  * terminated, an in-thread VM is interrupted and disposed, and a remote VM is told to stop at its
  * next exchange.
  */
-import { toCodemodeIdentifier } from "../identifier.js";
+import { pendingNamespaceOf, toCodemodeIdentifier } from "../names.js";
 import { isWorkerToHostMessage, } from "./protocol.js";
 const DEFAULT_TIMEOUT_MS = 300_000;
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
@@ -122,6 +122,7 @@ class Execution {
     /** Replies produced before the launcher returned the channel. */
     unsent = [];
     executors;
+    pendingNamespaces;
     control;
     /** Result numbers `deliver()` used. */
     delivered = new Set();
@@ -137,6 +138,7 @@ class Execution {
             this.resolveResult = resolve;
         });
         this.executors = options.executors;
+        this.pendingNamespaces = options.pendingNamespaces;
         this.control = options.control;
         this.signal = options.signal;
         if (Number.isFinite(options.timeoutMs)) {
@@ -162,6 +164,7 @@ class Execution {
                 description: tool.description ?? "",
             })),
             globals: options.globals.map((global) => ({ name: global.name, spread: global.spread === true })),
+            pendingNamespaces: [...options.pendingNamespaces],
             memoryLimitBytes: options.memoryLimitBytes,
             store: options.store,
             ...(options.deterministic ? { deterministic: options.deterministic } : {}),
@@ -313,10 +316,19 @@ class Execution {
         let reply;
         try {
             const tool = (isTool ? this.executors.tools : this.executors.globals).get(name);
-            if (!tool)
-                throw new Error(`Unknown ${isTool ? "tool" : "global"} "${name}"`);
+            // A tool the script started without, under a pending namespace: the host waits for it.
+            const late = isTool && pendingNamespaceOf(name, this.pendingNamespaces) !== undefined
+                ? this.executors.pending
+                : undefined;
             const args = message.args === undefined ? undefined : JSON.parse(message.args);
-            const value = await tool.execute(args, { signal: pending.controller.signal });
+            const context = { signal: pending.controller.signal };
+            let value;
+            if (tool)
+                value = await tool.execute(args, context);
+            else if (late)
+                value = await late(name, args, context);
+            else
+                throw new Error(`Unknown ${isTool ? "tool" : "global"} "${name}"`);
             reply = { type: "result", id, ok: true, payload: value === undefined ? undefined : JSON.stringify(value) };
             status = "ok";
         }
@@ -424,7 +436,8 @@ export class CodemodeSandboxBase {
             code,
             tools: [...tools.values()],
             globals: [...this.globalsByName.values()],
-            executors: { tools, globals: this.globalsByName },
+            pendingNamespaces: options.pendingNamespaces ?? [],
+            executors: { tools, globals: this.globalsByName, pending: options.executePending },
             timeoutMs: options.timeoutMs ?? this.timeoutMs,
             signal: options.signal,
             memoryLimitBytes: this.memoryLimitBytes,
@@ -466,6 +479,7 @@ export class CodemodeSandboxBase {
             code,
             tools,
             globals,
+            pendingNamespaces: options.pendingNamespaces ?? [],
             executors: { tools: new Map(), globals: new Map() },
             timeoutMs: options.timeoutMs ?? Number.POSITIVE_INFINITY,
             signal: options.signal,

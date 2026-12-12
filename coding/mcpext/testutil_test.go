@@ -186,6 +186,7 @@ type fakeHost struct {
 	paths         map[string]string
 	active        []string
 	servers       []extension.RegisteredMcpServer
+	pending       []extension.PendingNamespace
 }
 
 func newFakeHost(active ...string) *fakeHost {
@@ -264,6 +265,33 @@ func (h *fakeHost) GetMcpServers() []extension.RegisteredMcpServer {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.Clone(h.servers)
+}
+
+func (h *fakeHost) RegisterPendingNamespace(namespace extension.ToolNamespace, ready *extension.PendingNamespaceReady) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	entry := extension.PendingNamespace{Namespace: namespace, Ready: ready}
+	for i, existing := range h.pending {
+		if existing.Namespace.Name == namespace.Name {
+			h.pending[i] = entry
+			return
+		}
+	}
+	h.pending = append(h.pending, entry)
+}
+
+func (h *fakeHost) GetPendingNamespaces() []extension.PendingNamespace {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []extension.PendingNamespace
+	for _, entry := range h.pending {
+		select {
+		case <-entry.Ready.Done():
+		default:
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 func (h *fakeHost) setServers(servers ...extension.RegisteredMcpServer) {

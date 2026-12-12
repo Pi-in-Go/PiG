@@ -356,8 +356,9 @@ type Extension struct {
 	commandCompletions map[string]ArgumentCompletionsFunc
 
 	// The registrations of the upstream 0.99.1 API are guarded by toolMu like the tools: the queues hold what a factory registered before Run, and the maps hold the callbacks the host's requests reach.
-	mcpServerDecls    []mcpServerDecl
-	virtualModelDecls []virtualModelDecl
+	mcpServerDecls        []mcpServerDecl
+	virtualModelDecls     []virtualModelDecl
+	pendingNamespaceDecls []pendingNamespaceDecl
 	// virtualModelUnregistrations are the unregistrations made before Run, in call order.
 	virtualModelUnregistrations []virtualModelRef
 	virtualModelRoutes          map[virtualModelKey]ModelRouteFunc
@@ -1373,7 +1374,14 @@ func (e *Extension) runWithConn(nc net.Conn, started *conn, sockPath string) err
 	}
 
 	e.toolConn = conn
+	queuedPending := e.pendingNamespaceDecls
+	e.pendingNamespaceDecls = nil
 	e.toolMu.Unlock()
+	for _, decl := range queuedPending {
+		if err := e.sendPendingNamespace(nil, conn, decl.namespace, decl.ready); err != nil {
+			diagnosticf("pig: host call registerPendingNamespace failed: %v\n", err)
+		}
+	}
 
 	// The factory's emits and the OnLoaded handlers run before the loop serves a request.
 	e.loadedDone = e.startLoaded()

@@ -523,6 +523,16 @@ func (a *api) GetMcpServers() []extension.RegisteredMcpServer {
 	return a.runtime.McpServers().List()
 }
 
+func (a *api) RegisterPendingNamespace(namespace extension.ToolNamespace, ready *extension.PendingNamespaceReady) {
+	a.assertActive()
+	a.runtime.RegisterPendingNamespace(namespace, ready)
+}
+
+func (a *api) GetPendingNamespaces() []extension.PendingNamespace {
+	a.assertActive()
+	return a.runtime.GetPendingNamespaces()
+}
+
 // RegisterMcpResourceClient records client on the shared runtime so host-bound extensions
 // can list and read MCP resources from connected servers.
 func (a *api) RegisterMcpResourceClient(client extension.McpResourceClient) {

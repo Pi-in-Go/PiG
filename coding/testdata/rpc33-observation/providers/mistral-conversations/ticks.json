@@ -1,5 +1,5 @@
 {
-  "piVersion": "1.9.1",
+  "piVersion": "1.10.0",
   "node": "v24.19.0",
   "scenarios": [
     {
@@ -191,7 +191,7 @@
         "stopReason": "toolUse",
         "responseId": "r1",
         "rawStopReason": "tool_calls",
-        "durationMs": 35
+        "durationMs": 49
       }
     },
     {
@@ -418,7 +418,7 @@
         "stopReason": "toolUse",
         "responseId": "r1",
         "rawStopReason": "tool_calls",
-        "durationMs": 1
+        "durationMs": 2
       }
     },
     {
@@ -1365,7 +1365,7 @@
         "stopReason": "toolUse",
         "responseId": "r1",
         "rawStopReason": "tool_calls",
-        "durationMs": 2
+        "durationMs": 3
       }
     },
     {
@@ -2777,7 +2777,7 @@
         "stopReason": "toolUse",
         "responseId": "r1",
         "rawStopReason": "tool_calls",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -2965,7 +2965,7 @@
         "responseId": "r1",
         "rawStopReason": "error",
         "errorMessage": "Provider stopped with: error",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -3051,7 +3051,7 @@
         "responseId": "r1",
         "rawStopReason": "weird",
         "errorMessage": "Provider stopped with: weird",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -3137,7 +3137,7 @@
         "stopReason": "length",
         "responseId": "r1",
         "rawStopReason": "model_length",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -3254,7 +3254,7 @@
         "stopReason": "error",
         "responseId": "r1",
         "errorMessage": "Mistral stream ended without a finish reason",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -3535,7 +3535,7 @@
         "stopReason": "stop",
         "responseId": "r1",
         "rawStopReason": "stop",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {
@@ -4031,7 +4031,7 @@
         "stopReason": "stop",
         "responseId": "r1",
         "rawStopReason": "stop",
-        "durationMs": 0
+        "durationMs": 1
       }
     },
     {

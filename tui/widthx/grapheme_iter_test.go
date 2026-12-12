@@ -64,6 +64,21 @@ func TestGraphemeIterMatchesUniseg(t *testing.T) {
 	}
 }
 
+func TestGraphemeIterStandaloneLatinGreekCyrillicExhaustive(t *testing.T) {
+	// Every code point in U+00A0..U+02FF and U+0370..U+052F must match FirstGrapheme + GraphemeWidth
+	// alone, paired with itself, paired with ASCII, and paired with combining marks.
+	for _, rng := range [][2]rune{{0x00A0, 0x02FF}, {0x0370, 0x052F}} {
+		for r := rng[0]; r <= rng[1]; r++ {
+			s := string(r)
+			assertGraphemeIterMatchesUniseg(t, s)
+			assertGraphemeIterMatchesUniseg(t, s+s)
+			assertGraphemeIterMatchesUniseg(t, "a"+s+"b")
+			assertGraphemeIterMatchesUniseg(t, s+"\u0301")
+			assertGraphemeIterMatchesUniseg(t, s+"\u0483")
+		}
+	}
+}
+
 func FuzzGraphemeIterMatchesUniseg(f *testing.F) {
 	for _, piece := range graphemeIterPieces {
 		f.Add("ab" + piece + "c")

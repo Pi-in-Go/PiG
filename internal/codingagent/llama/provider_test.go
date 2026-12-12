@@ -5,6 +5,7 @@ package llama
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"reflect"
 	"sync/atomic"
@@ -120,7 +121,7 @@ func TestRefreshModelsPersistsAndRestoresSelectableModelsForCacheOnlyStartup(t *
 				map[string]any{"id": "sleeping", "status": map[string]any{"value": "sleeping"}, "meta": map[string]any{"n_ctx": 32768}},
 				map[string]any{"id": "unloaded", "status": map[string]any{"value": "unloaded"}},
 			}})
-		case "/props?model=loaded&autoload=false":
+		case "/props?model=loaded&autoload=false", "/props?model=sleeping&autoload=false":
 			writeJSON(w, map[string]any{})
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -421,4 +422,224 @@ func TestContextWindowUsesTopLevelContextLengthForUnloadedModels(t *testing.T) {
 	if got := contextWindowOf(withMeta, 0); got != 65536 {
 		t.Fatalf("withMeta contextWindowOf = %d, want 65536", got)
 	}
+}
+
+// Ports .upstream/main 266d816b6 + 6e65e748c packages/coding-agent/test/llama-extension.test.ts ("thinking support").
+func TestLlamaThinkingSupport(t *testing.T) {
+	refresh := func(t *testing.T, controller *LlamaProviderController, url string, stored *ai.ModelsStoreEntry) *ai.ModelsStoreEntry {
+		t.Helper()
+		var persisted *ai.ModelsStoreEntry
+		if err := controller.Provider.RefreshModels(RefreshModelsContext{
+			Ctx:          context.Background(),
+			Credential:   apiKeyCredential("local", url),
+			Stored:       stored,
+			Publish:      publishInto(&persisted),
+			AllowNetwork: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return persisted
+	}
+
+	qwenProps := map[string]any{
+		"chat_template": "{% if enable_thinking %}{{ reasoning_effort }}{% endif %}",
+		"chat_template_caps": map[string]any{
+			"supports_reasoning_effort": true,
+			"reasoning_effort_levels":   []string{"low", "medium", "xhigh"},
+		},
+	}
+	assertGradedThinking := func(t *testing.T, model Model) {
+		t.Helper()
+		if !model.Reasoning || model.Compat.SupportsReasoningEffort || model.Compat.ThinkingFormat != "chat-template" {
+			t.Fatalf("model = %+v", model)
+		}
+		levels, _ := json.Marshal(model.ThinkingLevelMap)
+		if string(levels) != `{"minimal":null,"low":"low","medium":"medium","high":null,"xhigh":"xhigh","max":null}` {
+			t.Fatalf("thinkingLevelMap = %s", levels)
+		}
+		kwargs, _ := json.Marshal(model.Compat.ChatTemplateKwargs)
+		if string(kwargs) != `{"enable_thinking":{"$var":"thinking.enabled"},"reasoning_effort":{"$var":"thinking.effort"}}` {
+			t.Fatalf("chatTemplateKwargs = %s", kwargs)
+		}
+	}
+
+	requestsFor := func(t *testing.T, props map[string]any, levels []ai.ThinkingLevel) (Model, []map[string]any) {
+		t.Helper()
+		var bodies []map[string]any
+		url := listen(t, func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.RequestURI() {
+			case "/models":
+				writeJSON(w, map[string]any{"data": []any{
+					map[string]any{"id": "qwen", "status": map[string]any{"value": "loaded"}, "meta": map[string]any{"n_ctx": 32768}},
+				}})
+			case "/props?model=qwen&autoload=false":
+				writeJSON(w, props)
+			case "/v1/chat/completions":
+				var body map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				bodies = append(bodies, body)
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+		controller := CreateLlamaProvider()
+		refresh(t, controller, url, nil)
+		models := controller.Provider.GetModels()
+		if len(models) != 1 {
+			t.Fatalf("models = %+v", models)
+		}
+		aiModel := models[0].aiChatModel()
+		reqCtx := ai.NormalizeContext(ai.Context{Messages: []ai.Message{ai.UserMessage{Content: ai.UserText("hi")}}})
+		for _, level := range levels {
+			stream, err := ai.StreamSimple(context.Background(), aiModel, reqCtx, ai.StreamOptions{APIKey: "local", Thinking: level})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res := stream.Result()
+			if res.ErrorMessage != "" {
+				t.Fatalf("stream error: %s", res.ErrorMessage)
+			}
+		}
+		return models[0], bodies
+	}
+
+	t.Run("offers the effort levels the chat template reports and sends them with enable_thinking", func(t *testing.T) {
+		model, bodies := requestsFor(t, qwenProps, []ai.ThinkingLevel{ai.ThinkingLevelMedium, ""})
+		assertGradedThinking(t, model)
+		if len(bodies) != 2 {
+			t.Fatalf("bodies = %+v", bodies)
+		}
+		if _, has := bodies[0]["reasoning_effort"]; has {
+			t.Fatalf("unexpected top-level reasoning_effort in %+v", bodies[0])
+		}
+		if _, has := bodies[1]["reasoning_effort"]; has {
+			t.Fatalf("unexpected top-level reasoning_effort in %+v", bodies[1])
+		}
+		if !reflect.DeepEqual(bodies[0]["chat_template_kwargs"], map[string]any{"enable_thinking": true, "reasoning_effort": "medium"}) {
+			t.Fatalf("body[0] chat_template_kwargs = %+v", bodies[0]["chat_template_kwargs"])
+		}
+		if !reflect.DeepEqual(bodies[1]["chat_template_kwargs"], map[string]any{"enable_thinking": false}) {
+			t.Fatalf("body[1] chat_template_kwargs = %+v", bodies[1]["chat_template_kwargs"])
+		}
+	})
+
+	t.Run("sends reasoning_effort none for off only when the template renders none as a level", func(t *testing.T) {
+		model, bodies := requestsFor(t, map[string]any{
+			"chat_template": "{{ reasoning_effort }}",
+			"chat_template_caps": map[string]any{
+				"supports_reasoning_effort": true,
+				"reasoning_effort_levels":   []string{"none", "low", "high"},
+			},
+		}, []ai.ThinkingLevel{ai.ThinkingLevelLow, ""})
+		levels, _ := json.Marshal(model.ThinkingLevelMap)
+		if string(levels) != `{"off":"none","minimal":null,"low":"low","medium":null,"high":"high","xhigh":null,"max":null}` {
+			t.Fatalf("thinkingLevelMap = %s", levels)
+		}
+		if !reflect.DeepEqual(bodies[0]["chat_template_kwargs"], map[string]any{"enable_thinking": true, "reasoning_effort": "low"}) {
+			t.Fatalf("body[0] chat_template_kwargs = %+v", bodies[0]["chat_template_kwargs"])
+		}
+		if !reflect.DeepEqual(bodies[1]["chat_template_kwargs"], map[string]any{"enable_thinking": false, "reasoning_effort": "none"}) {
+			t.Fatalf("body[1] chat_template_kwargs = %+v", bodies[1]["chat_template_kwargs"])
+		}
+	})
+
+	t.Run("keeps on and off for enable_thinking templates that report no effort level", func(t *testing.T) {
+		url := listen(t, func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.RequestURI() {
+			case "/models":
+				writeJSON(w, map[string]any{"data": []any{
+					map[string]any{"id": "hybrid", "status": map[string]any{"value": "loaded"}, "meta": map[string]any{"n_ctx": 32768}},
+				}})
+			case "/props?model=hybrid&autoload=false":
+				writeJSON(w, map[string]any{
+					"chat_template": "{% if enable_thinking %}think{% endif %}",
+					"chat_template_caps": map[string]any{
+						"supports_reasoning_effort": true,
+						"reasoning_effort_levels":   []string{"none"},
+					},
+				})
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+		controller := CreateLlamaProvider()
+		refresh(t, controller, url, nil)
+		models := controller.Provider.GetModels()
+		if len(models) != 1 || !models[0].Reasoning || models[0].Compat.ThinkingFormat != "qwen-chat-template" {
+			t.Fatalf("models = %+v", models)
+		}
+	})
+
+	t.Run("reads the chat template of sleeping models", func(t *testing.T) {
+		var propsModels []string
+		url := listen(t, func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/models":
+				writeJSON(w, map[string]any{"data": []any{
+					map[string]any{"id": "qwen", "status": map[string]any{"value": "sleeping"}},
+				}})
+			case "/props":
+				propsModels = append(propsModels, r.URL.Query().Get("model"))
+				resp := map[string]any{"is_sleeping": true}
+				maps.Copy(resp, qwenProps)
+				writeJSON(w, resp)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+		controller := CreateLlamaProvider()
+		refresh(t, controller, url, nil)
+		if !reflect.DeepEqual(propsModels, []string{"qwen"}) {
+			t.Fatalf("propsModels = %v, want [qwen]", propsModels)
+		}
+		models := controller.Provider.GetModels()
+		if len(models) != 1 || models[0].ID != "qwen" {
+			t.Fatalf("models = %+v", models)
+		}
+		assertGradedThinking(t, models[0])
+	})
+
+	t.Run("keeps the thinking support of models that were unloaded since a refresh saw them run", func(t *testing.T) {
+		loaded := true
+		url := listen(t, func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.RequestURI() {
+			case "/models":
+				status := "unloaded"
+				if loaded {
+					status = "loaded"
+				}
+				writeJSON(w, map[string]any{"data": []any{
+					map[string]any{"id": "qwen", "status": map[string]any{"value": status}, "source": "preset"},
+					map[string]any{"id": "never-loaded", "status": map[string]any{"value": "unloaded"}, "source": "preset"},
+				}})
+			case "/props":
+				writeJSON(w, map[string]any{"role": "router", "models_autoload": true})
+			case "/props?model=qwen&autoload=false":
+				if loaded {
+					writeJSON(w, qwenProps)
+					return
+				}
+				w.WriteHeader(http.StatusNotFound)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+		stored := refresh(t, CreateLlamaProvider(), url, nil)
+		loaded = false
+		controller := CreateLlamaProvider()
+		persisted := refresh(t, controller, url, stored)
+
+		restoredChat, _ := restoredModels(persisted)
+		for _, models := range [][]Model{controller.Provider.GetModels(), restoredChat} {
+			if len(models) != 2 || models[0].ID != "never-loaded" || models[0].Reasoning || models[1].ID != "qwen" {
+				t.Fatalf("models = %+v", models)
+			}
+			assertGradedThinking(t, models[1])
+		}
+	})
 }

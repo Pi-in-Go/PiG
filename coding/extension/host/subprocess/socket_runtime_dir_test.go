@@ -312,6 +312,31 @@ func TestResolveSocketDir_FileXDGFallsBackToTMPDIR(t *testing.T) {
 	}
 }
 
+func TestResolveSocketDir_RelativeXDGFallsBackToTMPDIR(t *testing.T) {
+	if got, want := resolveSocketDirForGOOS("linux", "relative/runtime", "/tmp/fallback", "/tmp", 1000), filepath.Join("/tmp/fallback", "pig-1000"); got != want {
+		t.Fatalf("resolveSocketDirForGOOS relative XDG = %q, want %q", got, want)
+	}
+	if isXDGRuntimeSocketBase("linux", filepath.Join("relative/runtime", "pig"), "relative/runtime") {
+		t.Fatal("isXDGRuntimeSocketBase accepted a relative XDG_RUNTIME_DIR")
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// Even when the relative directory exists in cwd, XDG_RUNTIME_DIR must be absolute per the XDG Base Directory Specification.
+	tmp := t.TempDir()
+	t.Chdir(tmp)
+	if err := os.Mkdir("rel-runtime", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "rel-runtime")
+	t.Setenv("TMPDIR", tmp)
+	got := resolveSocketDir()
+	want := filepath.Join(tmp, fmt.Sprintf("pig-%d", currentUserID()))
+	if got != want {
+		t.Fatalf("resolveSocketDir() = %q, want %q", got, want)
+	}
+}
+
 func TestEnsureSocketRuntimeDir_UnwritableXDGFallsBackToTMPDIR(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("XDG_RUNTIME_DIR and POSIX permissions are Unix-only")
