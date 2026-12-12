@@ -256,7 +256,7 @@ func TestEmbeddedSourcesMatchTheirRecordedHashes(t *testing.T) {
 	// upstream "embedded sources parse as JavaScript": the prelude parses (and runs) in every execution below; the
 	// hashes pin the exact upstream bytes that the engine and the prelude were verified against.
 	sum := func(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
-	if got := sum([]byte(codemode.PreludeSource)); got != "ef5073a281818ce4ef9a7f7b193d89a51be93c0471a5c22158f3608560f07f28" {
+	if got := sum([]byte(codemode.PreludeSource)); got != "ef5073a281818ce4ef9a7f7b193d89a51be93c0471a5c22158f3608560f07f28" { // packages/codemode/src/runtime/prelude-source.ts:1
 		t.Errorf("prelude sha256 = %s", got)
 	}
 	if got := sum(codemode.QuickJSWasm()); got != "d4c9375f2b1ca4dc95f72c8aa2982a7a9951ac8011490d79c6582df732b4bbd9" {

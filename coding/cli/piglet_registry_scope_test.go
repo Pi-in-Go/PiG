@@ -370,7 +370,7 @@ func TestStockToolsFlagRowsOfTheScopeTable(t *testing.T) {
 			args:  []string{"--tools", "read,codemode,mcp__docs__a", "-e", "builtin:mcp", "-e", "builtin:codemode"}})
 		requests := result.chat.recorded()
 		missing := resultsMention(requests[1].Results, "mcp__docs__b does not exist") ||
-			resultsMention(requests[1].Results, `Tool "mcp__docs__b" is not available: mcp__docs has no such tool`)
+			resultsMention(requests[1].Results, `Tool "mcp__docs__b" is not available: mcp__docs has no such tool`) // packages/coding-agent/src/core/radius-mcp.ts:1
 		if len(requests) != 2 || !missing || resultsMention(requests[1].Results, "q guide") {
 			t.Fatalf("requests = %d, results = %v\n%s", len(requests), requests, result.output)
 		}
