@@ -98,7 +98,7 @@ fn entry_path<'a>(
         }
         path.push(entry);
         current = if truthy(entry.get("parentId")) {
-            entry.get("parentId").and_then(&lookup)
+            entry.get("parentId").and_then(lookup)
         } else {
             None
         };

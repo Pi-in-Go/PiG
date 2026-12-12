@@ -4264,7 +4264,10 @@ impl Context {
     /// Upstream `pi.registerPendingNamespace(namespace, ready)` (`types.ts`): declares a tool
     /// namespace whose tools are still coming. Returns the settlement ID to pass to
     /// [`Context::settle_pending_namespace`] once the namespace's tools are registered or failed.
-    pub fn register_pending_namespace(&self, namespace: crate::ToolNamespace) -> io::Result<String> {
+    pub fn register_pending_namespace(
+        &self,
+        namespace: crate::ToolNamespace,
+    ) -> io::Result<String> {
         let reply = self.host_reply(
             "registerPendingNamespace",
             Some(serde_json::json!({ "namespace": namespace })),

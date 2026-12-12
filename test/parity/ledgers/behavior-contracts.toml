@@ -220,7 +220,7 @@ evidence = [
 path = "packages/coding-agent/src/modes/interactive/interactive-mode.ts"
 start = "\t\tif (this.renderer.mode === \"fullscreen\") this.showFullscreenModelScopeNotice();\n"
 end = "\t/**\n\t * Update terminal title with session name and cwd.\n\t */"
-sha256 = "daae57540635e94ced54b6b343cd0a6404b4ac5fdb241392b92931f8a3453155"
+sha256 = "95a07c90ee0ddef08c79c1ee0b300c02f9c78b89b0fdf694e098a19f1d4c242c"
 keybindings = ["app.clear"]
 
 # This contract covers only the two model-cycle actions in setupKeyHandlers.
@@ -364,7 +364,7 @@ path = "packages/tui/src/utils.ts"
 start = "function splitIntoTokensWithAnsi(text: string): string[] {"
 end = """/**
  * Wrap text with ANSI codes preserved."""
-sha256 = "58faa065b19ea520b22ebd82ab01ea880482872d1db1428533ecf2255d7af1de"
+sha256 = "08b743e9dbbdc3b7710d92efcbea9af828ad6e08fab52bd95cf7dabceb880e82"
 keybindings = []
 
 [[contract]]
@@ -1385,7 +1385,7 @@ evidence = [
 path = "packages/tui/src/tui-main-screen.ts"
 start = "\tprotected doRender(): void {"
 end = "\n\tprivate positionHardwareCursor"
-sha256 = "a51aeb4c3eb3359b81ce3b0a93611237ca4d39d829a8d8e5efed2010e301e6cd"
+sha256 = "b23c08da8c8036f926af9b745f1b0c0712627a5860e08d4ddfcf905af068bcbe"
 keybindings = []
 
 [[contract]]
@@ -2967,7 +2967,7 @@ evidence = [
 path = "packages/tui/src/utils.ts"
 start = "export function truncateToWidth("
 end = "\nexport function sliceByColumn("
-sha256 = "dac72bbd595851641e5079733a06a4ed62cca9e0d830dd702301ff8fb21d80f6"
+sha256 = "d8544c78e269e845e6facd7a2d704de5b61db9b5c5fd24411b157bbed9206aab"
 keybindings = []
 
 [[contract]]
@@ -3036,7 +3036,7 @@ evidence = [
 path = "packages/tui/src/utils.ts"
 start = "function breakLongWord("
 end = "\nexport function applyBackgroundToLine("
-sha256 = "b36ee9f9c336a6f6eb66aca3afbb9488feb0a299b8b102ff783df25e4e0d10c1"
+sha256 = "19929ac95a5f7982a75c44b4d9c47e660fe3868801f858bd9befe04a7eb9b948"
 keybindings = []
 
 [[contract]]
@@ -3104,7 +3104,7 @@ evidence = [
 [contract.upstream]
 path = "packages/tui/src/tui.ts"
 start = "\trender(width: number): readonly string[] {\n\t\tthis.childLines = renderChildLines"
-end = "\n/**\n * TUI - Main class for managing terminal UI with differential rendering"
+end = "\n/** Ends every text line written to the terminal"
 sha256 = "e39a6d821cc1354e1dfdec3214d254872bac4abbbcc277e7c980defbaa01d674"
 keybindings = []
 

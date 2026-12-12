@@ -110,17 +110,13 @@ func isConnecting(ns DiscoveryNamespace, toolCount int) bool {
 //
 // Ports packages/codemode/src/discovery.ts (namedNamespaces).
 func NamedNamespaces(catalog DiscoveryCatalog, global DiscoveryGlobal, argsJSON json.RawMessage) []DiscoveryNamespace {
-	var args []any
+	var args []json.RawMessage
 	if len(argsJSON) > 0 {
 		_ = json.Unmarshal(argsJSON, &args)
 	}
 	seen := map[string]bool{}
 	var named []DiscoveryNamespace
-	byName := func(v any) {
-		name, ok := v.(string)
-		if !ok {
-			return
-		}
+	byName := func(name string) {
 		wanted := looseName(name)
 		for _, ns := range catalog.Namespaces {
 			if seen[ns.Name] {
@@ -143,24 +139,49 @@ func NamedNamespaces(catalog DiscoveryCatalog, global DiscoveryGlobal, argsJSON 
 			}
 		}
 	}
+	byRawString := func(raw json.RawMessage) {
+		var name *string
+		if json.Unmarshal(raw, &name) == nil && name != nil {
+			byName(*name)
+		}
+	}
+	byRawObjectNamespace := func(raw json.RawMessage) {
+		var obj struct {
+			Namespace *string `json:"namespace"`
+		}
+		if json.Unmarshal(raw, &obj) == nil && obj.Namespace != nil {
+			byName(*obj.Namespace)
+		}
+	}
+	byAPIArg := func(raw json.RawMessage) {
+		var name *string
+		if json.Unmarshal(raw, &name) == nil {
+			if name != nil {
+				byName(*name)
+			}
+			return
+		}
+		byRawObjectNamespace(raw)
+	}
 	switch global {
 	case DiscoveryGlobalAPI:
-		for _, arg := range flattenArgs(args) {
-			if obj, ok := arg.(map[string]any); ok {
-				byName(obj["namespace"])
-			} else {
-				byName(arg)
+		for _, arg := range args {
+			var list []json.RawMessage
+			if json.Unmarshal(arg, &list) == nil && list != nil {
+				for _, elem := range list {
+					byAPIArg(elem)
+				}
+				continue
 			}
+			byAPIArg(arg)
 		}
 	case DiscoveryGlobalSearchTools:
 		if len(args) > 1 {
-			if obj, ok := args[1].(map[string]any); ok {
-				byName(obj["namespace"])
-			}
+			byRawObjectNamespace(args[1])
 		}
 	case DiscoveryGlobalDescribeTool, DiscoveryGlobalDescribeNamespace:
 		if len(args) > 0 {
-			byName(args[0])
+			byRawString(args[0])
 		}
 	}
 	return named

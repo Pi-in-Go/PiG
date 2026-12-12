@@ -2672,7 +2672,10 @@ fn main() {
             if let Err(err) = ctx.settle_pending_namespace(&id, None) {
                 return CommandResult::Error(err.to_string());
             }
-            ctx.notify(&format!("pending_namespace_probe:{}", before.join(",")), "info");
+            ctx.notify(
+                &format!("pending_namespace_probe:{}", before.join(",")),
+                "info",
+            );
             CommandResult::Ok
         },
     );
