@@ -103,8 +103,7 @@ func TestNightlyBisectWorkflowOpensAnIssueAndMergesNothing(t *testing.T) {
 	}
 	text := string(data)
 	for _, want := range []string{
-		"workflow_run:", "workflows: [CI]", "workflow_run.conclusion == 'failure'", "workflow_run.event == 'schedule'",
-		"workflow_run.head_branch == 'main'", "automation/ci/nightly-bisect.sh", "automation/ci/nightly-issue.sh",
+		"workflow_dispatch:", "cancel-in-progress: true", "automation/ci/nightly-bisect.sh", "automation/ci/nightly-issue.sh",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("nightly-bisect.yml lacks %q", want)

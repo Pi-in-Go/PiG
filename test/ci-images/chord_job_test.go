@@ -157,7 +157,7 @@ func TestChordSurfacesRunInTheirOwnJob(t *testing.T) {
 			t.Errorf("make %s runs in %v, want the chord job alone", target, running)
 		}
 	}
-	for _, need := range []string{"changes", "bookkeeping"} {
+	for _, need := range []string{"changes", "verdict"} {
 		if !slices.Contains(job.Needs, need) {
 			t.Errorf("the chord job does not wait for %s: %v", need, job.Needs)
 		}
