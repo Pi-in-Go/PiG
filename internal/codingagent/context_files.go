@@ -239,6 +239,7 @@ func loadContextFileProbed(probe *nodefs.PathProbe, dir string) (*ContextFile, b
 			continue
 		}
 		p := filepath.Join(dir, name)
+		//perf:ok reached only for a directory that has a candidate
 		info, err := os.Lstat(p)
 		if err != nil {
 			continue

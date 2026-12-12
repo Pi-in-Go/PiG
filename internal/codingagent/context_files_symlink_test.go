@@ -78,7 +78,7 @@ func TestLoadProjectContextFilesSameFileThroughDifferentPaths(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeContextFile(t, filepath.Join(sharedDir, "AGENTS.md"), "shared instructions")
-		testenv.Symlink(t, sharedDir, linkedAgentDir)
+		testenv.RequireDirectoryLink(t, sharedDir, linkedAgentDir)
 
 		files := LoadProjectContextFiles(projectDir, linkedAgentDir)
 		if got, want := paths(files), []string{filepath.Join(linkedAgentDir, "AGENTS.md")}; !reflect.DeepEqual(got, want) {

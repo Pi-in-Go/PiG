@@ -369,8 +369,10 @@ func TestStockToolsFlagRowsOfTheScopeTable(t *testing.T) {
 			steps: []chatStep{codemodeCall("mcp__docs__b"), chatText("done")},
 			args:  []string{"--tools", "read,codemode,mcp__docs__a", "-e", "builtin:mcp", "-e", "builtin:codemode"}})
 		requests := result.chat.recorded()
-		if len(requests) != 2 || !resultsMention(requests[1].Results, "mcp__docs__b does not exist") {
-			t.Fatalf("requests = %d\n%s", len(requests), result.output)
+		missing := resultsMention(requests[1].Results, "mcp__docs__b does not exist") ||
+			resultsMention(requests[1].Results, `Tool "mcp__docs__b" is not available: mcp__docs has no such tool`)
+		if len(requests) != 2 || !missing || resultsMention(requests[1].Results, "q guide") {
+			t.Fatalf("requests = %d, results = %v\n%s", len(requests), requests, result.output)
 		}
 	})
 }

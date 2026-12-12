@@ -115,10 +115,13 @@ var vendoredAPIReexports = map[string]string{
 	"pi-messages":        `export { PiMessagesResponseError } from "./pi-messages.impl.js";` + "\n",
 }
 
-// vendoredBridgeHelperImports and vendoredBridgeHelperExports are what the openai-codex-responses stub adds: its three Codex WebSocket helpers come from the bridge, which reaches the Go cache of
-// the provider-bridge child (Pi's keep them in process-local maps).
-var vendoredBridgeHelperImports = map[string]string{"openai-codex-responses": ", bridgeCodexWebSocketHelpers"}
+// vendoredBridgeHelperImports and vendoredBridgeHelperExports are the bridge-backed helpers a stub exports beside stream and streamSimple (automation/gen/vendor-pi-ai-apis.mjs bridgedHelpers).
+var vendoredBridgeHelperImports = map[string]string{
+	"anthropic-messages":     ", bridgeAnthropicMessagesStreams",
+	"openai-codex-responses": ", bridgeCodexWebSocketHelpers",
+}
 var vendoredBridgeHelperExports = map[string]string{
+	"anthropic-messages":     "export const { anthropicMessagesStreams } = bridgeAnthropicMessagesStreams();\n",
 	"openai-codex-responses": "export const { closeOpenAICodexWebSocketSessions, getOpenAICodexWebSocketDebugStats, resetOpenAICodexWebSocketDebugStats } = bridgeCodexWebSocketHelpers();\n",
 }
 

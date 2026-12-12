@@ -81,7 +81,7 @@ func toolCall(id int, name, args string) vmMessage {
 
 func TestStartForwardsTheStartDataAndTheCallsOfTheScript(t *testing.T) {
 	h := newStartHarness(t, RunOptions{StartedAt: 1000, Seed: 7, Tools: []DeclaredTool{{Name: "my-tool", JSName: "renamed"}, {Name: "plain"}}, Globals: []DeclaredGlobal{{Name: "search", Spread: true}}})
-	want := VmStartData{Code: "ignored", Tools: []VmStartTool{{"my-tool", "renamed", ""}, {"plain", "plain", ""}}, Globals: []VmStartGlobal{{"search", true}}, Store: map[string]string{}, Deterministic: &VmDeterministic{StartedAt: 1000, Seed: 7}}
+	want := VmStartData{Code: "ignored", Tools: []VmStartTool{{"my-tool", "renamed", ""}, {"plain", "plain", ""}}, Globals: []VmStartGlobal{{"search", true}}, PendingNamespaces: []string{}, Store: map[string]string{}, Deterministic: &VmDeterministic{StartedAt: 1000, Seed: 7}}
 	got, _ := json.Marshal(h.data)
 	exp, _ := json.Marshal(want)
 	if !bytes.Equal(got, exp) {
