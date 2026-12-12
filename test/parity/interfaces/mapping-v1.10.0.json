@@ -161405,8 +161405,9 @@
         "call:codemode/execution.go#execution.launch"
       ],
       "evidence": [
+        "test:codemode/deterministic_internal_test.go#TestDeterministicMessagesHaveUpstreamsJSONShape",
         "test:codemode/remote_protocol_test.go#TestWireRepliesAndRequestsHaveUpstreamsJSONShape",
-        "test:codemode/wire_oracle_test.go#TestWireBehaviorMatchesPi"
+        "test:codemode/remote_test.go#TestTheRequestCarriesTheStartDataAndTheRequestedBudget"
       ]
     },
     {
@@ -165922,8 +165923,9 @@
         "call:codemode/execution.go#execution.launch"
       ],
       "evidence": [
+        "test:codemode/deterministic_internal_test.go#TestDeterministicMessagesHaveUpstreamsJSONShape",
         "test:codemode/remote_protocol_test.go#TestWireRepliesAndRequestsHaveUpstreamsJSONShape",
-        "test:codemode/wire_oracle_test.go#TestWireBehaviorMatchesPi"
+        "test:codemode/remote_test.go#TestTheRequestCarriesTheStartDataAndTheRequestedBudget"
       ]
     },
     {
