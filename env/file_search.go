@@ -55,7 +55,7 @@ func openFileSearchOver(ctx context.Context, connection *Connection, path string
 	//portlint:allow numbers handle is the daemon's u32 search handle
 	return &remoteFileSearch{
 		connection: connection,
-		handle:     int64(handle),
+		handle:     int64(handle), //portlint:allow numbers daemon wire protocol returns integer handle
 		session:    reply.Session,
 		path:       path,
 	}, nil
@@ -110,7 +110,7 @@ func (s *remoteFileSearch) Query(ctx context.Context, text string, options *dura
 	//portlint:allow numbers scanned is the daemon's count of entries scanned so far
 	return durableenv.FileSearchResult{
 		Matches:   matches,
-		Scanned:   int(scanned),
+		Scanned:   int(scanned), //portlint:allow numbers daemon wire protocol returns integer scanned count
 		Complete:  reply.JSON["complete"] == true,
 		Truncated: reply.JSON["truncated"] == true,
 	}, nil
@@ -118,6 +118,6 @@ func (s *remoteFileSearch) Query(ctx context.Context, text string, options *dura
 
 func (s *remoteFileSearch) Close(_ context.Context) error {
 	//portlint:allow ctxbackground upstream's close() sends close without a caller signal and ignores errors
-	_, _ = s.connection.Request(context.Background(), "close", Json{"handle": s.handle}, RequestOptions{Session: s.session})
+	_, _ = s.connection.Request(context.Background(), "close", Json{"handle": s.handle}, RequestOptions{Session: s.session}) //portlint:allow ctxmapping best-effort handle cleanup must run after caller cancellation
 	return nil
 }

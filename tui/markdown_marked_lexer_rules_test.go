@@ -144,7 +144,20 @@ func TestMarkedBlockRulesEqualTheirPatterns(t *testing.T) {
 			if astral {
 				slice = append([]rune{0xFFFD}, slice...)
 			}
-			if match := latexStart.exec(slice); match != nil {
+			searchSlice := slice
+			for i := 0; i < len(slice); i++ {
+				if slice[i] == '\n' {
+					j := i + 1
+					for j < len(slice) && (slice[j] == ' ' || slice[j] == '\t') {
+						j++
+					}
+					if j < len(slice) && slice[j] == '\n' {
+						searchSlice = slice[:i]
+						break
+					}
+				}
+			}
+			if match := latexStart.exec(searchSlice); match != nil {
 				start := match.Index
 				if slice[start] == '\n' {
 					start++

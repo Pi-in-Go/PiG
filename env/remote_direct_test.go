@@ -52,8 +52,9 @@ func TestRemoteExecutionEnvDirectOperations(t *testing.T) {
 		t.Fatalf("Id() = %q, want the id the environment was built with", got)
 	}
 	joined, err := env.JoinPath(background, []string{"a", "b", "..", "c.txt"})
-	if err != nil || joined != "a/c.txt" {
-		t.Fatalf("JoinPath = %q, %v; want a/c.txt", joined, err)
+	wantJoined := filepath.FromSlash("a/c.txt")
+	if err != nil || joined != wantJoined {
+		t.Fatalf("JoinPath = %q, %v; want %s", joined, err, wantJoined)
 	}
 
 	if err := env.WriteFile(background, "lines.txt", "one\ntwo\nthree"); err != nil {

@@ -1,6 +1,7 @@
 package codingagent
 
 import (
+	"os"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/coding/piglogin"
@@ -44,7 +45,16 @@ func (m *InteractiveMode) playStartupSplash() bool {
 }
 
 // shouldPlayStartupSplash reports whether the one-time fullscreen startup splash should play for this interactive session.
+func envFlagEnabled(key string) bool {
+	//perf:ok cold interactive startup splash check (once per session)
+	v := os.Getenv(key)
+	return v != "" && v != "0"
+}
+
 func (m *InteractiveMode) shouldPlayStartupSplash() bool {
+	if envFlagEnabled("PIG_NO_SPLASH") || envFlagEnabled("PIG_TEST_FAUX") {
+		return false
+	}
 	sm := m.opts.SettingsManager
 	if sm == nil {
 		return false

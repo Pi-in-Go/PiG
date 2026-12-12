@@ -50,6 +50,7 @@ func IsolateAgentEnv(root string) error {
 			return fmt.Errorf("isolate %s: %w", entry.key, err)
 		}
 	}
+	_ = os.Setenv("PIG_NO_SPLASH", "1")
 	for _, key := range agentSessionEnv {
 		if err := os.Unsetenv(key); err != nil {
 			return fmt.Errorf("clear %s: %w", key, err)

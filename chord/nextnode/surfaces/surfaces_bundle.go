@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -251,7 +250,7 @@ func servedOutputs(outputs bundleOutputs, prefix string) *BaseBundle {
 	digest := hex.EncodeToString(sum.Sum(nil))[:16]
 	servedPath := func(key string) string {
 		if key == "base.js" || key == "base.css" {
-			return prefix + "base." + digest + path.Ext(key)
+			return prefix + "base." + digest + strings.TrimPrefix(key, "base")
 		}
 		return prefix + key
 	}

@@ -175,7 +175,7 @@ func (t *RemoteTerminal) Close() {
 	//portlint:allow ctxbackground upstream's close() fires closeTerminal without a caller signal and ignores errors
 	//portlint:allow golifetime ends when CloseTerminal settles (reply or connection loss)
 	go func() {
-		_ = CloseTerminal(context.Background(), t.request.Connection, t.request.KeptScope, t.request.KeptID)
+		_ = CloseTerminal(context.Background(), t.request.Connection, t.request.KeptScope, t.request.KeptID) //portlint:allow ctxbackground best-effort kept-terminal cleanup runs on Close without caller context
 	}()
 }
 
@@ -285,11 +285,11 @@ func followTerminal(
 					rows, _ := event["rows"].(float64)
 					//portlint:allow numbers attached offsets and dimensions come from the daemon's kept terminal state
 					attached = &TerminalAttached{
-						From:    int64(from),
-						Skipped: int64(skipped),
-						End:     int64(end),
-						Cols:    int(cols),
-						Rows:    int(rows),
+						From:    int64(from), //portlint:allow numbers daemon wire protocol returns integer byte offset
+						Skipped: int64(skipped), //portlint:allow numbers daemon wire protocol returns integer skipped count
+						End:     int64(end), //portlint:allow numbers daemon wire protocol returns integer end offset
+						Cols:    int(cols), //portlint:allow numbers daemon wire protocol returns integer column count
+						Rows:    int(rows), //portlint:allow numbers daemon wire protocol returns integer row count
 					}
 				}
 				pid, _ := event["pid"].(float64)
@@ -406,12 +406,12 @@ func ListTerminals(ctx context.Context, connection *Connection, scope string) ([
 		//portlint:allow numbers kept terminal fields come from the daemon's ptyList reply
 		terminals = append(terminals, KeptTerminal{
 			ID:        id,
-			Pid:       int(pid),
+			Pid:       int(pid), //portlint:allow numbers daemon wire protocol returns integer pid
 			Tag:       entry["tag"],
-			Cols:      int(cols),
-			Rows:      int(rows),
-			StartedAt: int64(startedAt),
-			End:       int64(end),
+			Cols:      int(cols), //portlint:allow numbers daemon wire protocol returns integer column count
+			Rows:      int(rows), //portlint:allow numbers daemon wire protocol returns integer row count
+			StartedAt: int64(startedAt), //portlint:allow numbers daemon wire protocol returns integer timestamp
+			End:       int64(end), //portlint:allow numbers daemon wire protocol returns integer end offset
 			ExitCode:  exitCode,
 		})
 	}

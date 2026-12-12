@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -54,11 +55,13 @@ func TestForgetHostKeyKeepsOtherHostsAndKnownHostsKeepsItsModes(t *testing.T) {
 	file := filepath.Join(directory, "known_hosts")
 	target := SshTarget{Host: "h", KnownHostsFile: file, HostKeyAlias: "mine"}
 	mustDo(AcceptHostKey(target, []string{"mine ssh-ed25519 " + keyOne, "mine ssh-rsa " + keyTwo}))
-	if info := must(os.Stat(directory)); info.Mode().Perm() != 0o700 {
-		t.Errorf("the known-hosts directory mode = %v, want 0700", info.Mode().Perm())
-	}
-	if info := must(os.Stat(file)); info.Mode().Perm() != 0o600 {
-		t.Errorf("the known-hosts file mode = %v, want 0600", info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		if info := must(os.Stat(directory)); info.Mode().Perm() != 0o700 {
+			t.Errorf("the known-hosts directory mode = %v, want 0700", info.Mode().Perm())
+		}
+		if info := must(os.Stat(file)); info.Mode().Perm() != 0o600 {
+			t.Errorf("the known-hosts file mode = %v, want 0600", info.Mode().Perm())
+		}
 	}
 	mustDo(os.WriteFile(file, []byte("mine ssh-ed25519 "+keyOne+"\n   \nother ssh-ed25519 "+keyTwo+"\nmine ssh-rsa "+keyTwo+"\n"), 0o600))
 	mustDo(ForgetHostKey(target))

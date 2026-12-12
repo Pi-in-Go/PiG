@@ -45,6 +45,8 @@ func TestSettingsManagerStartupSplash(t *testing.T) {
 }
 
 func TestStartupSplashTriggerMatrix(t *testing.T) {
+	t.Setenv("PIG_NO_SPLASH", "")
+	t.Setenv("PIG_TEST_FAUX", "")
 	pinHeaderTerminal(t, tui.TerminalColorModeTrueColor)
 
 	newManager := func(t *testing.T, startupSplash *bool, quiet QuietStartup, introShown bool) *SettingsManager {
@@ -207,6 +209,8 @@ func TestStartupSplashSkipOnKeypressAndAutoClose(t *testing.T) {
 }
 
 func TestSplashCommandReplaysOnDemand(t *testing.T) {
+	t.Setenv("PIG_NO_SPLASH", "")
+	t.Setenv("PIG_TEST_FAUX", "")
 	pinHeaderTerminal(t, tui.TerminalColorModeTrueColor)
 
 	t.Run("fullscreen /splash replays even when startupSplash is false and radiusIntroShown is true", func(t *testing.T) {

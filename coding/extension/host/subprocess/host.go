@@ -2978,14 +2978,14 @@ func (h *Host) ensureSockRuntimeDirLocked() (string, error) {
 		return h.sockRuntimeDir, h.sockRuntimeErr
 	}
 	uid := currentUserID()
-	localAppData := os.Getenv("LOCALAPPDATA")
+	localAppData := os.Getenv("LOCALAPPDATA") //perf:ok cold host startup fallback when XDG_RUNTIME_DIR is unwritable
 	base := socketRuntimeBase(runtime.GOOS, h.socketDir, uid, localAppData)
 	if err := os.MkdirAll(base, 0o700); err != nil {
-		if !isXDGRuntimeSocketBase(runtime.GOOS, base, os.Getenv("XDG_RUNTIME_DIR")) {
+		if !isXDGRuntimeSocketBase(runtime.GOOS, base, os.Getenv("XDG_RUNTIME_DIR")) { //perf:ok cold host startup fallback when XDG_RUNTIME_DIR is unwritable
 			h.sockRuntimeErr = err
 			return "", err
 		}
-		fallback := resolveSocketDirForGOOS(runtime.GOOS, "", os.Getenv("TMPDIR"), os.TempDir(), uid)
+		fallback := resolveSocketDirForGOOS(runtime.GOOS, "", os.Getenv("TMPDIR"), os.TempDir(), uid) //perf:ok cold host startup fallback when XDG_RUNTIME_DIR is unwritable
 		fallbackBase := socketRuntimeBase(runtime.GOOS, fallback, uid, localAppData)
 		if fallbackBase == base {
 			h.sockRuntimeErr = err
@@ -5974,6 +5974,7 @@ func (h *Host) attemptRestart(me *managedExt) {
 func resolveSocketDir() string {
 	xdg := os.Getenv("XDG_RUNTIME_DIR")
 	if runtime.GOOS != "windows" && xdg != "" {
+		//perf:ok cold host startup WSL2 XDG_RUNTIME_DIR existence check
 		if info, err := os.Stat(xdg); err != nil || !info.IsDir() {
 			xdg = ""
 		}

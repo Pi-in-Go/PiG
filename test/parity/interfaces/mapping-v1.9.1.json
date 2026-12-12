@@ -231260,6 +231260,7 @@
         "call:internal/codingagent/settings.go#SettingsManager.GetRadiusIntroShown"
       ],
       "evidence": [
+        "test:internal/codingagent/pig_startup_splash_test.go#TestStartupSplashTriggerMatrix",
         "test:internal/codingagent/settings_accessors_roundtrip_test.go#TestSettingsManagerRadiusIntroShown"
       ]
     },
@@ -231280,6 +231281,7 @@
         "call:internal/codingagent/settings.go#SettingsManager.GetRadiusIntroShown"
       ],
       "evidence": [
+        "test:internal/codingagent/pig_startup_splash_test.go#TestStartupSplashTriggerMatrix",
         "test:internal/codingagent/settings_accessors_roundtrip_test.go#TestSettingsManagerRadiusIntroShown"
       ]
     },
@@ -234206,9 +234208,9 @@
         "call:internal/codingagent/settings.go#SettingsManager.SetQuietStartup"
       ],
       "evidence": [
+        "test:internal/codingagent/pig_startup_splash_test.go#TestStartupSplashTriggerMatrix",
         "test:internal/codingagent/quiet_startup_setting_test.go#TestQuietStartupSettingReadsAsPi",
-        "test:internal/codingagent/quiet_startup_setting_test.go#TestQuietStartupValueSpelling",
-        "test:internal/codingagent/settings_accessors_roundtrip_test.go#TestSettingsManagerSettersPersistTheirKeyAndTheGetterReadsItBack"
+        "test:internal/codingagent/quiet_startup_setting_test.go#TestQuietStartupValueSpelling"
       ]
     },
     {
@@ -234228,9 +234230,9 @@
         "call:internal/codingagent/settings.go#SettingsManager.SetQuietStartup"
       ],
       "evidence": [
+        "test:internal/codingagent/pig_startup_splash_test.go#TestStartupSplashTriggerMatrix",
         "test:internal/codingagent/quiet_startup_setting_test.go#TestQuietStartupSettingReadsAsPi",
-        "test:internal/codingagent/quiet_startup_setting_test.go#TestQuietStartupValueSpelling",
-        "test:internal/codingagent/settings_accessors_roundtrip_test.go#TestSettingsManagerSettersPersistTheirKeyAndTheGetterReadsItBack"
+        "test:internal/codingagent/quiet_startup_setting_test.go#TestQuietStartupValueSpelling"
       ]
     },
     {
@@ -234250,6 +234252,8 @@
         "call:internal/codingagent/settings.go#SettingsManager.SetRadiusIntroShown"
       ],
       "evidence": [
+        "test:internal/codingagent/pig_startup_splash_test.go#TestSplashCommandReplaysOnDemand",
+        "test:internal/codingagent/pig_startup_splash_test.go#TestStartupSplashTriggerMatrix",
         "test:internal/codingagent/settings_accessors_roundtrip_test.go#TestSettingsManagerRadiusIntroShown"
       ]
     },
@@ -234270,6 +234274,8 @@
         "call:internal/codingagent/settings.go#SettingsManager.SetRadiusIntroShown"
       ],
       "evidence": [
+        "test:internal/codingagent/pig_startup_splash_test.go#TestSplashCommandReplaysOnDemand",
+        "test:internal/codingagent/pig_startup_splash_test.go#TestStartupSplashTriggerMatrix",
         "test:internal/codingagent/settings_accessors_roundtrip_test.go#TestSettingsManagerRadiusIntroShown"
       ]
     },

@@ -556,7 +556,7 @@ allocs = 2
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkGoogleMappedThinkingRequest"
-allocs = 70
+allocs = 65
 
 [[benchmark]]
 package = "./ai"
@@ -571,7 +571,7 @@ allocs = 150
 [[benchmark]]
 package = "./ai"
 benchmark = "BenchmarkGoogleVertexHookedRequest"
-allocs = 81
+allocs = 74
 
 [[benchmark]]
 package = "./ai"

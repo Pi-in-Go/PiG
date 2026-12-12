@@ -53,11 +53,14 @@ func writeGenerated(t *testing.T, random *rand.Rand, seed int) generatedTree {
 		count := 2 + random.IntN(6)
 		for range count {
 			name := treeNames[random.IntN(len(treeNames))]
-			// APFS refuses names that are not UTF-8 (EILSEQ), so macOS trees have none.
-			if random.IntN(40) == 0 && runtime.GOOS != "darwin" {
+			if runtime.GOOS == "windows" && (strings.ContainsAny(name, "*?:<>|\"") || strings.HasSuffix(name, ".")) {
+				continue
+			}
+			// APFS refuses names that are not UTF-8 (EILSEQ), and Windows rejects non-UTF-8 / reserved names.
+			if random.IntN(40) == 0 && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 				name = "bad\xffname"
 			}
-			if random.IntN(60) == 0 && runtime.GOOS != "darwin" {
+			if random.IntN(60) == 0 && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 				name = "cut\xe2\x82"
 			}
 			path := filepath.Join(dir, name)

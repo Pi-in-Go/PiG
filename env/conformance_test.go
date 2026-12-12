@@ -63,6 +63,7 @@ func isolateGitConfiguration(t *testing.T) {
 	t.Helper()
 	isolated := t.TempDir()
 	t.Setenv("HOME", isolated)
+	t.Setenv("USERPROFILE", isolated)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(isolated, "config"))
 	t.Setenv("GIT_CONFIG_GLOBAL", "")
 	t.Setenv("GIT_CONFIG_SYSTEM", filepath.Join(isolated, "no-system-gitconfig"))
