@@ -30,6 +30,14 @@ detect_cpus() {
 HOST_CPUS=$(detect_cpus)
 if [[ -n "${TEST_SHARD_PARALLEL:-}" ]]; then
   SHARD_PARALLEL="$TEST_SHARD_PARALLEL"
+elif (( HOST_CPUS <= 4 )); then
+  # Cap <= 4-vCPU runners (GitHub free ubuntu-24.04) to at most 2 concurrent shard
+  # processes so concurrent `go test -race` runs do not oversubscribe 4 vCPUs and
+  # trigger Linux ETXTBSY or timeout flakes. High-core hosts keep min(HOST_CPUS, FAST_PARALLEL).
+  SHARD_PARALLEL=$(( HOST_CPUS > 1 ? 2 : 1 ))
+  if (( FAST_PARALLEL < SHARD_PARALLEL )); then
+    SHARD_PARALLEL="$FAST_PARALLEL"
+  fi
 elif (( HOST_CPUS < FAST_PARALLEL )); then
   SHARD_PARALLEL="$HOST_CPUS"
 else

@@ -201,8 +201,8 @@ func TestLinuxShardsRetainEveryCheck(t *testing.T) {
 	}
 	got = append(got, leaves("ci-bookkeeping")...)
 	for _, waiting := range []string{"preflight", "linux", "node-runtime", "chord", "durable-cf-host", "durable-contract", "android"} {
-		if !slices.Contains(jobs[waiting].Needs, "bookkeeping") {
-			t.Errorf("%s does not wait for the bookkeeping job, so a bookkeeping failure would not stop it", waiting)
+		if !slices.Contains(jobs[waiting].Needs, "verdict") {
+			t.Errorf("%s does not wait for the verdict job", waiting)
 		}
 	}
 	if !slices.Contains(jobs["preflight-platforms"].Needs, "verdict") {
@@ -1104,13 +1104,13 @@ func TestFastAndDefaultModesRunTheFaultGroupWithItsTag(t *testing.T) {
 func TestOSParallelJobsKeepTheCheapFirstOrderOnMain(t *testing.T) {
 	jobs := verificationJobs(t)
 	gate := map[string]string{
-		"preflight":        "bookkeeping",
-		"linux":            "bookkeeping",
-		"node-runtime":     "bookkeeping",
-		"chord":            "bookkeeping",
-		"durable-cf-host":  "bookkeeping",
-		"durable-contract": "bookkeeping",
-		"android":          "bookkeeping",
+		"preflight":        "verdict",
+		"linux":            "verdict",
+		"node-runtime":     "verdict",
+		"chord":            "verdict",
+		"durable-cf-host":  "verdict",
+		"durable-contract": "verdict",
+		"android":          "verdict",
 		"windows":          "preflight",
 		"macos":            "preflight",
 		"node-loader":      "preflight",
@@ -1129,12 +1129,15 @@ func TestOSParallelJobsKeepTheCheapFirstOrderOnMain(t *testing.T) {
 		if need == "bookkeeping" {
 			passed = "needs.bookkeeping.outputs.shards-blocked == 'false'"
 		}
-		for _, want := range []string{
+		wants := []string{
 			"!cancelled()",
 			"needs.changes.result == 'success'",
 			passed,
-			"needs.changes.outputs.os-parallel == 'true'",
-		} {
+		}
+		if need != "verdict" {
+			wants = append(wants, "needs.changes.outputs.os-parallel == 'true'")
+		}
+		for _, want := range wants {
 			if !strings.Contains(job.If, want) {
 				t.Errorf("%s: if %q lacks %q", name, job.If, want)
 			}
