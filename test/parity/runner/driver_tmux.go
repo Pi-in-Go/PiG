@@ -1074,7 +1074,7 @@ func tmuxEnvPrefix(coverDir string) string {
 	// must not authorize images or other intermediary-owned features.
 	prefix := "unset " + agentHomeEnvKeys + " HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy ALL_PROXY all_proxy " +
 		hostTerminalEnvKeys + " " + hostPresenceEnvKeys + "; " +
-		"export COLORTERM=truecolor; "
+		"export COLORTERM=truecolor PIG_NO_SPLASH=1; "
 	if coverDir != "" {
 		prefix += "export GOCOVERDIR=" + shellQuote(coverDir) + "; "
 	}
