@@ -1050,6 +1050,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-65426f3](#bf-65426f3) | fix(rpc): pipelined set_models apply in input order, after the batch's synchronous responses | PiG's own defect | All platforms | Unreleased |
 | [BF-65932e6](#bf-65932e6) | fix(extensions): run a tick call after the tool_execution_end of the tool call that queued its callback… | PiG's own defect | All platforms | Unreleased |
 | [BF-65932e6-2](#bf-65932e6-2) | A notification, status or message that an extension queued with `setImmediate` or `setTimeout` from a tool… | PiG's own defect | All platforms | 0.5.2 |
+| [BF-659bbe2](#bf-659bbe2) | Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx`… | PiG's own defect | All platforms | Unreleased |
 | [BF-65ba6b5](#bf-65ba6b5) | A renderer that imported `keyText` or `keyHint` from its own copy of the extension package rendered hints… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-65d2ac1](#bf-65d2ac1) | A build with `pig_strip_codemode` no longer links the codemode engine through tool search | PiG's own defect | All platforms | 0.8.0 |
 | [BF-65eafc1](#bf-65eafc1) | A `write` tool call that streams a large file keeps the highlight of the whole file warm in steps of 4 KB… | PiG's own defect | All platforms | 0.8.0 |
@@ -16885,6 +16886,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `4ac21c86c4` (2026-10-21), `65932e6efb` (2026-10-21)
 - **Tests:** `coding/extension/host/subprocess/callpayload_shape_test.go::TestCallPayloadKeepsUnkeyedLiteralShape`, `coding/extension/host/subprocess/timer_turns_test.go::TestNodeTickCallsOfAToolRunAfterItsEndWhenTheyArriveLate`, `coding/extension/host/subprocess/timer_turns_test.go::TestNodeTimerCallbackCallsWaitForTheLoopTurn`, `internal/jsloop/turns_test.go::TestTurnsForgetATickBoundaryWhenTheToolCallStartsAgain`, `internal/jsloop/turns_test.go::TestTurnsRunALateTickAtOnceWhileNoWaitIsOpen`, `internal/jsloop/turns_test.go::TestTurnsRunATickAfterItsToolCallsEndWhicheverArrivesFirst`, `internal/jsloop/turns_test.go::TestTurnsRunTicksAtTheTickBoundaryBeforeTimers`, `test/extension-conformance/timer_calls_test.go::TestNodeTimerCallbackNotificationsWaitForTheEndOfTheRun`
 - **Release note:** A notification, status or message that an extension queued with `setImmediate` or `setTimeout` from a tool that returned while a sibling tool in the same batch still awaited reached an RPC client behind the sibling's own output in up to two runs in five, where Pi writes it right after the first tool's `tool_execution_end`. The Node runtime is another process: it wrote the callback's host call a few hundred microseconds after the tool's answer, and the host passed that tool's `tool_execution_end` in about the same time, so a call that arrived after it waited for the next `tool_execution_end` of any tool. The call now says which tool call queued its callback (`origin_tool_call_id`). The host runs it behind that call's `tool_execution_end` when it arrives before the event, and at once when it arrives after, where the runtime says a sibling tool still runs and the loop turns.
+
+### BF-659bbe2
+
+**Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx`…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).
+- **Root cause:** Ported Pi v1.10.0 upstream fixes across ai, tui, coding, and internal/codingagent
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `659bbe2f61` (2026-12-12)
+- **Tests:** `coding/session_prompt_options_rebuild_test.go`, `internal/codingagent/cache_stats_upstream_test.go`, `internal/modelgen/providers/qwen_token_plan_thinking_test.go`, `tui/main_screen_line_reuse_upstream_test.go`, `tui/widthx/grapheme_iter_test.go`
+- **Release note:** Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).
 
 ### BF-65ba6b5
 

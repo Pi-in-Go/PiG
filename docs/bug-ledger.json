@@ -27578,6 +27578,32 @@
       ]
     },
     {
+      "id": "BF-659bbe2",
+      "title": "Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx`…",
+      "symptom": "Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).",
+      "rootCause": "Ported Pi v1.10.0 upstream fixes across ai, tui, coding, and internal/codingagent",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "659bbe2f61",
+          "date": "2026-12-12"
+        }
+      ],
+      "tests": [
+        "coding/session_prompt_options_rebuild_test.go",
+        "internal/codingagent/cache_stats_upstream_test.go",
+        "internal/modelgen/providers/qwen_token_plan_thinking_test.go",
+        "tui/main_screen_line_reuse_upstream_test.go",
+        "tui/widthx/grapheme_iter_test.go"
+      ]
+    },
+    {
       "id": "BF-65ba6b5",
       "title": "A renderer that imported `keyText` or `keyHint` from its own copy of the extension package rendered hints…",
       "symptom": "A renderer that imported `keyText` or `keyHint` from its own copy of the extension package rendered hints without the key, because that copy did not see the host's keybindings.",
