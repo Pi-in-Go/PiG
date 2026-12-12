@@ -12,7 +12,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	piglet "github.com/Pi-in-Go/PiG/coding/piglet"
 	"github.com/Pi-in-Go/PiG/coding/piglet/signature"
@@ -162,10 +164,9 @@ func startPigletBinaryHome(t *testing.T, home, path string, args ...string) (int
 	if len(args) == 0 {
 		args = []string{"--offline", "--list-models"}
 	}
-	cmd := exec.CommandContext(t.Context(), path, args...)
-	cmd.Dir = t.TempDir()
+	cmdDir := t.TempDir()
 	// Agent-directory overrides take precedence over HOME, including Pi's override when shared-directory mode is selected.
-	cmd.Env = append(os.Environ(),
+	cmdEnv := append(os.Environ(),
 		"HOME="+home,
 		"USERPROFILE="+home,
 		"XDG_CONFIG_HOME="+filepath.Join(home, ".config"),
@@ -173,7 +174,25 @@ func startPigletBinaryHome(t *testing.T, home, path string, args ...string) (int
 		"PIG_CODING_AGENT_DIR="+filepath.Join(home, ".pig", "agent"),
 		"PI_CODING_AGENT_DIR="+filepath.Join(home, ".pi", "agent"),
 	)
-	output, err := cmd.CombinedOutput()
+	cmd := exec.CommandContext(t.Context(), path, args...)
+	cmd.Dir = cmdDir
+	cmd.Env = cmdEnv
+	var (
+		output []byte
+		err    error
+	)
+	for attempt := range 6 {
+		if attempt > 0 {
+			cmd = exec.CommandContext(t.Context(), path, args...)
+			cmd.Dir = cmdDir
+			cmd.Env = cmdEnv
+		}
+		output, err = cmd.CombinedOutput()
+		if !errors.Is(err, syscall.ETXTBSY) {
+			break
+		}
+		time.Sleep(time.Duration(10<<attempt) * time.Millisecond)
+	}
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -328,8 +347,13 @@ func writeExecutable(t *testing.T, data []byte) string {
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	path := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(path, data, 0o755); err != nil {
+	dir := t.TempDir()
+	tmp := filepath.Join(dir, name+".tmp")
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(tmp, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
 		t.Fatal(err)
 	}
 	return path
