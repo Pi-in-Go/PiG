@@ -523,6 +523,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-38e6506](#bf-38e6506) | The faux provider (`ai.NewFauxProvider`) no longer ends a streamed chunk inside a multibyte character | PiG's own defect | All platforms | 0.7.0 |
 | [BF-3902803](#bf-3902803) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-390964d](#bf-390964d) | A program that embeds the alternate-screen renderer without a `CopySelection` function no longer copies a… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-391cb46](#bf-391cb46) | fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in… | PiG's own defect | All platforms | Unreleased |
 | [BF-397866f](#bf-397866f) | A Go MCP client that declares an empty capability, such as `sampling` or `elicitation`, now sends it as `{}` | PiG's own defect | All platforms | 0.5.0 |
 | [BF-3a0d0e1](#bf-3a0d0e1) | A `Provider` object that an extension registers while it loads is now applied after every extension has… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-3a220c1](#bf-3a220c1) | `/llama`: a request to the llama.cpp server or to Hugging Face starts its own 15-second timeout only when its… | PiG's own defect | macOS, Linux | 0.8.0 |
@@ -9601,6 +9602,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `390964d30c` (2026-11-05)
 - **Tests:** `tui/alt_screen_osc52_surrogate_test.go::TestAltScreenOSC52CopyEncodesALoneSurrogate`
 - **Release note:** A program that embeds the alternate-screen renderer without a `CopySelection` function no longer copies a selection holding a lone UTF-16 surrogate as invalid UTF-8 through its OSC 52 fallback. PiG base64-encoded the three internal bytes of the unit, where Pi encodes it as U+FFFD (`Buffer.from(text)`); the `pig` command always installs `CopySelection`, so only embedders saw it.
+
+### BF-391cb46
+
+**fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in…**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in parity-1 harnesses
+- **Root cause:** OrderedSections.UnmarshalJSON decoded section values with encoding/json.Unmarshal instead of jsstring.UnmarshalKeepingSurrogates, turning lone UTF-16 surrogates in system prompt sections into U+FFFD before provider sanitizeSurrogates could strip them.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `391cb468d9` (2026-12-11)
+- **Tests:** `test/parity/scenarios/tools/35-lone-surrogate-read.toml`
 
 ### BF-397866f
 

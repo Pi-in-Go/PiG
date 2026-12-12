@@ -13655,6 +13655,27 @@
       ]
     },
     {
+      "id": "BF-391cb46",
+      "title": "fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in…",
+      "symptom": "fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in parity-1 harnesses",
+      "rootCause": "OrderedSections.UnmarshalJSON decoded section values with encoding/json.Unmarshal instead of jsstring.UnmarshalKeepingSurrogates, turning lone UTF-16 surrogates in system prompt sections into U+FFFD before provider sanitizeSurrogates could strip them.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "391cb468d9",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "test/parity/scenarios/tools/35-lone-surrogate-read.toml"
+      ]
+    },
+    {
       "id": "BF-397866f",
       "title": "A Go MCP client that declares an empty capability, such as `sampling` or `elicitation`, now sends it as `{}`",
       "symptom": "The capability used to be left out of `initialize`, so a server could not see that the client supports it.",
