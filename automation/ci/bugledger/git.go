@@ -137,27 +137,35 @@ func (r repo) commit(rev string) (commitInfo, error) {
 	return commitInfo{Hash: parts[0], Date: parts[1], At: time.Unix(secs, 0).UTC(), Subject: parts[3], Body: strings.TrimSpace(parts[4])}, nil
 }
 
-// authorInstants returns the author instant of each of the commits the abbreviated or full hashes name, keyed by full hash, with one git call. A hash the repository does not hold is left out.
+// maxGitArgBytes keeps a git command line below the 32,767-byte limit Windows puts on CreateProcess, with room for "git -C <root> log ..." around the hashes. One batch of hashes stays well under it on every platform.
+const maxGitArgBytes = 16 << 10
+
+// authorInstants returns the author instant of each of the commits the abbreviated or full hashes name, keyed by full hash. The hashes travel in batches whose command line stays under maxGitArgBytes, because Windows rejects a longer one outright — the ledger of every commit in the document is one call's worth of hashes and used to fail `make bug-ledger` there with "The filename or extension is too long". A hash the repository does not hold is left out.
 func (r repo) authorInstants(hashes []string) (map[string]time.Time, error) {
-	if len(hashes) == 0 {
-		return nil, nil
-	}
-	args := append([]string{"log", "--no-walk=unsorted", "--ignore-missing", "--format=%H %at"}, hashes...)
-	out, err := r.git(append(args, "--")...)
-	if err != nil {
-		return nil, err
-	}
 	found := map[string]time.Time{}
-	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
-		hash, secs, ok := strings.Cut(line, " ")
-		if !ok {
-			continue
+	for start := 0; start < len(hashes); {
+		end, bytes := start, 0
+		for end < len(hashes) && (end == start || bytes+len(hashes[end])+1 <= maxGitArgBytes) {
+			bytes += len(hashes[end]) + 1
+			end++
 		}
-		n, err := strconv.ParseInt(secs, 10, 64)
+		args := append([]string{"log", "--no-walk=unsorted", "--ignore-missing", "--format=%H %at"}, hashes[start:end]...)
+		out, err := r.git(append(args, "--")...)
 		if err != nil {
-			return nil, fmt.Errorf("git log: author time %q of %s: %w", secs, hash, err)
+			return nil, err
 		}
-		found[hash] = time.Unix(n, 0).UTC()
+		for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
+			hash, secs, ok := strings.Cut(line, " ")
+			if !ok {
+				continue
+			}
+			n, err := strconv.ParseInt(secs, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("git log: author time %q of %s: %w", secs, hash, err)
+			}
+			found[hash] = time.Unix(n, 0).UTC()
+		}
+		start = end
 	}
 	return found, nil
 }

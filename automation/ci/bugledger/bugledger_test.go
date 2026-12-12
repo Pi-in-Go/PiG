@@ -549,6 +549,15 @@ func TestEveryNewDivergenceIsAccountedFor(t *testing.T) {
 	t.Fatal("no entry for D3")
 }
 
+// extractArchive unpacks the tree of rev from the repository at dev into dest. dest is slash-form because the MSYS shell C-unescapes the backslash paths it converts for tar: Go 1.27 numbers t.TempDir subdirectories \001, \002, ..., and tar would look for a directory whose name holds those control bytes.
+func extractArchive(t *testing.T, dev, rev, dest string) {
+	t.Helper()
+	cmd := exec.Command("sh", "-c", "git -C \"$1\" archive \"$2\" | tar -x -C \"$3\"", "sh", dev, rev, filepath.ToSlash(dest))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("archive %s: %v\n%s", rev, err, out)
+	}
+}
+
 // squash copies the development repository dev into a new repository whose history is the release commit and one commit with the tree of HEAD, as a squash merge to a public branch leaves it. The development commits are not in the new repository.
 func squash(t *testing.T, dev testRepo, release string) testRepo {
 	t.Helper()
@@ -556,10 +565,7 @@ func squash(t *testing.T, dev testRepo, release string) testRepo {
 	pub.run("init", "-q", "-b", "main")
 	extract := func(rev string) {
 		t.Helper()
-		cmd := exec.Command("sh", "-c", "git -C \"$1\" archive \"$2\" | tar -x -C \"$3\"", "sh", dev.root, rev, pub.root)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("archive %s: %v\n%s", rev, err, out)
-		}
+		extractArchive(t, dev.root, rev, pub.root)
 	}
 	extract(release)
 	pub.run("add", "-A")
@@ -776,9 +782,7 @@ func TestASquashLandingKeepsAFollowUpOfAMissingCommit(t *testing.T) {
 	pubRoot := filepath.Join(t.TempDir(), "pub")
 	dev.run("clone", "-q", "--no-local", "--single-branch", "--branch", "main", dev.root, pubRoot)
 	pub := testRepo{t: t, root: pubRoot}
-	if out, err := exec.Command("sh", "-c", "git -C \"$1\" archive dev | tar -x -C \"$2\"", "sh", dev.root, pubRoot).CombinedOutput(); err != nil {
-		t.Fatalf("archive: %v\n%s", err, out)
-	}
+	extractArchive(t, dev.root, "dev", pubRoot)
 	pub.run("add", "-A")
 	pub.run("commit", "-q", "-m", "Land the development branch (#6)")
 	if _, ok := (repo{root: pubRoot}).resolve(first); ok {
@@ -839,10 +843,7 @@ func TestAFixTitledSquashMergeJoinsTheEntriesItLands(t *testing.T) {
 			pub.run("init", "-q", "-b", "main")
 			extract := func(rev string) {
 				t.Helper()
-				cmd := exec.Command("sh", "-c", "git -C \"$1\" archive \"$2\" | tar -x -C \"$3\"", "sh", dev.root, rev, pub.root)
-				if out, err := cmd.CombinedOutput(); err != nil {
-					t.Fatalf("archive %s: %v\n%s", rev, err, out)
-				}
+				extractArchive(t, dev.root, rev, pub.root)
 			}
 			extract(release)
 			pub.run("add", "-A")
@@ -2111,5 +2112,17 @@ func TestAnUncreditedTestIsNotOneOfTheFixCommitsTests(t *testing.T) {
 	r.write("automation/ci/bugledger/uncredited-tests.txt", fix[:10]+" edit_test.go::TestEdited\n")
 	if _, err := build(r.root, "0.4.1"); err == nil || !strings.Contains(err.Error(), "uncredited-tests.txt") {
 		t.Errorf("a line without a reason: err = %v, want the line refused", err)
+	}
+}
+
+// Windows rejects a command line longer than 32,767 bytes, so authorInstants sends its hashes in batches: one batch of the whole ledger's hashes used to fail `make bug-ledger` there with "The filename or extension is too long". The hashes are fake and --ignore-missing leaves them out, but they still travel on the command line.
+func TestAuthorInstantsBatchesHashesUnderTheWindowsCommandLineLimit(t *testing.T) {
+	dev := newFixture(t)
+	hashes := make([]string, 0, 4500)
+	for i := range 4500 {
+		hashes = append(hashes, fmt.Sprintf("%040x", i))
+	}
+	if _, err := (repo{root: dev.root}).authorInstants(hashes); err != nil {
+		t.Fatal(err)
 	}
 }
