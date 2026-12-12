@@ -97,3 +97,24 @@ commit = "659bbe2f61"
 class = "CITE"
 cite = "packages/coding-agent/src/core/radius-mcp.ts:1"
 reason = "Pi v1.10.0 (d3a56cf94) updated MCP extension pending namespace declarations and connecting status in agent-session-mcp tests."
+
+[[entry]]
+path = "durable/core/turn/tool_v2_test.go"
+commit = "4576864406"
+class = "CITE"
+cite = "packages/durable/src/harness/tool.ts:1"
+reason = "Pi v1.10.0 bumped pi.tool from version 4 to 5 with pending namespace resolution and structured nested tool results."
+
+[[entry]]
+path = "durable/harness/tool_task_v2_test.go"
+commit = "4576864406"
+class = "CITE"
+cite = "packages/durable/src/harness/tool.ts:1"
+reason = "Pi v1.10.0 bumped pi.tool from version 4 to 5 with pending namespace resolution and structured nested tool results."
+
+[[entry]]
+path = "codemode/remote_protocol_test.go"
+commit = "d98f85fc51"
+class = "CITE"
+cite = "packages/codemode/src/remote/protocol.ts:1"
+reason = "Pi v1.10.0 requires pendingNamespaces: string[] on VmStartData even when empty."
