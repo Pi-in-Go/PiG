@@ -135,6 +135,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-0bed50c](#bf-0bed50c) | fix(extensions): message identity survives a session switch and a handler's in-place edit; numbering costs… | PiG's own defect | All platforms | Unreleased |
 | [BF-0c44f84](#bf-0c44f84) | fix(chord): the base watches are renewed when the directory is another one, as Pi's identity check | PiG's own defect | All platforms | Unreleased |
 | [BF-0c4a06b](#bf-0c4a06b) | A Lisp extension's host call that the host had already answered no longer fails with `host-call-cancelled`… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-0c56a15](#bf-0c56a15) | Fix v1.10.0 perf-lint, subprocess stub, codemode, symlink, and CLI tests | PiG's own defect | All platforms | Unreleased |
 | [BF-0c7d23f](#bf-0c7d23f) | A model's `bash`, `powershell`, `grep`, `find` or `ls` call is now drawn by the tool's built-in card, as Pi… | PiG's own defect | Windows | 0.8.0 |
 | [BF-0ca206e](#bf-0ca206e) | An interactive start now prints the warnings about extensions still in a deprecated directory, with the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-0cced6a](#bf-0cced6a) | RPC mode now acts on an extension's `ctx.shutdown()` while idle, for example from a timer, instead of waiting… | PiG's own defect | All platforms | 0.7.0 |
@@ -4244,6 +4245,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `0c4a06b0e4` (2026-11-09), `f8180c331b` (2026-11-09)
 - **Tests:** `test/extension-conformance/session_before_signal_test.go::TestSessionBeforeSignalReachesEverySDKWhenAbortedDuringDispatch`
 - **Release note:** A Lisp extension's host call that the host had already answered no longer fails with `host-call-cancelled` when the request is cancelled before the waiting thread wakes, so a `ctx-notify` in a handler cancelled at that moment no longer ends the handler with no result.
+
+### BF-0c56a15
+
+**Fix v1.10.0 perf-lint, subprocess stub, codemode, symlink, and CLI tests**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix v1.10.0 perf-lint, subprocess stub, codemode, symlink, and CLI tests
+- **Root cause:** - Annotate cold os.Lstat in loadContextFileProbed with //perf:ok matching firstContextFilePathProbed. - Include anthropic-messages bridge helper in runtime_node_vendored_test.go stub expectations. - Update codemode VmStartData test expectations for pendingNamespaces and refresh prelude sha256. - Use testenv.RequireDirectoryLink for the directory link in TestLoadProjectContextFilesSameFileThroughDifferentPaths and register the two file-symlink test callers in internal/testenv/symlink_callers_test.go. - Accept both settled and pending-namespace missing-tool errors in TestStockToolsFlagRowsOfTheScopeTable.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `0c56a15da5` (2026-12-12)
+- **Tests:** `coding/cli/piglet_registry_scope_test.go::TestStockToolsFlagRowsOfTheScopeTable`, `internal/codingagent/context_files_symlink_test.go::TestLoadProjectContextFilesSameFileThroughDifferentPaths`
 
 ### BF-0c7d23f
 
