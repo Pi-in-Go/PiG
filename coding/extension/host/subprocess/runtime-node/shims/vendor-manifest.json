@@ -7295,7 +7295,7 @@
       },
       "source": "dist/api/anthropic-messages.js",
       "sourceSha256": "88582e72b2243d94ee7483530b60c5c85dbe0e15abdbc3267148f02d6d9712bf",
-      "sha256": "0b5cce888cbcf17639b286528d422fdd7152bcf5250b569721c1d339d53e0f21",
+      "sha256": "90df6c298df79076e3111b8afae25d9176c45ca6759a6969ea440bb23f6f7e94",
       "rewrite": "D74 host API leaf"
     },
     {
@@ -10088,16 +10088,6 @@
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
-      "path": "pi-dist/pi-ai/sdk-bundle/chunk-BZCFQSNU.js",
-      "package": {
-        "name": "@earendil-works/pi-ai",
-        "version": "1.10.0",
-        "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
-      },
-      "sha256": "80f94b52a6433e3f7884b9db4e383370c0049896a495340b45a122432331b7a3",
-      "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
-    },
-    {
       "path": "pi-dist/pi-ai/sdk-bundle/chunk-CHMU33YU.js",
       "package": {
         "name": "@earendil-works/pi-ai",
@@ -10135,6 +10125,16 @@
         "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
       },
       "sha256": "68acacba0fe984bef781c6bbbf1b26dfe8a6dd7ebae004700c9424dad1d474de",
+      "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
+    },
+    {
+      "path": "pi-dist/pi-ai/sdk-bundle/chunk-EI7RR6BJ.js",
+      "package": {
+        "name": "@earendil-works/pi-ai",
+        "version": "1.10.0",
+        "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
+      },
+      "sha256": "76614ef893af140b7a883f9b3b71fe78080ce414788c8f8b5226e03ce5a04060",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -10248,16 +10248,6 @@
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
-      "path": "pi-dist/pi-ai/sdk-bundle/chunk-N7ZO7YZ5.js",
-      "package": {
-        "name": "@earendil-works/pi-ai",
-        "version": "1.10.0",
-        "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
-      },
-      "sha256": "41c765e959daa3bad75aeb83adc2e974e02266fd8dff921247c0c71501b16898",
-      "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
-    },
-    {
       "path": "pi-dist/pi-ai/sdk-bundle/chunk-OZLN72GN.js",
       "package": {
         "name": "@earendil-works/pi-ai",
@@ -10268,13 +10258,13 @@
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
-      "path": "pi-dist/pi-ai/sdk-bundle/chunk-P4EZB64O.js",
+      "path": "pi-dist/pi-ai/sdk-bundle/chunk-OZPNRU2F.js",
       "package": {
         "name": "@earendil-works/pi-ai",
         "version": "1.10.0",
         "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
       },
-      "sha256": "84bcc8845397b82278ebf29bd498e3ca6e1e611b541a56f97f054850bef4e143",
+      "sha256": "29800e28879c45d0e4d9da6187501fa233142895c57955429d1a7ae106ac597c",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -10368,13 +10358,23 @@
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
+      "path": "pi-dist/pi-ai/sdk-bundle/chunk-Y74IHGTY.js",
+      "package": {
+        "name": "@earendil-works/pi-ai",
+        "version": "1.10.0",
+        "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
+      },
+      "sha256": "d013761a80e941d497cf88a4dc34cf54d9954c1e55278ba1ad2690acad511a90",
+      "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
+    },
+    {
       "path": "pi-dist/pi-ai/sdk-bundle/compat.js",
       "package": {
         "name": "@earendil-works/pi-ai",
         "version": "1.10.0",
         "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
       },
-      "sha256": "f6e06ddf442372f52fb088443fa98be106b9021d1300c9797cc523b0d1adedc0",
+      "sha256": "8644ea0f5e99aa8a1644304f6cdec2ae57ab20128f6c09a827ad4e971c6eda37",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -10394,7 +10394,7 @@
         "version": "1.10.0",
         "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
       },
-      "sha256": "5bf2d2ab4932065b46f64dfe783ee2340bc563026137079e9948962fd32e0c09",
+      "sha256": "d5c8da0d8e4d6179d2c734613fa0d5429774a5af89ea0ec7af40bdcdf1891b8b",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -10414,7 +10414,7 @@
         "version": "1.10.0",
         "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
       },
-      "sha256": "ba443e2e4c4e3f88b58eee0a4649a2ee76ec2609821bfcc612f1cb87d141c7a2",
+      "sha256": "6036b11884a91fa3bf048880c13c667e2f708a08e7fccf5bf045488511b9a81e",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {
@@ -10424,7 +10424,7 @@
         "version": "1.10.0",
         "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
       },
-      "sha256": "831ecb67a56f82cc39838fda116a301b89ac0c1fa475717e61164f2c8c2a4e58",
+      "sha256": "6fca3192c4a95354c2fdb1511b0a1117e90105f814f27ed8c264f0b887314c8f",
       "rewrite": "automation/gen/bundle-pi-libraries.mjs; exact input hashes in sdk-bundle/inputs.json"
     },
     {

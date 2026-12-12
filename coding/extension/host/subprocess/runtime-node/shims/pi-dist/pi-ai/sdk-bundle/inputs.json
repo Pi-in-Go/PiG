@@ -3,7 +3,7 @@
   "inputs": [
     {
       "path": "pi-dist/pi-ai/api/anthropic-messages.js",
-      "sha256": "0b5cce888cbcf17639b286528d422fdd7152bcf5250b569721c1d339d53e0f21"
+      "sha256": "90df6c298df79076e3111b8afae25d9176c45ca6759a6969ea440bb23f6f7e94"
     },
     {
       "path": "pi-dist/pi-ai/api/anthropic-messages.lazy.js",

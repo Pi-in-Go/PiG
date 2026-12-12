@@ -838,52 +838,59 @@ func codemodeCall(code string) json.RawMessage {
 	return raw
 }
 
-func TestAgentSessionMCPCodemodeScriptWaitsForTheServersItNames(t *testing.T) {
-	// The server's answer to `initialize` is held until the gate closes. A delay's timer fires on its own thread as soon as
-	// the time has passed, so on a loaded host the server connects before the assertion that it has not.
+func TestAgentSessionMCPDeclaresConnectingServerAsPendingNamespaceUntilConnected(t *testing.T) {
+	// Pi v1.10.0 registers connecting indirect MCP servers as pending namespaces rather than waiting in mcp's tool_call
+	// handler for codemode; codemode scripts wait on the pending namespace when they call one of its tools.
 	gate := make(chan struct{})
 	h := setupSlow(t, slowConfig{initializeGate: gate}, 0)
 	if toolRegistered(h.host, "mcp__slow__search") {
 		t.Fatal("the server connected while its answer to initialize was held")
 	}
-
-	finished := make(chan struct{})
-	go func() {
-		defer close(finished)
+	pending := h.host.GetPendingNamespaces()
+	if len(pending) != 1 || pending[0].Namespace.Name != "mcp__slow" || pending[0].Ready == nil {
+		t.Fatalf("pending namespaces = %+v, want [mcp__slow]", pending)
+	}
+	within(t, "codemode tool_call", 2*time.Second, func() {
 		h.ext.ToolCall(t.Context(), "codemode", codemodeCall(`return (await tools.mcp__slow__search({ query: "q" })).structuredContent;`))
-	}()
+	})
 	select {
-	case <-finished:
-		t.Fatal("the script ran before the server it names connected")
-	case <-time.After(100 * time.Millisecond):
+	case <-pending[0].Ready.Done():
+		t.Fatalf("pending namespace settled before initialize completed: %v", pending[0].Ready.Err())
+	case <-time.After(50 * time.Millisecond):
 	}
 	close(gate)
-	within(t, "tool_call", 5*time.Second, func() { <-finished })
-
+	select {
+	case <-pending[0].Ready.Done():
+		if err := pending[0].Ready.Err(); err != nil {
+			t.Fatalf("pending namespace failed: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("pending namespace did not settle after initialize completed")
+	}
 	if !toolRegistered(h.host, "mcp__slow__search") {
-		t.Fatal("the script ran before the server it names connected")
+		t.Fatal("the server's tool was not registered after its pending namespace settled")
+	}
+	if got := h.host.GetPendingNamespaces(); len(got) != 0 {
+		t.Fatalf("pending namespaces after connect = %+v, want none", got)
 	}
 }
 
-func TestAgentSessionMCPCodemodeScriptWaitsForServersWhoseScriptIdentifiersDifferFromTheirNames(t *testing.T) {
-	h := setupSlow(t, slowConfig{name: "slow-docs"}, 30*time.Millisecond)
-
-	h.ext.ToolCall(t.Context(), "codemode", codemodeCall(`await tools.mcp__slow_docs__search({ query: "q" });`))
-
+func TestAgentSessionMCPDeclaresPendingNamespaceWithSanitizedServerName(t *testing.T) {
+	gate := make(chan struct{})
+	h := setupSlow(t, slowConfig{name: "slow-docs", initializeGate: gate}, 0)
+	pending := h.host.GetPendingNamespaces()
+	if len(pending) != 1 || pending[0].Namespace.Name != "mcp__slow_docs" || pending[0].Ready == nil {
+		t.Fatalf("pending namespaces = %+v, want [mcp__slow_docs]", pending)
+	}
+	close(gate)
+	within(t, "pending ready", 5*time.Second, func() {
+		<-pending[0].Ready.Done()
+		if err := pending[0].Ready.Err(); err != nil {
+			t.Errorf("pending ready failed: %v", err)
+		}
+	})
 	if !toolRegistered(h.host, "mcp__slow_docs__search") {
-		t.Fatal("the script ran before the server connected")
-	}
-}
-
-func TestAgentSessionMCPCodemodeScriptThatSearchesOrEnumeratesWaitsForEveryServer(t *testing.T) {
-	for _, code := range []string{`await searchTools("docs")`, `await describeNamespace("slow")`, `await describeTool("x")`, `return ALL_TOOLS.length`} {
-		t.Run(code, func(t *testing.T) {
-			h := setupSlow(t, slowConfig{}, 30*time.Millisecond)
-			h.ext.ToolCall(t.Context(), "codemode", codemodeCall(code))
-			if !toolRegistered(h.host, "mcp__slow__search") {
-				t.Fatal("the script ran before the server connected")
-			}
-		})
+		t.Fatal("the server's tool was not registered after its pending namespace settled")
 	}
 }
 
@@ -894,13 +901,13 @@ func TestAgentSessionMCPCodemodeScriptDoesNotWaitForServersItDoesNotName(t *test
 }
 
 func TestAgentSessionMCPWaitingForAServerEndsWhenTheCallIsAborted(t *testing.T) {
-	h := setupSlow(t, slowConfig{}, never)
+	h := setupSlow(t, slowConfig{exposure: extension.McpExposureDeferred}, never)
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(20*time.Millisecond, cancel)
 
-	within(t, "tool_call", 5*time.Second, func() { h.ext.ToolCall(ctx, "codemode", codemodeCall(`await searchTools("x")`)) })
+	within(t, "tool_call", 5*time.Second, func() { h.ext.ToolCall(ctx, "tool_search", nil) })
 	// Already aborted: no wait at all.
-	within(t, "tool_call", 2*time.Second, func() { h.ext.ToolCall(ctx, "codemode", codemodeCall(`await searchTools("x")`)) })
+	within(t, "tool_call", 2*time.Second, func() { h.ext.ToolCall(ctx, "tool_search", nil) })
 }
 
 func TestAgentSessionMCPToolSearchAndTheResourceToolsWaitForEveryServer(t *testing.T) {

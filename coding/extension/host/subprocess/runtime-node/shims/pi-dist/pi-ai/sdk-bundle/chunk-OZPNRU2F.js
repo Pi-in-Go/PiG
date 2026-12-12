@@ -9,7 +9,7 @@ import {
   openAICompletionsApi,
   openrouterProvider,
   typesafeSystemOneApi
-} from "./chunk-N7ZO7YZ5.js";
+} from "./chunk-EI7RR6BJ.js";
 import {
   envApiKeyAuth,
   lazyOAuth

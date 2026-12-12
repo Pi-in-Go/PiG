@@ -14,10 +14,10 @@ import {
 import { lazyApi } from "../api/lazy.js";
 var anthropicMessagesApi = /* @__PURE__ */ __name((settings) => {
   if (settings === void 0)
-    return lazyApi(() => import("./chunk-BZCFQSNU.js"));
+    return lazyApi(() => import("./chunk-Y74IHGTY.js"));
   let streams;
   return lazyApi(async () => {
-    streams ??= (await import("./chunk-BZCFQSNU.js")).anthropicMessagesStreams(settings);
+    streams ??= (await import("./chunk-Y74IHGTY.js")).anthropicMessagesStreams(settings);
     return streams;
   });
 }, "anthropicMessagesApi");

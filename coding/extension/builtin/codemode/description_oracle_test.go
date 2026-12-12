@@ -55,7 +55,7 @@ emit(input.map((p) => {
 		if (p.kind === "description") {
 			return { text: m.createCodemodeToolDefinition({ models: p.models }).description, err: "" };
 		}
-		const section = m.createCodemodeSection(p.tools, new Set(p.active ?? []), p.mode, p.budget);
+		const section = m.createCodemodeSection(p.tools, [], new Set(p.active ?? []), p.mode, p.budget);
 		return { text: section ?? "", err: "" };
 	} catch (e) { return { text: "", err: String(e && e.message) }; }
 }));

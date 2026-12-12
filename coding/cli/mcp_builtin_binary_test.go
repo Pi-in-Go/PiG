@@ -348,13 +348,15 @@ func TestBuiltinMCPExtensionServesCodemodeServersInEveryMode(t *testing.T) {
 					t.Errorf("tools = %v, want no MCP tool declared to the model", first.Tools)
 				}
 			}
-			// The slow server never connects, so it stays in `<mcp_servers>` by name.
-			// In Pi v1.9.0 (extensions/mcp/index.ts), a codemode server appears in `<mcp_servers>` until it connects,
-			// then moves to `<codemode>` with the first line of its instructions (`- mcp__docs: Docs search.`).
-			if !strings.Contains(first.System, "- mcp__slow (codemode)\n") {
+			// In Pi v1.10.0 (extensions/mcp/index.ts, extensions/codemode/tool.ts), a connecting codemode server is a
+			// pending namespace listed in `<codemode>` as connecting until it connects, then with the first line of its
+			// instructions (`- mcp__docs: Docs search.`).
+			const slowConnecting = "- mcp__slow (connecting: its tools are not listed yet; a call to one by name waits for it)\n"
+			if !strings.Contains(first.System, slowConnecting) {
 				t.Errorf("system prompt lacks the slow server:\n%s", first.System)
 			}
-			if !strings.Contains(first.System, "mcp__docs (codemode)") && !strings.Contains(first.System, "- mcp__docs: Docs search.\n") {
+			const docsConnecting = "- mcp__docs (connecting: its tools are not listed yet; a call to one by name waits for it)\n"
+			if !strings.Contains(first.System, docsConnecting) && !strings.Contains(first.System, "- mcp__docs: Docs search.\n") {
 				t.Errorf("system prompt lacks the docs server:\n%s", first.System)
 			}
 			if len(requests[1].Results) != 1 || !strings.Contains(requests[1].Results[0], "q guide") {
@@ -430,8 +432,9 @@ func TestBuiltinMCPExtensionDeclaresDirectServerToolsOnTheFirstRequest(t *testin
 	}
 }
 
-// A codemode server moves from `<mcp_servers>` to `<codemode>` with its summary once it connects: the next prompt
-// appends the patch (extensions/mcp/index.ts before_agent_start). The first script names `docs`, so the server has connected by then.
+// A codemode server updates in `<codemode>` from connecting to its summary once it connects: the next prompt appends
+// the patch (extensions/mcp/index.ts before_agent_start, extensions/codemode/index.ts). The first script calls `docs`,
+// so the server has connected by then.
 func TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt(t *testing.T) {
 	result := runPigWithMCP(t, mcpBinaryRun{
 		mode:    "rpc",
@@ -443,7 +446,8 @@ func TestBuiltinMCPExtensionUpdatesTheServersSectionWithTheNextPrompt(t *testing
 	if len(requests) != 3 {
 		t.Fatalf("requests = %d, want 3\n%s", len(requests), result.output)
 	}
-	if !strings.Contains(requests[0].System, "mcp__docs (codemode)") {
+	const docsConnecting = "- mcp__docs (connecting: its tools are not listed yet; a call to one by name waits for it)\n"
+	if !strings.Contains(requests[0].System, docsConnecting) {
 		t.Errorf("first system prompt lacks the docs server:\n%s", requests[0].System)
 	}
 	if strings.Contains(requests[1].System, "Docs search.") {
@@ -473,7 +477,8 @@ func TestBuiltinMCPExtensionConnectsServersRegisteredByExtensions(t *testing.T) 
 			if len(requests) != 2 {
 				t.Fatalf("requests = %d, want 2\n%s", len(requests), result.output)
 			}
-			if !strings.Contains(requests[0].System, "mcp__bundled (codemode)") && !strings.Contains(requests[0].System, "- mcp__bundled\n") {
+			const bundledConnecting = "- mcp__bundled (connecting: its tools are not listed yet; a call to one by name waits for it)\n"
+			if !strings.Contains(requests[0].System, bundledConnecting) && !strings.Contains(requests[0].System, "- mcp__bundled\n") {
 				t.Errorf("system prompt lacks the registered server:\n%s", requests[0].System)
 			}
 			if len(requests[1].Results) != 1 || !strings.Contains(requests[1].Results[0], "q guide") {

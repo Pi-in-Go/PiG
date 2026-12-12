@@ -157,7 +157,7 @@ func (e *execution) launch() {
 		Code:              e.code,
 		Tools:             make([]VmStartTool, len(e.toolOrder)),
 		Globals:           make([]VmStartGlobal, len(e.globalOrd)),
-		PendingNamespaces: append([]string(nil), e.pendingNamespaces...),
+		PendingNamespaces: append([]string{}, e.pendingNamespaces...),
 		MemoryLimitBytes:  e.sandbox.options.MemoryLimitBytes,
 		Store:             serializeStore(e.store),
 	}

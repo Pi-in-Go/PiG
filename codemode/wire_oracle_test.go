@@ -877,7 +877,7 @@ func wireData(code string, tools []VmStartTool, globals []VmStartGlobal) *VmStar
 	if globals == nil {
 		globals = []VmStartGlobal{}
 	}
-	return &VmStartData{Code: code, Tools: tools, Globals: globals, Store: map[string]string{}}
+	return &VmStartData{Code: code, Tools: tools, Globals: globals, PendingNamespaces: []string{}, Store: map[string]string{}}
 }
 
 func wireCases() []wireCase {

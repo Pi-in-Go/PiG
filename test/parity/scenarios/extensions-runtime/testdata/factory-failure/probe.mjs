@@ -36,6 +36,8 @@ export async function probeFailedAPI(api, onLateEvent = () => {}, pigAdditive = 
     ["getMcpServers", () => api.getMcpServers()],
     ["registerVirtualModel", () => api.registerVirtualModel({ provider: "late", id: "late", name: "Late", route: () => ({}) })],
     ["unregisterVirtualModel", () => api.unregisterVirtualModel("late", "late")],
+    ["registerPendingNamespace", () => api.registerPendingNamespace({ name: "late-ns" }, Promise.resolve())],
+    ["getPendingNamespaces", () => api.getPendingNamespaces()],
     ["events.emit", () => api.events.emit("factory-failure", undefined)],
     ["events.on", () => api.events.on("factory-failure", onLateEvent)],
   ];
