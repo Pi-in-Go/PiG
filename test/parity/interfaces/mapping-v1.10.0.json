@@ -290406,7 +290406,9 @@
         "call:mcp/naming.go#McpNamespace"
       ],
       "evidence": [
-        "test:mcp/naming_pi_test.go#TestMcpNamespaceIsMcpServerWithDashReplacedByUnderscore"
+        "test:mcp/naming_pi_test.go#TestMcpNamespaceIsMcpServerWithDashReplacedByUnderscore",
+        "test:coding/mcp_session_tool_flags_upstream_test.go#TestAgentSessionMCPDoesNotDeclareUnnamedMCPToolsRestoredFromTheTranscript",
+        "test:coding/mcp_session_tool_flags_upstream_test.go#TestAgentSessionMCPFiltersMCPToolsByTheMcpEntriesOfTools"
       ]
     },
     {
@@ -290426,7 +290428,9 @@
         "call:mcp/naming.go#McpNamespace"
       ],
       "evidence": [
-        "test:mcp/naming_pi_test.go#TestMcpNamespaceIsMcpServerWithDashReplacedByUnderscore"
+        "test:mcp/naming_pi_test.go#TestMcpNamespaceIsMcpServerWithDashReplacedByUnderscore",
+        "test:coding/mcp_session_tool_flags_upstream_test.go#TestAgentSessionMCPDoesNotDeclareUnnamedMCPToolsRestoredFromTheTranscript",
+        "test:coding/mcp_session_tool_flags_upstream_test.go#TestAgentSessionMCPFiltersMCPToolsByTheMcpEntriesOfTools"
       ]
     },
     {
