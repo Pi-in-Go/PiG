@@ -74,6 +74,7 @@ RUN apt-get update; \
     apt-get install -y --no-install-recommends \
       bzip2 ca-certificates curl git gzip jq python3-pip python3-venv \
       sudo tar unzip xz-utils; \
+    git config --system --add safe.directory '*'; \
     PIG_CI_PREBAKED=0 SUDO="" PIG_LIBXCB_PREFIX=/opt/pig-ci/libxcb /tmp/pig-ci-src/automation/ci/install-native-test-packages.sh; \
     pkg-config --atleast-version=1.16 xcb; \
     mkdir -p /opt/pig-ci/bin /opt/pig-ci/upstream /opt/pig-ci/pi-builds; \
@@ -126,6 +127,11 @@ RUN tinygo_bin="$(PIG_CI_PREBAKED=0 DCORE_TINYGO_CACHE=/tmp/tinygo-cache sh /tmp
     rm -rf /tmp/tinygo-cache; \
     /opt/pig-ci/tinygo/bin/tinygo version; \
     PIG_CI_PREBAKED=0 /tmp/pig-ci-src/automation/ci/install-zstd.sh /opt/pig-ci/zstd; \
+    ln -sf "$PIG_ZSTD" /usr/local/bin/zstd; \
+    for alias in unzstd zstdcat; do \
+      ln -sf "$PIG_ZSTD" "/opt/pig-ci/zstd/bin/$alias"; \
+      ln -sf "$PIG_ZSTD" "/usr/local/bin/$alias"; \
+    done; \
     /opt/pig-ci/zstd/bin/zstd --version; \
     PIG_CI_PREBAKED=0 /tmp/pig-ci-src/automation/ci/install-sbcl.sh /opt/pig-ci/sbcl; \
     /opt/pig-ci/sbcl/bin/sbcl --version; \
