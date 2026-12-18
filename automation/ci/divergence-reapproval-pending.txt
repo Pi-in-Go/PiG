@@ -6,3 +6,4 @@
 # approval line. A lane that changes the normative text of a record adds it here with a class and a reason and says so in
 # its pull request. Sorted by class: behaviour, scope, remove-when, owner-field, editorial, new. Within a class the
 # generator listed them in reading order: tokens-changed, large-insert, medium, owner-statement-after, small.
+D74 scope the record now names api/openai-codex-responses.impl.js, Pi's Codex module vendored beside the stub for extensions that patch Pi's source
