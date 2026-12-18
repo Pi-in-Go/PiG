@@ -141,12 +141,14 @@ var vendoredBridgeStubs = func() map[string]string {
 	return stubs
 }()
 
-// vendoredAPIModules are Pi's own modules of the builtin API implementations the stubs re-export from, and google-shared: each is the pinned file
-// (the value, relative to pi-ai/dist) with at most the one import line of a vendor SDK replaced (vendoredImportRewrites), pinned by the manifest's hash of the source.
+// vendoredAPIModules are Pi's own modules of the builtin API implementations the stubs re-export from, google-shared, and the Codex implementation an
+// extension may patch (no stub imports it): each is the pinned file (the value, relative to pi-ai/dist) with at most the one import line of a vendor SDK
+// replaced (vendoredImportRewrites), pinned by the manifest's hash of the source.
 var vendoredAPIModules = map[string]string{
-	"pi-ai/api/pi-messages.impl.js":        "api/pi-messages.js",
-	"pi-ai/api/openai-completions.impl.js": "api/openai-completions.js",
-	"pi-ai/api/google-shared.js":           "api/google-shared.js",
+	"pi-ai/api/pi-messages.impl.js":            "api/pi-messages.js",
+	"pi-ai/api/openai-completions.impl.js":     "api/openai-completions.js",
+	"pi-ai/api/google-shared.js":               "api/google-shared.js",
+	"pi-ai/api/openai-codex-responses.impl.js": "api/openai-codex-responses.js",
 }
 
 // validation.js rewrites its two pi-schema imports.
