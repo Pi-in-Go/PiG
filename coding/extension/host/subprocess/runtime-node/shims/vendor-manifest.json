@@ -7602,6 +7602,18 @@
       "sha256": "df0028011c26593830914429185f22bc60fa942e86ac871faa361abd2eaaf83e"
     },
     {
+      "path": "pi-dist/pi-ai/api/openai-codex-responses.impl.js",
+      "package": {
+        "name": "@earendil-works/pi-ai",
+        "version": "1.10.0",
+        "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
+      },
+      "source": "dist/api/openai-codex-responses.js",
+      "sourceSha256": "8bcfc825f0304c77b2d13c6bbe4502987c75c3e88c53fc87fea07d8f2c6e71ce",
+      "sha256": "748f5e5965a41270be38b8dcde5593b36e7e41f4ade236bf872027d185735aa0",
+      "rewrite": "D26 PiG product identity (automation/gen/pi-identity-patches.mjs)"
+    },
+    {
       "path": "pi-dist/pi-ai/api/openai-codex-responses.js",
       "package": {
         "name": "@earendil-works/pi-ai",

@@ -1,4 +1,4 @@
-// pig divergence (D74): write pi-ai's builtin API stand-ins and the Pi modules the stand-ins re-export from, into the vendored pi-ai package.
+// pig divergence (D74): write pi-ai's builtin API stand-ins and the Pi modules vendored beside them, into the vendored pi-ai package.
 //
 // The ten builtin API implementations import vendor SDKs the extension runtime does not ship, so api/<api>.js is a stand-in that loads PiG's bridge to the
 // host provider. Pi's package exports each implementation's other values through the same subpath (`@earendil-works/pi-ai/api/<api>`), which a helper process
@@ -8,6 +8,8 @@
 //     when constructed; only the request code constructs it. The stand-in re-exports convertMessages.
 //   - api/google-shared.js: Pi's module (the google-generative-ai and google-vertex implementations' shared converters) with its one SDK import (`@google/genai`)
 //     pointed at shims/google-genai-enums.mjs, the three enum objects it uses copied byte for byte from the SDK the oracle carries.
+//   - api/openai-codex-responses.impl.js: Pi's api/openai-codex-responses.js (it imports only pi-ai's own modules; pi-identity-patches.mjs sets its Codex originator, D26). No stand-in imports it: it is
+//     there for an extension that derives its own Codex provider from Pi's source text (pi-cliproxyapi-provider patches it), which the stand-in in its place lacks.
 // Each replaced line must occur exactly once in Pi's module, so a Pi release that changes it fails the vendoring step. The manifest records the hash of each source.
 //
 // usage: node vendor-pi-ai-apis.mjs <shims> <pi-ai package root> <@google/genai package root>
@@ -36,6 +38,7 @@ export const apiModules = {
     source: "api/google-shared.js",
     replace: [[googleImport, googleImport.replace('"@google/genai"', '"../../../google-genai-enums.mjs"')]],
   },
+  "api/openai-codex-responses.impl.js": { source: "api/openai-codex-responses.js", replace: [] },
 };
 
 // Values a stand-in exports beside stream and streamSimple that wrap the bridge or act on host-owned state, so the stand-in cannot copy Pi's module: the bridge supplies them.
