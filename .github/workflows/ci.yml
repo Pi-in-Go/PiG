@@ -620,8 +620,8 @@ jobs:
     # loader wait for it, so a change that cannot pass them does not spend their minutes; the Linux shards start at once.
     # On release and integration branches (os-parallel) a failed Bookkeeping or preflight no longer skips them. !cancelled(), not
     # always(): a run that concurrency cancels must stop these jobs too.
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -719,8 +719,8 @@ jobs:
 
   linux:
     name: Linux / ${{ matrix.shard }}
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'true' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'true' && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1131,8 +1131,8 @@ jobs:
           key: pi-oracle-${{ runner.os }}-${{ hashFiles('.upstream/pin', 'automation/pin/frozen/**', 'automation/pin/*.py', '.node-version', 'automation/ci/npm-toolchain/package-lock.json') }}
   node-runtime:
     name: Node extensions
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-node-runtime == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-node-runtime == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-node-runtime == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-node-runtime == 'true') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1257,8 +1257,8 @@ jobs:
   # ci-node-runtime. test/ci-images/chord_job_test.go keeps each target in exactly one job that CI result requires.
   chord:
     name: Chord surfaces
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-chord == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-chord == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-chord == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-chord == 'true') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Not yet measured on GitHub. In a container on the lane host (8 CPUs, warm Go build cache; job ChordCiSplit/j2, 2026-11-13)
     # make ci-chord-tui took 21 s and make ci-chord-web 99 s. The limit leaves the runner's setup, its fewer cores and a cold
@@ -1368,8 +1368,8 @@ jobs:
 
   durable-cf-host:
     name: Durable Cloudflare host
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-cf-host == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-cf-host == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1476,8 +1476,8 @@ jobs:
 
   durable-contract-ref:
     name: Durable contract / pi
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1567,8 +1567,8 @@ jobs:
 
   durable-contract:
     name: Durable contract / ${{ matrix.impl }}
-    needs: [changes, bookkeeping, durable-contract-ref]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) && (needs.durable-contract-ref.result == 'success' || needs.changes.outputs.os-parallel == 'true') }}
+    needs: [changes, verdict, durable-contract-ref]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && needs.verdict.result == 'success' && (needs.durable-contract-ref.result == 'success' || needs.changes.outputs.os-parallel == 'true') }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1687,8 +1687,8 @@ jobs:
 
   linux-impact:
     name: Linux / ${{ matrix.shard }}
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.linux-impact != '[]' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.linux-impact != '[]' && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1857,8 +1857,8 @@ jobs:
 
   portmap-impact:
     name: Linux / ${{ matrix.shard }}
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.go-changed != 'false' && needs.changes.outputs.portmap-impact != '[]' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.go-changed != 'false' && needs.changes.outputs.portmap-impact != '[]' && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -2645,8 +2645,8 @@ jobs:
 
   android:
     name: Android build
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-android == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-android == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-android == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-android == 'true') && needs.verdict.result == 'success' }}
     # Termux runs this binary. The runner image provides the NDK; no hosted
     # runner executes the result, so this builds it with cgo and checks its ELF
     # headers (PIE, /system/bin/linker64, bionic libc) as the release does.
