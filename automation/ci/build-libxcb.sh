@@ -14,7 +14,14 @@ prefix="${PIG_LIBXCB_PREFIX:-${HOME}/.cache/pig-dev/libxcb-${version}}"
 if [[ ! -f "${prefix}/lib/pkgconfig/xcb.pc" ]]; then
   work="$(mktemp -d)"
   trap 'rm -rf "${work}"' EXIT
-  curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "${work}/libxcb.tar.xz" "${url}"
+  download() {
+    curl --fail --silent --show-error --location --connect-timeout 15 --max-time 60 --output "${work}/libxcb.tar.xz" "$1"
+  }
+  if ! download "${url}"; then
+    echo "build-libxcb: download failed for ${url}; trying MacPorts" >&2
+    url="https://distfiles.macports.org/xorg-libxcb/libxcb-${version}.tar.xz"
+    download "${url}"
+  fi
   echo "${sha256}  ${work}/libxcb.tar.xz" | sha256sum --check --status || { echo "build-libxcb: checksum mismatch for ${url}" >&2; exit 1; }
   tar -xJf "${work}/libxcb.tar.xz" -C "${work}"
   # libxcb generates its sources with xcb-proto's xcbgen module, so configure needs a python that imports it. The python3
