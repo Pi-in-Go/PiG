@@ -575,7 +575,9 @@ func TestAgentSessionMCPKeepsTheCodemodeDescriptionUnchangedWhenTheServerConnect
 	if !ok {
 		t.Fatal("no codemode tool")
 	}
-	mcpWaitFor(t, "mcp__slow__search to be callable", func() bool { return slices.Contains(h.nestedToolNames(), "mcp__slow__search") })
+	mcpWaitFor(t, "mcp__slow__search to be callable and pending namespace to settle", func() bool {
+		return slices.Contains(h.nestedToolNames(), "mcp__slow__search") && len(h.runtime.GetPendingNamespaces()) == 0
+	})
 	if after, _ := h.description("codemode"); after != before {
 		t.Errorf("codemode description changed:\n%q\nto\n%q", before, after)
 	}
@@ -592,7 +594,9 @@ func TestAgentSessionMCPListsAServerBeforeItConnectsAndAppendsItsSummaryWithTheN
 
 	h.prompt(t, "first")
 	close(gate)
-	mcpWaitFor(t, "mcp__slow__search to be callable", func() bool { return slices.Contains(h.nestedToolNames(), "mcp__slow__search") })
+	mcpWaitFor(t, "mcp__slow__search to be callable and pending namespace to settle", func() bool {
+		return slices.Contains(h.nestedToolNames(), "mcp__slow__search") && len(h.runtime.GetPendingNamespaces()) == 0
+	})
 	h.prompt(t, "second")
 
 	systemMessages := h.systemMessages()
@@ -643,7 +647,9 @@ func TestAgentSessionMCPListsAServerThatConnectedBeforeTheFirstPromptWithItsSumm
 	h := setupSlow(t, mcpSessionOptions{instructions: "Slow docs.\nMore.", initializeGate: gate}, extension.McpExposureCodemode, 0)
 	h.respond(boundaryReply("one", ai.StopReasonStop, 0), boundaryReply("two", ai.StopReasonStop, 0))
 	close(gate)
-	mcpWaitFor(t, "mcp__slow__search to be callable", func() bool { return slices.Contains(h.nestedToolNames(), "mcp__slow__search") })
+	mcpWaitFor(t, "mcp__slow__search to be callable and pending namespace to settle", func() bool {
+		return slices.Contains(h.nestedToolNames(), "mcp__slow__search") && len(h.runtime.GetPendingNamespaces()) == 0
+	})
 
 	h.prompt(t, "first")
 	h.prompt(t, "second")

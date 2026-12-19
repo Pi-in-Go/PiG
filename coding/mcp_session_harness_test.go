@@ -6,6 +6,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/factoryload"
 
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -263,9 +264,10 @@ type mcpSessionOptions struct {
 
 type mcpSession struct {
 	*recoveryHarness
-	calls *mcpCallLog
-	notes *mcpNotifications
-	ui    *mcpTestUI
+	runtime *extension.ExtensionRuntime
+	calls   *mcpCallLog
+	notes   *mcpNotifications
+	ui      *mcpTestUI
 
 	mu      sync.Mutex
 	servers []*mcptest.InMemoryTransport
@@ -331,6 +333,7 @@ func newMCPSession(t *testing.T, exposure extension.McpExposure, listTools func(
 	}
 	extensions := slices.Clone(opts.extensions)
 	runtime := extension.CreateExtensionRuntime()
+	s.runtime = runtime
 	if !opts.onlyMCP {
 		extensions = append(extensions, loadMcpBuiltin(t, runtime, "codemode", options))
 		if !opts.withoutToolSearch {
@@ -364,7 +367,9 @@ func setupMCP(t *testing.T, exposure extension.McpExposure, listTools func() []m
 	t.Helper()
 	s := newMCPSession(t, exposure, listTools, opts)
 	if !opts.skipToolWait {
-		mcpWaitFor(t, "mcp__docs__search to be registered", func() bool { return s.hasTool("mcp__docs__search") })
+		namespace := mcp.McpNamespace(cmp.Or(opts.name, "docs"))
+		search := namespace + "__search"
+		mcpWaitFor(t, search+" to be registered", func() bool { return s.hasTool(search) })
 		// Pi registers all of a server's tools in one synchronous turn, so the search tool implies the rest there. Here each
 		// registration is its own call, so a test that reads another tool right away can find it missing; wait for all of them.
 		// Names that collide after sanitizing (read-file, read_file) are registered under disambiguated names, so count them.
@@ -384,6 +389,12 @@ func setupMCP(t *testing.T, exposure extension.McpExposure, listTools func() []m
 			}
 			mcpWaitFor(t, "all "+strconv.Itoa(len(advertised))+" of the server's tools to be registered", func() bool { return registered() >= len(advertised) })
 		}
+		// Namespace settlement follows tool registration asynchronously. Other servers may still be connecting.
+		mcpWaitFor(t, namespace+" to settle", func() bool {
+			return !slices.ContainsFunc(s.runtime.GetPendingNamespaces(), func(p extension.PendingNamespace) bool {
+				return p.Namespace.Name == namespace
+			})
+		})
 		if opts.resources && opts.allowedTools == nil && exposure != extension.McpExposureHidden { // a --tools filter decides which resource tools exist at all
 			// Pi registers a server's tools and the resource tools in one synchronous turn, so waiting for the search tool is enough there. Here each registration is its own call, and a prompt that starts between them runs a script that finds only some of the tools.
 			for _, name := range []string{"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"} {
