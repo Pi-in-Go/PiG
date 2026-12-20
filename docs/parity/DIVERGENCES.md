@@ -1167,7 +1167,7 @@ Parity allowance: no paired scenario runs an extension's direct provider call; t
 
 Remove when: PiG ships the vendor SDKs to extensions and runs upstream's API implementations, or upstream removes the compat entry point's global dispatch.
 
-SCRUTINIZED:approved 2026-11-20 text-sha256:2e0d37be4550bfb5, re-approved by principle (owner decision 29) in the 2026-11-20 records review
+SCRUTINIZED:approved 2026-12-20 text-sha256:93e3c65430ca4492, re-approved by principle (owner decision 29) in the 2026-11-20 records review
 
 ## D78 SDK Provider object carriers
 
