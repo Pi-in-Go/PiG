@@ -1041,6 +1041,9 @@ func (e *Extension) startConnection(ctx EventContext, s *server, after <-chan st
 		defer e.mu.Unlock()
 		return e.attemptCurrentLocked(session, s, attempt)
 	}
+	// Declare pending before launching the connect goroutine so the namespace
+	// is registered before ready can be closed and settled.
+	e.declarePending(s, ready)
 	e.background.Go(func() {
 		defer close(ready)
 		if after != nil {
@@ -1059,7 +1062,6 @@ func (e *Extension) startConnection(ctx EventContext, s *server, after <-chan st
 		}
 		_, _ = connection.GetClient(context.Background())
 	})
-	e.declarePending(s, ready)
 	return ready
 }
 
