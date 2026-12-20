@@ -19,7 +19,107 @@ func (m *InteractiveMode) openExternalEditorBuffer(ctx context.Context, command,
 		return
 	}
 	m.externalEditorActive = true
-	// The stop for the editor is its own transaction of the terminal: the writes of other goroutines wait behind it and run after it.
+	m.stopForChild()
+	ownerCtx := m.runCtx
+	if ownerCtx == nil {
+		ownerCtx = ctx
+	}
+	m.backgroundTasks.Go(func() {
+		result, runErr := OpenExternalEditor(ctx, initial, command)
+		m.runOnMain(ownerCtx, func() {
+			m.externalEditorActive = false
+			if ownerCtx.Err() != nil {
+				return
+			}
+			if err := m.restartAfterChild(); err != nil {
+				return
+			}
+			if runErr == nil && ctx.Err() == nil {
+				apply(result)
+			}
+			var failure *ExternalEditorFailure
+			if errors.As(runErr, &failure) && ctx.Err() == nil && report != nil {
+				report(failure.Message)
+			}
+			m.resumeAfterChild()
+		})
+	})
+}
+
+// SuspendExtensionTerminal gives a custom component the same terminal handoff as
+// an external editor. The caller returns it on tui.start, overlay teardown, or
+// connection loss.
+func (u *ExtUIContext) SuspendExtensionTerminal(ctx context.Context) (func() error, error) {
+	if u == nil || u.m == nil {
+		return nil, errors.New("terminal unavailable for extension handoff")
+	}
+	m := u.m
+	err := m.runOnMainAndWait(ctx, func() error {
+		if m.externalEditorActive || m.rawRestore == nil {
+			return errors.New("terminal unavailable for extension handoff")
+		}
+		m.externalEditorActive = true
+		m.suspended.Store(true)
+		m.stopForChild()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return func() error {
+		// The call that stopped the TUI may already have been cancelled.
+		runCtx := m.runCtx
+		if runCtx == nil {
+			runCtx = context.WithoutCancel(ctx)
+		}
+		return m.runOnMainAndWait(runCtx, func() error {
+			m.suspended.Store(false)
+			m.externalEditorActive = false
+			if err := m.restartAfterChild(); err != nil {
+				return err
+			}
+			m.resumeAfterChild()
+			return nil
+		})
+	}, nil
+}
+
+// WriteExtensionTerminal writes raw output to the terminal for an active custom
+// component (Pi's tui.terminal.write). While the TUI runs it writes between
+// frames on the owner loop; once stopped it writes straight to the terminal.
+func (u *ExtUIContext) WriteExtensionTerminal(data string) {
+	if u == nil || u.m == nil {
+		return
+	}
+	if !u.m.remoteEditorEvents.post(u.m, func() { u.m.writeTerminal(data) }) {
+		u.m.writeDirectOutsideStop(data)
+	}
+}
+
+// GetShowHardwareCursor reports whether the host TUI currently shows the
+// hardware cursor (Pi's tui.getShowHardwareCursor).
+func (u *ExtUIContext) GetShowHardwareCursor() bool {
+	if u == nil || u.m == nil || u.m.tuiInst == nil {
+		return false
+	}
+	return u.m.tuiInst.GetShowHardwareCursor()
+}
+
+// SetShowHardwareCursor updates the host TUI's hardware cursor visibility for
+// an active custom component (Pi's tui.setShowHardwareCursor).
+func (u *ExtUIContext) SetShowHardwareCursor(enabled bool) {
+	if u == nil || u.m == nil {
+		return
+	}
+	u.m.postUITask(func() {
+		if cursor, ok := u.m.tuiInst.(interface{ SetShowHardwareCursor(bool) }); ok {
+			cursor.SetShowHardwareCursor(enabled)
+		}
+	})
+}
+
+// stopForChild transfers both the input reader and the screen on the owner loop.
+func (m *InteractiveMode) stopForChild() {
 	endStop := m.holdTerminalStop()
 	if m.surface != nil {
 		// pig additive (D91): the frontend session keeps its frames while
@@ -37,49 +137,37 @@ func (m *InteractiveMode) openExternalEditorBuffer(ctx context.Context, command,
 		m.rawDrain = nil
 	}
 	endStop()
-	ownerCtx := m.runCtx
-	if ownerCtx == nil {
-		ownerCtx = ctx
+}
+
+func (m *InteractiveMode) restartAfterChild() error {
+	restore, drain, err := m.startTerminal(m.altScreen != nil)
+	if err != nil {
+		m.exitIfDeadTerminal(err)
+		m.failInputLoop(err)
+		return err
 	}
-	m.backgroundTasks.Go(func() {
-		result, runErr := OpenExternalEditor(ctx, initial, command)
-		m.runOnMain(ownerCtx, func() {
-			m.externalEditorActive = false
-			if ownerCtx.Err() != nil {
-				return
-			}
-			restore, drain, rawErr := m.startTerminal(m.altScreen != nil)
-			if rawErr != nil {
-				m.exitIfDeadTerminal(rawErr)
-				m.failInputLoop(rawErr)
-				return
-			}
-			m.rawRestore = restore
-			m.rawDrain = drain
-			if runErr == nil && ctx.Err() == nil {
-				apply(result)
-			}
-			var failure *ExternalEditorFailure
-			if errors.As(runErr, &failure) && ctx.Err() == nil && report != nil {
-				report(failure.Message)
-			}
-			if m.surface != nil {
-				// pig additive (D91): the frame after the handoff carries
-				// only what changed, such as the edited text.
-				m.surface.Resume()
-			} else {
-				m.tuiInst.Start()
-				m.tuiInst.RepaintAll()
-			}
-			if m.inputReader != nil {
-				m.inputReader.resume()
-			}
-			if resume := m.externalEditorInput; resume != nil {
-				m.externalEditorInput = nil
-				resume()
-			}
-		})
-	})
+	m.rawRestore = restore
+	m.rawDrain = drain
+	return nil
+}
+
+// resumeAfterChild paints after the caller has applied any edits to the buffer.
+func (m *InteractiveMode) resumeAfterChild() {
+	if m.surface != nil {
+		// pig additive (D91): the frame after the handoff carries
+		// only what changed, such as the edited text.
+		m.surface.Resume()
+	} else {
+		m.tuiInst.Start()
+		m.tuiInst.RepaintAll()
+	}
+	if m.inputReader != nil {
+		m.inputReader.resume()
+	}
+	if resume := m.externalEditorInput; resume != nil {
+		m.externalEditorInput = nil
+		resume()
+	}
 }
 
 // toggleAllTools flips the global tool expansion state for the whole

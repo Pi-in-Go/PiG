@@ -3,6 +3,7 @@ import { withFileMutationQueue } from "./shims/file-mutation-queue-bridge.mjs";
 import { AutocompleteRuntime } from "./autocomplete.mjs";
 import { dispatchFacet, dispatchFacetSync, hasFacetBridge } from "./facet-bridge.mjs";
 import { syncTerminalGeometry } from "./terminal-geometry.mjs";
+import { customTerminal } from "./terminal-handoff.mjs";
 import { mountedOverlayHandle, overlayFocusTarget } from "./overlay-handle.mjs";
 import { disposeIndependentSessions } from "./independent-session-owner.mjs";
 import { dispatchNativeProvider, nativeDeclaration } from "./native-provider.mjs";
@@ -4633,12 +4634,52 @@ export class Runtime {
     let overlayOpts;
 
     const tuiShim = this.factoryTui();
+    const termBridge = customTerminal(this, overlay);
+    const inputUnsubs = new Set();
+    const clearInputListeners = () => {
+      for (const unsub of [...inputUnsubs]) {
+        try { unsub(); } catch {}
+      }
+      inputUnsubs.clear();
+    };
+    tuiShim.stop = termBridge.stop;
+    tuiShim.start = termBridge.start;
+    tuiShim.renderNow = () => {
+      overlay.renderImmediate?.();
+      this.requestOverlayFrames();
+    };
+    tuiShim.getShowHardwareCursor = termBridge.getShowHardwareCursor;
+    tuiShim.setShowHardwareCursor = termBridge.setShowHardwareCursor;
+    tuiShim.addInputListener = (listener) => {
+      if (typeof listener !== "function") {
+        throw new TypeError("addInputListener requires a listener function");
+      }
+      const rawUnsub = this.addTerminalInputHandler(listener);
+      let unsubscribed = false;
+      const unsub = () => {
+        if (unsubscribed) return;
+        unsubscribed = true;
+        inputUnsubs.delete(unsub);
+        rawUnsub();
+      };
+      inputUnsubs.add(unsub);
+      return unsub;
+    };
+    tuiShim.terminal = {
+      get columns() { return tuiShim.width; },
+      get rows() { return tuiShim.height; },
+      stop: termBridge.terminal.stop,
+      start: termBridge.terminal.start,
+      write: termBridge.terminal.write,
+    };
 
     let component;
     overlay.dispose = () => {
       if (overlay.disposed) return;
       overlay.disposed = true;
+      clearInputListeners();
       try { component?.dispose?.(); } catch {}
+      termBridge.start();
     };
     try {
       const themeShim = this.ui?.theme;
@@ -4654,6 +4695,11 @@ export class Runtime {
       }
     } catch (err) {
       this.customOverlays.delete(key);
+      clearInputListeners();
+      // A throwing factory must not strand the terminal, while a healthy
+      // persistent takeover (e.g. TuiAltScreen) keeps it stopped until
+      // tui.start(), done(), or overlay disposal.
+      termBridge.start();
       throw err instanceof Error ? err : new Error(String(err));
     }
     if (doneCalled) {
@@ -4665,6 +4711,8 @@ export class Runtime {
     }
     if (!component) {
       this.customOverlays.delete(key);
+      clearInputListeners();
+      termBridge.start();
       throw new Error("ui.custom factory returned null component");
     }
 
@@ -6229,7 +6277,7 @@ export class Runtime {
     // notify and LoginOptions.getDeviceId are synchronous in Pi (auth/types.ts:160, 208).
     const providerCallback = method === "provider.callback" && (args.method === "notify" || args.method === "getDeviceId");
     const themeMethod = ["ui.getTheme", "ui.setTheme", "ui.theme", "ui.addAutocompleteProvider", "ui.autocomplete.invoke", "ui.autocomplete.current"].includes(method);
-    if (!facetMethod && !themeMethod && !["registerTool", "registerDeclaration", "registerMcpServer", "unregisterMcpServer", "registerVirtualModel", "unregisterVirtualModel", "registerPendingNamespace", "getPendingNamespaces", "mcpServers.check", "getMcpServers", "getCallableTools", "getAllTools", "getActiveTools", "getCommands", "hasPendingMessages", "getContextUsage", "getSystemPrompt", "getSystemPromptOptions", "isIdle", "tool.reachesTools", "setLabel", "setSessionName", "sendMessage", "xref.hello", "xref.op", "provider.config", "events.on", "events.off", "events.emit", "events.settle", "ui.custom.control", "ui.custom.showOverlay", "ui.custom.hideOverlay", "ui.custom.setFocus"].includes(method) && method !== "provider.retain" && method !== "provider.release" && !providerMethod && !providerCallback) {
+    if (!facetMethod && !themeMethod && !["registerTool", "registerDeclaration", "registerMcpServer", "unregisterMcpServer", "registerVirtualModel", "unregisterVirtualModel", "registerPendingNamespace", "getPendingNamespaces", "mcpServers.check", "getMcpServers", "getCallableTools", "getAllTools", "getActiveTools", "getCommands", "hasPendingMessages", "getContextUsage", "getSystemPrompt", "getSystemPromptOptions", "isIdle", "tool.reachesTools", "setLabel", "setSessionName", "sendMessage", "xref.hello", "xref.op", "provider.config", "events.on", "events.off", "events.emit", "events.settle", "ui.terminal", "ui.custom.control", "ui.custom.showOverlay", "ui.custom.hideOverlay", "ui.custom.setFocus"].includes(method) && method !== "provider.retain" && method !== "provider.release" && !providerMethod && !providerCallback) {
       throw new Error(`Host method ${method} is not a synchronous bridge operation`);
     }
     if (!this.conn) throw new Error("runtime not connected");
