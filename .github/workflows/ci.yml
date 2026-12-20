@@ -240,8 +240,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
+          PIG_CI_PREBAKED_CONTAINER: ${{ vars.PIG_CI_PREBAKED_CONTAINER }}
         run: |
           set -euo pipefail
+          if [ "${PIG_CI_PREBAKED_CONTAINER:-0}" != "1" ]; then
+            echo "image=" >> "$GITHUB_OUTPUT"
+            echo "Pre-baked CI container disabled (set repo var PIG_CI_PREBAKED_CONTAINER=1 to opt in); falling back to ubuntu-24.04 setup"
+            exit 0
+          fi
           hash="$(./automation/ci/ci-image-inputs.sh ci)"
           ref="ghcr.io/pi-in-go/pig-ci:${hash:0:16}"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin >/dev/null 2>&1 || true
@@ -265,6 +271,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -360,6 +369,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     # Fast shallow bookkeeping gates (history gates run in parallel in bookkeeping-history).
     timeout-minutes: 20
     permissions:
@@ -534,6 +546,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 30
     permissions:
       contents: read
@@ -629,6 +644,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -686,6 +704,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -728,6 +749,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     # Applies to every shard of the Linux matrix (conformance, portmap, test-fast and the rest);
     # slowest leg is Linux / test-fast across three dispatched runs (45131680807, 45061942294, 45034549861):
     # 41:27, 34:07, 28:54 (worst 41:27, 69% of 60; 3x = 124:21 -> 125).
@@ -1140,6 +1164,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 40
     # The job installs the Pi oracle (make upstream-mirror): a test that cannot find its Pi source fails here instead of skipping (internal/pioracle.Missing).
     env:
@@ -1377,6 +1404,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     # Four dispatched runs (45131680807, 45061942294, 45034549861, 45005979260): 29:23, 27:58, 28:15, 31:08 (worst 31:08, 69% of 45; 3x = 93:24 -> 95).
     timeout-minutes: 95
     steps:
@@ -1485,6 +1515,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1576,6 +1609,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -1696,6 +1732,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 45
     env:
       PIG_REQUIRE_PI_ORACLE: "1"
@@ -1866,6 +1905,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 30
     strategy:
       fail-fast: false
