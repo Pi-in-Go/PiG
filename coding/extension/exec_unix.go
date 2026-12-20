@@ -35,6 +35,6 @@ func exitCode(state *os.ProcessState, _ bool) int {
 // A descendant can leave the child's process group (setsid) and still hold the output pipes, so no group tells Wait that none does; the pipes
 // themselves do (internal/childwait).
 func prepareChildGroup(*exec.Cmd)              {}
-func attachChildGroup(*os.Process)             {}
+func attachChildGroup(*os.Process) bool        { return false }
 func releaseChildGroup(*os.Process)            {}
 func childGroupMayHoldOutput(*os.Process) bool { return true }

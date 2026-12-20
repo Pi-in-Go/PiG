@@ -41,6 +41,6 @@ func forceTerminate(process *os.Process) { _ = process.Kill() }
 // The child starts suspended and joins a job object before it runs, as the bash tool's shell does (internal/jobgroup), so that an empty job tells Wait
 // that no process holds the output pipes. Pi's exec kills the child alone: the job never kills anything.
 func prepareChildGroup(cmd *exec.Cmd)                  { jobgroup.Suspend(cmd) }
-func attachChildGroup(process *os.Process)             { jobgroup.Attach(process) }
+func attachChildGroup(process *os.Process) bool        { return jobgroup.Attach(process) }
 func releaseChildGroup(process *os.Process)            { jobgroup.Release(process) }
 func childGroupMayHoldOutput(process *os.Process) bool { return jobgroup.MayHoldOutput(process) }
