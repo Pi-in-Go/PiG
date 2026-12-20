@@ -124,7 +124,7 @@ ci-chord-tui:
 # The page tests of the reference web client of plugin views (examples/ui-view-web, TestPage*) run in the same Chromium under the same rule.
 ci-chord-web:
 	CHROMIUM_BIN="$${CHROMIUM_BIN:-$$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser)}" CHORD_REQUIRE_CHROMIUM=1 \
-		go test -count=1 ./chord/nextnode/app -run '^Test(React|ThePagesLanguage|APage|AChangeOfBaseCode|AReload|ARollout|AJobRunning|AServerPluginsObject)'
+		go test -count=1 -parallel 2 ./chord/nextnode/app -run '^Test(React|ThePagesLanguage|APage|AChangeOfBaseCode|AReload|ARollout|AJobRunning|AServerPluginsObject)'
 	go test -count=1 ./chord/nextnode/surfaces -run '^TestReact'
 	CHROMIUM_BIN="$${CHROMIUM_BIN:-$$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser)}" CHORD_REQUIRE_CHROMIUM=1 \
 		go test -count=1 ./examples/ui-view-web -run '^TestPage'

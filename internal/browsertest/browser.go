@@ -442,13 +442,13 @@ func (b *Browser) Open(url string) {
 	if result.LoaderID == "" {
 		return
 	}
-	err = Poll(ctx, 30*time.Second, "the document", func(context.Context) (bool, error) {
+	err = Poll(ctx, 60*time.Second, "the document", func(context.Context) (bool, error) {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		return b.loaded[result.LoaderID], nil
 	})
 	if err != nil {
-		b.t.Fatal(err)
+		b.t.Fatalf("%v (console: %q)", err, b.Console())
 	}
 }
 

@@ -226,13 +226,19 @@ func TestMappingEvaluatorRefusesAfterCloseAndEndsItsProcess(t *testing.T) {
 // evaluation starts another process.
 func TestMappingEvaluatorKillsAProcessThatDoesNotAnswer(t *testing.T) {
 	t.Parallel()
-	timeout := 300 * time.Millisecond
+	// ReadyTimeout also bounds finding and starting Node: warm up under a minute so the 300 ms limit only times the hung evaluation.
+	timeout := time.Minute
 	evaluator := newMappingEvaluator(NodeOptions{ReadyTimeout: &timeout})
 	defer evaluator.close()
+	if got, err := evaluator.Evaluate(context.Background(), `module.exports = { default: {} };`); err != nil || got != `{}` {
+		t.Fatalf("got %q, %v starting the process", got, err)
+	}
+	timeout = 300 * time.Millisecond
 	_, err := evaluator.Evaluate(context.Background(), `while (true) {}`)
 	if err == nil || !strings.Contains(err.Error(), "did not answer within 300ms") {
 		t.Fatalf("err = %v, want it to say the process did not answer within 300ms", err)
 	}
+	timeout = time.Minute
 	if got, err := evaluator.Evaluate(context.Background(), `module.exports = { default: {} };`); err != nil || got != `{}` {
 		t.Fatalf("got %q, %v after the process was killed", got, err)
 	}
