@@ -565,7 +565,7 @@ func (r *loginRejection) outcome(dlg *tui.LoginDialogComponent, providerName str
 }
 
 // loginOpenAICodex is the Codex flow runLoginOpenAICodex starts; tests replace it to observe the callbacks.
-var loginOpenAICodex = ai.LoginOpenAICodex
+var loginOpenAICodex = ai.CodexOAuthProvider{}.LoginContext
 
 // runLoginOpenAICodex runs the OpenAI Codex (ChatGPT) OAuth flow.
 // Mirrors upstream openai-codex.ts login(), which first presents a method
