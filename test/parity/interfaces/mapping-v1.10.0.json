@@ -168771,8 +168771,8 @@
       ],
       "evidence": [
         "test:coding/session_name_newlines_upstream_test.go#TestUpstreamSessionNameNewlines",
-        "test:coding/session_name_upstream_test.go#TestSessionNameNotificationReentrantPrefix",
-        "test:coding/session_name_upstream_test.go#TestUpstreamSessionNameEvents"
+        "test:coding/session_name_upstream_node_test.go#TestSessionNameNotificationPackedCommand",
+        "test:coding/session_name_upstream_test.go#TestSessionNameNotificationReentrantPrefix"
       ]
     },
     {
@@ -329637,7 +329637,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/remote_editor.go#InteractiveMode.remoteEditorConfig"
+        "call:coding/extension/host/subprocess/terminal_handoff.go#terminalHandoff.handle"
       ],
       "evidence": [
         "test:tui/tui_base_members_upstream_test.go#TestViewportTUIInheritedMembers",
@@ -329659,7 +329659,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/remote_editor.go#InteractiveMode.remoteEditorConfig"
+        "call:coding/extension/host/subprocess/terminal_handoff.go#terminalHandoff.handle"
       ],
       "evidence": [
         "test:tui/tui_base_members_upstream_test.go#TestViewportTUIInheritedMembers",
@@ -330427,7 +330427,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.resumeAfterChild"
       ],
       "evidence": [
         "test:internal/codingagent/interactive_tui_factory_upstream_test.go#TestInteractiveTuiSelectsAlternateRendererOnlyWhenRequested",
@@ -330449,7 +330449,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.resumeAfterChild"
       ],
       "evidence": [
         "test:internal/codingagent/interactive_tui_factory_upstream_test.go#TestInteractiveTuiSelectsAlternateRendererOnlyWhenRequested",
@@ -330471,7 +330471,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.stopForChild"
       ],
       "evidence": [
         "test:internal/codingagent/custom_focus_upstream_test.go#TestRemoteOverlayReclaimsInputAfterEditorReplacementUpstream",
@@ -330493,7 +330493,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.stopForChild"
       ],
       "evidence": [
         "test:internal/codingagent/custom_focus_upstream_test.go#TestRemoteOverlayReclaimsInputAfterEditorReplacementUpstream",
@@ -333945,7 +333945,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.stopForChild"
       ],
       "evidence": [
         "test:internal/codingagent/custom_focus_upstream_test.go#TestRemoteOverlayReclaimsInputAfterEditorReplacementUpstream",
@@ -333967,7 +333967,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.stopForChild"
       ],
       "evidence": [
         "test:internal/codingagent/custom_focus_upstream_test.go#TestRemoteOverlayReclaimsInputAfterEditorReplacementUpstream",
@@ -334950,7 +334950,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/remote_editor.go#InteractiveMode.remoteEditorConfig"
+        "call:coding/extension/host/subprocess/terminal_handoff.go#terminalHandoff.handle"
       ],
       "evidence": [
         "test:tui/tui_base_members_upstream_test.go#TestViewportTUIInheritedMembers",
@@ -334972,7 +334972,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/remote_editor.go#InteractiveMode.remoteEditorConfig"
+        "call:coding/extension/host/subprocess/terminal_handoff.go#terminalHandoff.handle"
       ],
       "evidence": [
         "test:tui/tui_base_members_upstream_test.go#TestViewportTUIInheritedMembers",
@@ -335782,7 +335782,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.resumeAfterChild"
       ],
       "evidence": [
         "test:internal/codingagent/interactive_tui_factory_upstream_test.go#TestInteractiveTuiSelectsAlternateRendererOnlyWhenRequested",
@@ -335804,7 +335804,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.resumeAfterChild"
       ],
       "evidence": [
         "test:internal/codingagent/interactive_tui_factory_upstream_test.go#TestInteractiveTuiSelectsAlternateRendererOnlyWhenRequested",
