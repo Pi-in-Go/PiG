@@ -510,7 +510,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-36e82ad](#bf-36e82ad) | fix(durable): a non-finite number is a strict JSON error whichever JSON package a value's own encoder used | PiG's own defect | All platforms | Unreleased |
 | [BF-36fd3b5](#bf-36fd3b5) | Hyperlinks (OSC 8) now work in Alacritty, which sets `TERM=alacritty` or `ALACRITTY_WINDOW_ID` but not… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3777b25](#bf-3777b25) | A data race between the connection read loop of an extension process and a handler whose request had ended… | PiG's own defect | All platforms | 0.8.0 |
-| [BF-37815ad](#bf-37815ad) | A Node extension whose process missed a heartbeat, for example while the machine swapped under memory… | PiG's own defect | All platforms | Unreleased |
 | [BF-37c6048](#bf-37c6048) | fix(tui): a streamed Markdown never resumes past a paragraph clipped before a LaTeX start | PiG's own defect | All platforms | Unreleased |
 | [BF-37c6264](#bf-37c6264) | A Node extension that draws Pi's `ToolExecutionComponent` for a tool that renders itself (`renderShell… | A fix Pi shipped that PiG ported | All platforms | 0.8.0 |
 | [BF-37d2daa](#bf-37d2daa) | An extension's `ctx.model` and model lists keep a model's `cost.tiers` when the model's record has it as an… | PiG's own defect | All platforms | 0.5.0 |
@@ -1990,6 +1989,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c13e751](#bf-c13e751) | A `before_provider_request` handler of a subprocess extension (Node, Python, Go, Rust, Lisp) now receives the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c1524ce](#bf-c1524ce) | fix(durable/core): a registry change tells the task graph its blocked reasons may have changed | PiG's own defect | All platforms | Unreleased |
 | [BF-c15309d](#bf-c15309d) | fix(sdk): extension SDK calculateCost reports totalFromProvider=false (Pi); chord entries reach the durable… | PiG's own defect | All platforms | Unreleased |
+| [BF-c17a390](#bf-c17a390) | A Node extension whose process missed a heartbeat, for example while the machine swapped under memory… | PiG's own defect | All platforms | Unreleased |
 | [BF-c1ed918](#bf-c1ed918) | fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and… | PiG's own defect | All platforms | Unreleased |
 | [BF-c1fedc2](#bf-c1fedc2) | The durable `read` tool reads a file that grows while it is read, such as an active log, instead of failing… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c1fedc2-2](#bf-c1fedc2-2) | Bounded durable tool output drops a byte-order mark only at the start of byte output, and keeps a U+FEFF at… | PiG's own defect | All platforms | 0.5.0 |
@@ -9428,20 +9428,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `3777b25640` (2026-11-19)
 - **Tests:** `coding/extension/host/subprocess/session_start_reply_race_test.go::TestSessionStartRequestEndedByAConnectionFailureLeavesTheReadLoopsMarkOrdered`
 - **Release note:** A data race between the connection read loop of an extension process and a handler whose request had ended without a reply is gone. When the extension process died (or the caller's context ended) after the host sent a `session_start` handler request or a tool call but before the reply was read, the handler goroutine read the dispatch mark that the read loop was still writing. The race detector reported it (`go test -race`, `TestRestartReplacesRegistrationBesideEveryReader`); a user could observe nothing by value, because the mark is read only to order the reply behind notices already sent. The mark is now handed over through an atomic pointer at both sites.
-
-### BF-37815ad
-
-**A Node extension whose process missed a heartbeat, for example while the machine swapped under memory…**
-
-- **Source:** PiG's own defect
-- **Symptom:** A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`.
-- **Root cause:** a missed heartbeat of a Node packed member was treated as a failure of that member and disabled it, although the Node IO worker answers every member's heartbeat, so the miss is a stall of the whole process
-- **User impact:** Wrong output or ordering
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `37815ad135` (2026-12-20)
-- **Tests:** `coding/extension/host/subprocess/node_recovery_unresponsive_unix_test.go::TestNodeHeartbeatFailureRecoversTheProcess`
-- **Release note:** A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`. A provider extension no longer leaves the session with `No API key found for <provider>` after such a stall (D56).
 
 ### BF-37c6048
 
@@ -29946,6 +29932,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `c15309d0f4` (2026-10-23)
 - **Tests:** None recorded.
+
+### BF-c17a390
+
+**A Node extension whose process missed a heartbeat, for example while the machine swapped under memory…**
+
+- **Source:** PiG's own defect
+- **Symptom:** A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`.
+- **Root cause:** a missed heartbeat of a Node packed member was treated as a failure of that member and disabled it, although the Node IO worker answers every member's heartbeat, so the miss is a stall of the whole process
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c17a390c12` (2026-12-20)
+- **Tests:** `coding/extension/host/subprocess/node_recovery_unresponsive_unix_test.go::TestNodeHeartbeatFailureRecoversTheProcess`
+- **Release note:** A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`. A provider extension no longer leaves the session with `No API key found for <provider>` after such a stall (D56).
 
 ### BF-c1ed918
 

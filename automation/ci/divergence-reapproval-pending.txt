@@ -6,4 +6,3 @@
 # approval line. A lane that changes the normative text of a record adds it here with a class and a reason and says so in
 # its pull request. Sorted by class: behaviour, scope, remove-when, owner-field, editorial, new. Within a class the
 # generator listed them in reading order: tokens-changed, large-insert, medium, owner-statement-after, small.
-D56 behaviour a missed heartbeat of a Node packed member now recovers its process (D20) instead of disabling the member until /reload
