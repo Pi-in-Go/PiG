@@ -500,6 +500,8 @@ let piSessionModule;
 // runtime it serves: the host asks each extension's prepareLoadout hooks before it finishes either (Connection.nestedRequest).
 let registerToolWaits = 0;
 let setActiveToolsInFlight = 0;
+// A synchronous setSessionName blocks the JS thread of every packed member, but emits only to its own Host's group (D232).
+let namingGroup;
 function piSession() {
   piSessionModule ??= requireModule("./shims/pi-dist/pi-coding-agent/core/session-manager.js");
   return piSessionModule;
@@ -1608,8 +1610,12 @@ export class Connection {
       } else this.takeTurn(turn);
       return;
     }
-    // Pi runs an event's handlers inside the extension API call that emitted it (agent-session.ts setSessionName, setThinkingLevel: void runner.emit). The host admits such an event only once a handler starts, while its call lane still applies this process's earlier write, so an event that arrives during a synchronous call, after a write that has not settled, starts here, nested in the wait.
-    if (env.type === "request" && env.request?.method === "event" && this.syncWaits > 0 && this.nestedEvent?.(env)) return;
+    // Pi starts the first session_info_changed handler inside setSessionName (agent-session.ts:4193-4197). The setter cannot return until the prefix runs, even when the listener is on a sibling socket whose serve loop cannot resume until the setter returns.
+    if (env.type === "request" && env.request?.method === "event") {
+      if (env.request.event === "session_info_changed" && namingGroup !== undefined && this.owner?.group === namingGroup && this.nestedRequest?.(env)) return;
+      // A synchronous call behind a write on this connection's call lane can also wait for an event of the earlier write.
+      if (this.syncWaits > 0 && this.nestedEvent?.(env)) return;
+    }
     // The host asks every prepareLoadout hook while it refreshes the registry on a registerTool, before it answers it. While a
     // registerTool of any extension this process serves waits, or while it waits on any synchronous call after a setActiveTools the
     // host has not finished (a call it then makes runs on the same lane, behind it), the hook (synchronous in Pi, agent-session.ts
@@ -2824,7 +2830,10 @@ export class Runtime {
       getSessionName: action(() => this.state.session?.sessionName || undefined),
       // Upstream appends the session_info and label entries to the in-process log at once (agent-session.ts setSessionName, session-manager.ts appendLabelChange, which throws to the caller for an unknown entry), so the host's answer is awaited and its entry adopted. setSessionName's session_info_changed starts nested in the wait, as upstream runs it inside the call.
       setSessionName: action((name) => {
-        this.writeSync("setSessionName", { name });
+        const previous = namingGroup;
+        namingGroup = this.group;
+        try { this.writeSync("setSessionName", { name }); }
+        finally { namingGroup = previous; }
         const entry = this.adoptHostLeafEntry((candidate) => candidate.type === "session_info");
         if (entry) this.state.session.sessionName = entry.name ?? "";
       }),
@@ -3509,7 +3518,7 @@ export class Runtime {
       if (request && !request.settled && !request.suspensionReported) conn.requestState(env.id, "blocked", "host_call");
       return true;
     };
-    // A request whose handler runs synchronously starts nested in a synchronous call: left to the serve loop it would wait behind
+    // A request whose handler must start synchronously runs nested in a synchronous call: left to the serve loop it would wait behind
     // the very call that waits for it. The notifications the host sent before it and the results of earlier calls apply first, as the
     // serve loop would apply them, up to a request that waits unstarted: that request and the frames behind it stay for the loop, as
     // Pi's handlers that have not started yet run after the call. The handler runs as its own request, so a host call it makes is
@@ -6004,7 +6013,7 @@ export class Runtime {
           // A handler that returned a non-thenable (synchronous return) never suspended: do not emit a synthetic blocked/external_io report so a later handler in the same emission starts unsealed, matching Pi 1.6.0.
           if (request.event === "ui_prompt_start" || request.event === "ui_prompt_end" || request.event === "session_info_changed" || request.event === "thinking_level_select") {
             const isThenable = pending !== null && (typeof pending === "object" || typeof pending === "function") && typeof pending.then === "function";
-            if (isThenable || (this.conn?.syncWaits ?? 0) > 0 || request.event === "ui_prompt_start" || request.event === "ui_prompt_end") {
+            if (isThenable || shutdownOwner?.nested || (this.conn?.syncWaits ?? 0) > 0 || request.event === "ui_prompt_start" || request.event === "ui_prompt_end") {
               this.conn.requestState(id, "blocked", "external_io");
               if (shutdownOwner?.id === id) shutdownOwner.suspensionReported = true;
             }
@@ -6190,9 +6199,11 @@ export class Runtime {
     if (owner?.id === id) {
       owner.cancelled ||= !owner.settled && cancelsHostCalls(owner.controller);
       owner.settled = true;
-      // A request nested in a synchronous wait answers at once: its fire-and-forget calls went out before the answer, and their
-      // results cannot settle until the wait it is nested in ends.
-      if (owner.pendingHostCalls.size > 0 && !owner.nested) await Promise.all([...owner.pendingHostCalls]);
+      // A synchronous hook nested in a wait must answer at once. A nested event releases the setter at its first suspension instead, so its response still waits for its effects. A synchronous throw after an effect reaches that suspension here.
+      if (owner.pendingHostCalls.size > 0 && (!owner.nested || owner.event)) {
+        if (owner.nested && !owner.suspensionReported) this.conn.requestState(id, "blocked", "external_io");
+        await Promise.all([...owner.pendingHostCalls]);
+      }
       owner.responded = true;
     }
     this.conn.respond(id, result, error);
@@ -6600,11 +6611,11 @@ export class Runtime {
     // stderr path.
     const owner = this.activeRequest();
     const parentRequestId = owner?.id || "";
-    // These synchronous RPC effects must reach the host before invocation acknowledgment.
-    const synchronousRPC = this.contextValues.mode === "rpc";
+    // RPC and nested event prefixes send the effects before reporting suspension. A provisional host_call report would wait for a progress microtask that cannot run until the synchronous setter returns.
+    const reportAfterPrefix = this.contextValues.mode === "rpc" || (owner?.nested && owner.event && !owner.suspensionReported);
     const conn = this.conn;
     // A closed connection throws on write; the call itself then rejects as a host cancellation would.
-    if (parentRequestId && !synchronousRPC && !conn.closed) conn.requestState(parentRequestId, "blocked", "host_call");
+    if (parentRequestId && !reportAfterPrefix && !conn.closed) conn.requestState(parentRequestId, "blocked", "host_call");
     let operation;
     operation = conn.call(method, args, parentRequestId).catch((err) => {
       if (onRejected !== undefined && isHostRejection(err)) onRejected();
