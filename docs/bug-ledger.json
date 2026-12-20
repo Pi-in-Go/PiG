@@ -11716,28 +11716,6 @@
       "tests": []
     },
     {
-      "id": "BF-325eef4",
-      "title": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`)",
-      "symptom": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
-      "rootCause": "durable/toolsearch imported codemode helpers that pulled in the wazero runtime transitively",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "325eef4c47",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "durable/toolsearch/deps_test.go"
-      ]
-    },
-    {
       "id": "BF-3270e5f",
       "title": "`llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp`…",
       "symptom": "`llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp` (Go's `math.Exp` differs in the last bit for some arguments on amd64).",
@@ -13445,6 +13423,28 @@
       "tests": [
         "ai/sdk_request_url_oracle_test.go::TestPostClassifierRequestRefusesCredentialsLikeFetch",
         "ai/sdk_request_url_oracle_test.go::TestSDKProvidersRequestURLMatchesSDK"
+      ]
+    },
+    {
+      "id": "BF-380e997",
+      "title": "Fix Codex device login flow (`#666`)",
+      "symptom": "Fix Codex device login flow (`#666`).",
+      "rootCause": "Interactive auth handling did not complete the Codex device login flow properly",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Fix Codex device login flow (`#666`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "380e997231",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/login_codex_device_test.go"
       ]
     },
     {
@@ -17410,6 +17410,35 @@
         "piglets/pig-bolt/extensions/boltruntime/train_registration_test.go::TestReadRegistrationWaitsForTheWholeFrame",
         "piglets/pig-bolt/extensions/boltruntime/train_registration_test.go::TestTrainHostHelper",
         "piglets/pig-bolt/extensions/boltruntime/train_registration_test.go::TestTrainRunEndsOnTheWholeRegistration"
+      ]
+    },
+    {
+      "id": "BF-472a04c",
+      "title": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry…",
+      "symptom": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.",
+      "rootCause": "Edge cases in OAuth validation, retry handling, split UTF-8 tails, secrets file permissions, and signature trust verification",
+      "rootCauseSource": "release note",
+      "userImpact": "Credential or permission exposure",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "472a04c644",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "ai/google_sdk_pipeline_records_test.go",
+        "ai/google_sdk_pipeline_utf8_tail_test.go",
+        "ai/oauth_anthropic_validation_test.go",
+        "ai/oauth_expiry_arithmetic_test.go",
+        "ai/provider_retry_hardening_test.go",
+        "coding/piglet/secrets_hardening_test.go",
+        "coding/piglet/signature/trust_hardening_test.go",
+        "internal/testenv/symlink_callers_test.go"
       ]
     },
     {
@@ -22615,32 +22644,6 @@
       ]
     },
     {
-      "id": "BF-5a29c15",
-      "title": "Harden Anthropic OAuth validation, provider retry handling, Google SDK pipeline UTF-8 tailing, OpenAI Codex…",
-      "symptom": "Harden Anthropic OAuth validation, provider retry handling, Google SDK pipeline UTF-8 tailing, OpenAI Codex websocket handling, piglet secrets file handling, and signature trust verification.",
-      "rootCause": "Edge cases in OAuth validation, retry handling, split UTF-8 tails, secrets file permissions, and signature trust verification",
-      "rootCauseSource": "release note",
-      "userImpact": "Credential or permission exposure",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Harden Anthropic OAuth validation, provider retry handling, Google SDK pipeline UTF-8 tailing, OpenAI Codex websocket handling, piglet secrets file handling, and signature trust verification.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "5a29c1502d",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "ai/google_sdk_pipeline_utf8_tail_test.go",
-        "ai/oauth_anthropic_validation_test.go",
-        "ai/provider_retry_hardening_test.go",
-        "coding/piglet/secrets_hardening_test.go",
-        "coding/piglet/signature/trust_hardening_test.go"
-      ]
-    },
-    {
       "id": "BF-5a41168",
       "title": "fix(tui,codingagent): port Pi #12728, #12740, #12720, #12730, #12736 (printable keys, Shift+Backspace/Delete…",
       "symptom": "fix(tui,codingagent): port Pi #12728, #12740, #12720, #12730, #12736 (printable keys, Shift+Backspace/Delete, fd --, llama.cpp unloaded models \u0026 context_length)",
@@ -25004,6 +25007,28 @@
       ],
       "tests": [
         "mcp/oauth/oauth_test.go::TestOAuthCallbackServerClosesWhileTheBrowserKeepsAnUnusedConnectionOpen"
+      ]
+    },
+    {
+      "id": "BF-62bfdb5",
+      "title": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows…",
+      "symptom": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.",
+      "rootCause": "addWatch ran inside Batch.Section while readEvents blocked acquiring the host loop mutex before draining unbuffered fsnotify channels",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "62bfdb5704",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "chord/nextnode/plugins/plugins_watcher_deadlock_test.go"
       ]
     },
     {
@@ -37405,6 +37430,28 @@
       "tests": []
     },
     {
+      "id": "BF-898e888",
+      "title": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`)",
+      "symptom": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
+      "rootCause": "durable/toolsearch imported codemode helpers that pulled in the wazero runtime transitively",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "898e888268",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "durable/toolsearch/deps_test.go"
+      ]
+    },
+    {
       "id": "BF-89d167f",
       "title": "Fix in shipped code",
       "symptom": "Fix in shipped code",
@@ -38485,6 +38532,28 @@
       ]
     },
     {
+      "id": "BF-8c92a7a",
+      "title": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in…",
+      "symptom": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.",
+      "rootCause": "Session.systemPrompt read structuredSystemPrompt without holding toolRegistryMu.RLock",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8c92a7a4a6",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/session_prompt_snapshot_test.go"
+      ]
+    },
+    {
       "id": "BF-8cfd25f",
       "title": "A Rust extension that registers a flag after load (`Context::register_flag` from a handler) now reads its…",
       "symptom": "A Rust extension that registers a flag after load (`Context::register_flag` from a handler) now reads its default through `Context::get_flag` before any value is set, as the Go, Node, Python and Lisp SDKs do and as Pi's `registerFlag` does.",
@@ -39524,28 +39593,6 @@
         }
       ],
       "tests": []
-    },
-    {
-      "id": "BF-90c8194",
-      "title": "Fix Codex device login flow (`#666`)",
-      "symptom": "Fix Codex device login flow (`#666`).",
-      "rootCause": "Interactive auth handling did not complete the Codex device login flow properly",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Fix Codex device login flow (`#666`).",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "90c8194114",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "internal/codingagent/login_codex_device_test.go"
-      ]
     },
     {
       "id": "BF-90d6a2d",
@@ -51577,29 +51624,6 @@
       ]
     },
     {
-      "id": "BF-b72ab3f",
-      "title": "Fix selector UI prompt event delivery (`#664`)",
-      "symptom": "Fix selector UI prompt event delivery (`#664`).",
-      "rootCause": "In-process UI prompt and selector handlers dropped or misrouted prompt events",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Fix selector UI prompt event delivery (`#664`).",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "b72ab3f8d7",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "coding/extension/host/inproc/ui_prompt_test.go",
-        "internal/codingagent/interactive_ui_prompt_test.go"
-      ]
-    },
-    {
       "id": "BF-b730205",
       "title": "OpenRouter image models that only the Images API serves (for example `openai/gpt-image-2.5-flare`) now…",
       "symptom": "OpenRouter image models that only the Images API serves (for example `openai/gpt-image-2.5-flare`) now generate: when `chat/completions` refuses the model, PiG retries through `/images` (D128, pi-mono #10652).",
@@ -57854,6 +57878,29 @@
       ]
     },
     {
+      "id": "BF-d176dd8",
+      "title": "Fix selector UI prompt event delivery (`#664`)",
+      "symptom": "Fix selector UI prompt event delivery (`#664`).",
+      "rootCause": "In-process UI prompt and selector handlers dropped or misrouted prompt events",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Fix selector UI prompt event delivery (`#664`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "d176dd86f4",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/inproc/ui_prompt_test.go",
+        "internal/codingagent/interactive_ui_prompt_test.go"
+      ]
+    },
+    {
       "id": "BF-d1785c8",
       "title": "Ctrl+P and Shift+Ctrl+P now cycle to the only model in scope when the active model is outside it, instead of…",
       "symptom": "Ctrl+P and Shift+Ctrl+P now cycle to the only model in scope when the active model is outside it, instead of saying \"Only one model in scope\", and cycling from outside the scope selects the first scoped model forward and the last backward instead of skipping the first (Pi #11806, D258).",
@@ -63909,29 +63956,6 @@
       ],
       "tests": [
         "ai/openai_responses_empty_input_test.go::TestConvertAnchoredMessagesEncodesAnEmptyInputAsAnArray"
-      ]
-    },
-    {
-      "id": "BF-dfd9116",
-      "title": "Handle missing `HOME` directory in session manager and `configroot` (`#671`)",
-      "symptom": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
-      "rootCause": "Session creation and configroot resolution failed when HOME was unset",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "dfd9116e66",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "coding/session_nohome_test.go",
-        "internal/codingagent/session_manager_nohome_test.go"
       ]
     },
     {
@@ -73024,6 +73048,29 @@
         "internal/packagemanager/package_updates_test.go::TestIsPinnedNpm",
         "internal/packagemanager/package_updates_test.go::TestParseNpmSpec",
         "test/parity/scenarios/extensions-runtime/77-package-manifest-glob-syntax.toml"
+      ]
+    },
+    {
+      "id": "BF-fcf3bff",
+      "title": "Handle missing `HOME` directory in session manager and `configroot` (`#671`)",
+      "symptom": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
+      "rootCause": "Session creation and configroot resolution failed when HOME was unset",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "fcf3bffd96",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/session_nohome_test.go",
+        "internal/codingagent/session_manager_nohome_test.go"
       ]
     },
     {
