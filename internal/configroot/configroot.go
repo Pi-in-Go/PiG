@@ -143,7 +143,11 @@ func DocsDir() (string, bool) {
 	}
 	// pig additive (D22): PiG has no installed package directory; its documentation bundle lives under the config root.
 	// pig additive (D92): the literal "docs" is pigdocs.SubDir, so a Binary that strips docs does not link pigdocs.
-	dir := filepath.Join(Dir(), "docs", bundle)
+	root, err := Resolve()
+	if err != nil {
+		return "", false
+	}
+	dir := filepath.Join(root, "docs", bundle)
 	if resolved, err := nodepath.Resolve(dir); err == nil {
 		return resolved, true
 	}

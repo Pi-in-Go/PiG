@@ -643,7 +643,6 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 	agent.SetTools(allTools)
 
 	// Create or resume the on-disk session.
-	sm := newSessionManagerForDir(svcs, opts.SessionDir)
 	switch {
 	case opts.SessionManager != nil:
 		inner = opts.SessionManager
@@ -686,7 +685,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 				override = []string{*opts.CWDOverride}
 			}
 			var err error
-			loaded, err = sm.Open(opts.ResumePath, override...)
+			loaded, err = newSessionManagerForDir(svcs, opts.SessionDir).Open(opts.ResumePath, override...)
 			if err != nil {
 				return nil, fmt.Errorf("coding.NewSession: resume %s: %w", opts.ResumePath, err)
 			}
@@ -736,7 +735,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 		if opts.NoSession {
 			inner = icodingagent.NewSession(sessID, svcs.CWD())
 		} else {
-			created, err := sm.Create(sessID, "")
+			created, err := newSessionManagerForDir(svcs, opts.SessionDir).Create(sessID, "")
 			if err != nil {
 				return nil, fmt.Errorf("coding.NewSession: create session: %w", err)
 			}
