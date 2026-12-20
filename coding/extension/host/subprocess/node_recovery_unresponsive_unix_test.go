@@ -49,9 +49,10 @@ export default function(pi) {
 	h.mu.Lock()
 	member0 := h.exts["member0"]
 	pid := pidOf(member0)
+	pid1 := pidOf(h.exts["member1"])
 	h.mu.Unlock()
-	if pid == 0 || pid != pidOf(h.exts["member1"]) {
-		t.Fatalf("members do not share one Node process: %d %d", pid, pidOf(h.exts["member1"]))
+	if pid == 0 || pid != pid1 {
+		t.Fatalf("members do not share one Node process: %d %d", pid, pid1)
 	}
 	// The pending tool call is the outstanding work that keeps the heartbeat running.
 	result := make(chan error, 1)
