@@ -1030,7 +1030,7 @@ func (h *Host) watchPackedProcess(process *packedProcessState) {
 		reason += ": " + err.Error()
 	}
 	if process.node {
-		h.recoverNodeProcess(process, reason)
+		h.recoverNodeProcess(process, reason, true)
 		return
 	}
 	// A trace that names one member of a shared native process blames that member only: the others restart in a shared process, and the culprit runs isolated.
@@ -1085,7 +1085,7 @@ func (h *Host) acceptPackedExt(ctx context.Context, me *managedExt, ln net.Liste
 	}
 
 	h.markExtension(me.config.Name, "handshake-start")
-	conn := NewConn(me.config.Name, rawConn)
+	conn := newConnWithOptions(me.config.Name, rawConn, h.liveness)
 	conn.awaitReady()
 	// Every member of a packed process has its own socket, and the process's exit ends them all (peer_exit.go).
 	conn.watchPeerExit(me.packedProcess.startWait())
