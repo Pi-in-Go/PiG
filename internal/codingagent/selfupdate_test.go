@@ -1153,7 +1153,8 @@ func TestReleaseSignatureVerificationSurvivesKeyRotation(t *testing.T) {
 // update.json.sig, and the platform binary, verify the Ed25519 signature and
 // SHA-256 checksum, and atomically replace the executable.
 func TestSelfUpdateFollowsOrgTransferHTTP301Redirect(t *testing.T) {
-	requireStandaloneSelfUpdateTier(t)
+	// No Windows skip: the replacement targets a temp file here, and D39
+	// replaces a running Windows image in place, so this path runs everywhere.
 	allowLoopbackUpdateHTTP(t)
 
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)

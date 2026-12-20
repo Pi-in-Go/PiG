@@ -9,7 +9,7 @@ import (
 
 	"github.com/gofrs/flock"
 
-	"github.com/MichaelKinsy/PiG/internal/fsretry"
+	"github.com/Pi-in-Go/PiG/internal/fsretry"
 )
 
 // maxStandaloneUpdateLockAttempts bounds how often acquisition reopens the
