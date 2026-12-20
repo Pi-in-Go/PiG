@@ -764,12 +764,17 @@ func TestGC100AddressesStartedAndStoppedLeaveNoStateNoRecordNoSuspension(t *test
 		mu.Unlock()
 		return delta.JsonObjectOf(), nil
 	}})
-	// Twenty at a time: each a real fork, start, hold, stop and exit.
-	for batch := range 5 {
+	// 100 addresses total: each a real fork, start, hold, stop and exit.
+	const total = 100
+	batchSize := 20
+	if runtime.GOOS == "windows" {
+		batchSize = 10
+	}
+	for batch := range total / batchSize {
 		var group sync.WaitGroup
-		for index := range 20 {
+		for index := range batchSize {
 			group.Go(func() {
-				id := fmt.Sprintf("R%d", batch*20+index)
+				id := fmt.Sprintf("R%d", batch*batchSize+index)
 				notes, err := f.server.Get(background, fixtureNotes, delta.JsonObjectOf("id", id), host.GetOptions{})
 				if err != nil {
 					t.Errorf("%v; what the workers reported: %s", err, f.reportedErrors())
@@ -860,7 +865,13 @@ func TestTheWorkerBaseForksWithoutEnableSourceMapsNodeParsesNoMapOfTheBaseWhoseM
 	argsOf := func(execArgv []string) string {
 		f := newFleet(t, fleetOptions{execArgv: execArgv, env: map[string]string{fixtureReportArgs: "1"}})
 		notes := f.hold(fixtureNotes, "S1")
-		until(t, func() bool { return refKind(notes) == host.RefStateLive })
+		deadline := time.Now().Add(startTimeout)
+		for refKind(notes) != host.RefStateLive {
+			if time.Now().After(deadline) {
+				t.Fatalf("worker S1 did not become live within %s: ref=%v state=%s reported=%s", startTimeout, refKind(notes), f.stateText(), f.reportedErrors())
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
 		var args string
 		for _, line := range f.output.all() {
 			if got, ok := strings.CutPrefix(line, "session|S1 args "); ok {
