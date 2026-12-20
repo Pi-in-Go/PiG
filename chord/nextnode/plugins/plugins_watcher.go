@@ -165,7 +165,7 @@ type pluginWatcher struct {
 	// watched is its watches, one per directory of its trees.
 	watched map[string]struct{}
 	// fs is the one fsnotify watcher the watches are on, made with the first (nil before it and after close); running joins
-	// the goroutine that reads its events.
+	// the goroutines that drain and dispatch its events (and close it).
 	fs      notifier
 	running sync.WaitGroup
 	// reported is set once a failure to watch was reported.
@@ -724,7 +724,7 @@ func (w *pluginWatcher) watchDirs(dir string) {
 	}
 }
 
-// addWatch puts a watch on dir, starting the watcher and the goroutine that reads its events with the first.
+// addWatch puts a watch on dir, starting the watcher and the goroutines that drain and dispatch its events with the first.
 func (w *pluginWatcher) addWatch(dir string) error {
 	if w.fs == nil {
 		newNotifier := w.options.Notifier
@@ -736,60 +736,136 @@ func (w *pluginWatcher) addWatch(dir string) error {
 			return err
 		}
 		w.fs = watcher
+		queue := newEventQueue()
 		//portlint:allow golifetime the goroutine ends when close closes the watcher's channels, and join waits for it
-		w.running.Go(func() { w.readEvents(watcher) })
+		w.running.Go(func() { pumpEvents(watcher, queue) })
+		//portlint:allow golifetime the goroutine ends when pumpEvents closes queue after close closes the watcher's channels, and join waits for it
+		w.running.Go(func() { w.readEvents(watcher, queue) })
 	}
 	return w.fs.Add(dir)
 }
 
-// readEvents is the goroutine of a watcher: the events that are queued together enter the host as one section, which then
-// renews what the burst replaced.
-func (w *pluginWatcher) readEvents(watcher notifier) {
-	var burst []fsnotify.Event
+type queuedWatchItem struct {
+	event fsnotify.Event
+	err   error
+	isErr bool
+}
+
+// eventQueue decouples draining notifier.Events/Errors from entering the host's loop section.
+// On Windows (fsnotify v1.5.4), Watcher.Add/Remove/Close wait on fsnotify's readEvents goroutine,
+// which sends synchronously on unbuffered Events/Errors. Draining into this queue on a goroutine
+// that never acquires the host's loop mutex breaks the 3-goroutine AB-BA deadlock when addWatch
+// (or any other watcher call) runs inside Batch.Section.
+type eventQueue struct {
+	mu     sync.Mutex
+	items  []queuedWatchItem
+	closed bool
+	notify chan struct{}
+}
+
+func newEventQueue() *eventQueue {
+	return &eventQueue{notify: make(chan struct{}, 1)}
+}
+
+func (q *eventQueue) push(item queuedWatchItem) {
+	q.mu.Lock()
+	q.items = append(q.items, item)
+	q.mu.Unlock()
+	select {
+	case q.notify <- struct{}{}:
+	default:
+	}
+}
+
+func (q *eventQueue) close() {
+	q.mu.Lock()
+	q.closed = true
+	q.mu.Unlock()
+	select {
+	case q.notify <- struct{}{}:
+	default:
+	}
+}
+
+func (q *eventQueue) popAll() ([]queuedWatchItem, bool) {
+	q.mu.Lock()
+	items := q.items
+	q.items = nil
+	closed := q.closed
+	q.mu.Unlock()
+	return items, closed
+}
+
+// pumpEvents drains watcher.Events and watcher.Errors into queue without acquiring the host lock.
+func pumpEvents(watcher notifier, queue *eventQueue) {
+	defer queue.close()
 	for {
-		burst = burst[:0]
 		//portlint:allow golifetime the loop ends when close closes the fsnotify watcher, which closes both channels
 		select {
 		case event, ok := <-watcher.Events():
 			if !ok {
 				return
 			}
-			burst = append(burst, event)
+			queue.push(queuedWatchItem{event: event})
 		case err, ok := <-watcher.Errors():
 			if !ok {
 				return
 			}
-			if errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrNotExist) {
-				// kqueue puts a watch on each entry that appears in a watched directory, and one it cannot (a protected entry
-				// the system makes in a directory above, one gone already) is only that entry unwatched: the watches of the
-				// others stand, as when a watch is put on a directory that does not exist or cannot be read.
-				continue
-			}
-			w.Batch().Section(func() {
-				if w.fs == watcher {
-					w.failed(err)
-				}
-			})
-			continue
+			queue.push(queuedWatchItem{err: err, isErr: true})
 		}
-	queued:
-		for len(burst) < maxEventBurst {
-			select {
-			case event, ok := <-watcher.Events():
-				if !ok {
-					break queued
-				}
-				burst = append(burst, event)
-			default:
-				break queued
-			}
+	}
+}
+
+// readEvents is the dispatcher goroutine of a watcher: events drained by pumpEvents enter the host
+// in bursts of up to maxEventBurst as one section, which then renews what the burst replaced.
+func (w *pluginWatcher) readEvents(watcher notifier, queue *eventQueue) {
+	var burst []fsnotify.Event
+	flush := func() {
+		if len(burst) == 0 {
+			return
 		}
+		batch := burst
 		w.Batch().Section(func() {
-			for _, event := range burst {
+			for _, event := range batch {
 				w.event(watcher, event)
 			}
 			w.renewRenamed(watcher)
 		})
+		burst = burst[:0]
+	}
+	for {
+		items, closed := queue.popAll()
+		if len(items) == 0 {
+			if closed {
+				return
+			}
+			//portlint:allow golifetime queue.notify is signaled by pumpEvents whenever items are pushed or closed; join waits for both
+			<-queue.notify
+			continue
+		}
+		for _, item := range items {
+			if item.isErr {
+				flush()
+				if errors.Is(item.err, fs.ErrPermission) || errors.Is(item.err, fs.ErrNotExist) {
+					// kqueue puts a watch on each entry that appears in a watched directory, and one it cannot (a protected entry
+					// the system makes in a directory above, one gone already) is only that entry unwatched: the watches of the
+					// others stand, as when a watch is put on a directory that does not exist or cannot be read.
+					continue
+				}
+				err := item.err
+				w.Batch().Section(func() {
+					if w.fs == watcher {
+						w.failed(err)
+					}
+				})
+				continue
+			}
+			burst = append(burst, item.event)
+			if len(burst) >= maxEventBurst {
+				flush()
+			}
+		}
+		flush()
 	}
 }
 
