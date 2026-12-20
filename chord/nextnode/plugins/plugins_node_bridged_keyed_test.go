@@ -206,7 +206,6 @@ func TestBridgedAKeyedMemberOfTenThousandDocumentsIsCopiedBeforeTheObjectIsLive(
 // applied after the snapshot: the snapshot neither retires the key the commit made nor puts back the value it changed. The Node process is
 // stopped while the commits are made and the frames sent, so the answer and the frames reach it in one read.
 func TestBridgedAKeyedMemberKeepsACommitMadeWhileTheObjectOpens(t *testing.T) {
-	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("a process is stopped with a signal on Unix only")
 	}
@@ -233,6 +232,7 @@ func TestBridgedAKeyedMemberKeepsACommitMadeWhileTheObjectOpens(t *testing.T) {
 	}
 	node = bgNode(t, []BridgedFacet{{Name: "@app/keyedcore", Host: goHost, Contracts: []*contracts.Contract{kcCore}}}, handmade(t, "@test/kplug", "worker", kcPlugin))
 	mirrorSnapshotHook.Store(&hook)
+	t.Cleanup(func() { mirrorSnapshotHook.Store(nil) })
 	out, err := node.Get(background, kcOut, delta.JsonObjectOf("id", "a"), host.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +249,6 @@ func TestBridgedAKeyedMemberKeepsACommitMadeWhileTheObjectOpens(t *testing.T) {
 // A Go facet that reloads with the member kept in another definition ends the slot the mirror followed: the mirror reads the reference's
 // next slot and the plugin sees what that holds (the documents of the old slot gone), then what the object commits.
 func TestBridgedAKeyedMemberIsReadAgainAfterTheGoFacetReloads(t *testing.T) {
-	t.Parallel()
 	goHost := bgGoHost(t, host.HostFacet{Name: "@app/keyedcore", Facet: kcFacet()})
 	goRef, err := goHost.Get(background, kcCore, delta.JsonObjectOf("id", "a"), host.GetOptions{})
 	if err != nil {
@@ -281,6 +280,7 @@ func TestBridgedAKeyedMemberIsReadAgainAfterTheGoFacetReloads(t *testing.T) {
 	// A commit made after the mirror read the new slot, before it sent the documents, follows them.
 	hook := func() { put("z", "fresh") }
 	mirrorSnapshotHook.Store(&hook)
+	t.Cleanup(func() { mirrorSnapshotHook.Store(nil) })
 	reload()
 	eventually(t, 30*time.Second, "the commit made while the new slot was read", func() bool { return kcCall(t, out, "read", "z") == "fresh" })
 	eventually(t, 30*time.Second, "the document of the old slot to be gone", func() bool { return kcCall(t, out, "read", "a") == nil })
@@ -291,7 +291,6 @@ func TestBridgedAKeyedMemberIsReadAgainAfterTheGoFacetReloads(t *testing.T) {
 // A slot that ends right after a resync sent its reset (the mirror is no longer resyncing) is read again: the plugin sees the third slot's
 // documents, not the second's.
 func TestBridgedAKeyedMemberIsReadAgainWhenTheNextSlotEndsAfterTheResync(t *testing.T) {
-	t.Parallel()
 	goHost := bgGoHost(t, host.HostFacet{Name: "@app/keyedcore", Facet: kcFacet()})
 	goRef, err := goHost.Get(background, kcCore, delta.JsonObjectOf("id", "a"), host.GetOptions{})
 	if err != nil {
@@ -321,6 +320,7 @@ func TestBridgedAKeyedMemberIsReadAgainWhenTheNextSlotEndsAfterTheResync(t *test
 		close(reloaded)
 	}
 	mirrorResyncedHook.Store(&hook)
+	t.Cleanup(func() { mirrorResyncedHook.Store(nil) })
 	reload(kcDocs2)
 	select {
 	case <-reloaded:
@@ -336,7 +336,6 @@ func TestBridgedAKeyedMemberIsReadAgainWhenTheNextSlotEndsAfterTheResync(t *test
 // A method's answer waits for the frames of its commits even while a resync reads the slot they were made in: the call made during the
 // read answers after the reset and its frame were sent, and the plugin reads what it wrote at once.
 func TestBridgedAMethodCalledWhileTheMirrorIsReadAgainAnswersAfterItsFrames(t *testing.T) {
-	t.Parallel()
 	goHost := bgGoHost(t, host.HostFacet{Name: "@app/keyedcore", Facet: kcFacet()})
 	goRef, err := goHost.Get(background, kcCore, delta.JsonObjectOf("id", "a"), host.GetOptions{})
 	if err != nil {
@@ -360,6 +359,7 @@ func TestBridgedAMethodCalledWhileTheMirrorIsReadAgainAnswersAfterItsFrames(t *t
 		<-release
 	}
 	mirrorSnapshotHook.Store(&hook)
+	t.Cleanup(func() { mirrorSnapshotHook.Store(nil) })
 	if _, err := goHost.Reload([]host.HostFacet{{Name: "@app/keyedcore", Facet: kcFacetOf(kcDocs2)}}, background, host.ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
