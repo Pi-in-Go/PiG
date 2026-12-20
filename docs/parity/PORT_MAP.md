@@ -749,7 +749,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/codemode/src/cloudflare.ts` | `codemode/cloudflare/cloudflare.go (QuickJSWasm, CreateInlineSandbox, SandboxDurableObject); durable/core/host/cf/src/codemode/ (the Worker module and the Durable Object class)` | ✅ |
 | `packages/codemode/src/declarations.ts` | `codemode/declarations.go (SchemaToType, RenderToolSignature, RenderToolSample, RenderDeclarations; resolveSchemaRef: the segment walk is internal/schemaref, which tool search shares so a pig_strip_codemode build links neither codemode nor wazero for it; a $ref with malformed percent-encoding renders as `unknown`); TestSchemaToTypeMatchesPi, TestToolSignatureAndSampleMatchPi and TestRenderDeclarationsMatchesPi compare Pi's declarations.js on a deterministic corpus and seeded-random schemas (codemode/testdata/upstream-oracle.mjs), and every declarations.test.ts case is ported (test-mapping-v1.0.4.json)` | ✅ |
 | `packages/codemode/src/discovery.ts` | `codemode/discovery.go` | ✅ |
-| `packages/codemode/src/ranking.ts` | `codemode/ranking.go` | ✅ |
+| `packages/codemode/src/ranking.ts` | `codemode/ranking.go`, `internal/toolcatalog/ranking.go` | ✅ |
 | `packages/codemode/src/names.ts` | `codemode/names.go`, `codemode/identifier.go` | 🟡 |
 | `packages/codemode/src/index.ts` | `(Go has no barrel exports: the exports are the codemode package)` | n/a |
 | `packages/codemode/src/portable.ts` | `(Go has no barrel exports: the exports are the codemode package)` | n/a |

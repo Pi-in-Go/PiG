@@ -1,24 +1,17 @@
 package codemode
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Pi-in-Go/PiG/internal/toolcatalog"
+)
 
 // ComparableName is a name as code mode compares the names scripts write: lowercase, without punctuation.
 // `Delete-File`, `delete_file` and `deleteFile` compare equal. The sandbox's prelude compares members the same way.
 //
 // Ports packages/codemode/src/names.ts (comparableName).
 func ComparableName(name string) string {
-	var b strings.Builder
-	b.Grow(len(name))
-	for i := range len(name) {
-		c := name[i]
-		switch {
-		case c >= 'A' && c <= 'Z':
-			b.WriteByte(c + ('a' - 'A'))
-		case (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'):
-			b.WriteByte(c)
-		}
-	}
-	return b.String()
+	return toolcatalog.ComparableName(name)
 }
 
 // FindToolNamed returns the tool `name` names among `tools`: the one of that exact name, else the only one equal to
@@ -26,25 +19,7 @@ func ComparableName(name string) string {
 //
 // Ports packages/codemode/src/names.ts (findToolNamed).
 func FindToolNamed[T any](tools []T, nameOf func(T) string, name string) (T, bool) {
-	for _, tool := range tools {
-		if nameOf(tool) == name {
-			return tool, true
-		}
-	}
-	wanted := ComparableName(name)
-	var match T
-	matches := 0
-	for _, tool := range tools {
-		if ComparableName(nameOf(tool)) == wanted {
-			match = tool
-			matches++
-		}
-	}
-	if matches == 1 {
-		return match, true
-	}
-	var zero T
-	return zero, false
+	return toolcatalog.FindToolNamed(tools, nameOf, name)
 }
 
 // PendingNamespaceOf returns the pending namespace a call's name is under: the longest of `namespaces` that `name`
