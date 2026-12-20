@@ -405,6 +405,10 @@ func acquireCodexWebSocket(ctx context.Context, endpoint string, headers http.He
 			cacheNewConnection = false
 		}
 		if entry != nil && !entry.busy {
+			if entry.idleTimer != nil {
+				entry.idleTimer.Stop()
+				entry.idleTimer = nil
+			}
 			delete(accounts, accountID)
 			if len(accounts) == 0 {
 				delete(codexWebSocketSessions.sessions, sessionID)

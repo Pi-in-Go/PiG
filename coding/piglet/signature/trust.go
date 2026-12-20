@@ -114,11 +114,9 @@ func TrustKeys(dir string, pemData []byte) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "keys"), 0o755); err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0, len(keys))
-	for _, key := range keys {
+	ids := make([]string, len(keys))
+	encoded := make([][]byte, len(keys))
+	for i, key := range keys {
 		id := KeyID(key)
 		if trust.Revoked[id] {
 			return nil, fmt.Errorf("key %s is revoked in %s", id, filepath.Join(dir, "revoked"))
@@ -127,10 +125,16 @@ func TrustKeys(dir string, pemData []byte) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(keyPath(dir, id), data, 0o644); err != nil {
+		ids[i] = id
+		encoded[i] = data
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "keys"), 0o755); err != nil {
+		return nil, err
+	}
+	for i, id := range ids {
+		if err := os.WriteFile(keyPath(dir, id), encoded[i], 0o644); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
 	}
 	return ids, nil
 }
