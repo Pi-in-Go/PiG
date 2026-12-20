@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -134,6 +135,7 @@ func (m *InteractiveMode) runAPIKeyLogin(provider tui.OAuthProvider) error {
 }
 
 func (m *InteractiveMode) runAuthDialog(ctx context.Context, cancel context.CancelCauseFunc, dialog *tui.LoginDialogComponent, requests <-chan authPromptRequest, notifications <-chan ai.AuthEvent, done <-chan error) error {
+	defer m.beginNativeUIPrompt(extension.UIPromptKindInput, "")()
 	// The mounted dialog holds TUI focus, so its prompt input places the hardware cursor (interactive-mode.ts:6181-6190 showApiKeyLoginDialog, restoreEditor).
 	previousFocus := m.tuiInst.GetFocusedComponent()
 	m.editorContainer.SetChildren(dialog)
