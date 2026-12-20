@@ -219,3 +219,39 @@ func TestCIWorkflowsAndScriptsUsePiInGoGHCRNamespace(t *testing.T) {
 		}
 	}
 }
+
+func TestPrebakedCIContainerJobsDefaultToBashShell(t *testing.T) {
+	root := repoRoot(t)
+	ciData, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ci struct {
+		Jobs map[string]struct {
+			Container *struct {
+				Image string `yaml:"image"`
+			} `yaml:"container"`
+			Defaults struct {
+				Run struct {
+					Shell string `yaml:"shell"`
+				} `yaml:"run"`
+			} `yaml:"defaults"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(ciData, &ci); err != nil {
+		t.Fatal(err)
+	}
+	containerJobs := 0
+	for jobName, job := range ci.Jobs {
+		if job.Container == nil {
+			continue
+		}
+		containerJobs++
+		if got := job.Defaults.Run.Shell; got != "bash" {
+			t.Errorf("ci.yml job %s sets container: without defaults.run.shell = bash (got %q)", jobName, got)
+		}
+	}
+	if containerJobs == 0 {
+		t.Fatal("ci.yml has no container jobs")
+	}
+}
