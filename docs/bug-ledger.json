@@ -67502,6 +67502,37 @@
       ]
     },
     {
+      "id": "BF-ef01fa0",
+      "title": "`pig update` now updates a standalone Windows installation in place: with an install receipt, the update…",
+      "symptom": "`pig update` now updates a standalone Windows installation in place: with an install receipt, the update resolves the standalone tier, downloads and verifies the new release (extracting the Windows `.zip` release archive as it does a `.tar.gz`), renames the running `pig.exe` aside as `pig.exe.old-\u003cpid\u003e`, installs the new image in its path, commits the receipt to the new release, and the next Windows start removes the renamed-aside image when nothing holds it; the update lock releases so the next update runs, and the release `update.json` now names the Windows archive so the manifest reaches `windows/amd64` (D39).",
+      "rootCause": "selfReplaceAt refused every Windows target before downloading, tier resolution mapped a standalone pig.exe to the unsupported tier, and the release manifest omitted the Windows archive, so a receipted install had no working update path",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "`pig update` now updates a standalone Windows installation in place: with an install receipt, the update resolves the standalone tier, downloads and verifies the new release (extracting the Windows `.zip` release archive as it does a `.tar.gz`), renames the running `pig.exe` aside as `pig.exe.old-\u003cpid\u003e`, installs the new image in its path, commits the receipt to the new release, and the next Windows start removes the renamed-aside image when nothing holds it; the update lock releases so the next update runs, and the release `update.json` now names the Windows archive so the manifest reaches `windows/amd64` (D39).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ef01fa0a70",
+          "date": "2026-12-01"
+        },
+        {
+          "hash": "dab3a3f9b4",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/cli/self_update_contract_test.go::TestStandaloneUpdateLocksThroughReceiptRollback",
+        "coding/cli/self_update_windows_test.go::TestSelfUpdateOnWindowsReplacesReceiptedStandalone",
+        "internal/codingagent/selfupdate_release_test.go::TestExtractPigFromZipRefusesAnythingButOnePigFile",
+        "internal/codingagent/selfupdate_release_test.go::TestSelfReplaceAtInstallsPigFromZipArchive",
+        "internal/codingagent/selfupdate_test.go::TestUpdateManifestScriptNamesTheWindowsArchive",
+        "internal/codingagent/selfupdate_tier_windows_test.go::TestResolveSelfUpdateTier_WindowsReceiptedStandaloneSelectsStandalone"
+      ]
+    },
+    {
       "id": "BF-ef0f081",
       "title": "MCP OAuth discovery and RFC 9207 callback validation now accept Microsoft Entra ID's documented multi-tenant…",
       "symptom": "MCP OAuth discovery and RFC 9207 callback validation now accept Microsoft Entra ID's documented multi-tenant v2.0 issuer templates (`/{tenantid}/v2.0` and the `/consumers/v2.0` consumer GUID) on `https://login.microsoftonline.com`, fixing sign-in against Work IQ, Fabric, and Azure MCP servers while keeping strict issuer validation everywhere else (D662).",

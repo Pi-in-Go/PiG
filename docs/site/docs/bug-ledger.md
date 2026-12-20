@@ -2452,6 +2452,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-ee9dfad](#bf-ee9dfad) | Tooling: `make test-carried-oracles` (the CI step "Run the oracle tests of carried Pi work") passes again and… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-eeac307](#bf-eeac307) | Anthropic and Bedrock assistant messages write `providerThinkingLevel` after `model`, and write… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-eeee29b](#bf-eeee29b) | `chord/nextnode/workers`: a worker that ended (was stopped or killed) while its Node plugin host was still… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-ef01fa0](#bf-ef01fa0) | `pig update` now updates a standalone Windows installation in place: with an install receipt, the update… | PiG's own defect | Windows | Unreleased |
 | [BF-ef0f081](#bf-ef0f081) | MCP OAuth discovery and RFC 9207 callback validation now accept Microsoft Entra ID's documented multi-tenant… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-ef0f95a](#bf-ef0f95a) | OpenCode Zen and OpenCode Go use the `opencode.ai/inference` endpoints, which fixes OpenCode Go Gemini models… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-efb2e56](#bf-efb2e56) | A live `kit.Loader` returned from an `EntryViewRenderer`, `MessageViewRenderer`, or `ToolViewRenderer` now… | PiG's own defect | All platforms | 0.9.0 |
@@ -36327,6 +36328,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `eeee29b9a8` (2026-11-03)
 - **Tests:** `chord/nextnode/workers/workers_workers_test.go::TestAWorkerKilledWhileItsNodeHostIsStartingLeavesNoSocketDirectory`, `chord/nextnode/workers/workers_workers_test.go::TestCloseLeavesNoSocketDirectoryOfAWorkersNodeHostThatWasStillStarting`
 - **Release note:** `chord/nextnode/workers`: a worker that ended (was stopped or killed) while its Node plugin host was still starting no longer leaves a `chord-plugins-*` socket directory in the temp directory; the server removes what the worker's process left once it has ended.
+
+### BF-ef01fa0
+
+**`pig update` now updates a standalone Windows installation in place: with an install receipt, the update…**
+
+- **Source:** PiG's own defect
+- **Symptom:** `pig update` now updates a standalone Windows installation in place: with an install receipt, the update resolves the standalone tier, downloads and verifies the new release (extracting the Windows `.zip` release archive as it does a `.tar.gz`), renames the running `pig.exe` aside as `pig.exe.old-<pid>`, installs the new image in its path, commits the receipt to the new release, and the next Windows start removes the renamed-aside image when nothing holds it; the update lock releases so the next update runs, and the release `update.json` now names the Windows archive so the manifest reaches `windows/amd64` (D39).
+- **Root cause:** selfReplaceAt refused every Windows target before downloading, tier resolution mapped a standalone pig.exe to the unsupported tier, and the release manifest omitted the Windows archive, so a receipted install had no working update path
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `ef01fa0a70` (2026-12-01), `dab3a3f9b4` (2026-12-20)
+- **Tests:** `coding/cli/self_update_contract_test.go::TestStandaloneUpdateLocksThroughReceiptRollback`, `coding/cli/self_update_windows_test.go::TestSelfUpdateOnWindowsReplacesReceiptedStandalone`, `internal/codingagent/selfupdate_release_test.go::TestExtractPigFromZipRefusesAnythingButOnePigFile`, `internal/codingagent/selfupdate_release_test.go::TestSelfReplaceAtInstallsPigFromZipArchive`, `internal/codingagent/selfupdate_test.go::TestUpdateManifestScriptNamesTheWindowsArchive`, `internal/codingagent/selfupdate_tier_windows_test.go::TestResolveSelfUpdateTier_WindowsReceiptedStandaloneSelectsStandalone`
+- **Release note:** `pig update` now updates a standalone Windows installation in place: with an install receipt, the update resolves the standalone tier, downloads and verifies the new release (extracting the Windows `.zip` release archive as it does a `.tar.gz`), renames the running `pig.exe` aside as `pig.exe.old-<pid>`, installs the new image in its path, commits the receipt to the new release, and the next Windows start removes the renamed-aside image when nothing holds it; the update lock releases so the next update runs, and the release `update.json` now names the Windows archive so the manifest reaches `windows/amd64` (D39).
 
 ### BF-ef0f081
 
