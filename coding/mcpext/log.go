@@ -105,12 +105,16 @@ func (l *McpServerLog) Write(server string, params json.RawMessage) {
 	if *l.size > maxLogBytes {
 		// Another process may have rotated it already; check before renaming.
 		if fileSize(l.Path) > maxLogBytes {
+			// Best-effort rotation: on transient rename failure, refresh the tracked
+			// size and continue appending instead of permanently dropping logs.
 			if err := os.Rename(l.Path, l.Path+".1"); err != nil {
-				return
+				*l.size = fileSize(l.Path)
+			} else {
+				*l.size = 0
 			}
+		} else {
+			*l.size = fileSize(l.Path)
 		}
-		size := fileSize(l.Path)
-		l.size = &size
 	}
 	file, err := os.OpenFile(l.Path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
 	if err != nil {

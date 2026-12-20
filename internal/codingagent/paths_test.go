@@ -232,3 +232,22 @@ func TestGetReadmePathAndGetExamplesPath(t *testing.T) {
 		t.Fatalf("GetExamplesPath() = %q, want %q", got, prompts.PigExamplesLocation)
 	}
 }
+
+func TestPathsEqualCaseSensitivity(t *testing.T) {
+	dir := t.TempDir()
+	lower := filepath.Join(dir, "Project", "agent")
+	upper := filepath.Join(dir, "PROJECT", "AGENT")
+
+	if !pathsEqualForOS(lower, upper, "windows") {
+		t.Fatalf("expected pathsEqualForOS(%q, %q, windows) to be true", lower, upper)
+	}
+	if pathsEqualForOS(lower, upper, "linux") {
+		t.Fatalf("expected pathsEqualForOS(%q, %q, linux) to be false", lower, upper)
+	}
+	if pathsEqualForOS(lower, upper, "darwin") {
+		t.Fatalf("expected pathsEqualForOS(%q, %q, darwin) to be false", lower, upper)
+	}
+	if !pathsEqualForOS(lower, filepath.Clean(lower+string(filepath.Separator)), "linux") {
+		t.Fatalf("expected identical cleaned paths to be equal on linux")
+	}
+}
