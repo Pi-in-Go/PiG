@@ -43,35 +43,54 @@ if (useServer) {
     bodyRead();
   });
 }
+// Reuse one loopback server for non-abort probes so 120+ sequential probes do not exhaust Windows ephemeral ports,
+// while keeping abortAfterMs probes on dedicated per-probe servers so abrupt socket teardown cannot poison keep-alive sockets.
+let sharedServer = null;
+let currentProbe = null;
+let request = null;
+let attempts = 0;
+async function makeServer(getProbe) {
+  const s = createServer((req, res) => {
+    req.resume();
+    const key = `${req.socket.remoteAddress}:${req.socket.remotePort}>${req.socket.localPort}`;
+    if (!pending.get(key)) {
+      res.writeHead(421, { "content-type": "text/plain" });
+      res.end("not a request of this probe's client");
+      return;
+    }
+    pending.set(key, pending.get(key) - 1);
+    const active = getProbe();
+    request = { path: req.url, method: req.method, headers: Object.fromEntries(Object.entries(req.headers).map(([name, value]) => [name.toLowerCase(), Array.isArray(value) ? value.join(", ") : value])) };
+    const step = active.sequence ? active.sequence[Math.min(attempts, active.sequence.length - 1)] : active;
+    attempts++;
+    if (active.abortAfterMs) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(step.sse ?? "");
+      return;
+    }
+    res.writeHead(step.status || 200, { "content-type": step.contentType || "text/event-stream", ...(step.responseHeaders || {}) });
+    res.end(step.sse ?? "");
+  });
+  await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
+  return s;
+}
 for (const probe of JSON.parse(input)) {
+  currentProbe = probe;
+  request = null;
+  attempts = 0;
+  let probeServer = null;
   let server = null;
-  let request = null;
-  let attempts = 0;
   if (useServer) {
-    server = createServer((req, res) => {
-      req.resume();
-      const key = `${req.socket.remoteAddress}:${req.socket.remotePort}>${req.socket.localPort}`;
-      if (!pending.get(key)) {
-        res.writeHead(421, { "content-type": "text/plain" });
-        res.end("not a request of this probe's client");
-        return;
-      }
-      pending.set(key, pending.get(key) - 1);
-      request = { path: req.url, method: req.method, headers: Object.fromEntries(Object.entries(req.headers).map(([name, value]) => [name.toLowerCase(), Array.isArray(value) ? value.join(", ") : value])) };
-      const step = probe.sequence ? probe.sequence[Math.min(attempts, probe.sequence.length - 1)] : probe;
-      attempts++;
-      if (probe.abortAfterMs) {
-        res.writeHead(200, { "content-type": "text/event-stream" });
-        res.write(step.sse ?? "");
-        return;
-      }
-      res.writeHead(step.status || 200, { "content-type": step.contentType || "text/event-stream", ...(step.responseHeaders || {}) });
-      res.end(step.sse ?? "");
-    });
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    // strayAt "pi": a client other than the API module's requests this server before the probe runs, as a process polling a port that another server
-    // held before does (on the Linux lab host a Go client outside the tests sends GET /readyz to 127.0.0.1 ports).
+    if (probe.abortAfterMs) {
+      probeServer = await makeServer(() => probe);
+      server = probeServer;
+    } else {
+      if (!sharedServer) sharedServer = await makeServer(() => currentProbe);
+      server = sharedServer;
+    }
     if (probe.strayAt === "pi") {
+      // strayAt "pi": a client other than the API module's requests this server before the probe runs, as a process polling a port that another server
+      // held before does (on the Linux lab host a Go client outside the tests sends GET /readyz to 127.0.0.1 ports).
       await new Promise((resolve, reject) => get({ host: "127.0.0.1", port: server.address().port, path: "/readyz", agent: false }, (res) => res.resume().on("end", resolve)).on("error", reject));
     }
   }
@@ -114,7 +133,8 @@ for (const probe of JSON.parse(input)) {
   } catch (error) { message = { thrown: String(error) }; }
   const { timestamp, durationMs, ...finalMessage } = message;
   held = null;
-  if (server) { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
+  if (probeServer) { probeServer.closeAllConnections(); await new Promise((resolve) => probeServer.close(resolve)); }
   results.push({ events, message: finalMessage, request, attempts });
 }
+if (sharedServer) { sharedServer.closeAllConnections(); await new Promise((resolve) => sharedServer.close(resolve)); }
 process.stdout.write(JSON.stringify(results));
