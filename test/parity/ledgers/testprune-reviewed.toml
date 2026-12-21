@@ -118,3 +118,38 @@ commit = "d98f85fc51"
 class = "CITE"
 cite = "packages/codemode/src/remote/protocol.ts:1"
 reason = "Pi v1.10.0 requires pendingNamespaces: string[] on VmStartData even when empty."
+
+[[entry]]
+path = "coding/cli/self_update_windows_test.go"
+commit = "845ec5ccfb"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "The D39 standalone-binary update is PiG's own mechanism: Pi self-updates only through the npm registry (package-manager-cli.ts) and has no standalone-binary replacement, so no Pi line governs these expectations. The commit turns the Windows refusal expectations (the unsupported-tier remediation and an untouched running executable) into the rename-aside replacement the mechanism now performs: the child update reports the new release, the replaced pig.exe holds the downloaded payload, exactly one pig.exe.old-<pid> holds the pre-update image, the receipt records the new release, and the next start removes the renamed-aside image."
+
+[[entry]]
+path = "internal/codingagent/selfupdate_release_test.go"
+commit = "845ec5ccfb"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "The D39 standalone-binary update is PiG's own mechanism: Pi self-updates only through the npm registry (package-manager-cli.ts) and has no standalone-binary replacement, so no Pi line governs these expectations. The commit removes the POSIX-only tier skip and replaces the hardcoded 0755 mode check with requireExecutableMode so standalone archive extraction and replacement tests run on Windows."
+
+[[entry]]
+path = "internal/codingagent/selfupdate_test.go"
+commit = "845ec5ccfb"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "The D39 standalone-binary update is PiG's own mechanism: Pi self-updates only through the npm registry (package-manager-cli.ts) and has no standalone-binary replacement, so no Pi line governs these expectations. The commit replaces hardcoded 0755 permission assertions with requireExecutableMode and updates fake executable paths/modes so standalone self-update tests run on Windows."
+
+[[entry]]
+path = "internal/codingagent/selfupdate_tier_test.go"
+commit = "845ec5ccfb"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "The D39 standalone-binary update is PiG's own mechanism: Pi self-updates only through the npm registry (package-manager-cli.ts) and has no standalone-binary replacement, so no Pi line governs these expectations. The commit updates TestResolveSelfUpdateTierOnWindowsFollowsInstallMethod to expect tierStandalone instead of tierUnsupported for a receipted standalone Windows pig.exe."
+
+[[entry]]
+path = "internal/codingagent/selfupdate_tier_windows_test.go"
+commit = "845ec5ccfb"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "The D39 standalone-binary update is PiG's own mechanism: Pi self-updates only through the npm registry (package-manager-cli.ts) and has no standalone-binary replacement, so no Pi line governs these expectations. The commit updates the Windows standalone tier test to expect tierStandalone when a standalone receipt is present and tierUnsupported only when the receipt is absent."
