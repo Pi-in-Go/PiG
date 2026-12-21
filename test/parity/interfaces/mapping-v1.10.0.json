@@ -178142,8 +178142,8 @@
       ],
       "evidence": [
         "test:coding/session_manual_compact_response_upstream_test.go#TestManualCompactPersistsAbortedResponseBeforeCompaction",
-        "test:internal/codingagent/interactive_init_state_pty_test.go#TestInitBuildsTheInteractiveStateBeforeTheSessionBindChild",
-        "test:internal/codingagent/settings_compaction_snapshot_test.go#TestCompactionSettingsReadOneSnapshot"
+        "test:coding/session_custom_compaction_test.go#TestCustomSnapshotsThroughContinuationAndCompaction",
+        "test:internal/codingagent/interactive_init_state_pty_test.go#TestInitBuildsTheInteractiveStateBeforeTheSessionBindChild"
       ]
     },
     {
@@ -178165,7 +178165,7 @@
       "evidence": [
         "test:coding/session_manual_compact_response_upstream_test.go#TestManualCompactPersistsAbortedResponseBeforeCompaction",
         "test:internal/codingagent/settings_compaction_upstream_test.go#TestSettingsManagerCompactionUpstream",
-        "test:coding/settings_manager_pi_test.go#TestInMemorySettingsManagerResolvesCompactionOverridesLikePi"
+        "test:coding/session_custom_compaction_test.go#TestCustomSnapshotsThroughContinuationAndCompaction"
       ]
     },
     {
@@ -180654,8 +180654,8 @@
       ],
       "evidence": [
         "test:coding/services_accessors_test.go#TestServicesReturnTheCallerSuppliedSettingsManager",
-        "test:coding/session_settings_write_failure_test.go#TestSessionSettingsWriteFailureDoesNotFailTheChange",
-        "test:coding/settings_memory_test.go#TestServicesUsesInMemorySettingsThroughSession"
+        "test:coding/session_custom_compaction_test.go#TestCustomSnapshotsThroughContinuationAndCompaction",
+        "test:coding/session_custom_resume_retention_test.go#TestNewSessionResumeCustomCacheRetention"
       ]
     },
     {
@@ -226021,8 +226021,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/custom_entry_identity_test.go#TestEntryRenderIdentitiesGoWithTheSessionLog",
-        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation",
-        "test:internal/codingagent/session_new_session_options_test.go#TestSessionNewSessionOptions"
+        "test:internal/codingagent/session_compaction_snapshot_test.go#TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
+        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation"
       ]
     },
     {
@@ -226043,8 +226043,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/custom_entry_identity_test.go#TestEntryRenderIdentitiesGoWithTheSessionLog",
-        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation",
-        "test:internal/codingagent/session_new_session_options_test.go#TestSessionNewSessionOptions"
+        "test:internal/codingagent/session_compaction_snapshot_test.go#TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
+        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation"
       ]
     },
     {
