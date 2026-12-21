@@ -4883,8 +4883,8 @@
  "packages/coding-agent/src/extensions/llama/provider.ts": [
   {
    "file": "internal/codingagent/llama/provider.go",
-   "new": "\t\tMaxTokens:     contextWindow / 2,\n",
-   "old": "\t\tMaxTokens:     contextWindow,\n"
+   "new": "\t\tMaxTokens:        contextWindow / 2,\n",
+   "old": "\t\tMaxTokens:        contextWindow,\n"
   },
   {
    "file": "internal/codingagent/llama/native_provider.go",

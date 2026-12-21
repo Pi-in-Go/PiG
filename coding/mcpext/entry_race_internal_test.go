@@ -10,15 +10,15 @@ import (
 
 type raceTestHost struct{}
 
-func (raceTestHost) RegisterTool(extension.ToolDefinition)                        {}
-func (raceTestHost) RegisterTools([]extension.ToolDefinition)                     {}
-func (raceTestHost) GetAllTools() []extension.ToolInfo                            { return nil }
-func (raceTestHost) GetActiveTools() []string                                     { return nil }
-func (raceTestHost) SetActiveTools([]string)                                      {}
-func (raceTestHost) GetMcpServers() []extension.RegisteredMcpServer               { return nil }
+func (raceTestHost) RegisterTool(extension.ToolDefinition)          {}
+func (raceTestHost) RegisterTools([]extension.ToolDefinition)       {}
+func (raceTestHost) GetAllTools() []extension.ToolInfo              { return nil }
+func (raceTestHost) GetActiveTools() []string                       { return nil }
+func (raceTestHost) SetActiveTools([]string)                        {}
+func (raceTestHost) GetMcpServers() []extension.RegisteredMcpServer { return nil }
 func (raceTestHost) RegisterPendingNamespace(extension.ToolNamespace, *extension.PendingNamespaceReady) {
 }
-func (raceTestHost) GetPendingNamespaces() []extension.PendingNamespace           { return nil }
+func (raceTestHost) GetPendingNamespaces() []extension.PendingNamespace { return nil }
 
 func TestServerEntryRace(t *testing.T) {
 	disabled := false

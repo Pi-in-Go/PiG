@@ -106,7 +106,7 @@ func resolveSecretDeclaration(ctx context.Context, declaration SecretDeclaration
 			return nil, "file", fmt.Errorf("secret file is unavailable")
 		}
 		defer func() { _ = f.Close() }()
-		info, err := f.Stat()
+		info, err := f.Stat() //perf:ok secret file owner/size check on opened fd
 		if err != nil {
 			return nil, "file", fmt.Errorf("secret file is unavailable")
 		}

@@ -14,15 +14,14 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/handleryield"
 	"github.com/Pi-in-Go/PiG/internal/jsloop"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
-	"github.com/Pi-in-Go/PiG/internal/sortx"
-
-	"github.com/Pi-in-Go/PiG/ai"
-	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/mcp"
 	"github.com/Pi-in-Go/PiG/mcp/oauth"
 )
@@ -187,8 +186,10 @@ type server struct {
 // attemptToken is the identity of one connection attempt (a JavaScript `Symbol()`).
 type attemptToken struct{ _ byte }
 
-func entryEnabled(entry McpServerEntry) bool { return entry.Config.Enabled == nil || *entry.Config.Enabled }
-func (s *server) enabled() bool              { return entryEnabled(s.entry) }
+func entryEnabled(entry McpServerEntry) bool {
+	return entry.Config.Enabled == nil || *entry.Config.Enabled
+}
+func (s *server) enabled() bool { return entryEnabled(s.entry) }
 
 func exposureOf(entry McpServerEntry) extension.McpExposure {
 	if entry.Config.Exposure != "" {

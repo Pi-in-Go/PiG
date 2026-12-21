@@ -68,13 +68,14 @@ func (r *Runner) BeginUIPrompt(kind extension.UIPromptKind, title string) (end f
 	t := &r.uiPrompts
 	t.mu.Lock()
 	nested := false
-	if t.depth == 0 {
+	switch {
+	case t.depth == 0:
 		t.depth = 1
 		t.active = uiPrompt{kind: kind, title: title}
 		r.enqueueUIPromptLocked(extension.UIPromptStartEvent{
 			Type: "ui_prompt_start", Reason: "ui_prompt", Kind: kind, Title: title,
 		})
-	} else if t.active.kind == extension.UIPromptKindCustom && kind != extension.UIPromptKindCustom {
+	case t.active.kind == extension.UIPromptKindCustom && kind != extension.UIPromptKindCustom:
 		nested = true
 		t.nestedDepth++
 		if t.nestedDepth == 1 {
@@ -83,7 +84,7 @@ func (r *Runner) BeginUIPrompt(kind extension.UIPromptKind, title string) (end f
 				Type: "ui_prompt_start", Reason: "ui_prompt", Kind: kind, Title: title,
 			})
 		}
-	} else {
+	default:
 		t.depth++
 	}
 	t.mu.Unlock()

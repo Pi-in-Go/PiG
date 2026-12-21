@@ -28,8 +28,10 @@ func TestAnthropicOAuthTokenResponseValidation(t *testing.T) {
 			wantErr: "missing required fields",
 		},
 		{
-			name:    "missing access_token",
-			body:    func() io.ReadCloser { return io.NopCloser(strings.NewReader(`{"refresh_token":"r","expires_in":3600}`)) },
+			name: "missing access_token",
+			body: func() io.ReadCloser {
+				return io.NopCloser(strings.NewReader(`{"refresh_token":"r","expires_in":3600}`))
+			},
 			wantErr: "missing required fields",
 		},
 		{
@@ -38,18 +40,24 @@ func TestAnthropicOAuthTokenResponseValidation(t *testing.T) {
 			wantErr: "missing required fields",
 		},
 		{
-			name:    "missing expires_in",
-			body:    func() io.ReadCloser { return io.NopCloser(strings.NewReader(`{"access_token":"a","refresh_token":"r"}`)) },
+			name: "missing expires_in",
+			body: func() io.ReadCloser {
+				return io.NopCloser(strings.NewReader(`{"access_token":"a","refresh_token":"r"}`))
+			},
 			wantErr: "missing required fields",
 		},
 		{
-			name:    "non-numeric string expires_in",
-			body:    func() io.ReadCloser { return io.NopCloser(strings.NewReader(`{"access_token":"a","refresh_token":"r","expires_in":"not-a-number"}`)) },
+			name: "non-numeric string expires_in",
+			body: func() io.ReadCloser {
+				return io.NopCloser(strings.NewReader(`{"access_token":"a","refresh_token":"r","expires_in":"not-a-number"}`))
+			},
 			wantErr: "missing required fields",
 		},
 		{
-			name:    "null expires_in",
-			body:    func() io.ReadCloser { return io.NopCloser(strings.NewReader(`{"access_token":"a","refresh_token":"r","expires_in":null}`)) },
+			name: "null expires_in",
+			body: func() io.ReadCloser {
+				return io.NopCloser(strings.NewReader(`{"access_token":"a","refresh_token":"r","expires_in":null}`))
+			},
 			wantErr: "missing required fields",
 		},
 		{

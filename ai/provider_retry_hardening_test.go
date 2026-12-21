@@ -73,7 +73,9 @@ func TestRetryTransportCancelDuringSleepDoesNotLeakGetBody(t *testing.T) {
 		}),
 	}
 
-	if _, err := rt.RoundTrip(req); err == nil {
+	resp, err := rt.RoundTrip(req)
+	if err == nil {
+		_ = resp.Body.Close()
 		t.Fatal("expected context cancellation error")
 	}
 	if calls, closed := getBodyCalls.Load(), closedBodies.Load(); calls != closed {

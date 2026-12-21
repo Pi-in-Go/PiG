@@ -6,7 +6,6 @@ package toolcatalog
 import (
 	"encoding/json"
 	"maps"
-	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -200,14 +199,11 @@ func RankDocuments(query string, documents []SearchDocument, limit int) []string
 // Ports packages/codemode/src/ranking.ts (toolSearchText).
 func ToolSearchText(description string, inputSchema json.RawMessage) string {
 	parts := []string{description}
-	var decoded any
+	var root map[string]json.RawMessage
 	//portlint:allow jsonclone decodes tool JSON Schema once to extract search terms
-	if len(inputSchema) > 0 && json.Unmarshal(inputSchema, &decoded) == nil { //perf:ok decodes tool JSON Schema once to extract search terms
-		seen := map[uintptr]bool{}
-		if root, isObj := decoded.(map[string]any); isObj {
-			seen[reflect.ValueOf(root).Pointer()] = true
-		}
-		collectSchemaText(decoded, decoded, &parts, seen)
+	if len(inputSchema) > 0 && json.Unmarshal(inputSchema, &root) == nil && root != nil { //perf:ok decodes tool JSON Schema once to extract search terms
+		seen := map[string]bool{"\x00": true}
+		collectSchemaText(root, root, &parts, seen)
 	}
 	kept := parts[:0]
 	for _, part := range parts {
@@ -218,37 +214,78 @@ func ToolSearchText(description string, inputSchema json.RawMessage) string {
 	return strings.Join(kept, " ")
 }
 
-func collectSchemaText(schema, root any, parts *[]string, seen map[uintptr]bool) {
-	obj, ok := schema.(map[string]any)
-	if !ok || obj == nil {
+func resolveRawSchemaRef(ref string, root map[string]json.RawMessage) (map[string]json.RawMessage, string, bool) {
+	segments, ok := schemaref.Segments(ref)
+	if !ok {
+		return nil, "", false
+	}
+	current := root
+	for _, key := range segments {
+		raw, exists := current[key]
+		if !exists {
+			return nil, "", false
+		}
+		var next map[string]json.RawMessage
+		//portlint:allow jsonclone resolves one JSON Schema $ref segment once during tool search indexing
+		if json.Unmarshal(raw, &next) != nil || next == nil { //perf:ok resolves one JSON Schema $ref segment once during tool search indexing
+			return nil, "", false
+		}
+		current = next
+	}
+	return current, "\x00" + strings.Join(segments, "\x00"), true
+}
+
+func collectSchemaText(obj, root map[string]json.RawMessage, parts *[]string, seen map[string]bool) {
+	if obj == nil {
 		return
 	}
-	if ref, ok := obj["$ref"].(string); ok {
-		if target, ok := schemaref.Resolve(ref, root); ok {
-			if targetObj, isObj := target.(map[string]any); isObj {
-				ptr := reflect.ValueOf(targetObj).Pointer()
-				if !seen[ptr] {
-					seen[ptr] = true
-					collectSchemaText(targetObj, root, parts, seen)
+	if rawRef, ok := obj["$ref"]; ok {
+		var ref string
+		if json.Unmarshal(rawRef, &ref) == nil { //perf:ok decodes $ref string once during tool search indexing
+			if targetObj, key, ok := resolveRawSchemaRef(ref, root); ok && !seen[key] {
+				seen[key] = true
+				collectSchemaText(targetObj, root, parts, seen)
+			}
+		}
+	}
+	if rawDesc, ok := obj["description"]; ok {
+		var desc string
+		if json.Unmarshal(rawDesc, &desc) == nil { //perf:ok decodes description string once during tool search indexing
+			*parts = append(*parts, desc)
+		}
+	}
+	if rawProps, ok := obj["properties"]; ok {
+		var props map[string]json.RawMessage
+		//portlint:allow jsonclone decodes properties map once during tool search indexing
+		if json.Unmarshal(rawProps, &props) == nil && props != nil { //perf:ok decodes properties map once during tool search indexing
+			//portlint:allow mapkeyorder sorted keys keep schema traversal deterministic without changing BM25 counts
+			for _, name := range slices.Sorted(maps.Keys(props)) {
+				*parts = append(*parts, name)
+				var prop map[string]json.RawMessage
+				if json.Unmarshal(props[name], &prop) == nil && prop != nil { //perf:ok decodes property schema once during tool search indexing
+					collectSchemaText(prop, root, parts, seen)
 				}
 			}
 		}
 	}
-	if desc, ok := obj["description"].(string); ok {
-		*parts = append(*parts, desc)
-	}
-	if props, ok := obj["properties"].(map[string]any); ok && props != nil {
-		//portlint:allow mapkeyorder sorted keys keep schema traversal deterministic without changing BM25 counts
-		for _, name := range slices.Sorted(maps.Keys(props)) {
-			*parts = append(*parts, name)
-			collectSchemaText(props[name], root, parts, seen)
+	if rawItems, ok := obj["items"]; ok {
+		var items map[string]json.RawMessage
+		if json.Unmarshal(rawItems, &items) == nil && items != nil { //perf:ok decodes items schema once during tool search indexing
+			collectSchemaText(items, root, parts, seen)
 		}
 	}
-	collectSchemaText(obj["items"], root, parts, seen)
 	for _, key := range []string{"anyOf", "oneOf", "allOf"} {
-		if variants, ok := obj[key].([]any); ok {
-			for _, variant := range variants {
-				collectSchemaText(variant, root, parts, seen)
+		rawArr, ok := obj[key]
+		if !ok {
+			continue
+		}
+		var variants []json.RawMessage
+		if json.Unmarshal(rawArr, &variants) == nil { //perf:ok decodes schema combinator array once during tool search indexing
+			for _, rawVariant := range variants {
+				var variant map[string]json.RawMessage
+				if json.Unmarshal(rawVariant, &variant) == nil && variant != nil { //perf:ok decodes schema combinator variant once during tool search indexing
+					collectSchemaText(variant, root, parts, seen)
+				}
 			}
 		}
 	}
