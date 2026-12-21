@@ -67515,11 +67515,11 @@
       "origin": "release note",
       "commits": [
         {
-          "hash": "ef01fa0a70",
+          "hash": "845ec5ccfb",
           "date": "2026-12-01"
         },
         {
-          "hash": "dab3a3f9b4",
+          "hash": "35a729c248",
           "date": "2026-12-20"
         }
       ],

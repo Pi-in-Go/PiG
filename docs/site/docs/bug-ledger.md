@@ -36339,7 +36339,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **User impact:** Behavior differed from Pi
 - **Platform:** Windows
 - **Fixed in:** Unreleased
-- **Fix commits:** `ef01fa0a70` (2026-12-01), `dab3a3f9b4` (2026-12-20)
+- **Fix commits:** `845ec5ccfb` (2026-12-01), `35a729c248` (2026-12-20)
 - **Tests:** `coding/cli/self_update_contract_test.go::TestStandaloneUpdateLocksThroughReceiptRollback`, `coding/cli/self_update_windows_test.go::TestSelfUpdateOnWindowsReplacesReceiptedStandalone`, `internal/codingagent/selfupdate_release_test.go::TestExtractPigFromZipRefusesAnythingButOnePigFile`, `internal/codingagent/selfupdate_release_test.go::TestSelfReplaceAtInstallsPigFromZipArchive`, `internal/codingagent/selfupdate_test.go::TestUpdateManifestScriptNamesTheWindowsArchive`, `internal/codingagent/selfupdate_tier_windows_test.go::TestResolveSelfUpdateTier_WindowsReceiptedStandaloneSelectsStandalone`
 - **Release note:** `pig update` now updates a standalone Windows installation in place: with an install receipt, the update resolves the standalone tier, downloads and verifies the new release (extracting the Windows `.zip` release archive as it does a `.tar.gz`), renames the running `pig.exe` aside as `pig.exe.old-<pid>`, installs the new image in its path, commits the receipt to the new release, and the next Windows start removes the renamed-aside image when nothing holds it; the update lock releases so the next update runs, and the release `update.json` now names the Windows archive so the manifest reaches `windows/amd64` (D39).
 
