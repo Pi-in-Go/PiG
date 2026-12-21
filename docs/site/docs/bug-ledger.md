@@ -522,6 +522,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-386b88c](#bf-386b88c) | A turn that ends with a provider error that reports only a socket error code, such as `read ECONNRESET`… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-38b0f0c](#bf-38b0f0c) | Syntax highlighting keeps its colors after the first line of multiline strings and comments in fenced code… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-38e6506](#bf-38e6506) | The faux provider (`ai.NewFauxProvider`) no longer ends a streamed chunk inside a multibyte character | PiG's own defect | All platforms | 0.7.0 |
+| [BF-38f30d0](#bf-38f30d0) | Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners… | PiG's own defect | All platforms | Unreleased |
 | [BF-3902803](#bf-3902803) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-390964d](#bf-390964d) | A program that embeds the alternate-screen renderer without a `CopySelection` function no longer copies a… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-391cb46](#bf-391cb46) | fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in… | PiG's own defect | All platforms | Unreleased |
@@ -581,7 +582,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-4027b34](#bf-4027b34) | A finished code-mode execution no longer keeps its closed VM reachable through its stopped halt-grace timer… | PiG's own defect | Linux | 0.5.0 |
 | [BF-402f61c](#bf-402f61c) | A custom message keeps the member order of its `content` blocks everywhere the host holds it | PiG's own defect | All platforms | 0.8.0 |
 | [BF-4058f34](#bf-4058f34) | The /fork message picker checks its keys in Pi's order (up, down, confirm, cancel) when bindings overlap | PiG's own defect | All platforms | 0.5.0 |
-| [BF-407128b](#bf-407128b) | Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners… | PiG's own defect | All platforms | Unreleased |
 | [BF-40b1210](#bf-40b1210) | `pig auth login` reports "Login cancelled." for any login that fails with that message, as Pi does, including… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-40b1210-2](#bf-40b1210-2) | A custom message or a compaction summary drawn live (`pi.sendMessage`, an extension's boundary compaction)… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-40b1210-3](#bf-40b1210-3) | Custom messages, skill blocks, summaries and the changelog run extension Markdown transformers off the render… | PiG's own defect | All platforms | 0.8.0 |
@@ -609,7 +609,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-4259631](#bf-4259631) | An extension's direct call into a pi-ai API module (`openAICompletionsApi()` and the other bridged APIs)… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-4273a6a](#bf-4273a6a) | fix(durable/core): the run's abort resumes on its invocation's own resumer | PiG's own defect | All platforms | Unreleased |
 | [BF-42c059a](#bf-42c059a) | fix(tui): bash block strips ANSI with Pi's utils/ansi.ts rule | PiG's own defect | All platforms | Unreleased |
-| [BF-42c9920](#bf-42c9920) | Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility… | PiG's own defect | All platforms | Unreleased |
 | [BF-42e2e75](#bf-42e2e75) | A Piglet Binary whose extensions are all fused no longer stages the extension SDK sources into a clean config… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-42e3d0e](#bf-42e3d0e) | fix(hljs): a class that negates only \r still reaches across lines; gate the streamed code block Linear | PiG's own defect | All platforms | Unreleased |
 | [BF-4312595](#bf-4312595) | fix(ai,durable): keep a value that is not JSON an error when a message or a nested result is encoded | PiG's own defect | All platforms | Unreleased |
@@ -2045,6 +2044,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c72462b](#bf-c72462b) | Chord: a registry value an app keeps past `host.close` (`host.registry`) no longer keeps the closed host… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c735439](#bf-c735439) | fix(sdk): merge Lisp SDK create-provider model catalog once per publish | A fix Pi shipped that PiG ported | All platforms | Unreleased |
 | [BF-c75c23f](#bf-c75c23f) | fix(coding): summarize selected user/custom prompt on tree navigation and allow navigating user-message leaf… | PiG's own defect | All platforms | Unreleased |
+| [BF-c7a8849](#bf-c7a8849) | Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility… | PiG's own defect | All platforms | Unreleased |
 | [BF-c7b91e7](#bf-c7b91e7) | Terminal input bytes decode as Node's StringDecoder does, as Pi's `stdin.setEncoding("utf8")` reads them: a… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-c7c99c6](#bf-c7c99c6) | In fullscreen mode, a click on a message or entry that an extension renders is no longer lost when it arrives… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c7ebb23](#bf-c7ebb23) | A cancelled prompt in a `config.oauth` login now rejects with Pi's `Login cancelled` in every SDK (it was… | PiG's own defect | All platforms | 0.5.0 |
@@ -9596,6 +9596,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `ai/faux_chunks_test.go::TestSplitByTokenSizeCountsUTF16Units`, `ai/faux_chunks_test.go::TestSplitByTokenSizeKeepsEveryCharacterWhole`, `ai/faux_stream_scaling_norace_test.go::TestScalingFauxToolCallWithMultibyteArguments`
 - **Release note:** The faux provider (`ai.NewFauxProvider`) no longer ends a streamed chunk inside a multibyte character. It cut a response at byte offsets where Pi slices a JavaScript string, so a text delta of non-ASCII text could end halfway through a character, and the partial arguments of a tool call that such a chunk extended were not valid text: every one of those chunks copied and checked all the arguments again. A tool call of 180 KB of mixed-width text allocated 3.2 GB and took 12.7 s (74 s under `-race`) before it ran; it now allocates 25 MB and takes 48 ms. A chunk is `tokenSize * 4` UTF-16 units, as in Pi's `splitStringByTokenSize`, and ends at the first character boundary at or after that size.
 
+### BF-38f30d0
+
+**Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners sharing the worker thread run their synchronous prefix before the setter returns without deadlocking.
+- **Root cause:** Packed extensions share the JS thread across sibling sockets, so session_info_changed waited behind the synchronous setSessionName call on the setter's socket instead of reentering nested within the caller's host group
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `38f30d086e` (2026-12-20)
+- **Tests:** `coding/session_name_upstream_node_test.go`
+- **Release note:** Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners sharing the worker thread run their synchronous prefix before the setter returns without deadlocking.
+
 ### BF-3902803
 
 **Fix in shipped code**
@@ -10406,20 +10420,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `internal/codingagent/extension_dialog_remapping_test.go::TestExtensionDialogRemappingThroughOwnerLoop`, `internal/codingagent/remote_overlay_production_review_test.go::TestRemoteOverlayProductionRejectsCachedTerminalWidth`, `internal/codingagent/session_selector_oracle_test.go::TestSessionSelectorInputMatchesPi`, `internal/codingagent/tree_row_format_test.go::TestFormatTreeRow_AllEntryTypes`, `internal/codingagent/tree_selector_oracle_test.go::TestTreeSelectorInputMatchesPi`, `internal/codingagent/trust_selector_oracle_test.go::TestTrustSelectorInputMatchesPi`, `internal/codingagent/w3_pi_test.go::TestW3SessionPiComparison`, `tui/editor_bindings_oracle_test.go::TestEditorRebindingsMatchPi` and 6 more in docs/bug-ledger.json
 - **Release note:** The /fork message picker checks its keys in Pi's order (up, down, confirm, cancel) when bindings overlap.
 
-### BF-407128b
-
-**Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners…**
-
-- **Source:** PiG's own defect
-- **Symptom:** Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners sharing the worker thread run their synchronous prefix before the setter returns without deadlocking.
-- **Root cause:** Packed extensions share the JS thread across sibling sockets, so session_info_changed waited behind the synchronous setSessionName call on the setter's socket instead of reentering nested within the caller's host group
-- **User impact:** Crash, hang or runaway process
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `407128b89d` (2026-12-20)
-- **Tests:** `coding/session_name_upstream_node_test.go`
-- **Release note:** Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners sharing the worker thread run their synchronous prefix before the setter returns without deadlocking.
-
 ### BF-40b1210
 
 **`pig auth login` reports "Login cancelled." for any login that fails with that message, as Pi does, including…**
@@ -10789,20 +10789,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `42c059a149` (2026-10-10)
 - **Tests:** `internal/codingagent/bash_execution_oracle_test.go::TestBashExecutionComponentMatchesPi`
-
-### BF-42c9920
-
-**Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility…**
-
-- **Source:** PiG's own defect
-- **Symptom:** Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility, and custom overlay handoff forward through the host UI bridge (`#680`).
-- **Root cause:** Node runtime lacked full ui.custom terminal handoff bridge and UIBridge dropped terminal/cursor notifications without an active editor proxy
-- **User impact:** Wrong display
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `42c9920c23` (2026-12-20)
-- **Tests:** `coding/extension/host/subprocess/terminal_handoff_test.go`
-- **Release note:** Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility, and custom overlay handoff forward through the host UI bridge (`#680`).
 
 ### BF-42e2e75
 
@@ -30705,6 +30691,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `c75c23fbe4` (2026-11-30)
 - **Tests:** `coding/session_tree_test.go::TestNavigateTreeIssue12576SummarizesSelectedPrompt`, `coding/session_tree_test.go::TestNavigateTreeToCurrentLeafIsNoOp`, `internal/codingagent/session_selectors_test.go::TestSlashHandlerTreeLeafIsNoOp`, `internal/codingagent/session_selectors_test.go::TestSlashHandlerTreePrefersFlashOverAppend`, `internal/codingagent/session_selectors_test.go::TestSlashHandlerTreeUserLeafNavigatesToParent`
+
+### BF-c7a8849
+
+**Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility, and custom overlay handoff forward through the host UI bridge (`#680`).
+- **Root cause:** Node runtime lacked full ui.custom terminal handoff bridge and UIBridge dropped terminal/cursor notifications without an active editor proxy
+- **User impact:** Wrong display
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c7a8849864` (2026-12-20)
+- **Tests:** `coding/extension/host/subprocess/terminal_handoff_test.go`
+- **Release note:** Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility, and custom overlay handoff forward through the host UI bridge (`#680`).
 
 ### BF-c7b91e7
 

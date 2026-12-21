@@ -171634,6 +171634,50 @@
       "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#terminalHandoff",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "terminalHandoff",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "terminalHandoff"
+      },
+      "shapeHash": "sha256:d0fd5798faf4c7539213a055ee8b88b66dc0fba98f784fc9b63761bba02c47ef"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#terminalHandoff.handle",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "terminalHandoff.handle",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, ui github.com/Pi-in-Go/PiG/coding/extension.UIContext, owner *Conn, args github.com/Pi-in-Go/PiG/extensions/sdk/json.RawMessage) (*CallResultPayload, error)"
+      },
+      "shapeHash": "sha256:8d1b0cb34a02230f16c8dbb262726b2d62b2d43713521f082b1506037386ef7b"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#terminalHandoff.isOwner",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "terminalHandoff.isOwner",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(owner *Conn) bool"
+      },
+      "shapeHash": "sha256:14bcfe72efc9fd9ef13fd5a7ec4837b75574d008cd8ad0463aeedff8315ef1b5"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#terminalHandoff.release",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "terminalHandoff.release",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() error"
+      },
+      "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#terminalInputState",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
       "name": "terminalInputState",
@@ -171654,6 +171698,17 @@
         "type": "terminalInputStateKey"
       },
       "shapeHash": "sha256:e48103549da25bf8c39c04714fed75764713ec465d9801f38c3911cc6258ffd5"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#terminalRequest",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "terminalRequest",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "terminalRequest"
+      },
+      "shapeHash": "sha256:05202687bc726437c5ed2f231e53377e5923abd43258c47b419d800e01519849"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#textOf",
@@ -272262,6 +272317,17 @@
       "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.GetShowHardwareCursor",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ExtUIContext.GetShowHardwareCursor",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() bool"
+      },
+      "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.GetTheme",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "ExtUIContext.GetTheme",
@@ -272482,6 +272548,17 @@
       "shapeHash": "sha256:ca9dfc38ef7d5b6497cef0227ff7dc2b58e235e4275899f538811f79517ca2ba"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.SetShowHardwareCursor",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ExtUIContext.SetShowHardwareCursor",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(enabled bool)"
+      },
+      "shapeHash": "sha256:2d9901815061331839ab24581706a9a36267c7a1ff0836b5014c0554617bb335"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.SetStatus",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "ExtUIContext.SetStatus",
@@ -272592,6 +272669,17 @@
       "shapeHash": "sha256:7e52994f7522e5f78b78a12ed796191de0523b24391965c4dd2c0893760bd8db"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.SuspendExtensionTerminal",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ExtUIContext.SuspendExtensionTerminal",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(ctx context.Context) (func() error, error)"
+      },
+      "shapeHash": "sha256:f57844b291c3501f7fdc5b5d4bd39eda5b16ace6c65e33487370aea2ab5984c6"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.Theme",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "ExtUIContext.Theme",
@@ -272612,6 +272700,17 @@
         "type": "func(owner string)"
       },
       "shapeHash": "sha256:e5c5afd788ac508a19331957874ec6eaa4a655bc3b9f3169e212d139a1e07f73"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.WriteExtensionTerminal",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "ExtUIContext.WriteExtensionTerminal",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func(data string)"
+      },
+      "shapeHash": "sha256:859eb12f14eea4f7eadbd01c84167f7e4cd87e13f2fe3399aa3cdbaf8d80e44d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ExtUIContext.bindOverlayControls",
@@ -283559,6 +283658,17 @@
       "shapeHash": "sha256:306419bedc67a534ecb560c98fc5895762b96272f0db010a0821bc6e31fa3585"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.restartAfterChild",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.restartAfterChild",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() error"
+      },
+      "shapeHash": "sha256:6af1cd6889de8772da28bb1f2998d0262659331d5ba93f6bf1933b49a3efd5e9"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.restartTerminal",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "InteractiveMode.restartTerminal",
@@ -283590,6 +283700,17 @@
         "type": "func(abort bool) int"
       },
       "shapeHash": "sha256:bb3f6ad92bf15e78ab7eadb03ad09ee0bfd46fc1d4222eb7c4167a7b2f26d238"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.resumeAfterChild",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.resumeAfterChild",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.resumeCommandSessionState",
@@ -285394,6 +285515,17 @@
         "type": "func(text string, images []github.com/Pi-in-Go/PiG/ai.ImageContent)"
       },
       "shapeHash": "sha256:7da65c8c7daa894036a17cf7368a5cca10adce1bc52621855d92710d75faf209"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.stopForChild",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.stopForChild",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.stopInteractiveTui",
