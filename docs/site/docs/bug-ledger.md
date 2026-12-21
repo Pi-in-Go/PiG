@@ -388,6 +388,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-2ad6dd7](#bf-2ad6dd7) | fix(interactive): show extension package changelogs at startup | PiG's own defect | All platforms | Unreleased |
 | [BF-2ad7249](#bf-2ad7249) | fix(ledger): close the getJsonSchemaToolParameters and google convertTools rows | PiG's own defect | All platforms | Unreleased |
 | [BF-2af9ecf](#bf-2af9ecf) | `RpcClient.Start` in the Go SDK returns as soon as the agent process exits, instead of after the fixed 100 ms… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-2afb7c9](#bf-2afb7c9) | fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene | PiG's own defect | All platforms | Unreleased |
 | [BF-2b29409](#bf-2b29409) | The find tool no longer returns no results for patterns that start with `./`, such as `./src/*.ts`; the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-2b8731a](#bf-2b8731a) | A `models.json` number that is not an integer and also below the minimum of an integer field (for example… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-2b97688](#bf-2b97688) | The `env` daemon reports a watch `change` whose path list would not fit in a frame (16 MiB less 64 KiB) as an… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
@@ -7737,6 +7738,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `2af9ecf583` (2026-11-06)
 - **Tests:** `coding/rpcclient/rpc_client_test.go::TestRpcClientStartReturnsOnExitWithoutWaitingOutTheWindow`
 - **Release note:** `RpcClient.Start` in the Go SDK returns as soon as the agent process exits, instead of after the fixed 100 ms settle window: a child that fails at once (a bad flag, a missing file) is reported in about 5 ms, with the same error text and with its stderr already collected. A child that is still running at the end of the window is returned as before.
+
+### BF-2afb7c9
+
+**fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene
+- **Root cause:** entryWithoutRedundantRecord called jsstring.MarshalJSON on every CustomEntry append, adding 4-6 allocations and ~560-736 B per append.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `2afb7c989d` (2026-12-20)
+- **Tests:** `coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction`, `coding/session_opaque_history_api_test.go::TestSessionManagerDoesNotExposeOpaqueHistoryHelpers`
 
 ### BF-2b29409
 

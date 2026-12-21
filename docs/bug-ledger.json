@@ -9940,6 +9940,28 @@
       ]
     },
     {
+      "id": "BF-2afb7c9",
+      "title": "fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene",
+      "symptom": "fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene",
+      "rootCause": "entryWithoutRedundantRecord called jsstring.MarshalJSON on every CustomEntry append, adding 4-6 allocations and ~560-736 B per append.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "2afb7c989d",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction",
+        "coding/session_opaque_history_api_test.go::TestSessionManagerDoesNotExposeOpaqueHistoryHelpers"
+      ]
+    },
+    {
       "id": "BF-2b29409",
       "title": "The find tool no longer returns no results for patterns that start with `./`, such as `./src/*.ts`; the…",
       "symptom": "The find tool no longer returns no results for patterns that start with `./`, such as `./src/*.ts`; the leading `./` is dropped, as under Pi (upstream #12020).",
