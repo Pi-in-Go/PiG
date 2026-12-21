@@ -2101,6 +2101,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-ce4df6b](#bf-ce4df6b) | An interactive start in a project whose AGENTS.md or CLAUDE.md is large no longer keeps three copies of the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-ce7dae9](#bf-ce7dae9) | MCP servers that frame server-sent events with a lone CR (or a CRLF split across reads) now deliver their… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-ce8587e](#bf-ce8587e) | On macOS, reading an image or file paths from the clipboard and writing text to it no longer risk passing… | PiG's own defect | macOS | 0.5.0 |
+| [BF-ce99c76](#bf-ce99c76) | Prevent parallel extension tool batches from hanging when one handler calls the host through another call's… | PiG's own defect | All platforms | Unreleased |
 | [BF-ced3a9c](#bf-ced3a9c) | RPC model objects of built-in models carry `"type":"chat"` (`get_available_models`, `get_state`, `set_model`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-ced3a9c-2](#bf-ced3a9c-2) | A URL of a non-special scheme keeps an explicit port 0 (`ssh://git@host:0/repo`, an MCP OAuth redirect such… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-cf1194e](#bf-cf1194e) | fix(ai): retry native Google MALFORMED_RESPONSE stops and narrow OpenRouter empty-stop retries to… | PiG's own defect | All platforms | Unreleased |
@@ -31481,6 +31482,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `ce8587ef40` (2026-10-07, #179)
 - **Tests:** `internal/nativeplatform/clipboard_darwin_filepaths_test.go::TestDarwinPasteboardFilePaths`, `internal/nativeplatform/clipboard_darwin_stack_test.go::TestDarwinPasteboardBuffersSurviveAStackMove`, `internal/nativeplatform/clipboard_darwin_stack_test.go::TestDarwinPasteboardTextRoundTrip`
 - **Release note:** On macOS, reading an image or file paths from the clipboard and writing text to it no longer risk passing AppKit an address in freed memory. When Go moved the goroutine stack during the call, AppKit could read a stale array or text buffer. These buffers now stay in place for the call.
+
+### BF-ce99c76
+
+**Prevent parallel extension tool batches from hanging when one handler calls the host through another call's…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.
+- **Root cause:** The Go and Python SDK batch gates woke only the next queue head and left a waiter on the passed shared Context place parked.
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `ce99c76fd6` (2026-12-20)
+- **Tests:** `extensions/sdk/tool_dialog_order_test.go::TestCallThroughALaterContextIsReleasedWhenThatCallPassesItsPlace`, `extensions/sdk/tool_dialog_order_test.go::TestParkedFirstCallIsReleasedWhenAnotherHandlerCallsThroughItsContext`, `test/extension-conformance/tool_dialog_order_test.go::TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs`
+- **Release note:** Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.
 
 ### BF-ced3a9c
 

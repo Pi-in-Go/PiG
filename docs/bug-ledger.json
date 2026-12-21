@@ -56973,6 +56973,30 @@
       ]
     },
     {
+      "id": "BF-ce99c76",
+      "title": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's…",
+      "symptom": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "rootCause": "The Go and Python SDK batch gates woke only the next queue head and left a waiter on the passed shared Context place parked.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ce99c76fd6",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "extensions/sdk/tool_dialog_order_test.go::TestCallThroughALaterContextIsReleasedWhenThatCallPassesItsPlace",
+        "extensions/sdk/tool_dialog_order_test.go::TestParkedFirstCallIsReleasedWhenAnotherHandlerCallsThroughItsContext",
+        "test/extension-conformance/tool_dialog_order_test.go::TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs"
+      ]
+    },
+    {
       "id": "BF-ced3a9c",
       "title": "RPC model objects of built-in models carry `\"type\":\"chat\"` (`get_available_models`, `get_state`, `set_model`…",
       "symptom": "RPC model objects of built-in models carry `\"type\":\"chat\"` (`get_available_models`, `get_state`, `set_model`, `cycle_model`), as Pi's do, and so do Radius models; a `models.json` model has no `type`, even when its definition writes one.",
