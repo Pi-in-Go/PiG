@@ -108,6 +108,7 @@ if [ "$event" = pull_request ] || [ "$event" = merge_group ]; then
     fi
     if [ "$event" = pull_request ] && [ "$go_touched" = false ]; then
       case "$path" in
+        apps/pig-roam/*) ;;
         *.go | go.mod | go.sum | go.work | go.work.sum | */go.mod | */go.sum | .go-version | Makefile | automation/make/* | automation/ci/vet-tags.* | automation/ci/go-vet.sh | .github/workflows/ci.yml)
           go_touched=true
           ;;
@@ -131,6 +132,7 @@ if [ "$event" = pull_request ] || [ "$event" = merge_group ]; then
       README.md | CHANGELOG.md | .github/CONTRIBUTING.md | .github/CODE_OF_CONDUCT.md | docs/project/GOVERNANCE.md | docs/project/MAINTAINERS.md | .github/SECURITY.md | .github/SUPPORT.md | CITATION.cff) ;;
       docs/media/* | .github/ISSUE_TEMPLATE/* | .github/pull_request_template.md | .github/CODEOWNERS) ;;
       .github/dependabot.yml | .github/security-insights.yml | .coderabbit.yaml) ;;
+      apps/pig-roam/* | .github/workflows/pig-roam-*.yml) ;;
       *)
         product=true
         echo "product change: $path" >&2

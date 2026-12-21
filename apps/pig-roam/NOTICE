@@ -1,0 +1,14 @@
+Piggy
+Copyright Michael Kinsy
+SPDX-License-Identifier: MIT
+
+Piggy is an independent Go port of apps/p4 from Pi 1.10.0,
+https://github.com/earendil-works/pi/tree/23b38e60d3506a7fefc2b31db65e680f4d7a8350/apps/p4
+Copyright (c) 2026 Earendil Inc.
+
+Piggy uses PiG (https://github.com/Pi-in-Go/PiG) and the MyGo desktop
+framework (https://github.com/egoist/mygo). It is not an official release
+of Pi. The optional skins do not imply endorsement by their namesakes.
+
+See LICENSE for the MIT terms and THIRD_PARTY_NOTICES.md for credits and
+separate licenses. Third-party materials remain under their own terms.

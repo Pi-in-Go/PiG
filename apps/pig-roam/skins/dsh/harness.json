@@ -1,0 +1,9 @@
+{
+  "id": "pig-dsh",
+  "label": "PiG DSH",
+  "binary": "pig-dsh",
+  "args": [],
+  "description": "Go port of the DSH coding agent bound to the DSH web skin",
+  "capabilities": ["cli", "json-stream", "dsh"],
+  "accent": "#4176e6"
+}

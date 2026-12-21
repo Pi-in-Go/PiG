@@ -206,3 +206,5 @@ shared  ./schema/internal/ecmaregex
 shared  ./telemetry
 shared  ./tui/widthx
 conformance ./test/extension-conformance
+exempt ./apps/pig-roam tested with -race by the dedicated PiG Roam CI workflow (.github/workflows/pig-roam-ci.yml)
+exempt ./apps/pig-roam/cmd/pig-roam-desktop tested by the dedicated PiG Roam CI workflow (.github/workflows/pig-roam-ci.yml)

@@ -106,15 +106,15 @@ class Bump:
 
     # -- preflight -------------------------------------------------------------------------------------------------------------
     def preflight(self) -> None:
-        """Fail in a second, not an hour in: check public main ref and piggy submodule before running any step."""
+        """Fail in a second, not an hour in: check public main ref and PiG Roam inventory before running any step."""
         if self.runner is not run_command:
             return
         ref = self.env.get("PUBLIC_MAIN_REF") or PUBLIC_MAIN
         if git_text(self.root, "rev-parse", "--verify", "--quiet", ref) is None:
             raise PinError(f"this clone has no {ref}, which known-gaps-drift needs: fetch public main into it, or set PUBLIC_MAIN_REF=<remote-tracking ref of public main> and rerun `make pin-bump`")
-        piggy_inv = self.root / "apps" / "piggy" / "docs" / "parity" / "inventory"
-        if not piggy_inv.is_dir():
-            raise PinError(f"apps/piggy submodule is not initialized ({piggy_inv} missing): run `git submodule update --init apps/piggy` before `make pin-bump`")
+        roam_inv = self.root / "apps" / "pig-roam" / "docs" / "parity" / "inventory"
+        if not roam_inv.is_dir():
+            raise PinError(f"apps/pig-roam inventory directory is missing ({roam_inv})")
 
     # -- steps -----------------------------------------------------------------------------------------------------------------
     def make(self, *targets: str, **variables: str) -> list[tuple[list[str], dict]]:

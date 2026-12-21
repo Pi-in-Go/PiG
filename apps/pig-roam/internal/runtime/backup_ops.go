@@ -1,0 +1,244 @@
+package runtime
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Pi-in-Go/PiG/chord/delta"
+	"github.com/Pi-in-Go/PiG/chord/next/contracts"
+	"github.com/Pi-in-Go/PiG/chord/next/store"
+	chordapp "github.com/Pi-in-Go/PiG/chord/nextnode/app"
+)
+
+const backupBundleFormat = "piggy-backup/v1"
+
+// BackupChordArchive holds one base64-encoded Chord worker data archive exported via chordApp.ExportData.
+type BackupChordArchive struct {
+	Kind      string `json:"kind"`
+	Key       string `json:"key"`
+	Archive64 string `json:"archiveBase64"`
+}
+
+// BackupDurableMeta records non-secret Durable SQLite metadata for the backup bundle.
+type BackupDurableMeta struct {
+	Active            bool `json:"active"`
+	ConversationCount int  `json:"conversationCount"`
+}
+
+// BackupBundle is the JSON payload exported by GET /api/backup/export and imported by POST /api/backup/import.
+// It never includes raw plaintext secrets.
+type BackupBundle struct {
+	Format        string               `json:"format"`
+	ExportedAt    time.Time            `json:"exportedAt"`
+	InstanceName  string               `json:"instanceName"`
+	ChordActive   bool                 `json:"chordActive"`
+	Durable       BackupDurableMeta    `json:"durable"`
+	Providers     *ProvidersConfig     `json:"providers,omitempty"`
+	ChordArchives []BackupChordArchive `json:"chordArchives,omitempty"`
+}
+
+// BackupImportResult is returned by ImportBackup and POST /api/backup/import.
+type BackupImportResult struct {
+	OK           bool     `json:"ok"`
+	ImportedKeys []string `json:"importedKeys"`
+}
+
+func (r *Runtime) discoverChordSessionAddresses(chordApp *chordapp.App) []contracts.Address {
+	seen := map[string]contracts.Address{}
+	if chordApp != nil {
+		if comp, ok := chordApp.Workers[SessionHostKind.Kind]; ok && comp != nil {
+			if stateObj, _ := comp.State().Value().(*delta.JsonObject); stateObj != nil {
+				for _, key := range stateObj.Keys() {
+					if strings.TrimSpace(key) != "" {
+						seen[SessionHostKind.Kind+"|"+key] = contracts.Address{
+							Kind: SessionHostKind.Kind,
+							Key:  key,
+						}
+					}
+				}
+			}
+		}
+		workerKindDir := filepath.Join(chordApp.DataDir, "workers", SessionHostKind.Kind)
+		if entries, err := os.ReadDir(workerKindDir); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || strings.HasPrefix(e.Name(), "sha256-") {
+					continue
+				}
+				decoded, err := url.PathUnescape(e.Name())
+				if err != nil || strings.TrimSpace(decoded) == "" {
+					continue
+				}
+				addr := contracts.Address{
+					Kind: SessionHostKind.Kind,
+					Key:  decoded,
+				}
+				if chordapp.WorkerDirectory(chordApp.DataDir, addr) == filepath.Join(workerKindDir, e.Name()) {
+					seen[addr.Kind+"|"+addr.Key] = addr
+				}
+			}
+		}
+	}
+
+	keys := make([]string, 0, len(seen))
+	for k := range seen {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	out := make([]contracts.Address, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, seen[k])
+	}
+	return out
+}
+
+// ExportBackup exports Chord worker data (via chordApp.ExportData when Chord is active),
+// PiG Roam instance metadata, Durable conversation count, and provider config as clean JSON bytes.
+// Plaintext secrets are never included.
+func (r *Runtime) ExportBackup(ctx context.Context) ([]byte, error) {
+	if r == nil {
+		return nil, errors.New("runtime is not initialized")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	r.mu.Lock()
+	name := r.name
+	chordApp := r.chordApp
+	chordActive := r.chordActive
+	durableActive := r.durableActive
+	durableStorage := r.durableStorage
+	r.mu.Unlock()
+
+	providersCfg := r.GetProvidersConfig()
+	convCount := 0
+	if durableActive && durableStorage != nil {
+		convCount = countDurableConversations(durableStorage)
+	}
+
+	bundle := BackupBundle{
+		Format:       backupBundleFormat,
+		ExportedAt:   time.Now().UTC(),
+		InstanceName: name,
+		ChordActive:  chordActive,
+		Durable: BackupDurableMeta{
+			Active:            durableActive,
+			ConversationCount: convCount,
+		},
+		Providers: &providersCfg,
+	}
+
+	if chordActive && chordApp != nil && len(chordApp.Workers) > 0 {
+		tmpDir, err := os.MkdirTemp("", "pig-roam-backup-export-*")
+		if err != nil {
+			return nil, fmt.Errorf("create export temp dir: %w", err)
+		}
+		defer os.RemoveAll(tmpDir)
+		addresses := r.discoverChordSessionAddresses(chordApp)
+		for i, addr := range addresses {
+			archivePath := filepath.Join(tmpDir, fmt.Sprintf("worker-%d.tar", i))
+			if err := chordApp.ExportData(addr, archivePath, ctx); err != nil {
+				if strings.Contains(err.Error(), "has no data") {
+					continue
+				}
+				return nil, fmt.Errorf("chord export %s/%s: %w", addr.Kind, addr.Key, err)
+			}
+			rawArchive, err := os.ReadFile(archivePath)
+			if err != nil {
+				return nil, fmt.Errorf("read chord archive %s/%s: %w", addr.Kind, addr.Key, err)
+			}
+			bundle.ChordArchives = append(bundle.ChordArchives, BackupChordArchive{
+				Kind:      addr.Kind,
+				Key:       addr.Key,
+				Archive64: base64.StdEncoding.EncodeToString(rawArchive),
+			})
+		}
+	}
+
+	encoded, err := json.MarshalIndent(bundle, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("encode backup bundle: %w", err)
+	}
+	encoded = append(encoded, '\n')
+	return encoded, nil
+}
+
+// ImportBackup validates a JSON backup bundle, restores provider config if present,
+// and imports any Chord archives via chordApp.ImportData when Chord is active.
+func (r *Runtime) ImportBackup(ctx context.Context, data []byte) (BackupImportResult, error) {
+	if r == nil {
+		return BackupImportResult{}, errors.New("runtime is not initialized")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if len(data) == 0 {
+		return BackupImportResult{}, errors.New("backup payload is empty")
+	}
+
+	var bundle BackupBundle
+	if err := json.Unmarshal(data, &bundle); err != nil {
+		return BackupImportResult{}, fmt.Errorf("invalid backup json: %w", err)
+	}
+	if bundle.Format != backupBundleFormat {
+		return BackupImportResult{}, fmt.Errorf("unsupported backup format %q (expected %q)", bundle.Format, backupBundleFormat)
+	}
+
+	importedKeys := []string{}
+
+	if bundle.Providers != nil {
+		if _, err := r.UpdateProvidersConfig(*bundle.Providers); err != nil {
+			return BackupImportResult{}, fmt.Errorf("import providers config: %w", err)
+		}
+		importedKeys = append(importedKeys, "providers")
+	}
+
+	r.mu.Lock()
+	chordApp := r.chordApp
+	chordActive := r.chordActive
+	r.mu.Unlock()
+
+	if chordActive && chordApp != nil && len(bundle.ChordArchives) > 0 {
+		tmpDir, err := os.MkdirTemp("", "pig-roam-backup-import-*")
+		if err != nil {
+			return BackupImportResult{}, fmt.Errorf("create import temp dir: %w", err)
+		}
+		defer os.RemoveAll(tmpDir)
+
+		for i, item := range bundle.ChordArchives {
+			kind := strings.TrimSpace(item.Kind)
+			key := strings.TrimSpace(item.Key)
+			if kind == "" || key == "" {
+				return BackupImportResult{}, fmt.Errorf("chord archive %d missing kind or key", i)
+			}
+			rawArchive, err := base64.StdEncoding.DecodeString(item.Archive64)
+			if err != nil {
+				return BackupImportResult{}, fmt.Errorf("decode chord archive %s/%s: %w", kind, key, err)
+			}
+			archivePath := filepath.Join(tmpDir, fmt.Sprintf("import-%d.tar", i))
+			if err := os.WriteFile(archivePath, rawArchive, 0o600); err != nil {
+				return BackupImportResult{}, fmt.Errorf("stage chord archive %s/%s: %w", kind, key, err)
+			}
+			addr := contracts.Address{Kind: kind, Key: key}
+			if err := chordApp.ImportData(archivePath, addr, ctx, chordapp.DataImportOptions{Existing: store.ExistingReplace}); err != nil {
+				return BackupImportResult{}, fmt.Errorf("chord import %s/%s: %w", kind, key, err)
+			}
+			importedKeys = append(importedKeys, "chord:"+kind+"/"+key)
+		}
+	}
+
+	return BackupImportResult{
+		OK:           true,
+		ImportedKeys: importedKeys,
+	}, nil
+}

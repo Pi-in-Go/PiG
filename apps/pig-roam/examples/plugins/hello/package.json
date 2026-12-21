@@ -1,0 +1,7 @@
+{
+  "name": "@pig-roam/example-hello",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Example external PiG Roam plugin contributing a view, theme tokens, and a palette action"
+}

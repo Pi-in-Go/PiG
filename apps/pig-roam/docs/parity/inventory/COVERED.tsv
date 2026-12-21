@@ -1,0 +1,28 @@
+apps/p4/plugins/things	plugin-things
+apps/p4/plugins/transcript	plugin-transcript
+apps/p4/plugins/providers	plugin-providers-secrets
+apps/p4/plugins/secrets	plugin-providers-secrets
+apps/p4/plugins/sessions	plugin-sessions
+apps/p4/plugins/harness	plugin-harness-runner
+apps/p4/plugins/runner	plugin-harness-runner
+apps/p4/plugins/tools	plugin-harness-runner
+apps/p4/plugins/control	plugin-harness-runner
+apps/p4/plugins/environments	plugin-harness-runner
+apps/p4/plugins/chrome	plugin-chrome-layout
+apps/p4/plugins/layout	plugin-chrome-layout
+apps/p4/plugins/home	plugin-chrome-layout
+apps/p4/plugins/admin	plugin-chrome-layout (removed upstream in 095138b8c; Piggy retains AdminTree pane)
+apps/p4/plugins/coding	plugin-coding
+apps/p4/plugins/backup	plugin-backup-notes-signin
+apps/p4/plugins/notes	plugin-backup-notes-signin
+apps/p4/plugins/sign-in	plugin-backup-notes-signin
+apps/p4/src/api/v1	base-src
+apps/p4/src/web	base-src
+apps/p4-mac	native-shells
+apps/p4-windows	native-shells
+apps/p4/plugins/host-bridge	native-shells
+apps/p4/plugins/things (web views & hooks: 22 .tsx components, 4 .css modules, 30 web .ts modules)	things-web
+apps/p4/plugins/things (World capability graph engine & server ops: world*.ts, rules.ts, access-rules.ts, ticks.ts, tree.ts, store.ts, archive.ts, invites.ts, cleanup.ts, moves.ts, make.ts, who-may-lines.ts, selection-spec.ts, etc.)	things-world
+apps/p4/plugins/things (Kinds & Interfaces declaration/evolution system: kind.ts, interface.ts, interface-accepts.ts, interface-ref.ts, declaration.ts, model-offered.ts, messages.ts, collect.ts)	things-kinds
+apps/p4/plugins/{auth,files,login-import,mcp,mentions,ports,preferences,prompt,radius,shell-env,ssh,subagents,terminals,translations-de}	plugins-post-v180
+apps/p4 (root, plugins, CLI, base, native summary)	root

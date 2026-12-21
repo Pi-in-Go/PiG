@@ -85,6 +85,10 @@ var versionLiteralAllowlist = []allowedVersionLiteral{
 	{"automation/gen/vendor-typebox.sh", "1.3.27", "the typebox release the script vendors; its integrity hash is the next line"},
 	{"automation/gen/vendor-typebox.sh", "0.25.10", "the esbuild release the script bundles with"},
 	{".github/workflows/npm-publish.yml", "11.5.1", "the npm release that added trusted publishing, a registry feature floor and not a pin"},
+	{".github/workflows/pig-roam-ci.yml", "28.2.13676358", "Android NDK r28c required for 16 KB page-size ELF alignment in PiG Roam Android APK CI"},
+	{".github/workflows/pig-roam-ci.yml", "36.0.0", "Android SDK build-tools 36.0.0 for apksigner and zipalign in PiG Roam Android APK CI"},
+	{".github/workflows/pig-roam-mobile.yml", "28.2.13676358", "Android NDK r28c required for 16 KB page-size ELF alignment in PiG Roam signed mobile builds"},
+	{".github/workflows/pig-roam-mobile.yml", "36.0.0", "Android SDK build-tools 36.0.0 for PiG Roam signed Android builds"},
 	{"Makefile", "1.1.2", "the version of Pi-Bolt, a different product from Pi"},
 
 	// Versions of PiG's own releases and benchmark labels.

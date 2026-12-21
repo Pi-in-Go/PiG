@@ -1,0 +1,172 @@
+// Port of upstream apps/p4/plugins/terminals/terminal-list.tsx.
+// Desktop right-edge terminal list with keyboard/pointer resizable splitter (using
+// discrete CSS width classes rather than inline styles for strict CSP compliance).
+
+import { el, readStorage, setBoolAttr, writeStorage } from "./dom-utils.ts";
+import { MESSAGES } from "./messages.ts";
+import { createNewButton } from "./new-terminal.ts";
+import { createPaneButton } from "./pane-button.ts";
+import { createTerminalMarkIcon, createUnseenMarker, TerminalNameCache } from "./terminal-mark.ts";
+import type { PaneControls, TerminalRow, TerminalScreenSnapshot } from "./types.ts";
+
+const WIDTH_STEP_KEY = "pi.terminals.list-width-step";
+const MIN_STEP = 1;
+const MAX_STEP = 7;
+const DEFAULT_STEP = 3;
+
+export type TerminalListProps = {
+  readonly controls: PaneControls;
+  readonly rows: readonly TerminalRow[];
+  readonly screens: readonly TerminalScreenSnapshot[] | undefined;
+  readonly shown: TerminalRow;
+  readonly unseen: ReadonlySet<string>;
+  readonly nameCache: TerminalNameCache;
+};
+
+function readWidthStep(): number {
+  const raw = readStorage(WIDTH_STEP_KEY);
+  const n = raw ? Number(raw) : NaN;
+  if (Number.isFinite(n) && n >= MIN_STEP && n <= MAX_STEP) return Math.round(n);
+  return DEFAULT_STEP;
+}
+
+export function createTerminalList(props: TerminalListProps): DocumentFragment | HTMLElement[] {
+  const { controls, rows, screens, shown, unseen, nameCache } = props;
+  const names = nameCache.resolve(rows, screens);
+  let step = readWidthStep();
+
+  const splitter = el("div", "pgt-splitter", {
+    role: "separator",
+    tabindex: "0",
+    "aria-label": MESSAGES.resizeList,
+    "aria-orientation": "vertical",
+    "aria-valuemin": String(MIN_STEP),
+    "aria-valuemax": String(MAX_STEP),
+    "aria-valuenow": String(step),
+    "data-terminals-splitter": "",
+  });
+
+  const nav = el("nav", `pgt-list pgt-list-w-${step}`, {
+    "aria-label": MESSAGES.terminals,
+    "data-terminals-list": "",
+  });
+
+  function applyStep(next: number): void {
+    const clamped = Math.max(MIN_STEP, Math.min(MAX_STEP, next));
+    if (clamped === step) return;
+    nav.classList.remove(`pgt-list-w-${step}`);
+    step = clamped;
+    nav.classList.add(`pgt-list-w-${step}`);
+    splitter.setAttribute("aria-valuenow", String(step));
+    writeStorage(WIDTH_STEP_KEY, String(step));
+  }
+
+  splitter.addEventListener("keydown", (ev) => {
+    const kev = ev as KeyboardEvent;
+    if (kev.key === "ArrowLeft") {
+      kev.preventDefault();
+      applyStep(step + 1);
+    } else if (kev.key === "ArrowRight") {
+      kev.preventDefault();
+      applyStep(step - 1);
+    }
+  });
+
+  let dragStartX: number | null = null;
+  let dragStartStep = step;
+  splitter.addEventListener("pointerdown", (ev) => {
+    const pev = ev as PointerEvent;
+    if (typeof pev.button === "number" && pev.button !== 0) return;
+    dragStartX = pev.clientX ?? 0;
+    dragStartStep = step;
+    if (typeof splitter.setPointerCapture === "function" && typeof pev.pointerId === "number") {
+      try {
+        splitter.setPointerCapture(pev.pointerId);
+      } catch {
+        // Ignore capture failures on synthetic events.
+      }
+    }
+  });
+  splitter.addEventListener("pointermove", (ev) => {
+    if (dragStartX === null) return;
+    const pev = ev as PointerEvent;
+    const deltaPx = dragStartX - (pev.clientX ?? dragStartX);
+    applyStep(dragStartStep + Math.round(deltaPx / 32));
+  });
+  splitter.addEventListener("pointerup", () => {
+    dragStartX = null;
+  });
+  splitter.addEventListener("lostpointercapture", () => {
+    dragStartX = null;
+  });
+
+  const head = el("div", "pgt-list-head");
+  head.append(createNewButton(controls));
+  nav.append(head);
+
+  const listEl = el("div", "pgt-rows", {
+    role: "tree",
+    "aria-label": MESSAGES.terminals,
+  });
+
+  for (const row of rows) {
+    const name = names.get(row.terminal) ?? MESSAGES.untitled(row.number);
+    const isCurrent = row.terminal === shown.terminal;
+    const isUnseen = unseen.has(row.terminal);
+    const isEnded = row.run.kind === "ended";
+
+    const item = el("div", "pgt-row", {
+      role: "treeitem",
+      tabindex: isCurrent ? "0" : "-1",
+      "aria-selected": String(isCurrent),
+      "data-terminals-item": row.terminal,
+    });
+    setBoolAttr(item, "data-current", isCurrent);
+    setBoolAttr(item, "data-terminals-ended", isEnded);
+    setBoolAttr(item, "data-terminals-unseen", isUnseen);
+
+    item.addEventListener("click", () => controls.show(row.terminal));
+    item.addEventListener("keydown", (ev) => {
+      const kev = ev as KeyboardEvent;
+      if (kev.key === "Enter" || kev.key === " ") {
+        kev.preventDefault();
+        controls.show(row.terminal);
+      }
+    });
+
+    const icon = el("span", "pgt-row-icon");
+    icon.append(createTerminalMarkIcon(row));
+    item.append(icon);
+
+    const label = el("span", "pgt-row-label", { title: name });
+    label.textContent = name;
+    item.append(label);
+
+    if (isUnseen) {
+      item.append(createUnseenMarker(MESSAGES.unseen));
+    }
+
+    const closeWrap = el("span", "pgt-row-close");
+    const killBtn = createPaneButton({
+      label: isEnded ? MESSAGES.remove(row.number) : MESSAGES.kill(row.number),
+      glyph: "×",
+      disabled: controls.pending,
+      narrow: controls.narrow,
+      data: { "data-terminals-kill": row.terminal },
+      onClick: (ev) => {
+        ev.stopPropagation();
+        controls.kill(row);
+      },
+      onKeyDown: (ev) => {
+        ev.stopPropagation();
+      },
+    });
+    closeWrap.append(killBtn);
+    item.append(closeWrap);
+
+    listEl.append(item);
+  }
+
+  nav.append(listEl);
+  return [splitter, nav];
+}

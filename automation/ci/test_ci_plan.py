@@ -103,6 +103,41 @@ class CIPlanTest(unittest.TestCase):
             self.assertEqual(classify(neutral, portmap_doc)["os-specific"], "true")
             self.assertEqual(classify(portmap_doc, portmap_tool)["os-specific"], "true")
 
+    def test_pig_roam_only_changes_skip_core_product_and_go_plan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            git_base = [
+                "git",
+                "-c", "user.name=t",
+                "-c", "user.email=t@example.invalid",
+                "-c", "commit.gpgsign=false",
+                "-c", f"core.hooksPath={os.devnull}",
+            ]
+
+            def git(*args: str) -> str:
+                return subprocess.check_output([*git_base, *args], cwd=repo, text=True).strip()
+
+            def commit_file(rel: str, content: str) -> str:
+                target = repo / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+                git("add", "-A")
+                git("commit", "-q", "-m", rel)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q")
+            base = commit_file("README.md", "base\n")
+            roam_go = commit_file("apps/pig-roam/internal/x.go", "package x\n")
+            roam_wf = commit_file(".github/workflows/pig-roam-ci.yml", "name: PiG Roam CI\n")
+
+            for to_sha in (roam_go, roam_wf):
+                out = subprocess.check_output(["bash", str(CLASSIFY), "pull_request", base, to_sha], cwd=repo, text=True)
+                cls = dict(line.split("=", 1) for line in out.strip().splitlines())
+                self.assertEqual(cls["product"], "false")
+                self.assertEqual(cls["go-changed"], "false")
+                self.assertEqual(cls["portmap"], "false")
+                self.assertEqual(cls["os-specific"], "false")
+
     def test_test_grouped_declares_tree_wide_guard_packages(self):
         text = TEST_GROUPED.read_text(encoding="utf-8")
         for pkg in ("./internal/testenv", "./test/ci-images", "./test/docs-drift"):

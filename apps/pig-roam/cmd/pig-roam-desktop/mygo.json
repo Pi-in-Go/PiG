@@ -1,0 +1,17 @@
+{
+  "name": "PiG Roam",
+  "identifier": "dev.piingo.pigroam",
+  "license": "MIT",
+  "urlSchemes": ["pig-roam"],
+  "icon": "logo.png",
+  "ios": {
+    "infoPlist": {
+      "NSLocalNetworkUsageDescription": "Connect to the PiG Roam server you choose on your network.",
+      "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+    }
+  },
+  "android": {
+    "abis": ["arm64", "amd64"],
+    "cleartextLocalhost": true
+  }
+}
