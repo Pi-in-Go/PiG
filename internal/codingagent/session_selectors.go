@@ -118,13 +118,22 @@ func (sm *SessionManager) ForkToNewSession(source *Session, userMsgEntryID strin
 // (interactive-mode.ts:4844-4867); the chat stays fully visible above. Without a layout (tests, non-TTY) ms is a modal
 // overlay. ms becomes the active selector, which a dialog, selector or component that later takes the slot disposes. done
 // disposes ms and, while it is still the active selector, restores and focuses the editor; later calls do nothing.
+func (m *InteractiveMode) beginNativeUIPrompt(kind extension.UIPromptKind, title string) func() {
+	if m.newRunner == nil {
+		return func() {}
+	}
+	return m.newRunner.BeginUIPrompt(kind, title)
+}
+
 func (m *InteractiveMode) showModelSelector(ms *tui.ModelSelectorComponent) (done func()) {
 	token := new(int) // distinct per selector; pointers to zero-size values may compare equal
 	var dispose func()
 	m.disposeActiveSelector()
+	endPrompt := m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")
 	if m.layout == nil {
 		h := m.tuiInst.ShowOverlay(ms, tui.OverlayOptions{Title: "Select model", WidthFraction: 0.85, HeightFraction: 0.7})
 		dispose = sync.OnceFunc(func() {
+			endPrompt()
 			ms.Dispose()
 			h.Close()
 		})
@@ -132,12 +141,13 @@ func (m *InteractiveMode) showModelSelector(ms *tui.ModelSelectorComponent) (don
 		m.editorContainer.SetChildren(ms)
 		m.tuiInst.SetFocus(ms)
 		// PiG's extension dialogs take the keys without taking focus, so a disposed selector also gives focus back.
-		dispose = func() {
+		dispose = sync.OnceFunc(func() {
+			endPrompt()
 			ms.Dispose()
 			if m.tuiInst.GetFocusedComponent() == ms {
 				m.tuiInst.SetFocus(m.editor)
 			}
-		}
+		})
 	}
 	m.activeSelectorToken, m.activeSelectorDispose = token, dispose
 	return func() {
@@ -247,6 +257,7 @@ func (m *InteractiveMode) runEditorSlotSelectSubmenu(sel *tui.SelectSubmenuCompo
 // input until done reports true. It returns false when input fails first.
 func (m *InteractiveMode) runEditorSlotComponent(component tui.Component, handleInput func(string), done func() bool) bool {
 	m.takeEditorSlot(component)
+	defer m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")()
 	m.tuiInst.Render()
 
 	defer func() {
@@ -279,6 +290,7 @@ func (m *InteractiveMode) runEditorSlotCustom(component interface {
 	HandleInput(data string)
 }, renderNotify <-chan struct{}, tasks <-chan func(), done <-chan struct{}) {
 	m.takeEditorSlot(component)
+	defer m.beginNativeUIPrompt(extension.UIPromptKindCustom, "")()
 	m.tuiInst.Render()
 	defer func() {
 		m.editorContainer.SetChildren(m.editor)
@@ -433,6 +445,7 @@ func (m *InteractiveMode) runEditorSlotExtensionSelectorAs(sel *tui.ExtensionSel
 		return -1, false
 	}
 	m.takeEditorSlot(view)
+	defer m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")()
 	m.tuiInst.Render()
 	defer func() {
 		m.editorContainer.SetChildren(m.editor)
@@ -475,6 +488,7 @@ func (m *InteractiveMode) runEditorSlotExtensionEditor(ed *ExtensionEditorCompon
 		return "", false
 	}
 	m.takeEditorSlot(ed)
+	defer m.beginNativeUIPrompt(extension.UIPromptKindEditor, "")()
 	m.tuiInst.Render()
 	defer func() {
 		m.editorContainer.SetChildren(m.editor)
@@ -532,6 +546,7 @@ func (m *InteractiveMode) runEditorSlotUserMessageSelector(items []tui.UserMessa
 		func() { cancelled.Store(true); done.Store(true) },
 		"")
 	var overlay *tui.OverlayHandle
+	defer m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")()
 	if m.layout == nil {
 		overlay = m.tuiInst.ShowOverlay(sel, tui.OverlayOptions{WidthFraction: 0.85, HeightFraction: 0.7})
 		defer overlay.Close()
@@ -587,6 +602,7 @@ func (m *InteractiveMode) runEditorSlotSessionSelector(sel *SessionSelectorCompo
 		return "", false
 	}
 	m.takeEditorSlot(sel)
+	defer m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")()
 	m.tuiInst.Render()
 
 	defer func() {
@@ -640,6 +656,7 @@ func (m *InteractiveMode) runEditorSlotSessionSelector(sel *SessionSelectorCompo
 }
 
 func (m *InteractiveMode) runEditorSlotTreeSelector(ts *tui.TreeSelectorComponent) (string, bool) {
+	defer m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")()
 	if m.layout == nil {
 		// Fallback: overlay (shouldn't happen in normal flow).
 		return m.runModalTreeSelector(ts, tui.OverlayOptions{
@@ -976,6 +993,7 @@ type scopedModelsRefresh struct {
 // runModalScopedModels applies selection changes to the available session scope and persists configured IDs only on save.
 func (m *InteractiveMode) runModalScopedModels(sl *tui.ScopedModelsList, refresh <-chan scopedModelsRefresh, selection *scopedModelsSelection) tui.ScopedModelsResult {
 	m.takeEditorSlot(sl)
+	defer m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")()
 	m.tuiInst.Render()
 
 	defer func() {
@@ -1048,6 +1066,7 @@ func (m *InteractiveMode) runEditorSlotOAuthSelector(sel *tui.OAuthSelectorCompo
 		return "", false
 	}
 	m.disposeActiveSelector()
+	defer m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")()
 	previousFocus := m.tuiInst.GetFocusedComponent()
 	m.editorContainer.SetChildren(sel)
 	m.tuiInst.SetFocus(sel)
@@ -1103,6 +1122,7 @@ func (m *InteractiveMode) runEditorSlotLoginDialogPrompts(dlg *tui.LoginDialogCo
 	if m.layout == nil {
 		return false
 	}
+	defer m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")()
 	previousFocus := m.tuiInst.GetFocusedComponent()
 	m.editorContainer.SetChildren(dlg)
 	m.tuiInst.SetFocus(dlg)

@@ -68,11 +68,17 @@ func (e *Extension) CompleteCommand(prefix string) []extension.AutocompleteItem 
 		if action == "reconnect" {
 			eligible = e.hasConnection(s)
 		}
-		if !eligible || !strings.HasPrefix(s.entry.Name, name) {
+		if !eligible {
+			continue
+		}
+		e.mu.Lock()
+		entry, conn := s.entry, s.connection.Load()
+		e.mu.Unlock()
+		if !strings.HasPrefix(entry.Name, name) {
 			continue
 		}
 		items = append(items, extension.AutocompleteItem{
-			Value: action + " " + s.entry.Name, Label: s.entry.Name, Description: describeState(s, true),
+			Value: action + " " + entry.Name, Label: entry.Name, Description: describeState(entry, conn, true),
 		})
 	}
 	return items
@@ -225,7 +231,10 @@ func (e *Extension) RunCommand(ctx context.Context, args string, c CommandContex
 			return nil
 		}
 		e.EnsureDiscoveryActive(c.EventContext)
-		c.notify(fmt.Sprintf(`Reconnected to MCP server "%s" (%s).`, s.entry.Name, describeState(s, true)), "info")
+		e.mu.Lock()
+		entry, conn := s.entry, s.connection.Load()
+		e.mu.Unlock()
+		c.notify(fmt.Sprintf(`Reconnected to MCP server "%s" (%s).`, entry.Name, describeState(entry, conn, true)), "info")
 	default:
 		c.notify(McpUsage, "warning")
 	}

@@ -25,7 +25,7 @@ Status derivation rule:
 - Every extracted Go target path must stay inside `apps/piggy/` (no `..` components, no symlink escape) and exist in
   `apps/piggy/`; missing or escaping targets are a hard error.
 - A non-empty `piglet`/`piggy` field must match at least one `apps/piggy/` Go file OR be an explicit PiG host-repo reference
-  (`github.com/MichaelKinsy/PiG/<path>`) whose path exists in the enclosing PiG repo. Any other unmatched value is a
+  (`github.com/(?:Pi-in-Go|MichaelKinsy)/PiG/<path>`) whose path exists in the enclosing PiG repo. Any other unmatched value is a
   hard error.
 - A file whose derived status is `✅` must cite at least one Go file; `✅` with zero Go targets is a hard error.
   A row with `🟡` and no Go target is formatted as `(partial; no Go file cited)`, never `(not started)`.
@@ -41,7 +41,7 @@ import subprocess
 import sys
 
 GO_FILE_RE = re.compile(r"(?<![A-Za-z0-9_./-])(?:internal|cmd|pkg|skins)/[A-Za-z0-9_./-]+\.go")
-PIG_HOST_REF_RE = re.compile(r"(?<![A-Za-z0-9_./-])github\.com/MichaelKinsy/PiG/([A-Za-z0-9_./-]+)(?::\d+(?:-\d+)?)?")
+PIG_HOST_REF_RE = re.compile(r"(?<![A-Za-z0-9_./-])github\.com/(?:Pi-in-Go|MichaelKinsy)/PiG/([A-Za-z0-9_./-]+)(?::\d+(?:-\d+)?)?")
 
 STATUS_RANK = {
     "ported": 5,

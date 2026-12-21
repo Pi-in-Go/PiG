@@ -181,14 +181,16 @@ func (s *Session) systemPrompt() string {
 			return prompt
 		}
 	}
+	s.toolRegistryMu.RLock()
+	var desired ai.OrderedSections
+	same := true
 	if s.structuredSystemPrompt && s.buildsRunPromptWhole() {
-		s.toolRegistryMu.RLock()
-		desired := s.withCurrentModelSection(s.baseSystemSections)
-		same := equalSections(desired, s.baseSystemSections)
-		s.toolRegistryMu.RUnlock()
-		if !same {
-			return ai.GetCurrentSystemPrompt([]ai.Message{ai.SystemMessage{Sections: desired}})
-		}
+		desired = s.withCurrentModelSection(s.baseSystemSections)
+		same = equalSections(desired, s.baseSystemSections)
+	}
+	s.toolRegistryMu.RUnlock()
+	if !same {
+		return ai.GetCurrentSystemPrompt([]ai.Message{ai.SystemMessage{Sections: desired}})
 	}
 	if baseline := s.baseSystemPrompt.Load(); baseline != nil {
 		return *baseline

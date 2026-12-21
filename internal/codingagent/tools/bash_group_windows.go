@@ -62,7 +62,7 @@ func configureWindowsTaskkill(command *exec.Cmd) *exec.Cmd {
 // grandchild keeps its working directory open after the tool returns.
 func killProcessGroup(p *os.Process) error {
 	runTaskkill(windowsTaskkillCommand(p.Pid), (*exec.Cmd).Run)
-	return terminateAndWaitBashJob(p.Pid)
+	return terminateAndWaitBashJob(p)
 }
 
 // killTrackedProcessGroups ends every tracked shell tree on the exit path
@@ -102,8 +102,8 @@ func killTrackedProcessGroupsWithTimeout(
 			_ = windows.CloseHandle(h)
 		}
 	}()
-	for _, pid := range pids {
-		v, ok := bashJobs.Load(pid)
+	for _, p := range processes {
+		v, ok := bashJobs.Load(p)
 		if !ok {
 			continue
 		}
@@ -128,8 +128,8 @@ func killTrackedProcessGroupsWithTimeout(
 	}
 }
 
-func terminateAndWaitBashJob(pid int) error {
-	v, ok := bashJobs.Load(pid)
+func terminateAndWaitBashJob(p *os.Process) error {
+	v, ok := bashJobs.Load(p)
 	if !ok {
 		return nil
 	}
@@ -191,12 +191,12 @@ func openJobMembers(job windows.Handle) ([]windows.Handle, error) {
 	}
 }
 
-// bashJobs maps a shell's pid to the job object that holds its descendants.
+// bashJobs maps a shell's *os.Process handle to the job object that holds its descendants.
 var bashJobs = jobgroup.Jobs
 
 // attachProcessGroup puts the shell, started suspended, in a job object so all its descendants join the job, then resumes it. A failure leaves taskkill
 // as the only reaper.
-func attachProcessGroup(p *os.Process) { jobgroup.Attach(p) }
+func attachProcessGroup(p *os.Process) { _ = jobgroup.Attach(p) }
 
 // releaseProcessGroup closes the job handle. Closing it does not kill the job.
 func releaseProcessGroup(p *os.Process) { jobgroup.Release(p) }

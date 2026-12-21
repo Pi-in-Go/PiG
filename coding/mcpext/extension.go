@@ -14,15 +14,14 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/handleryield"
 	"github.com/Pi-in-Go/PiG/internal/jsloop"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
-	"github.com/Pi-in-Go/PiG/internal/sortx"
-
-	"github.com/Pi-in-Go/PiG/ai"
-	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/mcp"
 	"github.com/Pi-in-Go/PiG/mcp/oauth"
 )
@@ -187,7 +186,10 @@ type server struct {
 // attemptToken is the identity of one connection attempt (a JavaScript `Symbol()`).
 type attemptToken struct{ _ byte }
 
-func (s *server) enabled() bool { return s.entry.Config.Enabled == nil || *s.entry.Config.Enabled }
+func entryEnabled(entry McpServerEntry) bool {
+	return entry.Config.Enabled == nil || *entry.Config.Enabled
+}
+func (s *server) enabled() bool { return entryEnabled(s.entry) }
 
 func exposureOf(entry McpServerEntry) extension.McpExposure {
 	if entry.Config.Exposure != "" {
@@ -575,11 +577,14 @@ func serverNamespace(entry McpServerEntry, instructions string) extension.ToolNa
 // and the call waits. The namespace's ready settles with an error explaining why the tools will not
 // come when the attempt failed or the server needs a sign-in.
 func (e *Extension) declarePending(s *server, attempt <-chan struct{}) {
-	if !hasIndirectTools(s.entry) {
+	e.mu.Lock()
+	entry := s.entry
+	e.mu.Unlock()
+	if !hasIndirectTools(entry) {
 		return
 	}
 	ready, settle := extension.NewPendingNamespaceReady()
-	e.host.RegisterPendingNamespace(serverNamespace(s.entry, ""), ready)
+	e.host.RegisterPendingNamespace(serverNamespace(entry, ""), ready)
 	e.background.Go(func() {
 		<-attempt
 		conn := s.connection.Load()
@@ -589,7 +594,7 @@ func (e *Extension) declarePending(s *server, attempt <-chan struct{}) {
 				settle(errors.New(firstLine(cmp.Or(conn.Error(), "unknown error"))))
 				return
 			case StateNeedsAuth:
-				settle(fmt.Errorf("it needs a sign-in (/mcp login %s)", s.entry.Name))
+				settle(fmt.Errorf("it needs a sign-in (/mcp login %s)", entry.Name))
 				return
 			}
 		}
@@ -600,8 +605,11 @@ func (e *Extension) declarePending(s *server, attempt <-chan struct{}) {
 // declarePendingReconnect declares a reconnect pending like a first connect while the server has no
 // tools registered, such as after a failure.
 func (e *Extension) declarePendingReconnect(s *server, attempt <-chan struct{}) {
+	e.mu.Lock()
+	name := s.entry.Name
+	e.mu.Unlock()
 	e.toolMu.Lock()
-	hasTools := e.serverTools[s.entry.Name] != nil && len(e.serverTools[s.entry.Name].names()) > 0
+	hasTools := e.serverTools[name] != nil && len(e.serverTools[name].names()) > 0
 	e.toolMu.Unlock()
 	if !hasTools {
 		e.declarePending(s, attempt)
@@ -1113,11 +1121,10 @@ func (e *Extension) waitForServers(ctx context.Context, waiting []*server) {
 
 // describeState is the short state for lists and the startup report. withError
 // appends the first line of a failure.
-func describeState(s *server, withError bool) string {
-	if !s.enabled() {
+func describeState(entry McpServerEntry, connection *Connection, withError bool) string {
+	if !entryEnabled(entry) {
 		return "disabled"
 	}
-	connection := s.connection.Load()
 	if connection == nil {
 		return "starting"
 	}
@@ -1161,21 +1168,24 @@ func (e *Extension) reportProblems(ctx EventContext, only []*server) {
 	}
 	e.mu.Unlock()
 	for _, s := range servers {
+		e.mu.Lock()
+		entry := s.entry
 		conn := s.connection.Load()
+		e.mu.Unlock()
 		if conn == nil {
 			continue
 		}
 		if state := conn.State(); state == StateNeedsAuth || state == StateFailed {
-			lines = append(lines, s.entry.Name+": "+describeState(s, true))
+			lines = append(lines, entry.Name+": "+describeState(entry, conn, true))
 		}
 		var demoted []string
 		for _, tool := range conn.Tools() {
-			if isDemoted(s.entry, tool) {
+			if isDemoted(entry, tool) {
 				demoted = append(demoted, tool.Name)
 			}
 		}
 		if len(demoted) > 0 {
-			lines = append(lines, s.entry.Name+": "+strings.Join(demoted, ", ")+" only reachable from codemode (parameter names providers reject)")
+			lines = append(lines, entry.Name+": "+strings.Join(demoted, ", ")+" only reachable from codemode (parameter names providers reject)")
 		}
 	}
 	if len(lines) == 0 {
@@ -1280,7 +1290,10 @@ func (e *Extension) DescribeState(name string, withError bool) string {
 	if s == nil {
 		return ""
 	}
-	return describeState(s, withError)
+	e.mu.Lock()
+	entry, conn := s.entry, s.connection.Load()
+	e.mu.Unlock()
+	return describeState(entry, conn, withError)
 }
 
 // SignInPrompt is [McpSignInPrompt].
@@ -1539,8 +1552,15 @@ func (e *Extension) noServersMessage() string {
 // FormatStatus is the plain status of every server, for `/mcp` without a
 // terminal manager.
 func (e *Extension) FormatStatus() string {
+	type serverSnapshot struct {
+		entry McpServerEntry
+		conn  *Connection
+	}
 	e.mu.Lock()
-	servers := slices.Clone(e.servers)
+	servers := make([]serverSnapshot, len(e.servers))
+	for i, s := range e.servers {
+		servers[i] = serverSnapshot{entry: s.entry, conn: s.connection.Load()}
+	}
 	configErrors := slices.Clone(e.configErrors)
 	overridden := slices.Clone(e.overridden)
 	e.mu.Unlock()
@@ -1548,10 +1568,10 @@ func (e *Extension) FormatStatus() string {
 		return e.noServersMessage()
 	}
 	var lines []string
-	for _, s := range servers {
-		name := s.entry.Name
-		exposure := exposureOf(s.entry)
-		connection := s.connection.Load()
+	for _, snap := range servers {
+		entry, connection := snap.entry, snap.conn
+		name := entry.Name
+		exposure := exposureOf(entry)
 		if connection != nil && connection.State() == StateNeedsAuth {
 			lines = append(lines, fmt.Sprintf("%s: needs sign-in, run /mcp login %s (%s)", name, name, exposure))
 			continue
@@ -1562,7 +1582,7 @@ func (e *Extension) FormatStatus() string {
 		}
 		var state string
 		switch {
-		case !s.enabled():
+		case !entryEnabled(entry):
 			state = "disabled"
 		case connection != nil && connection.State() == StateDisconnected:
 			state = "disconnected, reconnects on next call"

@@ -3,10 +3,12 @@ package ai
 // Ports packages/ai/src/auth/oauth/anthropic.ts.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -88,14 +90,20 @@ func exchangeAnthropicCode(ctx context.Context, code, state, verifier, redirectU
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, readErr := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		return OAuthCredentials{}, fmt.Errorf("token exchange HTTP %d: %s", resp.StatusCode, string(respBody))
+	}
+	if readErr != nil {
+		return OAuthCredentials{}, fmt.Errorf("token exchange read response: %w", readErr)
 	}
 
 	var tok anthropicTokenResponse
 	if err := json.Unmarshal(respBody, &tok); err != nil {
 		return OAuthCredentials{}, fmt.Errorf("token exchange invalid JSON: %w", err)
+	}
+	if tok.AccessToken == "" || tok.RefreshToken == "" || !anthropicExpiresInValid(tok.ExpiresIn) {
+		return OAuthCredentials{}, fmt.Errorf("token exchange response missing required fields")
 	}
 
 	creds := OAuthCredentials{Refresh: tok.RefreshToken, Access: tok.AccessToken, order: credentialKeyOrder{keys: refreshFirstCredentialMembers}}
@@ -251,19 +259,46 @@ func RefreshAnthropicToken(ctx context.Context, refreshToken string) (OAuthCrede
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, readErr := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		return OAuthCredentials{}, fmt.Errorf("token refresh HTTP %d: %s", resp.StatusCode, string(respBody))
+	}
+	if readErr != nil {
+		return OAuthCredentials{}, fmt.Errorf("token refresh read response: %w", readErr)
 	}
 
 	var tok anthropicTokenResponse
 	if err := json.Unmarshal(respBody, &tok); err != nil {
 		return OAuthCredentials{}, fmt.Errorf("token refresh invalid JSON: %w", err)
 	}
+	if tok.AccessToken == "" || tok.RefreshToken == "" || !anthropicExpiresInValid(tok.ExpiresIn) {
+		return OAuthCredentials{}, fmt.Errorf("token refresh response missing required fields")
+	}
 
 	creds := OAuthCredentials{Refresh: tok.RefreshToken, Access: tok.AccessToken, order: credentialKeyOrder{keys: refreshFirstCredentialMembers}}
 	creds.SetExpiresMillis(float64(nowMillis()) + float64(jsnumber.FromJSON(tok.ExpiresIn)*1000) - 5*60*1000)
 	return creds, nil
+}
+
+// anthropicExpiresInValid reports whether raw is a JSON number or a non-empty numeric JSON string.
+// Upstream computes `Date.now() + expires_in * 1000 - skew` using JavaScript arithmetic, so numeric strings like "3600" coerce.
+func anthropicExpiresInValid(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return false
+	}
+	if jsonNumberToken(trimmed) {
+		return true
+	}
+	if trimmed[0] == '"' {
+		var text string
+		if json.Unmarshal(trimmed, &text) != nil || strings.TrimSpace(text) == "" {
+			return false
+		}
+		v := jsnumber.Parse(text)
+		return !math.IsNaN(v) && !math.IsInf(v, 0)
+	}
+	return false
 }
 
 // AnthropicOAuthDisplayName is the OAuth method label upstream renders for

@@ -469,7 +469,6 @@ func TestHostReferencesHasNoEntriesForLingeringObjects(t *testing.T) {
 
 // presence.test.ts › host.references › keeps no released reference (GC).
 func TestHostReferencesKeepsNoReleasedReferenceGC(t *testing.T) {
-	t.Parallel()
 	hosts := linked(t, presenceServe, linkedOptions{})
 	server := hosts.Server
 	server.References(Notes)

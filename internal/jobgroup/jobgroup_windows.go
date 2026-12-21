@@ -5,6 +5,7 @@
 package jobgroup
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"runtime"
@@ -15,7 +16,14 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Jobs maps a child's pid to the job object that holds its descendants.
+var ntGetNextThread = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtGetNextThread")
+
+const (
+	statusSuccess      = 0
+	maxSnapshotRetries = 5
+)
+
+// Jobs maps a child's *os.Process handle to the job object that holds its descendants.
 var Jobs = new(sync.Map)
 
 // Suspend makes cmd start suspended, so Attach can put the child in a job object before it runs and before it can start any descendant (Git for
@@ -28,34 +36,91 @@ func Suspend(cmd *exec.Cmd) {
 }
 
 // Attach puts the child, started by Suspend, in a job object so all its descendants join the job, then resumes it. A failure leaves the child
-// without a job: MayHoldOutput then reports true.
-func Attach(p *os.Process) {
+// without a job: MayHoldOutput then reports true. It reports whether it killed the child because resuming it failed.
+func Attach(p *os.Process) (killed bool) {
+	var procHandle windows.Handle
 	defer func() {
 		// A child left suspended would hang forever; kill it so the run fails instead.
-		if !resume(p.Pid) {
+		if !resume(procHandle, p.Pid) {
 			_ = p.Kill()
+			killed = true
+		}
+		if procHandle != 0 {
+			_ = windows.CloseHandle(procHandle)
 		}
 	}()
-	job, err := windows.CreateJobObject(nil, nil)
-	if err != nil {
-		return
+	h, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE|windows.PROCESS_QUERY_INFORMATION, false, uint32(p.Pid))
+	if err == nil {
+		procHandle = h
+	} else {
+		h, err = windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(p.Pid))
+		if err == nil {
+			defer func() { _ = windows.CloseHandle(h) }()
+		}
 	}
-	h, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(p.Pid))
+	job, jobErr := windows.CreateJobObject(nil, nil)
+	if jobErr != nil {
+		return false
+	}
 	if err == nil {
 		err = windows.AssignProcessToJobObject(job, h)
-		_ = windows.CloseHandle(h)
 	}
 	if err != nil {
 		_ = windows.CloseHandle(job)
-		return
+		return false
 	}
-	Jobs.Store(p.Pid, job)
+	Jobs.Store(p, job)
+	return false
 }
 
-// resume resumes every thread of the suspended process pid (its main thread, the only one a CREATE_SUSPENDED start creates). It reports whether
-// it resumed one.
-func resume(pid int) bool {
-	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
+// resume resumes the main thread of the suspended process (the only one a CREATE_SUSPENDED start creates) via O(1) NtGetNextThread, falling back to an
+// OS-wide TH32CS_SNAPTHREAD snapshot only if NtGetNextThread fails. It reports whether it resumed a thread.
+func resume(procHandle windows.Handle, pid int) bool {
+	if resumeNextThread(procHandle) {
+		return true
+	}
+	return resumeViaSnapshot(pid)
+}
+
+func resumeNextThread(procHandle windows.Handle) bool {
+	if procHandle == 0 {
+		return false
+	}
+	// Pin the output handle on the heap because LazyProc.Call takes uintptr arguments and does not prevent goroutine stack growth.
+	threadHandle := new(windows.Handle)
+	var pinner runtime.Pinner
+	pinner.Pin(threadHandle)
+	defer pinner.Unpin()
+	r1, _, _ := ntGetNextThread.Call(
+		uintptr(procHandle),
+		0,
+		uintptr(windows.THREAD_SUSPEND_RESUME),
+		0,
+		0,
+		uintptr(unsafe.Pointer(threadHandle)), //nolint:gosec // G103: NtGetNextThread writes the new thread handle into the pinned threadHandle.
+	)
+	if uint32(r1) != statusSuccess || *threadHandle == 0 {
+		return false
+	}
+	defer func() { _ = windows.CloseHandle(*threadHandle) }()
+	_, err := windows.ResumeThread(*threadHandle)
+	return err == nil
+}
+
+func resumeViaSnapshot(pid int) bool {
+	var (
+		snapshot windows.Handle
+		err      error
+	)
+	for range maxSnapshotRetries {
+		snapshot, err = windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, windows.ERROR_BAD_LENGTH) {
+			return false
+		}
+	}
 	if err != nil {
 		return false
 	}
@@ -80,7 +145,7 @@ func resume(pid int) bool {
 
 // Release closes the job handle. Closing it does not kill the job.
 func Release(p *os.Process) {
-	if v, ok := Jobs.LoadAndDelete(p.Pid); ok {
+	if v, ok := Jobs.LoadAndDelete(p); ok {
 		_ = windows.CloseHandle(v.(windows.Handle))
 	}
 }
@@ -88,7 +153,7 @@ func Release(p *os.Process) {
 // MayHoldOutput reports whether a process of the child's job is still alive, and so may still hold the output pipe. Every descendant joins the job
 // and cannot break away (the job does not allow it), so an empty job means every write end is closed. Without a job it reports true.
 func MayHoldOutput(p *os.Process) bool {
-	v, ok := Jobs.Load(p.Pid)
+	v, ok := Jobs.Load(p)
 	if !ok {
 		return true
 	}

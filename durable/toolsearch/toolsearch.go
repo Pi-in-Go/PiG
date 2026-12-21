@@ -15,10 +15,10 @@ import (
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/ai"
-	cm "github.com/Pi-in-Go/PiG/codemode"
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/harness"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
+	"github.com/Pi-in-Go/PiG/internal/toolcatalog"
 )
 
 // ToolName is the name of the tool_search tool.
@@ -86,20 +86,20 @@ func CreateTool() *durable.ToolRegistration {
 				return durable.ToolExecutionResult{}, err
 			}
 			candidates := agent.Deferred
-			tools := make([]cm.DiscoveryTool, len(candidates))
+			tools := make([]toolcatalog.DiscoveryTool, len(candidates))
 			for i, tool := range candidates {
 				params, err := tool.ParametersJSON()
 				if err != nil {
 					return durable.ToolExecutionResult{}, err
 				}
-				tools[i] = cm.DiscoveryTool{
+				tools[i] = toolcatalog.DiscoveryTool{
 					Name:        tool.Name,
 					Description: tool.Description,
 					InputSchema: params,
 				}
 			}
 			//portlint:allow numbers limit is a positive integer decoded from JSON, so finite; SearchCatalog's slice keeps every document past MaxInt32
-			found := cm.SearchCatalog(cm.DiscoveryCatalog{Tools: tools}, input.Query, int(min(limit, math.MaxInt32)), nil)
+			found := toolcatalog.SearchCatalog(toolcatalog.DiscoveryCatalog{Tools: tools}, input.Query, int(min(limit, math.MaxInt32)), nil)
 			loaded := make([]string, len(found))
 			for i, tool := range found {
 				loaded[i] = tool.Name

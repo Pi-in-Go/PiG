@@ -555,7 +555,6 @@ func TestFollowAnAttachmentArrivingAfterTheSourceWasDetachedIsDetachedAtOnce(t *
 // Own test, mirrors follow.test.ts › GC › a source its runtime ended is still detached at the object's end, then
 // collected.
 func TestFollowASourceItsRuntimeEndedIsStillDetachedAtTheObjectsEndThenCollected(t *testing.T) {
-	t.Parallel()
 	h := newMemberHarness(t)
 	a := newFollowRuntime(h.loop)
 	ref := func() weak.Pointer[followSource] {
@@ -576,7 +575,6 @@ func TestFollowASourceItsRuntimeEndedIsStillDetachedAtTheObjectsEndThenCollected
 // Own test, mirrors follow.test.ts › GC › an ended object's followed sources are collected, and their observers
 // detached.
 func TestFollowAnEndedObjectsFollowedSourcesAreCollectedAndTheirObserversDetached(t *testing.T) {
-	t.Parallel()
 	h := newMemberHarness(t)
 	a := newFollowRuntime(h.loop)
 	ref := func() weak.Pointer[followSource] {
@@ -1013,7 +1011,6 @@ func followSourcesOf(runtimes ...*followRuntime) []weak.Pointer[followSource] {
 
 // packages/chord/test/host/follow.test.ts:327 › GC › a source its runtime ended is still detached at the object's end, then collected.
 func TestHostFollowGCASourceItsRuntimeEndedIsStillDetachedAtTheObjectsEndThenCollected(t *testing.T) {
-	t.Parallel()
 	var refs []weak.Pointer[followSource]
 	var a *followRuntime
 	func() {
@@ -1038,7 +1035,6 @@ func TestHostFollowGCASourceItsRuntimeEndedIsStillDetachedAtTheObjectsEndThenCol
 
 // packages/chord/test/host/follow.test.ts:338 › GC › an ended object's followed sources are collected, and their observers detached.
 func TestHostFollowGCAnEndedObjectsFollowedSourcesAreCollectedAndTheirObserversDetached(t *testing.T) {
-	t.Parallel()
 	var refs []weak.Pointer[followSource]
 	var a *followRuntime
 	func() {
@@ -1060,7 +1056,6 @@ func TestHostFollowGCAnEndedObjectsFollowedSourcesAreCollectedAndTheirObserversD
 
 // packages/chord/test/host/follow.test.ts (ERNDL-1289): a live source keeps no first value once a call replaced it.
 func TestHostFollowGCALiveSourceKeepsNoFirstValueOnceACallReplacedIt(t *testing.T) {
-	t.Parallel()
 	a, b, loop := followRuntimes()
 	var firstRef weak.Pointer[delta.JsonObject]
 	var s *followServed
@@ -1080,7 +1075,6 @@ func TestHostFollowGCALiveSourceKeepsNoFirstValueOnceACallReplacedIt(t *testing.
 
 // packages/chord/test/host/follow.test.ts (ERNDL-1289): a follow over a changing source keeps no first value of its attachments once a call replaced it.
 func TestHostFollowOverGCKeepsNoFirstValueOnceReplaced(t *testing.T) {
-	t.Parallel()
 	reg, err := registries.DefineRegistry[any, any]("app.follow.over.gc.reg", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	viewer := exLocal("app.follow.over.gc.viewer", contracts.Params{}, contracts.Mem("a", kmSchema))

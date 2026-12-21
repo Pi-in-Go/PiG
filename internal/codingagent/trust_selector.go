@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -143,6 +144,7 @@ func (m *InteractiveMode) runTrustSelector(options TrustSelectorOptions) (TrustS
 	}
 	selector := NewTrustSelectorComponent(options)
 	m.disposeActiveSelector()
+	defer m.beginNativeUIPrompt(extension.UIPromptKindSelect, "")()
 	previousFocus := m.tuiInst.GetFocusedComponent()
 	m.editorContainer.SetChildren(selector)
 	m.tuiInst.SetFocus(selector)

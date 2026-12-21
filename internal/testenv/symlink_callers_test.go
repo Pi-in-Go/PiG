@@ -174,6 +174,7 @@ var fileSymlinkCallers = map[string]string{
 	"coding/mcpext/storage_create_race_internal_test.go::TestFileAuthStorageBackendCreatesOwnerOnlyAndFollowsDanglingSymlink":                                  "dangling file link; the create must follow the link and create its target file, which a junction cannot express",
 	"coding/discover_extensions_test.go::TestDiscoverExtensionPathsLoadsConfiguredSymlinkToDiscoveredExtensionOnce":                                            "file link; alias.ts links to the discovered extensions/foo.ts file",
 	"internal/codingagent/context_files_symlink_test.go::TestLoadProjectContextFilesSameFileThroughDifferentPaths":                                             "file link; the directory case uses RequireDirectoryLink",
+	"coding/piglet/secrets_hardening_test.go::TestResolveSecretFileHardening":                                                                                  "file link; the test verifies ResolveRequiredSecrets rejects a symlinked secret file (skipped on Windows)",
 }
 
 // Windows-building tests keep Symlink for file links only, so the directory-link behavior they exercise runs on a stock Windows host.

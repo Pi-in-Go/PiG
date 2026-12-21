@@ -116,7 +116,6 @@ func returnedHandlerFinishedInline(loop *Loop) { handlerSettlingAfterItsSection(
 // inline stayed in the index with its work, and the attempt the work captured (the reload cycle's `referent 0 was not
 // collected`). It keeps no such index now: the task is the identity.
 func TestEndingsOnceRanLeaveNothingOfThemInTheHostNorThePacer(t *testing.T) {
-	t.Parallel()
 	const endings = 3
 	const identity = "endings/ran"
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})

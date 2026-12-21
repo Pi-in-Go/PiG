@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -66,10 +68,12 @@ func ResolveRequiredSecrets(ctx context.Context, p *Piglet) (*ResolvedSecrets, e
 		}
 		declaration, exists := declarations[name]
 		if !exists {
+			resolved.Clear()
 			return nil, fmt.Errorf("required secret %q is not declared", name)
 		}
 		value, kind, err := resolveSecretDeclaration(ctx, declaration)
 		if err != nil {
+			resolved.Clear()
 			return nil, fmt.Errorf("resolve secret %q from %s: %w", name, kind, err)
 		}
 		resolved.values[name] = value
@@ -94,7 +98,15 @@ func resolveSecretDeclaration(ctx context.Context, declaration SecretDeclaration
 			}
 			path = filepath.Join(home, strings.TrimPrefix(path, "~/"))
 		}
-		info, err := os.Lstat(path)
+		f, err := openSecretFile(path)
+		if err != nil {
+			if errors.Is(err, errSecretFileNotRegular) {
+				return nil, "file", fmt.Errorf("secret file must be a non-empty owner-only regular file no larger than %d bytes", maxSecretFileBytes)
+			}
+			return nil, "file", fmt.Errorf("secret file is unavailable")
+		}
+		defer func() { _ = f.Close() }()
+		info, err := f.Stat() //perf:ok secret file owner/size check on opened fd
 		if err != nil {
 			return nil, "file", fmt.Errorf("secret file is unavailable")
 		}
@@ -102,9 +114,12 @@ func resolveSecretDeclaration(ctx context.Context, declaration SecretDeclaration
 		if err != nil || !ownerOnly || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxSecretFileBytes {
 			return nil, "file", fmt.Errorf("secret file must be a non-empty owner-only regular file no larger than %d bytes", maxSecretFileBytes)
 		}
-		value, err := os.ReadFile(path)
+		value, err := io.ReadAll(io.LimitReader(f, maxSecretFileBytes+1))
 		if err != nil {
 			return nil, "file", fmt.Errorf("secret file could not be read")
+		}
+		if len(value) > maxSecretFileBytes {
+			return nil, "file", fmt.Errorf("secret file must be a non-empty owner-only regular file no larger than %d bytes", maxSecretFileBytes)
 		}
 		value = []byte(strings.TrimSuffix(string(value), "\n"))
 		if len(value) == 0 {
@@ -127,6 +142,9 @@ func resolvedSecretEnvironmentName(name string) string {
 // RuntimeEnvironment carries resolved logical values into a verified inner Pig
 // process without exposing values on argv. Keys reveal no logical names.
 func (r *ResolvedSecrets) RuntimeEnvironment() (map[string]string, error) {
+	if r == nil {
+		return map[string]string{}, nil
+	}
 	environment := make(map[string]string, len(r.values))
 	for name, value := range r.values {
 		if strings.ContainsRune(string(value), '\x00') || strings.ContainsAny(string(value), "\r\n") {
@@ -144,8 +162,12 @@ func (r *ResolvedSecrets) AgentEnvironment(p *Piglet) (map[string]string, error)
 	if p == nil || p.AgentEnv == nil {
 		return environment, nil
 	}
+	var values map[string][]byte
+	if r != nil {
+		values = r.values
+	}
 	for _, binding := range p.AgentEnv.Secrets {
-		value, exists := r.values[binding.SecretRef]
+		value, exists := values[binding.SecretRef]
 		if !exists {
 			return nil, fmt.Errorf("agent environment secret %q was not resolved", binding.SecretRef)
 		}

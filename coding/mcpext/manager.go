@@ -74,11 +74,15 @@ func exposureDescription(exposure extension.McpExposure) string {
 
 // attentionRank orders the servers that need the user first.
 // upstream: packages/coding-agent/src/extensions/mcp/index.ts:138-152
-func (e *Extension) attentionRank(s *server) int {
-	if !s.enabled() {
+func attentionRank(entry McpServerEntry, conn *Connection) int {
+	if !entryEnabled(entry) {
 		return 5
 	}
-	switch e.connectionState(s) {
+	var state ServerState
+	if conn != nil {
+		state = conn.State()
+	}
+	switch state {
 	case StateNeedsAuth:
 		return 0
 	case StateFailed:
@@ -107,27 +111,35 @@ func (e *Extension) notices() string { return strings.Join(e.Notices(), "\n") }
 // serversMenu lists every server.
 // upstream: packages/coding-agent/src/extensions/mcp/index.ts:526-544
 func (e *Extension) serversMenu() McpMenu {
+	type serverSnapshot struct {
+		entry McpServerEntry
+		conn  *Connection
+	}
 	e.mu.Lock()
-	servers := slices.Clone(e.servers)
+	servers := make([]serverSnapshot, len(e.servers))
+	for i, s := range e.servers {
+		servers[i] = serverSnapshot{entry: s.entry, conn: s.connection.Load()}
+	}
 	e.mu.Unlock()
-	slices.SortStableFunc(servers, func(a, b *server) int {
-		if rank := e.attentionRank(a) - e.attentionRank(b); rank != 0 {
+	slices.SortStableFunc(servers, func(a, b serverSnapshot) int {
+		if rank := attentionRank(a.entry, a.conn) - attentionRank(b.entry, b.conn); rank != 0 {
 			return rank
 		}
 		return localecompare.Compare(a.entry.Name, b.entry.Name)
 	})
 	items := make([]McpMenuItem, len(servers))
-	for i, s := range servers {
-		scope := s.entry.Scope
+	for i, snap := range servers {
+		entry, conn := snap.entry, snap.conn
+		scope := entry.Scope
 		if scope == "" {
-			scope = s.entry.Source
+			scope = entry.Source
 		}
-		if s.entry.Override != "" {
+		if entry.Override != "" {
 			scope = "global, project override"
 		}
 		items[i] = McpMenuItem{
-			Value: s.entry.Name, Label: s.entry.Name,
-			Description: fmt.Sprintf("%s · %s · %s", describeState(s, true), exposureOf(s.entry), scope),
+			Value: entry.Name, Label: entry.Name,
+			Description: fmt.Sprintf("%s · %s · %s", describeState(entry, conn, true), exposureOf(entry), scope),
 		}
 	}
 	return McpMenu{
@@ -164,7 +176,7 @@ func (e *Extension) serverMenu(name string) McpMenu {
 	if connection != nil {
 		state = connection.State()
 	}
-	if !s.enabled() {
+	if !entryEnabled(entry) {
 		items = append(items, McpMenuItem{Value: "enable", Label: "Enable", Description: saved})
 		if inProject {
 			items = append(items, McpMenuItem{Value: "enable-project", Label: "Enable in this project", Description: inProjectSaved})
@@ -204,7 +216,7 @@ func (e *Extension) serverMenu(name string) McpMenu {
 	if entry.Override != "" {
 		details = append(details, "project override: "+entry.Override)
 	}
-	details = append(details, "State: "+describeState(s, false))
+	details = append(details, "State: "+describeState(entry, connection, false))
 	var errorLines []string
 	if message != "" {
 		errorLines = append(errorLines, message)
@@ -225,8 +237,11 @@ func (e *Extension) serverMenu(name string) McpMenu {
 // showTools lists the tools a server offers.
 // upstream: packages/coding-agent/src/extensions/mcp/index.ts:599-618
 func (e *Extension) showTools(ctx context.Context, ui McpUi, s *server) {
-	exposure := exposureOf(s.entry)
-	overridden := s.entry.Config.ToolExposure != nil && len(s.entry.Config.ToolExposure.Keys()) > 0
+	e.mu.Lock()
+	initialEntry := s.entry
+	e.mu.Unlock()
+	exposure := exposureOf(initialEntry)
+	overridden := initialEntry.Config.ToolExposure != nil && len(initialEntry.Config.ToolExposure.Keys()) > 0
 	ui.Menu(ctx, func() McpMenu {
 		details := "Exposure " + string(exposure) + ": unreachable"
 		if exposure != extension.McpExposureHidden {
@@ -237,11 +252,12 @@ func (e *Extension) showTools(ctx context.Context, ui McpUi, s *server) {
 		}
 		var items []McpMenuItem
 		e.mu.Lock()
+		entry := s.entry
 		connection := s.connection.Load()
 		e.mu.Unlock()
 		if connection != nil {
 			for _, tool := range connection.Tools() {
-				toolExposure := extension.GetMcpToolExposure(s.entry.Config, tool.Name)
+				toolExposure := extension.GetMcpToolExposure(entry.Config, tool.Name)
 				description := firstLine(tool.Description)
 				if toolExposure != exposure {
 					description = "[" + string(toolExposure) + "] " + description
@@ -249,22 +265,28 @@ func (e *Extension) showTools(ctx context.Context, ui McpUi, s *server) {
 				items = append(items, McpMenuItem{Value: tool.Name, Label: tool.Name, Description: description})
 			}
 		}
-		return McpMenu{Title: "Tools of " + s.entry.Name, Details: details, Items: items, Empty: "The server offers no tools.", ConfirmLabel: "back", CancelLabel: "back"}
+		return McpMenu{Title: "Tools of " + entry.Name, Details: details, Items: items, Empty: "The server offers no tools.", ConfirmLabel: "back", CancelLabel: "back"}
 	}, nil)
 }
 
 // chooseExposure asks for the exposure of a server and saves a different choice. It returns a message for a failure.
 // upstream: packages/coding-agent/src/extensions/mcp/index.ts:620-641
 func (e *Extension) chooseExposure(ctx context.Context, ui McpUi, s *server) string {
-	current := exposureOf(s.entry)
+	e.mu.Lock()
+	initialEntry := s.entry
+	e.mu.Unlock()
+	current := exposureOf(initialEntry)
 	choice, ok := ui.Menu(ctx, func() McpMenu {
-		target := s.entry.Source
-		if s.entry.Override != "" {
-			target = s.entry.Override
+		e.mu.Lock()
+		entry := s.entry
+		e.mu.Unlock()
+		target := entry.Source
+		if entry.Override != "" {
+			target = entry.Override
 		}
 		details := "Saved to " + target + "."
-		if s.entry.Scope == "extension" {
-			details = "Applies to this session; the server is registered by " + s.entry.Source + "."
+		if entry.Scope == "extension" {
+			details = "Applies to this session; the server is registered by " + entry.Source + "."
 		}
 		items := make([]McpMenuItem, len(exposureDescriptions))
 		for i, d := range exposureDescriptions {
@@ -274,12 +296,12 @@ func (e *Extension) chooseExposure(ctx context.Context, ui McpUi, s *server) str
 			}
 			items[i] = McpMenuItem{Value: string(d.exposure), Label: mark + string(d.exposure), Description: d.description}
 		}
-		return McpMenu{Title: "Exposure of " + s.entry.Name, Details: details, Items: items, Selected: string(current), ConfirmLabel: "save", CancelLabel: "back"}
+		return McpMenu{Title: "Exposure of " + entry.Name, Details: details, Items: items, Selected: string(current), ConfirmLabel: "save", CancelLabel: "back"}
 	}, nil)
 	if !ok || choice == string(current) {
 		return ""
 	}
-	return e.SetExposure(s.entry.Name, extension.McpExposure(choice))
+	return e.SetExposure(initialEntry.Name, extension.McpExposure(choice))
 }
 
 // runInBackground keeps the subscribed menu usable while a connection opens or closes. begin runs at once; the
@@ -311,8 +333,8 @@ func (e *Extension) runInBackground(ec EventContext, s *server, begin func() fun
 // credentials could not be removed, which ends the manager.
 // upstream: packages/coding-agent/src/extensions/mcp/index.ts:runAction
 func (e *Extension) runAction(ctx context.Context, ui McpUi, ec EventContext, s *server, action string) error {
-	name := s.entry.Name
 	e.mu.Lock()
+	name := s.entry.Name
 	session := e.session
 	e.mu.Unlock()
 	var message string

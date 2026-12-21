@@ -852,7 +852,6 @@ func reloadContainsKind(kinds []HostErrorKind, kind HostErrorKind) bool {
 // --- reload: GC -----------------------------------------------------------------------------------------------------------
 
 func TestReloadGCCollectsARestartsOldAttemptAndItsClosuresOnceItEnded(t *testing.T) {
-	t.Parallel()
 	held := newReloadGate()
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error { return reloadServePure(t, h, "v1", 1, reloadGates(held)) }, loadedOptions{})
 	defer closeHosts(t, host)
@@ -874,7 +873,6 @@ func TestReloadGCCollectsARestartsOldAttemptAndItsClosuresOnceItEnded(t *testing
 }
 
 func TestReloadGCCollectsARemovedTypesObjectsItsProviderItsRegistryEntriesAndTheOldFacetsCode(t *testing.T) {
-	t.Parallel()
 	names, err := registries.DefineRegistry[any, any]("app.names", registries.DefineRegistryOptions{Version: 1})
 	must(t, err)
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})

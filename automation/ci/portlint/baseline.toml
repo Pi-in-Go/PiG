@@ -2979,12 +2979,6 @@ snippet = "delay := time.Duration(math.Pow(2, float64(attempt))) * time.Second"
 check = "numbers"
 file = "ai/provider_retry.go"
 func = "validateServerRetryDelay"
-snippet = "head: fmt.Sprintf(\"Server requested %ds retry delay (max: %ds)\", int(math.Ceil(delayMs/1000)), int(math.Ceil(float64(maxDelayMs)/1000))),"
-
-[[hit]]
-check = "numbers"
-file = "ai/provider_retry.go"
-func = "validateServerRetryDelay"
 snippet = "return time.Duration(delayMs) * time.Millisecond, nil"
 
 [[hit]]

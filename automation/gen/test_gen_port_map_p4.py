@@ -182,7 +182,7 @@ class GenPortMapP4Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             main_repo, upstream, piggy, pin = make_fixture(
                 pathlib.Path(tmp),
-                upstream_files=["apps/p4/src/a.ts", "apps/p4/src/b.ts"],
+                upstream_files=["apps/p4/src/a.ts", "apps/p4/src/b.ts", "apps/p4/src/c.ts"],
                 go_files=[],
                 feature_rows=[
                     {
@@ -197,14 +197,23 @@ class GenPortMapP4Tests(unittest.TestCase):
                         "status": "host",
                         "piglet": "github.com/MichaelKinsy/PiG/ai",
                     },
+                    {
+                        "id": "f3",
+                        "upstream": "apps/p4/src/c.ts:1",
+                        "status": "host",
+                        "piglet": "github.com/Pi-in-Go/PiG/coding/piglet/secrets.go:1",
+                    },
                 ],
             )
             (main_repo / "chord" / "nextnode" / "app").mkdir(parents=True)
             (main_repo / "chord" / "nextnode" / "app" / "worker.go").write_text("package app\n", encoding="utf-8")
             (main_repo / "ai").mkdir()
+            (main_repo / "coding" / "piglet").mkdir(parents=True)
+            (main_repo / "coding" / "piglet" / "secrets.go").write_text("package piglet\n", encoding="utf-8")
             rendered = gen.generate(upstream, piggy, pin, repo_root=main_repo)
             self.assertIn("| `apps/p4/src/a.ts` | (not applicable / host-provided) | n/a |", rendered)
             self.assertIn("| `apps/p4/src/b.ts` | (not applicable / host-provided) | n/a |", rendered)
+            self.assertIn("| `apps/p4/src/c.ts` | (not applicable / host-provided) | n/a |", rendered)
 
     def test_go_target_escaping_piggy_via_dotdot_or_symlink_fails(self):
         with tempfile.TemporaryDirectory() as tmp:

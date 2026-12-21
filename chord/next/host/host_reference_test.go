@@ -433,7 +433,6 @@ func TestGC10000CallsOnOneReferenceRetainFlatMemory(t *testing.T) {
 
 // reference.test.ts › GC › a released reference keeps neither its contract nor its object.
 func TestGCAReleasedReferenceKeepsNeitherItsContractNorItsObject(t *testing.T) {
-	t.Parallel()
 	var objects []weak.Pointer[attempt]
 	var mu sync.Mutex
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -471,7 +470,6 @@ func TestGCAReleasedReferenceKeepsNeitherItsContractNorItsObject(t *testing.T) {
 
 // reference.test.ts › GC › a released reference whose state was read keeps no host.
 func TestGCAReleasedReferenceWhoseStateWasReadKeepsNoHost(t *testing.T) {
-	t.Parallel()
 	var reference *Reference
 	var hosts []weak.Pointer[chordHost]
 	func() {
@@ -506,7 +504,6 @@ func TestGCAReleasedReferenceWhoseStateWasReadKeepsNoHost(t *testing.T) {
 // reference.test.ts › GC › a released reference whose state was read after a failure keeps neither the failure's error nor
 // the host.
 func TestGCAReleasedReferenceWhoseStateWasReadAfterAFailureKeepsNeitherTheFailuresErrorNorTheHost(t *testing.T) {
-	t.Parallel()
 	var reference *Reference
 	var errs []weak.Pointer[data.ChordError]
 	var hosts []weak.Pointer[chordHost]
@@ -539,7 +536,6 @@ func TestGCAReleasedReferenceWhoseStateWasReadAfterAFailureKeepsNeitherTheFailur
 // reference.test.ts › GC › a hold released while it waits unbound keeps nothing: the reference and its contract leave the
 // index and its clock.
 func TestGCAHoldReleasedWhileItWaitsUnboundKeepsNothingTheReferenceAndItsContractLeaveTheIndexAndItsClock(t *testing.T) {
-	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	mustLoad(t)(host.Load(nil, background))
 	var references []weak.Pointer[Reference]
@@ -565,7 +561,6 @@ func TestGCAHoldReleasedWhileItWaitsUnboundKeepsNothingTheReferenceAndItsContrac
 // reference.test.ts › GC › a released hold keeps neither its object, nor its state's watches, nor a remote object without a
 // link.
 func TestGCAReleasedHoldKeepsNeitherItsObjectNorItsStatesWatchesNorARemoteObjectWithoutALink(t *testing.T) {
-	t.Parallel()
 	var mu sync.Mutex
 	var objects []weak.Pointer[attempt]
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -1337,7 +1332,6 @@ func TestKeyedStateMembersAWatchKeySettlingAfterItsReferenceWasReleasedIsEndedAt
 // reference.test.ts › keyed state members (slice 6a §12) › a retained released factory reference keeps no provider: its
 // at(key) drops the source.
 func TestKeyedStateMembersARetainedReleasedFactoryReferenceKeepsNoProviderItsAtKeyDropsTheSource(t *testing.T) {
-	t.Parallel()
 	var objects []weak.Pointer[chordObject]
 	var n *refNotes
 	func() {
@@ -1470,7 +1464,6 @@ func (r *releasingTarget) unhold(holder holder) {}
 // reference again; Go cannot wrap a method, so the binding binds to a target whose `hold` releases it, the same call
 // sequence inside `bind`.
 func TestABindingReleasedWhileItBindsFixRound5EndsCleanlyWhenItsObjectsHoldReleasesItAtOnceKeepingNothingSol(t *testing.T) {
-	t.Parallel()
 	host := refLoadCounter(t)
 	h := host.(*chordHost)
 	var released weak.Pointer[Reference]
@@ -1607,7 +1600,6 @@ func (l *erndl1476GateLink) sentOf(kind string) []string {
 }
 
 func TestHoldDeclaredFollowSetERNDL1476(t *testing.T) {
-	t.Parallel()
 	panel := mustContract(contracts.Remote("app.declared", contracts.RemoteDeclaration{
 		Version:     1,
 		Params:      contracts.Params{},
@@ -1923,7 +1915,6 @@ func TestHoldDeclaredFollowSetERNDL1476(t *testing.T) {
 }
 
 func TestFollowMembersLeaseERNDL1476(t *testing.T) {
-	t.Parallel()
 	board := mustContract(contracts.Remote("app.lease-board", contracts.RemoteDeclaration{
 		Version:     1,
 		Params:      contracts.Params{},

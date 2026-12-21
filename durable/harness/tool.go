@@ -19,11 +19,11 @@ import (
 	chordctx "github.com/Pi-in-Go/PiG/chord/context"
 	"github.com/Pi-in-Go/PiG/chord/delta"
 	"github.com/Pi-in-Go/PiG/chord/output"
-	cm "github.com/Pi-in-Go/PiG/codemode"
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/env"
 	"github.com/Pi-in-Go/PiG/durable/session"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
+	"github.com/Pi-in-Go/PiG/internal/toolcatalog"
 	"github.com/Pi-in-Go/PiG/telemetry"
 )
 
@@ -689,7 +689,7 @@ func findTool(ctx context.Context, runtime toolRuntime, input ToolTaskInput, nam
 		}
 		return nil, nil
 	}
-	found, ok := cm.FindToolNamed(toolsUnder(agent.Callable, input.Namespace), func(t *durable.ToolRegistration) string { return t.Name }, name)
+	found, ok := toolcatalog.FindToolNamed(toolsUnder(agent.Callable, input.Namespace), func(t *durable.ToolRegistration) string { return t.Name }, name)
 	if !ok {
 		return nil, nil
 	}

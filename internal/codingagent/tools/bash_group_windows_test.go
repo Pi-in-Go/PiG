@@ -65,7 +65,7 @@ func TestWin_KillTrackedProcessGroupsReapsJobDescendants(t *testing.T) {
 	}
 	attachProcessGroup(cmd.Process)
 	t.Cleanup(func() { releaseProcessGroup(cmd.Process) })
-	v, ok := bashJobs.Load(cmd.Process.Pid)
+	v, ok := bashJobs.Load(cmd.Process)
 	if !ok {
 		t.Fatal("the shell was not assigned to a job")
 	}
@@ -124,7 +124,7 @@ func TestWin_KillTrackedProcessGroupsBoundedExit(t *testing.T) {
 		_, _ = cmd.Process.Wait()
 		releaseProcessGroup(cmd.Process)
 	})
-	v, ok := bashJobs.Load(cmd.Process.Pid)
+	v, ok := bashJobs.Load(cmd.Process)
 	if !ok {
 		t.Fatal("the shell was not assigned to a job")
 	}

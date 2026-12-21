@@ -405,7 +405,6 @@ func TestReferenceSourceAWatchOpenedOnAFailedMemberStartsAtItsLastGoodValueAndGe
 // Own test, mirrors reference-source.test.ts › member sources and memory › a failed attempt is collected after a retry while
 // the object, its member source and a retained watch live.
 func TestReferenceSourceAFailedAttemptIsCollectedAfterARebindWhileTheMemberSourceAndARetainedWatchLive(t *testing.T) {
-	t.Parallel()
 	h := newMemberHarness(t)
 	second := newMemberDoc(h.batch, memberCount(0))
 	next, _ := h.counting(t, second, -1)
@@ -431,7 +430,6 @@ func TestReferenceSourceAFailedAttemptIsCollectedAfterARebindWhileTheMemberSourc
 // Own test, mirrors reference-source.test.ts › member sources and memory › an ended object's member sources are collected
 // with it.
 func TestReferenceSourceAnEndedObjectsMemberSourcesAreCollectedWithIt(t *testing.T) {
-	t.Parallel()
 	h := newMemberHarness(t)
 	ref := func() weak.Pointer[referenceSource] {
 		doc := newMemberDoc(h.batch, memberCount(0))
@@ -1312,7 +1310,6 @@ func TestHostReferenceSourceAnEndedObjectsMembersReExposedKeepTheLastValueAWatch
 // reference-source.test.ts › member sources and memory › a failed attempt is collected after a retry while the object, its
 // member source and a retained watch live.
 func TestHostReferenceSourceAFailedAttemptIsCollectedAfterARetryWhileTheObjectItsMemberSourceAndARetainedWatchLive(t *testing.T) {
-	t.Parallel()
 	var mu sync.Mutex
 	var attempts []weak.Pointer[attempt]
 	host, _ := loaded(t, func(h FacetHost, _ FacetSelf) error {
@@ -1355,7 +1352,6 @@ func TestHostReferenceSourceAFailedAttemptIsCollectedAfterARetryWhileTheObjectIt
 
 // reference-source.test.ts › member sources and memory › an ended object's member sources are collected with it.
 func TestHostReferenceSourceAnEndedObjectsMemberSourcesAreCollectedWithIt(t *testing.T) {
-	t.Parallel()
 	var refs []weak.Pointer[referenceSource]
 	func() {
 		s := msServe(t, loadedOptions{})
@@ -1373,7 +1369,6 @@ func TestHostReferenceSourceAnEndedObjectsMemberSourcesAreCollectedWithIt(t *tes
 // reference-source.test.ts › what a reference keeps (decision "References are the only indirection") › keeps nothing of an
 // ended instance while it waits with an open watch, its failure's error included.
 func TestHostReferenceSourceWhatAReferenceKeepsKeepsNothingOfAnEndedInstanceWhileItWaitsWithAnOpenWatchItsFailuresErrorIncluded(t *testing.T) {
-	t.Parallel()
 	count := mustContract(contracts.Local("app.kept", contracts.LocalDeclaration{
 		Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))
@@ -1524,7 +1519,6 @@ func TestHostReferenceSourceAReferenceKeepsTheLastValuesOfItsAttachedInstancesVa
 // reference-source.test.ts › a failed object lets its ended instance go (final review) › collects the instance while a
 // reference keeps its last value with an open watch (Astra, GC).
 func TestHostReferenceSourceAFailedObjectLetsItsEndedInstanceGoCollectsTheInstanceWhileAReferenceKeepsItsLastValueWithAnOpenWatchAstraGC(t *testing.T) {
-	t.Parallel()
 	typ := mustContract(contracts.Local("app.failed-gc", contracts.LocalDeclaration{
 		Params: contracts.Params{}, Version: 1, Members: []contracts.LocalEntry{contracts.Mem("n", contracts.Int())},
 	}))

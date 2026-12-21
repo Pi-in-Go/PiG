@@ -155942,9 +155942,9 @@
       "id": "pkg:codemode/.#comparableName",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:2c5711076de47e3071feafc9df9bc4361db043a7323d7c33061f96e9fdd38f74",
-      "rationale": "Derived by the interface gap detector: comparableName is Go codemode/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: comparableName is Go internal/toolcatalog/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
-        "codemode/names.go#ComparableName"
+        "internal/toolcatalog/names.go#ComparableName"
       ],
       "layers": {
         "behavior": "complete",
@@ -155952,19 +155952,19 @@
         "shape": "complete"
       },
       "production": [
-        "call:codemode/names.go#ComparableName"
+        "call:internal/toolcatalog/names.go#ComparableName"
       ],
       "evidence": [
-        "reach:codemode/names.go#ComparableName"
+        "reach:internal/toolcatalog/names.go#ComparableName"
       ]
     },
     {
       "id": "pkg:codemode/.#comparableName::call:0",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:259f42eae69e3720be5ce3afff4ed28490f8046448cd462ca10a4cc25282fa92",
-      "rationale": "Derived by the interface gap detector: comparableName::call:0 is Go codemode/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: comparableName::call:0 is Go internal/toolcatalog/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
-        "codemode/names.go#ComparableName"
+        "internal/toolcatalog/names.go#ComparableName"
       ],
       "layers": {
         "behavior": "complete",
@@ -155972,10 +155972,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:codemode/names.go#ComparableName"
+        "call:internal/toolcatalog/names.go#ComparableName"
       ],
       "evidence": [
-        "reach:codemode/names.go#ComparableName"
+        "reach:internal/toolcatalog/names.go#ComparableName"
       ]
     },
     {
@@ -159984,9 +159984,9 @@
       "id": "pkg:codemode/cloudflare#comparableName",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:2c5711076de47e3071feafc9df9bc4361db043a7323d7c33061f96e9fdd38f74",
-      "rationale": "Derived by the interface gap detector: comparableName is Go codemode/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: comparableName is Go internal/toolcatalog/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
-        "codemode/names.go#ComparableName"
+        "internal/toolcatalog/names.go#ComparableName"
       ],
       "layers": {
         "behavior": "complete",
@@ -159994,19 +159994,19 @@
         "shape": "complete"
       },
       "production": [
-        "call:codemode/names.go#ComparableName"
+        "call:internal/toolcatalog/names.go#ComparableName"
       ],
       "evidence": [
-        "reach:codemode/names.go#ComparableName"
+        "reach:internal/toolcatalog/names.go#ComparableName"
       ]
     },
     {
       "id": "pkg:codemode/cloudflare#comparableName::call:0",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:259f42eae69e3720be5ce3afff4ed28490f8046448cd462ca10a4cc25282fa92",
-      "rationale": "Derived by the interface gap detector: comparableName::call:0 is Go codemode/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: comparableName::call:0 is Go internal/toolcatalog/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
-        "codemode/names.go#ComparableName"
+        "internal/toolcatalog/names.go#ComparableName"
       ],
       "layers": {
         "behavior": "complete",
@@ -160014,10 +160014,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:codemode/names.go#ComparableName"
+        "call:internal/toolcatalog/names.go#ComparableName"
       ],
       "evidence": [
-        "reach:codemode/names.go#ComparableName"
+        "reach:internal/toolcatalog/names.go#ComparableName"
       ]
     },
     {
@@ -162240,9 +162240,9 @@
       "id": "pkg:codemode/names#comparableName",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:4775c8f2f40a2de772237e30c00d6c7385cf494098db62713eade91c3c912d3d",
-      "rationale": "Derived by the interface gap detector: comparableName is Go codemode/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: comparableName is Go internal/toolcatalog/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
-        "codemode/names.go#ComparableName"
+        "internal/toolcatalog/names.go#ComparableName"
       ],
       "layers": {
         "behavior": "complete",
@@ -162250,19 +162250,19 @@
         "shape": "complete"
       },
       "production": [
-        "call:codemode/names.go#ComparableName"
+        "call:internal/toolcatalog/names.go#ComparableName"
       ],
       "evidence": [
-        "reach:codemode/names.go#ComparableName"
+        "reach:internal/toolcatalog/names.go#ComparableName"
       ]
     },
     {
       "id": "pkg:codemode/names#comparableName::call:0",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:259f42eae69e3720be5ce3afff4ed28490f8046448cd462ca10a4cc25282fa92",
-      "rationale": "Derived by the interface gap detector: comparableName::call:0 is Go codemode/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: comparableName::call:0 is Go internal/toolcatalog/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
-        "codemode/names.go#ComparableName"
+        "internal/toolcatalog/names.go#ComparableName"
       ],
       "layers": {
         "behavior": "complete",
@@ -162270,10 +162270,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:codemode/names.go#ComparableName"
+        "call:internal/toolcatalog/names.go#ComparableName"
       ],
       "evidence": [
-        "reach:codemode/names.go#ComparableName"
+        "reach:internal/toolcatalog/names.go#ComparableName"
       ]
     },
     {
@@ -164566,9 +164566,9 @@
       "id": "pkg:codemode/portable#comparableName",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:2c5711076de47e3071feafc9df9bc4361db043a7323d7c33061f96e9fdd38f74",
-      "rationale": "Derived by the interface gap detector: comparableName is Go codemode/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: comparableName is Go internal/toolcatalog/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
-        "codemode/names.go#ComparableName"
+        "internal/toolcatalog/names.go#ComparableName"
       ],
       "layers": {
         "behavior": "complete",
@@ -164576,19 +164576,19 @@
         "shape": "complete"
       },
       "production": [
-        "call:codemode/names.go#ComparableName"
+        "call:internal/toolcatalog/names.go#ComparableName"
       ],
       "evidence": [
-        "reach:codemode/names.go#ComparableName"
+        "reach:internal/toolcatalog/names.go#ComparableName"
       ]
     },
     {
       "id": "pkg:codemode/portable#comparableName::call:0",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:259f42eae69e3720be5ce3afff4ed28490f8046448cd462ca10a4cc25282fa92",
-      "rationale": "Derived by the interface gap detector: comparableName::call:0 is Go codemode/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: comparableName::call:0 is Go internal/toolcatalog/names.go#ComparableName (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
-        "codemode/names.go#ComparableName"
+        "internal/toolcatalog/names.go#ComparableName"
       ],
       "layers": {
         "behavior": "complete",
@@ -164596,10 +164596,10 @@
         "shape": "complete"
       },
       "production": [
-        "call:codemode/names.go#ComparableName"
+        "call:internal/toolcatalog/names.go#ComparableName"
       ],
       "evidence": [
-        "reach:codemode/names.go#ComparableName"
+        "reach:internal/toolcatalog/names.go#ComparableName"
       ]
     },
     {

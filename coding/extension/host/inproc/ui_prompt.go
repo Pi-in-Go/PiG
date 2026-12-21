@@ -16,7 +16,10 @@ import (
 // upstream: runner.ts uiPromptDepth, activeUIPrompt, withUIPrompt, and
 // emitUIPromptEvent. Only the outermost prompt reports: nested prompts
 // raise the depth without an event, and the end event repeats the kind and
-// title the start event carried.
+// title the start event carried. Exception: when the outer prompt is
+// kind=custom (e.g. a non-capturing full-screen overlay), a nested dialog or
+// native editor-slot selector still reports its own start/end pair so the
+// overlay can yield while the nested prompt is open and restore when it closes.
 //
 // Async contract: upstream queues `void emit(event)` in a microtask. The runner
 // launches notifications in FIFO order but never waits for a prior emission's
@@ -24,13 +27,15 @@ import (
 // runner cancels all emission contexts when invalidated; a handler may finish
 // after another event's handler, just as upstream async callbacks can.
 type uiPromptTracker struct {
-	mu       sync.Mutex
-	depth    int
-	active   uiPrompt
-	pending  []any
-	draining bool
-	ctx      context.Context
-	cancel   context.CancelFunc
+	mu           sync.Mutex
+	depth        int
+	active       uiPrompt
+	nestedDepth  int
+	nestedActive uiPrompt
+	pending      []any
+	draining     bool
+	ctx          context.Context
+	cancel       context.CancelFunc
 	// enqueued counts the events queued and admitted the events whose handlers were invoked; waiters wait for admitted to reach a count.
 	enqueued int
 	admitted int
@@ -62,12 +67,25 @@ type uiPrompt struct {
 func (r *Runner) BeginUIPrompt(kind extension.UIPromptKind, title string) (end func()) {
 	t := &r.uiPrompts
 	t.mu.Lock()
-	t.depth++
-	if t.depth == 1 {
+	nested := false
+	switch {
+	case t.depth == 0:
+		t.depth = 1
 		t.active = uiPrompt{kind: kind, title: title}
 		r.enqueueUIPromptLocked(extension.UIPromptStartEvent{
 			Type: "ui_prompt_start", Reason: "ui_prompt", Kind: kind, Title: title,
 		})
+	case t.active.kind == extension.UIPromptKindCustom && kind != extension.UIPromptKindCustom:
+		nested = true
+		t.nestedDepth++
+		if t.nestedDepth == 1 {
+			t.nestedActive = uiPrompt{kind: kind, title: title}
+			r.enqueueUIPromptLocked(extension.UIPromptStartEvent{
+				Type: "ui_prompt_start", Reason: "ui_prompt", Kind: kind, Title: title,
+			})
+		}
+	default:
+		t.depth++
 	}
 	t.mu.Unlock()
 
@@ -76,6 +94,19 @@ func (r *Runner) BeginUIPrompt(kind extension.UIPromptKind, title string) (end f
 		once.Do(func() {
 			t.mu.Lock()
 			defer t.mu.Unlock()
+			if nested {
+				t.nestedDepth--
+				if t.nestedDepth > 0 {
+					return
+				}
+				t.nestedDepth = 0
+				prompt := t.nestedActive
+				t.nestedActive = uiPrompt{}
+				r.enqueueUIPromptLocked(extension.UIPromptEndEvent{
+					Type: "ui_prompt_end", Reason: "ui_prompt", Kind: prompt.kind, Title: prompt.title,
+				})
+				return
+			}
 			t.depth--
 			if t.depth > 0 {
 				return
