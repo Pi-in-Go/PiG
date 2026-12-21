@@ -282,6 +282,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-1e8d260](#bf-1e8d260) | Replaced retired Mistral models `devstral-medium-latest` (default Mistral model in… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-1ea5c18](#bf-1ea5c18) | A `usage` object that an extension supplies is written to the session file as the extension wrote it, as in… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1ed43b3](#bf-1ed43b3) | fix(train): load pig_sdk.tui with the package, run the TS queue check with no runtime, pin three fixture… | PiG's own defect | All platforms | Unreleased |
+| [BF-1ed918](#bf-1ed918) | fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and… | PiG's own defect | All platforms | Unreleased |
 | [BF-1ee7dea](#bf-1ee7dea) | The Mistral request URL for a base URL with a non-special scheme or a host or port the WHATWG parser rejects… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-1eea8f0](#bf-1eea8f0) | `ctx.ui.viewAbilities()` of a Node extension reported no client after a session log sync until the next state… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1f03884](#bf-1f03884) | fix(chord): start a backup over when its remote copy was deleted | PiG's own defect | All platforms | Unreleased |
@@ -1990,7 +1991,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c13e751](#bf-c13e751) | A `before_provider_request` handler of a subprocess extension (Node, Python, Go, Rust, Lisp) now receives the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c1524ce](#bf-c1524ce) | fix(durable/core): a registry change tells the task graph its blocked reasons may have changed | PiG's own defect | All platforms | Unreleased |
 | [BF-c15309d](#bf-c15309d) | fix(sdk): extension SDK calculateCost reports totalFromProvider=false (Pi); chord entries reach the durable… | PiG's own defect | All platforms | Unreleased |
-| [BF-c1ed918](#bf-c1ed918) | fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and… | PiG's own defect | All platforms | Unreleased |
 | [BF-c1fedc2](#bf-c1fedc2) | The durable `read` tool reads a file that grows while it is read, such as an active log, instead of failing… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c1fedc2-2](#bf-c1fedc2-2) | Bounded durable tool output drops a byte-order mark only at the start of byte output, and keeps a U+FEFF at… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c207661](#bf-c207661) | Subprocess extensions registering an OAuth provider no longer panic when resolving credentials… | PiG's own defect | All platforms | 0.9.5 |
@@ -6268,6 +6268,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `1ed43b3d96` (2026-10-21)
+- **Tests:** None recorded.
+
+### BF-1ed918
+
+**fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and args_raw fields
+- **Root cause:** Not recorded.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c1ed91817e` (2026-10-21)
 - **Tests:** None recorded.
 
 ### BF-1ee7dea
@@ -29945,19 +29958,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `c15309d0f4` (2026-10-23)
-- **Tests:** None recorded.
-
-### BF-c1ed918
-
-**fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and…**
-
-- **Source:** PiG's own defect
-- **Symptom:** fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and args_raw fields
-- **Root cause:** Not recorded.
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `c1ed91817e` (2026-10-21)
 - **Tests:** None recorded.
 
 ### BF-c1fedc2
