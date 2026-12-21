@@ -12089,6 +12089,29 @@
       ]
     },
     {
+      "id": "BF-330f1d9",
+      "title": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake`…",
+      "symptom": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).",
+      "rootCause": "scheduleWakeLocked returned early when wakeScheduled was true, discarding intermediate wake snapshots produced while publishWake was still running",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "330f1d9518",
+          "date": "2026-12-21"
+        }
+      ],
+      "tests": [
+        "durable/examples/tool_polls_example_test.go",
+        "durable/harness/scheduler_onwake_queue_test.go"
+      ]
+    },
+    {
       "id": "BF-331ab59",
       "title": "`pig status` reports the agent and project directories by the same resolved path before and after a run…",
       "symptom": "`pig status` reports the agent and project directories by the same resolved path before and after a run creates them.",
