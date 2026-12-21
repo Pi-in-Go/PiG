@@ -1,0 +1,9 @@
+{
+  "id": "pig-hermes",
+  "label": "PiG Hermes",
+  "binary": "pig-hermes",
+  "args": [],
+  "description": "Go port of the Hermes coding agent bound to the Hermes desktop skin",
+  "capabilities": ["cli", "json-stream", "hermes"],
+  "accent": "#4a84fe"
+}

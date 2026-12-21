@@ -120,6 +120,10 @@ func scanRemovedMarkers(root string, roots []string) ([]string, error) {
 				case ".git", ".upstream", ".venv", "artifacts", "bin", "node_modules", "tmp", "vendor":
 					return filepath.SkipDir
 				}
+				// apps/pig-roam is an isolated nested Go module with its own parity ledger (docs/parity/PORT_MAP_P4.md) and proof schema.
+				if rel, relErr := filepath.Rel(root, path); relErr == nil && filepath.ToSlash(rel) == "apps/pig-roam" {
+					return filepath.SkipDir
+				}
 				return nil
 			}
 			if !isTextContractFile(entry.Name()) {
@@ -182,6 +186,10 @@ func scanCandidates(root string) ([]candidate, error) {
 		if entry.IsDir() {
 			switch entry.Name() {
 			case ".git", ".upstream", "bin", "node_modules", "tmp", "vendor":
+				return filepath.SkipDir
+			}
+			// apps/pig-roam is an isolated nested Go module with its own parity ledger (docs/parity/PORT_MAP_P4.md) and proof schema.
+			if rel, relErr := filepath.Rel(root, path); relErr == nil && filepath.ToSlash(rel) == "apps/pig-roam" {
 				return filepath.SkipDir
 			}
 			if filepath.ToSlash(path) == "test/parity/artifacts" {

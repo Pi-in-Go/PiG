@@ -1,3 +1,0 @@
-[submodule "apps/piggy"]
-	path = apps/piggy
-	url = https://github.com/Pi-in-Go/piggy.git

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PiG Roam</title>
+<link rel="icon" type="image/png" href="/logo.png">
+<!-- PiG Brand Tokens: #101c1a / #25c99b -->
+<meta name="theme-color" content="#101c1a">
+<link rel="stylesheet" href="/classic.css">
+</head>
+<body>
+<div class="drawer-backdrop" id="backdrop"></div>
+<div class="workbench" id="workbench">
+  <!-- Left Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-top">
+      <div class="brand-row outer-brand">
+        <div class="brand">
+          <img class="brand-logo" src="/logo.png" alt="PiG">
+          <span>PiG Roam</span>
+        </div>
+        <button class="btn btn-primary" id="newSessionBtn" title="Start a new session">+ New</button>
+      </div>
+      <input class="search-input" id="sessionSearch" type="search" placeholder="Filter sessions and projects...">
+    </div>
+    <div class="sessions-scroll" id="sessionsList"></div>
+  </aside>
+
+  <!-- Center Main Pane -->
+  <main class="main-pane">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="btn btn-icon mobile-only" id="openLeftBtn" title="Sessions">&#9776;</button>
+        <div class="active-meta">
+          <div class="active-harness-title">
+            <select class="backend-select" id="harnessSelect" title="Select backend / harness" aria-label="Backend harness">
+              <option value="">Loading...</option>
+            </select>
+            <span class="badge" id="activeSessionBadge">New Session</span>
+          </div>
+          <div class="active-cwd" id="activeCwd"></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button class="live-pill is-hidden" id="liveReloadPill" title="Chord live plugin reload — click to inspect or apply">
+          <span class="live-dot"></span>
+          <span id="liveReloadLabel">Live Reload</span>
+        </button>
+        <button class="btn btn-icon" id="refreshBtn" title="Refresh runtime, sessions & workspace">&#8635;</button>
+        <button class="btn btn-icon" id="themeBtn" title="Toggle Dark/Light theme">&#9680;</button>
+        <button class="btn" id="terminalBtn" aria-haspopup="dialog">Terminal</button>
+        <button class="btn" id="toggleDockBtn" title="Toggle inspector">Inspector</button>
+      </div>
+    </header>
+
+    <dialog id="terminalDialog" aria-labelledby="terminalStatus">
+      <div class="terminal-toolbar">
+        <strong id="terminalStatus" role="status">Terminal</strong>
+        <button class="btn" id="terminalNew">New</button>
+        <button class="btn" id="terminalAgain" hidden>Again</button>
+        <button class="btn" id="terminalKill">Kill</button>
+        <form method="dialog"><button class="btn">Hide</button></form>
+      </div>
+      <div class="terminal-body">
+        <div id="terminalGrid">
+          <canvas aria-hidden="true"></canvas>
+          <div id="terminalRows" role="log" aria-label="Terminal output" aria-live="off"></div>
+          <textarea id="terminalField" aria-label="Terminal input" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        </div>
+        <div id="terminalSplitter" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Terminal list width" aria-controls="terminalList"></div>
+        <nav id="terminalList" aria-label="Terminals"></nav>
+      </div>
+      <div class="terminal-keys">
+        <button class="btn" data-mod="ctrl" aria-pressed="false">Ctrl</button>
+        <button class="btn" data-mod="alt" aria-pressed="false">Alt</button>
+        <button class="btn" data-key="Escape">Esc</button>
+        <button class="btn" data-key="Tab">Tab</button>
+        <button class="btn" data-key="ArrowUp">Up</button>
+        <button class="btn" data-key="ArrowDown">Down</button>
+        <button class="btn" data-key="Enter">Enter</button>
+        <span id="terminalLocation"></span>
+      </div>
+    </dialog>
+
+    <section class="timeline" id="timeline">
+      <div class="empty-state" id="emptyState">
+        <img class="empty-logo" src="/logo.png" alt="PiG">
+        <h2>PiG Roam</h2>
+        <p>PiG desktop &amp; web app &middot; Chord live plugins &middot; Durable sessions</p>
+        <div class="quick-prompts">
+          <button class="btn" data-prompt="Summarize this repository's structure and key entry points.">Inspect repo</button>
+          <button class="btn" data-prompt="Check git status and review the current git diff.">Review git diff</button>
+          <button class="btn" data-action="open-plugins">Check live plugins</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="composer-wrap">
+      <div class="composer-inner">
+        <div class="composer-box">
+          <textarea id="promptInput" rows="1" placeholder="Message PiG Roam... (Enter to send, Shift+Enter for newline)"></textarea>
+          <button class="btn btn-danger is-hidden" id="stopBtn">Stop</button>
+          <button class="btn btn-primary" id="sendBtn">Send</button>
+        </div>
+        <div class="composer-hint">
+          <span id="streamStatus">Idle</span>
+          <span>Enter send &middot; Shift+Enter newline</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Right DockKit Pane -->
+  <aside class="dock-pane" id="dockPane">
+    <div class="dock-tabs">
+      <button class="dock-tab active" data-tab="files">Files</button>
+      <button class="dock-tab" data-tab="diff">Git Diff</button>
+      <button class="dock-tab" data-tab="plugins">Plugins <span class="tab-dot" id="pluginsTabDot"></span></button>
+      <button class="dock-tab" data-tab="fleet">Harnesses</button>
+      <div class="dock-spacer"></div>
+      <button class="btn btn-icon" id="refreshDockBtn" title="Refresh inspector">&#8635;</button>
+    </div>
+    <div class="dock-body">
+      <div class="dock-panel active" id="panel-files">
+        <div class="files-split">
+          <div class="file-tree" id="fileTree"></div>
+          <div class="file-preview">
+            <div class="preview-bar">
+              <span id="previewPath">Select a file to preview</span>
+              <span id="previewMeta"></span>
+            </div>
+            <pre class="preview-code" id="previewCode"></pre>
+          </div>
+        </div>
+      </div>
+      <div class="dock-panel" id="panel-diff">
+        <div class="diff-view" id="diffView">Loading git diff...</div>
+      </div>
+      <div class="dock-panel" id="panel-plugins">
+        <div class="plugins-pane">
+          <div class="runtime-card">
+            <div class="runtime-badges" id="runtimeBadges">
+              <span class="status-pill">Chord: Standby</span>
+              <span class="status-pill">Durable: Standby</span>
+              <span class="badge" id="applyCountBadge">Applies: 0</span>
+            </div>
+            <div class="runtime-meta" id="runtimeMeta"></div>
+            <div class="apply-row">
+              <button class="btn btn-primary apply-btn" id="applyPluginsBtn">Apply Changes (pig-roam apply)</button>
+            </div>
+            <div class="plugin-toast" id="pluginToast" role="status" aria-live="polite"></div>
+          </div>
+          <div class="section-label">
+            <span>Discovered Plugins</span>
+            <span class="badge" id="pluginCountBadge">0</span>
+          </div>
+          <div class="plugin-list" id="pluginsList">
+            <div class="plugins-loading-note">Loading runtime plugins...</div>
+          </div>
+        </div>
+      </div>
+      <div class="dock-panel" id="panel-fleet">
+        <div class="fleet-list" id="fleetList"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+
+<script type="module" src="/classic.js"></script>
+</body>
+</html>

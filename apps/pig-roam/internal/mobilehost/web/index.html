@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark light">
+  <title>PiG Roam</title>
+  <link rel="icon" href="logo.png">
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main id="launcher">
+    <header class="brand">
+      <img src="logo.png" width="56" height="56" alt="">
+      <h1 tabindex="-1" id="title">PiG Roam</h1>
+    </header>
+    <p id="notice" role="status"></p>
+    <section class="card stack" aria-labelledby="remote-title">
+      <h2 id="remote-title">Connect to a server</h2>
+      <div id="remembered" class="stack" hidden>
+        <div class="row">
+          <div>
+            <p id="server-label" class="label">Saved server</p>
+            <strong id="origin"></strong>
+          </div>
+          <button id="forget" class="quiet" aria-describedby="forget-note">Forget</button>
+        </div>
+        <button id="reconnect" aria-describedby="origin">Reconnect</button>
+        <p class="hint" id="forget-note">Forget removes only the saved address. Sign out on the server to clear your session.</p>
+      </div>
+      <form id="connect" autocomplete="off" class="stack">
+        <label for="address">HTTPS server address</label>
+        <input type="url" id="address" required placeholder="https://…" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="tls">
+        <p id="tls" class="hint">Use a trusted LAN or Tailscale server. Confirm its address on the sign-in page before pasting your one-time owner link there.</p>
+        <button id="open">Connect</button>
+      </form>
+      <p class="hint">Swipe back or open pig-roam://home to return to this screen.</p>
+    </section>
+    <section class="card stack" aria-labelledby="local-title">
+      <h2 id="local-title">Embedded mode</h2>
+      <p>Chat with your own provider key or preview ANSI text. No PiG Roam server needed.</p>
+      <button class="secondary" id="embedded">Open embedded mode</button>
+    </section>
+  </main>
+
+  <main id="workspace" hidden>
+    <header class="stack">
+      <div class="row">
+        <button id="back" class="quiet">‹ Back to PiG Roam</button>
+        <h1 id="workspace-title" tabindex="-1">Embedded</h1>
+      </div>
+      <nav aria-label="Embedded tools">
+        <button aria-pressed="true" aria-controls="chat" id="show-chat">Chat</button>
+        <button aria-pressed="false" aria-controls="preview" id="show-preview">ANSI preview</button>
+      </nav>
+    </header>
+    <section id="chat" aria-label="Chat">
+      <details id="settings" class="card" open>
+        <summary>Provider settings</summary>
+        <div class="stack">
+          <label for="provider">Provider</label>
+          <select form="composer" id="provider">
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+          </select>
+          <label for="model">Model ID</label>
+          <input form="composer" id="model" required spellcheck="false" autocorrect="off" autocapitalize="none" autocomplete="off">
+          <label for="key">API key</label>
+          <input form="composer" id="key" type="password" autocomplete="off" required aria-describedby="privacy">
+          <p class="hint" id="privacy">Messages go to the selected provider. Your key is cleared when you switch providers or leave embedded mode.</p>
+        </div>
+      </details>
+      <div id="messages" role="log" aria-label="Conversation"></div>
+      <form id="composer" autocomplete="off" class="stack">
+        <p id="chat-status" role="status"></p>
+        <div class="row">
+          <textarea id="message" rows="2" required aria-label="Message" placeholder="Write a message…"></textarea>
+          <button id="send">Send</button>
+        </div>
+      </form>
+    </section>
+    <section id="preview" class="card stack" aria-labelledby="preview-title" hidden>
+      <h2 id="preview-title">ANSI preview</h2>
+      <p>Render terminal text on this device with Wazero VT. This does not run commands.</p>
+      <form id="render" class="stack" autocomplete="off">
+        <label for="ansi">ANSI text</label>
+        <textarea id="ansi" rows="6" required spellcheck="false" autocorrect="off" autocapitalize="none" aria-describedby="escape">\x1b[1mHello, PiG Roam!\x1b[0m</textarea>
+        <p class="hint" id="escape">Paste raw text or type <code>\x1b</code> for Escape.</p>
+        <button>Render text</button>
+      </form>
+      <p id="render-status" role="status"></p>
+      <pre id="output" tabindex="0" aria-label="Rendered text" hidden></pre>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: MIT
+name: Sign staged executables
+description: Sign and verify native release files in place, and package any PiGRoam.app as a DMG.
+inputs:
+  stage:
+    description: Staging directory relative to the workspace
+    required: true
+  platform:
+    description: darwin or windows
+    required: true
+  required:
+    description: Fail on missing credentials instead of producing unsigned artifacts
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check signing configuration and prepare native artifacts
+      id: prepare
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        PLATFORM: ${{ inputs.platform }}
+        REQUIRED: ${{ inputs.required }}
+      run: |
+        set -euo pipefail
+        case "$PLATFORM:$RUNNER_OS" in
+          darwin:macOS)
+            keys=(APPLE_DEVELOPER_CERT_P12_B64 APPLE_DEVELOPER_CERT_PASSWORD
+                  APPLE_API_KEY_ID APPLE_API_ISSUER_ID APPLE_API_KEY_P8_B64) ;;
+          windows:Windows)
+            keys=(AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_SUBSCRIPTION_ID
+                  AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_SIGNING_CERT_PROFILE) ;;
+          *) echo '::error::Signing requires a matching native runner'; exit 1 ;;
+        esac
+        [[ $REQUIRED == true || $REQUIRED == false ]]
+        stage=${STAGE//\\//}
+        [[ -n $stage && $stage != /* && $stage != *:* && $stage != *$'\n'* && $stage != *$'\r'* ]]
+        cd -P "$GITHUB_WORKSPACE"
+        workspace=$PWD
+        cd -P "./$stage"
+        [[ $PWD == "$workspace/"* ]] || { echo '::error::Stage must be inside the workspace'; exit 1; }
+
+        missing=()
+        for key in "${keys[@]}"; do
+          if [[ -z ${!key:-} ]]; then missing+=("$key"); fi
+        done
+        sign=true
+        if (( ${#missing[@]} )); then
+          if [[ $REQUIRED == true || ${#missing[@]} != ${#keys[@]} ]]; then
+            echo "::error::Signing required, missing: ${missing[*]}"
+            exit 1
+          fi
+          echo "::notice::Skipping $PLATFORM signing, missing: ${missing[*]}"
+          sign=false
+        fi
+        if [[ $PLATFORM == darwin ]]; then
+          bash "$GITHUB_ACTION_PATH/darwin.sh" "$sign"
+        elif [[ $sign == true ]]; then
+          shopt -s nocaseglob nullglob dotglob
+          files=(./*.exe)
+          (( ${#files[@]} )) || { echo '::error::No staged executables'; exit 1; }
+          for file in "${files[@]}"; do [[ -f $file && ! -L $file ]]; done
+          folder=$(cygpath -aw "$PWD")
+          config=$(mktemp -d "$(cygpath -u "$RUNNER_TEMP")/azure-sign.XXXXXXXX")
+          config=$(cygpath -aw "$config")
+          printf 'folder=%s\nconfig=%s\n' "$folder" "$config" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Authenticate to Azure with OIDC
+      if: steps.prepare.outputs.folder != ''
+      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+      env:
+        AZURE_CONFIG_DIR: ${{ steps.prepare.outputs.config }}
+        # Drop this invocation's entire CLI profile immediately after signing.
+        AZURE_LOGIN_POST_CLEANUP: 'false'
+      with:
+        tenant-id: ${{ env.AZURE_TENANT_ID }}
+        client-id: ${{ env.AZURE_CLIENT_ID }}
+        subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+    - name: Sign Windows executables
+      if: steps.prepare.outputs.folder != ''
+      uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82
+      env:
+        AZURE_CONFIG_DIR: ${{ steps.prepare.outputs.config }}
+      with:
+        endpoint: ${{ env.AZURE_SIGNING_ENDPOINT }}
+        signing-account-name: ${{ env.AZURE_SIGNING_ACCOUNT }}
+        certificate-profile-name: ${{ env.AZURE_SIGNING_CERT_PROFILE }}
+        files-folder: ${{ steps.prepare.outputs.folder }}
+        files-folder-filter: exe
+        files-folder-recurse: 'false'
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+        exclude-environment-credential: 'true'
+        exclude-azure-cli-credential: 'false'
+
+    - name: Remove isolated Azure credentials
+      if: always() && steps.prepare.outputs.config != ''
+      shell: pwsh
+      env:
+        AZURE_CONFIG_DIR: ${{ steps.prepare.outputs.config }}
+      run: Remove-Item -LiteralPath $env:AZURE_CONFIG_DIR -Recurse -Force
+
+    - name: Verify Windows signatures
+      if: steps.prepare.outputs.folder != ''
+      shell: pwsh
+      env:
+        STAGE: ${{ steps.prepare.outputs.folder }}
+      run: |
+        $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" |
+          Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+        if (!$tool) { throw 'Windows SDK signtool.exe not found' }
+        $files = Get-ChildItem -LiteralPath $env:STAGE -File -Force -Filter '*.exe'
+        if (!$files) { throw 'No staged executables to verify' }
+        foreach ($file in $files) {
+          & $tool.FullName verify /pa /all /v $file.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Signature verification failed: $($file.Name)" }
+        }

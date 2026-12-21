@@ -1,0 +1,261 @@
+/* @pig-roam/gui-agent-to-agent external stylesheet (strict CSP — zero inline attributes). */
+
+.ga2a-hub,
+.ga2a-panel,
+.ga2a-card,
+.ga2a-form,
+.ga2a-tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-family: var(--sans, var(--pg-font-sans, sans-serif));
+  font-size: 13px;
+}
+
+.ga2a-card,
+.ga2a-msg-item,
+.ga2a-session-item,
+.ga2a-tool-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--surface, var(--bg-elevated, transparent));
+}
+
+.ga2a-tabs,
+.ga2a-head,
+.ga2a-row,
+.ga2a-actions,
+.ga2a-reply-row,
+.ga2a-form-grid,
+.ga2a-badges,
+.ga2a-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ga2a-head,
+.ga2a-row,
+.ga2a-tool-head {
+  justify-content: space-between;
+}
+
+.ga2a-tabs {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+.ga2a-tab {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--text-dim, var(--text-muted));
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.ga2a-tab-active {
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--surface-hover, var(--bg-hover, transparent));
+  font-weight: 600;
+}
+
+.ga2a-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ga2a-subtitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim, var(--text-muted));
+}
+
+.ga2a-muted {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim, var(--text-muted));
+}
+
+.ga2a-error {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--danger, #e5534b);
+  border-radius: 6px;
+  color: var(--danger, #e5534b);
+  font-size: 12px;
+}
+
+.ga2a-status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--success, #2da44e);
+}
+
+.ga2a-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 110px;
+  flex: 1 1 120px;
+}
+
+.ga2a-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim, var(--text-muted));
+}
+
+.ga2a-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ga2a-input,
+.ga2a-select,
+.ga2a-textarea {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: var(--bg, transparent);
+  color: var(--text);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.ga2a-textarea {
+  min-height: 60px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.ga2a-reply-row .ga2a-input {
+  flex: 1 1 160px;
+}
+
+.ga2a-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.ga2a-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ga2a-btn-primary {
+  background: var(--accent, #2f81f7);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.ga2a-btn-active {
+  border-color: var(--accent, #2f81f7);
+  color: var(--accent, #2f81f7);
+  font-weight: 600;
+}
+
+.ga2a-btn-danger {
+  color: var(--danger, #e5534b);
+  border-color: var(--danger, #e5534b);
+}
+
+.ga2a-btn-quiet {
+  border-color: transparent;
+  color: var(--text-dim, var(--text-muted));
+}
+
+.ga2a-msg-list,
+.ga2a-session-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ga2a-msg-item,
+.ga2a-session-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ga2a-session-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ga2a-session-title,
+.ga2a-msg-route {
+  font-weight: 600;
+}
+
+.ga2a-msg-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ga2a-mono {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.ga2a-badge {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-dim, var(--text-muted));
+}
+
+.ga2a-badge-ok {
+  color: var(--success, #2da44e);
+  border-color: var(--success, #2da44e);
+}
+
+.ga2a-badge-warn {
+  color: var(--warning, #d29922);
+  border-color: var(--warning, #d29922);
+}
+
+.ga2a-badge-err {
+  color: var(--danger, #e5534b);
+  border-color: var(--danger, #e5534b);
+}
+
+.ga2a-tool-output {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

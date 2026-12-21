@@ -1,0 +1,7 @@
+{
+  "name": "@pig-roam/skin-dsh",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unofficial look-alike skin of the DSH web GUI layout for PiG Roam, bound to the pig-dsh harness"
+}

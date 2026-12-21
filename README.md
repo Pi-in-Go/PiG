@@ -70,7 +70,7 @@ You can also download an archive from [GitHub Releases](https://github.com/Pi-in
 ## Works everywhere you work
 
 - **Editors, terminals & protocols:** Zed, T3 Code, Paradev, Rex, Tern, LangSmith, A2A, and MCP (built-in client, server discovery, and codemode).
-- **Flagship Piglets (`Pi-in-Go`):** [`piggy`](https://github.com/Pi-in-Go/piggy), [`pig-opencode`](https://github.com/Pi-in-Go/pig-opencode), [`pig-hermes`](https://github.com/Pi-in-Go/pig-hermes), [`pig-codex`](https://github.com/Pi-in-Go/pig-codex), and [`pig-rex`](https://github.com/Pi-in-Go/pig-rex).
+- **Flagship Apps & Piglets (`Pi-in-Go`):** [`PiG Roam`](apps/pig-roam), [`pig-opencode`](https://github.com/Pi-in-Go/pig-opencode), [`pig-hermes`](https://github.com/Pi-in-Go/pig-hermes), [`pig-codex`](https://github.com/Pi-in-Go/pig-codex), and [`pig-rex`](https://github.com/Pi-in-Go/pig-rex).
 
 ## Quick start
 

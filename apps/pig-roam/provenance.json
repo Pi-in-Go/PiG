@@ -1,0 +1,28 @@
+{
+  "origin": "port",
+  "authors": [
+    "Michael Kinsy"
+  ],
+  "license": "MIT",
+  "licenseFile": "LICENSE",
+  "url": "https://github.com/earendil-works/pi",
+  "revision": "8c9aa787aa4c4f57491f692a10b56f9bd355732b",
+  "commit": "8c9aa787aa4c4f57491f692a10b56f9bd355732b",
+  "baselineVersion": "1.10.0",
+  "baselineCommit": "23b38e60d3506a7fefc2b31db65e680f4d7a8350",
+  "version": "1.10.0",
+  "upstreams": [
+    {
+      "name": "earendil-works/pi (apps/p4, Pi Roam)",
+      "repo": "https://github.com/earendil-works/pi",
+      "url": "https://github.com/earendil-works/pi",
+      "version": "1.10.0",
+      "baselineCommit": "23b38e60d3506a7fefc2b31db65e680f4d7a8350",
+      "revision": "8c9aa787aa4c4f57491f692a10b56f9bd355732b",
+      "commit": "8c9aa787aa4c4f57491f692a10b56f9bd355732b",
+      "path": "apps/p4",
+      "license": "MIT",
+      "notes": "PiG Roam (github.com/Pi-in-Go/PiG/apps/pig-roam): Go-native desktop, mobile, and web GUI for PiG mirroring upstream Pi Roam (apps/p4) with unified @pig-roam/* packages, six-language localization (de/ja/zh/ko/es/fr), Chord, Durable, built-in plugins, ERNDL-1474 host-bridge v1, ERNDL-1670..1678 cards/picture-viewer, things-web HostedView/PageView/FoldedRows, SessionDefaults/BackupSettings/Notes, official upstream mygo v1.0.0-beta.13, dynamic GUI skins (#27), and strict #30 CSP."
+    }
+  ]
+}

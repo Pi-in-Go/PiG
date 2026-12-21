@@ -105,7 +105,9 @@ skip:test/integration/*
 skip:test/term-engines/*
 skip:test/extension-conformance/*
 
-# Standalone SDKs & piglets not cited by PORT_MAP rows
+# Standalone SDKs, apps & piglets not cited by PORT_MAP rows
+skip:apps/pig-roam/*
+skip:.github/workflows/pig-roam-*
 skip:extensions/sdk-ts/*
 skip:extensions/sdk-lisp/*
 skip:extensions/RUBRIC.md

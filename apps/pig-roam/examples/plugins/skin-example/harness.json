@@ -1,0 +1,9 @@
+{
+  "id": "pig-example-skin",
+  "label": "Example Skin Harness",
+  "binary": "pig-example-skin",
+  "args": ["--skin-example"],
+  "description": "Example harness declared by @pig-roam/example-skin",
+  "capabilities": ["cli", "json-stream", "skin-example"],
+  "accent": "#38bdf8"
+}
