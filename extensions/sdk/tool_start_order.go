@@ -206,6 +206,11 @@ func (s *toolStart) passDialog() {
 		return
 	}
 	s.dialogPassed = true
+	// A second caller through this request's Context may wait for the place this caller gives up.
+	if s.dialogWaiting != nil {
+		close(s.dialogWaiting)
+		s.dialogWaiting = nil
+	}
 	for i, held := range o.dialogQueue {
 		if held == s {
 			o.dialogQueue = append(o.dialogQueue[:i], o.dialogQueue[i+1:]...)
