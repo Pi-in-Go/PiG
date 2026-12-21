@@ -369,8 +369,11 @@ type TaskScheduler struct {
 	timer *wakeTimer
 	// lastWake is the last value given to OnWake, so an unchanged one is not repeated.
 	lastWake *Wake
-	// wakeScheduled is set while a recomputation of the wake is queued. wakeMu serializes the recomputations.
+	// wakeScheduled is set while a recomputation of the wake is queued. pendingWakes holds distinct OnWake snapshots
+	// captured while a recomputation is in flight so transient states (e.g. a parked deadline followed immediately by
+	// Resume) are not lost. Both are guarded by mu. wakeMu serializes the recomputations.
 	wakeScheduled bool
+	pendingWakes  []Wake
 	wakeMu        sync.Mutex
 	// blockedListeners are told when blocked reasons may have changed without a commit.
 	blockedListeners map[int]func()
@@ -4084,10 +4087,12 @@ func (s *TaskScheduler) wakeDueLocked() (added bool) {
 // commit listeners: it arms the built-in timer, or tells OnWake of a change (scheduler.ts #scheduleWake, a microtask after the
 // change). Changes until the recomputation runs share it, as they share upstream's one queued microtask.
 func (s *TaskScheduler) scheduleWakeLocked() {
-	if s.wakeScheduled || s.sealing.Load() || s.options.ReadOnly {
+	if s.sealing.Load() || s.options.ReadOnly {
 		return
 	}
-	s.wakeScheduled = true
+	if s.wakeScheduled && s.options.OnWake == nil {
+		return
+	}
 	// Upstream's microtask reads the wake in the turn of the change, so it reads the clock of the change, however many
 	// changes share it. This goroutine can run milliseconds later, after a sleep committed meanwhile came due; read at its
 	// own time it would leave out that sleep, while a reservation pass that the change queued, which runs before it and
@@ -4095,28 +4100,36 @@ func (s *TaskScheduler) scheduleWakeLocked() {
 	// for it and no pass would pick it up. The recomputation therefore reads the clock taken now, the earliest of the
 	// changes that share it, which no such pass reads before.
 	asOf := s.options.Now()
-	// With OnWake the whole value at the change is offered first, so a transient state is not lost either.
-	var firstWake *Wake
+	// With OnWake every distinct wake value at a change is queued first, so a transient state while publishWake is in
+	// flight (such as a parked deadline followed immediately by Resume) is not lost either.
 	if s.options.OnWake != nil {
 		wake := s.wakeAtLocked(asOf)
-		firstWake = &wake
+		if len(s.pendingWakes) == 0 || !equalWake(s.pendingWakes[len(s.pendingWakes)-1], wake) {
+			s.pendingWakes = append(s.pendingWakes, wake)
+		}
 	}
-	s.background.Go(func() { s.publishWake(asOf, firstWake) })
+	if s.wakeScheduled {
+		return
+	}
+	s.wakeScheduled = true
+	s.background.Go(func() { s.publishWake(asOf) })
 }
 
 // publishWake recomputes the wake as of asOf, the clock of the change that scheduled it; see scheduleWakeLocked.
-func (s *TaskScheduler) publishWake(asOf float64, firstWake *Wake) {
+func (s *TaskScheduler) publishWake(asOf float64) {
 	// One recomputation at a time, in the order scheduled: a stale value must not follow a newer one.
 	s.wakeMu.Lock()
 	defer s.wakeMu.Unlock()
 	s.mu.Lock()
 	s.wakeScheduled = false
+	pending := s.pendingWakes
+	s.pendingWakes = nil
 	if s.sealing.Load() {
 		s.mu.Unlock()
-		// Upstream's microtask ran right after the change, before any later commit could fail the Session; the value
-		// taken then is owed even if the seal won the race with this goroutine.
-		if firstWake != nil {
-			s.offerWake(*firstWake)
+		// Upstream's microtask ran right after the change, before any later commit could fail the Session; the values
+		// taken then are owed even if the seal won the race with this goroutine.
+		for _, w := range pending {
+			s.offerWake(w)
 		}
 		return
 	}
@@ -4143,10 +4156,10 @@ func (s *TaskScheduler) publishWake(asOf float64, firstWake *Wake) {
 	}
 	wake := s.wakeAtLocked(asOf)
 	s.mu.Unlock()
-	if firstWake != nil {
-		s.offerWake(*firstWake)
+	for _, w := range pending {
+		s.offerWake(w)
 	}
-	if firstWake == nil || !equalWake(*firstWake, wake) {
+	if len(pending) == 0 || !equalWake(pending[len(pending)-1], wake) {
 		s.offerWake(wake)
 	}
 }
