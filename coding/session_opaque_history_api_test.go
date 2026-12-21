@@ -10,7 +10,7 @@ import (
 )
 
 func TestSessionManagerDoesNotExposeOpaqueHistoryHelpers(t *testing.T) {
-	typ := reflect.TypeOf((*coding.SessionManager)(nil))
+	typ := reflect.TypeFor[*coding.SessionManager]()
 	for _, name := range []string{"ContextSettingsBranch", "BuildSessionContextProjectionView"} {
 		if _, ok := typ.MethodByName(name); ok {
 			t.Errorf("SessionManager unexpectedly exports %s", name)

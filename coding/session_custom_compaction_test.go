@@ -76,7 +76,7 @@ func TestCustomSnapshotsThroughContinuationAndCompaction(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer resumed.Close()
+				defer func() { _ = resumed.Close() }()
 				if !slices.ContainsFunc(resumed.Messages(), func(message agent.AgentMessage) bool { return message.Role() == agent.RoleCustom }) {
 					t.Fatal("lost custom_message")
 				}

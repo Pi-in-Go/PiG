@@ -308,8 +308,7 @@ func newSlot(entry SessionEntry) pendingSlot {
 	slot := baseSlot(entry.Base())
 	slot.entry = entry
 	slot.setMessageKind(messageKindOf(entry))
-	switch typed := entry.(type) {
-	case CustomEntry:
+	if typed, ok := entry.(CustomEntry); ok {
 		slot.customType = typed.CustomType
 	}
 	return slot
@@ -495,13 +494,11 @@ type deferredCustomStub struct {
 
 func (s *Session) customStubLocked(idx int32) deferredCustomStub {
 	return deferredCustomStub{
-		RawEntry: RawEntry{SessionEntryBase: SessionEntryBase{
-			Type:      typeCustom,
-			ID:        s.idAt(int(idx)),
-			ParentID:  s.parentPtrLocked(int(idx)),
-			Timestamp: s.timestampLocked(int(idx)),
-		}},
-		slot: idx,
+		Type:      typeCustom,
+		ID:        s.idAt(int(idx)),
+		ParentID:  s.parentPtrLocked(int(idx)),
+		Timestamp: s.timestampLocked(int(idx)),
+		slot:      idx,
 	}
 }
 

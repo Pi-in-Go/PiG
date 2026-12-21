@@ -192,7 +192,7 @@ func buildSessionProjection(path []SessionEntry, decode messageDecoder, clone bo
 	return p.projection
 }
 
-// projCustomStub records a ProjectedSessionEntry whose SourceEntry is a non-resident custom stub to be materialized on demand.
+// projCustomStub records a ProjectedSessionEntry whose SourceEntry is a non-resident custom metadata entry to be materialized on demand.
 type projCustomStub struct {
 	entryPos int
 	slot     int32
@@ -205,7 +205,7 @@ type sessionProjector struct {
 	// edits holds the latest context_edit of each target in the projected entries.
 	edits      map[string]ContextEditEntry
 	projection SessionProjection
-	// customStubs locates projected entries whose SourceEntry is a non-resident custom stub rather than a decoded CustomEntry.
+	// customStubs locates projected entries whose SourceEntry is a non-resident custom metadata entry rather than a decoded CustomEntry.
 	customStubs []projCustomStub
 	// slab is the backing array the one-message slices of message entries are carved from.
 	slab []agent.AgentMessage

@@ -37242,6 +37242,35 @@
       ]
     },
     {
+      "id": "BF-8905238",
+      "title": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction",
+      "symptom": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction.",
+      "rootCause": "Model-facing replay and native compaction prepared full history records even though plain custom entries do not contribute model messages. Regression-Test: TestNewSessionResumeCustomCacheRetention, TestCustomSnapshotsThroughContinuationAndCompaction, TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction. Explicit history reads and registered compaction hooks still receive the complete payloads.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "89052388f6",
+          "date": "2026-12-08"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/runtime_node_compaction_branch_test.go::TestNodeLegacyCompactionReceivesWholeBranch",
+        "coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction",
+        "coding/session_custom_resume_retention_test.go::TestNewSessionResumeCustomCacheRetention",
+        "internal/codingagent/session_compaction_snapshot_test.go::TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
+        "internal/codingagent/session_compaction_snapshot_test.go::TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns",
+        "internal/codingagent/session_custom_cache_retention_test.go::TestCustomEntryContextCachesDoNotRetainUnboundedPayloads",
+        "internal/codingagent/session_custom_cache_retention_test.go::TestProjectionFirstKeptCustomEntryMatchesFresh",
+        "internal/codingagent/session_virtual_state_index_test.go::TestVirtualRouterStateReadsNoUnrelatedCustomBodies"
+      ]
+    },
+    {
       "id": "BF-892827f",
       "title": "`coding`: while the run of a session-graph client (an ExtensionRunner an extension constructed) was aborted…",
       "symptom": "`coding`: while the run of a session-graph client (an ExtensionRunner an extension constructed) was aborted, the Host read the client's `getSignal` function again and again without end, one call to the client each, and sent every runtime a new `run_signal` frame each time.",
@@ -50999,35 +51028,6 @@
         "internal/codingagent/configschema/references_test.go::TestReferencesRenderTheModelsConfigurationPageOnly",
         "telemetry/metrics_upstream_test.go::TestMetricsUpstream",
         "telemetry/telemetry_upstream_test.go::TestTelemetryUpstream"
-      ]
-    },
-    {
-      "id": "BF-b534e6f",
-      "title": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction",
-      "symptom": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction.",
-      "rootCause": "Model-facing replay and native compaction prepared full history records even though plain custom entries do not contribute model messages. Regression-Test: TestNewSessionResumeCustomCacheRetention, TestCustomSnapshotsThroughContinuationAndCompaction, TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns",
-      "rootCauseSource": "commit",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction. Explicit history reads and registered compaction hooks still receive the complete payloads.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "b534e6f50d",
-          "date": "2026-12-08"
-        }
-      ],
-      "tests": [
-        "coding/extension/host/subprocess/runtime_node_compaction_branch_test.go::TestNodeLegacyCompactionReceivesWholeBranch",
-        "coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction",
-        "coding/session_custom_resume_retention_test.go::TestNewSessionResumeCustomCacheRetention",
-        "internal/codingagent/session_compaction_snapshot_test.go::TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
-        "internal/codingagent/session_compaction_snapshot_test.go::TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns",
-        "internal/codingagent/session_custom_cache_retention_test.go::TestCustomEntryContextCachesDoNotRetainUnboundedPayloads",
-        "internal/codingagent/session_custom_cache_retention_test.go::TestProjectionFirstKeptCustomEntryMatchesFresh",
-        "internal/codingagent/session_virtual_state_index_test.go::TestVirtualRouterStateReadsNoUnrelatedCustomBodies"
       ]
     },
     {

@@ -388,8 +388,6 @@ func entryWithoutRedundantRecord(entry SessionEntry, raw []byte) SessionEntry {
 		bare = typed.WithoutRecord()
 	case BranchSummaryEntry:
 		bare = typed.WithoutRecord()
-	case CustomEntry:
-		bare = typed.WithoutRecord()
 	case LabelEntry:
 		bare = typed.WithoutRecord()
 	case SessionInfoEntry:
