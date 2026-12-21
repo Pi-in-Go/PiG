@@ -598,7 +598,6 @@ func TestReadersOnceLiveALaterThrowingComposeChangesNothingForTheReaderItsValueK
 }
 
 func TestReadersMemoryAnEndedReaderIsCollectedWhileTheRegistryLivesItsDeriveAndItsReadLeaveTheValue(t *testing.T) {
-	t.Parallel()
 	reader := exLocal("app.reader-id", contracts.Params{contracts.Prop("id", contracts.Int())}, contracts.Mem("total", contracts.Int()))
 	var made weak.Pointer[attempt]
 	host, _ := rvPlugins(t, HostOptions{}, rvPlugin("@app/sum", func(h FacetHost, self FacetSelf) error {
@@ -634,7 +633,6 @@ type rvOldValue struct {
 }
 
 func TestValuesMemoryDropsAnOlderVersionsMappingOnceItsLastReaderEndedSol(t *testing.T) {
-	t.Parallel()
 	current := rvRegistry(t, "app.version-gc", 2)
 	old := rvRegistry(t, "app.version-gc", 1)
 	reader := exLocal("app.old-reader", contracts.Params{contracts.Prop("id", contracts.Int())}, contracts.Mem("n", contracts.Int()))

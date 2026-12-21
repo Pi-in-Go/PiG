@@ -66,7 +66,6 @@ func TestRevocationKeysAreComputedOncePerPrincipalObjectComparedAsCanonicalJSON(
 
 // Own test mirroring "keep no principal alive": the cache holds a principal weakly, and goes on working for the others.
 func TestRevocationKeysKeepNoPrincipalAlive(t *testing.T) {
-	t.Parallel()
 	keys := newRevocationKeys(RevokedBy[delta.JsonValue](func(principal data.Principal) ([]delta.JsonValue, error) {
 		return []delta.JsonValue{delta.JsonObjectOf("session", principal.Value("session"))}, nil
 	}).erased())
@@ -284,7 +283,6 @@ func TestHostRevocationKeysAreComputedOncePerPrincipalObjectComparedAsCanonicalJ
 
 // Mirrors "revocation keys › keep no principal alive (a WeakMap keyed by the principal the host cached them for)".
 func TestHostRevocationKeysKeepNoPrincipalAlive(t *testing.T) {
-	t.Parallel()
 	var mu sync.Mutex
 	var cached []weak.Pointer[delta.JsonObject]
 	address := serverAddress()
@@ -705,7 +703,6 @@ func TestHostRevokeSendsRevokeOnEveryRouteLinkAndOnNoneMadeLater(t *testing.T) {
 
 // Mirrors "GC of revoked objects › keeps no revoked object, however many references its holders still have".
 func TestHostRevokeKeepsNoRevokedObject(t *testing.T) {
-	t.Parallel()
 	host, parent, _, _ := revocationWorker(t, nil)
 	defer closeHosts(t, host)
 	chord := host.(*chordHost)

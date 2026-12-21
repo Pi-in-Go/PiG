@@ -124,6 +124,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-0b13d8b](#bf-0b13d8b) | `pig auth --help` names `pig auth ...` instead of `pi auth ...` | PiG's own defect | All platforms | 0.5.0 |
 | [BF-0b13d8b-2](#bf-0b13d8b-2) | `pig extension --help` lists `pig extension init --login` | PiG's own defect | All platforms | 0.5.0 |
 | [BF-0b13d8b-3](#bf-0b13d8b-3) | `pig --help` lists `pig login`, `pig logout`, `pig package`, `pig extension upgrade`, `pig reload`, and `pig… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-0b14765](#bf-0b14765) | Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`) | PiG's own defect | All platforms | Unreleased |
 | [BF-0b2baca](#bf-0b2baca) | A frame of a main-screen renderer that keeps its own frame timer, already under way when the screen stopped… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-0b4e1e3](#bf-0b4e1e3) | The OpenAI Codex base URL keeps the whitespace around it, as Pi does (only an all-blank value falls back to… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-0b5f9bd](#bf-0b5f9bd) | In the interactive mode, an extension's `pi.setModel` whose extension has `model_select` handlers could leave… | PiG's own defect | All platforms | 0.8.0 |
@@ -187,6 +188,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-123827b](#bf-123827b) | Go, Rust, Python and Lisp extensions: a bash tool built on `createLocalBashOperations()` now says `The shell… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1239dac](#bf-1239dac) | fix(chord/nextnode/plugins): the Node host resolves pi-schema, and example 37's shapes file imports it as… | PiG's own defect | All platforms | Unreleased |
 | [BF-1268115](#bf-1268115) | fix(model runtime): a cancelled request to a caller-owned provider the runtime does not know is aborted, not… | PiG's own defect | All platforms | Unreleased |
+| [BF-1288336](#bf-1288336) | Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows… | PiG's own defect | Windows | Unreleased |
 | [BF-1296e60](#bf-1296e60) | fix(extensions): ending the extension processes at exit does not fail the request a provider turn waits on | PiG's own defect | All platforms | Unreleased |
 | [BF-12d5c56](#bf-12d5c56) | A Chord HTTP request or upgrade no longer reads the router and the authenticators from its own goroutine… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-12f281b](#bf-12f281b) | fix(chord/next/registries): drop the second NewestContribution, which the merge of fix/chord-host-tests… | PiG's own defect | All platforms | Unreleased |
@@ -275,6 +277,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-1d62f7b](#bf-1d62f7b) | fix(chord): FormatTime reads the platform locale only when the tag has no table entry | PiG's own defect | All platforms | Unreleased |
 | [BF-1dcaef7](#bf-1dcaef7) | Durable: a JSONL line that starts with a byte order mark now opens, as in Pi, instead of failing with… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-1de9126](#bf-1de9126) | fix(schema/formats): keep lone surrogates, drop unused idna helpers, check the generators in | PiG's own defect | All platforms | Unreleased |
+| [BF-1dec1d0](#bf-1dec1d0) | Handle missing `HOME` directory in session manager and `configroot` (`#671`) | PiG's own defect | All platforms | Unreleased |
 | [BF-1e01e49](#bf-1e01e49) | Fixed a Piglet Binary's session-exit resume hint to print the binary's own name instead of `pig`… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-1e2d25f](#bf-1e2d25f) | A `turn_end` handler's in-place edit of `event.message` (an `agent_end` handler's of `event.messages`) no… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1e2fa7e](#bf-1e2fa7e) | A Go, Rust, Python or Lisp extension can now set the Kitty image id of an image node of a view, as a Node… | PiG's own defect | All platforms | 0.8.0 |
@@ -629,6 +632,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-43d2597-4](#bf-43d2597-4) | Switching to a session whose system message holds a `toolsAdded` or `toolsRemoved` member the loadout restore… | A fix Pi shipped that PiG ported | All platforms | 0.5.2 |
 | [BF-43deb1c](#bf-43deb1c) | fix(coding-agent,tui): persist and propagate fullOutputError, avoid cold-cache /login commands, and port full… | PiG's own defect | All platforms | Unreleased |
 | [BF-4463d9e](#bf-4463d9e) | In the Go Chord v2 workers (`chord/nextnode/workers`), `Workers.Retry` and a plugin rollout no longer leave a… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-446d29c](#bf-446d29c) | Fix selector UI prompt event delivery (`#664`) | PiG's own defect | All platforms | Unreleased |
 | [BF-4477a81](#bf-4477a81) | A chord app's `Close` kept going after a step failed and joined the errors; it now stops at the first failing… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-4477d23](#bf-4477d23) | A server killed in the middle of importing or deleting the data of one address (an app built with the kit… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-44803aa](#bf-44803aa) | Draining a model collection while it refreshes no longer starts provider work after the drain began, and a… | PiG's own defect | All platforms | 0.8.0 |
@@ -850,6 +854,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-5aab94c](#bf-5aab94c) | The color level check reads `TERM` with JavaScript's case-insensitive matching, as Pi's chalk does: a name… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-5ab2304](#bf-5ab2304) | Starting an extension no longer fails with `fork/exec …: text file busy` when the host builds or starts… | PiG's own defect | Linux | 0.7.0 |
 | [BF-5ad8fd2](#bf-5ad8fd2) | fix(chord): bind loaded facets to plugin directory and track LoadedScript in runs (ERNDL-1548) | PiG's own defect | All platforms | Unreleased |
+| [BF-5adb684](#bf-5adb684) | Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider… | PiG's own defect | All platforms | Unreleased |
 | [BF-5af3a18](#bf-5af3a18) | On Windows, a session replacement whose working directory differs from the previous one only in letter case… | PiG's own defect | Windows | 0.7.0 |
 | [BF-5b0e909](#bf-5b0e909) | /scoped-models: an empty search no longer makes enable-all/clear-all act on every model, clearing every model… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-5b15407](#bf-5b15407) | In-process extensions that call `pi.getCommands()` now receive the extension commands, prompt templates and… | PiG's own defect | All platforms | 0.5.0 |
@@ -898,7 +903,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-6005946](#bf-6005946) | chord: base bundles collect the fonts and images their stylesheets name: a base stylesheet with `url()`… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-6018935](#bf-6018935) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-60285d7](#bf-60285d7) | Resuming a session (`pig -c`, `--resume`, `--session`, and the SDK's `CreateAgentSessionFromServices`) whose… | PiG's own defect | All platforms | 0.8.0 |
-| [BF-6043ba2](#bf-6043ba2) | Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows… | PiG's own defect | Windows | Unreleased |
 | [BF-60473d7](#bf-60473d7) | The default output limit leaves 15% of the estimated input unused (at least 4,096 tokens), and near a full… | A fix Pi shipped that PiG ported | All platforms | 0.8.0 |
 | [BF-604e180](#bf-604e180) | `tool_search` (and its Durable copy) now finds a tool by property names and descriptions behind a local… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-609d2bd](#bf-609d2bd) | fix(photonimage): decode DDS (DXT1, DXT3, DXT5) as Photon does | PiG's own defect | All platforms | Unreleased |
@@ -1059,6 +1063,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-659bbe2](#bf-659bbe2) | Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx`… | PiG's own defect | All platforms | Unreleased |
 | [BF-65ba6b5](#bf-65ba6b5) | A renderer that imported `keyText` or `keyHint` from its own copy of the extension package rendered hints… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-65d2ac1](#bf-65d2ac1) | A build with `pig_strip_codemode` no longer links the codemode engine through tool search | PiG's own defect | All platforms | 0.8.0 |
+| [BF-65d8ce3](#bf-65d8ce3) | Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across… | PiG's own defect | Windows | Unreleased |
 | [BF-65eafc1](#bf-65eafc1) | A `write` tool call that streams a large file keeps the highlight of the whole file warm in steps of 4 KB… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-663e84b](#bf-663e84b) | The built-in models page lists the real thinking levels (off, minimal, low, medium, high, xhigh, max) instead… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-663e84b-2](#bf-663e84b-2) | The built-in models page documents the `models.json` provider and model fields (`models[]`, `contextWindow`… | PiG's own defect | All platforms | 0.5.0 |
@@ -1297,7 +1302,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-7ddb7c1](#bf-7ddb7c1) | `chord/next/surfaces`: a locale tag is canonical as Node's `Intl.getCanonicalLocales` has it for the time… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-7ddb7c1-2](#bf-7ddb7c1-2) | `chord/nextnode/plugins`: the copy of a Go core facet's keyed member a plugin reads (`Files.summary`) is… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-7dfc56e](#bf-7dfc56e) | Test harness stability: `mcptest.InMemoryTransport.Close` now waits for both `deliverLoop` goroutines to exit… | PiG's own defect | All platforms | 0.9.5 |
-| [BF-7e09a08](#bf-7e09a08) | Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`) | PiG's own defect | All platforms | Unreleased |
 | [BF-7e09ec0](#bf-7e09ec0) | fix(codingagent): the idle collection runs one forced GC cycle (D172) | PiG's own defect | All platforms | Unreleased |
 | [BF-7e16053](#bf-7e16053) | `pig install /abs/path` (and `~/path` or a `file://` URL) records the path as you typed it in `packages[]` | A Pi defect that PiG fixed first | All platforms | 0.7.0 |
 | [BF-7e16053-2](#bf-7e16053-2) | A configured local Package whose directory does not exist is now a startup warning in the session, and an… | PiG's own defect | All platforms | 0.7.0 |
@@ -1655,7 +1659,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9c2edf7](#bf-9c2edf7) | fix(extension-host): tool_call, tool_result and context handlers are awaited through an abort and a quit; the… | PiG's own defect | All platforms | Unreleased |
 | [BF-9c98038](#bf-9c98038) | An unclosed `$$` or `\[` display-math block no longer swallows or corrupts every Markdown table after it | A fix Pi shipped that PiG ported | All platforms | 0.5.2 |
 | [BF-9ca3b94](#bf-9ca3b94) | fix(chord/nextnode/browsertest): Close of a browser whose Start failed before its connection kills Chromium… | PiG's own defect | All platforms | Unreleased |
-| [BF-9cbfccd](#bf-9cbfccd) | Fix selector UI prompt event delivery (`#664`) | PiG's own defect | All platforms | Unreleased |
 | [BF-9cf54d7](#bf-9cf54d7) | fix(extensions): a Node message_end event carries the message object the session entry holds, as in Pi | PiG's own defect | All platforms | Unreleased |
 | [BF-9d02a48](#bf-9d02a48) | Gemini tool schemas send string and number `const` values as single-value `enum`s, which Gemini honors where… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-9d2095f](#bf-9d2095f) | fix(durable/core): fewer TinyGo heap sites for deferred commits; a read or host operation that stores held… | PiG's own defect | All platforms | Unreleased |
@@ -1809,7 +1812,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a9ff675](#bf-a9ff675) | The terminal sandbox failed to start when the temporary directory had a symlinked ancestor, such as macOS's… | PiG's own defect | macOS | 0.8.0 |
 | [BF-aa2003c](#bf-aa2003c) | The edit tool's prepared arguments keep the members in the order the model sent them | PiG's own defect | All platforms | 0.5.0 |
 | [BF-aa48a25](#bf-aa48a25) | A command that writes to both stdout and stderr no longer keeps a reader spinning while the other stream's… | PiG's own defect | Windows, macOS, Linux | 0.8.0 |
-| [BF-aa5b7a5](#bf-aa5b7a5) | Handle missing `HOME` directory in session manager and `configroot` (`#671`) | PiG's own defect | All platforms | Unreleased |
 | [BF-aa69959](#bf-aa69959) | Key matching follows Pi for more terminal inputs and key identifiers | PiG's own defect | All platforms | 0.5.0 |
 | [BF-aa954ac](#bf-aa954ac) | `--model <provider>/<id>` with an id the catalog does not know, under a provider an extension registers with… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-aabd300](#bf-aabd300) | An OpenAI Responses, Azure OpenAI Responses or Google stream event whose JSON is a number, string, boolean or… | PiG's own defect | All platforms | 0.5.0 |
@@ -1846,6 +1848,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-ae79485](#bf-ae79485) | fix(chord/nextnode/plugins): the stop grace default is pinned and the close wording follows Pi | PiG's own defect | All platforms | Unreleased |
 | [BF-aeaaf97](#bf-aeaaf97) | Model requests reuse their HTTP connection | PiG's own defect | All platforms | 0.5.0 |
 | [BF-aeabf18](#bf-aeabf18) | Windows: the pipes that carry the output of the bash tool's shell and of `pi.exec` children are overlapped… | PiG's own defect | Windows | 0.8.0 |
+| [BF-aeb2960](#bf-aeb2960) | Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in… | PiG's own defect | All platforms | Unreleased |
 | [BF-aec0042](#bf-aec0042) | The pi-env daemon runs a command whose `timeoutMs` is above 2^31-1 ms without a deadline, as Pi's daemon… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-aec5a31](#bf-aec5a31) | fix(chord): a chmod of a recorded base file is compared like a write | PiG's own defect | All platforms | Unreleased |
 | [BF-af138c9](#bf-af138c9) | Reloading an evicted history chunk now validates each record length with `checkRecordSize` before narrowing… | PiG's own defect | All platforms | 0.9.0 |
@@ -1980,6 +1983,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-bf89558](#bf-bf89558) | A run whose model answer holds a value that is not strict JSON, a function or a non-finite number (`NaN`… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-bf9911e](#bf-bf9911e) | Append ops from the Chord delta tracker and `DiffRevisions` own their text, as under Pi, instead of holding a… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-bfae6a0](#bf-bfae6a0) | Fullscreen double-click selection no longer splits paths and tokens at `~`, `.`, `\`, `+` and `_`: the word… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-c00450b](#bf-c00450b) | Fix Codex device login flow (`#666`) | PiG's own defect | All platforms | Unreleased |
 | [BF-c019ea9](#bf-c019ea9) | A panic in a background goroutine of an interactive session no longer ends PiG with only a stderr dump | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c04e543](#bf-c04e543) | fix(interactive): a quit runs the turn of a message an agent_settled handler sends, and waits for it, as Pi… | PiG's own defect | All platforms | Unreleased |
 | [BF-c05aa12](#bf-c05aa12) | A `turn_end` or `agent_before_settle` handler that returns a `context_edit` draft without the `replacement`… | PiG's own defect | All platforms | 0.8.0 |
@@ -2012,6 +2016,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c371a13](#bf-c371a13) | OpenAI Responses requests keep the prompt cache across tool changes (Pi #11142) | PiG's own defect | All platforms | 0.5.2 |
 | [BF-c3a6eca](#bf-c3a6eca) | Markdown rendering follows Pi for lines made only of Unicode spaces (U+00A0, U+3000, U+2003 and the others… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c416945](#bf-c416945) | fix(ai): tool-argument member order keeps a key with an escaped lone surrogate | PiG's own defect | All platforms | Unreleased |
+| [BF-c43c991](#bf-c43c991) | Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in… | PiG's own defect | Windows | Unreleased |
 | [BF-c44cf25](#bf-c44cf25) | Extension `ctx.ui.pasteToEditor()` and `ctx.ui.setEditorText()` calls now marshal onto the interactive owner… | A fix Pi shipped that PiG ported | All platforms | 0.9.0 |
 | [BF-c462888](#bf-c462888) | Interactive mode follows Pi's agent events more closely: `agent_end` removes a message that is still… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c462888-2](#bf-c462888-2) | A prompt rejected while the messages queued during compaction are flushed (for example no model selected) now… | PiG's own defect | All platforms | 0.8.0 |
@@ -2048,7 +2053,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c72462b](#bf-c72462b) | Chord: a registry value an app keeps past `host.close` (`host.registry`) no longer keeps the closed host… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c735439](#bf-c735439) | fix(sdk): merge Lisp SDK create-provider model catalog once per publish | A fix Pi shipped that PiG ported | All platforms | Unreleased |
 | [BF-c75c23f](#bf-c75c23f) | fix(coding): summarize selected user/custom prompt on tree navigation and allow navigating user-message leaf… | PiG's own defect | All platforms | Unreleased |
-| [BF-c76487f](#bf-c76487f) | Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in… | PiG's own defect | Windows | Unreleased |
 | [BF-c7b91e7](#bf-c7b91e7) | Terminal input bytes decode as Node's StringDecoder does, as Pi's `stdin.setEncoding("utf8")` reads them: a… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-c7c99c6](#bf-c7c99c6) | In fullscreen mode, a click on a message or entry that an extension renders is no longer lost when it arrives… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c7ebb23](#bf-c7ebb23) | A cancelled prompt in a `config.oauth` login now rejects with Pi's `Login cancelled` in every SDK (it was… | PiG's own defect | All platforms | 0.5.0 |
@@ -2066,7 +2070,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c98e9f9](#bf-c98e9f9) | Without `HOME` set, the project trust check takes the home directory from the user database, as Pi's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c9acbea](#bf-c9acbea) | A Session listener that queues more messages than the Session's event buffer holds (64 by default), while it… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c9acbea-2](#bf-c9acbea-2) | A goroutine that waits to run Session events, such as the Session's event goroutine while a producer runs a… | PiG's own defect | All platforms | 0.5.0 |
-| [BF-c9d301f](#bf-c9d301f) | Fix Codex device login flow (`#666`) | PiG's own defect | All platforms | Unreleased |
 | [BF-c9f1cff](#bf-c9f1cff) | The experimental client takes Pi's `ByteTransportFactory` shape: `ClientOptions.TransportFactory` returns a… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c9fbfcc](#bf-c9fbfcc) | Inline images render in Herdr again: `TERM_PROGRAM=herdr` detects the Kitty graphics protocol, as in Pi 1.2.0 | PiG's own defect | All platforms | 0.5.0 |
 | [BF-ca06a0b](#bf-ca06a0b) | Tool arguments that TypeBox's Convert wraps in an array (an object where the schema asks for an array, such… | PiG's own defect | All platforms | 0.5.0 |
@@ -2211,7 +2214,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-d88dca7](#bf-d88dca7) | `harness.ToolTaskInput.Kind` and `ToolTaskResult.Kind` are the named string type `harness.ToolTaskKind` with… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-d8b24c5](#bf-d8b24c5) | fix(coding): record terminal_lost, run bounded session cleanup on dead terminal, and treat uncaught EPIPE/EIO… | PiG's own defect | All platforms | Unreleased |
 | [BF-d8bed22](#bf-d8bed22) | `auth.json` keeps every provider's entry as written, as Pi does | PiG's own defect | All platforms | 0.5.0 |
-| [BF-d8c10fb](#bf-d8c10fb) | Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in… | PiG's own defect | All platforms | Unreleased |
 | [BF-d8c6784](#bf-d8c6784) | The Chord terminal launcher no longer ends when the sandbox closes a link socket while it is still connecting… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d8c6784-2](#bf-d8c6784-2) | A terminal client whose sandbox stops reading its input and floods messages can be stopped again (Ctrl-C… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-d8d513a](#bf-d8d513a) | With the Bun TypeScript runtime (`PIG_TS_RUNTIME=bun`), `/reload` now evaluates an edited ES module extension… | PiG's own defect | All platforms | 0.5.0 |
@@ -2348,7 +2350,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-e2e5706](#bf-e2e5706) | fix(tools): type the D252 and D253 call-site markers | PiG's own defect | All platforms | Unreleased |
 | [BF-e32c60c](#bf-e32c60c) | A Piglet or Package installed under a symlinked agent directory keeps the origin integrity recorded in its… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-e33dbb0](#bf-e33dbb0) | fix(chord/delta): textTails remembers buffers weakly so a released text costs nothing | PiG's own defect | All platforms | Unreleased |
-| [BF-e34443d](#bf-e34443d) | Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across… | PiG's own defect | Windows | Unreleased |
 | [BF-e35933e](#bf-e35933e) | A WebSocket that receives an oversized frame is left closing while its handlers run, as Pi's is, so the peer… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-e37521f](#bf-e37521f) | fix(tui): close PIG_TUI_SCREEN_WRITER_LOG file on each append | PiG's own defect | All platforms | Unreleased |
 | [BF-e38ea7c](#bf-e38ea7c) | A code block that begins like an earlier streamed block and then differs, such as a file rewritten with its… | PiG's own defect | All platforms | 0.8.0 |
@@ -2401,7 +2402,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-e8a5d2e](#bf-e8a5d2e) | The model catalog generator gives OpenCode Zen and Go Claude 5.5 models, Opus 5 and Fable 5.1 per-message… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-e8c1e17](#bf-e8c1e17) | Chord: a list over another owner's set could lose the rows of a page for good when the first read of its… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-e90ac19](#bf-e90ac19) | Very long streamed answers no longer slow down with their length: each streamed frame renders only the last… | PiG's own defect | All platforms | 0.5.0 |
-| [BF-e90b4a6](#bf-e90b4a6) | Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider… | PiG's own defect | All platforms | Unreleased |
 | [BF-e90cd5f](#bf-e90cd5f) | Importing an archive that Pi made now keeps the file index: a worker's files of an archive Pi exported arrive… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-e90f6c8](#bf-e90f6c8) | Windows paths are compared case-insensitively | A fix Pi shipped that PiG ported | Windows | 0.7.0 |
 | [BF-e90f6c8-2](#bf-e90f6c8-2) | Paths under a directory whose name merely starts with the home directory's (`/users/bob2/x` with home… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
@@ -4106,6 +4106,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** None recorded.
 - **Release note:** `pig --help` lists `pig login`, `pig logout`, `pig package`, `pig extension upgrade`, `pig reload`, and `pig diagnose`.
 
+### BF-0b14765
+
+**Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`)**
+
+- **Source:** PiG's own defect
+- **Symptom:** Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).
+- **Root cause:** durable/toolsearch imported codemode helpers that pulled in the wazero runtime transitively
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `0b147658ed` (2026-12-20)
+- **Tests:** `durable/toolsearch/deps_test.go`
+- **Release note:** Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).
+
 ### BF-0b2baca
 
 **A frame of a main-screen renderer that keeps its own frame timer, already under way when the screen stopped…**
@@ -4975,6 +4989,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `1268115b91` (2026-10-10)
 - **Tests:** `coding/model_runtime_setup_abort_upstream_test.go::TestCancelledRequestToAnUnregisteredCallerProviderIsAborted`, `test/parity/scenarios/providers-faux-streaming/14-provider-immediate-abort.toml`, `test/parity/scenarios/rpc/55-rpc-abort-during-tool-next-request.toml`
+
+### BF-1288336
+
+**Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.
+- **Root cause:** addWatch ran inside Batch.Section while readEvents blocked acquiring the host loop mutex before draining unbuffered fsnotify channels
+- **User impact:** Crash, hang or runaway process
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `1288336761` (2026-12-20)
+- **Tests:** `chord/nextnode/plugins/plugins_watcher_deadlock_test.go`
+- **Release note:** Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.
 
 ### BF-1296e60
 
@@ -6181,6 +6209,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `1de91268b6` (2026-10-31)
 - **Tests:** `schema/formats/conformance_test.go::TestConformance`, `schema/formats/formats_test.go::TestSplitSurrogatePairs`, `schema/formats/oracle_test.go::TestOracleCorpus`
+
+### BF-1dec1d0
+
+**Handle missing `HOME` directory in session manager and `configroot` (`#671`)**
+
+- **Source:** PiG's own defect
+- **Symptom:** Handle missing `HOME` directory in session manager and `configroot` (`#671`).
+- **Root cause:** Session creation and configroot resolution failed when HOME was unset
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `1dec1d04d9` (2026-12-20)
+- **Tests:** `coding/session_nohome_test.go`, `internal/codingagent/session_manager_nohome_test.go`
+- **Release note:** Handle missing `HOME` directory in session manager and `configroot` (`#671`).
 
 ### BF-1e01e49
 
@@ -11073,6 +11115,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `chord/next/host/host_route_retry_goonly_test.go::TestRouteHandleRetryWhileTheResolveRunsThatThenRejectsAFailureThatIsNotSupersededTakesTheRetryWithIt`, `chord/next/host/host_route_retry_goonly_test.go::TestRouteHandleRetryWhileTheResolveRunsThatThenRejectsASupersededFailureResolvesOnceMoreAfterTheRejection`, `chord/next/host/host_route_retry_goonly_test.go::TestRouteHandleRetryWhileTheResolveRunsThatThenRejectsWithAPlainErrorTakesTheRetryWithIt`, `chord/next/host/host_route_retry_guard_goonly_test.go::TestRouteHandleRetryWhileTheResolveRunsIsNotRememberedOnceTheAddressIsSuspendedAgain`, `chord/next/host/host_route_retry_guard_goonly_test.go::TestRouteHandleRetryWhileTheResolveRunsIsNotRememberedOnceTheLastHolderReleasedAndTheAddressIsForgotten`, `chord/next/host/host_route_retry_guard_goonly_test.go::TestRouteHandleRetryWhileTheResolveRunsThatSucceedsIsNotRememberedForTheRejectionOfALaterResolve`, `chord/nextnode/workers/workers_retry_failing_start_test.go::TestARetryDuringAStartThatThenFailsOnItsOwnIsOneResolveOneReportAndTheAddressStaysFailed`, `chord/nextnode/workers/workers_retry_resolving_test.go::TestACallToTheRoutesRetryThatEndsNoFailureOfTheWorkersIsNotFollowedByTheRejectionItEntersBefore` and 3 more in docs/bug-ledger.json
 - **Release note:** In the Go Chord v2 workers (`chord/nextnode/workers`), `Workers.Retry` and a plugin rollout no longer leave a crashed worker stopped when they run after the failed automatic resolve of the worker's address has read the failure the workers recorded (the crash a start finds, or the failure of an address that is already failed) and before the route has handled the rejection: the route started nothing for the retry because the address was still resolving, then forgot the address with the rejection, and the worker stayed down with no state until the next hold. The route now remembers a retry that finds the address's resolve running, and the workers' rejection of a recorded failure tells it whether that failure was ended since: the route handles such a rejection as usual and resolves the address once more, so the worker starts once. Any other rejection, the application's own start failure included, takes the retry with it, as in Pi (one resolve, one `resolve_failed` report, one start, the address failed); a resolve that succeeds takes the retry with it and a healthy worker is not restarted.
 
+### BF-446d29c
+
+**Fix selector UI prompt event delivery (`#664`)**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix selector UI prompt event delivery (`#664`).
+- **Root cause:** In-process UI prompt and selector handlers dropped or misrouted prompt events
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `446d29cb52` (2026-12-20)
+- **Tests:** `coding/extension/host/inproc/ui_prompt_test.go`, `internal/codingagent/interactive_ui_prompt_test.go`
+- **Release note:** Fix selector UI prompt event delivery (`#664`).
+
 ### BF-4477a81
 
 **A chord app's `Close` kept going after a step failed and joined the errors; it now stops at the first failing…**
@@ -14120,6 +14176,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `5ad8fd28b8` (2026-12-08)
 - **Tests:** None recorded.
 
+### BF-5adb684
+
+**Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.
+- **Root cause:** Edge cases in OAuth validation, retry handling, split UTF-8 tails, secrets file permissions, and signature trust verification
+- **User impact:** Credential or permission exposure
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `5adb684930` (2026-12-20)
+- **Tests:** `ai/google_sdk_pipeline_records_test.go`, `ai/google_sdk_pipeline_utf8_tail_test.go`, `ai/oauth_anthropic_validation_test.go`, `ai/oauth_expiry_arithmetic_test.go`, `ai/provider_retry_hardening_test.go`, `coding/piglet/secrets_hardening_test.go`, `coding/piglet/signature/trust_hardening_test.go`, `internal/testenv/symlink_callers_test.go`
+- **Release note:** Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.
+
 ### BF-5af3a18
 
 **On Windows, a session replacement whose working directory differs from the previous one only in letter case…**
@@ -14778,20 +14848,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `60285d7fbd` (2026-11-15)
 - **Tests:** `coding/cli/introspection_truth_test.go::TestDefaultModelResolutionDoesNotSplitAProviderPrefix`, `coding/cli/startup_model_test.go::TestLazyStartupModelRuntimeLoadsOnFirstReadOnly`
 - **Release note:** Resuming a session (`pig -c`, `--resume`, `--session`, and the SDK's `CreateAgentSessionFromServices`) whose saved model is gone no longer picks a model that your account does not list. The fallback chose from every model of a provider that had credentials, so an account that lists only some models (GitHub Copilot's list of models for your plan), or a provider whose own filter hides a model, was given a model it cannot use, where Pi gives it only a listed model, or none when none is listed and shows "No models available". The fallback now reads the same models `/model` offers. It was present in v0.7.0 and, in the startup path, in v0.3.0.
-
-### BF-6043ba2
-
-**Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows…**
-
-- **Source:** PiG's own defect
-- **Symptom:** Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.
-- **Root cause:** addWatch ran inside Batch.Section while readEvents blocked acquiring the host loop mutex before draining unbuffered fsnotify channels
-- **User impact:** Crash, hang or runaway process
-- **Platform:** Windows
-- **Fixed in:** Unreleased
-- **Fix commits:** `6043ba2361` (2026-12-20)
-- **Tests:** `chord/nextnode/plugins/plugins_watcher_deadlock_test.go`
-- **Release note:** Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.
 
 ### BF-60473d7
 
@@ -17022,6 +17078,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `65d2ac1eee` (2026-11-08)
 - **Tests:** None recorded.
 - **Release note:** A build with `pig_strip_codemode` no longer links the codemode engine through tool search.
+
+### BF-65d8ce3
+
+**Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.
+- **Root cause:** Exec kill state and Windows jobgroup cleanup/assignment could race or leave child process groups behind
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `65d8ce3e35` (2026-12-20)
+- **Tests:** `coding/extension/exec_kill_state_test.go`, `coding/extension/exec_oracle_test.go`, `internal/codingagent/tools/bash_group_job_windows_test.go`, `internal/codingagent/tools/bash_group_stack_windows_test.go`, `internal/codingagent/tools/bash_group_windows_test.go`
+- **Release note:** Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.
 
 ### BF-65eafc1
 
@@ -20316,20 +20386,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `7ba87199ea` (2026-12-08), `7dfc56ea37` (2026-12-08), `bf85ddd24f` (2026-12-08), `e294372e5d` (2026-12-08, #640)
 - **Tests:** `chord/next/host/host_named_query_restart_test.go::TestNamedQueryProvidersRestartAWriteAdmittedBeforeTheSealAndPausedAcrossItPublishesThenNoOldStatementRuns`, `chord/next/host/remote_relay_events_test.go::TestRelayedCallsInTheUpstreamWindow`, `mcp/mcptest/inmemory_test.go::TestInMemoryTransportCloseStopsDeliverLoopsBeforeReturning`, `test/parity/scenarios/oauth/30-provider-object-login.toml`
 - **Release note:** Test harness stability: `mcptest.InMemoryTransport.Close` now waits for both `deliverLoop` goroutines to exit (fixing goroutine leaks in `coding` MCP session tests), `30-provider-object-login` synchronizes on the provider completion popup before submitting `/login`, `TestNamedQueryProvidersRestart` avoids a `deliveredOn`/`holdNextCommit` deadlock, and `flushRelay` settles the relay server loop before flushing worker links.
-
-### BF-7e09a08
-
-**Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`)**
-
-- **Source:** PiG's own defect
-- **Symptom:** Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).
-- **Root cause:** durable/toolsearch imported codemode helpers that pulled in the wazero runtime transitively
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `7e09a08f7f` (2026-12-20)
-- **Tests:** `durable/toolsearch/deps_test.go`
-- **Release note:** Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).
 
 ### BF-7e09ec0
 
@@ -25292,20 +25348,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `9ca3b9445d` (2026-11-08)
 - **Tests:** None recorded.
 
-### BF-9cbfccd
-
-**Fix selector UI prompt event delivery (`#664`)**
-
-- **Source:** PiG's own defect
-- **Symptom:** Fix selector UI prompt event delivery (`#664`).
-- **Root cause:** In-process UI prompt and selector handlers dropped or misrouted prompt events
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `9cbfccdbb0` (2026-12-20)
-- **Tests:** `coding/extension/host/inproc/ui_prompt_test.go`, `internal/codingagent/interactive_ui_prompt_test.go`
-- **Release note:** Fix selector UI prompt event delivery (`#664`).
-
 ### BF-9cf54d7
 
 **fix(extensions): a Node message_end event carries the message object the session entry holds, as in Pi**
@@ -27460,20 +27502,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `internal/childwait/pipe_unix_test.go::TestAwaitTurnSleepsWhileAnEarlierReaderHoldsOutput`, `internal/childwait/pipe_unix_test.go::TestAwaitTurnStopsWhenWaitReleasesThePipes`, `internal/childwait/pipe_unix_test.go::TestPipesDeliverStdoutBeforeStderrUnderLoad`, `internal/childwait/pipe_unix_test.go::TestPollReadableWaitsForTheWriteOrTheClose`
 - **Release note:** A command that writes to both stdout and stderr no longer keeps a reader spinning while the other stream's output is delivered, and on Linux and macOS an idle command no longer wakes its output readers every 10 ms (Windows still wakes every 10 ms through its finite timeout): the output readers of the bash tool and of `pi.exec` children wait on the runtime's poller, and a `pi.exec` child's stderr reader waits for stdout's delivery on an event. Output order is unchanged (stdout before stderr). Process CPU while a slow consumer held stdout fell from 25-34 ms to 11-14 ms in a 0.5 s run, and from 14-19 ms to 0.5 ms for two idle pipes over 2 s.
 
-### BF-aa5b7a5
-
-**Handle missing `HOME` directory in session manager and `configroot` (`#671`)**
-
-- **Source:** PiG's own defect
-- **Symptom:** Handle missing `HOME` directory in session manager and `configroot` (`#671`).
-- **Root cause:** Session creation and configroot resolution failed when HOME was unset
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `aa5b7a5e3e` (2026-12-20)
-- **Tests:** `coding/session_nohome_test.go`, `internal/codingagent/session_manager_nohome_test.go`
-- **Release note:** Handle missing `HOME` directory in session manager and `configroot` (`#671`).
-
 ### BF-aa69959
 
 **Key matching follows Pi for more terminal inputs and key identifiers**
@@ -27971,6 +27999,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `aeabf180be` (2026-11-06)
 - **Tests:** None recorded.
 - **Release note:** Windows: the pipes that carry the output of the bash tool's shell and of `pi.exec` children are overlapped named pipes (as Node's are), and Pig waits for their output on an event instead of polling every millisecond. The child's end of each pipe is still an ordinary synchronous handle, and the order in which stdout and stderr are delivered is unchanged.
+
+### BF-aeb2960
+
+**Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.
+- **Root cause:** Session.systemPrompt read structuredSystemPrompt without holding toolRegistryMu.RLock
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `aeb29601ec` (2026-12-20)
+- **Tests:** `coding/session_prompt_snapshot_test.go`
+- **Release note:** Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.
 
 ### BF-aec0042
 
@@ -29820,6 +29862,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `tui/tui_alt_screen_v087_test.go::TestAltScreenDoubleClickJoinsSlashAndHyphenSegments`
 - **Release note:** Fullscreen double-click selection no longer splits paths and tokens at `~`, `.`, `\`, `+` and `_`: the word characters are iTerm2 defaults.
 
+### BF-c00450b
+
+**Fix Codex device login flow (`#666`)**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix Codex device login flow (`#666`).
+- **Root cause:** Interactive auth handling did not complete the Codex device login flow properly
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c00450bacc` (2026-12-20)
+- **Tests:** `internal/codingagent/login_codex_device_test.go`
+- **Release note:** Fix Codex device login flow (`#666`).
+
 ### BF-c019ea9
 
 **A panic in a background goroutine of an interactive session no longer ends PiG with only a stderr dump**
@@ -30255,6 +30311,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `c416945cd5` (2026-10-10)
 - **Tests:** None recorded.
+
+### BF-c43c991
+
+**Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.
+- **Root cause:** Unsynchronized mcpext entry access, incomplete log rotation handling, and incorrect Windows path normalization
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `c43c991826` (2026-12-20)
+- **Tests:** `coding/mcpext/entry_race_internal_test.go`, `coding/mcpext/log_rotation_test.go`, `internal/codingagent/paths_test.go`
+- **Release note:** Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.
 
 ### BF-c44cf25
 
@@ -30756,20 +30826,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `c75c23fbe4` (2026-11-30)
 - **Tests:** `coding/session_tree_test.go::TestNavigateTreeIssue12576SummarizesSelectedPrompt`, `coding/session_tree_test.go::TestNavigateTreeToCurrentLeafIsNoOp`, `internal/codingagent/session_selectors_test.go::TestSlashHandlerTreeLeafIsNoOp`, `internal/codingagent/session_selectors_test.go::TestSlashHandlerTreePrefersFlashOverAppend`, `internal/codingagent/session_selectors_test.go::TestSlashHandlerTreeUserLeafNavigatesToParent`
 
-### BF-c76487f
-
-**Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in…**
-
-- **Source:** PiG's own defect
-- **Symptom:** Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.
-- **Root cause:** Unsynchronized mcpext entry access, incomplete log rotation handling, and incorrect Windows path normalization
-- **User impact:** Behavior differed from Pi
-- **Platform:** Windows
-- **Fixed in:** Unreleased
-- **Fix commits:** `c76487fd3f` (2026-12-20)
-- **Tests:** `coding/mcpext/entry_race_internal_test.go`, `coding/mcpext/log_rotation_test.go`, `internal/codingagent/paths_test.go`
-- **Release note:** Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.
-
 ### BF-c7b91e7
 
 **Terminal input bytes decode as Node's StringDecoder does, as Pi's `stdin.setEncoding("utf8")` reads them: a…**
@@ -31006,20 +31062,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `375de4a98c` (2026-10-12), `c9acbead45` (2026-10-13)
 - **Tests:** `coding/cli/strip_providers_binary_test.go::TestStripBedrockConverseStreamBuildOmitsAWSSDK`, `coding/session_compaction_event_order_test.go::TestCompactionFailureWaitsForEndListeners`, `coding/session_queue_publication_test.go::TestSessionMessageSubscriberQueueBurstPreservesPublicationOrder`, `coding/session_queue_publication_test.go::TestSessionQueuePublicationOverflowIsReleasedOnClose`, `coding/session_rpc33_observation_test.go::TestSessionObservationCloseJoinsClaimedCallback`, `coding/session_rpc33_observation_test.go::TestSessionObservationReservationCanceledBeforeAdmission`, `third_party/awssdk/internal/endpoints/v2/lazy_test.go::TestLazyRegexpMatchesLikeRegexp`
 - **Release note:** A goroutine that waits to run Session events, such as the Session's event goroutine while a producer runs a listener itself, now blocks on a channel receive instead of a `sync.Mutex`, so `testing/synctest` counts it as durably blocked. A synctest test that waited while a listener was held no longer hangs until the package timeout.
-
-### BF-c9d301f
-
-**Fix Codex device login flow (`#666`)**
-
-- **Source:** PiG's own defect
-- **Symptom:** Fix Codex device login flow (`#666`).
-- **Root cause:** Interactive auth handling did not complete the Codex device login flow properly
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `c9d301f8cf` (2026-12-20)
-- **Tests:** `internal/codingagent/login_codex_device_test.go`
-- **Release note:** Fix Codex device login flow (`#666`).
 
 ### BF-c9f1cff
 
@@ -33010,20 +33052,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `ai/auth_file_bytes_oracle_test.go::TestAuthFileBytesMatchPi`, `ai/auth_load_oracle_test.go::TestAuthStorageOnCorruptedFileMatchesPi`, `ai/auth_opaque_entries_test.go::TestAuthStorageKeepsEntriesItCannotTypeAcrossWrites`, `ai/classifier_answers_oracle_test.go::TestClassifierAnswersMatchPi`, `ai/oauth_credential_members_test.go::TestOAuthBuildersWriteCredentialMembersInPiOrder`, `ai/system_one_shared_test.go::TestSystemOneSharedFailureMessages`, `internal/codingagent/migrations_tree_oracle_test.go::TestRunMigrationsTreeMatchesPi`
 - **Release note:** `auth.json` keeps every provider's entry as written, as Pi does. An entry the credential types cannot hold (a wrong-typed field such as `"key": 5` or `"env": {"A": 1}`, an OAuth entry without `refresh` or `access`, a value that is not an object) no longer makes every credential read, list and write fail with `auth: parse: …`, and an unrelated login or logout no longer rewrites that entry into the typed form (`"type": ""`, empty `refresh` and `access`).
 
-### BF-d8c10fb
-
-**Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in…**
-
-- **Source:** PiG's own defect
-- **Symptom:** Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.
-- **Root cause:** Session.systemPrompt read structuredSystemPrompt without holding toolRegistryMu.RLock
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `d8c10fbd97` (2026-12-20)
-- **Tests:** `coding/session_prompt_snapshot_test.go`
-- **Release note:** Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.
-
 ### BF-d8c6784
 
 **The Chord terminal launcher no longer ends when the sandbox closes a link socket while it is still connecting…**
@@ -34905,20 +34933,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `e33dbb0ad0` (2026-11-01)
 - **Tests:** `chord/delta/append_text_retention_norace_test.go::TestTrackerAppendTextReleasesBuffersOfReleasedKeys`, `chord/delta/text_tails_test.go::TestTextTailsForgetCollectedBuffers`, `chord/delta/text_tails_test.go::TestTrackerAppendTextStreamKeepsEarlierRevisions`
 
-### BF-e34443d
-
-**Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across…**
-
-- **Source:** PiG's own defect
-- **Symptom:** Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.
-- **Root cause:** Exec kill state and Windows jobgroup cleanup/assignment could race or leave child process groups behind
-- **User impact:** Behavior differed from Pi
-- **Platform:** Windows
-- **Fixed in:** Unreleased
-- **Fix commits:** `e34443d0f0` (2026-12-20)
-- **Tests:** `coding/extension/exec_kill_state_test.go`, `coding/extension/exec_oracle_test.go`, `internal/codingagent/tools/bash_group_job_windows_test.go`, `internal/codingagent/tools/bash_group_stack_windows_test.go`, `internal/codingagent/tools/bash_group_windows_test.go`
-- **Release note:** Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.
-
 ### BF-e35933e
 
 **A WebSocket that receives an oversized frame is left closing while its handlers run, as Pi's is, so the peer…**
@@ -35631,20 +35645,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `06f40b8ca1` (2026-10-10), `136e3703be` (2026-10-10), `79eadcf623` (2026-10-10), `8693d2dfa9` (2026-10-10), `9f76da76d0` (2026-10-10), `ab5be97bbe` (2026-10-10), `c4fef6c21a` (2026-10-10), `e892003a81` (2026-10-10), `e90ac19595` (2026-10-10)
 - **Tests:** `internal/codingagent/complexity_scaling_mermaid_norace_test.go::TestScalingMermaidTransformOfAStreamedMessage`, `internal/codingagent/mermaid_word_test.go::TestMermaidTransformSkipsOnlyMessagesWithoutTheWord`, `internal/testscaling/testscaling_test.go::TestBytesBoundSeparatesTheByteSlope`, `tui/complexity_scaling_norace_test.go::TestScalingBashOutputFrame`, `tui/complexity_scaling_norace_test.go::TestScalingMainScreenFrames`, `tui/complexity_scaling_norace_test.go::TestScalingStreamingMessage`, `tui/container_render_cache_test.go::TestMainScreenCursorExtractionDoesNotMutateBorrowedContainerLines`, `tui/highlight_cache_bound_test.go::TestHighlightMemoKeepsOnlyTheNewestPrefixOfAStreamedBlock` and 11 more in docs/bug-ledger.json
 - **Release note:** Very long streamed answers no longer slow down with their length: each streamed frame renders only the last blocks of the message that can still change instead of lexing, wrapping and laying out all of it, so a 60,000-character answer costs about 5% of the CPU it did, with the same output.
-
-### BF-e90b4a6
-
-**Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider…**
-
-- **Source:** PiG's own defect
-- **Symptom:** Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.
-- **Root cause:** Edge cases in OAuth validation, retry handling, split UTF-8 tails, secrets file permissions, and signature trust verification
-- **User impact:** Credential or permission exposure
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `e90b4a6247` (2026-12-20)
-- **Tests:** `ai/google_sdk_pipeline_records_test.go`, `ai/google_sdk_pipeline_utf8_tail_test.go`, `ai/oauth_anthropic_validation_test.go`, `ai/oauth_expiry_arithmetic_test.go`, `ai/provider_retry_hardening_test.go`, `coding/piglet/secrets_hardening_test.go`, `coding/piglet/signature/trust_hardening_test.go`, `internal/testenv/symlink_callers_test.go`
-- **Release note:** Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.
 
 ### BF-e90cd5f
 

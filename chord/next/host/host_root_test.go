@@ -309,7 +309,6 @@ func TestHostRootLeavesNoListenerOnTheCallersSignalOnceHostCloseRejectedAnFnThat
 
 // Mirrors "host.root › keeps nothing once sealed: its scope and references are collected while the caller's signal lives on".
 func TestHostRootKeepsNothingOnceSealedItsScopeAndReferencesAreCollected(t *testing.T) {
-	t.Parallel()
 	host, _ := loaded(t, serveRootInfo, loadedOptions{})
 	defer closeHosts(t, host)
 	long, _ := chordctx.WithCancel(background)

@@ -719,7 +719,6 @@ func TestReloadCycleDoesNotFailAWaitWhoseTargetWaitsOnAnotherObjectsDrainOnlyNoC
 
 // Mirrors reload-cycle.test.ts "a cut wait keeps neither its target nor the old attempt it ran on".
 func TestReloadCycleACutWaitKeepsNeitherItsTargetNorTheOldAttemptItRanOn(t *testing.T) {
-	t.Parallel()
 	raised := mustContract(declareLocal("app.p", contracts.LocalDeclaration{Version: 2, Params: contracts.Params{}, Members: []contracts.LocalEntry{
 		contracts.Mem("work", contracts.NewMethod(contracts.Schema{}, contracts.Str())), contracts.Mem("x", contracts.NewMethod(contracts.Schema{}, contracts.Str())), contracts.Mem("n", contracts.Int()),
 	}}))
@@ -794,7 +793,6 @@ func TestReloadCycleACutWaitKeepsNeitherItsTargetNorTheOldAttemptItRanOn(t *test
 
 // Mirrors reload-cycle.test.ts "an opener's gate wait leaves no wait edge once it ended, nor keeps the old attempt".
 func TestReloadCycleAnOpenersGateWaitLeavesNoWaitEdgeOnceItEndedNorKeepsTheOldAttempt(t *testing.T) {
-	t.Parallel()
 	provider := owProvider
 	dependent := rcDependent()
 	gate := newReloadGate()

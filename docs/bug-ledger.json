@@ -2704,6 +2704,28 @@
       "tests": []
     },
     {
+      "id": "BF-0b14765",
+      "title": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`)",
+      "symptom": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
+      "rootCause": "durable/toolsearch imported codemode helpers that pulled in the wazero runtime transitively",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "0b147658ed",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "durable/toolsearch/deps_test.go"
+      ]
+    },
+    {
       "id": "BF-0b2baca",
       "title": "A frame of a main-screen renderer that keeps its own frame timer, already under way when the screen stopped…",
       "symptom": "A frame of a main-screen renderer that keeps its own frame timer, already under way when the screen stopped, could draw after the stop.",
@@ -4317,6 +4339,28 @@
         "coding/model_runtime_setup_abort_upstream_test.go::TestCancelledRequestToAnUnregisteredCallerProviderIsAborted",
         "test/parity/scenarios/providers-faux-streaming/14-provider-immediate-abort.toml",
         "test/parity/scenarios/rpc/55-rpc-abort-during-tool-next-request.toml"
+      ]
+    },
+    {
+      "id": "BF-1288336",
+      "title": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows…",
+      "symptom": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.",
+      "rootCause": "addWatch ran inside Batch.Section while readEvents blocked acquiring the host loop mutex before draining unbuffered fsnotify channels",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1288336761",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "chord/nextnode/plugins/plugins_watcher_deadlock_test.go"
       ]
     },
     {
@@ -6840,6 +6884,29 @@
         "schema/formats/conformance_test.go::TestConformance",
         "schema/formats/formats_test.go::TestSplitSurrogatePairs",
         "schema/formats/oracle_test.go::TestOracleCorpus"
+      ]
+    },
+    {
+      "id": "BF-1dec1d0",
+      "title": "Handle missing `HOME` directory in session manager and `configroot` (`#671`)",
+      "symptom": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
+      "rootCause": "Session creation and configroot resolution failed when HOME was unset",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1dec1d04d9",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/session_nohome_test.go",
+        "internal/codingagent/session_manager_nohome_test.go"
       ]
     },
     {
@@ -16544,6 +16611,29 @@
       ]
     },
     {
+      "id": "BF-446d29c",
+      "title": "Fix selector UI prompt event delivery (`#664`)",
+      "symptom": "Fix selector UI prompt event delivery (`#664`).",
+      "rootCause": "In-process UI prompt and selector handlers dropped or misrouted prompt events",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Fix selector UI prompt event delivery (`#664`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "446d29cb52",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/inproc/ui_prompt_test.go",
+        "internal/codingagent/interactive_ui_prompt_test.go"
+      ]
+    },
+    {
       "id": "BF-4477a81",
       "title": "A chord app's `Close` kept going after a step failed and joined the errors; it now stops at the first failing…",
       "symptom": "A chord app's `Close` kept going after a step failed and joined the errors; it now stops at the first failing step and returns that error, as Pi's close chain does (the steps after it, the data directory's lock release included, do not run).",
@@ -22731,6 +22821,35 @@
       "tests": []
     },
     {
+      "id": "BF-5adb684",
+      "title": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider…",
+      "symptom": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.",
+      "rootCause": "Edge cases in OAuth validation, retry handling, split UTF-8 tails, secrets file permissions, and signature trust verification",
+      "rootCauseSource": "release note",
+      "userImpact": "Credential or permission exposure",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "5adb684930",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "ai/google_sdk_pipeline_records_test.go",
+        "ai/google_sdk_pipeline_utf8_tail_test.go",
+        "ai/oauth_anthropic_validation_test.go",
+        "ai/oauth_expiry_arithmetic_test.go",
+        "ai/provider_retry_hardening_test.go",
+        "coding/piglet/secrets_hardening_test.go",
+        "coding/piglet/signature/trust_hardening_test.go",
+        "internal/testenv/symlink_callers_test.go"
+      ]
+    },
+    {
       "id": "BF-5af3a18",
       "title": "On Windows, a session replacement whose working directory differs from the previous one only in letter case…",
       "symptom": "On Windows, a session replacement whose working directory differs from the previous one only in letter case (`c:\\work\\proj` after `C:\\Work\\Proj`) keeps the loaded Node extension factories instead of dropping them and re-running every module, as Pi does (#11588).",
@@ -23978,28 +24097,6 @@
       "tests": [
         "coding/cli/introspection_truth_test.go::TestDefaultModelResolutionDoesNotSplitAProviderPrefix",
         "coding/cli/startup_model_test.go::TestLazyStartupModelRuntimeLoadsOnFirstReadOnly"
-      ]
-    },
-    {
-      "id": "BF-6043ba2",
-      "title": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows…",
-      "symptom": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.",
-      "rootCause": "addWatch ran inside Batch.Section while readEvents blocked acquiring the host loop mutex before draining unbuffered fsnotify channels",
-      "rootCauseSource": "release note",
-      "userImpact": "Crash, hang or runaway process",
-      "platform": "Windows",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "6043ba2361",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "chord/nextnode/plugins/plugins_watcher_deadlock_test.go"
       ]
     },
     {
@@ -27776,6 +27873,32 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-65d8ce3",
+      "title": "Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across…",
+      "symptom": "Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.",
+      "rootCause": "Exec kill state and Windows jobgroup cleanup/assignment could race or leave child process groups behind",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "65d8ce3e35",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/extension/exec_kill_state_test.go",
+        "coding/extension/exec_oracle_test.go",
+        "internal/codingagent/tools/bash_group_job_windows_test.go",
+        "internal/codingagent/tools/bash_group_stack_windows_test.go",
+        "internal/codingagent/tools/bash_group_windows_test.go"
+      ]
     },
     {
       "id": "BF-65eafc1",
@@ -34366,28 +34489,6 @@
         "chord/next/host/remote_relay_events_test.go::TestRelayedCallsInTheUpstreamWindow",
         "mcp/mcptest/inmemory_test.go::TestInMemoryTransportCloseStopsDeliverLoopsBeforeReturning",
         "test/parity/scenarios/oauth/30-provider-object-login.toml"
-      ]
-    },
-    {
-      "id": "BF-7e09a08",
-      "title": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`)",
-      "symptom": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
-      "rootCause": "durable/toolsearch imported codemode helpers that pulled in the wazero runtime transitively",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "7e09a08f7f",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "durable/toolsearch/deps_test.go"
       ]
     },
     {
@@ -43975,29 +44076,6 @@
       "tests": []
     },
     {
-      "id": "BF-9cbfccd",
-      "title": "Fix selector UI prompt event delivery (`#664`)",
-      "symptom": "Fix selector UI prompt event delivery (`#664`).",
-      "rootCause": "In-process UI prompt and selector handlers dropped or misrouted prompt events",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Fix selector UI prompt event delivery (`#664`).",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "9cbfccdbb0",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "coding/extension/host/inproc/ui_prompt_test.go",
-        "internal/codingagent/interactive_ui_prompt_test.go"
-      ]
-    },
-    {
       "id": "BF-9cf54d7",
       "title": "fix(extensions): a Node message_end event carries the message object the session entry holds, as in Pi",
       "symptom": "fix(extensions): a Node message_end event carries the message object the session entry holds, as in Pi",
@@ -48662,29 +48740,6 @@
       ]
     },
     {
-      "id": "BF-aa5b7a5",
-      "title": "Handle missing `HOME` directory in session manager and `configroot` (`#671`)",
-      "symptom": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
-      "rootCause": "Session creation and configroot resolution failed when HOME was unset",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "aa5b7a5e3e",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "coding/session_nohome_test.go",
-        "internal/codingagent/session_manager_nohome_test.go"
-      ]
-    },
-    {
       "id": "BF-aa69959",
       "title": "Key matching follows Pi for more terminal inputs and key identifiers",
       "symptom": "Key matching follows Pi for more terminal inputs and key identifiers.",
@@ -49697,6 +49752,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-aeb2960",
+      "title": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in…",
+      "symptom": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.",
+      "rootCause": "Session.systemPrompt read structuredSystemPrompt without holding toolRegistryMu.RLock",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "aeb29601ec",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/session_prompt_snapshot_test.go"
+      ]
     },
     {
       "id": "BF-aec0042",
@@ -53355,6 +53432,28 @@
       ]
     },
     {
+      "id": "BF-c00450b",
+      "title": "Fix Codex device login flow (`#666`)",
+      "symptom": "Fix Codex device login flow (`#666`).",
+      "rootCause": "Interactive auth handling did not complete the Codex device login flow properly",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Fix Codex device login flow (`#666`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c00450bacc",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "internal/codingagent/login_codex_device_test.go"
+      ]
+    },
+    {
       "id": "BF-c019ea9",
       "title": "A panic in a background goroutine of an interactive session no longer ends PiG with only a stderr dump",
       "symptom": "A panic in a background goroutine of an interactive session no longer ends PiG with only a stderr dump.",
@@ -54212,6 +54311,30 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-c43c991",
+      "title": "Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in…",
+      "symptom": "Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.",
+      "rootCause": "Unsynchronized mcpext entry access, incomplete log rotation handling, and incorrect Windows path normalization",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c43c991826",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/mcpext/entry_race_internal_test.go",
+        "coding/mcpext/log_rotation_test.go",
+        "internal/codingagent/paths_test.go"
+      ]
     },
     {
       "id": "BF-c44cf25",
@@ -55319,30 +55442,6 @@
       ]
     },
     {
-      "id": "BF-c76487f",
-      "title": "Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in…",
-      "symptom": "Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.",
-      "rootCause": "Unsynchronized mcpext entry access, incomplete log rotation handling, and incorrect Windows path normalization",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "Windows",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "c76487fd3f",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "coding/mcpext/entry_race_internal_test.go",
-        "coding/mcpext/log_rotation_test.go",
-        "internal/codingagent/paths_test.go"
-      ]
-    },
-    {
       "id": "BF-c7b91e7",
       "title": "Terminal input bytes decode as Node's StringDecoder does, as Pi's `stdin.setEncoding(\"utf8\")` reads them: a…",
       "symptom": "Terminal input bytes decode as Node's StringDecoder does, as Pi's `stdin.setEncoding(\"utf8\")` reads them: a trailing C0, C1, F5-F7, or an E0, ED, F0 or F4 lead followed by an out-of-range byte is held until the next read instead of becoming U+FFFD at once, so a mouse report ending in such a byte is no longer taken as a wheel scroll.",
@@ -55927,28 +56026,6 @@
         "coding/session_rpc33_observation_test.go::TestSessionObservationCloseJoinsClaimedCallback",
         "coding/session_rpc33_observation_test.go::TestSessionObservationReservationCanceledBeforeAdmission",
         "third_party/awssdk/internal/endpoints/v2/lazy_test.go::TestLazyRegexpMatchesLikeRegexp"
-      ]
-    },
-    {
-      "id": "BF-c9d301f",
-      "title": "Fix Codex device login flow (`#666`)",
-      "symptom": "Fix Codex device login flow (`#666`).",
-      "rootCause": "Interactive auth handling did not complete the Codex device login flow properly",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Fix Codex device login flow (`#666`).",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "c9d301f8cf",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "internal/codingagent/login_codex_device_test.go"
       ]
     },
     {
@@ -60114,28 +60191,6 @@
         "ai/oauth_credential_members_test.go::TestOAuthBuildersWriteCredentialMembersInPiOrder",
         "ai/system_one_shared_test.go::TestSystemOneSharedFailureMessages",
         "internal/codingagent/migrations_tree_oracle_test.go::TestRunMigrationsTreeMatchesPi"
-      ]
-    },
-    {
-      "id": "BF-d8c10fb",
-      "title": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in…",
-      "symptom": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.",
-      "rootCause": "Session.systemPrompt read structuredSystemPrompt without holding toolRegistryMu.RLock",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "d8c10fbd97",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "coding/session_prompt_snapshot_test.go"
       ]
     },
     {
@@ -64582,32 +64637,6 @@
       ]
     },
     {
-      "id": "BF-e34443d",
-      "title": "Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across…",
-      "symptom": "Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.",
-      "rootCause": "Exec kill state and Windows jobgroup cleanup/assignment could race or leave child process groups behind",
-      "rootCauseSource": "release note",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "Windows",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "e34443d0f0",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "coding/extension/exec_kill_state_test.go",
-        "coding/extension/exec_oracle_test.go",
-        "internal/codingagent/tools/bash_group_job_windows_test.go",
-        "internal/codingagent/tools/bash_group_stack_windows_test.go",
-        "internal/codingagent/tools/bash_group_windows_test.go"
-      ]
-    },
-    {
       "id": "BF-e35933e",
       "title": "A WebSocket that receives an oversized frame is left closing while its handlers run, as Pi's is, so the peer…",
       "symptom": "A WebSocket that receives an oversized frame is left closing while its handlers run, as Pi's is, so the peer receives its 1009 close frame; the server side reports close code 1006, as Pi does.",
@@ -65901,35 +65930,6 @@
         "tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownWithAForeignThemeCallsItsStylesAgain",
         "tui/markdown_streaming_reuse_test.go::TestStreamedMarkdownWrapsOnlyChangedLines",
         "tui/windowed_render_test.go::TestWindowedFramesEqualWholeFrames"
-      ]
-    },
-    {
-      "id": "BF-e90b4a6",
-      "title": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider…",
-      "symptom": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.",
-      "rootCause": "Edge cases in OAuth validation, retry handling, split UTF-8 tails, secrets file permissions, and signature trust verification",
-      "rootCauseSource": "release note",
-      "userImpact": "Credential or permission exposure",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "releaseNote": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.",
-      "origin": "release note",
-      "commits": [
-        {
-          "hash": "e90b4a6247",
-          "date": "2026-12-20"
-        }
-      ],
-      "tests": [
-        "ai/google_sdk_pipeline_records_test.go",
-        "ai/google_sdk_pipeline_utf8_tail_test.go",
-        "ai/oauth_anthropic_validation_test.go",
-        "ai/oauth_expiry_arithmetic_test.go",
-        "ai/provider_retry_hardening_test.go",
-        "coding/piglet/secrets_hardening_test.go",
-        "coding/piglet/signature/trust_hardening_test.go",
-        "internal/testenv/symlink_callers_test.go"
       ]
     },
     {

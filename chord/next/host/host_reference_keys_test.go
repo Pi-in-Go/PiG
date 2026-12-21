@@ -725,7 +725,6 @@ func TestReferenceKeysChainsAndReleasesAKeyReexposedThroughTwoObjectsHoldsWithTh
 // reference-keys.test.ts › chains and releases › a consumer released while the object re-activates leaves no hold behind;
 // nothing is kept for it.
 func TestReferenceKeysAConsumerReleasedWhileTheObjectReactivatesLeavesNoHoldBehindNothingIsKeptForIt(t *testing.T) {
-	t.Parallel()
 	var refs []weak.Pointer[Reference]
 	var providerA []weak.Pointer[documents.Keyed]
 	func() {
@@ -931,7 +930,6 @@ func TestKeyedMapIteratesLiveInInsertionOrder(t *testing.T) {
 // reference-keys.test.ts › a released key leaves its document (final review) › collects a reference whose key watch stopped
 // while another reference pins the same key (Astra).
 func TestReferenceKeysAReleasedKeyLeavesItsDocumentFinalReviewCollectsAReferenceWhoseKeyWatchStoppedWhileAnotherReferencePinsTheSameKeyAstra(t *testing.T) {
-	t.Parallel()
 	rows := func() *documents.DocumentDefinition {
 		definition, err := documents.DefineDocument("rows", documents.DocumentOptions{
 			Schema: kmSchema, Version: 1, Keyed: true, Initial: func() *delta.JsonObject { return jsonObject("n", float64(1)) },
