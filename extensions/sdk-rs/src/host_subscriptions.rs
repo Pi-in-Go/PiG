@@ -176,6 +176,10 @@ impl LoadedGate {
         }
     }
 
+    pub(crate) fn is_open(&self) -> bool {
+        *self.done.lock().unwrap()
+    }
+
     pub(crate) fn open(&self) {
         *self.done.lock().unwrap() = true;
         self.changed.notify_all();

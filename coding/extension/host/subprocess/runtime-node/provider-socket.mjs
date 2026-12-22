@@ -1,18 +1,56 @@
-// pig additive (D19): one IO worker owns every extension socket of the process while synchronous Provider methods wait off the host UI loop. Each socket keeps its own port, shared state and frame buffer, so the members of a packed Node cell (D20) do not each pay for a V8 isolate.
+// pig additive (D19, D20): one IO worker serves the process while synchronous Provider methods wait. A packed cell shares a transport, not a registration: each generation has its own routed stream.
 import { EventEmitter } from "node:events";
 import { FrameBuffer } from "./frame-buffer.mjs";
 import { runtimeWorker } from "./runtime-modules.mjs";
+import { currentRuntime, runWithRuntime } from "./state.mjs";
 import net from "node:net";
 import { isMainThread, MessageChannel, parentPort, receiveMessageOnPort, Worker, workerData } from "node:worker_threads";
 
 const MAX_FRAME_SIZE = 128 * 1024 * 1024;
-// The host sends some frames, such as each model registry publication, to every member of a cell. A frame of SHARED_FRAME_MIN bytes or more reaches the main thread as shared bytes with an identity, so the IO worker reads and validates a repeat of it by comparison and the main thread can decode it once for every socket.
+// Large frames reach the main thread as shared bytes. On independent sockets the worker can recognize repeats by comparison; on a cell the host sends one registry publication for a group.
 const SHARED_FRAME_MIN = 64 * 1024;
 // The IO worker compares a large frame with the last SHARED_FRAMES_KEPT distinct ones up to SHARED_FRAME_KEPT_MAX bytes, which covers the host's consecutive registry publications.
 const SHARED_FRAMES_KEPT = 2;
 const SHARED_FRAME_KEPT_MAX = 16 * 1024 * 1024;
 const parseJSON = JSON.parse;
-const sockets = new Set();
+const transports = new Set();
+const ID_MASK = 0x3fffffff;
+const BROADCAST = 1;
+const PING = 2;
+const CLOSE = 3;
+
+// Build the whole batch, including cell routes, before posting it. The worker
+// can write it immediately, without stitching headers onto individual frames
+// or waiting for a setImmediate to uncork the socket.
+export function frameBytes(socket, envs) {
+  const route = socket.cellID;
+  const prefix = route === undefined ? 4 : 8;
+  const bodies = envs.map(env => JSON.stringify(env));
+  let size = 0;
+  for (const body of bodies) {
+    const bytes = Buffer.byteLength(body);
+    if (bytes > MAX_FRAME_SIZE) throw new Error(`frame too large: ${bytes} bytes exceeds ${MAX_FRAME_SIZE}`);
+    size += prefix + bytes;
+  }
+  // The MessagePort takes ownership of this allocation, never a pooled slab.
+  const frames = Buffer.allocUnsafeSlow(size);
+  let offset = 0;
+  for (const body of bodies) {
+    const length = frames.write(body, offset + prefix);
+    frames.writeUInt32BE(length + prefix - 4, offset);
+    if (route !== undefined) frames.writeUInt32BE(route, offset + 4);
+    offset += prefix + length;
+  }
+  return frames;
+}
+
+// The length includes the route, but the frame size limit applies to JSON alone.
+function cellHeader(route, size) {
+  const header = Buffer.allocUnsafe(8);
+  header.writeUInt32BE(size + 4, 0);
+  header.writeUInt32BE(route, 4);
+  return header;
+}
 const wake = new Int32Array(workerData?.providerSocket ? workerData.wake : new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
 let waitDepth = 0;
 
@@ -37,9 +75,9 @@ if (!isMainThread && workerData?.providerSocket) {
   };
   const repeatOf = size => kept.find(bytes => bytes.length === size);
   parentPort.on("message", message => {
-    // The main thread stops the worker once no socket remains, so the worker exits after its last socket as a worker per socket did.
+    // The main thread stops the worker after the last transport ends.
     if (message.kind === "stop") return parentPort.close();
-    const { port, path, shared } = message;
+    const { port, path, shared, cell } = message;
     const state = new Int32Array(shared);
     open.add(state);
     let unread = 0;
@@ -59,15 +97,45 @@ if (!isMainThread && workerData?.providerSocket) {
       ended(state);
     });
     socket.on("drain", () => { Atomics.store(state, 2, 0); post({ kind: "drain" }); });
-    const frames = new FrameBuffer(MAX_FRAME_SIZE, (body, repeated) => {
+    const pong = (envelope, id) => {
+      const response = Buffer.from(JSON.stringify({ type: "pong", pong: { nonce: envelope.ping?.nonce ?? "" } }));
+      const header = cell ? cellHeader(id, response.length) : Buffer.allocUnsafe(4);
+      if (!cell) header.writeUInt32BE(response.length);
+      socket.write(Buffer.concat([header, response]));
+    };
+    const routed = body => {
+      if (body.length < 4) throw new Error("missing cell route");
+      const route = body.readUInt32BE(0);
+      const id = route & ID_MASK;
+      const kind = route >>> 30;
+      if (!id) throw new Error("invalid cell route");
+      if (kind === CLOSE) {
+        if (body.length !== 4) throw new Error("unexpected cell close payload");
+        post({ kind: "detach", id });
+        return;
+      }
+      if (kind === PING) {
+        // The host nonce is "h" and a uint64. A misrouted data frame must
+        // never make the IO worker parse an extension-sized payload.
+        if (body.length >= SHARED_FRAME_MIN) throw new Error("oversized cell ping");
+        const envelope = parseJSON(body.toString("utf8", 4));
+        if (envelope?.type !== "ping") throw new Error("invalid cell ping");
+        pong(envelope, id);
+        return;
+      }
+      // The route identifies control frames without decoding ordinary JSON here. Large frames already live in a dedicated shared allocation.
+      const bytes = body.length + 4;
+      unread += bytes;
+      if (body.length >= SHARED_FRAME_MIN) post({ kind: "envelope", route, frame: body.buffer, bytes });
+      else post({ kind: "envelope", route, json: body.toString("utf8", 4), bytes });
+    };
+    const ordinary = (body, repeated) => {
       let shared = repeated ? body : body.length >= SHARED_FRAME_MIN ? kept.find(bytes => bytes.equals(body)) : undefined;
       if (shared === undefined) {
         const json = body.toString("utf8");
         const envelope = parseJSON(json);
         if (envelope.type === "ping") {
-          const response = Buffer.from(JSON.stringify({ type: "pong", pong: { nonce: envelope.ping?.nonce ?? "" } }));
-          const header = Buffer.alloc(4); header.writeUInt32BE(response.length);
-          socket.write(Buffer.concat([header, response]));
+          pong(envelope);
           return;
         }
         // Validate on the IO worker, but forward text or shared bytes rather than structured-cloning the decoded graph. The main thread decodes them with its captured native parser.
@@ -82,36 +150,38 @@ if (!isMainThread && workerData?.providerSocket) {
       keep(shared);
       unread += shared.length + 4;
       post({ kind: "envelope", frame: shared.buffer, id: identities.get(shared), bytes: shared.length + 4 });
-    }, { sharedMin: SHARED_FRAME_MIN, repeatOf });
+    };
+    const frames = cell
+      ? new FrameBuffer(MAX_FRAME_SIZE + 4, routed, { sharedMin: SHARED_FRAME_MIN })
+      : new FrameBuffer(MAX_FRAME_SIZE, ordinary, { sharedMin: SHARED_FRAME_MIN, repeatOf });
     socket.on("data", chunk => {
       try {
-        frames.write(chunk);
+        // A complete small cell frame is decoded to text before this callback
+        // returns. Fragmented and shared bodies still need owned storage.
+        if (cell && frames.size === undefined && !frames.headerOffset && chunk.length >= 8 &&
+            chunk.length - 4 < SHARED_FRAME_MIN && chunk.readUInt32BE(0) === chunk.length - 4) {
+          routed(chunk.subarray(4));
+        } else frames.write(chunk);
         if (unread >= MAX_FRAME_SIZE) socket.pause();
       } catch (error) {
         socket.destroy(error);
       }
     });
-    // The writes the main thread posted in one batch leave in one writev: the socket is corked at the first and uncorked once the batch is handled, so the host reads a request's started state, completed state and response together.
-    let corked = false;
-    const uncork = () => { corked = false; socket.uncork(); };
     port.on("message", message => {
       if (message.kind === "write") {
-        const data = Buffer.from(message.data);
-        if (!corked) {
-          corked = true;
-          socket.cork();
-          setImmediate(uncork);
-        }
-        if (!socket.write(data, () => {
+        const { data, id } = message;
+        const written = () => {
           Atomics.sub(state, 1, data.length);
-          post({ kind: "drain" });
-        })) Atomics.store(state, 2, 1);
+          post({ kind: "drain", id });
+        };
+        if (!socket.write(data, written)) Atomics.store(state, 2, 1);
+      } else if (message.kind === "detach") {
+        // A failed factory must be able to exit once its failure and EOF are on the wire, even if the host has not accepted yet.
+        socket.write(cellHeader(((CLOSE << 30) | message.id) >>> 0, 0), () => post(message));
       } else if (message.kind === "read") {
         unread -= message.bytes;
         if (unread < MAX_FRAME_SIZE) socket.resume();
       } else if (message.kind === "close") {
-        // Writes posted before the close reach the socket first, as they did before corking.
-        if (corked) uncork();
         socket.destroy();
       }
     });
@@ -134,35 +204,37 @@ function ended(state) {
 let transport;
 function ioWorker() {
   if (transport) return transport;
-  const worker = new Worker(runtimeWorker("./provider-socket.mjs"), {
+  // The worker outlives its first client. Its MessagePorts must not inherit
+  // that client's AsyncLocalStorage store and pin the retired generation.
+  const worker = runWithRuntime(undefined, () => new Worker(runtimeWorker("./provider-socket.mjs"), {
     workerData: { providerSocket: true, wake: wake.buffer },
     // The transport loads only this trusted module, not the parent's eval/loader bootstrap.
     execArgv: [],
-  });
+  }));
   worker.on("error", error => {
-    for (const socket of sockets) if (socket.worker === worker) socket.emit("error", error);
+    for (const wire of transports) if (wire.worker === worker) wire.fail(error);
   });
   // Worker exit can precede delivery from a transferred MessagePort. Drain each socket's posted envelopes and errors before closing its port.
   worker.on("exit", () => {
     if (transport === worker) transport = undefined;
-    for (const socket of [...sockets]) {
-      if (socket.worker !== worker) continue;
-      socket.pump();
-      socket.finish();
+    for (const wire of transports) {
+      if (wire.worker !== worker) continue;
+      wire.pump();
+      wire.finish();
     }
   });
   transport = worker;
   return worker;
 }
 
-// holdWorker keeps the process alive through the worker while one of its sockets is referenced, as a worker per socket did. A worker left with no socket stops, held as the socket that ended last was, so the process waits for its exit as it waited for that socket's own worker.
+// A parked cell retains its primary between admissions, but neither the port nor the worker may keep a drained process alive.
 function holdWorker(worker, last) {
   let serving = false;
   let held = false;
-  for (const socket of sockets) {
-    if (socket.worker !== worker) continue;
+  for (const wire of transports) {
+    if (wire.worker !== worker) continue;
     serving = true;
-    held ||= socket.referenced;
+    held ||= wire.referenced;
   }
   if (!serving) {
     held = last?.referenced === true;
@@ -176,10 +248,9 @@ function holdWorker(worker, last) {
 // setProviderSocketsRef makes the host transports keep this process alive,
 // or lets the event loop drain while they stay open.
 export function setProviderSocketsRef(ref) {
-  for (const socket of sockets) {
-    socket.referenced = ref;
-    if (ref) socket.port.ref();
-    else socket.port.unref();
+  for (const wire of transports) {
+    for (const socket of wire.members.values()) socket.referenced = ref;
+    wire.updateRef();
   }
   if (transport) holdWorker(transport);
 }
@@ -211,65 +282,205 @@ function decodeFrame(worker, { frame, id }) {
   return envelope;
 }
 
+let primary;
+
+class SocketTransport {
+  constructor(path, cell) {
+    this.path = path;
+    this.members = new Map();
+    this.consumed = 0;
+    this.state = new Int32Array(new SharedArrayBuffer(4 * Int32Array.BYTES_PER_ELEMENT));
+    const { port1, port2 } = new MessageChannel();
+    this.port = port1;
+    this.worker = ioWorker();
+    this.worker.postMessage({ kind: "open", path, cell, port: port2, shared: this.state.buffer }, [port2]);
+    this.port.on("message", message => this.deliver(message));
+    transports.add(this);
+  }
+
+  updateRef() {
+    this.referenced = false;
+    for (const socket of this.members.values()) {
+      if (socket.referenced || (socket.cellID !== undefined && socket.closing)) {
+        this.referenced = true;
+        break;
+      }
+    }
+    if (this.referenced) this.port.ref();
+    else this.port.unref();
+  }
+
+  fail(error) {
+    this.error = error;
+    for (const socket of this.members.values()) socket.dispatch("error", error);
+  }
+
+  finish() {
+    if (this.closed) return;
+    this.closed = true;
+    transports.delete(this);
+    holdWorker(this.worker, this);
+    for (const socket of this.members.values()) socket.finish();
+    this.port.close();
+  }
+
+  routed(message) {
+    const id = message.route & ID_MASK;
+    const broadcast = message.route >>> 30 === BROADCAST;
+    const socket = this.members.get(id);
+    if (!broadcast && (!socket || socket.closing)) return;
+    let envelope, failure;
+    try {
+      envelope = parseJSON(message.frame ? Buffer.from(message.frame, 4).toString("utf8") : message.json);
+      if (envelope === null) throw new Error("null cell envelope");
+      if (broadcast && envelope.type === "notify" && envelope.notify?.method === "state_update") {
+        const { state_revision, members } = envelope.notify.args;
+        if (!Number.isSafeInteger(state_revision) || state_revision <= 0 || !Array.isArray(members)) throw new Error("invalid cell state publication");
+      } else if (broadcast && !shareable(envelope)) throw new Error("invalid cell broadcast");
+    } catch (error) {
+      // The stream has a known boundary. Reject it before another queued frame can run, without discarding a healthy sibling's replies.
+      failure = error;
+    }
+    if (!broadcast) return failure ? socket.reject(failure) : socket.dispatch("envelope", envelope);
+    if (!failure && envelope.notify?.method === "state_update") {
+      // Only recipients whose cursors were locked by this publication may
+      // advance. In particular a registered sibling might still await ready.
+      const { state_revision, state, members, pages } = envelope.notify.args;
+      for (const { stream, flags, page } of members) {
+        const member = this.members.get(stream);
+        if (member?.cellGroup !== id || !member.registered || member.closing) continue;
+        const args = { state_revision, state, flags, session: page ? pages[page - 1] : undefined };
+        member.dispatch("envelope", { type: "notify", notify: { method: "state_update", args } });
+      }
+      return;
+    }
+    for (const member of this.members.values()) {
+      if (member.cellGroup !== id || !member.registered || member.closing) continue;
+      if (failure) member.reject(failure);
+      else member.dispatch("envelope", envelope);
+    }
+  }
+
+  deliver(message) {
+    if (message.kind === "envelope") {
+      // Return read credit in batches. The worker pauses at MAX_FRAME_SIZE,
+      // so a partial batch can never leave a paused socket without a wakeup.
+      this.consumed += message.bytes;
+      if (this.consumed >= SHARED_FRAME_MIN) {
+        this.port.postMessage({ kind: "read", bytes: this.consumed });
+        this.consumed = 0;
+      }
+      if (message.route !== undefined) return this.routed(message);
+      this.members.get(undefined).emit("envelope", message.frame ? decodeFrame(this.worker, message) : parseJSON(message.json));
+    } else if (message.kind === "ready") {
+      this.highWaterMark = message.highWaterMark;
+      for (const socket of this.members.values()) socket.ready();
+    } else if (message.kind === "error") this.fail(new Error(message.message));
+    else if (message.kind === "close") this.finish();
+    else if (message.kind === "detach") this.members.get(message.id)?.finish();
+    else if (message.kind === "drain") {
+      // All streams share the write budget. Besides the writer only streams that observed backpressure need a wakeup, and they can re-arm from a drain listener.
+      const waiting = this.waitingForDrain;
+      this.waitingForDrain = undefined;
+      const writer = this.members.get(message.id);
+      if (writer && !writer.closing && !waiting?.has(writer)) writer.dispatch("drain");
+      if (waiting) for (const socket of waiting) {
+        if (!socket.closing && !socket.closed) socket.dispatch("drain");
+      }
+    }
+  }
+
+  pump() {
+    // Sample termination before draining; otherwise a final error and close can be posted between the empty read and the termination check.
+    const ended = Atomics.load(this.state, 3);
+    let packet;
+    while ((packet = receiveMessageOnPort(this.port))) this.deliver(packet.message);
+    if (ended) this.finish();
+  }
+}
+
 export class ProviderSocket extends EventEmitter {
   static async connect(path) {
     const socket = new ProviderSocket(path);
     await new Promise((resolve, reject) => {
-      socket.once("ready", resolve);
+      const closed = () => reject(new Error("connection closed"));
+      socket.once("close", closed);
       socket.once("error", reject);
+      socket.once("ready", () => {
+        socket.off("close", closed);
+        resolve();
+      });
     });
     return socket;
   }
 
   constructor(path) {
     super();
-    this.state = new Int32Array(new SharedArrayBuffer(4 * Int32Array.BYTES_PER_ELEMENT));
-    const { port1, port2 } = new MessageChannel();
-    this.port = port1;
+    if (typeof path === "string" && path.startsWith("pig-cell:")) {
+      const match = /^pig-cell:([1-9]\d*):([1-9]\d*):(.+)$/s.exec(path);
+      if (!match || +match[1] > ID_MASK || +match[2] > ID_MASK) throw new Error("invalid cell address");
+      this.cellID = Number(match[1]);
+      this.cellGroup = Number(match[2]);
+      this.runtime = currentRuntime();
+      // A shared MessagePort must not inherit and pin the first generation's context.
+      primary ??= runWithRuntime(undefined, () => new SocketTransport(match[3], true));
+      if (primary.path !== match[3] || primary.members.has(this.cellID)) throw new Error("conflicting cell admission");
+      if (primary.error || primary.closed) throw primary.error ?? new Error("connection closed");
+      this.wire = primary;
+    } else this.wire = new SocketTransport(path, false);
+    this.worker = this.wire.worker;
+    this.port = this.wire.port;
+    this.state = this.wire.state;
     this.referenced = true;
-    this.worker = ioWorker();
-    this.worker.postMessage({ kind: "open", path, port: port2, shared: this.state.buffer }, [port2]);
-    this.port.on("message", message => this.deliver(message));
-    sockets.add(this);
+    this.wire.members.set(this.cellID, this);
+    this.wire.updateRef();
     holdWorker(this.worker);
+    if (this.wire.highWaterMark !== undefined) queueMicrotask(() => this.ready());
+  }
+
+  dispatch(event, value) {
+    if (this.cellID === undefined) return this.emit(event, value);
+    return runWithRuntime(this.runtime, () => this.emit(event, value));
+  }
+
+  ready() {
+    if (this.highWaterMark !== undefined || this.closed || this.closing) return;
+    this.highWaterMark = this.wire.highWaterMark;
+    this.dispatch("ready");
+  }
+
+  reject(error) {
+    this.destroy();
+    this.dispatch("error", error);
   }
 
   finish() {
     if (this.closed) return;
     this.closed = true;
-    sockets.delete(this);
-    holdWorker(this.worker, this);
-    this.emit("close");
-    this.port.close();
-  }
-
-  deliver(message) {
-    if (message.kind === "envelope") {
-      this.port.postMessage({ kind: "read", bytes: message.bytes });
-      this.emit("envelope", message.frame ? decodeFrame(this.worker, message) : parseJSON(message.json));
-    } else if (message.kind === "ready") {
-      this.highWaterMark = message.highWaterMark;
-      this.emit("ready");
-    } else if (message.kind === "error") this.emit("error", new Error(message.message));
-    else if (message.kind === "close") this.finish();
-    else if (message.kind === "drain") this.emit("drain");
+    this.wire.members.delete(this.cellID);
+    this.wire.waitingForDrain?.delete(this);
+    if (!this.wire.closed) {
+      this.wire.updateRef();
+      holdWorker(this.worker);
+    }
+    this.dispatch("close");
   }
 
   pump() {
-    let packet;
-    while ((packet = receiveMessageOnPort(this.port))) this.deliver(packet.message);
-    if (Atomics.load(this.state, 3)) this.finish();
+    this.wire.pump();
   }
 
   waitUntil(complete) {
     waitDepth++;
     try {
+      // A loading factory can open a stream on an already connected primary and synchronously wait for readiness before its microtasks run.
+      if (this.highWaterMark === undefined && this.wire?.highWaterMark !== undefined) this.ready();
       while (!complete()) {
         const sequence = Atomics.load(wake, 0);
-        // A synchronous host operation may call another member of this packed cell. Service each socket's restricted synchronous dispatcher, without running arbitrary async handlers reentrantly.
-        for (const socket of sockets) socket.pump();
+        // Service every stream's restricted synchronous dispatcher, including siblings called by the host, without running arbitrary async handlers reentrantly.
+        for (const wire of transports) wire.pump();
         if (complete()) return;
-        if (this.closed) throw new Error("connection closed");
+        if (this.closed || this.wire?.closed) throw new Error("connection closed");
         Atomics.wait(wake, 0, sequence);
       }
     } finally {
@@ -278,18 +489,30 @@ export class ProviderSocket extends EventEmitter {
   }
 
   destroy() {
-    if (!this.closed) this.port.postMessage({ kind: "close" });
+    if (!this.closed && !this.closing) {
+      this.closing = true;
+      // Even an unreferenced quit drain must flush this stream's final writes and EOF before the primary goes idle.
+      if (this.cellID !== undefined && !this.wire.referenced) {
+        this.wire.updateRef();
+        holdWorker(this.worker);
+      }
+      this.port.postMessage(this.cellID === undefined ? { kind: "close" } : { kind: "detach", id: this.cellID });
+    }
     return this;
   }
 
   get writableNeedDrain() {
-    return Atomics.load(this.state, 1) >= this.highWaterMark || Atomics.load(this.state, 2) !== 0;
+    const congested = Atomics.load(this.state, 1) >= this.highWaterMark || Atomics.load(this.state, 2) !== 0;
+    if (congested && !this.closed && !this.closing) (this.wire.waitingForDrain ??= new Set()).add(this);
+    return congested;
   }
 
   write(data) {
-    this.waitUntil(() => Atomics.load(this.state, 1) < MAX_FRAME_SIZE || this.closed);
-    if (this.closed) throw new Error("connection closed");
+    if (Atomics.load(this.state, 1) >= MAX_FRAME_SIZE) {
+      this.waitUntil(() => Atomics.load(this.state, 1) < MAX_FRAME_SIZE || this.closed || this.closing);
+    }
+    if (this.closed || this.closing) throw new Error("connection closed");
     Atomics.add(this.state, 1, data.length);
-    this.port.postMessage({ kind: "write", data });
+    this.port.postMessage({ kind: "write", id: this.cellID, data }, this.cellID === undefined ? undefined : [data.buffer]);
   }
 }

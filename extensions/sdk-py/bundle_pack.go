@@ -13,9 +13,11 @@ var Source embed.FS
 var bundledFiles = []string{
 	"LICENSE",
 	"pig_sdk/__init__.py",
+	"pig_sdk/_cell.py",
 	"pig_sdk/_color.py",
 	"pig_sdk/_diagnostic.py",
 	"pig_sdk/_graph.py",
+	"pig_sdk/_segment.py",
 	"pig_sdk/_tui_state.py",
 	"pig_sdk/agent_session_runtime.py",
 	"pig_sdk/agent_session_services.py",
@@ -78,4 +80,4 @@ var bundledFiles = []string{
 }
 
 // stagedHash is the staging hash of the files, as pigsdk names a staged SDK by it: the first 16 hex digits.
-const stagedHash = "bedae3d4c615148a"
+const stagedHash = "e96063953e44c9e6"

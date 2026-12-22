@@ -234,6 +234,7 @@ pub use tui_alt_screen::{
 mod host_subscriptions;
 mod login;
 mod oauth;
+mod packed_cell;
 mod protocol;
 mod theme;
 mod visual_truncate;

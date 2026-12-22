@@ -48,6 +48,15 @@ func (store registryCredentials) Delete(ctx context.Context, id string) error {
 
 // NativeModels returns the provider-owned collection sharing this registry's credentials and ModelsStore.
 func (r *ModelRegistry) NativeModels() *ai.Models {
+	// A retained handle can install and remove providers even between the
+	// two revision reads around a listing. Registry-owned reads don't expose it.
+	r.nativeMu.Lock()
+	r.nativeModelsExposed = true
+	r.nativeMu.Unlock()
+	return r.nativeCollection()
+}
+
+func (r *ModelRegistry) nativeCollection() *ai.Models {
 	r.nativeMu.Lock()
 	defer r.nativeMu.Unlock()
 	if r.nativeModels == nil {
@@ -111,7 +120,7 @@ func (r *ModelRegistry) RegisterNativeModelsProvider(provider *ai.ModelsProvider
 	if provider == nil || provider.ID == "" || provider.GetModels == nil {
 		return fmt.Errorf("native provider requires an id and getModels")
 	}
-	collection := r.NativeModels()
+	collection := r.nativeCollection()
 	composed, err := r.composeNativeProvider(provider, nil)
 	if err != nil {
 		return err
@@ -192,7 +201,7 @@ func (r *ModelRegistry) RegisterProviderInput(id string, input ProviderConfigInp
 	if input.StreamSimple != nil && input.API == "" {
 		return fmt.Errorf(`Provider %s: "api" is required when registering streamSimple.`, id)
 	}
-	collection := r.NativeModels()
+	collection := r.nativeCollection()
 	base := r.builtinBase(id, fallback)
 	if base == nil {
 		auth, _ := ai.BuiltinProviderAuth(id)
@@ -331,7 +340,18 @@ func (r *ModelRegistry) recomposeNativeProviders(selected []string) {
 			r.mu.Unlock()
 			continue
 		}
-		collection.SetProvider(composed)
+		r.commitRecomposedProvider(base, input, composed)
+	}
+}
+
+// A provider can be unregistered or replaced while its composition runs
+// caller code. Do not reinstall it after its registration has gone away.
+func (r *ModelRegistry) commitRecomposedProvider(base *ai.ModelsProvider, input *ProviderConfigInput, composed *ai.ModelsProvider) {
+	r.nativeMu.Lock()
+	defer r.nativeMu.Unlock()
+	if r.nativeBase[composed.ID] == base && r.nativeInputs[composed.ID] == input {
+		r.nativeModels.SetProvider(composed)
+		r.catalogRevision.Add(1)
 	}
 }
 
@@ -356,7 +376,7 @@ func (r *ModelRegistry) refreshModelRuntime(ctx context.Context, options ai.Mode
 
 // GetProviderAuth resolves native provider auth against the shared credential store.
 func (r *ModelRegistry) GetProviderAuth(ctx context.Context, id string) (*ai.AuthResult, error) {
-	return r.NativeModels().GetAuth(ctx, id)
+	return r.nativeCollection().GetAuth(ctx, id)
 }
 
 // LoginNativeProvider serializes same-provider login and logout through persistence and local synchronization. It logs in the composed provider GetTypedProvider returns for the ID, a built-in or models.json provider included, and passes the optional LoginOptions to the provider's login. A synchronization failure returns the committed credential with CredentialSynchronizationError.
@@ -376,7 +396,7 @@ func (r *ModelRegistry) LoginNativeProvider(ctx context.Context, id string, kind
 	if provider == nil {
 		return ai.Credential{}, ai.NewModelsError(ai.ModelsErrorProvider, "Unknown provider: "+id, nil)
 	}
-	credential, err := r.NativeModels().LoginProvider(ctx, provider, kind, interaction, options...)
+	credential, err := r.nativeCollection().LoginProvider(ctx, provider, kind, interaction, options...)
 	if err != nil {
 		return credential, err
 	}
@@ -393,7 +413,7 @@ func (r *ModelRegistry) LogoutNativeProvider(ctx context.Context, id string) err
 		return err
 	}
 	defer release()
-	if err := r.NativeModels().Logout(ctx, id); err != nil {
+	if err := r.nativeCollection().Logout(ctx, id); err != nil {
 		return err
 	}
 	synced = true

@@ -6,8 +6,35 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Pi-in-Go/PiG/internal/goroutineid"
 	"github.com/Pi-in-Go/PiG/internal/testbudget"
 )
+
+func TestStreamReaderOwnershipEndsWithTheCallback(t *testing.T) {
+	stream := NewAssistantMessageEventStream()
+	pushTestStart(t, stream)
+	var retained *StreamObservation
+	for observation := range stream.ObservePublishedEvents(t.Context()) {
+		retained = observation
+		ctx := observation.Context(t.Context())
+		if StreamObservationFromContext(ctx) != observation {
+			t.Fatal("reader did not own the live observation")
+		}
+		foreign := make(chan *StreamObservation, 1)
+		go func() { foreign <- StreamObservationFromContext(ctx) }()
+		if <-foreign != nil {
+			t.Fatal("foreign caller acquired the reader's turn")
+		}
+		break
+	}
+	// Model a retained scope whose goroutine record has been recycled
+	// for this caller. Matching the token alone would release a stale turn.
+	retained.readerToken = goroutineid.Token()
+	retained.owner = currentGoroutineID() + 1
+	if retained.ownedByCaller() {
+		t.Fatal("recycled reader token claimed an ended observation")
+	}
+}
 
 // StreamObservation owns the synchronous part of one continuation turn on the goroutine that runs its
 // callback (stream_observation.go:13). ModelRuntime.Stream and StreamSimple attach the shared executor

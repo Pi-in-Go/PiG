@@ -90,6 +90,7 @@ These options apply to `pig [options] [prompt]`. Run `pig --help` for the full l
 | `--session-dir <dir>` | Directory for session storage and lookup. |
 | `--agent-dir <dir>` | Config directory for settings, auth, and resources (overrides `PIG_CODING_AGENT_DIR`). |
 | `--no-session` | Do not save the session. |
+| `--pi-shim=pig\|pi\|off` | Choose what runs when an extension or tool starts `pi` (D670). `pig` puts a temporary link to this PiG binary first on the session's `PATH`. `pi` selects an installed upstream Pi and fails if none is available apart from links to this binary. `off` (default) leaves normal command lookup alone. The flag overrides `PIG_PI_SHIM`. Nothing is installed in your shell or home directory. |
 | `--listen <path>` | Serve one RPC session per connection on the Unix socket at path; requires `--mode rpc` (D232). Every session has its own extension processes, so no extension process, and none of its module-level state, is shared between sessions (extensions compiled into the host program run in the server process; see the RPC page). Nobody is authenticated: keep the socket in a directory only you can write; PiG makes it private to you, and on Windows refuses a socket other users can reach. |
 | `--listen-share-extensions` | With `--listen`, let the sessions share extension processes (D232). Warning: module-level state (Node module variables, `process.env`, `globalThis`; Go, Rust, Python and Lisp package variables) is then shared between sessions. |
 | `--name`, `-n <name>` | Set the session display name. |

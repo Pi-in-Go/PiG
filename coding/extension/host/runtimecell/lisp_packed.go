@@ -47,6 +47,7 @@ type LispPackedCell struct {
 	Cached        bool
 	BuildDuration time.Duration
 	Extensions    []LispExtension
+	Multiplexed   bool
 }
 
 type lispMember struct {
@@ -145,7 +146,7 @@ func lispExtensionVerifiers(extensions []LispExtension) []func() error {
 }
 
 // BuildLispPackedCell builds, or reuses from the cache, the runner image that serves extensions: one SBCL image holding the SDK and every
-// member's compiled factory. The host starts it like any packed runner, with one socket per member.
+// member's compiled factory. Each factory registers on its own logical stream.
 func BuildLispPackedCell(ctx context.Context, cacheRoot, key string, extensions []LispExtension) (*LispPackedCell, error) {
 	if len(extensions) == 0 {
 		return nil, fmt.Errorf("Lisp cell requires at least one extension")
@@ -247,7 +248,8 @@ func buildLispImage(ctx context.Context, cacheRoot, key string, normalized []Lis
 			if !entry.Reused {
 				duration = time.Since(start)
 			}
-			return &LispPackedCell{Key: key, Hash: hash, CacheDir: entry.Dir, BinaryPath: entry.ArtifactPath, Cached: entry.Reused, BuildDuration: duration, Extensions: normalized}, nil
+			return &LispPackedCell{Key: key, Hash: hash, CacheDir: entry.Dir, BinaryPath: entry.ArtifactPath, Cached: entry.Reused, BuildDuration: duration, Extensions: normalized,
+				Multiplexed: len(normalized) > 1 && sdkCellMux(sdkRoot, "src/wire.lisp", ";;")}, nil
 		})
 	})
 }

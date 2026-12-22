@@ -58,6 +58,11 @@ func (h *Host) observeXref(conn *Conn) {
 		conn.outbound = func(frame []byte) { outbound(conn.name, frame) }
 	}
 	observe := h.inboundObserver
+	if conn.cell != nil {
+		// The primary reader already observed the envelope in physical order.
+		// Reference accounting remains in the member's own ordered lane.
+		observe = nil
+	}
 	conn.inbound = func(env *Envelope) {
 		if observe != nil {
 			observe(conn.name, env)

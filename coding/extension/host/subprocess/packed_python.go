@@ -11,7 +11,7 @@ import (
 
 // LoadPythonPackedCell starts a generated Python packed-cell runner and
 // registers every contained extension atomically. It mirrors the Go/Rust paths
-// and keeps the current subprocess wire with one socket/register handshake per extension.
+// and keeps one registration handshake per extension.
 func (h *Host) LoadPythonPackedCell(ctx context.Context, cell *runtimecell.PythonPackedCell) ([]extension.Extension, error) {
 	staged, registered, err := h.startPythonPackedCell(ctx, cell)
 	if err != nil {
@@ -43,6 +43,7 @@ func pythonStartCell(cell *runtimecell.PythonPackedCell) (*runtimecell.GoPackedC
 		BinaryPath:    cell.BinaryPath,
 		Cached:        cell.Cached,
 		BuildDuration: cell.BuildDuration,
+		Multiplexed:   cell.Multiplexed,
 		Extensions:    make([]runtimecell.GoExtension, 0, len(cell.Extensions)),
 	}
 	for _, ext := range cell.Extensions {

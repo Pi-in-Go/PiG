@@ -1,6 +1,7 @@
 package subprocess
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -116,23 +117,41 @@ func nodePackedLauncherCommand(ctx context.Context, binPath string, sel tsruntim
 	return typeScriptRuntimeCommand(ctx, sel, filepath.Join(dir, "runtime"), "cell.mjs", args), true
 }
 
-// nodePackedCellHash derives the deterministic cache key for a Node cell from
-// its plan order, so buildNodePackedCell and CurrentNodePackedCellEntry agree
-// without either running the other. Adding, removing, or reordering a member
-// always changes it.
-func nodePackedCellHash(cellKey string, exts []nodeExtension) (string, []nodeCellManifestEntry) {
-	digest := sha256.New()
-	// The cell publishes a copy of the embedded runtime, so its key covers
-	// the runtime's content: a cell an earlier PiG cached keeps that PiG's
-	// loader and shims, and must not be reused by a PiG whose runtime differs.
-	_, _ = digest.Write(nodeRuntimeDigest())
-	_, _ = digest.Write([]byte(nodeRuntimeVersion + "\x00" + nodeLauncherFormat + "\x00" + cellKey + "\x00"))
-	manifest := make([]nodeCellManifestEntry, 0, len(exts))
-	for _, ext := range exts {
-		_, _ = digest.Write([]byte(ext.Name + "\x00" + ext.Entry + "\x00"))
-		manifest = append(manifest, nodeCellManifestEntry{Name: ext.Name, Entry: ext.Entry, SockEnv: runtimecell.SocketEnvName(ext.Name)})
+// nodePackedCellInputs keys the launcher by the embedded runtime, its ABI and
+// the exact ordered manifest it publishes. The planner's cell key also tracks
+// source edits for generation ownership and crash recovery. Source isn't in
+// the launcher: the loader reads it again when admitting the new generation.
+func nodePackedCellInputs(exts []nodeExtension) (string, nodeCellManifest, error) {
+	manifest := make([]nodeCellManifestEntry, len(exts))
+	for i, ext := range exts {
+		manifest[i] = nodeCellManifestEntry{Name: ext.Name, Entry: ext.Entry, SockEnv: runtimecell.SocketEnvName(ext.Name)}
 	}
-	return hex.EncodeToString(digest.Sum(nil)), manifest
+	data, err := json.Marshal(manifest)
+	if err != nil {
+		return "", nil, err
+	}
+	return nodeCellManifest(data).hash(nodeRuntimeVersion, nodeLauncherFormat), data, nil
+}
+
+type nodeCellManifest []byte
+
+func (m nodeCellManifest) hash(runtimeVersion, launcherFormat string) string {
+	digest := sha256.New()
+	_, _ = digest.Write(nodeRuntimeDigest())
+	_, _ = digest.Write([]byte(runtimeVersion + "\x00" + launcherFormat + "\x00"))
+	_, _ = digest.Write(m)
+	return hex.EncodeToString(digest.Sum(nil))
+}
+
+func (m nodeCellManifest) verify(dir string) error {
+	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(data, m) {
+		return errors.New("packed Node manifest differs from the requested extensions")
+	}
+	return nil
 }
 
 func nodePackedCellDir(cacheRoot, hash string) string {
@@ -146,10 +165,13 @@ func CurrentNodePackedCellEntry(cacheRoot, cellKey string, exts []nodeExtension)
 	if len(exts) == 0 {
 		return "", false, fmt.Errorf("packed node cell %s has no extensions", cellKey)
 	}
-	hash, _ := nodePackedCellHash(cellKey, exts)
+	hash, manifest, err := nodePackedCellInputs(exts)
+	if err != nil {
+		return "", false, err
+	}
 	cellDir := nodePackedCellDir(cacheRoot, hash)
 	entry, ok := runtimecell.ReusePublishedArtifact(cellDir, runtimecell.EntryIdentity{InputDigest: hash, Artifact: "runner", Language: "node"})
-	if !ok {
+	if !ok || manifest.verify(cellDir) != nil {
 		return cellDir, false, nil
 	}
 	return entry.Dir, true, nil
@@ -157,21 +179,22 @@ func CurrentNodePackedCellEntry(cacheRoot, cellKey string, exts []nodeExtension)
 
 // buildNodePackedCell prepares (or reuses) the cache directory hosting a Node
 // cell. Unlike a single isolated Node launcher's build (builder.go, also
-// backed by runtimecell.PublishArtifact), several extensions can race to
-// build the *same* cell key from independent Pig instances sharing one cache
-// root; PublishArtifact is the same content-addressed, per-digest-locked,
-// atomic-rename publication every packed Go/Rust/Python cell and every
-// source-mode extension binary already uses, so a concurrent cold build here
-// gets the same exactly-one-builder guarantee instead of two builders racing
-// on fixed "manifest.json.tmp"/"runner.tmp" names.
+// backed by runtimecell.PublishArtifact), different generations can race to
+// publish the same launcher. PublishVerifiedArtifact serializes builders by
+// digest and checks the manifest, which the runner's ready marker doesn't cover.
 func buildNodePackedCell(ctx context.Context, cacheRoot, cellKey string, exts []nodeExtension) (*nodePackedCell, error) {
 	if len(exts) == 0 {
 		return nil, fmt.Errorf("packed node cell %s has no extensions", cellKey)
 	}
-	hash, manifest := nodePackedCellHash(cellKey, exts)
+	if err := nodeRuntimeUnavailable(); err != nil {
+		return nil, err
+	}
+	hash, manifest, err := nodePackedCellInputs(exts)
+	if err != nil {
+		return nil, err
+	}
 	cellDir := nodePackedCellDir(cacheRoot, hash)
-
-	entry, err := runtimecell.PublishArtifact(ctx, cellDir, "runner", hash, "node", func(scratch string) (string, error) {
+	entry, err := runtimecell.PublishVerifiedArtifact(ctx, cellDir, "runner", hash, "node", manifest.verify, func(scratch string) (string, error) {
 		runtimeDir := filepath.Join(scratch, "runtime")
 		if err := os.MkdirAll(filepath.Join(runtimeDir, "shims"), 0o755); err != nil {
 			return "", err
@@ -179,12 +202,8 @@ func buildNodePackedCell(ctx context.Context, cacheRoot, cellKey string, exts []
 		if err := materializeNodeRuntime(ctx, filepath.Join(cacheRoot, "ext"), runtimeDir); err != nil {
 			return "", err
 		}
-		data, err := json.Marshal(manifest)
-		if err != nil {
-			return "", err
-		}
 		manifestPath := filepath.Join(scratch, "manifest.json")
-		if err := os.WriteFile(manifestPath, data, 0o644); err != nil {
+		if err := os.WriteFile(manifestPath, manifest, 0o644); err != nil {
 			return "", err
 		}
 		launcherPath := filepath.Join(scratch, "runner")

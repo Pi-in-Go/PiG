@@ -216,6 +216,24 @@ func streamScripts() map[string][]updateStep {
 	}
 	scripts["text grows across the long-string threshold"] = text
 
+	// Same sparse tree, independently changing slots, then a changed
+	// metadata field and a replacement subtree with a different table.
+	var changes []updateStep
+	for i, delta := range []string{"ab", "abcd", "é", "x", "xy"} {
+		message := base
+		message.Content = []ai.AssistantContentBlock{ai.TextContent{Text: long + delta}}
+		if i >= 3 {
+			message.Usage.Output = 1
+		}
+		if i == 4 {
+			message.Content = []ai.AssistantContentBlock{ai.ThinkingContent{Thinking: long + delta}}
+		}
+		changes = append(changes, updateStep{message, func(p *ai.AssistantMessage) any {
+			return ai.TextDeltaEvent{ContentIndex: 0, Delta: delta, Partial: p}
+		}})
+	}
+	scripts["changing strings and metadata"] = changes
+
 	var mixed []updateStep
 	thinking, answer := "", ""
 	for n := range 40 {
@@ -364,6 +382,52 @@ func TestMessageUpdateDeltaEqualsTheWholePayload(t *testing.T) {
 	}
 	if kinds["keyframe"] == 0 || kinds["patch"] == 0 || kinds["whole"] == 0 {
 		t.Fatalf("the scripts must exercise keyframes, patches and whole payloads: %v", kinds)
+	}
+}
+
+// The same live objects can be edited between deltas. The assistant and
+// partial are independent; neither one is a proxy for the other's metadata.
+func TestMessageUpdateDeltaTracksIndependentMetadata(t *testing.T) {
+	var stream messageUpdateStream
+	conn := &Conn{}
+	var held any
+	body := strings.Repeat("text", 80)
+	billed := false
+	partial := &ai.AssistantMessage{Usage: ai.Usage{Cost: ai.UsageCost{TotalFromProvider: &billed}}}
+	message := &agent.AssistantMessage{Role: "assistant", Usage: &ai.Usage{}}
+	for i, change := range []func(){
+		func() { message.ModelID, partial.Model = "agent", "provider" },
+		func() { body += " more" },
+		func() { billed = true },
+		func() { message.Usage.Output++ },
+		func() { partial.ResponseID = "second" },
+		func() { body = strings.Repeat("replacement", 40) },
+	} {
+		change()
+		message.Content = []ai.AssistantContentBlock{ai.TextContent{Text: body}}
+		partial.Content = []ai.AssistantContentBlock{ai.TextContent{Text: body + " partial"}}
+		event := extension.MessageUpdateEvent{
+			Type:                  "message_update",
+			Message:               agent.AgentMessage{Assistant: message},
+			AssistantMessageEvent: ai.TextDeltaEvent{Delta: "x", Partial: partial},
+		}
+		whole, err := json.Marshal(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frame, ok, err := stream.prepare(conn, event)
+		if !ok || err != nil {
+			t.Fatalf("step %d: prepare: %v", i, err)
+		}
+		if i == 0 {
+			held = decodeOrdered(t, frame.args)
+		} else {
+			held = applyOps(t, held, frame.stream.Ops)
+		}
+		stream.sent(conn, frame, nil)
+		if !reflect.DeepEqual(held, decodeOrdered(t, whole)) {
+			t.Fatalf("step %d: held %s; want %s", i, dumpOrdered(held), whole)
+		}
 	}
 }
 

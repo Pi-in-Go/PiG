@@ -321,6 +321,8 @@ type Extension struct {
 	requestWG  sync.WaitGroup
 	runCtx     context.Context
 	runCancel  context.CancelFunc
+	// segmentConn is published after ready and withdrawn before shutdown waits for handlers. Guarded by requestsMu.
+	segmentConn *conn
 
 	// withSessions holds the withSession callbacks of replacement calls in flight.
 	withSessions withSessionRegistry
@@ -1225,8 +1227,7 @@ func (e *Extension) RunWithSocket(sockPath string) error {
 	if started := takeHelperConn(sockPath); started != nil {
 		return e.runWithConn(started.nc, started, sockPath)
 	}
-	//nolint:gosec // G704 models arbitrary network input, not a required local IPC endpoint.
-	nc, err := net.Dial("unix", sockPath)
+	nc, err := dialHostSocket(sockPath)
 	if err != nil {
 		return fmt.Errorf("connect to host: %w", err)
 	}
@@ -1391,22 +1392,24 @@ func (e *Extension) runWithConn(nc net.Conn, started *conn, sockPath string) err
 }
 
 func (e *Extension) loop() error {
+	if e.conn.cellID() != 0 {
+		e.requestsMu.Lock()
+		e.segmentConn = e.conn
+		e.requestsMu.Unlock()
+	}
 	for env := range e.conn.incoming {
 		switch env.Type {
 		case msgRequest:
 			if env.Request != nil && env.Request.Stream != nil {
 				e.applyEventStream(env.Request)
 			}
-			ctx, scope := e.armRequestScope(env.ID)
+			ctx, scope := e.armRequestFrom(env.ID, nil, startsInArrivalOrder(env.Request))
 			if env.Request != nil && env.Request.SignalAborted {
 				// The event's signal is aborted before its handler starts, as a signal-only cancel queued ahead of the request would leave it: the handler's first line sees the abort (runner.ts emit awaits a handler dispatched after the signal aborted), and its host calls run.
 				scope.signal.fire(cancelReason(context.Canceled.Error()))
 			}
 			if env.Request != nil && env.Request.Method == "tool_call" {
 				ctx.start = e.toolBatches.reserve(env.Request.Batch)
-			}
-			if startsInArrivalOrder(env.Request) {
-				ctx.place = e.requestStarts.ReserveInto(&scope.place)
 			}
 			e.requestWG.Go(func() {
 				defer scope.end()
@@ -1452,6 +1455,9 @@ func (e *Extension) passStart(id, method string, place *jsloop.Place) {
 }
 
 func (e *Extension) stopRequests() error {
+	e.requestsMu.Lock()
+	e.segmentConn = nil
+	e.requestsMu.Unlock()
 	e.stopWidthDeliveries()
 	e.themeFeed.stop()
 	e.expandedFeed.stop()
@@ -1514,14 +1520,26 @@ func (e *Extension) armRequest(id string) (Context, func()) {
 
 // armRequestScope arms a request with two contexts: the request's, which the host calls of its handler wait on, and the signal's, a child of it, which is Context.Done and Err. An ordinary cancel ends the request and with it the signal; a signal-only cancel (a tool_call, and session_before_compact and session_before_tree, whose AbortSignal aborts while the handler goes on, as Pi's in-process host calls never fail with it) ends the signal alone. The signal's context is made when something first asks for it (requestSignal), so a tool_call round trip does not pay five allocations for one it never reads.
 func (e *Extension) armRequestScope(id string) (Context, *requestScope) {
-	requestRoot := e.runCtx
-	if requestRoot == nil {
-		requestRoot = context.Background()
+	return e.armRequestFrom(id, nil, false)
+}
+
+// A segment member inherits cancellation from the lead but a retained Context belongs to the member's runtime. Reserve the start before armParentWithSignal removes the request from unarmed: a segment arriving on another lane cannot overtake a queued request (joinSegment).
+func (e *Extension) armRequestFrom(id string, root context.Context, ordered bool) (Context, *requestScope) {
+	runtime := e.runCtx
+	if runtime == nil {
+		runtime = context.Background()
 	}
-	reqCtx, cancel := context.WithCancelCause(requestRoot)
+	if root == nil {
+		root = runtime
+	}
+	reqCtx, cancel := context.WithCancelCause(root)
 	scope := &requestScope{e: e, id: id, cancel: cancel}
 	scope.signal.parent = reqCtx
-	parent, queued := e.conn.armParentWithSignal(id, requestRoot, reqCtx, &scope.signal)
+	var place *jsloop.Place
+	if ordered {
+		place = e.requestStarts.ReserveInto(&scope.place)
+	}
+	parent, queued := e.conn.armParentWithSignal(id, runtime, reqCtx, &scope.signal)
 	// The cancel frames the read loop read before this arming (queuedCancel) are applied here, as if the loop had taken them first: the handler starts with its signal aborted and, after an ordinary cancel, its request ended.
 	if queued.signal {
 		scope.signal.fire(queued.signalCause)
@@ -1532,7 +1550,7 @@ func (e *Extension) armRequestScope(id string) (Context, *requestScope) {
 	e.requestsMu.Lock()
 	e.requests[id] = requestCancel{request: cancel, signal: &scope.signal}
 	e.requestsMu.Unlock()
-	return Context{ext: e, requestID: id, parent: parent, ctx: &scope.signal}, scope
+	return Context{ext: e, requestID: id, parent: parent, ctx: &scope.signal, place: place}, scope
 }
 
 func (e *Extension) handleRequest(id string, req *requestMsg) {
@@ -1744,9 +1762,11 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 		_ = e.conn.respond(id, nil, err)
 
 	case "event":
-		e.eventMu.Lock()
-		handler, ok := e.eventFuncs[req.HandlerID]
-		e.eventMu.Unlock()
+		if len(req.Segment) != 0 {
+			e.handleSegment(ctx, req)
+			return
+		}
+		handler, ok := e.eventHandler(req.HandlerID)
 		if !ok {
 			_ = e.conn.respond(id, nil, fmt.Errorf("unknown event handler %d for %s", req.HandlerID, req.Event))
 			return
@@ -1805,15 +1825,18 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 		}
 		// The members of the event as the handler receives them, to find the ones it assigns, reassigns or deletes (event_members_reply.go).
 		var members memberSnapshot
-		var memberEdits []any
-		trackMembers := memberEvent(req.Event)
-		if trackMembers {
+		if memberEvent(req.Event) {
 			members = snapshotMembers(data)
+			editReply = func(result any) any { return notificationReply(result, &members, data) }
 		}
 		if req.Event == "message_start" || req.Event == "message_end" || req.Event == "agent_end" {
 			objects, _ := captureEventObjects(req.Event, data)
 			editReply = func(result any) any {
-				return eventEditsReply(result, append(objects.edits(req.Event, req.Args), memberEdits...))
+				edits := objects.edits(req.Event, req.Args)
+				if req.Event != "message_end" {
+					edits = append(edits, members.edits(data)...)
+				}
+				return eventEditsReply(result, edits)
 			}
 		}
 		if req.Event == "tool_result" {
@@ -1845,11 +1868,6 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 		// runner.ts:1096-1125: the handlers of concurrent emits start in arrival order.
 		e.passStart(id, "event", ctx.place)
 		result, err := handler(ctx, data)
-		if trackMembers {
-			if memberEdits = members.edits(data); memberEdits != nil && editReply == nil {
-				editReply = func(result any) any { return eventEditsReply(result, memberEdits) }
-			}
-		}
 		if req.Event == "user_bash" && err == nil {
 			result, err = e.userBashEventResult(result)
 		}
@@ -2169,29 +2187,8 @@ func (e *Extension) handleNotifyAt(env envelope, at uint64) {
 			}
 		}
 	case "state_update":
-		var payload struct {
-			State struct {
-				HasUI *bool `json:"hasUI"`
-				// Frontend is omitted by the host while false, and every
-				// state is a full snapshot, so an absent value clears it.
-				Frontend bool            `json:"frontend"`
-				Model    json.RawMessage `json:"model"`
-				Session  json.RawMessage `json:"session"`
-				Theme    json.RawMessage `json:"theme"`
-				// Keybindings is the host's effective keybinding table and TerminalCapabilities its resolved
-				// terminal capabilities; the SDK installs them as pi-tui's global state, as the Node runtime does.
-				Keybindings          json.RawMessage `json:"keybindings"`
-				TerminalCapabilities json.RawMessage `json:"terminalCapabilities"`
-				// ToolsExpanded is always sent by the host; a state without it (a test host) changes nothing.
-				ToolsExpanded *bool           `json:"toolsExpanded"`
-				Settings      json.RawMessage `json:"settings"`
-				McpServers    json.RawMessage `json:"mcpServers"`
-				FooterData    *footerDataWire `json:"footerData"`
-				// UIAbilities (D614) is absent while no client is attached; every state is a full snapshot, so absent clears it.
-				UIAbilities json.RawMessage `json:"uiAbilities"`
-			} `json:"state"`
-		}
-		if err := unmarshalFrameMember(env.Notify.Args, &payload); err != nil {
+		payload, ok := e.stateUpdate(env.Notify)
+		if !ok {
 			return
 		}
 		// Session replication: apply incremental entries before any handler

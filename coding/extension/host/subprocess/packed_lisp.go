@@ -176,8 +176,7 @@ func lispExtensionFromConfig(cfg ExtConfig) (runtimecell.LispExtension, error) {
 }
 
 // LoadLispPackedCell starts a generated Lisp runner image and registers every contained extension
-// atomically. It mirrors the Python path and keeps the current subprocess wire with one socket and
-// one register handshake per extension.
+// atomically. It mirrors the Python path with one registration handshake per extension.
 func (h *Host) LoadLispPackedCell(ctx context.Context, cell *runtimecell.LispPackedCell) ([]extension.Extension, error) {
 	staged, registered, err := h.startLispPackedCell(ctx, cell)
 	if err != nil {
@@ -203,12 +202,13 @@ func lispStartCell(cell *runtimecell.LispPackedCell) (*runtimecell.GoPackedCell,
 		return nil, newLoadError("packed-lisp-cell", "resolve", "missing_cell", fmt.Errorf("nil packed Lisp cell"))
 	}
 	start := &runtimecell.GoPackedCell{
-		Key:        cell.Key,
-		Hash:       cell.Hash,
-		CacheDir:   cell.CacheDir,
-		BinaryPath: cell.BinaryPath,
-		Cached:     cell.Cached,
-		Extensions: make([]runtimecell.GoExtension, 0, len(cell.Extensions)),
+		Key:         cell.Key,
+		Hash:        cell.Hash,
+		CacheDir:    cell.CacheDir,
+		BinaryPath:  cell.BinaryPath,
+		Cached:      cell.Cached,
+		Multiplexed: cell.Multiplexed,
+		Extensions:  make([]runtimecell.GoExtension, 0, len(cell.Extensions)),
 	}
 	for _, ext := range cell.Extensions {
 		start.Extensions = append(start.Extensions, runtimecell.GoExtension{Name: ext.Name, Root: ext.Root})

@@ -222,7 +222,7 @@ func TestPackedAcceptWritesConnUnderHostLock(t *testing.T) {
 		accepted := make(chan struct{})
 		go func() {
 			defer close(accepted)
-			_, _ = h.acceptPackedExt(context.Background(), me, ln)
+			_, _ = h.acceptPackedExt(context.Background(), me, ln, nil)
 		}()
 		client, err := net.Dial("tcp", ln.Addr().String())
 		if err != nil {

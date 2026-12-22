@@ -31,6 +31,8 @@ func TestPackedNodeMembersUseNativeTransportAndSharedProcess(t *testing.T) {
 		t.Fatalf("LoadAll = %d extensions, %v; want %d", len(loaded), errs, len(configs))
 	}
 	var pid int
+	var primary *cellSocket
+	seen := make(map[uint32]bool)
 	for _, ext := range host.Extensions() {
 		tool, ok := ext.Tools[ext.Name]
 		if !ok {
@@ -48,6 +50,11 @@ func TestPackedNodeMembersUseNativeTransportAndSharedProcess(t *testing.T) {
 		member := host.exts[ext.Name]
 		address, memberPID := member.sockPath, member.proc.Pid
 		host.mu.Unlock()
+		stream := member.connection().cell
+		if stream == nil || seen[stream.id] || (primary != nil && primary != stream.mux) {
+			t.Fatalf("member %s did not receive a distinct route on the shared socket", ext.Name)
+		}
+		primary, seen[stream.id] = stream.mux, true
 		if runtime.GOOS == "windows" && !strings.HasPrefix(address, `\\.\pipe\`) {
 			t.Fatalf("Node member %s received %q, want native named pipe", ext.Name, address)
 		}

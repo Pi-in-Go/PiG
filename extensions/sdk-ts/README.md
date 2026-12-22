@@ -56,6 +56,12 @@ To keep a link, set `"preserveSymlinks": true` in `tsconfig.json`. Node's own
 modules need `@types/node`, as Pi's published declarations do. Specifiers that
 begin with `pi-pin:` are private to the bundle.
 
+## Read-only streaming listeners
+
+If every `message_update` listener in your extension only reads the event, call `pi.registerCapabilities?.({ messagesReadOnly: true })` in the factory. The optional call also works on hosts without this API. A package can set `"pi": { "messages": "read-only" }` in its `package.json` instead. An explicit `false` in the factory overrides the package setting.
+
+PiG can share one deeply frozen snapshot between these listeners. Copy a value before editing it. Extensions that make no declaration keep their own mutable copies. This setting does not change input transforms or other events.
+
 ## Using the declarations
 
 Import runtime values and shared types from Pi. Import the extended context and

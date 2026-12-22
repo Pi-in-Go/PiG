@@ -9,12 +9,15 @@
 (defconstant +max-frame-size+ (* 128 1024 1024)
   "Must match MaxFrameSize in the host's protocol.go and the other SDKs.")
 
+;; pig:cell-mux-v1
+;; pig additive (D20): a logical connection keeps its own request/write ordering. Only the physical connection owns socket buffers.
 (defstruct (conn (:constructor %make-conn))
   (impl nil)
   (in nil)
   (out nil)
   (write-lock (sb-thread:make-mutex :name "pig wire write"))
-  (closed nil))
+  (closed nil)
+  cell route group inbox)
 
 #-win32
 (defun socket-conn (socket)
@@ -26,20 +29,20 @@
     (%make-conn :impl socket :in stream :out stream)))
 
 #-win32
-(defun connect-unix (path)
+(defun connect-socket (path)
   (let ((socket (make-instance 'sb-bsd-sockets:local-socket :type :stream)))
     (handler-case (sb-bsd-sockets:socket-connect socket path)
       (error (e) (ignore-errors (sb-bsd-sockets:socket-close socket)) (error e)))
     (socket-conn socket)))
 
 #-win32
-(defun conn-read-exact (conn buffer)
+(defun conn-read-exact (conn buffer &optional (end (length buffer)))
   "Fill BUFFER; the number of bytes read (short only at end of file)."
-  (read-sequence buffer (conn-in conn)))
+  (read-sequence buffer (conn-in conn) :end end))
 
 #-win32
-(defun conn-write-all (conn buffer)
-  (write-sequence buffer (conn-out conn))
+(defun conn-write-all (conn buffer &optional (start 0) (end (length buffer)))
+  (write-sequence buffer (conn-out conn) :start start :end end)
   (finish-output (conn-out conn)))
 
 #-win32
@@ -52,7 +55,7 @@
        fd 2))))
 
 #-win32
-(defun conn-close (conn)
+(defun close-socket (conn)
   (unless (conn-closed conn)
     (setf (conn-closed conn) t)
     (ignore-errors (sb-bsd-sockets:socket-close (conn-impl conn)))))
@@ -70,7 +73,7 @@
                  (sb-alien:extern-alien "WSAGetLastError" (function sb-alien:int)))))
       (error 'host-call-error :message (format nil "~A failed: Winsock error ~D" what code))))
 
-  (defun connect-unix (path)
+  (defun connect-socket (path)
     (let ((bytes (sb-ext:string-to-octets path :external-format :utf-8)))
       (when (>= (length bytes) +winsock-unix-path-max+)
         (error 'host-call-error
@@ -91,8 +94,8 @@
               (let ((e (winsock-error "connect"))) e))))
         (%make-conn :impl handle))))
 
-  (defun conn-read-exact (conn buffer)
-    (let ((got 0) (want (length buffer)))
+  (defun conn-read-exact (conn buffer &optional (want (length buffer)))
+    (let ((got 0))
       (sb-sys:with-pinned-objects (buffer)
         (loop while (< got want)
               do (let ((n (sb-alien:alien-funcall
@@ -103,8 +106,8 @@
                          (t (if (conn-closed conn) (return) (winsock-error "recv")))))))
       got))
 
-  (defun conn-write-all (conn buffer)
-    (let ((sent 0) (total (length buffer)))
+  (defun conn-write-all (conn buffer &optional (start 0) (total (length buffer)))
+    (let ((sent start))
       (sb-sys:with-pinned-objects (buffer)
         (loop while (< sent total)
               do (let ((n (sb-alien:alien-funcall
@@ -117,49 +120,73 @@
      (sb-alien:extern-alien "shutdown" (function sb-alien:int sb-alien:unsigned-long sb-alien:int))
      (conn-impl conn) 2))
 
-  (defun conn-close (conn)
+  (defun close-socket (conn)
     (unless (conn-closed conn)
       (setf (conn-closed conn) t)
       (sb-alien:alien-funcall
        (sb-alien:extern-alien "closesocket" (function sb-alien:int sb-alien:unsigned-long))
        (conn-impl conn)))))
 
-(defun frame-octets (envelope)
-  "The header and body of ENVELOPE in one vector, so a frame is one write."
-  (let* ((octets (let ((*encode-limit* (+ +max-frame-size+ 4))) (encode-json envelope :reserve 4)))
-         (size (- (length octets) 4)))
-    (when (> size +max-frame-size+)
-      (error 'host-call-error :message (format nil "frame too large: ~D bytes exceeds ~D" size +max-frame-size+)))
-    (setf (aref octets 0) (ldb (byte 8 24) size) (aref octets 1) (ldb (byte 8 16) size)
-          (aref octets 2) (ldb (byte 8 8) size) (aref octets 3) (ldb (byte 8 0) size))
+(declaim (ftype function connect-cell cell-detach cell-write cell-take))
+
+(defun connect-unix (path)
+  (if (and (>= (length path) 9) (string= "pig-cell:" path :end2 9))
+      (connect-cell path)
+      (connect-socket path)))
+
+(defun conn-close (conn)
+  (if (conn-cell conn) (cell-detach conn t) (close-socket conn)))
+
+(defun put-u32 (octets start value)
+  (dotimes (i 4) (setf (aref octets (+ start i)) (ldb (byte 8 (* 8 (- 3 i))) value))))
+
+(defun get-u32 (octets start)
+  (let ((n 0))
+    (dotimes (i 4 n) (setf n (logior (ash n 8) (aref octets (+ start i)))))))
+
+(defun frame-octets (envelope &optional route)
+  "Reserve the header in the JSON writer, including the route for a cell."
+  (let* ((header (if route 8 4))
+         (*encode-limit* (+ +max-frame-size+ header))
+         (octets (encode-json envelope :reserve header)))
+    (when (> (length octets) *encode-limit*)
+      (error 'host-call-error :message (format nil "frame too large: ~D bytes exceeds ~D" (- (length octets) header) +max-frame-size+)))
+    (put-u32 octets 0 (- (length octets) 4))
+    (when route (put-u32 octets 4 route))
     octets))
+
+(defun write-frame-locked (conn octets)
+  (if (conn-cell conn) (cell-write conn octets) (conn-write-all conn octets)))
 
 (defun send-frame (conn envelope)
   "Write ENVELOPE as one frame. Frames of different threads never interleave."
-  (let ((octets (frame-octets envelope)))
+  (let ((octets (frame-octets envelope (conn-route conn))))
     (sb-thread:with-mutex ((conn-write-lock conn))
-      (conn-write-all conn octets))))
+      (write-frame-locked conn octets))))
 
 (defun send-frame-locked (conn envelope)
   "SEND-FRAME for a caller that already holds the connection's write lock."
-  (conn-write-all conn (frame-octets envelope)))
+  (write-frame-locked conn (frame-octets envelope (conn-route conn))))
+
+(defun decode-envelope (body)
+  ;; A value nested past the bound is Pi's RangeError, not the end of the connection.
+  (handler-case (decode-json body)
+    (json-error (e)
+      (if (equal (json-error-message e) "nesting too deep") (too-deep-envelope body) (error e)))))
 
 (defun read-frame (conn)
   "The next envelope, or :EOF when the host closed the connection."
+  (when (conn-cell conn) (return-from read-frame (cell-take conn)))
   (let ((header (make-array 4 :element-type '(unsigned-byte 8))))
     (let ((got (conn-read-exact conn header)))
       (when (zerop got) (return-from read-frame :eof))
       (when (< got 4) (return-from read-frame :eof)))
-    (let ((size (logior (ash (aref header 0) 24) (ash (aref header 1) 16) (ash (aref header 2) 8) (aref header 3))))
+    (let ((size (get-u32 header 0)))
       (when (> size +max-frame-size+)
         (error 'host-call-error :message (format nil "frame too large: ~D" size)))
       (let ((body (make-array size :element-type '(unsigned-byte 8))))
         (when (< (conn-read-exact conn body) size) (return-from read-frame :eof))
-        ;; A value nested past the bound is Pi's RangeError, not the end of the connection: the request it came in is answered with that
-        ;; error, and the connection keeps serving.
-        (handler-case (decode-json body)
-          (json-error (e)
-            (if (equal (json-error-message e) "nesting too deep") (too-deep-envelope body) (error e))))))))
+        (decode-envelope body)))))
 
 (defun skip-json-value (r)
   "Move R past the value it stands at without recursing: the brackets are counted and the strings read whole."

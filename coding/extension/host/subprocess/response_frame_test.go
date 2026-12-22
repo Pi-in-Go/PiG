@@ -8,12 +8,14 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
 )
 
-// A frame parseResponseFrame recognizes decodes to exactly the Envelope it reports, for the frames the SDKs write and for every single-byte corruption of them: the fast path never accepts a frame the full decode reads differently.
+// The read loop must preserve every envelope field and the full decoder's
+// errors, including after its input buffer has been returned for reuse.
 func TestParseResponseFrameAgreesWithTheFullDecode(t *testing.T) {
 	frames := []string{
 		`{"type":"response","id":"r7","response":{}}`,
@@ -27,48 +29,56 @@ func TestParseResponseFrameAgreesWithTheFullDecode(t *testing.T) {
 		`{"type":"response","id":"","response":{}}`,
 		`{"type":"response","id":"r\u0037","response":{}}`,
 		`{"type":"response","id":"r7","response":{"result":"\ud800"}}`,
+		`{"type":"response","id":"r\ud800","response":{"result":1}}`,
+		`{"type":"response","id":"r7","response":{"result":1,"error":{"message":"\ud800"}}}`,
+		`{"type":"response","id":"r7","response":{"result":null},"notify":{"method":"extra"}}`,
+		`{"type":"response","id":"r7","response":{"result":1,"result":2}}`,
+		`{"type":"response","id":"r7","id":"r8","response":{}}`,
+		`{"type":"response","id":"r7","response":{"result":1},"response":{"error":{"message":"m"}}}`,
+		`{"type":"response","id":"r7","response":{},"type":"call_result"}`,
+		` {"response" : { "result" : [ 1, 2 ] }, "id" : "r\u0037", "type":"response" } `,
+		`{"type":"response","id":"r7","response":{"result":1}} null`,
+		`{"type":"response","id":"r7","response":{"result":1}`,
 		`{"type":"response","id":"r7","response":{"result":1}}}`,
 		`{"type":"response","id":"r7","response":{"result":}}`,
 		`{"type":"response","id":"r7","response":{"result":1,}}`,
 		`{"type":"call_result","id":"r7","response":{}}`,
 	}
+	conn := NewConn("decode", nil)
+	conn.newRequestID() // Exercise replies inside and outside the current chunk.
+	var decoder inboundDecoder
+	check := func(data []byte) {
+		t.Helper()
+		var want Envelope
+		wantErr := decodeEnvelope(data, &want)
+		buf := bytes.Clone(data)
+		got, err := decoder.decode(conn, buf)
+		clear(buf)
+		if wantErr != nil {
+			if err == nil || got != nil || err.Error() != wantErr.Error() {
+				t.Fatalf("%q: got %+v, %v; want error %v", data, got, err, wantErr)
+			}
+			return
+		}
+		if err != nil || got == nil {
+			t.Fatalf("%q: got %+v, %v; want %+v", data, got, err, want)
+		}
+		decoded := *got
+		decoded.pooled = nil
+		if !reflect.DeepEqual(decoded, want) {
+			t.Fatalf("%q: got %+v (%+v); want %+v (%+v)", data, decoded, decoded.Response, want, want.Response)
+		}
+		releaseResponse(got)
+	}
 	for _, frame := range frames {
 		data := []byte(frame)
-		check := func(data []byte) {
-			t.Helper()
-			id, result, ok := parseResponseFrame(data)
-			if !ok {
-				return
-			}
-			var env Envelope
-			if err := decodeEnvelope(data, &env); err != nil {
-				t.Fatalf("%q: recognized, but the full decode fails: %v", data, err)
-			}
-			want := Envelope{Type: MsgResponse, ID: string(id), Response: &ResponsePayload{Result: result}}
-			if len(result) == 0 {
-				want.Response.Result = nil
-			}
-			if env.Type != want.Type || env.ID != want.ID || env.Response == nil || !bytes.Equal(env.Response.Result, want.Response.Result) || (env.Response.Result == nil) != (want.Response.Result == nil) || env.Response.Error != nil {
-				t.Fatalf("%q: recognized as %+v, the full decode reads %+v (%+v)", data, want, env, env.Response)
-			}
-			rest := env
-			rest.Type, rest.ID, rest.Response = "", "", nil
-			if rest != (Envelope{}) {
-				t.Fatalf("%q: recognized, but the full decode reads other members: %+v", data, rest)
-			}
-		}
 		check(data)
-		for i := range data {
+		for i, original := range data {
 			for _, b := range []byte{'"', '\\', '}', '{', ',', ' ', ':', 0xff, 'x', '0'} {
-				mutated := bytes.Clone(data)
-				mutated[i] = b
-				check(mutated)
+				data[i] = b
+				check(data)
 			}
-		}
-	}
-	for _, frame := range frames[:4] {
-		if _, _, ok := parseResponseFrame([]byte(frame)); !ok {
-			t.Errorf("%q: the frame an SDK writes is not recognized", frame)
+			data[i] = original
 		}
 	}
 }

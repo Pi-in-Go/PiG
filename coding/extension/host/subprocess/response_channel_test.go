@@ -21,7 +21,7 @@ type responsePeer struct {
 	writeMu  sync.Mutex
 }
 
-// newResponsePeer returns a started connection and its peer. A connection with an inbound observer, as every connection of a Host has (Host.observeXref), reads a response by the full decode; one without it first tries the fast route (routeResponseFrame).
+// newResponsePeer returns a started connection and its peer, optionally observing every inbound frame.
 func newResponsePeer(t *testing.T, observed bool) (*Conn, *responsePeer) {
 	t.Helper()
 	conn, extSide := newPipeConn()
@@ -86,7 +86,7 @@ func eventRequest(id string) *Envelope {
 	return &Envelope{ID: id, Type: MsgRequest, Request: &RequestPayload{Method: "event", Event: "message_update", Args: []byte(`{}`)}}
 }
 
-// answerCase is a way for a response to reach its request: the shape of its frame and whether the connection reads it by the full decode.
+// answerCase varies the SDK's reply and whether an observer is installed.
 type answerCase struct {
 	name     string
 	observed bool
@@ -97,16 +97,16 @@ func sdkFrame(id, result string) string {
 	return `{"type":"response","id":"` + id + `","response":{"result":` + result + `}}`
 }
 
-// pythonFrame is the response frame of the Python SDK (Extension._respond): it always writes the error member, so the fast route declines it.
+// pythonFrame is the response frame of the Python SDK (Extension._respond), which always writes the error member.
 func pythonFrame(id, result string) string {
 	return `{"type":"response","id":"` + id + `","response":{"result":` + result + `,"error":null}}`
 }
 
 var answerCases = []answerCase{
-	{"SDK frame, fast route", false, sdkFrame},
-	{"SDK frame, full decode", true, sdkFrame},
-	{"Python frame, fast route declines", false, pythonFrame},
-	{"Python frame, full decode", true, pythonFrame},
+	{"SDK frame", false, sdkFrame},
+	{"SDK frame, observed", true, sdkFrame},
+	{"Python frame", false, pythonFrame},
+	{"Python frame, observed", true, pythonFrame},
 }
 
 // A request returns its response channel for reuse empty. The failure paths and a second answer for the same request (a failure racing the response) can still send to the channel while the request is registered, between its receive and its return; the request must drop that answer with the channel, or the next request that takes the channel from the pool receives an answer to a request that ended. The second answer is sent at the one point the request's own goroutine pauses after its receive, the decides callback of its suspension.
@@ -222,7 +222,7 @@ func TestLateResponseNeverReachesTheRequestHoldingTheChannel(t *testing.T) {
 	}
 }
 
-// The Python SDK's own response frames reach their requests through the full decode: Extension._respond writes {"type":"response","id":...,"response":{"result":...,"error":null}}, which parseResponseFrame declines, and the connection delivers what decodeEnvelope reads. The frames are the bytes the real SDK writes, with the request_state frame it writes before each response.
+// Route the Python SDK's own bytes, including the request_state frame it writes before each response.
 func TestPythonSDKResponseFramesAreRoutedByTheFullDecode(t *testing.T) {
 	sdk := filepath.Join(findModuleRoot(t), "extensions", "sdk-py")
 	const script = `
@@ -261,9 +261,6 @@ sys.stdout.buffer.write(b"".join(ext._sock.chunks))
 		t.Fatalf("the SDK wrote %d response frames, want 3", len(responses))
 	}
 	for _, frame := range responses {
-		if _, _, ok := parseResponseFrame(frame); ok {
-			t.Errorf("the fast route took the Python SDK's frame %s", frame)
-		}
 		var env Envelope
 		if err := decodeEnvelope(frame, &env); err != nil || env.Type != MsgResponse || env.Response == nil {
 			t.Errorf("the full decode reads %s as %+v, %v", frame, env, err)
