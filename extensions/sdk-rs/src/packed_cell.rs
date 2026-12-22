@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, value::RawValue};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, BufReader, Read, Write};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Condvar, LazyLock, Mutex, Weak};
 
 #[cfg(all(test, unix))]
@@ -26,6 +27,7 @@ type Frame = Envelope<Box<RawValue>>;
 struct Cell {
     writer: Mutex<UnixStream>,
     routes: Mutex<Routes>,
+    effects: Arc<AtomicU64>,
 }
 
 #[derive(Default)]
@@ -56,6 +58,8 @@ pub(crate) struct Member {
     pub(crate) id: u32,
     group: u32,
     cell: Weak<Cell>,
+    /// Counts the calls and notifications of every member of the cell, which can change what the host tells the extensions.
+    pub(crate) effects: Arc<AtomicU64>,
     inbox: Mutex<Inbox>,
     changed: Condvar,
 }
@@ -110,6 +114,7 @@ impl Member {
                 let cell = Arc::new(Cell {
                     writer: Mutex::new(wire.try_clone()?),
                     routes: Mutex::new(Routes::default()),
+                    effects: Arc::default(),
                 });
                 let reader = cell.clone();
                 let name = address.to_owned();
@@ -129,6 +134,7 @@ impl Member {
             id,
             group,
             cell: Arc::downgrade(&cell),
+            effects: cell.effects.clone(),
             inbox: Mutex::new(Inbox::default()),
             changed: Condvar::new(),
         });

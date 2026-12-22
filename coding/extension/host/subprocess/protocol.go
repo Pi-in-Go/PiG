@@ -662,12 +662,14 @@ type SessionStatePayload struct {
 
 // RequestPayload carries a host request that expects a response.
 type RequestPayload struct {
-	Method     string          `json:"method"` // "tool_call", "event", "command", "shortcut", "render_message", "render_entry", "render_tool"
-	Tool       string          `json:"tool,omitempty"`
-	Event      string          `json:"event,omitempty"`
-	HandlerID  int             `json:"handler_id,omitempty"`
-	ToolCallID string          `json:"tool_call_id,omitempty"` // For tool_call: unique ID
-	Args       json.RawMessage `json:"args,omitempty"`         // Tool args or event payload
+	Method    string `json:"method"` // "tool_call", "event", "command", "shortcut", "render_message", "render_entry", "render_tool"
+	Tool      string `json:"tool,omitempty"`
+	Event     string `json:"event,omitempty"`
+	HandlerID int    `json:"handler_id,omitempty"`
+	// ContextSpan is the start and length, in bytes, of the context object within Args: the projected session a turn_end or agent_before_settle event carries, which grows with the session and which few handlers read. It precedes Args on the wire, so a runtime can leave those bytes undecoded until a handler reads the member. Only a Node runtime receives it.
+	ContextSpan *[2]int         `json:"context_span,omitempty"`
+	ToolCallID  string          `json:"tool_call_id,omitempty"` // For tool_call: unique ID
+	Args        json.RawMessage `json:"args,omitempty"`         // Tool args or event payload
 	// Batch, on tool_call, names the parallel batch the call belongs to: the same value for every call of one assistant message's batch, absent for a call of a sequential batch or one a tool makes inside its own. A runtime that runs each request on a thread of its own orders only the calls of one batch (Pi's single thread orders a batch's calls, not the calls of other sessions).
 	Batch string `json:"batch,omitempty"`
 	// ChildSession, on tool_call and tool_prepare_arguments, names the child agent session (CallChildSessionCreate) whose customTools define Tool: the tool is the one that session was created with, not one the extension registered. Absent, Tool is a registered tool.
@@ -799,12 +801,16 @@ type BoundaryEventResultPayload struct {
 	Continue *bool            `json:"continue,omitempty"`
 }
 
-// BeforeAgentStartResponsePayload carries per-run mutations even when a handler fails. SelectedTools retains the untyped value until the handler chain ends: non-string entries cannot name registered tools, and null rejects prompt admission. Options is the handler's whole options object; the host applies every field except sections and selectedTools from it. Result carries the handler's ordinary message/systemPrompt result.
+// BeforeAgentStartResponsePayload carries per-run mutations even when a handler fails. SelectedTools retains the untyped value until the handler chain ends: non-string entries cannot name registered tools, and null rejects prompt admission. Options is the handler's whole options object; the host applies every field except sections and selectedTools from it. A handler that left the options as it received them sends Result alone. Result carries the handler's ordinary message/systemPrompt result.
 type BeforeAgentStartResponsePayload struct {
 	Sections      ai.OrderedSections `json:"_pigPromptSections"`
 	SelectedTools json.RawMessage    `json:"_pigPromptSelectedTools"`
 	Options       json.RawMessage    `json:"_pigPromptOptions"`
 	Result        json.RawMessage    `json:"_pigPromptResult"`
+}
+
+func (p *BeforeAgentStartResponsePayload) unchanged() bool {
+	return p.Options == nil && p.SelectedTools == nil && p.Sections == nil
 }
 
 // ToolCallResponsePayload is the result of a tool_call handler. Input is the event's input when the handler left it different from the one it received; an omitted Input means the handler made no edit. Result is the handler's ordinary block result. Any other member is an error: a reply in another shape would otherwise decode as no result and lose a block.

@@ -239,6 +239,34 @@ func TestBeforeAgentStartSubprocessHandlersShareTheEventEncodingUntilAnEdit(t *t
 	}
 }
 
+// A subprocess handler that left the options as it received them replies with its result alone. That reply is no change: the handlers after it reuse the encoding, an earlier edit stays, and the handler's own result still counts.
+func TestBeforeAgentStartReplyWithoutOptionsLeavesTheEventUnchanged(t *testing.T) {
+	untouched := func([]byte) string { return `{"_pigPromptResult":null}` }
+	steps := []eventWireStep{
+		{reply: untouched}, // 0: encodes
+		{reply: untouched}, // 1: reuses
+		{edit: func(_ any, ctx context.Context) {
+			extension.BeforeAgentStartOptions(ctx).AppendSystemPrompt = "FROM-GO"
+		}},
+		{reply: untouched}, // 3: encodes the Go edit
+		{reply: func([]byte) string { return `{"_pigPromptResult":{"systemPrompt":"MINE"}}` }}, // 4: reuses
+	}
+	runner, peers, oracle, reused := eventWireDispatch(t, "before_agent_start", steps)
+	result, err := runner.EmitBeforeAgentStart(t.Context(), extension.UserPromptTrigger("hello", nil), extension.BuildSystemPromptOptions{Cwd: "/work", SelectedTools: []string{"read"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent := received(peers); fmt.Sprint(sent) != fmt.Sprint(*oracle) {
+		t.Errorf("requests = %v, want the event's own encodings %v", sent, *oracle)
+	}
+	if want := []bool{false, true, false, true}; fmt.Sprint(*reused) != fmt.Sprint(want) {
+		t.Errorf("encoding reused per subprocess handler = %v, want %v", *reused, want)
+	}
+	if result == nil || result.SystemPromptOptions == nil || result.SystemPromptOptions.AppendSystemPrompt != "FROM-GO" || fmt.Sprint(result.SystemPromptOptions.SelectedTools) != "[read]" {
+		t.Errorf("combined options = %+v, want the Go edit and the original tools", result)
+	}
+}
+
 // upstream: runner.ts emitToolCall hands every handler the one event, so an input edit reaches the next handler. A subprocess handler's reply that carries an input, and a Go handler, change the event; the next handler receives the edited input, and a handler after one that edited nothing reuses the encoding.
 func TestToolCallSubprocessHandlersShareTheEventEncodingUntilAnInputEdit(t *testing.T) {
 	keep := func([]byte) string { return `{"_pigToolCallResult":null}` }

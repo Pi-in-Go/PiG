@@ -119,9 +119,11 @@ func preparePromptOptions(raw json.RawMessage, data map[string]any) (map[string]
 type SystemPrompt struct {
 	ctx     Context
 	options map[string]any
-	mu      sync.Mutex
-	key     []byte
-	prompt  string
+	// received is the options' JSON text when the handler received them.
+	received []byte
+	mu       sync.Mutex
+	key      []byte
+	prompt   string
 }
 
 // newSystemPrompt holds the prompt the host rendered for the options the handler received; options that differ from those
@@ -132,7 +134,7 @@ func newSystemPrompt(ctx Context, options map[string]any, rendered any) (*System
 		return nil, err
 	}
 	prompt, _ := rendered.(string)
-	return &SystemPrompt{ctx: ctx, options: options, key: key, prompt: prompt}, nil
+	return &SystemPrompt{ctx: ctx, options: options, received: key, key: key, prompt: prompt}, nil
 }
 
 // Get returns the prompt the shared options render now. An invalid custom section is an error, as Pi's builder throws.
@@ -151,6 +153,14 @@ func (p *SystemPrompt) Get() (string, error) {
 		p.key, p.prompt = key, prompt
 	}
 	return p.prompt, nil
+}
+
+// reply is the handler's reply for result, and whether the handler left the options different. The options hold the context files and skills, so they travel back only then.
+func (p *SystemPrompt) reply(result any) (reply map[string]any, edited bool) {
+	if left, err := json.Marshal(p.options); err == nil && bytes.Equal(left, p.received) {
+		return map[string]any{"_pigPromptResult": result}, false
+	}
+	return map[string]any{"_pigPromptSections": p.options["sections"], "_pigPromptSelectedTools": p.options["selectedTools"], "_pigPromptOptions": p.options, "_pigPromptResult": result}, true
 }
 
 // MarshalJSON encodes the prompt the options render now, as JSON.stringify reads Pi's getter.

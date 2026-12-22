@@ -12,9 +12,13 @@ type Route struct {
 }
 
 type Step struct {
-	Path    string
-	Handler func(...any) (any, error)
-	Route   *Route
+	Path string
+	// ResolvedPath names an extension that has no Path in a boundary diagnostic.
+	ResolvedPath string
+	Handler      func(...any) (any, error)
+	Route        *Route
+	// JSONOnly reports that the handler reads its event only through the event's JSON encoding.
+	JSONOnly bool
 }
 
 // Register and Snapshot are bound by extension, which owns the handler registry and its lock. Only host packages can import this package.
@@ -25,9 +29,11 @@ var (
 
 // Cursor offers a suffix of the snapshot to its first handler. Taken is the confirmed prefix, including that handler. An unknown outcome stops the dispatch: no possible effect can be replayed.
 type Cursor struct {
-	all     []Step
-	Steps   []Step
-	Taken   int
+	all   []Step
+	Steps []Step
+	Taken int
+	// Offered counts the handlers a request with an unknown outcome named: each of them may have run.
+	Offered int
 	Unknown bool
 	// Prefix is the input transform before a final handler whose result needs the runner's ordinary coercion.
 	Prefix any
@@ -60,4 +66,14 @@ func (c *Cursor) Release() {
 // Notification reports events with no return value and the same top-level member edit semantics.
 func Notification(event string) bool {
 	return event == "message_update" || event == "turn_start" || event == "agent_start"
+}
+
+// Hook reports events whose reply carries what the handler left of the event. The process hands an edit of a tool_call's input or of a prompt option on to its next handler, and the one reply carries the edits of all of them, as one handler's reply does. The segment ends at a handler that failed, returned a value or made any other edit.
+func Hook(event string) bool {
+	return event == "before_agent_start" || event == "tool_call" || event == "turn_end"
+}
+
+// Segmented reports events whose handlers in one process can share a request.
+func Segmented(event string) bool {
+	return event == "input" || Notification(event) || Hook(event)
 }

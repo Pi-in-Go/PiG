@@ -43,6 +43,10 @@ type requestSignal struct {
 	mu     sync.Mutex
 	child  context.Context
 	abort  context.CancelCauseFunc
+	// fired and cause record the first fire. next is the signal of the segment member that runs now: a segment is one request of the host, whose abort is every later member's.
+	fired bool
+	cause error
+	next  *requestSignal
 }
 
 // get returns the signal's context, making it on first use.
@@ -59,9 +63,35 @@ func (s *requestSignal) get() context.Context {
 func (s *requestSignal) fire(cause error) {
 	s.get()
 	s.mu.Lock()
-	abort := s.abort
+	if !s.fired {
+		s.fired, s.cause = true, cause
+	}
+	abort, next := s.abort, s.next
 	s.mu.Unlock()
 	abort(cause)
+	if next != nil {
+		next.fire(cause)
+	}
+}
+
+// handTo makes next the signal that the aborts of s reach from here on, also one that already came.
+func (s *requestSignal) handTo(next *requestSignal) {
+	s.mu.Lock()
+	s.next = next
+	fired, cause := s.fired, s.cause
+	s.mu.Unlock()
+	if fired {
+		next.fire(cause)
+	}
+}
+
+// retire ends the signal without a cause, so a Context retained by the lead of a segment does not take the abort of a later member.
+func (s *requestSignal) retire() {
+	s.get()
+	s.mu.Lock()
+	abort := s.abort
+	s.mu.Unlock()
+	abort(nil)
 }
 
 func (s *requestSignal) Deadline() (time.Time, bool) { return s.get().Deadline() }

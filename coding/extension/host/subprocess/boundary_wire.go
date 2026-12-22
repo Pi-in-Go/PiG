@@ -120,6 +120,18 @@ func joinContextHalves(dst, projected, tail []byte) []byte {
 	return append(dst, tail[1:]...)
 }
 
+const contextMember = `,"context":`
+
+// contextSpan locates the context object in args, the encoding marshalEventWire made for a boundary event of cache's dispatch, or returns nil.
+func contextSpan(cache *boundarywire.Cache, args []byte) *[2]int {
+	head, ok := cache.JoinedHead(args)
+	if !ok {
+		return nil
+	}
+	start := len(head) - 1 + len(contextMember)
+	return &[2]int{start, len(args) - 1 - start}
+}
+
 // marshalEventWire returns json.Marshal(wire). A boundary event's context, the part that grows with the session, is appended as it is encoded instead of passing through the encoder again: it is json.Marshal output already, compact and escaped, so the encoder's compaction of a Marshaler's output would copy it unchanged.
 func marshalEventWire(wire any) ([]byte, error) {
 	// The members before context, in the order the event has them in Pi (the base event, then outcome, entries and continue); context is last.
@@ -167,7 +179,6 @@ func marshalEventWire(wire any) ([]byte, error) {
 		return out, nil
 	}
 	// {head..., "context": context}
-	const contextMember = `,"context":`
 	out := make([]byte, 0, len(headJSON)-1+len(contextMember)+len(projected)+len(tail)+1)
 	out = append(out, headJSON[:len(headJSON)-1]...)
 	out = append(out, contextMember...)

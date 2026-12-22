@@ -181,19 +181,29 @@ func TestExtractRejectsNamesThatEscape(t *testing.T) {
 	}
 }
 
-// A vendored package's README is left out of the archive; Pi's own documentation, licenses and code stay.
+// A vendored package's README and changelog and the sources of Pi's prebuilt terminal addons are left out of the archive; Pi's own documentation, licenses and code stay.
 func TestUnreadAtRuntimeLeavesVendoredReadmes(t *testing.T) {
 	for name, want := range map[string]bool{
-		"shims/undici/README.md":                                 true,
-		"shims/chalk/readme.md":                                  true,
-		"shims/hosted-git-info/node_modules/lru-cache/README.md": true,
-		"shims/undici/types/README.md":                           true,
-		"shims/undici/lib/web/subresource-integrity/Readme.md":   true,
-		"shims/undici/LICENSE":                                   false,
-		"shims/photon-node/LICENSE.md":                           false,
-		"shims/pi-dist/pi-coding-agent/README.md":                false,
-		"shims/pi-dist/pi-coding-agent/docs/usage.md":            false,
-		"shims/yaml/dist/index.js":                               false,
+		"shims/undici/README.md":                                                        true,
+		"shims/chalk/readme.md":                                                         true,
+		"shims/hosted-git-info/node_modules/lru-cache/README.md":                        true,
+		"shims/undici/types/README.md":                                                  true,
+		"shims/undici/lib/web/subresource-integrity/Readme.md":                          true,
+		"shims/undici/LICENSE":                                                          false,
+		"shims/photon-node/LICENSE.md":                                                  false,
+		"shims/pi-dist/pi-coding-agent/README.md":                                       false,
+		"shims/pi-dist/pi-coding-agent/docs/usage.md":                                   false,
+		"shims/yaml/dist/index.js":                                                      false,
+		"shims/proper-lockfile/CHANGELOG.md":                                            true,
+		"shims/pi-dist/pi-coding-agent/CHANGELOG.md":                                    false,
+		"shims/pi-dist/pi-tui/native/clipboard.h":                                       true,
+		"shims/pi-dist/pi-tui/native/linux/src/linux-platform-x11.c":                    true,
+		"shims/pi-dist/pi-tui/native/darwin/src/darwin-platform.m":                      true,
+		"shims/pi-dist/pi-tui/native/darwin/build.sh":                                   true,
+		"shims/pi-dist/pi-tui/native/win32/build.mjs":                                   true,
+		"shims/pi-dist/pi-tui/native/linux/README.md":                                   false,
+		"shims/pi-dist/pi-tui/native-platform.js":                                       false,
+		"shims/pi-dist/pi-tui/native/linux/prebuilds/linux-x64/linux-platform-x11.node": false,
 	} {
 		if got := UnreadAtRuntime(name); got != want {
 			t.Errorf("UnreadAtRuntime(%q) = %t, want %t", name, got, want)

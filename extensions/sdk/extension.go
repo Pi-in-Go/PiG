@@ -1575,13 +1575,10 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 	// runs /reload. Recover, fail just this request, and keep serving. This
 	// mirrors upstream's per-request error isolation (a thrown handler error in
 	// the TS runtime rejects one call, it does not tear down the runtime).
-	var boundaryData map[string]any
-	// boundaryEdits are the messages a turn_end handler edited in place, each at its position (event_edits_reply.go); nil for the other boundary.
-	var boundaryEdits func() []any
+	// hook answers for an event whose reply carries what the handler left of it, also when the handler failed (event_hook.go).
+	var hook *eventHook
 	// order is the member order of the objects of an event as the host sent them; the objects a handler hands back are written in it.
 	var order *json.ObjectOrder
-	var promptOptions map[string]any
-	var toolCall *toolCallInput
 	// editReply is the reply of a before_provider_request, before_provider_headers or message_end handler for the result it returned: the host cannot share the objects the handler edits in place, so the reply carries what the handler left of them (provider_hook.go, message_end_reply.go).
 	var editReply func(result any) any
 	// contextSnapshot is the list a context handler was handed, whose messages it may have edited before it failed: Pi keeps an edit of a message after a throw and loses a change to the list (runner.ts emitContext), so a failed handler's reply carries the snapshot as the handler left it.
@@ -1594,25 +1591,9 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 			}
 			diagnosticf("extension: recovered from panic in %s %q: %v\n%s\n", req.Method, name, r, debug.Stack())
 			var result any
-			if boundaryData != nil {
-				var edits []any
-				if boundaryEdits != nil {
-					edits = boundaryEdits()
-				}
-				result = boundaryReply(boundaryData, nil, edits)
-			}
-			if toolCall != nil {
-				reply := map[string]any{"_pigToolCallResult": nil}
-				if edited, ok := toolCall.edit(); ok {
-					reply["_pigToolCallInput"] = edited
-				}
-				if assigned, ok := toolCall.assigned(); ok {
-					reply["_pigToolCallEventInput"] = assigned
-				}
-				result = reply
-			}
-			if promptOptions != nil {
-				result = map[string]any{"_pigPromptSections": promptOptions["sections"], "_pigPromptSelectedTools": promptOptions["selectedTools"], "_pigPromptOptions": promptOptions, "_pigPromptResult": nil}
+			err := fmt.Errorf("handler panicked: %v", r)
+			if hook != nil {
+				result, _ = hook.reply(nil, err)
 			}
 			if editReply != nil {
 				result = editReply(nil)
@@ -1620,7 +1601,7 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 			if contextSnapshot != nil {
 				result = map[string]any{"messages": contextSnapshot, "_pigContextUnchanged": true}
 			}
-			_ = e.conn.respond(id, handedBack(req.Event, result, order), fmt.Errorf("handler panicked: %v", r))
+			_ = e.conn.respond(id, handedBack(req.Event, result, order), err)
 		}
 	}()
 
@@ -1790,16 +1771,6 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 			}
 		}
 		ctx.req, req.keyOrder = req, order
-		if req.Event == "agent_before_settle" || req.Event == "turn_end" {
-			boundaryData = data
-		}
-		if req.Event == "tool_call" {
-			var source struct {
-				Input json.RawMessage `json:"input"`
-			}
-			_ = unmarshalFrameMember(req.Args, &source)
-			toolCall = newToolCallInput(data, source.Input)
-		}
 		// sentMember is the member of the event as the host sent it, decoded again: the handler may have edited its copy.
 		sentMember := func(member string) any {
 			if master == nil {
@@ -1808,10 +1779,6 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 				}
 			}
 			return master[member]
-		}
-		if req.Event == "turn_end" {
-			objects, _ := captureEventObjects(req.Event, data)
-			boundaryEdits = func() []any { return objects.edits(req.Event, req.Args) }
 		}
 		if req.Event == "before_provider_request" || req.Event == "before_provider_headers" {
 			member := "payload"
@@ -1848,17 +1815,10 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 			}
 			editReply = func(result any) any { return toolResultReply(data, received, result, sentMember) }
 		}
-		if req.Event == "before_agent_start" {
-			var err error
-			promptOptions, err = preparePromptOptions(req.Args, data)
-			if err == nil {
-				ctx.systemPrompt, err = newSystemPrompt(ctx, promptOptions, data["systemPrompt"])
-			}
-			if err != nil {
-				_ = e.conn.respond(id, nil, err)
-				return
-			}
-			data["systemPrompt"] = ctx.systemPrompt
+		var hookErr error
+		if hook, hookErr = openHook(&ctx, req.Event, req.Args, data); hookErr != nil {
+			_ = e.conn.respond(id, nil, hookErr)
+			return
 		}
 		snapshot := snapshotContextMessages(req.Event, data)
 		if req.Event == "context" {
@@ -1889,30 +1849,8 @@ func (e *Extension) handleArmedRequest(id string, req *requestMsg, ctx Context) 
 		if editReply != nil {
 			result = editReply(result)
 		}
-		if req.Event == "before_agent_start" {
-			result = map[string]any{"_pigPromptSections": promptOptions["sections"], "_pigPromptSelectedTools": promptOptions["selectedTools"], "_pigPromptOptions": promptOptions, "_pigPromptResult": result}
-		}
-		// Pi's handler edits event.input in place and the runner reads it back (runner.ts emitToolCall). The host cannot share the map, so the reply carries the input the handler left when it differs from the one it received, with the handler result and error.
-		if req.Event == "tool_call" {
-			reply := map[string]any{"_pigToolCallResult": result}
-			if edited, ok := toolCall.edit(); ok {
-				reply["_pigToolCallInput"] = edited
-			}
-			if assigned, ok := toolCall.assigned(); ok {
-				reply["_pigToolCallEventInput"] = assigned
-			}
-			result = reply
-		}
-		// pig additive (D19): return boundary mutations separately from the handler result and error.
-		if req.Event == "agent_before_settle" || req.Event == "turn_end" {
-			if err != nil {
-				result = nil
-			}
-			var edits []any
-			if boundaryEdits != nil {
-				edits = boundaryEdits()
-			}
-			result = boundaryReply(data, result, edits)
+		if hook != nil {
+			result, _ = hook.reply(result, err)
 		}
 		_ = e.conn.respond(id, handedBack(req.Event, result, order), err)
 		// A Context a handler kept must not hold the event's payload: ObjectKeys reads byte order from here on.

@@ -738,7 +738,7 @@ that signals is reported in the extension's log and does not stop the others. Re
 ;;; before_agent_start prompt rendering -------------------------------------------
 
 (defstruct (system-prompt (:constructor make-system-prompt (ctx options prompt)))
-  ctx options prompt (key nil) (lock (sb-thread:make-mutex :name "pig prompt")))
+  ctx options prompt (key nil) (received nil) (lock (sb-thread:make-mutex :name "pig prompt")))
 
 (defun system-prompt-get (ctx)
   (let* ((sp (ctx-system-prompt ctx))

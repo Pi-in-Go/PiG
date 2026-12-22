@@ -229,13 +229,13 @@ func init() {
 			state := ext.handlerState
 			if state == nil {
 				for _, handler := range ext.Handlers[event] {
-					steps = append(steps, eventsegment.Step{Path: ext.Path, Handler: handler})
+					steps = append(steps, eventsegment.Step{Path: ext.Path, ResolvedPath: ext.ResolvedPath, Handler: handler})
 				}
 				continue
 			}
 			state.mu.RLock()
 			for _, h := range state.handlers[event] {
-				steps = append(steps, eventsegment.Step{Path: ext.Path, Handler: h.handler, Route: h.route})
+				steps = append(steps, eventsegment.Step{Path: ext.Path, ResolvedPath: ext.ResolvedPath, Handler: h.handler, Route: h.route, JSONOnly: h.jsonOnly})
 			}
 			state.mu.RUnlock()
 		}

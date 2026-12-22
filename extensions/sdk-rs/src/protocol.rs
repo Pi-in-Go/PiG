@@ -34,6 +34,19 @@ mod request_lifetime_tests;
 /// MaxFrameSize constants.
 pub const MAX_FRAME_SIZE: u32 = 128 * 1024 * 1024;
 
+#[cfg(test)]
+thread_local! {
+    /// The frame limit of the frames that this thread encodes.
+    pub(crate) static TEST_FRAME_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(MAX_FRAME_SIZE as usize) };
+}
+
+fn frame_limit() -> usize {
+    #[cfg(test)]
+    return TEST_FRAME_LIMIT.get();
+    #[cfg(not(test))]
+    return MAX_FRAME_SIZE as usize;
+}
+
 fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -1225,6 +1238,9 @@ impl Connection {
 
     /// Write one frame to the socket.
     pub fn write_envelope(&self, env: &Envelope) -> io::Result<()> {
+        if matches!(env.msg_type.as_str(), "call" | "notify" | "widget_push") {
+            self.count_effect();
+        }
         self.write_envelope_to(&mut self.writer.lock().unwrap(), env)
     }
 
@@ -1258,10 +1274,11 @@ impl Connection {
         serde_json::to_writer(&mut frame, env)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         let size = frame.len() - header;
-        if size > MAX_FRAME_SIZE as usize {
+        let limit = frame_limit();
+        if size > limit {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("frame too large: {} bytes exceeds {}", size, MAX_FRAME_SIZE),
+                format!("frame too large: {size} bytes exceeds {limit}"),
             ));
         }
         let length = (frame.len() - 4) as u32;
@@ -1290,6 +1307,32 @@ impl Connection {
         result: Option<T>,
         error: Option<ErrorInfo>,
     ) -> io::Result<()> {
+        // The response is encoded before the writer lock is taken: a result of hundreds of MiB takes seconds to encode, and the same lock carries the
+        // heartbeat's pong, which the host answers by closing a connection that stays silent.
+        let had_result = result.is_some();
+        let response = match self.encode_response(id, result, error) {
+            // The host waits for this request's response. A result that cannot be framed (past MAX_FRAME_SIZE, or not serializable) is answered with that failure, as the Node and Python SDKs answer it, rather than leaving the call to hang until it is aborted.
+            Err(err) if had_result && err.kind() == io::ErrorKind::InvalidData => self
+                .encode_response(
+                    id,
+                    None::<()>,
+                    Some(ErrorInfo {
+                        code: None,
+                        message: err.to_string(),
+                        shell_exit: None,
+                    }),
+                ),
+            outcome => outcome,
+        };
+        self.respond_encoded(id, response)
+    }
+
+    pub(crate) fn encode_response<T: Serialize>(
+        &self,
+        id: &str,
+        result: Option<T>,
+        error: Option<ErrorInfo>,
+    ) -> io::Result<Vec<u8>> {
         #[derive(Serialize)]
         struct Response<T> {
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -1304,38 +1347,22 @@ impl Connection {
             id: &'a str,
             response: Response<T>,
         }
-        // The response is encoded before the writer lock is taken: a result of hundreds of MiB takes seconds to encode, and the same lock carries the
-        // heartbeat's pong, which the host answers by closing a connection that stays silent.
-        let had_result = result.is_some();
-        let route = self.member().map_or(0, |member| member.id);
-        let response = match Self::encode_frame(
+        Self::encode_frame(
             &Reply {
                 kind: "response",
                 id,
                 response: Response { result, error },
             },
-            route,
-        ) {
-            // The host waits for this request's response. A result that cannot be framed (past MAX_FRAME_SIZE, or not serializable) is answered with that failure, as the Node and Python SDKs answer it, rather than leaving the call to hang until it is aborted.
-            Err(err) if had_result && err.kind() == io::ErrorKind::InvalidData => {
-                Self::encode_frame(
-                    &Reply {
-                        kind: "response",
-                        id,
-                        response: Response::<()> {
-                            result: None,
-                            error: Some(ErrorInfo {
-                                code: None,
-                                message: err.to_string(),
-                                shell_exit: None,
-                            }),
-                        },
-                    },
-                    route,
-                )
-            }
-            outcome => outcome,
-        };
+            self.member().map_or(0, |member| member.id),
+        )
+    }
+
+    /// Retires the request and sends its encoded response.
+    pub(crate) fn respond_encoded(
+        &self,
+        id: &str,
+        response: io::Result<Vec<u8>>,
+    ) -> io::Result<()> {
         let mut writer = self.writer.lock().unwrap();
         self.finish_parent(id);
         self.send_state(&mut writer, id, "completed", None)?;
@@ -1360,8 +1387,17 @@ impl Connection {
         }
     }
 
-    pub(crate) fn call_count(&self) -> u64 {
-        self.call_id.load(Ordering::Relaxed)
+    /// The count that a segment compares after each handler. It is read once per handler of a streamed event, so it takes no lock.
+    pub(crate) fn cell_effects(&self) -> u64 {
+        self.member()
+            .map_or(0, |member| member.effects.load(Ordering::Acquire))
+    }
+
+    /// Counts a frame before it is written, so that whoever saw the host answer it sees the count too.
+    fn count_effect(&self) {
+        if let Some(member) = self.member() {
+            member.effects.fetch_add(1, Ordering::Release);
+        }
     }
 
     pub(crate) fn mark_tail(&self, parent: &RequestParent) {
@@ -1580,6 +1616,7 @@ impl Connection {
             id: &'a str,
             call: Call<'a, A>,
         }
+        self.count_effect();
         if let Err(err) = self.write_envelope_to(
             &mut writer,
             &Request {
@@ -1663,6 +1700,7 @@ impl Connection {
             msg_type: &'static str,
             notify: TypedNotify<'a, A>,
         }
+        self.count_effect();
         self.write_envelope_to(
             &mut self.writer.lock().unwrap(),
             &TypedEnvelope {

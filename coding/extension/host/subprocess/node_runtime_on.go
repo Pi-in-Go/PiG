@@ -23,6 +23,9 @@ import (
 
 // pig additive (D92): the embedded Node runtime and the Node preflight that run TypeScript and JavaScript extensions; a Piglet Binary built with pig_strip_node_extensions links node_runtime_off.go instead.
 
+// nodeRuntimeEmbedded reports whether this build can run a Node process.
+const nodeRuntimeEmbedded = true
+
 //go:generate go run ./internal/noderuntimegen
 //go:embed runtime-node.pack
 var nodeRuntimeArchive string

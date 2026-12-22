@@ -5144,7 +5144,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			stateCtx = &signalOnlyCtx{Context: parent, signal: parent}
 		}
 		var cursor *eventsegment.Cursor
-		if conn.cell != nil && len(args) > 2 && boundaryWire == nil {
+		if conn.cell != nil && len(args) > 2 {
 			cursor, _ = args[2].(*eventsegment.Cursor)
 		}
 		segment, stateErr := me.prepareSegment(stateCtx, conn, cursor)
@@ -5155,6 +5155,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			me.host.observeInvocation(me.config.Name, event, handlerID)
 		} else {
 			cursor.Unknown = true
+			cursor.Offered = 1 + len(segment)
 		}
 		var resp *Envelope
 		var err error
@@ -5172,6 +5173,9 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			// Only a Node runtime shares message objects between its payloads; numbering a message for another SDK would cost a Session allocations it has no use for.
 			if (event == "message_start" || event == "message_end" || event == "turn_end" || event == "agent_end") && me.hostsNodeRuntime() {
 				payload.MessageSeqs = extension.MessageSequences(parent)
+			}
+			if nodeRuntimeEmbedded && boundaryWire != nil && me.hostsNodeRuntime() {
+				payload.ContextSpan = contextSpan(boundaryWire, argsJSON)
 			}
 			envelope := &Envelope{Type: MsgRequest, Request: payload}
 			// Stream preparation and member or prompt edits can supply raw JSON from a peer. Only the unchanged event encoding can travel as immutable frame data.
@@ -5252,8 +5256,8 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 					if err := json.Unmarshal(reply, &mutation); err != nil {
 						return nil, fmt.Errorf("decode prompt section response: %w", err)
 					}
-					// runner.ts:1339 hands every handler the same options object; write the handler's values back into the per-run options the next handler receives.
-					if target := extension.BeforeAgentStartOptions(parent); target != nil {
+					// runner.ts:1339 hands every handler the same options object; write the handler's values back into the per-run options the next handler receives. A reply without options is a handler that left them as it received them.
+					if target := extension.BeforeAgentStartOptions(parent); target != nil && !mutation.unchanged() {
 						if target.Sections != nil {
 							*target.Sections = mutation.Sections
 						}

@@ -14,7 +14,7 @@ import (
 func (me *managedExt) addEventProxy(ext *extension.Extension, event string, handlerID int) {
 	handler := me.makeEventHandler(event, handlerID)
 	conn := me.connection()
-	if conn == nil || conn.cell == nil || (event != "input" && !eventsegment.Notification(event)) {
+	if conn == nil || conn.cell == nil || !eventsegment.Segmented(event) {
 		ext.AddJSONEventHandler(event, handlerID, handler)
 		return
 	}
@@ -104,6 +104,9 @@ func acceptSegment(cursor *eventsegment.Cursor, event string, count int, respons
 	cursor.Taken = reply.Taken
 	cursor.Unknown = false
 	response.Result = reply.Result
+	if cell := cursor.Steps[reply.Taken-1].Route.Connection.(*Conn).cell; cell != nil && cell.owner.onDispatch != nil {
+		cell.owner.onDispatch() // the last handler that ran owns what the process does next
+	}
 	if observe := cursor.Steps[0].Route.Owner.(*managedExt).host.invocationObserver; observe != nil {
 		for _, step := range cursor.Steps[:reply.Taken] {
 			observe(step.Route.Owner.(*managedExt).config.Name, event, step.Route.HandlerID)

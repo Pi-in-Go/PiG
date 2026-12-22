@@ -1,9 +1,18 @@
 """Ordered callbacks over one packed event request; only the host commits the prefix."""
 from __future__ import annotations
 
+import time
 from typing import Any, Callable
 
 import pig_sdk as sdk
+
+from . import _event_hook
+from .provider import ProviderSignal
+
+# Seconds. A handler that ran this long ends the segment: meanwhile the user or the run may have changed the thinking level, the model, the tools, the queue or the abort state, and only a new request brings the next handler the host's current state.
+HANDLER_LIMIT = 0.02
+# Bytes. A handler whose encoded reply is this large ends the segment, so only the last handler can make the segment's reply too large to frame, and the error belongs to it.
+REPLY_LIMIT = 1 << 20
 
 
 def invoke(ctx: sdk.Context, handler: Callable, data: dict, notification: bool) -> tuple[Any, dict | None]:
@@ -35,8 +44,7 @@ def _transform(data: dict, prior: dict | None, result: dict) -> dict | None:
             if not isinstance(image, dict) or not all(isinstance(image.get(key, ""), str) for key in ("data", "mimeType")):
                 return None
         images = [{"type": "image", "data": image.get("data", ""), "mimeType": image.get("mimeType", "")} for image in images]
-    if prior is None:
-        prior = {"action": "transform"}
+    prior = dict(prior or {"action": "transform"})
     prior["text"] = data["text"] = text
     if images is not None:
         # Preserve the host's key order, omit an empty list for the next callback,
@@ -54,20 +62,34 @@ def _transform(data: dict, prior: dict | None, result: dict) -> dict | None:
     return prior
 
 
+class Flight(ProviderSignal):
+    """The cancellation of a segment whose lead returned. It ends the segment; ``abort`` is the signal alone, which Pi's tool_call handlers are awaited through: it reaches the members that run after it and ends nothing."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.abort = ProviderSignal()
+        self.abort_reason: str | None = None
+
+
 class _Segment:
     def __init__(self, lead: sdk.Context, req: dict):
         self.lead = lead
-        self.cancel = sdk.ProviderSignal()
+        self.cancel = Flight()
         self.event = req.get("event", "")
         self.data = req.get("args") or {}
         self.reply: dict[str, Any] = {"taken": 0}
+        self.prior = self.reply  # before the last handler, with that handler taken
+        self.encoded = 0  # the size of the last handler's own reply
         self.error: dict | None = None
+        self.effects = lead._parent.socket.cell.effects
 
     def advance(self, result: Any) -> bool:
         if result is None:
             return True
         # Validate and detach the return value while the callback still owns it.
-        result = sdk._decode_frame(sdk._encode_frame(result))
+        body = sdk._encode_frame(result)
+        self.encoded = len(body)
+        result = sdk._decode_frame(body)
         if self.event == "input":
             if isinstance(result, dict):
                 action = result.get("action")
@@ -82,6 +104,9 @@ class _Segment:
                         self.reply["result"] = folded
                         return True
             self.prefix()
+        if self.event in _event_hook.SEGMENT_EVENTS:
+            self.reply["result"] = _event_hook.merge(self.reply.get("result"), result)
+            return self.error is None and _event_hook.fold(self.event, self.data, result)
         self.reply["result"] = result
         return False
 
@@ -89,17 +114,40 @@ class _Segment:
         if "result" in self.reply:
             self.reply["prefix"] = self.reply.pop("result")
 
-    def call(self, ctx: sdk.Context, handler_id: int) -> bool:
+    def respond(self) -> None:
+        """A reply that cannot be framed fails the last handler, as the reply of an ordinary request does, and leaves what the handlers before it replied."""
+        ext, req_id = self.lead.extension, self.lead.request_id
+
+        def encode(error: dict | None) -> bytes:
+            return sdk._encode_frame({"type": "response", "id": req_id, "response": {"result": self.reply, "error": error}})
+
+        try:
+            frame = encode(self.error)
+        except Exception as exc:  # noqa: BLE001 - The host waits for a response whatever the reply holds.
+            self.reply = self.prior
+            if self.event == "input":
+                self.prefix()
+            frame = encode({"message": str(exc)})
+        ext._respond_frame(req_id, frame)
+
+    def call(self, ctx: sdk.Context, handler_id: int, last: bool = False) -> bool:
         ext = ctx.extension
         self.reply["taken"] += 1
-        before = ext._call_id
+        self.prior, self.encoded = dict(self.reply), 0
+        started = None if last else time.monotonic()
         more = False
         try:
             with ext._event_lock:
                 handler = ext._event_handlers.get(handler_id)
             if handler is None:
                 raise RuntimeError(f"unknown event handler {handler_id} for {self.event}")
-            result, self.error = invoke(ctx, handler, sdk._clone_stream_value(self.data), self.event != "input")
+            data = sdk._clone_stream_value(self.data)
+            if self.event in _event_hook.SEGMENT_EVENTS:
+                result, self.error, quiet = _event_hook.run(ctx, handler, self.event, data, "result" in self.reply)
+                if quiet:
+                    result = None
+            else:
+                result, self.error = invoke(ctx, handler, data, self.event != "input")
             more = self.advance(result)
         except Exception as exc:  # Lookup and encoding failures belong to this handler.
             self.error = {"message": str(exc)}
@@ -115,10 +163,11 @@ class _Segment:
             ext._finish_parent_locked(ctx.request_id, self.cancel if ctx is self.lead else None)
             if parent.segment == "promoted":
                 ext._send_locked({"type": "request_state", "request_state": {"request_id": ctx.request_id, "state": "completed", "reason": "segment"}})
-            # Calls outside Context (e.g. a registration) can change host state too.
-            return more and not self.error and parent.segment in ("lead", "tail") and before == ext._call_id
+            # A call or notification of any member of the cell can change host state too: a late registration, an event bus listener, a thread.
+            more = more and not last and not self.error and parent.segment in ("lead", "tail") and self.encoded < REPLY_LIMIT and self.effects == parent.socket.cell.effects
+            return more and time.monotonic() - started < HANDLER_LIMIT
 
-    def tail(self, stream: int, index: int, handler: int) -> bool:
+    def tail(self, stream: int, index: int, handler: int, last: bool) -> bool:
         source = self.lead._parent.socket
         member = source.peer(stream)
         if member is None:
@@ -137,14 +186,16 @@ class _Segment:
                 ext._cancel_request(req_id, reason)
 
             unsubscribe = self.cancel.subscribe(cancel)
+            unsubscribe_abort = self.cancel.abort.subscribe(lambda: ext._cancel_request(req_id, self.cancel.abort_reason, True))
             try:
                 if self.cancel.is_set() or ext._shutdown.is_set() or member.closed:
                     with ext._write_lock:
                         ext._finish_parent_locked(req_id)
                     return False
-                return self.call(ctx, handler)
+                return self.call(ctx, handler, last)
             finally:
                 unsubscribe()
+                unsubscribe_abort()
                 ctx._request_start.end()
         finally:
             member.release()
@@ -158,6 +209,6 @@ def dispatch(lead: sdk.Context, req: dict) -> None:
     lead._parent.segment = "lead"
     if segment.call(lead, req.get("handler_id", 0)):
         for index, (stream, handler) in enumerate(req["segment"], 1):
-            if segment.cancel.is_set() or not segment.tail(stream, index, handler):
+            if segment.cancel.is_set() or not segment.tail(stream, index, handler, index == len(req["segment"])):
                 break
-    lead.extension._respond(lead.request_id, segment.reply, segment.error)
+    segment.respond()

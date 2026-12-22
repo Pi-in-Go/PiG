@@ -11,6 +11,9 @@ import (
 // pig additive (D92): this Piglet Binary compiled out the embedded Node runtime, so TypeScript and JavaScript extensions report the strip error instead of loading.
 func init() { pigstrip.Strip(pigstrip.ListFeatures, pigstrip.NodeExtensions) }
 
+// nodeRuntimeEmbedded reports whether this build can run a Node process.
+const nodeRuntimeEmbedded = false
+
 func extractNodeRuntime(string) error { return errNodeExtensionsStripped() }
 
 func nodeRuntimeUnavailable() error { return errNodeExtensionsStripped() }

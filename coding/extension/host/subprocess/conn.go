@@ -1012,6 +1012,10 @@ func (c *Conn) awaitRequest(ctx context.Context, env *Envelope, inactivity time.
 	if c.onDispatch != nil {
 		c.onDispatch()
 	}
+	if env.Request.hasSegment() && c.cell != nil {
+		c.cell.lead(true)
+		defer c.cell.lead(false)
+	}
 	signal := requestSignal(ctx)
 	signalAborted := false
 	if signal != nil && env.Request != nil {

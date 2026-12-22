@@ -249,8 +249,20 @@
       (let ((call (hread-type host "call")))
         (check-equal "renderSystemPrompt" (pig:jget (pig:jget call "call") "method"))
         (answer-call host call (pig:obj "prompt" "edited")))
-      (hread-type host "response")
+      ;; the edit was rendered already and still travels back
+      (let ((result (pig:jget (pig:jget (hread-type host "response") "response") "result")))
+        (check-equal "z" (aref (pig:jget (pig:jget result "_pigPromptOptions") "selectedTools") 0)))
       (check-equal '("edited" "base") seen))))
+
+(deftest before-agent-start-reply-omits-untouched-options
+  (let ((ext (pig:make-extension "bas-untouched")))
+    (pig:on ext "before_agent_start" (lambda (ctx data) (declare (ignore ctx data)) (pig:obj "systemPrompt" "mine")))
+    (with-host (host ext)
+      (request host "b" "event" "event" "before_agent_start" "handler_id" 1
+                    "args" (pig:obj "systemPrompt" "base" "systemPromptOptions" (pig:obj "sections" (vector))))
+      (let ((result (pig:jget (pig:jget (hread-type host "response") "response") "result")))
+        (check-equal 1 (hash-table-count result))
+        (check-equal "mine" (pig:jget (pig:jget result "_pigPromptResult") "systemPrompt"))))))
 
 (deftest exec-max-buffer-goes-in-the-options-and-truncated-comes-back
   (with-host (host (core-extension))

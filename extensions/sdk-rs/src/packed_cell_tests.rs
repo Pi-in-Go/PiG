@@ -3,9 +3,10 @@ use crate::{Extension, report_load_failure};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 struct Host {
     path: String,
@@ -14,11 +15,9 @@ struct Host {
 
 impl Host {
     fn parked() -> Self {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("pig-cell-{unique}.sock"));
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let (process, unique) = (std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        let path = std::env::temp_dir().join(format!("pig-cell-{process}-{unique}.sock"));
         let listener = UnixListener::bind(&path).unwrap();
         let path = path.to_str().unwrap().to_owned();
         report_load_failure(&format!("pig-cell:1:1:{path}")).unwrap();
@@ -74,6 +73,22 @@ impl Host {
         assert_eq!(report["request_id"], id);
         assert_eq!(report["state"], state);
         assert_eq!(report["reason"], reason);
+    }
+
+    /// The next frame of `kind`, past the request states before it.
+    fn next(&mut self, kind: &str) -> Value {
+        loop {
+            let mut header = [0; 8];
+            self.socket.read_exact(&mut header).unwrap();
+            let size = u32::from_be_bytes(header[..4].try_into().unwrap());
+            let mut bytes = vec![0; (size - 4) as usize];
+            self.socket.read_exact(&mut bytes).unwrap();
+            let frame: Value = serde_json::from_slice(&bytes).unwrap();
+            if frame["type"] == kind {
+                return frame;
+            }
+            assert_eq!(frame["type"], "request_state", "{frame}");
+        }
     }
 
     fn answer(&mut self, route: u32, call: &Value, result: Value) {
@@ -433,4 +448,338 @@ fn backlog_overflow_closes_only_stalled_member() {
 
     sibling.close();
     host.expect(EOF | 3, "eof");
+}
+
+// Pi awaits every tool_call handler through the run's abort (agent-loop.ts prepareToolCall), which fires the handler's signal, fails no host call and skips no handler.
+#[test]
+fn signal_only_cancel_reaches_the_running_and_every_later_member() {
+    let mut host = Host::parked();
+    let (seen, observed) = mpsc::channel();
+    let (contexts, retained) = mpsc::channel();
+    let mut first = Extension::new("lead");
+    let lead_context = contexts.clone();
+    first.on_event_result("tool_call", move |ctx, _| {
+        lead_context.send(ctx.clone()).unwrap();
+        Ok(None)
+    });
+    let mut second = Extension::new("tail");
+    let running = contexts.clone();
+    let signal = seen.clone();
+    second.on_event_result("tool_call", move |ctx, _| {
+        running.send(ctx.clone()).unwrap();
+        while !ctx.is_cancelled() {
+            thread::yield_now();
+        }
+        signal.send(ctx.cancellation_reason()).unwrap();
+        Ok(None)
+    });
+    let signal = seen.clone();
+    second.on_event_result("tool_call", move |ctx, _| {
+        assert!(ctx.is_cancelled());
+        signal.send(ctx.cancellation_reason()).unwrap();
+        Ok(None)
+    });
+    second.on_event_result("tool_call", move |ctx, data| {
+        contexts.send(ctx.clone()).unwrap();
+        data["input"]["text"] = json!(ctx.get_editor_text().map_err(|err| err.to_string())?);
+        assert!(ctx.is_cancelled());
+        seen.send(ctx.cancellation_reason()).unwrap();
+        Ok(None)
+    });
+    let lead = host.admit(2, 2, first);
+    let tail = host.admit(3, 2, second);
+    let wait = Duration::from_secs(5);
+    let aborted = Some("run aborted".to_string());
+    let cancel = json!({"type":"cancel","cancel":{"request_id":"r","reason":"run aborted","signal_only":true}});
+    let request = |segment: Value| {
+        json!({"type":"request","id":"r","request":{
+            "method":"event","event":"tool_call","handler_id":1,"args":{"input":{"text":""}},"segment":segment
+        }})
+    };
+
+    host.send(2, request(json!([[3, 1], [3, 2]])));
+    host.state(2, "r", "started", Value::Null);
+    let first_context = retained.recv_timeout(wait).unwrap();
+    retained.recv_timeout(wait).unwrap();
+    host.send(2, cancel.clone());
+    host.state(2, "r", "completed", Value::Null);
+    let response = host.expect(2, "response");
+    assert_eq!(response["response"]["result"], json!({"taken":3}));
+    assert_eq!(response["response"]["error"], Value::Null);
+    for _ in 0..2 {
+        assert_eq!(observed.recv_timeout(wait).unwrap(), aborted);
+    }
+    assert!(!first_context.is_cancelled());
+
+    host.send(2, request(json!([[3, 3], [3, 2]])));
+    host.state(2, "r", "started", Value::Null);
+    host.state(3, "s2:r:1", "started", json!("segment"));
+    let call = host.next("call");
+    retained.recv_timeout(wait).unwrap();
+    let running = retained.recv_timeout(wait).unwrap();
+    host.send(2, cancel);
+    while !running.is_cancelled() {
+        thread::yield_now();
+    }
+    host.answer(3, &call, json!({"text":"answered"}));
+    let response = host.next("response");
+    assert_eq!(
+        response["response"]["result"],
+        json!({"taken":2,"result":{"_pigToolCallResult":null,"_pigToolCallInput":{"text":"answered"}}})
+    );
+    assert_eq!(observed.recv_timeout(wait).unwrap(), aborted);
+    host.finish(2, lead);
+    host.finish(3, tail);
+}
+
+// Pi accumulates the entries and the continue of every turn_end handler, also past one that fails (runner.ts emitBoundary). The runner does that, so a returned continue ends the segment.
+#[test]
+fn a_boundary_segment_ends_at_a_continue() {
+    let mut host = Host::parked();
+    let mut first = Extension::new("lead");
+    first.on_event_result("turn_end", |_, _| Ok(Some(json!({"continue":true}))));
+    let mut second = Extension::new("tail");
+    second.on_event_result("turn_end", |_, _| {
+        Err("ran before the runner read the continue".to_string())
+    });
+    let lead = host.admit(2, 2, first);
+    let tail = host.admit(3, 2, second);
+    host.send(2, json!({"type":"request","id":"r","request":{
+        "method":"event","event":"turn_end","handler_id":1,"args":{"message":{},"toolResults":[],"entries":[],"continue":false},"segment":[[3,1],[2,1]]
+    }}));
+    host.state(2, "r", "started", Value::Null);
+    host.state(2, "r", "completed", Value::Null);
+    assert_eq!(
+        host.expect(2, "response")["response"]["result"],
+        json!({"taken":1,"result":{"_pigBoundaryEntries":[],"_pigBoundaryResult":{"continue":true}}})
+    );
+    host.finish(2, lead);
+    host.finish(3, tail);
+}
+
+#[test]
+fn a_folded_prompt_is_rendered_for_the_edited_options() {
+    let mut host = Host::parked();
+    let mut first = Extension::new("lead");
+    first.on_before_agent_start(|_, event| {
+        event.edit_system_prompt_options(|options| options["appendSystemPrompt"] = json!("edited"));
+        Ok(None)
+    });
+    let mut second = Extension::new("tail");
+    second.on_before_agent_start(|_, event| {
+        let prompt = event.system_prompt().map_err(|err| err.to_string())?;
+        Ok(Some(json!({ "systemPrompt": prompt })))
+    });
+    let lead = host.admit(2, 2, first);
+    let tail = host.admit(3, 2, second);
+    host.send(2, json!({"type":"request","id":"r","request":{
+        "method":"event","event":"before_agent_start","handler_id":1,"args":{"prompt":"hi","systemPrompt":"stale","systemPromptOptions":{"sections":{}}},"segment":[[3,1],[2,1]]
+    }}));
+    let call = host.next("call");
+    assert_eq!(call["call"]["method"], "renderSystemPrompt");
+    assert_eq!(
+        call["call"]["args"]["options"]["appendSystemPrompt"],
+        "edited"
+    );
+    host.answer(3, &call, json!({"prompt":"fresh"}));
+    let response = host.next("response");
+    let result = &response["response"]["result"];
+    assert_eq!(result["taken"], 2);
+    assert_eq!(
+        result["result"]["_pigPromptOptions"]["appendSystemPrompt"],
+        "edited"
+    );
+    assert_eq!(
+        result["result"]["_pigPromptResult"],
+        json!({"systemPrompt":"fresh"})
+    );
+    host.finish(2, lead);
+    host.finish(3, tail);
+}
+
+/// One event of each kind of segment, with the payload of a request for it.
+fn segments() -> [(&'static str, Value); 3] {
+    [
+        ("input", json!({"type":"input","text":"start"})),
+        ("message_update", json!({"message":{}})),
+        ("tool_call", json!({"input":{"text":""}})),
+    ]
+}
+
+fn segment_request(event: &str, args: &Value, lead: u32, segment: Value) -> Value {
+    json!({"type":"request","id":"r","request":{
+        "method":"event","event":event,"handler_id":lead,"args":args,"segment":segment
+    }})
+}
+
+// The host refreshes a member's state before each ordinary request, so a frame of any member of the cell that can change it ends the segment, whichever handler was running. A frame sent before the segment began does not.
+#[test]
+fn a_frame_of_any_member_ends_the_segment() {
+    for (event, args) in segments() {
+        for frame in ["call", "notify", "widget_push"] {
+            let mut host = Host::parked();
+            let (contexts, retained) = mpsc::channel::<crate::Context>();
+            let retained = std::sync::Mutex::new(retained);
+            let mut first = Extension::new("lead");
+            first.on_event_result(event, move |ctx, _| {
+                contexts.send(ctx.clone()).unwrap();
+                Ok(None)
+            });
+            let mut second = Extension::new("tail");
+            second.on_event_result(event, move |_, _| {
+                let sibling = retained.lock().unwrap().recv().unwrap();
+                let send = move || match frame {
+                    "call" => sibling
+                        .conn
+                        .begin_call_for(None, "setThinkingLevel", None)
+                        .map(|_| ()),
+                    "notify" => sibling.conn.notify("probe", None),
+                    _ => sibling.conn.write_envelope(&crate::protocol::Envelope {
+                        msg_type: "widget_push".into(),
+                        ..Default::default()
+                    }),
+                };
+                thread::spawn(send).join().unwrap().unwrap();
+                Ok(None)
+            });
+            second.on_event_result(event, |_, _| Ok(None));
+            let lead = host.admit(2, 2, first);
+            let tail = host.admit(3, 2, second);
+            host.send(2, segment_request(event, &args, 1, json!([[3, 1], [3, 2]])));
+            host.next(frame);
+            let response = host.next("response");
+            assert_eq!(
+                response["response"]["result"],
+                json!({"taken":2}),
+                "{event} {frame}"
+            );
+            host.send(2, segment_request(event, &args, 1, json!([[3, 2], [2, 1]])));
+            let response = host.next("response");
+            assert_eq!(
+                response["response"]["result"],
+                json!({"taken":3}),
+                "{event} {frame}"
+            );
+            host.finish(2, lead);
+            host.finish(3, tail);
+        }
+    }
+}
+
+#[test]
+fn a_long_handler_ends_the_segment() {
+    for (event, args) in segments() {
+        let mut host = Host::parked();
+        let mut first = Extension::new("lead");
+        first.on_event_result(event, |_, _| {
+            crate::extension::segment::TEST_HANDLER_LIMIT.set(true);
+            thread::sleep(Duration::from_millis(40));
+            Ok(None)
+        });
+        let mut second = Extension::new("tail");
+        second.on_event_result(event, |_, _| Ok(None));
+        let lead = host.admit(2, 2, first);
+        let tail = host.admit(3, 2, second);
+        host.send(2, segment_request(event, &args, 1, json!([[3, 1]])));
+        let response = host.next("response");
+        assert_eq!(
+            response["response"]["result"],
+            json!({"taken":1}),
+            "{event}"
+        );
+        host.finish(2, lead);
+        host.finish(3, tail);
+    }
+}
+
+/// A handler that leaves `text` in its reply.
+fn replying(
+    event: &str,
+    text: String,
+) -> impl Fn(&crate::Context, &mut Value) -> Result<Option<Value>, String> + Send + Sync + 'static {
+    let input = event == "input";
+    move |_, data| {
+        if input {
+            return Ok(Some(json!({"action":"transform","text":text})));
+        }
+        data["input"]["text"] = json!(text);
+        Ok(None)
+    }
+}
+
+#[test]
+fn a_large_reply_leaves_alone() {
+    for (event, args) in segments() {
+        if event == "message_update" {
+            continue;
+        }
+        let mut host = Host::parked();
+        let mut first = Extension::new("lead");
+        first.on_event_result(event, replying(event, "x".repeat((1 << 20) + 1)));
+        first.on_event_result(event, replying(event, "x".repeat(1 << 19)));
+        let mut second = Extension::new("tail");
+        second.on_event_result(event, |_, _| Ok(None));
+        let lead = host.admit(2, 2, first);
+        let tail = host.admit(3, 2, second);
+        for taken in 1..=2 {
+            host.send(2, segment_request(event, &args, taken, json!([[3, 1]])));
+            let response = host.next("response");
+            let result = &response["response"]["result"];
+            assert_eq!(result["taken"], taken, "{event}");
+            assert!(result["result"].is_object(), "{event}");
+        }
+        host.finish(2, lead);
+        host.finish(3, tail);
+    }
+}
+
+// As an ordinary request reports it, and beside what the handlers before it left.
+#[test]
+fn a_reply_above_the_frame_limit_fails_its_handler() {
+    const LIMIT: usize = 4096;
+    let kept_input = json!({"taken":2,"prefix":{"action":"transform","text":"kept"}});
+    let kept_edit =
+        json!({"taken":2,"result":{"_pigToolCallResult":null,"_pigToolCallInput":{"text":"kept"}}});
+    for (event, fails, want) in [
+        ("input", false, kept_input),
+        ("tool_call", false, kept_edit.clone()),
+        ("tool_call", true, kept_edit),
+        ("turn_start", false, json!({"taken":2})),
+    ] {
+        let mut host = Host::parked();
+        let mut first = Extension::new("lead");
+        let kept = replying(event, "kept".into());
+        first.on_event_result(event, move |ctx, data| {
+            crate::protocol::TEST_FRAME_LIMIT.set(LIMIT);
+            if event == "turn_start" {
+                return Ok(None);
+            }
+            kept(ctx, data)
+        });
+        let mut second = Extension::new("tail");
+        let long = replying(event, "x".repeat(LIMIT));
+        second.on_event_result(event, move |ctx, data| {
+            if fails {
+                return Err("x".repeat(LIMIT));
+            }
+            if event == "turn_start" {
+                data["added"] = json!("x".repeat(LIMIT));
+                return Ok(None);
+            }
+            long(ctx, data)
+        });
+        let lead = host.admit(2, 2, first);
+        let tail = host.admit(3, 2, second);
+        let args = json!({"input":{"text":""}});
+        host.send(2, segment_request(event, &args, 1, json!([[3, 1]])));
+        let response = host.next("response");
+        let error = &response["response"]["error"]["message"];
+        assert!(
+            error.as_str().unwrap().starts_with("frame too large: "),
+            "{event}: {error}"
+        );
+        assert_eq!(response["response"]["result"], want, "{event}");
+        host.finish(2, lead);
+        host.finish(3, tail);
+    }
 }

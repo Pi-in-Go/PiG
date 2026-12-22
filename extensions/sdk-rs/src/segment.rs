@@ -1,7 +1,7 @@
 // pig additive (D20): a segment shares its payload and response, not its handlers' request parents, mutable arguments or runtime state.
 use super::{
     Context, ErrorInfo, EventSubscriber, Extension, RequestCancel, RequestMsg, RequestThreads,
-    member_edits, member_snapshot,
+    event_hook, member_edits, member_snapshot,
 };
 use crate::host_subscriptions::LoadedGate;
 use crate::request_start_order::{RequestStart, RequestStartOrder};
@@ -10,6 +10,27 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// A handler that ran this long ends the segment. Meanwhile the user or the run may have changed the thinking level, the model, the tools, the queue or the abort state, and only a new request brings the next handler the host's current state.
+const HANDLER_LIMIT: Duration = Duration::from_millis(20);
+
+/// A handler whose encoded reply has this many bytes ends the segment, so only the last handler can make the segment's reply too large to frame, and the error belongs to it.
+const REPLY_LIMIT: usize = 1 << 20;
+
+#[cfg(test)]
+thread_local! {
+    /// A loaded machine must not end the segments of a test that is not about time, so only a request thread that sets this keeps HANDLER_LIMIT.
+    pub(crate) static TEST_HANDLER_LIMIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn handler_limit() -> Duration {
+    #[cfg(test)]
+    if !TEST_HANDLER_LIMIT.get() {
+        return Duration::MAX;
+    }
+    HANDLER_LIMIT
+}
 
 type Active = Mutex<HashMap<String, RequestCancel>>;
 
@@ -100,6 +121,27 @@ struct Reply {
     prefix: Option<Value>,
     #[serde(skip)]
     error: Option<ErrorInfo>,
+    /// The result before the last handler that left one or failed.
+    #[serde(skip)]
+    prior: Option<Value>,
+    /// The cell's count of effects when the segment began.
+    #[serde(skip)]
+    effects: u64,
+}
+
+fn encoded_len(value: &Value) -> usize {
+    struct Count(usize);
+    impl std::io::Write for Count {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 += bytes.len();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut count = Count(0);
+    serde_json::to_writer(&mut count, value).map_or(usize::MAX, |()| count.0)
 }
 
 fn failure(message: String) -> ErrorInfo {
@@ -117,7 +159,10 @@ pub(super) fn dispatch(
     req: &mut RequestMsg,
     start: Option<&RequestStart>,
 ) {
-    let mut reply = Reply::default();
+    let mut reply = Reply {
+        effects: lead.conn.cell_effects(),
+        ..Default::default()
+    };
     let id = &lead.request_id;
     if let Some(message) = req.args_error.take().or_else(|| req.stream_error.take()) {
         reply.taken = 1;
@@ -140,6 +185,7 @@ pub(super) fn dispatch(
                 let mut active = active.lock().unwrap();
                 let current = active.get_mut(id).unwrap();
                 let more = !current.request_ended();
+                current.hand_signal_to(&flight);
                 *current = flight.clone();
                 more
             };
@@ -167,6 +213,7 @@ pub(super) fn dispatch(
                             .finish_segment(tail.ctx.request_parent.as_ref().unwrap(), false);
                         break;
                     }
+                    flight.hand_signal_to(&tail.cancel);
                     let mut forward = tail.cancel.clone();
                     forward.forwarded = Some((tail.ctx.conn.clone(), tail.ctx.request_id.clone()));
                     *active.get_mut(id).unwrap() = forward;
@@ -181,12 +228,26 @@ pub(super) fn dispatch(
                 );
                 let mut active = active.lock().unwrap();
                 *active.get_mut(id).unwrap() = flight.clone();
+                tail.cancel.hand_signal_to(&flight);
                 more &= !tail.cancel.request_ended();
             }
         }
     }
     let error = reply.error.take();
-    let _ = lead.conn.respond_serialized(id, Some(reply), error);
+    // A reply that cannot be framed fails the last handler, as the reply of an ordinary request does, and leaves what the handlers before it replied.
+    let response = lead
+        .conn
+        .encode_response(id, Some(&reply), error)
+        .or_else(|err| {
+            reply.result = reply.prior.take();
+            reply.prefix = None;
+            if req.event.as_deref() == Some("input") {
+                reply.prefix = reply.result.take();
+            }
+            lead.conn
+                .encode_response(id, Some(&reply), Some(failure(err.to_string())))
+        });
+    let _ = lead.conn.respond_encoded(id, response);
 }
 
 impl Reply {
@@ -200,13 +261,20 @@ impl Reply {
         last: bool,
     ) -> bool {
         self.taken += 1;
-        let before = ctx.conn.call_count();
+        let started = (!last).then(Instant::now);
         let mut data = if last { master.take() } else { master.clone() };
         let members = member_snapshot(Some(event), &data);
         let _binding = crate::host_helpers::bind(&ctx.conn);
-        let result = match handler {
-            None => Err(format!("unknown event handler {handler_id} for {event}")),
-            Some(handler) => super::call_event_handler(&handler, ctx, &mut data),
+        let handler = handler
+            .as_deref()
+            .ok_or_else(|| format!("unknown event handler {handler_id} for {event}"));
+        let result = if event_hook::handles(event) {
+            let folded = self.result.is_some();
+            let outcome = event_hook::run(ctx, handler, event, &mut data, folded, || {});
+            self.error = outcome.error.map(failure);
+            Ok((!outcome.quiet).then_some(outcome.reply))
+        } else {
+            handler.and_then(|handler| super::call_event_handler(handler, ctx, &mut data))
         };
         let mut result = result.unwrap_or_else(|message| {
             self.error = Some(failure(message));
@@ -221,7 +289,17 @@ impl Reply {
         let effect = ctx
             .conn
             .finish_segment(ctx.request_parent.as_ref().unwrap(), self.error.is_some());
-        let more = !last && !effect && self.error.is_none() && before == ctx.conn.call_count();
+        if result.is_some() || self.error.is_some() {
+            self.prior = self.result.clone();
+        }
+        // A call or notification of any member of the cell may also have changed host state: a late registration, an event bus listener, a thread.
+        let more = !effect
+            && self.error.is_none()
+            && self.effects == ctx.conn.cell_effects()
+            && started.is_some_and(|started| started.elapsed() < handler_limit())
+            && result
+                .as_ref()
+                .is_none_or(|reply| encoded_len(reply) < REPLY_LIMIT);
         if event == "input" {
             if self.error.is_some() {
                 self.prefix = self.result.take();
@@ -230,8 +308,13 @@ impl Reply {
             if let Some(value) = result {
                 return self.advance_input(value, master, more) && more;
             }
-        } else if result.is_some() {
-            self.result = result;
+        } else if let Some(reply) = result {
+            if event_hook::handles(event) {
+                let folded = more && event_hook::fold(event, master, &reply);
+                self.result = Some(event_hook::merge(self.result.take(), reply));
+                return folded;
+            }
+            self.result = Some(reply);
             return false;
         }
         more

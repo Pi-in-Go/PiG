@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 )
@@ -13,10 +14,26 @@ type segmentReply struct {
 	Prefix *segmentTransform `json:"prefix,omitempty"`
 }
 
+// segmentHandlerLimit ends a segment after a handler that ran this long. Meanwhile the user or the run may have changed the thinking level, the model, the tools, the queue or the abort state, and only a new request brings the next handler the host's current state.
+const segmentHandlerLimit = 20 * time.Millisecond
+
+// segmentReplyLimit ends a segment after a handler whose encoded reply is this large. Only the last handler of a segment can then make the segment's reply too large to frame, and the error belongs to it.
+const segmentReplyLimit = 1 << 20
+
+// Tests replace both.
+var (
+	segmentClock      = time.Now
+	segmentFrameLimit = MaxFrameSize
+)
+
 type eventSegment struct {
 	event   string
+	args    json.RawMessage
 	payload eventArgsMemoEntry
 	reply   segmentReply
+	prior   segmentReply // the reply before the last handler, with that handler taken
+	encoded int          // the size of the last handler's own reply
+	effects int64        // packedCell.effects when the segment began
 }
 
 func (e *Extension) eventHandler(id int) (EventFunc, bool) {
@@ -31,7 +48,7 @@ func (e *Extension) handleSegment(lead Context, req *requestMsg) {
 		_ = e.conn.respond(lead.requestID, segmentReply{Taken: 1}, req.streamErr)
 		return
 	}
-	s := eventSegment{event: req.Event}
+	s := eventSegment{event: req.Event, args: req.Args, effects: e.conn.cellEffects()}
 	if req.Stream != nil {
 		// applyEventStream already detached this snapshot from the advancing replica.
 		s.payload.master = req.streamData
@@ -39,9 +56,9 @@ func (e *Extension) handleSegment(lead Context, req *requestMsg) {
 		s.payload.master, s.payload.order, _ = unmarshalFrameObject(req.Args)
 	}
 	lead.parent.segment = segmentLead
-	more, err := s.invoke(lead, req.HandlerID)
+	more, err := s.invoke(lead, req.HandlerID, false)
 	// The request still carries cancellation to the tail, but a retained lead Context must not acquire a later member's cancellation reason.
-	lead.parent.signal.fire(nil)
+	lead.parent.signal.retire()
 	for index, step := range req.Segment {
 		if !more || lead.parent.request.Err() != nil {
 			break
@@ -50,9 +67,29 @@ func (e *Extension) handleSegment(lead Context, req *requestMsg) {
 		if member == nil || !member.joinSegment(e.conn, uint32(step[0])) {
 			break
 		}
-		more, err = s.invokeTail(lead, member, index+1, step[1])
+		more, err = s.invokeTail(lead, member, index+1, step[1], index+1 == len(req.Segment))
 	}
-	_ = e.conn.respond(lead.requestID, s.reply, err)
+	response, err := s.encode(lead.requestID, err)
+	_ = e.conn.writeResponse(lead.requestID, response, err)
+}
+
+// encode is the response frame of the segment. A reply that cannot be framed fails the last handler, as the reply of an ordinary request does, and leaves what the handlers before it replied.
+func (s *eventSegment) encode(id string, failure error) ([]byte, error) {
+	frame, err := json.MarshalJS(responseEnvelope(id, s.reply, failure))
+	if err != nil || len(frame) <= segmentFrameLimit {
+		return frame, err
+	}
+	s.reply = s.prior
+	return encodeResponse(id, s.reply, s.fail(frameTooLarge(len(frame), segmentFrameLimit)))
+}
+
+// fail records that the last handler failed. The host applies the input transforms before it from the prefix.
+func (s *eventSegment) fail(err error) error {
+	if s.event == "input" {
+		s.reply.Prefix, _ = s.reply.Result.(*segmentTransform)
+		s.reply.Result = nil
+	}
+	return err
 }
 
 // Admission and shutdown use the same lock: once admitted the member cannot finish its serve before this callback leaves. A member still loading or no longer in this cell ends the prefix.
@@ -73,12 +110,14 @@ func (e *Extension) joinSegment(lead *conn, stream uint32) bool {
 	return true
 }
 
-func (s *eventSegment) invokeTail(lead Context, member *Extension, index, handlerID int) (bool, error) {
+func (s *eventSegment) invokeTail(lead Context, member *Extension, index, handlerID int, last bool) (bool, error) {
 	defer member.requestWG.Done()
 	id := fmt.Sprintf("s%d:%s:%d", lead.parent.conn.cellID(), lead.requestID, index)
 	ctx, scope := member.armRequestFrom(id, lead.parent.request, true)
 	defer scope.end()
 	ctx.parent.segment = segmentTail
+	// Pi awaits every tool_call handler through the run's abort: an abort of the signal alone reaches this member and leaves the segment and its host calls running.
+	lead.parent.signal.handTo(&scope.signal)
 	defer ctx.place.Pass()
 
 	// The physical reader enqueued prior state in wire order. Its consumer and the member's OnLoaded callbacks may still be running.
@@ -102,24 +141,27 @@ func (s *eventSegment) invokeTail(lead Context, member *Extension, index, handle
 		return false, nil
 	default:
 	}
-	return s.invoke(ctx, handlerID)
+	return s.invoke(ctx, handlerID, last)
 }
 
-func (s *eventSegment) invoke(ctx Context, handlerID int) (more bool, err error) {
+func (s *eventSegment) invoke(ctx Context, handlerID int, last bool) (more bool, err error) {
 	s.reply.Taken++
-	before := ctx.parent.conn.callID.Load()
+	s.prior, s.encoded = s.reply, 0
+	var started time.Time
+	if !last {
+		started = segmentClock()
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			reportRecoveredPanic(s.event, r)
 			err = fmt.Errorf("handler panicked: %v", r)
 		}
-		if err != nil && s.event == "input" {
-			s.reply.Prefix, _ = s.reply.Result.(*segmentTransform)
-			s.reply.Result = nil
+		if err != nil {
+			err = s.fail(err)
 		}
-		// Calls made outside Context (e.g. a late registration) may also have changed host state. Resume through the host to publish it before the next callback.
+		// A call or notification of any member of the cell may also have changed host state: a late registration, an event bus listener, a goroutine. Resume through the host to publish it before the next callback.
 		effect := ctx.parent.finishSegment(err != nil)
-		more = more && err == nil && !effect && before == ctx.parent.conn.callID.Load()
+		more = more && !last && err == nil && !effect && s.encoded < segmentReplyLimit && s.effects == ctx.parent.conn.cellEffects() && segmentClock().Sub(started) < segmentHandlerLimit
 	}()
 	handler, ok := ctx.ext.eventHandler(handlerID)
 	if !ok {
@@ -133,6 +175,9 @@ func (s *eventSegment) invoke(ctx Context, handlerID int) (more bool, err error)
 			ctx.req.keyOrder = nil
 			ctx.req.keyMu.Unlock()
 		}()
+	}
+	if hookEvent(s.event) {
+		return s.invokeHook(ctx, handler, data, order)
 	}
 	var members memberSnapshot
 	if s.event != "input" {
@@ -151,6 +196,7 @@ func (s *eventSegment) invoke(ctx Context, handlerID int) (more bool, err error)
 	if encodeErr != nil {
 		return false, encodeErr
 	}
+	s.encoded = len(raw)
 	if s.event != "input" {
 		// Only an unedited notification with no result can be folded locally. Leave both the edit envelope and any other return value to the ordinary host decoder.
 		s.reply.Result = json.RawMessage(raw)
@@ -211,7 +257,7 @@ func (p *requestParent) finishSegment(failed bool) bool {
 	if failed {
 		_ = p.promoteSegmentLocked()
 	}
-	c.finishParentLocked(p.id)
+	c.finishParentLocked(p.id, p.segment == segmentTail || p.segment == segmentPromoted)
 	if p.segment == segmentPromoted {
 		_ = c.sendLocked(envelope{Type: msgRequestState, RequestState: &requestStateMsg{RequestID: p.id, State: "completed", Reason: "segment"}})
 	}

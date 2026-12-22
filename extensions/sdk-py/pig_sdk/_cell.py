@@ -139,8 +139,8 @@ class Member:
             if not self.condition.wait_for(lambda: not self.borrowed, timeout):
                 raise RuntimeError("extension handlers did not stop before the shutdown deadline")
 
-    def send(self, data: bytes, *, reply: bool = False) -> None:
-        self.cell.write(self, data, reply)
+    def send(self, data: bytes, *, reply: bool = False, effect: bool = False) -> None:
+        self.cell.write(self, data, reply, effect)
 
     def finish(self, failure: str = "", *, discard: bool = False) -> None:
         with self.condition:
@@ -174,6 +174,7 @@ class _Cell:
         self.members: dict[int, Member] = {}
         self.through = 0
         self.ahead: set[int] = set()
+        self.effects = 0  # calls and notifications of any member, which can change what the host tells the extensions; under writer
 
     def claim(self, stream: int) -> bool:
         # Out-of-order dials and EOF before admission both consume a route.
@@ -186,7 +187,7 @@ class _Cell:
             self.ahead.remove(self.through)
         return True
 
-    def write(self, member: Member, data: bytes | None, reply: bool = False) -> None:
+    def write(self, member: Member, data: bytes | None, reply: bool = False, effect: bool = False) -> None:
         with self.writer:
             route = member.stream
             if data is None:
@@ -198,6 +199,8 @@ class _Cell:
                 if reply:
                     return
                 raise OSError("packed cell stream closed")
+            # Counted before the write, so that whoever saw the host answer the frame sees the count too.
+            self.effects += effect
             header = struct.pack(">II", len(data) + 4, route)
             try:
                 if len(data) <= 65536:

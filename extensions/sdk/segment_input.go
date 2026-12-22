@@ -26,14 +26,15 @@ func (s *eventSegment) advanceInput(raw json.RawMessage) bool {
 			return false
 		case "transform":
 			if result.Text != nil {
-				if prior == nil {
-					prior = &segmentTransform{Action: "transform"}
-					s.reply.Result = prior
+				next := segmentTransform{Action: "transform"}
+				if prior != nil {
+					next = *prior
 				}
-				prior.Text = *result.Text
-				s.payload.master["text"] = prior.Text
+				next.Text = *result.Text
+				s.reply.Result = &next
+				s.payload.master["text"] = next.Text
 				if result.Images != nil {
-					prior.Images = result.Images
+					next.Images = result.Images
 					s.replaceImages(*result.Images)
 				}
 				return true
