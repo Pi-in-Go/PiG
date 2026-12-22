@@ -398,6 +398,12 @@ jobs:
       - name: Install pinned Bun runtime
         run: bash scripts/install-bun-ci.sh
 
+      - name: Check route and interface closure
+        run: |
+          set -euo pipefail
+          go run ./scripts/closure -routes
+          go run ./scripts/closure -interfaces
+
       - name: Check portmap and CSP inline-style hygiene
         run: python3 scripts/check-portmap.py --verify-only
 
