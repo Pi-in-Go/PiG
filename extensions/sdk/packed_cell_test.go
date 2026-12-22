@@ -196,7 +196,7 @@ func TestPackedCellBadEnvelopeIsLocal(t *testing.T) {
 	path, accepted := listenForReport(t)
 	first := packedTestMember(t, "pig-cell:1:1:"+path).conn
 	host := <-accepted
-	defer host.Close()
+	defer func() { _ = host.Close() }()
 	other := packedTestMember(t, "pig-cell:2:2:"+path).conn
 	writePackedFrame(t, host, cellBroadcast|1, `{"type":"notify","notify":{"method":"state_update","args":{"state_revision":1,"members":[{"stream":1,"page":1}]}}}`)
 	if route, _ := readPackedFrame(t, host); route != cellEOF|1 {
@@ -213,7 +213,7 @@ func TestPackedCellConcurrentCallsStayOnTheirRoutes(t *testing.T) {
 	path, accepted := listenForReport(t)
 	first := packedTestMember(t, "pig-cell:1:1:"+path).conn
 	host := <-accepted
-	defer host.Close()
+	defer func() { _ = host.Close() }()
 	second := packedTestMember(t, "pig-cell:2:1:"+path).conn
 	type sent struct {
 		c    *conn
@@ -253,7 +253,7 @@ func TestPackedCellMemberAndTransportFailure(t *testing.T) {
 	path, accepted := listenForReport(t)
 	first := packedTestMember(t, "pig-cell:1:1:"+path).conn
 	host := <-accepted
-	defer host.Close()
+	defer func() { _ = host.Close() }()
 	second := packedTestMember(t, "pig-cell:2:1:"+path).conn
 	if _, err := dialHostSocket("pig-cell:1:1:" + path); err == nil {
 		t.Fatal("duplicate active route accepted")

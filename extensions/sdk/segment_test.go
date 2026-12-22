@@ -248,7 +248,7 @@ func TestSegmentPromotesAndCancelsOnlyActiveMember(t *testing.T) {
 	second.OnEvent("input", func(ctx Context, _ map[string]any) (any, error) {
 		_, _, err := ctx.Input("title", "placeholder")
 		if err == nil || ctx.Err() == nil || ctx.CancellationReason() != "cancelled by host" {
-			return nil, fmt.Errorf("missing cancellation: %w %v %q", err, ctx.Err(), ctx.CancellationReason())
+			return nil, fmt.Errorf("missing cancellation: %w %w %q", err, ctx.Err(), ctx.CancellationReason())
 		}
 		return nil, errors.New("cancel observed")
 	})
