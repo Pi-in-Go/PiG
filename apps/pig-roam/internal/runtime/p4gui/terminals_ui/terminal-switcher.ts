@@ -42,6 +42,14 @@ export function createTerminalSwitcher(props: TerminalListProps): HTMLElement {
     trigger.setAttribute("aria-expanded", "false");
   };
 
+  menu.addEventListener("keydown", (ev) => {
+    if ((ev as KeyboardEvent).key === "Escape") {
+      ev.stopPropagation();
+      closeMenu();
+      trigger.focus();
+    }
+  });
+
   trigger.addEventListener("click", (ev) => {
     ev.stopPropagation();
     const open = menu.hidden;

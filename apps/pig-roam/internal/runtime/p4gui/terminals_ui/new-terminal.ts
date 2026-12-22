@@ -130,6 +130,14 @@ export function createNewButton(controls: PaneControls): HTMLElement {
         toggle();
       },
     });
+    menu.addEventListener("keydown", (ev) => {
+      if ((ev as KeyboardEvent).key === "Escape") {
+        ev.stopPropagation();
+        menu.hidden = true;
+        chevron.setAttribute("aria-expanded", "false");
+        chevron.focus();
+      }
+    });
     menu.append(createNewMenuGroup(controls, () => {
       menu.hidden = true;
       chevron.setAttribute("aria-expanded", "false");

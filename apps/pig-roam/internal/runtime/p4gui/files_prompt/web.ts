@@ -7,7 +7,10 @@ import {
   expandMentionsText,
   fetchMentionCompletions,
   fetchPromptContext,
+  fetchPromptSettings,
   fillPromptTemplate,
+  savePromptSettings,
+  type PromptSettingsDoc,
 } from "./api_client.ts";
 import { renderFilePane } from "./file_view.ts";
 import { renderFilesPane, renderPicker } from "./files_browser.ts";
@@ -82,6 +85,7 @@ export default defineFacet((host) => {
   };
 
   const renderPromptSuite = (target: HTMLElement): (() => void) => {
+    let disposed = false;
     const disposes: Array<() => void> = [];
     const wrap = el("div", "pfp-workspace");
     const instHost = el("section", "pfp-pane");
@@ -100,46 +104,63 @@ export default defineFacet((host) => {
     );
     replaceAll(target, wrap);
 
-    const paintAll = (ctx: PromptContextData | undefined) => {
+    const paintAll = (ctx: PromptContextData | undefined, settings?: PromptSettingsDoc) => {
+      if (disposed) return;
       while (disposes.length) disposes.pop()?.();
+      const instructionsText = settings?.instructions ?? String(shell.getState()?.instructions ?? "");
       disposes.push(
         renderInstructionsSettings(instHost, {
-          text: String(shell.getState()?.instructions ?? ""),
-          onSave: (text) => {
+          text: instructionsText,
+          onSave: async (text) => {
+            await savePromptSettings(shell as ShellLike, { instructions: text });
             shell.setState?.({ instructions: text });
           },
         }),
       );
       disposes.push(
         renderAgentsFilesSettings(agentsHost, {
+          switches: settings?.agentsFiles,
           context: ctx,
           heading: "session",
+          onSave: async (next) => {
+            await savePromptSettings(shell as ShellLike, { agentsFiles: next });
+          },
         }),
       );
       disposes.push(
         renderSkillsSettings(skillsHost, {
+          switches: settings?.skills,
           context: ctx,
           heading: "session",
+          onSave: async (next) => {
+            await savePromptSettings(shell as ShellLike, { skills: next });
+          },
         }),
       );
       disposes.push(
         renderTemplatesSettings(tmplHost, {
+          switches: settings?.templates,
           context: ctx,
           heading: "session",
+          onSave: async (next) => {
+            await savePromptSettings(shell as ShellLike, { templates: next });
+          },
           onFillTemplate: (path, args) => fillPromptTemplate(shell as ShellLike, path, args),
         }),
       );
     };
 
     paintAll(cachedPromptCtx ?? undefined);
-    void fetchPromptContext(shell as ShellLike)
-      .then((ctx) => {
-        cachedPromptCtx = ctx;
-        paintAll(ctx);
-      })
-      .catch(() => paintAll({ agentsFiles: [], skills: [], templates: [] }));
+    void Promise.all([
+      fetchPromptContext(shell as ShellLike).catch(() => ({ agentsFiles: [], skills: [], templates: [] }) as PromptContextData),
+      fetchPromptSettings(shell as ShellLike).catch(() => undefined),
+    ]).then(([ctx, settings]) => {
+      cachedPromptCtx = ctx;
+      paintAll(ctx, settings);
+    });
 
     return () => {
+      disposed = true;
       while (disposes.length) disposes.pop()?.();
     };
   };
@@ -256,12 +277,36 @@ export default defineFacet((host) => {
       slot: "inspector",
       title: filesMessages.fileTitle,
       order: 26,
-      render: (container) =>
-        renderFilePane(container, {
+      render: (container) => {
+        let lastPath = shell.getState()?.selectedFile || selectedFilePath;
+        let innerDispose = renderFilePane(container, {
           held: { kind: "ready", files: createShellFilesClient(shell as ShellLike) },
-          path: selectedFilePath,
+          path: lastPath,
           registry: viewers,
-        }),
+          onOpenFolder: () => {
+            shell.setState?.({ inspectorTab: "files" });
+          },
+        });
+        const unsub = shell.subscribe?.((nextState) => {
+          const nextPath = nextState?.selectedFile || selectedFilePath;
+          if (nextPath !== lastPath) {
+            lastPath = nextPath;
+            innerDispose?.();
+            innerDispose = renderFilePane(container, {
+              held: { kind: "ready", files: createShellFilesClient(shell as ShellLike) },
+              path: lastPath,
+              registry: viewers,
+              onOpenFolder: () => {
+                shell.setState?.({ inspectorTab: "files" });
+              },
+            });
+          }
+        });
+        return () => {
+          unsub?.();
+          innerDispose?.();
+        };
+      },
     }),
   );
 
@@ -355,19 +400,30 @@ export default defineFacet((host) => {
         if (!hostEl) return;
         const overlay = el("div", "pfp-sheet");
         hostEl.appendChild(overlay);
+        const closeOverlay = () => {
+          dispose();
+          overlay.remove();
+          document.removeEventListener("keydown", onEsc);
+        };
+        const onEsc = (ev: KeyboardEvent) => {
+          if (ev.key === "Escape") {
+            ev.preventDefault();
+            closeOverlay();
+          }
+        };
+        document.addEventListener("keydown", onEsc);
+        overlay.addEventListener("click", (ev) => {
+          if (ev.target === overlay) closeOverlay();
+        });
         const dispose = renderPicker(overlay, {
           held: { kind: "ready", files: createShellFilesClient(shell as ShellLike) },
           pick: "file",
           onPick: (path) => {
             selectedFilePath = path;
             void shell.selectFile?.(path);
-            dispose();
-            overlay.remove();
+            closeOverlay();
           },
-          onClose: () => {
-            dispose();
-            overlay.remove();
-          },
+          onClose: closeOverlay,
         });
       },
     }),

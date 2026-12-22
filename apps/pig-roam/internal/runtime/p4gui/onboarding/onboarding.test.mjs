@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createMockShell, createTestDOM } from "../dom_test_helper.mjs";
 import { createOnboardingApi } from "./api_client.ts";
+import { renderHome } from "./home.ts";
 import { computeReadiness, renderReadinessPanel } from "./readiness.ts";
 import { renderShowAroundChip, renderTourStage } from "./tour_stage.ts";
 import {
@@ -203,6 +204,7 @@ describe("readiness calculation & Build your PiG Roam checklist DOM", () => {
 
   test("computeReadiness reports needs_setup for empty/unconfigured snapshot", () => {
     const r = emptyResponses();
+    r["/api/providers"].slots = [{ role: "coding", provider: "", model: " " }];
     const summary = computeReadiness({
       providers: ok(r["/api/providers"]),
       detected: ok(r["/api/providers/detected"]),
@@ -291,7 +293,7 @@ describe("readiness calculation & Build your PiG Roam checklist DOM", () => {
     host.querySelector('[data-check-action="things"]').click();
     expect(statePatches).toEqual([
       { activeRoute: "coding", activeInspectorTab: "gui-auth-providers" },
-      { activeRoute: "coding", activeInspectorTab: "gui-files-prompt-files" },
+      { activeRoute: "coding", activeInspectorTab: "workspace-rail" },
       { activeRoute: "settings" },
       { activeRoute: "coding", activeInspectorTab: "gui-things" },
     ]);
@@ -479,12 +481,162 @@ describe("Show me around tour state machine & stage DOM", () => {
   });
 });
 
+describe("Home floor", () => {
+  let host, shell, replies, storage, oldWindow, dispose;
+  const control = id => host.querySelector(`[data-roam-action="${id}"]`);
+  const mode = () => host.querySelector("[data-roam-home]").dataset.roamMode;
+  beforeEach(() => {
+    const doc = createTestDOM();
+    doc.createElementNS = (_, tag) => doc.createElement(tag);
+    oldWindow = globalThis.window;
+    storage = new Map();
+    globalThis.window = Object.assign(new EventTarget(), {
+      localStorage: {
+        getItem: key => storage.get(key) ?? null,
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: key => storage.delete(key),
+      },
+    });
+    replies = {
+      "/api/p4/chrome/state": { homeApp: "workspace.home", homePath: "/" },
+      "/api/providers": { availableModelsCount: 0, slots: [{ role: "coding", provider: "", model: "" }] },
+      "/api/coding/projects": { projects: [{ id: "a", folder: "/work/demo", name: "Demo" }] },
+      "/api/things": { things: [{ id: "self", name: "Home", kind: "workspace.home" }, { id: "n", name: "Journal", route: "notes" }] },
+    };
+    host = doc.body;
+    shell = createMockShell({
+      getState: () => ({ activeRoute: "home" }),
+      apiFetch: makeMockApiFetch(replies),
+    });
+  });
+  afterEach(() => {
+    dispose?.();
+    dispose = undefined;
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+  });
+
+  test("unassigned role slots do not skip setup; dismissal survives remount and is reversible", async () => {
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(mode()).toBe("first");
+    control("dismiss").click();
+    dispose();
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(mode()).toBe("returning");
+    control("setup").click();
+    expect(document.activeElement).toBe(control("keys"));
+    dispose();
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(mode()).toBe("first");
+  });
+
+  test("provider choice opens the real hub without claiming success; refresh reads changes on close", async () => {
+    const requests = [];
+    window.addEventListener("pig-roam:panel", event => requests.push(event.detail));
+    dispose = renderHome(host, shell);
+    await flush();
+    control("chatgpt").click();
+    expect(requests).toEqual([{ viewId: "gui-auth-providers-hub", provider: "openai-codex" }]);
+    expect(mode()).toBe("first");
+    replies["/api/providers"] = { availableModelsCount: 2, defaultModel: "new-model" };
+    window.dispatchEvent(new CustomEvent("pig-roam:panel-closed", { detail: requests[0] }));
+    await flush();
+    expect(mode()).toBe("returning");
+    expect(host.textContent).toContain("new-model");
+    expect(host.querySelector('[data-roam-thing="self"]')).toBeNull();
+    host.querySelector('[data-roam-thing="n"]').click();
+    expect(requests[1]).toEqual({ viewId: "p4-gui-notes-view" });
+  });
+
+  test("an explicitly advertised Home can replace the chrome launcher identity", async () => {
+    replies["/api/p4/chrome/state"].homeApi = "/api/p4/home";
+    replies["/api/p4/home"] = { homeApp: "other.home" };
+    replies["/api/things"].things.push({ id: "current", name: "Current", kind: "other.home" });
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(host.querySelector('[data-roam-thing="current"]')).toBeNull();
+    expect(host.querySelector('[data-roam-thing="self"]')).not.toBeNull();
+  });
+
+  test("a project opened on a previous Home cannot navigate a replacement screen", async () => {
+    let finish;
+    const routes = [];
+    shell.setRoute = route => routes.push(route);
+    shell.selectProject = () => new Promise(resolve => { finish = resolve; });
+    dispose = renderHome(host, shell);
+    await flush();
+    host.querySelector('[data-roam-project="a"]').click();
+    dispose();
+    dispose = renderHome(host, shell);
+    finish("/work/demo");
+    await flush();
+    expect(routes).toEqual([]);
+  });
+
+  test("a failed project selection keeps Home visible; a retry uses the project's real folder", async () => {
+    const routes = [];
+    shell.setRoute = route => routes.push(route);
+    shell.selectProject = async () => { throw httpErr(404, "Gone"); };
+    dispose = renderHome(host, shell);
+    await flush();
+    const project = host.querySelector('[data-roam-project="a"]');
+    project.click();
+    await flush();
+    expect(routes).toEqual([]);
+    expect(host.textContent).toContain("Couldn’t open");
+    let folder;
+    shell.selectProject = async path => { folder = path; };
+    project.click();
+    await flush();
+    expect(folder).toBe("/work/demo");
+    expect(routes).toEqual(["coding"]);
+  });
+
+  test("one refused endpoint clears previously shown data, even when an older request arrives later", async () => {
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(host.textContent).toContain("Demo");
+    let complete;
+    replies["/api/providers"] = new Promise(resolve => { complete = resolve; });
+    control("refresh").click();
+    replies["/api/providers"] = httpErr(403, "Forbidden");
+    window.dispatchEvent(new CustomEvent("pig-roam:panel-closed", { detail: { viewId: "p4-gui-things" } }));
+    await flush();
+    complete({ defaultModel: "private-model" });
+    await flush();
+    expect(mode()).toBe("refused");
+    expect(host.textContent).not.toContain("Demo");
+    expect(host.textContent).not.toContain("Journal");
+    expect(host.textContent).not.toContain("private-model");
+  });
+
+  test("blocked storage and a partial outage do not prevent launch or dismissal", async () => {
+    Object.defineProperty(window, "localStorage", { get() { throw new Error("Unavailable"); } });
+    replies["/api/coding/projects"] = httpErr(503, "Unavailable");
+    replies["/api/p4/chrome/state"].homeApi = "https://example.invalid/api/p4/home";
+    const calls = [];
+    const fetch = shell.apiFetch;
+    shell.apiFetch = path => { calls.push(path); return fetch(path); };
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(calls.every(path => path in replies)).toBe(true);
+    expect(host.textContent).toContain("Couldn’t load projects");
+    expect(host.textContent).toContain("Journal");
+    control("dismiss").click();
+    expect(mode()).toBe("returning");
+  });
+});
+
 describe("CSP, slot & branding invariants", () => {
-  test("web.ts registers ONLY inspector views (orders 68-69) and gui-onboarding tab", () => {
+  test("web.ts registers the Home floor, inspector views (orders 68-69) and gui-onboarding tab", () => {
     const src = readFileSync(join(import.meta.dir, "web.ts"), "utf8");
     const codeOnly = src.replace(/\/\/.*$/gm, "");
     const slotMatches = [...codeOnly.matchAll(/slot:\s*"([^"]+)"/g)].map((m) => m[1]);
-    expect(slotMatches).toEqual(["inspector", "inspector"]);
+    expect(slotMatches).toEqual(["floor", "inspector", "inspector"]);
+    expect(src).toContain('id: "roam-home"');
     for (const bad of ["layout", "chrome", "home", "sidebar", "transcript", "composer", "main", "settings"]) {
       expect(codeOnly.includes(`slot: "${bad}"`)).toBe(false);
     }

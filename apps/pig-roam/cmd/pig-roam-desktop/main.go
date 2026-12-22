@@ -302,8 +302,18 @@ func runDesktop(args []string) int {
 				tb.ViewportWidth = float64(cw)
 				tb.ViewportHeight = float64(ch)
 			}
-			msg := bridgeForWindow(win).updateValues(hostBridgeValuesFromTitleBar(tb))
+			msg := bridgeForWindow(win).updateTitleBarValues(win.IsFullScreen(), tb)
 			_ = piHostBridgeEvent.Emit(win, msg)
+		},
+		onDoubleClick: func(win *mygo.Window) {
+			if win == nil || win.IsDestroyed() || win.IsFullScreen() || !win.IsMaximizable() {
+				return
+			}
+			sess := bridgeForWindow(win)
+			if sess.hasLastPointer() && !sess.canDragFromLastPointer() {
+				return
+			}
+			win.ToggleMaximize()
 		},
 	})
 
@@ -442,11 +452,7 @@ func runDesktop(args []string) int {
 		})
 		pushViewportValues := func() {
 			cw, _ := w.ContentSize()
-			vals := sess.currentValues()
-			if cw > 0 {
-				vals.TitlebarArea.Width = clampBridgeLength(float64(cw) - vals.Insets.Left - vals.Insets.Right)
-			}
-			_ = piHostBridgeEvent.Emit(w, sess.updateValues(vals))
+			_ = piHostBridgeEvent.Emit(w, sess.resizeAndSnapshot(w.IsFullScreen(), float64(cw)))
 		}
 		w.OnResize(pushViewportValues)
 		w.OnEnterFullScreen(pushViewportValues)

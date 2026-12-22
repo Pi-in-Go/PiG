@@ -1320,4 +1320,169 @@ describe("@pig-roam/gui-coding DOM components", () => {
     railNew.querySelector("[data-coding-new-more]").click();
     assert.ok(railNew.querySelector('[data-coding-new-entry="note"]').textContent.includes("New Note"));
   });
+
+  it("wires live move-thing dialog, thing rename, side panes (files/diff/terminal/mcp), and fail-closed errors", async () => {
+    document.body.replaceChildren();
+    const requests = [];
+    let selectedFile = "";
+    let failTerminal = false;
+    const { shell } = makeRichShell(
+      {
+        cwd: "/repo/a",
+        activeDurableId: "conv-1",
+        activeSessionTitle: "Demo Session",
+        durableConversations: [{ id: "conv-1", title: "Demo Session", cwd: "/repo/a" }],
+        workspaceFiles: ["README.md"],
+        mcpServers: [{ id: "srv-1", name: "Local MCP", scope: "project", transport: "stdio", enabled: false }],
+        models: [{ id: "m-1", name: "Model 1" }],
+      },
+      {
+        selectFile: async (p) => {
+          selectedFile = p;
+        },
+        apiFetch: async (path, init) => {
+          const method = init?.method || "GET";
+          const body = init?.body ? JSON.parse(init.body) : undefined;
+          requests.push({ path, method, body });
+          if (path === "/api/p4/coding/layout") {
+            return { codingPlugin: "pi.coding", layoutPlugin: "pi.layout", panes: ["transcript", "files"] };
+          }
+          if (path === "/api/terminals" && method === "POST") {
+            if (failTerminal) {
+              const e = new Error("Terminal denied");
+              e.status = 403;
+              throw e;
+            }
+            return { id: "term-9" };
+          }
+          if (path.startsWith("/api/workspace/files")) return { files: ["README.md", "src/main.ts"] };
+          if (path.startsWith("/api/workspace/diff")) return { diff: "diff --git a/README.md" };
+          if (path.includes("/api/mcp/servers/") && path.endsWith("/toggle")) {
+            return { servers: [{ id: "srv-1", name: "Local MCP", scope: "project", transport: "stdio", enabled: true }] };
+          }
+          if (path.startsWith("/api/coding/active-sessions")) return { rows: [], moreAfter: false };
+          if (path.startsWith("/api/durable/conversations")) return { conversations: [] };
+          if (path.startsWith("/api/things/workspaces")) return { info: { workspace: "pi" } };
+          return { ok: true };
+        },
+      },
+    );
+
+    // 1. rail-data renameRow on thing + moveThing
+    const store = createRailStore(shell, { onChange: () => {}, onSelectTarget: () => {}, onOpenSettings: () => {} });
+    const thingRow = { kind: "thing", thing: "th-1", workspace: "/repo/a", thingKind: "note", name: "Old Note", from: null };
+    const renameItem = store.model.menu(thingRow).items.find((it) => it.id === "rename");
+    assert.ok(renameItem && renameItem.kind === "dialog");
+    await renameItem.dialog.rename("New Note");
+    assert.ok(requests.some((r) => r.path === "/api/things/workspaces/thing" && r.method === "PATCH" && r.body.name === "New Note"));
+
+    // 2. move-thing dialog calls onMoveThing and renders inline error on failure
+    let moveFailure = true;
+    const dlg = renderRailDialog({
+      dialog: { kind: "move-thing", thing: "th-1", from: "/repo/a", name: "New Note" },
+      places: [
+        { workspace: "/repo/a", kind: "project", name: "Repo A", path: "/repo/a", text: "Repo A" },
+        { workspace: "/repo/b", kind: "project", name: "Repo B", path: "/repo/b", text: "Repo B" },
+      ],
+      onClose: () => {},
+      onMoveThing: async (thing, fromWs, toWs) => {
+        if (moveFailure) throw new Error("Move refused");
+        await store.model.moveThing(thing, fromWs, toWs);
+      },
+    });
+    document.body.appendChild(dlg);
+    const moveSubmit = dlg.querySelector(".pgc-btn-primary");
+    moveSubmit.click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.match(dlg.querySelector("[data-coding-dialog-error]").textContent, /Move refused/);
+    moveFailure = false;
+    moveSubmit.click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(requests.some((r) => r.path === "/api/things/workspaces/link-thing" && r.body.workspace === "/repo/b"));
+    assert.ok(requests.some((r) => r.path === "/api/things/workspaces/unlink-thing" && r.body.workspace === "/repo/a"));
+
+    // 3. CodingApp side panes: files click + refresh, diff refresh, terminal open + error, MCP toggle
+    const appMount = document.createElement("div");
+    document.body.appendChild(appMount);
+    const app = mountCodingApp(appMount, shell);
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Open side:files via add-view menu, test file click, refresh, and 401/403 fail-closed clear
+    appMount.querySelector("[data-coding-add]").click();
+    appMount.querySelector('[data-coding-add-item="side:files"]').click();
+    appMount.querySelector('[data-coding-side-file="README.md"]').click();
+    assert.equal(selectedFile, "README.md");
+    appMount.querySelector("[data-coding-files-refresh]").click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(appMount.querySelector('[data-coding-side-file="src/main.ts"]'));
+
+    // Open side:diff and click Refresh
+    appMount.querySelector("[data-coding-add]").click();
+    appMount.querySelector('[data-coding-add-item="side:diff"]').click();
+    appMount.querySelector("[data-coding-diff-refresh]").click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.match(appMount.querySelector(".pgc-side-pre").textContent, /diff --git/);
+
+    // Open side:terminal and test both 403 feedback and 200 success
+    appMount.querySelector("[data-coding-add]").click();
+    appMount.querySelector('[data-coding-add-item="side:terminal"]').click();
+    failTerminal = true;
+    appMount.querySelector("[data-coding-open-terminal]").click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.match(appMount.querySelector('[data-coding-side-content="side:terminal"]').textContent, /Terminal denied/);
+    failTerminal = false;
+    appMount.querySelector("[data-coding-open-terminal]").click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.match(appMount.querySelector('[data-coding-side-content="side:terminal"]').textContent, /term-9/);
+
+    // Open mcp:srv-1 thing and toggle MCP server
+    appMount.querySelector("[data-coding-add]").click();
+    appMount.querySelector('[data-coding-add-thing="mcp:srv-1"]').click();
+    appMount.querySelector('[data-coding-mcp-pane-toggle="srv-1"]').click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(requests.some((r) => r.path === "/api/mcp/servers/srv-1/toggle" && r.body.enabled === true));
+
+    // Verify 401/403 fail-closed handling on side:files Refresh, side:diff Refresh, and mcp:* toggle
+    const denyErr = (code, msg) => {
+      const e = new Error(msg);
+      e.status = code;
+      return e;
+    };
+    const origApiFetch = shell.apiFetch;
+    shell.apiFetch = async (path, init) => {
+      if (path.startsWith("/api/workspace/files")) throw denyErr(403, "403 Files forbidden");
+      if (path.startsWith("/api/workspace/diff")) throw denyErr(401, "401 Diff unauthorized");
+      if (path.includes("/api/mcp/servers/") && path.endsWith("/toggle")) throw denyErr(403, "403 MCP denied");
+      return origApiFetch(path, init);
+    };
+    const focusSidePane = (paneId, isThing = false) => {
+      const tab = appMount.querySelector(`[data-coding-pane-tab="${paneId}"]`);
+      if (tab) {
+        tab.click();
+        return;
+      }
+      appMount.querySelector("[data-coding-add]").click();
+      appMount.querySelector(isThing ? `[data-coding-add-thing="${paneId}"]` : `[data-coding-add-item="${paneId}"]`).click();
+    };
+    focusSidePane("side:files");
+    appMount.querySelector("[data-coding-files-refresh]").click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(appMount.querySelector('[data-coding-side-error="files"]').textContent, "403 Files forbidden");
+    assert.equal(shell.getState().workspaceFiles.length, 0);
+
+    focusSidePane("side:diff");
+    appMount.querySelector("[data-coding-diff-refresh]").click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(appMount.querySelector('[data-coding-side-error="diff"]').textContent, "401 Diff unauthorized");
+    assert.equal(shell.getState().gitDiff, "");
+
+    focusSidePane("mcp:srv-1", true);
+    appMount.querySelector('[data-coding-mcp-pane-toggle="srv-1"]').click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(appMount.querySelector('[data-coding-side-error="mcp:srv-1"]').textContent, "403 MCP denied");
+    assert.equal(shell.getState().mcpServers.length, 0);
+
+    app.dispose();
+    store.dispose();
+  });
 });

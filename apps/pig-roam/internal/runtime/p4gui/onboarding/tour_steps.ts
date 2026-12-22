@@ -34,7 +34,7 @@ export const TOUR_STEPS: readonly TourStepSpec[] = [
       "Access Things linked to your current workspace.",
     ],
     targetLabel: "Open Workspaces",
-    targetPatch: { activeInspectorTab: "gui-things", activeRoute: "coding" },
+    targetPatch: { activeInspectorTab: "workspace-rail", activeRoute: "coding" },
   },
   {
     id: "transcript-composer",

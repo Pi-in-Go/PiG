@@ -7,6 +7,7 @@ import { defineFacet, type FacetHost } from "@pig-roam/app/v1/web";
 import { createAppSwitcher } from "./app-switcher.ts";
 import { createChromeMenu } from "./chrome-menu.ts";
 import { createDesktopCorner, createPhoneCorner } from "./corner-button.ts";
+import { mountFrame } from "./frame.ts";
 import { createHoldBoundary } from "./hold-boundary.ts";
 import { createLanguagePicker } from "./language.ts";
 import { createMeModalRoute } from "./me-modal-route.ts";
@@ -14,7 +15,7 @@ import { createWebPageShell } from "./page.ts";
 import { createPaneSplits, loadStoredPaneTree, type PaneNode } from "./pane-splits.ts";
 import { createPhoneBar } from "./phone-bar.ts";
 import { createPlaceMakeForm } from "./places.ts";
-import { computeChipState, createPluginsPage, createPluginsSettingRow } from "./plugins-page.ts";
+import { createPluginsPage, type PluginsPageHandle } from "./plugins-page.ts";
 import { createPolicyPage } from "./policy-page.ts";
 import { createSignedOutView } from "./signed-out.ts";
 import { createTargetTitle } from "./target-title.ts";
@@ -142,6 +143,33 @@ export function setupChromeShell(host: FacetHost): () => void {
     document.body.appendChild(activeMeModal.element);
   };
   disposers.push(() => activeMeModal?.close());
+
+  disposers.push(
+    host.registerView({
+      id: "roam-frame",
+      slot: "frame",
+      title: "PiG Roam",
+      render(container, ctx) {
+        return mountFrame(container, ctx, (body) => {
+          const prefs = el("div", { className: "pg-cs-prefs" });
+          const textControls = createTextSizeControls(textSizeHold, t);
+          const language = createLanguagePicker({
+            shell,
+            initial: locale,
+            t,
+            onChange: (next, catalog) => {
+              locale = next;
+              deCatalog = catalog;
+              t = makeTranslator(locale, deCatalog);
+            },
+          });
+          prefs.append(language.element, textControls.element);
+          body.append(prefs);
+          return () => textControls.dispose();
+        });
+      },
+    })
+  );
 
   // 1. Chrome toolbar item: compact AppSwitcher + Theme/Language/TextSize quick controls.
   disposers.push(
@@ -320,23 +348,27 @@ export function setupChromeShell(host: FacetHost): () => void {
       order: 83,
       render(container) {
         const wrap = el("div", { className: "pg-cs-root" });
-        const page = createPluginsPage({ shell, t });
-        const settingRow = createPluginsSettingRow({
-          chip: computeChipState({}),
-          t,
-          onOpen: () => {
-            void page.refresh();
-          },
-        });
-        wrap.appendChild(settingRow);
-        wrap.appendChild(page.element);
+        const status = el("p", { text: "Loading plugins…", attrs: { role: "status" } });
+        wrap.append(status);
         container.replaceChildren(wrap);
-        void shell
-          .apiFetch<ControlPluginsSnapshot>("/api/control/plugins")
-          .then((snap) => {
-            if (snap) page.update(snap);
-          })
-          .catch(() => {});
+        let disposed = false;
+        let page: PluginsPageHandle | undefined;
+        void shell.apiFetch<ControlPluginsSnapshot>("/api/control/plugins").then((snapshot) => {
+          if (disposed) return;
+          if (snapshot.owner === false) {
+            status.textContent = "Only the owner can manage plugins.";
+            return;
+          }
+          page = createPluginsPage({ shell, t, snapshot, sheetHost: wrap, titled: container.closest(".roam-frame") ? "host" : undefined });
+          wrap.replaceChildren(page.element);
+        }).catch((err) => {
+          status.setAttribute("role", "alert");
+          status.textContent = err instanceof Error ? err.message : "Could not load plugins.";
+        });
+        return () => {
+          disposed = true;
+          page?.dispose();
+        };
       },
     })
   );

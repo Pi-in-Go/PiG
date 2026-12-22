@@ -79,6 +79,14 @@ export function createEmptyPane(controls: PaneControls): HTMLElement {
       menu.hidden = !open;
       elsewhereBtn.setAttribute("aria-expanded", String(open));
     });
+    menu.addEventListener("keydown", (ev) => {
+      if ((ev as KeyboardEvent).key === "Escape") {
+        ev.stopPropagation();
+        menu.hidden = true;
+        elsewhereBtn.setAttribute("aria-expanded", "false");
+        elsewhereBtn.focus();
+      }
+    });
     for (const item of createMachineMenuItems(controls, () => {
       menu.hidden = true;
       elsewhereBtn.setAttribute("aria-expanded", "false");

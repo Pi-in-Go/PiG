@@ -11,15 +11,26 @@ import {
   makeErrorLine,
   setErrorLine,
 } from "./types.ts";
-import { RowHeading, RowList, RowNote, ValueRow } from "./rows.ts";
+import { RowHeading, RowList, RowNote, ValueRow, ActionRow, InputRow } from "./rows.ts";
 import { TitleRow, WorkspaceTitle } from "./title-row.ts";
 import { openPickSheet, PickerShell } from "./picker-shell.ts";
 import { PrivateChoice, PrivateSwitch, WhyDisclosure } from "./privacy-share.ts";
 import { LinkRowView, OffersHold, openCreateInviteSheet, openLinkSheet, openThingRowSheet } from "./sheets-and-links.ts";
-import { openRowSheet } from "./row-sheet.ts";
-import { ActionRow } from "./rows.ts";
-import { AllGroupsRow, AllLinksRow, AllPeopleRow, PersonRow } from "./people.ts";
-import { AppCannotShowView, HostedViewPart, SettingsUp } from "./boundaries.ts";
+import { openConfirmSheet, openRowSheet } from "./row-sheet.ts";
+import { AllGroupsRow, AllLinksRow, AllPeopleRow, PersonManageRows, PersonRow } from "./people.ts";
+import { HostedViewPart, SettingsUp } from "./boundaries.ts";
+
+function errorMessage(err: unknown): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === "string" && err.trim()) return err;
+  return "Action failed.";
+}
+
+function isAuthRefusal(err: unknown): boolean {
+  const status = typeof (err as any)?.status === "number" ? (err as any).status : 0;
+  if (status === 401 || status === 403) return true;
+  return /\b(401|403)\b|unauthorized|forbidden|authentication required/i.test(errorMessage(err));
+}
 
 export interface ThingsShellLike {
   pluginAssetUrl(pluginName: string, assetPath: string): string;
@@ -44,6 +55,13 @@ interface WhoMayMatrixLine {
   cells: Array<{ tick: string; local: "none" | "given" | "withheld"; effective: boolean }>;
 }
 
+interface WorkspaceChildRow {
+  workspace: string;
+  kind: string;
+  name: string;
+  present: boolean;
+}
+
 interface ThingsWorkspaceSnapshot {
   workspace: string;
   name: string;
@@ -56,6 +74,7 @@ interface ThingsWorkspaceSnapshot {
   canRename: boolean;
   here: ManagedRow[];
   above: ManagedRow[];
+  children: WorkspaceChildRow[];
   shareRows: ShareRow[];
   whoMayColumns: string[];
   whoMayLines: WhoMayMatrixLine[];
@@ -64,6 +83,21 @@ interface ThingsWorkspaceSnapshot {
   groups: PiGroupRow[];
   piLinks: PiLinkRow[];
   offers: Offer[];
+  kindTitles: Record<string, string>;
+}
+
+export function formatKindLabel(kind: string, kindTitles: Record<string, string> = {}): string {
+  const trimmed = String(kind ?? "").trim();
+  if (!trimmed) return "Thing";
+  const mapped = kindTitles[trimmed];
+  if (typeof mapped === "string" && mapped.trim()) return mapped.trim();
+  if (trimmed === "p4.coding.coding") return "Coding";
+  if (trimmed === "p4.coding.project") return "Project";
+  if (trimmed === "p4.things.plain") return "Place";
+  const tail = trimmed.split(".").filter(Boolean).pop() ?? trimmed;
+  const words = tail.replace(/[-_]+/g, " ").trim();
+  if (!words) return "Thing";
+  return words[0].toUpperCase() + words.slice(1);
 }
 
 function normalizeManagedRows(raw: any[], fromFallback: string | null): ManagedRow[] {
@@ -94,15 +128,16 @@ async function fetchWorkspaceSnapshot(shell: ThingsShellLike, workspaceId = ""):
       return {};
     }
   };
-  const [managed, whoMay, peopleSnap, invitesSnap] = await Promise.all([
+  const [managed, whoMay, peopleSnap, invitesSnap, wsSnap] = await Promise.all([
     shell.apiFetch<any>(`/api/things/managed${qs}`),
     optionalFetch(`/api/things/who-may${qs}`),
     optionalFetch(`/api/things/people${qs}`),
     optionalFetch(`/api/things/invites${qs}`),
+    optionalFetch(`/api/things/workspaces${qs}`),
   ]);
 
-  const ws = String(managed?.workspace ?? peopleSnap?.workspace ?? workspaceId ?? "pi");
-  const name = String(managed?.name ?? peopleSnap?.name ?? "This PiG Roam");
+  const ws = String(managed?.workspace ?? wsSnap?.info?.workspace ?? peopleSnap?.workspace ?? workspaceId ?? "pi");
+  const name = String(managed?.name ?? wsSnap?.info?.name ?? peopleSnap?.name ?? "This PiG Roam");
   const here = normalizeManagedRows(managed?.here, null);
   const above = normalizeManagedRows(managed?.above, managed?.parent ?? "above");
 
@@ -203,26 +238,67 @@ async function fetchWorkspaceSnapshot(shell: ThingsShellLike, workspaceId = ""):
     link,
   }));
 
-  const offers: Offer[] = Array.isArray(managed?.offers)
+  const children: WorkspaceChildRow[] = Array.isArray(wsSnap?.children)
+    ? wsSnap.children.map((ch: any) => ({
+        workspace: String(ch.workspace ?? ""),
+        kind: String(ch.kind ?? "workspace"),
+        name: String(ch.name ?? ch.workspace ?? "Place"),
+        present: ch.present !== false,
+      })).filter((ch: WorkspaceChildRow) => Boolean(ch.workspace))
+    : [];
+
+  let offers: Offer[] = Array.isArray(managed?.offers)
     ? managed.offers.map((o: any) => ({
         kind: String(o.kind ?? "thing"),
         title: String(o.title ?? o.kind ?? "Thing"),
         overriding: Boolean(o.overriding),
+        section: o.section,
       }))
     : [];
+
+  const kindsMap = wsSnap?.kinds && typeof wsSnap.kinds === "object" ? wsSnap.kinds : {};
+  const wsKindsMap = wsSnap?.workspaceKinds && typeof wsSnap.workspaceKinds === "object" ? wsSnap.workspaceKinds : {};
+  const kindTitles: Record<string, string> = {};
+  for (const map of [kindsMap, wsKindsMap]) {
+    for (const [k, meta] of Object.entries(map as Record<string, any>)) {
+      const t = meta?.title ?? meta?.Title;
+      if (typeof t === "string" && t.trim()) {
+        kindTitles[k] = t.trim();
+      }
+    }
+  }
+
+  if (offers.length === 0 && Array.isArray(wsSnap?.makes)) {
+    offers = wsSnap.makes.map((k: any) => {
+      const kind = String(k ?? "");
+      const isPlace = Boolean(wsKindsMap[kind]);
+      const meta = isPlace ? wsKindsMap[kind] : kindsMap[kind];
+      const title = String(meta?.title ?? meta?.Title ?? (kind.split(".").pop() || kind));
+      return {
+        kind,
+        title,
+        overriding: false,
+        section: isPlace ? "places" : "things",
+      } as Offer;
+    }).filter((o: Offer) => Boolean(o.kind));
+  }
+
+  const parent = managed?.parent ?? wsSnap?.info?.parent ?? null;
+  const parentName = managed?.parentName ?? (parent ? "Parent" : null);
 
   return {
     workspace: ws,
     name,
-    parent: managed?.parent ?? null,
-    parentName: managed?.parentName ?? null,
+    parent,
+    parentName,
     showsThings: managed?.showsThings !== undefined ? Boolean(managed.showsThings) : true,
     isPrivate: Boolean(peopleSnap?.showsPeople === false),
     canManage: Boolean(managed?.canManage ?? true),
     canHide: Boolean(managed?.canHide ?? true),
-    canRename: Boolean((managed?.canManage ?? true) && managed?.parent),
+    canRename: Boolean((managed?.canManage ?? true) && parent),
     here,
     above,
+    children,
     shareRows,
     whoMayColumns,
     whoMayLines,
@@ -231,6 +307,7 @@ async function fetchWorkspaceSnapshot(shell: ThingsShellLike, workspaceId = ""):
     groups,
     piLinks,
     offers,
+    kindTitles,
   };
 }
 
@@ -248,6 +325,18 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
   root.appendChild(body);
   elRoot.replaceChildren(root);
 
+  const paintDenied = (msg: string) => {
+    setErrorLine(errLine, msg);
+    body.replaceChildren(
+      HostedViewPart({
+        target: { kind: "workspace", workspace: workspaceId || "pi" },
+        view: "things-settings",
+        offeredViews: [],
+        status: "denied",
+      })!
+    );
+  };
+
   const loadAndRender = async () => {
     setErrorLine(errLine);
     try {
@@ -256,15 +345,7 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
       renderSnapshot(snap);
     } catch (err) {
       if (disposed) return;
-      setErrorLine(errLine, err instanceof Error ? err.message : String(err));
-      body.replaceChildren(
-        HostedViewPart({
-          target: { kind: "workspace", workspace: workspaceId || "pi" },
-          view: "things-settings",
-          offeredViews: [],
-          status: "denied",
-        })!
-      );
+      paintDenied(errorMessage(err));
     }
   };
 
@@ -281,6 +362,85 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
       },
     });
     if (up) sections.push(up);
+
+    const openCreateOfferSheet = (snap: ThingsWorkspaceSnapshot, offer: Offer, initialPrivate: boolean) => {
+      let itemName = offer.title;
+      let isPriv = initialPrivate;
+      let pending = false;
+      openRowSheet({
+        icon: offer.section === "places" ? "📁" : "◆",
+        title: `New ${offer.title}`,
+        line: `In ${snap.name}`,
+        data: { "data-things-create-sheet": offer.kind },
+        onClose: () => {},
+        body: ({ close, setError }) => {
+          const formWrap = el("div", { className: "pt-sheet-rows" });
+          const submitCreate = async () => {
+            if (pending) return;
+            const trimmed = itemName.trim();
+            if (!trimmed) {
+              setError("Name is required.");
+              return;
+            }
+            pending = true;
+            createBtn.disabled = true;
+            setError();
+            const without = isPriv ? { everyone: "all", agents: "all" } : undefined;
+            try {
+              if (offer.section === "places") {
+                await shell.apiFetch("/api/things/workspaces", {
+                  method: "POST",
+                  body: JSON.stringify({ parent: snap.workspace, kind: offer.kind, name: trimmed, without }),
+                });
+              } else {
+                await shell.apiFetch("/api/things/workspaces/make-thing", {
+                  method: "POST",
+                  body: JSON.stringify({ workspace: snap.workspace, kind: offer.kind, name: trimmed, without }),
+                });
+              }
+              close();
+              void loadAndRender();
+            } catch (err) {
+              createBtn.disabled = false;
+              setError(err instanceof Error ? err.message : String(err));
+            } finally {
+              pending = false;
+            }
+          };
+          const createBtn = el("button", {
+            className: "pt-btn pt-btn-primary",
+            type: "button",
+            text: "Create",
+            data: { "data-things-create-submit": offer.kind },
+          });
+          createBtn.addEventListener("click", () => void submitCreate());
+          formWrap.appendChild(
+            RowList({
+              children: [
+                InputRow({
+                  label: "Name",
+                  value: itemName,
+                  placeholder: offer.title,
+                  data: { "data-things-create-name": offer.kind },
+                  onChange: (next) => {
+                    itemName = next;
+                  },
+                  onSubmit: () => void submitCreate(),
+                }),
+                PrivateChoice({
+                  checked: isPriv,
+                  onChange: (next) => {
+                    isPriv = next;
+                  },
+                }),
+              ],
+            })
+          );
+          formWrap.appendChild(el("div", { className: "pt-sheet-buttons" }, createBtn));
+          return formWrap;
+        },
+      });
+    };
 
     const picker = PickerShell({
       triggerLabel: "+ New",
@@ -303,8 +463,9 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
         wrap.appendChild(
           OffersHold({
             offers: snap.offers,
-            onPick: () => {
+            onPick: (offer) => {
               close();
+              openCreateOfferSheet(snap, offer, makePrivateDraft);
             },
           })
         );
@@ -340,6 +501,51 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
       })
     );
 
+    const openMoveThingSheet = (snap: ThingsWorkspaceSnapshot, row: ManagedRow) => {
+      const choices: Array<{ key: string; label: string; current: boolean }> = [];
+      if (snap.parent) {
+        choices.push({ key: snap.parent, label: snap.parentName || snap.parent, current: false });
+      }
+      for (const ch of snap.children) {
+        if (ch.workspace !== snap.workspace) {
+          choices.push({ key: ch.workspace, label: ch.name, current: false });
+        }
+      }
+      if (choices.length === 0) {
+        openRowSheet({
+          icon: "↗",
+          title: `Move ${row.name}`,
+          line: "No destination place available",
+          note: "Create another place first to move this item.",
+          data: { "data-things-move-empty": row.thing },
+          onClose: () => {},
+          body: () => RowNote({ text: "No other places are available under this workspace." }),
+        });
+        return;
+      }
+      openPickSheet({
+        title: `Move “${row.name}” to…`,
+        data: `move-thing-${row.thing}`,
+        choices,
+        onPick: async (targetWs) => {
+          try {
+            await shell.apiFetch("/api/things/workspaces/link-thing", {
+              method: "POST",
+              body: JSON.stringify({ workspace: targetWs, thing: row.thing }),
+            });
+            await shell.apiFetch("/api/things/workspaces/unlink-thing", {
+              method: "POST",
+              body: JSON.stringify({ workspace: snap.workspace, thing: row.thing }),
+            });
+            void loadAndRender();
+          } catch (err) {
+            setErrorLine(errLine, err instanceof Error ? err.message : String(err));
+          }
+        },
+        onClose: () => {},
+      });
+    };
+
     sections.push(RowHeading("Here"));
     if (snap.here.length === 0) {
       sections.push(RowNote({ text: "No things here yet." }));
@@ -351,7 +557,7 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
             ValueRow({
               icon: row.fixed ? "🔒" : "◆",
               label: row.name,
-              value: row.kind,
+              value: formatKindLabel(row.kind, snap.kindTitles),
               data: { "data-things-row": row.thing },
               onChoose: () =>
                 openThingRowSheet({
@@ -366,6 +572,7 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
                     });
                     void loadAndRender();
                   },
+                  onMove: (target) => openMoveThingSheet(snap, target),
                   onDelete: async (target) => {
                     await shell.apiFetch("/api/things/workspaces/unlink-thing", {
                       method: "POST",
@@ -381,6 +588,28 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
       );
     }
 
+    if (snap.children.length > 0) {
+      sections.push(RowHeading("Places"));
+      sections.push(
+        RowList({
+          data: { "data-things-children": String(snap.children.length) },
+          children: snap.children.map((ch) =>
+            ValueRow({
+              icon: "📁",
+              label: ch.name,
+              value: formatKindLabel(ch.kind, snap.kindTitles),
+              data: { "data-things-child": ch.workspace },
+              onChoose: () => {
+                workspaceId = ch.workspace;
+                settingsShown = false;
+                void loadAndRender();
+              },
+            })
+          ),
+        })
+      );
+    }
+
     if (snap.above.length > 0) {
       sections.push(RowHeading("Inherited"));
       sections.push(
@@ -390,7 +619,7 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
             ValueRow({
               icon: "◇",
               label: row.name,
-              value: row.hidden ? "Disabled" : row.kind,
+              value: row.hidden ? "Disabled" : formatKindLabel(row.kind, snap.kindTitles),
               data: { "data-things-row-above": row.thing },
               onChoose: () =>
                 openThingRowSheet({
@@ -435,7 +664,13 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
         line: `Access in ${snap.name}`,
         data: { "data-things-share-sheet": sr.partyKey },
         onClose: () => {},
-        body: ({ close }) => {
+        body: ({ close, setError }) => {
+          const safeAction = (fn: () => Promise<void>) => {
+            setError(null);
+            void fn().catch((err: unknown) => {
+              setError(errorMessage(err));
+            });
+          };
           const rows: HTMLLIElement[] = [];
           if (line && line.cells.length > 0 && snap.canManage) {
             for (const cell of line.cells) {
@@ -445,20 +680,21 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
                   label: cell.tick,
                   value: cell.effective ? `${cell.local} (on)` : `${cell.local} (off)`,
                   data: { "data-things-tick-row": cell.tick },
-                  onChoose: async () => {
-                    await shell.apiFetch("/api/things/who-may", {
-                      method: "PUT",
-                      body: JSON.stringify({
-                        workspace: snap.workspace,
-                        thing: snap.workspace,
-                        party: sr.party,
-                        tick: cell.tick,
-                        value: nextValue,
-                      }),
-                    });
-                    close();
-                    void loadAndRender();
-                  },
+                  onChoose: () =>
+                    safeAction(async () => {
+                      await shell.apiFetch("/api/things/who-may", {
+                        method: "PUT",
+                        body: JSON.stringify({
+                          workspace: snap.workspace,
+                          thing: snap.workspace,
+                          party: sr.party,
+                          tick: cell.tick,
+                          value: nextValue,
+                        }),
+                      });
+                      close();
+                      void loadAndRender();
+                    }),
                 })
               );
             }
@@ -468,28 +704,30 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
               ActionRow({
                 label: "Hide in this place",
                 data: { "data-things-share-hide": sr.partyKey },
-                onChoose: async () => {
-                  await shell.apiFetch("/api/things/people", {
-                    method: "PATCH",
-                    body: JSON.stringify({ workspace: snap.workspace, hideParty: sr.party, shown: false }),
-                  });
-                  close();
-                  void loadAndRender();
-                },
+                onChoose: () =>
+                  safeAction(async () => {
+                    await shell.apiFetch("/api/things/people", {
+                      method: "PATCH",
+                      body: JSON.stringify({ workspace: snap.workspace, hideParty: sr.party, shown: false }),
+                    });
+                    close();
+                    void loadAndRender();
+                  }),
               })
             );
             rows.push(
               ActionRow({
                 label: "Show in this place",
                 data: { "data-things-share-show": sr.partyKey },
-                onChoose: async () => {
-                  await shell.apiFetch("/api/things/people", {
-                    method: "PATCH",
-                    body: JSON.stringify({ workspace: snap.workspace, hideParty: sr.party, shown: true }),
-                  });
-                  close();
-                  void loadAndRender();
-                },
+                onChoose: () =>
+                  safeAction(async () => {
+                    await shell.apiFetch("/api/things/people", {
+                      method: "PATCH",
+                      body: JSON.stringify({ workspace: snap.workspace, hideParty: sr.party, shown: true }),
+                    });
+                    close();
+                    void loadAndRender();
+                  }),
               })
             );
           }
@@ -566,6 +804,107 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
       );
     }
 
+    const removeRoleForPerson = async (personId: string, role: { workspace: string; thing: { thing: string } | null }) => {
+      if (role.thing?.thing) {
+        await shell.apiFetch("/api/things/who-may", {
+          method: "PUT",
+          body: JSON.stringify({
+            workspace: role.workspace,
+            thing: role.thing.thing,
+            party: { kind: "person", person: personId },
+            tick: "read",
+            value: "none",
+          }),
+        });
+      } else {
+        await shell.apiFetch("/api/things/people", {
+          method: "POST",
+          body: JSON.stringify({
+            workspace: role.workspace,
+            action: "takeOut",
+            party: { kind: "person", person: personId },
+          }),
+        });
+      }
+      void loadAndRender();
+    };
+
+    const endPersonSignIns = async (personId: string) => {
+      await shell.apiFetch("/api/roam/people/end-sign-ins", {
+        method: "POST",
+        body: JSON.stringify({ personId }),
+      });
+      void loadAndRender();
+    };
+
+    const removePersonFromPi = async (personId: string) => {
+      await shell.apiFetch("/api/things/people", {
+        method: "POST",
+        body: JSON.stringify({
+          workspace: snap.workspace,
+          action: "takeOut",
+          party: { kind: "person", person: personId },
+        }),
+      });
+      void loadAndRender();
+    };
+
+    const openGroupLocation = (ws: string, groupId: string) => {
+      void shell.apiFetch<any>(`/api/things/groups/${encodeURIComponent(groupId)}`)
+        .then((res) => {
+          const members: any[] = Array.isArray(res?.members) ? res.members : [];
+          const groupName = String(res?.group?.name ?? groupId);
+          openRowSheet({
+            icon: "👥",
+            title: groupName,
+            line: `Managed in ${ws}`,
+            data: { "data-things-group-sheet": groupId },
+            onClose: () => {},
+            body: ({ close }) => {
+              const listItems = members.map((m) =>
+                ValueRow({
+                  label: String(m?.name ?? m?.person ?? "Member"),
+                  value: "Member",
+                })
+              );
+              if (ws && ws !== snap.workspace) {
+                listItems.push(
+                  ActionRow({
+                    label: "Open managing place",
+                    onChoose: () => {
+                      close();
+                      workspaceId = ws;
+                      void loadAndRender();
+                    },
+                  })
+                );
+              }
+              return listItems.length > 0
+                ? RowList({ children: listItems })
+                : RowNote({ text: "No members in this group yet." });
+            },
+          });
+        })
+        .catch((err: unknown) => {
+          const msg = errorMessage(err);
+          if (isAuthRefusal(err)) {
+            paintDenied(msg);
+            return;
+          }
+          openRowSheet({
+            icon: "👥",
+            title: groupId,
+            line: `Managed in ${ws || snap.workspace}`,
+            data: { "data-things-group-sheet": groupId },
+            onClose: () => {},
+            body: ({ setError }) => {
+              setError(msg);
+              return RowNote({ text: "Could not load group details." });
+            },
+          });
+        });
+    };
+
     sections.push(RowHeading("This PiG Roam"));
     sections.push(
       RowList({
@@ -574,19 +913,16 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
             rows: snap.people,
             piWorkspace: snap.workspace,
             canManage: snap.canManage,
-            onRemovePerson: async (personId) => {
-              await shell.apiFetch("/api/things/people", {
-                method: "POST",
-                body: JSON.stringify({
-                  workspace: snap.workspace,
-                  action: "takeOut",
-                  party: { kind: "person", person: personId },
-                }),
-              });
-              void loadAndRender();
-            },
+            onRemoveRole: removeRoleForPerson,
+            onOpenGroup: openGroupLocation,
+            onEndSignIns: endPersonSignIns,
+            onRemovePerson: removePersonFromPi,
           }),
-          AllGroupsRow({ rows: snap.groups, piWorkspace: snap.workspace }),
+          AllGroupsRow({
+            rows: snap.groups,
+            piWorkspace: snap.workspace,
+            onOpenGroup: openGroupLocation,
+          }),
           AllLinksRow({
             rows: snap.piLinks,
             canRevoke: snap.canManage,
@@ -608,15 +944,49 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
               name: p.name,
               value: p.owner ? "Owner" : `${p.roles.length} roles`,
               onChoose: () =>
-                openPickSheet({
+                openRowSheet({
+                  icon: "👤",
                   title: p.name,
-                  data: "person-actions",
-                  choices: [
-                    { key: "roles", label: `Roles (${p.roles.length})`, current: true },
-                    { key: "groups", label: `Groups (${p.groups.length})`, current: false },
-                  ],
-                  onPick: () => {},
+                  line: p.owner ? "Person · Owner" : "Person · Member",
+                  data: { "data-things-person-sheet": p.person },
                   onClose: () => {},
+                  body: ({ close, setError }) => {
+                    const guarded = <A extends any[]>(fn: (...args: A) => Promise<void>) => async (...args: A) => {
+                      setError(null);
+                      try {
+                        await fn(...args);
+                      } catch (err) {
+                        setError(errorMessage(err));
+                      }
+                    };
+                    return PersonManageRows({
+                      row: p,
+                      piWorkspace: snap.workspace,
+                      canManage: snap.canManage,
+                      onRemoveRole: guarded((role) => removeRoleForPerson(p.person, role)),
+                      onOpenGroup: (ws, gid) => {
+                        close();
+                        openGroupLocation(ws, gid);
+                      },
+                      onEndSignIns: guarded(endPersonSignIns),
+                      onRemovePerson: guarded(async (pid) => {
+                        await removePersonFromPi(pid);
+                        close();
+                      }),
+                      onHideParty: guarded(async (pid, shown) => {
+                        await shell.apiFetch("/api/things/people", {
+                          method: "PATCH",
+                          body: JSON.stringify({
+                            workspace: snap.workspace,
+                            hideParty: { kind: "person", person: pid },
+                            shown,
+                          }),
+                        });
+                        close();
+                        void loadAndRender();
+                      }),
+                    });
+                  },
                 }),
             })
           ),
@@ -625,18 +995,58 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
     }
 
     if (settingsShown) {
-      const cant = AppCannotShowView({
-        app: "gui-things",
-        appTitle: "Things",
-        target: { kind: "workspace", workspace: snap.workspace },
-        pathRows: [{ workspace: snap.workspace, kind: "workspace", name: snap.name }],
-        defaultUrl: "#things",
-        onOpenDefault: () => {
-          settingsShown = false;
-          renderSnapshot(snap);
-        },
-      });
-      if (cant) sections.push(cant);
+      sections.push(RowHeading("Workspace settings"));
+      const settingsRows: HTMLLIElement[] = [
+        ActionRow({
+          label: snap.showsThings ? "Hide inherited things here" : "Show inherited things here",
+          disabled: !snap.canManage,
+          data: { "data-things-toggle-inherit": "" },
+          onChoose: async () => {
+            try {
+              await shell.apiFetch("/api/things/managed", {
+                method: "PATCH",
+                body: JSON.stringify({ workspace: snap.workspace, showsThings: !snap.showsThings }),
+              });
+              void loadAndRender();
+            } catch (err) {
+              setErrorLine(errLine, err instanceof Error ? err.message : String(err));
+            }
+          },
+        }),
+      ];
+      if (snap.parent && snap.canManage) {
+        settingsRows.push(
+          ActionRow({
+            label: "Archive this place…",
+            danger: true,
+            data: { "data-things-archive-place": snap.workspace },
+            onChoose: () => {
+              openConfirmSheet({
+                title: `Archive “${snap.name}”?`,
+                text: "Archived places leave the active workspace list.",
+                act: "Archive",
+                danger: true,
+                data: { "data-things-archive-confirm": snap.workspace },
+                onClose: () => {},
+                onConfirm: async () => {
+                  await shell.apiFetch("/api/things/workspaces/archive", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      parent: snap.parent,
+                      workspace: snap.workspace,
+                      archived: true,
+                    }),
+                  });
+                  workspaceId = snap.parent || "";
+                  settingsShown = false;
+                  void loadAndRender();
+                },
+              });
+            },
+          })
+        );
+      }
+      sections.push(RowList({ data: { "data-things-settings-panel": snap.workspace }, children: settingsRows }));
     }
 
     body.replaceChildren(...sections);

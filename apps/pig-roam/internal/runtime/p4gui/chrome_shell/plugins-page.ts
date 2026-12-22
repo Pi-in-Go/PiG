@@ -278,8 +278,10 @@ export function createPluginsPage(opts: PluginsPageOptions = {}): PluginsPageHan
       text: "✕",
       attrs: { type: "button", "aria-label": t("close"), "data-sheet-close": "" },
     });
+    const origin = document.activeElement as HTMLElement | null;
     const close = () => {
       backdrop.remove();
+      origin?.focus({ preventScroll: true });
       onDismiss?.();
     };
     closeBtn.addEventListener("click", close);
@@ -294,6 +296,7 @@ export function createPluginsPage(opts: PluginsPageOptions = {}): PluginsPageHan
     panel.appendChild(content);
     backdrop.appendChild(panel);
     host.appendChild(backdrop);
+    closeBtn.focus({ preventScroll: true });
     return { close, element: backdrop };
   }
 

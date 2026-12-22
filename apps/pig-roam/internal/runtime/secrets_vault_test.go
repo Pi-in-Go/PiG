@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -133,5 +134,74 @@ func TestSecretsVaultMigrationFromLegacyBlob(t *testing.T) {
 	}
 	if found != 2 {
 		t.Fatalf("expected 2 migrated vault secrets in ListSecrets, got %d (%+v)", found, list)
+	}
+}
+
+func TestSecretsVaultConcurrentOpenAndListSecrets(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	dataDir := filepath.Join(t.TempDir(), "instance")
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatalf("mkdir dataDir: %v", err)
+	}
+
+	rt, err := Start(ctx, Options{
+		Name:         "concurrent-secrets-test",
+		DataDir:      dataDir,
+		DisableChord: true,
+	})
+	if err != nil {
+		t.Fatalf("runtime.Start: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = rt.CloseSecretsVault(context.Background())
+		_ = rt.Close(context.Background())
+	})
+
+	const workers = 8
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	vaults := make(chan *secrets.NamedVault, workers)
+
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			v, err := rt.openOrGetSecretsVault(ctx)
+			if err != nil {
+				errs <- err
+				return
+			}
+			vaults <- v
+			if _, err := rt.ListSecrets(); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	close(vaults)
+
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent ListSecrets/open error: %v", err)
+		}
+	}
+	var first *secrets.NamedVault
+	count := 0
+	for v := range vaults {
+		count++
+		if first == nil {
+			first = v
+		} else if v != first {
+			t.Fatalf("expected single shared vault instance across goroutines, got %p vs %p", v, first)
+		}
+	}
+	if count != workers || first == nil {
+		t.Fatalf("expected %d vault results, got %d (first=%v)", workers, count, first)
 	}
 }

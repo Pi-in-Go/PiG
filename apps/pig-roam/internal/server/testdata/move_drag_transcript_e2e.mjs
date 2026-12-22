@@ -193,10 +193,17 @@ try {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
   await cdp.send("Page.navigate", { url: `${baseUrl}/p4` });
-  // Wait for shell boot.
+  // Wait for roam-frame Home boot, then enter the classic transcript+composer route for model & transcript checks.
   const booted = await cdp.evaluateInPage(`(async () => {
     for (let i = 0; i < 80; i++) {
-      if (window.__piggyShell && document.querySelector('[data-slot="main"]')) return true;
+      if (window.__piggyShell && document.querySelector('[data-slot="main"]') && document.querySelector('[data-roam-home]')) {
+        window.__piggyShell.setRoute("transcript");
+        for (let j = 0; j < 50; j++) {
+          if (document.querySelector('[data-composer] [data-model-picker-trigger]')) return true;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        return false;
+      }
       await new Promise((r) => setTimeout(r, 150));
     }
     return false;

@@ -270,6 +270,27 @@
   border-color: var(--success, #2da44e);
 }
 
+.gap-oauth-toolbar,
+.gap-oauth-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gap-oauth-row {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.gap-oauth-row:last-child {
+  border-bottom: none;
+}
+
+.gap-oauth-sheet {
+  margin-top: 8px;
+}
+
 .gap-check-label {
   display: flex;
   align-items: center;
@@ -334,4 +355,11 @@
   border-radius: 6px;
   background: var(--surface-hover, var(--bg-hover, transparent));
   color: transparent;
+}
+
+.gap-oauth-row[data-gap-oauth-focused="true"] {
+  border: 1px solid var(--accent, #2f81f7);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--surface-hover, var(--bg-hover, transparent));
 }

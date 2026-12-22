@@ -271,60 +271,89 @@ try {
     throw new Error(`unexpected CSP on /: ${cspHeader}`);
   }
 
-  // 3. Verify ZERO slot collisions on boot (before opening inspector and on coding route).
-  const checkSlots = async (label) => {
+  // 3. Verify ZERO slot collisions on boot (Home floor) and on Coding route in roam-frame.
+  const checkSlots = async (label, expectedViewId, expectedPlugin) => {
     const res = await cdp.evaluateInPage(`(() => {
       const count = (sel) => document.querySelectorAll(sel).length;
       const outsideGuiNodes = Array.from(document.body.querySelectorAll('[data-plugin^="@pig-roam/gui-"]'))
-        .filter((el) => !el.closest('[data-slot="inspector"]'))
+        .filter((el) => !el.closest('[data-slot="inspector"]') && !el.closest('[data-roam-inspector]') && !el.closest('.roam-pane[hidden]'))
         .map((el) => ({ tag: el.tagName, plugin: el.getAttribute('data-plugin'), viewId: el.getAttribute('data-view-id') }));
       const composersOutsideInspector = Array.from(document.querySelectorAll('[data-composer]'))
-        .filter((el) => !el.closest('[data-slot="inspector"]')).length;
+        .filter((el) => !el.closest('[data-slot="inspector"]') && !el.closest('[data-roam-inspector]') && !el.closest('.roam-pane[hidden]')).length;
       return {
         chromeBar: count('header.pig-roam-chrome-bar'),
-        sidebar: count('[data-slot="sidebar"]'),
         main: count('[data-slot="main"]'),
-        transcript: count('[data-slot="transcript"]'),
-        composerSlot: count('[data-slot="composer"]'),
-        inspector: count('[data-slot="inspector"]'),
         composersOutsideInspector,
         chromeBarsOutsideInspector: Array.from(document.querySelectorAll('[data-chrome-shell-bar]'))
-          .filter((el) => !el.closest('[data-slot="inspector"]')).length,
+          .filter((el) => !el.closest('[data-slot="inspector"]') && !el.closest('[data-roam-inspector]')).length,
         outsideGuiNodes,
       };
     })()`);
+    const singleExpected =
+      res.outsideGuiNodes.length === 1 &&
+      res.outsideGuiNodes[0].viewId === expectedViewId &&
+      res.outsideGuiNodes[0].plugin === expectedPlugin;
     if (
       res.chromeBar !== 1 ||
-      res.sidebar !== 1 ||
       res.main !== 1 ||
-      res.transcript > 1 ||
-      res.composerSlot > 1 ||
-      res.inspector !== 1 ||
       res.composersOutsideInspector > 1 ||
       res.chromeBarsOutsideInspector > 0 ||
-      res.outsideGuiNodes.length > 0
+      !singleExpected
     ) {
       throw new Error(`slot collision detected (${label}): ${JSON.stringify(res)}`);
     }
     return res;
   };
 
-  const bootSlots = await checkSlots("initial boot");
+  const bootSlots = await checkSlots("initial boot", "roam-home", "@pig-roam/gui-onboarding");
 
-  // Switch to coding route so topbar Inspector toggle + Inspector <select> are visible.
+  // Switch to coding route so workspace pane tabs + Inspector toggle are visible.
   await cdp.evaluateInPage(`window.__piggyShell.setRoute("coding")`);
   await waitFor(
     cdp,
-    `Boolean(document.querySelector('[data-slot="main"]'))`,
+    `Boolean(document.querySelector('.roam-pane:not([hidden]) .roam-view[data-view-id="gui-coding-app"]'))`,
     "coding route mounted",
   );
-  await checkSlots("coding route");
+  await checkSlots("coding route", "gui-coding-app", "@pig-roam/gui-coding");
 
-  // 4. Open the right Inspector Panel and cycle through @pig-roam/gui-* views.
+  // 4. Visit all 4 workspace panes (coding, transcript, files, terminals) then sweep Inspector views.
+  const visitedPanes = [];
+  for (const action of ["coding", "transcript", "files", "terminals"]) {
+    const paneRes = await cdp.evaluateInPage(`(async () => {
+      const btn = document.querySelector('[data-roam-action=' + JSON.stringify(${JSON.stringify(action)}) + ']');
+      if (!btn) throw new Error('missing workspace pane button: ' + ${JSON.stringify(action)});
+      btn.click();
+      for (let i = 0; i < 40; i++) {
+        const view = document.querySelector('.roam-pane:not([hidden]) .roam-view[data-plugin^="@pig-roam/gui-"]');
+        if (view) {
+          await new Promise((r) => setTimeout(r, 80));
+          const id = view.getAttribute('data-view-id') || '';
+          const plugin = view.getAttribute('data-plugin') || '';
+          const text = (view.textContent || '').trim();
+          const hasRenderErr = text.includes('Plugin render error');
+          const childCount = view.children.length;
+          return { ok: true, action: ${JSON.stringify(action)}, id, plugin, hasRenderErr, childCount, textLen: text.length };
+        }
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      return { ok: false, action: ${JSON.stringify(action)} };
+    })()`);
+    if (!paneRes.ok || paneRes.hasRenderErr || (paneRes.childCount === 0 && paneRes.textLen === 0)) {
+      throw new Error(`workspace pane failed to render: ${JSON.stringify(paneRes)}`);
+    }
+    visitedPanes.push(paneRes);
+  }
+  await cdp.evaluateInPage(`document.querySelector('[data-roam-action="coding"]')?.click()`);
+  await waitFor(
+    cdp,
+    `Boolean(document.querySelector('.roam-pane:not([hidden]) .roam-view[data-view-id="gui-coding-app"]'))`,
+    "coding pane restored",
+  );
+
+  // Open the roam-frame Inspector Panel and cycle through @pig-roam/gui-* views.
   await cdp.evaluateInPage(`(() => {
-    const inspector = document.querySelector('[data-slot="inspector"]');
-    const isHidden = !inspector || getComputedStyle(inspector).display === 'none';
-    if (isHidden) {
+    const picker = document.querySelector('[data-roam-inspector] select[data-roam-inspector-picker]');
+    if (!picker) {
       const btn = document.querySelector('[data-pig-roam-inspector-btn]');
       if (btn) btn.click();
       else window.dispatchEvent(new CustomEvent('pig-roam:toggle-inspector'));
@@ -332,25 +361,25 @@ try {
   })()`);
   await waitFor(
     cdp,
-    `Boolean(document.querySelector('[data-slot="inspector"] select[title="Select inspector panel"]'))`,
+    `Boolean(document.querySelector('[data-roam-inspector] select[data-roam-inspector-picker]'))`,
     "Inspector panel <select>",
     10000,
   );
 
   const inspectorOptions = await cdp.evaluateInPage(`(() => {
-    const sel = document.querySelector('[data-slot="inspector"] select[title="Select inspector panel"]');
+    const sel = document.querySelector('[data-roam-inspector] select[data-roam-inspector-picker]');
     return Array.from(sel.options).map((o) => ({ value: o.value, text: o.textContent || '' }));
   })()`);
 
   const visitedGuiViews = [];
   for (const opt of inspectorOptions) {
     const viewResult = await cdp.evaluateInPage(`(async () => {
-      const sel = document.querySelector('[data-slot="inspector"] select[title="Select inspector panel"]');
+      const sel = document.querySelector('[data-roam-inspector] select[data-roam-inspector-picker]');
       if (!sel) throw new Error('inspector select disappeared');
       sel.value = ${JSON.stringify(opt.value)};
       sel.dispatchEvent(new Event('change', { bubbles: true }));
       for (let i = 0; i < 40; i++) {
-        const view = document.querySelector('[data-slot="inspector"] .pg-slot-view[data-view-id=' + JSON.stringify(${JSON.stringify(opt.value)}) + ']');
+        const view = document.querySelector('[data-roam-inspector] .roam-view[data-view-id=' + JSON.stringify(${JSON.stringify(opt.value)}) + ']');
         if (view) {
           await new Promise((r) => setTimeout(r, 80));
           const plugin = view.getAttribute('data-plugin') || '';
@@ -403,49 +432,64 @@ try {
     }
   }
 
-  if (visitedGuiViews.length < 48) {
-    throw new Error(`expected >= 48 @pig-roam/gui-* inspector views, visited ${visitedGuiViews.length}: ${JSON.stringify(visitedGuiViews)}`);
+  if (!visitedGuiViews.some((v) => v.id === "gui-auth-providers-oauth")) {
+    throw new Error("expected gui-auth-providers-oauth among visited inspector views");
+  }
+  const uniqueGuiViewIds = new Set(["roam-home", ...visitedPanes.map((v) => v.id), ...visitedGuiViews.map((v) => v.id)]);
+  if (uniqueGuiViewIds.size < 48) {
+    throw new Error(`expected >= 48 unique @pig-roam/gui-* views visited, got ${uniqueGuiViewIds.size}`);
   }
 
-  // 5. Switch to Workspace Inspector (pig-roam.coding.inspector) and cycle through coding inspector tabs.
+  // 5. Switch back to Coding and cycle through key workspace inspector views.
+  await cdp.evaluateInPage(`document.querySelector('[data-roam-action="coding"]')?.click()`);
   const codingTabsResult = await cdp.evaluateInPage(`(async () => {
-    const sel = document.querySelector('[data-slot="inspector"] select[title="Select inspector panel"]');
-    sel.value = 'pig-roam.coding.inspector';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    const picker = document.querySelector('[data-roam-inspector] select[data-roam-inspector-picker]');
+    if (!picker) {
+      document.querySelector('[data-pig-roam-inspector-btn]')?.click();
+    }
+    let sel = null;
     for (let i = 0; i < 40; i++) {
-      if (document.querySelector('[data-slot="inspector"] .pg-slot-view[data-view-id="pig-roam.coding.inspector"]')) break;
+      sel = document.querySelector('[data-roam-inspector] select[data-roam-inspector-picker]');
+      if (sel) break;
       await new Promise((r) => setTimeout(r, 60));
     }
-    await new Promise((r) => setTimeout(r, 120));
-    const view = document.querySelector('[data-slot="inspector"] .pg-slot-view[data-view-id="pig-roam.coding.inspector"]');
-    const tabBtns = Array.from(view.querySelectorAll('button[data-pane-opens]'));
+    if (!sel) throw new Error('roam-inspector picker missing in step 5');
+    const targets = ['files-pane', 'gui-vcs-changes', 'gui-search-panel', 'p4-gui-things'];
     const visited = [];
-    for (const btn of tabBtns) {
-      const tabId = btn.getAttribute('data-pane-opens') || '';
-      const label = (btn.textContent || '').trim();
-      btn.click();
+    for (const tabId of targets) {
+      if (!Array.from(sel.options).some((o) => o.value === tabId)) {
+        throw new Error('missing expected inspector option: ' + tabId);
+      }
+      sel.value = tabId;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      let view = null;
+      for (let i = 0; i < 40; i++) {
+        view = document.querySelector('[data-roam-inspector] .roam-view[data-view-id=' + JSON.stringify(tabId) + ']');
+        if (view) break;
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      if (!view) throw new Error('inspector tab did not mount: ' + tabId);
       await new Promise((r) => setTimeout(r, 120));
-      const body = view.children[1];
-      const text = (body?.textContent || '').trim();
-      const input = body?.querySelector('input[type="search"], input[type="text"]');
+      const text = (view.textContent || '').trim();
+      const input = view.querySelector('input[type="search"], input[type="text"]');
       if (input && !input.disabled) {
         input.value = 'README';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.value = '';
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      visited.push({ tabId, label, childCount: body?.children?.length || 0, textLen: text.length });
+      visited.push({ tabId, childCount: view.children.length, textLen: text.length });
     }
     return visited;
   })()`);
-  if (!Array.isArray(codingTabsResult) || codingTabsResult.length < 4) {
-    throw new Error("expected >= 4 coding inspector tabs, got: " + JSON.stringify(codingTabsResult));
+  if (!Array.isArray(codingTabsResult) || codingTabsResult.length < 4 || codingTabsResult.some((t) => t.childCount === 0 && t.textLen === 0)) {
+    throw new Error("expected >= 4 non-empty coding inspector tabs, got: " + JSON.stringify(codingTabsResult));
   }
 
   // 6. Test light/dark theme toggle (verify both dark and light states toggle cleanly via topbar control).
   const themeCheck = await cdp.evaluateInPage(`(async () => {
-    const btn = Array.from(document.querySelectorAll('button'))
-      .find((b) => /switch to pig\.(light|dark)/i.test(b.title || ''));
+    const btn = document.querySelector('button[data-roam-action="theme"]') ||
+      Array.from(document.querySelectorAll('button')).find((b) => /switch to (pig\.)?(light|dark)/i.test(b.title || ''));
     const toggleOnce = async () => {
       if (btn) btn.click();
       else if (window.__piggyShell?.toggleTheme) window.__piggyShell.toggleTheme();
@@ -464,6 +508,7 @@ try {
   })()`);
   const seenThemes = new Set([themeCheck.first.attr, themeCheck.second.attr]);
   if (
+    !themeCheck.usedButton ||
     !seenThemes.has("dark") ||
     !seenThemes.has("light") ||
     themeCheck.first.attr === themeCheck.second.attr ||
@@ -472,7 +517,7 @@ try {
     throw new Error("light/dark theme toggle failed: " + JSON.stringify(themeCheck));
   }
 
-  // 7. Test narrow/mobile viewport (390x844) + Chrome Shell responsive bar.
+  // 7. Test narrow/mobile viewport (390x844) + drawer trigger.
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 390,
     height: 844,
@@ -481,19 +526,15 @@ try {
   });
   await cdp.evaluateInPage(`(() => {
     window.dispatchEvent(new Event('resize'));
-    const sel = document.querySelector('[data-slot="inspector"] select[title="Select inspector panel"]');
-    if (sel && Array.from(sel.options).some((o) => o.value === 'gui-chrome-shell.bar')) {
-      sel.value = 'gui-chrome-shell.bar';
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
-    }
   })()`);
   await new Promise((r) => setTimeout(r, 250));
   const mobileCheck = await cdp.evaluateInPage(`(() => ({
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
     hasMain: Boolean(document.querySelector('[data-slot="main"]')),
+    hasDrawer: Boolean(document.querySelector('[data-roam-action="drawer"]')),
   }))()`);
-  if (mobileCheck.innerWidth !== 390 || !mobileCheck.hasMain) {
+  if (mobileCheck.innerWidth !== 390 || !mobileCheck.hasMain || !mobileCheck.hasDrawer) {
     throw new Error("mobile 390x844 viewport check failed: " + JSON.stringify(mobileCheck));
   }
 

@@ -120,7 +120,7 @@ export interface RowSheetProps {
   readonly onClose: () => void;
   readonly data?: DataAttrs;
   readonly mount?: HTMLElement;
-  readonly body: (ctx: { close: () => void; rename: () => void }) => Node | readonly Node[];
+  readonly body: (ctx: { close: () => void; rename: () => void; setError: (message?: string) => void }) => Node | readonly Node[];
 }
 
 export function openRowSheet({
@@ -242,7 +242,7 @@ export function openRowSheet({
       head.appendChild(closeBtn);
 
       const rowsWrap = el("div", { className: "pt-sheet-rows" });
-      const built = body({ close, rename: startRename });
+      const built = body({ close, rename: startRename, setError: (msg?: string) => setErrorLine(errLine, msg) });
       if (Array.isArray(built)) {
         for (const n of built) rowsWrap.appendChild(n);
       } else {

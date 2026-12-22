@@ -106,24 +106,51 @@ export function createFoldersManager(files: FilesClient): FoldersManager {
 // FolderMenu (Upload here…)
 // ---------------------------------------------------------------------------
 
-export function renderFolderMenu(folder: string, name: string, onUpload: (folder: string) => void): HTMLElement {
+export function renderFolderMenu(
+  folder: string,
+  name: string,
+  onUpload: (folder: string) => void,
+  onRefresh?: (folder: string) => void,
+): HTMLElement {
   const wrap = el("div", "pfp-folder-menu");
   const trigger = btn("⋯", "pfp-btn pfp-btn-ghost pfp-folder-menu-btn", (ev) => {
     ev.stopPropagation();
     menu.hidden = !menu.hidden;
+    trigger.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
   });
   trigger.setAttribute("aria-label", filesMessages.folderMenu(name));
+  trigger.setAttribute("aria-expanded", "false");
   trigger.setAttribute("data-files-folder-menu", folder);
 
   const menu = el("div", "pfp-popup-menu");
   menu.hidden = true;
+  menu.addEventListener("keydown", (ev) => {
+    if ((ev as KeyboardEvent).key === "Escape") {
+      ev.stopPropagation?.();
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.focus?.();
+    }
+  });
   const uploadItem = btn(filesMessages.uploadHere, "pfp-menu-item", (ev) => {
     ev.stopPropagation();
     menu.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
     onUpload(folder);
   });
   uploadItem.setAttribute("data-files-upload-here", folder);
   menu.append(uploadItem);
+
+  if (onRefresh) {
+    const refreshItem = btn("Refresh", "pfp-menu-item", (ev) => {
+      ev.stopPropagation();
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      onRefresh(folder);
+    });
+    refreshItem.setAttribute("data-files-refresh", folder);
+    menu.append(refreshItem);
+  }
 
   wrap.append(trigger, menu);
   return wrap;
@@ -243,7 +270,7 @@ export function renderFilesTree(container: HTMLElement, opts: FilesTreeOptions):
         toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
         toggle.setAttribute("data-files-toggle", entry.path);
 
-        row.append(toggle, renderFolderMenu(entry.path, entry.name, onUpload));
+        row.append(toggle, renderFolderMenu(entry.path, entry.name, onUpload, (f) => folders.reload(f)));
         li.append(row);
         if (isOpen) {
           const sub = el("ul", "pfp-tree-list");
@@ -475,7 +502,7 @@ export function renderFilesPane(container: HTMLElement, opts: FilesPaneOptions):
       const head = el("div", "pfp-head");
       const crumbs = renderCrumbs(currentFolder, home, goFolder);
       if (crumbs) head.append(crumbs);
-      if (!opts.narrow) head.append(renderFolderMenu(currentFolder, currentFolder, pickInto));
+      if (!opts.narrow) head.append(renderFolderMenu(currentFolder, currentFolder, pickInto, (f) => folders.reload(f)));
 
       const viewHost = el("div", "pfp-view-host");
       pane.append(head, viewHost);

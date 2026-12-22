@@ -201,6 +201,37 @@ func ControlAt(tester HitTester, at Point) *Rect {
 	return &d
 }
 
+// TitlebarPointerAction describes the host window action triggered by a pointer click in the
+// titlebar area under ERNDL-1209 `--app-region: drag` rules.
+type TitlebarPointerAction string
+
+const (
+	TitlebarActionNone TitlebarPointerAction = "none"
+	TitlebarActionDrag TitlebarPointerAction = "drag"
+	TitlebarActionZoom TitlebarPointerAction = "zoom"
+)
+
+// CanDragAt reports whether point at lies in a non-interactive `--app-region: drag` region.
+func CanDragAt(tester HitTester, at Point) bool {
+	if tester == nil {
+		return false
+	}
+	return ControlAt(tester, at) == nil
+}
+
+// ResolveTitlebarAction determines whether a pointer press at point at with mouse button (0 = primary)
+// and clickCount (1 = single click, 2 = double click) should drag the window, toggle window zoom,
+// or pass through to page controls.
+func ResolveTitlebarAction(tester HitTester, at Point, button int, clickCount int) TitlebarPointerAction {
+	if button != 0 || clickCount < 1 || !CanDragAt(tester, at) {
+		return TitlebarActionNone
+	}
+	if clickCount >= 2 {
+		return TitlebarActionZoom
+	}
+	return TitlebarActionDrag
+}
+
 func (p Point) xOrZero() float64 { return p.X }
 func (p Point) yOrZero() float64 { return p.Y }
 

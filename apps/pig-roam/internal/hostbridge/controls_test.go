@@ -361,3 +361,49 @@ func TestFileDragOfferAskAndStop(t *testing.T) {
 		t.Fatalf("expected nil URL after Stop, got %#v", s[before:])
 	}
 }
+
+func TestResolveTitlebarActionDragAndDoubleClickZoom(t *testing.T) {
+	dragBar := &DOMNode{Tag: "header", AppRegion: "drag", Rect: Rect{X: 0, Y: 0, Width: 1280, Height: 44}}
+	btn := &DOMNode{Tag: "button", Parent: dragBar, Rect: Rect{X: 120, Y: 6, Width: 60, Height: 30}}
+	roleBtn := &DOMNode{Tag: "div", Role: "button", Parent: dragBar, Rect: Rect{X: 200, Y: 6, Width: 40, Height: 30}}
+	noDrag := &DOMNode{Tag: "div", AppRegion: "no-drag", Parent: dragBar, Rect: Rect{X: 300, Y: 0, Width: 80, Height: 44}}
+	plainInDrag := &DOMNode{Tag: "span", Parent: dragBar, Rect: Rect{X: 500, Y: 10, Width: 120, Height: 20}}
+
+	tester := &fakeHitTester{
+		width:  1280,
+		height: 800,
+		hitAt: func(x, _ float64) *DOMNode {
+			switch {
+			case x >= 120 && x < 180:
+				return btn
+			case x >= 200 && x < 240:
+				return roleBtn
+			case x >= 300 && x < 380:
+				return noDrag
+			case x >= 500 && x < 620:
+				return plainInDrag
+			default:
+				return dragBar
+			}
+		},
+	}
+
+	if got := ResolveTitlebarAction(tester, Point{X: 520, Y: 18}, 0, 1); got != TitlebarActionDrag {
+		t.Fatalf("single click on drag region = %q, want %q", got, TitlebarActionDrag)
+	}
+	if got := ResolveTitlebarAction(tester, Point{X: 520, Y: 18}, 0, 2); got != TitlebarActionZoom {
+		t.Fatalf("double click on drag region = %q, want %q", got, TitlebarActionZoom)
+	}
+	if got := ResolveTitlebarAction(tester, Point{X: 520, Y: 18}, 2, 1); got != TitlebarActionNone {
+		t.Fatalf("right click on drag region = %q, want %q", got, TitlebarActionNone)
+	}
+	if got := ResolveTitlebarAction(tester, Point{X: 140, Y: 18}, 0, 2); got != TitlebarActionNone {
+		t.Fatalf("double click on button = %q, want %q", got, TitlebarActionNone)
+	}
+	if got := ResolveTitlebarAction(tester, Point{X: 215, Y: 18}, 0, 1); got != TitlebarActionNone {
+		t.Fatalf("click on role=button = %q, want %q", got, TitlebarActionNone)
+	}
+	if got := ResolveTitlebarAction(tester, Point{X: 330, Y: 18}, 0, 2); got != TitlebarActionNone {
+		t.Fatalf("double click on no-drag = %q, want %q", got, TitlebarActionNone)
+	}
+}

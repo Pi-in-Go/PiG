@@ -1,4 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
+mock.module("@pig-roam/app/v1/web", () => ({
+  defineFacet: (setup) => ({ setup }),
+}));
 import { createMockShell, createTestDOM } from "../dom_test_helper.mjs";
 import { callLine, usedTerminal } from "./call-line.ts";
 import { ensureStylesheet } from "./dom-utils.ts";
@@ -535,5 +538,95 @@ describe("@pig-roam/gui-terminals-ui", () => {
     expect(MESSAGES.cardTerminalLine("send 1: C-c")).toBe("Terminal send 1: C-c");
     expect(MESSAGES.cardTerminals(1, "later")).toBe("used a terminal");
     expect(MESSAGES.cardTerminals(1200, "first")).toBe("Used terminals 1,200 times");
+  });
+
+  test("terminals_ui web facet wires New Terminal palette, machine-terminals refresh & error alert, and pane refresh retry", async () => {
+    // 1. terminals-pane refresh() catches 500 error and Retry button recovers
+    let shouldFail = true;
+    const pane = createTerminalsPane({
+      shell: {
+        getState: () => ({ cwd: "/repo" }),
+        listTerminals: async () => {
+          if (shouldFail) throw new Error("Server error 500");
+          return { supported: true, terminals: [], max: 4 };
+        },
+        openTerminal: async () => ({ id: "term-1", wsUrl: "" }),
+        closeTerminal: async () => {},
+        resizeTerminal: async () => {},
+        apiFetch: async () => ({}),
+      },
+    });
+    await pane.refresh();
+    expect(pane.element.querySelector("[data-terminals-error]").textContent).toContain("Server error 500");
+    const retryBtn = pane.element.querySelector("[data-terminals-retry]");
+    expect(retryBtn).not.toBeNull();
+    shouldFail = false;
+    retryBtn.click();
+    await new Promise((r) => setTimeout(r, 15));
+    expect(pane.element.querySelector("[data-terminals-error]")).toBeNull();
+    expect(pane.element.querySelector("[data-terminals-new]").disabled).toBe(false);
+    pane.dispose();
+
+    // 2. web.ts wires New Terminal palette action even before pane mounts, plus machine-terminals refresh & 401 handling
+    const facetMod = await import("./web.ts");
+    const facet = facetMod.default;
+    const views = new Map();
+    const palette = new Map();
+    let listFail = true;
+    let openedCount = 0;
+    const stateChanges = [];
+    const host = {
+      shell: {
+        pluginAssetUrl: (pkg, asset) => `/plugins/${pkg}/assets/${asset}`,
+        getState: () => ({ cwd: "/repo" }),
+        setState: (patch) => stateChanges.push(patch),
+        listTerminals: async () => {
+          if (listFail) {
+            const err = new Error("Unauthorized");
+            err.status = 401;
+            throw err;
+          }
+          return { supported: true, terminals: [{ id: "term-7", cwd: "/repo", cols: 80, rows: 24 }], max: 4 };
+        },
+        openTerminal: async () => {
+          openedCount += 1;
+          return { id: "term-8", wsUrl: "" };
+        },
+        closeTerminal: async () => {},
+        resizeTerminal: async () => {},
+        apiFetch: async () => ({}),
+      },
+      registerView: (spec) => { views.set(spec.id, spec); return () => {}; },
+      registerCodingInspectorTab: () => () => {},
+      registerToolCard: () => () => {},
+      registerPaletteAction: (act) => { palette.set(act.id, act); return () => {}; },
+      registerShortcutHelp: () => () => {},
+    };
+    const disposeFacet = facet.setup(host);
+
+    // Trigger New Terminal palette before pane is mounted -> sets route & queues openNew on mount
+    palette.get("pi.terminals.new").run();
+    expect(stateChanges.some((s) => s.activeRoute === "coding" && s.inspectorTab === "terminals")).toBe(true);
+    listFail = false;
+    const paneHost = document.createElement("div");
+    const dPane = views.get("pi.terminals.pane").render(paneHost, { shell: host.shell });
+    await new Promise((r) => setTimeout(r, 25));
+    expect(openedCount).toBe(1);
+
+    // Machine terminals: 401 shows alert; Refresh recovers and displays row
+    listFail = true;
+    const machHost = document.createElement("div");
+    const dMach = views.get("pi.terminals.machine-terminals").render(machHost, { shell: host.shell });
+    await new Promise((r) => setTimeout(r, 15));
+    expect(machHost.querySelector('[role="alert"]').textContent).toContain("Unauthorized");
+
+    listFail = false;
+    machHost.querySelector("[data-terminals-machine-refresh]").click();
+    await new Promise((r) => setTimeout(r, 15));
+    expect(machHost.querySelector('[data-terminals-kept="term-7"]')).not.toBeNull();
+
+    dPane?.();
+    dMach?.();
+    disposeFacet?.();
   });
 });

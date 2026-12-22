@@ -46,7 +46,7 @@ export interface RailStore {
   setOpensWith(workspace: WorkspaceId, app: string): Promise<void>;
   getInheritThings(workspace: WorkspaceId): boolean;
   setInheritThings(workspace: WorkspaceId, next: boolean): Promise<void>;
-  renameTarget(id: string, nextName: string): Promise<void>;
+  renameTarget(id: string, nextName: string, targetKind?: string): Promise<void>;
   dispose(): void;
 }
 
@@ -324,6 +324,12 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
     if (row.kind === "workspace" && row.workspaceKind === "session") {
       if (shell.renameSession) {
         await shell.renameSession(row.durableId || row.workspace, nextName);
+      } else if (typeof shell.apiFetch === "function") {
+        await shell.apiFetch(`/api/durable/conversations/${encodeURIComponent(row.durableId || row.workspace)}`, {
+          method: "PATCH",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ title: nextName }),
+        });
       }
     } else if (row.kind === "workspace") {
       if (localProjects.has(row.workspace)) {
@@ -341,6 +347,19 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
           }),
         });
       }
+    } else if (row.kind === "thing") {
+      if (typeof shell.apiFetch !== "function") {
+        throw new Error("Renaming this item is unavailable in this shell.");
+      }
+      await shell.apiFetch("/api/things/workspaces/thing", {
+        method: "PATCH",
+        headers: jsonHeaders(),
+        body: JSON.stringify({
+          workspace: serverWsId(row.workspace),
+          thing: row.thing,
+          name: nextName,
+        }),
+      });
     }
     cb.onChange();
   };
@@ -587,14 +606,30 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
     async deleteArchived(item: ArchivedItemRow): Promise<void> {
       if (shell.deleteSession) {
         await shell.deleteSession(item.workspace);
+      } else if (typeof shell.apiFetch === "function") {
+        await shell.apiFetch(`/api/durable/conversations/${encodeURIComponent(item.workspace)}`, {
+          method: "DELETE",
+        });
+      } else {
+        throw new Error("Deleting sessions is unavailable in this shell.");
       }
       cb.onChange();
     },
     async createIn(workspace: WorkspaceId, kind: "session" | "project", name: string): Promise<void> {
       if (kind === "project") {
-        localProjects.set(name, { path: name, name: basenameOf(name) });
         if (shell.selectProject) {
-          await shell.selectProject(name).catch(() => "");
+          const selectedPath = await shell.selectProject(name);
+          const resolved = selectedPath || name;
+          localProjects.set(resolved, { path: resolved, name: basenameOf(resolved) });
+        } else if (typeof shell.apiFetch === "function") {
+          await shell.apiFetch("/api/workspace/select", {
+            method: "POST",
+            headers: jsonHeaders(),
+            body: JSON.stringify({ path: name }),
+          });
+          localProjects.set(name, { path: name, name: basenameOf(name) });
+        } else {
+          localProjects.set(name, { path: name, name: basenameOf(name) });
         }
       } else if (shell.createDurableConversation) {
         const cwd = workspace === ROOT_ID ? undefined : workspace;
@@ -602,7 +637,38 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         if (conv?.id && shell.selectDurableConversation) {
           await shell.selectDurableConversation(conv.id);
         }
+      } else if (typeof shell.apiFetch === "function") {
+        const cwd = workspace === ROOT_ID ? undefined : workspace;
+        await shell.apiFetch("/api/durable/conversations", {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ title: name, cwd }),
+        });
+      } else {
+        throw new Error("Creating items is unavailable in this shell.");
       }
+      cb.onChange();
+    },
+    async moveThing(thing: string, fromWorkspace: WorkspaceId, targetWorkspace: WorkspaceId): Promise<void> {
+      if (typeof shell.apiFetch !== "function") {
+        throw new Error("Moving items is unavailable in this shell.");
+      }
+      await shell.apiFetch("/api/things/workspaces/link-thing", {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({
+          workspace: serverWsId(targetWorkspace),
+          thing,
+        }),
+      });
+      await shell.apiFetch("/api/things/workspaces/unlink-thing", {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({
+          workspace: serverWsId(fromWorkspace),
+          thing,
+        }),
+      });
       cb.onChange();
     },
     async moveWorkspace(workspace: WorkspaceId, targetParent: WorkspaceId): Promise<void> {
@@ -688,19 +754,40 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       return inheritMap.get(workspace) !== false;
     },
     setInheritThings,
-    async renameTarget(id: string, nextName: string) {
-      if (shell.renameSession) {
-        await shell.renameSession(id, nextName);
-      } else if (typeof shell.apiFetch === "function") {
-        await shell.apiFetch("/api/things/workspaces", {
+    async renameTarget(id: string, nextName: string, targetKind?: string) {
+      if (targetKind === "thing") {
+        if (typeof shell.apiFetch !== "function") {
+          throw new Error("Renaming this item is unavailable in this shell.");
+        }
+        await shell.apiFetch("/api/things/workspaces/thing", {
           method: "PATCH",
           headers: jsonHeaders(),
           body: JSON.stringify({
-            parent: serverWsId(parentOf(id)),
-            workspace: serverWsId(id),
+            workspace: serverWsId(parentOf(id)),
+            thing: id,
             name: nextName,
           }),
         });
+      } else if (targetKind === "session" && shell.renameSession && id !== ROOT_ID) {
+        await shell.renameSession(id, nextName);
+      } else if (!targetKind && shell.renameSession && id !== ROOT_ID && !localProjects.has(id)) {
+        await shell.renameSession(id, nextName);
+      } else {
+        if (localProjects.has(id)) {
+          const existing = localProjects.get(id)!;
+          localProjects.set(id, { ...existing, name: nextName });
+        }
+        if (typeof shell.apiFetch === "function") {
+          await shell.apiFetch("/api/things/workspaces", {
+            method: "PATCH",
+            headers: jsonHeaders(),
+            body: JSON.stringify({
+              parent: serverWsId(parentOf(id)),
+              workspace: serverWsId(id),
+              name: nextName,
+            }),
+          });
+        }
       }
       cb.onChange();
     },

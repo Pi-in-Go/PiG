@@ -10,7 +10,7 @@ import { openThingRowSheet, openLinkSheet, OffersHold } from "./sheets-and-links
 import { openPickSheet } from "./picker-shell.ts";
 import { PrivateSwitch, WhyDisclosure } from "./privacy-share.ts";
 import { PersonManageRows, AllPeopleRow } from "./people.ts";
-import { ensureStylesheet, mountThingsPanel } from "./panel.ts";
+import { ensureStylesheet, formatKindLabel, mountThingsPanel } from "./panel.ts";
 import { ChoiceRow } from "./rows.ts";
 import { ConfirmPopover } from "./confirm-popover.ts";
 import { computeLockedSeeds, FilePolicyLines, isSeedLocked } from "./file-policy-lines.ts";
@@ -692,6 +692,72 @@ test("panel wires Share role ticks, hide/show party, invite link creation with Q
   await new Promise((r) => setTimeout(r, 15));
   assert.ok(unauthRoot.querySelector("[data-things-not-available]"));
   disposeUnauth();
+  // 5. Group lookup 403 fail-closed triggers paintDenied without ReferenceError
+  root.querySelector('[data-things-all-groups-open]').click();
+  const groupRow = doc.body.querySelector('[data-things-group-row="g-1"]') || doc.body.querySelector('[data-things-all-groups] button');
+  if (groupRow) {
+    const origFetch2 = shell.apiFetch;
+    shell.apiFetch = async (path, init) => {
+      if (path.startsWith("/api/things/groups/")) {
+        throw Object.assign(new Error("403 Group forbidden"), { status: 403 });
+      }
+      return origFetch2(path, init);
+    };
+    groupRow.click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.match(root.querySelector("[data-things-error]").textContent, /403 Group forbidden/);
+    assert.ok(root.querySelector("[data-things-hosted-view][data-status='denied'], [data-things-status='denied']") || root.textContent.includes("Not available") || root.querySelector("[data-things-error]").textContent.includes("403"));
+    shell.apiFetch = origFetch2;
+  }
+
+  dispose();
+});
+
+test("mountThingsPanel formats internal kind IDs cleanly without leaking raw p4 prefixes", async () => {
+  resetBody();
+  assert.equal(formatKindLabel("p4.coding.coding"), "Coding");
+  assert.equal(formatKindLabel("p4.coding.project"), "Project");
+  assert.equal(formatKindLabel("p4.things.plain"), "Place");
+  assert.equal(formatKindLabel("custom.kind", { "custom.kind": "Custom Title" }), "Custom Title");
+
+  const root = doc.createElement("div");
+  doc.body.appendChild(root);
+  const shell = createMockShell({
+    apiFetch: async (path) => {
+      if (path.startsWith("/api/things/workspaces/managed")) {
+        return {
+          workspace: "pi",
+          name: "PiG Roam",
+          canManage: true,
+          showsThings: true,
+          here: [],
+          above: [],
+          children: [],
+        };
+      }
+      if (path.startsWith("/api/things/workspaces")) {
+        return {
+          info: { workspace: "pi", name: "PiG Roam" },
+          children: [{ workspace: "ws-coding", kind: "p4.coding.coding", name: "Coding", present: true }],
+          workspaceKinds: {},
+          kinds: {},
+        };
+      }
+      if (path.startsWith("/api/things/people")) return { party: [], links: [], showsPeople: true };
+      if (path.startsWith("/api/things/groups")) return { groups: [], links: [] };
+      return {};
+    },
+  });
+
+  const dispose = mountThingsPanel(root, shell);
+  await new Promise((r) => setTimeout(r, 20));
+
+  const childRow = root.querySelector('[data-things-child="ws-coding"]');
+  assert.ok(childRow);
+  const rowText = childRow.textContent || "";
+  assert.match(rowText, /Coding/);
+  assert.doesNotMatch(rowText, /\bp4\b/i);
+
   dispose();
 });
 
@@ -756,4 +822,207 @@ test("Wave 19C request-card Approved settlement, reread hold, and roleParts/elev
     },
   });
   assert.equal(why, "Admin, elevated by Owner");
+});
+
+test("panel wires + New offer creation, person management actions, and workspace settings archive with fail-closed errors", async () => {
+  resetBody();
+  const requests = [];
+  let failMakeThing = false;
+  const shell = createMockShell({
+    apiFetch: async (path, init) => {
+      const method = init?.method || "GET";
+      const body = init?.body ? JSON.parse(init.body) : undefined;
+      requests.push({ path, method, body });
+      if (path.startsWith("/api/things/managed")) {
+        return {
+          workspace: "ws-team",
+          name: "Team Space",
+          parent: "ws-root",
+          parentName: "Root",
+          showsThings: true,
+          canManage: true,
+          canHide: true,
+          here: [],
+          above: [],
+        };
+      }
+      if (path.startsWith("/api/things/workspaces") && method === "GET") {
+        return {
+          info: { workspace: "ws-team", name: "Team Space", parent: "ws-root" },
+          children: [],
+          makes: ["p4.note"],
+          kinds: { "p4.note": { title: "Note" } },
+          workspaceKinds: {},
+        };
+      }
+      if (path.startsWith("/api/things/people")) {
+        return {
+          showsPeople: true,
+          people: [
+            {
+              person: "p-ada",
+              name: "Ada",
+              owner: false,
+              roles: [{ workspace: "ws-team", place: "Team Space", role: "editor", thing: null }],
+              groups: [],
+            },
+          ],
+          groups: [{ group: "g-1", name: "Core Team", workspace: "ws-team" }],
+        };
+      }
+      if (path.startsWith("/api/things/groups/")) {
+        return {
+          group: { group: "g-1", name: "Core Team" },
+          members: [{ person: "p-ada", name: "Ada" }],
+        };
+      }
+      if (path.startsWith("/api/things/who-may")) return { columns: [], lines: [] };
+      if (path.startsWith("/api/things/invites")) return { invites: [] };
+      if (path === "/api/things/workspaces/make-thing") {
+        if (failMakeThing) {
+          const e = new Error("Forbidden");
+          e.status = 403;
+          throw e;
+        }
+        return { ok: true, thing: "th-new" };
+      }
+      return { ok: true };
+    },
+  });
+
+  const root = doc.createElement("div");
+  doc.body.appendChild(root);
+  const dispose = mountThingsPanel(root, shell);
+  await new Promise((r) => setTimeout(r, 20));
+
+  // 1. Open + New picker -> pick Note offer -> test 403 error then 200 creation
+  root.querySelector("[data-things-picker-trigger]").click();
+  const noteOffer = root.querySelector('[data-things-offer="p4.note"]');
+  assert.ok(noteOffer);
+  noteOffer.click();
+
+  const createSheet = doc.body.querySelector('[data-things-create-sheet="p4.note"]');
+  assert.ok(createSheet);
+  const nameInp = createSheet.querySelector('[data-things-create-name="p4.note"]');
+  nameInp.value = "Sprint Notes";
+  nameInp.dispatchEvent(new Event("input"));
+
+  failMakeThing = true;
+  createSheet.querySelector('[data-things-create-submit="p4.note"]').click();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.match(createSheet.querySelector("[data-things-error]").textContent, /Forbidden/);
+
+  failMakeThing = false;
+  createSheet.querySelector('[data-things-create-submit="p4.note"]').click();
+  await new Promise((r) => setTimeout(r, 15));
+  const makeReq = requests.find((r) => r.path === "/api/things/workspaces/make-thing");
+  assert.ok(makeReq);
+  assert.equal(makeReq.body.name, "Sprint Notes");
+
+  // 2. Click PersonRow -> opens PersonManageRows and executes Remove from PiG Roam
+  root.querySelector('[data-things-person="p-ada"]').click();
+  assert.ok(doc.body.querySelector('[data-things-person-manage="p-ada"]'));
+  doc.body.querySelector('[data-things-person-remove="p-ada"]').click();
+  doc.body.querySelector("[data-things-confirm-go]").click();
+  await new Promise((r) => setTimeout(r, 15));
+  const takeOutReq = requests.find((r) => r.path === "/api/things/people" && r.method === "POST" && r.body.action === "takeOut");
+  assert.ok(takeOutReq);
+  assert.equal(takeOutReq.body.party.person, "p-ada");
+
+  // 3. Toggle gear -> open Workspace settings -> Archive place confirmation
+  root.querySelector("[data-things-settings-toggle]").click();
+  assert.ok(root.querySelector('[data-things-settings-panel="ws-team"]'));
+  root.querySelector('[data-things-archive-place="ws-team"]').click();
+  doc.body.querySelector("[data-things-confirm-go]").click();
+  await new Promise((r) => setTimeout(r, 15));
+  const archReq = requests.find((r) => r.path === "/api/things/workspaces/archive" && r.method === "POST");
+  assert.ok(archReq);
+  assert.equal(archReq.body.workspace, "ws-team");
+
+  // 4. Error in PersonManageRows PATCH /api/things/people surfaces in sheet without unhandled rejection
+  root.querySelector('[data-things-person="p-ada"]').click();
+  const adaHideBtn = doc.body.querySelector('[data-things-person-hide="p-ada"]');
+  if (adaHideBtn) {
+    const origFetch = shell.apiFetch;
+    shell.apiFetch = async (path, init) => {
+      if (path === "/api/things/people" && init?.method === "PATCH") {
+        throw Object.assign(new Error("403 Hide denied"), { status: 403 });
+      }
+      return origFetch(path, init);
+    };
+    adaHideBtn.click();
+    await new Promise((r) => setTimeout(r, 15));
+    const sheets = [...doc.body.querySelectorAll('[data-things-person-sheet="p-ada"]')];
+    const sheetErr = sheets.at(-1)?.querySelector("[data-things-error]");
+    assert.ok(sheetErr && /403 Hide denied/.test(sheetErr.textContent || ""));
+    shell.apiFetch = origFetch;
+  }
+
+  // 5. Group lookup 403 fail-closed triggers paintDenied without ReferenceError
+  root.querySelector('[data-things-all-groups-open]').click();
+  const groupRow = doc.body.querySelector('[data-things-group-row="g-1"]') || doc.body.querySelector('[data-things-all-groups] button');
+  if (groupRow) {
+    const origFetch2 = shell.apiFetch;
+    shell.apiFetch = async (path, init) => {
+      if (path.startsWith("/api/things/groups/")) {
+        throw Object.assign(new Error("403 Group forbidden"), { status: 403 });
+      }
+      return origFetch2(path, init);
+    };
+    groupRow.click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.match(root.querySelector("[data-things-error]").textContent, /403 Group forbidden/);
+    assert.ok(root.querySelector("[data-things-hosted-view][data-status='denied'], [data-things-status='denied']") || root.textContent.includes("Not available") || root.querySelector("[data-things-error]").textContent.includes("403"));
+    shell.apiFetch = origFetch2;
+  }
+
+  dispose();
+});
+
+test("mountThingsPanel formats internal kind IDs cleanly without leaking raw p4 prefixes", async () => {
+  resetBody();
+  assert.equal(formatKindLabel("p4.coding.coding"), "Coding");
+  assert.equal(formatKindLabel("p4.coding.project"), "Project");
+  assert.equal(formatKindLabel("p4.things.plain"), "Place");
+  assert.equal(formatKindLabel("custom.kind", { "custom.kind": "Custom Title" }), "Custom Title");
+
+  const root = doc.createElement("div");
+  doc.body.appendChild(root);
+  const shell = createMockShell({
+    apiFetch: async (path) => {
+      if (path.startsWith("/api/things/workspaces/managed")) {
+        return {
+          workspace: "pi",
+          name: "PiG Roam",
+          canManage: true,
+          showsThings: true,
+          here: [],
+          above: [],
+          children: [],
+        };
+      }
+      if (path.startsWith("/api/things/workspaces")) {
+        return {
+          info: { workspace: "pi", name: "PiG Roam" },
+          children: [{ workspace: "ws-coding", kind: "p4.coding.coding", name: "Coding", present: true }],
+          workspaceKinds: {},
+          kinds: {},
+        };
+      }
+      if (path.startsWith("/api/things/people")) return { party: [], links: [], showsPeople: true };
+      if (path.startsWith("/api/things/groups")) return { groups: [], links: [] };
+      return {};
+    },
+  });
+
+  const dispose = mountThingsPanel(root, shell);
+  await new Promise((r) => setTimeout(r, 20));
+
+  const childRow = root.querySelector('[data-things-child="ws-coding"]');
+  assert.ok(childRow);
+  const rowText = childRow.textContent || "";
+  assert.match(rowText, /Coding/);
+  assert.doesNotMatch(rowText, /\bp4\b/i);
+
+  dispose();
 });

@@ -132,6 +132,29 @@ export default defineFacet((host: FacetHost) => {
 
   disposers.push(
     host.registerView({
+      id: "gui-auth-providers-oauth",
+      slot: "inspector",
+      title: providerMessages.plugin,
+      order: 56,
+      render(container, ctx) {
+        const ctxObj = ctx as { shell?: ShellLike; provider?: string } | undefined;
+        const initialProvider = String(
+          ctxObj?.provider ||
+            container.getAttribute("data-roam-provider") ||
+            container.closest?.("[data-roam-provider]")?.getAttribute?.("data-roam-provider") ||
+            "",
+        ).trim();
+        return renderProvidersSuitePanel(
+          container,
+          createAuthProvidersApi((ctxObj?.shell ?? shell) as ShellLike),
+          initialProvider ? { initialProvider } : undefined,
+        );
+      },
+    }),
+  );
+
+  disposers.push(
+    host.registerView({
       id: "gui-auth-preferences",
       slot: "inspector",
       title: preferencesMessages.plugin,
@@ -160,6 +183,17 @@ export default defineFacet((host: FacetHost) => {
         label: loginImportMessages.look,
         category: "Auth & Providers",
         keywords: "import login env api key auth.json",
+        run: () => {
+          shell.setState?.({ activeInspectorTab: PLUGIN_ID });
+        },
+      }),
+    );
+    disposers.push(
+      host.registerPaletteAction({
+        id: "gui-auth-providers-sign-in",
+        label: providerMessages.addProviderSignIn,
+        category: "Auth & Providers",
+        keywords: "oauth sign in github copilot anthropic openai openrouter provider",
         run: () => {
           shell.setState?.({ activeInspectorTab: PLUGIN_ID });
         },

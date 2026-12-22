@@ -9,17 +9,24 @@
 // - GET  /api/providers                  (server.go:1883)
 // - PUT  /api/providers                  (server.go:1899)
 // - GET  /api/providers/detected         (providers_detected.go:46)
+// - GET  /api/providers/oauth/flows      (providers_oauth_api.go)
+// - POST /api/providers/oauth/start      (providers_oauth_api.go)
+// - GET/DELETE /api/providers/oauth/attempts/{id}
+// - POST /api/providers/oauth/attempts/{id}/answer
 // - GET  /api/p4/providers/offers        (slice8_api.go:380)
 // - GET  /api/models                     (server.go:809)
 // - GET/POST/DELETE /api/secrets         (server.go:1820)
 // - GET/PUT /api/preferences             (prompt_sources_preferences.go:454)
 // - GET  /api/preferences/views          (slice6_api.go:138)
 
+import type { SignInAttempt } from "./sign_in_form.ts";
 import type {
   AuthTextsResponse,
   DetectedProviderEnv,
   LoginImportSourcesResponse,
   MySignInsPage,
+  OAuthFlowsResponse,
+  OAuthProviderFlow,
   PreferencesDoc,
   PreferencesViewsResponse,
   ProviderOffersResponse,
@@ -48,6 +55,11 @@ export interface AuthProvidersApi {
     slots?: readonly ProviderSlot[];
   }): Promise<ProvidersConfigResponse>;
   fetchDetectedProviders(): Promise<readonly DetectedProviderEnv[]>;
+  fetchOAuthFlows(): Promise<OAuthFlowsResponse>;
+  startOAuthAttempt(provider: string, method: string): Promise<SignInAttempt>;
+  getOAuthAttempt(attemptId: string): Promise<SignInAttempt>;
+  answerOAuthPrompt(attemptId: string, promptId: string, value: string): Promise<SignInAttempt>;
+  cancelOAuthAttempt(attemptId: string): Promise<{ ok: boolean; cancelled: boolean; attempt: string; status: string }>;
   fetchProviderOffers(query?: string, level?: string): Promise<ProviderOffersResponse>;
   fetchModels(): Promise<{ models: readonly ServerModelOption[]; count: number; defaultModel: string }>;
   listSecrets(): Promise<{ secrets: readonly SecretMeta[]; backend: string; count: number }>;
@@ -93,6 +105,10 @@ export function groupServerModels(models: readonly ServerModelOption[]): Provide
 const KNOWN_PROVIDER_LABELS: Readonly<Record<string, string>> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
+  "openai-codex": "OpenAI Codex",
+  "github-copilot": "GitHub Copilot",
+  "kimi-coding": "Kimi For Coding",
+  meta: "Meta",
   gemini: "Gemini",
   google: "Google",
   openrouter: "OpenRouter",
@@ -161,6 +177,33 @@ export function createAuthProvidersApi(shell: ShellLike): AuthProvidersApi {
     async fetchDetectedProviders() {
       const res = await call<{ providers?: readonly DetectedProviderEnv[] }>("/api/providers/detected");
       return Array.isArray(res?.providers) ? res.providers : [];
+    },
+    async fetchOAuthFlows() {
+      const res = await call<{ providers?: readonly OAuthProviderFlow[] }>("/api/providers/oauth/flows");
+      return {
+        providers: Array.isArray(res?.providers) ? res.providers : [],
+      };
+    },
+    startOAuthAttempt(provider, method) {
+      return call<SignInAttempt>("/api/providers/oauth/start", jsonRequest("POST", { provider, method }));
+    },
+    getOAuthAttempt(attemptId) {
+      const safeId = encodeURIComponent(attemptId.trim());
+      return call<SignInAttempt>(`/api/providers/oauth/attempts/${safeId}`);
+    },
+    answerOAuthPrompt(attemptId, promptId, value) {
+      const safeId = encodeURIComponent(attemptId.trim());
+      return call<SignInAttempt>(
+        `/api/providers/oauth/attempts/${safeId}/answer`,
+        jsonRequest("POST", { prompt: promptId, value }),
+      );
+    },
+    cancelOAuthAttempt(attemptId) {
+      const safeId = encodeURIComponent(attemptId.trim());
+      return call<{ ok: boolean; cancelled: boolean; attempt: string; status: string }>(
+        `/api/providers/oauth/attempts/${safeId}`,
+        { method: "DELETE" },
+      );
     },
     fetchProviderOffers(query = "", level = "") {
       const params = new URLSearchParams();

@@ -224,28 +224,150 @@ export function mountCodingApp(
     const st = shell.getState?.() || {};
     if (paneId === "side:settings") {
       const sStore = ensureSessionSettingsStore(sessionId || ROOT_ID, sessionCwd || st.cwd || "");
+      const thingsForSettings = store.sessionThings(sessionId || ROOT_ID).map((item) => ({
+        id: item.thing,
+        name: item.name,
+        kind: item.thingKind,
+        disabled: Boolean(item.hidden),
+      }));
       return renderSessionSettings({
         store: sStore,
+        things: thingsForSettings,
+        inheritThings: store.getInheritThings(sessionId || ROOT_ID),
+        onChangeInheritThings: (next) => {
+          void store.setInheritThings(sessionId || ROOT_ID, next);
+        },
+        onOpenThing: (item) => openPane(item.id),
+        onShare: () =>
+          setDialog({
+            kind: "share",
+            workspace: sessionId || ROOT_ID,
+            name: st.activeSessionTitle || sessionId || "Global",
+          }),
         onClose: () => closePane("side:settings"),
       });
     }
     const wrap = el("div", { className: "pgc-side-content", dataset: { codingSideContent: paneId } });
     if (paneId === "side:files") {
       const files: string[] = Array.isArray(st.workspaceFiles) ? st.workspaceFiles : [];
-      wrap.appendChild(el("h4", { className: "pgc-side-heading", text: "Workspace Files" }));
+      const headRow = el("div", {
+        className: "pgc-side-head",
+        children: [el("h4", { className: "pgc-side-heading", text: "Workspace Files" })],
+      });
+      const filesErrBox = el("div", {
+        className: "pgc-error",
+        attrs: { role: "alert" },
+        dataset: { codingSideError: "files" },
+        text: typeof (st as any).sideFilesError === "string" ? (st as any).sideFilesError : "",
+      });
+      if (!filesErrBox.textContent) filesErrBox.hidden = true;
+      if (typeof shell.apiFetch === "function") {
+        const refreshBtn = el("button", {
+          className: "pgc-btn pgc-btn-ghost",
+          attrs: { type: "button" },
+          dataset: { codingFilesRefresh: "" },
+          text: "Refresh",
+        });
+        refreshBtn.addEventListener("click", () => {
+          refreshBtn.disabled = true;
+          const qs = sessionCwd || st.cwd ? `?cwd=${encodeURIComponent(sessionCwd || st.cwd)}` : "";
+          void shell
+            .apiFetch<{ files?: string[] }>(`/api/workspace/files${qs}`)
+            .then((res) => {
+              if (Array.isArray(res?.files)) {
+                shell.setState?.({ workspaceFiles: res.files, sideFilesError: "" } as any);
+                render();
+              }
+            })
+            .catch((err: any) => {
+              const status = Number(err?.status ?? 0);
+              const msg = String(err?.message || err || "Failed to refresh workspace files.");
+              if (status === 401 || status === 403 || /\b(401|403)\b/.test(msg)) {
+                shell.setState?.({ workspaceFiles: [], sideFilesError: msg } as any);
+              } else {
+                shell.setState?.({ sideFilesError: msg } as any);
+              }
+              render();
+            })
+            .finally(() => {
+              refreshBtn.disabled = false;
+            });
+        });
+        headRow.appendChild(refreshBtn);
+      }
+      wrap.append(headRow, filesErrBox);
       if (files.length === 0) {
         wrap.appendChild(el("div", { className: "pgc-muted", text: "No files indexed." }));
       } else {
         const ul = el("ul", { className: "pgc-side-list" });
         for (const f of files.slice(0, 60)) {
-          ul.appendChild(el("li", { text: f }));
+          const li = el("li");
+          const fileBtn = el("button", {
+            className: "pgc-btn pgc-btn-ghost pgc-side-file-btn",
+            attrs: { type: "button" },
+            dataset: { codingSideFile: f },
+            text: f,
+          });
+          if (typeof shell.selectFile === "function") {
+            fileBtn.addEventListener("click", () => {
+              void shell.selectFile?.(f);
+            });
+          } else {
+            fileBtn.disabled = true;
+            fileBtn.title = "File preview unavailable";
+          }
+          li.appendChild(fileBtn);
+          ul.appendChild(li);
         }
         wrap.appendChild(ul);
       }
       return wrap;
     }
     if (paneId === "side:diff") {
-      wrap.appendChild(el("h4", { className: "pgc-side-heading", text: "Git Diff" }));
+      const headRow = el("div", {
+        className: "pgc-side-head",
+        children: [el("h4", { className: "pgc-side-heading", text: "Git Diff" })],
+      });
+      const diffErrBox = el("div", {
+        className: "pgc-error",
+        attrs: { role: "alert" },
+        dataset: { codingSideError: "diff" },
+        text: typeof (st as any).sideDiffError === "string" ? (st as any).sideDiffError : "",
+      });
+      if (!diffErrBox.textContent) diffErrBox.hidden = true;
+      if (typeof shell.apiFetch === "function") {
+        const refreshBtn = el("button", {
+          className: "pgc-btn pgc-btn-ghost",
+          attrs: { type: "button" },
+          dataset: { codingDiffRefresh: "" },
+          text: "Refresh",
+        });
+        refreshBtn.addEventListener("click", () => {
+          refreshBtn.disabled = true;
+          const qs = sessionCwd || st.cwd ? `?cwd=${encodeURIComponent(sessionCwd || st.cwd)}` : "";
+          void shell
+            .apiFetch<{ diff?: string }>(`/api/workspace/diff${qs}`)
+            .then((res) => {
+              shell.setState?.({ gitDiff: typeof res?.diff === "string" ? res.diff : "", sideDiffError: "" } as any);
+              render();
+            })
+            .catch((err: any) => {
+              const status = Number(err?.status ?? 0);
+              const msg = String(err?.message || err || "Failed to refresh git diff.");
+              if (status === 401 || status === 403 || /\b(401|403)\b/.test(msg)) {
+                shell.setState?.({ gitDiff: "", sideDiffError: msg } as any);
+              } else {
+                shell.setState?.({ sideDiffError: msg } as any);
+              }
+              render();
+            })
+            .finally(() => {
+              refreshBtn.disabled = false;
+            });
+        });
+        headRow.appendChild(refreshBtn);
+      }
+      wrap.append(headRow, diffErrBox);
       wrap.appendChild(
         el("pre", {
           className: "pgc-side-pre",
@@ -254,8 +376,114 @@ export function mountCodingApp(
       );
       return wrap;
     }
+    if (paneId === "side:terminal") {
+      const termView = shell.getViews?.("inspector")?.find((v) => v.id === "pi.terminals.pane");
+      if (termView) {
+        termView.render(wrap, { shell, state: st });
+        return wrap;
+      }
+      wrap.appendChild(el("h4", { className: "pgc-side-heading", text: "Terminal" }));
+      const termStatus = el("div", { className: "pgc-muted" });
+      const openTermBtn = el("button", {
+        className: "pgc-btn pgc-btn-primary",
+        attrs: { type: "button" },
+        dataset: { codingOpenTerminal: "" },
+        text: "New terminal",
+      });
+      const canTerm = Boolean(shell.openTerminal || typeof shell.apiFetch === "function");
+      if (!canTerm) {
+        openTermBtn.disabled = true;
+        openTermBtn.title = "Terminals are unavailable in this shell";
+        termStatus.textContent = "Terminals are unavailable in this shell.";
+      } else {
+        openTermBtn.addEventListener("click", async () => {
+          openTermBtn.disabled = true;
+          termStatus.textContent = "Starting terminal…";
+          try {
+            if (shell.openTerminal) {
+              const res = await shell.openTerminal({ cwd: sessionCwd || st.cwd || undefined });
+              termStatus.textContent = `Opened terminal ${res?.id || ""}`.trim();
+            } else if (typeof shell.apiFetch === "function") {
+              const res = await shell.apiFetch<{ id?: string }>("/api/terminals", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ cwd: sessionCwd || st.cwd || "" }),
+              });
+              termStatus.textContent = `Opened terminal ${res?.id || ""}`.trim();
+            }
+          } catch (err: any) {
+            termStatus.textContent = String(err?.message || err || "Failed to open terminal.");
+          } finally {
+            openTermBtn.disabled = false;
+          }
+        });
+      }
+      wrap.append(openTermBtn, termStatus);
+      return wrap;
+    }
+    if (paneId.startsWith("mcp:")) {
+      const serverId = paneId.slice(4);
+      const srv = (st.mcpServers || []).find((m: any) => m?.id === serverId);
+      wrap.appendChild(el("h4", { className: "pgc-side-heading", text: srv?.name || serverId }));
+      const mcpErrBox = el("div", {
+        className: "pgc-error",
+        attrs: { role: "alert" },
+        dataset: { codingSideError: `mcp:${serverId}` },
+        text: typeof (st as any).sideMcpError === "string" ? (st as any).sideMcpError : "",
+      });
+      if (!mcpErrBox.textContent) mcpErrBox.hidden = true;
+      wrap.appendChild(mcpErrBox);
+      if (srv) {
+        wrap.appendChild(el("div", { className: "pgc-muted", text: `${srv.scope || "project"} · ${srv.transport || "stdio"}` }));
+        const toggleBtn = el("button", {
+          className: "pgc-btn pgc-btn-primary",
+          attrs: { type: "button" },
+          dataset: { codingMcpPaneToggle: serverId },
+          text: srv.enabled ? "Disable server" : "Enable server",
+        });
+        if (typeof shell.apiFetch !== "function") {
+          toggleBtn.disabled = true;
+          toggleBtn.title = "API client unavailable";
+        } else {
+          toggleBtn.addEventListener("click", async () => {
+            toggleBtn.disabled = true;
+            try {
+              const res = await shell.apiFetch<{ servers?: any[] }>(
+                `/api/mcp/servers/${encodeURIComponent(serverId)}/toggle`,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ enabled: !srv.enabled, scope: srv.scope, cwd: sessionCwd || st.cwd }),
+                }
+              );
+              if (Array.isArray(res?.servers)) {
+                shell.setState?.({ mcpServers: res.servers, sideMcpError: "" } as any);
+              } else {
+                shell.setState?.({ sideMcpError: "" } as any);
+              }
+              render();
+            } catch (err: any) {
+              const status = Number(err?.status ?? 0);
+              const msg = String(err?.message || err || "Failed to update MCP server.");
+              if (status === 401 || status === 403 || /\b(401|403)\b/.test(msg)) {
+                shell.setState?.({ mcpServers: [], sideMcpError: msg } as any);
+                render();
+              } else {
+                mcpErrBox.textContent = msg;
+                mcpErrBox.hidden = false;
+                toggleBtn.disabled = false;
+              }
+            }
+          });
+        }
+        wrap.appendChild(toggleBtn);
+      } else {
+        wrap.appendChild(el("div", { className: "pgc-muted", text: "MCP server metadata unavailable." }));
+      }
+      return wrap;
+    }
     wrap.appendChild(el("h4", { className: "pgc-side-heading", text: paneId.replace(/^[^:]+:/, "") }));
-    wrap.appendChild(el("div", { className: "pgc-muted", text: `Opened view: ${paneId}` }));
+    wrap.appendChild(el("div", { className: "pgc-muted", text: `View: ${paneId}` }));
     return wrap;
   };
 
@@ -331,7 +559,7 @@ export function mountCodingApp(
               onBack: () => settings.close(),
               onChangeOpensWith: (next) => store.setOpensWith(settingsTarget.id, next),
               onChangeInheritThings: (next) => store.setInheritThings(settingsTarget.id, next),
-              onRename: (next) => store.renameTarget(settingsTarget.id, next),
+              onRename: (next) => store.renameTarget(settingsTarget.id, next, settingsTarget.targetKind || settingsTarget.kind),
             }),
           ],
         })
@@ -754,6 +982,10 @@ export function mountCodingApp(
           onClose: () => setDialog(null),
           onCreate: (ws, kind, name) => store.model.createIn(ws, kind, name),
           onMoveWorkspace: (ws, targetParent) => store.model.moveWorkspace(ws, targetParent),
+          onMoveThing: (thing, fromWs, targetWs) =>
+            store.model.moveThing
+              ? store.model.moveThing(thing, fromWs, targetWs)
+              : Promise.reject(new Error("Move thing unavailable in this shell")),
         })
       );
     }

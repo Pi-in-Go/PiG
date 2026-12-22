@@ -383,8 +383,27 @@ export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelO
   expandOut.setAttribute("data-mentions-expanded", "");
   expandOut.hidden = true;
 
+  const errEl = el("p", "pfp-error");
+  errEl.setAttribute("role", "alert");
+  errEl.setAttribute("data-mentions-error", "");
+  errEl.hidden = true;
+
+  const setError = (err?: unknown) => {
+    if (!err) {
+      errEl.textContent = "";
+      errEl.hidden = true;
+      return;
+    }
+    errEl.textContent = errorTextOf(err);
+    errEl.hidden = false;
+  };
+
+  let expanding = false;
   const expandBtn = btn("Expand mentions", "pfp-btn pfp-btn-secondary", () => {
-    if (!opts.onExpand) return;
+    if (!opts.onExpand || expanding) return;
+    expanding = true;
+    expandBtn.disabled = true;
+    setError();
     opts.onExpand(input.value).then(
       (res) => {
         if (disposed) return;
@@ -392,10 +411,20 @@ export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelO
         expandOut.textContent = expandedText;
         expandOut.hidden = !expandedText;
       },
-      () => {},
-    );
+      (err) => {
+        if (disposed) return;
+        setError(err);
+      },
+    ).finally(() => {
+      expanding = false;
+      if (!disposed) expandBtn.disabled = false;
+    });
   });
   expandBtn.setAttribute("data-mentions-expand-btn", "");
+  if (!opts.onExpand) {
+    expandBtn.disabled = true;
+    expandBtn.title = "Mention expansion unavailable";
+  }
 
   const paintList = () => {
     const nodes: Node[] = [];
@@ -436,13 +465,17 @@ export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelO
       paintList();
       return;
     }
+    setError();
     opts.onLoad(query).then(
       (next) => {
         if (disposed) return;
         items = next;
         paintList();
       },
-      () => {},
+      (err) => {
+        if (disposed) return;
+        setError(err);
+      },
     );
   };
 
@@ -454,9 +487,12 @@ export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelO
 
   const bar = el("div", "pfp-row-bar");
   bar.append(input, expandBtn);
-  root.append(bar, list, chips, expandOut);
+  root.append(bar, errEl, list, chips, expandOut);
   replaceAll(container, root);
   paintList();
+  if (opts.onLoad && items.length === 0) {
+    refresh();
+  }
 
   return () => {
     disposed = true;

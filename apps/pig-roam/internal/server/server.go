@@ -153,7 +153,7 @@ func New(cfg Config) (*Server, error) {
 
 // Handler returns the HTTP handler for testing or embedding.
 func (s *Server) Handler() http.Handler {
-	return s.wrapAPIHostGuard(s.mux)
+	return s.wrapAPIHostGuard(s.wrapStaticPerf(s.mux))
 }
 func (s *Server) currentCWD() string {
 	s.cwdMu.RLock()
@@ -225,6 +225,7 @@ func (s *Server) Serve(ln net.Listener) error {
 // Shutdown cancels active harness runs and gracefully shuts down the HTTP server.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.cancelAllRuns()
+	s.closeOAuthManager()
 	s.runner.Stop("")
 	s.terminals.closeAll()
 	err := s.http.Shutdown(ctx)
@@ -387,6 +388,9 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/secrets", AudienceOwner, s.guardMutation(s.handleSecrets))
 	s.registerRoute("/api/providers", AudienceOwner, s.guardMutation(s.handleProviders))
 	s.registerRoute("/api/providers/detected", AudienceOwner, s.handleProvidersDetected)
+	s.registerRoute("/api/providers/oauth/flows", AudienceOwner, s.handleProviderOAuthFlows)
+	s.registerRoute("/api/providers/oauth/start", AudienceOwner, s.guardMutation(s.handleProviderOAuthStart))
+	s.registerRoute("/api/providers/oauth/attempts/", AudienceOwner, s.guardMutation(s.handleProviderOAuthAttempt))
 	s.registerRoute("/api/things", AudienceOwner, s.guardMutation(s.handleThings))
 	s.registerRoute("/api/things/", AudienceOwner, s.guardMutation(s.handleThings))
 	s.registerRoute("/api/coding/projects", AudienceOwner, s.guardMutation(s.handleCodingProjects))
@@ -430,6 +434,8 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/p4/backup/commands", AudienceOwner, s.handleP4BackupCommands)
 	s.registerRoute("/api/p4/subagents/tasks", AudienceOwner, s.handleP4SubagentsTasks)
 	s.registerRoute("/api/p4/sign-in/summary", AudienceSignedIn, s.handleP4SignInSummary)
+	s.registerRoute("/api/roam/prompt/settings", AudienceOwner, s.guardMutation(s.handleRoamPromptSettings))
+	s.registerRoute("/api/roam/people/end-sign-ins", AudienceOwner, s.guardMutation(s.handleRoamEndPersonSignIns))
 }
 
 func (s *Server) getChordProxy() (*httputil.ReverseProxy, string) {

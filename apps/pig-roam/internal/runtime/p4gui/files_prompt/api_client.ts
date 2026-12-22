@@ -14,6 +14,7 @@
 // - GET/PUT /api/preferences -> { version, theme, density, locale, notifications, updatedAt? }
 
 import type {
+  AgentsFilesSwitches,
   FileEntry,
   FilesClient,
   FilesCursor,
@@ -22,6 +23,7 @@ import type {
   PreferencesDocResponse,
   PromptContextData,
   ShellLike,
+  TwoSwitches,
   WorkspacePromptSourcesResponse,
 } from "./types.ts";
 import { baseNameOf, isAuthOrForbiddenError, workspaceDownloadUrl } from "./types.ts";
@@ -331,6 +333,91 @@ export async function fetchWorkspacePromptSources(
     skills: Array.isArray(res?.skills) ? res.skills : [],
     templates: Array.isArray(res?.templates) ? res.templates : [],
     counts: res?.counts && typeof res.counts === "object" ? res.counts : {},
+  };
+}
+
+export interface PromptSettingsDoc {
+  readonly scope: string;
+  readonly cwd: string;
+  readonly instructions: string;
+  readonly agentsFiles: AgentsFilesSwitches;
+  readonly skills: TwoSwitches;
+  readonly templates: TwoSwitches;
+  readonly updatedAt?: string;
+}
+
+export async function fetchPromptSettings(shell: ShellLike, cwdOverride?: string): Promise<PromptSettingsDoc> {
+  if (!shell.apiFetch) {
+    return {
+      scope: "global",
+      cwd: cwdOverride || "",
+      instructions: String(shell.getState?.()?.instructions ?? ""),
+      agentsFiles: { serverGlobal: true, machineGlobal: true, workingFolder: true },
+      skills: { user: true, project: true },
+      templates: { user: true, project: true },
+    };
+  }
+  const cwd = cwdOverride || shell.getState?.()?.cwd || "";
+  const qs = cwd ? `?cwd=${encodeURIComponent(cwd)}` : "";
+  const res = await shell.apiFetch<any>(`/api/roam/prompt/settings${qs}`);
+  return {
+    scope: String(res?.scope ?? "global"),
+    cwd: String(res?.cwd ?? cwd),
+    instructions: String(res?.instructions ?? ""),
+    agentsFiles: {
+      serverGlobal: res?.agentsFiles?.serverGlobal !== false,
+      machineGlobal: res?.agentsFiles?.machineGlobal !== false,
+      workingFolder: res?.agentsFiles?.workingFolder !== false,
+    },
+    skills: {
+      user: res?.skills?.user !== false,
+      project: res?.skills?.project !== false,
+    },
+    templates: {
+      user: res?.templates?.user !== false,
+      project: res?.templates?.project !== false,
+    },
+    ...(res?.updatedAt ? { updatedAt: String(res.updatedAt) } : {}),
+  };
+}
+
+export async function savePromptSettings(
+  shell: ShellLike,
+  patch: Partial<{
+    instructions: string;
+    agentsFiles: AgentsFilesSwitches;
+    skills: TwoSwitches;
+    templates: TwoSwitches;
+  }>,
+  cwdOverride?: string,
+): Promise<PromptSettingsDoc> {
+  if (!shell.apiFetch) {
+    throw new Error("API client unavailable");
+  }
+  const cwd = cwdOverride || shell.getState?.()?.cwd || "";
+  const res = await shell.apiFetch<any>("/api/roam/prompt/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cwd: cwd || undefined, ...patch }),
+  });
+  return {
+    scope: String(res?.scope ?? "global"),
+    cwd: String(res?.cwd ?? cwd),
+    instructions: String(res?.instructions ?? ""),
+    agentsFiles: {
+      serverGlobal: res?.agentsFiles?.serverGlobal !== false,
+      machineGlobal: res?.agentsFiles?.machineGlobal !== false,
+      workingFolder: res?.agentsFiles?.workingFolder !== false,
+    },
+    skills: {
+      user: res?.skills?.user !== false,
+      project: res?.skills?.project !== false,
+    },
+    templates: {
+      user: res?.templates?.user !== false,
+      project: res?.templates?.project !== false,
+    },
+    ...(res?.updatedAt ? { updatedAt: String(res.updatedAt) } : {}),
   };
 }
 

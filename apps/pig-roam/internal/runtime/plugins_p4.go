@@ -135,66 +135,6 @@ registerTranslations({
 	},
 });
 
-const THEME_KEY = "pig-roam.theme";
-
-const PIG_THEMES: Record<"dark" | "light", Record<string, string>> = {
-	dark: {
-		"--bg": "#101c1a",
-		"--bg-elev": "#172824",
-		"--bg-panel": "#172824",
-		"--bg-hover": "#1d342b",
-		"--bg-active": "#1d342b",
-		"--border": "#30463e",
-		"--border-strong": "#3f574e",
-		"--text": "#e8f4f0",
-		"--text-muted": "#a0b5ac",
-		"--text-dim": "#7f958c",
-		"--accent": "#25c99b",
-		"--on-accent": "#101c1a",
-		"--accent-soft": "rgba(37, 201, 155, 0.16)",
-	},
-	light: {
-		"--bg": "#ffffff",
-		"--bg-elev": "#eef4f1",
-		"--bg-panel": "#f3f7f5",
-		"--bg-hover": "#e4eee9",
-		"--bg-active": "#dce8e2",
-		"--border": "#dce5e0",
-		"--border-strong": "#b4c5be",
-		"--text": "#18302c",
-		"--text-muted": "#52645e",
-		"--text-dim": "#6f827b",
-		"--accent": "#008567",
-		"--on-accent": "#ffffff",
-		"--accent-soft": "rgba(0, 133, 103, 0.12)",
-	},
-};
-
-function resolveTheme(): "dark" | "light" {
-	try {
-		const saved = localStorage.getItem(THEME_KEY);
-		if (saved === "light" || saved === "dark") return saved;
-	} catch {}
-	return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
-		? "light"
-		: "dark";
-}
-
-function applyThemeTokens(mode: "dark" | "light"): void {
-	document.documentElement.setAttribute("data-theme", mode);
-	const tokens = PIG_THEMES[mode];
-	for (const [k, v] of Object.entries(tokens)) {
-		document.documentElement.style.setProperty(k, v);
-	}
-	const sh = getShell();
-	if (sh && typeof sh.registerTheme === "function") {
-		sh.registerTheme(tokens);
-	}
-	try {
-		localStorage.setItem(THEME_KEY, mode);
-	} catch {}
-}
-
 export default defineFacet(() => {
 	return registerView({
 		id: "pig-roam.chrome.topbar",
@@ -203,29 +143,22 @@ export default defineFacet(() => {
 		order: 10,
 		render(el: HTMLElement) {
 			const sh = getShell();
-			let theme = resolveTheme();
-			applyThemeTokens(theme);
+			let theme = sh.getState().theme;
 
-			el.innerHTML = "";
+			el.replaceChildren();
 			const bar = document.createElement("header");
 			bar.className = "pig-roam-chrome-bar";
-			const isMacDesktop = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent || "") && !/Chrome|Firefox/i.test(navigator.userAgent || "");
-			bar.style.cssText =
-				"display:flex;align-items:center;justify-content:space-between;gap:8px;" +
-				"height:64px;padding:0 16px 0 " + (isMacDesktop ? "78px" : "16px") + ";" +
-				"background:var(--bg-elev);border-bottom:1px solid var(--border);" +
-				"flex-shrink:0;user-select:none;overflow:hidden;-webkit-app-region:drag;";
+			bar.classList.toggle("roam-legacy-inset", typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent || "") && !/Chrome|Firefox/i.test(navigator.userAgent || ""));
+			bar.classList.add("roam-legacy-bar");
 			const left = document.createElement("div");
-			left.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;flex:1;overflow:hidden;-webkit-app-region:no-drag;";
+			left.classList.add("roam-legacy-left");
 
 			const drawerBtn = document.createElement("button");
 			drawerBtn.type = "button";
 			drawerBtn.className = "pig-roam-btn pig-roam-mobile-toggle";
 			drawerBtn.textContent = "☰";
 			drawerBtn.title = "Toggle sessions sidebar";
-			drawerBtn.style.cssText =
-				"background:transparent;color:var(--text-muted);border:1px solid transparent;" +
-				"border-radius:7px;padding:3px 7px;cursor:pointer;font-size:13px;line-height:1;flex-shrink:0;";
+			drawerBtn.classList.add("roam-legacy-drawer-btn");
 			drawerBtn.onclick = () => {
 				window.dispatchEvent(new CustomEvent("pig-roam:toggle-sidebar"));
 			};
@@ -234,9 +167,7 @@ export default defineFacet(() => {
 			brand.type = "button";
 			brand.setAttribute("data-pig-roam-brand", "1");
 			brand.title = "Go to Home";
-			brand.style.cssText =
-				"display:inline-flex;align-items:center;gap:7px;cursor:pointer;flex-shrink:0;" +
-				"background:transparent;border:0;padding:2px 4px;border-radius:7px;color:var(--text);";
+			brand.classList.add("roam-legacy-brand");
 			brand.onclick = () => {
 				if (sh && typeof sh.setRoute === "function") {
 					sh.setRoute("home");
@@ -249,18 +180,16 @@ export default defineFacet(() => {
 			logo.alt = "PiG Roam";
 			logo.width = 22;
 			logo.height = 22;
-			logo.style.cssText = "image-rendering:pixelated;border-radius:5px;display:block;";
+			logo.classList.add("roam-legacy-logo");
 			const title = document.createElement("span");
 			title.textContent = "PiG Roam";
-			title.style.cssText = "font-weight:700;font-size:14.5px;letter-spacing:-0.015em;color:var(--text);";
+			title.classList.add("roam-legacy-title");
 			brand.append(logo, title);
 
 			// App Switcher (WorkspaceSwitcher parity: Home / Coding / Admin)
 			const switcher = document.createElement("nav");
 			switcher.setAttribute("aria-label", "App switcher");
-			switcher.style.cssText =
-				"display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:8px;" +
-				"background:var(--bg);border:1px solid var(--border);flex-shrink:0;";
+			switcher.classList.add("roam-legacy-switcher");
 			const routes: Array<{ id: "home" | "coding" | "admin"; label: string }> = [
 				{ id: "home", label: "Home" },
 				{ id: "coding", label: "Coding" },
@@ -271,9 +200,7 @@ export default defineFacet(() => {
 				const btn = document.createElement("button");
 				btn.type = "button";
 				btn.textContent = r.label;
-				btn.style.cssText =
-					"border:0;border-radius:6px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;" +
-					"background:transparent;color:var(--text-muted);line-height:1.3;";
+				btn.classList.add("roam-legacy-route");
 				btn.onclick = () => {
 					if (sh && typeof sh.setRoute === "function") {
 						sh.setRoute(r.id);
@@ -288,16 +215,14 @@ export default defineFacet(() => {
 			// Breadcrumb (hidden on Home)
 			const breadcrumb = document.createElement("div");
 			breadcrumb.className = "pig-roam-breadcrumb";
-			breadcrumb.style.cssText =
-				"display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;" +
-				"font-size:12px;color:var(--text-muted);white-space:nowrap;";
+			breadcrumb.classList.add("roam-legacy-breadcrumb");
 			const crumbSep1 = document.createElement("span");
 			crumbSep1.textContent = "/";
-			crumbSep1.style.color = "var(--text-dim)";
+			crumbSep1.className = "roam-legacy-separator";
 			const crumbApp = document.createElement("button");
 			crumbApp.type = "button";
 			crumbApp.textContent = "Coding";
-			crumbApp.style.cssText = "border:0;background:transparent;padding:0;color:var(--text-muted);font-weight:500;flex-shrink:0;cursor:pointer;font-size:inherit;";
+			crumbApp.classList.add("roam-legacy-crumb-app");
 			crumbApp.onclick = () => {
 				if (sh && typeof sh.setRoute === "function") {
 					sh.setRoute(crumbApp.textContent === "Admin" ? "admin" : "coding");
@@ -305,31 +230,28 @@ export default defineFacet(() => {
 			};
 			const crumbSep2 = document.createElement("span");
 			crumbSep2.textContent = "/";
-			crumbSep2.style.color = "var(--text-dim)";
+			crumbSep2.className = "roam-legacy-separator";
 			const crumbTitle = document.createElement("button");
 			crumbTitle.type = "button";
 			crumbTitle.className = "pig-roam-session-badge";
 			crumbTitle.textContent = "New session";
-			crumbTitle.style.cssText =
-				"border:0;background:transparent;padding:0;cursor:pointer;font-size:inherit;" +
-				"color:var(--text);font-weight:500;min-width:0;max-width:260px;" +
-				"overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+			crumbTitle.classList.add("roam-legacy-crumb-title");
 			breadcrumb.append(crumbSep1, crumbApp, crumbSep2, crumbTitle);
 
 			// Extensible top-bar toolbar slot (plugins contribute pills/buttons here)
 			const toolbarSlot = document.createElement("div");
 			toolbarSlot.className = "pig-roam-chrome-toolbar-slot";
-			toolbarSlot.style.cssText = "display:inline-flex;align-items:center;gap:6px;flex-shrink:0;";
+			toolbarSlot.classList.add("roam-legacy-toolbar-slot");
 			const toolbarCleanups: Array<() => void> = [];
 			const mountToolbarItems = () => {
 				for (const fn of toolbarCleanups.splice(0)) {
 					try { fn(); } catch {}
 				}
-				toolbarSlot.innerHTML = "";
+				toolbarSlot.replaceChildren();
 				const items = sh && typeof sh.getChromeToolbarItems === "function" ? sh.getChromeToolbarItems() : [];
 				for (const item of items) {
 					const host = document.createElement("div");
-					host.style.cssText = "display:inline-flex;align-items:center;";
+					host.classList.add("roam-legacy-host");
 					host.dataset.toolbarItemId = item.id;
 					toolbarSlot.append(host);
 					try {
@@ -342,20 +264,16 @@ export default defineFacet(() => {
 
 			left.append(drawerBtn, brand, switcher, toolbarSlot, breadcrumb);
 			const right = document.createElement("div");
-			right.style.cssText = "display:flex;align-items:center;gap:6px;flex-shrink:0;-webkit-app-region:no-drag;";
+			right.classList.add("roam-legacy-right");
 
 			// Plugins / Apply chip (keeps "Live Reload" in title for test contract & clarity)
 			const reloadBtn = document.createElement("button");
 			reloadBtn.type = "button";
 			reloadBtn.dataset.pigRoamApplyPill = "";
 			reloadBtn.title = "Live Reload — Run pig-roam apply to hot-reload Chord plugins";
-			reloadBtn.style.cssText =
-				"display:inline-flex;align-items:center;gap:6px;background:var(--bg);color:var(--text);" +
-				"border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:11.5px;" +
-				"font-weight:600;cursor:pointer;line-height:1.3;";
+			reloadBtn.classList.add("roam-legacy-reload-btn");
 			const reloadDot = document.createElement("span");
-			reloadDot.style.cssText =
-				"width:7px;height:7px;border-radius:999px;background:var(--accent);flex-shrink:0;";
+			reloadDot.classList.add("roam-legacy-dot");
 			const reloadLabel = document.createElement("span");
 			reloadLabel.textContent = "Plugins · Apply";
 			reloadBtn.append(reloadDot, reloadLabel);
@@ -388,41 +306,27 @@ export default defineFacet(() => {
 			connChip.setAttribute("aria-live", "polite");
 			connChip.dataset.connection = "connected";
 			connChip.title = "Connected to local PiG Roam Chord runtime";
-			connChip.style.cssText =
-				"display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;" +
-				"font-size:11.5px;color:var(--text-muted);background:transparent;";
+			connChip.classList.add("roam-legacy-conn-chip");
 			const connDot = document.createElement("span");
-			connDot.style.cssText =
-				"width:7px;height:7px;border-radius:999px;background:var(--accent);flex-shrink:0;";
+			connDot.classList.add("roam-legacy-dot");
 			const connText = document.createElement("span");
 			connText.textContent = "Connected";
 			connChip.append(connDot, connText);
 			const themeBtn = document.createElement("button");
 			themeBtn.type = "button";
-			themeBtn.style.cssText =
-				"background:var(--bg);color:var(--text-muted);border:1px solid var(--border);" +
-				"border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:600;cursor:pointer;";
+			themeBtn.classList.add("roam-legacy-button");
 			const syncThemeLabel = () => {
 				themeBtn.textContent = theme === "dark" ? "Light" : "Dark";
 				themeBtn.title = theme === "dark" ? "Switch to pig.light" : "Switch to pig.dark";
 			};
 			syncThemeLabel();
-			themeBtn.onclick = () => {
-				theme = theme === "dark" ? "light" : "dark";
-				applyThemeTokens(theme);
-				if (sh && typeof sh.setState === "function") {
-					sh.setState({ theme });
-				}
-				syncThemeLabel();
-			};
+			themeBtn.onclick = () => sh.toggleTheme();
 
 			const inspectorBtn = document.createElement("button");
 			inspectorBtn.type = "button";
 			inspectorBtn.dataset.pigRoamInspectorBtn = "";
 			inspectorBtn.textContent = "Inspector";
-			inspectorBtn.style.cssText =
-				"background:var(--bg);color:var(--text-muted);border:1px solid var(--border);" +
-				"border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:600;cursor:pointer;";
+			inspectorBtn.classList.add("roam-legacy-button");
 			inspectorBtn.onclick = () => {
 				window.dispatchEvent(new CustomEvent("pig-roam:toggle-inspector"));
 			};
@@ -439,9 +343,7 @@ export default defineFacet(() => {
 				signOutBtn.dataset.accountSignOut = "";
 				signOutBtn.textContent = "Sign out";
 				signOutBtn.title = "Revoke this remote session and sign out";
-				signOutBtn.style.cssText =
-					"background:var(--bg);color:var(--text-muted);border:1px solid var(--border);" +
-					"border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:600;cursor:pointer;";
+				signOutBtn.classList.add("roam-legacy-button");
 				signOutErrEl = document.createElement("p");
 				signOutErrEl.className = "pg-sign-out-error";
 				signOutErrEl.setAttribute("role", "alert");
@@ -481,11 +383,9 @@ export default defineFacet(() => {
 			meBtn.dataset.accountMe = "";
 			meBtn.textContent = "Your page";
 			meBtn.title = "Your page (/me)";
-			meBtn.style.cssText =
-				"background:var(--bg);color:var(--text-muted);border:1px solid var(--border);" +
-				"border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:600;cursor:pointer;";
+			meBtn.classList.add("roam-legacy-button");
 			meBtn.onclick = () => {
-				shell.setRoute("me");
+				sh.setRoute("me");
 			};
 
 			const accountMenuWrap = document.createElement("div");
@@ -511,7 +411,7 @@ export default defineFacet(() => {
 			accountMeLink.onclick = () => {
 				accountPop.hidden = true;
 				accountBtn.setAttribute("aria-expanded", "false");
-				shell.setRoute("me");
+				sh.setRoute("me");
 			};
 			accountPop.append(accountHead, accountMeLink);
 			accountBtn.onclick = () => {
@@ -556,29 +456,23 @@ export default defineFacet(() => {
 				const activeTabKey = isHome ? "home" : (isAdmin ? "admin" : "coding");
 
 				if (st.theme === "dark" || st.theme === "light") {
-					if (theme !== st.theme) {
-						theme = st.theme;
-						applyThemeTokens(theme);
-					}
+					theme = st.theme;
 					syncThemeLabel();
 				}
 
-				drawerBtn.style.display = isHome || isAdmin ? "none" : "inline-flex";
-				inspectorBtn.style.display = isHome ? "none" : "inline-flex";
-				breadcrumb.style.display = isHome ? "none" : "flex";
+				drawerBtn.hidden = isHome || isAdmin;
+				inspectorBtn.hidden = isHome;
+				breadcrumb.hidden = isHome;
 				for (const [id, btn] of routeBtns.entries()) {
 					const on = id === activeTabKey;
-					btn.style.background = on ? "var(--bg-hover)" : "transparent";
-					btn.style.color = on ? "var(--accent)" : "var(--text-muted)";
+					btn.setAttribute("aria-current", on ? "page" : "false");
 				}
 				if (isAdmin) {
 					crumbApp.textContent = "Admin";
-					crumbSep2.style.display = "none";
-					crumbTitle.style.display = "none";
+					crumbSep2.hidden = crumbTitle.hidden = true;
 				} else {
 					crumbApp.textContent = "Coding";
-					crumbSep2.style.display = "inline";
-					crumbTitle.style.display = "inline";
+					crumbSep2.hidden = crumbTitle.hidden = false;
 					if (st.activeDurableId) {
 						const rawTitle = (st.activeSessionTitle && String(st.activeSessionTitle)) ||
 							("Durable " + String(st.activeDurableId).slice(0, 8));
@@ -605,22 +499,16 @@ export default defineFacet(() => {
 				const dirtyList = st.runtime && Array.isArray(st.runtime.dirtyPlugins)
 					? st.runtime.dirtyPlugins
 					: [];
-				reloadDot.style.background = dirtyList.length > 0
-					? "var(--warn, #f0c674)"
-					: (chordActive ? "var(--accent)" : "var(--text-dim)");
-				connDot.style.background = chordActive ? "var(--accent)" : "var(--text-dim)";
+				reloadBtn.classList.toggle("roam-legacy-dirty", dirtyList.length > 0);
+				bar.classList.toggle("roam-legacy-offline", !chordActive);
 				connText.textContent = chordActive ? "Connected" : "Offline";
 				connChip.dataset.connection = chordActive ? "connected" : "offline";
 				connChip.setAttribute("aria-label", chordActive ? "Connected" : "Offline");
 				if (!reloadBtn.disabled) {
 					if (dirtyList.length > 0) {
 						reloadLabel.textContent = "Apply (" + dirtyList.length + ")";
-						reloadBtn.style.borderColor = "var(--accent)";
-						reloadBtn.style.color = "var(--accent)";
 					} else {
 						reloadLabel.textContent = (pluginCount > 0 ? pluginCount + " plugins" : "Plugins") + " · Apply";
-						reloadBtn.style.borderColor = "var(--border)";
-						reloadBtn.style.color = "var(--text)";
 					}
 				}
 			};
@@ -644,7 +532,7 @@ export default defineFacet(() => {
 				}
 				window.removeEventListener("pig-roam:registry-changed", onRegistryChanged);
 				if (typeof unsub === "function") unsub();
-				el.innerHTML = "";
+				el.replaceChildren();
 			};
 		},
 	});
@@ -724,7 +612,7 @@ export default defineFacet(() => {
 			const state = loadGrid();
 			let mobileDrawerOpen = false;
 
-			el.innerHTML = "";
+			el.replaceChildren();
 			const frame = document.createElement("div");
 			frame.className = "pig-roam-app-frame";
 			frame.style.cssText =
@@ -882,7 +770,7 @@ export default defineFacet(() => {
 				window.removeEventListener("keydown", onDrawerKeyDown);
 				window.removeEventListener("resize", onResize);
 				if (typeof unsub === "function") unsub();
-				el.innerHTML = "";
+				el.replaceChildren();
 			};
 		},
 	});
@@ -951,7 +839,7 @@ export default defineFacet(() => {
 		order: 10,
 		render(el: HTMLElement) {
 			const sh = getShell();
-			el.innerHTML = "";
+			el.replaceChildren();
 			el.style.cssText = "width:100%;min-height:100%;display:flex;flex-direction:column;background:var(--bg);";
 
 			const container = document.createElement("div");
@@ -1194,7 +1082,7 @@ export default defineFacet(() => {
 			const renderRecent = (st: any) => {
 				if (disposed) return;
 				lastState = st;
-				recentList.innerHTML = "";
+				recentList.replaceChildren();
 				const q = recentSearch.value.trim().toLowerCase();
 				const items: Array<{ id: string; label: string; meta: string; searchText: string; pinned: boolean; onClick: () => void }> = [];
 				const models = Array.isArray(st?.models) ? st.models : [];
@@ -1312,7 +1200,7 @@ export default defineFacet(() => {
 			return () => {
 				disposed = true;
 				if (typeof unsub === "function") unsub();
-				el.innerHTML = "";
+				el.replaceChildren();
 			};
 		},
 	});
@@ -1475,7 +1363,7 @@ export default defineFacet(() => {
 		order: 10,
 		render(el: HTMLElement) {
 			const sh = getShell();
-			el.innerHTML = "";
+			el.replaceChildren();
 
 			const header = document.createElement("div");
 			header.style.cssText =
@@ -1920,7 +1808,7 @@ export default defineFacet(() => {
 			const renderList = () => {
 				if (disposed) return;
 				const q = search.value.trim().toLowerCase();
-				list.innerHTML = "";
+				list.replaceChildren();
 				let shown = 0;
 				let totalSessions = durableConvs.length;
 				for (const g of groups) {
@@ -2662,7 +2550,7 @@ export default defineFacet(() => {
 				window.removeEventListener("pig-roam:workspace-changed", onWorkspaceChanged);
 				window.removeEventListener("pig-roam:registry-changed", onSidebarRegistry);
 				el.removeEventListener("keydown", onSidebarKeydown);
-				el.innerHTML = "";
+				el.replaceChildren();
 			};
 		},
 	});
@@ -2744,7 +2632,7 @@ export default defineFacet(() => {
 		order: 10,
 		render(el: HTMLElement) {
 			const sh = getShell();
-			el.innerHTML = "";
+			el.replaceChildren();
 
 			const tabBar = document.createElement("div");
 			tabBar.style.cssText =
@@ -2796,7 +2684,7 @@ export default defineFacet(() => {
 				}
 			};
 			const rebuildTabBar = () => {
-				tabBar.innerHTML = "";
+				tabBar.replaceChildren();
 				buttons.clear();
 				const allTabs = getAllTabs();
 				if (!allTabs.some((t) => t.id === activeTab)) {
@@ -2849,7 +2737,7 @@ export default defineFacet(() => {
 				const q = cwd ? "?cwd=" + encodeURIComponent(cwd) : "";
 				const data = await fetchJSON("/api/workspace/files" + q);
 				if (disposed) return;
-				body.innerHTML = "";
+				body.replaceChildren();
 
 				const searchInput = document.createElement("input");
 				searchInput.type = "search";
@@ -2869,7 +2757,7 @@ export default defineFacet(() => {
 						try { activePreviewDispose(); } catch {}
 						activePreviewDispose = null;
 					}
-					previewWrap.innerHTML = "";
+					previewWrap.replaceChildren();
 					const handle = createFilePreview({
 						path: filePath,
 						cwd: cwd || undefined,
@@ -2883,7 +2771,7 @@ export default defineFacet(() => {
 				const files: any[] = Array.isArray(data?.files) ? data.files : [];
 
 				const renderFileList = (filterText: string) => {
-					list.innerHTML = "";
+					list.replaceChildren();
 					const needle = filterText.trim().toLowerCase();
 					const matching = needle
 						? files.filter((f: any) => String(f?.path || "").toLowerCase().includes(needle))
@@ -2925,7 +2813,7 @@ export default defineFacet(() => {
 			const renderPlugins = async () => {
 				const [rt, pl] = await Promise.all([fetchJSON("/api/runtime"), fetchJSON("/api/plugins")]);
 				if (disposed) return;
-				body.innerHTML = "";
+				body.replaceChildren();
 
 				const summary = document.createElement("div");
 				summary.style.cssText =
@@ -3056,7 +2944,7 @@ export default defineFacet(() => {
 			const renderBackends = async () => {
 				const data = await fetchJSON("/api/fleet");
 				if (disposed) return;
-				body.innerHTML = "";
+				body.replaceChildren();
 				const harnesses = Array.isArray(data?.harnesses) ? data.harnesses : [];
 				if (harnesses.length === 0) {
 					body.textContent = "No pig-* binaries detected in ~/.local/bin.";
@@ -3095,7 +2983,7 @@ export default defineFacet(() => {
 					} else {
 						const match = getAllTabs().find((t) => t.id === activeTab && t.pluginTab);
 						if (match && match.pluginTab && typeof match.pluginTab.render === "function") {
-							body.innerHTML = "";
+							body.replaceChildren();
 							const cleanup = match.pluginTab.render(body, { shell: sh, cwd: currentCWD() });
 							if (typeof cleanup === "function") activePluginCleanup = cleanup;
 						} else {
@@ -3141,7 +3029,7 @@ export default defineFacet(() => {
 				window.removeEventListener("pig-roam:coding-tab", onCodingTab);
 				window.removeEventListener("pig-roam:registry-changed", onTabsRegistry);
 				window.removeEventListener("pig-roam:workspace-changed", onWorkspaceChanged);
-				el.innerHTML = "";
+				el.replaceChildren();
 			};
 		},
 	});
@@ -3293,14 +3181,6 @@ function notifyTranscript(): void {
 	} else {
 		flush();
 	}
-}
-
-function escapeHTML(raw: string): string {
-	return raw
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;");
 }
 
 // apps/p4/plugins/transcript/quote-text.ts (1b51f64c7). Offsets are UTF-16.
@@ -3495,155 +3375,138 @@ function isMarker(char: string | undefined): boolean {
 	return char === "*" || char === "_";
 }
 
-function renderBasicMarkdown(text: string): string {
-	const normalized = text.replace(/\r\n/g, "\n");
-	const codeBlocks: string[] = [];
-	const inlineCodes: string[] = [];
+function transcriptIcon(path: string, size = 16): SVGSVGElement {
+	const ns = "http://www.w3.org/2000/svg";
+	const svg = document.createElementNS(ns, "svg");
+	svg.setAttribute("viewBox", "0 0 24 24");
+	svg.setAttribute("width", String(size));
+	svg.setAttribute("height", String(size));
+	svg.setAttribute("aria-hidden", "true");
+	svg.setAttribute("fill", "none");
+	svg.setAttribute("stroke", "currentColor");
+	svg.setAttribute("stroke-width", "2");
+	svg.setAttribute("stroke-linecap", "round");
+	svg.setAttribute("stroke-linejoin", "round");
+	const shape = document.createElementNS(ns, "path");
+	shape.setAttribute("d", path);
+	svg.appendChild(shape);
+	return svg;
+}
 
-	const withCodeBlocks = escapeHTML(normalized).replace(
-		/` + "```" + `([a-zA-Z0-9_-]*)[ \t]*\n?([\s\S]*?)` + "```" + `/g,
-		(_m, lang, code) => {
-			const idx = codeBlocks.length;
-			const trimmedCode = String(code).replace(/\n$/, "");
-			const cls = lang ? ' class="language-' + lang + '"' : "";
-			const copyBtnHTML = '<button type="button" class="pg-code-copy" title="Copy code block">Copy</button>';
-			codeBlocks.push('<pre class="pg-code">' + copyBtnHTML + '<code' + cls + ">" + trimmedCode + "</code></pre>");
-			return "\n@@CB" + idx + "@@\n";
-		},
-	);
-
-	const withInlineCodes = withCodeBlocks.replace(/` + "`([^`\\n]+)`" + `/g, (_m, code) => {
-		const idx = inlineCodes.length;
-		inlineCodes.push("<code>" + code + "</code>");
-		return "@@IC" + idx + "@@";
-	});
-
-	const formatInline = (s: string): string =>
-		s
-			.replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-			.replace(/~~([^~]+)~~/g, "<del>$1</del>")
-			.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-			.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>")
-			.replace(/(^|[^_])_([^_\n]+)_(?!_)/g, "$1<em>$2</em>");
-	const lines = withInlineCodes.split("\n");
-	const out: string[] = [];
-	let i = 0;
-	while (i < lines.length) {
-		const line = lines[i];
-		const cbMatch = line.match(/^@@CB(\d+)@@$/);
-		if (cbMatch) {
-			out.push(line);
-			i++;
-			continue;
+function renderBasicMarkdown(text: string): DocumentFragment {
+	const out = document.createDocumentFragment();
+	const inline = (parent: HTMLElement, value: string, depth = 0) => {
+		if (depth > 4) {
+			parent.append(value);
+			return;
 		}
-		if (/^(?:---+|\*\*\*+|___+)\s*$/.test(line.trim())) {
-			out.push("<hr>");
-			i++;
-			continue;
-		}
-		const h3 = line.match(/^###\s+(.+)$/);
-		if (h3) {
-			out.push("<h4>" + formatInline(h3[1]) + "</h4>");
-			i++;
-			continue;
-		}
-		const h2 = line.match(/^##\s+(.+)$/);
-		if (h2) {
-			out.push("<h3>" + formatInline(h2[1]) + "</h3>");
-			i++;
-			continue;
-		}
-		const h1 = line.match(/^#\s+(.+)$/);
-		if (h1) {
-			out.push("<h2>" + formatInline(h1[1]) + "</h2>");
-			i++;
-			continue;
-		}
-		// GFM pipe tables (upstream stand-ins/markdown.tsx tableOf)
-		if (
-			line.includes("|") &&
-			i + 1 < lines.length &&
-			/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(lines[i + 1])
-		) {
-			const splitRow = (r: string) =>
-				r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
-			const headers = splitRow(line);
-			const aligns = splitRow(lines[i + 1]).map((sep) => {
-				const l = sep.startsWith(":");
-				const r = sep.endsWith(":");
-				return l && r ? "center" : r ? "right" : l ? "left" : "";
-			});
-			i += 2;
-			const rows: string[][] = [];
-			while (i < lines.length && lines[i].includes("|") && lines[i].trim() !== "") {
-				rows.push(splitRow(lines[i]));
-				i++;
+		const tokens = /\x60([^\x60\n]+)\x60|\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|~~([^~]+)~~|\*\*([^*]+)\*\*|\*([^*]+)\*|_([^_]+)_/g;
+		let at = 0;
+		for (const match of value.matchAll(tokens)) {
+			const [raw, code, label, url, deleted, strong, star, under] = match;
+			const start = match.index!;
+			if (start > at) parent.append(value.slice(at, start));
+			if (code !== undefined) {
+				const node = document.createElement("code");
+				node.textContent = code;
+				parent.append(node);
+			} else if (url) {
+				const link = document.createElement("a");
+				link.href = url;
+				link.target = "_blank";
+				link.rel = "noopener noreferrer";
+				inline(link, label, depth + 1);
+				parent.append(link);
+			} else {
+				const node = document.createElement(deleted ? "del" : strong ? "strong" : "em");
+				inline(node, deleted ?? strong ?? star ?? under, depth + 1);
+				parent.append(node);
 			}
-			const ths = headers
-				.map((h, idx) => "<th" + (aligns[idx] ? ' data-align="' + aligns[idx] + '"' : "") + ">" + formatInline(h) + "</th>")
-				.join("");
-			const trs = rows
-				.map(
-					(r) =>
-						"<tr>" +
-						r
-							.map((c, idx) => "<td" + (aligns[idx] ? ' data-align="' + aligns[idx] + '"' : "") + ">" + formatInline(c) + "</td>")
-							.join("") +
-						"</tr>",
-				)
-				.join("");
-			out.push("<table><thead><tr>" + ths + "</tr></thead><tbody>" + trs + "</tbody></table>");
-			continue;
+			at = start + raw.length;
 		}
-		if (/^&gt;\s?/.test(line)) {
-			const qLines: string[] = [];
-			while (i < lines.length && /^&gt;\s?/.test(lines[i])) {
-				qLines.push(formatInline(lines[i].replace(/^&gt;\s?/, "")));
-				i++;
+		if (at < value.length) parent.append(value.slice(at));
+	};
+	const tableRule = /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/;
+	const splitRow = (row: string) => row.trim().replace(/^\||\|$/g, "").split(/(\x60[^\x60]*\x60)/).reduce((cells, part, index) => {
+		const parts = index % 2 ? [part] : part.split("|");
+		cells[cells.length - 1] += parts[0];
+		for (let j = 1; j < parts.length; j++) cells.push(parts[j]);
+		return cells;
+	}, [""]);
+	function prose(source: string) {
+		const lines = source.split("\n");
+		let block: HTMLElement | undefined;
+		let blanks = 0;
+		for (let i = 0; i < lines.length; i++) {
+			const line = lines[i];
+			if (!line) { blanks++; continue; }
+			const heading = line.match(/^(#{1,3})\s+(.+)$/);
+			if (/^(?:---+|\*\*\*+|___+)$/.test(line.trim())) {
+				out.append(document.createElement("hr"));
+			} else if (heading) {
+				const h = document.createElement("h" + (heading[1].length + 1));
+				inline(h, heading[2]);
+				out.append(h);
+			} else if (line.includes("|") && tableRule.test(lines[i + 1] ?? "")) {
+				const table = document.createElement("table");
+				const aligns = splitRow(lines[++i]).map((sep) => {
+					const left = sep.trim().startsWith(":");
+					return sep.trim().endsWith(":") ? (left ? "center" : "right") : left ? "left" : "";
+				});
+				const row = (section: HTMLTableSectionElement, type: "th" | "td", raw: string) => {
+					const tr = document.createElement("tr");
+					splitRow(raw).forEach((value, col) => {
+						const cell = document.createElement(type);
+						if (aligns[col]) cell.dataset.align = aligns[col];
+						inline(cell, value.trim());
+						tr.append(cell);
+					});
+					section.append(tr);
+				};
+				row(table.createTHead(), "th", line);
+				const body = table.createTBody();
+				while (lines[i + 1]?.includes("|")) row(body, "td", lines[++i]);
+				out.append(table);
+			} else {
+				const tag = /^>/.test(line) ? "blockquote" : /^[-*]\s+/.test(line) ? "ul" : /^\d+\.\s+/.test(line) ? "ol" : "p";
+				if (block?.localName !== tag || (blanks && tag !== "p")) {
+					block = document.createElement(tag);
+					out.append(block);
+				} else if (tag === "p" || tag === "blockquote") {
+					for (let j = 0; j <= blanks; j++) block.append(document.createElement("br"));
+				}
+				if (tag === "ul" || tag === "ol") {
+					const li = document.createElement("li");
+					inline(li, line.replace(/^(?:[-*]|\d+\.)\s+/, ""));
+					block.append(li);
+				} else inline(block, line.replace(/^>\s?/, ""));
+				blanks = 0;
+				continue;
 			}
-			out.push("<blockquote>" + qLines.join("<br>") + "</blockquote>");
-			continue;
+			block = undefined;
+			blanks = 0;
 		}
-		if (/^[-*]\s+/.test(line)) {
-			const items: string[] = [];
-			while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
-				items.push("<li>" + formatInline(lines[i].replace(/^[-*]\s+/, "")) + "</li>");
-				i++;
-			}
-			out.push("<ul>" + items.join("") + "</ul>");
-			continue;
-		}
-		if (/^\d+\.\s+/.test(line)) {
-			const items: string[] = [];
-			while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
-				items.push("<li>" + formatInline(lines[i].replace(/^\d+\.\s+/, "")) + "</li>");
-				i++;
-			}
-			out.push("<ol>" + items.join("") + "</ol>");
-			continue;
-		}
-		const paraLines: string[] = [];
-		while (
-			i < lines.length &&
-			!/^@@CB(\d+)@@$/.test(lines[i]) &&
-			!/^#{1,3}\s+/.test(lines[i]) &&
-			!/^(?:---+|\*\*\*+|___+)\s*$/.test(lines[i].trim()) &&
-			!(lines[i].includes("|") && i + 1 < lines.length && /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(lines[i + 1])) &&
-			!/^&gt;\s?/.test(lines[i]) &&
-			!/^[-*]\s+/.test(lines[i]) &&
-			!/^\d+\.\s+/.test(lines[i])
-		) {
-			paraLines.push(formatInline(lines[i]));
-			i++;
-		}
-		const joined = paraLines.join("<br>").replace(/^(<br>)+|(<br>)+$/g, "");
-		if (joined) out.push("<p>" + joined + "</p>");
 	}
-
-	return out
-		.join("\n")
-		.replace(/@@IC(\d+)@@/g, (_m, idx) => inlineCodes[Number(idx)] || "")
-		.replace(/@@CB(\d+)@@/g, (_m, idx) => codeBlocks[Number(idx)] || "");
+	const normalized = text.replace(/\r\n/g, "\n");
+	let offset = 0;
+	for (const match of normalized.matchAll(/\x60{3}([a-zA-Z0-9_-]*)[ \t]*\n?([\s\S]*?)\x60{3}/g)) {
+		prose(normalized.slice(offset, match.index));
+		offset = match.index! + match[0].length;
+		const pre = document.createElement("pre");
+		pre.className = "pg-code";
+		const copy = document.createElement("button");
+		copy.type = "button";
+		copy.className = "pg-code-copy";
+		copy.title = "Copy code block";
+		copy.textContent = "Copy";
+		const code = document.createElement("code");
+		if (match[1]) code.className = "language-" + match[1];
+		code.textContent = match[2].replace(/\n$/, "");
+		pre.append(copy, code);
+		out.append(pre);
+	}
+	prose(normalized.slice(offset));
+	return out;
 }
 
 async function forkFromEntry(conversationId: string, entryId: string): Promise<void> {
@@ -4193,7 +4056,7 @@ function createCodeBlockSection(opts: {
 	const renderBody = (cut: boolean) => {
 		const cur = previewSlice();
 		linesEl.dataset.toolsCodeState = open ? "open" : (cut ? "cut" : "whole");
-		linesEl.innerHTML = "";
+		linesEl.replaceChildren();
 		if (opts.language === "diff") {
 			for (const line of cur.lines) {
 				const row = document.createElement("div");
@@ -4720,7 +4583,7 @@ export default defineFacet(() => {
 				order,
 				match: (toolName: string) => set.has(String(toolName || "").toLowerCase()),
 				render(el: HTMLElement, tool: ToolCallItem) {
-					el.innerHTML = "";
+					el.replaceChildren();
 					el.append(fn(tool));
 				},
 			});
@@ -4739,7 +4602,7 @@ export default defineFacet(() => {
 		order: 10,
 		render(el: HTMLElement) {
 			const sh = getShell();
-			el.innerHTML = "";
+			el.replaceChildren();
 			el.style.cssText = "flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;position:relative;";
 
 			// Minimal SessionHeader (upstream session-header.tsx)
@@ -4805,7 +4668,7 @@ export default defineFacet(() => {
 			headerExtRightSlot.style.cssText = "display:inline-flex;align-items:center;gap:6px;";
 			const shSettingsBtn = document.createElement("button");
 			shSettingsBtn.type = "button";
-			shSettingsBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+			shSettingsBtn.append(transcriptIcon("M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"));
 			shSettingsBtn.title = "Session settings";
 			shSettingsBtn.setAttribute("aria-label", "Session settings");
 			shSettingsBtn.style.cssText =
@@ -4997,9 +4860,9 @@ export default defineFacet(() => {
 				for (const fn of settingsExtCleanups.splice(0)) {
 					try { fn(); } catch {}
 				}
-				headerExtRightSlot.innerHTML = "";
-				headerExtBannerSlot.innerHTML = "";
-				settingsExtSlot.innerHTML = "";
+				headerExtRightSlot.replaceChildren();
+				headerExtBannerSlot.replaceChildren();
+				settingsExtSlot.replaceChildren();
 				const exts = sh && typeof sh.getTranscriptHeaderExts === "function" ? sh.getTranscriptHeaderExts() : [];
 				for (const ext of exts) {
 					if (typeof ext.mountHeader === "function") {
@@ -5171,7 +5034,7 @@ export default defineFacet(() => {
 			};
 
 			const fillAssistantBody = (wrap: HTMLElement, turn: TurnItem, shNow: any, isLastTurn: boolean, activeDurId = "") => {
-				wrap.innerHTML = "";
+				wrap.replaceChildren();
 				if (turn.tools.length > 0) {
 					const runningCount = turn.tools.filter((tc) => tc.status === "running").length;
 					const failedCount = turn.tools.filter((tc) => tc.status === "err").length;
@@ -5187,7 +5050,7 @@ export default defineFacet(() => {
 					const stepsIcon = document.createElement("span");
 					stepsIcon.className = "pg-ticker-icon";
 					stepsIcon.setAttribute("aria-hidden", "true");
-					stepsIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+					stepsIcon.append(transcriptIcon("m9 18 6-6-6-6"));
 					const wordsSpan = document.createElement("span");
 					wordsSpan.className = "pg-ticker-words";
 					const n = turn.tools.length;
@@ -5204,7 +5067,7 @@ export default defineFacet(() => {
 					const chev = document.createElement("span");
 					chev.className = "pg-ticker-chevron";
 					chev.setAttribute("aria-hidden", "true");
-					chev.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+					chev.append(transcriptIcon("m6 9 6 6 6-6"));
 					sum.append(chev);
 
 					const list = document.createElement("div");
@@ -5234,7 +5097,7 @@ export default defineFacet(() => {
 				prose.style.cssText =
 					"color:var(--text);font-size:16px;line-height:24px;overflow-wrap:anywhere;";
 				if (isStreamingThis) prose.classList.add("pg-streaming-cursor");
-				prose.innerHTML = renderBasicMarkdown(turn.text || (isStreamingThis ? "" : ""));
+				prose.append(renderBasicMarkdown(turn.text || ""));
 				wrap.append(prose);
 
 				if (turn.error) {
@@ -5269,7 +5132,7 @@ export default defineFacet(() => {
 					copyBtn.className = "pg-answer-icon-btn";
 					copyBtn.setAttribute("aria-label", "Copy answer");
 					copyBtn.title = "Copy markdown answer";
-					copyBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+					copyBtn.append(transcriptIcon("M9 9h13v13H9zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1", 15));
 					copyBtn.onpointerdown = keepFocus;
 					copyBtn.onmousedown = keepFocus;
 					copyBtn.onclick = () => {
@@ -5284,7 +5147,7 @@ export default defineFacet(() => {
 					quoteBtn.dataset.transcriptQuote = "";
 					quoteBtn.setAttribute("aria-label", "Quote");
 					quoteBtn.title = "Quote this answer in composer";
-					quoteBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
+					quoteBtn.append(transcriptIcon("M9 14 4 9 9 4M20 20v-7a4 4 0 0 0-4-4H4", 15));
 					quoteBtn.onpointerdown = keepFocus;
 					quoteBtn.onmousedown = keepFocus;
 					quoteBtn.onclick = () => {
@@ -5300,7 +5163,7 @@ export default defineFacet(() => {
 						forkBtn.dataset.transcriptFork = "";
 						forkBtn.setAttribute("aria-label", "Fork conversation from this answer");
 						forkBtn.title = "Fork durable conversation from this answer";
-						forkBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v1a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9"/><path d="M12 12v3"/></svg>';
+						forkBtn.append(transcriptIcon("M12 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6M6 3a3 3 0 1 1 0 6 3 3 0 1 1 0-6M18 3a3 3 0 1 1 0 6 3 3 0 1 1 0-6M18 9v1a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9M12 12v3", 15));
 						forkBtn.onpointerdown = keepFocus;
 						forkBtn.onmousedown = keepFocus;
 						forkBtn.onclick = async () => {
@@ -5506,7 +5369,7 @@ export default defineFacet(() => {
 				const prevScrollHeight = preserveScroll ? timeline.scrollHeight : 0;
 				const prevScrollTop = preserveScroll ? timeline.scrollTop : 0;
 
-				timeline.innerHTML = "";
+				timeline.replaceChildren();
 				for (const fn of shownUnwatchers.splice(0)) fn();
 				for (const fn of imageDisposers.splice(0)) fn();
 				renderedCol = null;
@@ -5922,7 +5785,7 @@ export default defineFacet(() => {
 				window.removeEventListener("pig-roam:session-loaded", onSessionLoaded);
 				window.removeEventListener("pig-roam:registry-changed", onTranscriptHeaderRegistry);
 				window.removeEventListener("pig-roam:fork-latest", onForkLatest);
-				el.innerHTML = "";
+				el.replaceChildren();
 			};
 		},
 	});
@@ -5934,7 +5797,7 @@ export default defineFacet(() => {
 		order: 10,
 		render(el: HTMLElement) {
 			const sh = getShell();
-			el.innerHTML = "";
+			el.replaceChildren();
 
 			const wrap = document.createElement("div");
 			wrap.className = "pg-composer-outer";
@@ -5965,7 +5828,7 @@ export default defineFacet(() => {
 			let historyScratch = "";
 
 			const showComposerNotice = (msg: string) => {
-				noticeHost.innerHTML = "";
+				noticeHost.replaceChildren();
 				if (!msg) {
 					noticeHost.style.display = "none";
 					return;
@@ -5982,7 +5845,7 @@ export default defineFacet(() => {
 				closeN.className = "pg-composer-chip-x";
 				closeN.onclick = () => {
 					noticeHost.style.display = "none";
-					noticeHost.innerHTML = "";
+					noticeHost.replaceChildren();
 				};
 				boxN.append(spanN, closeN);
 				noticeHost.append(boxN);
@@ -5990,7 +5853,7 @@ export default defineFacet(() => {
 			};
 
 			const renderChips = () => {
-				chipsRow.innerHTML = "";
+				chipsRow.replaceChildren();
 				if (chips.length === 0) {
 					chipsRow.style.display = "none";
 					return;
@@ -6122,7 +5985,7 @@ export default defineFacet(() => {
 				acAtStart = -1;
 				acAtEnd = -1;
 				acPopup.style.display = "none";
-				acPopup.innerHTML = "";
+				acPopup.replaceChildren();
 			};
 
 			const acceptAcItem = (item: AcItem) => {
@@ -6172,10 +6035,10 @@ export default defineFacet(() => {
 			const renderAcPopup = () => {
 				if (!acOpen || acItems.length === 0) {
 					acPopup.style.display = "none";
-					acPopup.innerHTML = "";
+					acPopup.replaceChildren();
 					return;
 				}
-				acPopup.innerHTML = "";
+				acPopup.replaceChildren();
 				acPopup.style.display = "block";
 				const head = document.createElement("div");
 				head.style.cssText =
@@ -6293,7 +6156,7 @@ export default defineFacet(() => {
 			sendBtn.type = "button";
 			sendBtn.setAttribute("aria-label", "Send");
 			sendBtn.title = "Send message";
-			sendBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
+			sendBtn.append(transcriptIcon("M12 19V5M5 12l7-7 7 7"));
 			sendBtn.style.cssText =
 				"display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;" +
 				"background:var(--accent);color:var(--on-accent);border:0;border-radius:8px;" +
@@ -6376,11 +6239,11 @@ export default defineFacet(() => {
 				const hideForNonReasoning = Boolean(matched && matched.thinking === false);
 				if (levels.length === 0 || hideForNonReasoning) {
 					thinkingWrap.style.display = "none";
-					thinkingSelect.innerHTML = "";
+					thinkingSelect.replaceChildren();
 					return;
 				}
 				thinkingWrap.style.display = "flex";
-				thinkingSelect.innerHTML = "";
+				thinkingSelect.replaceChildren();
 				for (const lvl of levels) {
 					const opt = document.createElement("option");
 					opt.value = lvl;
@@ -6408,7 +6271,7 @@ export default defineFacet(() => {
 			const syncHarnesses = (st: any) => {
 				const list = Array.isArray(st?.harnesses) ? st.harnesses : [];
 				const active = (st && st.activeHarness) ? String(st.activeHarness) : "pig";
-				harnessSelect.innerHTML = "";
+				harnessSelect.replaceChildren();
 				let hasPig = false;
 				for (const h of list) {
 					if (!h || !h.id) continue;
@@ -6648,7 +6511,7 @@ export default defineFacet(() => {
 			approvalDock.style.display = "none";
 			const syncApprovals = (st: any) => {
 				const list = Array.isArray(st?.pendingApprovals) ? st.pendingApprovals : [];
-				approvalDock.innerHTML = "";
+				approvalDock.replaceChildren();
 				if (list.length === 0) {
 					approvalDock.style.display = "none";
 					return;
@@ -6779,7 +6642,7 @@ export default defineFacet(() => {
 				saveDraftNow(currentDraftKey, textarea.value);
 				if (typeof unsub === "function") unsub();
 				transcriptState.listeners.delete(syncControls);
-				el.innerHTML = "";
+				el.replaceChildren();
 			};
 		},
 	});
