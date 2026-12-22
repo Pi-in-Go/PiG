@@ -5166,9 +5166,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 				Event:     event,
 				HandlerID: handlerID,
 				Args:      argsJSON,
-			}
-			if len(segment) > 0 {
-				payload.Segment = &segment
+				Segment:   segment.ref(),
 			}
 			// pig divergence (D541): the numbers name messages for the objects of this process only; another process holds its own object for a number.
 			// Only a Node runtime shares message objects between its payloads; numbering a message for another SDK would cost a Session allocations it has no use for.

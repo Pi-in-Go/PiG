@@ -13,6 +13,15 @@ import (
 // identifies the callback even when two handlers share a connection.
 type segmentDispatch []eventsegment.Step
 
+// ref returns the request field for steps: nil without a tail, so only a segmented request allocates for it.
+func (steps segmentDispatch) ref() *segmentDispatch {
+	if len(steps) == 0 {
+		return nil
+	}
+	tail := steps
+	return &tail
+}
+
 func (steps segmentDispatch) MarshalJSONTo(enc *jsontext.Encoder) error {
 	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
 		return err
