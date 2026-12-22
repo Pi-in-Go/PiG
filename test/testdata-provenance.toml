@@ -119,6 +119,10 @@ paths = ["tui/testdata/markdown-marked-golden.jsonl"]
 owner = "pi"
 generator = "test/parity/testdata/markdown-marked-pi.mjs"
 
+# go.mod is the data-only marker that keeps the probe scripts out of the root module zip.
+[[input]]
+paths = ["durable/core/probe/testdata/go.mod"]
+
 [[golden]]
 paths = ["durable/core/probe/testdata/*.steps"]
 owner = "pig"

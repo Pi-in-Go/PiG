@@ -122,14 +122,13 @@ func joinContextHalves(dst, projected, tail []byte) []byte {
 
 const contextMember = `,"context":`
 
-// contextSpan locates the context object in args, the encoding marshalEventWire made for a boundary event of cache's dispatch, or returns nil.
-func contextSpan(cache *boundarywire.Cache, args []byte) *[2]int {
+// contextStart locates the context object in args, the encoding marshalEventWire made for a boundary event of cache's dispatch, or returns 0. An offset past MaxFrameSize belongs to a frame the connection rejects.
+func contextStart(cache *boundarywire.Cache, args []byte) int32 {
 	head, ok := cache.JoinedHead(args)
 	if !ok {
-		return nil
+		return 0
 	}
-	start := len(head) - 1 + len(contextMember)
-	return &[2]int{start, len(args) - 1 - start}
+	return int32(min(len(head)-1+len(contextMember), MaxFrameSize)) //nolint:gosec // G115: MaxFrameSize fits an int32.
 }
 
 // marshalEventWire returns json.Marshal(wire). A boundary event's context, the part that grows with the session, is appended as it is encoded instead of passing through the encoder again: it is json.Marshal output already, compact and escaped, so the encoder's compaction of a Marshaler's output would copy it unchanged.

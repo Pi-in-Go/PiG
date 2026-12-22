@@ -41,7 +41,7 @@ type Cursor struct {
 
 // A dispatch exclusively owns its subscription snapshot through its last
 // reply, including nested emissions and changes to the registry. Keep only
-// one spare backing array, never the handlers or their connections.
+// one spare backing array, never the handlers or their connections. It has room for one dispatch, less than the registrations it copied hold.
 var spare atomic.Pointer[Cursor]
 
 func Capture(extensions any, event string) *Cursor {
@@ -55,9 +55,6 @@ func Capture(extensions any, event string) *Cursor {
 }
 
 func (c *Cursor) Release() {
-	if cap(c.all) > 256 {
-		return
-	}
 	clear(c.all)
 	*c = Cursor{all: c.all[:0]}
 	spare.CompareAndSwap(nil, c)

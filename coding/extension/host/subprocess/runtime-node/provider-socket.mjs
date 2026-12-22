@@ -264,14 +264,14 @@ export function shareDecodedFrames(accepts) {
   shareable = accepts;
 }
 
-// decodeEnvelope parses a frame. A request whose context_span names a member of its args keeps that member's bytes undecoded until something reads it: a boundary event's context is the whole projected session, and most handlers never look at it. The member is then an ordinary value.
+// decodeEnvelope parses a frame. A request whose context_start names the last member of its args keeps that member's bytes undecoded until something reads it: a boundary event's context is the whole projected session, and most handlers never look at it. The member is then an ordinary value. The members a boundary request has after its args hold only numbers, so the last brace before the frame's two closing ones ends the args.
 function decodeEnvelope(bytes) {
   const head = bytes.latin1Slice(0, 512);
-  const span = /^\{"type":"request","id":"[^"\\]*","request":\{[^{}[\]]*"context_span":\[(\d+),(\d+)\],"args":/.exec(head);
+  const span = /^\{"type":"request","context_start":(\d+),"id":"[^"\\]*","request":\{[^{}[\]]*"args":/.exec(head);
   if (span) {
     const start = span[0].length + Number(span[1]);
-    const end = start + Number(span[2]);
-    if (end < bytes.length && bytes[start] === 0x7b && bytes[end - 1] === 0x7d && bytes[end] === 0x7d && bytes.latin1Slice(start - 11, start) === ',"context":') {
+    const end = bytes.lastIndexOf(0x7d, bytes.length - 3);
+    if (end > start && bytes[start] === 0x7b && bytes[end - 1] === 0x7d && bytes.latin1Slice(start - 11, start) === ',"context":') {
       const envelope = parseJSON(bytes.utf8Slice(0, start) + "null" + bytes.utf8Slice(end));
       defineLazy(envelope.request.args, "context", () => parseJSON(bytes.utf8Slice(start, end)));
       return envelope;

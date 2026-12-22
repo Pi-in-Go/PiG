@@ -102,6 +102,9 @@ type Envelope struct {
 	// ackCounted records that readLoop counted this MsgCall frame in its request's ackHold before sealing.
 	ackCounted bool
 
+	// ContextStart, on a turn_end or agent_before_settle request, is the byte offset within Request.Args of the context object, the event's last member: the projected session, which grows with the session and which few handlers read. It precedes the request on the wire, so a runtime can leave those bytes undecoded until a handler reads the member. Only a Node runtime receives it. It sits here because it fills this struct's padding, so a request that has none costs nothing.
+	ContextStart int32 `json:"context_start,omitempty"`
+
 	// afterAck, when non-nil, is the embedder's command-reply gate captured for a post-acknowledgment MsgCall frame (Host.SetPostAckGate).
 	afterAck <-chan struct{}
 	// afterAckCancel, when non-nil, closes if a later call on the same request needs an answer (is not a post-ack fire-and-forget call), releasing any held post-ack calls on that lane so the handler cannot deadlock waiting for the host.
@@ -662,14 +665,12 @@ type SessionStatePayload struct {
 
 // RequestPayload carries a host request that expects a response.
 type RequestPayload struct {
-	Method    string `json:"method"` // "tool_call", "event", "command", "shortcut", "render_message", "render_entry", "render_tool"
-	Tool      string `json:"tool,omitempty"`
-	Event     string `json:"event,omitempty"`
-	HandlerID int    `json:"handler_id,omitempty"`
-	// ContextSpan is the start and length, in bytes, of the context object within Args: the projected session a turn_end or agent_before_settle event carries, which grows with the session and which few handlers read. It precedes Args on the wire, so a runtime can leave those bytes undecoded until a handler reads the member. Only a Node runtime receives it.
-	ContextSpan *[2]int         `json:"context_span,omitempty"`
-	ToolCallID  string          `json:"tool_call_id,omitempty"` // For tool_call: unique ID
-	Args        json.RawMessage `json:"args,omitempty"`         // Tool args or event payload
+	Method     string          `json:"method"` // "tool_call", "event", "command", "shortcut", "render_message", "render_entry", "render_tool"
+	Tool       string          `json:"tool,omitempty"`
+	Event      string          `json:"event,omitempty"`
+	HandlerID  int             `json:"handler_id,omitempty"`
+	ToolCallID string          `json:"tool_call_id,omitempty"` // For tool_call: unique ID
+	Args       json.RawMessage `json:"args,omitempty"`         // Tool args or event payload
 	// Batch, on tool_call, names the parallel batch the call belongs to: the same value for every call of one assistant message's batch, absent for a call of a sequential batch or one a tool makes inside its own. A runtime that runs each request on a thread of its own orders only the calls of one batch (Pi's single thread orders a batch's calls, not the calls of other sessions).
 	Batch string `json:"batch,omitempty"`
 	// ChildSession, on tool_call and tool_prepare_arguments, names the child agent session (CallChildSessionCreate) whose customTools define Tool: the tool is the one that session was created with, not one the extension registered. Absent, Tool is a registered tool.

@@ -18,7 +18,7 @@ import (
 
 // Pi hands a turn_end handler the projected context by reference (agent-session.ts _dispatchTurnEndBoundary), so a handler that ignores it pays nothing for a long session. The Node runtime leaves the context's bytes undecoded until a handler reads the member. Every way of reading it still gives the whole value: a handler's own copy, in the event's member order, also from an event kept until after the dispatch, and data that looks like the member's start does not mislead the decoder.
 func TestNodeBoundaryContextDecodesWhenRead(t *testing.T) {
-	const decoy = `,"context":{"contextEntries":[]},"context_span":[1,2],"args":`
+	const decoy = `,"context":{"contextEntries":[]},"context_start":1,"args":`
 	for _, isolation := range []string{"", "always"} {
 		for _, size := range []int{1, 400_000} { // the runtime receives a small frame as text and a large one as bytes
 			t.Run(fmt.Sprintf("isolation=%s/%d", isolation, size), func(t *testing.T) {

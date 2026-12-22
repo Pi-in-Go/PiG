@@ -5174,10 +5174,10 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			if (event == "message_start" || event == "message_end" || event == "turn_end" || event == "agent_end") && me.hostsNodeRuntime() {
 				payload.MessageSeqs = extension.MessageSequences(parent)
 			}
-			if nodeRuntimeEmbedded && boundaryWire != nil && me.hostsNodeRuntime() {
-				payload.ContextSpan = contextSpan(boundaryWire, argsJSON)
-			}
 			envelope := &Envelope{Type: MsgRequest, Request: payload}
+			if nodeRuntimeEmbedded && boundaryWire != nil && me.hostsNodeRuntime() {
+				envelope.ContextStart = contextStart(boundaryWire, argsJSON)
+			}
 			// Stream preparation and member or prompt edits can supply raw JSON from a peer. Only the unchanged event encoding can travel as immutable frame data.
 			envelope.encodedEvent = !streamed && members == nil && event != "before_agent_start"
 			switch {

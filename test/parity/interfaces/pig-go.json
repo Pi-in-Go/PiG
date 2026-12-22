@@ -158270,15 +158270,15 @@
       "shapeHash": "sha256:7eabd192b9f1c379102c8dc793881875f1f949f6b752e15a20b93080cb0b311d"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#contextSpan",
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#contextStart",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
-      "name": "contextSpan",
+      "name": "contextStart",
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(cache *github.com/Pi-in-Go/PiG/internal/boundarywire.Cache, args []byte) *[2]int"
+        "type": "func(cache *github.com/Pi-in-Go/PiG/internal/boundarywire.Cache, args []byte) int32"
       },
-      "shapeHash": "sha256:d6c8e4d8d91a9f3e5ad5dca356597a3f1a52802a8465f34572ee3282d76ec96a"
+      "shapeHash": "sha256:72f21a82407e4f07a39da1fad6328b08b960854cbf7019768b7e98abcc834a26"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#conventionalFactory",
