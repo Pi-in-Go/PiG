@@ -66,13 +66,15 @@ class CommandTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
-    """The workflow reads the output the script writes, and only that: no shard still keys on the Bookkeeping job's own result."""
+    """Shards start after verdict in parallel with bookkeeping, while CI result still requires bookkeeping."""
 
-    def test_every_shard_condition_reads_the_shards_output(self) -> None:
+    def test_shards_gate_on_verdict_and_result_requires_bookkeeping(self) -> None:
         workflow = (CI.parents[1] / ".github/workflows/ci.yml").read_text()
         self.assertIn("shards-blocked: ${{ steps.shards.outputs.blocked }}", workflow)
         self.assertNotIn("needs.bookkeeping.result == 'success'", workflow)
-        self.assertGreaterEqual(workflow.count("needs.bookkeeping.outputs.shards-blocked == 'false'"), 6)
+        self.assertNotIn("needs.bookkeeping.outputs.shards-blocked == 'false'", workflow)
+        self.assertGreaterEqual(workflow.count("needs.verdict.result == 'success'"), 6)
+        self.assertIn("BOOKKEEPING: ${{ needs.bookkeeping.result }}", workflow)
 
 
 if __name__ == "__main__":
