@@ -81,6 +81,7 @@ type Session struct {
 	restoredToolNames []string
 	modelRuntime      *ModelRuntime
 	modelRegistry     *ModelRegistry
+	extensionCatalog  icodingagent.SessionCatalogCache
 	sessionDir        string
 	noSession         atomic.Bool // whether the installed log has no file: ReplaceInner stores it under mu, /new, /fork and Clone read it without mu
 	scopedModels      sessionScopedModels

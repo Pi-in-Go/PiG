@@ -86,5 +86,5 @@ export function originToolCallId() {
 
 // outsideTimer returns fn running outside any timer callback's store.
 export function outsideTimer(fn) {
-  return (...args) => origin.run(false, fn, ...args);
+  return (...args) => origin.getStore() ? origin.run(false, fn, ...args) : fn(...args);
 }

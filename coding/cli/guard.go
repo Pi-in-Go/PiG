@@ -19,6 +19,8 @@ func guardBinaryIdentity() string {
 	}
 	resolved, _ = filepath.EvalSymlinks(resolved)
 
+	// pig additive (D670): Windows can report the private pi.exe hard link instead of the executable it names. Keep D2's refusal everywhere else.
+	resolved = piShimExecutable(resolved)
 	base := filepath.Base(resolved)
 	if base == "pi" || base == "pi.exe" {
 		fmt.Fprintf(os.Stderr, `pig: refusing to run as %q.

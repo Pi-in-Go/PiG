@@ -152,7 +152,7 @@ func (h *ackHold) wentOn() {
 	}
 }
 
-// release ends the wait for every call: the handler completed, or the request ended.
+// release ends the wait for every call: the handler completed with its writes applied, or the request ended.
 func (h *ackHold) release() {
 	h.mu.Lock()
 	h.announced = 0

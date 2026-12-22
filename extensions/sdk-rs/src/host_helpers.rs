@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex, Weak};
 use serde_json::{Value, json};
 
 use crate::protocol::Connection;
-use crate::transport::UnixStream;
 
 const CALL_PARSE_FRONTMATTER: &str = "frontmatter.parse";
 const CALL_PARSE_DATE: &str = "date.parse";
@@ -37,6 +36,30 @@ static DIALLED: Mutex<Vec<(String, Arc<Connection>)>> = Mutex::new(Vec::new());
 /// The connections of the extensions that are running (a packed cell runs several), with the socket path each serves: a helper that has no `Context` and no
 /// socket of its own uses the first that is still running.
 static RUNNING: Mutex<Vec<(String, Weak<Connection>)>> = Mutex::new(Vec::new());
+
+thread_local! {
+    // The runner changes PIG_EXT_SOCKET while building the next generation. Helpers invoked without a Context on a handler thread still belong to that handler's route.
+    static CURRENT: std::cell::RefCell<Option<Arc<Connection>>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) struct Binding(Option<Arc<Connection>>);
+
+impl Drop for Binding {
+    fn drop(&mut self) {
+        CURRENT.set(self.0.take());
+    }
+}
+
+pub(crate) fn bind(conn: &Arc<Connection>) -> Option<Binding> {
+    conn.member()
+        .map(|_| Binding(CURRENT.replace(Some(conn.clone()))))
+}
+
+fn current() -> Option<Arc<Connection>> {
+    CURRENT
+        .with_borrow(Clone::clone)
+        .or_else(|| running_for(&locked(&RUNNING), socket_path().as_deref()))
+}
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
@@ -129,8 +152,7 @@ pub(crate) fn parse_iso_date(text: &str) -> Option<f64> {
 
 /// The connection of the running extension a call made outside a handler goes through.
 pub(crate) fn running_connection() -> io::Result<Arc<Connection>> {
-    running_for(&locked(&RUNNING), socket_path().as_deref())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "the extension is not running: a built-in tool without a context can execute only after run has started"))
+    current().ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "the extension is not running: a built-in tool without a context can execute only after run has started"))
 }
 
 /// The lines the host's highlight.js port makes of `code` in `lang`, drawn with `theme` (the palette of the theme `init_theme` installed) or, when `None`, with the host's
@@ -450,8 +472,7 @@ pub(crate) fn resize_image_args(
 
 /// The result of a host call made outside a handler: over the running extension's connection, or over the one this call dials, which `run` reuses.
 pub(crate) fn helper_call(method: &str, args: Value) -> io::Result<Option<Value>> {
-    let running = running_for(&locked(&RUNNING), socket_path().as_deref());
-    let conn = match running {
+    let conn = match current() {
         Some(conn) => conn,
         None => dial_loading()?,
     };
@@ -479,7 +500,7 @@ pub(crate) fn dial_loading() -> io::Result<Arc<Connection>> {
     {
         return Ok(conn.clone());
     }
-    let conn = Arc::new(Connection::new(UnixStream::connect(&path)?));
+    let conn = Arc::new(Connection::connect(&path)?);
     conn.set_loading(true);
     dialled.push((path, conn.clone()));
     Ok(conn)
@@ -555,13 +576,15 @@ fn running_for(
         Some(path) => running
             .iter()
             .filter(|(served, _)| served == path)
-            .find_map(|(_, weak)| weak.upgrade()),
-        None => running.iter().find_map(|(_, weak)| weak.upgrade()),
+            .find_map(|(_, weak)| weak.upgrade().filter(|conn| !conn.is_closed())),
+        None => running
+            .iter()
+            .find_map(|(_, weak)| weak.upgrade().filter(|conn| !conn.is_closed())),
     }
 }
 
 fn add_running(running: &mut Vec<(String, Weak<Connection>)>, conn: &Arc<Connection>, path: &str) {
-    running.retain(|(_, weak)| weak.strong_count() > 0);
+    running.retain(|(_, weak)| weak.upgrade().is_some_and(|conn| !conn.is_closed()));
     running.push((path.to_string(), Arc::downgrade(conn)));
 }
 

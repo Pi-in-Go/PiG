@@ -23,8 +23,7 @@ import (
 //
 //	def new_extension() -> pig_sdk.Extension
 //
-// The generated runner is a Python subprocess and uses one socket per contained
-// extension.
+// The generated runner keeps one registration stream per extension.
 type PythonExtension struct {
 	Name    string
 	Root    string
@@ -42,6 +41,7 @@ type PythonPackedCell struct {
 	Cached        bool
 	BuildDuration time.Duration
 	Extensions    []PythonExtension
+	Multiplexed   bool
 }
 
 func BuildPythonPackedCell(ctx context.Context, cacheRoot, key string, extensions []PythonExtension) (*PythonPackedCell, error) {
@@ -80,9 +80,24 @@ func BuildPythonPackedCell(ctx context.Context, cacheRoot, key string, extension
 			if !entry.Reused {
 				dur = time.Since(start)
 			}
-			return &PythonPackedCell{Key: key, Hash: hash, CacheDir: entry.Dir, BinaryPath: entry.ArtifactPath, Cached: entry.Reused, BuildDuration: dur, Extensions: normalized}, nil
+			return &PythonPackedCell{Key: key, Hash: hash, CacheDir: entry.Dir, BinaryPath: entry.ArtifactPath, Cached: entry.Reused, BuildDuration: dur, Extensions: normalized,
+				Multiplexed: pythonCellMux(sdkRoot, normalized)}, nil
 		})
 	})
+}
+
+// The generated loader prepends member roots to sys.path. A vendored module
+// can shadow the SDK we selected, so don't assume it accepts routed addresses.
+func pythonCellMux(root string, members []PythonExtension) bool {
+	if len(members) < 2 || !sdkCellMux(root, "pig_sdk/_cell.py", "#") {
+		return false
+	}
+	for _, ext := range members {
+		if statHasFile(ext.Root, "pig_sdk.py") || statHasFile(ext.Root, filepath.Join("pig_sdk", "__init__.py")) {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizePythonExtensions(extensions []PythonExtension) ([]PythonExtension, error) {

@@ -296,7 +296,7 @@ func dialLocked(path string) (*conn, error) {
 	if c := helpers.dialled[path]; c != nil {
 		return c, nil
 	}
-	nc, err := net.Dial("unix", path)
+	nc, err := dialHostSocket(path)
 	if err != nil {
 		return nil, fmt.Errorf("connect to host: %w", err)
 	}
@@ -390,7 +390,7 @@ func ReportLoadFailure(sockPath string) error {
 	if started := takeHelperConn(sockPath); started != nil {
 		return started.nc.Close()
 	}
-	nc, err := net.Dial("unix", sockPath)
+	nc, err := dialHostSocket(sockPath)
 	if err != nil {
 		return fmt.Errorf("connect to host: %w", err)
 	}
@@ -400,6 +400,7 @@ func ReportLoadFailure(sockPath string) error {
 // adoptHelperConn makes the connection of a running extension the one helpers use when they run outside a factory and a Context, so such a helper does not
 // dial a socket the host already accepted.
 func adoptHelperConn(c *conn, path string, ext *Extension) {
+	c.bindCellMember(ext)
 	helpers.mu.Lock()
 	defer helpers.mu.Unlock()
 	helpers.running = append(helpers.running, runningConn{c: c, path: path, ext: ext})
@@ -407,6 +408,7 @@ func adoptHelperConn(c *conn, path string, ext *Extension) {
 
 // releaseHelperConn forgets c when its extension stopped running.
 func releaseHelperConn(c *conn) {
+	c.bindCellMember(nil)
 	helpers.mu.Lock()
 	defer helpers.mu.Unlock()
 	helpers.running = slices.DeleteFunc(helpers.running, func(running runningConn) bool { return running.c == c })

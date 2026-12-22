@@ -6,3 +6,6 @@
 # approval line. A lane that changes the normative text of a record adds it here with a class and a reason and says so in
 # its pull request. Sorted by class: behaviour, scope, remove-when, owner-field, editorial, new. Within a class the
 # generator listed them in reading order: tokens-changed, large-insert, medium, owner-statement-after, small.
+D19 scope Distinguish logical connections from physical host sockets and document opt-in immutable message updates.
+D20 scope Packed Node, Bun and eligible Go, Rust, Python and Lisp cells share a socket and ordered event dispatch.
+D670 new Process-scoped pi executable selection for extension and tool children.

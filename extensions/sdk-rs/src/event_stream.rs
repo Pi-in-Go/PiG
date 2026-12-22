@@ -22,7 +22,7 @@ pub struct EventReplicas {
 impl EventReplicas {
     /// Replaces the request's args with the full payload its stream member produces, or records why it could not.
     pub fn apply(&mut self, req: &mut RequestMsg) {
-        let Some(stream) = req.stream.clone() else {
+        let Some(stream) = req.stream.as_ref() else {
             return;
         };
         let name = req.event.clone().unwrap_or_default();
@@ -34,8 +34,7 @@ impl EventReplicas {
                 Some(replica) if replica.seq == stream.base => {
                     deep |= replica.deep;
                     let mut root = std::mem::take(&mut replica.root);
-                    let ops = stream.ops.clone().unwrap_or(Value::Null);
-                    apply_ops(&mut root, &ops).map(|()| root)
+                    apply_ops(&mut root, stream.ops.as_ref().unwrap_or(&Value::Null)).map(|()| root)
                 }
                 _ => Err(format!(
                     "{name} delta applies to payload {}, the replica holds a different one",
@@ -172,6 +171,7 @@ mod tests {
             stream_error: None,
             args_error: None,
             deep_args: false,
+            segment: Vec::new(),
             tool_call_index: None,
             signal_aborted: false,
             args_raw: None,

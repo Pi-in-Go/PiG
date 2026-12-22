@@ -483,6 +483,18 @@ func BindSessionReadActions(bridge *subprocess.UIBridge, current func() *Session
 	})
 }
 
+// ExtensionCatalogRevision identifies the metadata behind this Session's
+// GetModels. The two counters have independent owners; neither describes auth.
+func (s *Session) ExtensionCatalogRevision() (registry, virtual uint64, stable bool) {
+	runtime := s.ModelRuntime()
+	registry, stable = runtime.services.Registry().ExtensionCatalogRevision()
+	store := &runtime.virtuals
+	store.mu.RLock()
+	virtual = store.revision
+	store.mu.RUnlock()
+	return
+}
+
 // BindSessionModelOperations binds the model operations of session (its model, the model runtime's catalog, setModel and the image and classify calls) to the subprocess extensions of bridge. The returned function unbinds them.
 func BindSessionModelOperations(bridge *subprocess.UIBridge, session *Session, services *AgentSessionServices) func() {
 	if bridge == nil || session == nil || services == nil {
@@ -491,7 +503,9 @@ func BindSessionModelOperations(bridge *subprocess.UIBridge, session *Session, s
 	runtime := session.ModelRuntime()
 	return icodingagent.WireModelOperations(bridge, icodingagent.ModelOperationBindings{
 		CurrentModel: session.Model, ModelLookup: runtime.GetModel, ModelCatalog: runtime.GetModels, Classify: runtime.Classify, GenerateImages: runtime.GenerateImages,
-		Registry: services.Registry().ModelRegistry, ModelBuilder: func(spec string) (*ai.Model, error) { return BuildModel(spec, services) },
+		CatalogRevision: session.ExtensionCatalogRevision,
+		CatalogCache:    &session.extensionCatalog,
+		Registry:        services.Registry().ModelRegistry, ModelBuilder: func(spec string) (*ai.Model, error) { return BuildModel(spec, services) },
 		SessionHandle: session,
 	})
 }

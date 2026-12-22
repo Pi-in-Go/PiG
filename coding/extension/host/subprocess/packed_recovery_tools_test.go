@@ -36,7 +36,7 @@ func TestPackedRecoveryReplacesTheRunnersTools(t *testing.T) {
 		}
 	}()
 	ctx := context.WithValue(t.Context(), recoveryMembersKey{}, map[string]*managedExt{"member": previous})
-	got, err := h.acceptPackedExt(ctx, me, ln)
+	got, err := h.acceptPackedExt(ctx, me, ln, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

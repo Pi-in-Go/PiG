@@ -29,6 +29,9 @@ func TestStripNodeExtensionsRuntimeReportsStrip(t *testing.T) {
 	}
 
 	t.Cleanup(pigstrip.Strip(pigstrip.ListFeatures, pigstrip.NodeExtensions))
+	if _, err := buildNodePackedCell(t.Context(), filepath.Join(cacheRoot, "stock"), "node:edited", exts); err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("stripped runtime reused a stock launcher: %v, want suffix %q", err, want)
+	}
 	builder := NewBuilderWithConfigRoot(filepath.Join(cacheRoot, "ext"), t.TempDir())
 	if _, err := builder.BuildContext(t.Context(), "hello", src); err == nil || err.Error() != want {
 		t.Fatalf("stripped TypeScript build error = %v, want %q", err, want)

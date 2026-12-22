@@ -1,0 +1,137 @@
+;;;; SPDX-License-Identifier: MIT
+;;;; The lead owns the flight and its reply. Each handler owns a fresh context and one private view of the payload.
+
+(in-package #:pig)
+
+(defstruct (segment (:constructor make-segment (lead flight event data)))
+  lead flight event data (reply (obj "taken" 0)) frame)
+
+(defun join-segment (segment stream index)
+  "Wait for earlier frames on the member's lane, never for work on the physical reader. Reserve the invocation and its shutdown guard together."
+  (let* ((lead (segment-lead segment)) (flight (segment-flight segment)) (signal (request-signal flight))
+         (conn (sb-thread:with-mutex (*cells-lock*) (gethash stream (cell-members (conn-cell lead)))))
+         (box (and conn (conn-inbox conn))))
+    (unless (and box (= (conn-group conn) (conn-group lead))) (return-from join-segment))
+    (let ((unsubscribe (abort-signal-subscribe signal (lambda ()
+                                                       (sb-thread:with-mutex (*cells-lock*)
+                                                         (sb-thread:condition-broadcast (inbox-queue box)))))))
+      (unwind-protect
+           (sb-thread:with-mutex (*cells-lock*)
+             (loop while (and (inbox-owner box) (not (abort-signal-set-p signal))
+                              (or (inbox-busy box) (plusp (inbox-count box))))
+                   do (sb-thread:condition-wait (inbox-queue box) *cells-lock*))
+             (let ((ext (inbox-owner box)))
+               (when (and ext (inbox-ready box) (not (conn-closed lead)) (not (abort-signal-set-p signal))
+                          (sb-thread:with-mutex ((extension-loaded-lock ext)) (extension-loaded ext)))
+                 (let* ((id (format nil "s~D:~A:~D" (conn-route lead) (request-id flight) index))
+                        (request (make-request id (make-abort-signal))))
+                   (incf (inbox-tails box))
+                   (setf (request-ticket request) (reserve-ticket ext) (request-segment request) :tail)
+                   (sb-thread:with-mutex ((extension-state-lock ext)) (setf (gethash id (extension-active ext)) request))
+                   (values ext request)))))
+        (funcall unsubscribe)))))
+
+(defun finish-segment-handler (ext request failed)
+  (let ((conn (extension-conn ext)) (id (request-id request)))
+    (sb-thread:with-mutex ((conn-write-lock conn))
+      (sb-thread:with-mutex ((extension-state-lock ext))
+        (finish-parent ext request)
+        (when (eq request (gethash id (extension-active ext))) (remhash id (extension-active ext))))
+      (unless (conn-closed conn)
+        (when failed (promote-segment conn request))
+        (when (eq (request-segment request) :promoted) (report-locked conn id "completed" "segment")))
+      (or (conn-closed conn) (member (request-segment request) '(:effect :promoted))))))
+
+(defun segment-images (images)
+  "Normalize ImageContent before passing it to another callback. A malformed result goes back to the ordinary host decoder."
+  (when (or (consp images) (and (vectorp images) (not (stringp images))))
+    (map 'simple-vector
+         (lambda (image)
+           (let ((data (jget image "data")) (mime (jget image "mimeType")))
+             (unless (and (stringp data) (stringp mime)) (return-from segment-images nil))
+             (obj "type" "image" "data" (copy-seq data) "mimeType" (copy-seq mime))))
+         images)))
+
+(defun advance-input (segment result)
+  (let* ((reply (segment-reply segment)) (action (jget result "action")) (prior (jget reply "result"))
+         (text (jget result "text")) (images (jget result "images")))
+    (cond ((equal action "continue") t)
+          ((equal action "handled") (setf (gethash "result" reply) result) nil)
+          (t (let* ((replace (not (member images '(nil :null))))
+                    (normalized (and replace (segment-images images))))
+               (unless (and (equal action "transform") (stringp text) (or (not replace) normalized))
+                 (when prior (setf (gethash "prefix" reply) prior))
+                 (setf (gethash "result" reply) result)
+                 (return-from advance-input nil))
+               ;; An omitted images member keeps the last replacement, including an explicit empty array. Empty arrays are absent from the event, not from the transform.
+               (let* ((data (segment-data segment)) (text (copy-seq text))
+                      (transform (obj "action" "transform" "text" text))
+                      (current (or normalized (jget prior "images"))))
+                 (when current (setf (gethash "images" transform) current))
+                 (setf (gethash "result" reply) transform (gethash "text" data) text)
+                 (when replace
+                   (let ((next (obj "type" (jget data "type") "text" text)))
+                     (when (plusp (length normalized)) (setf (gethash "images" next) normalized))
+                     (setf (gethash "source" next) (jget data "source"))
+                     (when (jget data "streamingBehavior") (setf (gethash "streamingBehavior" next) (jget data "streamingBehavior")))
+                     (setf (segment-data segment) next)))
+                 t))))))
+
+(defun encode-segment (segment failure)
+  (response-octets (segment-lead segment) (request-id (segment-flight segment)) (segment-reply segment) failure))
+
+(defun invoke-segment-handler (segment ext request handler-id last)
+  (let* ((*handling-extension* ext) (reply (segment-reply segment)) (event (segment-event segment))
+         (input (equal event "input")) (prior (jget reply "result"))
+         (signal (request-signal (segment-flight segment))) (tail (eq (request-segment request) :tail))
+         (box (conn-inbox (extension-conn ext))) (before (extension-call-counter ext))
+         (unsubscribe (abort-signal-subscribe signal (lambda ()
+                                                      (cancel-request ext (request-id request) (abort-signal-reason signal) nil request))))
+         more effect failure)
+    (unwind-protect
+         (progn
+           (ticket-begin (shiftf (request-ticket request) nil))
+           (unless (and tail (or (abort-signal-set-p signal) (abort-signal-set-p (request-signal request))))
+             (incf (gethash "taken" reply))
+             (handler-case
+                 (multiple-value-bind (result err)
+                     (run-event-handler ext (make-ctx ext request)
+                                        (obj "event" event "handler_id" handler-id "args" (clone-stream-value (segment-data segment) t)))
+                   (setf failure err
+                         more (cond ((and input err) nil)
+                                    ((member result '(nil :null)) t)
+                                    (input (advance-input segment result))
+                                    (t (setf (gethash "result" reply) result) nil))))
+               (serious-condition (c) (setf failure (condition-message c))))
+             (when (and failure input prior) (remhash "result" reply) (setf (gethash "prefix" reply) prior))
+             ;; Encode non-foldable values while the handler still owns failures, before sending its completion fence.
+             (when (or last failure (not more))
+               (handler-case (setf (segment-frame segment) (encode-segment segment failure))
+                 (error (e)
+                   (setf failure (condition-message e))
+                   (remhash "result" reply)
+                   (when (and input prior) (setf (gethash "prefix" reply) prior))
+                   (setf (segment-frame segment) (encode-segment segment failure)))))))
+      (unwind-protect (setf effect (finish-segment-handler ext request failure))
+        (funcall unsubscribe)
+        (when tail
+          (sb-thread:with-mutex (*cells-lock*)
+            (when (and (zerop (decf (inbox-tails box))) (inbox-drained box))
+              (sb-thread:signal-semaphore (inbox-drained box)))))))
+    ;; Calls outside Context, for example a late registration, may have changed host state too.
+    (and more (not failure) (not effect) (= before (extension-call-counter ext)) (not (abort-signal-set-p signal)))))
+
+(defun handle-segment (ext ctx req)
+  (let* ((flight (ctx-request ctx)) (id (request-id flight)) (steps (jget req "segment"))
+         (segment (make-segment (extension-conn ext) flight (jget req "event") (or (jget req "args") (obj))))
+         (lead (make-request id (make-abort-signal))))
+    (when (jget req "_stream_error")
+      (return-from handle-segment (respond ext id (obj "taken" 1) (jget req "_stream_error"))))
+    ;; Only the flight remains cancellable across the entire prefix. A retained handler context must not observe a later member's cancellation.
+    (setf (request-ticket lead) (request-ticket flight) (request-segment lead) :lead)
+    (when (invoke-segment-handler segment ext lead (jget req "handler_id") nil)
+      (loop for step across steps for index from 1
+            do (multiple-value-bind (member request) (join-segment segment (svref step 0) index)
+                 (unless (and member (invoke-segment-handler segment member request (svref step 1) (= index (length steps))))
+                   (return)))))
+    (respond-frame ext id (or (segment-frame segment) (encode-segment segment nil)))))

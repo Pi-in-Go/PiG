@@ -22,6 +22,8 @@ type requestParent struct {
 	signal *requestSignal
 	// command is set when the request hands its handler a command context (a command handler, a withSession callback): the context keeps the kind after the request ended, and the host refuses the command-only session actions from any other. Guarded by the connection's pendingMu.
 	command bool
+	// segment records the member's host visibility, guarded by writeMu.
+	segment segmentState
 }
 
 // markCommand records that the request hands its handler a command context. The kind stays with the context for good: a retained command context is still one, and a retained event, tool or shortcut context never becomes one.
@@ -155,13 +157,13 @@ func (p *requestParent) report(state, reason string) {
 	c.pendingMu.Lock()
 	active := !p.finished && (!p.cancelled || state == "progress")
 	c.pendingMu.Unlock()
-	if active {
+	if active && p.promoteSegmentLocked() == nil {
 		_ = c.sendLocked(envelope{Type: msgRequestState, RequestState: &requestStateMsg{RequestID: p.id, State: state, Reason: reason}})
 	}
 }
 
 func (c *conn) parentIDLocked(parent *requestParent) (string, error) {
-	if parent.cancelled {
+	if parent.cancelled || (parent.segment != 0 && !parent.completed && parent.request.Err() != nil) {
 		return "", fmt.Errorf("host call cancelled with its parent request %s", parent.id)
 	}
 	if err := parent.runtime.Err(); err != nil {

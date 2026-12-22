@@ -578,20 +578,23 @@ func modelsJSONProviderOrder(path string) []string {
 	if err != nil {
 		return nil
 	}
-	// Startup asks for the order three times (the available models, the provider auth checks and the native provider data), each over the same
-	// file: 27 KB and about 145 allocations a call to strip the comments and tokenize it. The order is a function of the file's bytes, so the last
-	// answer serves a read of the same bytes, whatever the path or the time between the reads.
+	return cachedProviderOrder(data)
+}
+
+// cachedProviderOrder shares the read-only order across loads of the same
+// bytes, without rereading the file when a registry lists its providers.
+func cachedProviderOrder(data []byte) []string {
 	providerOrderCache.mu.Lock()
 	defer providerOrderCache.mu.Unlock()
 	if providerOrderCache.valid && providerOrderCache.data == string(data) {
-		return slices.Clone(providerOrderCache.order)
+		return providerOrderCache.order
 	}
 	order := providerOrderOf(data)
-	providerOrderCache.data, providerOrderCache.order, providerOrderCache.valid = string(data), slices.Clone(order), true
+	providerOrderCache.data, providerOrderCache.order, providerOrderCache.valid = string(data), order, true
 	return order
 }
 
-// providerOrderCache is the last file modelsJSONProviderOrder read and the order it found in it.
+// providerOrderCache holds the last models.json bytes and the order found in them.
 var providerOrderCache struct {
 	mu    sync.Mutex
 	valid bool

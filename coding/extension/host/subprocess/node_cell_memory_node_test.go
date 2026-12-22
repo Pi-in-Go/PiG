@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Each member's host socket needs IO that continues while a synchronous host call blocks the main thread, but one IO thread serves every socket of the process. A Worker is a V8 isolate and a Node environment, about 10 MiB of RSS before it reads a frame.
+// A cell's one IO worker must keep serving its streams while synchronous host calls block the main thread.
 func TestNodeCellMembersShareOneIOWorker(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -45,7 +45,7 @@ func TestNodeCellAddedMembersStayWithinTheirOwnState(t *testing.T) {
 	}
 }
 
-// Pi's extensions read one ModelRegistry (model-registry.ts). The host sends each catalog publication, about 1.2 MB of JSON, to every member's socket; an added member must not pay for its own IO Worker and its own eagerly decoded and normalized copies of three publications, while each keeps its own model objects. The base peaks at about 24 MiB more per member. TestNodeProviderSocketsShareARepeatedLargeFrame proves that the cell reads and decodes a repeated publication once; this test bounds what a member adds to the peak.
+// Pi's extensions read one ModelRegistry (model-registry.ts). A member of the same admission shares its catalog transmission and decode but must keep its own model objects. Bound what a member adds to peak memory.
 //
 // The peak depends on when V8 collects the transient publication bytes and envelopes, which a loaded host delays: under a load average of about 250 this branch measured 2.1 to 8.9 MiB per added member, 3.4 to 11.2 MiB with frame sharing disabled, and the base 22.0 to 28.5 MiB. The budget sits between those peaks and the base's.
 func TestNodeCellMembersShareRegistryPublications(t *testing.T) {
