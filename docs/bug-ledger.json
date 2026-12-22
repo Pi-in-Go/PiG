@@ -6433,6 +6433,29 @@
       ]
     },
     {
+      "id": "BF-1bc5bc8",
+      "title": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake`…",
+      "symptom": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).",
+      "rootCause": "scheduleWakeLocked returned early when wakeScheduled was true, discarding intermediate wake snapshots produced while publishWake was still running",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1bc5bc85bd",
+          "date": "2026-12-21"
+        }
+      ],
+      "tests": [
+        "durable/examples/tool_polls_example_test.go",
+        "durable/harness/scheduler_onwake_queue_test.go"
+      ]
+    },
+    {
       "id": "BF-1be8228",
       "title": "`listDir` of the local and remote execution environments leaves out an entry removed between enumeration and…",
       "symptom": "`listDir` of the local and remote execution environments leaves out an entry removed between enumeration and `lstat` instead of failing, so a read-only JSONL open beside a live writer no longer fails with `JSONL directory listing failed: ENOENT`, as Pi does (upstream #11994, #12055).",

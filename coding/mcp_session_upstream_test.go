@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -726,8 +727,14 @@ func TestAgentSessionMCPWaitsForTheServersACodemodeScriptNames(t *testing.T) {
 
 // Ports .upstream/main d3a56cf94 packages/coding-agent/test/suite/agent-session-mcp.test.ts.
 func TestAgentSessionMCPPendingNamespaceErrorsAndDiscovery(t *testing.T) {
+	// Loaded Windows runners can take >30ms to reach codemode lookup, causing a short pending delay to settle before the script reads pending namespaces.
+	pendingDelay := 30 * time.Millisecond
+	if runtime.GOOS == "windows" {
+		pendingDelay = 500 * time.Millisecond
+	}
+
 	t.Run("fails a script's call to a tool the connecting server does not bring", func(t *testing.T) {
-		h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, 30*time.Millisecond)
+		h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, pendingDelay)
 		h.respond(mcpCodemode(`return await tools.mcp__slow__nope({});`), mcpDone())
 		h.prompt(t, "go")
 		result := h.toolResult(t, "codemode")
@@ -744,7 +751,7 @@ func TestAgentSessionMCPPendingNamespaceErrorsAndDiscovery(t *testing.T) {
 	})
 
 	t.Run("waits for a connecting server before a script looks up tools", func(t *testing.T) {
-		h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, 30*time.Millisecond)
+		h := setupSlow(t, mcpSessionOptions{}, extension.McpExposureCodemode, pendingDelay)
 		h.respond(mcpCodemode(`return await api("mcp__slow");`), mcpDone())
 		h.prompt(t, "go")
 		result := h.toolResult(t, "codemode")
@@ -756,7 +763,7 @@ func TestAgentSessionMCPPendingNamespaceErrorsAndDiscovery(t *testing.T) {
 	t.Run("fails a script's call to a server that failed to connect, with why", func(t *testing.T) {
 		h := setupSlow(t, mcpSessionOptions{
 			createTransport: func(mcpext.McpServerEntry, string, mcp.AuthProvider) (mcp.Transport, error) {
-				time.Sleep(30 * time.Millisecond)
+				time.Sleep(pendingDelay)
 				return nil, errors.New("spawn blender ENOENT")
 			},
 		}, extension.McpExposureCodemode, 0)

@@ -848,12 +848,13 @@ func newRawPeer(t testing.TB, end link.Link, options rawPeerOptions) *RawPeer {
 			t.Errorf("RawPeer: check: %v", err)
 			return
 		}
-		peer.mu.Lock()
-		peer.received = append(peer.received, message)
-		peer.mu.Unlock()
+		// The ack goes out before the message shows: Pi's peer records and acks in one turn, so a test that saw the message sends after its ack.
 		if kind := message.Kind(); !options.NoAck && (kind == "bound" || kind == "state") {
 			peer.ack(link.OriginOf(message))
 		}
+		peer.mu.Lock()
+		peer.received = append(peer.received, message)
+		peer.mu.Unlock()
 		peer.cond.Broadcast()
 	})
 	end.OnClose(func() {

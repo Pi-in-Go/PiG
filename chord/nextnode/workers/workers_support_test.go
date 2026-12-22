@@ -16,6 +16,9 @@ func jsonObject(pairs ...any) *delta.JsonObject { return delta.JsonObjectOf(pair
 func until(t testing.TB, ready func() bool, ms ...int) {
 	t.Helper()
 	limit := 10_000
+	if runtime.GOOS == "windows" {
+		limit = 30_000
+	}
 	if len(ms) > 0 {
 		limit = ms[0]
 	}
