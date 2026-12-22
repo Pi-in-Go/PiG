@@ -340,6 +340,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-24a9b69](#bf-24a9b69) | fix(hljs): a resumed run counts the scan iterations before its checkpoint | PiG's own defect | All platforms | Unreleased |
 | [BF-24b67cc](#bf-24b67cc) | Typing a space or a letter such as `é` right after a slash command whose arguments have completions no… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-24de752](#bf-24de752) | A new file that pig writes (`settings.json`, `trust.json`, `keybindings.json`, the MCP config, the credential… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-250a72d](#bf-250a72d) | Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another… | PiG's own defect | All platforms | Unreleased |
 | [BF-2544a44](#bf-2544a44) | A user `!` command whose earlier output was discarded from the rolling window, but whose remaining tail fits… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-257263d](#bf-257263d) | Cancelling the context of `tui.StartTerminal` now ends the terminal client as `Stop` does, as its… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-25a90ea](#bf-25a90ea) | fix(tui): scroll regions only where the terminal is trusted with them (D205 approved) | PiG's own defect | All platforms | Unreleased |
@@ -7071,6 +7072,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `24de752074` (2026-11-14), `65de6ddd86` (2026-11-14)
 - **Tests:** `internal/atomicfile/umask_test.go::TestWriteFileGivesANewFileTheModeOpenGives`
 - **Release note:** A new file that pig writes (`settings.json`, `trust.json`, `keybindings.json`, the MCP config, the credential files) now gets the mode its writer asks for with your umask taken out, as in Pi. The replacing write gave it exactly the requested mode: an MCP config could be created `rw-rw-rw-` under umask 022, and a settings, trust or keybindings file `rw-r--r--` under umask 077. `settings.json`, `trust.json` and `keybindings.json` now ask for Pi's mode (0666 before the umask). A file that exists keeps its mode.
+
+### BF-250a72d
+
+**Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another call's Context.
+- **Root cause:** the Lisp SDK's tool-start-pass-dialog woke only the next queue head and left a caller parked on the passed place
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `250a72d6df` (2026-12-21)
+- **Tests:** None recorded.
+- **Release note:** Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another call's Context.
 
 ### BF-2544a44
 
