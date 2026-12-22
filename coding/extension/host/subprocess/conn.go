@@ -141,12 +141,10 @@ type Conn struct {
 	beforeCancel func()
 	// inbound observes each decoded frame on the read loop, in wire order, before routing. Cross-process reference accounting uses it so a later release on this connection can never overtake an earlier transmission.
 	inbound func(*Envelope)
-	// inboundWantsResponse, set together with inbound, reports whether inbound has any use for the response frame of request id: a response it does not need is routed without a full decode (routeResponseFrame). Nil means inbound reads every response.
+	// inboundWantsResponse filters replies for reference accounting. Nil means inbound reads every response.
 	inboundWantsResponse func(id string) bool
 	// outbound observes each frame's JSON on the write loop, in write order, before it is written (Host.SetOutboundObserver).
 	outbound func(frame []byte)
-	// parts is conn when it takes frames by parts (a fused extension's fusedConn); nil for a socket.
-	parts framePartsWriter
 	// onLoopTurned runs on the read loop for each NotifyLoopTurned frame, with its arguments, before the frames after it are read.
 	onLoopTurned func(args json.RawMessage)
 	// onLoopTurnTaken runs on the read loop for each NotifyLoopTurnTaken frame, with its arguments.
@@ -377,7 +375,6 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 	if options.HeartbeatTimeout <= 0 {
 		options.HeartbeatTimeout = defaultHeartbeatTimeout
 	}
-	parts, _ := c.(framePartsWriter)
 	//portlint:allow ctxbackground the connection owns its lifetime: it exists before Start ties it to the host's context, and ends with the connection
 	lifetime, endLifetime := context.WithCancel(context.Background())
 	return &Conn{
@@ -386,7 +383,6 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 		fileMutations:      fileMutationTurns{live: 1},
 		name:               name,
 		conn:               c,
-		parts:              parts,
 		outCh:              make(chan outboundFrame, 64),
 		pending:            make(map[string]chan *Envelope),
 		updates:            make(map[string]func(json.RawMessage)),
@@ -695,7 +691,7 @@ func (c *Conn) encodeEnvelope(env *Envelope) (*encodedFrame, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal envelope: %w", err)
 	}
-	if size := frame.size(); size > MaxFrameSize {
+	if size := len(frame.payload()); size > MaxFrameSize {
 		frame.release()
 		return nil, &FrameTooLargeError{Size: size, Max: MaxFrameSize}
 	}
@@ -1339,6 +1335,7 @@ func (c *Conn) readLoop(ctx context.Context) {
 		source = peerReader{c}
 	}
 	reader := bufio.NewReaderSize(source, readBufferBytes)
+	var decoder inboundDecoder
 	for {
 		// Check context before each frame.
 		if ctx.Err() != nil || c.closed.Load() {
@@ -1376,23 +1373,16 @@ func (c *Conn) readLoop(ctx context.Context) {
 			return
 		}
 
-		// The response to a request has one shape nearly always; it is routed without decoding the whole envelope.
-		if c.routeResponseFrame(frame.data) {
-			frame.release()
-			continue
-		}
-
-		// Decode the envelope. Unmarshal copies every string and json.RawMessage it keeps, so the frame is free once it returns.
-		var env Envelope
-		err = decodeEnvelope(frame.data, &env)
+		// The decoded envelope owns everything it keeps from the frame.
+		env, err := decoder.decode(c, frame.data)
 		frame.release()
 		if err != nil {
 			c.fail(&TransportError{Extension: c.name, Operation: "decode frame", Err: err})
 			return
 		}
 
-		if c.inbound != nil {
-			c.inbound(&env)
+		if c.inbound != nil && (env.Type != MsgResponse || c.inboundWantsResponse == nil || c.inboundWantsResponse(env.ID)) {
+			c.inbound(env)
 		}
 		if env.Type == MsgRequestState && env.RequestState != nil {
 			switch {
@@ -1435,7 +1425,7 @@ func (c *Conn) readLoop(ctx context.Context) {
 				c.suspending[env.RequestState.RequestID]++
 				c.stateMu.Unlock()
 				select {
-				case c.inCh <- &env:
+				case c.inCh <- env:
 				case <-ctx.Done():
 					return
 				}
@@ -1447,7 +1437,7 @@ func (c *Conn) readLoop(ctx context.Context) {
 			if c.endsStartWindow(*env.RequestState) {
 				// The handler's synchronous prefix is over. The host loop delivers the report after the calls received before it applied their synchronous parts, so the prefix's registration in the file mutation queue precedes the window's end.
 				select {
-				case c.inCh <- &env: //perf:ok once per tool call whose handler awaits something that is not a host call (request_state blocked), not per frame
+				case c.inCh <- env: //perf:ok once per tool call whose handler awaits something that is not a host call (request_state blocked), not per frame
 				case <-ctx.Done(): //perf:ok the same select
 					return
 				}
@@ -1507,13 +1497,14 @@ func (c *Conn) readLoop(ctx context.Context) {
 					// A report was read before this response, and the request was in flight when it was: the host's loop applies the report, then delivers the response.
 					env.held = true
 					select {
-					case c.inCh <- &env: //perf:ok once per response of a request that was in flight when a report_error was read, not per frame
+					case c.inCh <- env: //perf:ok once per response of a request that was in flight when a report_error was read, not per frame
 					case <-ctx.Done(): //perf:ok the same select
+						releaseResponse(env)
 						return
 					}
 					continue
 				}
-				c.deliverResponse(env.ID, &env)
+				c.deliverResponse(env.ID, env)
 			}
 			// Response-shaped frames never become unsolicited host messages.
 			// A missing correlation means cancellation already won; discard the
@@ -1522,13 +1513,13 @@ func (c *Conn) readLoop(ctx context.Context) {
 		}
 
 		if env.Type == MsgNotify && env.Notify != nil && coversStartedRequests(env.Notify.Method) {
-			c.coverDrainReport(&env)
+			c.coverDrainReport(env)
 		}
 		if env.Type == MsgCall {
 			c.clearLoopDrained()
 			if env.Call != nil {
 				// The handler's frames are read in the order it wrote them: a call counted here was sent before any report read after it.
-				c.holdAckForCall(&env)
+				c.holdAckForCall(env)
 			}
 		}
 		// A call frame owns its parent-scoped context from the moment it is read, while the frames before a response are still ahead of it.
@@ -1550,7 +1541,7 @@ func (c *Conn) readLoop(ctx context.Context) {
 
 		// Everything else goes to the host.
 		select {
-		case c.inCh <- &env:
+		case c.inCh <- env:
 		case <-ctx.Done():
 			return
 		}
@@ -1924,7 +1915,7 @@ const (
 
 // coalescable reports whether the writer may put frame in a coalesced write: an encoded frame no larger than a batch. Pings and frames that drain in chunks are written on their own.
 func coalescable(frame outboundFrame) bool {
-	return frame.frame != nil && frame.frame.argsAt == 0 && len(frame.frame.buf) <= writeBatchBytes
+	return frame.frame != nil && frame.frame.buf.Len() <= writeBatchBytes
 }
 
 // writeLoop serializes outgoing messages to the socket. Encoded frames that are queued together leave in one write.
@@ -1950,17 +1941,17 @@ func (c *Conn) writeLoop(ctx context.Context) {
 		batch = append(batch[:0], first)
 		var tail outboundFrame
 		hasTail := false
-		if c.parts == nil && coalescable(first) {
-			size := len(first.frame.buf)
+		if coalescable(first) {
+			size := first.frame.buf.Len()
 		gather:
 			for len(batch) < writeBatchFrames {
 				select {
 				case next := <-c.outCh:
-					if c.parts != nil || !coalescable(next) || size+len(next.frame.buf) > writeBatchBytes {
+					if !coalescable(next) || size+next.frame.buf.Len() > writeBatchBytes {
 						tail, hasTail = next, true
 						break gather
 					}
-					size += len(next.frame.buf)
+					size += next.frame.buf.Len()
 					batch = append(batch, next)
 				default:
 					break gather
@@ -1976,9 +1967,9 @@ func (c *Conn) writeLoop(ctx context.Context) {
 			work := 0
 			for _, frame := range batch {
 				c.observeOutbound(frame)
-				buffers = append(buffers, frame.frame.buf)
+				buffers = append(buffers, frame.frame.buf.Bytes())
 				if frame.work {
-					work += len(frame.frame.buf)
+					work += frame.frame.buf.Len()
 				}
 			}
 			var n int64
@@ -2032,13 +2023,8 @@ func (c *Conn) writeLoop(ctx context.Context) {
 // writeOne writes one queued frame; the caller holds writeMu.
 func (c *Conn) writeOne(frame outboundFrame) error {
 	c.observeOutbound(frame)
-	switch {
-	case c.parts != nil:
-		return c.writeFrameParts(frame)
-	case frame.frame != nil && frame.frame.argsAt != 0:
-		return c.writeSplit(frame.frame, frame.work)
-	case frame.frame != nil:
-		return c.writeBytes(frame.frame.buf, frame.work)
+	if frame.frame != nil {
+		return c.writeBytes(frame.frame.buf.Bytes(), frame.work)
 	}
 	return c.writeFrame(frame.data, frame.work)
 }
@@ -2474,13 +2460,16 @@ func (c *Conn) deliverResponse(id string, env *Envelope) {
 	c.pendingMu.Unlock()
 	if !ok {
 		c.settleAbandoned(id)
+		releaseResponse(env)
 		return
 	}
 	// The read loop reads responses in the order the peer wrote them; the goroutines that wait for them wake in no order.
 	if arrived != nil {
 		arrived()
 	}
-	c.sendResponse(id, ch, env)
+	if !c.sendResponse(id, ch, env) {
+		releaseResponse(env)
+	}
 	// The frames after this response, such as a drain notification, are read after answered ran.
 	if answered != nil {
 		answered()
@@ -2502,45 +2491,6 @@ func (c *Conn) sendResponse(id string, ch chan *Envelope, env *Envelope) bool {
 	}
 	c.pendingMu.Unlock()
 	return sent
-}
-
-// routeResponseFrame delivers the frame when it is a response in the shape parseResponseFrame recognizes that inbound does not need, and reports whether it did; any other frame is left for the full decode, which shows it to inbound.
-func (c *Conn) routeResponseFrame(data []byte) bool {
-	if c.inbound != nil && c.inboundWantsResponse == nil {
-		return false
-	}
-	if c.reports.pending() {
-		// A report is unapplied: the full decode names the request, and the read loop queues the response behind the report when the request was in flight before it.
-		return false
-	}
-	id, result, ok := parseResponseFrame(data)
-	if !ok {
-		return false
-	}
-	requestID := c.internRequestID(id)
-	if c.inbound != nil && c.inboundWantsResponse(requestID) {
-		return false
-	}
-	c.pendingMu.Lock()
-	ch, found := c.pending[requestID]
-	answered := c.answered[requestID]
-	arrived := c.arrived[requestID]
-	c.pendingMu.Unlock()
-	if !found {
-		c.settleAbandoned(requestID)
-		return true
-	}
-	if arrived != nil {
-		arrived()
-	}
-	resp := pooledResponse(requestID, result)
-	if !c.sendResponse(requestID, ch, resp) {
-		releaseResponse(resp)
-	}
-	if answered != nil {
-		answered()
-	}
-	return true
 }
 
 func (c *Conn) settleAllAbandoned() {
@@ -2610,44 +2560,6 @@ func (c *Conn) writeFrame(data []byte, countProgress bool) error {
 		c.writeProgress.Add(uint64(len(lenBuf)))
 	}
 	return c.writeChunks(data, countProgress)
-}
-
-// writeSplit writes a split frame (encodedFrame) as one vectored write of its length, the envelope before Args, Args and the rest, when it fits one chunk; a larger one goes out in chunks so writeProgress advances while it drains.
-func (c *Conn) writeSplit(frame *encodedFrame, countProgress bool) error {
-	c.noteLargeFrame(frame.size())
-	prefix, args, suffix := frame.parts()
-	if frame.size() <= writeChunk {
-		buffers := net.Buffers{frame.buf[:4], prefix, args, suffix}
-		n, err := buffers.WriteTo(c.conn)
-		if countProgress {
-			c.writeProgress.Add(uint64(n))
-		}
-		return err
-	}
-	for _, part := range [][]byte{frame.buf[:4+len(prefix)], args, suffix} {
-		if err := c.writeChunks(part, countProgress); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// writeFrameParts hands a frame to an in-process peer (framePartsWriter) without copying it into a byte stream. The peer has taken the frame when the call returns; it copies the envelope's bytes and keeps only Args, which are immutable.
-func (c *Conn) writeFrameParts(frame outboundFrame) error {
-	var prefix, args, suffix []byte
-	if frame.frame != nil {
-		prefix, args, suffix = frame.frame.parts()
-	} else {
-		prefix = frame.data
-	}
-	c.noteLargeFrame(len(prefix) + len(args) + len(suffix))
-	if err := c.parts.WriteFrameParts(prefix, args, suffix); err != nil {
-		return err
-	}
-	if frame.work {
-		c.writeProgress.Add(uint64(4 + len(prefix) + len(args) + len(suffix)))
-	}
-	return nil
 }
 
 // noteLargeFrame notes any frame larger than the legacy cap so a subsequent disconnect can be attributed to an extension whose receive cap is below ours.

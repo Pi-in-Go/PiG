@@ -542,8 +542,13 @@ func (m *InteractiveMode) sessionToolActions() (extension.ToolActions, bool) {
 
 func (m *InteractiveMode) wireSubprocessHostCallbacks() func() {
 	b := m.opts.SubprocessUIBridge
+	var revision func() (uint64, uint64, bool)
+	if session, ok := m.opts.SessionHandle.(interface{ ExtensionCatalogRevision() (uint64, uint64, bool) }); ok {
+		revision = session.ExtensionCatalogRevision
+	}
 	detachModelRegistry := WireModelOperations(b, ModelOperationBindings{
-		CurrentModel: m.sessionModel, ModelLookup: m.opts.ModelLookup, ModelCatalog: m.opts.ModelCatalog, Classify: m.opts.ModelClassify, GenerateImages: m.opts.ModelGenerateImages,
+		CatalogRevision: revision,
+		CurrentModel:    m.sessionModel, ModelLookup: m.opts.ModelLookup, ModelCatalog: m.opts.ModelCatalog, Classify: m.opts.ModelClassify, GenerateImages: m.opts.ModelGenerateImages,
 		Registry: m.opts.ModelRegistry, ModelBuilder: m.opts.ModelBuilder, SessionHandle: m.opts.SessionHandle,
 	})
 
@@ -1591,12 +1596,15 @@ type modelCatalogEncodingBridge interface {
 }
 
 type ModelOperationBindings struct {
-	CurrentModel  func() *ai.Model
-	ModelLookup   func(providerID, modelID string) *ai.Model
-	ModelCatalog  func(providerID ...string) []*ai.Model
-	Registry      *ModelRegistry
-	ModelBuilder  func(spec string) (*ai.Model, error)
-	SessionHandle InteractiveSessionHandle
+	CurrentModel func() *ai.Model
+	ModelLookup  func(providerID, modelID string) *ai.Model
+	ModelCatalog func(providerID ...string) []*ai.Model
+	// CatalogRevision is supplied only by the Session that owns ModelCatalog.
+	// Arbitrary getters remain live, including when the Registry is unchanged.
+	CatalogRevision func() (registry, virtual uint64, stable bool)
+	Registry        *ModelRegistry
+	ModelBuilder    func(spec string) (*ai.Model, error)
+	SessionHandle   InteractiveSessionHandle
 	// Classify is the Session runtime's classify; an extension's ctx.modelRegistry.classify reaches it. Nil answers an error result.
 	Classify func(context.Context, *ai.ClassifierModel, ai.ClassifierContext, ...ai.ModelsClassifierOptions) ai.ClassifierResult
 	// GenerateImages is the Session runtime's generateImages; an extension's ctx.modelRegistry.generateImages reaches it. Nil answers an error result.
@@ -1634,6 +1642,7 @@ func WireModelOperations(bridge ModelOperationBridge, bindings ModelOperationBin
 		return object
 	})
 	catalogEncoding := &extensionCatalogEncoding{}
+	snapshots := &sessionCatalog{registry: bindings.Registry, get: bindings.ModelCatalog, revision: bindings.CatalogRevision}
 	getModels := func() []json.RawMessage {
 		if bindings.ModelCatalog == nil {
 			return nil
@@ -1651,6 +1660,9 @@ func WireModelOperations(bridge ModelOperationBridge, bindings ModelOperationBin
 		encoded.SetModelCatalog(getModels, func() (json.RawMessage, error) {
 			if bindings.ModelCatalog == nil {
 				return json.RawMessage("null"), nil
+			}
+			if snapshot := snapshots.current(); snapshot != nil {
+				return snapshot.getter, nil
 			}
 			// The first publication has no registry provider state or registration ordering yet. Share only its model encoding; later publications still read current metadata and auth.
 			state := catalogEncoding.state(nil, bindings.ModelCatalog())
@@ -1707,6 +1719,9 @@ func WireModelOperations(bridge ModelOperationBridge, bindings ModelOperationBin
 		return result
 	})
 	bridge.SetHostAction("getModelRegistryState", func() map[string]any {
+		if snapshot := snapshots.current(); snapshot != nil {
+			return extensionRegistryState(bindings.Registry, snapshot.models, snapshot.providers, snapshot.typed, snapshot.typedProviders)
+		}
 		var catalog []*ai.Model
 		if bindings.ModelCatalog != nil {
 			catalog = bindings.ModelCatalog()

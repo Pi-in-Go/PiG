@@ -2,6 +2,7 @@
 import { EventEmitter } from "node:events";
 import { FrameBuffer } from "./frame-buffer.mjs";
 import { runtimeWorker } from "./runtime-modules.mjs";
+import { runWithRuntime } from "./state.mjs";
 import net from "node:net";
 import { isMainThread, MessageChannel, parentPort, receiveMessageOnPort, Worker, workerData } from "node:worker_threads";
 
@@ -134,11 +135,13 @@ function ended(state) {
 let transport;
 function ioWorker() {
   if (transport) return transport;
-  const worker = new Worker(runtimeWorker("./provider-socket.mjs"), {
+  // The worker outlives its first client. Its MessagePorts must not inherit
+  // that client's AsyncLocalStorage store and pin the retired generation.
+  const worker = runWithRuntime(undefined, () => new Worker(runtimeWorker("./provider-socket.mjs"), {
     workerData: { providerSocket: true, wake: wake.buffer },
     // The transport loads only this trusted module, not the parent's eval/loader bootstrap.
     execArgv: [],
-  });
+  }));
   worker.on("error", error => {
     for (const socket of sockets) if (socket.worker === worker) socket.emit("error", error);
   });

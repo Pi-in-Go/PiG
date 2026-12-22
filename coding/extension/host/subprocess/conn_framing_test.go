@@ -198,7 +198,7 @@ func TestEncodedFrameIsTheMarshaledEnvelope(t *testing.T) {
 		if got := string(frame.payload()); got != string(want) {
 			t.Fatalf("frame payload = %s, want %s", got, want)
 		}
-		if n := binary.BigEndian.Uint32(frame.buf[:4]); int(n) != len(want) {
+		if n := binary.BigEndian.Uint32(frame.buf.Bytes()); int(n) != len(want) {
 			t.Fatalf("length prefix = %d, want %d", n, len(want))
 		}
 		frame.release()

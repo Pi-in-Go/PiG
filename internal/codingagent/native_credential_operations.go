@@ -104,7 +104,7 @@ func (r *ModelRegistry) synchronizeCredentialState(ctx context.Context, id strin
 			var composed *ai.ModelsProvider
 			composed, err = r.composeNativeProvider(base, input)
 			if err == nil {
-				r.NativeModels().SetProvider(composed)
+				r.commitRecomposedProvider(base, input, composed)
 			}
 		}
 	}

@@ -2144,7 +2144,7 @@ func (b *UIBridge) publishModelCatalog(all bool) {
 	if len(connections) == 0 {
 		return
 	}
-	state, err := b.modelRegistryState(true)
+	state, err := b.modelRegistryState(true, false)
 	if err != nil {
 		return
 	}
@@ -2196,7 +2196,7 @@ func (b *UIBridge) BatchModelCatalogPublication() func() {
 }
 
 func (b *UIBridge) modelCatalogUpdate() encodedEnvelope {
-	state, err := b.modelRegistryState(true)
+	state, err := b.modelRegistryState(true, false)
 	if err != nil {
 		return nil
 	}
@@ -2303,11 +2303,47 @@ func (u modelRegistryUpdate) digest() (sum modelCatalogDigest) {
 // provider configs extensions registered, in registration order. Upstream
 // ModelRegistry reads the same state in process.
 func (b *UIBridge) ModelRegistryState() map[string]any {
-	state, _ := b.modelRegistryState(false)
+	state, _ := b.modelRegistryState(false, false)
+	// Only the wire encoder borrows an immutable Session projection. Callers
+	// of the value API own their model bytes, including across publications.
+	for _, key := range []string{"models", "typedModels"} {
+		if raw, ok := state[key].(json.RawMessage); ok {
+			state[key] = json.RawMessage(bytes.Clone(raw))
+		}
+	}
 	return state
 }
 
-func (b *UIBridge) modelRegistryState(encodedModels bool) (map[string]any, error) {
+// activateNodeCatalog subscribes a staged Node member after all factories
+// have run. The complete snapshot precedes ready on the same ordered writer.
+// A concurrent publication after subscription wins over an older read.
+func (b *UIBridge) activateNodeCatalog(conn *Conn) error {
+	b.mu.Lock()
+	conn.modelRegistry = true
+	b.mu.Unlock()
+	state, err := b.modelRegistryState(true, true)
+	if err != nil {
+		return err
+	}
+	update, err := newModelRegistryUpdate(state)
+	if err != nil {
+		return err
+	}
+	conn.modelCatalogMu.Lock()
+	defer conn.modelCatalogMu.Unlock()
+	if conn.modelCatalogSentSet {
+		return nil
+	}
+	message := update.encode()
+	if err := conn.sendEncoded(message); err != nil {
+		return err
+	}
+	conn.modelCatalogSent = sha256.Sum256(message)
+	conn.modelCatalogSentSet = true
+	return nil
+}
+
+func (b *UIBridge) modelRegistryState(encodedModels, activating bool) (map[string]any, error) {
 	b.mu.RLock()
 	actions := b.actions
 	encodeModels := b.modelCatalogEncoder
@@ -2324,7 +2360,9 @@ func (b *UIBridge) modelRegistryState(encodedModels bool) (map[string]any, error
 	if actions != nil && actions.GetModelRegistryState != nil {
 		maps.Copy(state, actions.GetModelRegistryState())
 	}
-	if _, ok := state["models"]; !ok {
+	// The ready catalog uses getter order. A normal publication uses the
+	// registry's registration order, which can differ for custom catalogs.
+	if _, ok := state["models"]; !ok || (activating && actions != nil && actions.GetModels != nil) {
 		if encodedModels && encodeModels != nil {
 			models, err := encodeModels()
 			if err != nil {

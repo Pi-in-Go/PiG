@@ -586,6 +586,7 @@ type virtualEntry struct {
 // upstream: model-runtime.ts:178-179 (virtualModels), virtual-models.ts:190-227 (withVirtualModels)
 type virtualModelStore struct {
 	mu        sync.RWMutex
+	revision  uint64
 	providers []string
 	byID      map[string][]*virtualEntry
 }
@@ -593,6 +594,7 @@ type virtualModelStore struct {
 func (store *virtualModelStore) register(definition VirtualModelDefinition) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	store.revision++
 	if store.byID == nil {
 		store.byID = map[string][]*virtualEntry{}
 	}
@@ -618,6 +620,7 @@ func (store *virtualModelStore) unregister(provider, id string) bool {
 	if index < 0 {
 		return false
 	}
+	store.revision++
 	entries = slices.Delete(entries, index, index+1)
 	if len(entries) == 0 {
 		delete(store.byID, provider)

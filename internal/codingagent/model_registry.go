@@ -85,7 +85,8 @@ type ModelEntry struct {
 // modelsConfig is the top-level models.json schema.
 // Matches upstream ModelsConfig: { providers: Record<string, ProviderConfig> }
 type modelsConfig struct {
-	Providers map[string]providerConfig `json:"providers"`
+	Providers     map[string]providerConfig `json:"providers"`
+	providerOrder []string                  // from the same models.json read as Providers
 	// composeFailures maps each provider dropped as uncomposable to upstream's composition error message.
 	composeFailures map[string]string
 }
@@ -366,6 +367,10 @@ type ModelRegistry struct {
 	configRegistrations []string
 	nativeRegistrations []string
 
+	// Each writer advances this before releasing the lock that publishes its
+	// models: mu for registrations, config and Radius, the overlay lock for remote catalogs.
+	catalogRevision atomic.Uint64
+
 	// credentialStore, when non-nil, provides stored credential lookup for HasConfiguredAuth and GetAvailable filtering.
 	credentialStore ai.CredentialStore
 	onChange        *modelRegistryChangeListener
@@ -405,6 +410,7 @@ type ModelRegistry struct {
 
 	nativeMu             sync.Mutex
 	nativeModels         *ai.Models
+	nativeModelsExposed  bool // a caller can mutate the collection without a registry commit
 	nativeOriginal       map[string]*ai.ModelsProvider
 	nativeBase           map[string]*ai.ModelsProvider
 	nativeInputs         map[string]*ProviderConfigInput
@@ -413,6 +419,25 @@ type ModelRegistry struct {
 	// apiStream and apiSimpleStream return a provider's API stream/streamSimple functions: the implementations a composed registration runs for a model whose api neither its streamSimple nor its base serves. Guarded by nativeMu.
 	apiStream       func(id string) ai.ModelsStreamFunction
 	apiSimpleStream func(id string) ai.ModelsStreamFunction
+}
+
+// ExtensionCatalogRevision identifies this registry's chat and typed metadata,
+// not auth, availability or errors. Only reuse a listing bracketed by two equal,
+// cacheable revisions. Native providers and typed registration inputs retain
+// caller-owned models or callbacks whose results can change without a commit.
+func (r *ModelRegistry) ExtensionCatalogRevision() (uint64, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	r.nativeMu.Lock()
+	cacheable := len(r.native) == 0 && len(r.nativeBase) == 0 && !r.nativeModelsExposed
+	r.nativeMu.Unlock()
+	// Both counters only advance. The low bit records the environment gate
+	// that adds Google AI Ultra to runtimeBuiltinProviderIDs.
+	revision := (r.catalogRevision.Load() + pigstrip.Generation()) << 1
+	if _, enabled := GoogleAIUltraClientConfig(); enabled {
+		revision++
+	}
+	return revision, cacheable
 }
 
 // SetAPIStream installs the API stream functions of composed registrations, Pi's getApiProvider(model.api) (provider-composer.ts:597-602).
@@ -575,6 +600,7 @@ func (r *ModelRegistry) readConfig() (*modelsConfig, string) {
 			provider.Models[i].Type = ""
 		}
 	}
+	cfg.providerOrder = cachedProviderOrder(data)
 	return &cfg, strings.Join(dropUncomposableProviders(&cfg), "\n\n")
 }
 
@@ -612,7 +638,7 @@ func (r *ModelRegistry) LoadError() string {
 // Mirrors upstream parseModels + request-auth resolution.
 func (r *ModelRegistry) Resolve(providerID, modelID string) (ModelEntry, bool) {
 	if r.GetProvider(providerID) != nil {
-		model := r.NativeModels().GetModel(providerID, modelID)
+		model := r.nativeCollection().GetModel(providerID, modelID)
 		if model == nil {
 			return ModelEntry{}, false
 		}
@@ -945,7 +971,7 @@ func firstModelValue(values ...string) string {
 // HasModelDefinition reports whether provider composition exposes providerID/modelID through an explicit models list.
 func (r *ModelRegistry) HasModelDefinition(providerID, modelID string) bool {
 	if r.GetProvider(providerID) != nil {
-		return r.NativeModels().GetModel(providerID, modelID) != nil
+		return r.nativeCollection().GetModel(providerID, modelID) != nil
 	}
 	if _, found, owned := r.radiusModel(providerID, modelID); owned {
 		return found
@@ -1025,6 +1051,8 @@ func (r *ModelRegistry) RegisterExtensionProvider(name string, configMap extensi
 
 // noteRegistrationLocked records id as the latest registration of its kind, as upstream's registerProvider and registerNativeProvider delete the ID from the other map and set it in their own (model-runtime.ts:882-931). The caller holds r.mu.
 func (r *ModelRegistry) noteRegistrationLocked(id string, native bool) {
+	// Replacing the models of an existing registration keeps its position.
+	r.catalogRevision.Add(1)
 	own, other := &r.configRegistrations, &r.nativeRegistrations
 	if native {
 		own, other = other, own
@@ -1037,9 +1065,13 @@ func (r *ModelRegistry) noteRegistrationLocked(id string, native bool) {
 
 // forgetRegistrationLocked drops id from both registration orders (model-runtime.ts:942-944). The caller holds r.mu.
 func (r *ModelRegistry) forgetRegistrationLocked(id string) {
+	before := len(r.configRegistrations) + len(r.nativeRegistrations)
 	match := func(existing string) bool { return existing == id }
 	r.configRegistrations = slices.DeleteFunc(r.configRegistrations, match)
 	r.nativeRegistrations = slices.DeleteFunc(r.nativeRegistrations, match)
+	if len(r.configRegistrations)+len(r.nativeRegistrations) != before {
+		r.catalogRevision.Add(1)
+	}
 }
 
 // noteDynamicLocked records name's registration order. The caller holds r.mu.
@@ -1230,8 +1262,8 @@ func (r *ModelRegistry) upsertRegisteredProviderLocked(name string, incoming pro
 // UnregisterProvider removes a runtime registration, projects the remaining catalog into the Services snapshot, notifies observers, and queues the local refresh. Pi does this for every call, including a name with no registration.
 // upstream: packages/coding-agent/src/core/model-runtime.ts:unregisterProvider
 func (r *ModelRegistry) UnregisterProvider(name string) {
-	r.unregisterNativeProvider(name)
 	r.mu.Lock()
+	r.unregisterNativeProvider(name)
 	delete(r.dynamic, name)
 	delete(r.native, name)
 	r.dynamicOrder = slices.DeleteFunc(r.dynamicOrder, func(existing string) bool { return existing == name })
@@ -1394,6 +1426,7 @@ func (r *ModelRegistry) refreshContext(ctx context.Context, providers []string) 
 	r.config = config
 	r.loadError = loadError
 	r.configureRadiusProvidersLocked()
+	r.catalogRevision.Add(1)
 	listener := r.onChange
 	observers := slices.Clone(r.observers)
 	r.mu.Unlock()

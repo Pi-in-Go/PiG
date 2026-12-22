@@ -193,7 +193,9 @@ func (me *managedExt) activateNode() error {
 		// Notifications may have arrived during later factories. Activation must not overwrite that state with the earlier registration snapshot.
 		registered := me.registration()
 		if registered.wantsModelRegistry {
-			ready.Ready.Models = bridge.ModelCatalog()
+			if err := bridge.activateNodeCatalog(conn); err != nil {
+				return newLoadError(me.config.Name, "ready", "send_ready_failed", err)
+			}
 		}
 		me.entryCursorMu.Lock()
 		me.entryPairCursor = 0

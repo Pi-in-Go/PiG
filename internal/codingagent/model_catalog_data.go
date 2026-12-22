@@ -139,7 +139,7 @@ func (r *ModelRegistry) GetProviderModelDataByID(id, modelID string) *ai.Model {
 		return nil
 	}
 	if r.GetProvider(id) != nil {
-		return r.NativeModels().GetModel(id, modelID)
+		return r.nativeCollection().GetModel(id, modelID)
 	}
 	for _, model := range r.GetProviderModelData(id) {
 		if model.ID == modelID {
@@ -284,8 +284,9 @@ func (r *ModelRegistry) nativeCollectionProviderIDs() []string {
 
 func (r *ModelRegistry) modelProviderIDs() []string {
 	r.mu.RLock()
-	var configured []string
-	if r.config != nil && len(r.config.Providers) > 0 {
+	var jsonOrder, configured []string
+	if r.config != nil {
+		jsonOrder = r.config.providerOrder
 		configured = slices.Sorted(maps.Keys(r.config.Providers))
 	}
 	// Pi's ModelRuntime composes an extension provider into its Models map when the extension registers it, so the
@@ -308,7 +309,6 @@ func (r *ModelRegistry) modelProviderIDs() []string {
 	}
 	r.mu.RUnlock()
 	builtins := runtimeBuiltinProviderIDs()
-	jsonOrder := modelsJSONProviderOrder(r.modelConfigPath())
 	native := r.nativeCollectionProviderIDs()
 	if len(jsonOrder) == 0 && len(configured) == 0 && len(dynamic) == 0 && len(native) == 0 {
 		return slices.Clone(builtins)

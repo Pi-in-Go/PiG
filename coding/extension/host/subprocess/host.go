@@ -5116,11 +5116,10 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 		var dispatched *atomic.Pointer[dispatchMark]
 		request := func() error {
 			payload := &RequestPayload{
-				Method:      "event",
-				Event:       event,
-				HandlerID:   handlerID,
-				Args:        argsJSON,
-				encodedArgs: !streamed,
+				Method:    "event",
+				Event:     event,
+				HandlerID: handlerID,
+				Args:      argsJSON,
 			}
 			// pig divergence (D541): the numbers name messages for the objects of this process only; another process holds its own object for a number.
 			// Only a Node runtime shares message objects between its payloads; numbering a message for another SDK would cost a Session allocations it has no use for.

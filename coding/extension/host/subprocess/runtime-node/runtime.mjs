@@ -3600,8 +3600,8 @@ export class Runtime {
         // answers, different means.
         wants_session_log: true,
         // ctx.modelRegistry's getAll/find/getAvailable answer synchronously
-        // from the snapshot the host pushes (ready.models and
-        // model_registry_update). The Go, Rust and Python SDKs read
+        // from the snapshot the host pushes (model_registry_update before
+        // ready in a cell, ready.models in isolation). Other SDKs read
         // getModelRegistryState when asked, so the host builds and sends the
         // catalog only to a runtime that asks for it here.
         wants_model_registry: true,
@@ -3699,7 +3699,9 @@ export class Runtime {
           this.hostReady = true;
           this.ready = env.ready || this.ready;
           syncTerminalGeometry(this.ready);
-          this.replaceModels(this.ready.models);
+          // Packed members already applied the ordered registry update. An
+          // explicit empty list still clears a legacy or isolated catalog.
+          if (Array.isArray(this.ready.models)) this.replaceModels(this.ready.models);
           this.contextValues.cwd = this.ready.cwd || this.contextValues.cwd;
           this.contextValues.mode = this.ready.mode || this.contextValues.mode;
           if (env.ready?.state) {

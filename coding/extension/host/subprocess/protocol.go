@@ -683,8 +683,6 @@ type RequestPayload struct {
 	ExecuteID string `json:"execute_id,omitempty"`
 	// Stream, on a message_update or tool_execution_update event, says the payload is one of a numbered sequence on this connection: a request with Args is a keyframe the runtime keeps, a request without Args applies Stream.Ops to the payload numbered Stream.Base. The runtime hands the handler the full event either way.
 	Stream *EventStream `json:"stream,omitempty"`
-	// encodedArgs marks Args as json.Marshal output that nothing writes after the request is sent: the frame carries those bytes as they are, without the encoder's second pass over them (encodedFrame).
-	encodedArgs bool
 }
 
 // EventStream numbers the payloads of one connection's message_update and tool_execution_update events and carries the operations that turn the previous one into the next. An operation is {"op":"set"|"append","path":[...],"value":...}: set writes the value at the path (an object key, or an array index no further than the array's length), append adds the string value to the string at the path. A path element is an object key or an array index; an empty path is the whole payload. Members keep the order the full payload would have: set creates a new key last.

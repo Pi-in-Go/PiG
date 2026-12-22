@@ -111,7 +111,7 @@ func (r *ModelRegistry) registrationLocked(id string) (providerConfig, bool) {
 // CheckRegistryAuth checks provider configuration without resolving command-backed fallback keys.
 func (r *ModelRegistry) CheckRegistryAuth(ctx context.Context, id string) (*ai.AuthCheck, error) {
 	if r.GetProvider(id) != nil {
-		return r.NativeModels().CheckAuth(ctx, id)
+		return r.nativeCollection().CheckAuth(ctx, id)
 	}
 	if provider := r.NativeProvider(id); provider != nil {
 		credential, err := (registryCredentials{r}).Read(ctx, id)
@@ -130,7 +130,7 @@ func (r *ModelRegistry) CheckRegistryAuth(ctx context.Context, id string) (*ai.A
 // ResolveRegistryProviderAuth resolves provider credentials only at the request boundary.
 func (r *ModelRegistry) ResolveRegistryProviderAuth(ctx context.Context, id string, overrides ...ai.AuthResolutionOverrides) (*ai.AuthResult, error) {
 	if r.GetProvider(id) != nil {
-		return r.NativeModels().GetAuth(ctx, id, overrides...)
+		return r.nativeCollection().GetAuth(ctx, id, overrides...)
 	}
 	var options ai.AuthResolutionOverrides
 	if len(overrides) > 0 {

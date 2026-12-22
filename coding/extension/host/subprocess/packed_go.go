@@ -377,6 +377,8 @@ type factoryAdmission struct {
 	ReloadPass uint64
 	// Group is the admitting Host's ready.group; a Node runtime scopes its per-process bookkeeping by it before the factory runs. pig additive (D232).
 	Group string
+	// Node only: "more" defers the compile-cache flush, "last" publishes earlier successes even if this member fails. An unmarked admission publishes only its own success.
+	batch string
 }
 
 func (a factoryAdmission) line() (string, error) {
@@ -384,14 +386,14 @@ func (a factoryAdmission) line() (string, error) {
 	if op == "" {
 		op = "admit"
 	}
-	// The operation is the host's own keyword and travels raw; every other field is user-chosen path text and is encoded.
+	// The operation and batch marker are host keywords. User-chosen text is encoded.
 	if strings.ContainsAny(op, "\t\r\n") {
 		return "", fmt.Errorf("control field %q contains a tab or line break", op)
 	}
-	fields := []string{op, encodeAdmissionField(a.Name), encodeAdmissionField(a.Socket), encodeAdmissionField(a.Entry), encodeAdmissionField(a.Cwd), strconv.FormatUint(a.ReloadPass, 10)}
-	// pig additive (D232): the group travels as a trailing field only for a Host that shares cells, so every other line is unchanged.
-	if a.Group != "" {
-		fields = append(fields, encodeAdmissionField(a.Group))
+	fields := []string{op, encodeAdmissionField(a.Name), encodeAdmissionField(a.Socket), encodeAdmissionField(a.Entry), encodeAdmissionField(a.Cwd), strconv.FormatUint(a.ReloadPass, 10), encodeAdmissionField(a.Group), a.batch}
+	// Omit empty trailing fields, retaining the group position when a batch marker follows it.
+	for fields[len(fields)-1] == "" {
+		fields = fields[:len(fields)-1]
 	}
 	return strings.Join(fields, "\t") + "\n", nil
 }
@@ -690,7 +692,14 @@ func (h *Host) startGoPackedCellOnce(ctx context.Context, cell *runtimecell.GoPa
 			}
 			if err == nil {
 				processState.factoryOwner.Store(&me.config.Name)
-				if sendErr := processState.share.send(factoryAdmission{Name: me.config.Name, Entry: me.nodeEntry, Socket: pendingExts[i].address, ReloadPass: reloadPass(ctx), Cwd: h.cwd, Group: h.Group()}); sendErr != nil {
+				// pig additive (D20): these are the resolved members of this pass through the cell, even when other cells take turns between admissions or the process is retained.
+				message := factoryAdmission{Name: me.config.Name, Entry: me.nodeEntry, Socket: pendingExts[i].address, ReloadPass: reloadPass(ctx), Cwd: h.cwd, Group: h.Group()}
+				if i+1 < len(pendingExts) {
+					message.batch = "more"
+				} else if len(staged) != 0 {
+					message.batch = "last"
+				}
+				if sendErr := processState.share.send(message); sendErr != nil {
 					err = &admissionWriteError{err: sendErr}
 				}
 			}
@@ -1188,7 +1197,9 @@ func (h *Host) acceptPackedExt(ctx context.Context, me *managedExt, ln net.Liste
 		me.releaseLiveness = conn.holdLiveness()
 	}
 	if h.uiBridge != nil {
-		h.uiBridge.RegisterExtConn(me.config.Name, conn, reg.WantsModelRegistry)
+		// A packed Node member activates only after the last factory. Subscribe
+		// then: earlier snapshots would be obsolete before the first handler.
+		h.uiBridge.RegisterExtConn(me.config.Name, conn, reg.WantsModelRegistry && !me.packedProcess.node)
 	}
 	ext := h.buildExtension(me, reg)
 	me.resetToolRenderers(reg.ToolRenderers)

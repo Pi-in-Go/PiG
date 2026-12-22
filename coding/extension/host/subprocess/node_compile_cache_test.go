@@ -233,7 +233,7 @@ export default function(pi:any) {
 	}
 }
 
-// pig additive (D20): the bytecode flush is a synchronous pass over every module the runtime compiled, so a Node extension makes it before its register frame, not after the host's ready message. Once registered the host sends requests under the renderer inactivity lease (D56), and a flush that follows ready holds the first request, a Markdown transform or a render, until the flush ends: 4.6 s on a starved machine, which is most of the 5 s lease. The register frame is where the host first learns of the extension, so the artifacts must exist when it is read.
+// pig additive (D20): a single member registers only after the synchronous bytecode flush, so the first request under the renderer inactivity lease (D56) never waits for it.
 func TestNodeFlushesCompileCacheBeforeItRegisters(t *testing.T) {
 	t.Setenv("NODE_DISABLE_COMPILE_CACHE", "")
 	if err := os.Unsetenv("NODE_DISABLE_COMPILE_CACHE"); err != nil {
@@ -274,5 +274,81 @@ export default function(pi:any) {
 	}
 	if files := <-published; files == 0 {
 		t.Fatal("the extension registered before it flushed its compiled bytecode: the first request waits for the flush")
+	}
+}
+
+// An isolated factory takes its own turn between two members of one packed cell. Record completion of the real native flush alongside the frames that release admission, including the last member's failure.
+func TestNodeCompileCacheFlushesOncePerAdmissionBatch(t *testing.T) {
+	nodeCellRequireNode(t)
+	root := t.TempDir()
+	t.Setenv("PIG_HOME", filepath.Join(root, "pig"))
+	trace := filepath.Join(root, "trace")
+	t.Setenv("COMPILE_CACHE_REPORT", trace)
+	log, err := os.OpenFile(trace, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	write(t, filepath.Join(root, "observe.mjs"), `import {appendFileSync} from "node:fs";
+import {createRequire,syncBuiltinESMExports} from "node:module";
+const modules = createRequire(import.meta.url)("node:module");
+const flush = modules.flushCompileCache;
+modules.flushCompileCache = (...args) => {
+  flush(...args);
+  appendFileSync(process.env.COMPILE_CACHE_REPORT, "flush " + process.env.PIG_EXT_NAME + "\n");
+};
+syncBuiltinESMExports();`)
+	var configs []ExtConfig
+	for _, name := range []string{"first", "isolated", "last"} {
+		entry := filepath.Join(root, name+".mjs")
+		write(t, entry, `import "./observe.mjs";
+let pass = 0;
+export default function() {
+  pass++;
+  const name = process.env.PIG_EXT_NAME;
+  if ((name === "last" && pass >= 3) || (name === "first" && pass === 4)) throw new Error("factory failed");
+}`)
+		configs = append(configs, ExtConfig{Name: name, Source: entry, Enabled: true})
+	}
+	configs[1].Isolation = "isolated"
+	host := NewHostWithConfigRoot(t.TempDir(), t.TempDir())
+	t.Cleanup(func() { host.Shutdown("test done") })
+	host.SetConfigLoader(func() ([]ExtConfig, error) { return configs, nil })
+	host.SetInboundObserver(func(name string, env *Envelope) {
+		event := env.Type
+		if event == MsgNotify && env.Notify != nil && env.Notify.Method == NotifyLoadFailed {
+			event = "failed"
+		} else if event != MsgRegister {
+			return
+		}
+		if _, err := log.WriteString(event + " " + name + "\n"); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, errs := host.LoadAll(t.Context(), configs); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	pid := host.MemberProcessID("first")
+	if pid == 0 || pid != host.MemberProcessID("last") || pid == host.MemberProcessID("isolated") {
+		t.Fatal("expected two packed factories and one isolated factory")
+	}
+	const isolated = "flush isolated\nregister isolated\n"
+	const success = "register first\n" + isolated + "flush last\nregister last\n"
+	want := success
+	for _, batch := range []string{
+		success,
+		"register first\n" + isolated + "flush last\nfailed last\n",
+		"failed first\n" + isolated + "failed last\n",
+	} {
+		if _, err := host.Reload(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		want += batch
+		if got := readFile(t, trace); got != want {
+			t.Fatalf("publication and handshake order:\n%swant:\n%s", got, want)
+		}
+		if strings.HasPrefix(batch, "register first") && host.MemberProcessID("first") != pid {
+			t.Fatal("reload did not retain the packed process")
+		}
 	}
 }

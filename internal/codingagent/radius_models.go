@@ -635,7 +635,12 @@ func (r *ModelRegistry) publishCatalog(ctx context.Context, providerID string, g
 		return false, nil
 	}
 	if publication.Update != nil {
+		// Radius's update replaces its catalog. Hold off revision readers
+		// until the replacement and its version are both visible.
+		r.mu.Lock()
 		publication.Update()
+		r.catalogRevision.Add(1)
+		r.mu.Unlock()
 	}
 	return true, nil
 }
