@@ -2109,7 +2109,11 @@ func (e *Extension) handleNotifyAt(env envelope, at uint64) {
 	if env.Notify == nil {
 		return
 	}
-	switch env.Notify.Method {
+	method := env.Notify.Method
+	if method == "" && env.Notify.cell != nil {
+		method = "state_update"
+	}
+	switch method {
 	case notifyChildSessionEvent:
 		e.children.deliver(env.Notify.Args)
 	case notifyRunSignal:

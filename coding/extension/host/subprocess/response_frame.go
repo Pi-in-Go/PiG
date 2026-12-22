@@ -3,6 +3,7 @@ package subprocess
 import (
 	"bytes"
 	"encoding/json/jsontext"
+	"errors"
 	"io"
 	"strconv"
 	"sync"
@@ -113,7 +114,7 @@ func (d *inboundDecoder) response(c *Conn, data []byte) *Envelope {
 	if !typed || !payload || id == "" {
 		return nil
 	}
-	if _, err := d.dec.ReadToken(); err != io.EOF {
+	if _, err := d.dec.ReadToken(); !errors.Is(err, io.EOF) {
 		return nil
 	}
 	return pooledResponse(id, result)

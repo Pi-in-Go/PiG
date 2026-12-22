@@ -5166,7 +5166,9 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 				Event:     event,
 				HandlerID: handlerID,
 				Args:      argsJSON,
-				Segment:   segment,
+			}
+			if len(segment) > 0 {
+				payload.Segment = &segment
 			}
 			// pig divergence (D541): the numbers name messages for the objects of this process only; another process holds its own object for a number.
 			// Only a Node runtime shares message objects between its payloads; numbering a message for another SDK would cost a Session allocations it has no use for.
@@ -5510,9 +5512,9 @@ func (h *Host) handleIncoming(me *managedExt, conn *Conn) {
 			env.barrier.release()
 			continue
 		}
-		if env.effects != nil {
+		if env.RequestState != nil && env.RequestState.effects != nil {
 			// A retired generation also settles the writes it refused. Only this handler's lane participates: a different lane may be waiting for this reply.
-			lanes.after(conn.callLane(env.RequestState.RequestID), env.effects.applied)
+			lanes.after(conn.callLane(env.RequestState.RequestID), env.RequestState.effects.applied)
 			continue
 		}
 		// A frame the read loop held behind a report (a response, a quiesce): it is acted on after the report ahead of it was applied.

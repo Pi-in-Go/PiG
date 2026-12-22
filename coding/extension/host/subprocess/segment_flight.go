@@ -65,7 +65,11 @@ func (r *segmentRegistry) promote(s *cellStream, id string) error {
 		// A late start racing cancellation must never revive its parent.
 		return nil
 	}
-	if index > len(f.request.Segment) || f.request.Segment[index-1].Route.Connection != s.owner || (len(f.members) > 0 && f.members[len(f.members)-1].index >= index) {
+	var steps segmentDispatch
+	if f.request.Segment != nil {
+		steps = *f.request.Segment
+	}
+	if index > len(steps) || steps[index-1].Route.Connection != s.owner || (len(f.members) > 0 && f.members[len(f.members)-1].index >= index) {
 		return fmt.Errorf("out-of-order or misrouted cell member %q", id)
 	}
 	c := s.owner

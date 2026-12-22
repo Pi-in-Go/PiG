@@ -5,7 +5,7 @@ package codemode
 import (
 	"sync"
 
-	"github.com/Pi-in-Go/PiG/codemode/assets"
+	"github.com/Pi-in-Go/PiG/internal/quickjswasm"
 	"github.com/Pi-in-Go/PiG/internal/zstdblob"
 )
 
@@ -13,7 +13,7 @@ import (
 
 // quickJSWasm decodes the embedded module once, on first use.
 var quickJSWasm = sync.OnceValue(func() []byte {
-	module, err := zstdblob.Decode(assets.QuickJSWasmFrame())
+	module, err := zstdblob.Decode(quickjswasm.QuickJSWasmFrame())
 	if err != nil {
 		panic("codemode: embedded quickjs.wasm.zst: " + err.Error())
 	}

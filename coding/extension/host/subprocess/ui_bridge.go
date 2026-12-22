@@ -2490,15 +2490,16 @@ func (b *UIBridge) modelRegistryState(encodedModels, activating bool) (map[strin
 	// The ready catalog uses getter order. A normal publication uses the
 	// registry's registration order, which can differ for custom catalogs.
 	if _, ok := state["models"]; !ok || (activating && getModels != nil) {
-		if encodedModels && encodeModels != nil {
+		switch {
+		case encodedModels && encodeModels != nil:
 			models, err := encodeModels()
 			if err != nil {
 				return nil, err
 			}
 			state["models"] = models
-		} else if getModels != nil {
+		case getModels != nil:
 			state["models"] = getModels()
-		} else {
+		default:
 			state["models"] = []json.RawMessage(nil)
 		}
 	}

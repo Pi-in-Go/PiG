@@ -72,7 +72,7 @@ func testCellOrderedCompletion(t *testing.T, mode string) {
 	go func() {
 		request := &RequestPayload{Method: "event", Event: "input"}
 		if mode != "lead" {
-			request.Segment = segmentDispatch{{Route: &eventsegment.Route{Stream: tail.id, Connection: tail.owner}}}
+			request.Segment = &segmentDispatch{{Route: &eventsegment.Route{Stream: tail.id, Connection: tail.owner}}}
 		}
 		env, err := lead.owner.Request(ctx, &Envelope{Type: MsgRequest, ID: "r1", Request: request})
 		if err == nil && (env == nil || env.Response == nil || string(env.Response.Result) != `{"taken":2}`) {

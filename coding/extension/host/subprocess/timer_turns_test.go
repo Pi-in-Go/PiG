@@ -27,7 +27,7 @@ func TestNodeTimerArmedByBackgroundIOWaitsForCommandRelease(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer listener.Close()
+			defer func() { _ = listener.Close() }()
 			root := t.TempDir()
 			entry := filepath.Join(root, "io.mjs")
 			write(t, entry, fmt.Sprintf(`import { connect } from "node:net";
@@ -62,7 +62,7 @@ export default function () {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer conn.Close()
+			defer func() { _ = conn.Close() }()
 			if err := conn.SetDeadline(deadline); err != nil {
 				t.Fatal(err)
 			}

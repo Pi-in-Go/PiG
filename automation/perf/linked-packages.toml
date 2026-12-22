@@ -55,6 +55,8 @@ allow = [
 	"github.com/Pi-in-Go/PiG/internal/packagemanager",
 	"github.com/Pi-in-Go/PiG/internal/photonimage",
 	"github.com/Pi-in-Go/PiG/internal/pigdocs",
+	# 259,537 B on linux_amd64, darwin_arm64 and windows_amd64: single embedded quickjs.wasm.zst shared between codemode and subprocess Node runtime extraction (-256 KB net by omitting the duplicate from runtime-node.pack).
+	"github.com/Pi-in-Go/PiG/internal/quickjswasm",
 	"github.com/Pi-in-Go/PiG/internal/screenwriter",
 	"github.com/Pi-in-Go/PiG/internal/sessionentry",
 	"github.com/Pi-in-Go/PiG/internal/sortx",

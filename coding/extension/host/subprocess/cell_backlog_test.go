@@ -16,7 +16,7 @@ func TestStalledCellMemberDelaysOnlyItself(t *testing.T) {
 		stalled := reserveCellStream(t, m, h, "stalled", group)
 		sibling := reserveCellStream(t, m, h, "sibling", group)
 		wire, peer := net.Pipe()
-		defer peer.Close()
+		defer func() { _ = peer.Close() }()
 		m.start(wire, t.Context().Done())
 		frames := 5 * cap(stalled.inbox)
 		go func() {

@@ -41,7 +41,7 @@ func (c *Conn) orderCompletion(env *Envelope) bool {
 		setLazy(&c.effects, id, fence)
 	}
 	fence.lanes++
-	env.effects = fence
+	state.effects = fence
 	return true
 }
 

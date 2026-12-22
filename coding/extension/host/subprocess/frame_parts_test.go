@@ -53,8 +53,8 @@ func TestRequestFrameIsTheEnvelopesEncoding(t *testing.T) {
 	big := RequestPayload{Method: "event", Event: "e", Args: oversizedJSONString()}
 	env := &Envelope{Type: MsgRequest, ID: "r1", Request: &big, encodedEvent: true}
 	host, ext := newFusedConn()
-	defer host.Close()
-	defer ext.Close()
+	defer func() { _ = host.Close() }()
+	defer func() { _ = ext.Close() }()
 	ext.host.parts.Store(true)
 	fused := NewConn("parts", host)
 	const overhead = len(`{"type":"request","id":"r1","request":{"method":"event","event":"e","args":}}`)
@@ -76,8 +76,8 @@ func TestRequestFrameIsTheEnvelopesEncoding(t *testing.T) {
 // A raw payload can be valid on its own but too deep once the event contains it.
 func TestFusedEventChecksAssembledArgumentDepth(t *testing.T) {
 	host, ext := newFusedConn()
-	defer host.Close()
-	defer ext.Close()
+	defer func() { _ = host.Close() }()
+	defer func() { _ = ext.Close() }()
 	ext.host.parts.Store(true)
 	fused := NewConn("parts", host)
 	for _, depth := range []int{9999, 10000} {
@@ -105,7 +105,7 @@ func TestFusedConnRejectsOversizedFrame(t *testing.T) {
 			defer ext.Close()
 			const size = MaxFrameSize + 1
 			go func() {
-				defer host.Close()
+				defer func() { _ = host.Close() }()
 				_, _ = host.Write(binary.BigEndian.AppendUint32(nil, size))
 			}()
 			var err error

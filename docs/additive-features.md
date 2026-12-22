@@ -291,7 +291,7 @@ Tests:
   Node listener through the production input loop.
 
 PORT_MAP path: `coding/extension/host/subprocess/` (host) and the SDK roots above.
-SCRUTINIZED:approved 2026-11-20 text-sha256:343206292c55536d, re-approved by principle (owner decision 29) in the 2026-11-20 records review
+SCRUTINIZED:approved 2026-12-21 text-sha256:e40c4ff2d223c436, re-approved by principle (owner decision 29) in the 2026-11-20 records review
 
 ### TypeScript extension runtime slot
 
@@ -436,7 +436,7 @@ Tests:
 
 PORT_MAP path: n/a (downstream-only host substrate; does not map to any
 upstream pi file).
-SCRUTINIZED:approved 2026-11-20 text-sha256:2c50971fd6071a8b, re-approved by principle (owner decision 29) in the 2026-11-20 records review
+SCRUTINIZED:approved 2026-12-21 text-sha256:9391f21584d67659, re-approved by principle (owner decision 29) in the 2026-11-20 records review
 
 ## D21 Reload placement report
 
@@ -2615,4 +2615,4 @@ Locked by: `TestPiShimArguments`, `TestPiShimNestedLifetime`, `TestPiShimRefuses
 
 Remove when: upstream extensions can select a subagent executable without relying on the command name `pi`.
 
-SCRUTINIZED:approved for implementation in Checkpoint 12. Record pending owner review.
+SCRUTINIZED:approved 2026-12-21 text-sha256:0582a5dcba2eb0e9 for implementation in Checkpoint 12. Record pending owner review.

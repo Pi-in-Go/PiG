@@ -102,9 +102,6 @@ type Envelope struct {
 	// ackCounted records that readLoop counted this MsgCall frame in its request's ackHold before sealing.
 	ackCounted bool
 
-	// effects joins a cell handler's completed report to its host-call lane, off the reader.
-	effects *orderedCompletion
-
 	// afterAck, when non-nil, is the embedder's command-reply gate captured for a post-acknowledgment MsgCall frame (Host.SetPostAckGate).
 	afterAck <-chan struct{}
 	// afterAckCancel, when non-nil, closes if a later call on the same request needs an answer (is not a post-ack fire-and-forget call), releasing any held post-ack calls on that lane so the handler cannot deadlock waiting for the host.
@@ -691,7 +688,11 @@ type RequestPayload struct {
 	Stream *EventStream `json:"stream,omitempty"`
 	// Segment lists [stream, handler] pairs after the lead. A member is
 	// promoted to a request only when it needs host-visible ownership.
-	Segment segmentDispatch `json:"segment,omitempty"` //portlint:allow emptydrop an empty tail is an ordinary single-handler request
+	Segment *segmentDispatch `json:"segment,omitempty"` //portlint:allow emptydrop an empty tail is an ordinary single-handler request
+}
+
+func (r *RequestPayload) hasSegment() bool {
+	return r != nil && r.Segment != nil && len(*r.Segment) != 0
 }
 
 // EventStream numbers the payloads of one connection's message_update and tool_execution_update events and carries the operations that turn the previous one into the next. An operation is {"op":"set"|"append","path":[...],"value":...}: set writes the value at the path (an object key, or an array index no further than the array's length), append adds the string value to the string at the path. A path element is an object key or an array index; an empty path is the whole payload. Members keep the order the full payload would have: set creates a new key last.
@@ -1720,6 +1721,9 @@ type RequestStatePayload struct {
 	RequestID string `json:"request_id"`
 	State     string `json:"state"`            // started | progress | blocked | completed | suspended
 	Reason    string `json:"reason,omitempty"` // user | host_call | external_io
+
+	// effects joins a cell handler's completed report to its host-call lane, off the reader.
+	effects *orderedCompletion
 }
 
 // ── Tool Result (within Response) ────────────────────────────────────────────

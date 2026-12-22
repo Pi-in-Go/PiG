@@ -104,7 +104,7 @@ func TestMessageUpdatePayloadIsSharedPerPublication(t *testing.T) {
 			// A late subscriber needs a full keyframe even when the first subscribers received patches.
 			late, ok, err := new(messageUpdateStream).prepareShared(share, lateConn, event)
 			if err != nil || !ok || !bytes.Equal(late.args, deliveries[len(deliveries)-1].whole) {
-				fail(fmt.Errorf("late subscriber's keyframe differs from the whole event: %s, %v", late.args, err))
+				fail(fmt.Errorf("late subscriber's keyframe differs from the whole event: %s, %w", late.args, err))
 			}
 			if share.prepared != before+1 {
 				fail(fmt.Errorf("subscribers prepared one publication %d times, want 1", share.prepared-before))

@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Pi-in-Go/PiG/codemode/assets"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess/internal/noderuntimepack"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess/internal/noderuntimepeers"
+	"github.com/Pi-in-Go/PiG/internal/quickjswasm"
 	"github.com/Pi-in-Go/PiG/internal/zstdblob"
 )
 
@@ -73,7 +73,7 @@ func generate(root, archive, metadata string) error {
 		digest.Write([]byte(name))
 		digest.Write(data)
 		if name == noderuntimepack.QuickJSWasm {
-			module, err := zstdblob.Decode(assets.QuickJSWasmFrame())
+			module, err := zstdblob.Decode(quickjswasm.QuickJSWasmFrame())
 			if err != nil {
 				return err
 			}

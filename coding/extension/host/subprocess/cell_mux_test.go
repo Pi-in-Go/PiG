@@ -103,7 +103,7 @@ func TestCellObserversKeepOneRequestAndOrderedInput(t *testing.T) {
 
 func TestCellRouteRetirementDoesNotConsumeSiblingOrReplacementReply(t *testing.T) {
 	wire, peer := net.Pipe()
-	defer peer.Close()
+	defer func() { _ = peer.Close() }()
 	if err := peer.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ import (
 // D31: Send snapshots a request before queueing it. The fused reader may retain raw JSON long after the host has released the frame and reused its encoder.
 func TestFusedReaderOwnsQueuedRequestBytes(t *testing.T) {
 	host, ext := newFusedConn()
-	defer ext.Close()
+	defer func() { _ = ext.Close() }()
 	conn := NewConn("fused", host)
 	observed := make(chan []byte, 1)
 	conn.outbound = func(frame []byte) { observed <- bytes.Clone(frame) }

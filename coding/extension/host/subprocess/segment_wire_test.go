@@ -17,7 +17,7 @@ func TestSegmentWireKeepsRepeatedOwnersAndSurrogates(t *testing.T) {
 		{Route: &eventsegment.Route{Stream: 6, HandlerID: 1}},
 	}
 	for _, args := range []string{`{"text":"hello"}`, `{"text":"\ud800"}`} {
-		frame, err := encodeFrame(&Envelope{Type: MsgRequest, ID: "r1", Request: &RequestPayload{Method: "event", Event: "input", Args: []byte(args), Segment: steps}})
+		frame, err := encodeFrame(&Envelope{Type: MsgRequest, ID: "r1", Request: &RequestPayload{Method: "event", Event: "input", Args: []byte(args), Segment: &steps}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +48,7 @@ func TestSegmentMemberPromotionIsScopedAndCannotResurrect(t *testing.T) {
 	var registry segmentRegistry
 	first, second := NewConn("one", nil), NewConn("two", nil)
 	stream := &cellStream{id: 2, owner: second}
-	env := &Envelope{ID: "r7", Request: &RequestPayload{Method: "event", Event: "input", Segment: segmentDispatch{
+	env := &Envelope{ID: "r7", Request: &RequestPayload{Method: "event", Event: "input", Segment: &segmentDispatch{
 		{Route: &eventsegment.Route{Stream: 1, Connection: first}},
 		{Route: &eventsegment.Route{Stream: 2, Connection: second}},
 	}}}

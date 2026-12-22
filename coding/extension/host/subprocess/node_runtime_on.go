@@ -14,10 +14,10 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	"github.com/Pi-in-Go/PiG/codemode/assets"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess/internal/noderuntimepack"
 	"github.com/Pi-in-Go/PiG/internal/linkerexec"
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
+	"github.com/Pi-in-Go/PiG/internal/quickjswasm"
 	"github.com/Pi-in-Go/PiG/internal/zstdblob"
 )
 
@@ -39,7 +39,7 @@ func extractNodeRuntime(dst string) error {
 
 // extractQuickJSWasm writes the one runtime file the archive leaves out: the binary embeds the same module for codemode.
 func extractQuickJSWasm(dst string) error {
-	module, err := zstdblob.Decode(assets.QuickJSWasmFrame())
+	module, err := zstdblob.Decode(quickjswasm.QuickJSWasmFrame())
 	if err != nil {
 		return fmt.Errorf("embedded quickjs.wasm: %w", err)
 	}

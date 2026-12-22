@@ -108,6 +108,7 @@ var fileSymlinkCallers = map[string]string{
 	"bench/k8s/cmd/k8sbench/bundle_test.go::TestPiAgentPackagesTree":                                                                                           "file link; the tree hash must reject a link to a file",
 	"env/remote_direct_test.go::TestRemoteExecutionEnvDirectOperations":                                                                                        "file link; the test resolves the link to the renamed file",
 	"internal/installchange/installchange_test.go::TestTrackerFollowsASymlinkedExecutable":                                                                     "file link; the tracked install is an executable file reached through a link",
+	"coding/cli/pi_shim_test.go::piTestBin":                                                                                                                   "file link; on non-Windows the test symlinks a pi command name in a temporary PATH directory to a fake executable file",
 	"coding/cli/self_update_contract_test.go::TestStandaloneUpdateLocksThroughReceiptRollback":                                                                 "file link; the Windows branch returns first",
 	"coding/cli/self_update_npm_registry_test.go::isolatedNpmBin":                                                                                              "file link",
 	"coding/cli/self_update_npm_registry_test.go::TestIsolatedNpmBinBypassesVersionManagerWrapper":                                                             "file link",

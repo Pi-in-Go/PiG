@@ -3,6 +3,7 @@ package subprocess
 import (
 	"bytes"
 	"context"
+	"errors"
 	"maps"
 	"reflect"
 	"slices"
@@ -258,7 +259,7 @@ steps:
 		}
 		frame, err := lead.encodeEnvelope(&Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: "state_update", Args: args}})
 		if err != nil {
-			if _, oversized := err.(*FrameTooLargeError); oversized {
+			if _, ok := errors.AsType[*FrameTooLargeError](err); ok {
 				return s.pushIndividually(ctx, h, n)
 			}
 			return 0, err

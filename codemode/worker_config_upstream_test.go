@@ -168,13 +168,13 @@ func TestCodemodeEmbedsItsOnlyModuleSource(t *testing.T) {
 			t.Errorf("%s reads the file system: %s", file, fileAccess.Find(data))
 		}
 	}
-	asset, err := os.ReadFile(filepath.Join("assets", "quickjs.go"))
+	asset, err := os.ReadFile(filepath.Join("..", "internal", "quickjswasm", "quickjs.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	embedded := strings.Contains(string(asset), "//go:embed quickjs.wasm.zst\nvar quickJSWasmFrame []byte")
 	if !embedded {
-		t.Error("codemode does not embed assets/quickjs.wasm.zst")
+		t.Error("internal/quickjswasm does not embed quickjs.wasm.zst")
 	}
 	tool, err := os.ReadFile(filepath.Join("..", "coding", "extension", "builtin", "codemode", "execute.go"))
 	if err != nil {

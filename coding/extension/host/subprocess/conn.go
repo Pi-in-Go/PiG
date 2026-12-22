@@ -879,7 +879,7 @@ func (c *Conn) requestWithOrder(ctx context.Context, env *Envelope, inactivity t
 	respCh := c.responseChan()
 	received := false
 	var flight *segmentFlight
-	if env.Request != nil && len(env.Request.Segment) != 0 {
+	if env.Request.hasSegment() {
 		flight = c.cell.group.segments.begin(c.cell, ctx, env, respCh)
 	}
 	ctx, stateCh := c.registerRequest(ctx, env, respCh, inactivity, nil)
@@ -1074,7 +1074,7 @@ func (c *Conn) awaitRequest(ctx context.Context, env *Envelope, inactivity time.
 		select {
 		case resp := <-respCh:
 			*received = true
-			if env.Request != nil && len(env.Request.Segment) != 0 && resp != nil && resp.Response != nil && resp.Response.Error != nil && len(resp.Response.Result) == 0 {
+			if env.Request.hasSegment() && resp != nil && resp.Response != nil && resp.Response.Error != nil && len(resp.Response.Result) == 0 {
 				// A member connection ended before the cell confirmed a prefix. Cancel the active handler even if it belongs to another stream.
 				*received = false
 				_ = c.Send(&Envelope{Type: MsgCancel, ID: env.ID, Cancel: &CancelPayload{RequestID: env.ID, Reason: resp.Response.Error.Message}})
@@ -1461,7 +1461,7 @@ func (c *Conn) readLoop(ctx context.Context) {
 					env.barrier = nil
 				}
 				// awaitRequest completes the invocation after the fenced response, not at the handler's return.
-				if env.effects == nil {
+				if env.RequestState.effects == nil {
 					continue
 				}
 			} else if state := env.RequestState.State; state == "progress" || state == "completed" {
@@ -1481,7 +1481,7 @@ func (c *Conn) readLoop(ctx context.Context) {
 				c.suspending[env.RequestState.RequestID]++
 				c.stateMu.Unlock()
 			}
-			if suspended || env.effects != nil {
+			if suspended || env.RequestState.effects != nil {
 				select {
 				case c.inCh <- env:
 				case <-ctx.Done():
@@ -2111,11 +2111,12 @@ func (c *Conn) observeOutbound(frame outboundFrame) {
 	if c.outbound == nil {
 		return
 	}
-	if frame.frame == nil {
+	switch {
+	case frame.frame == nil:
 		c.outbound(frame.data)
-	} else if frame.frame.fused != nil {
+	case frame.frame.fused != nil:
 		c.outbound(frame.frame.fused.observed)
-	} else {
+	default:
 		c.outbound(frame.frame.payload())
 	}
 }

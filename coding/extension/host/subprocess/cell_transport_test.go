@@ -68,7 +68,7 @@ func TestMalformedCellPayloadFailsOnlyItsRoute(t *testing.T) {
 	bad := reserveCellStream(t, m, h, "bad", group)
 	peer := reserveCellStream(t, m, h, "peer", group)
 	wire, worker := net.Pipe()
-	defer worker.Close()
+	defer func() { _ = worker.Close() }()
 	if err := worker.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestCellTransportExitDrainsBeforeReadDeadline(t *testing.T) {
 		m := new(cellSocket)
 		s := reserveCellStream(t, m, new(Host), "live", new(cellGroup))
 		wire, peer := net.Pipe()
-		defer peer.Close()
+		defer func() { _ = peer.Close() }()
 		exited := make(chan struct{})
 		m.start(wire, exited)
 		close(exited)
