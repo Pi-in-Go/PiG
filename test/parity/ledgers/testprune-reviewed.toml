@@ -156,7 +156,7 @@ reason = "The D39 standalone-binary update is PiG's own mechanism: Pi self-updat
 
 [[entry]]
 path = "codemode/worker_config_upstream_test.go"
-commit = "3dae745260"
+commit = "b26d182f5b"
 class = "NOBEHAVIOR"
 cite = ""
 reason = "PiG embeds quickjs.wasm where Pi reads it from node_modules. The //go:embed line moved to codemode/assets/quickjs.go so the Node runtime can share the one copy; the test still requires the same embedded asset and the same SHA-256."
