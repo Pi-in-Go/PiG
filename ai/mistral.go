@@ -348,6 +348,7 @@ func (p *mistralProvider) resolveModel() *Model {
 }
 
 func (p *mistralProvider) Stream(ctx context.Context, transcript TranscriptContext, opts StreamOptions) (*AssistantMessageEventStream, error) {
+	ctx = withProviderTraceMeta(ctx, p.cfg.ProviderID, p.cfg.Model, opts.TimeoutMs)
 	// pig divergence (D48): the agent loop asks for the tool-flow repair.
 	if opts.RepairToolFlow {
 		transcript = transcript.withRepairedToolFlow()

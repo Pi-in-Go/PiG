@@ -1009,6 +1009,7 @@ func geminiThinkingBudget(level ModelThinkingLevel, modelID string) int {
 
 // Stream preserves omitted native thinking, applies explicit logical/raw thinking, and exposes model/contents/config to OnPayload before REST lowering. A replacement payload also owns the dispatched model and configuration.
 func (p *googleProvider) Stream(ctx context.Context, transcript TranscriptContext, opts StreamOptions) (*AssistantMessageEventStream, error) {
+	ctx = withProviderTraceMeta(ctx, p.cfg.ProviderID, p.cfg.Model, opts.TimeoutMs)
 	// upstream: packages/ai/src/api/google-generative-ai.ts:stream
 	// pig divergence (D48): the agent loop asks for the tool-flow repair.
 	if opts.RepairToolFlow {

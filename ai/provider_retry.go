@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
+	"github.com/Pi-in-Go/PiG/internal/tracelog"
 )
 
 // defaultProviderMaxRetryDelayMs mirrors upstream provider-retry.ts
@@ -311,6 +312,7 @@ func RetryProviderRequest[T any](ctx context.Context, request func() (T, error),
 		if delayErr != nil {
 			return zero, delayErr
 		}
+		logRetryAttempt(ctx, retryIndex+1, maxRetries, delay, status, err)
 		if abortableSleep(ctx, delay) != nil {
 			return zero, errProviderRequestAborted
 		}
@@ -440,6 +442,7 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		drainClose(resp)
 		retriesRemaining--
 
+		logRetryAttempt(req.Context(), retryIndex+1, maxRetries, delay, status, err)
 		if sleepErr := abortableSleep(req.Context(), delay); sleepErr != nil {
 			return nil, sleepErr
 		}
@@ -462,4 +465,29 @@ func drainClose(resp *http.Response) {
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 	_ = resp.Body.Close()
+}
+
+func logRetryAttempt(ctx context.Context, attempt, maxAttempts int, delay time.Duration, status int, err error) {
+	if !tracelog.Enabled() {
+		return
+	}
+	reason := "retry"
+	if status != 0 {
+		reason = "HTTP " + strconv.Itoa(status)
+	} else if err != nil {
+		code, cause := tracelog.ClassifyError(err)
+		reason = code
+		if cause != "" {
+			reason += ": " + cause
+		}
+	}
+	meta, _ := tracelog.RequestMetaFromContext(ctx)
+	tracelog.LogRetryAttempt(tracelog.RetryAttemptInfo{
+		Provider:    meta.Provider,
+		Model:       meta.Model,
+		Attempt:     attempt,
+		MaxAttempts: maxAttempts,
+		DelayMs:     delay.Milliseconds(),
+		Reason:      reason,
+	})
 }

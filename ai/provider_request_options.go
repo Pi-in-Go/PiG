@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/Pi-in-Go/PiG/internal/tracelog"
 )
 
 type providerRequestOptionsKey struct{}
@@ -26,6 +28,17 @@ func withProviderRequestOptions(ctx context.Context, options StreamOptions) cont
 		ctx = WithProviderRequestRetry(ctx, ProviderMaxRetries(ctx), options.MaxRetryDelayMs)
 	}
 	return context.WithValue(ctx, providerRequestOptionsKey{}, options)
+}
+
+func withProviderTraceMeta(ctx context.Context, provider, model string, timeoutMs *int) context.Context {
+	if !tracelog.Enabled() {
+		return ctx
+	}
+	return tracelog.WithRequestMeta(ctx, tracelog.RequestMeta{
+		Provider:  provider,
+		Model:     model,
+		TimeoutMs: timeoutMs,
+	})
 }
 
 // providerRequestTransport owns the SDK timeout for one header-establishment attempt. Like OpenAI/Anthropic fetchWithTimeout, receipt of response headers stops that timer; body lifetime remains owned by the request and body reader.

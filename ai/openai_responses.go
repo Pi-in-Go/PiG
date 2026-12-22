@@ -1573,6 +1573,7 @@ func (p *openAIResponsesProvider) Stream(ctx context.Context, transcript Transcr
 		p = p.cfg.azure.resolve(p, opts)
 	}
 	ctx = withProviderRequestOptions(ctx, opts)
+	ctx = withProviderTraceMeta(ctx, p.cfg.ProviderID, p.cfg.Model, opts.TimeoutMs)
 	// pig divergence (D48): the agent loop asks for the tool-flow repair.
 	if opts.RepairToolFlow {
 		transcript = transcript.withRepairedToolFlow()

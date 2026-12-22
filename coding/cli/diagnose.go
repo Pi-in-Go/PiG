@@ -13,6 +13,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/pigsdk"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
+	"github.com/Pi-in-Go/PiG/internal/tracelog"
 )
 
 // runDiagnose writes a human-readable diagnostic report covering
@@ -83,10 +84,29 @@ func runDiagnose(w io.Writer, binaryPath string) {
 	_, _ = fmt.Fprintf(w, "crash log:         %s\n", codingagent.CrashLogPath(agentDirForModel()))
 	_, _ = fmt.Fprintf(w, "exit log:          %s\n", codingagent.ExitLogPath(agentDirForModel()))
 	_, _ = fmt.Fprintf(w, "debug log:         %s (written when PIG_DEBUG is set)\n", filepath.Join(os.TempDir(), "pig-debug.log"))
+	tracePath := strings.TrimSpace(os.Getenv(tracelog.EnvTraceLog))
+	if tracePath != "" {
+		_, _ = fmt.Fprintf(w, "trace log:         %s\n", tracePath)
+	}
 	if tail := codingagent.ReadExitLogTail(agentDirForModel(), 5); len(tail) > 0 {
 		_, _ = fmt.Fprintf(w, "\nrecent unexpected exits (newest last)\n%s\n", hr)
 		for _, line := range tail {
 			_, _ = fmt.Fprintf(w, "  %s\n", line)
+		}
+	}
+	if tracePath != "" {
+		if failed, err := tracelog.ReadRecentFailedHTTPRequests(tracePath, 5); err == nil && len(failed) > 0 {
+			_, _ = fmt.Fprintf(w, "\nrecent failed http requests (newest last)\n%s\n", hr)
+			for _, req := range failed {
+				extra := ""
+				if req.ErrCode != "" {
+					extra += " errCode=" + req.ErrCode
+				}
+				if req.ErrCause != "" {
+					extra += " err=" + req.ErrCause
+				}
+				_, _ = fmt.Fprintf(w, "  %s %s %s status=%d duration=%dms%s\n", req.TS, req.Method, req.URL, req.Status, req.DurationMs, extra)
+			}
 		}
 	}
 
@@ -152,6 +172,7 @@ func runDiagnose(w io.Writer, binaryPath string) {
 	_, _ = fmt.Fprintf(w, "\nenvironment\n%s\n", hr)
 	for _, k := range []string{
 		"PIG_CONFIG", "PIG_AGENT_DIR", "PIG_NO_NOTIFY",
+		"PIG_TRACE_LOG", "PIG_TRACE_ID",
 		"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
 		"GROQ_API_KEY", "CEREBRAS_API_KEY", "GITHUB_TOKEN",
 		"PATH", "SHELL", "TERM", "COLORTERM", "NO_COLOR",

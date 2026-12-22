@@ -70,6 +70,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/profiling"
 	"github.com/Pi-in-Go/PiG/internal/resolvepath"
 	"github.com/Pi-in-Go/PiG/internal/termuxenv"
+	"github.com/Pi-in-Go/PiG/internal/tracelog"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -736,6 +737,7 @@ func Main(cliArgs []string, options *MainOptions) {
 	// Pi's process 'exit' handler also runs when Node exits on an uncaught exception or the event loop drains (tui.ts exitRestoreHandler, 9df819de, #11170).
 	// Deferred first, so it runs last: after the other cleanups, on return and on a panic unwinding through Main, before the runtime prints the panic.
 	defer tui.RestoreTerminalOnExit()
+	defer tracelog.LogProcessExit(0)
 	defer stopProfiles()
 	defer nativeplatform.ShutdownClipboard()
 	defer exitOnRenderOverflow()
@@ -747,6 +749,7 @@ func Main(cliArgs []string, options *MainOptions) {
 	installchange.Record()
 	binaryPath := guardBinaryIdentity()
 	setupCli()
+	tracelog.Init()
 
 	// pig divergence (D39): publish update ownership before command dispatch.
 	codingagent.PigletBinaryRelease = PigletBinaryVersion
@@ -1343,6 +1346,7 @@ func Main(cliArgs []string, options *MainOptions) {
 		printCLIError("configure HTTP dispatcher: %v", err)
 		exitProcess(1)
 	}
+	logTraceProcessStart(runMode, build.Model)
 
 	// Metadata reports the startup settings diagnostics and the runtime diagnostics, such as the warning of a package that could not be installed, and never their failure status (main.ts, Pi 6dfb54678).
 	metadataDiagnostics := codingagent.DeduplicateDiagnostics(slices.Concat(startupSettingsDiagnostics, startupDiagnostics))
@@ -1937,4 +1941,34 @@ func noModelFallbackMessage(session *coding.Session, message string) string {
 		return ""
 	}
 	return message
+}
+
+func logTraceProcessStart(mode appMode, model *ai.Model) {
+	if !tracelog.Enabled() {
+		return
+	}
+	modeName := "interactive"
+	switch mode {
+	case appModePrint:
+		modeName = "print"
+	case appModeJSON:
+		modeName = "json"
+	case appModeRPC:
+		modeName = "rpc"
+	}
+	info := tracelog.ProcessInfo{
+		Mode:       modeName,
+		ConfigRoot: codingagent.ConfigRoot(),
+		UsePiDirs:  codingagent.UsePiDirs(),
+	}
+	if model != nil {
+		provider := model.ProviderMeta.ProviderID
+		if provider == "" && model.Provider != nil {
+			provider = model.Provider.ID()
+		}
+		info.Provider = provider
+		info.Model = model.ID
+		info.BaseURL = model.ProviderMeta.BaseURL
+	}
+	tracelog.LogProcessStart(info)
 }

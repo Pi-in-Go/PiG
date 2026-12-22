@@ -17,6 +17,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/internal/bodyreadhook"
 	"github.com/Pi-in-Go/PiG/internal/tlsdistrust"
+	"github.com/Pi-in-Go/PiG/internal/tracelog"
 )
 
 type fetchTransport struct{ client *http.Client }
@@ -62,7 +63,7 @@ func providerHTTPClient(configured, fetch *http.Client) *http.Client {
 	}
 	client := *configured
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	transport := &nodeFetchTransport{base: fetchTransport{client: fetch}}
+	transport := &nodeFetchTransport{base: tracelog.WrapTransport(fetchTransport{client: fetch})}
 	if retry, ok := configured.Transport.(*retryTransport); ok {
 		transport.base = &providerRequestTransport{base: transport.base}
 		wrapped := *retry
@@ -375,6 +376,7 @@ func streamingDialer(dialer net.Dialer) *net.Dialer {
 // streamingTransportKey is everything a streaming transport is built from.
 type streamingTransportKey struct {
 	insecure              bool
+	traceLog              bool
 	idleTimeoutMs         int64
 	httpProxy, httpsProxy string
 }
@@ -393,7 +395,7 @@ var streamingTransports struct {
 // upstream: packages/coding-agent/src/core/http-dispatcher.ts:configureHttpDispatcher installs one process-wide dispatcher, so providers reuse connections.
 func baseStreamingHTTPClient(insecure bool) *http.Client {
 	key := streamingTransportKey{
-		insecure: insecure, idleTimeoutMs: configuredHTTPIdleTimeoutMs.Load(),
+		insecure: insecure, traceLog: tracelog.Enabled(), idleTimeoutMs: configuredHTTPIdleTimeoutMs.Load(),
 		httpProxy: proxyEnv("http_proxy", "HTTP_PROXY"), httpsProxy: proxyEnv("https_proxy", "HTTPS_PROXY"),
 	}
 	mode := 0
@@ -407,7 +409,7 @@ func baseStreamingHTTPClient(insecure bool) *http.Client {
 		if closer, ok := slot.transport.(interface{ CloseIdleConnections() }); ok {
 			closer.CloseIdleConnections()
 		}
-		slot.key, slot.transport = key, newStreamingTransport(insecure)
+		slot.key, slot.transport = key, tracelog.WrapTransport(newStreamingTransport(insecure))
 	}
 	return &http.Client{Transport: slot.transport}
 }
