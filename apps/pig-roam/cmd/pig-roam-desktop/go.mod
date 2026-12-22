@@ -15,7 +15,7 @@ require (
 	github.com/Pi-in-Go/PiG v0.9.5 // indirect
 	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.5 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
-	github.com/cloudflare/circl v1.6.2 // indirect
+	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/dlclark/regexp2 v1.12.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
