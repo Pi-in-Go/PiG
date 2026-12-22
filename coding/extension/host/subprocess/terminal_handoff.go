@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
@@ -15,8 +16,9 @@ import (
 // closes before calling start, the host resumes the terminal automatically so
 // the user is never stranded in raw or suspended mode.
 type terminalHandoff struct {
+	// mu admits one stop or start at a time. It is held while the owner loop suspends or resumes the terminal, so the owner check of a connection's read path does not take it.
 	mu       sync.Mutex
-	owner    *Conn
+	owner    atomic.Pointer[Conn] // written under mu
 	released chan struct{}
 	resume   func() error
 }
@@ -27,12 +29,7 @@ type terminalRequest struct {
 }
 
 func (h *terminalHandoff) isOwner(owner *Conn) bool {
-	if owner == nil {
-		return false
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.owner == owner
+	return owner != nil && h.owner.Load() == owner
 }
 
 func (h *terminalHandoff) handle(ctx context.Context, ui extension.UIContext, owner *Conn, args json.RawMessage) (*CallResultPayload, error) {
@@ -67,13 +64,16 @@ func (h *terminalHandoff) handle(ctx context.Context, ui extension.UIContext, ow
 	if !ok || owner == nil {
 		return nil, errors.New("terminal handoff requires an interactive UI")
 	}
-	if !h.mu.TryLock() {
+	// The runtime sends one start per stop and does not repeat a refused one, so start waits for the operation in progress. A stop is refused instead: its caller still has the TUI.
+	if request.Action == "start" {
+		h.mu.Lock()
+	} else if !h.mu.TryLock() {
 		return nil, errors.New("terminal is busy")
 	}
 	defer h.mu.Unlock()
 	switch request.Action {
 	case "stop":
-		if h.owner != nil {
+		if h.owner.Load() != nil {
 			return nil, errors.New("terminal already handed off")
 		}
 		resume, err := terminal.SuspendExtensionTerminal(ctx)
@@ -81,7 +81,8 @@ func (h *terminalHandoff) handle(ctx context.Context, ui extension.UIContext, ow
 			return nil, err
 		}
 		released := make(chan struct{})
-		h.owner, h.resume, h.released = owner, resume, released
+		h.resume, h.released = resume, released
+		h.owner.Store(owner)
 		go func() {
 			select {
 			case <-released:
@@ -95,10 +96,10 @@ func (h *terminalHandoff) handle(ctx context.Context, ui extension.UIContext, ow
 		}()
 		return &CallResultPayload{}, nil
 	case "start":
-		if h.owner == nil {
+		if h.owner.Load() == nil {
 			return &CallResultPayload{}, nil
 		}
-		if h.owner != owner {
+		if h.owner.Load() != owner {
 			return nil, errors.New("extension does not own the terminal")
 		}
 		return &CallResultPayload{}, h.release()
@@ -110,7 +111,8 @@ func (h *terminalHandoff) handle(ctx context.Context, ui extension.UIContext, ow
 func (h *terminalHandoff) release() error {
 	resume := h.resume
 	released := h.released
-	h.owner, h.resume, h.released = nil, nil, nil
+	h.owner.Store(nil)
+	h.resume, h.released = nil, nil
 	if released != nil {
 		close(released) //portlint:allow doubleclose callers hold h.mu and clear h.released above
 	}
