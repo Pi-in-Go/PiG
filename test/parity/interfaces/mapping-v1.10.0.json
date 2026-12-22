@@ -24360,7 +24360,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -24380,7 +24381,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -73217,7 +73219,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -73237,7 +73240,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -90269,7 +90273,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -90289,7 +90294,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -199533,7 +199539,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.Snapshot"
+        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.handleGetAllThemes"
       ],
       "evidence": [
         "test:coding/extension/ui_test.go#TestNoopUIContext_AllMethodsReturnUpstreamDefaults"
@@ -199553,7 +199559,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.Snapshot"
+        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.handleGetAllThemes"
       ],
       "evidence": [
         "test:coding/extension/ui_test.go#TestNoopUIContext_AllMethodsReturnUpstreamDefaults"
@@ -199699,7 +199705,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.Snapshot"
+        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.handleGetToolsExpanded"
       ],
       "evidence": [
         "test:coding/extension/ui_test.go#TestNoopUIContext_AllMethodsReturnUpstreamDefaults",
@@ -199721,7 +199727,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.Snapshot"
+        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.handleGetToolsExpanded"
       ],
       "evidence": [
         "test:coding/extension/ui_test.go#TestNoopUIContext_AllMethodsReturnUpstreamDefaults",
@@ -209671,8 +209677,8 @@
       ],
       "evidence": [
         "test:coding/model_runtime_native_upstream_test.go#TestModelRuntimeNativeCompatibilityUpstream",
-        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataDoesNotBuildTheBundledCatalogOfARadiusProvider",
-        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataListsTheSameModelsWithTheRadiusBranchFirst"
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsReentrantNativeRecomposition",
+        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataDoesNotBuildTheBundledCatalogOfARadiusProvider"
       ]
     },
     {
@@ -209693,8 +209699,8 @@
       ],
       "evidence": [
         "test:coding/model_runtime_native_upstream_test.go#TestModelRuntimeNativeCompatibilityUpstream",
-        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataDoesNotBuildTheBundledCatalogOfARadiusProvider",
-        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataListsTheSameModelsWithTheRadiusBranchFirst"
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsReentrantNativeRecomposition",
+        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataDoesNotBuildTheBundledCatalogOfARadiusProvider"
       ]
     },
     {
