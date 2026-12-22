@@ -155,19 +155,38 @@ func piShimExecutable(resolved string) string {
 		return resolved
 	}
 	b, err := os.Stat(original) //perf:ok once per CLI start, on Windows, and only for a binary named pi.exe
-	if err != nil || !b.Mode().IsRegular() || a.Size() != b.Size() {
+	if err != nil || !sameExecutableFile(resolved, a, original, b, nil) {
 		return resolved
 	}
-	if !os.SameFile(a, b) {
-		x, err := fileSHA256(resolved)
+	return original
+}
+
+// sameExecutableFile reports whether two paths refer to the same binary, falling back to content identity for cross-volume Windows copies.
+func sameExecutableFile(aPath string, aInfo os.FileInfo, bPath string, bInfo os.FileInfo, bHash *string) bool {
+	if os.SameFile(aInfo, bInfo) {
+		return true
+	}
+	if runtime.GOOS != "windows" || !aInfo.Mode().IsRegular() || !bInfo.Mode().IsRegular() || aInfo.Size() != bInfo.Size() {
+		return false
+	}
+	if bHash != nil && *bHash == "" {
+		sum, err := fileSHA256(bPath)
 		if err != nil {
-			return resolved
+			return false
 		}
-		if y, err := fileSHA256(original); err != nil || x != y {
-			return resolved
+		*bHash = sum
+	}
+	y := ""
+	if bHash != nil {
+		y = *bHash
+	} else {
+		var err error
+		if y, err = fileSHA256(bPath); err != nil {
+			return false
 		}
 	}
-	return original
+	x, err := fileSHA256(aPath)
+	return err == nil && x == y
 }
 
 // upstreamPiPath leaves the selected program in its installation directory: npm launchers resolve resources relative to $0 or %~dp0. Never probe a project executable by running it. Keep the other tools from a directory containing a self-link available after the real Pi.
@@ -183,7 +202,7 @@ func upstreamPiPath(path, binary string) (string, error) {
 	dirs := filepath.SplitList(path)
 	safe := dirs[:0]
 	var shadowed []string
-	var program string
+	var program, selfHash string
 	for i, dir := range dirs {
 		if !filepath.IsAbs(dir) || strings.ContainsRune(dir, os.PathListSeparator) {
 			continue
@@ -197,7 +216,7 @@ func upstreamPiPath(path, binary string) (string, error) {
 			if err != nil || !info.Mode().IsRegular() {
 				continue
 			}
-			if os.SameFile(self, info) {
+			if sameExecutableFile(name, info, binary, self, &selfHash) {
 				shadowed = append(shadowed, dir)
 				continue
 			}

@@ -128,3 +128,10 @@ func resultLine(t *testing.T, out string) string {
 	t.Fatalf("no RESULT line in %q", out)
 	return ""
 }
+
+func TestReadWindowsLocaleNameIsBounded(t *testing.T) {
+	got := readWindowsLocaleName()
+	if len(got) >= localeNameMaxLength {
+		t.Fatalf("readWindowsLocaleName() length = %d, want < %d (%q)", len(got), localeNameMaxLength, got)
+	}
+}
