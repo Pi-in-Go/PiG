@@ -171338,6 +171338,17 @@
       "shapeHash": "sha256:2e7a46ef7c2011cd2aa41a3ad171f9b6f5461f06a15b57547cff43508937a222"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#segmentDispatch.ref",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "segmentDispatch.ref",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() *segmentDispatch"
+      },
+      "shapeHash": "sha256:5908a2525de3a6a7c3ee00d25ae26b3830c5c30c51c4d1b4ce568114af0c8565"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#segmentFlight",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
       "name": "segmentFlight",
