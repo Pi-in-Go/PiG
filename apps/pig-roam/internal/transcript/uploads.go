@@ -106,6 +106,7 @@ type DraftUploads struct {
 	store ComposerDraftStore
 
 	mu              sync.Mutex
+	replaceMu       sync.Mutex
 	jobs            map[string]*uploadJob
 	jobOrder        []string
 	notices         UploadNotices
@@ -326,7 +327,7 @@ func (u *DraftUploads) launchJob(job *uploadJob, ctx context.Context, settled ch
 
 		res, err := job.attach.Upload(ctx, job.file, progress)
 
-		var replaceMention *ComposerChip
+		var replaceLanded bool
 		u.mu.Lock()
 		if ctx.Err() != nil || job.ctx != ctx {
 			u.mu.Unlock()
@@ -350,21 +351,19 @@ func (u *DraftUploads) launchJob(job *uploadJob, ctx context.Context, settled ch
 			}
 			job.state = UploadState{Kind: UploadStateLanded, Mention: &mention}
 			if !job.sending {
-				delete(u.jobs, job.chip.ID)
-				replaceMention = &mention
+				if u.store == nil {
+					delete(u.jobs, job.chip.ID)
+				} else {
+					replaceLanded = true
+				}
 				notify = u.changedLocked()
 			}
 		}
 		close(settled)
 		u.mu.Unlock()
 
-		if replaceMention != nil && u.store != nil {
-			u.replacedInStore(func(chip ComposerChip) (ComposerChip, bool, bool) {
-				if chip.ID == job.chip.ID {
-					return *replaceMention, true, true
-				}
-				return chip, true, false
-			})
+		if replaceLanded && u.store != nil {
+			u.replaceStale()
 		}
 		for _, fn := range notify {
 			fn()
@@ -515,6 +514,8 @@ func (u *DraftUploads) replacedInStore(replace func(chip ComposerChip) (next Com
 	if u.store == nil {
 		return
 	}
+	u.replaceMu.Lock()
+	defer u.replaceMu.Unlock()
 	value := u.store.Read().Value
 	changes := false
 	next := make(ComposerMessage, 0, len(value))

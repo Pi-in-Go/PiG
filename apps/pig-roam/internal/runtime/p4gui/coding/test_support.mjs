@@ -16,29 +16,9 @@ export function instrumentDom(doc) {
     counts.texts += 1;
     return createTextNode(text);
   };
-  const proto = Object.getPrototypeOf(doc.body);
-  proto.insertBefore = function insertBefore(node, ref) {
+  doc._onInsertBefore = () => {
     counts.moves += 1;
-    if (node === ref) return node;
-    if (node.parentNode) node.parentNode.removeChild(node);
-    const at = ref ? this.childNodes.indexOf(ref) : this.childNodes.length;
-    if (at < 0) throw new Error("NotFoundError: ref is not a child");
-    this.childNodes.splice(at, 0, node);
-    node.parentNode = this;
-    return node;
   };
-  proto.contains = function contains(node) {
-    for (let cur = node; cur; cur = cur.parentNode) if (cur === this) return true;
-    return false;
-  };
-  if (!Object.getOwnPropertyDescriptor(proto, "isConnected")) {
-    Object.defineProperty(proto, "isConnected", {
-      configurable: true,
-      get() {
-        return this.ownerDocument.documentElement.contains(this);
-      },
-    });
-  }
   return {
     counts,
     reset() {

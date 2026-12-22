@@ -5,37 +5,24 @@
 import { createTestDOM } from "../dom_test_helper.mjs";
 
 const counters = { created: 0, inserted: 0, removed: 0, text: 0, attrs: 0 };
+let patched = false;
 
-/** Installs a fresh test DOM whose nodes also support insertBefore, contains, getAttributeNames, appendData and operation counting. */
+/** Installs a fresh test DOM whose nodes also count insertions, text appends and attribute/child mutations. */
 export function installDOM() {
 	const doc = createTestDOM();
 	const elementProto = Object.getPrototypeOf(doc.createElement("div"));
 	const textProto = Object.getPrototypeOf(doc.createTextNode(""));
-	if (!elementProto.insertBefore) {
+	if (!patched) {
+		patched = true;
+		const origInsertBefore = elementProto.insertBefore;
 		elementProto.insertBefore = function (node, ref) {
-			if (!ref) return this.appendChild(node);
-			if (node === ref) return node;
-			node.parentNode?.removeChild(node);
-			const at = this.childNodes.indexOf(ref);
-			if (at < 0) throw new Error("insertBefore: the reference node is not a child");
-			this.childNodes.splice(at, 0, node);
-			node.parentNode = this;
-			counters.inserted++;
-			return node;
+			if (ref && node !== ref) counters.inserted++;
+			return origInsertBefore.call(this, node, ref);
 		};
-		elementProto.contains = function (node) {
-			for (let cur = node; cur; cur = cur.parentNode) if (cur === this) return true;
-			return false;
-		};
-		elementProto.getAttributeNames = function () {
-			return [...this._attrs.keys()];
-		};
+		const origAppendData = textProto.appendData;
 		textProto.appendData = function (data) {
-			this.textContent += data;
 			counters.text++;
-		};
-		textProto.remove = function () {
-			this.parentNode?.removeChild(this);
+			return origAppendData.call(this, data);
 		};
 		const wrap = (name, count) => {
 			const original = elementProto[name];

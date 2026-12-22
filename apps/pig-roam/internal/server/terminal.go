@@ -336,6 +336,13 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 		if !s.requireMutationGuard(w, r) {
 			return
 		}
+		s.terminals.mu.Lock()
+		closed := s.terminals.closed
+		s.terminals.mu.Unlock()
+		if closed {
+			writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
+			return
+		}
 		if !ptySupported {
 			writeJSONError(w, http.StatusNotImplemented, "integrated PTY terminal is unsupported on this platform")
 			return

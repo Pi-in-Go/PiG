@@ -160,10 +160,31 @@ class MockElement {
   hasAttribute(k) {
     return this._attrs.has(String(k));
   }
+  getAttributeNames() {
+    return [...this._attrs.keys()];
+  }
   removeAttribute(k) {
     this._attrs.delete(String(k));
     if (k === "disabled") this.disabled = false;
     if (k === "hidden") this.hidden = false;
+  }
+  contains(node) {
+    for (let cur = node; cur; cur = cur.parentNode) if (cur === this) return true;
+    return false;
+  }
+  get isConnected() {
+    return this.ownerDocument.documentElement.contains(this);
+  }
+  insertBefore(node, ref) {
+    this.ownerDocument?._onInsertBefore?.(this, node, ref);
+    if (!ref) return this.appendChild(node);
+    if (node === ref) return node;
+    if (node.parentNode) node.parentNode.removeChild(node);
+    const at = this.childNodes.indexOf(ref);
+    if (at < 0) throw new Error("insertBefore: the reference node is not a child");
+    this.childNodes.splice(at, 0, node);
+    node.parentNode = this;
+    return node;
   }
   appendChild(node) {
     if (node.parentNode) node.parentNode.removeChild(node);
@@ -203,7 +224,7 @@ class MockElement {
     if (this.parentNode) this.parentNode.removeChild(this);
   }
   focus() {
-    this.ownerDocument.activeElement = this;
+    if (!this.disabled) this.ownerDocument.activeElement = this;
   }
   click() {
     this.dispatchEvent(new MockEvent("click"));
@@ -261,6 +282,12 @@ class MockTextNode {
     this.nodeType = 3;
     this.textContent = String(text ?? "");
     this.parentNode = null;
+  }
+  appendData(data) {
+    this.textContent += String(data ?? "");
+  }
+  remove() {
+    if (this.parentNode) this.parentNode.removeChild(this);
   }
 }
 
