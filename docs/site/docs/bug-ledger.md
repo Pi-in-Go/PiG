@@ -260,6 +260,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-1b5540a](#bf-1b5540a) | `client.Client.Disconnect` takes the reason string as Pi's `Client.disconnect(reason)` does (it was an… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-1b699a5](#bf-1b699a5) | extensions: a session leaked one goroutine and the state of the replaced generation (about 14 KiB for an… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1b9718b](#bf-1b9718b) | fix(photonimage): register the lossless decoders Decode falls back to and decode test sources with Photon | PiG's own defect | All platforms | Unreleased |
+| [BF-1bc5bc8](#bf-1bc5bc8) | `TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake`… | PiG's own defect | All platforms | Unreleased |
 | [BF-1be8228](#bf-1be8228) | `listDir` of the local and remote execution environments leaves out an entry removed between enumeration and… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1c1887a](#bf-1c1887a) | Closing a Chord host no longer hangs when a hold arrives over a link that closes at the same time | PiG's own defect | Windows | 0.7.0 |
 | [BF-1c1b349](#bf-1c1b349) | A write to a terminal that went away (`EIO` after a hang-up, `EPIPE`, `ENOTCONN`, `ENOTTY`) now ends the… | PiG's own defect | All platforms | 0.7.0 |
@@ -468,7 +469,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-32e86a8](#bf-32e86a8) | Go, Python and Rust SDK: `theme.bold`, `italic`, `underline`, `inverse` and `strikethrough` now draw as Pi's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-32fe8c4](#bf-32fe8c4) | The Durable core's Session opens a document watch, a conversation view and the task graph as a job on the… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-3300e6d](#bf-3300e6d) | A provider or model whose `api` is not the name of a registered API is refused when its first request starts… | PiG's own defect | All platforms | 0.8.0 |
-| [BF-330f1d9](#bf-330f1d9) | `TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake`… | PiG's own defect | All platforms | Unreleased |
 | [BF-331ab59](#bf-331ab59) | `pig status` reports the agent and project directories by the same resolved path before and after a run… | PiG's own defect | macOS | 0.7.0 |
 | [BF-332139a](#bf-332139a) | CI only: a pull request's secret scan now stops, with one error line, when it cannot compute the range of… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-332139a-2](#bf-332139a-2) | CI only: a pull request's secret scan now covers what the pull request adds over its base (the merge base to… | PiG's own defect | All platforms | 0.8.0 |
@@ -5978,6 +5978,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `1b9718b659` (2026-10-29)
 - **Tests:** `internal/codingagent/clipboard_normalization_test.go::TestClipboardImageNormalization`, `internal/codingagent/image_convert_oracle_test.go::TestConvertToPngMatchesPiBytes`, `internal/codingagent/team_app_image_convert_test.go::TestImageConvertDecodedPixels`, `internal/photonimage/decode_routing_test.go::TestDecoderUsesFindsGoDecoderCalls`, `internal/photonimage/decode_routing_test.go::TestNoProductionCodeDecodesWithTheGoDecoders`
 
+### BF-1bc5bc8
+
+**`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake`…**
+
+- **Source:** PiG's own defect
+- **Symptom:** `TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).
+- **Root cause:** scheduleWakeLocked returned early when wakeScheduled was true, discarding intermediate wake snapshots produced while publishWake was still running
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `1bc5bc85bd` (2026-12-21)
+- **Tests:** `durable/examples/tool_polls_example_test.go`, `durable/harness/scheduler_onwake_queue_test.go`
+- **Release note:** `TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).
+
 ### BF-1be8228
 
 **`listDir` of the local and remote execution environments leaves out an entry removed between enumeration and…**
@@ -8857,20 +8871,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `3300e6d394` (2026-11-13)
 - **Tests:** `ai/direct_simple_unknown_api_test.go::TestStreamSimpleRefusesAnUnknownAPINameWithPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINameJSONModeSendsNothingAndReportsPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINamePrintSendsNothingAndReportsPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINameRPCSendsNothingAndReportsPiText`, `coding/cli/unknown_api_refused_binary_test.go::TestUnknownAPINameResumedSessionSendsNothing`, `coding/cli/unknown_api_refused_pty_linux_test.go::TestUnknownAPINameInteractiveShowsPiTextAndSendsNothing`, `coding/unknown_api_refused_test.go::TestRegisteredAPINameRunsItsImplementationUntilUnregistered`, `coding/unknown_api_refused_test.go::TestUnknownAPINameIsRefusedBeforeAnyRequest` and 2 more in docs/bug-ledger.json
 - **Release note:** A provider or model whose `api` is not the name of a registered API is refused when its first request starts, with the message of Pi, `No API provider registered for api: <name>`, and nothing is sent. Before, PiG sent the conversation, the system prompt and the credential of the entry to its `baseUrl` as an OpenAI chat-completions request. Affects 0.3.0 through 0.7.0.
-
-### BF-330f1d9
-
-**`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake`…**
-
-- **Source:** PiG's own defect
-- **Symptom:** `TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).
-- **Root cause:** scheduleWakeLocked returned early when wakeScheduled was true, discarding intermediate wake snapshots produced while publishWake was still running
-- **User impact:** Wrong output or ordering
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `330f1d9518` (2026-12-21)
-- **Tests:** `durable/examples/tool_polls_example_test.go`, `durable/harness/scheduler_onwake_queue_test.go`
-- **Release note:** `TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).
 
 ### BF-331ab59
 
