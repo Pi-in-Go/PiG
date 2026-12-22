@@ -274,134 +274,34 @@ export default pi => pi.on(%q, e => { if ((e.prompt ?? e.input.do) === 'warm') r
 	}
 }
 
+// hookFixture reads a file of testdata/hook-segments. The members are formats: their arguments are the extension's name and the path of the shared log.
+func hookFixture(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "hook-segments", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func nodeHookFactory(t *testing.T, name, log string) ExtConfig {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name+".mjs")
-	write(t, path, fmt.Sprintf(`import {appendFileSync} from 'node:fs';
-const name = %q, log = %q;
-export default pi => {
-  const on = (event, action, edit, result) => pi.on(event, async e => {
-    appendFileSync(log, name);
-    const act = action(e).split(' ').find(a => a.startsWith(name + ':'))?.slice(2);
-    if (name === 'c') await Promise.resolve();
-    if (act === 'edit' || act === 'throw') edit(e);
-    if (act === 'throw') throw new Error(name + ' failed');
-    if (act === 'result') return result;
-    if (act === 'entries') return {entries:[]};
-  });
-  on('before_agent_start', e => e.prompt, e => { const o = e.systemPromptOptions; o.appendSystemPrompt = (o.appendSystemPrompt ?? '') + name; }, {message:{customType:'m',content:name,display:false}});
-  on('tool_call', e => e.input.do, e => { e.input.value += name; }, {block:true,reason:name});
-  on('turn_end', e => e.messageEntryId, e => { e.entries.push({type:'custom',customType:name,data:{seen:e.entries.length}}); }, {continue:true});
-};
-`, name, log))
+	write(t, path, fmt.Sprintf(hookFixture(t, "member.mjs.txt"), name, log))
 	return ExtConfig{Name: name, Source: path, Enabled: true}
 }
 
 func goHookFactory(t *testing.T, name, log string) ExtConfig {
 	t.Helper()
 	cfg := sharedGoFactory(t, name)
-	write(t, filepath.Join(cfg.Source, "ext.go"), fmt.Sprintf(`package ext
-
-import (
-	"errors"
-	"os"
-	"strings"
-
-	"github.com/Pi-in-Go/PiG/extensions/sdk"
-)
-
-const name, log = %q, %q
-
-func Extension() *sdk.Extension {
-	e := sdk.New(name)
-	on := func(event string, action func(map[string]any) any, edit func(map[string]any), result any) {
-		e.OnEvent(event, func(_ sdk.Context, data map[string]any) (any, error) {
-			f, err := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0)
-			if err != nil {
-				return nil, err
-			}
-			_, _ = f.WriteString(name)
-			_ = f.Close()
-			do, _ := action(data).(string)
-			var act string
-			for part := range strings.FieldsSeq(do) {
-				if rest, ok := strings.CutPrefix(part, name+":"); ok {
-					act = rest
-				}
-			}
-			if act == "edit" || act == "throw" {
-				edit(data)
-			}
-			if act == "throw" {
-				return nil, errors.New(name + " failed")
-			}
-			if act == "result" {
-				return result, nil
-			}
-			if act == "entries" {
-				return map[string]any{"entries": []any{}}, nil
-			}
-			return nil, nil
-		})
-	}
-	on("before_agent_start", func(d map[string]any) any { return d["prompt"] }, func(d map[string]any) {
-		options := d["systemPromptOptions"].(map[string]any)
-		text, _ := options["appendSystemPrompt"].(string)
-		options["appendSystemPrompt"] = text + name
-	}, map[string]any{"message": map[string]any{"customType": "m", "content": name, "display": false}})
-	on("tool_call", func(d map[string]any) any { return d["input"].(map[string]any)["do"] }, func(d map[string]any) {
-		input := d["input"].(map[string]any)
-		input["value"] = input["value"].(string) + name
-	}, map[string]any{"block": true, "reason": name})
-	on("turn_end", func(d map[string]any) any { return d["messageEntryId"] }, func(d map[string]any) {
-		entries := d["entries"].([]any)
-		d["entries"] = append(entries, map[string]any{"type": "custom", "customType": name, "data": map[string]any{"seen": len(entries)}})
-	}, map[string]any{"continue": true})
-	return e
-}
-`, name, log))
+	write(t, filepath.Join(cfg.Source, "ext.go"), fmt.Sprintf(hookFixture(t, "member.go.txt"), name, log))
 	return cfg
 }
 
 func pythonHookFactory(t *testing.T, name, log string) ExtConfig {
 	t.Helper()
 	dir, module := t.TempDir(), "hooks_"+name
-	write(t, filepath.Join(dir, module+".py"), fmt.Sprintf(`import pig_sdk
-
-NAME, LOG = %q, %q
-
-
-def new_extension() -> pig_sdk.Extension:
-    ext = pig_sdk.Extension(NAME)
-
-    def on(event, action, edit, result):
-        def handler(ctx, data):
-            with open(LOG, "a") as log:
-                log.write(NAME)
-            act = next((part[2:] for part in (action(data) or "").split() if part.startswith(NAME + ":")), "")
-            if act in ("edit", "throw"):
-                edit(data)
-            if act == "throw":
-                raise ValueError(NAME + " failed")
-            return {"result": result, "entries": {"entries": []}}.get(act)
-
-        ext.on_event(event, handler)
-
-    def edit_options(data):
-        options = data["systemPromptOptions"]
-        options["appendSystemPrompt"] = (options.get("appendSystemPrompt") or "") + NAME
-
-    def edit_input(data):
-        data["input"]["value"] += NAME
-
-    def edit_entries(data):
-        data["entries"].append({"type": "custom", "customType": NAME, "data": {"seen": len(data["entries"])}})
-
-    on("before_agent_start", lambda d: d["prompt"], edit_options, {"message": {"customType": "m", "content": NAME, "display": False}})
-    on("tool_call", lambda d: d["input"]["do"], edit_input, {"block": True, "reason": NAME})
-    on("turn_end", lambda d: d.get("messageEntryId"), edit_entries, {"continue": True})
-    return ext
-`, name, log))
+	write(t, filepath.Join(dir, module+".py"), fmt.Sprintf(hookFixture(t, "member.py.txt"), name, log))
 	return packedPythonFactoryConfig(name, dir, module, name)
 }
 
@@ -416,101 +316,13 @@ edition = "2024"
 pig-sdk = { path = %q }
 serde_json = "1"
 `, crate, filepath.ToSlash(filepath.Join(findModuleRoot(t), "extensions", "sdk-rs"))))
-	write(t, filepath.Join(dir, "src", "lib.rs"), fmt.Sprintf(`use pig_sdk::Extension;
-use serde_json::{Value, json};
-use std::io::Write;
-
-const NAME: &str = %q;
-const LOG: &str = %q;
-
-fn act(action: &Value) -> String {
-    let mut log = std::fs::OpenOptions::new().append(true).open(LOG).unwrap();
-    log.write_all(NAME.as_bytes()).unwrap();
-    let action = action.as_str().unwrap_or_default();
-    action
-        .split(' ')
-        .find_map(|part| part.strip_prefix(NAME)?.strip_prefix(':'))
-        .unwrap_or_default()
-        .to_string()
-}
-
-fn finish(act: &str, result: Value) -> Result<Option<Value>, String> {
-    match act {
-        "throw" => Err(format!("{NAME} failed")),
-        "result" => Ok(Some(result)),
-        "entries" => Ok(Some(json!({"entries":[]}))),
-        _ => Ok(None),
-    }
-}
-
-pub fn new_extension() -> Extension {
-    let mut ext = Extension::new(NAME);
-    ext.on_before_agent_start(|_, event| {
-        let act = act(&event.payload()["prompt"]);
-        if act == "edit" || act == "throw" {
-            event.edit_system_prompt_options(|options| {
-                let text = options["appendSystemPrompt"].as_str().unwrap_or_default().to_string();
-                options["appendSystemPrompt"] = json!(text + NAME);
-            });
-        }
-        finish(&act, json!({"message":{"customType":"m","content":NAME,"display":false}}))
-    });
-    ext.on_event_result("tool_call", |_, data| {
-        let act = act(&data["input"]["do"]);
-        if act == "edit" || act == "throw" {
-            let text = data["input"]["value"].as_str().unwrap().to_string();
-            data["input"]["value"] = json!(text + NAME);
-        }
-        finish(&act, json!({"block":true,"reason":NAME}))
-    });
-    ext.on_event_result("turn_end", |_, data| {
-        let act = act(&data["messageEntryId"]);
-        if act == "edit" || act == "throw" {
-            let entries = data["entries"].as_array_mut().unwrap();
-            let seen = entries.len();
-            entries.push(json!({"type":"custom","customType":NAME,"data":{"seen":seen}}));
-        }
-        finish(&act, json!({"continue":true}))
-    });
-    ext
-}
-`, name, log))
+	write(t, filepath.Join(dir, "src", "lib.rs"), fmt.Sprintf(hookFixture(t, "member.rs.txt"), name, log))
 	return packedRustFactoryConfig(name, dir, crate, name)
 }
 
 func lispHookFactory(t *testing.T, name, log string) ExtConfig {
 	t.Helper()
 	dir, pkg := t.TempDir(), "hooks_"+name
-	write(t, filepath.Join(dir, pkg+".lisp"), fmt.Sprintf(`(defpackage %[1]q (:use "CL"))
-(in-package %[1]q)
-(defparameter *name* %[2]q)
-(defun act (action)
-  (with-open-file (log %[3]q :direction :output :if-exists :append) (write-string *name* log))
-  (let ((at (and (stringp action) (search (concatenate 'string *name* ":") action))))
-    (if at (subseq action (+ at 2) (position #\Space action :start at)) "")))
-(defun hook (ext event action edit result)
-  (pig:on ext event
-    (lambda (ctx data)
-      (declare (ignore ctx))
-      (let ((act (act (funcall action data))))
-        (when (member act '("edit" "throw") :test #'equal) (funcall edit data))
-        (when (equal act "throw") (error "~A failed" *name*))
-        (cond ((equal act "result") result)
-              ((equal act "entries") (pig:obj "entries" (vector))))))))
-(defun new-extension ()
-  (let ((ext (pig:make-extension *name*)))
-    (hook ext "before_agent_start" (lambda (d) (pig:jget d "prompt"))
-      (lambda (d) (let* ((o (pig:jget d "systemPromptOptions")) (text (pig:jget o "appendSystemPrompt")))
-        (setf (gethash "appendSystemPrompt" o) (concatenate 'string (if (stringp text) text "") *name*))))
-      (pig:obj "message" (pig:obj "customType" "m" "content" *name* "display" :false)))
-    (hook ext "tool_call" (lambda (d) (pig:jget (pig:jget d "input") "do"))
-      (lambda (d) (let ((i (pig:jget d "input"))) (setf (gethash "value" i) (concatenate 'string (pig:jget i "value") *name*))))
-      (pig:obj "block" t "reason" *name*))
-    (hook ext "turn_end" (lambda (d) (pig:jget d "messageEntryId"))
-      (lambda (d) (let ((entries (pig:jget d "entries")))
-        (setf (gethash "entries" d) (concatenate 'vector entries (vector (pig:obj "type" "custom" "customType" *name* "data" (pig:obj "seen" (length entries))))))))
-      (pig:obj "continue" t))
-    ext))
-`, pkg, name, log))
+	write(t, filepath.Join(dir, pkg+".lisp"), fmt.Sprintf(hookFixture(t, "member.lisp.txt"), pkg, name, log))
 	return ExtConfig{Name: name, Source: dir, Enabled: true, RuntimeKind: "subprocess", RuntimeLanguage: "lisp", EntrypointKind: "factory", Package: pkg, Factory: "new-extension", ContentHash: name}
 }

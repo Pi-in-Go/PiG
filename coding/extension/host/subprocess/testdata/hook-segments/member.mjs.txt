@@ -1,0 +1,16 @@
+import {appendFileSync} from 'node:fs';
+const name = %q, log = %q;
+export default pi => {
+  const on = (event, action, edit, result) => pi.on(event, async e => {
+    appendFileSync(log, name);
+    const act = action(e).split(' ').find(a => a.startsWith(name + ':'))?.slice(2);
+    if (name === 'c') await Promise.resolve();
+    if (act === 'edit' || act === 'throw') edit(e);
+    if (act === 'throw') throw new Error(name + ' failed');
+    if (act === 'result') return result;
+    if (act === 'entries') return {entries:[]};
+  });
+  on('before_agent_start', e => e.prompt, e => { const o = e.systemPromptOptions; o.appendSystemPrompt = (o.appendSystemPrompt ?? '') + name; }, {message:{customType:'m',content:name,display:false}});
+  on('tool_call', e => e.input.do, e => { e.input.value += name; }, {block:true,reason:name});
+  on('turn_end', e => e.messageEntryId, e => { e.entries.push({type:'custom',customType:name,data:{seen:e.entries.length}}); }, {continue:true});
+};

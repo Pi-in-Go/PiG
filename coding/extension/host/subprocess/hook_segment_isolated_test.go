@@ -365,113 +365,27 @@ func ten(name, a, b, c string) hookCase {
 	return hookCase{name: name, event: "turn_end", bodies: [3]string{a, b, c}}
 }
 
-func hookWorldEdits() []hookCase {
-	so, si, tu := hookWorldSeeOptions, hookWorldSeeInput, hookWorldSeeTurn
-	cs := []hookCase{
-		bas("bas noop", so, so, so),
-		bas("bas deep", so, `e => { e.systemPromptOptions.toolSnippets.read = 'X'; }`, so),
-		bas("bas delete", so, `e => { delete e.systemPromptOptions.toolSnippets.read; delete e.systemPromptOptions.promptGuidelines; }`, so),
-		bas("bas undefined", so, `e => { e.systemPromptOptions.cwd = undefined; }`, so),
-		bas("bas tojson", so, `e => { e.systemPromptOptions.toolSnippets = {toJSON() { return {read:'J'}; }}; }`, so),
-		bas("bas tojson throws", so, `e => { e.systemPromptOptions.x = {toJSON() { throw Error('tj'); }}; }`, so),
-		bas("bas options tojson undefined", so, `e => { e.systemPromptOptions.toJSON = () => undefined; }`, so),
-		bas("bas proxy", so, `e => { e.systemPromptOptions.toolSnippets = new Proxy({read:'P'}, {}); }`, so),
-		bas("bas null", so, `e => { e.systemPromptOptions.promptGuidelines = null; }`, so),
-		bas("bas restore", so, `e => { const o = e.systemPromptOptions; o.appendSystemPrompt = 'q'; log(e.systemPrompt.includes('q')); delete o.appendSystemPrompt; }`, so),
-		bas("bas force", so, `(e, ctx) => { e.systemPromptOptions.forceSystemPrompt = 'F'; log(e.systemPrompt, ctx.getSystemPrompt()); }`, so),
-		bas("bas force result", `() => ({systemPrompt:'R'})`, so, `(e, ctx) => { log(e.systemPrompt, ctx.getSystemPrompt()); return {systemPrompt: e.systemPrompt + '2'}; }`),
-		bas("bas reassign options", so, `e => { e.systemPromptOptions = {cwd:'/other'}; }`, so),
-		bas("bas reassign prompt", so, `e => { e.prompt = 'zz'; e.images = []; }`, `e => log(e.prompt, e.images ?? 'none', Object.keys(e))`),
-		bas("bas section", so, `e => { e.systemPromptOptions.sections['x'] = 'hey'; }`, so),
-		bas("bas same twice", `e => { e.systemPromptOptions.appendSystemPrompt = 'S'; }`, `e => { e.systemPromptOptions.appendSystemPrompt = 'T'; }`, `e => { e.systemPromptOptions.appendSystemPrompt = 'S'; return {message:{customType:'m',content:'c',display:false}}; }`),
-		bas("bas result only after edit", `e => { e.systemPromptOptions.appendSystemPrompt = 'S'; return {message:{customType:'m',content:'1',display:false}}; }`, `() => ({message:{customType:'m',content:'2',display:false}})`, `() => ({message:{customType:'m',content:'2',display:false}})`),
-		bas("bas selected tools", so, `e => { e.systemPromptOptions.selectedTools.push('zz'); }`, so),
-		bas("bas selected then none", `e => { e.systemPromptOptions.selectedTools = undefined; }`, so, so),
-		bas("bas surrogate", so, `e => { e.systemPromptOptions.appendSystemPrompt = '\ud800x'; return {message:{customType:'m',content:'\udc00',display:false}}; }`, so),
-		bas("bas bigint result", so, `() => ({message: 1n})`, so),
-		bas("bas bigint edit", so, `e => { e.systemPromptOptions.appendSystemPrompt = 1n; }`, so),
-		bas("bas bigint throw", so, `e => { e.systemPromptOptions.appendSystemPrompt = 1n; throw Error('orig'); }`, so),
-		bas("bas throw edit", so, `e => { e.systemPromptOptions.appendSystemPrompt = 'k'; throw Error('orig'); }`, so),
-		bas("bas throw string", so, `() => { throw 'str'; }`, so),
-		bas("bas throw undefined", so, `() => { throw undefined; }`, so),
-		bas("bas throw all", `() => { throw 1; }`, `async () => { await null; throw null; }`, `() => { throw {toString() { return 'obj'; }}; }`),
-		bas("bas late edit", so, `e => { setTimeout(() => { e.systemPromptOptions.appendSystemPrompt = 'late'; log('late'); }, 5); }`, `async e => { await sleep(40); log(e.systemPromptOptions); }`),
-		bas("bas late edit self", so, `async e => { setImmediate(() => { e.systemPromptOptions.appendSystemPrompt = 'late'; }); await sleep(20); }`, so),
-		bas("bas retained reads", `(e, ctx) => { st.e = e; st.ctx = ctx; setTimeout(() => { try { log(e.systemPrompt.length > 0, ctx.getSystemPrompt() === e.systemPrompt); } catch (x) { log('threw', x.message); } }, 10); }`, `async () => { await sleep(60); }`, so),
-		bas("bas retained edit reads", `(e, ctx) => { st.e = e; setTimeout(() => { e.systemPromptOptions.appendSystemPrompt = 'LATE'; try { log(e.systemPrompt.includes('LATE'), ctx.getSystemPrompt().includes('LATE')); } catch (x) { log('threw', x.message); } }, 10); }`, `async () => { await sleep(80); }`, so),
-		bas("bas tail retained edit reads", so, `(e, ctx) => { setTimeout(() => { e.systemPromptOptions.appendSystemPrompt = 'LATE'; try { log(e.systemPrompt.includes('LATE'), ctx.getSystemPrompt().includes('LATE')); } catch (x) { log('threw', x.message); } }, 10); }`, `async () => { await sleep(80); }`),
-		bas("bas tail prompt edit", so, so, `async (e, ctx) => { e.systemPromptOptions.appendSystemPrompt = 'TAIL'; log(e.systemPrompt.includes('TAIL')); await sleep(5); e.systemPromptOptions.appendSystemPrompt = 'TAIL2'; log(ctx.getSystemPrompt().includes('TAIL2')); }`),
-		tcl("call noop", `{"b":1,"a":{"z":[1,{"q":null}]}}`, si, si, si),
-		tcl("call proto", `{"__proto__":{"x":1},"n":{"__proto__":5,"constructor":2}}`, si, si, `e => log(Object.keys(e.input), Object.keys(e.input.n))`),
-		tcl("call deep", `{"a":{"z":[1,{"q":null}]}}`, si, `e => { e.input.a.z[1].q = 'n'; }`, si),
-		tcl("call reorder", `{"b":1,"a":2}`, si, `e => { const b = e.input.b; delete e.input.b; e.input.b = b; }`, si),
-		tcl("call undefined", `{"b":1}`, si, `e => { e.input.b = undefined; }`, si),
-		tcl("call undefined new", `{"b":1}`, si, `e => { e.input.n = undefined; }`, `e => log(Object.keys(e.input))`),
-		tcl("call tojson", `{"b":1}`, si, `e => { e.input.toJSON = () => ({t:1}); }`, si),
-		tcl("call tojson throw", `{"b":1}`, si, `e => { e.input.x = {toJSON() { throw Error('tj'); }}; }`, si),
-		tcl("call reassign", `{"b":1}`, si, `e => { e.input = {b:2}; }`, si),
-		tcl("call reassign then mutate", `{"b":1}`, `e => { e.input = {b:2}; }`, `e => { e.input.b = 3; }`, si),
-		tcl("call mutate then reassign", `{"b":1}`, `e => { e.input.b = 5; }`, `e => { e.input = {...e.input, c:1}; }`, `e => { log(e.input); e.input.d = 1; }`),
-		tcl("call reassign equal", `{"b":1}`, si, `e => { e.input = {...e.input}; }`, `e => { log(e.input); e.input.b = 9; }`),
-		tcl("call both", `{"b":1}`, si, `e => { e.input.b = 7; e.input = {n:1}; }`, si),
-		tcl("call reassign undefined", `{"b":1}`, si, `e => { e.input = undefined; }`, si),
-		tcl("call reassign null", `{"b":1}`, si, `e => { e.input = null; }`, si),
-		tcl("call other member", `{"b":1}`, si, `e => { e.toolName = 'other'; e.x = 1; }`, si),
-		tcl("call frozen", `{"b":1}`, si, `e => { Object.freeze(e.input); Object.freeze(e); }`, `e => { e.input.b = 2; }`),
-		tcl("call empty result", `{"b":1}`, si, `() => ({})`, si),
-		tcl("call false", `{"b":1}`, si, `() => false`, si),
-		tcl("call zero", `{"b":1}`, si, `() => 0`, si),
-		tcl("call empty string", `{"b":1}`, si, `() => ''`, si),
-		tcl("call string", `{"b":1}`, si, `() => 'x'`, si),
-		tcl("call null", `{"b":1}`, si, `() => null`, si),
-		tcl("call nan", `{"b":1}`, si, `() => NaN`, si),
-		tcl("call function", `{"b":1}`, si, `() => () => 1`, si),
-		tcl("call symbol", `{"b":1}`, si, `() => Symbol('x')`, si),
-		tcl("call array", `{"b":1}`, si, `() => []`, si),
-		tcl("call result undefined json", `{"b":1}`, si, `() => ({toJSON() { return undefined; }})`, si),
-		tcl("call result getter", `{"b":1}`, si, `() => ({get block() { log('get'); return true; }, reason:'g'})`, si),
-		tcl("call result thenable", `{"b":1}`, si, `() => ({get then() { log('then'); return undefined; }, block:true})`, si),
-		tcl("call result proxy", `{"b":1}`, si, `() => new Proxy({block:true,reason:'p'}, {})`, si),
-		tcl("call block lead", `{"b":1}`, `() => ({block:true,reason:'l'})`, si, si),
-		tcl("call block last", `{"b":1}`, si, si, `() => ({block:true,reason:'z'})`),
-		tcl("call unblocked then", `{"b":1}`, `() => ({block:false,reason:'l'})`, si, `() => ({block:false,reason:'z'})`),
-		tcl("call edit block", `{"b":1}`, si, `e => { e.input.b = 4; return {block:true,reason:'z'}; }`, si),
-		tcl("call throw string", `{"b":1}`, si, `() => { throw 'str'; }`, si),
-		tcl("call throw null", `{"b":1}`, `() => { throw null; }`, si, si),
-		tcl("call throw last edit", `{"b":1}`, si, si, `async e => { await null; e.input.b = 8; throw 42; }`),
-		tcl("call throw bigint", `{"b":1}`, si, `e => { e.input.b = 1n; throw Error('orig'); }`, si),
-		tcl("call surrogate", `{"b":1}`, si, `e => { e.input.b = '\ud800'; return {block:true,reason:'\udc00'}; }`, si),
-		tcl("call restore", `{"b":1}`, si, `async e => { e.input.b = 3; await sleep(5); e.input.b = 1; }`, si),
-		tcl("call late", `{"b":1}`, `e => { setTimeout(() => { e.input.b = 'late'; log('late'); }, 5); }`, `async e => { await sleep(40); log(e.input); }`, si),
-		tcl("call retained", `{"b":1}`, `e => { st.e = e; }`, si, `async e => { await sleep(3); }`),
-		ten("turn noop", tu, tu, tu),
-		ten("turn push", tu, `e => { e.entries.push({type:'custom',customType:'b',data:1}); }`, tu),
-		ten("turn reassign entries", tu, `e => { e.entries = [{type:'custom',customType:'b',data:1}]; }`, tu),
-		ten("turn result entries", tu, `e => ({entries:[{type:'custom',customType:'b',data:1}],continue:true})`, tu),
-		ten("turn result null", tu, `e => ({entries:null,continue:null})`, tu),
-		ten("turn message edit", tu, `e => { e.message.content[0].text = 'B'; }`, tu),
-		ten("turn tail message edit", tu, tu, `e => { e.message.content[0].text = 'C'; e.message.content.push({type:'text',text:'more'}); }`),
-		ten("turn message edit throw", tu, `e => { e.message.content[0].text = 'B'; throw Error('b'); }`, tu),
-		ten("turn throw push", tu, `e => { e.entries.push({type:'custom',customType:'b',data:1}); throw 'z'; }`, tu),
-		ten("turn false", tu, `() => false`, tu),
-		ten("turn string", tu, `() => 'x'`, tu),
-		ten("turn continue assigned", tu, `e => { e.continue = true; e.outcome = 'x'; e.context = null; }`, tu),
-		ten("turn entries bigint", tu, `e => { e.entries.push(1n); }`, tu),
-		ten("turn malformed entries", tu, `e => { e.entries.push(5); }`, tu),
-		ten("turn entries null", tu, `e => { e.entries = null; }`, tu),
-		ten("turn entries push then none", `e => { e.entries.push({type:'custom',customType:'a',data:{seen:0}}); }`, tu, tu),
-	}
-	for i := range cs {
-		if i%7 == 3 {
-			cs[i].native = true
+// hookWorldEdits reads the cases that need nothing but their three handlers, one JSON object a line.
+func hookWorldEdits(t *testing.T) []hookCase {
+	t.Helper()
+	var cs []hookCase
+	for line := range strings.Lines(hookFixture(t, "edits.jsonl")) {
+		var c struct {
+			Name, Event, Input string
+			Native             bool
+			Bodies             [3]string
 		}
+		if err := json.Unmarshal([]byte(line), &c); err != nil {
+			t.Fatal(err)
+		}
+		cs = append(cs, hookCase{name: c.Name, event: c.Event, input: c.Input, native: c.Native, bodies: c.Bodies})
 	}
 	return cs
 }
 
 func TestPackedHooksMatchIsolatedEdits(t *testing.T) {
 	t.Parallel()
-	comparePackedHooks(t, "", hookWorldEdits())
+	comparePackedHooks(t, "", hookWorldEdits(t))
 }
 
 func hookWorldSetThinking(level string) func(*hookWorld) {
