@@ -46,9 +46,97 @@ type cellStream struct {
 	inbox   chan *Envelope
 	stop    chan struct{} // local cancellation, including a blocked delivery
 	readErr error         // published by closing inbox, after preceding frames
+	// Frames that arrive while inbox is full wait here, so a member that stops draining delays only itself, as it does on a socket of its own.
+	backlogMu    sync.Mutex
+	backlog      []backlogFrame
+	backlogBytes int
+	ended        bool          // no frame follows the backlog
+	room         chan struct{} // a receive took frames from the backlog
 	// A rejected route leaves the receive map immediately. Its own reader
 	// still owes the peer an EOF, never a blocking write on the mux reader.
 	eofPending bool // mux.mu
+}
+
+// backlogFrame is one decoded frame and the size it had on the wire.
+type backlogFrame struct {
+	env  *Envelope
+	size int
+}
+
+// maxMemberBacklog bounds the wire bytes one stalled member can hold in the host. Past it the shared reader waits for that member, so a flood cannot grow the host without limit.
+const maxMemberBacklog = 16 << 20
+
+// deliver queues env for the member without waiting for it to drain, up to maxMemberBacklog. It reports false when the member detached.
+func (s *cellStream) deliver(env *Envelope, size int) bool {
+	for {
+		s.backlogMu.Lock()
+		if len(s.backlog) == 0 {
+			select {
+			case <-s.stop:
+				s.backlogMu.Unlock()
+				return false
+			case s.inbox <- env:
+				s.backlogMu.Unlock()
+				return true
+			default:
+			}
+		}
+		if len(s.backlog) == 0 || s.backlogBytes+size <= maxMemberBacklog {
+			s.backlog = append(s.backlog, backlogFrame{env, size})
+			s.backlogBytes += size
+			s.backlogMu.Unlock()
+			return true
+		}
+		s.backlogMu.Unlock()
+		select {
+		case <-s.room:
+		case <-s.stop:
+			return false
+		}
+	}
+}
+
+// refill moves waiting frames into the inbox after a receive made room, and closes the inbox once the last frame before the end is in it.
+func (s *cellStream) refill() {
+	s.backlogMu.Lock()
+	defer s.backlogMu.Unlock()
+	if len(s.backlog) == 0 {
+		return
+	}
+	moved := 0
+fill:
+	for _, frame := range s.backlog {
+		select {
+		case s.inbox <- frame.env:
+			s.backlogBytes -= frame.size
+			moved++
+		default:
+			break fill
+		}
+	}
+	clear(s.backlog[:moved])
+	if s.backlog = s.backlog[moved:]; len(s.backlog) == 0 {
+		s.backlog = nil
+		if s.ended {
+			close(s.inbox)
+		}
+	}
+	if moved > 0 {
+		select {
+		case s.room <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// finish ends the member's input with err after the frames already queued.
+func (s *cellStream) finish(err error) {
+	s.backlogMu.Lock()
+	defer s.backlogMu.Unlock()
+	s.readErr, s.ended = err, true
+	if len(s.backlog) == 0 {
+		close(s.inbox)
+	}
 }
 
 // Reserve before writing the admission: a factory can call the host before it registers.
@@ -65,8 +153,8 @@ func (m *cellSocket) reserve(h *Host, me *managedExt, group *cellGroup) (*cellSt
 	if group.id == 0 {
 		group.id = m.next
 	}
-	s := &cellStream{id: m.next, mux: m, group: group, owner: NewConn(me.config.Name, nil), observe: h.inboundObserver,
-		inbox: make(chan *Envelope, 32), stop: make(chan struct{})}
+	s := &cellStream{id: m.next, mux: m, group: group, owner: newConnWithOptions(me.config.Name, nil, h.liveness), observe: h.inboundObserver,
+		inbox: make(chan *Envelope, 32), stop: make(chan struct{}), room: make(chan struct{}, 1)}
 	s.owner.cell = s
 	s.owner.onDispatch = func() { me.packedProcess.lastOwner.Store(&me.config.Name) }
 	h.observeXref(s.owner)
@@ -95,7 +183,7 @@ func (m *cellSocket) serve(transport cellTransport, exited <-chan struct{}) {
 
 var errMalformedCellFrame = errors.New("malformed JSON envelope")
 
-// Only the physical reader closes inboxes. Backpressure is bounded, and
+// Only the physical reader ends a member's input. A stalled member holds its frames in its own backlog, and
 // detaching a member always releases a pending handoff without closing peers.
 func (m *cellSocket) read() error {
 	var s *cellStream
@@ -120,10 +208,10 @@ func (m *cellSocket) read() error {
 			return err
 		}
 		if frame == nil {
-			s.readErr = io.EOF
-			close(s.inbox)
+			s.finish(io.EOF)
 			continue
 		}
+		size := len(frame.data)
 		env, err := decoder.decode(s.owner, frame.data)
 		frame.release()
 		if err != nil {
@@ -136,8 +224,7 @@ func (m *cellSocket) read() error {
 				s.eofPending = true
 			}
 			m.mu.Unlock()
-			s.readErr = fmt.Errorf("cell route %d: %w", s.id, errMalformedCellFrame)
-			close(s.inbox)
+			s.finish(fmt.Errorf("cell route %d: %w", s.id, errMalformedCellFrame))
 			continue
 		}
 		if state := env.RequestState; state != nil && env.Type == MsgRequestState && state.State == "started" && state.Reason == "segment" {
@@ -160,16 +247,15 @@ func (m *cellSocket) read() error {
 			fence = &dispatchMark{done: make(chan struct{})}
 			env.barrier = fence
 		}
-		select {
-		case s.inbox <- env:
-			if fence != nil {
-				select {
-				case <-fence.done:
-				case <-s.stop:
-				}
-			}
-		case <-s.stop:
+		if !s.deliver(env, size) {
 			releaseResponse(env)
+			continue
+		}
+		if fence != nil {
+			select {
+			case <-fence.done:
+			case <-s.stop:
+			}
 		}
 	}
 }
@@ -179,8 +265,7 @@ func (m *cellSocket) end(err error) {
 	defer m.mu.Unlock()
 	m.err = err
 	for _, s := range m.members {
-		s.readErr = err
-		close(s.inbox)
+		s.finish(err)
 	}
 	m.members = nil
 }
@@ -191,6 +276,7 @@ func (s *cellStream) receive(ctx context.Context) (*Envelope, error) {
 		if !ok {
 			return nil, &TransportError{Extension: s.owner.name, Operation: "read", Err: s.readErr}
 		}
+		s.refill()
 		return env, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
