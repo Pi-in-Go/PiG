@@ -72,8 +72,12 @@ COPY test/parity/testdata/catalog-generation/replay.mjs \
 # 1. Base utilities + native test apt packages via the repo's shared installer.
 RUN apt-get update; \
     apt-get install -y --no-install-recommends \
-      bzip2 ca-certificates curl git gzip jq python3-pip python3-venv \
+      bzip2 ca-certificates curl git gzip jq python-is-python3 python3-pip python3-venv \
       sudo tar unzip xz-utils; \
+    groupadd -g 1001 pigci; \
+    useradd -u 1001 -g 1001 -m -s /bin/bash pigci; \
+    echo "pigci ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/pigci; \
+    chmod 0440 /etc/sudoers.d/pigci; \
     git config --system --add safe.directory '*'; \
     PIG_CI_PREBAKED=0 SUDO="" PIG_LIBXCB_PREFIX=/opt/pig-ci/libxcb /tmp/pig-ci-src/automation/ci/install-native-test-packages.sh; \
     pkg-config --atleast-version=1.16 xcb; \
@@ -165,6 +169,10 @@ RUN { \
       echo "ZSTD_VERSION=$(zstd --version)"; \
       echo "SBCL_VERSION=$(sbcl --version)"; \
       echo "GREMLINS_VERSION=$(gremlins --version)"; \
-    } > /opt/pig-ci/manifest.env
+    } > /opt/pig-ci/manifest.env; \
+    chown -R pigci:pigci /opt/pig-ci; \
+    chmod -R a+rX /opt/pig-ci
+
+USER pigci
 
 CMD ["bash"]

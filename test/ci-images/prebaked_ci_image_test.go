@@ -41,6 +41,9 @@ func TestPrebakedCIDockerfileBakesRequiredToolchains(t *testing.T) {
 		"GREMLINS_VERSION=0.7.0",
 		"mirror-upstream.sh",
 		"/opt/pig-ci/manifest.env",
+		"python-is-python3",
+		"pigci:pigci",
+		"USER pigci",
 	} {
 		if !strings.Contains(df, want) {
 			t.Errorf("docker/ci/Dockerfile missing %q", want)
@@ -127,6 +130,7 @@ func TestPrebakedCIImageWorkflowWiring(t *testing.T) {
 			Permissions map[string]string
 			Container   struct {
 				Image       string
+				Options     string
 				Credentials struct {
 					Username string
 					Password string
@@ -135,6 +139,9 @@ func TestPrebakedCIImageWorkflowWiring(t *testing.T) {
 			Steps []struct {
 				Uses string
 				If   string
+				With struct {
+					PythonVersion string `yaml:"python-version"`
+				}
 			}
 		}
 	}
@@ -174,6 +181,9 @@ func TestPrebakedCIImageWorkflowWiring(t *testing.T) {
 		if got := job.Container.Image; got != "${{ needs.changes.outputs.prebaked-image }}" {
 			t.Errorf("ci.yml job %s container.image = %q, want ${{ needs.changes.outputs.prebaked-image }}", jobName, got)
 		}
+		if got := job.Container.Options; got != "--init" {
+			t.Errorf("ci.yml job %s container.options = %q, want --init", jobName, got)
+		}
 		if got := job.Container.Credentials.Username; got != "${{ github.actor }}" {
 			t.Errorf("ci.yml job %s container.credentials.username = %q, want ${{ github.actor }}", jobName, got)
 		}
@@ -188,6 +198,20 @@ func TestPrebakedCIImageWorkflowWiring(t *testing.T) {
 					t.Errorf("ci.yml job %s step %s if = %q, want prebaked-image guard", jobName, step.Uses, step.If)
 				}
 			}
+		}
+	}
+	for _, jobName := range []string{"linux", "linux-impact"} {
+		found := false
+		for _, step := range ci.Jobs[jobName].Steps {
+			if strings.HasPrefix(step.Uses, "actions/setup-python@") && step.With.PythonVersion == "3.12" {
+				found = true
+				if !strings.Contains(step.If, "needs.changes.outputs.prebaked-image == ''") {
+					t.Errorf("ci.yml job %s step %s (3.12) if = %q, want prebaked-image guard", jobName, step.Uses, step.If)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("ci.yml job %s missing Python 3.12 actions/setup-python step", jobName)
 		}
 	}
 }

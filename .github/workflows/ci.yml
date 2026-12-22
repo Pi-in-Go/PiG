@@ -271,6 +271,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -369,6 +370,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -546,6 +548,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -635,8 +638,8 @@ jobs:
     # loader wait for it, so a change that cannot pass them does not spend their minutes; the Linux shards start at once.
     # On release and integration branches (os-parallel) a failed Bookkeeping or preflight no longer skips them. !cancelled(), not
     # always(): a run that concurrency cancels must stop these jobs too.
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.go-changed != 'false') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -644,6 +647,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -704,6 +708,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -740,8 +745,8 @@ jobs:
 
   linux:
     name: Linux / ${{ matrix.shard }}
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'true' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'true' && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -749,6 +754,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -862,6 +868,7 @@ jobs:
             node-cache-${{ runner.os }}-${{ runner.arch }}-npm-
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: python
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           python-version: '3.12'
       # make test-sdk-py keeps its hash-locked venv under $PIG_CACHE_HOME/pig-sdk-py (~/.cache here) and names it by
@@ -872,7 +879,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-sdk-py
-          key: sdk-py-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('extensions/sdk-py/requirements-dev.txt') }}
+          key: sdk-py-${{ runner.os }}-${{ steps.python.outputs.python-version || '3.12' }}-${{ hashFiles('extensions/sdk-py/requirements-dev.txt') }}
       # make test-sdk-py-311 runs the same suite under CPython 3.11, the oldest interpreter the SDK supports. update-environment: false leaves python3 on 3.12; the interpreter's path goes to the make target.
       - name: Install Python 3.11 for the Python SDK
         if: matrix.shard == 'toolchains'
@@ -892,8 +899,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check --require-hashes \
+          python3 -m venv "$RUNNER_TEMP/pig-lint-venv"
+          "$RUNNER_TEMP/pig-lint-venv/bin/python" -m pip install --disable-pip-version-check --require-hashes \
             -r automation/ci/security-tools.txt
+          echo "$RUNNER_TEMP/pig-lint-venv/bin" >> "$GITHUB_PATH"
       # make test-term-engines builds libvterm, the Rust engine runners and the pyte venv under $PIG_CACHE_HOME/pig-term-engines (~/.cache here), each
       # in a directory named for the lock or pin that produced it, so this key changes exactly when something there would be rebuilt.
       - name: Restore the terminal-engine builds
@@ -902,7 +911,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-term-engines
-          key: term-engines-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ env.RUST_VERSION }}-${{ hashFiles('test/term-engines/alacritty/Cargo.lock', 'test/term-engines/alacritty/Cargo.toml', 'test/term-engines/alacritty/src/**', 'test/term-engines/wezterm/Cargo.lock', 'test/term-engines/wezterm/Cargo.toml', 'test/term-engines/wezterm/src/**', 'test/term-engines/libvterm/run.c', 'test/term-engines/pyte/requirements.txt', 'automation/dev/toolchains.lock', 'automation/ci/test-term-engines.sh') }}
+          key: term-engines-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version || '3.12' }}-${{ env.RUST_VERSION }}-${{ hashFiles('test/term-engines/alacritty/Cargo.lock', 'test/term-engines/alacritty/Cargo.toml', 'test/term-engines/alacritty/src/**', 'test/term-engines/wezterm/Cargo.lock', 'test/term-engines/wezterm/Cargo.toml', 'test/term-engines/wezterm/src/**', 'test/term-engines/libvterm/run.c', 'test/term-engines/pyte/requirements.txt', 'automation/dev/toolchains.lock', 'automation/ci/test-term-engines.sh') }}
       # An unresponsive package mirror fails this step within its timeout instead of holding the job.
       - name: Install native test packages
         shell: bash
@@ -1134,13 +1143,13 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-sdk-py
-          key: sdk-py-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('extensions/sdk-py/requirements-dev.txt') }}
+          key: sdk-py-${{ runner.os }}-${{ steps.python.outputs.python-version || '3.12' }}-${{ hashFiles('extensions/sdk-py/requirements-dev.txt') }}
       - name: Save the terminal-engine builds
         if: ${{ (matrix.shard == 'toolchains') && env.CACHE_SAVE == 'true' && steps.cache-terminal-engine-builds.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pig-term-engines
-          key: term-engines-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ env.RUST_VERSION }}-${{ hashFiles('test/term-engines/alacritty/Cargo.lock', 'test/term-engines/alacritty/Cargo.toml', 'test/term-engines/alacritty/src/**', 'test/term-engines/wezterm/Cargo.lock', 'test/term-engines/wezterm/Cargo.toml', 'test/term-engines/wezterm/src/**', 'test/term-engines/libvterm/run.c', 'test/term-engines/pyte/requirements.txt', 'automation/dev/toolchains.lock', 'automation/ci/test-term-engines.sh') }}
+          key: term-engines-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version || '3.12' }}-${{ env.RUST_VERSION }}-${{ hashFiles('test/term-engines/alacritty/Cargo.lock', 'test/term-engines/alacritty/Cargo.toml', 'test/term-engines/alacritty/src/**', 'test/term-engines/wezterm/Cargo.lock', 'test/term-engines/wezterm/Cargo.toml', 'test/term-engines/wezterm/src/**', 'test/term-engines/libvterm/run.c', 'test/term-engines/pyte/requirements.txt', 'automation/dev/toolchains.lock', 'automation/ci/test-term-engines.sh') }}
       - name: Save the pinned SBCL
         if: ${{ ((startsWith(matrix.shard, 'test-') || startsWith(matrix.shard, 'portmap-') || startsWith(matrix.shard, 'parity-') || matrix.shard == 'toolchains') && env.CACHE_SAVE == 'true' && steps.cache-pinned-sbcl.outputs.cache-hit != 'true') && needs.changes.outputs.prebaked-image == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1155,8 +1164,8 @@ jobs:
           key: pi-oracle-${{ runner.os }}-${{ hashFiles('.upstream/pin', 'automation/pin/frozen/**', 'automation/pin/*.py', '.node-version', 'automation/ci/npm-toolchain/package-lock.json') }}
   node-runtime:
     name: Node extensions
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-node-runtime == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-node-runtime == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-node-runtime == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-node-runtime == 'true') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1164,6 +1173,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -1284,8 +1294,8 @@ jobs:
   # ci-node-runtime. test/ci-images/chord_job_test.go keeps each target in exactly one job that CI result requires.
   chord:
     name: Chord surfaces
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-chord == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-chord == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-chord == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-chord == 'true') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Not yet measured on GitHub. In a container on the lane host (8 CPUs, warm Go build cache; job ChordCiSplit/j2, 2026-11-13)
     # make ci-chord-tui took 21 s and make ci-chord-web 99 s. The limit leaves the runner's setup, its fewer cores and a cold
@@ -1395,8 +1405,8 @@ jobs:
 
   durable-cf-host:
     name: Durable Cloudflare host
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-cf-host == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-cf-host == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1404,6 +1414,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -1506,8 +1517,8 @@ jobs:
 
   durable-contract-ref:
     name: Durable contract / pi
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1515,6 +1526,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -1600,8 +1612,8 @@ jobs:
 
   durable-contract:
     name: Durable contract / ${{ matrix.impl }}
-    needs: [changes, bookkeeping, durable-contract-ref]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) && (needs.durable-contract-ref.result == 'success' || needs.changes.outputs.os-parallel == 'true') }}
+    needs: [changes, verdict, durable-contract-ref]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-durable-contract == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-durable == 'true') && needs.verdict.result == 'success' && (needs.durable-contract-ref.result == 'success' || needs.changes.outputs.os-parallel == 'true') }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1609,6 +1621,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -1723,8 +1736,8 @@ jobs:
 
   linux-impact:
     name: Linux / ${{ matrix.shard }}
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.linux-impact != '[]' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.linux-impact != '[]' && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1732,6 +1745,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -1779,6 +1793,7 @@ jobs:
           restore-keys: |
             gocache-${{ runner.os }}-${{ hashFiles('go.sum') }}-
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           python-version: '3.12'
       - name: Determine required toolchains for affected packages
@@ -1896,8 +1911,8 @@ jobs:
 
   portmap-impact:
     name: Linux / ${{ matrix.shard }}
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.go-changed != 'false' && needs.changes.outputs.portmap-impact != '[]' && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.go-changed != 'false' && needs.changes.outputs.portmap-impact != '[]' && needs.verdict.result == 'success' }}
     runs-on: ubuntu-24.04
     # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
     container:
@@ -1905,6 +1920,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+      options: --init
     defaults:
       run:
         shell: bash
@@ -2687,8 +2703,8 @@ jobs:
 
   android:
     name: Android build
-    needs: [changes, bookkeeping]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-android == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-android == 'true') && (needs.bookkeeping.outputs.shards-blocked == 'false' || (needs.changes.outputs.os-parallel == 'true' && needs.bookkeeping.result != 'skipped')) }}
+    needs: [changes, verdict]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.run-android == 'true' && (needs.changes.outputs.impact-full == 'true' || needs.changes.outputs.impact-run-android == 'true') && needs.verdict.result == 'success' }}
     # Termux runs this binary. The runner image provides the NDK; no hosted
     # runner executes the result, so this builds it with cgo and checks its ELF
     # headers (PIE, /system/bin/linker64, bionic libc) as the release does.
