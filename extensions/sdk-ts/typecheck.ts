@@ -233,6 +233,7 @@ export function keybindingHints(pi: ExtensionAPI): void {
 }
 
 export function apiAdditions(pi: ExtensionAPI): void {
+  pi.registerCapabilities({ messagesReadOnly: true });
   void pi.exec("git", ["log"], { maxBuffer: 1024 * 1024 }).then((result) => {
     const truncated: boolean = result.truncated;
     const killed: boolean = result.killed;

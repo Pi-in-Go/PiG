@@ -32,6 +32,7 @@ export class Generations {
     this.expected = expected;
     this.admitted = 0;
     this.factories = new Map();
+    this.messagePackages = new Map();
     this.cacheCwd = undefined;
     this.reloadPass = "0";
     this.nativeProviderObjects = new Map();
@@ -55,7 +56,10 @@ export class Generations {
   prepareCache({ reload = "0", cwd }) {
     const resolved = cwd ? resolve(cwd) : this.cacheCwd;
     const reloadStarts = reload !== "0" && reload !== this.reloadPass;
-    if (reloadStarts || (this.cacheCwd !== undefined && resolved !== undefined && !pathsEqual(this.cacheCwd, resolved))) this.factories.clear();
+    if (reloadStarts || (this.cacheCwd !== undefined && resolved !== undefined && !pathsEqual(this.cacheCwd, resolved))) {
+      this.factories.clear();
+      this.messagePackages.clear();
+    }
     if (reloadStarts) {
       this.reloadPass = reload;
       reevaluateEdited(reload);
@@ -107,7 +111,7 @@ export class Generations {
     }
     // pig additive (D20): the host owns teardown, so publish bytecode before it can send ready and start the renderer lease (D56). Node serializes the whole thread's cache synchronously. Earlier packed registrations only admit the next factory; the final registration, or the sole isolated one, must follow the flush.
     if (batch !== "more") flushCompileCache();
-    runtime.commitLoad();
+    runtime.commitLoad(this.messagePackages);
     process.env.PIG_EXT_SOCKET = socket;
     this.live++;
     this.loaded++;

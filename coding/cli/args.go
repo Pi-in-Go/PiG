@@ -137,6 +137,8 @@ type Args struct {
 	// NoStdin skips the startup read of piped stdin, so a stdin pipe whose writer never closes does not block startup.
 	// pig divergence (D150): Pi has no such flag.
 	NoStdin bool
+	// pig additive (D670): an empty selection inherits PIG_PI_SHIM.
+	piShim string
 	// Listen is the Unix socket path --listen serves one RPC session per connection on; pig additive (D232).
 	Listen string
 	// ListenShareExtensions makes the --listen server's sessions share extension processes through one cell registry, so module-level extension state is shared between sessions; without it every session has its own extension processes. pig additive (D232).
@@ -372,6 +374,18 @@ func parseArgs(args []string) Args {
 		case arg == "--no-stdin":
 			// pig divergence (D150): Pi reads stdin until EOF with no opt-out (main.ts:80-97).
 			flags.NoStdin = true
+		case arg == "--pi-shim" || strings.HasPrefix(arg, "--pi-shim="):
+			// pig additive (D670): claim only the option, never a prompt after -- or the value of another option.
+			mode, inline := strings.CutPrefix(arg, "--pi-shim=")
+			if !inline && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") && !strings.HasPrefix(args[i+1], "@") {
+				i++
+				mode = args[i]
+			}
+			if !validPiShimMode(mode) {
+				flags.Diagnostics = append(flags.Diagnostics, argDiagnostic{Type: "error", Message: "--pi-shim requires pig, pi, or off"})
+			} else {
+				flags.piShim = mode
+			}
 		case arg == "--listen":
 			// pig additive (D232): --listen path for the multi-session RPC server.
 			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
@@ -480,6 +494,8 @@ PiG Options:
   --piglet <name|path>           Run the named Piglet, or the Piglet file at path; a Piglet Binary
                                  merges it onto its own Piglet as an extends child unless built with build.closed
   --no-stdin                     Ignore piped stdin (for a stdin pipe that never closes)
+  --pi-shim=pig|pi|off           Resolve child commands named pi to this binary (pig), upstream Pi (pi),
+                                 or leave PATH alone (off, default). Overrides PIG_PI_SHIM.
   --listen <path>                Serve one RPC session per connection on the Unix socket at path (with --mode rpc);
                                  every session has its own extension processes
   --listen-share-extensions      With --listen, let the sessions share extension processes. WARNING: module-level

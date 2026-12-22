@@ -12,8 +12,8 @@ import { diagnose } from "./diagnostic.mjs";
 import { constants as bufferConstants } from "node:buffer";
 import { MessageChannel } from "node:worker_threads";
 import net from "node:net";
-import { closeSync, openSync, readSync } from "node:fs";
-import { basename } from "node:path";
+import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { inspect, isDeepStrictEqual, types } from "node:util";
 import { runtimeRequire as requireModule } from "./runtime-modules.mjs";
@@ -273,12 +273,58 @@ function eventMessageEdits(messages, before) {
 // MEMBER_EVENTS are the events whose own members a handler may assign, reassign or delete for the later handlers of the dispatch: Pi hands every handler of an emit the one event object (runner.ts emit).
 const MEMBER_EVENTS = new Set(["message_start", "message_update", "turn_start", "agent_start", "agent_end"]);
 
+// pig additive (D19): only the nearest package of the imported entry can opt in. Missing or unreadable metadata grants nothing. Cache decisions by directory for the same lifetime as the loader's factories.
+function packageMessagesReadOnly(entry, packages) {
+  try {
+    return lookup(dirname(realpathSync.native(entry)));
+  } catch (error) {
+    if (error instanceof SyntaxError || error.code) return false;
+    throw error;
+  }
+
+  function lookup(dir) {
+    if (basename(dir) === "node_modules") return false;
+    const cached = packages?.get(dir);
+    if (cached !== undefined) return cached;
+    const path = join(dir, "package.json");
+    const info = statSync(path, { throwIfNoEntry: false });
+    let declared = false;
+    if (!info) {
+      const parent = dirname(dir);
+      if (parent !== dir) declared = lookup(parent);
+    } else if (info.isFile()) {
+      const pkg = JSON.parse(readFileSync(path, "utf8"));
+      declared = ownEntry(ownEntry(pkg, "pi"), "messages") === "read-only";
+    }
+    packages?.set(dir, declared);
+    return declared;
+  }
+}
+
+// The wire snapshot is already detached from the advancing replica. Freeze only that plain JSON tree, never a handler's copy (which may have acquired accessors) or the live message objects of other events.
+function freezeMessageUpdate(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return snapshot;
+  const pending = [snapshot];
+  while (pending.length) {
+    const item = pending.pop();
+    Object.freeze(item);
+    for (const key of Object.keys(item)) {
+      const value = item[key];
+      if (value !== null && typeof value === "object") pending.push(value);
+    }
+  }
+  return snapshot;
+}
+
 // eventMemberEdits names the members the handler left different from the ones it received, as the second form of the reply's entries: {member, value} for one it added or whose value is another object or primitive (identity), {member, deleted: true} for one it deleted or set to undefined. It is undefined when the handler changed none. The event is the handler's own copy of the payload, so a member another handler left is already in `before`.
 function eventMemberEdits(event, before) {
   let edits;
   for (const name of Object.keys(before)) {
     if (!Object.hasOwn(event, name)) (edits ??= []).push({ member: name, deleted: true });
-    else if (event[name] !== before[name]) (edits ??= []).push(memberEdit(name, event[name]));
+    else {
+      const value = event[name];
+      if (value !== before[name]) (edits ??= []).push(memberEdit(name, value));
+    }
   }
   for (const name of Object.keys(event)) {
     if (!Object.hasOwn(before, name)) (edits ??= []).push(memberEdit(name, event[name]));
@@ -499,6 +545,11 @@ function unchangedSegmentMembers(payload, before, keys) {
     if (key !== keys[i] || lookupGetter.call(payload, key) || payload[key] !== before[key]) return false;
   }
   return true;
+}
+
+// A notification return still runs its getters and toJSON("result") in the handler's scope. No member can have changed on a frozen event, so none of the return's own keys (even "_pigEventEdits") may authorize an edit.
+function observeReadOnlyResult(result) {
+  JSON.stringify({ result });
 }
 
 function observeSegmentResult(value, payload, membersBefore) {
@@ -2835,6 +2886,7 @@ export class Runtime {
     this.requestTasks = new Set();
     this.providerTransport = new AbortController();
     this.handlers = new Map();
+    this.messagesReadOnly = undefined;
     this.nextHandlerId = 1;
     this.tools = new Map();
     // Registrations made while the factory runs. Upstream queues them and applies them in order when the factory succeeds (loader.ts:259-262, 456-497), so a queued unregister removes an earlier queued registration. The Host applies them when it accepts this extension.
@@ -3005,6 +3057,14 @@ export class Runtime {
     };
     const api = {
       on: (event, handler) => this.on(event, handler),
+      // pig additive (D19): the factory's own declaration takes precedence over its package, regardless of subscription order.
+      registerCapabilities: (capabilities) => {
+        if (this.loadState !== "loading") throw new Error("registerCapabilities must be called during extension loading");
+        const readOnly = ownEntry(capabilities, "messagesReadOnly");
+        if (readOnly === undefined) return;
+        if (typeof readOnly !== "boolean") throw new TypeError("messagesReadOnly requires a boolean");
+        this.messagesReadOnly = readOnly;
+      },
       registerTool: (definition) => this.registerTool(definition),
       registerCommand: (name, definition) => this.registerCommand(name, definition),
       registerShortcut: (key, definition) => this.registerShortcut(key, definition),
@@ -3185,8 +3245,9 @@ export class Runtime {
 
   // commitLoad and discardLoad end the factory's loading state as Pi's
   // loader does on success and on a throw.
-  commitLoad() {
+  commitLoad(messagePackages) {
     if (this.loadState !== "loading") return;
+    if (this.handlers.has("message_update")) this.messagesReadOnly ??= packageMessagesReadOnly(this.entry, messagePackages);
     this.loadState = "active";
     this.loadingUnsubscribers = [];
     for (const [id, config] of this.registeredProviderConfigs) this.transferProviderOwnership(id, config);
@@ -3257,6 +3318,7 @@ export class Runtime {
 
   // Retain callable identities for host-owned dispatch snapshots; removal changes the host's next snapshot, not an already admitted invocation.
   on(event, handler) {
+    if (event === "message_update" && this.loadState === "active") this.messagesReadOnly ??= packageMessagesReadOnly(this.entry);
     const bucket = this.handlers.get(event) ?? [];
     if (eventOnlyArrow(handler)) eventOnlyHandlers.add(handler);
     const entry = { id: this.nextHandlerId++, handler, removed: false };
@@ -3958,9 +4020,7 @@ export class Runtime {
     };
     controller.signal.addEventListener("abort", cancelMember, { once: true });
     try {
-      const membersBefore = input ? undefined : { ...args };
-      const keys = input ? undefined : Object.keys(membersBefore);
-      const snapshot = input ? undefined : segmentPayloadFactory(args, membersBefore);
+      let frozen, membersBefore, keys, snapshot;
       for (let i = 0; i <= segment.length; i++) {
         if (controller.signal.aborted) break;
         const step = i === 0 ? undefined : segment[i - 1];
@@ -3968,7 +4028,19 @@ export class Runtime {
         if (step && (!runtime?.readyStateApplied || runtime.group !== this.group || runtime.conn.closed || runtime.conn.socket.cellGroup !== socket.cellGroup)) break;
         const handlerID = step ? step[1] : env.request.handler_id;
         const member = new SegmentMember(runtime, controller, i, event, nested);
-        const payload = input ? segmentInput(args) : snapshot();
+        // pig additive (D19): readers share one detached snapshot per dispatch. Build the ordinary copy plan only if a writable member is actually reached.
+        const readOnly = event === "message_update" && runtime.messagesReadOnly;
+        let payload;
+        if (input) payload = segmentInput(args);
+        else if (readOnly) payload = frozen ??= freezeMessageUpdate(args);
+        else {
+          if (!snapshot) {
+            membersBefore = { ...args };
+            keys = Object.keys(membersBefore);
+            snapshot = segmentPayloadFactory(args, membersBefore);
+          }
+          payload = snapshot();
+        }
         let result;
         try {
           // A nested event's caller needs the synchronous-prefix report before the wait can return.
@@ -3984,8 +4056,10 @@ export class Runtime {
           }
           // Getters and toJSON are extension code, too. Keep edits made before a throw and attribute observation failures to this handler.
           try {
-            if (input ? result != null && (member.pending?.size || !plainInputResult(result))
-                      : result != null || !unchangedSegmentMembers(payload, membersBefore, keys)) {
+            if (readOnly) {
+              if (result != null) runtime.requestContext.run(member, observeReadOnlyResult, result);
+            } else if (input ? result != null && (member.pending?.size || !plainInputResult(result))
+                             : result != null || !unchangedSegmentMembers(payload, membersBefore, keys)) {
               result = runtime.requestContext.run(member, observeSegmentResult, result, payload, membersBefore);
             }
           } catch (error) {
@@ -4009,7 +4083,7 @@ export class Runtime {
             reply.prefix = reply.result;
             reply.result = undefined;
           } else if (!advanceInput(reply, args, result)) break;
-        } else if (result?._pigEventEdits) {
+        } else if (!readOnly && result?._pigEventEdits) {
           reply.result = result;
           break;
         }
@@ -6196,6 +6270,9 @@ export class Runtime {
           const selected = this.eventHandler(request.event, request.handler_id);
           // pig divergence (D657): each handler gets its own decoded payload, so a write to it reaches no other handler (the message objects of a message event are shared per process, D541). Pi hands every handler of an emit the one event object.
           const event = request.args ?? {};
+          // pig additive (D19): isolated handlers and the final member after a segment break receive the same read-only contract.
+          const readOnly = request.event === "message_update" && this.messagesReadOnly;
+          if (readOnly) freezeMessageUpdate(event);
           if (Array.isArray(request.message_seqs)) shareEventMessages(request.event, event, request.message_seqs);
           // Upstream preparation.fileOps holds Set<string> values; the wire
           // carries arrays (FileOperations.MarshalJSON).
@@ -6351,12 +6428,12 @@ export class Runtime {
             await this.respond(id, result, error);
             return;
           }
-          const messages = event.messages;
+          const messages = request.event === "context" || request.event === "context_with_system" ? event.messages : undefined;
           const snapshot = Array.isArray(messages) ? messages.slice() : undefined;
           // message_update, turn_start and agent_start (message_start and agent_end replied above): a member a handler assigns, reassigns or deletes is what the later handlers of the dispatch see (runner.ts emit), so the reply carries the members it left different, also from a handler that threw.
-          const membersBefore = MEMBER_EVENTS.has(request.event) ? { ...event } : undefined;
+          const membersBefore = !readOnly && MEMBER_EVENTS.has(request.event) ? { ...event } : undefined;
           // A reply for a list the handler left as it was, with no edit to any message, omits the list: the host already holds it.
-          const encodedBefore = snapshot && (request.event === "context" || request.event === "context_with_system") ? contextMessagesEncoding(messages) : undefined;
+          const encodedBefore = snapshot ? contextMessagesEncoding(messages) : undefined;
           if (request.event === "input") this.armHandlerWaitWindow(id);
           let pending;
           try {
@@ -6420,6 +6497,10 @@ export class Runtime {
               this.bashOperations.set(handle, result.operations);
               result = { operations: { handle } };
             }
+          }
+          if (readOnly && result != null) {
+            observeReadOnlyResult(result);
+            result = null;
           }
           const memberEdits = membersBefore ? eventMemberEdits(event, membersBefore) : undefined;
           await this.respond(id, memberEdits ? { _pigEventEdits: memberEdits, _pigEventResult: result } : result);

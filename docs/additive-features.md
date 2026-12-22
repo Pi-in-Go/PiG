@@ -178,6 +178,8 @@ one request per call in call order, as `rpc-mode.ts` does.
 The wire has no independent version or compatibility
 negotiation; it changes atomically with the running Pig binary and staged SDKs.
 
+TypeScript extensions can opt into immutable `message_update` events with `"pi": {"messages": "read-only"}` in the nearest package manifest or `pi.registerCapabilities({ messagesReadOnly: true })` during factory registration. An explicit `false` overrides the manifest. Declared readers in one segment share a deeply frozen snapshot. Other handlers retain their writable copies and the ordinary member-edit semantics (`TestNodeMessagesReadOnly`).
+
 Reload acknowledgement: Pi's `runner.invalidate()` is synchronous, so at a reload the old `ctx` is stale before `reload()` goes on (`agent-session.ts:3825-3826`). A Node runtime is another process and applies the `invalidate` notification when its event loop reads it. At that point of a reload the host therefore sends the notification with a number and waits until each Node runtime has answered with `invalidate_ack` (`NotifyInvalidateAck`). The wait has the deadline of a heartbeat pong (5 s, D56) and no other bound. This is the one exception to the statement of D56 that tools, commands, events, and shortcuts have no host completion or inactivity timeout: D56 holds everywhere else, and a reload ends a handler only in a Node process whose thread is held through that deadline. A runtime whose thread a handler holds for longer than that across a reload, such as a command handler in a synchronous loop, cannot acknowledge. The host then ends that extension instance: each request in flight on it is answered once, with an `extension_unresponsive` error that says the extension did not acknowledge a reload, its process is stopped, and the reload loads the extension again in a new process. The reload says so in one line, `extension "<name>" did not acknowledge the reload within 5s and was restarted` (`ReloadReport.Unacknowledged`): under Extension issues in the interactive `/reload` status, and on stderr in print, JSON and RPC mode. The host records no crash and shows no crash notice for it. The extensions of one Node process share its thread, so while one of them holds it none acknowledges: each is ended and loaded again the same way. A line names an extension that lost a request in flight or that has its process to itself; an extension that only shared the process and lost nothing has no line; when none of them lost a request, a callback outside any request holds the thread, and one line names the runtime and the extensions that share it. Pi has no such state: its extensions run on the thread that runs `reload()`, so while a handler holds that thread the reload does not run. A Go, Python, Rust or Lisp extension is not asked to acknowledge; its calls are served until the reload's commit, and a handler that holds its thread is not ended by a reload. `TestConformance_AReloadReplacesAnExtensionWhoseRuntimeStoppedAnswering`, `TestSupersedeOfANodeRuntimeThatNeverAcknowledgesIsBoundedByThePongDeadline`, `TestRequestInFlightWhenAReloadEndsItsConnectionIsAnsweredWithTheReload`, `TestUnacknowledgedNoticesNameTheExtensionsThatLostARequest`, `TestRPCReloadReplacesANodeExtensionThatDoesNotAcknowledgeIt` and `TestReloadSaysWhichExtensionDidNotAcknowledgeIt` cover it.
 
 The Common Lisp SDK (`extensions/sdk-lisp`, package `pig`) is an inert capability: Stock PiG ships its source, stages it like the
@@ -2594,3 +2596,23 @@ Remove when: upstream Pi adds equivalent tool hooks and profile defaults, or PiG
 
 Approval: owner approved 2026-11-29 for v0.9.0 (`TERN-CLAUDE-CHANNEL.md` 2026-11-29T02:11Z).
 SCRUTINIZED:approved 2026-11-29 text-sha256:478cf3c31def540b
+
+## D670 Per-session command lookup for extensions that launch `pi`
+
+Summary: `--pi-shim=pig` lets extensions and tools that launch `pi` run this PiG binary without installing a system-wide alias.
+
+Audience: author
+
+Stock disposition: inert capability. Stock PiG leaves command lookup unchanged unless the user or launcher selects a mode with `--pi-shim` or `PIG_PI_SHIM`. The flag takes precedence.
+
+What: `pig` places a private temporary directory first on the session's `PATH` and removes it at exit. Its `pi` points to the running binary. Windows uses a native `pi.exe` so that a child can spawn it without a shell. `pi` looks for an installed upstream command on absolute `PATH` entries outside the working directory, skips links to this PiG executable and reports an error if it finds no alternative. An npm `pi.cmd` stays in its installation directory and requires a caller that supports batch files. `off` restores normal lookup. Nested invocations inherit the choice and can override it. No mode installs a command in the user's shell, home or project.
+
+Why: Pi extensions can start subagents by command name instead of calling a session API. A permanent alias would also affect unrelated shells and could hide an installed Pi (D2).
+
+Call-site markers: `coding/cli/args.go` (`parseArgs`), `coding/cli/main.go` (`Main`), `coding/cli/pi_shim.go` (`startPiShim`), `coding/cli/guard.go` (`guardBinaryIdentity`).
+
+Locked by: `TestPiShimArguments`, `TestPiShimNestedLifetime`, `TestPiShimRefusesProjectAndSelf`, `TestPiShimExtensionChildren`, `TestPiShimWindowsCmd`, `TestPiShimWindowsAliasGuard` (`coding/cli`).
+
+Remove when: upstream extensions can select a subagent executable without relying on the command name `pi`.
+
+SCRUTINIZED:approved for implementation in Checkpoint 12. Record pending owner review.
