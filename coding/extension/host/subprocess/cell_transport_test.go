@@ -213,14 +213,16 @@ func TestCellTransportDetachReleasesBackpressure(t *testing.T) {
 		wire, peer := net.Pipe()
 		defer peer.Close()
 		m.start(wire, t.Context().Done())
-		burst := bytes.Repeat(cellTestFrame(blocked.id, `{"type":"notify","notify":{"method":"test"}}`), cap(blocked.inbox)+1)
+		// One small frame past the inbox waits in the backlog; a frame of the whole budget then has to wait for the member.
+		small := cellTestFrame(blocked.id, `{"type":"notify","notify":{"method":"test"}}`)
+		burst := bytes.Repeat(small, cap(blocked.inbox)+1)
+		burst = append(burst, cellTestFrame(blocked.id, `{"type":"notify","notify":{"method":"test","args":"`+strings.Repeat("x", maxMemberBacklog)+`"}}`)...)
 		burst = append(burst, cellTestFrame(sibling.id, `{"type":"response","id":"next","response":{}}`)...)
-		if _, err := peer.Write(burst); err != nil {
-			t.Fatal(err)
-		}
+		written := make(chan error, 1)
+		go func() { _, err := peer.Write(burst); written <- err }()
 		synctest.Wait()
-		if len(blocked.inbox) != cap(blocked.inbox) || len(sibling.inbox) != 0 {
-			t.Fatal("reader bypassed a full member inbox")
+		if len(blocked.inbox) != cap(blocked.inbox) || len(blocked.backlog) != 1 || len(sibling.inbox) != 0 {
+			t.Fatal("reader passed a member whose backlog budget is spent")
 		}
 		go blocked.detach()
 		var header [8]byte
