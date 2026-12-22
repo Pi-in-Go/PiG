@@ -60,7 +60,7 @@ func (f *orderedCompletion) applied() {
 	delete(c.effects, f.id)
 	if f.reply != nil {
 		select {
-		case c.pending[f.id] <- f.reply:
+		case c.pending[f.id] <- f.reply: // pig additive (D20): a request takes one answer
 		default: // The connection failed while the effect was being applied.
 			releaseResponse(f.reply)
 		}

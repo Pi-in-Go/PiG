@@ -76,6 +76,7 @@ func (r *segmentRegistry) promote(s *cellStream, id string) error {
 	// already ran. Wake this flight alone, never tear down unrelated lanes.
 	if err := c.checkSendState(false); err != nil {
 		select {
+		// pig additive (D20): a request takes one answer.
 		case f.reply <- &Envelope{Type: MsgResponse, ID: id, Response: &ResponsePayload{Error: &ErrorInfo{Message: err.Error()}}}:
 		default: // The lead or another failing member already answered.
 		}
