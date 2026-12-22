@@ -147,7 +147,7 @@ class StepTests(unittest.TestCase):
             b.run()
         self.assertFalse((self.root / "tmp").exists(), "nothing ran")
 
-    def test_uninitialized_piggy_submodule_fails_in_preflight(self):
+    def test_missing_pig_roam_inventory_fails_in_preflight(self):
         git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=self.root, check=True, capture_output=True)  # noqa: E731
         git("init", "-q")
         (self.root / "README.md").write_text("x\n")
@@ -156,7 +156,7 @@ class StepTests(unittest.TestCase):
         sha = git("rev-parse", "HEAD").stdout.decode().strip()
         git("update-ref", "refs/remotes/origin/main", sha)
         b = bump.Bump(self.root, NEW, OLD, retire_fn=lambda pin: {}, move_fn=lambda pin: 0, env={}, out=io.StringIO())
-        with self.assertRaisesRegex(pinlib.PinError, r"apps/piggy submodule is not initialized.*git submodule update --init apps/piggy"):
+        with self.assertRaisesRegex(pinlib.PinError, r"apps/pig-roam inventory directory is missing"):
             b.run()
         self.assertFalse((self.root / "tmp").exists(), "nothing ran")
 

@@ -32,11 +32,13 @@ fi
 source_files() {
   local include_tests=$1
   local find_args=(.)
-  local prune_expr=(-path '*/.git' -o -path '*/.upstream' -o -path '*/.next' -o -path '*/node_modules' -o -path '*/out')
-  local sm
-  for sm in "${submodule_paths[@]}"; do
-    prune_expr+=(-o -path "./${sm}")
-  done
+  local prune_expr=(-path '*/.git' -o -path '*/.upstream' -o -path '*/.next' -o -path '*/node_modules' -o -path '*/out' -o -path './apps/pig-roam')
+  if [[ "${#submodule_paths[@]}" -gt 0 ]]; then
+    local sm
+    for sm in "${submodule_paths[@]}"; do
+      prune_expr+=(-o -path "./${sm}")
+    done
+  fi
   find_args+=(\( "${prune_expr[@]}" \) -prune -o -type f \( -name '*.go' -o -name '*.js' -o -name '*.mjs' -o -name '*.py' -o -name '*.rs' \))
   if [[ "$include_tests" == "no" ]]; then
     find_args+=(! -name '*_test.go')

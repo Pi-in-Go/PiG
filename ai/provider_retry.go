@@ -150,10 +150,26 @@ func (err *providerRetryDelayError) Error() string { return err.head + ". " + er
 func validateServerRetryDelay(delayMs float64, maxRetryDelayMs int, providerMsg string) (time.Duration, error) {
 	maxDelayMs := maxRetryDelayMs
 	if maxDelayMs > 0 && delayMs > float64(maxDelayMs) {
+		requestedSec := math.Ceil(delayMs / 1000)
+		requestedSecInt := math.MaxInt
+		if requestedSec < float64(math.MaxInt) {
+			requestedSecInt = int(requestedSec) //portlint:allow numbers guarded below math.MaxInt after math.Ceil
+		}
+		maxSecInt := maxDelayMs / 1000 //portlint:allow numbers integer ceiling computed with remainder check below
+		if maxDelayMs%1000 != 0 {
+			maxSecInt++
+		}
 		return 0, &providerRetryDelayError{
-			head: fmt.Sprintf("Server requested %ds retry delay (max: %ds)", int(math.Ceil(delayMs/1000)), int(math.Ceil(float64(maxDelayMs)/1000))),
+			head: fmt.Sprintf("Server requested %ds retry delay (max: %ds)", requestedSecInt, maxSecInt),
 			tail: providerMsg,
 		}
+	}
+	const maxRetryDelayDurationMs = float64(math.MaxInt64 / time.Millisecond)
+	if delayMs <= 0 {
+		return 0, nil
+	}
+	if delayMs >= maxRetryDelayDurationMs {
+		return math.MaxInt64, nil
 	}
 	return time.Duration(delayMs) * time.Millisecond, nil
 }
@@ -422,6 +438,11 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 
 		drainClose(resp)
+		retriesRemaining--
+
+		if sleepErr := abortableSleep(req.Context(), delay); sleepErr != nil {
+			return nil, sleepErr
+		}
 		attemptReq = req.Clone(req.Context())
 		if req.GetBody != nil {
 			newBody, gbErr := req.GetBody()
@@ -429,11 +450,6 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				return nil, gbErr
 			}
 			attemptReq.Body = newBody
-		}
-		retriesRemaining--
-
-		if sleepErr := abortableSleep(req.Context(), delay); sleepErr != nil {
-			return nil, sleepErr
 		}
 	}
 }

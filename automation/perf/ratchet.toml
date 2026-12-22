@@ -238,12 +238,14 @@
 # release 0.9.0 (owner rule, 2026-11-19, applied to the release candidate): the 4 pig rows grew from folding 25 changelog fragments into CHANGELOG.md.zst (+6.4 KiB) and embedded docs; measured + 262,144 bytes (256 KiB): linux_amd64 63,598,752 -> 63,860,896; linux_arm64 59,048,096 -> 59,310,240; darwin_arm64 60,793,010 -> 61,055,154; windows_amd64 65,317,888 -> 65,580,032. All 8 headless rows remained under their ceilings.
 # Pi v1.9.0 pin bump (pending owner sign-off, <= +104 KiB over 0.9.0 ceiling for google-interactions API, google-ai-ultra OAuth DPoP/ECDSA, and catalog/model Rank+Label): pig linux_amd64 63,951,008 -> 63,963,136, darwin_arm64 61,102,066 -> 61,112,320, windows_amd64 65,684,480 -> 65,699,840 (rounded up to 8 KiB with >=4 KiB headroom); linux_arm64 59,310,240 stayed within 59,310,240.
 # Pi v1.10.0 pin bump (owner-approved, +8 KiB headroom rounded up to 8 KiB): pig linux_amd64 64,123,040 -> 64,135,168, linux_arm64 59,441,312 -> 59,457,536, darwin_arm64 61,253,746 -> 61,267,968, windows_amd64 65,852,928 -> 65,863,680.
-"binary.pig.linux_amd64.bytes" = 64135168
+# Batch 2 (#684 pre-1.0 runtime, Windows, OAuth/piglet, MCP race, UI prompt, toolcatalog decoupling): sizereport linux_amd64 +32,768 B stripped (+24,914 B symbols; internal/toolcatalog +14,860 vs codemode -10,848, slices +7,171, go:func +3,320, coding/mcpext +3,196, coding/piglet +2,517, ai +1,905, internal/codingagent +1,497, coding/extension/host/inproc +774, coding/piglet/signature +189; no unintended heavy imports). Ceilings rounded up to 8 KiB with >=4 KiB headroom: linux_amd64 64,159,904 -> 64,167,936, darwin_arm64 61,287,138 -> 61,292,544, windows_amd64 65,894,912 -> 65,904,640; linux_arm64 59,441,312 stays under 59,457,536.
+"binary.pig.linux_amd64.bytes" = 64167936
 "binary.pig.linux_arm64.bytes" = 59457536
-"binary.pig.darwin_arm64.bytes" = 61267968
+"binary.pig.darwin_arm64.bytes" = 61292544
 # windows_amd64: owner-approved 2026-10-16 for the Pi v1.3.0 pin. Stripped size 72,289,792 at 9db1ecc0a3 -> 72,310,272 (+20,480 B); symbol growth: type data +12.8 KB, ai +6.1 KB, go/types +2.8 KB, tui/widthx +1.5 KB, coding/cli +0.6 KB.
 # Tier B SDK frontend declarations (owner-approved 2026-11-29 for v0.9.0): windows_amd64 65,111,552 (+1,536 B from embedded sdk.zst) -> 65,118,208 (+8 KiB).
-"binary.pig.windows_amd64.bytes" = 65863680
+# PR #611 (D39 Windows standalone self-update) + #684 combined: measured 65,931,776, rounded up to 8 KiB with >=4 KiB page headroom (+5,632 B).
+"binary.pig.windows_amd64.bytes" = 65937408
 
 # binary: the headless embed example (examples/headless: session API, MCP, one provider, no terminal) per release platform, stripped as released (TestHeadlessEmbedBinarySizeGate). "default" is a plain build; "stripped" passes every strip tag except pig_strip_mcp. Measured at the change that stopped the Node view kit's editor builder (tui.Editor and the 6.3 MB word dictionaries behind it) and the announcement image (539 KB) from linking into programs that never draw an interactive editor, rounded up to 8 KiB with one 4 KiB page of linker alignment as headroom (the same program built by the test and by hand differed by a page). A ceiling only moves down. The default ceilings were lowered when Amazon Bedrock (ai/providers/bedrock, the AWS SDK) stopped linking into a plain import of ai: measured at that change, rounded the same way (linux_amd64 40,148,992 -> 36,675,584 B).
 # linux_amd64 and darwin_arm64 (default): owner-approved 2026-10-27 for the Pi b3a29f11 pin. Stripped size 36,675,744 (linux_amd64) over 36,675,584 -> ceiling 36,683,776 (+8,192 B); 35,259,074 (darwin_arm64) over 35,250,176 -> ceiling 35,266,560 (+16,384 B). Symbol growth (go tool nm -size, batch vs head, linux_amd64): internal/codingagent +877 B, tui +526 B, ai +427 B, all ported Pi b3a29f11 code.
@@ -261,14 +263,15 @@
 # Pi v1.8.0 pin bump (owner-approved 2026-12-03, <= +127 KiB over v1.7.0, within +256 KiB RC rule): headless default linux_amd64 36,237,472 -> 36,241,408, linux_arm64 33,620,128 -> 33,628,160, darwin_arm64 34,663,666 -> 34,668,544, windows_amd64 37,609,472 -> 37,617,664; stripped linux_amd64 30,134,432 -> 30,138,368, linux_arm64 27,590,816 -> 27,598,848, darwin_arm64 28,617,554 -> 28,622,848, windows_amd64 31,483,904 -> 31,490,048 (rounded up to 8 KiB with >=4 KiB headroom).
 # Pi v1.9.0 pin bump (pending owner sign-off, <= +248 KiB over v1.8.0 for google-interactions API, google-ai-ultra OAuth DPoP/ECDSA, and catalog/model Rank+Label): headless default linux_amd64 36,380,832 -> 36,388,864, linux_arm64 33,685,664 -> 33,693,696, darwin_arm64 34,787,762 -> 34,799,616, windows_amd64 37,767,680 -> 37,773,312; stripped linux_amd64 30,347,424 -> 30,355,456, linux_arm64 27,852,960 -> 27,860,992, darwin_arm64 28,826,034 -> 28,835,840, windows_amd64 31,709,696 -> 31,717,376 (rounded up to 8 KiB with >=4 KiB headroom).
 # Pi v1.10.0 pin bump (owner-approved, +8 KiB headroom rounded up to 8 KiB): headless default linux_amd64 36,487,328 -> 36,503,552, linux_arm64 33,816,736 -> 33,832,960, darwin_arm64 34,905,314 -> 34,914,304, windows_amd64 37,873,152 -> 37,888,000; stripped linux_amd64 30,429,344 -> 30,441,472, linux_arm64 27,918,496 -> 27,934,720, darwin_arm64 28,894,098 -> 28,909,568, windows_amd64 31,794,176 -> 31,809,536.
-"binary.headless.default.linux_amd64.bytes" = 36503552
+# Batch 2 (#684 pre-1.0 runtime, Windows, OAuth/piglet, MCP race, UI prompt, toolcatalog decoupling): rounded up to 8 KiB with >=4 KiB headroom. Default linux_amd64 36,507,808 -> 36,519,936, darwin_arm64 34,922,114 -> 34,930,688, windows_amd64 37,900,288 -> 37,904,384 (linux_arm64 33,816,736 stays under 33,832,960); stripped linux_amd64 30,449,824 -> 30,457,856, linux_arm64 27,984,032 -> 27,992,064, darwin_arm64 28,910,914 -> 28,917,760, windows_amd64 31,820,800 -> 31,825,920.
+"binary.headless.default.linux_amd64.bytes" = 36519936
 "binary.headless.default.linux_arm64.bytes" = 33832960
-"binary.headless.default.darwin_arm64.bytes" = 34914304
-"binary.headless.default.windows_amd64.bytes" = 37888000
-"binary.headless.stripped.linux_amd64.bytes" = 30441472
-"binary.headless.stripped.linux_arm64.bytes" = 27934720
-"binary.headless.stripped.darwin_arm64.bytes" = 28909568
-"binary.headless.stripped.windows_amd64.bytes" = 31809536
+"binary.headless.default.darwin_arm64.bytes" = 34930688
+"binary.headless.default.windows_amd64.bytes" = 37904384
+"binary.headless.stripped.linux_amd64.bytes" = 30457856
+"binary.headless.stripped.linux_arm64.bytes" = 27992064
+"binary.headless.stripped.darwin_arm64.bytes" = 28917760
+"binary.headless.stripped.windows_amd64.bytes" = 31825920
 
 # process: interactive start to the first ready frame, then Ctrl+D (test/integration TestInteractiveFirstFrameProcessGate, integration tag, tmux). The idle time between the frame and Ctrl+D adds timer work, so the margin is wider. heap_live_bytes: the test starts pig in test/integration, so the repository's AGENTS.md (59,822 B) is in the system prompt and the figure moves with that file. Measured on the Linux lab host (xd6702, tern-ci image, linux/amd64, GOMAXPROCS=1) with the prompt held once by the CLI, the Session and the interactive mode: 8 runs 2,024,080-2,025,328 B (it was 2,153,264-2,157,104 B in 24 runs of three commits with three copies); the ceiling is the largest plus 2.7%, the margin the former 2,150,000 had over its measurement of 2,093,008 B, rounded to the nearest 10 KB.
 "process.interactive_first_frame.allocs" = 22700

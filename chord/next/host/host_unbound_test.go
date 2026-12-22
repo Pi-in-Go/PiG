@@ -256,7 +256,6 @@ func TestHostReferencesWaitingInTheIndexAfterThePublicationATypeServedBindsOneNo
 
 // Mirrors "references waiting in the index › leave nothing behind once released, before and after the publication (GC)".
 func TestHostReferencesWaitingInTheIndexLeaveNothingBehindOnceReleased(t *testing.T) {
-	t.Parallel()
 	host := newHost(t, HostOptions{OnError: func(HostError) {}})
 	defer closeHosts(t, host)
 	var weaks []weak.Pointer[binding]
@@ -374,7 +373,6 @@ func TestHostHoldsWaitingInTheIndexWaitForThePublicationWithoutAWordThenAreRefus
 
 // Mirrors "holds waiting in the index › leave nothing behind once their link closed, before and after the publication (GC)".
 func TestHostHoldsWaitingInTheIndexLeaveNothingBehindOnceTheirLinkClosed(t *testing.T) {
-	t.Parallel()
 	before, _, beforeLink, beforePeer := early(t)
 	var weaks []weak.Pointer[hold]
 	weaks = append(weaks, indexedHolds(before)...)

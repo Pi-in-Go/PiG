@@ -9,9 +9,8 @@ Operating rules for AI agents maintaining `pig`, the Go port of upstream `pi`. T
 Source of truth:
 - `.upstream/current/` is the upstream mirror.
 - `.upstream/pin` is the one upstream pin: a Pi release tag, or a pinned pi-mono commit (`ref`, `commit`, `package_version`, display `version` such as `1.1.0+42a3497d`). `internal/coding/pigversion/pigversion.go` is generated from it (re-exported by `coding/upstream.go` as `coding.UpstreamVersion`, `coding.UpstreamPackageVersion`, `coding.UpstreamCommit`). `PI_UPSTREAM_REF=<tag|commit>` overrides the pin for one run, and `make pin-bump PI_UPSTREAM_REF=<tag|commit>` moves it and regenerates what derives from it (`docs/parity/upstream-pin.md`).
-- Every upstream delta and port plan covers both PiG and Piggy. Piggy (`Pi-in-Go/piggy`, checked out as the `apps/piggy/` git submodule) is the Go port of upstream `apps/p4` and builds on PiG's `chord`, `durable`, `coding`, and `ai` packages; `apps/p3*` no longer exists upstream.
-- Before planning or starting a port, run `git submodule update --init apps/piggy` so the Piggy submodule is present and current, and record the exact Pi commit, PiG commit, and Piggy commit you read.
-- Check every change to `packages/chord`, `packages/durable`, or `packages/codemode` against Piggy's use of those packages.
+- Every upstream delta and port plan covers both PiG and PiG Roam. PiG Roam (`apps/pig-roam/`) is the in-tree Go port of upstream `apps/p4` and builds on PiG's `chord`, `durable`, `coding`, and `ai` packages; `apps/p3*` no longer exists upstream.
+- Check every change to `packages/chord`, `packages/durable`, or `packages/codemode` against PiG Roam's use of those packages in `apps/pig-roam/`.
 - `docs/parity/PORT_MAP.md` maps upstream files to Go files, deferred entries, or designed-out entries.
 - `test/parity/scenarios/<family>/*.toml` define observed behavior.
 - `test/parity/interfaces/upstream-v<version>.json` is the compiler-derived public

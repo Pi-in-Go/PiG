@@ -1,0 +1,500 @@
+/* @pig-roam/gui-sessions-notes-tools styles — PiG brand tokens only, zero inline styles. */
+
+.snt-root,
+.snt-body,
+.snt-section,
+.snt-pane-host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+}
+
+.snt-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.snt-tab {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.snt-tab.is-active {
+  background: var(--bg-elev);
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.snt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  min-width: 0;
+}
+
+.snt-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.snt-subheading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.snt-muted,
+.snt-row-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.snt-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.snt-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.snt-row-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+.snt-btn {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.snt-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.snt-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.snt-btn-ghost {
+  background: transparent;
+}
+
+.snt-btn-danger {
+  color: var(--danger);
+}
+
+.snt-icon-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px 6px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.snt-input,
+.snt-textarea,
+.snt-search,
+.snt-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.snt-select {
+  width: auto;
+  max-width: 180px;
+}
+
+.snt-inline-form,
+.snt-browse-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* First Login */
+.snt-first-login-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.snt-first-login-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.snt-empty-state {
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+/* Location Picker & Sheet */
+.snt-picker-wrap,
+.snt-session-location {
+  position: relative;
+  min-width: 0;
+}
+
+.snt-loc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.snt-loc-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.snt-loc-line {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.snt-loc-words,
+.snt-loc-read {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snt-session-where {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.snt-session-later {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.snt-picker-frame {
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.snt-picker-header,
+.snt-browse-bar,
+.snt-notes-header,
+.snt-notes-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.snt-picker-title,
+.snt-browse-title {
+  font-weight: 600;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snt-choices,
+.snt-choice-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.snt-row-heading {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.snt-choice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.snt-choice-item {
+  border-bottom: 1px solid var(--border);
+}
+
+.snt-choice-item:last-child {
+  border-bottom: 0;
+}
+
+.snt-choice-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.snt-choice-row.is-current {
+  background: var(--bg-panel);
+  font-weight: 600;
+}
+
+.snt-choice-row:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.snt-choice-name,
+.snt-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snt-choice-end {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.snt-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.snt-kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.snt-kv-label {
+  color: var(--text-muted);
+}
+
+.snt-kv-value {
+  font-family: var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snt-full-folder {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+/* Notes */
+.snt-notes-part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.snt-notes-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.snt-notes-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.snt-note-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.snt-note-row:last-child {
+  border-bottom: 0;
+}
+
+.snt-note-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.snt-note-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.snt-note-written {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.snt-note-controls {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.snt-note-editing {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.snt-notes-more {
+  align-self: flex-start;
+}
+
+/* Tools Switches */
+.snt-tools-settings,
+.snt-tools-make {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.snt-switch-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.snt-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.snt-switch-row:last-child {
+  border-bottom: 0;
+}
+
+.snt-switch-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.snt-switch-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.snt-switch-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.snt-switch-input {
+  flex: none;
+}

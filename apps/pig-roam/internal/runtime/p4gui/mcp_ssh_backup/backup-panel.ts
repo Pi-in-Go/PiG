@@ -1,0 +1,345 @@
+// Interactive Backup inspector panel wiring:
+// GET/PUT/DELETE /api/backup/settings, GET /api/backup/sessions,
+// GET /api/backup/export, POST /api/backup/import, GET /api/p4/backup/commands.
+
+import { renderRestoreCard } from "./backup-restore-card.ts";
+import { backupMessages } from "./messages.ts";
+import { btn, el, errorMessageOf, formatTimestamp, inputEl, isAuthDeniedError, replaceAll, selectEl, type ShellLike } from "./types.ts";
+
+interface BackupSettingsSnapshot {
+  workspace?: string;
+  backupId?: string;
+  canManage?: boolean;
+  enabled?: boolean;
+  target?: { type?: string; settings?: { machine?: string; path?: string } } | null;
+  counts?: Record<string, number>;
+  machines?: Array<{ id?: string; machine?: string; name?: string }>;
+}
+
+interface BackupSessionRow {
+  session: string;
+  name?: string;
+  state: string;
+  changedAt?: number;
+}
+
+interface BackupCommandsInfo {
+  plugin?: string;
+  commands?: string[];
+  chunkBytes?: number;
+  listPageSize?: number;
+}
+
+export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () => void {
+  let settings: BackupSettingsSnapshot | null = null;
+  let sessions: BackupSessionRow[] = [];
+  let commands: BackupCommandsInfo | null = null;
+  let sessionStateFilter = "synced";
+  let machineInput = "";
+  let folderInput = "";
+  let loading = false;
+  let error = "";
+  let denied = false;
+  let disposed = false;
+  let restoreDispose: (() => void) | null = null;
+
+  const isOwner = () => shell.getState?.()?.isOwner !== false;
+  const workspace = () => String(shell.getState?.()?.activeWorkspace || "").trim();
+
+  const root = el("div", "pmsb-pane");
+  root.setAttribute("data-backup-panel", "");
+
+  const bar = el("div", "pmsb-head");
+  bar.append(
+    el("h4", "pmsb-title", backupMessages.plugin),
+    btn("Refresh", "pmsb-btn", () => void load(), { attrs: { "data-backup-refresh": "" } }),
+  );
+  const restoreHost = el("div", "");
+  const settingsHost = el("div", "pmsb-card");
+  const sessionsHost = el("div", "pmsb-card");
+  const cmdHost = el("div", "pmsb-card");
+  root.append(bar, restoreHost, settingsHost, sessionsHost, cmdHost);
+  replaceAll(container, root);
+
+  const load = async () => {
+    if (!shell.apiFetch) return;
+    loading = true;
+    error = "";
+    denied = false;
+    paint();
+    const ws = workspace();
+    const wsQ = ws ? `?workspace=${encodeURIComponent(ws)}` : "";
+    try {
+      const [sRes, sessRes, cRes] = await Promise.all([
+        shell.apiFetch<BackupSettingsSnapshot>(`/api/backup/settings${wsQ}`).catch((err) => {
+          if (isAuthDeniedError(err)) throw err;
+          return null;
+        }),
+        shell
+          .apiFetch<{ rows?: BackupSessionRow[] }>(
+            `/api/backup/sessions?state=${encodeURIComponent(sessionStateFilter)}${ws ? `&workspace=${encodeURIComponent(ws)}` : ""}`,
+          )
+          .catch((err) => {
+            if (isAuthDeniedError(err)) throw err;
+            return { rows: [] };
+          }),
+        shell.apiFetch<BackupCommandsInfo>("/api/p4/backup/commands").catch((err) => {
+          if (isAuthDeniedError(err)) throw err;
+          return null;
+        }),
+      ]);
+      if (disposed) return;
+      settings = sRes;
+      sessions = sessRes?.rows ?? [];
+      commands = cRes;
+      if (settings?.target?.settings) {
+        machineInput = settings.target.settings.machine || machineInput;
+        folderInput = settings.target.settings.path || folderInput;
+      }
+    } catch (err) {
+      if (disposed) return;
+      denied = isAuthDeniedError(err);
+      if (denied) {
+        settings = null;
+        sessions = [];
+        commands = null;
+      }
+      error = denied ? backupMessages.denied : errorMessageOf(err, backupMessages.noBackupSettings);
+    } finally {
+      if (!disposed) {
+        loading = false;
+        paint();
+      }
+    }
+  };
+
+  const updateEnabled = async (enabled: boolean) => {
+    if (!shell.apiFetch) return;
+    try {
+      const res = await shell.apiFetch<BackupSettingsSnapshot>("/api/backup/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspace: workspace(), enabled }),
+      });
+      settings = res;
+      paint();
+    } catch (err) {
+      if (isAuthDeniedError(err)) {
+        denied = true;
+        settings = null;
+        sessions = [];
+        commands = null;
+        error = backupMessages.denied;
+      } else {
+        error = errorMessageOf(err, "Failed to update backup setting.");
+      }
+      paint();
+    }
+  };
+
+  const saveTarget = async () => {
+    if (!shell.apiFetch || !machineInput.trim() || !folderInput.trim()) return;
+    try {
+      const res = await shell.apiFetch<BackupSettingsSnapshot>("/api/backup/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workspace: workspace(),
+          machine: machineInput.trim(),
+          folder: folderInput.trim(),
+        }),
+      });
+      settings = res;
+      error = "";
+      paint();
+    } catch (err) {
+      if (isAuthDeniedError(err)) {
+        denied = true;
+        settings = null;
+        sessions = [];
+        commands = null;
+        error = backupMessages.denied;
+      } else {
+        error = errorMessageOf(err, "Failed to save backup target.");
+      }
+      paint();
+    }
+  };
+
+  const clearTarget = async () => {
+    if (!shell.apiFetch) return;
+    const ws = workspace();
+    try {
+      const res = await shell.apiFetch<BackupSettingsSnapshot>(
+        `/api/backup/settings${ws ? `?workspace=${encodeURIComponent(ws)}` : ""}`,
+        { method: "DELETE" },
+      );
+      settings = res;
+      machineInput = "";
+      folderInput = "";
+      paint();
+    } catch (err) {
+      if (isAuthDeniedError(err)) {
+        denied = true;
+        settings = null;
+        sessions = [];
+        commands = null;
+        error = backupMessages.denied;
+      } else {
+        error = errorMessageOf(err, "Failed to clear backup target.");
+      }
+      paint();
+    }
+  };
+
+  const exportBundle = async (): Promise<string> => {
+    if (shell.fetchResponse) {
+      const resp = await shell.fetchResponse("/api/backup/export");
+      if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
+      return await resp.text();
+    }
+    if (!shell.apiFetch) throw new Error("Shell API unavailable.");
+    const data = await shell.apiFetch<unknown>("/api/backup/export");
+    return JSON.stringify(data, null, 2);
+  };
+
+  const importBundle = async (rawJson: string) => {
+    if (!shell.apiFetch) throw new Error("Shell API unavailable.");
+    return await shell.apiFetch<{ ok: boolean; importedKeys?: string[] }>("/api/backup/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: rawJson,
+    });
+  };
+
+  const paint = () => {
+    restoreDispose?.();
+    restoreDispose = null;
+
+    if (denied) {
+      const deniedEl = el("p", "pmsb-error", error || backupMessages.denied);
+      deniedEl.setAttribute("role", "alert");
+      replaceAll(restoreHost, deniedEl);
+      replaceAll(settingsHost);
+      replaceAll(sessionsHost);
+      replaceAll(cmdHost);
+      return;
+    }
+
+    restoreDispose = renderRestoreCard(restoreHost, {
+      isOwner: isOwner(),
+      onExport: exportBundle,
+      onImport: importBundle,
+    });
+
+    if (error) {
+      replaceAll(settingsHost, el("p", "pmsb-error", error));
+    } else if (!settings) {
+      replaceAll(settingsHost, el("p", "pmsb-note", loading ? "Loading…" : backupMessages.noBackupSettings));
+    } else {
+      const canManage = settings.canManage !== false;
+      const toggleRow = el("label", "pmsb-switch-row");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = Boolean(settings.enabled);
+      cb.disabled = !canManage;
+      cb.setAttribute("data-backup-enabled-toggle", "");
+      cb.addEventListener("change", () => void updateEnabled(cb.checked));
+      toggleRow.append(el("span", "pmsb-label", backupMessages.enabled), cb);
+
+      const mIn = inputEl("text", "pmsb-input", machineInput, {
+        placeholder: backupMessages.machine,
+        disabled: !canManage,
+        attrs: { "data-backup-machine": "" },
+      });
+      mIn.addEventListener("input", () => {
+        machineInput = mIn.value;
+      });
+      const fIn = inputEl("text", "pmsb-input", folderInput, {
+        placeholder: "/path/to/backup",
+        disabled: !canManage,
+        attrs: { "data-backup-folder": "" },
+      });
+      fIn.addEventListener("input", () => {
+        folderInput = fIn.value;
+      });
+      const row = el("div", "pmsb-actions");
+      row.append(
+        btn(backupMessages.chooseTarget, "pmsb-btn pmsb-btn-primary", () => void saveTarget(), {
+          disabled: !canManage,
+          attrs: { "data-backup-save-target": "" },
+        }),
+        btn(backupMessages.clear, "pmsb-btn", () => void clearTarget(), {
+          disabled: !canManage,
+          attrs: { "data-backup-clear-target": "" },
+        }),
+      );
+      const policyNote = el("p", "pmsb-muted", backupMessages.placedPathNote);
+      policyNote.setAttribute("data-backup-policy-note", "");
+      const placedNodes: Node[] = [el("h4", "pmsb-heading", backupMessages.where), toggleRow];
+      if (settings.target?.settings?.path) {
+        const placed = el(
+          "p",
+          "pmsb-note",
+          `Placed target: ${settings.target.settings.machine ? `${settings.target.settings.machine}:` : ""}${settings.target.settings.path}`,
+        );
+        placed.setAttribute("data-backup-placed-path", settings.target.settings.path);
+        placedNodes.push(placed);
+      }
+      placedNodes.push(policyNote, mIn, fIn, row);
+      replaceAll(settingsHost, ...placedNodes);
+    }
+
+    const filterSel = selectEl(
+      "pmsb-select",
+      [
+        { value: "synced", label: backupMessages.sessionsSynced },
+        { value: "uploading", label: backupMessages.uploading },
+        { value: "retrying", label: backupMessages.sessionsRetrying },
+        { value: "paused", label: backupMessages.sessionsPaused },
+        { value: "stopped", label: backupMessages.sessionsStopped },
+      ],
+      sessionStateFilter,
+      { attrs: { "data-backup-state-filter": "" } },
+    );
+    filterSel.addEventListener("change", () => {
+      sessionStateFilter = filterSel.value;
+      void load();
+    });
+    const sNodes: Node[] = [el("h4", "pmsb-heading", backupMessages.sessions), filterSel];
+    if (sessions.length === 0) {
+      sNodes.push(el("p", "pmsb-note", backupMessages.noSessions));
+    } else {
+      for (const s of sessions) {
+        const row = el("div", "pmsb-list-item");
+        row.append(
+          el("span", "pmsb-list-item-name", s.name || s.session),
+          el("span", "pmsb-muted", formatTimestamp(s.changedAt) || s.state),
+        );
+        sNodes.push(row);
+      }
+    }
+    replaceAll(sessionsHost, ...sNodes);
+
+    if (commands && Array.isArray(commands.commands) && commands.commands.length > 0) {
+      replaceAll(
+        cmdHost,
+        el("h4", "pmsb-heading", backupMessages.commandsTitle),
+        el("p", "pmsb-muted", commands.commands.join(", ")),
+      );
+      cmdHost.hidden = false;
+    } else {
+      replaceAll(cmdHost);
+      cmdHost.hidden = true;
+    }
+  };
+
+  paint();
+  void load();
+
+  return () => {
+    disposed = true;
+    restoreDispose?.();
+    root.remove();
+  };
+}

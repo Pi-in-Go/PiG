@@ -30812,6 +30812,17 @@
       "shapeHash": "sha256:fa34000711693cdf00554b7d0a20899fa5e32eca1fc0765d8ea5467fd8420bd1"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicExpiresInValid",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "anthropicExpiresInValid",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(raw encoding/json.RawMessage) bool"
+      },
+      "shapeHash": "sha256:50a923943b8f95d804f71b1203b7d3a5aef488fb4f1918e2cc513faf3c6546da"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicFederation",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "anthropicFederation",
@@ -124494,9 +124505,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(*os.Process)"
+        "type": "func(*os.Process) bool"
       },
-      "shapeHash": "sha256:db76dbfdf14c1febad33979d9b70bd5bc662df927ae8906f71e1de5e6e4c197d"
+      "shapeHash": "sha256:ec1334147a53d45f465a53610f38638d9541c7d5399803ac55a1895b17bc035b"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension#beforeAgentStartOptionsKey",
@@ -125036,6 +125047,17 @@
         "type": "func(process *os.Process)"
       },
       "shapeHash": "sha256:85b86b4f399cb63dbaeec503813e9d5c876c11b411c7b13c49413d1459eb04c2"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension#initialKillState",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension",
+      "name": "initialKillState",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(attachKilled bool, ctxErr error) (killed bool, terminated bool)"
+      },
+      "shapeHash": "sha256:5713c226e1cdea2ad6d5e446406467bf7cf3b1a61a7c541cd207845209f33ab3"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension#insecureSetting",
@@ -183690,17 +183712,6 @@
       "shapeHash": "sha256:8afeb8e27a930bf2860fa0e6e1f981fcdfc87aab3e97e5e7c121d33c838f53c8"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/coding/mcpext#Extension.attentionRank",
-      "package": "github.com/Pi-in-Go/PiG/coding/mcpext",
-      "name": "Extension.attentionRank",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(s *server) int"
-      },
-      "shapeHash": "sha256:659fb5535bd8b9b8c40710ee0a33b33443a58433d3c6ef0c8adc509f61c79d67"
-    },
-    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/mcpext#Extension.beginReconnect",
       "package": "github.com/Pi-in-Go/PiG/coding/mcpext",
       "name": "Extension.beginReconnect",
@@ -185208,6 +185219,17 @@
       "shapeHash": "sha256:ce1e1031946aa8e2411c85503443c3f9a29c591d98f1fc2e77a77062a4141be5"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/mcpext#attentionRank",
+      "package": "github.com/Pi-in-Go/PiG/coding/mcpext",
+      "name": "attentionRank",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(entry McpServerEntry, conn *Connection) int"
+      },
+      "shapeHash": "sha256:98b04535e06813a42757ce04ea0e1032423a609a5e299303e11654cb4b514519"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/mcpext#authProviderOf",
       "package": "github.com/Pi-in-Go/PiG/coding/mcpext",
       "name": "authProviderOf",
@@ -185500,9 +185522,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(s *server, withError bool) string"
+        "type": "func(entry McpServerEntry, connection *Connection, withError bool) string"
       },
-      "shapeHash": "sha256:88aa7bb58634a399ad93fb2e48cf025976a64999b5f3a8c3067b5de1602bd292"
+      "shapeHash": "sha256:813596b3ea959f559baa581d980436b4c1aea27232086485db8b13d6ca5940e7"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/mcpext#describeTransport",
@@ -185536,6 +185558,17 @@
         "type": "func(path string, edit func(servers *github.com/Pi-in-Go/PiG/internal/orderedjson.Object, parsed *github.com/Pi-in-Go/PiG/internal/orderedjson.Object) (bool, error)) error"
       },
       "shapeHash": "sha256:5c9635934c41e5623c292efa243a2facf87b648a290be32e751deb34cc23756a"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/mcpext#entryEnabled",
+      "package": "github.com/Pi-in-Go/PiG/coding/mcpext",
+      "name": "entryEnabled",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(entry McpServerEntry) bool"
+      },
+      "shapeHash": "sha256:5251fde5308d70f702a18fd49836193f7c906296ad6a04f5367f8d9fd1063688"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/mcpext#eventContext",
@@ -194679,6 +194712,17 @@
       "shapeHash": "sha256:c83659cd38f161f86b04d7f800e23e6ce0cf28d37bde7f2be234fec104f860ea"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/piglet#errSecretFileNotRegular",
+      "package": "github.com/Pi-in-Go/PiG/coding/piglet",
+      "name": "errSecretFileNotRegular",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "error"
+      },
+      "shapeHash": "sha256:6320ac68bd22b44fdcc4619eb1bb6166e15ab5fc8e78dbf2401aeda8f9e49a1d"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/piglet#expandOriginPath",
       "package": "github.com/Pi-in-Go/PiG/coding/piglet",
       "name": "expandOriginPath",
@@ -195315,6 +195359,17 @@
         "type": "npmPigField"
       },
       "shapeHash": "sha256:07949dbef6de706249791f0ad640ad7dfce4d90e6cf7d081f7d6543da9d8ed03"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/piglet#openSecretFile",
+      "package": "github.com/Pi-in-Go/PiG/coding/piglet",
+      "name": "openSecretFile",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(path string) (*os.File, error)"
+      },
+      "shapeHash": "sha256:d124eb8d83b5354335aca908b77d38f620cc02e97965c8cebd572ab87f420d06"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/piglet#orNone",
@@ -268038,6 +268093,17 @@
       "shapeHash": "sha256:f2b0b307585b86bca503fe9ed9538b74faf41044dd41ce0af226d200a0d0f49c"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#CleanupWindowsStandaloneUpdateBackups",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "CleanupWindowsStandaloneUpdateBackups",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#ClearCrashLog",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "ClearCrashLog",
@@ -278673,6 +278739,17 @@
         "type": "func(ctx context.Context, reason string, targetSessionFile string) (bool, error)"
       },
       "shapeHash": "sha256:56451e1b8a07ad7edcdc79636d5859550f00b8a1710167e65fca6b71c791de27"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.beginNativeUIPrompt",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.beginNativeUIPrompt",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(kind github.com/Pi-in-Go/PiG/coding/extension.UIPromptKind, title string) func()"
+      },
+      "shapeHash": "sha256:b87ad9bc3a4be7777acda22f3c62e94cd53a2897d90dfb28d850309544cb8ded"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.beginReloadBlocker",
@@ -302727,9 +302804,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(path string) (release func() error, err error)"
+        "type": "func(ctx context.Context, path string) (release func() error, err error)"
       },
-      "shapeHash": "sha256:1e18b36e3ef428b2df6bf688fba73a0feafd184e6e0329e9182e3afdb7983a7d"
+      "shapeHash": "sha256:f03baf5ae7546de9d85260e4519858fea100f123bf3f434f2c6d9575bdb21da8"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#acquireSyncLockWithRetry",
@@ -313226,6 +313303,28 @@
       "shapeHash": "sha256:89a6cd9d4e0256d7d4e06bb7b0384e66aa535bf668e9b0f0f2fd476546ecc39b"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#extractPigFromUpdateArchive",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "extractPigFromUpdateArchive",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(rawURL string, archivePath string, dir string, limit int64) (string, error)"
+      },
+      "shapeHash": "sha256:da4c737983e6cf0470ad37a5b67db73c857f7a998259e93d791338e41889cdda"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#extractPigFromZip",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "extractPigFromZip",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(archivePath string, dir string, limit int64) (string, error)"
+      },
+      "shapeHash": "sha256:89a6cd9d4e0256d7d4e06bb7b0384e66aa535bf668e9b0f0f2fd476546ecc39b"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#extractSearchContent",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "extractSearchContent",
@@ -316711,6 +316810,17 @@
         "type": "func(path string) bool"
       },
       "shapeHash": "sha256:3669eb7349cb8bcae461655862e7429d36ba1b77f74bc7b6eea72428d185bbe8"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#isZipURL",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "isZipURL",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(rawURL string) bool"
+      },
+      "shapeHash": "sha256:9ccca7d2c4f071a815f67983fe24c97590d080e6c29cf36d3eb305d62a5cec40"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#isoTimestamp",
@@ -326646,6 +326756,17 @@
       "shapeHash": "sha256:968ce1a7dee2275299fde4b8cf32edf3f46c82d20241fa36916c133213a2e03f"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#pathsEqualForOS",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "pathsEqualForOS",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(a string, b string, goos string) bool"
+      },
+      "shapeHash": "sha256:8dcea51f396f32b48069a4e89003de53c175d10e8b986bd9dcbaefbf76a94337"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#pendingColorQuery",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "pendingColorQuery",
@@ -327931,6 +328052,17 @@
         "type": "func(enabled bool)"
       },
       "shapeHash": "sha256:2d9901815061331839ab24581706a9a36267c7a1ff0836b5014c0554617bb335"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#preserveAside",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "preserveAside",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, backupPath string, exePath string) string"
+      },
+      "shapeHash": "sha256:fa1d70018b0a0c5a321f8a17ea721df2250892810ebf0f31c6e406b4f3358518"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#previousCacheRequest",
@@ -331242,6 +331374,17 @@
         "type": "func(text string) string"
       },
       "shapeHash": "sha256:712aa1f912ed8b2a515afd3e016ad20e83192eda792ea2444cc3e25c00ffe2fd"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#replaceRunningExecutable",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "replaceRunningExecutable",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, exePath string, tmpPath string, commit func() error) error"
+      },
+      "shapeHash": "sha256:1ce15fd10749c3dfb2090461e513c51b64a7913d43d84fe4b61086aa6ddbcdfd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#replaceTabs",
@@ -340138,9 +340281,9 @@
       "kind": "variable",
       "exported": false,
       "shape": {
-        "type": "func(path string) (*github.com/gofrs/flock.Flock, bool, error)"
+        "type": "func(ctx context.Context, path string) (*github.com/gofrs/flock.Flock, bool, error)"
       },
-      "shapeHash": "sha256:5749e60f68a27e31e313406e14ea1d8938599f6d81e3bedbdb34153c6168b699"
+      "shapeHash": "sha256:206b0de18ce9a0ead8bed4815d749ee780b1deeb7409a307a7322f1a11908571"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#tryWlPaste",

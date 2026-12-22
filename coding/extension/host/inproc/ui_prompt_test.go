@@ -163,6 +163,36 @@ func TestUIPrompt_NestedPromptReportsOuterOnly(t *testing.T) {
 	}
 }
 
+// When the outer prompt is kind=custom (a non-capturing full-screen overlay),
+// a nested dialog or native selector still reports its own start/end pair.
+// Further nesting inside that inner prompt still coalesces to the inner scope.
+func TestUIPrompt_NestedInsideCustomReportsInnerPair(t *testing.T) {
+	rec := newPromptRecorder()
+	r := inproc.NewRunner([]extension.Extension{promptExtension("a", rec)}, ".")
+	endCustom := r.BeginUIPrompt(extension.UIPromptKindCustom, "")
+	endSelect := r.BeginUIPrompt(extension.UIPromptKindSelect, "Model")
+	endInput := r.BeginUIPrompt(extension.UIPromptKindInput, "Filter")
+	endInput()
+	endSelect()
+	endSelect() // ignored: end runs once
+	endCustom()
+	got := rec.wait(t, 4)
+	want := []string{
+		"a:ui_prompt_start:ui_prompt:custom:",
+		"a:ui_prompt_start:ui_prompt:select:Model",
+		"a:ui_prompt_end:ui_prompt:select:Model",
+		"a:ui_prompt_end:ui_prompt:custom:",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("events =\n%v\nwant\n%v", got, want)
+	}
+	select {
+	case <-rec.seen:
+		t.Fatalf("nested custom scope emitted extra events: %v", rec.snapshot())
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
 // Concurrent prompts share one depth: the second begins while the first is
 // open, so only one pair is reported, ending with the first prompt's kind.
 func TestUIPrompt_OverlappingPromptsShareOneScope(t *testing.T) {

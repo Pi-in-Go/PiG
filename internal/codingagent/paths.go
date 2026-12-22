@@ -403,11 +403,19 @@ func MarkPathIgnoredByCloudSync(path string) {
 
 // pathsEqual compares two filesystem paths after cleaning and resolving to absolute paths.
 func pathsEqual(a, b string) bool {
+	return pathsEqualForOS(a, b, runtime.GOOS)
+}
+
+func pathsEqualForOS(a, b, goos string) bool {
 	if absA, err := filepath.Abs(a); err == nil {
 		a = absA
 	}
 	if absB, err := filepath.Abs(b); err == nil {
 		b = absB
 	}
-	return filepath.Clean(a) == filepath.Clean(b)
+	cleanA, cleanB := filepath.Clean(a), filepath.Clean(b)
+	if goos == "windows" {
+		return strings.EqualFold(cleanA, cleanB)
+	}
+	return cleanA == cleanB
 }

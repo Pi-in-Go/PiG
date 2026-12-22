@@ -1,0 +1,435 @@
+# SPDX-License-Identifier: MIT
+
+name: PiG Roam CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths:
+      - 'apps/pig-roam/**'
+      - '.github/workflows/pig-roam-ci.yml'
+  merge_group:
+  push:
+    branches: [main, 'release/**']
+    paths:
+      - 'apps/pig-roam/**'
+      - '.github/workflows/pig-roam-ci.yml'
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  APP_DIR: apps/pig-roam
+  # Save Go module/build caches only on main schedule/dispatch or release dispatch;
+  # PRs restore main's cache without writing per-PR copies.
+  CACHE_SAVE: ${{ (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/')) }}
+
+jobs:
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      mobile: ${{ steps.filter.outputs.mobile }}
+      full: ${{ steps.filter.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - id: filter
+        name: Classify changed paths and CI tier
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || '' }}
+          HEAD_SHA: ${{ github.sha }}
+          HAS_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+        run: |
+          set -euo pipefail
+          full=false
+          mobile=false
+
+          if [[ "$EVENT_NAME" == "merge_group" || "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" ]]; then
+            full=true
+            mobile=true
+          elif [[ "$REF_NAME" == "refs/heads/main" || "$REF_NAME" == refs/heads/release/* ]]; then
+            full=true
+            mobile=true
+          elif [[ "$HAS_FULL_LABEL" == "true" ]]; then
+            full=true
+          fi
+
+          if [[ "$mobile" != "true" ]]; then
+            if [[ -z "$BASE_SHA" || "$BASE_SHA" == "0000000000000000000000000000000000000000" ]]; then
+              mobile=true
+            else
+              git fetch --no-tags --depth=1 origin "$BASE_SHA" || mobile=true
+              if [[ "$mobile" != "true" ]]; then
+                changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" || true)"
+                if [[ -z "$changed" ]]; then
+                  mobile=true
+                elif grep -qE '^(apps/pig-roam/(cmd/pig-roam-desktop/|internal/mobile|automation/mobile/|Makefile)|\.github/workflows/pig-roam-ci\.yml)' <<<"$changed"; then
+                  mobile=true
+                fi
+              fi
+            fi
+          fi
+
+          echo "mobile=$mobile" >> "$GITHUB_OUTPUT"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "Classified: mobile=$mobile full=$full"
+
+  mobile-ios-sim:
+    name: Mobile iOS Simulator
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/pig-roam
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - name: Build and verify the iOS Simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          make ios-sim
+          app="dist/ios-simulator/PiG Roam.app"
+          test -d "$app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = dev.piingo.pigroam
+          exe="$app/$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
+          test -s "$exe"
+          test -x "$exe"
+          file "$exe" | grep 'Mach-O.*executable'
+          xcrun vtool -show-build "$exe" | grep -i 'platform IOSSIMULATOR'
+          shasum -a 256 "$exe"
+
+  mobile-android-apk:
+    name: Mobile Android Debug APK
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/pig-roam
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - name: Build debug APK and enforce 16 KB ZIP and ELF alignment
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          make android-apk-debug
+          apk=dist/android-debug/pig-roam.apk
+          test -s "$apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          unzip -q "$apk" 'lib/*/*.so' -d "$RUNNER_TEMP/pig-roam-apk"
+          cd "$RUNNER_TEMP/pig-roam-apk"
+          for abi in arm64-v8a x86_64; do
+            test -s "lib/$abi/libmygoapp.so"
+          done
+          for lib in lib/*/*.so; do
+            echo "Checking $lib"
+            alignments=$(readelf -lW "$lib" | awk '$1 == "LOAD" {print $NF}')
+            test -n "$alignments"
+            for alignment in $alignments; do
+              echo "LOAD alignment: $alignment"
+              (( alignment >= 16384 ))
+            done
+          done
+          sha256sum "$GITHUB_WORKSPACE/apps/pig-roam/$apk"
+
+  test:
+    name: Test (${{ matrix.os }})
+    needs: changes
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/pig-roam
+    env:
+      GOWORK: 'off'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - name: Restore Go module cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: pig-roam-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/pig-roam/go.sum', 'apps/pig-roam/cmd/pig-roam-desktop/go.sum') }}
+          restore-keys: |
+            pig-roam-go-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Vet root module
+        run: go vet ./...
+
+      - name: Test root module (Unix)
+        if: runner.os != 'Windows'
+        run: go test -count=1 -race ./...
+
+      - name: Test root module (Windows)
+        if: runner.os == 'Windows'
+        env:
+          CGO_ENABLED: '0'
+        # Two packages at a time to avoid starving the Node plugin runtime probe;
+        # enable checkptr to catch unsafe pointer misuse (PR #8).
+        run: go test -count=1 -p 2 -gcflags=all=-d=checkptr ./...
+
+      - name: Vet desktop module
+        working-directory: apps/pig-roam/cmd/pig-roam-desktop
+        run: go vet .
+
+      - name: Test desktop module (Unix)
+        if: runner.os != 'Windows'
+        working-directory: apps/pig-roam/cmd/pig-roam-desktop
+        run: go test -count=1 -race .
+
+      - name: Test desktop module (Windows)
+        if: runner.os == 'Windows'
+        working-directory: apps/pig-roam/cmd/pig-roam-desktop
+        env:
+          CGO_ENABLED: '0'
+        run: go test -count=1 -gcflags=all=-d=checkptr .
+
+      - name: Test against root PiG go.work (Unix)
+        if: runner.os != 'Windows' && needs.changes.outputs.full == 'true'
+        working-directory: .
+        env:
+          GOWORK: 'auto'
+        run: |
+          set -euo pipefail
+          if [ -f go.work ]; then
+            go test -count=1 -race ./apps/pig-roam/...
+          else
+            echo "No root go.work present; skipping workspace test."
+          fi
+
+      - name: Vet against root PiG go.work (Unix PR)
+        if: runner.os != 'Windows' && needs.changes.outputs.full != 'true'
+        working-directory: .
+        env:
+          GOWORK: 'auto'
+        run: |
+          set -euo pipefail
+          if [ -f go.work ]; then
+            go vet ./apps/pig-roam/...
+          else
+            echo "No root go.work present; skipping workspace vet."
+          fi
+
+      - name: Save Go module cache (main/release dispatch only)
+        if: env.CACHE_SAVE == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: pig-roam-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/pig-roam/go.sum', 'apps/pig-roam/cmd/pig-roam-desktop/go.sum') }}
+
+  cross-build:
+    name: Cross-build (${{ matrix.goos }}/${{ matrix.goarch }})
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/pig-roam
+    env:
+      GOWORK: 'off'
+      CGO_ENABLED: '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: darwin
+            goarch: arm64
+            ext: ''
+          - goos: darwin
+            goarch: amd64
+            ext: ''
+          - goos: linux
+            goarch: amd64
+            ext: ''
+          - goos: linux
+            goarch: arm64
+            ext: ''
+          - goos: windows
+            goarch: amd64
+            ext: '.exe'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - name: Restore Go module cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: pig-roam-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/pig-roam/go.sum', 'apps/pig-roam/cmd/pig-roam-desktop/go.sum') }}
+          restore-keys: |
+            pig-roam-go-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build pig-roam-cli and pig-roam desktop binaries
+        env:
+          TARGET_GOOS: ${{ matrix.goos }}
+          TARGET_GOARCH: ${{ matrix.goarch }}
+          TARGET_EXT: ${{ matrix.ext }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cli="dist/pig-roam-cli-${TARGET_GOOS}-${TARGET_GOARCH}${TARGET_EXT}"
+          app="dist/pig-roam-${TARGET_GOOS}-${TARGET_GOARCH}${TARGET_EXT}"
+          GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -o "$cli" ./cmd/pig-roam
+          (cd cmd/pig-roam-desktop && GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" go build -trimpath -o "../../$app" .)
+          test -s "$cli"
+          test -s "$app"
+          sha256sum "$cli" "$app" > "dist/SHA256SUMS-${TARGET_GOOS}-${TARGET_GOARCH}.txt"
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pig-roam-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: apps/pig-roam/dist/
+          retention-days: 7
+
+  browser-e2e:
+    name: Browser E2E, Branding & Portmap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/pig-roam
+    env:
+      GOWORK: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - name: Restore Go module cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: pig-roam-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/pig-roam/go.sum', 'apps/pig-roam/cmd/pig-roam-desktop/go.sum') }}
+          restore-keys: |
+            pig-roam-go-${{ runner.os }}-${{ runner.arch }}-
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install pinned Bun runtime
+        run: bash scripts/install-bun-ci.sh
+
+      - name: Check portmap and CSP inline-style hygiene
+        run: python3 scripts/check-portmap.py --verify-only
+
+      - name: Check PiG Roam branding invariant
+        run: python3 scripts/check-branding.py
+
+      - name: Test terminal browser helpers
+        run: node --test internal/server/testdata/terminal-*.test.mjs
+
+      - name: Run PiG Roam GUI component DOM suites
+        run: bun test internal/runtime/p4gui/
+
+      - name: Syntax-check browser E2E scripts
+        run: |
+          set -euo pipefail
+          node --check internal/server/testdata/move_drag_transcript_e2e.mjs
+          node --check internal/server/testdata/terminal_e2e.mjs
+          node --check internal/server/testdata/things_views_e2e.mjs
+          node --check internal/server/testdata/p4gui_plugins_e2e.mjs
+          node --check internal/server/testdata/remote_browser_e2e.mjs
+
+      - name: Run headless Chromium E2E suite (when Chrome is present)
+        run: |
+          set -euo pipefail
+          CHROME_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$CHROME_PATH" ]; then
+            echo "No Chromium/Chrome binary available on runner; skipping headless browser run."
+            exit 0
+          fi
+          export CHROME_BIN="$CHROME_PATH"
+          echo "Using Chrome: $CHROME_PATH ($("$CHROME_PATH" --version || true))"
+          bun internal/server/testdata/move_drag_transcript_e2e.mjs
+          bun internal/server/testdata/things_views_e2e.mjs
+          bun internal/server/testdata/p4gui_plugins_e2e.mjs
+          bun internal/server/testdata/remote_browser_e2e.mjs

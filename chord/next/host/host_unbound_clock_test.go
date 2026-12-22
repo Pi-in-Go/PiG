@@ -83,19 +83,23 @@ func TestUnboundClockNamesTheLatestErrorOfAWaitAWaitStartedTwiceKeepsItsStart(t 
 	}
 }
 
+// makeClosedUnboundClockWeaks stays out-of-line so a and b cannot stay pinned in the caller's frame across GC checks.
+//
+//go:noinline
+func makeClosedUnboundClockWeaks(clock *unboundClock, failure *data.ChordError) []weak.Pointer[clockRequest] {
+	a, b := &clockRequest{1}, &clockRequest{2}
+	clock.Start(a, "app.a", failure)
+	clock.Start(b, "app.b", failure)
+	clock.Stop(a)
+	clock.Close()
+	return []weak.Pointer[clockRequest]{weak.Make(a), weak.Make(b)}
+}
+
 // Mirrors "the clock › keeps no request once it stopped or the clock closed (GC)".
 func TestUnboundClockKeepsNoRequestOnceItStoppedOrTheClockClosedGC(t *testing.T) {
-	t.Parallel()
 	clock := newUnboundClock(newFakeLoop(), func(unboundLong) {})
 	failure := data.NewChordError(data.ChordErrorInit{Code: data.CodeUnavailable, Message: "x"}, nil)
-	weaks := func() []weak.Pointer[clockRequest] {
-		a, b := &clockRequest{1}, &clockRequest{2}
-		clock.Start(a, "app.a", failure)
-		clock.Start(b, "app.b", failure)
-		clock.Stop(a)
-		clock.Close()
-		return []weak.Pointer[clockRequest]{weak.Make(a), weak.Make(b)}
-	}()
+	weaks := makeClosedUnboundClockWeaks(clock, failure)
 	nexttest.ExpectCollected(t, weaks...)
 	if clock == nil {
 		t.Fatal("unreachable")

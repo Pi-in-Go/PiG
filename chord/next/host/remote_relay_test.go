@@ -983,7 +983,6 @@ func (l *listeningLink) recorded() []weak.Pointer[byte] {
 }
 
 func TestRelayReceivedBuffers(t *testing.T) {
-	t.Parallel()
 	// Ports "received buffers at a relay › are not kept by the parts of a relayed hold after its message was handled".
 	t.Run("are not kept by the parts of a relayed hold after its message was handled", func(t *testing.T) {
 		workers := newRawWorkers(t, rawWorkerOptions{})

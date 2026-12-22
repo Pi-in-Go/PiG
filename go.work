@@ -8,6 +8,7 @@ godebug winsymlink=0
 
 use (
 	.
+	./apps/pig-roam
 	./extensions/sdk
 	./piglets/pig-bolt
 	./piglets/porter/extensions/pig-porter

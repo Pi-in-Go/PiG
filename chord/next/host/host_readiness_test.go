@@ -366,7 +366,6 @@ func TestReadinessReleaseEndsAWaitStillRunningReadyResolvesAtOnce(t *testing.T) 
 // from the object while its old attempt drains (an old call held at a gate), where Pi's `instancesOf(Readiness, "start")` spy
 // takes it as it starts.
 func TestReadinessMemoryIsCollectedWithItsBindingsOnceTheRestartsSuccessorIsLive(t *testing.T) {
-	t.Parallel()
 	dependentType := mustContract(declareLocal("app.dependent", contracts.LocalDeclaration{
 		Version: 1, Params: contracts.Params{},
 		Members: []contracts.LocalEntry{

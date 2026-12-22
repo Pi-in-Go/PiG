@@ -184,9 +184,10 @@ func ExecCommand(ctx context.Context, cwd, command string, args []string, opts *
 	nodespawn.SetCommandLine(cmd)
 
 	// Start closes the child's ends of the pipes.
+	var attachKilled bool
 	err := nodespawn.Start(cmd)
 	if err == nil {
-		attachChildGroup(cmd.Process)
+		attachKilled = attachChildGroup(cmd.Process)
 		defer releaseChildGroup(cmd.Process)
 	}
 	// exec() has now completed its synchronous prefix: the spawn was attempted
@@ -230,11 +231,10 @@ func ExecCommand(ctx context.Context, cwd, command string, args []string, opts *
 	// Like upstream, killed reports that the timeout, cancellation or cap fired,
 	// even after the child exited: upstream's abort listener and timer stay
 	// attached until the call settles, after the pipes' grace.
+	killed, terminated := initialKillState(attachKilled, ctx.Err())
 	var (
-		killMu     sync.Mutex
-		killed     bool
-		terminated bool
-		forceKill  *time.Timer
+		killMu    sync.Mutex
+		forceKill *time.Timer
 	)
 	killProcess := func() {
 		killMu.Lock()
@@ -249,6 +249,9 @@ func ExecCommand(ctx context.Context, cwd, command string, args []string, opts *
 		terminated = terminate(cmd.Process)
 		// exec.ts checks that the child has not exited (exitCode and signalCode): a signal to a reaped child fails and changes nothing.
 		forceKill = time.AfterFunc(execForceKillDelay, func() { forceTerminate(cmd.Process) })
+	}
+	if ctx.Err() != nil {
+		killProcess()
 	}
 
 	// The cap counts the bytes of both streams (#11360). onData calls never overlap. On overflow both pipes are closed so that
@@ -339,6 +342,15 @@ func ExecCommand(ctx context.Context, cwd, command string, args []string, opts *
 		result.Code = 1
 	}
 	return result, nil
+}
+
+// initialKillState propagates a kill performed during attachChildGroup when the call context is already done,
+// preserving both killed and terminated so Windows reports 143 instead of losing termination state to exit code 1.
+func initialKillState(attachKilled bool, ctxErr error) (killed, terminated bool) {
+	if attachKilled && ctxErr != nil {
+		return true, true
+	}
+	return false, false
 }
 
 // NodeTimerDelay is the delay Node gives setTimeout(fn, ms): it truncates a fractional value and runs a delay outside [1, 2^31-1], or NaN, after one millisecond.

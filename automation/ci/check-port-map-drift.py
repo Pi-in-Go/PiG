@@ -57,7 +57,7 @@ def package_list_problems(upstream_root: pathlib.Path, roots: tuple[str, ...]) -
 class App:
     """One of Pi's directories under apps/. The "Package scope" section of docs/parity/PORT_MAP.md records each one.
     An app with docs is recorded as design documents only: every path it holds is under docs and has one of the document
-    extensions in kinds. An app with port_map has file-level rows checked in that map (e.g. apps/p4 via apps/piggy/)."""
+    extensions in kinds. An app with port_map has file-level rows checked in that map (e.g. apps/p4 via apps/pig-roam/)."""
 
     root: str
     docs: str = ""

@@ -83,9 +83,9 @@ func TestGoVersionPolicy(t *testing.T) {
 			case "tmp":
 				// Scratch that git ignores (`tmp/` in .gitignore), not the repository's code.
 				return filepath.SkipDir
-			case "piggy":
-				// Separate git submodule (Pi-in-Go/piggy), not wired into PiG's Go build yet.
-				if path == filepath.Join(root, "apps", "piggy") {
+			case "pig-roam-desktop":
+				// Desktop/mobile wrapper requires go 1.27.3 for mygo v1.0.0-beta.13 and runs under pig-roam-ci.yml.
+				if path == filepath.Join(root, "apps", "pig-roam", "cmd", "pig-roam-desktop") {
 					return filepath.SkipDir
 				}
 			}

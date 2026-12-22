@@ -1,0 +1,403 @@
+/* Styles for @pig-roam/gui-subagents-ops (strict #30 CSP, zero inline styles). */
+
+.pso-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  color: var(--text, #e6eee9);
+}
+
+.pso-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border-bottom: 1px solid var(--border, #30463e);
+  padding-bottom: 0.5rem;
+}
+
+.pso-tab-btn {
+  border: 1px solid var(--border, #30463e);
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  background: transparent;
+  color: var(--text-muted, #9ab0a7);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.pso-tab-active {
+  background: var(--bg-panel, #172824);
+  border-color: var(--accent, #58b893);
+  color: var(--text, #e6eee9);
+}
+
+.pso-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pso-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border: 1px solid var(--border, #30463e);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  background: var(--bg-panel, #172824);
+}
+
+.pso-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pso-heading {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.pso-subheading {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted, #9ab0a7);
+}
+
+.pso-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pso-btn {
+  border: 1px solid var(--border, #30463e);
+  border-radius: 0.35rem;
+  padding: 0.25rem 0.55rem;
+  background: transparent;
+  color: var(--text, #e6eee9);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.pso-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pso-btn-primary {
+  background: var(--accent, #58b893);
+  border-color: var(--accent, #58b893);
+  color: #0e1a16;
+  font-weight: 600;
+}
+
+.pso-btn-secondary {
+  background: var(--bg, #101c18);
+}
+
+.pso-btn-danger {
+  border-color: var(--danger, #e06c75);
+  color: var(--danger, #e06c75);
+}
+
+.pso-btn-ghost {
+  border-color: transparent;
+  color: var(--text-muted, #9ab0a7);
+}
+
+.pso-link-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent, #58b893);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pso-icon-btn {
+  border: 0;
+  padding: 0.1rem 0.35rem;
+  background: none;
+  color: var(--text, #e6eee9);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.pso-subagents-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pso-subagents-bar-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.pso-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.pso-chip {
+  border: 1px solid var(--border, #30463e);
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  background: var(--bg, #101c18);
+  color: var(--text, #e6eee9);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.pso-chip-busy {
+  border-color: var(--accent, #58b893);
+}
+
+.pso-chip-failed {
+  border-color: var(--danger, #e06c75);
+}
+
+.pso-more {
+  font-size: 0.78rem;
+  color: var(--text-muted, #9ab0a7);
+}
+
+.pso-crumb {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  padding: 0.25rem 0.4rem;
+  border-radius: 0.35rem;
+  background: var(--bg, #101c18);
+}
+
+.pso-crumb-sep {
+  color: var(--text-muted, #9ab0a7);
+}
+
+.pso-agent-name {
+  font-weight: 600;
+}
+
+.pso-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.pso-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.45rem;
+  border-radius: 0.35rem;
+  background: var(--bg, #101c18);
+}
+
+.pso-row-selected {
+  border: 1px solid var(--accent, #58b893);
+}
+
+.pso-row-open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--text, #e6eee9);
+  text-align: start;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  min-inline-size: 0;
+}
+
+.pso-row-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pso-row-meta,
+.pso-row-state,
+.pso-row-ago {
+  font-size: 0.78rem;
+  color: var(--text-muted, #9ab0a7);
+  white-space: nowrap;
+}
+
+.pso-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.pso-env-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-inline-size: 0;
+}
+
+.pso-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pso-stat {
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.35rem;
+  background: var(--bg, #101c18);
+  min-inline-size: 4.5rem;
+}
+
+.pso-stat-label {
+  font-size: 0.72rem;
+  color: var(--text-muted, #9ab0a7);
+}
+
+.pso-stat-value {
+  font-size: 0.92rem;
+}
+
+.pso-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border: 1px solid var(--border, #30463e);
+  border-radius: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  background: var(--bg-panel, #172824);
+}
+
+.pso-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+}
+
+.pso-card-verb {
+  font-weight: 600;
+}
+
+.pso-card-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted, #9ab0a7);
+}
+
+.pso-card-line {
+  font-size: 0.78rem;
+  color: var(--text-muted, #9ab0a7);
+}
+
+.pso-open-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pso-open-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.pso-mono-block {
+  margin: 0;
+  padding: 0.4rem;
+  border-radius: 0.35rem;
+  background: var(--bg, #101c18);
+  font-size: 0.76rem;
+  overflow-x: auto;
+}
+
+.pso-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.72rem;
+  background: var(--bg, #101c18);
+  color: var(--text-muted, #9ab0a7);
+}
+
+.pso-status-ok,
+.pso-status-done,
+.pso-status-running {
+  color: var(--accent, #58b893);
+}
+
+.pso-status-error,
+.pso-status-err,
+.pso-status-failed {
+  color: var(--danger, #e06c75);
+}
+
+.pso-input {
+  flex: 1;
+  min-inline-size: 0;
+  border: 1px solid var(--border, #30463e);
+  border-radius: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--bg, #101c18);
+  color: var(--text, #e6eee9);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.pso-probe-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.pso-fold-btn {
+  align-self: flex-start;
+  border: 0;
+  padding: 0.2rem 0;
+  background: none;
+  color: var(--text-muted, #9ab0a7);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.pso-meta-line,
+.pso-empty,
+.pso-status-line {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted, #9ab0a7);
+}
+
+.pso-error-line,
+.pso-error-inline {
+  font-size: 0.78rem;
+  color: var(--danger, #e06c75);
+}
+
+.pso-spec-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}

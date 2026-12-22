@@ -1,0 +1,308 @@
+/* SPDX-License-Identifier: MIT */
+@layer roam-reset, roam-tokens, roam-legacy, roam-frame;
+
+@layer roam-tokens {
+  :root {
+    color-scheme: light;
+    --semantic-color-background-canvas: #ffffff;
+    --semantic-color-background-secondary: #f3f7f5;
+    --semantic-color-background-elevated: #eef4f1;
+    --semantic-color-background-hover: #e4eee9;
+    --semantic-color-background-active: #dce8e2;
+    --semantic-color-border-secondary: #dce5e0;
+    --semantic-color-border-primary: #b4c5be;
+    --semantic-color-text-primary: #18302c;
+    --semantic-color-text-secondary: #52645e;
+    --semantic-color-text-tertiary: #596b64;
+    --accent: #008567;
+    --on-accent: #ffffff;
+    --accent-soft: rgb(0 133 103 / 12%);
+    --ok: #0b6b50;
+    --warn: #8a5a00;
+    --err: #b3261e;
+    --diff-add-bg: #e1f4ec;
+    --diff-del-bg: #fde7e6;
+    --diff-hunk-fg: #1f55b3;
+    --shadow: 0 10px 28px rgb(16 28 26 / 12%);
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --semantic-color-background-canvas: #101c1a;
+    --semantic-color-background-secondary: #172824;
+    --semantic-color-background-elevated: #172824;
+    --semantic-color-background-hover: #1d342b;
+    --semantic-color-background-active: #1d342b;
+    --semantic-color-border-secondary: #30463e;
+    --semantic-color-border-primary: #3f574e;
+    --semantic-color-text-primary: #e8f4f0;
+    --semantic-color-text-secondary: #a0b5ac;
+    --semantic-color-text-tertiary: #91a79e;
+    --accent: #25c99b;
+    --on-accent: #101c1a;
+    --accent-soft: rgb(37 201 155 / 16%);
+    --ok: #7fe0bf;
+    --warn: #f0c674;
+    --err: #f4948c;
+    --diff-add-bg: #12342a;
+    --diff-del-bg: #3a2220;
+    --diff-hunk-fg: #8fbaff;
+    --shadow: 0 10px 30px rgb(0 0 0 / 42%);
+  }
+
+  :root {
+    --primitive-font-family-sans-serif: "Niphra Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    --semantic-font-family-ui: var(--primitive-font-family-sans-serif);
+    --semantic-font-family-prose: "Niphra Serif", Georgia, serif;
+    --semantic-font-family-code: "Niphra Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: var(--semantic-font-family-ui);
+    --mono: var(--semantic-font-family-code);
+    --semantic-typography-ui-primary-font-size: .9375rem;
+    --semantic-typography-ui-primary-line-height: 1.4;
+    --semantic-typography-ui-primary-font-weight: 400;
+    --semantic-typography-ui-primary-letter-spacing: -.01em;
+    --semantic-typography-ui-primary: var(--semantic-typography-ui-primary-font-weight) var(--semantic-typography-ui-primary-font-size)/var(--semantic-typography-ui-primary-line-height) var(--sans);
+    --semantic-typography-ui-secondary-font-size: .8125rem;
+    --semantic-typography-ui-secondary-line-height: 1.4;
+    --semantic-typography-ui-secondary: 400 var(--semantic-typography-ui-secondary-font-size)/var(--semantic-typography-ui-secondary-line-height) var(--sans);
+    --semantic-typography-ui-tertiary: 400 .75rem/1.35 var(--sans);
+    --semantic-typography-ui-label: 500 .8125rem/1.4 var(--sans);
+    --semantic-typography-heading-app-4: 600 1.5rem/1.2 var(--sans);
+    --semantic-typography-heading-app-5: 600 1.125rem/1.3 var(--sans);
+    --semantic-typography-heading-app-6: 600 1rem/1.35 var(--sans);
+    --semantic-typography-code-primary: 400 .875rem/1.55 var(--mono);
+    --semantic-typography-code-secondary: 400 .8125rem/1.5 var(--mono);
+    --semantic-dimension-border-width-default: 1px;
+    --semantic-dimension-space-padding-x-large: 1.5rem;
+    --semantic-dimension-space-padding-x-small: .375rem;
+    --semantic-dimension-size-top-navigation: 44px;
+    --semantic-dimension-size-x-large: 48px;
+
+    --bg: var(--semantic-color-background-canvas);
+    --bg-panel: var(--semantic-color-background-secondary);
+    --bg-elev: var(--semantic-color-background-elevated);
+    --bg-hover: var(--semantic-color-background-hover);
+    --bg-active: var(--semantic-color-background-active);
+    --border: var(--semantic-color-border-secondary);
+    --border-strong: var(--semantic-color-border-primary);
+    --text: var(--semantic-color-text-primary);
+    --text-muted: var(--semantic-color-text-secondary);
+    --text-dim: var(--semantic-color-text-tertiary);
+    --surface: var(--bg-panel);
+    --surface-hover: var(--bg-hover);
+    --bg-elevated: var(--bg-elev);
+    --accent-fg: var(--on-accent);
+    --highlight-bg: var(--accent-soft);
+    --font-mono: var(--mono);
+    --danger: var(--err);
+    --success: var(--ok);
+    --warning: var(--warn);
+    --diff-add-fg: var(--ok);
+    --diff-del-fg: var(--err);
+    --pg-bg: var(--bg);
+    --pg-surface: var(--bg-panel);
+    --pg-surface-2: var(--bg-hover);
+    --pg-border: var(--border);
+    --pg-text: var(--text);
+    --pg-text-muted: var(--text-muted);
+    --pg-accent: var(--accent);
+    --pg-accent-fg: var(--on-accent);
+    --pg-danger: var(--err);
+    --pg-warn: var(--warn);
+    --pg-radius: 8px;
+    --pg-font-ui: var(--sans);
+    --pg-font-sans: var(--sans);
+    --pg-font-mono: var(--mono);
+  }
+}
+
+@layer roam-reset {
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body, #pig-roam-root {
+    height: 100%;
+    min-width: 0;
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
+  html, body { background: var(--bg); color: var(--text); }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font: var(--semantic-typography-ui-primary);
+    letter-spacing: var(--semantic-typography-ui-primary-letter-spacing);
+    -webkit-font-smoothing: antialiased;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #pig-roam-root { display: flex; flex-direction: column; isolation: isolate; }
+  :where(button, input, textarea, select) { font: inherit; color: inherit; }
+  :where(input, progress) { accent-color: var(--accent); }
+  :where(input, textarea)::placeholder { color: var(--text-dim); opacity: 1; }
+  :where(button, select, summary) { cursor: pointer; }
+  :where(button:disabled, select:disabled) { cursor: default; }
+  :where(input, textarea, [contenteditable], [role="textbox"], pre, code, samp, article, .pg-msg, .pg-prose, [data-roam-view] p) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  :where(pre, code, kbd, samp) { font-family: var(--mono); tab-size: 3; }
+  :where(a) { color: var(--accent); text-underline-position: under; }
+  :where(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :where([hidden]) { display: none !important; }
+}
+
+@layer roam-frame {
+  .roam-frame {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    height: 100dvh;
+    min-height: 0;
+    min-width: 0;
+    overflow: clip;
+    background: var(--bg);
+    --safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    --safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  }
+  .roam-header {
+    --bar-padding: var(--semantic-dimension-space-padding-x-large);
+    --bar-x: var(--titlebar-area-x, env(titlebar-area-x, 0px));
+    --bar-width: var(--roam-titlebar-width, var(--titlebar-area-width, env(titlebar-area-width, 100%)));
+    --bar-height: var(--semantic-dimension-size-top-navigation);
+    --app-region: drag;
+    -webkit-app-region: drag;
+    app-region: drag;
+    display: flex;
+    align-items: center;
+    flex: none;
+    z-index: 1;
+    min-width: 0;
+    min-height: var(--bar-height);
+    height: max(var(--bar-height), var(--titlebar-area-height, env(titlebar-area-height, 0px)));
+    margin-top: max(var(--safe-top), var(--titlebar-area-y, env(titlebar-area-y, 0px)));
+    /* Native window controls stay on the same physical side in both writing directions. */
+    padding-left: max(var(--bar-padding), var(--safe-left), var(--bar-x));
+    padding-right: max(var(--bar-padding), var(--safe-right), calc(100% - var(--bar-x) - var(--bar-width)));
+    overflow-x: clip;
+    background: var(--bg);
+    border-bottom: var(--semantic-dimension-border-width-default) solid var(--border);
+  }
+  .roam-header :is(a, button, select, input, textarea, summary, [role="button"], [role="menu"], [tabindex], [contenteditable]),
+  .roam-main, [data-roam-panel] {
+    --app-region: no-drag;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+  .roam-main {
+    position: relative;
+    isolation: isolate;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+    overflow: hidden;
+    overscroll-behavior-y: contain;
+  }
+  @media (max-width: 48rem) {
+    .roam-header {
+      --bar-padding: var(--semantic-dimension-space-padding-x-small);
+      --bar-height: 52px;
+    }
+  }
+}
+
+@layer roam-legacy {
+  .pig-roam-brand-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+    background: transparent;
+    border: 0;
+    padding: 2px 4px;
+    border-radius: 7px;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .pig-roam-brand-mark img { image-rendering: pixelated; border-radius: 5px; display: block; }
+  .pg-brand-compact { font: var(--semantic-typography-ui-label); }
+  .pg-fill-column, .pg-scroll-column, .pg-clip-column, .pg-admin-split, .pg-admin-split > div:not([role]), .pg-admin-leaf {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .pg-scroll-column { overflow-y: auto; overscroll-behavior-y: contain; }
+  .pg-clip-column, .pg-admin-split, .pg-admin-split > div:not([role]), .pg-admin-leaf { overflow: hidden; }
+  .pg-home-column { display: flex; flex-direction: column; flex: 1; min-height: 100%; }
+  .pg-route-inset { padding: 18px 24px; }
+  .pg-composer-column { flex-shrink: 0; background: var(--bg); }
+  .pg-chrome-host { flex-shrink: 0; }
+  [data-pig-roam-brand-fallback], .pg-inspector-bar, .pg-admin-bar, .pg-admin-head, .pg-admin-controls, .pg-admin-tabs {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+  }
+  [data-pig-roam-brand-fallback], .pg-inspector-bar, .pg-admin-bar {
+    padding: 6px 10px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+  [data-pig-roam-brand-fallback], .pg-admin-head { justify-content: space-between; gap: 12px; }
+  [data-pig-roam-missing-harness] {
+    padding: 5px 12px;
+    font: var(--semantic-typography-ui-secondary);
+    color: var(--warn);
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .pg-composer-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  .pg-inspector-bar { gap: 8px; font: var(--semantic-typography-ui-secondary); color: var(--text-muted); }
+  .pg-inspector-bar select, .pg-small-action, .pg-admin-tab {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font: var(--semantic-typography-ui-label);
+    background: var(--bg-elev);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .pg-inspector-bar select { flex: 1; min-width: 0; color: var(--text); }
+  .pg-admin-route { width: 100%; padding: 14px 18px 18px; gap: 12px; overflow: hidden; }
+  .pg-admin-head { flex-wrap: wrap; }
+  .pg-admin-head h1 { margin: 0; font: var(--semantic-typography-heading-app-5); }
+  .pg-admin-split[data-direction="row"] { flex-direction: row; }
+  .pg-admin-split > div:first-child:not([role]) { flex-grow: var(--split-ratio); }
+  .pg-admin-split > div:last-child:not([role]) { flex-grow: calc(1 - var(--split-ratio)); }
+  .pg-admin-grip { flex-shrink: 0; background: var(--border); touch-action: none; }
+  .pg-admin-grip[aria-orientation="vertical"] { width: 6px; cursor: col-resize; }
+  .pg-admin-grip[aria-orientation="horizontal"] { height: 6px; cursor: row-resize; }
+  .pg-admin-grip:is(:hover, :focus-visible) { background: var(--accent); }
+  .pg-admin-leaf { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elev); }
+  .pg-admin-bar { overflow-x: auto; }
+  .pg-admin-tabs { flex: 1; min-width: min-content; flex-wrap: wrap; }
+  .pg-admin-tab { display: inline-flex; align-items: center; gap: 4px; cursor: grab; }
+  .pg-admin-tab.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .pg-admin-tab.is-dragging { opacity: .55; }
+  .pg-admin-tab button { border: 0; background: transparent; padding: 0 2px; line-height: 1; opacity: .75; }
+  .pg-admin-add-tab { border-style: dashed; }
+  .pg-admin-leaf.is-drop-target { border-color: var(--accent); }
+  .pg-admin-leaf.is-drop-target > .pg-admin-bar { box-shadow: inset 0 0 0 2px var(--accent); }
+  .pg-admin-hosted { padding: 12px; }
+  .pg-admin-sections { gap: 4px; padding: 4px 0; }
+  .pg-admin-sections > details { border-bottom: 1px solid var(--border); padding: 8px 0; }
+  .pg-admin-sections > details > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    list-style: none;
+    padding: 4px 2px;
+  }
+  .pg-admin-sections [data-things-section-fields] { padding: 8px 2px 4px; }
+}

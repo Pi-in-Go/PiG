@@ -31,6 +31,7 @@ func TestStockPigDependencyGraphExcludesProductResources(t *testing.T) {
 	for _, forbidden := range []string{
 		"github.com/Pi-in-Go/PiG/piglets/standard",
 		"github.com/Pi-in-Go/PiG/easter-eggs",
+		"github.com/Pi-in-Go/PiG/apps/pig-roam",
 	} {
 		if strings.Contains(string(output), forbidden) {
 			t.Fatalf("Stock Pig dependency graph contains product package %q", forbidden)
@@ -123,6 +124,10 @@ func TestRawPigContainsNoUnnamespacedAdditiveState(t *testing.T) {
 			if entry.Name() == ".upstream" || entry.Name() == "testdata" || entry.Name() == "tmp" {
 				return filepath.SkipDir
 			}
+			// apps/pig-roam is a separate nested GUI application module excluded from cmd/pig.
+			if rel, relErr := filepath.Rel(root, path); relErr == nil && filepath.ToSlash(rel) == "apps/pig-roam" {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -163,9 +168,8 @@ func TestRawPigContainsNoPlatformAPIPaths(t *testing.T) {
 			if entry.Name() == ".upstream" || entry.Name() == "testdata" || entry.Name() == "tmp" {
 				return filepath.SkipDir
 			}
-			// The Kubernetes benchmark runner is not part of the Pig binary and talks to the Kubernetes API
-			// (kubectl get --raw /api/v1/nodes/...), not to a platform HTTP route.
-			if rel, relErr := filepath.Rel(root, path); relErr == nil && (filepath.ToSlash(rel) == "bench/k8s" || filepath.ToSlash(rel) == "internal/modelgen") {
+			// The Kubernetes benchmark runner and the separate nested PiG Roam GUI application module (excluded from cmd/pig) are not part of Stock PiG.
+			if rel, relErr := filepath.Rel(root, path); relErr == nil && (filepath.ToSlash(rel) == "bench/k8s" || filepath.ToSlash(rel) == "internal/modelgen" || filepath.ToSlash(rel) == "apps/pig-roam") {
 				return filepath.SkipDir
 			}
 			return nil

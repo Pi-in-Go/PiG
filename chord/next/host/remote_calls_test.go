@@ -111,7 +111,6 @@ func TestCallWindowTakesOutCancelledAndRebindingCalls(t *testing.T) {
 
 // calls.test.ts: the call window › keeps no call that went out or was taken
 func TestCallWindowKeepsNoCallThatWentOutOrWasTaken(t *testing.T) {
-	t.Parallel()
 	window := &callWindow[*testCall]{}
 	window.opened(1)
 	refs := func() []weak.Pointer[testCall] {

@@ -117,3 +117,44 @@ func TestMcpServerLogComparesTheTrackedAndTheCurrentSizeStrictlyWithTheLimit(t *
 		}
 	})
 }
+
+// When os.Rename fails (for example, mcp.log.1 is blocked or locked), writes must not be permanently dropped, and
+// rotation must succeed once the obstacle clears.
+func TestMcpServerLogRecoversAfterFailedRotation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mcp.log")
+	backup := path + ".1"
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", logLimit+1)), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	// Make mcp.log.1 a non-empty directory so os.Rename(path, backup) fails.
+	if err := os.Mkdir(backup, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(backup, "blocker"), []byte("busy"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+
+	log := mcpext.NewMcpServerLog(path)
+	log.Write("s", json.RawMessage(`{"data":"during-failure"}`))
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(content), " [s] info during-failure\n") {
+		t.Fatalf("expected message to be appended despite failed rotation, got len=%d", len(content))
+	}
+
+	// Remove the obstacle; the next write should rotate cleanly and start a fresh mcp.log.
+	if err := os.RemoveAll(backup); err != nil {
+		t.Fatal(err)
+	}
+	log.Write("s", json.RawMessage(`{"data":"after-recovery"}`))
+	rotated, err := os.ReadFile(backup)
+	if err != nil || !strings.Contains(string(rotated), " [s] info during-failure\n") {
+		t.Fatalf("expected mcp.log.1 to contain previous log after recovery, err=%v len=%d", err, len(rotated))
+	}
+	current, err := os.ReadFile(path)
+	if err != nil || !strings.HasSuffix(string(current), " [s] info after-recovery\n") || strings.Count(string(current), "\n") != 1 {
+		t.Fatalf("mcp.log = %q, %v; want only the post-recovery message", current, err)
+	}
+}

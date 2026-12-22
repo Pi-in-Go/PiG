@@ -23,6 +23,6 @@ func PackageCaptureExitStatus(state *os.ProcessState) string {
 // The child starts suspended and joins a job object before it runs, as the bash tool's shell does (internal/jobgroup), so that an empty job tells Wait
 // that no process holds the output pipes. The job never kills anything.
 func prepareCaptureGroup(cmd *exec.Cmd)                  { jobgroup.Suspend(cmd) }
-func attachCaptureGroup(process *os.Process)             { jobgroup.Attach(process) }
+func attachCaptureGroup(process *os.Process)             { _ = jobgroup.Attach(process) }
 func releaseCaptureGroup(process *os.Process)            { jobgroup.Release(process) }
 func captureGroupMayHoldOutput(process *os.Process) bool { return jobgroup.MayHoldOutput(process) }

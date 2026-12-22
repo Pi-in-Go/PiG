@@ -32,6 +32,7 @@ platform windows amd64
 platform windows arm64
 platform android arm64 CGO_ENABLED=0
 os-other darwin the macOS jobs of ci.yml (macos-units.sh builds and runs the tests)
+os-other ios PiG Roam CI Mobile iOS Simulator (apps/pig-roam/cmd/pig-roam-desktop mobile.go)
 os-other freebsd no gate: no shipped binary; files of vendored packages and fallbacks
 os-other netbsd no gate: no shipped binary; files of vendored packages and fallbacks
 os-other openbsd no gate: no shipped binary; files of vendored packages and fallbacks

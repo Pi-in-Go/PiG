@@ -56,8 +56,8 @@ func TestNightlyFuzzJobTimeoutCoversEveryTarget(t *testing.T) {
 			case "tmp":
 				// Scratch that git ignores (`tmp/` in .gitignore), not the repository's code.
 				return filepath.SkipDir
-			case "piggy":
-				if path == filepath.Join(root, "apps", "piggy") {
+			case "pig-roam":
+				if path == filepath.Join(root, "apps", "pig-roam") {
 					return filepath.SkipDir
 				}
 			}

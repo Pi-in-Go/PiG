@@ -1,0 +1,365 @@
+/* @pig-roam/gui-auth-providers external stylesheet (strict CSP — zero inline styles). */
+
+.gap-hub,
+.gap-section,
+.gap-card,
+.gap-sign-in-form,
+.gap-import-rows,
+.gap-picker-list,
+.gap-picker-results,
+.gap-secret-form,
+.gap-prompt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-family: var(--sans, var(--pg-font-sans));
+  font-size: 13px;
+}
+
+.gap-card,
+.gap-sheet,
+.gap-shell-status {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--surface, var(--bg-elevated, transparent));
+}
+
+.gap-tabs,
+.gap-head,
+.gap-actions,
+.gap-row,
+.gap-pref-row,
+.gap-prompt-field,
+.gap-device-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gap-head,
+.gap-row,
+.gap-pref-row {
+  justify-content: space-between;
+}
+
+.gap-tabs {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+.gap-tab {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--text-dim, var(--text-muted));
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.gap-tab-active {
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--surface-hover, var(--bg-hover, transparent));
+  font-weight: 600;
+}
+
+.gap-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.gap-subtitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim, var(--text-muted));
+}
+
+.gap-muted {
+  color: var(--text-dim, var(--text-muted));
+  font-size: 12px;
+  margin: 0;
+}
+
+.gap-error {
+  color: var(--danger, #e5534b);
+  font-size: 12px;
+  margin: 0;
+}
+
+.gap-ok {
+  color: var(--success, #2da44e);
+  font-size: 12px;
+  margin: 0;
+}
+
+.gap-row-list,
+.gap-choice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gap-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gap-row-label {
+  font-weight: 500;
+}
+
+.gap-row-btn,
+.gap-choice-btn,
+.gap-picker-item,
+.gap-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.gap-trigger-ghost {
+  border-color: transparent;
+  padding: 4px 8px;
+}
+
+.gap-choice-active,
+.gap-picker-item-active {
+  border-color: var(--accent, #2f81f7);
+  font-weight: 600;
+}
+
+.gap-btn {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.gap-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.gap-btn-primary {
+  background: var(--accent, #2f81f7);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.gap-btn-secondary {
+  background: var(--surface-hover, var(--bg-hover, transparent));
+}
+
+.gap-btn-quiet {
+  border-color: transparent;
+  color: var(--text-dim, var(--text-muted));
+}
+
+.gap-input,
+.gap-select {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: var(--bg, transparent);
+  color: var(--text);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.gap-input {
+  flex: 1 1 auto;
+}
+
+.gap-step-item,
+.gap-step-note,
+.gap-prompt-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.gap-step-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent, #2f81f7);
+  text-decoration: none;
+}
+
+.gap-step-link:hover {
+  text-decoration: underline;
+}
+
+.gap-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.gap-device-code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+
+.gap-status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.gap-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--danger, #e5534b);
+  display: inline-block;
+}
+
+.gap-dot-ok {
+  background: var(--success, #2da44e);
+}
+
+.gap-badge {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-dim, var(--text-muted));
+}
+
+.gap-badge-ok {
+  color: var(--success, #2da44e);
+  border-color: var(--success, #2da44e);
+}
+
+.gap-oauth-toolbar,
+.gap-oauth-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gap-oauth-row {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.gap-oauth-row:last-child {
+  border-bottom: none;
+}
+
+.gap-oauth-sheet {
+  margin-top: 8px;
+}
+
+.gap-check-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.gap-import-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 22px;
+}
+
+.gap-picker {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gap-picker-popup {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gap-picker-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim, var(--text-muted));
+  padding: 2px 4px;
+}
+
+.gap-model-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gap-model-provider {
+  color: var(--text-dim, var(--text-muted));
+  font-size: 11px;
+}
+
+.gap-not-available,
+.gap-warn-icon {
+  color: var(--warning, #d29922);
+  font-size: 11px;
+}
+
+.gap-skeleton {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--surface-hover, var(--bg-hover, transparent));
+  color: transparent;
+}
+
+.gap-oauth-row[data-gap-oauth-focused="true"] {
+  border: 1px solid var(--accent, #2f81f7);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--surface-hover, var(--bg-hover, transparent));
+}

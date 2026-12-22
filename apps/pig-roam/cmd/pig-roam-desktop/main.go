@@ -1,0 +1,873 @@
+//go:build !ios && !android
+
+package main
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/cli"
+	pigroamrt "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/server"
+	"github.com/egoist/mygo"
+	"image/color"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed logo.png
+var appIconPNG []byte
+
+const windowTitle = "PiG Roam"
+
+type desktopConfig struct {
+	Name            string
+	DataDir         string
+	ExplicitDataDir bool
+	HomeDir         string
+	IsolatedRoot    string
+	BinDirs         []string
+	CWD             string
+	DevTools        bool
+}
+
+func shouldRequestSingleInstanceLock(cfg desktopConfig) bool {
+	return cfg.IsolatedRoot == "" && !cfg.ExplicitDataDir && (cfg.Name == "" || cfg.Name == pigroamrt.DefaultInstanceName)
+}
+
+func parseDesktopConfig(args []string) (desktopConfig, error) {
+	fs := flag.NewFlagSet("pig-roam", flag.ContinueOnError)
+	pi := fs.String("pi", "", "PiG Roam instance name ([a-z0-9][a-z0-9_-]{0,31})")
+	name := fs.String("name", "", "PiG Roam instance name (legacy alias for --pi)")
+	dir := fs.String("dir", "", "explicit PiG Roam data directory")
+	dataDir := fs.String("data-dir", "", "explicit data directory override (legacy alias for --dir)")
+	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup under PATH (env: PIG_ROAM_ISOLATED_ROOT; fallback: PIGGY_ISOLATED_ROOT)")
+	cwd := fs.String("cwd", ".", "workspace directory")
+	devTools := fs.Bool("devtools", false, "enable browser DevTools in desktop WebView")
+	if err := fs.Parse(args); err != nil {
+		return desktopConfig{}, err
+	}
+	if fs.NArg() > 0 {
+		return desktopConfig{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+
+	explicitName := strings.TrimSpace(*pi)
+	if explicitName == "" {
+		explicitName = strings.TrimSpace(*name)
+	}
+	effectiveDataDir := strings.TrimSpace(*dir)
+	if effectiveDataDir == "" {
+		effectiveDataDir = strings.TrimSpace(*dataDir)
+	}
+	if explicitName != "" && effectiveDataDir != "" {
+		return desktopConfig{}, errors.New("cannot specify both --pi and --dir")
+	}
+	if explicitName != "" && !base.IsPiName(explicitName) {
+		return desktopConfig{}, fmt.Errorf("invalid PiG Roam name %q (expected [a-z0-9][a-z0-9_-]{0,31})", explicitName)
+	}
+
+	explicitDir := effectiveDataDir != ""
+	effectiveName := explicitName
+	if effectiveName == "" {
+		if explicitDir {
+			if abs, err := filepath.Abs(effectiveDataDir); err == nil {
+				effectiveDataDir = abs
+				effectiveName = pigroamrt.NormalizeName(filepath.Base(abs))
+			} else {
+				effectiveName = pigroamrt.DefaultInstanceName
+			}
+		} else {
+			effectiveName = pigroamrt.DefaultInstanceName
+		}
+	}
+	if explicitName == "" && !explicitDir && !base.IsPiName(effectiveName) {
+		return desktopConfig{}, fmt.Errorf("invalid PiG Roam name %q (expected [a-z0-9][a-z0-9_-]{0,31})", effectiveName)
+	}
+
+	isolatedRoot := strings.TrimSpace(*isolatedRootFlag)
+	if isolatedRoot == "" {
+		isolatedRoot = strings.TrimSpace(os.Getenv("PIG_ROAM_ISOLATED_ROOT"))
+	}
+	if isolatedRoot == "" {
+		isolatedRoot = strings.TrimSpace(os.Getenv("PIGGY_ISOLATED_ROOT"))
+	}
+	var homeDirOverride string
+	var binDirsOverride []string
+	if isolatedRoot != "" {
+		if abs, err := filepath.Abs(isolatedRoot); err == nil {
+			isolatedRoot = filepath.Clean(abs)
+		}
+		if effectiveDataDir == "" {
+			effectiveDataDir = filepath.Join(isolatedRoot, "data", effectiveName)
+		}
+		homeDirOverride = filepath.Join(isolatedRoot, "home")
+		binDirsOverride = []string{filepath.Join(homeDirOverride, ".local", "bin")}
+	}
+
+	return desktopConfig{
+		Name:            effectiveName,
+		DataDir:         effectiveDataDir,
+		ExplicitDataDir: explicitDir,
+		HomeDir:         homeDirOverride,
+		IsolatedRoot:    isolatedRoot,
+		BinDirs:         binDirsOverride,
+		CWD:             *cwd,
+		DevTools:        *devTools,
+	}, nil
+}
+
+func main() {
+	os.Exit(cli.Run(os.Args[1:], runDesktop))
+}
+
+func runDesktop(args []string) int {
+	cfg, err := parseDesktopConfig(args)
+	if err != nil {
+		return 2
+	}
+	mygo.App.SetName("PiG Roam")
+	if shouldRequestSingleInstanceLock(cfg) && !mygo.App.RequestSingleInstanceLock() {
+		return 0
+	}
+	if cfg.IsolatedRoot != "" {
+		_ = os.MkdirAll(cfg.HomeDir, 0o700)
+		agentDir := filepath.Join(cfg.HomeDir, ".pig", "agent")
+		_ = os.MkdirAll(agentDir, 0o700)
+		_ = os.Setenv("PIG_CODING_AGENT_DIR", agentDir)
+		_ = os.Setenv("PI_CODING_AGENT_DIR", agentDir)
+	}
+
+	rt, err := pigroamrt.Start(context.Background(), pigroamrt.Options{
+		Version:      server.Version,
+		Name:         cfg.Name,
+		DataDir:      cfg.DataDir,
+		HomeDir:      cfg.HomeDir,
+		IsolatedRoot: cfg.IsolatedRoot,
+		CWD:          cfg.CWD,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pig-roam: runtime start failed: %v\n", err)
+		return 1
+	}
+
+	srv, err := server.New(server.Config{
+		Host:         "127.0.0.1",
+		Port:         0, // OS-assigned ephemeral loopback port
+		CWD:          cfg.CWD,
+		HomeDir:      cfg.HomeDir,
+		IsolatedRoot: cfg.IsolatedRoot,
+		BinDirs:      cfg.BinDirs,
+		Runtime:      rt,
+		OnStop: func() {
+			mygo.App.Quit()
+		},
+	})
+	if err != nil {
+		_ = rt.Close(context.Background())
+		fmt.Fprintf(os.Stderr, "pig-roam: %v\n", err)
+		return 1
+	}
+
+	ln, baseURL, err := srv.Listen()
+	if err != nil {
+		_ = rt.Close(context.Background())
+		fmt.Fprintf(os.Stderr, "pig-roam: listen failed: %v\n", err)
+		return 1
+	}
+	_ = rt.SetURL(baseURL)
+
+	go func() {
+		_ = srv.Serve(ln)
+	}()
+	allowedOrigin := originOf(baseURL)
+	dt := mygo.DevToolsDisabled
+	if cfg.DevTools || mygo.IsDev() {
+		dt = mygo.DevToolsEnabled
+	}
+	var pageSession *mygo.Session
+	if trimmedName := strings.TrimSpace(cfg.Name); trimmedName != "" && trimmedName != pigroamrt.DefaultInstanceName {
+		pageSession = mygo.NewSession("pig-roam-" + trimmedName)
+	}
+
+	if runtime.GOOS == "darwin" {
+		mygo.App.OnWindowAllClosed(func() {})
+	}
+	mygo.App.OnQuit(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+		_ = rt.Close(ctx)
+	})
+
+	var (
+		mu             sync.Mutex
+		appReady       bool
+		pageReady      = map[*mygo.Window]bool{}
+		pendingScripts = map[*mygo.Window][]string{}
+		bridgeSessions = map[*mygo.Window]*hostBridgeSession{}
+		recoveryStates = map[*mygo.Window]*desktopRecoveryState{}
+		pendingLinks   []string
+		lastLinkRaw    string
+		lastLinkAt     time.Time
+	)
+
+	bridgeForWindow := func(win *mygo.Window) *hostBridgeSession {
+		mu.Lock()
+		defer mu.Unlock()
+		sess := bridgeSessions[win]
+		if sess == nil {
+			sess = newHostBridgeSession(42, []string{"pointer", "route"})
+			bridgeSessions[win] = sess
+		}
+		return sess
+	}
+
+	recoveryForWindow := func(win *mygo.Window) *desktopRecoveryState {
+		mu.Lock()
+		defer mu.Unlock()
+		rec := recoveryStates[win]
+		if rec == nil {
+			rec = &desktopRecoveryState{}
+			recoveryStates[win] = rec
+		}
+		return rec
+	}
+
+	syncWindowTheme := func(win *mygo.Window, sess *hostBridgeSession) {
+		if win == nil || win.IsDestroyed() || sess == nil {
+			return
+		}
+		src := themeSourceForAppearance(sess.currentAppearance())
+		mygo.Theme.SetSource(src)
+		if src == mygo.ThemeSystem {
+			if c, ok := win.Page().ThemeColor(); ok {
+				win.SetWindowButtonsTheme(themeSourceForColor(c, true))
+				return
+			}
+		}
+		win.SetWindowButtonsTheme(src)
+	}
+
+	mygo.BindAs(hostBridgeHandler, &piHostService{
+		onMessage: func(win *mygo.Window, raw any) {
+			if win == nil || win.IsDestroyed() {
+				return
+			}
+			sess := bridgeForWindow(win)
+			reply, becameReady, reading := sess.handleRaw(raw)
+			if reading.Kind == readingReport {
+				fmt.Fprintf(os.Stderr, "pig-roam: host-bridge malformed page message: %s\n", reading.Why)
+				return
+			}
+			if reading.Kind == readingTake && (reading.Message.Kind == "hello" || reading.Message.Kind == "appearance") {
+				syncWindowTheme(win, sess)
+			}
+			if reply != nil {
+				_ = piHostBridgeEvent.Emit(win, reply)
+			}
+			if becameReady {
+				recoveryForWindow(win).onReady()
+				mu.Lock()
+				pageReady[win] = true
+				queued := pendingScripts[win]
+				delete(pendingScripts, win)
+				mu.Unlock()
+				if len(queued) > 0 {
+					go func(p *mygo.Page, scripts []string) {
+						for _, s := range scripts {
+							_, _ = p.Eval(s)
+						}
+					}(win.Page(), queued)
+				}
+			}
+		},
+		onTitleBar: func(win *mygo.Window, tb titleBarPayload) {
+			if win == nil || win.IsDestroyed() {
+				return
+			}
+			if tb.ViewportWidth <= 0 {
+				cw, ch := win.ContentSize()
+				tb.ViewportWidth = float64(cw)
+				tb.ViewportHeight = float64(ch)
+			}
+			msg := bridgeForWindow(win).updateTitleBarValues(win.IsFullScreen(), tb)
+			_ = piHostBridgeEvent.Emit(win, msg)
+		},
+		onDoubleClick: func(win *mygo.Window) {
+			if win == nil || win.IsDestroyed() || win.IsFullScreen() || !win.IsMaximizable() {
+				return
+			}
+			sess := bridgeForWindow(win)
+			if sess.hasLastPointer() && !sess.canDragFromLastPointer() {
+				return
+			}
+			win.ToggleMaximize()
+		},
+	})
+
+	evalScript := func(win *mygo.Window, script string) {
+		if win == nil || win.IsDestroyed() {
+			return
+		}
+		mu.Lock()
+		ready := pageReady[win]
+		if !ready {
+			pendingScripts[win] = append(pendingScripts[win], script)
+			mu.Unlock()
+			return
+		}
+		mu.Unlock()
+		go func(p *mygo.Page, code string) {
+			_, _ = p.Eval(code)
+		}(win.Page(), script)
+	}
+
+	dispatchCustomEvent := func(win *mygo.Window, eventName string, detail any) {
+		if win == nil {
+			return
+		}
+		nameJSON, err := json.Marshal(eventName)
+		if err != nil {
+			return
+		}
+		var script string
+		if detail == nil {
+			script = fmt.Sprintf("window.dispatchEvent(new CustomEvent(%s));", nameJSON)
+		} else {
+			detailJSON, err := json.Marshal(detail)
+			if err != nil {
+				return
+			}
+			script = fmt.Sprintf("window.dispatchEvent(new CustomEvent(%s, { detail: %s }));", nameJSON, detailJSON)
+		}
+		evalScript(win, script)
+	}
+
+	openMainWindow := func() *mygo.Window {
+		w := mygo.NewWindow(mygo.WindowOptions{
+			Title:                windowTitle,
+			URL:                  baseURL,
+			Width:                1360,
+			Height:               860,
+			MinWidth:             760,
+			MinHeight:            540,
+			StateKey:             "pig-roam-main-window",
+			BackgroundColor:      "light-dark(#f8f8f8, #101c1a)",
+			TitleBarStyle:        mygo.TitleBarHiddenInset,
+			TitleBarHeight:       42,
+			TrafficLightPosition: &mygo.Point{X: 14, Y: 14},
+			Page: mygo.PageOptions{
+				TrustedOrigins: []string{allowedOrigin},
+				PreloadScript:  hostBridgePreloadScript(allowedOrigin),
+				DevTools:       dt,
+				Session:        pageSession,
+			},
+		})
+		page := w.Page()
+		sess := bridgeForWindow(w)
+		rec := recoveryForWindow(w)
+		page.OnPageTitleUpdated(func(e *mygo.TitleEvent) { e.PreventDefault() })
+		page.OnWillNavigate(func(e *mygo.NavigateEvent) {
+			if e.URL == "about:blank" || originOf(e.URL) == allowedOrigin {
+				if originOf(e.URL) == allowedOrigin {
+					rec.startMainLoad()
+				}
+				return
+			}
+			e.PreventDefault()
+			if e.UserInitiated && isSafeExternalURL(e.URL) {
+				_ = mygo.Shell.OpenExternal(e.URL)
+			}
+		})
+		page.SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
+			if req.UserInitiated && isSafeExternalURL(req.URL) {
+				_ = mygo.Shell.OpenExternal(req.URL)
+			}
+			return nil
+		})
+		page.OnDidFinishLoad(func() {
+			mu.Lock()
+			pageReady[w] = true
+			queued := pendingScripts[w]
+			delete(pendingScripts, w)
+			mu.Unlock()
+			if len(queued) > 0 {
+				go func(p *mygo.Page, scripts []string) {
+					for _, s := range scripts {
+						_, _ = p.Eval(s)
+					}
+				}(page, queued)
+			}
+		})
+		page.OnDidFailLoad(func(loadErr *mygo.LoadError) {
+			if loadErr == nil || loadErr.Code == -999 {
+				return
+			}
+			fmt.Fprintf(os.Stderr, "pig-roam: load failed (%d) for %s: %s\n", loadErr.Code, loadErr.URL, loadErr.Description)
+			mu.Lock()
+			pageReady[w] = false
+			mu.Unlock()
+			sess.setCovered(true)
+			rec.onLoadFailed()
+			detail := loadErr.Description
+			if detail == "" {
+				detail = fmt.Sprintf("Failed to load %s (code %d).", loadErr.URL, loadErr.Code)
+			}
+			page.LoadHTML(buildDesktopCoverHTML("load-failed", "Could not load PiG Roam", detail, baseURL), baseURL)
+		})
+		page.OnRenderProcessGone(func(reason string) {
+			fmt.Fprintf(os.Stderr, "pig-roam: render process gone (%s)\n", reason)
+			mu.Lock()
+			pageReady[w] = false
+			mu.Unlock()
+			sess.setCovered(true)
+			if rec.onCrash() {
+				if err := page.LoadURL(baseURL); err != nil {
+					page.Reload()
+				}
+				return
+			}
+			detail := "The renderer process stopped unexpectedly twice. Reload to resume."
+			if reason != "" {
+				detail = fmt.Sprintf("The renderer process stopped unexpectedly (%s). Reload to resume.", reason)
+			}
+			page.LoadHTML(buildDesktopCoverHTML("crash", "PiG Roam paused to recover", detail, baseURL), baseURL)
+		})
+		page.OnThemeColorChanged(func(c color.NRGBA, ok bool) {
+			if sess.currentAppearance() == "system" {
+				w.SetWindowButtonsTheme(themeSourceForColor(c, ok))
+			}
+		})
+		pushViewportValues := func() {
+			cw, _ := w.ContentSize()
+			_ = piHostBridgeEvent.Emit(w, sess.resizeAndSnapshot(w.IsFullScreen(), float64(cw)))
+		}
+		w.OnResize(pushViewportValues)
+		w.OnEnterFullScreen(pushViewportValues)
+		w.OnLeaveFullScreen(pushViewportValues)
+		offTheme := mygo.Theme.OnUpdated(func() {
+			if sess.currentAppearance() == "system" {
+				syncWindowTheme(w, sess)
+			}
+			dispatchCustomEvent(w, "pig-roam:host-appearance", map[string]any{
+				"isDark": mygo.Theme.IsDark(),
+				"source": string(mygo.Theme.Source()),
+			})
+		})
+		w.OnClosed(func() {
+			offTheme()
+			mu.Lock()
+			delete(pageReady, w)
+			delete(pendingScripts, w)
+			delete(bridgeSessions, w)
+			delete(recoveryStates, w)
+			mu.Unlock()
+		})
+		_ = w.SetIcon(appIconPNG)
+		w.Show()
+		return w
+	}
+
+	ensureMainWindow := func(preferred *mygo.Window) *mygo.Window {
+		if preferred != nil && !preferred.IsDestroyed() {
+			if preferred.IsMinimized() {
+				preferred.Restore()
+			}
+			preferred.Show()
+			preferred.Focus()
+			return preferred
+		}
+		if focused := mygo.FocusedWindow(); focused != nil && !focused.IsDestroyed() {
+			if focused.IsMinimized() {
+				focused.Restore()
+			}
+			focused.Show()
+			focused.Focus()
+			return focused
+		}
+		for _, w := range mygo.Windows() {
+			if w != nil && !w.IsDestroyed() {
+				if w.IsMinimized() {
+					w.Restore()
+				}
+				w.Show()
+				w.Focus()
+				return w
+			}
+		}
+		return openMainWindow()
+	}
+
+	openWorkspaceDialog := func(preferred *mygo.Window) {
+		target := ensureMainWindow(preferred)
+		go func() {
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Parent:    target,
+				Title:     "Open Workspace Folder",
+				Directory: true,
+			})
+			if err != nil || len(paths) == 0 {
+				return
+			}
+			chosen := strings.TrimSpace(paths[0])
+			if chosen == "" {
+				return
+			}
+			detail := map[string]any{"cwd": chosen}
+			if payload, err := json.Marshal(map[string]string{"path": chosen}); err == nil {
+				client := &http.Client{Timeout: 5 * time.Second}
+				resp, err := client.Post(baseURL+"/api/workspace/select", "application/json", bytes.NewReader(payload))
+				if err == nil {
+					defer resp.Body.Close()
+					if body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20)); err == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+						var parsed map[string]any
+						if json.Unmarshal(body, &parsed) == nil {
+							if c, ok := parsed["cwd"].(string); ok && strings.TrimSpace(c) != "" {
+								detail["cwd"] = c
+							}
+							if recent, ok := parsed["recent"]; ok {
+								detail["recent"] = recent
+							}
+						}
+					}
+				}
+			}
+			mygo.RunOnMain(func() {
+				dispatchCustomEvent(ensureMainWindow(target), "pig-roam:workspace-changed", detail)
+			})
+		}()
+	}
+
+	handleDeepLink := func(rawURL string) {
+		link, ok := parsePigDeepLink(rawURL)
+		if !ok {
+			return
+		}
+		mu.Lock()
+		now := time.Now()
+		if link.Raw == lastLinkRaw && now.Sub(lastLinkAt) < 250*time.Millisecond {
+			mu.Unlock()
+			return
+		}
+		lastLinkRaw = link.Raw
+		lastLinkAt = now
+		if !appReady {
+			pendingLinks = append(pendingLinks, link.Raw)
+			mu.Unlock()
+			return
+		}
+		mu.Unlock()
+
+		win := ensureMainWindow(nil)
+		dispatchCustomEvent(win, "pig-roam:deeplink", link)
+	}
+
+	_ = mygo.App.RegisterURLScheme("pig")
+	mygo.App.OnOpenURL(func(rawURL string) {
+		handleDeepLink(rawURL)
+	})
+	mygo.App.OnSecondInstance(func(secondArgs []string, workingDir string) {
+		ensureMainWindow(nil)
+		for _, rawURL := range extractPigDeepLinks(secondArgs) {
+			handleDeepLink(rawURL)
+		}
+	})
+
+	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		if !hasVisibleWindows {
+			openMainWindow()
+		}
+	})
+	mygo.App.WhenReady(func() {
+		_ = mygo.App.Dock.SetIcon(appIconPNG)
+
+		hasWorkspacesPlugin := false
+		for _, p := range rt.Plugins().Plugins {
+			if p.Name == "@pig-roam/workspaces" {
+				hasWorkspacesPlugin = true
+				break
+			}
+		}
+
+		fileSubmenu := []*mygo.MenuItem{
+			{
+				Label:       "New Session",
+				Accelerator: "CmdOrCtrl+N",
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					dispatchCustomEvent(ensureMainWindow(win), "pig-roam:new-session", nil)
+				},
+			},
+			{
+				Label:       "New Durable Session",
+				Accelerator: "CmdOrCtrl+Shift+N",
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					dispatchCustomEvent(ensureMainWindow(win), "pig-roam:new-durable", nil)
+				},
+			},
+		}
+		if hasWorkspacesPlugin {
+			fileSubmenu = append(fileSubmenu, &mygo.MenuItem{
+				Label:       "Open Workspace...",
+				Accelerator: "CmdOrCtrl+O",
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					openWorkspaceDialog(win)
+				},
+			})
+		}
+		fileSubmenu = append(fileSubmenu,
+			&mygo.MenuItem{
+				Label:       "Open Home",
+				Accelerator: "CmdOrCtrl+1",
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					dispatchCustomEvent(ensureMainWindow(win), "pig-roam:navigate", map[string]string{"route": "home"})
+				},
+			},
+			&mygo.MenuItem{
+				Label:       "Open Coding",
+				Accelerator: "CmdOrCtrl+2",
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					dispatchCustomEvent(ensureMainWindow(win), "pig-roam:navigate", map[string]string{"route": "coding"})
+				},
+			},
+			&mygo.MenuItem{
+				Label:       "Open Admin",
+				Accelerator: "CmdOrCtrl+3",
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					dispatchCustomEvent(ensureMainWindow(win), "pig-roam:navigate", map[string]string{"route": "admin"})
+				},
+			},
+			mygo.Separator(),
+			&mygo.MenuItem{Role: mygo.RoleClose},
+		)
+
+		appMenu := mygo.NewMenu([]*mygo.MenuItem{
+			{Role: mygo.RoleAppMenu},
+			{
+				Label:   "File",
+				Submenu: fileSubmenu,
+			},
+			{Role: mygo.RoleEditMenu},
+			{
+				Label: "View",
+				Submenu: []*mygo.MenuItem{
+					{
+						Label:       "Reload",
+						Accelerator: "CmdOrCtrl+R",
+						Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+							target := ensureMainWindow(win)
+							rec := recoveryForWindow(target)
+							if rec.isShowingCover() {
+								rec.startMainLoad()
+								if err := target.Page().LoadURL(baseURL); err != nil {
+									target.Page().Reload()
+								}
+								return
+							}
+							target.Page().Reload()
+						},
+					},
+					{
+						Label:       "Toggle Inspector",
+						Accelerator: "CmdOrCtrl+I",
+						Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+							dispatchCustomEvent(ensureMainWindow(win), "pig-roam:toggle-inspector", nil)
+						},
+					},
+					{
+						Label:       "Toggle Theme",
+						Accelerator: "CmdOrCtrl+Shift+T",
+						Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+							dispatchCustomEvent(ensureMainWindow(win), "pig-roam:toggle-theme", nil)
+						},
+					},
+				},
+			},
+			{Role: mygo.RoleWindowMenu},
+		})
+		mygo.App.SetMenu(appMenu)
+
+		trayItems := []*mygo.MenuItem{
+			{
+				Label: "Show PiG Roam",
+				Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
+					ensureMainWindow(nil)
+				},
+			},
+		}
+		if hasWorkspacesPlugin {
+			trayItems = append(trayItems, &mygo.MenuItem{
+				Label: "Open Workspace...",
+				Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
+					openWorkspaceDialog(nil)
+				},
+			})
+		}
+		trayItems = append(trayItems,
+			&mygo.MenuItem{
+				Label: "Home",
+				Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
+					dispatchCustomEvent(ensureMainWindow(nil), "pig-roam:navigate", map[string]string{"route": "home"})
+				},
+			},
+			&mygo.MenuItem{
+				Label: "Coding",
+				Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
+					dispatchCustomEvent(ensureMainWindow(nil), "pig-roam:navigate", map[string]string{"route": "coding"})
+				},
+			},
+			&mygo.MenuItem{
+				Label: "Admin",
+				Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
+					dispatchCustomEvent(ensureMainWindow(nil), "pig-roam:navigate", map[string]string{"route": "admin"})
+				},
+			},
+			mygo.Separator(),
+			&mygo.MenuItem{
+				Label: "Quit PiG Roam",
+				Click: func(_ *mygo.MenuItem, _ *mygo.Window) {
+					mygo.App.Quit()
+				},
+			},
+		)
+		trayMenu := mygo.NewMenu(trayItems)
+		if tray, err := mygo.NewTray(mygo.TrayOptions{
+			ID:      "pig-roam.tray",
+			Icon:    appIconPNG,
+			ToolTip: "PiG Roam — Pi-in-Go Desktop",
+			Menu:    trayMenu,
+		}); err == nil && tray != nil {
+			mygo.App.OnQuit(func() { tray.Destroy() })
+		}
+
+		openMainWindow()
+
+		mu.Lock()
+		appReady = true
+		queuedLinks := pendingLinks
+		pendingLinks = nil
+		mu.Unlock()
+		for _, rawURL := range queuedLinks {
+			if link, ok := parsePigDeepLink(rawURL); ok {
+				dispatchCustomEvent(ensureMainWindow(nil), "pig-roam:deeplink", link)
+			}
+		}
+	})
+	if err := mygo.App.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "pig-roam: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func originOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+func isSafeExternalURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https":
+		return u.Host != ""
+	case "mailto":
+		return u.Opaque != "" || u.Path != ""
+	default:
+		return false
+	}
+}
+
+type pigDeepLink struct {
+	Raw   string `json:"url"`
+	Route string `json:"route"`
+	Tab   string `json:"tab,omitempty"`
+	ID    string `json:"id,omitempty"`
+}
+
+func parsePigDeepLink(raw string) (pigDeepLink, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return pigDeepLink{}, false
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || !strings.EqualFold(u.Scheme, "pig") {
+		return pigDeepLink{}, false
+	}
+	route := strings.ToLower(strings.TrimSpace(u.Host))
+	if route == "" {
+		return pigDeepLink{}, false
+	}
+	cleanPath := strings.Trim(u.Path, "/")
+	var parts []string
+	if cleanPath != "" {
+		parts = strings.Split(cleanPath, "/")
+		for i := range parts {
+			parts[i] = strings.TrimSpace(parts[i])
+			if parts[i] == "" {
+				return pigDeepLink{}, false
+			}
+		}
+	}
+
+	switch route {
+	case "home", "coding":
+		if len(parts) > 0 {
+			return pigDeepLink{}, false
+		}
+		return pigDeepLink{
+			Raw:   "pig://" + route,
+			Route: route,
+		}, true
+	case "admin":
+		if len(parts) > 1 {
+			return pigDeepLink{}, false
+		}
+		link := pigDeepLink{
+			Raw:   "pig://admin",
+			Route: "admin",
+		}
+		if len(parts) == 1 {
+			link.Tab = parts[0]
+			link.Raw = "pig://admin/" + parts[0]
+		}
+		return link, true
+	case "session", "durable":
+		if len(parts) != 1 {
+			return pigDeepLink{}, false
+		}
+		return pigDeepLink{
+			Raw:   "pig://" + route + "/" + parts[0],
+			Route: route,
+			ID:    parts[0],
+		}, true
+	default:
+		return pigDeepLink{}, false
+	}
+}
+
+func extractPigDeepLinks(args []string) []string {
+	var out []string
+	for _, arg := range args {
+		if link, ok := parsePigDeepLink(arg); ok {
+			out = append(out, link.Raw)
+		}
+	}
+	return out
+}

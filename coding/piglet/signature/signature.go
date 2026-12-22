@@ -117,6 +117,7 @@ func Sign(path string, manifest Manifest, key ed25519.PrivateKey) (Manifest, err
 	block = binary.BigEndian.AppendUint64(block, uint64(len(block)))
 	block = append(block, trailerMagic...)
 	if _, err := file.WriteAt(block, info.Size()); err != nil {
+		_ = file.Truncate(info.Size())
 		return Manifest{}, fmt.Errorf("append Piglet signature block: %w", err)
 	}
 	return manifest, file.Close()

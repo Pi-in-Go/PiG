@@ -182,7 +182,7 @@ class GenPortMapP4Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             main_repo, upstream, piggy, pin = make_fixture(
                 pathlib.Path(tmp),
-                upstream_files=["apps/p4/src/a.ts", "apps/p4/src/b.ts"],
+                upstream_files=["apps/p4/src/a.ts", "apps/p4/src/b.ts", "apps/p4/src/c.ts"],
                 go_files=[],
                 feature_rows=[
                     {
@@ -197,14 +197,23 @@ class GenPortMapP4Tests(unittest.TestCase):
                         "status": "host",
                         "piglet": "github.com/MichaelKinsy/PiG/ai",
                     },
+                    {
+                        "id": "f3",
+                        "upstream": "apps/p4/src/c.ts:1",
+                        "status": "host",
+                        "piglet": "github.com/Pi-in-Go/PiG/coding/piglet/secrets.go:1",
+                    },
                 ],
             )
             (main_repo / "chord" / "nextnode" / "app").mkdir(parents=True)
             (main_repo / "chord" / "nextnode" / "app" / "worker.go").write_text("package app\n", encoding="utf-8")
             (main_repo / "ai").mkdir()
+            (main_repo / "coding" / "piglet").mkdir(parents=True)
+            (main_repo / "coding" / "piglet" / "secrets.go").write_text("package piglet\n", encoding="utf-8")
             rendered = gen.generate(upstream, piggy, pin, repo_root=main_repo)
             self.assertIn("| `apps/p4/src/a.ts` | (not applicable / host-provided) | n/a |", rendered)
             self.assertIn("| `apps/p4/src/b.ts` | (not applicable / host-provided) | n/a |", rendered)
+            self.assertIn("| `apps/p4/src/c.ts` | (not applicable / host-provided) | n/a |", rendered)
 
     def test_go_target_escaping_piggy_via_dotdot_or_symlink_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -347,6 +356,41 @@ class GenPortMapP4Tests(unittest.TestCase):
             self.assertIn("2 inventory rows cite 1 `apps/p4` files absent", rendered)
             self.assertIn("`future`", rendered)
             self.assertIn("2 rows across 1 files", rendered)
+
+    def test_in_tree_app_without_gitlink_generates_deterministic_map(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            main_repo = root / "main"
+            roam_dir = main_repo / "apps" / "pig-roam"
+            upstream_root = main_repo / ".upstream" / "current"
+            pin_file = main_repo / ".upstream" / "pin"
+
+            inv_dir = roam_dir / "docs" / "parity" / "inventory"
+            inv_dir.mkdir(parents=True)
+            (inv_dir / "base.jsonl").write_text(
+                json.dumps({"id": "f1", "upstream": "apps/p4/src/a.ts:1", "status": "ported", "piglet": "cmd/piggy/main.go:1"}) + "\n",
+                encoding="utf-8",
+            )
+            go_target = roam_dir / "cmd" / "pig-roam" / "main.go"
+            go_target.parent.mkdir(parents=True)
+            go_target.write_text("package main\n", encoding="utf-8")
+
+            p = upstream_root / "apps" / "p4" / "src" / "a.ts"
+            p.parent.mkdir(parents=True)
+            p.write_text("export const x = 1\n", encoding="utf-8")
+            pin_file.parent.mkdir(parents=True, exist_ok=True)
+            pin_file.write_text("ref=v1.10.0\ncommit=23b38e60d3506a7fefc2b31db65e680f4d7a8350\n", encoding="utf-8")
+
+            run_git(main_repo, "init", "-q")
+            run_git(main_repo, "config", "user.name", "Fixture")
+            run_git(main_repo, "config", "user.email", "fixture@example.invalid")
+            run_git(main_repo, "add", "-A")
+            run_git(main_repo, "-c", "commit.gpgsign=false", "commit", "-qm", "init in-tree")
+
+            rendered = gen.generate(upstream_root, roam_dir, pin_file, repo_root=main_repo)
+            self.assertIn("- **PiG Roam app path:** `apps/pig-roam/` (in-tree)", rendered)
+            self.assertIn("| `apps/p4/src/a.ts` | `apps/pig-roam/cmd/pig-roam/main.go` | ✅ |", rendered)
+            self.assertIn("| upstream | pig-roam | status |", rendered)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,358 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestSlice8AllWave8PackagesWiredAndHardened(t *testing.T) {
+	// Plant synthetic secret canary env vars to verify zero env/secret leakage in Slice 8 routes.
+	const (
+		canaryOpenAI    = "sk-canary-openai-secret-99182"
+		canaryAnthropic = "sk-ant-canary-secret-44109"
+	)
+	t.Setenv("OPENAI_API_KEY", canaryOpenAI)
+	t.Setenv("ANTHROPIC_API_KEY", canaryAnthropic)
+
+	srv, err := New(Config{
+		Host:        "127.0.0.1",
+		Port:        0,
+		AllowRemote: true,
+		CWD:         t.TempDir(),
+		HomeDir:     t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	h := srv.Handler()
+	baseURL := "http://127.0.0.1:8080"
+
+	checkNoSecrets := func(t *testing.T, route, body string) {
+		t.Helper()
+		for _, secret := range []string{canaryOpenAI, canaryAnthropic, "99182", "44109"} {
+			if strings.Contains(body, secret) {
+				t.Fatalf("%s leaked canary secret %q: %s", route, secret, body)
+			}
+		}
+	}
+
+	// 1. GET /api/p4/things/summary (AudienceSignedIn)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/things/summary?label=Project&kinds=pi.things.workspace,pi.sessions.session", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/things/summary = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var thingsResp struct {
+		Plugin           string `json:"plugin"`
+		ManageCount      int    `json:"manageCount"`
+		PageMessageCount int    `json:"pageMessageCount"`
+		Rungs            []any  `json:"rungs"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &thingsResp); err != nil {
+		t.Fatalf("unmarshal things summary: %v", err)
+	}
+	if thingsResp.Plugin != "pi.things" || thingsResp.ManageCount != 5 || len(thingsResp.Rungs) != 4 || thingsResp.PageMessageCount == 0 {
+		t.Fatalf("unexpected things summary: %+v", thingsResp)
+	}
+
+	// 2. GET /api/p4/api-v1/info (AudienceSignedIn)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/api-v1/info?width=600&view=things.what&folder=/repo", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/api-v1/info = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var apiResp struct {
+		APIName              string `json:"apiName"`
+		APIVersion           string `json:"apiVersion"`
+		IsNarrowViewport     bool   `json:"isNarrowViewport"`
+		ViewIDValid          bool   `json:"viewIDValid"`
+		FolderPathValid      bool   `json:"folderPathValid"`
+		BuiltInProviderCount int    `json:"builtInProviderCount"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &apiResp); err != nil {
+		t.Fatalf("unmarshal api-v1 info: %v", err)
+	}
+	if apiResp.APIName != "@earendil-works/p4" || apiResp.APIVersion != "v1" || !apiResp.IsNarrowViewport || !apiResp.ViewIDValid || !apiResp.FolderPathValid || apiResp.BuiltInProviderCount == 0 {
+		t.Fatalf("unexpected api-v1 info: %+v", apiResp)
+	}
+	// Invalid width rejected with 400.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/api-v1/info?width=-5", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("GET /api/p4/api-v1/info invalid width = %d, want 400", rec.Code)
+	}
+
+	// 3. GET /api/p4/core/daemons (AudienceOwner)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/core/daemons", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/core/daemons = %d body=%s", rec.Code, rec.Body.String())
+	}
+	checkNoSecrets(t, "/api/p4/core/daemons", rec.Body.String())
+	var coreResp struct {
+		InstallableCount int      `json:"installableCount"`
+		CodingTools      []string `json:"codingTools"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &coreResp); err != nil {
+		t.Fatalf("unmarshal core daemons: %v", err)
+	}
+	if coreResp.InstallableCount != 8 || len(coreResp.CodingTools) != 4 {
+		t.Fatalf("unexpected core daemons: %+v", coreResp)
+	}
+
+	// 4. GET /api/p4/harness/tools (AudienceOwner)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/harness/tools?allow=read,bash&checkTool=read", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/harness/tools = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var harnessResp struct {
+		Plugin               string   `json:"plugin"`
+		ReplyTool            string   `json:"replyTool"`
+		SubagentTool         string   `json:"subagentTool"`
+		AllowedCleared       bool     `json:"allowedCleared"`
+		AllowedToolNames     []string `json:"allowedToolNames"`
+		CheckedToolRefusal   string   `json:"checkedToolRefusal"`
+		ReplyExtensionActive bool     `json:"replyExtensionActive"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &harnessResp); err != nil {
+		t.Fatalf("unmarshal harness tools: %v", err)
+	}
+	if harnessResp.Plugin != "p4.harness" || harnessResp.ReplyTool != "reply" || harnessResp.SubagentTool != "subagent" || harnessResp.AllowedCleared || !harnessResp.ReplyExtensionActive || harnessResp.CheckedToolRefusal != "" {
+		t.Fatalf("unexpected harness tools: %+v", harnessResp)
+	}
+
+	// 5. GET & POST /api/p4/sessions/naming (AudienceOwner, guardMutation on POST)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/sessions/naming?said=Hello%20%20world&attention=working&ageMs=120000", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/sessions/naming = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var namingGet struct {
+		Plugin     string `json:"plugin"`
+		Name       string `json:"name"`
+		Status     string `json:"status"`
+		HasTimeAgo bool   `json:"hasTimeAgo"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &namingGet); err != nil {
+		t.Fatalf("unmarshal sessions naming GET: %v", err)
+	}
+	if namingGet.Plugin != "pi.sessions" || namingGet.Name != "Hello world" || namingGet.Status != "working" || !namingGet.HasTimeAgo {
+		t.Fatalf("unexpected sessions naming GET: %+v", namingGet)
+	}
+
+	readAt := int64(1000)
+	answeredAt := int64(2000)
+	ageMs := int64(60000)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, postLoopbackJSON(baseURL, "/api/p4/sessions/naming", map[string]any{
+		"said":       "  Fix\tbuild\nnow  ",
+		"readAt":     readAt,
+		"answeredAt": answeredAt,
+		"ageMs":      ageMs,
+		"locale":     "en",
+	}, baseURL))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/p4/sessions/naming = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var namingPost struct {
+		Name   string `json:"name"`
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &namingPost); err != nil {
+		t.Fatalf("unmarshal sessions naming POST: %v", err)
+	}
+	if namingPost.Name != "Fix build now" || namingPost.Status != "unread" {
+		t.Fatalf("unexpected sessions naming POST: %+v", namingPost)
+	}
+	// Empty said -> 400; foreign Origin -> 403.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, postLoopbackJSON(baseURL, "/api/p4/sessions/naming", map[string]any{"said": "   "}, baseURL))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty said POST /api/p4/sessions/naming = %d, want 400", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, postLoopbackJSON(baseURL, "/api/p4/sessions/naming", map[string]any{"said": "hello"}, "https://evil.example"))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("foreign Origin POST /api/p4/sessions/naming = %d, want 403", rec.Code)
+	}
+
+	// 6. GET /api/p4/providers/offers (AudienceOwner)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/providers/offers?q=claude", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/providers/offers = %d body=%s", rec.Code, rec.Body.String())
+	}
+	checkNoSecrets(t, "/api/p4/providers/offers", rec.Body.String())
+	var provResp struct {
+		Plugin            string `json:"plugin"`
+		BuiltInCount      int    `json:"builtInCount"`
+		SampleOffersMatch bool   `json:"sampleOffersMatch"`
+		SecretsIncluded   bool   `json:"secretsIncluded"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &provResp); err != nil {
+		t.Fatalf("unmarshal providers offers: %v", err)
+	}
+	if provResp.Plugin != "pi.providers" || provResp.BuiltInCount != 43 || !provResp.SampleOffersMatch || provResp.SecretsIncluded {
+		t.Fatalf("unexpected providers offers: %+v", provResp)
+	}
+
+	// 7. GET /api/p4/secrets/vault-selection (AudienceOwner)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/secrets/vault-selection", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/secrets/vault-selection = %d body=%s", rec.Code, rec.Body.String())
+	}
+	checkNoSecrets(t, "/api/p4/secrets/vault-selection", rec.Body.String())
+	var secResp struct {
+		Plugin              string `json:"plugin"`
+		SelectionValid      bool   `json:"selectionValid"`
+		SecretValuesExposed bool   `json:"secretValuesExposed"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &secResp); err != nil {
+		t.Fatalf("unmarshal secrets vault-selection: %v", err)
+	}
+	if secResp.Plugin != "pi.secrets" || !secResp.SelectionValid || secResp.SecretValuesExposed {
+		t.Fatalf("unexpected secrets vault-selection: %+v", secResp)
+	}
+
+	// 8. GET /api/p4/host-bridge/spec (AudienceSignedIn)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/host-bridge/spec?routeKey=/w/pi/view/things.what", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/host-bridge/spec = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var hbResp struct {
+		Plugin           string `json:"plugin"`
+		Spec             string `json:"spec"`
+		HostMessageCount int    `json:"hostMessageCount"`
+		PageMessageCount int    `json:"pageMessageCount"`
+		RouteKeyCount    int    `json:"routeKeyCount"`
+		TraceCount       int    `json:"traceCount"`
+		WindowTraceCount int    `json:"windowTraceCount"`
+		RouteKeyValid    bool   `json:"routeKeyValid"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &hbResp); err != nil {
+		t.Fatalf("unmarshal host-bridge spec: %v", err)
+	}
+	if hbResp.Plugin != "pi.host-bridge" || hbResp.Spec != "ERNDL-1474" || hbResp.HostMessageCount != 38 || hbResp.PageMessageCount != 50 || hbResp.RouteKeyCount != 19 || hbResp.TraceCount != 21 || hbResp.WindowTraceCount != 47 || !hbResp.RouteKeyValid {
+		t.Fatalf("unexpected host-bridge spec: %+v", hbResp)
+	}
+
+	// 9. GET /api/p4/environments/local (AudienceOwner)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/environments/local", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/environments/local = %d body=%s", rec.Code, rec.Body.String())
+	}
+	checkNoSecrets(t, "/api/p4/environments/local", rec.Body.String())
+	var envResp struct {
+		Plugin         string `json:"plugin"`
+		ThisDeviceKind string `json:"thisDeviceKind"`
+		LocalModeValid bool   `json:"localModeValid"`
+		EnvVarsDumped  bool   `json:"envVarsDumped"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envResp); err != nil {
+		t.Fatalf("unmarshal environments local: %v", err)
+	}
+	if envResp.Plugin != "pi.environments" || envResp.ThisDeviceKind != "pi.environments.this-device" || !envResp.LocalModeValid || envResp.EnvVarsDumped {
+		t.Fatalf("unexpected environments local: %+v", envResp)
+	}
+
+	// 10. GET /api/p4/backup/commands (AudienceOwner)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/backup/commands", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/backup/commands = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var bkpResp struct {
+		Plugin       string   `json:"plugin"`
+		CommandCount int      `json:"commandCount"`
+		Commands     []string `json:"commands"`
+		ChunkBytes   int      `json:"chunkBytes"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &bkpResp); err != nil {
+		t.Fatalf("unmarshal backup commands: %v", err)
+	}
+	if bkpResp.Plugin != "pi.backup" || bkpResp.CommandCount != 3 || bkpResp.ChunkBytes != 1024*1024 {
+		t.Fatalf("unexpected backup commands: %+v", bkpResp)
+	}
+
+	// 11. GET /api/p4/subagents/tasks (AudienceOwner)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/subagents/tasks?action=spawn&name=researcher", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/subagents/tasks = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var subResp struct {
+		Plugin           string `json:"plugin"`
+		ToolName         string `json:"toolName"`
+		MessageCount     int    `json:"messageCount"`
+		HostTopLevel     bool   `json:"hostTopLevel"`
+		AgentCount       int    `json:"agentCount"`
+		CardWordsVerbKey string `json:"cardWordsVerbKey"`
+		CardWordsName    string `json:"cardWordsName"`
+		CardWordsSpawn   bool   `json:"cardWordsSpawn"`
+		LegacyMigration  struct {
+			OK    bool   `json:"ok"`
+			Name  string `json:"name"`
+			Phase string `json:"phase"`
+		} `json:"legacyMigration"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &subResp); err != nil {
+		t.Fatalf("unmarshal subagents tasks: %v", err)
+	}
+	if subResp.Plugin != "pi.subagents" || subResp.ToolName != "subagent" || subResp.MessageCount != 35 || !subResp.HostTopLevel || subResp.AgentCount != 1 || subResp.CardWordsVerbKey != "spawned" || subResp.CardWordsName != "researcher" || !subResp.CardWordsSpawn || !subResp.LegacyMigration.OK {
+		t.Fatalf("unexpected subagents tasks: %+v", subResp)
+	}
+
+	// 12. GET /api/p4/sign-in/summary (AudienceSignedIn)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/sign-in/summary", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/p4/sign-in/summary = %d body=%s", rec.Code, rec.Body.String())
+	}
+	checkNoSecrets(t, "/api/p4/sign-in/summary", rec.Body.String())
+	var signInResp struct {
+		Plugin        string `json:"plugin"`
+		TokensExposed bool   `json:"tokensExposed"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &signInResp); err != nil {
+		t.Fatalf("unmarshal sign-in summary: %v", err)
+	}
+	if signInResp.Plugin != "pi.sign-in" || signInResp.TokensExposed {
+		t.Fatalf("unexpected sign-in summary: %+v", signInResp)
+	}
+
+	// 13. Remote unauthenticated requests rejected with 401 across ALL Slice 8 routes.
+	routes := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/p4/things/summary"},
+		{http.MethodGet, "/api/p4/api-v1/info"},
+		{http.MethodGet, "/api/p4/core/daemons"},
+		{http.MethodGet, "/api/p4/harness/tools"},
+		{http.MethodGet, "/api/p4/sessions/naming"},
+		{http.MethodPost, "/api/p4/sessions/naming"},
+		{http.MethodGet, "/api/p4/providers/offers"},
+		{http.MethodGet, "/api/p4/secrets/vault-selection"},
+		{http.MethodGet, "/api/p4/host-bridge/spec"},
+		{http.MethodGet, "/api/p4/environments/local"},
+		{http.MethodGet, "/api/p4/backup/commands"},
+		{http.MethodGet, "/api/p4/subagents/tasks"},
+		{http.MethodGet, "/api/p4/sign-in/summary"},
+	}
+	for _, rt := range routes {
+		rec = httptest.NewRecorder()
+		req := httptest.NewRequest(rt.method, baseURL+rt.path, nil)
+		req.RemoteAddr = "198.51.100.10:50000"
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("remote unauth %s %s = %d, want 401", rt.method, rt.path, rec.Code)
+		}
+	}
+}

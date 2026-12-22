@@ -31,7 +31,7 @@ Package scope, one line each:
 - `packages/evals` is the evaluation tooling and `packages/telemetry` is the standalone telemetry library.
 - `packages/schema` is the eval-free JSON Schema validator (drafts 2020-12 and 7, compiled to closures); the Go package is `schema` (with `schema/formats`).
 
-Outside the packages: `apps/p2` is ported on its own line; `apps/p2-mac` is `p2`'s native macOS app (outside 0.8.0, alongside `apps/p2`); `apps/p4` is ported through the `apps/piggy/` git submodule (`Pi-in-Go/piggy`) and its file-level port map lives in [`docs/parity/PORT_MAP_P4.md`](PORT_MAP_P4.md), generated from `apps/piggy/docs/parity/inventory/*.jsonl` by `automation/gen/gen-port-map-p4.py`; `apps/p4-mac` and `apps/p4-windows` are `p4`'s native macOS and Windows wrappers (tracked alongside `apps/p4`). `make port-map-drift` checks both `docs/parity/PORT_MAP.md` for packages and `docs/parity/PORT_MAP_P4.md` for `apps/p4`, and fails when the mirror holds a directory under `apps/` that this paragraph and `APPS` in `automation/ci/check-port-map-drift.py` do not name.
+Outside the packages: `apps/p2` is ported on its own line; `apps/p2-mac` is `p2`'s native macOS app (outside 0.8.0, alongside `apps/p2`); `apps/p4` is ported through the in-tree `apps/pig-roam/` app (`PiG Roam`) and its file-level port map lives in [`docs/parity/PORT_MAP_P4.md`](PORT_MAP_P4.md), generated from `apps/pig-roam/docs/parity/inventory/*.jsonl` by `automation/gen/gen-port-map-p4.py`; `apps/p4-mac` and `apps/p4-windows` are `p4`'s native macOS and Windows wrappers (tracked alongside `apps/p4`). `make port-map-drift` checks both `docs/parity/PORT_MAP.md` for packages and `docs/parity/PORT_MAP_P4.md` for `apps/p4`, and fails when the mirror holds a directory under `apps/` that this paragraph and `APPS` in `automation/ci/check-port-map-drift.py` do not name.
 
 The drift gate also rejects explicit production comments claiming to port an
 upstream file while its row remains not-started, deferred, or n/a. Such conflicts
@@ -749,7 +749,7 @@ The tmux scenario harness cannot drive a Windows `.exe`. Windows verification re
 | `packages/codemode/src/cloudflare.ts` | `codemode/cloudflare/cloudflare.go (QuickJSWasm, CreateInlineSandbox, SandboxDurableObject); durable/core/host/cf/src/codemode/ (the Worker module and the Durable Object class)` | ✅ |
 | `packages/codemode/src/declarations.ts` | `codemode/declarations.go (SchemaToType, RenderToolSignature, RenderToolSample, RenderDeclarations; resolveSchemaRef: the segment walk is internal/schemaref, which tool search shares so a pig_strip_codemode build links neither codemode nor wazero for it; a $ref with malformed percent-encoding renders as `unknown`); TestSchemaToTypeMatchesPi, TestToolSignatureAndSampleMatchPi and TestRenderDeclarationsMatchesPi compare Pi's declarations.js on a deterministic corpus and seeded-random schemas (codemode/testdata/upstream-oracle.mjs), and every declarations.test.ts case is ported (test-mapping-v1.0.4.json)` | ✅ |
 | `packages/codemode/src/discovery.ts` | `codemode/discovery.go` | ✅ |
-| `packages/codemode/src/ranking.ts` | `codemode/ranking.go` | ✅ |
+| `packages/codemode/src/ranking.ts` | `codemode/ranking.go`, `internal/toolcatalog/ranking.go` | ✅ |
 | `packages/codemode/src/names.ts` | `codemode/names.go`, `codemode/identifier.go` | 🟡 |
 | `packages/codemode/src/index.ts` | `(Go has no barrel exports: the exports are the codemode package)` | n/a |
 | `packages/codemode/src/portable.ts` | `(Go has no barrel exports: the exports are the codemode package)` | n/a |

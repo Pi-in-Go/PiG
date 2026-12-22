@@ -1,0 +1,404 @@
+# SPDX-License-Identifier: MIT
+
+name: PiG Roam Release Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without leading v (for tag apps/pig-roam/v<version>)
+        type: string
+        required: true
+      require_signing:
+        description: Require Apple notarization and Azure Artifact Signing
+        type: boolean
+        default: false
+      draft:
+        description: Create a draft for an existing matching apps/pig-roam/v* tag; otherwise only retain artifacts
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pig-roam-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  TAG_PREFIX: apps/pig-roam/v
+  GOWORK: 'off'
+
+jobs:
+  source:
+    name: Freeze source archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.archive.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: archive
+        name: Freeze the dispatch commit for apps/pig-roam
+        env:
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]]
+          tag="refs/tags/${TAG_PREFIX}${VERSION}"
+          [[ "$GITHUB_REF" == "$tag" || ( "$GITHUB_REF" == refs/heads/main && "$DRAFT" == false ) ]]
+          mkdir out
+          archive="out/pig-roam-$VERSION-source.tar.gz"
+          git archive --format=tar.gz --prefix="pig-roam-$VERSION-source/" -o "$archive" "$GITHUB_SHA:apps/pig-roam"
+          python3 apps/pig-roam/automation/release/candidate.py package "$VERSION" source
+          echo "digest=$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pig-roam-raw-source
+          path: out/
+          if-no-files-found: error
+
+  build:
+    name: Build (${{ matrix.os }}/${{ matrix.arch }})
+    needs: source
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: darwin, arch: arm64, runner: macos-15}
+          - {os: darwin, arch: amd64, runner: macos-15}
+          - {os: windows, arch: amd64, runner: windows-latest}
+          - {os: windows, arch: arm64, runner: windows-latest}
+          - {os: linux, arch: amd64, runner: ubuntu-24.04}
+          - {os: linux, arch: arm64, runner: ubuntu-24.04}
+          - {os: android, arch: arm64, runner: ubuntu-24.04}
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ (matrix.os == 'windows' || matrix.os == 'darwin') && 'signing' || 'candidate' }}
+    env:
+      TARGET: ${{ matrix.os }}-${{ matrix.arch }}
+      TARGET_OS: ${{ matrix.os }}
+      TARGET_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: .go-version
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pig-roam-raw-source
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Verify and extract the exact source artifact
+        env:
+          EXPECTED: ${{ needs.source.outputs.digest }}
+        shell: python
+        run: |
+          import hashlib, os, tarfile
+          path = 'pig-roam-' + os.environ['VERSION'] + '-source.tar.gz'
+          with open(path, 'rb') as f:
+              if hashlib.file_digest(f, 'sha256').hexdigest() != os.environ['EXPECTED']:
+                  raise SystemExit('source checksum mismatch')
+          with tarfile.open(path) as tar:
+              tar.extractall(filter='data')
+          os.rename(path.removesuffix('.tar.gz'), 'src')
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - name: Build binaries from the extracted tree
+        working-directory: src
+        shell: bash
+        run: python automation/release/build.py build "$TARGET_OS" "$TARGET_ARCH" "$VERSION" "$GITHUB_SHA"
+
+      - name: Sign staged executables and package the Mac app (PiGRoam.app)
+        if: matrix.os == 'darwin'
+        uses: ./src/.github/actions/sign # zizmor: ignore[self-repository] archive extracts apps/pig-roam into ./src; check-compliance.py requires ./ local action syntax
+        with:
+          stage: src/stage
+          platform: darwin
+          required: ${{ inputs.require_signing }}
+        env:
+          APPLE_DEVELOPER_CERT_P12_B64: ${{ secrets.APPLE_DEVELOPER_CERT_P12_B64 }}
+          APPLE_DEVELOPER_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_CERT_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_P8_B64: ${{ secrets.APPLE_API_KEY_P8_B64 }}
+
+      - name: Sign staged Windows executables
+        if: matrix.os == 'windows'
+        uses: ./src/.github/actions/sign # zizmor: ignore[self-repository] archive extracts apps/pig-roam into ./src; check-compliance.py requires ./ local action syntax
+        with:
+          stage: src/stage
+          platform: windows
+          required: ${{ inputs.require_signing }}
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_CERT_PROFILE: ${{ secrets.AZURE_SIGNING_CERT_PROFILE }}
+
+      - name: Install the verified NSIS distribution
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP nsis.zip
+          Invoke-WebRequest https://github.com/egoist/mygo/releases/download/nsis-3.13/nsis-3.13.zip -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8') {
+            throw 'NSIS digest mismatch'
+          }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/nsis"
+
+      - name: Package the signed Windows payload
+        if: matrix.os == 'windows'
+        working-directory: src
+        shell: bash
+        run: python automation/release/build.py installer windows "$TARGET_ARCH" "$VERSION" "$GITHUB_SHA"
+
+      - name: Sign the Windows installer
+        if: matrix.os == 'windows'
+        uses: ./src/.github/actions/sign # zizmor: ignore[self-repository] archive extracts apps/pig-roam into ./src; check-compliance.py requires ./ local action syntax
+        with:
+          stage: src/installer
+          platform: windows
+          required: ${{ inputs.require_signing }}
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_CERT_PROFILE: ${{ secrets.AZURE_SIGNING_CERT_PROFILE }}
+
+      - name: Archive final bytes
+        working-directory: src
+        shell: bash
+        run: python automation/release/candidate.py package "$VERSION" "$TARGET"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pig-roam-raw-${{ env.TARGET }}
+          path: src/out/
+          if-no-files-found: error
+
+  evidence:
+    name: Evidence (${{ matrix.target }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [source, darwin-amd64, darwin-arm64, linux-amd64, linux-arm64, windows-amd64, windows-arm64, android-arm64]
+    env:
+      TARGET: ${{ matrix.target }}
+      PREFIX: out/pig-roam-${{ inputs.version }}-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pig-roam-raw-${{ matrix.target }}
+          path: out
+
+      - run: python apps/pig-roam/automation/release/candidate.py extract "$VERSION" "$TARGET"
+
+      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          path: scan
+          format: spdx-json
+          output-file: ${{ env.PREFIX }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          path: scan
+          format: cyclonedx-json
+          output-file: ${{ env.PREFIX }}.cyclonedx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - run: |
+          python apps/pig-roam/automation/release/validate-sbom.py --root scan --spdx "$PREFIX.spdx.json" \
+            --cyclonedx "$PREFIX.cyclonedx.json" --licenses "$PREFIX.licenses.csv" --out "$PREFIX.inventory.json"
+
+      - uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        with:
+          sbom: ${{ env.PREFIX }}.spdx.json
+          output-format: sarif
+          output-file: ${{ env.PREFIX }}.grype.sarif
+          severity-cutoff: high
+          only-fixed: false
+          fail-build: true
+
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: out/CHECKSUMS
+
+      - run: python apps/pig-roam/automation/release/candidate.py bundle "$VERSION" "$TARGET"
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+
+      # Preserve diagnosis even when Grype fails. Assembly still requires success.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pig-roam-candidate-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+
+  smoke:
+    name: Smoke (${{ matrix.target }})
+    needs: build
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, target: linux-amd64}
+          - {runner: macos-15, target: darwin-arm64}
+          - {runner: windows-latest, target: windows-amd64}
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pig-roam-raw-${{ matrix.target }}
+          path: out
+
+      - id: input
+        shell: bash
+        run: python apps/pig-roam/automation/release/candidate.py extract "$VERSION" "$TARGET"
+
+      - shell: bash
+        env:
+          ARCHIVE: ${{ steps.input.outputs.archive }}
+        run: python apps/pig-roam/automation/release/smoke.py "$ARCHIVE" "$VERSION" "$GITHUB_SHA"
+
+  assemble:
+    name: Assemble & seal release packet
+    needs: [evidence, smoke]
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pig-roam-candidate-*
+          path: inputs
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - run: python3 apps/pig-roam/automation/release/candidate.py assemble "$VERSION"
+
+      - name: Sign and verify update manifest when configured
+        env:
+          PIG_ROAM_UPDATE_SIGNING_KEY: ${{ secrets.PIG_ROAM_UPDATE_SIGNING_KEY }}
+        run: node apps/pig-roam/automation/release/sign-update.mjs
+
+      - id: seal
+        working-directory: release
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          sha256sum -- * > "$RUNNER_TEMP/EVIDENCE-SHA256SUMS"
+          mv "$RUNNER_TEMP/EVIDENCE-SHA256SUMS" .
+          sha256sum -c EVIDENCE-SHA256SUMS
+          echo "digest=$(sha256sum EVIDENCE-SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pig-roam-release-packet
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    name: Create draft release
+    if: inputs.draft
+    needs: assemble
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pig-roam-release-packet
+          path: release
+
+      - name: Verify sealed packet before granting the release token
+        working-directory: release
+        env:
+          DIGEST: ${{ needs.assemble.outputs.digest }}
+        run: |
+          set -euo pipefail
+          echo "$DIGEST  EVIDENCE-SHA256SUMS" | sha256sum -c -
+          sha256sum -c EVIDENCE-SHA256SUMS
+          sha256sum -c SHA256SUMS
+          diff <(cut -c67- EVIDENCE-SHA256SUMS | sort) <(printf '%s\n' * | grep -vx EVIDENCE-SHA256SUMS | sort)
+
+      - name: Create a draft only for the original tag and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${TAG_PREFIX}${VERSION}"
+          [[ "$GITHUB_REF" == "refs/tags/$tag" ]]
+          encoded_tag="$(jq -rn --arg t "$tag" '$t | @uri')"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$encoded_tag" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$tag" release/* -R "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes --title "PiG Roam v$VERSION"

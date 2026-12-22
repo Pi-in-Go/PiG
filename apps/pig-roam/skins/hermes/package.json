@@ -1,0 +1,7 @@
+{
+  "name": "@pig-roam/skin-hermes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unofficial look-alike skin of the Hermes Desktop GUI layout for PiG Roam, bound to the pig-hermes harness"
+}

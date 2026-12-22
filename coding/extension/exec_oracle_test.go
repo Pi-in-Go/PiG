@@ -269,17 +269,32 @@ func validTruncatedCode(script string, code int) bool {
 	return code == 1 || code == 141 || code == 143
 }
 
+// validPiTruncatedCode extends validTruncatedCode for Pi alone: on Windows, MSYS2 sh
+// can observe a broken pipe before TerminateProcess runs and report raw wait status
+// 3328 (SIGPIPE << 8). PiG kills before closing pipes on Windows, so 3328 stays
+// rejected for PiG to catch kill-before-close ordering regressions.
+func validPiTruncatedCode(goos, script string, code int) bool {
+	if goos == "windows" && code == 3328 {
+		return true
+	}
+	return validTruncatedCode(script, code)
+}
+
 // truncatedCodeFaults checks that every exit code reported by PiG and Pi for the truncated runs of script belongs to
 // the contract-defined valid set, without asserting any rate or majority of the race between exit, SIGPIPE and SIGTERM.
 // The deterministic close-before-signal order is pinned separately by execOrderScenarios (ExactCode: true) and
 // TestExecCommandClosesBothPipesBeforeItSignalsAtTheCap.
 func truncatedCodeFaults(script string, pig, pi codeCounts) []string {
+	return truncatedCodeFaultsForOS(runtime.GOOS, script, pig, pi)
+}
+
+func truncatedCodeFaultsForOS(goos, script string, pig, pi codeCounts) []string {
 	var faults []string
 	if pig.runs() == 0 {
 		faults = append(faults, "Pig produced no truncated runs")
 	}
 	for _, code := range slices.Sorted(maps.Keys(pi)) {
-		if !validTruncatedCode(script, code) {
+		if !validPiTruncatedCode(goos, script, code) {
 			faults = append(faults, fmt.Sprintf("Pi reports %d, outside the valid truncated code set", code))
 		}
 	}
@@ -289,6 +304,85 @@ func truncatedCodeFaults(script string, pig, pi codeCounts) []string {
 		}
 	}
 	return faults
+}
+
+func TestTruncatedCodeFaultsAllows3328OnlyForPiOnWindows(t *testing.T) {
+	cases := []struct {
+		name      string
+		goos      string
+		script    string
+		pig       codeCounts
+		pi        codeCounts
+		wantFault bool
+	}{
+		{
+			name:      "windows allows 3328 for Pi",
+			goos:      "windows",
+			script:    "yes",
+			pig:       codeCounts{143: 1},
+			pi:        codeCounts{3328: 1},
+			wantFault: false,
+		},
+		{
+			name:      "windows allows 3328 for Pi on socket reset script",
+			goos:      "windows",
+			script:    execSocketResetScript,
+			pig:       codeCounts{143: 1},
+			pi:        codeCounts{3328: 1},
+			wantFault: false,
+		},
+		{
+			name:      "windows rejects 3328 for PiG",
+			goos:      "windows",
+			script:    "yes",
+			pig:       codeCounts{3328: 1},
+			pi:        codeCounts{143: 1},
+			wantFault: true,
+		},
+		{
+			name:      "windows rejects 3328 for PiG on socket reset script",
+			goos:      "windows",
+			script:    execSocketResetScript,
+			pig:       codeCounts{3328: 1},
+			pi:        codeCounts{143: 1},
+			wantFault: true,
+		},
+		{
+			name:      "linux rejects 3328 for Pi",
+			goos:      "linux",
+			script:    "yes",
+			pig:       codeCounts{143: 1},
+			pi:        codeCounts{3328: 1},
+			wantFault: true,
+		},
+		{
+			name:      "darwin rejects 3328 for Pi",
+			goos:      "darwin",
+			script:    "yes",
+			pig:       codeCounts{143: 1},
+			pi:        codeCounts{3328: 1},
+			wantFault: true,
+		},
+		{
+			name:      "linux rejects 3328 for PiG",
+			goos:      "linux",
+			script:    "yes",
+			pig:       codeCounts{3328: 1},
+			pi:        codeCounts{143: 1},
+			wantFault: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			faults := truncatedCodeFaultsForOS(tc.goos, tc.script, tc.pig, tc.pi)
+			if tc.wantFault && len(faults) == 0 {
+				t.Fatalf("expected fault for goos=%s script=%q pig=%v pi=%v, got none", tc.goos, tc.script, tc.pig, tc.pi)
+			}
+			if !tc.wantFault && len(faults) != 0 {
+				t.Fatalf("expected no faults for goos=%s script=%q pig=%v pi=%v, got %v", tc.goos, tc.script, tc.pig, tc.pi, faults)
+			}
+		})
+	}
 }
 
 // execTruncatedRounds is how many rounds the execTruncatedRuns runs of a row are taken in. A round runs its share of every row through Pi, in one Node

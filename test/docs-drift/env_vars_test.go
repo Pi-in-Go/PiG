@@ -37,8 +37,8 @@ func readEnvNames(t *testing.T) map[string]bool {
 			switch d.Name() {
 			case ".upstream", ".git", "node_modules", "target", "bin":
 				return filepath.SkipDir
-			case "piggy":
-				if path == filepath.Join(root, "apps", "piggy") {
+			case "pig-roam":
+				if path == filepath.Join(root, "apps", "pig-roam") {
 					return filepath.SkipDir
 				}
 			}

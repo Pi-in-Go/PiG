@@ -85,9 +85,11 @@ func NewSessionManagerWithDir(cwd, dir string) *SessionManager {
 // (falling back to AgentDir() when empty). An explicit dir equal to that default counts as default storage.
 func NewSessionManagerWithAgentDir(cwd, dir, agentDir string) *SessionManager {
 	resolvedCWD := managerCWD(cwd)
-	defaultDir := defaultSessionDir(resolvedCWD)
+	var defaultDir string
 	if agentDir != "" {
 		defaultDir = GetDefaultSessionDirPath(resolvedCWD, agentDir)
+	} else {
+		defaultDir = defaultSessionDir(resolvedCWD)
 	}
 	custom := resolveCustomSessionDir(dir, defaultDir)
 	effectiveDir := defaultDir
