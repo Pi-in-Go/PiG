@@ -150405,6 +150405,17 @@
       "shapeHash": "sha256:db13b7b2950259a9de837ccf1a6956263d72a2336ab64c49614b3881a676484c"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#RequestPayload.hasSegment",
+      "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
+      "name": "RequestPayload.hasSegment",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() bool"
+      },
+      "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#RequestPrepareArguments",
       "package": "github.com/Pi-in-Go/PiG/coding/extension/host/subprocess",
       "name": "RequestPrepareArguments",
