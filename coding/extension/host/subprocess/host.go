@@ -516,6 +516,8 @@ type Host struct {
 	acceptGate acceptGateFunc
 	// deathGate is a test seam over the two observations of a process's end (deathGateFunc). Production leaves it nil.
 	deathGate deathGateFunc
+	// liveness is a test seam over the heartbeat of the connections this Host opens. Production leaves it zero: the defaults of newConnWithOptions.
+	liveness connOptions
 
 	runtimeDrainHandler func()
 	// runtimeLoopDrainHandler is the process-owner callback for a drained loop alone (SetRuntimeLoopDrainHandler). loopDrainActed records that the drained loop was handed to the handlers: once. Both are guarded by h.mu. loopDrainPending is set once a Node process with a pending handler reported its loop drained (runtime_drained): from then on the host evaluates whether any runtime still holds the loop (evaluateLoopDrain).
@@ -3870,7 +3872,7 @@ func (h *Host) acceptExtConn(ctx context.Context, cancel context.CancelFunc, me 
 // in-process load paths.
 func (h *Host) adoptConn(ctx context.Context, me *managedExt, rawConn net.Conn, extCtx context.Context, cancel context.CancelFunc, isRestart bool) (*extension.Extension, error) {
 	// Wrap in managed connection.
-	conn := NewConn(me.config.Name, rawConn)
+	conn := newConnWithOptions(me.config.Name, rawConn, h.liveness)
 	conn.awaitReady()
 	// The process's exit ends the connection's read when the socket does not (peer_exit.go); the share's exit channel for a process other extensions share.
 	conn.watchPeerExit(me.exited())
@@ -5876,6 +5878,11 @@ func (h *Host) disablePackedMember(me *managedExt, reason string) {
 
 func (h *Host) handleUnresponsiveExtension(me *managedExt, failure *ExtensionUnresponsiveError) {
 	reason := failure.Error()
+	// pig divergence (D56): the IO worker of a Node process answers the heartbeat of every member (provider-socket.mjs), so a missed pong means the process stalled, not one member: it is recovered as a crashed process (D20), with no member blamed, and its members serve again.
+	if p := me.packedProcess; p != nil && p.node {
+		h.goDrainTask(func() { h.recoverNodeProcess(p, reason, false) })
+		return
+	}
 	if me.packedCellKey != "" {
 		h.disablePackedMember(me, reason)
 		return

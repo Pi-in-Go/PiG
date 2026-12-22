@@ -220,6 +220,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-165cf58-2](#bf-165cf58-2) | On Windows, publishing to npm now works when npm is an `npm.cmd` at a path with spaces, such as `C:\Program… | PiG's own defect | Windows | 0.5.0 |
 | [BF-1662063](#bf-1662063) | When a provider's server resets or closes the connection before it answers, the retry notice and the turn's… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1662063-2](#bf-1662063-2) | Google (`google-generative-ai`): a request that fails before the response starts is reported with its cause… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-1672b50](#bf-1672b50) | A Node extension whose process missed a heartbeat, for example while the machine swapped under memory… | PiG's own defect | All platforms | Unreleased |
 | [BF-167dae3](#bf-167dae3) | fix(codingagent): the idle collection runs two GC cycles again so pool victims are freed (D172) | PiG's own defect | All platforms | Unreleased |
 | [BF-168d095](#bf-168d095) | fix(photonimage): decode farbfeld as Photon does | PiG's own defect | All platforms | Unreleased |
 | [BF-16b92c8](#bf-16b92c8) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
@@ -286,6 +287,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-1e8d260](#bf-1e8d260) | Replaced retired Mistral models `devstral-medium-latest` (default Mistral model in… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-1ea5c18](#bf-1ea5c18) | A `usage` object that an extension supplies is written to the session file as the extension wrote it, as in… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1ed43b3](#bf-1ed43b3) | fix(train): load pig_sdk.tui with the package, run the TS queue check with no runtime, pin three fixture… | PiG's own defect | All platforms | Unreleased |
+| [BF-1ed918](#bf-1ed918) | fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and… | PiG's own defect | All platforms | Unreleased |
 | [BF-1ee7dea](#bf-1ee7dea) | The Mistral request URL for a base URL with a non-special scheme or a host or port the WHATWG parser rejects… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-1eea8f0](#bf-1eea8f0) | `ctx.ui.viewAbilities()` of a Node extension reported no client after a session log sync until the next state… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1f03884](#bf-1f03884) | fix(chord): start a backup over when its remote copy was deleted | PiG's own defect | All platforms | Unreleased |
@@ -2001,7 +2003,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-c13e751](#bf-c13e751) | A `before_provider_request` handler of a subprocess extension (Node, Python, Go, Rust, Lisp) now receives the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-c1524ce](#bf-c1524ce) | fix(durable/core): a registry change tells the task graph its blocked reasons may have changed | PiG's own defect | All platforms | Unreleased |
 | [BF-c15309d](#bf-c15309d) | fix(sdk): extension SDK calculateCost reports totalFromProvider=false (Pi); chord entries reach the durable… | PiG's own defect | All platforms | Unreleased |
-| [BF-c1ed918](#bf-c1ed918) | fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and… | PiG's own defect | All platforms | Unreleased |
 | [BF-c1fedc2](#bf-c1fedc2) | The durable `read` tool reads a file that grows while it is read, such as an active log, instead of failing… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c1fedc2-2](#bf-c1fedc2-2) | Bounded durable tool output drops a byte-order mark only at the start of byte output, and keeps a U+FEFF at… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-c207661](#bf-c207661) | Subprocess extensions registering an OAuth provider no longer panic when resolving credentials… | PiG's own defect | All platforms | 0.9.5 |
@@ -5433,6 +5434,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `ai/socket_failure_test.go::TestSocketFailureReportsTheConnectionsEndInNodesOrder`, `ai/socket_failure_test.go::TestSocketFailureWaitEndsWhenTheConnectionIsClosed`, `ai/socket_failure_test.go::TestSocketFailureWriteWaitsForAReadThatHasNotBegun`, `ai/socket_failure_test.go::TestSocketFailureWriteWaitsForTheReadInFlight`
 - **Release note:** Google (`google-generative-ai`): a request that fails before the response starts is reported with its cause, as Pi 1.5.2 does: `fetch failed: read ECONNRESET` for a connection the server reset, `fetch failed: other side closed (UND_ERR_SOCKET)` for one it closed, `fetch failed: bad port` for a base URL on a port that fetch refuses. It was a bare `fetch failed` in each case.
 
+### BF-1672b50
+
+**A Node extension whose process missed a heartbeat, for example while the machine swapped under memory…**
+
+- **Source:** PiG's own defect
+- **Symptom:** A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`.
+- **Root cause:** a missed heartbeat of a Node packed member was treated as a failure of that member and disabled it, although the Node IO worker answers every member's heartbeat, so the miss is a stall of the whole process
+- **User impact:** Wrong output or ordering
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `1672b50ede` (2026-12-20)
+- **Tests:** `coding/extension/host/subprocess/node_recovery_unresponsive_unix_test.go::TestNodeHeartbeatFailureRecoversTheProcess`
+- **Release note:** A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`. A provider extension no longer leaves the session with `No API key found for <provider>` after such a stall (D56).
+
 ### BF-167dae3
 
 **fix(codingagent): the idle collection runs two GC cycles again so pool victims are freed (D172)**
@@ -6336,6 +6351,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `1ed43b3d96` (2026-10-21)
+- **Tests:** None recorded.
+
+### BF-1ed918
+
+**fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and args_raw fields
+- **Root cause:** Not recorded.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `c1ed91817e` (2026-10-21)
 - **Tests:** None recorded.
 
 ### BF-1ee7dea
@@ -30110,19 +30138,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `c15309d0f4` (2026-10-23)
-- **Tests:** None recorded.
-
-### BF-c1ed918
-
-**fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and…**
-
-- **Source:** PiG's own defect
-- **Symptom:** fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and args_raw fields
-- **Root cause:** Not recorded.
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `c1ed91817e` (2026-10-21)
 - **Tests:** None recorded.
 
 ### BF-c1fedc2

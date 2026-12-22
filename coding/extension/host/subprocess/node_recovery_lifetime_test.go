@@ -81,7 +81,7 @@ func TestNodeStaleRecoveryDoesNotReplaceReloadedGeneration(t *testing.T) {
 	h.mu.Lock()
 	current := h.exts["member0"].packedProcess
 	h.mu.Unlock()
-	h.recoverNodeProcess(old, "late old-generation failure")
+	h.recoverNodeProcess(old, "late old-generation failure", true)
 	h.disablePackedMember(old.members[0], "late old connection")
 	h.mu.Lock()
 	after := h.exts["member0"].packedProcess
