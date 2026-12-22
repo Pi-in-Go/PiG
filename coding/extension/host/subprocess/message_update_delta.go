@@ -340,6 +340,7 @@ func sparseMessageUpdate(event extension.MessageUpdateEvent, validated []string,
 	// append. On a hit the validated slot positions and tokens are identical;
 	// only the new table is needed. A metadata change takes the normal path.
 	if base != nil && base.shape != nil && len(base.table) == len(s.table) && base.shape.Type == event.Type &&
+		//perf:ok compares the two observed messages to skip the marshal below, not two marshal results; unchanged strings compare by pointer
 		reflect.DeepEqual(base.shape.Message.Assistant, event.Message.Assistant) &&
 		reflect.DeepEqual(base.shape.AssistantMessageEvent, event.AssistantMessageEvent) {
 		next := *base

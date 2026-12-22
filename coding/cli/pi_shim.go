@@ -26,7 +26,7 @@ func validPiShimMode(mode string) bool {
 
 // pig additive (D670): only the session CLI changes its environment. A nested invocation owns a fresh link, never its parent's directory, and can override the inherited selection with pi or off.
 func startPiShim(mode, binary string) (func(), error) {
-	inherited := os.Getenv(piShimModeEnv)
+	inherited := os.Getenv(piShimModeEnv) //perf:ok once per CLI start
 	if mode == "" {
 		mode = inherited
 	}
@@ -36,11 +36,11 @@ func startPiShim(mode, binary string) (func(), error) {
 	if !validPiShimMode(mode) {
 		return nil, fmt.Errorf("%s requires pig, pi, or off", piShimModeEnv)
 	}
-	parent := os.Getenv(piShimDirEnv)
+	parent := os.Getenv(piShimDirEnv) //perf:ok once per CLI start
 	if mode == "off" && parent == "" && (inherited == "" || inherited == mode) {
 		return nil, nil
 	}
-	path := os.Getenv("PATH")
+	path := os.Getenv("PATH") //perf:ok once per CLI start
 	if filepath.IsAbs(parent) && strings.HasPrefix(filepath.Base(parent), piShimPrefix) {
 		// Remove only the entry we inserted, preserving quoted Windows entries byte for byte.
 		dirs := strings.Split(path, string(os.PathListSeparator))
@@ -94,7 +94,7 @@ func startPiShim(mode, binary string) (func(), error) {
 	}
 	for _, change := range changes {
 		key, value := change[0], change[1]
-		old, set := os.LookupEnv(key)
+		old, set := os.LookupEnv(key) //perf:ok once per CLI start
 		if old == value {
 			continue
 		}
@@ -141,8 +141,8 @@ func piShimExecutable(resolved string) string {
 	if runtime.GOOS != "windows" || !strings.EqualFold(filepath.Base(resolved), "pi.exe") {
 		return resolved
 	}
-	dir := os.Getenv(piShimDirEnv)
-	original := os.Getenv(piShimExeEnv)
+	dir := os.Getenv(piShimDirEnv)      //perf:ok once per CLI start, on Windows, and only for a binary named pi.exe
+	original := os.Getenv(piShimExeEnv) //perf:ok once per CLI start, on Windows, and only for a binary named pi.exe
 	if !strings.HasPrefix(filepath.Base(dir), piShimPrefix) || !filepath.IsAbs(original) {
 		return resolved
 	}
@@ -150,11 +150,11 @@ func piShimExecutable(resolved string) string {
 	if err != nil || !strings.EqualFold(filepath.Dir(resolved), actual) {
 		return resolved
 	}
-	a, err := os.Stat(resolved)
+	a, err := os.Stat(resolved) //perf:ok once per CLI start, on Windows, and only for a binary named pi.exe
 	if err != nil {
 		return resolved
 	}
-	b, err := os.Stat(original)
+	b, err := os.Stat(original) //perf:ok once per CLI start, on Windows, and only for a binary named pi.exe
 	if err != nil || !b.Mode().IsRegular() || a.Size() != b.Size() {
 		return resolved
 	}
@@ -172,11 +172,11 @@ func piShimExecutable(resolved string) string {
 
 // upstreamPiPath leaves the selected program in its installation directory: npm launchers resolve resources relative to $0 or %~dp0. Never probe a project executable by running it. Keep the other tools from a directory containing a self-link available after the real Pi.
 func upstreamPiPath(path, binary string) (string, error) {
-	self, err := os.Stat(binary)
+	self, err := os.Stat(binary) //perf:ok once per CLI start, and only with --pi-shim=pi
 	if err != nil {
 		return "", err
 	}
-	cwd, err := os.Stat(".")
+	cwd, err := os.Stat(".") //perf:ok once per CLI start, and only with --pi-shim=pi
 	if err != nil {
 		return "", err
 	}
@@ -188,12 +188,12 @@ func upstreamPiPath(path, binary string) (string, error) {
 		if !filepath.IsAbs(dir) || strings.ContainsRune(dir, os.PathListSeparator) {
 			continue
 		}
-		if info, err := os.Stat(dir); err != nil || os.SameFile(cwd, info) {
+		if info, err := os.Stat(dir); err != nil || os.SameFile(cwd, info) { //perf:ok once per CLI start, and only with --pi-shim=pi
 			continue
 		}
 		name, err := exec.LookPath(filepath.Join(dir, "pi"))
 		if err == nil {
-			info, err := os.Stat(name)
+			info, err := os.Stat(name) //perf:ok once per CLI start, and only with --pi-shim=pi
 			if err != nil || !info.Mode().IsRegular() {
 				continue
 			}

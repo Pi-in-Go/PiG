@@ -235,7 +235,7 @@ steps:
 	s.partial, heavy = stateDelta(state, shared)
 	// Equal inputs imply identical JSON. The converse need not hold: on
 	// a miss, compare wire bytes before deciding to publish.
-	if heavy || s.last == nil || !reflect.DeepEqual(&s.partial.StatePayload, s.last) {
+	if heavy || s.last == nil || !reflect.DeepEqual(&s.partial.StatePayload, s.last) { //perf:ok an equal snapshot skips the marshal; no two marshal results are compared
 		lean, err := leanStateBody(state)
 		if err != nil {
 			return 0, err
