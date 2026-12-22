@@ -146120,9 +146120,9 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(failed *packedProcessState, reason string)"
+        "type": "func(failed *packedProcessState, reason string, attributable bool)"
       },
-      "shapeHash": "sha256:10cf56a6a6af0c6df1d0a745ddc0e3aabe5d4458800281bee624c062aa327e2d"
+      "shapeHash": "sha256:0456b2fdce5912468f8d5e937d6207e7ccca60708e657b7271340f07ee7f4a82"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#Host.registerExtensionAPI",
