@@ -35,6 +35,9 @@ var vendoredIdentityPatches = map[string][][2]string{
 	"pi-ai/auth/oauth/openai-codex.js": {
 		{`async function createAuthorizationFlow(originator = "pi") {`, `async function createAuthorizationFlow(originator = "` + pigidentity.CodexOriginator + `") {`},
 	},
+	"pi-ai/api/openai-codex-responses.impl.js": {
+		{`const identityHeaders = { originator: "pi", ...getIdentityHeaders(model, options?.identity) };`, `const identityHeaders = { originator: "` + pigidentity.CodexOriginator + `", ...getIdentityHeaders(model, options?.identity) };`},
+	},
 	"pi-ai/auth/oauth/openai-chatgpt.js": {
 		{`const AGENT_NAME_HINT = "Pi";`, `const AGENT_NAME_HINT = "` + pigidentity.ChatGPTAgentName + `";`},
 	},
@@ -134,6 +137,9 @@ func TestVendorManifestLabelsEveryIdentityPatchedSeam(t *testing.T) {
 			continue
 		}
 		pkg, file, _ := strings.Cut(rel, "/")
+		if source, ok := vendoredAPIModules[rel]; ok {
+			file = source // a Pi module vendored under another name
+		}
 		pinned := readPinned(t, append(append([]string{}, pinnedPackageDist[pkg]...), strings.Split(file, "/")...)...)
 		vendored, err := os.ReadFile(filepath.Join("runtime-node", "shims", "pi-dist", filepath.FromSlash(rel)))
 		if err != nil {

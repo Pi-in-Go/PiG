@@ -168,6 +168,18 @@ func (l *callLanes) drain(lane string, current *callLane) {
 	}
 }
 
+// after joins the prefix already queued on one lane. Unlike a new call, the marker never starts a lane or waits for a different lane's dialog.
+func (l *callLanes) after(lane string, settled func()) {
+	l.mu.Lock()
+	if current := l.lanes[lane]; current != nil {
+		current.queue = append(current.queue, queuedCall{run: settled})
+		l.mu.Unlock()
+		return
+	}
+	l.mu.Unlock()
+	settled()
+}
+
 // barrier returns once every call queued before it has run. A Promise-shaped
 // call has run once it applied its synchronous part.
 func (l *callLanes) barrier() {

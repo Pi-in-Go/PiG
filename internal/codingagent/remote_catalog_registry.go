@@ -26,7 +26,7 @@ func (r *ModelRegistry) remoteOverlay(providerID string) *remoteCatalogOverlay {
 	}
 	overlay := r.remoteOverlays[providerID]
 	if overlay == nil {
-		overlay = &remoteCatalogOverlay{replaces: providerID == openRouterProviderID}
+		overlay = &remoteCatalogOverlay{replaces: providerID == openRouterProviderID, revision: &r.catalogRevision}
 		r.remoteOverlays[providerID] = overlay
 	}
 	return overlay

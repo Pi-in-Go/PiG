@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
@@ -343,9 +344,32 @@ func (b *UIBridge) handleEditorNotify(extName string, owner *Conn, n *NotifyPayl
 		}
 	default:
 		b.mu.RLock()
-		proxy := b.editorsByConn[customOverlayOwnerPrefix(extName, owner)]
+		prefix := customOverlayOwnerPrefix(extName, owner)
+		proxy := b.editorsByConn[prefix]
+		ui, ready := b.uiCtx, b.uiReady
+		hasCustom := false
+		if proxy == nil && (n.Method == NotifyTerminalWrite || n.Method == NotifyHardwareCursor) {
+			for k := range b.customOverlays {
+				if strings.HasPrefix(k, prefix) {
+					hasCustom = true
+					break
+				}
+			}
+		}
 		b.mu.RUnlock()
 		if proxy == nil {
+			if ready && ui != nil && (hasCustom || b.terminal.isOwner(owner)) {
+				switch n.Method {
+				case NotifyTerminalWrite:
+					if w, ok := ui.(interface{ WriteExtensionTerminal(string) }); ok {
+						w.WriteExtensionTerminal(payload.Data)
+					}
+				case NotifyHardwareCursor:
+					if c, ok := ui.(interface{ SetShowHardwareCursor(bool) }); ok {
+						c.SetShowHardwareCursor(payload.Enabled)
+					}
+				}
+			}
 			return true
 		}
 		if n.Method != NotifyTerminalWrite && n.Method != NotifyHardwareCursor && proxy.key != payload.Key {

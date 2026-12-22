@@ -13,6 +13,14 @@ import (
 // Grace mirrors upstream EXIT_STDIO_GRACE_MS.
 const Grace = 100 * time.Millisecond
 
+// PipeIdle reports whether the kernel found an open writer and no bytes
+// waiting. It never reads or changes the descriptor. A caller deciding
+// whether to yield before a read must not delay EOF or an unknown state.
+func PipeIdle(file *os.File) bool {
+	hungUp, unread, known := pollPipe(file)
+	return known && !hungUp && !unread
+}
+
 // Hooks order the reader, the child's exit and the grace in tests without
 // sleeps. Start takes them by pointer, nil outside tests, so they add nothing to
 // a production Pipes.

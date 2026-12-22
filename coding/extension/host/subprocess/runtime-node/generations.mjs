@@ -9,7 +9,7 @@ import { runWithRuntime } from "./state.mjs";
 
 // Ports packages/coding-agent/src/core/extensions/loader.ts: extensionCache, useExtensionCacheCwd, loadExtensionModule.
 // Pi re-invokes an extension's factory inside the process that already holds its module: /reload clears the factory cache (resource-loader.ts reload) and re-imports each module through jiti, while a session replacement keeps the cache for an unchanged cwd and calls the cached factory again. Module-level state therefore survives exactly as far as Pi's loader keeps the module.
-// pig additive (D20): the host admits each generation over the process's stdin, one tab-separated line: admit, name, socket, entry, cwd, reload pass (0 outside a reload), and the admitting Host's group when it shares cells (pig additive (D232)); name, socket, entry and cwd are percent-encoded so a name or path with a tab or line break survives; the generation registers on its own socket, so an older generation keeps serving until the host swaps and closes it.
+// pig additive (D20): the host admits each generation over the process's stdin, one tab-separated line: admit, name, socket, entry, cwd, reload pass (0 outside a reload), optional Host group (D232) and optional batch marker. Text fields are percent-encoded so a name or path with a tab or line break survives. The generation registers on its own socket, so an older generation keeps serving until the host swaps and closes it.
 // decodePath reverses the host's percent-encoding of the four characters that delimit a control line (packed_go.go encodeAdmissionField).
 const pathEscapes = { "%25": "%", "%09": "\t", "%0A": "\n", "%0D": "\r" };
 function decodePath(value) {
@@ -32,6 +32,7 @@ export class Generations {
     this.expected = expected;
     this.admitted = 0;
     this.factories = new Map();
+    this.messagePackages = new Map();
     this.cacheCwd = undefined;
     this.reloadPass = "0";
     this.nativeProviderObjects = new Map();
@@ -55,7 +56,10 @@ export class Generations {
   prepareCache({ reload = "0", cwd }) {
     const resolved = cwd ? resolve(cwd) : this.cacheCwd;
     const reloadStarts = reload !== "0" && reload !== this.reloadPass;
-    if (reloadStarts || (this.cacheCwd !== undefined && resolved !== undefined && !pathsEqual(this.cacheCwd, resolved))) this.factories.clear();
+    if (reloadStarts || (this.cacheCwd !== undefined && resolved !== undefined && !pathsEqual(this.cacheCwd, resolved))) {
+      this.factories.clear();
+      this.messagePackages.clear();
+    }
     if (reloadStarts) {
       this.reloadPass = reload;
       reevaluateEdited(reload);
@@ -85,7 +89,7 @@ export class Generations {
     }
   }
 
-  async load({ name, entry, socket, reload = "0", cwd, group = "" }) {
+  async load({ name, entry, socket, reload = "0", cwd, group = "", batch }) {
     this.parked = false;
     process.env.PIG_EXT_NAME = name;
     this.prepareCache({ reload, cwd });
@@ -99,13 +103,15 @@ export class Generations {
       });
     } catch (error) {
       runtime.discardLoad();
+      // The final failure also releases the host's ready barrier. Only "last" has successful siblings awaiting publication.
+      if (batch === "last") flushCompileCache();
       if (runtime.earlyConn) await runtime.reportLoadFailureOnConnection(loadFailure(error, phase));
       else await reportLoadFailure(socket, loadFailure(error, phase));
       return false;
     }
-    // pig additive (D20): the host owns process teardown, so the bytecode this load compiled is flushed here rather than relying on normal Node exit. The flush serializes every module compiled so far on this thread, which takes seconds on a starved machine, so it ends before the member registers: once registered the host sends requests under the renderer inactivity lease (D56), and a flush after the host's ready message held the first request past it. Loading already holds this thread; a registered member never waits on it.
-    flushCompileCache();
-    runtime.commitLoad();
+    // pig additive (D20): the host owns teardown, so publish bytecode before it can send ready and start the renderer lease (D56). Node serializes the whole thread's cache synchronously. Earlier packed registrations only admit the next factory; the final registration, or the sole isolated one, must follow the flush.
+    if (batch !== "more") flushCompileCache();
+    runtime.commitLoad(this.messagePackages);
     process.env.PIG_EXT_SOCKET = socket;
     this.live++;
     this.loaded++;
@@ -146,7 +152,7 @@ export class Generations {
     this.input = input;
     this.holdInput();
     for await (const line of lines) {
-      const [op, encodedName, encodedSocket, encodedEntry, encodedCwd, reload, encodedGroup] = line.split("\t");
+      const [op, encodedName, encodedSocket, encodedEntry, encodedCwd, reload, encodedGroup, batch] = line.split("\t");
       const name = decodePath(encodedName);
       const socket = decodePath(encodedSocket);
       const entry = decodePath(encodedEntry);
@@ -155,7 +161,7 @@ export class Generations {
         await this.park(socket);
         continue;
       }
-      if (op === "admit") await this.admit({ name, entry, socket, cwd, reload: reload || "0", group: decodePath(encodedGroup) ?? "" });
+      if (op === "admit") await this.admit({ name, entry, socket, cwd, reload: reload || "0", group: decodePath(encodedGroup) ?? "", batch });
     }
     await Promise.all(this.running);
   }

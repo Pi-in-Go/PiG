@@ -81,7 +81,7 @@ func TestPackedAcceptReportsExitBeforeListenerCompletes(t *testing.T) {
 		result := make(chan error, 1)
 		host := NewHost(t.TempDir())
 		go func() {
-			_, err := host.acceptPackedExt(ctx, me, listener)
+			_, err := host.acceptPackedExt(ctx, me, listener, nil)
 			result <- err
 		}()
 		synctest.Wait()

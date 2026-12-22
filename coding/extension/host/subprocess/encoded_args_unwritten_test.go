@@ -2,68 +2,127 @@ package subprocess
 
 import (
 	"bytes"
+	"net"
+	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
+	sdk "github.com/Pi-in-Go/PiG/extensions/sdk"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 )
 
-// D31: the host never writes the Args of a request after it has sent them (RequestPayload.encodedArgs). A fused extension reads the caller's bytes by reference, not a copy, and releasing the frame (its buffer goes back to the pool) and encoding other frames over that buffer leave the Args as they were. Under -race, a reader that goes over the Args while the host sends and releases frames reports any write to them.
-func TestEncodedArgsAreNeverWrittenAfterTheSend(t *testing.T) {
-	args := json.RawMessage(`{"text":"unchanged","list":[1,2,3]}`)
-	snapshot := bytes.Clone(args)
+// D31: Send snapshots a request before queueing it. The fused reader may retain raw JSON long after the host has released the frame and reused its encoder.
+func TestFusedReaderOwnsQueuedRequestBytes(t *testing.T) {
 	host, ext := newFusedConn()
-	const rounds = 100
-	type read struct{ shell, args []byte }
-	reads := make(chan read, 2*rounds)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for range 2 * rounds {
-			shell, got, err := ext.ReadFrameParts()
-			if err != nil {
-				t.Error(err)
-				return
+	defer func() { _ = ext.Close() }()
+	conn := NewConn("fused", host)
+	observed := make(chan []byte, 1)
+	conn.outbound = func(frame []byte) { observed <- bytes.Clone(frame) }
+	args := json.RawMessage(` { "text" : "<unchanged>", "list": [1,2,3] } `)
+	env := &Envelope{Type: MsgRequest, ID: "r1", Request: &RequestPayload{Method: "event", Event: "turn_end", Args: args}}
+	want, err := json.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Send(env); err != nil {
+		t.Fatal(err)
+	}
+	// Reuse the caller's storage before the writer even starts.
+	clear(args)
+	conn.Start(t.Context())
+	var first []byte
+	for i := range 100 {
+		if i != 0 {
+			env.Request.Args = json.RawMessage(`{"other":` + strconv.Itoa(i) + `}`)
+			if err := conn.Send(env); err != nil {
+				t.Fatal(err)
 			}
-			// Go over the bytes the host shares with this reader while the host goes on.
-			if got != nil {
-				_ = bytes.Equal(got, snapshot)
-			}
-			reads <- read{shell, got}
 		}
-	}()
-	send := func(method string, args json.RawMessage) {
-		t.Helper()
-		request := RequestPayload{Method: method, Event: "turn_end", Args: args, encodedArgs: true}
-		frame, err := encodeFrame(&Envelope{Type: MsgRequest, ID: "r1", Request: &request})
+		payload, separate, err := ext.ReadFrameParts()
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer frame.release()
-		if err := host.WriteFrameParts(frame.parts()); err != nil {
-			t.Fatal(err)
+		select {
+		case got := <-observed:
+			if !bytes.Equal(got, payload) || separate != nil {
+				t.Fatalf("round %d: observer %s, reader %s and %s", i, got, payload, separate)
+			}
+		default:
+			t.Fatalf("round %d: frame reached reader before observer", i)
+		}
+		if i == 0 {
+			first = payload
+		}
+		if !bytes.Equal(first, want) {
+			t.Fatalf("round %d: retained request %s, want %s", i, first, want)
 		}
 	}
-	for i := range rounds {
-		send("event", args)
-		// The next frame reuses the pooled buffer the last one gave back.
-		send("tool_call", json.RawMessage(`{"other":`+strconv.Itoa(i)+`}`))
-	}
-	<-done
-	close(reads)
-	i := 0
-	for r := range reads {
-		if i%2 == 0 {
-			if !bytes.Equal(r.args, snapshot) || &r.args[0] != &args[0] {
-				t.Fatalf("round %d: the extension read %q (shared with the caller: %v), want the caller's bytes %q by reference", i/2, r.args, len(r.args) > 0 && &r.args[0] == &args[0], snapshot)
+}
+
+// An SDK receiving parts and a peer reading bytes see the same argument, including its member order. A nested edit goes back to the runner but cannot change the input or the next dispatch's memoized value.
+func TestFusedProviderEventOwnershipAndObservation(t *testing.T) {
+	for _, mode := range []string{"parts", "bytes"} {
+		t.Run(mode, func(t *testing.T) {
+			const event = "before_provider_request"
+			host := NewHost(t.TempDir())
+			defer host.Shutdown("done")
+			var mu sync.Mutex
+			var order []string
+			record := func(s string) {
+				mu.Lock()
+				order = append(order, s)
+				mu.Unlock()
 			}
-			if !bytes.Contains(r.shell, []byte(`"method":"event"`)) {
-				t.Fatalf("round %d: shell %q", i/2, r.shell)
+			host.invocationObserver = func(name, kind string, _ int) {
+				if kind == event {
+					record("invoke:" + name)
+				}
 			}
-		}
-		i++
-	}
-	if !bytes.Equal(args, snapshot) {
-		t.Fatalf("the host wrote the caller's args: %q, want %q", args, snapshot)
+			host.SetOutboundObserver(func(name string, data []byte) {
+				var env Envelope
+				if err := json.Unmarshal(data, &env); err != nil {
+					t.Error(err)
+				} else if r := env.Request; r != nil && r.Event == event {
+					record(name + ":" + string(r.Args))
+				}
+			})
+			e := sdk.New("probe")
+			e.OnEvent(event, func(ctx sdk.Context, data map[string]any) (any, error) {
+				payload := data["payload"].(map[string]any)
+				nested := payload["z"].(map[string]any)
+				record(strings.Join(ctx.ObjectKeys(payload), ",") + ":" + nested["text"].(string))
+				nested["text"] = "edited"
+				return nil, nil
+			})
+			loaded, err := host.LoadInProcess(t.Context(), ExtConfig{Name: "probe", Enabled: true}, func(nc net.Conn) error {
+				if mode == "bytes" {
+					nc = struct{ net.Conn }{nc}
+				}
+				return e.RunWithConn(nc)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			runner := inproc.NewRunner([]extension.Extension{*loaded}, t.TempDir())
+			const input = ` { "z": {"text":"<&>"}, "a": 1.00 } `
+			raw := json.RawMessage(input)
+			for range 2 {
+				out, err := runner.EmitBeforeProviderRequest(t.Context(), raw)
+				got, _ := out.(json.RawMessage)
+				if err != nil || string(got) != `{"z":{"text":"edited"},"a":1}` || string(raw) != input {
+					t.Fatalf("request %s, reply %s, err %v", raw, got, err)
+				}
+			}
+			want := []string{"invoke:probe", `probe:{"type":"before_provider_request","payload":{"z":{"text":"\u003c\u0026\u003e"},"a":1.00}}`, "z,a:<&>"}
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(order, append(want, want...)) {
+				t.Fatalf("deliveries: %q, want two rounds of %q", order, want)
+			}
+		})
 	}
 }

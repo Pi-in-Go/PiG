@@ -64,6 +64,9 @@ func TestPollPipeReportsTheWriteEndsAndTheBytesOfAPipe(t *testing.T) {
 		if !known || hungUp != wantHungUp || unread != wantUnread {
 			t.Fatalf("%s: hungUp=%v unread=%v known=%v, want hungUp=%v unread=%v known=true", step, hungUp, unread, known, wantHungUp, wantUnread)
 		}
+		if idle := PipeIdle(r); idle != (!wantHungUp && !wantUnread) {
+			t.Fatalf("%s: PipeIdle = %v", step, idle)
+		}
 	}
 	check("empty, write end open", false, false)
 	if _, err := w.WriteString("x"); err != nil {

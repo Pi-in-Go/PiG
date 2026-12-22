@@ -5189,7 +5189,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "4 normalized-name Pig candidates are ambiguous."
+        "3 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -5201,7 +5201,6 @@
       "pigCandidates": [
         "go:github.com/Pi-in-Go/PiG/agent#AgentMessage",
         "go:github.com/Pi-in-Go/PiG/coding/extension#AgentMessage",
-        "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#sparse.agentMessage",
         "go:github.com/Pi-in-Go/PiG/coding/rpcclient#AgentMessage"
       ],
       "missingClosure": [
@@ -150175,21 +150174,23 @@
     {
       "id": "pkg:chord/.#Address",
       "upstreamShapeHash": "sha256:cff77b65680aaf5957759deb5fe2e00f15e51e828e8434778f556a026a205c9e",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#cellStream.address"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -167610,7 +167611,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "15 normalized-name Pig candidates are ambiguous."
+        "16 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -167630,6 +167631,7 @@
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#RuntimeRetention.register",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#pendingNamespaceTracker.register",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#pendingSlotCalls.register",
+        "go:github.com/Pi-in-Go/PiG/coding/extension/internal/eventsegment#Register",
         "go:github.com/Pi-in-Go/PiG/coding/piglogin#Register",
         "go:github.com/Pi-in-Go/PiG/coding/secretresolver#Register",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk#mcpFunctionOptions.register",
@@ -170754,7 +170756,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "3 normalized-name Pig candidates are ambiguous."
+        "4 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -170766,6 +170768,7 @@
       "pigCandidates": [
         "go:github.com/Pi-in-Go/PiG/ai#tslibAsyncGenerator.step",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#viewGrid.step",
+        "go:github.com/Pi-in-Go/PiG/coding/extension/internal/eventsegment#Step",
         "go:github.com/Pi-in-Go/PiG/tui#NativeAction.step"
       ],
       "missingClosure": [
@@ -171486,7 +171489,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "100 normalized-name Pig candidates are ambiguous."
+        "101 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -171540,6 +171543,7 @@
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#typeScriptRuntimeSetting.Store",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#viewLoaderAnimation.Store",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#viewWidgetBuilders.Store",
+        "go:github.com/Pi-in-Go/PiG/coding/extension/internal/eventsegment#spare.Store",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk#busHandlerSeq.Store",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk#diagnosticBytes.Store",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk#hostTheme.Store",
@@ -274427,22 +274431,24 @@
     {
       "id": "pkg:coding-agent/.#FileEntry",
       "upstreamShapeHash": "sha256:6b663593c2806aa1e1fc1dd05accfab34f45c7183d916f216642a480cf8454df",
-      "recommendedDisposition": "partial",
+      "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
+        "2 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
-        "pending",
+        "partial",
         "deferred",
         "designed-out",
         "divergence"
       ],
       "pigCandidates": [
-        "go:github.com/Pi-in-Go/PiG/internal/codingagent#FileEntry"
+        "go:github.com/Pi-in-Go/PiG/internal/codingagent#FileEntry",
+        "go:github.com/Pi-in-Go/PiG/internal/codingagent#deferredCustomStub.fileEntry"
       ],
       "missingClosure": [
+        "candidate-disambiguation",
         "shape-translation-review",
         "production-reachability",
         "required-layers",
@@ -339795,7 +339801,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "3 normalized-name Pig candidates are ambiguous."
+        "4 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -339806,6 +339812,7 @@
       ],
       "pigCandidates": [
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#viewInputComponent.Cursor",
+        "go:github.com/Pi-in-Go/PiG/coding/extension/internal/eventsegment#Cursor",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk/kit#Cursor",
         "go:github.com/Pi-in-Go/PiG/tui#TextInput.Cursor"
       ],
@@ -363180,7 +363187,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "16 normalized-name Pig candidates are ambiguous."
+        "17 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -363197,6 +363204,7 @@
         "go:github.com/Pi-in-Go/PiG/coding/uiview#Result",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk#ModelEventStream.Result",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk/clihook#Result",
+        "go:github.com/Pi-in-Go/PiG/extensions/sdk/json#encodeState.result",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk/upgrade#Result",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk/upgrade/internal/upgrade#Result",
         "go:github.com/Pi-in-Go/PiG/extensions/sdk/upgrade/plan#Result",

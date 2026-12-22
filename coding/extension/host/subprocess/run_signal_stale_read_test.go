@@ -8,6 +8,32 @@ import (
 	"time"
 )
 
+func TestRunSignalSegmentDoesNotRewindAnAdvancedMember(t *testing.T) {
+	run, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	h := newRunSignalHost(t, func() context.Context { return run })
+	host, peer := net.Pipe()
+	t.Cleanup(func() { _ = peer.Close() })
+	conn := NewConn("tail", host)
+	conn.Start(t.Context())
+	t.Cleanup(func() { _ = conn.Close("done") })
+	lead := runSignalFrame{}
+	if err := h.syncRunSignal(conn); err != nil {
+		t.Fatal(err)
+	}
+	if got := readRunSignal(t, peer); !got.Active || got.Run != 1 {
+		t.Fatalf("initial frame = %+v", got)
+	}
+	cancel()
+	got, err := h.syncSegmentSignal(conn, &lead)
+	if err != nil || got != (runSignalFrame{Run: 1, Active: true, Aborted: true}) {
+		t.Fatalf("tail got %+v, %v; want the live aborted run", got, err)
+	}
+	if sent := readRunSignal(t, peer); sent != got {
+		t.Fatalf("published stale frame %+v instead of %+v", sent, got)
+	}
+}
+
 // A packed cell holds several runtimes and the Host numbers the run signal once for all of them (runSignals), while each runtime's sync reads the run for itself. Pi's ctx.signal is `agent.signal`, one object from the start of a run to its end (agent.ts:336-338), and ctx.abort() aborts it before it returns (agent.ts:340-342), so a handler that holds ctx.signal and then aborts must see the signal it holds aborted: its runtime must still hold the run it was sent when the abort frame arrives.
 // A sync that reads the run before the other runtime's sync reads and numbers the next one, and applies what it read afterwards, takes the numbering back to the run that ended. The next sync of the live run then numbers it again, the runtime replaces the signal its handler holds with a new one, and the abort frame aborts that one.
 // The test stops the first runtime's sync after its read, begins the next run, and syncs the second runtime. A Host whose read and numbering are one step cannot start the second sync inside that gap, so the second runtime's sync follows.

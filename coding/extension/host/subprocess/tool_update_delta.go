@@ -63,9 +63,8 @@ func streamedToolUpdate(name string, event any, boundary *boundarywire.Cache) *e
 }
 
 // sparseToolUpdate encodes the event with its long strings swapped and parses the result. validated holds long strings already known to be valid UTF-8.
-func sparseToolUpdate(event extension.ToolExecutionUpdateEvent, validated []string) (*deltaNode, []string, error) {
-	// The previous payload's table is only read: what this payload validates is appended to a copy.
-	s := &sparse{ok: true, strict: true, validated: validated[:len(validated):len(validated)]}
+func sparseToolUpdate(event extension.ToolExecutionUpdateEvent, validated []string, base *deltaTree) (*deltaTree, []string, error) {
+	s := &sparse{ok: true, strict: true, validated: validated}
 	event.Type = s.str(event.Type)
 	event.ToolCallID = s.str(event.ToolCallID)
 	event.ToolName = s.str(event.ToolName)
@@ -85,8 +84,7 @@ func sparseToolUpdate(event extension.ToolExecutionUpdateEvent, validated []stri
 	if err != nil {
 		return nil, nil, err
 	}
-	parser := deltaParser{data: encoded, table: s.table, used: make([]bool, len(s.table))}
-	root, err := parser.parse()
+	root, err := parseDelta(encoded, s.table, base)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -105,7 +103,7 @@ type toolUpdateStreams struct {
 // toolUpdateState is the payload a connection last received for one tool call.
 type toolUpdateState struct {
 	seq  uint64
-	base *deltaNode
+	base *deltaTree
 	// validated holds the long strings of the last payload prepared, all valid UTF-8; the next payload's texts extend them.
 	validated []string
 }
@@ -114,7 +112,7 @@ type toolUpdateState struct {
 type preparedToolUpdate struct {
 	key   string
 	seq   uint64
-	next  *deltaNode
+	next  *deltaTree
 	valid []string
 	evict string
 	// evicts is false when no call is released.
@@ -149,7 +147,7 @@ func (m *toolUpdateStreams) prepare(conn *Conn, update extension.ToolExecutionUp
 	if held := m.streams[key]; held != nil && m.conn == conn {
 		state = *held
 	}
-	next, valid, err := sparseToolUpdate(update, state.validated)
+	next, valid, err := sparseToolUpdate(update, state.validated, state.base)
 	if err != nil {
 		if !errors.Is(err, errDeltaUnsupported) {
 			return preparedToolUpdate{}, nil, nil, false, err
@@ -169,7 +167,7 @@ func (m *toolUpdateStreams) prepare(conn *Conn, update extension.ToolExecutionUp
 		return prepared, args, stream, true, err
 	}
 	stream.Base = state.seq
-	stream.Ops = append(append([]byte{'['}, diffDelta(nil, make([]byte, 0, diffPathCap), state.base, next)...), ']')
+	stream.Ops = next.patch(state.base)
 	return prepared, nil, stream, true, nil
 }
 

@@ -1,0 +1,3 @@
+### Fixed
+
+- A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`. A provider extension no longer leaves the session with `No API key found for <provider>` after such a stall (D56). <!-- fix: 1672b50ede --> <!-- cause: a missed heartbeat of a Node packed member was treated as a failure of that member and disabled it, although the Node IO worker answers every member's heartbeat, so the miss is a stall of the whole process --> <!-- tests: TestNodeHeartbeatFailureRecoversTheProcess -->

@@ -10,17 +10,24 @@ import (
 
 // seqAcks numbers the frames of one kind that the host sends on one connection and records which of them the runtime acknowledged: NotifyTimerDefer (NotifyTimerDeferAck), and a NotifyInvalidate that asks for its acknowledgement (NotifyInvalidateAck).
 type seqAcks struct {
-	mu      sync.Mutex
-	sent    uint64
-	acked   uint64
-	changed chan struct{}
+	mu       sync.Mutex
+	sent     uint64
+	required uint64
+	acked    uint64
+	changed  chan struct{}
 }
 
 // next numbers the frame the caller is about to send. The caller sends frames in the order it numbers them.
-func (s *seqAcks) next() uint64 {
+func (s *seqAcks) next() uint64 { return s.number(true) }
+
+// A release still has a sequence number on the wire, but no one waits for it. It cannot satisfy a preceding hold's barrier either.
+func (s *seqAcks) number(requireAck bool) uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sent++
+	if requireAck {
+		s.required = s.sent
+	}
 	return s.sent
 }
 
@@ -44,7 +51,7 @@ func (s *seqAcks) ack(raw json.RawMessage) {
 	}
 }
 
-// await waits until every frame sent so far is acknowledged, or the connection closed, or ctx ended. A closed connection runs no callback, so it has nothing left to hold.
+// await waits until every requested acknowledgement arrived, or the connection closed, or ctx ended. A closed connection runs no callback, so it has nothing left to hold.
 func (s *seqAcks) await(ctx context.Context, done <-chan struct{}) {
 	s.awaitBy(ctx, done, nil)
 }
@@ -53,7 +60,7 @@ func (s *seqAcks) await(ctx context.Context, done <-chan struct{}) {
 func (s *seqAcks) awaitBy(ctx context.Context, done <-chan struct{}, expired <-chan time.Time) bool {
 	for {
 		s.mu.Lock()
-		if s.acked >= s.sent {
+		if s.acked >= s.required {
 			s.mu.Unlock()
 			return true
 		}

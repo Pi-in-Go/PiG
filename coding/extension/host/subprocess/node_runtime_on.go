@@ -17,6 +17,8 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess/internal/noderuntimepack"
 	"github.com/Pi-in-Go/PiG/internal/linkerexec"
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
+	"github.com/Pi-in-Go/PiG/internal/quickjswasm"
+	"github.com/Pi-in-Go/PiG/internal/zstdblob"
 )
 
 // pig additive (D92): the embedded Node runtime and the Node preflight that run TypeScript and JavaScript extensions; a Piglet Binary built with pig_strip_node_extensions links node_runtime_off.go instead.
@@ -29,7 +31,23 @@ var nodeRuntimeArchive string
 //
 // Ports packages/coding-agent/src/core/extensions/virtual-modules.ts (the modules Pi bundles for compiled runtimes are the shims this archive carries).
 func extractNodeRuntime(dst string) error {
-	return extractRuntimeArchive(nodeRuntimeArchive, dst, os.MkdirAll)
+	if err := extractRuntimeArchive(nodeRuntimeArchive, dst, os.MkdirAll); err != nil {
+		return err
+	}
+	return extractQuickJSWasm(dst)
+}
+
+// extractQuickJSWasm writes the one runtime file the archive leaves out: the binary embeds the same module for codemode.
+func extractQuickJSWasm(dst string) error {
+	module, err := zstdblob.Decode(quickjswasm.QuickJSWasmFrame())
+	if err != nil {
+		return fmt.Errorf("embedded quickjs.wasm: %w", err)
+	}
+	target := filepath.Join(dst, filepath.FromSlash(strings.TrimPrefix(noderuntimepack.QuickJSWasm, "runtime-node/")))
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(target, module, 0o644)
 }
 
 // extractRuntimeArchive writes archive's files under dst; mkdirAll makes each file's directory (os.MkdirAll in production, counted by a test). A directory is made once per call, by the first file that needs it: the archive holds files only, and its blocks are visited concurrently, so the set is guarded and a directory enters it only after it exists.

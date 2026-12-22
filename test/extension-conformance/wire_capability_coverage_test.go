@@ -74,6 +74,7 @@ var nodeNotifyBackedCapabilities = map[string][]string{
 var hostOnlyCapabilities = map[string]string{
 	"ui.autocomplete.current": "internal custom-editor wiring: factory callbacks in every SDK already receive their captured current provider; the Node editor uses this endpoint to share the active root",
 	"ui.autocomplete.cancel":  "Node editor calls outside a handler have no parent request; native SDK autocomplete requests use the existing parent cancellation path",
+	"ui.terminal":             "internal Node ui.custom terminal handoff bridge (tui.stop/start, tui.terminal.{stop,start,write}, tui.getShowHardwareCursor); native SDKs interact with the host UI directly",
 	"refreshTools":            "internal runtime plumbing: runner.ts:333 wires it from ExtensionActions and loader.ts calls it, so it is not extension-facing",
 	"ui.theme":                "the active theme reaches extensions through the theme_change notify and the ready payload, not a query",
 	"ui.getEditorComponent":   "the editor component is a host-side factory that cannot be serialized back over RPC",

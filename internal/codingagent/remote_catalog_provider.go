@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/ai"
@@ -46,8 +47,9 @@ func builtinModelDataGeneratedAt() *float64 { return ai.GetBuiltinModelDataGener
 
 // remoteCatalogOverlay holds the models the remote catalog adds to one provider. The registry reads it for providers it composes itself.
 type remoteCatalogOverlay struct {
-	mu     sync.Mutex
-	models []ai.AnyModel
+	mu       sync.Mutex
+	models   []ai.AnyModel
+	revision *atomic.Uint64 // nil for a standalone provider
 	// replaces marks the overlay of a personalized provider: its models are the provider's whole catalog, not additions to the bundled one.
 	replaces bool
 }
@@ -55,6 +57,9 @@ type remoteCatalogOverlay struct {
 func (o *remoteCatalogOverlay) set(models []ai.AnyModel) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if o.revision != nil && (len(o.models) != 0 || len(models) != 0) {
+		o.revision.Add(1)
+	}
 	o.models = models
 }
 

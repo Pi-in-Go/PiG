@@ -27,12 +27,13 @@ type sharedDelivery struct {
 func TestMessageUpdatePayloadIsSharedPerPublication(t *testing.T) {
 	provider := ai.NewFauxProvider(ai.FauxConfig{})
 	provider.SetResponses([]ai.FauxResponseStep{ai.FauxStaticStep(ai.FauxResponse{Content: []ai.FauxContentBlock{
-		ai.FauxText(strings.Repeat("a response streamed in many chunks, ", 12)),
+		ai.FauxText(strings.Repeat("a response streamed in many chunks, <>&\u2028\u2029\n", 12)),
 		ai.FauxToolCall("write", map[string]any{"path": "a.txt", "content": strings.Repeat("content streamed as arguments ", 8)}, nil),
 	}})})
 	share := &messageUpdateShare{}
 	streams := []*messageUpdateStream{{}, {}, {}}
 	conns := []*Conn{{}, {}, {}}
+	lateConn := &Conn{}
 	var deliveries []sharedDelivery
 	var failure error
 	fail := func(err error) {
@@ -97,8 +98,16 @@ func TestMessageUpdatePayloadIsSharedPerPublication(t *testing.T) {
 			}
 			deliver(1, event)
 			deliver(2, event)
+			if failure != nil {
+				return
+			}
+			// A late subscriber needs a full keyframe even when the first subscribers received patches.
+			late, ok, err := new(messageUpdateStream).prepareShared(share, lateConn, event)
+			if err != nil || !ok || !bytes.Equal(late.args, deliveries[len(deliveries)-1].whole) {
+				fail(fmt.Errorf("late subscriber's keyframe differs from the whole event: %s, %w", late.args, err))
+			}
 			if share.prepared != before+1 {
-				fail(fmt.Errorf("three extensions prepared one publication %d times, want 1", share.prepared-before))
+				fail(fmt.Errorf("subscribers prepared one publication %d times, want 1", share.prepared-before))
 			}
 			shared++
 		},

@@ -24360,7 +24360,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -24380,7 +24381,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -73217,7 +73219,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -73237,7 +73240,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -90269,7 +90273,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -90289,7 +90294,8 @@
         "call:ai/models_runtime_auth.go#Models.DeleteProvider"
       ],
       "evidence": [
-        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream"
+        "test:ai/models_runtime_basic_upstream_test.go#TestModelsRuntimeBasicUpstream",
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsUnversionedSources"
       ]
     },
     {
@@ -112482,7 +112488,7 @@
       "evidence": [
         "test:chord/next/host/host_pace_test.go#TestPaceDoesNotHoldTheReaderForATeardownParkedOnALaterFrame",
         "test:chord/next/host/host_route_admission_test.go#TestRouteAdmissionFirstBoundFilteredAtRelaySpendsAHoldsFirstAnswerEvenWhenForwardedEmpty",
-        "test:chord/next/host/remote_hold_test.go#TestHoldFailuresWhileTheWindowIsFull"
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows"
       ]
     },
     {
@@ -112504,7 +112510,7 @@
       "evidence": [
         "test:chord/next/host/host_pace_test.go#TestPaceDoesNotHoldTheReaderForATeardownParkedOnALaterFrame",
         "test:chord/next/host/host_route_admission_test.go#TestRouteAdmissionFirstBoundFilteredAtRelaySpendsAHoldsFirstAnswerEvenWhenForwardedEmpty",
-        "test:chord/next/host/remote_relay_test.go#TestRelayAnswersThroughARelay"
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows"
       ]
     },
     {
@@ -112526,7 +112532,7 @@
       "evidence": [
         "test:chord/next/host/host_pace_test.go#TestPaceDoesNotHoldTheReaderForATeardownParkedOnALaterFrame",
         "test:chord/next/host/host_route_admission_test.go#TestRouteAdmissionFirstBoundFilteredAtRelaySpendsAHoldsFirstAnswerEvenWhenForwardedEmpty",
-        "test:chord/next/host/remote_relay_test.go#TestRelayAnswersThroughARelay"
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows"
       ]
     },
     {
@@ -112546,9 +112552,9 @@
         "call:chord/next/link/channel.go#Channel.Send"
       ],
       "evidence": [
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows",
         "test:chord/next/host/remote_hold_test.go#TestHoldFailuresWhileTheWindowIsFull",
-        "test:chord/next/link/follow_erndl1242_test.go#TestFollowProtocolERNDL1242",
-        "test:chord/nextnode/plugins/plugins_node_test.go#TestNodeTheFirstUseOfTheLinkAttachesItAndStartsTheHostsHeartbeat"
+        "test:chord/next/link/follow_erndl1242_test.go#TestFollowProtocolERNDL1242"
       ]
     },
     {
@@ -112568,9 +112574,9 @@
         "call:chord/next/link/channel.go#Channel.Send"
       ],
       "evidence": [
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows",
         "test:chord/next/host/remote_hold_test.go#TestHoldFailuresWhileTheWindowIsFull",
-        "test:chord/next/link/follow_erndl1242_test.go#TestFollowProtocolERNDL1242",
-        "test:chord/nextnode/plugins/plugins_node_test.go#TestNodeTheFirstUseOfTheLinkAttachesItAndStartsTheHostsHeartbeat"
+        "test:chord/next/link/follow_erndl1242_test.go#TestFollowProtocolERNDL1242"
       ]
     },
     {
@@ -168771,8 +168777,8 @@
       ],
       "evidence": [
         "test:coding/session_name_newlines_upstream_test.go#TestUpstreamSessionNameNewlines",
-        "test:coding/session_name_upstream_test.go#TestSessionNameNotificationReentrantPrefix",
-        "test:coding/session_name_upstream_test.go#TestUpstreamSessionNameEvents"
+        "test:coding/session_name_upstream_node_test.go#TestSessionNameNotificationPackedCommand",
+        "test:coding/session_name_upstream_test.go#TestSessionNameNotificationReentrantPrefix"
       ]
     },
     {
@@ -178142,8 +178148,8 @@
       ],
       "evidence": [
         "test:coding/session_manual_compact_response_upstream_test.go#TestManualCompactPersistsAbortedResponseBeforeCompaction",
-        "test:internal/codingagent/interactive_init_state_pty_test.go#TestInitBuildsTheInteractiveStateBeforeTheSessionBindChild",
-        "test:internal/codingagent/settings_compaction_snapshot_test.go#TestCompactionSettingsReadOneSnapshot"
+        "test:coding/session_custom_compaction_test.go#TestCustomSnapshotsThroughContinuationAndCompaction",
+        "test:internal/codingagent/interactive_init_state_pty_test.go#TestInitBuildsTheInteractiveStateBeforeTheSessionBindChild"
       ]
     },
     {
@@ -178165,7 +178171,7 @@
       "evidence": [
         "test:coding/session_manual_compact_response_upstream_test.go#TestManualCompactPersistsAbortedResponseBeforeCompaction",
         "test:internal/codingagent/settings_compaction_upstream_test.go#TestSettingsManagerCompactionUpstream",
-        "test:coding/settings_manager_pi_test.go#TestInMemorySettingsManagerResolvesCompactionOverridesLikePi"
+        "test:coding/session_custom_compaction_test.go#TestCustomSnapshotsThroughContinuationAndCompaction"
       ]
     },
     {
@@ -180654,8 +180660,8 @@
       ],
       "evidence": [
         "test:coding/services_accessors_test.go#TestServicesReturnTheCallerSuppliedSettingsManager",
-        "test:coding/session_settings_write_failure_test.go#TestSessionSettingsWriteFailureDoesNotFailTheChange",
-        "test:coding/settings_memory_test.go#TestServicesUsesInMemorySettingsThroughSession"
+        "test:coding/session_custom_compaction_test.go#TestCustomSnapshotsThroughContinuationAndCompaction",
+        "test:coding/session_custom_resume_retention_test.go#TestNewSessionResumeCustomCacheRetention"
       ]
     },
     {
@@ -199533,7 +199539,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.Snapshot"
+        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.handleGetAllThemes"
       ],
       "evidence": [
         "test:coding/extension/ui_test.go#TestNoopUIContext_AllMethodsReturnUpstreamDefaults"
@@ -199553,7 +199559,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.Snapshot"
+        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.handleGetAllThemes"
       ],
       "evidence": [
         "test:coding/extension/ui_test.go#TestNoopUIContext_AllMethodsReturnUpstreamDefaults"
@@ -199699,7 +199705,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.Snapshot"
+        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.handleGetToolsExpanded"
       ],
       "evidence": [
         "test:coding/extension/ui_test.go#TestNoopUIContext_AllMethodsReturnUpstreamDefaults",
@@ -199721,7 +199727,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.Snapshot"
+        "call:coding/extension/host/subprocess/ui_bridge.go#UIBridge.handleGetToolsExpanded"
       ],
       "evidence": [
         "test:coding/extension/ui_test.go#TestNoopUIContext_AllMethodsReturnUpstreamDefaults",
@@ -209671,8 +209677,8 @@
       ],
       "evidence": [
         "test:coding/model_runtime_native_upstream_test.go#TestModelRuntimeNativeCompatibilityUpstream",
-        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataDoesNotBuildTheBundledCatalogOfARadiusProvider",
-        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataListsTheSameModelsWithTheRadiusBranchFirst"
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsReentrantNativeRecomposition",
+        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataDoesNotBuildTheBundledCatalogOfARadiusProvider"
       ]
     },
     {
@@ -209693,8 +209699,8 @@
       ],
       "evidence": [
         "test:coding/model_runtime_native_upstream_test.go#TestModelRuntimeNativeCompatibilityUpstream",
-        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataDoesNotBuildTheBundledCatalogOfARadiusProvider",
-        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataListsTheSameModelsWithTheRadiusBranchFirst"
+        "test:internal/codingagent/model_registry_revision_test.go#TestExtensionCatalogRevisionRejectsReentrantNativeRecomposition",
+        "test:internal/codingagent/model_catalog_data_radius_first_test.go#TestGetProviderModelDataDoesNotBuildTheBundledCatalogOfARadiusProvider"
       ]
     },
     {
@@ -226021,8 +226027,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/custom_entry_identity_test.go#TestEntryRenderIdentitiesGoWithTheSessionLog",
-        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation",
-        "test:internal/codingagent/session_new_session_options_test.go#TestSessionNewSessionOptions"
+        "test:internal/codingagent/session_compaction_snapshot_test.go#TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
+        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation"
       ]
     },
     {
@@ -226043,8 +226049,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/custom_entry_identity_test.go#TestEntryRenderIdentitiesGoWithTheSessionLog",
-        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation",
-        "test:internal/codingagent/session_new_session_options_test.go#TestSessionNewSessionOptions"
+        "test:internal/codingagent/session_compaction_snapshot_test.go#TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
+        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation"
       ]
     },
     {
@@ -329637,7 +329643,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/remote_editor.go#InteractiveMode.remoteEditorConfig"
+        "call:coding/extension/host/subprocess/terminal_handoff.go#terminalHandoff.handle"
       ],
       "evidence": [
         "test:tui/tui_base_members_upstream_test.go#TestViewportTUIInheritedMembers",
@@ -329659,7 +329665,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/remote_editor.go#InteractiveMode.remoteEditorConfig"
+        "call:coding/extension/host/subprocess/terminal_handoff.go#terminalHandoff.handle"
       ],
       "evidence": [
         "test:tui/tui_base_members_upstream_test.go#TestViewportTUIInheritedMembers",
@@ -330427,7 +330433,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.resumeAfterChild"
       ],
       "evidence": [
         "test:internal/codingagent/interactive_tui_factory_upstream_test.go#TestInteractiveTuiSelectsAlternateRendererOnlyWhenRequested",
@@ -330449,7 +330455,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.resumeAfterChild"
       ],
       "evidence": [
         "test:internal/codingagent/interactive_tui_factory_upstream_test.go#TestInteractiveTuiSelectsAlternateRendererOnlyWhenRequested",
@@ -330471,7 +330477,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.stopForChild"
       ],
       "evidence": [
         "test:internal/codingagent/custom_focus_upstream_test.go#TestRemoteOverlayReclaimsInputAfterEditorReplacementUpstream",
@@ -330493,7 +330499,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.stopForChild"
       ],
       "evidence": [
         "test:internal/codingagent/custom_focus_upstream_test.go#TestRemoteOverlayReclaimsInputAfterEditorReplacementUpstream",
@@ -333945,7 +333951,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.stopForChild"
       ],
       "evidence": [
         "test:internal/codingagent/custom_focus_upstream_test.go#TestRemoteOverlayReclaimsInputAfterEditorReplacementUpstream",
@@ -333967,7 +333973,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.stopForChild"
       ],
       "evidence": [
         "test:internal/codingagent/custom_focus_upstream_test.go#TestRemoteOverlayReclaimsInputAfterEditorReplacementUpstream",
@@ -334950,7 +334956,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/remote_editor.go#InteractiveMode.remoteEditorConfig"
+        "call:coding/extension/host/subprocess/terminal_handoff.go#terminalHandoff.handle"
       ],
       "evidence": [
         "test:tui/tui_base_members_upstream_test.go#TestViewportTUIInheritedMembers",
@@ -334972,7 +334978,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/remote_editor.go#InteractiveMode.remoteEditorConfig"
+        "call:coding/extension/host/subprocess/terminal_handoff.go#terminalHandoff.handle"
       ],
       "evidence": [
         "test:tui/tui_base_members_upstream_test.go#TestViewportTUIInheritedMembers",
@@ -335782,7 +335788,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.resumeAfterChild"
       ],
       "evidence": [
         "test:internal/codingagent/interactive_tui_factory_upstream_test.go#TestInteractiveTuiSelectsAlternateRendererOnlyWhenRequested",
@@ -335804,7 +335810,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:internal/codingagent/interactive_editor.go#InteractiveMode.openExternalEditorBuffer"
+        "call:internal/codingagent/interactive_editor.go#InteractiveMode.resumeAfterChild"
       ],
       "evidence": [
         "test:internal/codingagent/interactive_tui_factory_upstream_test.go#TestInteractiveTuiSelectsAlternateRendererOnlyWhenRequested",

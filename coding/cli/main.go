@@ -724,8 +724,12 @@ func Main(cliArgs []string, options *MainOptions) {
 	commandRuntime := packageCommandRuntimeOptions{extensionFactories: slices.Concat(builtInExtensions, programExtensions)}
 	// PIG_PROFILE (internal/profiling) is read once here. Unset, it costs one lookup.
 	stopMetrics := profiling.Start()
+	var stopPiShim func()
 	// pig additive (D22): the session's documentation lease lives until exit; give it back before the exit record counts the process's descriptors.
 	stopProfiles = func() {
+		if stopPiShim != nil {
+			stopPiShim()
+		}
 		releaseDocsLeases()
 		stopMetrics()
 	}
@@ -1057,6 +1061,12 @@ func Main(cliArgs []string, options *MainOptions) {
 	}
 	if handled {
 		exitProcess(exitCode)
+	}
+	// pig additive (D670): the CLI owns the process environment. Install only in the process running the session, before loading built-ins and spawning extension cells. The shared exit hook also runs on RPC's direct process exit.
+	stopPiShim, err = startPiShim(flags.piShim, binaryPath)
+	if err != nil {
+		printCLIError("%v", err)
+		exitProcess(1)
 	}
 	inlinePigletSystemPrompt(activePiglet)
 	setDroppedBinaryMembers(activePiglet)
@@ -1726,6 +1736,13 @@ func Main(cliArgs []string, options *MainOptions) {
 		iopts.ResumeProgramName = name
 	}
 	iopts.TerminateExtensionProcesses = sessionFactory.TerminateProcesses
+	if stopPiShim != nil {
+		// pig additive (D670): terminal loss, a signal or an off-loop crash can exit inside the TUI, bypassing Main's exit hook.
+		iopts.TerminateExtensionProcesses = func() {
+			sessionFactory.TerminateProcesses()
+			stopPiShim()
+		}
+	}
 	interactive := codingagent.NewInteractiveMode(interactiveRuntime{rt}, iopts)
 	// main.ts: the TUI draws from here on, so an install is no longer announced on stderr.
 	builder.packages.stopAnnouncing()

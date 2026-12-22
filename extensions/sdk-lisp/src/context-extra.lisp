@@ -50,6 +50,11 @@
              (loop for entry across appended do (cs-add-entry cs entry))
              (when (plusp (length leaf)) (setf (cs-leaf-id cs) leaf))))))
 
+(defun apply-session-page (ext page)
+  "A log-only publication must not reapply the group's earlier UI or catalog snapshot."
+  (let ((cs (core-state ext)))
+    (sb-thread:with-mutex ((cs-lock cs)) (cs-apply-session cs page))))
+
 (defun core-apply-state (ext state)
   "Record the replicated values of a ready or state_update snapshot."
   (when (hash-table-p state)

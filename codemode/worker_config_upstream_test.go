@@ -156,7 +156,6 @@ func TestCodemodeEmbedsItsOnlyModuleSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	fileAccess := regexp.MustCompile(`\bos\.(Open|OpenFile|ReadFile|ReadDir|Stat|Lstat)\(|\bioutil\.|\bfs\.ReadFile\(`)
-	embedded := false
 	for _, file := range files {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
@@ -168,10 +167,14 @@ func TestCodemodeEmbedsItsOnlyModuleSource(t *testing.T) {
 		if fileAccess.Match(data) {
 			t.Errorf("%s reads the file system: %s", file, fileAccess.Find(data))
 		}
-		embedded = embedded || strings.Contains(string(data), "//go:embed assets/quickjs.wasm.zst\nvar quickJSWasmFrame []byte")
 	}
+	asset, err := os.ReadFile(filepath.Join("..", "internal", "quickjswasm", "quickjs.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	embedded := strings.Contains(string(asset), "//go:embed quickjs.wasm.zst\nvar quickJSWasmFrame []byte")
 	if !embedded {
-		t.Error("codemode does not embed assets/quickjs.wasm.zst")
+		t.Error("internal/quickjswasm does not embed quickjs.wasm.zst")
 	}
 	tool, err := os.ReadFile(filepath.Join("..", "coding", "extension", "builtin", "codemode", "execute.go"))
 	if err != nil {

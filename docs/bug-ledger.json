@@ -5433,6 +5433,28 @@
       ]
     },
     {
+      "id": "BF-1672b50",
+      "title": "A Node extension whose process missed a heartbeat, for example while the machine swapped under memory…",
+      "symptom": "A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`.",
+      "rootCause": "a missed heartbeat of a Node packed member was treated as a failure of that member and disabled it, although the Node IO worker answers every member's heartbeat, so the miss is a stall of the whole process",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`. A provider extension no longer leaves the session with `No API key found for \u003cprovider\u003e` after such a stall (D56).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1672b50ede",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/node_recovery_unresponsive_unix_test.go::TestNodeHeartbeatFailureRecoversTheProcess"
+      ]
+    },
+    {
       "id": "BF-167dae3",
       "title": "fix(codingagent): the idle collection runs two GC cycles again so pool victims are freed (D172)",
       "symptom": "fix(codingagent): the idle collection runs two GC cycles again so pool victims are freed (D172)",
@@ -6433,6 +6455,29 @@
       ]
     },
     {
+      "id": "BF-1bc5bc8",
+      "title": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake`…",
+      "symptom": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).",
+      "rootCause": "scheduleWakeLocked returned early when wakeScheduled was true, discarding intermediate wake snapshots produced while publishWake was still running",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1bc5bc85bd",
+          "date": "2026-12-21"
+        }
+      ],
+      "tests": [
+        "durable/examples/tool_polls_example_test.go",
+        "durable/harness/scheduler_onwake_queue_test.go"
+      ]
+    },
+    {
       "id": "BF-1be8228",
       "title": "`listDir` of the local and remote execution environments leaves out an entry removed between enumeration and…",
       "symptom": "`listDir` of the local and remote execution environments leaves out an entry removed between enumeration and `lstat` instead of failing, so a read-only JSONL open beside a live writer no longer fails with `JSONL directory listing failed: ENOENT`, as Pi does (upstream #11994, #12055).",
@@ -7076,6 +7121,25 @@
       "commits": [
         {
           "hash": "1ed43b3d96",
+          "date": "2026-10-21"
+        }
+      ],
+      "tests": []
+    },
+    {
+      "id": "BF-1ed918",
+      "title": "fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and…",
+      "symptom": "fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and args_raw fields",
+      "rootCause": "",
+      "rootCauseSource": "",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "c1ed91817e",
           "date": "2026-10-21"
         }
       ],
@@ -8766,6 +8830,26 @@
       ]
     },
     {
+      "id": "BF-250a72d",
+      "title": "Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another…",
+      "symptom": "Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "rootCause": "the Lisp SDK's tool-start-pass-dialog woke only the next queue head and left a caller parked on the passed place",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "250a72d6df",
+          "date": "2026-12-21"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-2544a44",
       "title": "A user `!` command whose earlier output was discarded from the rolling window, but whose remaining tail fits…",
       "symptom": "A user `!` command whose earlier output was discarded from the rolling window, but whose remaining tail fits the limits, was reported as not truncated, so the model got no truncation notice and no path to the complete log that PiG had already saved.",
@@ -10026,6 +10110,28 @@
       ],
       "tests": [
         "coding/rpcclient/rpc_client_test.go::TestRpcClientStartReturnsOnExitWithoutWaitingOutTheWindow"
+      ]
+    },
+    {
+      "id": "BF-2afb7c9",
+      "title": "fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene",
+      "symptom": "fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene",
+      "rootCause": "entryWithoutRedundantRecord called jsstring.MarshalJSON on every CustomEntry append, adding 4-6 allocations and ~560-736 B per append.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "2afb7c989d",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction",
+        "coding/session_opaque_history_api_test.go::TestSessionManagerDoesNotExposeOpaqueHistoryHelpers"
       ]
     },
     {
@@ -11803,6 +11909,27 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-3257643",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "Fixes every failure reported on PR #696 run 50986077272:",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "3257643d58",
+          "date": "2026-12-22"
+        }
+      ],
+      "tests": [
+        "internal/testenv/symlink_callers_test.go::TestSymlinkCallersAreFileOrUnresolvableLinks"
+      ]
     },
     {
       "id": "BF-3270e5f",
@@ -13722,6 +13849,28 @@
         "ai/faux_chunks_test.go::TestSplitByTokenSizeCountsUTF16Units",
         "ai/faux_chunks_test.go::TestSplitByTokenSizeKeepsEveryCharacterWhole",
         "ai/faux_stream_scaling_norace_test.go::TestScalingFauxToolCallWithMultibyteArguments"
+      ]
+    },
+    {
+      "id": "BF-38f30d0",
+      "title": "Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners…",
+      "symptom": "Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners sharing the worker thread run their synchronous prefix before the setter returns without deadlocking.",
+      "rootCause": "Packed extensions share the JS thread across sibling sockets, so session_info_changed waited behind the synchronous setSessionName call on the setter's socket instead of reentering nested within the caller's host group",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners sharing the worker thread run their synchronous prefix before the setter returns without deadlocking.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "38f30d086e",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/session_name_upstream_node_test.go"
       ]
     },
     {
@@ -37409,6 +37558,35 @@
       ]
     },
     {
+      "id": "BF-8905238",
+      "title": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction",
+      "symptom": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction.",
+      "rootCause": "Model-facing replay and native compaction prepared full history records even though plain custom entries do not contribute model messages. Regression-Test: TestNewSessionResumeCustomCacheRetention, TestCustomSnapshotsThroughContinuationAndCompaction, TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction. Explicit history reads and registered compaction hooks still receive the complete payloads.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "89052388f6",
+          "date": "2026-12-08"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/runtime_node_compaction_branch_test.go::TestNodeLegacyCompactionReceivesWholeBranch",
+        "coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction",
+        "coding/session_custom_resume_retention_test.go::TestNewSessionResumeCustomCacheRetention",
+        "internal/codingagent/session_compaction_snapshot_test.go::TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
+        "internal/codingagent/session_compaction_snapshot_test.go::TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns",
+        "internal/codingagent/session_custom_cache_retention_test.go::TestCustomEntryContextCachesDoNotRetainUnboundedPayloads",
+        "internal/codingagent/session_custom_cache_retention_test.go::TestProjectionFirstKeptCustomEntryMatchesFresh",
+        "internal/codingagent/session_virtual_state_index_test.go::TestVirtualRouterStateReadsNoUnrelatedCustomBodies"
+      ]
+    },
+    {
       "id": "BF-892827f",
       "title": "`coding`: while the run of a session-graph client (an ExtensionRunner an extension constructed) was aborted…",
       "symptom": "`coding`: while the run of a session-graph client (an ExtensionRunner an extension constructed) was aborted, the Host read the client's `getSignal` function again and again without end, one call to the client each, and sent every runtime a new `run_signal` frame each time.",
@@ -42631,6 +42809,29 @@
         "schema/pi_main_bigint_upstream_test.go::TestPiMainEqualOfUndefined",
         "schema/pi_main_bigint_upstream_test.go::TestPiMainTreatsAPropertySetToUndefinedAsAbsent",
         "schema/pi_main_bigint_upstream_test.go::TestPiMainValueConvertWithBigIntAndUndefined"
+      ]
+    },
+    {
+      "id": "BF-9716eca",
+      "title": "Resume the terminal when a Node extension calls `tui.start()` while another extension uses the terminal…",
+      "symptom": "Resume the terminal when a Node extension calls `tui.start()` while another extension uses the terminal handoff; the call no longer fails with \"terminal is busy\" and leaves the terminal suspended.",
+      "rootCause": "terminalHandoff refused a start whenever another operation held its lock, and the Node runtime sends one start per stop and does not repeat it",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Resume the terminal when a Node extension calls `tui.start()` while another extension uses the terminal handoff; the call no longer fails with \"terminal is busy\" and leaves the terminal suspended.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9716eca3ab",
+          "date": "2026-12-21"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/terminal_handoff_race_test.go::TestTerminalOwnerCheckDoesNotWaitForAStopInProgress",
+        "coding/extension/host/subprocess/terminal_handoff_race_test.go::TestTerminalStartWaitsForAConcurrentHandoffOperation"
       ]
     },
     {
@@ -53891,25 +54092,6 @@
       "tests": []
     },
     {
-      "id": "BF-c1ed918",
-      "title": "fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and…",
-      "symptom": "fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and args_raw fields",
-      "rootCause": "",
-      "rootCauseSource": "",
-      "userImpact": "Behavior differed from Pi",
-      "platform": "All platforms",
-      "class": "own",
-      "fixedIn": "Unreleased",
-      "origin": "commit",
-      "commits": [
-        {
-          "hash": "c1ed91817e",
-          "date": "2026-10-21"
-        }
-      ],
-      "tests": []
-    },
-    {
       "id": "BF-c1fedc2",
       "title": "The durable `read` tool reads a file that grows while it is read, such as an active log, instead of failing…",
       "symptom": "The durable `read` tool reads a file that grows while it is read, such as an active log, instead of failing with \"changed while it was read\".",
@@ -55439,6 +55621,28 @@
         "internal/codingagent/session_selectors_test.go::TestSlashHandlerTreeLeafIsNoOp",
         "internal/codingagent/session_selectors_test.go::TestSlashHandlerTreePrefersFlashOverAppend",
         "internal/codingagent/session_selectors_test.go::TestSlashHandlerTreeUserLeafNavigatesToParent"
+      ]
+    },
+    {
+      "id": "BF-c7a8849",
+      "title": "Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility…",
+      "symptom": "Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility, and custom overlay handoff forward through the host UI bridge (`#680`).",
+      "rootCause": "Node runtime lacked full ui.custom terminal handoff bridge and UIBridge dropped terminal/cursor notifications without an active editor proxy",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility, and custom overlay handoff forward through the host UI bridge (`#680`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "c7a8849864",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/terminal_handoff_test.go"
       ]
     },
     {
@@ -57205,6 +57409,30 @@
         "internal/nativeplatform/clipboard_darwin_filepaths_test.go::TestDarwinPasteboardFilePaths",
         "internal/nativeplatform/clipboard_darwin_stack_test.go::TestDarwinPasteboardBuffersSurviveAStackMove",
         "internal/nativeplatform/clipboard_darwin_stack_test.go::TestDarwinPasteboardTextRoundTrip"
+      ]
+    },
+    {
+      "id": "BF-ce99c76",
+      "title": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's…",
+      "symptom": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "rootCause": "The Go and Python SDK batch gates woke only the next queue head and left a waiter on the passed shared Context place parked.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ce99c76fd6",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "extensions/sdk/tool_dialog_order_test.go::TestCallThroughALaterContextIsReleasedWhenThatCallPassesItsPlace",
+        "extensions/sdk/tool_dialog_order_test.go::TestParkedFirstCallIsReleasedWhenAnotherHandlerCallsThroughItsContext",
+        "test/extension-conformance/tool_dialog_order_test.go::TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs"
       ]
     },
     {
@@ -64331,6 +64559,29 @@
         "ai/oauth_credential_members_test.go::TestOAuthBuildersWriteCredentialMembersInPiOrder",
         "ai/oauth_form_order_openai_test.go::TestOpenAIAndCopilotOAuthFormBodiesKeepPiFieldOrderAndEncoding",
         "ai/oauth_form_order_test.go::TestOAuthFormBodiesKeepPiFieldOrderAndEncoding"
+      ]
+    },
+    {
+      "id": "BF-e1b2dee",
+      "title": "An extension that stops reading no longer delays replies to the other extensions in its process (D20)",
+      "symptom": "An extension that stops reading no longer delays replies to the other extensions in its process (D20).",
+      "rootCause": "the shared cell reader blocked on one member's full inbox, so frames for the other members were not read",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "An extension that stops reading no longer delays replies to the other extensions in its process (D20).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e1b2dee851",
+          "date": "2026-12-21"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/cell_backlog_node_test.go::TestNodeCellAnswersWhileASiblingsErrorListenerWaits",
+        "coding/extension/host/subprocess/cell_backlog_test.go::TestStalledCellMemberDelaysOnlyItself"
       ]
     },
     {

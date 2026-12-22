@@ -32,6 +32,7 @@ from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Callable, Literal, NotRequired, Protocol, TypeAlias, TypedDict
+from . import _cell, _segment
 from . import editor_component as _editor_component
 from ._diagnostic import diagnose
 from .editor_component import EditorBase as EditorBase, EditorComponent as EditorComponent, EditorFactory as EditorFactory, EditorStatus as EditorStatus
@@ -203,8 +204,14 @@ _WINSOCK_AF_UNIX = 1
 _WINSOCK_UNIX_PATH_MAX = 108
 
 
-def _connect_unix(sock_path: str) -> socket.socket:
-    """Connect a stream socket to the host's AF_UNIX socket at sock_path."""
+def _connect_unix(sock_path: str) -> socket.socket | _cell.Member:
+    """Connect a member stream or an isolated socket to the host."""
+    if sock_path.startswith("pig-cell:"):
+        return _cell.dial(sock_path)
+    return _connect_socket(sock_path)
+
+
+def _connect_socket(sock_path: str) -> socket.socket:
     if hasattr(socket, "AF_UNIX"):
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
@@ -2379,6 +2386,8 @@ class _RequestParent:
     socket: Any
     state: str = "active"
     finished: bool = False
+    # Guarded by _write_lock: a tail becomes visible before its first host effect.
+    segment: str = ""
     # pig divergence (D617): the Python SDK has one static Context type, so the method exists on every context; the host answers a command-only call from a context that did not send this mark with not_a_command_context.
     # True for the request of a command handler or a withSession callback, whose context is Pi's command context. The context keeps the kind after the request ended, and the host refuses the command-only session actions (new_session, fork, navigate_tree, switch_session, reload) from any other.
     command: bool = False
@@ -2623,6 +2632,10 @@ class _ToolStart:
             if self._dialog_passed:
                 return
             self._dialog_passed = True
+            # A second caller through this request's Context may wait for the place this caller gives up.
+            if self._dialog_waiting is not None:
+                self._dialog_waiting.set()
+                self._dialog_waiting = None
             order._dialog_queue.remove(self)
             if order._dialog_queue:
                 head = order._dialog_queue[0]
@@ -4066,7 +4079,7 @@ class Context:
             return self._call("ui.custom", raw_options or {}).get("result")
         result = self.extension._run_remote_component(component, options or {}, self.request_id, self._parent, start=self._tool_start)
         if self.request_id:
-            self.extension._request_state(self.request_id, "progress")
+            self._report_request_state("progress")
         return result
 
     def add_autocomplete_provider(self, factory: AutocompleteProviderFactory | None = None) -> None:
@@ -5030,7 +5043,7 @@ class Extension:
         self._session_known = False
         self._has_ui: bool = False
         self._theme = Theme()
-        self._sock: socket.socket | None = None
+        self._sock: socket.socket | _cell.Member | None = None
         self._write_lock = threading.Lock()
         # Frames queued by weakref finalizers. A finalizer runs on whichever thread triggers garbage collection, possibly
         # one already holding _write_lock, so it only enqueues here (SimpleQueue.put is safe there) and never sends.
@@ -5993,11 +6006,13 @@ class Extension:
 
         self._sock = host_helpers.take_helper_socket(sock_path) or _connect_unix(sock_path)
         self._served_socket = sock_path
-        # What the host sent while the factory's calls waited on this connection is applied before the run reads on, in arrival order.
-        for early in host_helpers.take_early_notifies(sock_path):
-            self._handle_notify(early)
-        host_helpers._State.running.append(self)
+        if isinstance(self._sock, _cell.Member):
+            self._sock.extension = self
         try:
+            # Apply factory-time state in arrival order. Even a failure here retires the adopted stream.
+            for early in host_helpers.take_early_notifies(sock_path):
+                self._handle_notify(early)
+            host_helpers._State.running.append(self)
             self._serve()
         finally:
             if self in host_helpers._State.running:
@@ -6049,6 +6064,8 @@ class Extension:
         if initial_session:
             self._session_mirror.apply_update(initial_session)
         self._run_loaded()
+        if isinstance(self._sock, _cell.Member):
+            self._sock.serving = True
         while True:
             try:
                 env = self._read()
@@ -6073,29 +6090,30 @@ class Extension:
             elif env.get("type") == "cancel":
                 cancel_frame = env.get("cancel") or {}
                 req_id = cancel_frame.get("request_id") or env.get("id")
-                reason = cancel_frame.get("reason")
-                with self._state_lock:
-                    active = self._active.get(req_id)
-                    if active:
-                        self._active[req_id] = (active[0], reason)
-                    cancelled_calls = []
-                    if not cancel_frame.get("signal_only"):
-                        # An ordinary cancel ends the request and its host calls. A signal-only cancel (session_before_compact / session_before_tree: Pi's abort fires event.signal and nothing else) only aborts the signal the handler holds: its host calls, pending and later, are answered and its reply is delivered.
-                        if active:
-                            stream = self._provider_active.get(req_id)
-                            if stream is not None:
-                                stream.end(None)
-                        parent = self._request_parents.get(req_id)
-                        if parent is not None:
-                            parent.state = "cancelled"
-                        cancelled_calls = self._cancel_parent_calls_locked(req_id)
-                if active:
-                    active[0].set()
-                for event in cancelled_calls:
-                    event.set()
+                self._cancel_request(req_id, cancel_frame.get("reason"), cancel_frame.get("signal_only"))
             elif env.get("type") == "shutdown":
                 self._stop_runtime()
                 return
+
+    def _cancel_request(self, req_id: str, reason: str | None, signal_only: bool = False) -> None:
+        with self._state_lock:
+            active = self._active.get(req_id)
+            parent = self._request_parents.get(req_id)
+            if active is None or (signal_only and parent is None):
+                return
+            self._active[req_id] = (active[0], reason)
+            cancelled_calls = []
+            # A signal-only cancel aborts just the handler's signal, not its calls or the rest of a segment.
+            if not signal_only:
+                stream = self._provider_active.get(req_id)
+                if stream is not None:
+                    stream.end(None)
+                if parent is not None:
+                    parent.state = "cancelled"
+                cancelled_calls = self._cancel_parent_calls_locked(req_id)
+        active[0].set()
+        for event in cancelled_calls:
+            event.set()
 
     def _deliver_call_result(self, env: dict[str, Any]) -> None:
         cid = env.get("id", "")
@@ -6170,6 +6188,8 @@ class Extension:
         for stream in provider_streams:
             stream.end(None)
         deadline = time.monotonic() + 2.0
+        if isinstance(self._sock, _cell.Member):
+            self._sock.drain(2.0)
         while True:
             with self._request_threads_lock:
                 threads = [thread for thread in self._request_threads if thread is not threading.current_thread()]
@@ -6250,6 +6270,8 @@ class Extension:
                         diagnose(f"pig: on_loaded handler failed:\n{traceback.format_exc()}")
             finally:
                 self._loaded.set()
+                if isinstance(self._sock, _cell.Member):
+                    self._sock.wake()
                 with self._request_threads_lock:
                     self._request_threads.discard(threading.current_thread())
 
@@ -6402,13 +6424,14 @@ class Extension:
         footer_changed = branch_changed = False
         with self._state_lock:
             if method == "state_update":
-                state = args.get("state") or {}
-                footer_changed, branch_changed = self._apply_footer_data(state.get("footerData"))
-                # Session replication: apply incremental entries.
-                session = state.get("session")
+                state = args.get("state")
+                # A member-only log advance must not clear UI state or replay a previous snapshot.
+                session = args.get("page") or (state or {}).get("session")
                 if session:
                     self._session_mirror.apply_update(session)
-                self._apply_ui_state(state)
+                if state is not None:
+                    footer_changed, branch_changed = self._apply_footer_data(state.get("footerData"))
+                    self._apply_ui_state(state)
             elif method == "theme_change":
                 palette = notify.get("args")
                 if isinstance(palette, str):
@@ -6801,6 +6824,9 @@ class Extension:
                     verdict["data"] = current
                 self._respond(req_id, verdict, None)
             elif method == "event":
+                if req.get("segment") and isinstance(self._sock, _cell.Member):
+                    _segment.dispatch(ctx, req)
+                    return
                 if req.get("_stream_error"):
                     raise RuntimeError(req["_stream_error"])
                 handler_id = int(req.get("handler_id") or 0)
@@ -6960,19 +6986,8 @@ class Extension:
                     return
                 # message_update, turn_start and agent_start (message_start and agent_end replied above): a member a handler assigns, reassigns or deletes is what the later handlers of the dispatch see (runner.ts emit), so the reply carries the members it left different, also from a handler that raised.
                 if req.get("event") in _MEMBER_EVENTS:
-                    members_before = dict(data)
-                    if ctx._request_start is not None:
-                        ctx._request_start.begin()
-                    try:
-                        result = handler(ctx, data)
-                    except Exception as exc:  # noqa: BLE001 - A member edit is kept when the handler raises, as in Pi.
-                        member_edits = _event_member_edits(data, members_before)
-                        if not member_edits:
-                            raise
-                        self._respond(req_id, {"_pigEventEdits": member_edits}, {"message": str(exc)})
-                        return
-                    member_edits = _event_member_edits(data, members_before)
-                    self._respond(req_id, {"_pigEventEdits": member_edits, "_pigEventResult": result} if member_edits else result, None)
+                    result, error = _segment.invoke(ctx, handler, data, notification=True)
+                    self._respond(req_id, result, error)
                     return
                 messages = data.get("messages")
                 snapshot = list(messages) if isinstance(messages, list) else None
@@ -7256,6 +7271,8 @@ class Extension:
             if timer:
                 call["timer"] = True
             try:
+                if parent is not None and parent_request_id:
+                    self._promote_segment_locked(parent)
                 self._send_locked({"type": "call", "id": call_id, "call": call})
             except Exception:
                 with self._state_lock:
@@ -7278,6 +7295,8 @@ class Extension:
         if cancelled:
             raise RuntimeError(f"host call {method} cancelled with its parent request")
         if self._shutdown.is_set() and not result:
+            if isinstance(self._sock, _cell.Member) and self._sock.failure:
+                raise RuntimeError(f"extension shut down during host call: {self._sock.failure}")
             raise RuntimeError("extension shut down during host call")
         if result.get("error"):
             err = result["error"]
@@ -7614,21 +7633,38 @@ class Extension:
                 events.append(event)
         return events
 
+    def _promote_segment_locked(self, parent: _RequestParent) -> None:
+        if parent.segment == "tail":
+            self._send_locked({"type": "request_state", "request_state": {"request_id": parent.request_id, "state": "started", "reason": "segment"}})
+            parent.segment = "promoted"
+        elif parent.segment == "lead":
+            parent.segment = "effect"
+
+    def _finish_parent_locked(self, req_id: str, flight: ProviderSignal | None = None) -> None:
+        with self._state_lock:
+            parent = self._request_parents.pop(req_id, None)
+            if flight is None:
+                self._active.pop(req_id, None)
+            else:
+                # Retire the lead Context now, but keep routing ordinary cancellation to the current tail.
+                self._active[req_id] = (flight, None)
+                if parent.state == "cancelled" or self._shutdown.is_set():
+                    flight.set()
+            if parent is not None:
+                parent.finished = True
+                if parent.state == "active":
+                    parent.state = "completed"
+            # A call left running after completion is no longer scoped to this request.
+            for call_id, parent_id in self._pending_parents.items():
+                if parent_id == req_id:
+                    self._pending_parents[call_id] = ""
+
     def _respond(self, req_id: str, result: Any, error: dict[str, Any] | None) -> None:
         with self._write_lock:
-            with self._state_lock:
-                parent = self._request_parents.pop(req_id, None)
-                self._active.pop(req_id, None)
-                if parent is not None:
-                    parent.finished = True
-                    if parent.state == "active":
-                        parent.state = "completed"
-                # Pi's host calls belong to no request: a call the handler left running when it returned continues until it ends. A cancelled request's calls were cancelled by the cancel frame. A completed request's pending calls are no longer scoped to it, so a later cancel frame for it does not reach them.
-                for call_id, parent_id in list(self._pending_parents.items()):
-                    if parent_id == req_id:
-                        self._pending_parents[call_id] = ""
+            self._finish_parent_locked(req_id)
             self._send_locked({"type": "request_state", "request_state": {"request_id": req_id, "state": "completed"}})
             self._send_locked({"type": "response", "id": req_id, "response": {"result": result, "error": error}})
+        self._flush_finalizer_frames()
 
     def _request_state(self, req_id: str, state: str, reason: str | None = None, parent: _RequestParent | None = None) -> None:
         payload = {"request_id": req_id, "state": state}
@@ -7639,6 +7675,7 @@ class Extension:
                 with self._state_lock:
                     if parent.finished or (parent.state == "cancelled" and state != "progress") or parent.socket is not self._sock:
                         return
+                self._promote_segment_locked(parent)
             self._send_locked({"type": "request_state", "request_state": payload})
 
     def _send(self, env: dict[str, Any]) -> None:
@@ -7665,64 +7702,78 @@ class Extension:
     def _send_locked(self, env: dict[str, Any]) -> None:
         if self._sock is None:
             raise RuntimeError("extension socket is not connected")
-        try:
-            data = json.dumps(env, separators=(",", ":"), allow_nan=False, default=_json_default).encode()
-        except ValueError:
-            # Python writes NaN and Infinity as bare words, which is not JSON: the host refused the frame and the extension's connection ended.
-            # JSON.stringify writes them as null, so each SDK sends null.
-            try:
-                data = json.dumps(_non_finite_to_null(env), separators=(",", ":"), allow_nan=False, default=_json_default).encode()
-            except RecursionError:
-                data = _dumps_deep(env).encode()
-        except RecursionError:
-            # A value nested past the interpreter's limit (the host sends and takes up to 10000 levels).
-            data = _dumps_deep(env).encode()
-        if len(data) > MAX_FRAME_SIZE:
-            raise RuntimeError(f"frame too large: {len(data)} bytes exceeds {MAX_FRAME_SIZE}")
-        # One write: a header and a body sent apart cost the host two reads and, on a stream socket, two segments.
-        self._sock.sendall(struct.pack(">I", len(data)) + data)
+        data = _encode_frame(env)
+        if isinstance(self._sock, _cell.Member):
+            self._sock.send(data, reply=env["type"] in ("request_state", "response"))
+        else:
+            # A header and a body sent apart cost the host two reads.
+            self._sock.sendall(struct.pack(">I", len(data)) + data)
 
     def _read(self) -> dict[str, Any]:
         if self._sock is None:
             raise RuntimeError("extension socket is not connected")
-        hdr = self._read_exact(4)
+        if isinstance(self._sock, _cell.Member):
+            return self._sock.receive()
+        hdr = _read_exact(self._sock, 4)
         if not hdr:
             raise EOFError
         size = struct.unpack(">I", hdr)[0]
         if size > MAX_FRAME_SIZE:
             raise RuntimeError(f"frame too large: {size}")
-        body = self._read_exact(size)
-        try:
-            return json.loads(body)
-        except RecursionError:
-            pass
-        # pig divergence (D268): Pi fails a call at a V8-stack-dependent depth (about 4400 levels); the SDK reads every frame the host can send.
-        # The interpreter's reader stops at its recursion limit (about 990 levels on 3.11), and the host sends values nested up to 10000: the frame is read again with a stack of its own.
-        try:
-            return _loads_deep(body)
-        except RecursionError:
-            # A value nested past what the host can send is Pi's RangeError, not the end of the connection: the request it came in is answered with that error.
-            kind, frame_id = _frame_head(body)
-            envelope = _refusal(kind, frame_id)
-            if envelope["type"] == "refused":
-                _diagnose(f"dropped a {kind if isinstance(kind, str) else 'malformed'} frame nested deeper than the reader takes")
-            return envelope
+        return _decode_frame(_read_exact(self._sock, size))
 
-    def _read_exact(self, n: int) -> bytes | bytearray:
-        """Read exactly ``n`` bytes straight into one buffer: a large frame is not grown chunk by chunk and copied again. ``b""`` means the peer closed before the first byte."""
-        if self._sock is None:
-            raise RuntimeError("not connected")
-        buf = bytearray(n)
-        view = memoryview(buf)
-        got = 0
-        while got < n:
-            count = self._sock.recv_into(view[got:], n - got)
-            if not count:
-                if not got:
-                    return b""
-                raise EOFError
-            got += count
-        return buf
+
+def _encode_frame(env: Any) -> bytes:
+    try:
+        data = json.dumps(env, separators=(",", ":"), allow_nan=False, default=_json_default).encode()
+    except ValueError:
+        # JSON.stringify writes NaN and Infinity as null, not bare words.
+        try:
+            data = json.dumps(_non_finite_to_null(env), separators=(",", ":"), allow_nan=False, default=_json_default).encode()
+        except RecursionError:
+            data = _dumps_deep(env).encode()
+    except RecursionError:
+        data = _dumps_deep(env).encode()
+    if len(data) > MAX_FRAME_SIZE:
+        raise RuntimeError(f"frame too large: {len(data)} bytes exceeds {MAX_FRAME_SIZE}")
+    return data
+
+
+def _decode_frame(body: bytes | bytearray) -> dict[str, Any]:
+    try:
+        return json.loads(body)
+    except RecursionError:
+        pass
+    # pig divergence (D268): Pi fails a call at a V8-stack-dependent depth (about 4400 levels); the SDK reads every frame the host can send.
+    try:
+        return _loads_deep(body)
+    except RecursionError:
+        # A value nested past what the host can send is a request error, not the end of the connection.
+        kind, frame_id = _frame_head(body)
+        envelope = _refusal(kind, frame_id)
+        if envelope["type"] == "refused":
+            _diagnose(f"dropped a {kind if isinstance(kind, str) else 'malformed'} frame nested deeper than the reader takes")
+        return envelope
+
+
+def _read_exact(sock: socket.socket, n: int, *, idle: bool = False) -> bytes | bytearray:
+    """Read straight into one buffer. A parked cell can wait indefinitely between frames."""
+    buf = bytearray(n)
+    view = memoryview(buf)
+    got = 0
+    while got < n:
+        try:
+            count = sock.recv_into(view[got:], n - got)
+        except TimeoutError:
+            if idle and not got:
+                continue
+            raise
+        if not count:
+            if not got:
+                return b""
+            raise EOFError
+        got += count
+    return buf
 
 # Loaded with the package: no function imports a submodule from disk after import (tests/test_staged_directory_independence.py).
 from .model_registry_runtime import RuntimeModelRegistry as RuntimeModelRegistry  # noqa: E402,F401

@@ -1351,6 +1351,16 @@
                      (write-string tag out) (write-char #\Newline out))))
                 (pig:obj "content" (concatenate 'string "mutated " tag))))))
 
+(def-fixture "core-shared-context-order" (ext)
+  ;; shared_context_order runs only on the native SDKs (Go, Python, Rust) in TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs;
+  ;; registered here so the transports' tool lists match.
+  (pig:tool ext "shared_context_order" "Call the host through the later tool call's Context"
+            (core-schema "required" (vector "token" "shape" "role")
+                         "properties" (pig:obj "token" (pig:obj "type" "string") "shape" (pig:obj "type" "number") "role" (pig:obj "type" "string")))
+            (lambda (ctx params)
+              (declare (ignore ctx params))
+              (error "shared_context_order: the Lisp fixture does not implement the native SDK batch-gate probe; it is registered only so the transports' tool lists match"))))
+
 (def-fixture "core-width-probe" (ext)
   ;; a width handler makes a host call the way any other handler does; the host's reply must reach it (TestConformance_WidthHandlerHostCall)
   (let ((armed nil))

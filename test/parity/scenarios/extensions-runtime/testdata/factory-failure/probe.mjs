@@ -49,6 +49,8 @@ export async function probeFailedAPI(api, onLateEvent = () => {}, pigAdditive = 
   if (pigAdditive) calls.push(["onViewIntent", () => api.onViewIntent(() => ({ outcome: "done" }))]);
   // pig additive (D614): a captured onViewAbilities of a failed factory rejects like every other call.
   if (pigAdditive) calls.push(["onViewAbilities", () => api.onViewAbilities(() => {})]);
+  // pig additive (D19): a captured registerCapabilities of a failed factory rejects like every other call.
+  if (pigAdditive) calls.push(["registerCapabilities", () => api.registerCapabilities({ messagesReadOnly: true })]);
   const results = [];
   for (const [method, call] of calls) {
     let asynchronous = false;

@@ -209,9 +209,7 @@ func Marshal(v any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	buf := append([]byte(nil), e.Bytes()...)
-
-	return buf, nil
+	return e.result(), nil
 }
 
 // MarshalJS is like [Marshal] but writes numbers as JavaScript's JSON.stringify does: NaN and the infinities are null rather than an
@@ -244,13 +242,17 @@ func MarshalStringify(v any) ([]byte, error) {
 	if err := e.marshal(v, stringifyOpts); err != nil {
 		return nil, err
 	}
-	// A buffer too large to pool becomes the result when little of it is spare; otherwise the result is an exact copy.
+	return e.result(), nil
+}
+
+// A buffer too large to pool becomes the result when little of it is spare; otherwise the result is an exact copy.
+func (e *encodeState) result() []byte {
 	if size := len(e.buf); cap(e.buf) > maxPooledEncodeBuffer && cap(e.buf)-size <= size/4 {
 		out := e.buf
 		e.buf = nil
-		return out, nil
+		return out
 	}
-	return append([]byte(nil), e.buf...), nil
+	return append([]byte(nil), e.buf...)
 }
 
 // AppendStringify appends [MarshalStringify] of v to dst, encoding into dst itself. On an error it returns dst with its original length.

@@ -101,6 +101,10 @@
     (sb-thread:with-mutex ((tool-order-lock order))
       (unless (tool-start-dialog-passed start)
         (setf (tool-start-dialog-passed start) t)
+        ;; A second caller through this request's Context may wait for the place this caller gives up.
+        (when (tool-start-dialog-waiting start)
+          (latch-set (tool-start-dialog-waiting start))
+          (setf (tool-start-dialog-waiting start) nil))
         (setf (tool-order-dialog-queue order) (remove start (tool-order-dialog-queue order)))
         (let ((head (first (tool-order-dialog-queue order))))
           (when (and head (tool-start-dialog-waiting head))

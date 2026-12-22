@@ -5,6 +5,8 @@ import (
 	"maps"
 	"sync"
 	"sync/atomic"
+
+	"github.com/Pi-in-Go/PiG/coding/extension/internal/eventsegment"
 )
 
 // ExtensionFactory is an extension written as Go code the binary was built with: it receives the extension API and registers tools, commands,
@@ -166,6 +168,7 @@ type HandlerFn = func(args ...any) (any, error)
 type registeredEventHandler struct {
 	id      int
 	handler HandlerFn
+	route   *eventsegment.Route
 	// jsonOnly reports that the handler reads its event only through the event's JSON encoding.
 	jsonOnly bool
 	// returnsWithoutAwait reports that the handler never awaits before it returns, so its dispatch cannot pend.
@@ -209,6 +212,35 @@ func (e *Extension) InitializeEventHandlers() {
 		}
 	}
 	e.handlerState = state
+}
+
+// Keep the route with the subscription: removal and restart then change the next snapshot atomically with the handler itself.
+func init() {
+	eventsegment.Register = func(ext any, event string, step eventsegment.Step) {
+		ext.(*Extension).addEventHandler(event, registeredEventHandler{id: step.Route.HandlerID, handler: step.Handler, route: step.Route, jsonOnly: true})
+	}
+	eventsegment.Snapshot = func(extensions any, event string, steps []eventsegment.Step) []eventsegment.Step {
+		exts := extensions.([]Extension)
+		if cap(steps) < len(exts) {
+			steps = make([]eventsegment.Step, 0, len(exts))
+		}
+		for i := range exts {
+			ext := &exts[i]
+			state := ext.handlerState
+			if state == nil {
+				for _, handler := range ext.Handlers[event] {
+					steps = append(steps, eventsegment.Step{Path: ext.Path, Handler: handler})
+				}
+				continue
+			}
+			state.mu.RLock()
+			for _, h := range state.handlers[event] {
+				steps = append(steps, eventsegment.Step{Path: ext.Path, Handler: h.handler, Route: h.route})
+			}
+			state.mu.RUnlock()
+		}
+		return steps
+	}
 }
 
 // AddEventHandler appends one identity-bearing handler in registration order.

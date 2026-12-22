@@ -127,10 +127,11 @@ func (e *TransportError) Error() string {
 }
 func (e *TransportError) Unwrap() error { return e.Err }
 
-// Conn manages one extension socket with reader, writer, and heartbeat
-// goroutines. Only the reader reads the socket, and only the writer writes it.
+// Conn manages one extension's ordered requests, replies and heartbeat.
+// A packed Node member shares the physical reader and writer with its cell.
 // pig-specific: no upstream equivalent.
 type Conn struct {
+	cell *cellStream
 	// toolOrder keeps the tool_call requests of one batch in source order on the wire.
 	toolOrder jsloop.Lane
 	// toolUpdates runs the onUpdate callbacks of every tool_call request of the connection on one lane, in the order the update frames were read: Pi's tools of a parallel batch call onUpdate on one thread, so the update called first reaches the listeners first.
@@ -141,12 +142,10 @@ type Conn struct {
 	beforeCancel func()
 	// inbound observes each decoded frame on the read loop, in wire order, before routing. Cross-process reference accounting uses it so a later release on this connection can never overtake an earlier transmission.
 	inbound func(*Envelope)
-	// inboundWantsResponse, set together with inbound, reports whether inbound has any use for the response frame of request id: a response it does not need is routed without a full decode (routeResponseFrame). Nil means inbound reads every response.
+	// inboundWantsResponse filters replies for reference accounting. Nil means inbound reads every response.
 	inboundWantsResponse func(id string) bool
 	// outbound observes each frame's JSON on the write loop, in write order, before it is written (Host.SetOutboundObserver).
 	outbound func(frame []byte)
-	// parts is conn when it takes frames by parts (a fused extension's fusedConn); nil for a socket.
-	parts framePartsWriter
 	// onLoopTurned runs on the read loop for each NotifyLoopTurned frame, with its arguments, before the frames after it are read.
 	onLoopTurned func(args json.RawMessage)
 	// onLoopTurnTaken runs on the read loop for each NotifyLoopTurnTaken frame, with its arguments.
@@ -194,13 +193,8 @@ type Conn struct {
 	// autocompletePending is set when the host answered this connection's ui.autocomplete.current with {} (no provider yet): the editor its process builds
 	// from that answer was handed none. A sync that reaches the connection's editor clears it. The UIBridge sets and reads it.
 	autocompletePending atomic.Bool
-	// modelCatalogMu orders the catalog frames queued for this connection and guards the record of the last one: modelCatalogSent is the digest
-	// of the last frame a publication queued, when modelCatalogSentSet. modelCatalogAlways is set once the replica applied a registry state
-	// that was not a catalog frame (the result of its own refresh call): it is then sent every publication.
-	modelCatalogMu      sync.Mutex
-	modelCatalogSent    modelCatalogDigest
-	modelCatalogSentSet bool
-	modelCatalogAlways  bool
+	// Multiplexed members use their group's catalog instead.
+	catalog cellCatalogState
 
 	// Outgoing message queue. Writer goroutine drains this. A frame that is
 	// queued or being written is outstanding work, so the heartbeat runs while
@@ -217,6 +211,8 @@ type Conn struct {
 	// request ID → the sink for that request's tool_update notifications.
 	pendingMu sync.Mutex
 	pending   map[string]chan *Envelope
+	// effects holds only cell replies awaiting the host's application of the handler's ordered writes, keyed on the lead connection and guarded by pendingMu.
+	effects map[string]*orderedCompletion
 	// requestsFailed is the number of pending requests that fail answered; guarded by pendingMu.
 	requestsFailed int
 	// abandoned holds the channel each stalled request closes when its late response or the connection end settles it; guarded by pendingMu.
@@ -377,7 +373,6 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 	if options.HeartbeatTimeout <= 0 {
 		options.HeartbeatTimeout = defaultHeartbeatTimeout
 	}
-	parts, _ := c.(framePartsWriter)
 	//portlint:allow ctxbackground the connection owns its lifetime: it exists before Start ties it to the host's context, and ends with the connection
 	lifetime, endLifetime := context.WithCancel(context.Background())
 	return &Conn{
@@ -386,7 +381,6 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 		fileMutations:      fileMutationTurns{live: 1},
 		name:               name,
 		conn:               c,
-		parts:              parts,
 		outCh:              make(chan outboundFrame, 64),
 		pending:            make(map[string]chan *Envelope),
 		updates:            make(map[string]func(json.RawMessage)),
@@ -437,7 +431,7 @@ func (c *Conn) Start(ctx context.Context) {
 		<-ctx.Done()
 		c.endLifetime()
 		if c.closing.Load() {
-			_ = c.conn.Close()
+			_ = c.closeTransport()
 			return
 		}
 		c.fail(ctx.Err())
@@ -451,6 +445,8 @@ func (c *Conn) Start(ctx context.Context) {
 }
 
 type outboundFrame struct {
+	ping  bool
+	fence bool // Local queue checkpoint before another writer sends a segment.
 	// data is a complete payload without its length prefix. Frames the connection encodes itself carry frame instead, which holds the prefix too.
 	data   []byte
 	frame  *encodedFrame
@@ -691,13 +687,28 @@ func (c *Conn) encodeEnvelope(env *Envelope) (*encodedFrame, error) {
 	if err := checkResultFrameSize(env); err != nil {
 		return nil, err
 	}
-	frame, err := encodeFrame(env)
+	var frame *encodedFrame
+	var err error
+	// Nested RawMessages were checked individually. The assembled argument must also fit the wire's nesting limit; let the ordinary encoder report its exact error on failure.
+	if host, ok := c.conn.(*fusedHostConn); ok && env.encodedEvent && host.parts.Load() && len(env.Request.Args) != 0 && json.Valid(env.Request.Args) {
+		frame, err = host.encodeEvent(env)
+	} else {
+		frame, err = encodeFrame(env)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("marshal envelope: %w", err)
 	}
-	if size := frame.size(); size > MaxFrameSize {
+	if size := frame.payloadSize(); size > MaxFrameSize {
 		frame.release()
-		return nil, &FrameTooLargeError{Size: size, Max: MaxFrameSize}
+		return nil, oversizedFrameError(size)
+	}
+	// Only diagnostics need a contiguous encoding. The SDK receives the same parts with or without an observer.
+	if frame.fused != nil && c.outbound != nil {
+		frame.fused.observed, err = json.Marshal(env)
+		if err != nil {
+			frame.release()
+			return nil, fmt.Errorf("marshal envelope: %w", err)
+		}
 	}
 	return frame, nil
 }
@@ -865,9 +876,32 @@ func (c *Conn) requestWithOrder(ctx context.Context, env *Envelope, inactivity t
 		return operation
 	}
 
-	// Register the pending response channel.
 	respCh := c.responseChan()
 	received := false
+	var flight *segmentFlight
+	if env.Request.hasSegment() {
+		flight = c.cell.group.segments.begin(c.cell, ctx, env, respCh)
+	}
+	ctx, stateCh := c.registerRequest(ctx, env, respCh, inactivity, nil)
+	defer func() {
+		if flight != nil {
+			c.cell.group.segments.finish(flight, received)
+		}
+		c.unregisterRequest(ctx, env.ID)
+		if received {
+			// Nothing sends to the unregistered channel. Drop a second answer (a failure racing the response).
+			select {
+			case <-respCh:
+			default:
+			}
+			c.responseChans.Put(respCh)
+		}
+	}()
+
+	return c.awaitRequest(ctx, env, inactivity, operationName, order, respCh, stateCh, &received)
+}
+
+func (c *Conn) registerRequest(ctx context.Context, env *Envelope, respCh chan *Envelope, inactivity time.Duration, memberOf *segmentFlight) (context.Context, chan RequestStatePayload) {
 	c.pendingMu.Lock()
 	c.pending[env.ID] = respCh
 	// The request makes the process run again: its drained loop is not known until it reports again.
@@ -919,55 +953,54 @@ func (c *Conn) requestWithOrder(ctx context.Context, env *Envelope, inactivity t
 		ctx = withAckHoldGate(ctx, afterAck, invocation.AcknowledgedBySuspension(ctx))
 		c.ackHolds.Add(1)
 	}
-	sink := requestStateSink{ch: stateCh, ctx: ctx, event: event}
+	sink := requestStateSink{ch: stateCh, ctx: ctx, event: event, memberOf: memberOf}
 	c.stateMu.Lock()
 	c.requestStates[env.ID] = sink
 	c.stateMu.Unlock()
 
-	// Clean up on exit.
-	defer func() {
-		c.pendingMu.Lock()
-		delete(c.pending, env.ID)
-		delete(c.toolRequests, env.ID)
-		delete(c.answered, env.ID)
-		delete(c.arrived, env.ID)
-		delete(c.hostCallCounts, env.ID)
-		delete(c.startWindows, env.ID)
-		delete(c.earlierWindows, env.ID)
-		delete(c.drainable, env.ID)
-		delete(c.started, env.ID)
-		delete(c.requestCalls, env.ID)
-		delete(c.commands, env.ID)
-		c.pendingMu.Unlock()
-		if end := c.onRequestEnd.Load(); end != nil {
-			(*end)()
-		}
-		if received {
-			// The request is unregistered, so nothing sends to the channel any more; a second answer that arrived after the first (a failure racing the response) is dropped with the channel's content.
-			select {
-			case <-respCh:
-			default:
-			}
-			c.responseChans.Put(respCh)
-		}
-		c.stateMu.Lock()
-		delete(c.requestStates, env.ID)
-		delete(c.suspendedRequests, env.ID)
-		c.stateMu.Unlock()
-		c.settleCallers(env.ID)
-		if c.onRequestDone != nil {
-			c.onRequestDone(env.ID)
-		}
-		if hold := ackHoldOf(ctx); hold != nil {
-			hold.release()
-			c.ackHolds.Add(-1)
-		}
-		c.hostCallMu.Lock()
-		delete(c.cancelledParent, env.ID)
-		delete(c.abortedParent, env.ID)
-		c.hostCallMu.Unlock()
-	}()
+	return ctx, stateCh
+}
 
+func (c *Conn) unregisterRequest(ctx context.Context, id string) {
+	c.pendingMu.Lock()
+	delete(c.pending, id)
+	if fence := c.effects[id]; fence != nil {
+		delete(c.effects, id)
+		releaseResponse(fence.reply)
+	}
+	delete(c.toolRequests, id)
+	delete(c.answered, id)
+	delete(c.arrived, id)
+	delete(c.hostCallCounts, id)
+	delete(c.startWindows, id)
+	delete(c.earlierWindows, id)
+	delete(c.drainable, id)
+	delete(c.started, id)
+	delete(c.requestCalls, id)
+	delete(c.commands, id)
+	c.pendingMu.Unlock()
+	if end := c.onRequestEnd.Load(); end != nil {
+		(*end)()
+	}
+	c.stateMu.Lock()
+	delete(c.requestStates, id)
+	delete(c.suspendedRequests, id)
+	c.stateMu.Unlock()
+	c.settleCallers(id)
+	if c.onRequestDone != nil {
+		c.onRequestDone(id)
+	}
+	if hold := ackHoldOf(ctx); hold != nil {
+		hold.release()
+		c.ackHolds.Add(-1)
+	}
+	c.hostCallMu.Lock()
+	delete(c.cancelledParent, id)
+	delete(c.abortedParent, id)
+	c.hostCallMu.Unlock()
+}
+
+func (c *Conn) awaitRequest(ctx context.Context, env *Envelope, inactivity time.Duration, operationName func() string, order *sendOrder, respCh chan *Envelope, stateCh chan RequestStatePayload, received *bool) (*Envelope, error) {
 	// Own request liveness before queueing the frame. The frame itself also owns
 	// work until its write completes; overlapping the two keeps the connection
 	// continuously active instead of exposing a zero-work gap between write
@@ -1040,7 +1073,13 @@ func (c *Conn) requestWithOrder(ctx context.Context, env *Envelope, inactivity t
 	for {
 		select {
 		case resp := <-respCh:
-			received = true
+			*received = true
+			if env.Request.hasSegment() && resp != nil && resp.Response != nil && resp.Response.Error != nil && len(resp.Response.Result) == 0 {
+				// A member connection ended before the cell confirmed a prefix. Cancel the active handler even if it belongs to another stream.
+				*received = false
+				_ = c.Send(&Envelope{Type: MsgCancel, ID: env.ID, Cancel: &CancelPayload{RequestID: env.ID, Reason: resp.Response.Error.Message}})
+				c.cancelHostCalls(env.ID)
+			}
 			// A state frame that preceded the response was queued first; apply it before the response is delivered. The host delivers a suspension only after every earlier call of the connection applied, so the response waits for it only while a suspension can change what the response does.
 			if requestSuspensionDecides(ctx) {
 				c.awaitSuspensions(ctx, env.ID)
@@ -1212,7 +1251,7 @@ func (c *Conn) Close(reason string) error {
 	if c.cancel != nil {
 		c.cancel()
 	}
-	err := c.conn.Close()
+	err := c.closeTransport()
 	if transportAlreadyClosed(err) {
 		err = nil
 	}
@@ -1313,6 +1352,28 @@ func (c *Conn) RecentOversizedFrame() (uint64, bool) {
 
 // ── Internal ─────────────────────────────────────────────────────────────────
 
+// Read the complete length and payload without restarting on partial reads.
+// Closing the connection interrupts a pending read.
+func (d *inboundDecoder) read(c *Conn, reader *bufio.Reader, header []byte) (*Envelope, error) {
+	if _, err := io.ReadFull(reader, header); err != nil {
+		return nil, &TransportError{Extension: c.name, Operation: "read", Err: err}
+	}
+	size := binary.BigEndian.Uint32(header)
+	if size == 0 || size > MaxFrameSize {
+		return nil, &TransportError{Extension: c.name, Operation: "read frame", Err: fmt.Errorf("invalid frame size %d", size)}
+	}
+	frame, err := readFrameBuffer(reader, int(size))
+	if err != nil {
+		return nil, &TransportError{Extension: c.name, Operation: "read", Err: err}
+	}
+	env, err := d.decode(c, frame.data)
+	frame.release()
+	if err != nil {
+		return nil, &TransportError{Extension: c.name, Operation: "decode frame", Err: err}
+	}
+	return env, nil
+}
+
 // readLoop reads length-prefixed JSON frames from the socket and dispatches them.
 //
 //perf:hot
@@ -1338,61 +1399,32 @@ func (c *Conn) readLoop(ctx context.Context) {
 	if c.peerExit != nil {
 		source = peerReader{c}
 	}
-	reader := bufio.NewReaderSize(source, readBufferBytes)
+	var reader *bufio.Reader
+	if c.cell == nil {
+		reader = bufio.NewReaderSize(source, readBufferBytes)
+	}
+	var decoder inboundDecoder
 	for {
 		// Check context before each frame.
 		if ctx.Err() != nil || c.closed.Load() {
 			return
 		}
 
-		// Read 4-byte big-endian length. No deadline on the length read -
-		// we use a blocking read and check ctx between frames. This avoids
-		// the partial-read bug: if we set a deadline and ReadFull gets 2 of
-		// 4 bytes before timeout, continuing would discard those bytes and
-		// permanently break framing.
-		//
-		// Instead, we close the socket from Close() which unblocks ReadFull
-		// with an error.
-		_, err := io.ReadFull(reader, lenBuf[:])
+		var env *Envelope
+		var err error
+		if c.cell != nil {
+			env, err = c.cell.receive(ctx)
+		} else {
+			env, err = decoder.read(c, reader, lenBuf[:])
+		}
 		if err != nil {
-			if ctx.Err() != nil || c.closed.Load() {
-				return
+			if ctx.Err() == nil && !c.closed.Load() {
+				c.fail(err)
 			}
-			// Real read error: connection lost.
-			c.fail(&TransportError{Extension: c.name, Operation: "read", Err: err})
 			return
 		}
-
-		msgLen := binary.BigEndian.Uint32(lenBuf[:])
-		if msgLen == 0 || msgLen > MaxFrameSize {
-			c.fail(&TransportError{Extension: c.name, Operation: "read frame", Err: fmt.Errorf("invalid frame size %d", msgLen)})
-			return
-		}
-
-		// Read the JSON payload.
-		frame, err := readFrameBuffer(reader, int(msgLen))
-		if err != nil {
-			c.fail(&TransportError{Extension: c.name, Operation: "read", Err: err})
-			return
-		}
-
-		// The response to a request has one shape nearly always; it is routed without decoding the whole envelope.
-		if c.routeResponseFrame(frame.data) {
-			frame.release()
-			continue
-		}
-
-		// Decode the envelope. Unmarshal copies every string and json.RawMessage it keeps, so the frame is free once it returns.
-		var env Envelope
-		err = decodeEnvelope(frame.data, &env)
-		frame.release()
-		if err != nil {
-			c.fail(&TransportError{Extension: c.name, Operation: "decode frame", Err: err})
-			return
-		}
-
-		if c.inbound != nil {
-			c.inbound(&env)
+		if c.inbound != nil && (env.Type != MsgResponse || c.inboundWantsResponse == nil || c.inboundWantsResponse(env.ID)) {
+			c.inbound(env)
 		}
 		if env.Type == MsgRequestState && env.RequestState != nil {
 			switch {
@@ -1419,8 +1451,21 @@ func (c *Conn) readLoop(ctx context.Context) {
 				delete(c.provisionalBlocks, env.RequestState.RequestID)
 				c.stateMu.Unlock()
 			}
-			if state := env.RequestState.State; state == "progress" || state == "completed" {
-				// The handler went on past the calls its blocked reports announced. A completed handler's calls applied before it answered; a progress report says nothing of the calls the read loop counted after the first.
+			if env.RequestState.State == "completed" && c.cell != nil && c.orderCompletion(env) {
+				// No further calls were announced. The prefix still counts until applied, and the post-ack gate stays closed until its command replies or the request ends.
+				if hold := c.requestAckHold(env.RequestState.RequestID); hold != nil {
+					hold.wentOn()
+				}
+				if env.barrier != nil {
+					env.barrier.release()
+					env.barrier = nil
+				}
+				// awaitRequest completes the invocation after the fenced response, not at the handler's return.
+				if env.RequestState.effects == nil {
+					continue
+				}
+			} else if state := env.RequestState.State; state == "progress" || state == "completed" {
+				// A completion without pending effects can release the hold. A progress report alone says nothing of later calls.
 				if hold := c.requestAckHold(env.RequestState.RequestID); hold != nil {
 					if state == "completed" {
 						hold.release()
@@ -1429,13 +1474,16 @@ func (c *Conn) readLoop(ctx context.Context) {
 					}
 				}
 			}
-			if env.RequestState.State == "suspended" {
+			suspended := env.RequestState.State == "suspended"
+			if suspended {
 				// A suspension reports that the calls sent before it are in flight. The host loop delivers it after those calls applied their synchronous parts.
 				c.stateMu.Lock()
 				c.suspending[env.RequestState.RequestID]++
 				c.stateMu.Unlock()
+			}
+			if suspended || env.RequestState.effects != nil {
 				select {
-				case c.inCh <- &env:
+				case c.inCh <- env:
 				case <-ctx.Done():
 					return
 				}
@@ -1447,7 +1495,7 @@ func (c *Conn) readLoop(ctx context.Context) {
 			if c.endsStartWindow(*env.RequestState) {
 				// The handler's synchronous prefix is over. The host loop delivers the report after the calls received before it applied their synchronous parts, so the prefix's registration in the file mutation queue precedes the window's end.
 				select {
-				case c.inCh <- &env: //perf:ok once per tool call whose handler awaits something that is not a host call (request_state blocked), not per frame
+				case c.inCh <- env: //perf:ok once per tool call whose handler awaits something that is not a host call (request_state blocked), not per frame
 				case <-ctx.Done(): //perf:ok the same select
 					return
 				}
@@ -1459,6 +1507,9 @@ func (c *Conn) readLoop(ctx context.Context) {
 				c.sendToolWindowSettled(env.RequestState.RequestID)
 			}
 			c.deliverRequestState(*env.RequestState)
+			if env.barrier != nil {
+				env.barrier.release()
+			}
 			continue
 		}
 		if env.Type == MsgNotify && env.Notify != nil && (env.Notify.Method == NotifyToolUpdate || env.Notify.Method == NotifyProviderStreamEvent) {
@@ -1507,13 +1558,14 @@ func (c *Conn) readLoop(ctx context.Context) {
 					// A report was read before this response, and the request was in flight when it was: the host's loop applies the report, then delivers the response.
 					env.held = true
 					select {
-					case c.inCh <- &env: //perf:ok once per response of a request that was in flight when a report_error was read, not per frame
+					case c.inCh <- env: //perf:ok once per response of a request that was in flight when a report_error was read, not per frame
 					case <-ctx.Done(): //perf:ok the same select
+						releaseResponse(env)
 						return
 					}
 					continue
 				}
-				c.deliverResponse(env.ID, &env)
+				c.deliverResponse(env.ID, env)
 			}
 			// Response-shaped frames never become unsolicited host messages.
 			// A missing correlation means cancellation already won; discard the
@@ -1522,13 +1574,13 @@ func (c *Conn) readLoop(ctx context.Context) {
 		}
 
 		if env.Type == MsgNotify && env.Notify != nil && coversStartedRequests(env.Notify.Method) {
-			c.coverDrainReport(&env)
+			c.coverDrainReport(env)
 		}
 		if env.Type == MsgCall {
 			c.clearLoopDrained()
 			if env.Call != nil {
 				// The handler's frames are read in the order it wrote them: a call counted here was sent before any report read after it.
-				c.holdAckForCall(&env)
+				c.holdAckForCall(env)
 			}
 		}
 		// A call frame owns its parent-scoped context from the moment it is read, while the frames before a response are still ahead of it.
@@ -1550,7 +1602,7 @@ func (c *Conn) readLoop(ctx context.Context) {
 
 		// Everything else goes to the host.
 		select {
-		case c.inCh <- &env:
+		case c.inCh <- env:
 		case <-ctx.Done():
 			return
 		}
@@ -1770,9 +1822,10 @@ func drainRequestStates(ctx context.Context, stateCh <-chan RequestStatePayload)
 
 // requestStateSink is where a request's lifecycle frames go: its waiting goroutine's channel, or, for a request that does not react to them (a nil ch), the read loop applies them to the request's context.
 type requestStateSink struct {
-	ch    chan RequestStatePayload
-	ctx   context.Context
-	event string // the request's event name, empty for a request that is not an event
+	ch       chan RequestStatePayload
+	ctx      context.Context
+	event    string         // the request's event name, empty for a request that is not an event
+	memberOf *segmentFlight // a promoted cell member answers through the lead
 }
 
 // requestEvent returns the event a request in flight delivers, and whether the request is in flight.
@@ -1924,7 +1977,7 @@ const (
 
 // coalescable reports whether the writer may put frame in a coalesced write: an encoded frame no larger than a batch. Pings and frames that drain in chunks are written on their own.
 func coalescable(frame outboundFrame) bool {
-	return frame.frame != nil && frame.frame.argsAt == 0 && len(frame.frame.buf) <= writeBatchBytes
+	return frame.frame != nil && frame.frame.fused == nil && frame.frame.buf.Len() <= writeBatchBytes
 }
 
 // writeLoop serializes outgoing messages to the socket. Encoded frames that are queued together leave in one write.
@@ -1950,17 +2003,17 @@ func (c *Conn) writeLoop(ctx context.Context) {
 		batch = append(batch[:0], first)
 		var tail outboundFrame
 		hasTail := false
-		if c.parts == nil && coalescable(first) {
-			size := len(first.frame.buf)
+		if c.cell == nil && coalescable(first) {
+			size := first.frame.buf.Len()
 		gather:
 			for len(batch) < writeBatchFrames {
 				select {
 				case next := <-c.outCh:
-					if c.parts != nil || !coalescable(next) || size+len(next.frame.buf) > writeBatchBytes {
+					if !coalescable(next) || size+next.frame.buf.Len() > writeBatchBytes {
 						tail, hasTail = next, true
 						break gather
 					}
-					size += len(next.frame.buf)
+					size += next.frame.buf.Len()
 					batch = append(batch, next)
 				default:
 					break gather
@@ -1976,9 +2029,9 @@ func (c *Conn) writeLoop(ctx context.Context) {
 			work := 0
 			for _, frame := range batch {
 				c.observeOutbound(frame)
-				buffers = append(buffers, frame.frame.buf)
+				buffers = append(buffers, frame.frame.buf.Bytes())
 				if frame.work {
-					work += len(frame.frame.buf)
+					work += frame.frame.buf.Len()
 				}
 			}
 			var n int64
@@ -2031,14 +2084,24 @@ func (c *Conn) writeLoop(ctx context.Context) {
 
 // writeOne writes one queued frame; the caller holds writeMu.
 func (c *Conn) writeOne(frame outboundFrame) error {
+	if frame.fence {
+		return nil
+	}
+	if s := c.cell; s != nil {
+		data, route := frame.data, s.id
+		if frame.frame != nil {
+			data = frame.frame.payload()
+		} else if frame.ping {
+			route |= cellPing
+		}
+		return s.write(route, data, frame.work)
+	}
 	c.observeOutbound(frame)
-	switch {
-	case c.parts != nil:
-		return c.writeFrameParts(frame)
-	case frame.frame != nil && frame.frame.argsAt != 0:
-		return c.writeSplit(frame.frame, frame.work)
-	case frame.frame != nil:
-		return c.writeBytes(frame.frame.buf, frame.work)
+	if frame.frame != nil {
+		if frame.frame.fused != nil {
+			return c.writeFusedEvent(frame.frame, frame.work)
+		}
+		return c.writeBytes(frame.frame.buf.Bytes(), frame.work)
 	}
 	return c.writeFrame(frame.data, frame.work)
 }
@@ -2048,10 +2111,13 @@ func (c *Conn) observeOutbound(frame outboundFrame) {
 	if c.outbound == nil {
 		return
 	}
-	if frame.frame != nil {
-		c.outbound(frame.frame.payload())
-	} else {
+	switch {
+	case frame.frame == nil:
 		c.outbound(frame.data)
+	case frame.frame.fused != nil:
+		c.outbound(frame.frame.fused.observed)
+	default:
+		c.outbound(frame.frame.payload())
 	}
 }
 
@@ -2407,7 +2473,7 @@ func (c *Conn) heartbeatLoop(ctx context.Context) {
 			case <-ctx.Done():
 				deadline.Stop()
 				return
-			case queue <- outboundFrame{data: ping}:
+			case queue <- outboundFrame{data: ping, ping: true}:
 				pingQueued = true
 			case <-c.workChanged:
 				if !c.hasWork() {
@@ -2474,13 +2540,16 @@ func (c *Conn) deliverResponse(id string, env *Envelope) {
 	c.pendingMu.Unlock()
 	if !ok {
 		c.settleAbandoned(id)
+		releaseResponse(env)
 		return
 	}
 	// The read loop reads responses in the order the peer wrote them; the goroutines that wait for them wake in no order.
 	if arrived != nil {
 		arrived()
 	}
-	c.sendResponse(id, ch, env)
+	if !c.sendResponse(id, ch, env) {
+		releaseResponse(env)
+	}
 	// The frames after this response, such as a drain notification, are read after answered ran.
 	if answered != nil {
 		answered()
@@ -2494,53 +2563,21 @@ func (c *Conn) sendResponse(id string, ch chan *Envelope, env *Envelope) bool {
 	c.pendingMu.Lock()
 	sent := false
 	if c.pending[id] == ch {
-		select {
-		case ch <- env:
-			sent = true
-		default:
+		if fence := c.effects[id]; fence != nil {
+			if fence.reply == nil {
+				fence.reply = env
+				sent = true
+			}
+		} else {
+			select {
+			case ch <- env:
+				sent = true
+			default:
+			}
 		}
 	}
 	c.pendingMu.Unlock()
 	return sent
-}
-
-// routeResponseFrame delivers the frame when it is a response in the shape parseResponseFrame recognizes that inbound does not need, and reports whether it did; any other frame is left for the full decode, which shows it to inbound.
-func (c *Conn) routeResponseFrame(data []byte) bool {
-	if c.inbound != nil && c.inboundWantsResponse == nil {
-		return false
-	}
-	if c.reports.pending() {
-		// A report is unapplied: the full decode names the request, and the read loop queues the response behind the report when the request was in flight before it.
-		return false
-	}
-	id, result, ok := parseResponseFrame(data)
-	if !ok {
-		return false
-	}
-	requestID := c.internRequestID(id)
-	if c.inbound != nil && c.inboundWantsResponse(requestID) {
-		return false
-	}
-	c.pendingMu.Lock()
-	ch, found := c.pending[requestID]
-	answered := c.answered[requestID]
-	arrived := c.arrived[requestID]
-	c.pendingMu.Unlock()
-	if !found {
-		c.settleAbandoned(requestID)
-		return true
-	}
-	if arrived != nil {
-		arrived()
-	}
-	resp := pooledResponse(requestID, result)
-	if !c.sendResponse(requestID, ch, resp) {
-		releaseResponse(resp)
-	}
-	if answered != nil {
-		answered()
-	}
-	return true
 }
 
 func (c *Conn) settleAllAbandoned() {
@@ -2581,7 +2618,7 @@ func (c *Conn) fail(err error) {
 		if c.cancel != nil {
 			c.cancel()
 		}
-		_ = c.conn.Close()
+		_ = c.closeTransport()
 	})
 }
 
@@ -2610,44 +2647,6 @@ func (c *Conn) writeFrame(data []byte, countProgress bool) error {
 		c.writeProgress.Add(uint64(len(lenBuf)))
 	}
 	return c.writeChunks(data, countProgress)
-}
-
-// writeSplit writes a split frame (encodedFrame) as one vectored write of its length, the envelope before Args, Args and the rest, when it fits one chunk; a larger one goes out in chunks so writeProgress advances while it drains.
-func (c *Conn) writeSplit(frame *encodedFrame, countProgress bool) error {
-	c.noteLargeFrame(frame.size())
-	prefix, args, suffix := frame.parts()
-	if frame.size() <= writeChunk {
-		buffers := net.Buffers{frame.buf[:4], prefix, args, suffix}
-		n, err := buffers.WriteTo(c.conn)
-		if countProgress {
-			c.writeProgress.Add(uint64(n))
-		}
-		return err
-	}
-	for _, part := range [][]byte{frame.buf[:4+len(prefix)], args, suffix} {
-		if err := c.writeChunks(part, countProgress); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// writeFrameParts hands a frame to an in-process peer (framePartsWriter) without copying it into a byte stream. The peer has taken the frame when the call returns; it copies the envelope's bytes and keeps only Args, which are immutable.
-func (c *Conn) writeFrameParts(frame outboundFrame) error {
-	var prefix, args, suffix []byte
-	if frame.frame != nil {
-		prefix, args, suffix = frame.frame.parts()
-	} else {
-		prefix = frame.data
-	}
-	c.noteLargeFrame(len(prefix) + len(args) + len(suffix))
-	if err := c.parts.WriteFrameParts(prefix, args, suffix); err != nil {
-		return err
-	}
-	if frame.work {
-		c.writeProgress.Add(uint64(4 + len(prefix) + len(args) + len(suffix)))
-	}
-	return nil
 }
 
 // noteLargeFrame notes any frame larger than the legacy cap so a subsequent disconnect can be attributed to an extension whose receive cap is below ours.
