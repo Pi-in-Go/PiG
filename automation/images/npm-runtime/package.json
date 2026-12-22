@@ -11,7 +11,7 @@
     "npm": "12.2.1",
     "postcss-selector-parser": "7.1.7",
     "semver": "7.8.6",
-    "tar": "8.0.2",
+    "tar": "7.5.22",
     "undici": "6.29.1"
   },
   "overrides": {
@@ -22,7 +22,7 @@
     "minimatch": "11.0.10",
     "postcss-selector-parser": "7.1.7",
     "semver": "7.8.6",
-    "tar": "8.0.2",
+    "tar": "7.5.22",
     "undici": "6.29.1"
   }
 }
