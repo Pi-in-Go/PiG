@@ -393,6 +393,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-2ad6dd7](#bf-2ad6dd7) | fix(interactive): show extension package changelogs at startup | PiG's own defect | All platforms | Unreleased |
 | [BF-2ad7249](#bf-2ad7249) | fix(ledger): close the getJsonSchemaToolParameters and google convertTools rows | PiG's own defect | All platforms | Unreleased |
 | [BF-2af9ecf](#bf-2af9ecf) | `RpcClient.Start` in the Go SDK returns as soon as the agent process exits, instead of after the fixed 100 ms… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-2afb7c9](#bf-2afb7c9) | fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene | PiG's own defect | All platforms | Unreleased |
 | [BF-2b29409](#bf-2b29409) | The find tool no longer returns no results for patterns that start with `./`, such as `./src/*.ts`; the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-2b8731a](#bf-2b8731a) | A `models.json` number that is not an integer and also below the minimum of an integer field (for example… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-2b97688](#bf-2b97688) | The `env` daemon reports a watch `change` whose path list would not fit in a frame (16 MiB less 64 KiB) as an… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
@@ -1407,6 +1408,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-8897a1b](#bf-8897a1b) | Interactive startup lists skill diagnostics under `[Skill warnings]` instead of `[Skill conflicts]`; most of… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-88bbdd2](#bf-88bbdd2) | A name that is also a member of JavaScript's `Object.prototype` (`constructor`, `toString`, `hasOwnProperty`… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
 | [BF-88f9c12](#bf-88f9c12) | Self-updating a Windows managed installation (`PI_MANAGED_INSTALL_ROOT` with a Windows entrypoint path in… | PiG's own defect | Windows, WSL | 0.9.0 |
+| [BF-8905238](#bf-8905238) | Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction | PiG's own defect | All platforms | Unreleased |
 | [BF-892827f](#bf-892827f) | `coding`: while the run of a session-graph client (an ExtensionRunner an extension constructed) was aborted… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-8934633](#bf-8934633) | `pig config` loads the remaps in `keybindings.json`, as `/settings` and the `--resume` picker already did | PiG's own defect | All platforms | 0.8.0 |
 | [BF-893ff97](#bf-893ff97) | A `read` call whose `offset` or `limit` arrives as a string shows the right line range (`:25-37`, not… | PiG's own defect | All platforms | 0.5.0 |
@@ -7817,6 +7819,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `2af9ecf583` (2026-11-06)
 - **Tests:** `coding/rpcclient/rpc_client_test.go::TestRpcClientStartReturnsOnExitWithoutWaitingOutTheWindow`
 - **Release note:** `RpcClient.Start` in the Go SDK returns as soon as the agent process exits, instead of after the fixed 100 ms settle window: a child that fails at once (a bad flag, a missing file) is reported in about 5 ms, with the same error text and with its stderr already collected. A child that is still running at the end of the window is returned as before.
+
+### BF-2afb7c9
+
+**fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene
+- **Root cause:** entryWithoutRedundantRecord called jsstring.MarshalJSON on every CustomEntry append, adding 4-6 allocations and ~560-736 B per append.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `2afb7c989d` (2026-12-20)
+- **Tests:** `coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction`, `coding/session_opaque_history_api_test.go::TestSessionManagerDoesNotExposeOpaqueHistoryHelpers`
 
 ### BF-2b29409
 
@@ -21844,6 +21859,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `88f9c1280c` (2026-11-25)
 - **Tests:** `coding/cli/port_wave_10_self_update_test.go::TestPortWave10NativeSelfUpdate`
 - **Release note:** Self-updating a Windows managed installation (`PI_MANAGED_INSTALL_ROOT` with a Windows entrypoint path in `managed-install.json`) when run from WSL is now refused before any network fetch or package-manager rebuild. Note: a native Windows `pig.exe` invoked from WSL runs as a Windows process (`runtime.GOOS == "windows"`), and PiG uses its own D39 standalone/package-manager tiers rather than Pi's npm managed-install layout, so this guard fires only when a non-Windows `pig` binary is executed inside a Pi `PI_MANAGED_INSTALL_ROOT` tree whose `managed-install.json` records a Windows entrypoint.
+
+### BF-8905238
+
+**Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction**
+
+- **Source:** PiG's own defect
+- **Symptom:** Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction.
+- **Root cause:** Model-facing replay and native compaction prepared full history records even though plain custom entries do not contribute model messages. Regression-Test: TestNewSessionResumeCustomCacheRetention, TestCustomSnapshotsThroughContinuationAndCompaction, TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `89052388f6` (2026-12-08)
+- **Tests:** `coding/extension/host/subprocess/runtime_node_compaction_branch_test.go::TestNodeLegacyCompactionReceivesWholeBranch`, `coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction`, `coding/session_custom_resume_retention_test.go::TestNewSessionResumeCustomCacheRetention`, `internal/codingagent/session_compaction_snapshot_test.go::TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove`, `internal/codingagent/session_compaction_snapshot_test.go::TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns`, `internal/codingagent/session_custom_cache_retention_test.go::TestCustomEntryContextCachesDoNotRetainUnboundedPayloads`, `internal/codingagent/session_custom_cache_retention_test.go::TestProjectionFirstKeptCustomEntryMatchesFresh`, `internal/codingagent/session_virtual_state_index_test.go::TestVirtualRouterStateReadsNoUnrelatedCustomBodies`
+- **Release note:** Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction. Explicit history reads and registered compaction hooks still receive the complete payloads.
 
 ### BF-892827f
 
