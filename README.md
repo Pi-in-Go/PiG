@@ -12,9 +12,10 @@ SPDX-License-Identifier: MIT
   <strong><a href="https://github.com/earendil-works/pi">Pi</a> rebuilt in Go as one native binary: fast startup, multi-language extensions, and buildable Piglets.</strong>
 </p>
 
-<p align="center">
+<div align="center">
 
-[![CI](https://github.com/Pi-in-Go/PiG/actions/workflows/ci.yml/badge.svg)](https://github.com/Pi-in-Go/PiG/actions/workflows/ci.yml)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![CodeQL](https://github.com/Pi-in-Go/PiG/actions/workflows/security.yml/badge.svg)](https://github.com/Pi-in-Go/PiG/actions/workflows/security.yml)<br>
+[![CI](https://github.com/Pi-in-Go/PiG/actions/workflows/ci.yml/badge.svg)](https://github.com/Pi-in-Go/PiG/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Pi-in-Go/PiG/actions/workflows/security.yml/badge.svg)](https://github.com/Pi-in-Go/PiG/actions/workflows/security.yml)<br>
 [![Latest release](https://img.shields.io/github/v/release/Pi-in-Go/PiG?sort=semver)](https://github.com/Pi-in-Go/PiG/releases)
 [![Pi pin 1.10.0](https://img.shields.io/badge/Pi%20pin-1.10.0-8A2BE2)](https://github.com/earendil-works/pi/releases/tag/v1.10.0)
 [![Pi port progress](.github/badges/parity-coverage.svg)](test/parity/generated/coverage.md)
@@ -27,7 +28,7 @@ SPDX-License-Identifier: MIT
 [![Follow PiG on X](https://img.shields.io/badge/X-%40PiGCodingAgent-000000?logo=x&logoColor=white)](https://x.com/PiGCodingAgent)
 [![Join r/PiGCodingAgent](https://img.shields.io/badge/Reddit-r%2FPiGCodingAgent-FF4500?logo=reddit&logoColor=white)](https://www.reddit.com/r/PiGCodingAgent/)
 
-</p>
+</div>
 
 PiG is [Pi](https://github.com/earendil-works/pi), the minimal and extensible coding agent for the terminal, rebuilt in Go as one native binary with no Node.js required. Pi's TypeScript extensions run on Node.js 22.13+ through PiG's compatible runtime modules ([extension API parity](docs/extension-api-parity.md)), and you can also author extensions in Go, Rust, Python, or Common Lisp and bundle extensions, skills, and prompts into a shareable or standalone **Piglet** executable.
 
