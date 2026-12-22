@@ -1605,6 +1605,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9624fc4](#bf-9624fc4) | Azure OpenAI models now keep OpenAI's long-context price tier, so requests above 272K input tokens are costed… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-9624fc4-2](#bf-9624fc4-2) | Anthropic and Bedrock no longer send `strict: "prefer"` tools strict again on every request after Claude… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-967def6](#bf-967def6) | Tool arguments for a `bigint` or `undefined` parameter are converted, not rejected: a JSON `"42"` or `42` for… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-9716eca](#bf-9716eca) | Resume the terminal when a Node extension calls `tui.start()` while another extension uses the terminal… | PiG's own defect | All platforms | Unreleased |
 | [BF-9721c48](#bf-9721c48) | An auto, manual or overflow compaction status shown in the editor's top border now takes the editor border… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-9730d0a](#bf-9730d0a) | fix(extension-sdk-py): a turn_end event without entries keeps the empty list the SDK answered before | PiG's own defect | All platforms | Unreleased |
 | [BF-9740507](#bf-9740507) | `pig extension upgrade` now rewrites a `Context.ConfigHome()` call in an `if` or `switch` init statement and… | PiG's own defect | All platforms | 0.5.0 |
@@ -24593,6 +24594,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `967def653d` (2026-11-07)
 - **Tests:** `schema/coerce_base_internal_test.go::TestCoercerBaseOfAnUnreachedNodeFollowsItsID`, `schema/pi_main_bigint_upstream_test.go::TestBigIntAndUndefinedAreValuesOfTheChecks`, `schema/pi_main_bigint_upstream_test.go::TestCoerceReadsNaNAndInfinityAsNoNumberInATypeArray`, `schema/pi_main_bigint_upstream_test.go::TestCoerceToABigIntOrUndefinedThroughUnionsAndTypeArrays`, `schema/pi_main_bigint_upstream_test.go::TestExplainsBigIntsAgainstBoundsOfEitherKind`, `schema/pi_main_bigint_upstream_test.go::TestOptionalAndRequiredNullsOfAnUndefinedProperty`, `schema/pi_main_bigint_upstream_test.go::TestPiMainBuildsABigIntWithBounds`, `schema/pi_main_bigint_upstream_test.go::TestPiMainChecksARequiredPropertySetToUndefinedBySchema` and 8 more in docs/bug-ledger.json
 - **Release note:** Tool arguments for a `bigint` or `undefined` parameter are converted, not rejected: a JSON `"42"` or `42` for a bigint parameter and `null` for an undefined one validate, as TypeBox converted them. The arguments' JSON writes a bigint as `"42n"`, as Pi's validation probes do, and leaves out an undefined member. Follows Pi main af79b0c3d.
+
+### BF-9716eca
+
+**Resume the terminal when a Node extension calls `tui.start()` while another extension uses the terminal…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Resume the terminal when a Node extension calls `tui.start()` while another extension uses the terminal handoff; the call no longer fails with "terminal is busy" and leaves the terminal suspended.
+- **Root cause:** terminalHandoff refused a start whenever another operation held its lock, and the Node runtime sends one start per stop and does not repeat it
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `9716eca3ab` (2026-12-21)
+- **Tests:** `coding/extension/host/subprocess/terminal_handoff_race_test.go::TestTerminalOwnerCheckDoesNotWaitForAStopInProgress`, `coding/extension/host/subprocess/terminal_handoff_race_test.go::TestTerminalStartWaitsForAConcurrentHandoffOperation`
+- **Release note:** Resume the terminal when a Node extension calls `tui.start()` while another extension uses the terminal handoff; the call no longer fails with "terminal is busy" and leaves the terminal suspended.
 
 ### BF-9721c48
 
