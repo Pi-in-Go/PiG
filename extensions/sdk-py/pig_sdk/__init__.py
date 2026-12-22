@@ -6064,6 +6064,8 @@ class Extension:
         if initial_session:
             self._session_mirror.apply_update(initial_session)
         self._run_loaded()
+        if isinstance(self._sock, _cell.Member):
+            self._sock.serving = True
         while True:
             try:
                 env = self._read()
@@ -7662,6 +7664,7 @@ class Extension:
             self._finish_parent_locked(req_id)
             self._send_locked({"type": "request_state", "request_state": {"request_id": req_id, "state": "completed"}})
             self._send_locked({"type": "response", "id": req_id, "response": {"result": result, "error": error}})
+        self._flush_finalizer_frames()
 
     def _request_state(self, req_id: str, state: str, reason: str | None = None, parent: _RequestParent | None = None) -> None:
         payload = {"request_id": req_id, "state": state}

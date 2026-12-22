@@ -45,6 +45,7 @@ class Member:
         self.condition = threading.Condition()
         self.inbox: deque[dict] = deque()
         self.closed = False
+        self.serving = False  # its consumer is in the serve loop, past the ready handshake
         self.failure = ""
         self.delivered = 0
         self.applied = 0
@@ -80,6 +81,14 @@ class Member:
     def wake(self) -> None:
         with self.condition:
             self.condition.notify_all()
+
+    def heartbeat(self) -> None:
+        # The physical reader answered the ping, so an idle consumer has no
+        # frame to return with, and only it writes what finalizers queued.
+        with self.condition:
+            if self.serving and not self.closed and not self.inbox and not self.extension._finalizer_frames.empty():
+                self.inbox.append({"type": "flush"})
+                self.condition.notify_all()
 
     def borrow(self, cancelled: sdk.ProviderSignal) -> sdk.Extension | None:
         # Wait only for frames already queued, never for a future message or
@@ -245,6 +254,7 @@ class _Cell:
                 if not isinstance(ping, dict):
                     raise ValueError("invalid cell ping")
                 member.send(sdk._encode_frame({"type": "pong", "pong": {"nonce": ping.get("nonce", "")}}), reply=True)
+                member.heartbeat()
             else:
                 member.enqueue(env)
         except (ValueError, TypeError, KeyError):

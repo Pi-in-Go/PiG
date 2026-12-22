@@ -289,3 +289,16 @@ def test_bad_publication_is_group_local_and_bad_framing_ends_pending_calls(host)
     host.wire.sendall(struct.pack(">II", pig_sdk.MAX_FRAME_SIZE + 5, 2))
     pending.join(3)
     assert len(errors) == 1 and "invalid cell frame size" in errors[0]
+
+
+def test_a_heartbeat_writes_the_frames_finalizers_queued_on_an_idle_member(host):
+    """The physical reader answers a ping, so the ping has to wake the member that would otherwise have read it."""
+    ext = pig_sdk.Extension("idle")
+    host.admit(1, ext)
+    host.send(PING | 1, type="ping", ping={"nonce": "live"})
+    assert host.read(1, "pong")["pong"] == {"nonce": "live"}
+    release = {"method": "ui.autocomplete.release", "args": {"id": "p1"}}
+    ext._send_from_finalizer({"type": "notify", "notify": release})
+    host.send(PING | 1, type="ping", ping={"nonce": "idle"})
+    assert host.read(1, "pong")["pong"] == {"nonce": "idle"}
+    assert host.read(1, "notify")["notify"] == release
