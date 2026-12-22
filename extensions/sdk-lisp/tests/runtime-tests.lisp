@@ -660,3 +660,27 @@
       (sb-posix:unsetenv "PIG_EXT_SOCKET")
       (ignore-errors (sb-bsd-sockets:socket-close listener))
       (ignore-errors (delete-file path)))))
+
+;; Two tool calls share a batch and one handler calls the host through the other's Context. The place belongs to the Context, so whichever caller passes it
+;; releases the one that waits on it. The Go, Python and Rust SDKs run the same two orders (tool_dialog_order_test.go).
+(defun shared-context-call-settles-p (pass)
+  "Park one caller of the later request's first host call, let PASS give that request's place up, and say whether the parked caller resumed."
+  (let* ((parked (pig::make-latch)) (batches (pig::make-tool-batches)) (order (pig::make-tool-order batches "batch"))
+         (earlier (pig::tool-order-reserve order)) (later (pig::tool-order-reserve order)))
+    (setf (pig::tool-order-parked order) (lambda () (pig::latch-set parked)))
+    (pig::tool-start-begin earlier)
+    (pig::tool-start-begin later)
+    (let ((waiter (sb-thread:make-thread (lambda () (pig::tool-start-before-call later) (pig::tool-start-after-call later) :done))))
+      (pig::latch-wait parked)
+      (funcall pass later)
+      (let ((settled (sb-thread:join-thread waiter :default :parked :timeout 5)))
+        (when (eq settled :parked) (sb-thread:terminate-thread waiter))
+        (eq settled :done)))))
+
+(deftest parked-first-call-is-released-when-another-handler-calls-through-its-context
+  (check (shared-context-call-settles-p (lambda (later) (pig::tool-start-before-call later) (pig::tool-start-after-call later)))
+         "the later call's own first host call stayed parked after its place passed"))
+
+(deftest call-through-a-later-context-is-released-when-that-call-passes-its-place
+  (check (shared-context-call-settles-p #'pig::tool-start-end)
+         "the earlier call's host call through the later Context stayed parked after its place passed"))

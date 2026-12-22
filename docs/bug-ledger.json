@@ -8830,6 +8830,26 @@
       ]
     },
     {
+      "id": "BF-250a72d",
+      "title": "Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another…",
+      "symptom": "Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "rootCause": "the Lisp SDK's tool-start-pass-dialog woke only the next queue head and left a caller parked on the passed place",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "250a72d6df",
+          "date": "2026-12-21"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-2544a44",
       "title": "A user `!` command whose earlier output was discarded from the rolling window, but whose remaining tail fits…",
       "symptom": "A user `!` command whose earlier output was discarded from the rolling window, but whose remaining tail fits the limits, was reported as not truncated, so the model got no truncation notice and no path to the complete log that PiG had already saved.",
@@ -57301,6 +57321,30 @@
         "internal/nativeplatform/clipboard_darwin_filepaths_test.go::TestDarwinPasteboardFilePaths",
         "internal/nativeplatform/clipboard_darwin_stack_test.go::TestDarwinPasteboardBuffersSurviveAStackMove",
         "internal/nativeplatform/clipboard_darwin_stack_test.go::TestDarwinPasteboardTextRoundTrip"
+      ]
+    },
+    {
+      "id": "BF-ce99c76",
+      "title": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's…",
+      "symptom": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "rootCause": "The Go and Python SDK batch gates woke only the next queue head and left a waiter on the passed shared Context place parked.",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ce99c76fd6",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "extensions/sdk/tool_dialog_order_test.go::TestCallThroughALaterContextIsReleasedWhenThatCallPassesItsPlace",
+        "extensions/sdk/tool_dialog_order_test.go::TestParkedFirstCallIsReleasedWhenAnotherHandlerCallsThroughItsContext",
+        "test/extension-conformance/tool_dialog_order_test.go::TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs"
       ]
     },
     {

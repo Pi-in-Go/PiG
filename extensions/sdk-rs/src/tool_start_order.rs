@@ -647,6 +647,57 @@ mod tests {
         first.after_call();
     }
 
+    // A place belongs to the Context that carries it, not to the handler thread that uses the Context. The later call's own first host call must resume when another handler passes that Context's place.
+    #[test]
+    fn a_parked_first_call_is_released_when_another_handler_calls_through_its_context() {
+        let (hook, parked) = parked_counter();
+        let order = ToolStartOrder::with_parked(hook);
+        let (a, b) = (order.reserve(), order.reserve());
+        a.begin();
+        b.begin();
+        let (done_tx, done) = mpsc::channel();
+        let waiting = b.clone();
+        let thread = thread::spawn(move || {
+            waiting.before_call();
+            waiting.after_call();
+            done_tx.send(()).unwrap();
+        });
+        wait_parked(&parked);
+        b.before_call(); // a's handler, through b's Context
+        b.after_call();
+        a.end();
+        done.recv_timeout(Duration::from_secs(5))
+            .expect("the later call's own first host call stayed parked after its place passed");
+        b.end();
+        thread.join().unwrap();
+    }
+
+    // A host call through another request's Context takes that request's place. The caller must resume when the request that owns the Context passes the place.
+    #[test]
+    fn a_call_through_a_later_context_is_released_when_that_call_passes_its_place() {
+        let (hook, parked) = parked_counter();
+        let order = ToolStartOrder::with_parked(hook);
+        let (a, b) = (order.reserve(), order.reserve());
+        a.begin();
+        b.begin();
+        let (done_tx, done) = mpsc::channel();
+        let waiting = b.clone();
+        let thread = thread::spawn(move || {
+            waiting.before_call(); // a's handler, through b's Context
+            waiting.after_call();
+            done_tx.send(()).unwrap();
+        });
+        wait_parked(&parked);
+        b.before_call(); // b's own handler
+        b.after_call();
+        b.end();
+        done.recv_timeout(Duration::from_secs(5)).expect(
+            "the earlier call's host call through the later Context stayed parked after its place passed",
+        );
+        a.end();
+        thread.join().unwrap();
+    }
+
     // The reader hands the places of a request whose thread never started on at once: it does not wait for the earlier requests, which still hold the
     // dialog place, and the place reaches the next request when they pass it.
     #[test]

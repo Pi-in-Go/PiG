@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -45,6 +46,123 @@ func TestToolBatchDialogsOpenInCallOrderAndResumeInAnswerOrderAcrossSDKs(t *test
 			}
 			for round := range rounds + execRounds {
 				runDialogBatch(t, h, tools, round, batch, round >= rounds)
+			}
+		})
+	}
+}
+
+func nativeSharedContextHarnessCases() []harnessCase {
+	var cases []harnessCase
+	for _, tc := range append(sdkHarnessCases(), packedSDKHarnessCases()...) {
+		switch tc.name {
+		case "subprocess-go", "subprocess-go-packed", "fused-go", "subprocess-python", "subprocess-python-packed", "subprocess-rust", "subprocess-rust-packed":
+			cases = append(cases, tc)
+		}
+	}
+	return cases
+}
+
+// Pi has no native batch gate. A captured Context can be used by another tool handler, and every host call settles. D187 permits only a delay in native SDKs, never a permanent wait.
+//
+// A batch place belongs to the request Context that carries it, not to the handler thread that calls through it. Shape 1 parks B's own host call before A calls through B's Context. Shape 2 parks A's host call through B's Context before B makes its own call. The test observes the parked call's request-state frame, then releases the other handler through a command in the same extension. Each tool returns a sentinel only after appendEntry succeeds, so a missing host call cannot pass by returning an SDK default.
+func TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping conformance suite in short mode (builds subprocess fixtures)")
+	}
+	for _, tc := range nativeSharedContextHarnessCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			h := tc.make(t)
+			t.Cleanup(func() {
+				if h.cleanup != nil {
+					h.cleanup()
+				}
+				if h.host != nil {
+					h.host.Shutdown("test done")
+				}
+			})
+			tools, errs := coding.BridgeNewRunnerTools(h.runner.Tools())
+			if len(errs) != 0 {
+				t.Fatal(errs)
+			}
+			services, err := coding.CreateAgentSessionServices(coding.CreateAgentSessionServicesOptions{CWD: t.TempDir(), AgentDir: t.TempDir()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider := ai.NewFauxProvider(ai.FauxConfig{})
+			session, err := coding.NewSession(services, coding.SessionOptions{Model: &ai.Model{ID: "faux-1", Provider: provider}, Runner: h.runner, Tools: tools, SkipBuiltinTools: true, NoSession: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			eventsDone := make(chan struct{})
+			go func() {
+				defer close(eventsDone)
+				for range session.Events() {
+				}
+			}()
+			t.Cleanup(func() { _ = session.Close(); <-eventsDone })
+			release, ok := findCommand(h.runner, "shared-context-release")
+			if !ok {
+				t.Fatal("shared-context-release command is not registered")
+			}
+
+			for shape := 1; shape <= 2; shape++ {
+				token := fmt.Sprintf("%s-shape-%d", strings.ReplaceAll(tc.name, "/", "-"), shape)
+				ids := []string{token + "-a", token + "-b"}
+				provider.SetResponses([]ai.FauxResponseStep{
+					ai.FauxStaticStep(ai.FauxResponse{Content: []ai.FauxContentBlock{
+						ai.FauxToolCall("shared_context_order", map[string]any{"token": token, "shape": shape, "role": "a"}, &ai.FauxToolCallOptions{ID: ids[0]}),
+						ai.FauxToolCall("shared_context_order", map[string]any{"token": token, "shape": shape, "role": "b"}, &ai.FauxToolCallOptions{ID: ids[1]}),
+					}, StopReason: "toolUse"}),
+					ai.FauxStaticStep(ai.FauxResponse{Content: []ai.FauxContentBlock{ai.FauxText("done")}, StopReason: "stop"}),
+				})
+				blocked, stopWatching := h.wire.watchToolBlocked(tc.extName, "shared_context_order", token)
+				ctx, cancel := context.WithTimeout(t.Context(), testbudget.Wait(t))
+				type sendResult struct {
+					messages []agent.AgentMessage
+					err      error
+				}
+				sent := make(chan sendResult, 1)
+				go func() {
+					messages, err := session.Send(ctx, "go")
+					sent <- sendResult{messages: messages, err: err}
+				}()
+				select {
+				case <-blocked:
+				case result := <-sent:
+					stopWatching()
+					cancel()
+					t.Fatalf("shape %d ended before the shared-Context host call parked: %v", shape, result.err)
+				case <-ctx.Done():
+					stopWatching()
+					cancel()
+					t.Fatalf("shape %d did not park a host call through B's Context: %v", shape, ctx.Err())
+				}
+				stopWatching()
+				if err := release.Handler(t.Context(), token); err != nil {
+					cancel()
+					t.Fatalf("shape %d release: %v", shape, err)
+				}
+				var result sendResult
+				select {
+				case result = <-sent:
+				case <-ctx.Done():
+					cancel()
+					t.Fatalf("shape %d stayed parked after B's place was passed: %v", shape, ctx.Err())
+				}
+				cancel()
+				if result.err != nil {
+					t.Fatalf("shape %d: %v", shape, result.err)
+				}
+				var got []string
+				for _, message := range result.messages {
+					if message.ToolResult != nil && slices.Contains(ids, message.ToolResult.ToolCallID) {
+						got = append(got, message.ToolResult.Text())
+					}
+				}
+				want := []string{fmt.Sprintf("shared-context:%d:a:done", shape), fmt.Sprintf("shared-context:%d:b:done", shape)}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("shape %d results = %v, want %v", shape, got, want)
+				}
 			}
 		})
 	}
