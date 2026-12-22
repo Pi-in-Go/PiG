@@ -129,6 +129,8 @@ func encodeFrame(env *Envelope) (*encodedFrame, error) {
 
 // Unlike size-classed reads, the next write may be tiny. Do not retain
 // catalog-sized encoder buffers for subsequent control frames.
+//
+// pig additive (D19): Pi loads extensions in process and encodes no frames.
 const maxPooledEncodedFrame = 128 << 10
 
 func (f *encodedFrame) release() {

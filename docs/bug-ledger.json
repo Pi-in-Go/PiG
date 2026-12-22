@@ -11727,6 +11727,28 @@
       ]
     },
     {
+      "id": "BF-31ae9cd",
+      "title": "An extension that stops reading no longer delays replies to the other extensions in its process (D20)",
+      "symptom": "An extension that stops reading no longer delays replies to the other extensions in its process (D20).",
+      "rootCause": "the shared cell reader blocked on one member's full inbox, so frames for the other members were not read",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "An extension that stops reading no longer delays replies to the other extensions in its process (D20).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "31ae9cd408",
+          "date": "2026-12-21"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/cell_backlog_test.go::TestStalledCellMemberDelaysOnlyItself"
+      ]
+    },
+    {
       "id": "BF-31cde9f",
       "title": "A Node extension that calls `pi.appendEntry` now sees the new entry in `ctx.sessionManager.getEntries()` in…",
       "symptom": "A Node extension that calls `pi.appendEntry` now sees the new entry in `ctx.sessionManager.getEntries()` in the same handler, as in Pi.",

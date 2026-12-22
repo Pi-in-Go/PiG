@@ -57,6 +57,7 @@ func (t *socketCellTransport) readFrame(accept func(id uint32, eof bool) (bool, 
 		}
 		size, route := binary.BigEndian.Uint32(t.header[:]), binary.BigEndian.Uint32(t.header[4:])
 		kind := route & cellEOF
+		// pig additive (D20): size counts the four route bytes before the payload; an EOF frame has only those.
 		if size < 4 || size > MaxFrameSize+4 || (kind != 0 && kind != cellEOF) || (size == 4) != (kind == cellEOF) {
 			return nil, fmt.Errorf("invalid cell frame size %d route %d", size, route)
 		}

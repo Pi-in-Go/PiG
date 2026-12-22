@@ -631,9 +631,17 @@ func (n deltaValue) encode(out []byte) []byte {
 func appendJSONString(out []byte, value string) []byte {
 	// Match encoding/json's HTML and JavaScript escaping on the wire.
 	if !strings.ContainsAny(value, "<>&\u2028\u2029") {
-		out, _ = jsontext.AppendQuote(out, value)
-		return out
+		quoted, err := jsontext.AppendQuote(out, value)
+		if err != nil {
+			return appendMarshaledString(out, value)
+		}
+		return quoted
 	}
+	return appendMarshaledString(out, value)
+}
+
+// appendMarshaledString takes the general encoder, which also accepts invalid UTF-8.
+func appendMarshaledString(out []byte, value string) []byte {
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		panic(err)

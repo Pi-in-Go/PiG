@@ -11,4 +11,4 @@
 
 ### Fixed
 
-- An extension that stops reading no longer delays replies to the other extensions in its process. <!-- fix: 31ae9cd408 --> <!-- cause: the shared cell reader blocked on one member's full inbox, so frames for the other members were not read --> <!-- tests: TestStalledCellMemberDelaysOnlyItself -->
+- An extension that stops reading no longer delays replies to the other extensions in its process (D20). <!-- fix: 31ae9cd408 --> <!-- cause: the shared cell reader blocked on one member's full inbox, so frames for the other members were not read --> <!-- tests: TestStalledCellMemberDelaysOnlyItself -->

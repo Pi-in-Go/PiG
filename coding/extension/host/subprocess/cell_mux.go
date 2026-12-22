@@ -64,6 +64,8 @@ type backlogFrame struct {
 }
 
 // maxMemberBacklog bounds the wire bytes one stalled member can hold in the host. Past it the shared reader waits for that member, so a flood cannot grow the host without limit.
+//
+// pig additive (D20): Pi loads extensions in process and has no shared socket.
 const maxMemberBacklog = 16 << 20
 
 // deliver queues env for the member without waiting for it to drain, up to maxMemberBacklog. It reports false when the member detached.
@@ -75,7 +77,7 @@ func (s *cellStream) deliver(env *Envelope, size int) bool {
 			case <-s.stop:
 				s.backlogMu.Unlock()
 				return false
-			case s.inbox <- env:
+			case s.inbox <- env: // pig additive (D20): a full inbox sends the frame to the backlog below, never away
 				s.backlogMu.Unlock()
 				return true
 			default:
@@ -107,7 +109,7 @@ func (s *cellStream) refill() {
 fill:
 	for _, frame := range s.backlog {
 		select {
-		case s.inbox <- frame.env:
+		case s.inbox <- frame.env: // pig additive (D20): a full inbox leaves the frame in the backlog
 			s.backlogBytes -= frame.size
 			moved++
 		default:

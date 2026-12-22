@@ -3,7 +3,6 @@ package ai
 import (
 	"context"
 	"iter"
-	"strconv"
 	"sync"
 
 	"github.com/Pi-in-Go/PiG/internal/goroutineid"
@@ -379,7 +378,7 @@ func (stream *AssistantMessageEventStream) observeEvents(ctx context.Context, ma
 			defer iterator.close()
 			owner := currentGoroutineID()
 			var readerToken uintptr
-			if strconv.IntSize == 64 {
+			if ^uint(0)>>32 != 0 {
 				// On 32-bit systems a stack-derived token can truncate an ID.
 				readerToken = goroutineid.Token()
 			}
