@@ -12,7 +12,7 @@ import { createHoldBoundary } from "./hold-boundary.ts";
 import { createLanguagePicker } from "./language.ts";
 import { createMeModalRoute } from "./me-modal-route.ts";
 import { createWebPageShell } from "./page.ts";
-import { createPaneSplits, loadStoredPaneTree, type PaneNode } from "./pane-splits.ts";
+import { createPaneSplits, loadStoredPaneTree, panesOf, type PaneNode } from "./pane-splits.ts";
 import { createPhoneBar } from "./phone-bar.ts";
 import { createPlaceMakeForm } from "./places.ts";
 import { createPluginsPage, type PluginsPageHandle } from "./plugins-page.ts";
@@ -381,7 +381,9 @@ export function setupChromeShell(host: FacetHost): () => void {
       title: "Pane Splits",
       order: 84,
       render(container) {
-        const initialTree = loadStoredPaneTree(PANE_SPLITS_KEY) ?? defaultPaneTree();
+        // With every pane closed there is no control to open one again: start over.
+        const stored = loadStoredPaneTree(PANE_SPLITS_KEY);
+        const initialTree = stored && panesOf(stored).length > 0 ? stored : defaultPaneTree();
         const splits = createPaneSplits({
           tree: initialTree,
           persistKey: PANE_SPLITS_KEY,
@@ -393,6 +395,7 @@ export function setupChromeShell(host: FacetHost): () => void {
           ],
         });
         container.replaceChildren(splits.element);
+        return () => splits.dispose();
       },
     })
   );

@@ -1,6 +1,7 @@
 // Ports of apps/p4/plugins/files/file-mention-web.tsx,
 // apps/p4/plugins/mentions/party-web.tsx, and apps/p4/plugins/mentions/web.tsx.
 
+import type { PlacedMentionPayload } from "./api_client.ts";
 import { filesMessages, mentionsMessages } from "./messages.ts";
 import {
   btn,
@@ -353,15 +354,17 @@ export function renderLazyPathPill(opts: LazyPathPillOptions): HTMLElement {
 export interface MentionsPanelOptions {
   readonly query?: string;
   readonly items?: readonly MentionItem[];
-  readonly onLoad?: (query: string) => Promise<readonly MentionItem[]>;
-  readonly onExpand?: (text: string) => Promise<{ readonly text: string; readonly tokens?: readonly any[] }>;
+  readonly onLoad?: (query: string, signal: AbortSignal) => Promise<readonly MentionItem[]>;
+  readonly onExpand?: (text: string, placed: readonly PlacedMentionPayload[]) => Promise<{ readonly text: string }>;
   readonly onInsert?: (item: MentionItem) => void;
+  readonly onOpenFile?: (path: string, folder: boolean) => void;
 }
 
 export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelOptions): () => void {
   let query = opts.query ?? "";
   let items: readonly MentionItem[] = opts.items ?? [];
-  let expandedText = "";
+  let placed: PlacedMentionPayload[] = [];
+  let search: AbortController | undefined;
   let disposed = false;
 
   const root = el("section", "pfp-mentions-panel");
@@ -404,15 +407,15 @@ export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelO
     expanding = true;
     expandBtn.disabled = true;
     setError();
-    opts.onExpand(input.value).then(
+    const text = input.value;
+    opts.onExpand(text, placed).then(
       (res) => {
-        if (disposed) return;
-        expandedText = res.text || "";
-        expandOut.textContent = expandedText;
-        expandOut.hidden = !expandedText;
+        if (disposed || input.value !== text) return;
+        expandOut.textContent = res.text;
+        expandOut.hidden = !res.text;
       },
       (err) => {
-        if (disposed) return;
+        if (disposed || input.value !== text) return;
         setError(err);
       },
     ).finally(() => {
@@ -425,6 +428,22 @@ export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelO
     expandBtn.disabled = true;
     expandBtn.title = "Mention expansion unavailable";
   }
+
+  const syncChips = () => {
+    expandOut.hidden = true;
+    placed = placed.filter((p) => input.value.slice(p.at, p.end) === `@${p.label}`);
+    replaceAll(chips);
+    for (const { type, label, subject } of placed) {
+      const path = type === "file" && subject && typeof subject === "object" && "path" in subject ? subject.path : undefined;
+      const open = typeof path === "string" && opts.onOpenFile ? () => opts.onOpenFile!(path, label.endsWith("/")) : undefined;
+      chips.append(renderMentionChip(
+        type === "party" || type === "skill" ? type : "file",
+        label,
+        subject as PartySubject | FileSubject,
+        open,
+      ));
+    }
+  };
 
   const paintList = () => {
     const nodes: Node[] = [];
@@ -443,13 +462,13 @@ export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelO
                   ? "★"
                   : "·";
         const row = btn(`${icon} @${item.label}${item.hint ? ` — ${item.hint}` : ""}`, "pfp-choice-row", () => {
-          chips.append(
-            renderMentionChip(
-              item.type === "party" || item.type === "skill" ? item.type : "file",
-              item.label,
-              item.subject as any,
-            ),
-          );
+          const trigger = extractAtTrigger(input.value, input.value.length);
+          const at = trigger?.start ?? 0;
+          input.value = `${input.value.slice(0, at)}@${item.label} `;
+          placed = placed.filter((p) => p.end <= at);
+          placed.push({ type: item.type, subject: item.subject, label: item.label, at, end: input.value.length - 1 });
+          syncChips();
+          input.focus();
           opts.onInsert?.(item);
         });
         row.setAttribute("data-mention-item", item.key);
@@ -466,20 +485,26 @@ export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelO
       return;
     }
     setError();
-    opts.onLoad(query).then(
+    search?.abort();
+    search = new AbortController();
+    const { signal } = search;
+    replaceAll(list, el("p", "pfp-faded", filesMessages.loading));
+    opts.onLoad(query, signal).then(
       (next) => {
-        if (disposed) return;
+        if (signal.aborted) return;
         items = next;
         paintList();
       },
       (err) => {
-        if (disposed) return;
+        if (signal.aborted) return;
+        replaceAll(list);
         setError(err);
       },
     );
   };
 
   input.addEventListener("input", () => {
+    syncChips();
     const match = extractAtTrigger(input.value, input.value.length);
     query = match ? match.query : input.value.trim();
     refresh();
@@ -496,5 +521,6 @@ export function renderMentionsPanel(container: HTMLElement, opts: MentionsPanelO
 
   return () => {
     disposed = true;
+    search?.abort();
   };
 }

@@ -29,43 +29,39 @@ export function mergeMcpEntries(
   listed: readonly ServerListEntry[],
   redacted: readonly McpConfigServerEntry[],
 ): McpConfigServerEntry[] {
-  const byNameAndScope = new Map<string, McpConfigServerEntry>();
-  const out: McpConfigServerEntry[] = [];
-  for (const r of redacted) {
-    const scope = r.source.startsWith("workspace:") ? "project" : "global";
-    const key = `${scope}:${r.name}`;
-    const entry: McpConfigServerEntry = { ...r, scope };
-    byNameAndScope.set(key, entry);
-    out.push(entry);
+  // The toggle route addresses only scope:name, not a file. Never attach
+  // a second file's metadata or let a duplicate toggle the first definition.
+  const indexes = new Map<string, number>();
+  const out = redacted.map((entry, index) => {
+    const scope = entry.source.startsWith("workspace:") ? "project" : "global";
+    indexes.set(`${entry.source}:${entry.name}`, index);
+    return { ...entry, scope };
+  });
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const server of listed) {
+    if (seen.has(server.id)) duplicates.add(server.id);
+    seen.add(server.id);
   }
-  for (const s of listed) {
-    const key = `${s.scope}:${s.name}`;
-    const existing = byNameAndScope.get(key);
-    if (existing) {
-      const idx = out.indexOf(existing);
-      out[idx] = {
-        ...existing,
-        id: s.id,
-        enabled: s.enabled,
-        connected: s.connected,
-        command: s.command,
-        url: s.url,
-        commandOrUrl: existing.commandOrUrl || s.url || s.command || "",
-      };
-    } else {
-      out.push({
-        id: s.id,
-        name: s.name,
-        source: s.source,
-        scope: s.scope,
-        transport: s.transport,
-        commandOrUrl: s.url || s.command || "",
-        command: s.command,
-        url: s.url,
-        enabled: s.enabled,
-        connected: s.connected,
-      });
-    }
+  for (const server of listed) {
+    const { name, scope, command, url, enabled, transport } = server;
+    const path = server.source.replaceAll("\\", "/");
+    const rel = [".pig/mcp.json", ".pi/mcp.json", ".mcp.json"].find(
+      (file) => path === file || path.endsWith(`/${file}`),
+    );
+    const source = scope === "global" ? "agent:mcp.json" : rel ? `workspace:${rel}` : server.source;
+    const index = indexes.get(`${source}:${name}`);
+    const existing = index === undefined ? undefined : out[index];
+    // The list API mirrors enabled into connected; it does not test a connection.
+    const entry = {
+      ...existing,
+      id: duplicates.has(server.id) ? undefined : server.id,
+      name, source, scope, command, url, enabled,
+      transport: existing?.transport || transport,
+      commandOrUrl: existing?.commandOrUrl || url || command || "",
+    };
+    if (index === undefined) out.push(entry);
+    else out[index] = entry;
   }
   return out;
 }
@@ -95,6 +91,7 @@ export function mountMcpPanel(
   let denied = false;
   let disposed = false;
   let bodyDispose: (() => void) | null = null;
+  let makeShown = false; // the form of a new server is on the page, with what the person typed
 
   const root = el("div", "pmsb-pane");
   root.setAttribute("data-mcp-panel", "");
@@ -113,7 +110,7 @@ export function mountMcpPanel(
   const getCwd = () => String(shell.getState?.()?.cwd || "").trim();
 
   const toggleServer = async (entry: McpConfigServerEntry, enabled: boolean) => {
-    if (!entry.id || !shell.apiFetch) return;
+    if (!entry.id || !shell.apiFetch || loading) return;
     loading = true;
     error = "";
     paint();
@@ -130,6 +127,7 @@ export function mountMcpPanel(
       });
       await load();
     } catch (err) {
+      if (disposed) return;
       denied = isAuthDeniedError(err);
       error = denied ? mcpMessages.denied : errorMessageOf(err, "Failed to toggle MCP server.");
       loading = false;
@@ -138,7 +136,7 @@ export function mountMcpPanel(
   };
 
   const load = async () => {
-    if (!shell.apiFetch) return;
+    if (!shell.apiFetch || disposed) return;
     loading = true;
     error = "";
     denied = false;
@@ -154,7 +152,8 @@ export function mountMcpPanel(
       servers = mergeMcpEntries(srvRes?.servers ?? [], cfgRes?.servers ?? []);
       problems = cfgRes?.problems ?? [];
       if (selected) {
-        selected = servers.find((s) => s.name === selected!.name && s.source === selected!.source) ?? selected;
+        selected = servers.find((s) => s.name === selected!.name && s.source === selected!.source) ?? null;
+        if (!selected && mode === "detail") mode = "files";
       }
     } catch (err) {
       if (disposed) return;
@@ -162,6 +161,8 @@ export function mountMcpPanel(
       error = denied ? mcpMessages.denied : errorMessageOf(err, "Failed to load MCP servers.");
       servers = [];
       problems = [];
+      selected = null;
+      mode = "files";
     } finally {
       if (!disposed) {
         loading = false;
@@ -171,8 +172,12 @@ export function mountMcpPanel(
   };
 
   const paint = () => {
-    bodyDispose?.();
-    bodyDispose = null;
+    const keepMake = makeShown && mode === "make" && !denied;
+    if (!keepMake) {
+      bodyDispose?.();
+      bodyDispose = null;
+      makeShown = false;
+    }
 
     const filesBtn = btn(
       mcpMessages.filesTitle,
@@ -202,8 +207,16 @@ export function mountMcpPanel(
       return;
     }
 
+    if (keepMake) return;
+
+    if (loading && mode !== "files") {
+      replaceAll(body, el("p", "pmsb-note", mcpMessages.filesReading));
+      return;
+    }
+
     if (mode === "make") {
       bodyDispose = renderMcpServerMake(body);
+      makeShown = true;
       return;
     }
 
@@ -211,19 +224,25 @@ export function mountMcpPanel(
       const entry = selected;
       bodyDispose = renderMcpServerSettings(body, {
         name: entry.name,
-        status: entry.enabled ? (entry.connected === false ? { kind: "failed", message: mcpMessages.failed } : { kind: "connected" }) : { kind: "disabled" },
+        status: { kind: entry.enabled ? "configured" : "disabled" },
+        readOnly: true,
         tools: [],
         transport: entryToTransport(entry),
         enabled: entry.enabled,
         envKeys: entry.envKeys,
         configuredHeaders: entry.configuredHeaders,
         onToggle: entry.id ? (next) => toggleServer(entry, next) : undefined,
-        onReconnect: () => load(),
         onClose: () => {
           mode = "files";
           paint();
         },
       });
+      body.appendChild(el("p", "pmsb-note", entry.source));
+      if (error) {
+        const alert = el("p", "pmsb-error", error);
+        alert.setAttribute("role", "alert");
+        body.appendChild(alert);
+      }
       return;
     }
 

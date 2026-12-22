@@ -1247,7 +1247,7 @@ describe("@pig-roam/gui-coding DOM components", () => {
   });
 
   it("Wave 19C session-elevated, start-where, session-settings project face, route, and rail-new", async () => {
-    const { givenLine, renderSessionElevated, fetchSessionElevations, NO_TIME } = await import("./session-elevated.ts");
+    const { givenLine, renderSessionElevated, NO_TIME } = await import("./session-elevated.ts");
     const { renderStartWhere, renderWithoutProject, slot } = await import("./start-where.ts");
     const { sessionSettingsRoute } = await import("./settings-route.ts");
     const { createSessionSettingsStore, renderSessionSettings } = await import("./session-settings.ts");
@@ -1266,8 +1266,6 @@ describe("@pig-roam/gui-coding DOM components", () => {
       elevations: [{ at: "root", place: "Root", by: "Ada", until: NO_TIME }],
     });
     assert.equal(activeEl.querySelector('[data-coding-elevated-desc="root"]').textContent, "Given by Ada");
-    const fallbackElev = await fetchSessionElevations({ apiFetch: async () => { throw new Error("404"); } }, "s1");
-    assert.deepEqual(fallbackElev, []);
 
     // start-where slotted sentence + withoutProject
     const placeBtn = el("button", { text: "PiG Roam", dataset: { slotPlace: "" } });

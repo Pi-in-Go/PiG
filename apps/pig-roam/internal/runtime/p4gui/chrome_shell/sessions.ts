@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 import type { ViewContext } from "@pig-roam/app/v1/web";
 import { el } from "./types.ts";
 
@@ -13,6 +12,7 @@ export function mountSessions(host: HTMLElement, shell: ViewContext["shell"]): (
   let disposed = false;
   let pending = false;
   let state = shell.getState();
+  let missed: typeof state | undefined;
 
   async function open(select: () => Promise<unknown>) {
     if (pending || disposed) return;
@@ -26,7 +26,16 @@ export function mountSessions(host: HTMLElement, shell: ViewContext["shell"]): (
       if (!disposed) notice.textContent = error instanceof Error ? error.message : "Could not open session.";
     } finally {
       pending = false;
-      if (!disposed) create.disabled = list.inert = false;
+      if (!disposed) {
+        create.disabled = list.inert = false;
+        const said = notice.textContent;
+        if (missed) update(missed);
+        // The list is new, the refusal is not over.
+        if (said) {
+          notice.textContent = said;
+          notice.hidden = false;
+        }
+      }
     }
   }
 
@@ -62,11 +71,13 @@ export function mountSessions(host: HTMLElement, shell: ViewContext["shell"]): (
     if (!await shell.createDurableConversation()) throw new Error("Could not create session.");
   }));
   search.addEventListener("input", paint);
-  const unsubscribe = shell.subscribe((next) => {
+  function update(next: typeof state) {
+    missed = pending ? next : undefined;
     if (pending || (state.sessions === next.sessions && state.durableConversations === next.durableConversations)) return;
     state = next;
     paint();
-  });
+  }
+  const unsubscribe = shell.subscribe(update);
   paint();
   search.focus();
   return () => {

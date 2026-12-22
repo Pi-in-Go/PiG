@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 package server
 
 import (
@@ -218,7 +217,7 @@ func (s *Server) handleRoamPromptSettings(w http.ResponseWriter, r *http.Request
 			doc.Templates = *req.Templates
 		}
 		if err := s.saveRoamPromptSettings(scope, doc); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		doc = s.loadRoamPromptSettings(scope)
@@ -285,7 +284,7 @@ func (s *Server) handleRoamEndPersonSignIns(w http.ResponseWriter, r *http.Reque
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.cfg.Runtime.RevokeAllSignInsOf(ctx, personID); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

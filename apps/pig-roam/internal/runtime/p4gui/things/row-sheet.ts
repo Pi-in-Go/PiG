@@ -3,9 +3,11 @@ import {
   type DataAttrs,
   NAME_MAX,
   el,
+  holds,
   isNarrowViewport,
   makeErrorLine,
   makeGlyph,
+  onLeave,
   setErrorLine,
 } from "./types.ts";
 
@@ -42,13 +44,17 @@ export function openSmallSheet({ kind, title, data, onClose, mount, build }: Sma
     data,
   });
   dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("tabindex", "-1");
+  const opener = document.activeElement as HTMLElement | null;
   if (narrow) dialog.appendChild(el("span", { className: "pt-sheet-handle" }));
 
   let closed = false;
   const close = () => {
     if (closed) return;
     closed = true;
+    const focused = holds(backdrop, document.activeElement);
     backdrop.remove();
+    if (focused && opener && holds(document.body, opener)) opener.focus?.({ preventScroll: true });
     onClose();
   };
 
@@ -70,6 +76,8 @@ export function openSmallSheet({ kind, title, data, onClose, mount, build }: Sma
   }
   backdrop.appendChild(dialog);
   (mount || document.body).appendChild(backdrop);
+  // The keys (Escape) are the sheet's from the start; a title it opens for renaming takes them itself.
+  (dialog.querySelector<HTMLElement>("[data-things-row-rename]:not(button)") ?? dialog).focus?.({ preventScroll: true });
   return { element: backdrop, close };
 }
 
@@ -159,10 +167,8 @@ export function openRowSheet({
 
       let inputEl: HTMLInputElement | null = null;
       const showTitle = () => {
-        if (inputEl) {
-          inputEl.remove();
-          inputEl = null;
-        }
+        // Let go of first: a field leaving the page blurs, which would save it.
+        inputEl = null;
         titleEl.textContent = currentTitle;
         renderHeadText(titleEl);
       };
@@ -181,8 +187,10 @@ export function openRowSheet({
 
         const cancel = () => {
           setErrorLine(errLine);
-          if (rename === "only") close();
-          else showTitle();
+          if (rename === "only") {
+            inputEl = null;
+            close();
+          } else showTitle();
         };
 
         const save = async () => {
@@ -219,8 +227,8 @@ export function openRowSheet({
             cancel();
           }
         });
-        input.addEventListener("blur", () => {
-          if (!pending && inputEl) void save();
+        onLeave(input, () => {
+          if (!pending && inputEl === input) void save();
         });
 
         inputEl = input;

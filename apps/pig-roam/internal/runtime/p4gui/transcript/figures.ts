@@ -2,6 +2,7 @@
 // Displays context meter, cache hit rate (CH), and conversation cost with accessible detail popovers.
 // Uses native <meter> and CSS data-pct flex-grow buckets (zero inline style attributes).
 
+import { sameData } from "./live.ts";
 import {
 	formatCostFigure,
 	formatExactDollars,
@@ -285,10 +286,22 @@ export function createConversationFigures(initial: FiguresSnapshot): Conversatio
 	};
 
 	render(initial);
+	let shown = initial;
 
 	return {
 		el: root,
-		update: render,
+		update(snap) {
+			if (sameData(snap, shown)) return;
+			shown = snap;
+			// The figure whose detail is open, or that has the focus, stays so with the new numbers.
+			const kindOf = (el: Element | undefined | null) => el?.closest("[data-figure-wrap]")?.getAttribute("data-figure-wrap");
+			const open = kindOf(Array.from(root.querySelectorAll<HTMLElement>("[data-figure-detail]")).find((el) => !el.hidden));
+			const focused = root.contains(document.activeElement) ? kindOf(document.activeElement) : undefined;
+			render(snap);
+			const button = (kind: string) => root.querySelector<HTMLElement>(`[data-figure="${kind}"]`);
+			if (open) button(open)?.click();
+			if (focused) button(focused)?.focus();
+		},
 		closeAll: () => closeAll(),
 	};
 }

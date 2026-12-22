@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -120,15 +119,15 @@ func (s *Server) handleP4RequestsRaise(w http.ResponseWriter, r *http.Request) {
 		TaskID    *int64 `json:"taskId"`
 		Notice    *bool  `json:"notice"`
 	}
-	dec := json.NewDecoder(io.LimitReader(r.Body, maxRequestPayloadBytes))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestPayloadBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&body); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid JSON payload")
+		writeDecodeError(w, err)
 		return
 	}
 	st, err := s.requestStore()
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	rec, err := st.Raise(runtime.RaiseRequestInput{
@@ -166,15 +165,15 @@ func (s *Server) handleP4RequestsSettle(w http.ResponseWriter, r *http.Request) 
 		Result  json.RawMessage            `json:"result"`
 		Answers []runtime.RequestAnswer    `json:"answers"`
 	}
-	dec := json.NewDecoder(io.LimitReader(r.Body, maxRequestPayloadBytes))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestPayloadBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&body); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid JSON payload")
+		writeDecodeError(w, err)
 		return
 	}
 	st, err := s.requestStore()
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	rec, wake, err := st.Settle(body.Request, runtime.RequestOutcome{
@@ -230,10 +229,10 @@ func (s *Server) handleP4RequestsWakeAck(w http.ResponseWriter, r *http.Request)
 		ID     string `json:"id"`
 		Failed bool   `json:"failed"`
 	}
-	dec := json.NewDecoder(io.LimitReader(r.Body, maxRequestPayloadBytes))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestPayloadBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&body); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid JSON payload")
+		writeDecodeError(w, err)
 		return
 	}
 	st, err := s.requestStore()

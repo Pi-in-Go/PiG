@@ -214,7 +214,7 @@
 .onb-btn-primary,
 .onb-show-around-chip {
   border-color: var(--accent, #2f81f7);
-  color: var(--accent, #2f81f7);
+  color: color-mix(in srgb, var(--accent, #2f81f7) 75%, var(--text));
   font-weight: 600;
 }
 
@@ -418,6 +418,8 @@
   }
 
   .rh-greeting {
+    /* As wide as the page: the text is centered in it, so other words do not move the line. */
+    justify-self: stretch;
     font-size: clamp(1.0625rem, 2vw, 1.3125rem);
     font-weight: 500;
     letter-spacing: -0.025em;
@@ -429,6 +431,8 @@
     grid-template-columns: repeat(2, minmax(0, 27.93rem));
     grid-template-rows: auto 1fr;
     grid-template-areas: "tiles providers" "launchers providers";
+    /* The height of the first-run column, so that nothing below moves when the data arrives. */
+    min-block-size: 22.51rem;
     align-items: start;
     justify-content: center;
     gap: 1.5rem 3rem;
@@ -685,11 +689,19 @@
       margin-block-end: 1.75rem;
     }
 
+    /* "Welcome back" can take a second line. */
+    .rh-greeting {
+      min-block-size: 2lh;
+    }
+
     .rh-stage {
       grid-template-areas: "tiles" "providers" "launchers";
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto auto auto;
+      align-content: start;
       gap: 1.5rem;
+      /* What follows starts below the fold in every state. */
+      min-block-size: calc(100svh - 13rem);
     }
 
     .rh-tiles {

@@ -86,6 +86,7 @@ type cellInput struct {
 
 type cellFrame struct {
 	terminals.Frame
+	Title           string
 	Scrollbar       terminals.Scrollbar
 	MouseTracking   bool
 	AlternateScroll bool
@@ -325,6 +326,7 @@ func (c *cellStream) run() {
 func (c *cellStream) draw(vt terminals.VtTerminal, full bool) error {
 	frame := cellFrame{
 		Frame:           vt.Frame(full),
+		Title:           vt.Title(),
 		Scrollbar:       vt.Scrollbar(),
 		MouseTracking:   terminals.UsesWazero(vt) && vt.MouseTracking(),
 		AlternateScroll: vt.AlternateScreen() && vt.Mode(1007, false),

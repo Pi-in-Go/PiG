@@ -8,7 +8,7 @@ import {
   el,
   errorTextOf,
   extensionOf,
-  type FilePlace,
+  type PagePart,
   type FileViewerSpec,
   IMAGE_EXTENSIONS,
   isSafeMediaOrLinkUrl,
@@ -109,7 +109,33 @@ function renderMediaElement(
   onStatus: (status: ViewerStatus) => void,
 ): () => void {
   const runner = createAnswerRunner<string>();
-  return runner.start(
+  let media: HTMLMediaElement | undefined;
+  let objectUrl: string | undefined;
+  const fail = () => onStatus({ kind: "failed", text: filesMessages.mediaFailed });
+  // Keep native ranged playback when possible. A media element can't send
+  // the shell's authorization header, so retry a rejected source via the API.
+  const retry = () => {
+    if (!file.blob || !media || media.error?.code === 3) {
+      fail();
+      return;
+    }
+    media.removeEventListener("error", retry);
+    const loader = createAnswerRunner<Blob>();
+    stop = loader.start(
+      (signal) => file.blob!(signal),
+      (ans) => {
+        if (ans.kind === "loading") onStatus({ kind: "loading" });
+        else if (ans.kind === "failed") fail();
+        else if (media) {
+          objectUrl = URL.createObjectURL(ans.value);
+          media.addEventListener("error", fail);
+          media.setAttribute("src", objectUrl);
+          onStatus({ kind: "shown" });
+        }
+      },
+    );
+  };
+  let stop = runner.start(
     (signal) => file.url("day", signal),
     (ans) => {
       if (ans.kind === "loading") {
@@ -117,21 +143,33 @@ function renderMediaElement(
         return;
       }
       if (ans.kind === "failed" || !isSafeMediaOrLinkUrl(ans.value, true)) {
-        onStatus({ kind: "failed", text: filesMessages.mediaFailed });
+        fail();
         return;
       }
-      const media = el(kind, kind === "audio" ? "pfp-audio" : "pfp-video");
+      media = el(kind, kind === "audio" ? "pfp-audio" : "pfp-video");
       media.setAttribute("aria-label", file.name);
       media.setAttribute("controls", "");
       media.setAttribute("preload", "metadata");
       media.setAttribute(kind === "audio" ? "data-files-audio" : "data-files-video", "");
       if (kind === "video") media.setAttribute("playsinline", "");
+      media.addEventListener("error", retry);
       media.setAttribute("src", ans.value);
-      media.addEventListener("error", () => onStatus({ kind: "failed", text: filesMessages.mediaFailed }));
       replaceAll(container, media);
       onStatus({ kind: "shown" });
     },
   );
+  return () => {
+    stop();
+    if (media) {
+      media.removeEventListener("error", retry);
+      media.removeEventListener("error", fail);
+      media.pause?.();
+      media.removeAttribute("src");
+      media.load?.();
+      media = undefined;
+    }
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  };
 }
 
 export const PDF_VIEWER: FileViewerSpec = {
@@ -139,100 +177,86 @@ export const PDF_VIEWER: FileViewerSpec = {
   title: filesMessages.viewerPdf,
   extensions: PDF_EXTENSIONS,
   holds: "bytes",
-  render(container, file, place: FilePlace, onStatus) {
-    const viewable = typeof navigator === "undefined" ? true : navigator.pdfViewerEnabled !== false;
-    if (!viewable) {
+  render(container, file, _place, onStatus) {
+    if (typeof navigator === "undefined" || !navigator.pdfViewerEnabled) {
       onStatus({ kind: "failed", text: filesMessages.noPdfViewer });
       return () => {};
     }
-
-    let objectUrl: string | null = null;
-    const runner = createAnswerRunner<string | null>();
-    const stop = runner.start(
+    let objectUrl: string | undefined;
+    const stop = createAnswerRunner<Blob>().start(
       async (signal) => {
-        if (file.bytes) {
-          const buf = await file.bytes(signal);
-          if (!buf) return null;
-          if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-            const url = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }));
-            objectUrl = url;
-            return url;
-          }
-          return null;
-        }
-        const rawUrl = await file.url("once", signal);
-        if (!isSafeMediaOrLinkUrl(rawUrl, true)) return null;
-        if (typeof fetch === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-          try {
-            const resp = await fetch(rawUrl, { signal });
-            if (!resp.ok) return null;
-            const buf = await resp.arrayBuffer();
-            const url = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }));
-            objectUrl = url;
-            return url;
-          } catch (err) {
-            if (signal.aborted) throw err;
-            return rawUrl;
-          }
-        }
-        return rawUrl;
+        const blob = await file.blob?.(signal);
+        if (!blob || await blob.slice(0, 5).text() !== "%PDF-") throw new Error(filesMessages.loadFailed);
+        return blob.slice(0, blob.size, "application/pdf");
       },
       (ans) => {
         if (ans.kind === "loading") {
           onStatus({ kind: "loading" });
-          return;
+        } else if (ans.kind === "failed") {
+          onStatus({ kind: "failed", text: errorTextOf(ans.error) });
+        } else {
+          // The shell blocks frames. The browser viewer opens only on a press.
+          objectUrl = URL.createObjectURL(ans.value);
+          const link = el("a", "pfp-pdf-link", `Open ${file.name} in a new tab`);
+          link.setAttribute("data-files-pdf", "");
+          link.setAttribute("target", "_blank");
+          link.setAttribute("rel", "noopener noreferrer");
+          link.href = objectUrl;
+          replaceAll(container, link);
+          onStatus({ kind: "shown" });
         }
-        if (ans.kind === "failed" || ans.value === null || !isSafeMediaOrLinkUrl(ans.value, true)) {
-          onStatus({ kind: "failed", text: filesMessages.loadFailed });
-          return;
-        }
-        const frame = el("iframe", place === "pane" ? "pfp-frame pfp-frame-tall" : "pfp-frame");
-        frame.setAttribute("data-files-pdf", "");
-        frame.setAttribute("title", file.name);
-        frame.setAttribute("src", ans.value);
-        frame.addEventListener("load", () => onStatus({ kind: "shown" }));
-        replaceAll(container, frame);
-        onStatus({ kind: "shown" });
       },
     );
-
     return () => {
       stop();
-      if (objectUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-        URL.revokeObjectURL(objectUrl);
-        objectUrl = null;
-      }
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   },
 };
+
+const pageTags: Record<string, true> = {
+  h1: true, h2: true, h3: true, h4: true, h5: true, h6: true, p: true, div: true, br: true, hr: true,
+  blockquote: true, pre: true, code: true, strong: true, em: true, b: true, i: true, s: true,
+  sup: true, sub: true, ol: true, ul: true, li: true, dl: true, dt: true, dd: true,
+  table: true, caption: true, thead: true, tbody: true, tfoot: true, tr: true, td: true, th: true,
+};
+
+function appendPage(parent: HTMLElement, part: PagePart): void {
+  for (const child of part.children ?? []) {
+    if (typeof child.text === "string") {
+      parent.append(child.text);
+    } else if (typeof child.tag === "string" && Object.hasOwn(pageTags, child.tag)) {
+      const node = document.createElement(child.tag);
+      appendPage(node, child);
+      parent.append(node);
+    }
+  }
+}
 
 export const PAGE_VIEWER: FileViewerSpec = {
   viewer: "pi.files.page",
   title: filesMessages.viewerPage,
   extensions: PAGE_EXTENSIONS,
   holds: "text",
-  render(container, file, place: FilePlace, onStatus) {
-    const runner = createAnswerRunner<string>();
-    return runner.start(
-      (signal) => file.page(signal),
+  render(container, file, _place, onStatus) {
+    return createAnswerRunner<HTMLElement>().start(
+      async (signal) => {
+        const page = await file.page(signal);
+        signal.throwIfAborted();
+        const article = el("article", "pfp-page");
+        article.setAttribute("aria-label", file.name);
+        article.setAttribute("data-files-page", "");
+        appendPage(article, page);
+        if (!article.childNodes.length) throw new Error(filesMessages.loadFailed);
+        return article;
+      },
       (ans) => {
-        if (ans.kind === "loading") {
-          onStatus({ kind: "loading" });
-          return;
+        if (ans.kind === "loading") onStatus({ kind: "loading" });
+        else if (ans.kind === "failed") onStatus({ kind: "failed", text: errorTextOf(ans.error) });
+        else {
+          replaceAll(container, ans.value);
+          onStatus({ kind: "shown" });
         }
-        if (ans.kind === "failed" || !isSafeMediaOrLinkUrl(ans.value, false)) {
-          onStatus({ kind: "failed", text: filesMessages.loadFailed });
-          return;
-        }
-        const frame = el("iframe", place === "pane" ? "pfp-frame pfp-frame-tall" : "pfp-frame");
-        frame.setAttribute("data-files-page", "");
-        frame.setAttribute("referrerpolicy", "no-referrer");
-        frame.setAttribute("sandbox", "");
-        frame.setAttribute("title", file.name);
-        frame.setAttribute("src", ans.value);
-        frame.addEventListener("load", () => onStatus({ kind: "shown" }));
-        replaceAll(container, frame);
-        onStatus({ kind: "shown" });
       },
     );
   },

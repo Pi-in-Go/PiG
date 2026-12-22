@@ -145,10 +145,7 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
     bySource.set(s.source, list);
   }
 
-  const visibleServers = opts.servers.filter((s) => {
-    const isProject = s.scope === "project" || s.source.startsWith("workspace:");
-    return isProject ? opts.switches.projectFile : opts.switches.machineFile;
-  });
+  let anyVisible = false;
 
   if (opts.servers.length === 0 && opts.problems.length === 0) {
     const none = el("p", "pmsb-note", mcpMessages.filesNone);
@@ -173,13 +170,18 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
         place.appendChild(off);
       }
 
+      if (isProject ? !opts.switches.projectFile : !opts.switches.machineFile) {
+        root.appendChild(place);
+        continue;
+      }
+      anyVisible = true;
       for (const srv of list) {
         const row = el("div", "pmsb-list-item");
         row.setAttribute("data-mcp-file-server", srv.name);
         const main = el("div", "pmsb-list-item-main");
         const nameRow = el("div", "pmsb-row");
         nameRow.append(
-          renderStatusDot(srv.enabled ? (srv.connected === false ? "failed" : "connected") : "disabled"),
+          renderStatusDot(!srv.enabled ? "disabled" : srv.connected === undefined ? "configured" : srv.connected ? "connected" : "failed"),
           el("span", "pmsb-list-item-name", srv.name),
           el("span", "pmsb-badge", srv.transport || "stdio"),
         );
@@ -188,7 +190,7 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
         else main.append(nameRow);
 
         const controls = el("div", "pmsb-actions");
-        if (opts.onToggleServer && srv.id) {
+        if (opts.onToggleServer && srv.id && !opts.readOnly) {
           controls.appendChild(
             btn(
               srv.enabled ? mcpMessages.disable : mcpMessages.enable,
@@ -211,7 +213,7 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
       root.appendChild(place);
     }
 
-    if (opts.servers.length > 0 && visibleServers.length === 0) {
+    if (opts.servers.length > 0 && !anyVisible) {
       root.appendChild(el("p", "pmsb-note", "All discovered servers are hidden by the switches above."));
     }
   }

@@ -1,10 +1,9 @@
 // Ported from upstream v1.10.0 plugins/ssh/ssh-host-settings.tsx.
-// Displays status, Test connection, Connection edit/save, Sign-in summary, Host key, and confirmed Delete.
+// Address registry settings, TCP reachability and confirmed deletion.
 
 import { sshMessages } from "./messages.ts";
 import { type AddressDraft, addressOf, renderAddressFields, type SshConfigAlias } from "./ssh-address-fields.ts";
-import { freshSignIn, renderSignInFields, type SignInDraft } from "./ssh-sign-in-fields.ts";
-import { renderDetails, renderTestPanel, type TestRun } from "./ssh-test-panel.ts";
+import { renderTestPanel, type TestRun } from "./ssh-test-panel.ts";
 import { btn, el, errorMessageOf, replaceAll } from "./types.ts";
 
 export interface SshHostRecord {
@@ -36,7 +35,6 @@ export function renderSshHostSettings(container: HTMLElement, opts: SshHostSetti
     user: opts.host.user || "",
   };
   let typed: AddressDraft = { ...saved };
-  let replacing: SignInDraft | null = null;
   let currentRun: TestRun | null = opts.lastRun ?? null;
   let confirmDelete = false;
   let pending = false;
@@ -53,8 +51,6 @@ export function renderSshHostSettings(container: HTMLElement, opts: SshHostSetti
   const statusHost = el("div", "pmsb-list");
   const probeHost = el("div", "");
   const connHost = el("div", "pmsb-section");
-  const signInHost = el("div", "pmsb-section");
-  const hostKeyHost = el("div", "pmsb-section");
   const deleteHost = el("div", "pmsb-actions");
   const errEl = el("p", "pmsb-error", "");
   errEl.setAttribute("role", "alert");
@@ -64,6 +60,7 @@ export function renderSshHostSettings(container: HTMLElement, opts: SshHostSetti
     const checked = addressOf(typed);
     if (!checked) return;
     const myTicket = ++ticket;
+    currentRun = null;
     pending = true;
     error = "";
     paintAll();
@@ -112,24 +109,17 @@ export function renderSshHostSettings(container: HTMLElement, opts: SshHostSetti
     }
   };
 
-  const paintAll = () => {
+  const paintStatus = () => {
     const statusKind = currentRun?.status === "passed" ? "ready" : currentRun?.status === "failed" ? "unavailable" : "waiting";
     const statusText =
       currentRun?.status === "passed"
-        ? sshMessages.ready
+        ? "TCP reachable"
         : currentRun?.status === "failed"
           ? sshMessages.unavailable
           : "Not tested";
     const statusLine = el("p", "pmsb-note", `${sshMessages.status}: ${statusText}`);
     statusLine.setAttribute("data-ssh-status", statusKind);
     const statusItems: Node[] = [statusLine];
-    if (currentRun?.status === "failed") {
-      const failStep = currentRun.steps.find((s) => s.status === "failed");
-      if (failStep?.details) {
-        const det = renderDetails(failStep.details);
-        if (det) statusItems.push(det);
-      }
-    }
     if (!opts.readOnly) {
       statusItems.push(
         btn(pending ? sshMessages.testing : sshMessages.test, "pmsb-btn", () => void runProbe(), {
@@ -142,12 +132,16 @@ export function renderSshHostSettings(container: HTMLElement, opts: SshHostSetti
 
     if (currentRun) {
       probeHost.hidden = false;
-      renderTestPanel(probeHost, { run: currentRun, onTrust: () => void runProbe() });
+      renderTestPanel(probeHost, { run: currentRun });
     } else {
       probeHost.hidden = true;
       replaceAll(probeHost);
     }
 
+  };
+
+  const paintAll = () => {
+    paintStatus();
     if (opts.readOnly) {
       replaceAll(
         connHost,
@@ -164,7 +158,9 @@ export function renderSshHostSettings(container: HTMLElement, opts: SshHostSetti
         isOwner: opts.isOwner,
         disabled: pending,
         onChange: (next) => {
+          if (next.host !== typed.host || next.port !== typed.port) currentRun = null;
           typed = next;
+          paintStatus();
           paintSaveBtn();
         },
       });
@@ -189,54 +185,6 @@ export function renderSshHostSettings(container: HTMLElement, opts: SshHostSetti
       };
       replaceAll(connHost, el("h4", "pmsb-heading", sshMessages.connection), addrFields, saveBtn);
     }
-
-    if (replacing && !opts.readOnly) {
-      const rf = el("div", "");
-      renderSignInFields(rf, {
-        value: replacing,
-        isOwner: opts.isOwner,
-        disabled: pending,
-        onChange: (next) => {
-          replacing = next;
-          paintAll();
-        },
-      });
-      replaceAll(
-        signInHost,
-        el("h4", "pmsb-heading", sshMessages.signIn),
-        rf,
-        btn(sshMessages.cancel, "pmsb-btn", () => {
-          replacing = null;
-          paintAll();
-        }),
-      );
-    } else {
-      const items: Node[] = [
-        el("h4", "pmsb-heading", sshMessages.signIn),
-        el("p", "pmsb-note", sshMessages.signInSystem),
-      ];
-      if (!opts.readOnly) {
-        items.push(
-          btn(sshMessages.replaceKey, "pmsb-btn", () => {
-            replacing = freshSignIn("managed");
-            paintAll();
-          }, { attrs: { "data-ssh-sign-in-replace": "" } }),
-        );
-      }
-      replaceAll(signInHost, ...items);
-    }
-
-    replaceAll(
-      hostKeyHost,
-      el("h4", "pmsb-heading", sshMessages.hostKey),
-      el("p", "pmsb-note", sshMessages.noHostKeyYet),
-      !opts.readOnly
-        ? btn(sshMessages.checkAgain, "pmsb-btn", () => void runProbe(), {
-            disabled: pending,
-            attrs: { "data-ssh-check-again": "" },
-          })
-        : null,
-    );
 
     if (!opts.readOnly && opts.onDelete) {
       if (confirmDelete) {
@@ -284,7 +232,7 @@ export function renderSshHostSettings(container: HTMLElement, opts: SshHostSetti
     errEl.textContent = error;
   };
 
-  root.append(head, statusHost, probeHost, connHost, signInHost, hostKeyHost, deleteHost, errEl);
+  root.append(head, statusHost, probeHost, connHost, el("p", "pmsb-note", sshMessages.tcpOnlyNote), deleteHost, errEl);
   replaceAll(container, root);
   paintAll();
 

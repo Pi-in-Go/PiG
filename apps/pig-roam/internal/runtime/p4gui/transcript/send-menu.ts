@@ -111,8 +111,10 @@ export function createSendMenu(opts: {
 		syncUI();
 	});
 
-	popup.addEventListener("keydown", (ev) => {
-		if (ev.key === "Escape") {
+	wrap.addEventListener("keydown", (ev) => {
+		if (ev.key === "Escape" && menuOpen) {
+			ev.preventDefault();
+			ev.stopPropagation();
 			closeMenu();
 			sendBtn.focus();
 		}

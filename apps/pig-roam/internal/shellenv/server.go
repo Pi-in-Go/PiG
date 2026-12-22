@@ -73,6 +73,7 @@ func ServeShellEnv(
 			followers := make(map[string]map[string]struct{})
 			known := make(map[string]*string)
 			var watch *EnvWatch
+			var report func(line string)
 			ended := false
 			stopped := false
 
@@ -116,8 +117,13 @@ func ServeShellEnv(
 						return
 					}
 					if err := what(item.Value, ctx); err != nil {
-						// Never include variable values in error reports.
-						_ = fmt.Sprintf("shell-env: %s did not take %s", follower, about)
+						// Nothing of the error: it may hold what the follower did with the value.
+						mu.Lock()
+						log := report
+						mu.Unlock()
+						if log != nil {
+							log(fmt.Sprintf("shell-env: %s did not take %s: its follower failed", follower, about))
+						}
 					}
 				}()
 			}
@@ -198,10 +204,14 @@ func ServeShellEnv(
 					return
 				}
 				if watch == nil {
-					watch = NewEnvWatch(context.Background(), deps(), WatchHandlers{
+					// Handlers take mu, so they see started set. A watch already replaced or closed tells nothing.
+					var started *EnvWatch
+					watchDeps := deps()
+					report = watchDeps.Log
+					started = NewEnvWatch(context.Background(), watchDeps, WatchHandlers{
 						Changed: func(name string, value *string) {
 							mu.Lock()
-							if ended {
+							if ended || watch != started {
 								mu.Unlock()
 								return
 							}
@@ -220,7 +230,7 @@ func ServeShellEnv(
 						},
 						Stopped: func(_ StopReason) {
 							mu.Lock()
-							if ended {
+							if ended || watch != started {
 								mu.Unlock()
 								return
 							}
@@ -241,6 +251,7 @@ func ServeShellEnv(
 							}
 						},
 					})
+					watch = started
 				}
 				w := watch
 				mu.Unlock()

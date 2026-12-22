@@ -141,5 +141,6 @@ export const promptMessages = {
   templatesSkipped: "Left out:",
   argumentHint: (hint: string) => `Arguments: ${hint}`,
   policyLocked: "Locked by policy",
+  settingsFailed: (why: string) => `The prompt settings could not be read: ${why}`,
   retry: "Retry",
 } as const;

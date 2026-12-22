@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,11 @@ const (
 	modelProbeTimeout = 15 * time.Second
 )
 
+type modelProbe struct {
+	done   chan struct{}
+	models []ModelOption // set before done closes; empty when the probe failed
+}
+
 type modelCacheEntry struct {
 	models    []ModelOption
 	fetchedAt time.Time
@@ -34,6 +40,8 @@ type modelCacheEntry struct {
 var (
 	modelCacheMu sync.Mutex
 	modelCache   = make(map[string]modelCacheEntry)
+	// modelProbes holds the probe under way for each binary, for concurrent callers to share.
+	modelProbes = make(map[string]*modelProbe)
 	// runModelProbe executes `<pigBin> --list-models`; overridden in tests for fast,
 	// cross-platform deterministic verification without spawning external processes.
 	runModelProbeMu sync.RWMutex
@@ -54,14 +62,18 @@ func DiscoverModels(binDirs ...string) []ModelOption {
 		return []ModelOption{}
 	}
 
-	now := time.Now()
 	modelCacheMu.Lock()
-	if entry, ok := modelCache[pigBin]; ok && now.Sub(entry.fetchedAt) < modelCacheTTL {
-		out := make([]ModelOption, len(entry.models))
-		copy(out, entry.models)
+	if entry, ok := modelCache[pigBin]; ok && time.Since(entry.fetchedAt) < modelCacheTTL {
 		modelCacheMu.Unlock()
-		return out
+		return slices.Clone(entry.models)
 	}
+	if running := modelProbes[pigBin]; running != nil {
+		modelCacheMu.Unlock()
+		<-running.done
+		return slices.Clone(running.models)
+	}
+	mine := &modelProbe{done: make(chan struct{}), models: []ModelOption{}}
+	modelProbes[pigBin] = mine
 	modelCacheMu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), modelProbeTimeout)
@@ -72,22 +84,15 @@ func DiscoverModels(binDirs ...string) []ModelOption {
 	runModelProbeMu.RUnlock()
 
 	raw, err := probe(ctx, pigBin)
-	if err != nil {
-		return []ModelOption{}
-	}
-
-	models := parseModelsTable(string(raw))
-
 	modelCacheMu.Lock()
-	modelCache[pigBin] = modelCacheEntry{
-		models:    models,
-		fetchedAt: time.Now(),
+	defer modelCacheMu.Unlock()
+	if err == nil {
+		mine.models = parseModelsTable(string(raw))
+		modelCache[pigBin] = modelCacheEntry{models: mine.models, fetchedAt: time.Now()}
 	}
-	modelCacheMu.Unlock()
-
-	out := make([]ModelOption, len(models))
-	copy(out, models)
-	return out
+	delete(modelProbes, pigBin)
+	close(mine.done)
+	return slices.Clone(mine.models)
 }
 
 // ResetModelCache clears the in-memory model discovery cache (useful for tests).

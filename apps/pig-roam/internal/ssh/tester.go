@@ -694,9 +694,10 @@ func sshRun(ctx context.Context, target PiEnvTarget, command string) error {
 		sshBin = "ssh"
 	}
 	cmd := exec.CommandContext(ctx, sshBin, append(args, command)...)
+	cmd.WaitDelay = pipeGrace
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 import { expect, test } from "bun:test";
 import { createTestDOM, createMockShell } from "../dom_test_helper.mjs";
 import { mountSessions } from "./sessions.ts";
@@ -67,5 +66,27 @@ test("a refused session creation leaves the drawer usable without duplicating a 
   expect(create.disabled).toBe(false);
   create.click();
   expect(requests).toBe(2);
+  dispose();
+});
+
+test("sessions that change while one is opening are listed once it is open or refused", async () => {
+  createTestDOM();
+  const host = document.createElement("div");
+  let notify;
+  let refuse;
+  const session = (id) => ({ id, title: id, harness: "pi" });
+  const shell = createMockShell({
+    state: { sessions: [session("one")], durableConversations: [] },
+    subscribe: (fn) => { notify = fn; return () => {}; },
+    selectSession: () => new Promise((_, no) => { refuse = no; }),
+  });
+  const dispose = mountSessions(host, shell);
+  host.querySelector('[data-roam-action="resume-session"]').click();
+  notify({ ...shell.getState(), sessions: [session("one"), session("two")] });
+  refuse(new Error("Harness is not installed"));
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  expect(host.textContent).toContain("two");
+  const notice = host.querySelector('[role="status"]');
+  expect([notice.textContent, notice.hidden]).toEqual(["Harness is not installed", false]);
   dispose();
 });

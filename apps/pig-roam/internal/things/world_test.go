@@ -279,6 +279,74 @@ func TestWorldEndToEnd(t *testing.T) {
 	}
 }
 
+func TestPrivatePreviewMatchesRemainingAccess(t *testing.T) {
+	w, _, _, _ := openTestWorld(t)
+	owner := PersonCaller(w.MachineOwner())
+	parent := w.Pi()
+	child, err := w.MakeWorkspace(owner, parent, WorkspaceKindPlain, "Team", nil, Without{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(name string) Party {
+		t.Helper()
+		id, err := w.CreatePerson(name, ThingsPluginSource(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		party := PersonParty(id)
+		if err := w.PutIn(owner, parent, party, ManualSource()); err != nil {
+			t.Fatal(err)
+		}
+		return party
+	}
+	inherited, local, shown, member := add("Inherited"), add("Local"), add("Shown"), add("Member")
+	if err := w.PutIn(owner, child, local, ManualSource()); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.HideParty(owner, child, shown, true); err != nil {
+		t.Fatal(err)
+	}
+	group, err := w.MakeGroup(owner, child, "Local group")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.AddGroupMember(owner, group, member.Person, ManualSource()); err != nil {
+		t.Fatal(err)
+	}
+	above, err := w.MakeGroup(owner, parent, "Parent group")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := w.PeopleList(owner, child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[Party]bool{
+		inherited: true, GroupParty(above): true,
+		PersonParty(owner.Person): false, local: false, shown: false, member: false, GroupParty(group): false,
+	}
+	for _, row := range rows {
+		if leaves, ok := want[row.Party]; ok {
+			if row.LeavingIfPrivate == nil || *row.LeavingIfPrivate != leaves {
+				t.Fatalf("wrong preview for %s, want leaving=%v", row.Name, leaves)
+			}
+			delete(want, row.Party)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing parties in preview: %v", want)
+	}
+	if err := w.SetShowsPeople(owner, child, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, party := range []Party{inherited, local, shown, member, PersonParty(owner.Person)} {
+		info, err := w.WorkspaceInfo(PersonCaller(party.Person), child)
+		if present := err == nil && info.Present; present != (party != inherited) {
+			t.Fatalf("unexpected access for %v after making private: %v, %v", party, info, err)
+		}
+	}
+}
+
 func TestDeclareRemoteContracts(t *testing.T) {
 	rc, err := DeclareRemoteContracts()
 	if err != nil {

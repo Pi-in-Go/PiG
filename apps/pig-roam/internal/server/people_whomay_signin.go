@@ -175,7 +175,7 @@ func (s *Server) handleMeSignIns(w http.ResponseWriter, r *http.Request) {
 	}
 	ended, err := s.cfg.Runtime.RevokeMySignIn(ctx, caller.Person, base.SignInId(id))
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "revoked": ended})

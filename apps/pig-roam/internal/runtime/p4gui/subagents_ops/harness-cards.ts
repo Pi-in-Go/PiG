@@ -5,6 +5,7 @@ import { HARNESS_MESSAGES } from "./messages.ts";
 import {
   btn,
   clearEl,
+  createFocusKeeper,
   el,
   type HarnessToolsMeta,
   isAuthDenied,
@@ -164,9 +165,14 @@ export function createHarnessPanel(
   let errorMsg = "";
   let authDenied = false;
   let disposed = false;
+  let refreshVersion = 0;
+  const keepFocus = createFocusKeeper(root);
 
   const paint = () => {
-    if (disposed) return;
+    if (!disposed) keepFocus(draw);
+  };
+
+  const draw = () => {
     if (authDenied) {
       metaHost.textContent = "";
       replaceAll(listHost);
@@ -203,13 +209,14 @@ export function createHarnessPanel(
   };
 
   const refresh = async () => {
+    const version = ++refreshVersion;
     errorMsg = "";
     authDenied = false;
     const [metaRes, thingsRes] = await Promise.allSettled([
       fetchHarnessToolsMeta(shell),
       fetchThings(shell),
     ]);
-    if (disposed) return;
+    if (disposed || version !== refreshVersion) return;
     if (metaRes.status === "fulfilled") {
       meta = metaRes.value;
     } else if (isAuthDenied(metaRes.reason)) {

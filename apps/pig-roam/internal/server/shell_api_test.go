@@ -849,6 +849,16 @@ printf '%s\n' '{"type":"message_update","assistantMessageEvent":{"type":"text_de
 		t.Fatalf("POST /api/chat/stream = %d body=%s", sResp.StatusCode, string(sRaw))
 	}
 
+	// The runs panel must open the saved conversation, never the process ID.
+	rResp, rRaw := doJSONRequest(t, ts.Client(), http.MethodGet, ts.URL+"/api/runs", nil)
+	var runList struct {
+		Runs []struct{ ID, ConversationID string }
+	}
+	if rResp.StatusCode != http.StatusOK || json.Unmarshal(rRaw, &runList) != nil || len(runList.Runs) != 1 ||
+		runList.Runs[0].ID != sResp.Header.Get("X-Pig-Roam-Run-ID") || runList.Runs[0].ConversationID != created.Conversation.ID {
+		t.Fatalf("missing stream to conversation link: %s", rRaw)
+	}
+
 	// Reload entries from durable store and verify thinking, both tools, text, and timestamp survived
 	eResp, eRaw := doJSONRequest(t, ts.Client(), http.MethodGet, ts.URL+"/api/durable/conversations/"+created.Conversation.ID+"/entries", nil)
 	if eResp.StatusCode != http.StatusOK {

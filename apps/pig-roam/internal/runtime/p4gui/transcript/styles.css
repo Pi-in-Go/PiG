@@ -11,6 +11,12 @@
   font-family: var(--sans, system-ui, sans-serif);
 }
 
+.pg-tr-subagent-bar[hidden],
+.pg-tr-notice[hidden],
+.pg-tr-quote-preview[hidden] {
+  display: none;
+}
+
 .pg-tr-subagent-bar {
   display: flex;
   align-items: center;
@@ -1236,4 +1242,16 @@
   text-align: center;
   color: var(--text-muted, #a0b5ac);
   font-size: 13px;
+}
+
+/* A finger needs a larger target than a mouse pointer. */
+@media (pointer: coarse) {
+  .pg-tr-btn,
+  .pg-tr-gap-btn,
+  .pg-tr-figure-btn,
+  .pg-tr-detail-option,
+  .pg-tr-line {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }

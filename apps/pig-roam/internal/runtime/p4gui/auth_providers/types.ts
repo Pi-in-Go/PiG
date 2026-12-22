@@ -218,6 +218,34 @@ export function httpStatusOf(err: unknown): number | undefined {
   return undefined;
 }
 
+/** The element that has the keyboard focus, when it is inside `root`. */
+export function focusWithin(root: HTMLElement): HTMLElement | null {
+  const active = document.activeElement as HTMLElement | null;
+  for (let node: Node | null = active; node; node = node.parentNode) if (node === root) return active;
+  return null;
+}
+
+/** Whether no control has the focus: a repaint removed the one that had it. */
+export function focusIsFree(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || !focusWithin(document.body);
+}
+
+/** Gives the focus back to the control that took the place of `was`, found by the first of `attrs` it has. */
+export function refocus(root: HTMLElement, was: HTMLElement | null, attrs: readonly string[]): boolean {
+  if (!was) return false;
+  if (focusWithin(root)) return true;
+  for (const attr of attrs) {
+    const value = was.getAttribute(attr);
+    if (value === null) continue;
+    const node = value ? root.querySelector(`[${attr}="${value}"]`) : root.querySelector(`[${attr}]`);
+    if (!node) continue;
+    (node as HTMLElement).focus();
+    return true;
+  }
+  return false;
+}
+
 /** True when an error represents an authentication (401) or authorization (403) refusal. */
 export function isAuthRefusal(err: unknown): boolean {
   const status = httpStatusOf(err);

@@ -7,7 +7,7 @@
 
 import type { AuthProvidersApi } from "./api_client.ts";
 import { groupServerModels } from "./api_client.ts";
-import { providerMessages } from "./messages.ts";
+import { authMessages, providerMessages } from "./messages.ts";
 import { renderModelPicker } from "./model_picker.ts";
 import { filteredModels } from "./search.ts";
 import {
@@ -20,7 +20,11 @@ import {
   btn,
   el,
   errorTextOf,
+  focusIsFree,
+  focusWithin,
+  httpStatusOf,
   isAuthRefusal,
+  refocus,
   replaceAll,
   THINKING_LEVELS,
   type DetectedProviderEnv,
@@ -263,6 +267,19 @@ function attemptFingerprint(att: SignInAttempt): string {
   ].join("|");
 }
 
+// Controls a repaint of the suite replaces with an equal one.
+const SUITE_FOCUS_ATTRS = [
+  "data-providers-refresh",
+  "data-oauth-filter",
+  "data-providers-save-defaults",
+  "data-providers-model-trigger",
+  "data-secret-key-input",
+  "data-secret-value-input",
+  "data-secret-save",
+];
+
+const MAX_POLL_DELAY_MS = 15_000;
+
 export interface ProvidersSuiteOptions {
   readonly pollIntervalMs?: number;
   readonly initialProvider?: string;
@@ -306,7 +323,15 @@ export function renderProvidersSuitePanel(
   const matchesInitial = (p: OAuthProviderFlow): boolean =>
     Boolean(wantedProvider && (p.id.toLowerCase() === wantedProvider || p.name.toLowerCase() === wantedProvider));
   let oauthListHostRef: HTMLElement | null = null;
-  let oauthSheetHostRef: HTMLElement | null = null;
+  // One element for the life of the panel: a repaint moves it, and the sign-in in it goes on.
+  const oauthSheetHost = el("div", "");
+  // Counts what makes earlier start responses stale: a later start, a close, a sign-out.
+  let startSeq = 0;
+  let pendingStart = "";
+  // Counts what makes earlier poll responses stale: an answer.
+  let pollSeq = 0;
+  let pollFailures = 0;
+  let focusLost: HTMLElement | null = null;
   let oauthErrorHostRef: HTMLElement | null = null;
   let disposed = false;
 
@@ -322,10 +347,27 @@ export function renderProvidersSuitePanel(
     oauthSignInCtrl = null;
   };
 
-  const clearSensitive = () => {
+  // Leaves the sign-in, shown or still starting. The form cancels the attempt it shows.
+  const leaveOAuth = () => {
+    startSeq++;
+    pendingStart = "";
     stopPolling();
     disposeOAuthForm();
     activeOAuth = null;
+    replaceAll(oauthSheetHost);
+  };
+
+  const closeOAuthSheet = () => {
+    const provider = activeOAuth?.provider.id;
+    const hadFocus = focusWithin(oauthSheetHost) !== null;
+    leaveOAuth();
+    if (hadFocus && provider) {
+      (oauthListHostRef?.querySelector(`[data-oauth-start="${provider}"]`) as HTMLElement | null)?.focus();
+    }
+  };
+
+  const clearSensitive = () => {
+    leaveOAuth();
     oauthFlows = [];
     config = null;
     detected = [];
@@ -439,37 +481,56 @@ export function renderProvidersSuitePanel(
 
   const schedulePoll = (attemptId: string) => {
     stopPolling();
+    const delay = Math.min(pollIntervalMs * 2 ** Math.min(pollFailures, 10), Math.max(pollIntervalMs, MAX_POLL_DELAY_MS));
     pollTimer = setTimeout(() => {
+      pollTimer = null;
       void pollAttempt(attemptId);
-    }, pollIntervalMs);
+    }, delay);
   };
 
   const pollAttempt = async (attemptId: string) => {
-    if (disposed || !activeOAuth || activeOAuth.attempt.attempt !== attemptId) return;
+    const seq = pollSeq;
+    const stale = () => disposed || seq !== pollSeq || activeOAuth?.attempt.attempt !== attemptId;
+    if (stale()) return;
     try {
       const next = await api.getOAuthAttempt(attemptId);
-      if (disposed || !activeOAuth || activeOAuth.attempt.attempt !== attemptId) return;
-      activeOAuth = { ...activeOAuth, attempt: next };
-      const fp = attemptFingerprint(next);
-      if (fp !== lastAttemptFingerprint) {
-        lastAttemptFingerprint = fp;
-        oauthSignInCtrl?.update({ attempt: next });
+      if (stale()) return;
+      pollFailures = 0;
+      if (oauthError) {
+        oauthError = "";
+        paintOAuthError();
       }
-      if (next.status === "working") {
-        schedulePoll(attemptId);
-      } else {
-        stopPolling();
-      }
+      showAttempt(next);
     } catch (err) {
       if (disposed) return;
-      stopPolling();
       if (isAuthRefusal(err)) {
         failClosedAuth(err, "Authentication required.");
         return;
       }
+      if (stale()) return;
+      if (httpStatusOf(err) === 404) {
+        // The server forgets an attempt some time after it ends.
+        oauthError = "";
+        paintOAuthError();
+        showAttempt({ ...activeOAuth!.attempt, status: "ended", prompt: null, message: authMessages.expired });
+        return;
+      }
+      // One failed request does not end the sign-in, which goes on at the provider.
+      pollFailures++;
       oauthError = errorTextOf(err, "Failed to refresh sign-in status.");
       paintOAuthError();
+      schedulePoll(attemptId);
     }
+  };
+
+  const showAttempt = (next: SignInAttempt) => {
+    activeOAuth = { ...activeOAuth!, attempt: next };
+    if (next.status === "working") schedulePoll(next.attempt);
+    else stopPolling();
+    const fp = attemptFingerprint(next);
+    if (fp === lastAttemptFingerprint) return;
+    lastAttemptFingerprint = fp;
+    oauthSignInCtrl?.update({ attempt: next });
   };
 
   const refreshAfterOAuthDone = async (provider: OAuthProviderFlow) => {
@@ -498,31 +559,22 @@ export function renderProvidersSuitePanel(
   };
 
   const mountOAuthSheet = () => {
-    if (!oauthSheetHostRef) return;
-    disposeOAuthForm();
-    if (!activeOAuth) {
-      replaceAll(oauthSheetHostRef);
-      return;
-    }
-
+    if (!activeOAuth) return;
+    const attemptId = activeOAuth.attempt.attempt;
     const currentProvider = activeOAuth.provider;
     const sheet = el("div", "gap-sheet gap-oauth-sheet");
     sheet.setAttribute("data-oauth-active-sheet", currentProvider.id);
 
     const head = el("div", "gap-head");
     head.appendChild(el("h4", "gap-subtitle", currentProvider.name));
-    const closeBtn = btn(providerMessages.close, "gap-btn gap-btn-quiet", () => {
-      stopPolling();
-      disposeOAuthForm();
-      activeOAuth = null;
-      mountOAuthSheet();
-    });
+    const closeBtn = btn(providerMessages.close, "gap-btn gap-btn-quiet", closeOAuthSheet);
     closeBtn.setAttribute("data-oauth-sheet-close", "");
     head.appendChild(closeBtn);
 
     const formHost = el("div", "gap-sheet-body");
     sheet.append(head, formHost);
-    replaceAll(oauthSheetHostRef, sheet);
+    const hadFocus = focusWithin(oauthSheetHost) !== null;
+    replaceAll(oauthSheetHost, sheet);
 
     const flowDef: SignInFlow = {
       flow: currentProvider.id,
@@ -539,56 +591,60 @@ export function renderProvidersSuitePanel(
         await startOAuth(currentProvider, method);
       },
       onAnswer: async (promptId, value) => {
-        if (!activeOAuth) return;
-        const attemptId = activeOAuth.attempt.attempt;
-        try {
-          const next = await api.answerOAuthPrompt(attemptId, promptId, value);
-          if (disposed || !activeOAuth) return;
-          activeOAuth = { ...activeOAuth, attempt: next };
-          lastAttemptFingerprint = attemptFingerprint(next);
-          ctrl.update({ attempt: next });
-          if (next.status === "working") {
-            schedulePoll(next.attempt);
-          } else {
-            stopPolling();
-          }
-        } catch (err) {
-          if (disposed) return;
-          if (isAuthRefusal(err)) {
-            failClosedAuth(err, "Authentication required.");
-            return;
-          }
-          throw err;
-        }
-      },
-      onCancel: async (attemptId) => {
+        const shown = () => !disposed && !pendingStart && activeOAuth?.attempt.attempt === attemptId;
+        if (!shown()) return;
+        // A poll in flight still holds the question that is answered now.
+        pollSeq++;
         stopPolling();
         try {
-          await api.cancelOAuthAttempt(attemptId);
-          if (disposed) return;
-          if (activeOAuth?.attempt.attempt === attemptId) {
-            activeOAuth = null;
-            mountOAuthSheet();
-          }
+          const next = await api.answerOAuthPrompt(attemptId, promptId, value);
+          if (shown()) showAttempt(next);
         } catch (err) {
           if (disposed) return;
           if (isAuthRefusal(err)) {
             failClosedAuth(err, "Authentication required.");
             return;
           }
+          if (!shown()) return;
+          schedulePoll(attemptId);
           throw err;
         }
       },
-      onDone: (attemptId) => {
-        if (attemptId && handledDoneAttemptId === attemptId) return;
-        handledDoneAttemptId = attemptId;
+      onCancel: async () => {
+        const shown = () => !disposed && !pendingStart && activeOAuth?.attempt.attempt === attemptId;
+        try {
+          await api.cancelOAuthAttempt(attemptId);
+          if (shown()) closeOAuthSheet();
+        } catch (err) {
+          if (disposed) return;
+          if (isAuthRefusal(err)) {
+            failClosedAuth(err, "Authentication required.");
+            return;
+          }
+          if (httpStatusOf(err) === 404) {
+            if (shown()) closeOAuthSheet();
+            return;
+          }
+          throw err;
+        }
+      },
+      onDone: (doneId) => {
+        if (doneId && handledDoneAttemptId === doneId) return;
+        handledDoneAttemptId = doneId;
         void refreshAfterOAuthDone(currentProvider);
       },
     });
     oauthSignInCtrl = ctrl;
+    if (hadFocus) ((formHost.querySelector("[data-providers-prompt]") as HTMLElement | null) ?? closeBtn).focus();
   };
 
   const startOAuth = async (provider: OAuthProviderFlow, method: string) => {
+    const key = `${provider.id}|${method}`;
+    if (pendingStart === key) return;
+    pendingStart = key;
+    const seq = ++startSeq;
+    pollSeq++;
+    pollFailures = 0;
     stopPolling();
     disposeOAuthForm();
     handledDoneAttemptId = "";
@@ -596,18 +652,23 @@ export function renderProvidersSuitePanel(
     paintOAuthError();
     try {
       const attempt = await api.startOAuthAttempt(provider.id, method);
-      if (disposed) return;
+      if (disposed || seq !== startSeq) {
+        // The server runs every attempt it started until it is cancelled or expires.
+        if (attempt.status === "working") void api.cancelOAuthAttempt(attempt.attempt).catch(() => undefined);
+        return;
+      }
+      pendingStart = "";
       activeOAuth = { provider, attempt };
       mountOAuthSheet();
-      if (attempt.status === "working") {
-        schedulePoll(attempt.attempt);
-      }
+      if (attempt.status === "working") schedulePoll(attempt.attempt);
     } catch (err) {
       if (disposed) return;
       if (isAuthRefusal(err)) {
         failClosedAuth(err, "Authentication required.");
         return;
       }
+      if (seq !== startSeq) return;
+      closeOAuthSheet();
       oauthError = errorTextOf(err, "Failed to start sign-in.");
       paintOAuthError();
     }
@@ -744,9 +805,8 @@ export function renderProvidersSuitePanel(
     if (disposed) return;
     pickerDispose?.();
     pickerDispose = null;
-    disposeOAuthForm();
+    focusLost = focusWithin(container) ?? focusLost;
     oauthListHostRef = null;
-    oauthSheetHostRef = null;
     oauthErrorHostRef = null;
 
     const root = el("div", "gap-section");
@@ -756,6 +816,7 @@ export function renderProvidersSuitePanel(
     head.appendChild(el("h3", "gap-title", providerMessages.plugin));
     const refreshBtn = btn("Refresh", "gap-btn gap-btn-quiet", () => void loadAll());
     refreshBtn.disabled = loading;
+    refreshBtn.setAttribute("data-providers-refresh", "");
     head.appendChild(refreshBtn);
     root.appendChild(head);
 
@@ -807,8 +868,6 @@ export function renderProvidersSuitePanel(
     oauthErrorHostRef = oauthErrHost;
     oauthCard.appendChild(oauthErrHost);
 
-    const oauthSheetHost = el("div", "");
-    oauthSheetHostRef = oauthSheetHost;
     oauthCard.appendChild(oauthSheetHost);
 
     const oauthListHost = el("div", "");
@@ -907,9 +966,6 @@ export function renderProvidersSuitePanel(
 
     paintOAuthError();
     paintOAuthList();
-    if (activeOAuth) {
-      mountOAuthSheet();
-    }
 
     const ctrl = renderModelPicker(pickerHost, {
       models: modelRows,
@@ -924,13 +980,18 @@ export function renderProvidersSuitePanel(
       },
     });
     pickerDispose = () => ctrl.dispose();
+
+    const was = focusLost;
+    focusLost = null;
+    if (!was || !focusIsFree()) return;
+    was.focus(); // Still mounted when it belongs to the sign-in.
+    refocus(container, was, SUITE_FOCUS_ATTRS);
   };
 
   void loadAll();
   return () => {
     disposed = true;
-    stopPolling();
-    disposeOAuthForm();
+    leaveOAuth();
     pickerDispose?.();
   };
 }

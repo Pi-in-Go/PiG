@@ -11,7 +11,6 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/providers"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -72,6 +71,12 @@ type Server struct {
 	fallbackReqMu sync.Mutex
 	fallbackReq   *runtime.RequestStore
 	bgRunsWg      sync.WaitGroup
+	life          context.Context // done once Shutdown begins
+	endLife       context.CancelFunc
+	startMu       sync.Mutex // orders startRun against Shutdown
+	unusedMu      sync.Mutex
+	unused        map[net.Conn]struct{} // connected, nothing sent yet
+	gzipped       gzipCache
 }
 
 // ValidateBind checks that non-loopback binds are rejected unless AllowRemote is true.
@@ -142,11 +147,14 @@ func New(cfg Config) (*Server, error) {
 		mux:       http.NewServeMux(),
 		startedAt: time.Now(),
 	}
+	s.life, s.endLife = context.WithCancel(context.Background())
 	s.cleanAttachmentsAtStart()
 	s.registerRoutes()
 	s.http = &http.Server{
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ConnState:         s.trackUnused,
 	}
 	return s, nil
 }
@@ -222,12 +230,65 @@ func (s *Server) Serve(ln net.Listener) error {
 	return err
 }
 
-// Shutdown cancels active harness runs and gracefully shuts down the HTTP server.
+// startRun counts a run for Shutdown to wait for, or refuses it once Shutdown began.
+func (s *Server) startRun() bool {
+	s.startMu.Lock()
+	defer s.startMu.Unlock()
+	if s.life.Err() != nil {
+		return false
+	}
+	s.bgRunsWg.Add(1)
+	return true
+}
+
+// untilShutdown returns r's context, also cancelled when Shutdown begins: for responses that otherwise end only when
+// the browser leaves, which http.Server.Shutdown would wait for until its deadline.
+func (s *Server) untilShutdown(r *http.Request) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(r.Context())
+	stop := context.AfterFunc(s.life, cancel)
+	return ctx, func() {
+		stop()
+		cancel()
+	}
+}
+
+// trackUnused keeps the connections a browser opened ahead of need, for Shutdown to close.
+func (s *Server) trackUnused(conn net.Conn, state http.ConnState) {
+	s.unusedMu.Lock()
+	defer s.unusedMu.Unlock()
+	if state != http.StateNew {
+		delete(s.unused, conn)
+		return
+	}
+	if s.life.Err() != nil {
+		_ = conn.Close()
+		return
+	}
+	if s.unused == nil {
+		s.unused = make(map[net.Conn]struct{})
+	}
+	s.unused[conn] = struct{}{}
+}
+
+// closeUnused closes them: http.Server.Shutdown would give each five seconds to send a request.
+func (s *Server) closeUnused() {
+	s.unusedMu.Lock()
+	defer s.unusedMu.Unlock()
+	for conn := range s.unused {
+		_ = conn.Close()
+	}
+}
+
+// Shutdown ends open streams, terminals and harness runs, refuses new ones, and gracefully shuts down the HTTP server.
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.startMu.Lock()
+	s.endLife()
+	s.startMu.Unlock()
 	s.cancelAllRuns()
 	s.closeOAuthManager()
 	s.runner.Stop("")
 	s.terminals.closeAll()
+	s.closeUnused()
 	err := s.http.Shutdown(ctx)
 	waitDone := make(chan struct{})
 	go func() {
@@ -368,6 +429,9 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/session/permissions", AudienceSignedIn, s.handleSessionPermissions)
 	s.registerRoute("/api/workspace/prompt-sources", AudienceOwner, s.handleWorkspacePromptSources)
 	s.registerRoute("/api/files/index", AudienceOwner, s.handleFilesIndex)
+	s.registerRoute("/api/files/entries", AudienceOwner, s.handleFilesEntries)
+	s.registerRoute("/api/files/info", AudienceOwner, s.handleFilesInfo)
+	s.registerRoute("/api/files/page", AudienceOwner, s.handleFilesPage)
 	s.registerRoute("/api/files/complete", AudienceOwner, s.handleFilesComplete)
 	s.registerRoute("/api/files/viewer-pick", AudienceOwner, s.handleFilesViewerPick)
 	s.registerRoute("/api/mentions/complete", AudienceOwner, s.guardMutation(s.handleMentionsComplete))
@@ -442,7 +506,7 @@ func (s *Server) getChordProxy() (*httputil.ReverseProxy, string) {
 	if s.cfg.Runtime == nil {
 		return nil, ""
 	}
-	st := s.cfg.Runtime.Status()
+	st := s.cfg.Runtime.Liveness()
 	if !st.ChordActive || strings.TrimSpace(st.ChordURL) == "" {
 		return nil, ""
 	}
@@ -484,11 +548,21 @@ func (s *Server) getChordProxy() (*httputil.ReverseProxy, string) {
 		return nil
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-		http.Error(w, fmt.Sprintf("chord proxy error: %v", err), http.StatusBadGateway)
+		if r.Context().Err() != nil {
+			return // The browser left, or the server is stopping.
+		}
+		s.recordLog("error", "chord", fmt.Sprintf("proxy %s: %v", r.URL.Path, err))
+		http.Error(w, "chord runtime is not answering", http.StatusBadGateway)
 	}
 	s.proxyURL = targetStr
 	s.chordProxy = proxy
 	return proxy, targetStr
+}
+
+func (s *Server) serveProxy(proxy *httputil.ReverseProxy, w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := s.untilShutdown(r)
+	defer cancel()
+	proxy.ServeHTTP(w, r.WithContext(ctx))
 }
 
 func (s *Server) handleChordProxy(w http.ResponseWriter, r *http.Request) {
@@ -497,7 +571,7 @@ func (s *Server) handleChordProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "chord runtime not active", http.StatusServiceUnavailable)
 		return
 	}
-	proxy.ServeHTTP(w, r)
+	s.serveProxy(proxy, w, r)
 }
 
 // handleChordWebBundle serves public GET/HEAD /_chord/web/* static bundles only,
@@ -538,7 +612,7 @@ func (s *Server) handleChordWeb(w http.ResponseWriter, r *http.Request) {
 		s.serveStaticIndex(w, r)
 		return
 	}
-	proxy.ServeHTTP(w, r)
+	s.serveProxy(proxy, w, r)
 }
 
 func (s *Server) handleClassicIndex(w http.ResponseWriter, r *http.Request) {
@@ -560,7 +634,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Query().Get("classic") != "1" && r.URL.Query().Get("legacy") != "1" {
 		if proxy, _ := s.getChordProxy(); proxy != nil {
-			proxy.ServeHTTP(w, r)
+			s.serveProxy(proxy, w, r)
 			return
 		}
 	}
@@ -666,7 +740,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"activeRuns":   s.runner.ActiveCount(),
 	}
 	if s.cfg.Runtime != nil {
-		st := s.cfg.Runtime.Status()
+		st := s.cfg.Runtime.Liveness()
 		resp["instance"] = st.Name
 		resp["chordActive"] = st.ChordActive
 		resp["durableActive"] = st.DurableActive
@@ -998,8 +1072,8 @@ func (s *Server) handleWorkspaceSelect(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path string `json:"path"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid JSON payload: "+err.Error())
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeDecodeError(w, err)
 		return
 	}
 	// Non-loopback callers may only switch to an already-known recent workspace or
@@ -1059,9 +1133,9 @@ func (s *Server) handleWorkspaceFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	root := s.resolveRequestCWD(r.URL.Query().Get("cwd"))
-	files, err := fleet.ListFiles(root, 400)
+	files, err := fleet.ListFiles(r.Context(), root, 400)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -1135,9 +1209,9 @@ func (s *Server) handleWorkspaceSearch(w http.ResponseWriter, r *http.Request) {
 			limit = n
 		}
 	}
-	matches, err := fleet.SearchFiles(root, query, limit)
+	matches, err := fleet.SearchFiles(r.Context(), root, query, limit)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -1184,7 +1258,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		} `json:"quote"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	if strings.TrimSpace(req.Prompt) == "" {
@@ -1272,11 +1346,23 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Counted before the prompt is saved, so a stopping server does not keep a prompt it never runs.
+	if !s.startRun() {
+		writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
+		return
+	}
 	durableConvID := strings.TrimSpace(req.DurableConversationID)
 	if durableConvID != "" && s.cfg.Runtime != nil {
 		persistCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		_, _ = s.cfg.Runtime.AppendDurableMessage(persistCtx, durableConvID, "user", req.Prompt)
+		_, persistErr := s.cfg.Runtime.AppendDurableMessage(persistCtx, durableConvID, "user", req.Prompt)
 		cancel()
+		if persistErr != nil {
+			s.bgRunsWg.Done()
+			writeJSONError(w, http.StatusConflict, "could not save prompt to conversation")
+			return
+		}
+	} else {
+		durableConvID = ""
 	}
 
 	runID := s.runner.NextRunID()
@@ -1340,7 +1426,6 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	var streamClosed atomic.Bool
 	var sseMu sync.Mutex
 	runDone := make(chan struct{})
-	s.bgRunsWg.Add(1)
 	go func() {
 		defer s.bgRunsWg.Done()
 		defer close(runDone)
@@ -1351,17 +1436,18 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		defer cancelRun()
 
 		_ = s.runner.Run(runCtx, harness.RunRequest{
-			RunID:         runID,
-			HarnessID:     h.ID,
-			BinaryPath:    h.BinaryPath,
-			Prompt:        req.Prompt,
-			CWD:           resolvedCWD,
-			SessionPath:   strings.TrimSpace(req.SessionPath),
-			Model:         strings.TrimSpace(req.Model),
-			ThinkingLevel: thinkingLevel,
-			ExtraArgs:     h.Args,
-			FileArgs:      fileArgs,
-			Interactive:   req.Interactive,
+			RunID:          runID,
+			ConversationID: durableConvID,
+			HarnessID:      h.ID,
+			BinaryPath:     h.BinaryPath,
+			Prompt:         req.Prompt,
+			CWD:            resolvedCWD,
+			SessionPath:    strings.TrimSpace(req.SessionPath),
+			Model:          strings.TrimSpace(req.Model),
+			ThinkingLevel:  thinkingLevel,
+			ExtraArgs:      h.Args,
+			FileArgs:       fileArgs,
+			Interactive:    req.Interactive,
 		}, func(ev harness.StreamEvent) {
 			stateMu.Lock()
 			switch ev.Type {
@@ -1538,7 +1624,9 @@ func (s *Server) handleChatStop(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		RunID string `json:"runId"`
 	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req)
+	if !decodeOptional(w, r, 64*1024, &req) {
+		return
+	}
 	stopped := s.runner.Stop(strings.TrimSpace(req.RunID))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,
@@ -1574,7 +1662,7 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 		defer cancel()
 		conversations, err := s.cfg.Runtime.ListDurableConversations(ctx)
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1588,7 +1676,9 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 			CWD   string `json:"cwd"`
 		}
 		if r.Body != nil {
-			_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req)
+			if !decodeOptional(w, r, 64*1024, &req) {
+				return
+			}
 		}
 		cwd := s.currentCWD()
 		if explicit := strings.TrimSpace(req.CWD); explicit != "" {
@@ -1603,7 +1693,7 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 		defer cancel()
 		conv, err := s.cfg.Runtime.CreateDurableConversation(ctx, req.Title, cwd)
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{
@@ -1668,7 +1758,7 @@ func (s *Server) handleDurableConversationItem(w http.ResponseWriter, r *http.Re
 			Title string `json:"title"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		if strings.TrimSpace(req.Title) == "" {
@@ -1685,7 +1775,7 @@ func (s *Server) handleDurableConversationItem(w http.ResponseWriter, r *http.Re
 			} else if strings.Contains(err.Error(), "invalid") || strings.Contains(err.Error(), "required") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1701,7 +1791,7 @@ func (s *Server) handleDurableConversationItem(w http.ResponseWriter, r *http.Re
 			} else if strings.Contains(err.Error(), "invalid") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1732,7 +1822,7 @@ func (s *Server) handleDurableConversationExport(w http.ResponseWriter, r *http.
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	ext := "md"
@@ -1764,7 +1854,7 @@ func (s *Server) handleDurableConversationEntries(w http.ResponseWriter, r *http
 			} else if strings.Contains(err.Error(), "invalid conversation id") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1778,7 +1868,7 @@ func (s *Server) handleDurableConversationEntries(w http.ResponseWriter, r *http
 			Text string `json:"text"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		if strings.TrimSpace(req.Text) == "" {
@@ -1795,7 +1885,7 @@ func (s *Server) handleDurableConversationEntries(w http.ResponseWriter, r *http
 			} else if strings.Contains(err.Error(), "invalid") || strings.Contains(err.Error(), "unsupported") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{
@@ -1816,7 +1906,7 @@ func (s *Server) handleDurableConversationFork(w http.ResponseWriter, r *http.Re
 		EntryID string `json:"entryId"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	if strings.TrimSpace(req.EntryID) == "" {
@@ -1833,7 +1923,7 @@ func (s *Server) handleDurableConversationFork(w http.ResponseWriter, r *http.Re
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -1852,7 +1942,7 @@ func (s *Server) handleSecrets(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		secrets, err := s.cfg.Runtime.ListSecrets()
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1866,7 +1956,7 @@ func (s *Server) handleSecrets(w http.ResponseWriter, r *http.Request) {
 			Value string `json:"value"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		meta, err := s.cfg.Runtime.SetSecret(req.Key, req.Value)
@@ -1875,7 +1965,7 @@ func (s *Server) handleSecrets(w http.ResponseWriter, r *http.Request) {
 			if strings.Contains(err.Error(), "invalid") || strings.Contains(err.Error(), "required") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1894,7 +1984,7 @@ func (s *Server) handleSecrets(w http.ResponseWriter, r *http.Request) {
 			if strings.Contains(err.Error(), "invalid") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1930,7 +2020,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 			Slots           []runtime.ProviderSlot `json:"slots"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		current := s.cfg.Runtime.GetProvidersConfig()
@@ -1952,7 +2042,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 			if strings.Contains(err.Error(), "invalid") || strings.Contains(err.Error(), "required") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		models := fleet.DiscoverModels(s.cfg.BinDirs...)
@@ -1984,7 +2074,7 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		things, err := s.cfg.Runtime.ListThings()
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1993,7 +2083,7 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		var req runtime.WorkspaceThing
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		created, err := s.cfg.Runtime.CreateThing(req)
@@ -2002,12 +2092,12 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 			if strings.Contains(err.Error(), "required") || strings.Contains(err.Error(), "already exists") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		things, err := s.cfg.Runtime.ListThings()
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{
@@ -2024,7 +2114,7 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 			Pinned      *bool   `json:"pinned"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		targetID := strings.TrimSpace(idFromRoute)
@@ -2049,12 +2139,12 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 			} else if strings.Contains(err.Error(), "required") || strings.Contains(err.Error(), "cannot be empty") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		things, err := s.cfg.Runtime.ListThings()
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -2067,7 +2157,9 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 			var req struct {
 				ID string `json:"id"`
 			}
-			_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req)
+			if !decodeOptional(w, r, 16*1024, &req) {
+				return
+			}
 			targetID = strings.TrimSpace(req.ID)
 		}
 		if targetID == "" {
@@ -2081,12 +2173,12 @@ func (s *Server) handleThings(w http.ResponseWriter, r *http.Request) {
 			} else if strings.Contains(err.Error(), "required") {
 				status = http.StatusBadRequest
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		things, err := s.cfg.Runtime.ListThings()
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -2126,7 +2218,7 @@ func (s *Server) handleTools(w http.ResponseWriter, r *http.Request) {
 			MCP   *bool `json:"mcp"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		policy := s.cfg.Runtime.GetToolsPolicy()
@@ -2153,7 +2245,7 @@ func (s *Server) handleTools(w http.ResponseWriter, r *http.Request) {
 		}
 		updated, err := s.cfg.Runtime.UpdateToolsPolicy(policy)
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -2177,7 +2269,7 @@ func (s *Server) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	bundle, err := s.cfg.Runtime.ExportBackup(ctx)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -2212,7 +2304,7 @@ func (s *Server) handleBackupImport(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(err.Error(), "invalid") || strings.Contains(err.Error(), "unsupported") || strings.Contains(err.Error(), "empty") || strings.Contains(err.Error(), "missing") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -2226,7 +2318,7 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	chordActive := false
 	ownerLink := ""
 	if s.cfg.Runtime != nil {
-		st := s.cfg.Runtime.Status()
+		st := s.cfg.Runtime.Liveness()
 		chordActive = st.ChordActive
 		ownerLink = strings.TrimSpace(st.OwnerLink)
 	}
@@ -2292,7 +2384,7 @@ func (s *Server) handleSignedInProbe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if proxy, _ := s.getChordProxy(); proxy != nil {
-		proxy.ServeHTTP(w, r)
+		s.serveProxy(proxy, w, r)
 		return
 	}
 	writeJSONError(w, http.StatusUnauthorized, "not signed in")

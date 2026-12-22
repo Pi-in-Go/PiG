@@ -555,7 +555,7 @@ func (s *Server) handleAgentToAgentSend(w http.ResponseWriter, r *http.Request) 
 	}
 	st.Messages = append(st.Messages, msg)
 	if err := s.saveA2AStoreLocked(dataDir, st); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -662,7 +662,7 @@ func (s *Server) handleAgentToAgentAnswer(w http.ResponseWriter, r *http.Request
 	}
 	st.Messages = append(st.Messages, reply)
 	if err := s.saveA2AStoreLocked(dataDir, st); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -745,7 +745,7 @@ func (s *Server) handleAgentToAgentStop(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := s.saveA2AStoreLocked(dataDir, st); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -855,7 +855,7 @@ func (s *Server) handleAgentToAgentInbox(w http.ResponseWriter, r *http.Request)
 
 		st.Inboxes[session] = next
 		if err := s.saveA2AStoreLocked(dataDir, st); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		view := resolveA2AInboxView(session, next, true)

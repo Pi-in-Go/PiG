@@ -17,6 +17,16 @@ export interface CrumbStep {
 }
 
 export function stepsOf(folder: string, home?: string): readonly CrumbStep[] {
+  if (!folder.startsWith("/")) {
+    const steps = [{ name: HOME, path: "." }];
+    let at = "";
+    for (const name of folder.split("/")) {
+      if (!name || name === ".") continue;
+      at = at ? `${at}/${name}` : name;
+      steps.push({ name, path: at });
+    }
+    return steps;
+  }
   const below = Boolean(home && (folder === home || folder.startsWith(`${home}/`)));
   const first: CrumbStep = below ? { name: HOME, path: home! } : { name: "/", path: "/" };
   const tail = below ? folder.slice(home!.length) : folder;

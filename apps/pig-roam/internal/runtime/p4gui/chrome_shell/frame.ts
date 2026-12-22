@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 import type { ViewContext } from "@pig-roam/app/v1/web";
 import { mountSessions } from "./sessions.ts";
 import { el, safeStorageRemove } from "./types.ts";
@@ -124,6 +123,25 @@ function palette(body: HTMLElement, actions: Action[], close: Cleanup) {
   search.focus();
 }
 
+// A stylesheet that a script adds does not hold back the first paint. Without this the frame is
+// painted with the browser's own controls first and then moves. A sheet that fails or stalls does not hide it.
+function showStyled(frame: HTMLElement): Cleanup {
+  const waiting = new Set(Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).filter((link) => !link.sheet && !link.disabled));
+  if (!waiting.size) return () => {};
+  frame.hidden = true;
+  const show = () => {
+    clearTimeout(timer);
+    frame.hidden = false;
+  };
+  const timer = setTimeout(show, 1000);
+  for (const link of waiting) {
+    const settled = () => { if (waiting.delete(link) && !waiting.size) show(); };
+    link.addEventListener("load", settled, { once: true });
+    link.addEventListener("error", settled, { once: true });
+  }
+  return () => clearTimeout(timer);
+}
+
 export function mountFrame(container: HTMLElement, { shell }: ViewContext, preferences: (host: HTMLElement) => Cleanup): Cleanup {
   const views = shell.getViews().filter((view) =>
     (view.slot === "floor" && view.id === HOME) ||
@@ -183,6 +201,18 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
     };
   }
 
+  // Whether the focus is on a control of the frame that is mounted and shown.
+  function hasFocus() {
+    let node = document.activeElement as HTMLElement | null;
+    while (node && node !== frame && !node.hidden) node = node.parentNode as HTMLElement | null;
+    return node === frame;
+  }
+
+  // A closed view takes the focus with it: go to the control of the page that is shown.
+  function rescueFocus() {
+    if (!hasFocus()) (current === HOME ? home : paneButtons[panes.indexOf(pane)]).focus({ preventScroll: true });
+  }
+
   function closePanel(restore = true) {
     if (!panel) return;
     const previous = panel;
@@ -191,7 +221,10 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
     previous.backdrop.remove();
     header.inert = main.inert = false;
     for (const trigger of [apps, me, drawer]) trigger.setAttribute("aria-expanded", "false");
-    if (restore) previous.origin?.focus({ preventScroll: true });
+    if (restore) {
+      previous.origin?.focus({ preventScroll: true });
+      rescueFocus();
+    }
     if (!disposed && find(previous.id)) {
       window.dispatchEvent(new CustomEvent("pig-roam:panel-closed", { detail: { viewId: previous.id } }));
     }
@@ -282,10 +315,12 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
   }
 
   function hideInspector() {
+    const focused = hasFocus();
     inspectorCleanup?.();
     inspectorCleanup = undefined;
     inspector.remove();
     inspect.setAttribute("aria-expanded", "false");
+    if (focused && !hasFocus()) inspect.focus({ preventScroll: true });
   }
 
   function showInspector(id = picker.value) {
@@ -388,6 +423,10 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
   function openPalette() {
     if (panel?.id === "palette") return closePanel();
     const body = sheet("palette", "Command palette");
+    // These actions open a view of the list: one row for both, with the keywords of the action.
+    const opens: Record<string, string> = { "commands.keys": "gui-commands-keys", "search.open": "gui-search-panel" };
+    const registered = shell.getPaletteActions();
+    const covered = new Set(registered.map((action) => opens[action.id]));
     const actions: Action[] = [
       { label: "Home", run: goHome },
       ...panes.map((p, i) => ({ label: p.label, shortcut: `Mod+${i + 1}`, run: () => selectPane(p) })),
@@ -396,16 +435,16 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
       { label: "Help & shortcuts", run: help },
       { label: "Toggle inspector", run: toggleInspector },
       { label: "Toggle theme", run: () => shell.toggleTheme() },
-      ...tools.map((v) => ({ label: v.title, run: () => openView(v.id) })),
+      ...tools.filter((v) => !covered.has(v.id)).map((v) => ({ label: v.title, run: () => openView(v.id) })),
     ];
-    for (const action of shell.getPaletteActions()) {
+    for (const action of registered) {
       if (action.id === "commands.open" || action.id === "keyboard-shortcuts") continue;
       if (action.id === "pi.terminals.open" || action.id === "pi.terminals.new") {
         actions.push({ ...action, run: () => { selectPane(panes[3]); action.run(); } });
       } else if (action.id === "open-git-diff") {
         actions.push({ ...action, run: () => showInspector("gui-vcs-changes") });
-      } else if (action.id === "commands.keys" || action.id === "search.open") {
-        actions.push({ ...action, run: () => openView(action.id === "commands.keys" ? "gui-commands-keys" : "gui-search-panel") });
+      } else if (opens[action.id]) {
+        actions.push({ ...action, run: () => openView(opens[action.id]) });
       } else if (action.id.startsWith("gui-subagents-ops.open-")) {
         actions.push({ ...action, run: () => { action.run(); openView("gui-subagents-ops"); } });
       } else actions.push(action);
@@ -483,6 +522,7 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
   workspace.append(stage);
   main.append(workspace);
   frame.append(header, main);
+  const stopWaiting = showStyled(frame);
   container.replaceChildren(frame);
   refreshToolbar();
 
@@ -520,6 +560,7 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
     connect.hidden = !!state.models?.length || !!state.activeModel;
     if (next === current) return;
     current = next;
+    const focused = hasFocus();
     projects.hidden = next !== panes[0].id;
     setProjects(false);
     closePanel();
@@ -546,6 +587,7 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
       if (next === panes[1].id) slot.append(connect);
       mounted.set(next, { slot, dispose: mount(slot, next) });
     }
+    if (focused) rescueFocus();
   }
 
   function keydown(ev: KeyboardEvent) {
@@ -553,6 +595,8 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
     const key = ev.key.toLowerCase();
     const mod = ev.ctrlKey || ev.metaKey;
     const active = document.activeElement as HTMLElement | null;
+    // These take the key themselves: a shortcut being recorded, and Escape in the model list.
+    if (active?.closest(key === "escape" ? "[data-gcs-recording], .gap-picker-popup" : "[data-gcs-recording]")) return;
     let run: Cleanup;
     if (mod && !ev.altKey && key === "k") run = openPalette;
     else if ((mod && key === "/") || (!mod && !ev.altKey && key === "?" && !active?.isContentEditable && !/^(INPUT|SELECT|TEXTAREA)$/.test(active?.tagName ?? ""))) run = help;
@@ -608,6 +652,7 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
   sync();
   return () => {
     disposed = true;
+    stopWaiting();
     unsubscribe();
     window.removeEventListener("keydown", keydown, true);
     for (const key of Object.keys(handlers)) window.removeEventListener(`pig-roam:${key}`, listen, true);

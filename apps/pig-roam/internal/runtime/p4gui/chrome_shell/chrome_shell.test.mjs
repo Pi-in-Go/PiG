@@ -901,6 +901,27 @@ describe("@pig-roam/gui-chrome-shell", () => {
     view.dispose();
   });
 
+  test("AnotherDevice revokes a link once, and the answer does not remove a newer link", async () => {
+    const deletes = [];
+    let created = 0;
+    const shell = {
+      fetchResponse(path, opts) {
+        if (opts?.method === "DELETE") return new Promise((resolve) => deletes.push(resolve));
+        return Promise.resolve({ ok: true, status: 201, json: async () => ({ ok: true, url: `/_p4/sign-in/invite/#inv${++created}.secret` }) });
+      },
+    };
+    const view = createAnotherDeviceView({ shell, autoLoad: false });
+    await view.createInvite();
+    const first = view.revoke();
+    void view.revoke();
+    expect(deletes).toHaveLength(1);
+    await view.createInvite();
+    deletes[0]({ ok: true, status: 200, json: async () => ({ ok: true }) });
+    await first;
+    expect(view.getState()).toMatchObject({ kind: "ready", inviteId: "inv2" });
+    view.dispose();
+  });
+
   test("MeModalRoute navigates sections, lists/revokes sign-ins, fails closed on 403, and handles sign-out error", async () => {
     let signInsStatus = 200;
     let deletedId = "";

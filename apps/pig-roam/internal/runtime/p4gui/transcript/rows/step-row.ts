@@ -12,7 +12,8 @@ import {
 	type TranscriptContextValue,
 } from "../types.ts";
 
-export function renderStepRow(call: CallRef, ctx: TranscriptContextValue): HTMLElement {
+/** `open` keeps the detail as the reader left it when the row is drawn again for a changed call. */
+export function renderStepRow(call: CallRef, ctx: TranscriptContextValue, open?: boolean): HTMLElement {
 	const wrap = document.createElement("div");
 	wrap.className = "pg-tr-step-row";
 
@@ -37,7 +38,7 @@ export function renderStepRow(call: CallRef, ctx: TranscriptContextValue): HTMLE
 	btn.dataset.transcriptStepRow = call.name;
 	btn.dataset.status = status;
 
-	let expanded = ctx.showingRun === call.toolCall;
+	let expanded = open ?? ctx.showingRun === call.toolCall;
 	btn.setAttribute("aria-expanded", expanded ? "true" : "false");
 
 	const main = document.createElement("span");
@@ -75,7 +76,12 @@ export function renderStepRow(call: CallRef, ctx: TranscriptContextValue): HTMLE
 
 	btn.addEventListener("click", () => {
 		if (ctx.onOpenSteps) {
-			ctx.onOpenSteps({ conversation: ctx.conversation, run: call.toolCall, step: call.toolCall });
+			ctx.onOpenSteps({
+				conversation: ctx.conversation,
+				run: call.toolCall,
+				step: call.toolCall,
+				steps: [{ kind: "call", id: call.toolCall, call: toolCall }],
+			});
 		}
 		expanded = !expanded;
 		btn.setAttribute("aria-expanded", expanded ? "true" : "false");

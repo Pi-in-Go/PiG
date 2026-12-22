@@ -80,6 +80,13 @@ export function createComposerButtons(opts: {
 			popup.appendChild(row);
 		}
 
+		moreWrap.addEventListener("keydown", (ev) => {
+			if (ev.key !== "Escape" || !open) return;
+			ev.preventDefault();
+			ev.stopPropagation();
+			setOpen(false);
+			moreBtn.focus();
+		});
 		moreWrap.append(moreBtn, popup);
 		wrap.appendChild(moreWrap);
 	}

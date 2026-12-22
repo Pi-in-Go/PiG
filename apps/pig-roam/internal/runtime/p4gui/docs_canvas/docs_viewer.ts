@@ -6,6 +6,7 @@ import type { DocsCanvasApi } from "./api_client.ts";
 import { type DocHeading, renderMarkdownInto } from "./markdown.ts";
 import { docsCanvasMessages } from "./messages.ts";
 import {
+  createFocusKeeper,
   btn,
   el,
   errorTextOf,
@@ -43,7 +44,9 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
   let statusError = "";
   let loadingList = false;
   let loadingDoc = false;
-  let reqSeq = 0;
+  // The list and the document load on their own, so that neither drops the other's answer.
+  let listSeq = 0;
+  let docSeq = 0;
 
   const root = el("div", "gdoc-panel");
   root.setAttribute("data-gdoc-panel", "docs");
@@ -141,7 +144,10 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
     replaceAll(alertBox, alert);
   };
 
-  const paintLists = () => {
+  const keepFocus = createFocusKeeper(listsWrap);
+  const paintLists = () => keepFocus(drawLists);
+
+  const drawLists = () => {
     if (authBlocked) {
       replaceAll(listsWrap);
       return;
@@ -324,21 +330,21 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
       paintAlert();
       return;
     }
-    const seq = ++reqSeq;
+    const seq = ++docSeq;
     loadingDoc = true;
     statusError = "";
     paintAlert();
     paintDoc();
     try {
       const preview = await api.readWorkspaceFile(safeRel);
-      if (disposed || seq !== reqSeq || authBlocked) return;
+      if (disposed || seq !== docSeq || authBlocked) return;
       selectedPath = safeRel;
       activeDoc = preview;
       loadingDoc = false;
       paintLists();
       paintDoc();
     } catch (err) {
-      if (disposed || seq !== reqSeq) return;
+      if (disposed || seq !== docSeq) return;
       if (isAuthRefusal(err)) {
         failClosed(err);
         return;
@@ -351,7 +357,7 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
   };
 
   const loadIndex = async () => {
-    const seq = ++reqSeq;
+    const seq = ++listSeq;
     loadingList = true;
     statusError = "";
     paintAlert();
@@ -365,7 +371,7 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
           return { cwd: "", recent: [] as RecentWorkspace[] };
         }),
       ]);
-      if (disposed || seq !== reqSeq || authBlocked) return;
+      if (disposed || seq !== listSeq || authBlocked) return;
       docs = (indexRes.files ?? []).filter(
         (entry) => entry.kind !== "directory" && isMarkdownPath(entry.path) && Boolean(normalizeRelativePath(entry.path)),
       );
@@ -375,12 +381,12 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
       recents = Array.isArray(recentRes.recent) ? [...recentRes.recent] : [];
       loadingList = false;
       paintLists();
-      if (!selectedPath && docs.length > 0) {
+      if (!selectedPath && !loadingDoc && docs.length > 0) {
         const first = normalizeRelativePath(docs[0]!.path);
         if (first) void openDoc(first);
       }
     } catch (err) {
-      if (disposed || seq !== reqSeq) return;
+      if (disposed || seq !== listSeq) return;
       if (isAuthRefusal(err)) {
         failClosed(err);
         return;
@@ -398,6 +404,7 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
 
   return () => {
     disposed = true;
-    reqSeq++;
+    listSeq++;
+    docSeq++;
   };
 }

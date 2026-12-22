@@ -3,6 +3,8 @@
 // subagent header/bar, read-mark tracking, error notice banner, attach drop zone, and interactive session composer.
 
 import { createAttachDropZone } from "./attach-drop.ts";
+import type { ComposerDrafts } from "./composer-drafts.ts";
+import { createRunOwner, type RunOwner } from "./live.ts";
 import { createMarkerSheet, type MarkerSheetHandle } from "./marker-sheet.ts";
 import { createRowCache } from "./rows/row-view.ts";
 import { createSessionComposer, type SessionComposerHandle } from "./session-composer.ts";
@@ -56,13 +58,28 @@ export function chatMessagesToRows(
 	opts?: {
 		readonly compactionState?: "queued" | "running" | "idle";
 		readonly streaming?: boolean;
+		readonly detail?: DetailLevel;
 	},
 ): AnyRow[] {
 	const rows: AnyRow[] = [];
+	const detail = opts?.detail ?? 2;
+	let steps: StepItem[] = [];
+	let run = "";
+	const flushSteps = () => {
+		if (!steps.length) return;
+		const running = steps.some((s) => s.kind === "thought" ? s.streaming :
+			s.kind === "call" && (s.call.status === "running" || s.call.status === "pending"));
+		const failed = steps.some((s) => s.kind === "call" && s.call.status === "error");
+		rows.push({ kind: "activity", key: run, steps, state: running ? "running" : failed ? "error" : "done" });
+		steps = [];
+	};
 	for (let i = 0; i < messages.length; i++) {
 		const m = messages[i];
-		const ts = m.timestamp ? Date.parse(m.timestamp) : undefined;
-		const validTs = ts !== undefined && Number.isFinite(ts) ? ts : undefined;
+		// Durable timestamps are Unix milliseconds stringified by the shell; live timestamps are ISO.
+		const ts = typeof m.timestamp === "number" ? m.timestamp :
+			!m.timestamp ? NaN : /^\d+$/.test(m.timestamp) ? Number(m.timestamp) : Date.parse(m.timestamp);
+		const validTs = Number.isFinite(ts) && ts > 0 ? ts : undefined;
+		if (m.role !== "assistant" || m.kind === "retry" || m.kind === "error" || m.kind === "compaction") flushSteps();
 
 		if (m.kind === "compaction") {
 			rows.push({
@@ -70,7 +87,8 @@ export function chatMessagesToRows(
 				key: `m-${m.id}`,
 				marks: "compaction",
 				active: Boolean(m.streaming),
-				detail: m.content || undefined,
+				entryId: m.entryId,
+				summary: m.content || undefined,
 			});
 			continue;
 		}
@@ -109,47 +127,47 @@ export function chatMessagesToRows(
 			continue;
 		}
 		if (m.role === "assistant") {
-			if (m.thinking) {
+			if (m.thinking && detail >= 3) {
+				flushSteps();
 				rows.push({
 					kind: "thought",
 					key: `t-${m.id}`,
 					entry: {
-						id: `${m.id}-thought`,
-						role: "assistant",
-						text: "",
-						thinking: m.thinking,
-						timestamp: validTs,
+						id: `${m.id}-thought`, role: "assistant", text: "",
+						thinking: m.thinking, timestamp: validTs,
 					},
-					open: false,
+					open: detail === 4,
 					streaming: Boolean(m.streaming),
 				});
 			}
-			if (m.toolCalls && m.toolCalls.length > 0) {
-				const steps: StepItem[] = m.toolCalls.map((tc, idx) => {
-					const status = mapToolStatus(tc.status);
-					return {
-						kind: "call",
-						id: tc.id ?? `${m.id}-tc-${idx}`,
-						call: {
-							toolCall: tc.id ?? `${m.id}-tc-${idx}`,
-							name: tc.name,
-							args: tc.input,
-							output: status === "error" ? undefined : tc.output,
-							error: status === "error" ? tc.output : undefined,
-							status,
-						},
-					};
-				});
-				const hasError = steps.some((s) => s.kind === "call" && s.call.status === "error");
-				const hasRunning = steps.some((s) => s.kind === "call" && s.call.status === "running");
-				rows.push({
-					kind: "activity",
-					key: `act-${m.id}`,
-					steps,
-					state: hasRunning ? "running" : hasError ? "error" : "done",
-					answeredAt: validTs,
-				});
+			if (!steps.length) run = `act-${m.id}`;
+			if (m.thinking && detail <= 2) {
+				steps.push({ kind: "thought", id: `${m.id}-thought`, text: m.thinking, streaming: m.streaming });
 			}
+			for (let idx = 0; idx < (m.toolCalls?.length ?? 0); idx++) {
+				const tc = m.toolCalls![idx]!;
+				const status = mapToolStatus(tc.status);
+				const id = tc.id || `${m.id}-tc-${idx}`;
+				const output = tc.output ?? tc.result;
+				const call = {
+					toolCall: id, name: tc.name, args: tc.input ?? tc.args, status,
+					output: status === "error" ? undefined : output,
+					error: status === "error" ? output : undefined,
+				};
+				if (detail === 4) {
+					rows.push({ kind: "step", key: `step-${m.id}-${idx}`, call: { ...call, kind: "call" } });
+				} else {
+					steps.push({ kind: "call", id, call });
+				}
+			}
+			const next = messages[i + 1];
+			const note = detail === 1 && m.content && !m.streaming && !m.error && !m.stopped &&
+				next?.role === "assistant" && next.kind !== "error" && next.kind !== "retry";
+			if (note) {
+				steps.push({ kind: "note", id: `${m.id}-note`, text: m.content });
+				continue;
+			}
+			if (m.content || m.streaming || m.error || m.stopped) flushSteps();
 			if (m.streaming) {
 				rows.push({
 					kind: "streaming",
@@ -157,7 +175,7 @@ export function chatMessagesToRows(
 					text: m.content,
 					alone: false,
 				});
-			} else if (m.content || (!m.thinking && (!m.toolCalls || m.toolCalls.length === 0))) {
+			} else if (m.content) {
 				rows.push({
 					kind: "answer",
 					key: `a-${m.id}`,
@@ -172,6 +190,9 @@ export function chatMessagesToRows(
 					alone: false,
 				});
 			}
+			if (m.error || m.stopped) {
+				rows.push({ kind: "marker", key: `end-${m.id}`, marks: m.error ? "error" : "stopped", detail: m.error });
+			}
 			continue;
 		}
 		rows.push({
@@ -182,6 +203,7 @@ export function chatMessagesToRows(
 		});
 	}
 
+	flushSteps();
 	if (opts?.compactionState === "running" || opts?.compactionState === "queued") {
 		rows.push({
 			kind: "marker",
@@ -215,6 +237,8 @@ export interface SessionViewOptions {
 	readonly emptyText?: string;
 	readonly error?: string;
 	readonly shell?: TranscriptShellLike;
+	readonly drafts?: ComposerDrafts;
+	readonly ownsRun?: RunOwner;
 	readonly onShown?: (answeredAt: number) => void;
 	readonly onOpenSteps?: TranscriptContextValue["onOpenSteps"];
 	readonly loadMarkerText?: (target: MarkerSheetTarget) => Promise<string | undefined>;
@@ -227,7 +251,7 @@ export interface SessionViewOptions {
 		quote?: QuotePayload;
 	}) => void | Promise<void>;
 	readonly onStop?: () => void | Promise<void>;
-	readonly onUpload?: (file: File) => Promise<AttachmentItem>;
+	readonly onUpload?: (file: File, signal?: AbortSignal) => Promise<AttachmentItem>;
 	readonly onPickModel?: () => void;
 	readonly onBackToMain?: () => void;
 	readonly toolCards?: TranscriptContextValue["toolCards"];
@@ -246,6 +270,8 @@ export interface SessionViewHandle {
 	readonly setError: (error: string | null) => void;
 	readonly setDetail: (detail: DetailLevel) => void;
 	readonly scrollToEnd: () => void;
+	/** Puts the list back where it was; a list taken out of the page and back loses its scroll position. */
+	readonly restoreScroll: () => void;
 	readonly openMarker: (target: MarkerSheetTarget, triggerEl?: HTMLElement | null) => Promise<void>;
 	readonly getLastMarkedRead: () => number | undefined;
 	readonly getActiveSessionId: () => string;
@@ -255,25 +281,29 @@ export interface SessionViewHandle {
 
 export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 	const initialState = opts.shell?.getState();
-	let activeSessionId = initialState?.activeSessionId ?? initialState?.activeDurableId ?? opts.session;
+	const sessionId = (state?: TranscriptShellStateLike) => state?.activeSessionId ?? state?.activeDurableId ??
+		(state?.activeSessionId === null || state?.activeDurableId === null ? "default" : opts.session);
+	let activeSessionId = sessionId(initialState);
 	let activeRunId: string | null = initialState?.activeRunId ?? null;
-	let busy = opts.busy ?? Boolean(initialState?.streaming);
+	const ownsRun = opts.ownsRun ?? createRunOwner();
+	const runHere = ownsRun(initialState);
+	let busy = opts.busy ?? runHere;
 	let detail: DetailLevel = opts.detail ?? 2;
 	let useLiveMessages = opts.rows === undefined && opts.shell !== undefined;
-	let currentRows: readonly AnyRow[] =
-		opts.rows ??
-		(initialState?.messages
-			? chatMessagesToRows(initialState.messages, {
-					compactionState: initialState.compactionState,
-					streaming: Boolean(initialState.streaming),
-				})
-			: []);
+	let messages = initialState?.loadingSession ? undefined : initialState?.messages;
+	let compactionState = initialState?.compactionState;
+	const liveRows = () => messages ? chatMessagesToRows(messages, { compactionState, streaming: busy, detail }) : [];
+	let currentRows: readonly AnyRow[] = opts.rows ?? liveRows();
 	let queuedItems: QueuedItem[] = opts.queued ? [...opts.queued] : [];
 	let pendingQueueIds = new Set<string>();
 	let pinnedToEnd = true;
+	/** Where the list was last known to be scrolled to. */
+	let lastTop = 0;
 	let lastMarkedRead: number | undefined;
+	let newestAnswer: number | undefined;
 	let disposed = false;
 	const rowCache = createRowCache();
+	let emptyEl: HTMLElement | undefined;
 
 	const shellEl = document.createElement("div");
 	shellEl.className = "pg-tr-session";
@@ -347,17 +377,35 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 		return sh - st - ch <= 48;
 	};
 
-	const scrollToEnd = () => {
-		pinnedToEnd = true;
-		toEndBtn.hidden = true;
-		if (typeof listEl.scrollHeight === "number") {
-			listEl.scrollTop = listEl.scrollHeight;
+	const markShown = () => {
+		if (opts.subagentTitle || !pinnedToEnd || newestAnswer === undefined) return;
+		if (lastMarkedRead === undefined || newestAnswer > lastMarkedRead) {
+			lastMarkedRead = newestAnswer;
+			opts.onShown?.(newestAnswer);
 		}
 	};
 
-	listEl.addEventListener("scroll", () => {
+	const pinToEnd = () => {
+		if (typeof listEl.scrollHeight !== "number") return;
+		listEl.scrollTop = listEl.scrollHeight;
+		lastTop = listEl.scrollTop;
+	};
+
+	const scrollToEnd = () => {
+		pinnedToEnd = true;
+		toEndBtn.hidden = true;
+		markShown();
+		pinToEnd();
+	};
+
+	const readScroll = () => {
 		pinnedToEnd = isNearBottom();
 		toEndBtn.hidden = pinnedToEnd;
+		lastTop = listEl.scrollTop;
+	};
+	listEl.addEventListener("scroll", () => {
+		readScroll();
+		markShown();
 	});
 	toEndBtn.addEventListener("click", scrollToEnd);
 
@@ -376,8 +424,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 	const failAuthClosed = () => {
 		queuedItems = [];
 		pendingQueueIds.clear();
-		composer?.setDisabled(true);
-		composer?.setNotice(msg.denied, "negative");
+		composer?.deny();
 		errorBanner.dataset.semantic = "negative";
 		showError(msg.denied);
 		renderRows();
@@ -396,6 +443,8 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 				narrow: opts.narrow,
 				modelLabel: opts.modelLabel ?? (initialState?.activeModel || msg.pickModel),
 				shell: opts.shell,
+				drafts: opts.drafts,
+				ownsRun,
 				onSend: opts.onSend,
 				onStop: opts.onStop,
 				onUpload: opts.onUpload,
@@ -404,22 +453,15 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			})
 		: null;
 
-	const markShown = (answeredAt: number) => {
-		if (opts.subagentTitle) return; // Never advance main read mark from subagent view.
-		if (lastMarkedRead === undefined || answeredAt > lastMarkedRead) {
-			lastMarkedRead = answeredAt;
-			opts.onShown?.(answeredAt);
-		}
-	};
-
 	const withdrawQueued = async (item: QueuedItem, kind: "edit" | "cancel") => {
 		if (disposed || pendingQueueIds.has(item.id)) return;
-		pendingQueueIds.add(item.id);
+		const pending = pendingQueueIds;
+		pending.add(item.id);
 		renderRows();
 		try {
 			const handler = kind === "edit" ? opts.onEditQueued : opts.onCancelQueued;
 			const result = handler ? await handler(item) : undefined;
-			if (disposed) return;
+			if (disposed || pending !== pendingQueueIds) return;
 			if (result === "gone") {
 				queuedItems = queuedItems.filter((q) => q.id !== item.id);
 				composer?.setNotice(msg.queuedGone, "warning");
@@ -429,7 +471,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			// Restore text into composer so Edit/Cancel never loses written content.
 			composer?.restoreDraft(item.text);
 		} catch (err) {
-			if (disposed) return;
+			if (disposed || pending !== pendingQueueIds) return;
 			if (isAuthDeniedError(err)) {
 				failAuthClosed();
 				return;
@@ -437,15 +479,18 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			const why = err instanceof Error ? err.message : String(err);
 			composer?.setNotice(why, "warning");
 		} finally {
-			pendingQueueIds.delete(item.id);
-			renderRows();
+			if (pending === pendingQueueIds) {
+				pending.delete(item.id);
+				renderRows();
+			}
 		}
 	};
 
 	const renderRows = () => {
 		if (disposed) return;
-		const wasPinned = pinnedToEnd;
-		const allRows: AnyRow[] =
+		// The reader may have scrolled up since the last frame, before its "scroll" event was sent.
+		if (pinnedToEnd && listEl.scrollTop < lastTop - 1) readScroll();
+		const allRows: readonly AnyRow[] =
 			queuedItems.length > 0
 				? [
 						...currentRows,
@@ -458,17 +503,23 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 							}),
 						),
 					]
-				: [...currentRows];
+				: currentRows;
 
+		newestAnswer = undefined;
 		if (allRows.length === 0) {
+			rowCache.clear();
+			if (emptyEl) return;
 			const empty = document.createElement("div");
 			empty.className = "pg-tr-empty";
 			empty.dataset.transcriptEmpty = "";
 			empty.dataset.transcriptEdge = "";
 			empty.textContent = opts.emptyText ?? msg.start;
 			listEl.replaceChildren(empty);
+			emptyEl = empty;
 			return;
 		}
+		emptyEl?.remove();
+		emptyEl = undefined;
 		const ctx: TranscriptContextValue = {
 			session: activeSessionId,
 			conversation: opts.subagentTitle ? opts.conversation : activeSessionId,
@@ -486,38 +537,54 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			onCancelQueued: (item) => {
 				void withdrawQueued(item, "cancel");
 			},
-			onShown: markShown,
 			onQuote: composer ? (q) => composer.setQuote(q) : undefined,
 		};
-		const nodes = allRows.map((row) => rowCache.render(row, ctx));
-		listEl.replaceChildren(...nodes);
-		if (wasPinned && typeof listEl.scrollHeight === "number") {
-			listEl.scrollTop = listEl.scrollHeight;
+		for (const row of allRows) {
+			const ts = row.kind === "answer" ? row.entry.answeredAt : row.kind === "thought" ? row.answeredAt : undefined;
+			if (ts !== undefined && (newestAnswer === undefined || ts > newestAnswer)) newestAnswer = ts;
 		}
+		rowCache.sync(listEl, allRows, ctx);
+		markShown();
+		if (pinnedToEnd) pinToEnd();
 	};
 
 	const syncFromState = (state: TranscriptShellStateLike) => {
 		if (disposed) return;
-		const nextSession = state.activeSessionId ?? state.activeDurableId ?? opts.session;
-		if (nextSession !== activeSessionId) {
+		const nextSession = sessionId(state);
+		const changed = nextSession !== activeSessionId;
+		const nextMessages = state.loadingSession ? undefined : state.messages;
+		const nextBusy = ownsRun(state);
+		const nextCompaction = state.streaming && !nextBusy ? undefined : state.compactionState;
+		const refresh = changed || messages !== nextMessages || compactionState !== nextCompaction || busy !== nextBusy;
+		if (changed) {
+			rowCache.clear();
 			activeSessionId = nextSession;
-			lastMarkedRead = undefined;
+			lastMarkedRead = newestAnswer = undefined;
+			pinnedToEnd = true;
+			lastTop = 0;
+			toEndBtn.hidden = true;
+			queuedItems = [];
+			pendingQueueIds = new Set();
+			markerSheet.close();
+			showError(null);
+			errorBanner.dataset.semantic = "warning";
 			shellEl.dataset.transcriptSession = activeSessionId;
 		}
-		activeRunId = state.activeRunId ?? null;
+		activeRunId = state.streaming && !nextBusy ? null : state.activeRunId ?? null;
 		if (activeRunId) shellEl.dataset.activeRunId = activeRunId;
 		else delete shellEl.dataset.activeRunId;
-		busy = Boolean(state.streaming);
+		busy = nextBusy;
 		shellEl.dataset.streaming = busy ? "true" : "false";
 		if (composer) {
 			composer.setStreaming(busy);
 			composer.setActiveRunId(activeRunId);
 		}
-		if (useLiveMessages && state.messages !== undefined) {
-			currentRows = chatMessagesToRows(state.messages, {
-				compactionState: state.compactionState,
-				streaming: busy,
-			});
+		if (useLiveMessages && refresh) {
+			messages = nextMessages;
+			compactionState = nextCompaction;
+			currentRows = liveRows();
+			renderRows();
+		} else if (changed) {
 			renderRows();
 		}
 	};
@@ -557,10 +624,16 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 		},
 		setError: showError,
 		setDetail(next) {
+			if (detail === next) return;
 			detail = next;
+			if (useLiveMessages) currentRows = liveRows();
 			renderRows();
 		},
 		scrollToEnd,
+		restoreScroll() {
+			if (pinnedToEnd) pinToEnd();
+			else listEl.scrollTop = lastTop;
+		},
 		openMarker: (target, triggerEl) => markerSheet.open(target, triggerEl),
 		getLastMarkedRead: () => lastMarkedRead,
 		getActiveSessionId: () => activeSessionId,
@@ -570,6 +643,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			disposed = true;
 			unsub?.();
 			markerSheet.dispose();
+			rowCache.clear();
 			composer?.dispose();
 		},
 	};

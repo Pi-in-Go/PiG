@@ -6,11 +6,14 @@
 
 import type { VcsGitApi } from "./api_client.ts";
 import { type DiffLayout, renderDiffViewer } from "./diff_viewer.ts";
+import type { PaneDraft } from "./follow_workspace.ts";
 import { vcsMessages } from "./messages.ts";
 import {
   btn,
   el,
   errorTextOf,
+  type GitCommitResult,
+  type GitMutationResult,
   type GitStatusFile,
   type GitStatusResult,
   groupStatusFiles,
@@ -20,20 +23,27 @@ import {
 } from "./types.ts";
 import { renderWorktreesPane } from "./worktrees_pane.ts";
 
-export function renderChangesPane(container: HTMLElement, api: VcsGitApi): () => void {
+export function renderChangesPane(container: HTMLElement, api: VcsGitApi, draft: PaneDraft = {}): () => void {
   let disposed = false;
   let loading = false;
-  let busy = false;
+  let busy = (draft.changing ?? 0) > 0;
   let authFailed = false;
   let status: GitStatusResult | null = null;
   let errorText = "";
   let infoText = "";
-  let commitMessage = "";
+  let commitMessage = draft.commitMessage ?? "";
   let stageAllOnCommit = false;
   let confirmingDiscardPath: string | null = null;
   let selectedDiffFile = "";
   let diffText = "";
   let diffError = "";
+  /** The file `diffText` is of; none before the first diff came. */
+  let diffOf: string | null = null;
+  /** The diff asked last: an earlier one's answer is dropped. */
+  let diffAsk = 0;
+  /** The status asked last, and the changes made since the pane opened: a status asked before one is out of date. */
+  let statusAsk = 0;
+  let changes = 0;
   let diffWordHighlight = true;
   let diffLayout: DiffLayout = "unified";
   let worktreesOpen = false;
@@ -56,6 +66,8 @@ export function renderChangesPane(container: HTMLElement, api: VcsGitApi): () =>
       status = null;
       diffText = "";
       diffError = "";
+      diffOf = null;
+      diffAsk += 1;
       selectedDiffFile = "";
       confirmingDiscardPath = null;
       infoText = "";
@@ -150,15 +162,37 @@ export function renderChangesPane(container: HTMLElement, api: VcsGitApi): () =>
 
     const list = el("ul", "gvg-list");
     for (const f of files) {
-      list.appendChild(renderFileRow(f, group));
+      list.appendChild(fileRow(f, group));
     }
     card.appendChild(list);
     return card;
   };
 
+  /** The rows on the page by group and path, each with what it was drawn from. */
+  let rows = new Map<string, { readonly from: string; readonly item: HTMLElement }>();
+  let keptRows = rows;
+
+  /** The row of `file` as it is on the page, or a new one when what it draws changed. */
+  const fileRow = (file: GitStatusFile, group: "staged" | "unstaged" | "untracked"): HTMLElement => {
+    const key = `${group}\n${file.path}`;
+    const confirming = confirmingDiscardPath === file.path && group !== "staged";
+    const from = [file.status, busy, authFailed, confirming].join();
+    const kept = rows.get(key);
+    const row = kept?.from === from ? kept : { from, item: renderFileRow(file, group) };
+    keptRows.set(key, row);
+    return row.item;
+  };
+
+  /** What the diff viewer was last drawn from: the same values draw nothing. */
+  let drawnDiff: readonly unknown[] = [];
+
   const paintDiff = () => {
     const allPaths = (status?.files || []).map((f) => f.path);
     const uniquePaths = Array.from(new Set(allPaths));
+    const awaited = !diffError && diffOf !== null && diffOf !== selectedDiffFile;
+    const from = [uniquePaths.join("\n"), selectedDiffFile, diffText, diffWordHighlight, diffLayout, diffError, awaited];
+    if (from.length === drawnDiff.length && from.every((v, i) => v === drawnDiff[i])) return;
+    drawnDiff = from;
     renderDiffViewer(diffHost, {
       files: uniquePaths,
       selectedFile: selectedDiffFile,
@@ -166,6 +200,7 @@ export function renderChangesPane(container: HTMLElement, api: VcsGitApi): () =>
       wordHighlight: diffWordHighlight,
       layout: diffLayout,
       error: diffError || undefined,
+      loading: awaited,
       onSelectFile: (file) => {
         void loadDiff(file);
       },
@@ -180,8 +215,48 @@ export function renderChangesPane(container: HTMLElement, api: VcsGitApi): () =>
     });
   };
 
+  // Commit form: one for the pane's life, so a refresh leaves what is typed in it and its focus alone. Always visible;
+  // disabled while a change is out or access was refused, its button with an empty message too.
+  const commitForm = el("form", "gvg-card gvg-commit-form");
+  commitForm.setAttribute("data-gvg-commit-form", "true");
+  const msgInput = el("textarea", "gvg-textarea");
+  msgInput.value = commitMessage;
+  msgInput.placeholder = vcsMessages.commitPlaceholder;
+  msgInput.setAttribute("aria-label", vcsMessages.commitPlaceholder);
+  msgInput.setAttribute("data-gvg-commit-input", "true");
+  const commitBtn = btn(vcsMessages.commitAction, "gvg-btn gvg-btn-primary", () => {}, "submit");
+  commitBtn.setAttribute("data-gvg-commit-btn", "true");
+  const stageAllCb = el("input", "");
+  stageAllCb.type = "checkbox";
+  stageAllCb.setAttribute("data-gvg-commit-stage-all", "true");
+  const syncCommitForm = () => {
+    if (msgInput.value !== commitMessage) msgInput.value = commitMessage;
+    msgInput.disabled = busy || authFailed;
+    stageAllCb.checked = stageAllOnCommit;
+    stageAllCb.disabled = busy || authFailed;
+    commitBtn.disabled = busy || authFailed || commitMessage.trim() === "";
+  };
+  msgInput.addEventListener("input", () => {
+    commitMessage = msgInput.value;
+    draft.commitMessage = commitMessage;
+    syncCommitForm();
+  });
+  stageAllCb.addEventListener("change", () => {
+    stageAllOnCommit = stageAllCb.checked;
+  });
+  const stageAllLabel = el("label", "gvg-check-label");
+  stageAllLabel.append(stageAllCb, el("span", "", vcsMessages.commitStageAll));
+  const commitFooter = el("div", "gvg-row");
+  commitFooter.append(stageAllLabel, commitBtn);
+  commitForm.append(el("div", "gvg-subtitle", vcsMessages.commitTitle), msgInput, commitFooter);
+  commitForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    void handleCommit();
+  });
+
   const paint = () => {
     if (disposed) return;
+    keptRows = new Map();
 
     // Header & branch summary.
     const head = el("div", "gvg-head");
@@ -257,54 +332,10 @@ export function renderChangesPane(container: HTMLElement, api: VcsGitApi): () =>
 
     const grouped = groupStatusFiles(status?.files || []);
 
-    // Commit form (always visible, disabled when authFailed or busy or empty message on submit).
-    const commitForm = el("form", "gvg-card gvg-commit-form");
-    commitForm.setAttribute("data-gvg-commit-form", "true");
-    commitForm.appendChild(el("div", "gvg-subtitle", vcsMessages.commitTitle));
-
-    const msgInput = el("textarea", "gvg-textarea");
-    msgInput.value = commitMessage;
-    msgInput.placeholder = vcsMessages.commitPlaceholder;
-    msgInput.disabled = busy || authFailed;
-    msgInput.setAttribute("data-gvg-commit-input", "true");
-
-    const commitBtn = btn(
-      vcsMessages.commitAction,
-      "gvg-btn gvg-btn-primary",
-      () => {},
-      "submit",
-    );
-    commitBtn.setAttribute("data-gvg-commit-btn", "true");
-    const syncCommitDisabled = () => {
-      commitBtn.disabled = busy || authFailed || commitMessage.trim() === "";
-    };
-    syncCommitDisabled();
-    msgInput.addEventListener("input", () => {
-      commitMessage = msgInput.value;
-      syncCommitDisabled();
-    });
-
-    const commitFooter = el("div", "gvg-row");
-    const stageAllLabel = el("label", "gvg-check-label");
-    const stageAllCb = el("input", "");
-    stageAllCb.type = "checkbox";
-    stageAllCb.checked = stageAllOnCommit;
-    stageAllCb.disabled = busy || authFailed;
-    stageAllCb.setAttribute("data-gvg-commit-stage-all", "true");
-    stageAllCb.addEventListener("change", () => {
-      stageAllOnCommit = stageAllCb.checked;
-    });
-    stageAllLabel.append(stageAllCb, el("span", "", vcsMessages.commitStageAll));
-
-    commitFooter.append(stageAllLabel, commitBtn);
-    commitForm.append(msgInput, commitFooter);
-    commitForm.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      void handleCommit();
-    });
+    syncCommitForm();
     children.push(commitForm);
 
-    if (loading && !status) {
+    if ((loading || busy) && !status) {
       children.push(el("p", "gvg-muted", vcsMessages.loading));
     } else if (status) {
       const total = status.files.length;
@@ -362,142 +393,142 @@ export function renderChangesPane(container: HTMLElement, api: VcsGitApi): () =>
       children.push(diffHost);
     }
 
+    rows = keptRows;
     replaceAll(root, ...children);
+  };
+
+  /** Reads the diff of the picked file (all files: none picked). */
+  const readDiff = async () => {
+    const ask = ++diffAsk;
+    const file = selectedDiffFile;
+    let text = "";
+    let failed = "";
+    try {
+      const res = await api.getDiff(file);
+      text = res.diff || "";
+      failed = res.error || "";
+    } catch (err) {
+      if (disposed || ask !== diffAsk) return;
+      if (isAuthRefusal(err)) {
+        failClosed(err, vcsMessages.loadFailedDiff);
+        return;
+      }
+      failed = errorTextOf(err, vcsMessages.loadFailedDiff);
+    }
+    if (disposed || ask !== diffAsk) return;
+    diffText = text;
+    diffError = failed;
+    diffOf = file;
   };
 
   const loadDiff = async (file: string) => {
     if (authFailed) return;
     selectedDiffFile = file;
     diffError = "";
-    try {
-      const res = await api.getDiff(file);
-      if (disposed) return;
-      diffText = res.diff || "";
-      diffError = res.error || "";
-    } catch (err) {
-      if (disposed) return;
-      if (isAuthRefusal(err)) {
-        failClosed(err, vcsMessages.loadFailedDiff);
-        paint();
-        return;
-      }
-      diffText = "";
-      diffError = errorTextOf(err, vcsMessages.loadFailedDiff);
-    }
+    paint();
+    await readDiff();
     paint();
   };
 
+  /** Takes the repository's status; a picked file no longer among the changes is let go. */
+  const takeStatus = (next: GitStatusResult) => {
+    status = next;
+    if (selectedDiffFile && !next.files.some((f) => f.path === selectedDiffFile)) selectedDiffFile = "";
+    if (confirmingDiscardPath && !next.files.some((f) => f.path === confirmingDiscardPath)) confirmingDiscardPath = null;
+  };
+
   const refreshAll = async () => {
+    if (loading || busy) return;
+    const ask = ++statusAsk;
+    const before = changes;
     loading = true;
     errorText = "";
     paint();
     try {
       const st = await api.getStatus();
-      if (disposed) return;
-      status = st;
-      authFailed = false;
-      if (st.error && !st.branch && st.files.length === 0) {
-        diffText = "";
-        diffError = "";
-      } else {
-        const diffRes = await api.getDiff(selectedDiffFile);
-        if (disposed) return;
-        diffText = diffRes.diff || "";
-        diffError = diffRes.error || "";
+      if (disposed || ask !== statusAsk) return;
+      // A change made since says what the repository is by now, and reads its diff.
+      if (before === changes) {
+        takeStatus(st);
+        authFailed = false;
+        if (st.error && !st.branch && st.files.length === 0) {
+          diffAsk += 1;
+          diffText = "";
+          diffError = "";
+          diffOf = null;
+        } else {
+          paint();
+          await readDiff();
+        }
       }
     } catch (err) {
-      if (disposed) return;
+      if (disposed || ask !== statusAsk) return;
       failClosed(err, vcsMessages.loadFailedStatus);
     } finally {
-      if (!disposed) {
+      if (!disposed && ask === statusAsk) {
         loading = false;
         paint();
       }
     }
   };
 
-  const handleStage = async (path: string) => {
-    if (authFailed) return;
+  /** Sends one change of the repository at a time, then shows the status it answered and the diff as it is after it. */
+  const change = async <T extends GitMutationResult | GitCommitResult>(
+    send: () => Promise<T>,
+    done: (res: T) => void,
+  ) => {
+    if (authFailed || busy || disposed) return;
     busy = true;
     errorText = "";
     infoText = "";
     paint();
+    let worked = false;
     try {
-      const res = await api.stage(path);
+      const res = await send();
       if (disposed) return;
-      status = res.status;
-      infoText = path ? vcsMessages.stagedFile(path) : vcsMessages.stagedAll;
-      const diffRes = await api.getDiff(selectedDiffFile);
-      if (!disposed) {
-        diffText = diffRes.diff || "";
-        diffError = diffRes.error || "";
+      changes += 1;
+      if (!authFailed) {
+        worked = true;
+        takeStatus(res.status);
+        done(res);
       }
     } catch (err) {
       if (disposed) return;
       failClosed(err, vcsMessages.mutationFailed);
     } finally {
-      if (!disposed) {
-        busy = false;
-        paint();
-      }
+      busy = false;
+      paint();
     }
+    if (!worked) return;
+    await readDiff();
+    paint();
   };
 
-  const handleUnstage = async (path: string) => {
-    if (authFailed) return;
-    busy = true;
-    errorText = "";
-    infoText = "";
-    paint();
-    try {
-      const res = await api.unstage(path);
-      if (disposed) return;
-      status = res.status;
-      infoText = path ? vcsMessages.unstagedFile(path) : vcsMessages.unstagedAll;
-      const diffRes = await api.getDiff(selectedDiffFile);
-      if (!disposed) {
-        diffText = diffRes.diff || "";
-        diffError = diffRes.error || "";
-      }
-    } catch (err) {
-      if (disposed) return;
-      failClosed(err, vcsMessages.mutationFailed);
-    } finally {
-      if (!disposed) {
-        busy = false;
-        paint();
-      }
-    }
-  };
+  const handleStage = (path: string) =>
+    change(
+      () => api.stage(path),
+      () => {
+        infoText = path ? vcsMessages.stagedFile(path) : vcsMessages.stagedAll;
+      },
+    );
 
-  const handleDiscard = async (path: string) => {
-    if (authFailed) return;
-    busy = true;
-    errorText = "";
-    infoText = "";
-    paint();
-    try {
-      const res = await api.discard(path);
-      if (disposed) return;
-      status = res.status;
-      confirmingDiscardPath = null;
-      infoText = vcsMessages.discardedFile(path);
-      if (selectedDiffFile === path) selectedDiffFile = "";
-      const diffRes = await api.getDiff(selectedDiffFile);
-      if (!disposed) {
-        diffText = diffRes.diff || "";
-        diffError = diffRes.error || "";
-      }
-    } catch (err) {
-      if (disposed) return;
-      failClosed(err, vcsMessages.mutationFailed);
-    } finally {
-      if (!disposed) {
-        busy = false;
-        paint();
-      }
-    }
-  };
+  const handleUnstage = (path: string) =>
+    change(
+      () => api.unstage(path),
+      () => {
+        infoText = path ? vcsMessages.unstagedFile(path) : vcsMessages.unstagedAll;
+      },
+    );
+
+  const handleDiscard = (path: string) =>
+    change(
+      () => api.discard(path),
+      () => {
+        confirmingDiscardPath = null;
+        infoText = vcsMessages.discardedFile(path);
+        if (selectedDiffFile === path) selectedDiffFile = "";
+      },
+    );
 
   const handleCommit = async () => {
     if (authFailed) return;
@@ -507,34 +538,19 @@ export function renderChangesPane(container: HTMLElement, api: VcsGitApi): () =>
       paint();
       return;
     }
-    busy = true;
-    errorText = "";
-    infoText = "";
-    paint();
-    try {
-      const res = await api.commit(msg, stageAllOnCommit);
-      if (disposed) return;
-      status = res.status;
-      commitMessage = "";
-      stageAllOnCommit = false;
-      infoText = vcsMessages.commitSucceeded(res.hash, res.summary);
-      const diffRes = await api.getDiff(selectedDiffFile);
-      if (!disposed) {
-        diffText = diffRes.diff || "";
-        diffError = diffRes.error || "";
-      }
-    } catch (err) {
-      if (disposed) return;
-      failClosed(err, vcsMessages.mutationFailed);
-    } finally {
-      if (!disposed) {
-        busy = false;
-        paint();
-      }
-    }
+    await change(
+      () => api.commit(msg, stageAllOnCommit),
+      (res) => {
+        commitMessage = "";
+        draft.commitMessage = "";
+        stageAllOnCommit = false;
+        infoText = vcsMessages.commitSucceeded(res.hash, res.summary);
+      },
+    );
   };
 
-  void refreshAll();
+  if (busy) paint();
+  else void refreshAll();
 
   return () => {
     disposed = true;

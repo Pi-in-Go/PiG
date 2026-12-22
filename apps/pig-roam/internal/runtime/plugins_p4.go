@@ -2719,14 +2719,6 @@ export default defineFacet(() => {
 				return data;
 			};
 
-			const postJSON = async (path: string, payload: Record<string, any>) => {
-				return fetchJSON(path, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(payload),
-				});
-			};
-
 			const currentCWD = (): string => {
 				const st = sh && typeof sh.getState === "function" ? sh.getState() : null;
 				return st && st.cwd ? String(st.cwd) : "";
@@ -3713,7 +3705,9 @@ async function sendPromptSSE(prompt: string): Promise<void> {
 			}));
 		}
 		notifyTranscript();
-		if (!assistantTurn.error && durableConversationId && sh && typeof sh.selectDurableConversation === "function") {
+		// Reload the finished run's session only while it is still the one shown.
+		if (!assistantTurn.error && durableConversationId && sh && typeof sh.selectDurableConversation === "function" &&
+			sh.getState().activeDurableId === durableConversationId) {
 			void sh.selectDurableConversation(durableConversationId);
 		}
 	}

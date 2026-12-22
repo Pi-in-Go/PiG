@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
+	"time"
 )
 
 func accountShell() string {
@@ -33,6 +34,7 @@ func RunShellOS(ctx context.Context, file string, args []string, env map[string]
 		cmd.Dir = cleanCwd
 	}
 	cmd.Stdin = nil
+	cmd.WaitDelay = ReadTimeout // Bounds Wait when a process the shell left behind holds its output.
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 
 	var killOnce sync.Once
@@ -65,7 +67,11 @@ func RunShellOS(ctx context.Context, file string, args []string, env map[string]
 	case <-runCtx.Done():
 		timedOut = errors.Is(runCtx.Err(), context.DeadlineExceeded)
 		killProc()
-		waitErr = <-done
+		// A daemon outside the shell's process group survives the kill and may keep the pipes open: do not wait for it.
+		select {
+		case waitErr = <-done:
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
 
 	if stdoutBuf.overflowed() || stderrBuf.overflowed() {

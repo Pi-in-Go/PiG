@@ -7,6 +7,7 @@ import {
   clearEl,
   type ControlPluginsSnapshot,
   type ControlToolsMeta,
+  createFocusKeeper,
   el,
   isAuthDenied,
   replaceAll,
@@ -109,13 +110,19 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
   let snapshot: ControlPluginsSnapshot | null = null;
   let toolsMeta: ControlToolsMeta | null = null;
   let applying = false;
+  let restarting = false;
   let statusMsg = "";
   let errorMsg = "";
   let authDenied = false;
   let disposed = false;
+  let refreshVersion = 0;
+  const keepFocus = createFocusKeeper(root);
 
   const paint = () => {
-    if (disposed) return;
+    if (!disposed) keepFocus(draw);
+  };
+
+  const draw = () => {
 
     const heading = el("h3", "pso-heading");
     heading.textContent = CONTROL_MESSAGES.plugin;
@@ -130,7 +137,7 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
       CONTROL_MESSAGES.restartButton,
       "pso-btn pso-btn-ghost",
       () => void requestRestart(),
-      { disabled: authDenied, "data-control-restart": "" },
+      { disabled: restarting || authDenied, "data-control-restart": "" },
     );
     const refreshBtn = btn(CONTROL_MESSAGES.refresh, "pso-btn pso-btn-ghost", () => void refresh(), {
       "data-control-refresh": "",
@@ -216,13 +223,14 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
   };
 
   const refresh = async () => {
+    const version = ++refreshVersion;
     errorMsg = "";
     authDenied = false;
     const [snapRes, metaRes] = await Promise.allSettled([
       fetchControlPlugins(shell),
       fetchControlToolsMeta(shell),
     ]);
-    if (disposed) return;
+    if (disposed || version !== refreshVersion) return;
     if (snapRes.status === "fulfilled") {
       snapshot = snapRes.value;
     } else {
@@ -278,13 +286,14 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
   };
 
   const requestRestart = async () => {
-    if (authDenied) return;
+    if (restarting || authDenied) return;
+    restarting = true;
     errorMsg = "";
+    paint();
     try {
       await requestServerStop(shell);
       if (disposed) return;
       statusMsg = CONTROL_MESSAGES.restartRequested;
-      paint();
     } catch (err) {
       if (disposed) return;
       if (isAuthDenied(err)) {
@@ -294,6 +303,8 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
         statusMsg = "";
       }
       errorMsg = err instanceof Error ? err.message : String(err);
+    } finally {
+      restarting = false;
       paint();
     }
   };

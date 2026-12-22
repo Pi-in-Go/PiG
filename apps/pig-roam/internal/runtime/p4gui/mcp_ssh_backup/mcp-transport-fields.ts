@@ -12,6 +12,11 @@ export interface TransportFieldsOptions {
 }
 
 export function renderTransportFields(container: HTMLElement, opts: TransportFieldsOptions): void {
+  let value = opts.value;
+  const update = (change: Partial<TransportDraft>) => {
+    value = { ...value, ...change };
+    opts.onChange(value);
+  };
   const wrap = el("div", "pmsb-fields");
   wrap.setAttribute("data-mcp-transport", opts.value.kind);
 
@@ -29,7 +34,7 @@ export function renderTransportFields(container: HTMLElement, opts: TransportFie
   );
   kindSel.addEventListener("change", () => {
     const nextKind = kindSel.value as McpTransportKind;
-    opts.onChange({ ...opts.value, kind: nextKind });
+    update({ kind: nextKind });
   });
   kindField.appendChild(kindSel);
   wrap.appendChild(kindField);
@@ -43,7 +48,7 @@ export function renderTransportFields(container: HTMLElement, opts: TransportFie
       attrs: { "data-mcp-url": "" },
     });
     urlInput.addEventListener("input", () => {
-      opts.onChange({ ...opts.value, url: urlInput.value });
+      update({ url: urlInput.value });
     });
     urlField.appendChild(urlInput);
     wrap.appendChild(urlField);
@@ -56,7 +61,7 @@ export function renderTransportFields(container: HTMLElement, opts: TransportFie
       attrs: { "data-mcp-command": "" },
     });
     cmdInput.addEventListener("input", () => {
-      opts.onChange({ ...opts.value, command: cmdInput.value });
+      update({ command: cmdInput.value });
     });
     cmdField.appendChild(cmdInput);
     wrap.appendChild(cmdField);
@@ -69,7 +74,7 @@ export function renderTransportFields(container: HTMLElement, opts: TransportFie
       attrs: { "data-mcp-folder": "" },
     });
     folderInput.addEventListener("input", () => {
-      opts.onChange({ ...opts.value, folder: folderInput.value });
+      update({ folder: folderInput.value });
     });
     folderField.appendChild(folderInput);
     wrap.appendChild(folderField);

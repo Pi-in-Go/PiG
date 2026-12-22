@@ -56,6 +56,9 @@ func (d DaemonsFunc) For(remote RemotePlatform) (string, bool) {
 	return d.Lookup(remote)
 }
 
+// pipeGrace is how long a finished or killed ssh waits for a ProxyCommand that still holds its output.
+const pipeGrace = time.Second
+
 // PiEnvTarget describes how to reach a machine with the system `ssh` binary.
 // Upstream: packages/env/src/ssh.ts (`SshTarget`).
 type PiEnvTarget struct {
@@ -451,6 +454,7 @@ func ScanHostKey(ctx context.Context, target PiEnvTarget) (ScanHostKeyResult, er
 	runCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, sshBin, append(args, "exit 0")...)
+	cmd.WaitDelay = pipeGrace
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	_ = cmd.Run() // Authentication may fail; the key is recorded before auth.

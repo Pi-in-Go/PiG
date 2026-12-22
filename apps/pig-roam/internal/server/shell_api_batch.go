@@ -311,11 +311,13 @@ func (s *Server) handleLogsStream(w http.ResponseWriter, r *http.Request) {
 	}
 	flusher.Flush()
 
+	ctx, cancel := s.untilShutdown(r)
+	defer cancel()
 	keepAlive := time.NewTicker(20 * time.Second)
 	defer keepAlive.Stop()
 	for {
 		select {
-		case <-r.Context().Done():
+		case <-ctx.Done():
 			return
 		case entry := <-ch:
 			if raw, err := json.Marshal(entry); err == nil {
@@ -359,7 +361,7 @@ func (s *Server) handleChatBackground(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 	}
@@ -513,7 +515,7 @@ func (s *Server) handleMCPServers(w http.ResponseWriter, r *http.Request) {
 		CWD     string `json:"cwd"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	if req.CWD != "" {
@@ -571,7 +573,7 @@ func (s *Server) handleMCPServers(w http.ResponseWriter, r *http.Request) {
 		serversMap[wantName] = entry
 		doc["mcpServers"] = serversMap
 		if err := writeJSONFileAtomic(src.path, doc); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		updated = true
@@ -769,7 +771,7 @@ func (s *Server) handlePrefs(w http.ResponseWriter, r *http.Request) {
 			Locale     *string `json:"locale"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		cur := load()
@@ -797,7 +799,7 @@ func (s *Server) handlePrefs(w http.ResponseWriter, r *http.Request) {
 			cur.Locale = loc
 		}
 		if err := writeJSONFileAtomic(prefsPath, cur); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, cur)
@@ -852,7 +854,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 			Comment        string `json:"comment"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		msgID := strings.TrimSpace(req.MessageID)
@@ -881,13 +883,13 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 			CreatedAt:      time.Now().UTC().Format(time.RFC3339),
 		}
 		if err := os.MkdirAll(dataDir, 0o700); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		line, _ := json.Marshal(entry)
 		f, err := os.OpenFile(fbPath, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		_, werr := f.Write(append(line, '\n'))
@@ -948,7 +950,7 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 				Enabled *bool  `json:"enabled"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-				writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+				writeDecodeError(w, err)
 				return
 			}
 			name := strings.TrimSpace(req.Name)
@@ -1015,7 +1017,7 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 				list = append(list, saved)
 			}
 			if err := writeJSONFileAtomic(schedPath, list); err != nil {
-				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				s.writeError(w, http.StatusInternalServerError, err)
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "schedule": saved, "schedules": list})
@@ -1058,7 +1060,7 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := writeJSONFileAtomic(schedPath, next); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "schedules": next})
@@ -1217,17 +1219,17 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := os.Stat(cfgPath); errors.Is(err, os.ErrNotExist) {
 			if err := os.MkdirAll(ad, 0o700); err != nil {
-				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				s.writeError(w, http.StatusInternalServerError, err)
 				return
 			}
 			if err := os.WriteFile(cfgPath, []byte("{}\n"), 0o600); err != nil {
-				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				s.writeError(w, http.StatusInternalServerError, err)
 				return
 			}
 		}
 		raw, err := os.ReadFile(cfgPath)
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1252,7 +1254,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		var parsed map[string]any
@@ -1272,7 +1274,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			Parsed  map[string]any `json:"parsed"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBatchBodyBytes)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		var obj map[string]any
@@ -1288,7 +1290,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := writeJSONFileAtomic(cfgPath, obj); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		raw, _ := os.ReadFile(cfgPath)
@@ -1321,7 +1323,7 @@ func (s *Server) handleDurableConversationRewind(w http.ResponseWriter, r *http.
 		Text    string `json:"text"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	if strings.TrimSpace(req.EntryID) == "" {
@@ -1338,7 +1340,7 @@ func (s *Server) handleDurableConversationRewind(w http.ResponseWriter, r *http.
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{

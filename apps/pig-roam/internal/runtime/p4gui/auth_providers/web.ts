@@ -22,26 +22,29 @@ function renderHub(container: HTMLElement, shell: ShellLike, registry: ReturnTyp
   let active: "providers" | "auth" | "import" | "preferences" = "providers";
   let bodyDispose: (() => void) | null = null;
 
+  // Built once: a replaced button would drop the keyboard focus.
+  const tabButtons = (
+    [
+      ["providers", providerMessages.plugin],
+      ["auth", authMessages.signInsTitle],
+      ["import", loginImportMessages.plugin],
+      ["preferences", preferencesMessages.plugin],
+    ] as const
+  ).map(([id, label]) => {
+    const b = btn(label, "gap-tab", () => {
+      active = id;
+      paint();
+    });
+    b.setAttribute("data-gap-tab", id);
+    return { id, b };
+  });
+  tabs.append(...tabButtons.map(({ b }) => b));
+
   const paint = () => {
     bodyDispose?.();
     bodyDispose = null;
 
-    const makeTab = (id: typeof active, label: string) => {
-      const b = btn(label, active === id ? "gap-tab gap-tab-active" : "gap-tab", () => {
-        active = id;
-        paint();
-      });
-      b.setAttribute("data-gap-tab", id);
-      return b;
-    };
-
-    replaceAll(
-      tabs,
-      makeTab("providers", providerMessages.plugin),
-      makeTab("auth", authMessages.signInsTitle),
-      makeTab("import", loginImportMessages.plugin),
-      makeTab("preferences", preferencesMessages.plugin),
-    );
+    for (const { id, b } of tabButtons) b.classList.toggle("gap-tab-active", active === id);
 
     if (active === "providers") {
       bodyDispose = renderProvidersSuitePanel(body, api);

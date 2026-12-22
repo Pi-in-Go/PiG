@@ -15,6 +15,7 @@ export const authMessages = {
   cancel: "Cancel",
   noSignIn: "This provider has no sign-in here.",
   failed: "The sign-in failed.",
+  expired: "This sign-in expired. Try again.",
   failedWith: (why: string) => why,
   expired: "The sign-in took too long.",
   stopped: "The sign-in was interrupted. Start it again.",

@@ -7,7 +7,9 @@ import {
   btn,
   el,
   errorTextOf,
+  focusWithin,
   isAuthRefusal,
+  refocus,
   replaceAll,
   safeExternalUrl,
   type MySignInItem,
@@ -136,6 +138,20 @@ function makeNoteRow(text: string): HTMLLIElement {
   return li;
 }
 
+// The controls of the form that a render replaces with an equal one.
+const FOCUS_ATTRS = [
+  "data-providers-prompt",
+  "data-providers-show",
+  "data-providers-submit",
+  "data-providers-option",
+  "data-providers-method-item",
+  "data-providers-copy",
+  "data-providers-open",
+  "data-providers-verify",
+  "data-providers-retry",
+  "data-providers-cancel",
+];
+
 export interface SignInFormController {
   update(patch: Partial<Pick<SignInFormOptions, "flows" | "attempt">>): void;
   dispose(): void;
@@ -153,6 +169,11 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
   let handedId: string | undefined;
   let disposed = false;
   const cancelledAttempts = new Set<string>();
+  // The question being answered and the method being started: a second press does nothing.
+  let answering: string | undefined;
+  let starting: string | undefined;
+  // The mounted field of the current question. It outlives a render, with what was typed in it.
+  let promptRow: { readonly key: string; readonly li: HTMLLIElement; readonly step: HTMLElement; readonly input: HTMLElement } | null = null;
 
   const getMine = (): SignInAttempt | undefined => {
     if (!attempt) return undefined;
@@ -194,11 +215,24 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
   };
 
   const startMethod = (methodId: string) => {
+    if (starting === methodId) return;
     selectedMethod = methodId;
     if (opts.onStart) {
-      void runAction(() => opts.onStart!(opts.flow, methodId));
+      starting = methodId;
+      void runAction(() => opts.onStart!(opts.flow, methodId)).finally(() => {
+        if (starting === methodId) starting = undefined;
+      });
     }
     render();
+  };
+
+  const answer = (promptId: string, value: string) => {
+    const key = `${getMine()?.attempt}|${promptId}`;
+    if (!opts.onAnswer || answering === key) return;
+    answering = key;
+    void runAction(() => opts.onAnswer!(promptId, value)).finally(() => {
+      if (answering === key) answering = undefined;
+    });
   };
 
   const renderPromptRows = (list: HTMLUListElement, prompt: SignInPrompt, stepNum: number) => {
@@ -207,7 +241,7 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
       for (const opt of prompt.options) {
         const li = el("li", "gap-row");
         const rowBtn = btn(opt.label, "gap-row-btn", () => {
-          if (opts.onAnswer) void runAction(() => opts.onAnswer!(prompt.prompt, opt.option));
+          answer(prompt.prompt, opt.option);
         });
         rowBtn.setAttribute("data-providers-option", opt.option);
         li.appendChild(rowBtn);
@@ -217,6 +251,12 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
       return;
     }
 
+    const key = JSON.stringify([getMine()?.attempt, prompt]);
+    if (promptRow?.key === key) {
+      promptRow.step.textContent = String(stepNum);
+      list.appendChild(promptRow.li);
+      return;
+    }
     const isSecret = prompt.type === "secret";
     let revealed = false;
 
@@ -270,12 +310,13 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
         inlineErr.hidden = false;
         return;
       }
-      if (opts.onAnswer) void runAction(() => opts.onAnswer!(prompt.prompt, input.value));
+      answer(prompt.prompt, input.value);
     });
 
     form.append(msg, field, inlineErr, submit);
     li.append(numSpan, form);
     list.appendChild(li);
+    promptRow = { key, li, step: numSpan, input };
   };
 
   const render = () => {
@@ -290,6 +331,8 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
     const mine = getMine();
     const chosen = selectedMethod ?? mine?.method ?? methods[0]?.method;
 
+    // Read before the kept field moves into the new form: a moved element loses the focus.
+    const hadFocus = focusWithin(container);
     const root = el("div", "gap-sign-in-form");
     root.setAttribute("data-providers-sign-in", opts.flow);
 
@@ -357,6 +400,7 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
             copyBtn.textContent = authMessages.copied;
           });
           copyBtn.setAttribute("aria-label", authMessages.copy);
+          copyBtn.setAttribute("data-providers-copy", "");
           codeLi.append(num, code, copyBtn);
           list.appendChild(codeLi);
           list.appendChild(
@@ -392,7 +436,14 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
         const actions = el("div", "gap-actions");
         const cancelBtn = btn(authMessages.cancel, "gap-btn gap-btn-quiet", () => {
           cancelledAttempts.add(mine.attempt);
-          void runAction(() => opts.onCancel!(mine.attempt));
+          void runAction(async () => {
+            try {
+              await opts.onCancel!(mine.attempt);
+            } catch (err) {
+              cancelledAttempts.delete(mine.attempt);
+              throw err;
+            }
+          });
         });
         cancelBtn.setAttribute("data-providers-cancel", "");
         actions.appendChild(cancelBtn);
@@ -413,6 +464,17 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
     }
 
     replaceAll(container, root);
+    if (hadFocus && !focusWithin(container)) {
+      hadFocus.focus(); // Still mounted when it belongs to the kept field.
+      if (focusWithin(container)) {
+        // Kept.
+      } else if (!refocus(container, hadFocus, FOCUS_ATTRS)) {
+        // Its control is gone: go to the question asked now, or stay at the form.
+        const input = container.querySelector("[data-providers-prompt]") as HTMLElement | null;
+        root.tabIndex = -1;
+        (input ?? root).focus();
+      }
+    }
     notifyDone();
   };
 
@@ -447,6 +509,7 @@ export function renderMySignInsPanel(container: HTMLElement, api: AuthProvidersA
   let authDenied = false;
   let statusMsg = "";
   let disposed = false;
+  const revoking = new Set<string>();
 
   const paint = () => {
     if (disposed) return;
@@ -472,7 +535,8 @@ export function renderMySignInsPanel(container: HTMLElement, api: AuthProvidersA
       root.appendChild(errEl);
     } else if (rows.length === 0) {
       root.appendChild(el("p", "gap-muted", authMessages.noSignIns));
-    } else {
+    }
+    if (!loading && !authDenied && rows.length > 0) {
       const list = el("ul", "gap-row-list");
       for (const row of rows) {
         const li = el("li", "gap-row");
@@ -483,6 +547,7 @@ export function renderMySignInsPanel(container: HTMLElement, api: AuthProvidersA
         info.appendChild(el("span", "gap-muted", `${row.via || row.provider} · ${row.kind}`));
         const revokeBtn = btn(authMessages.revoke, "gap-btn gap-btn-quiet", () => void revoke(row.id));
         revokeBtn.setAttribute("data-sign-in-revoke", row.id);
+        revokeBtn.disabled = revoking.has(row.id);
         li.append(info, revokeBtn);
         list.appendChild(li);
       }
@@ -520,14 +585,16 @@ export function renderMySignInsPanel(container: HTMLElement, api: AuthProvidersA
   };
 
   const revoke = async (id: string) => {
+    if (revoking.has(id)) return;
+    revoking.add(id);
     errorMsg = "";
     statusMsg = "";
+    paint();
     try {
       await api.revokeMySignIn(id);
       if (disposed) return;
       statusMsg = authMessages.revoked;
       rows = rows.filter((r) => r.id !== id);
-      paint();
     } catch (err) {
       if (disposed) return;
       if (isAuthRefusal(err)) {
@@ -536,6 +603,8 @@ export function renderMySignInsPanel(container: HTMLElement, api: AuthProvidersA
         authDenied = true;
       }
       errorMsg = errorTextOf(err, authMessages.failed);
+    } finally {
+      revoking.delete(id);
       paint();
     }
   };

@@ -4,15 +4,14 @@
 // palette actions, and shortcut help.
 
 import { defineFacet, type FacetHost } from "@pig-roam/app/v1/web";
-import { createVcsGitApi } from "./api_client.ts";
 import { renderChangesPane } from "./changes_pane.ts";
+import { followWorkspace } from "./follow_workspace.ts";
 import { renderLogPane } from "./log_pane.ts";
 import { vcsMessages } from "./messages.ts";
 import { btn, el, ensureStylesheet, PLUGIN_ID, replaceAll, type ShellLike } from "./types.ts";
 import { renderWorktreesPane } from "./worktrees_pane.ts";
 
 function renderHub(container: HTMLElement, shell: ShellLike): () => void {
-  const api = createVcsGitApi(shell);
   const wrap = el("div", "gvg-hub");
   const tabs = el("div", "gvg-tabs");
   const body = el("div", "gvg-hub-body");
@@ -41,11 +40,11 @@ function renderHub(container: HTMLElement, shell: ShellLike): () => void {
     );
 
     if (active === "changes") {
-      bodyDispose = renderChangesPane(body, api);
+      bodyDispose = followWorkspace(body, shell, renderChangesPane);
     } else if (active === "log") {
-      bodyDispose = renderLogPane(body, api);
+      bodyDispose = followWorkspace(body, shell, renderLogPane);
     } else {
-      bodyDispose = renderWorktreesPane(body, api);
+      bodyDispose = followWorkspace(body, shell, renderWorktreesPane);
     }
   };
 
@@ -83,7 +82,7 @@ export default defineFacet((host: FacetHost) => {
       title: vcsMessages.tabChanges,
       order: 60,
       render(container, ctx) {
-        return renderChangesPane(container, createVcsGitApi((ctx?.shell ?? shell) as ShellLike));
+        return followWorkspace(container, (ctx?.shell ?? shell) as ShellLike, renderChangesPane);
       },
     }),
   );
@@ -95,7 +94,7 @@ export default defineFacet((host: FacetHost) => {
       title: vcsMessages.logTitle,
       order: 61,
       render(container, ctx) {
-        return renderLogPane(container, createVcsGitApi((ctx?.shell ?? shell) as ShellLike));
+        return followWorkspace(container, (ctx?.shell ?? shell) as ShellLike, renderLogPane);
       },
     }),
   );
@@ -107,7 +106,7 @@ export default defineFacet((host: FacetHost) => {
       title: vcsMessages.worktreesTitle,
       order: 62,
       render(container, ctx) {
-        return renderWorktreesPane(container, createVcsGitApi((ctx?.shell ?? shell) as ShellLike));
+        return followWorkspace(container, (ctx?.shell ?? shell) as ShellLike, renderWorktreesPane);
       },
     }),
   );

@@ -92,6 +92,7 @@ export function LocationPickerView(opts: LocationPickerOptions): HTMLElement {
       popupEl = null;
     }
     wrap.removeEventListener("keydown", onKeyDown);
+    trigger.focus();
   };
 
   const open = (): void => {

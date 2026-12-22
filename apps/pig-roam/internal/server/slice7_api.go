@@ -116,7 +116,7 @@ func (s *Server) handleP4MCPStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	resolvedRoot, _, _, status, err := resolveWorkspaceSubdir(rootDir, ".")
 	if err != nil {
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 
@@ -395,7 +395,7 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 	rawDir := strings.TrimSpace(r.URL.Query().Get("dir"))
 	resolvedRoot, targetDir, relDir, status, err := resolveWorkspaceSubdir(rootDir, rawDir)
 	if err != nil {
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 
@@ -415,7 +415,7 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 		AllowedRoots: []string{resolvedRoot},
 	})
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	skillsRes, err := prompt.FoundSkills(r.Context(), prompt.Where{
@@ -425,7 +425,7 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 		AllowedRoots: []string{resolvedRoot},
 	})
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	templatesRes, err := prompt.FoundTemplates(r.Context(), prompt.Where{
@@ -435,7 +435,7 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 		AllowedRoots: []string{resolvedRoot},
 	})
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 

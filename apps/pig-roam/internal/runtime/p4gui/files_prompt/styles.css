@@ -206,16 +206,21 @@
   width: 100%;
 }
 
-.pfp-frame {
-  display: block;
-  width: 100%;
-  height: 360px;
-  border: 0;
-  background: var(--bg);
+.pfp-page {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
 }
 
-.pfp-frame-tall {
-  height: 620px;
+.pfp-page :is(td, th) {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+}
+
+.pfp-pdf-link {
+  display: inline-block;
+  margin: 8px;
+  color: var(--accent);
 }
 
 .pfp-tree {
@@ -466,4 +471,29 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* Touch screens: every control is at least 44px high, and fields are 16px so a phone does not zoom into them. */
+@media (pointer: coarse) {
+  .pfp-btn,
+  .pfp-seg-btn,
+  .pfp-choice-row,
+  .pfp-menu-item,
+  .pfp-tree-row,
+  .pfp-tree-btn,
+  .pfp-input,
+  .pfp-crumb-btn,
+  .pfp-switch-row {
+    min-height: 44px;
+  }
+
+  .pfp-btn-icon,
+  .pfp-folder-menu-btn {
+    min-width: 44px;
+  }
+
+  .pfp-input,
+  .pfp-textarea {
+    font-size: 16px;
+  }
 }

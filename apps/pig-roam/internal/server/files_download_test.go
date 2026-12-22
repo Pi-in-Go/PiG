@@ -84,6 +84,18 @@ func TestWorkspaceFileDownloadSecurityAndHeaders(t *testing.T) {
 		t.Fatalf("vector.svg = %d Content-Type=%q, want octet-stream", rec.Code, rec.Header().Get("Content-Type"))
 	}
 
+	// Native playback can seek without reloading the entire file.
+	if err := os.WriteFile(filepath.Join(workDir, "clip.mp4"), []byte("0123456789"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seek := newLoopbackRequest(http.MethodGet, "/api/workspace/file/download?path=clip.mp4", nil)
+	seek.Header.Set("Range", "bytes=3-6")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, seek)
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != "3456" || rec.Header().Get("Content-Range") != "bytes 3-6/10" || rec.Header().Get("Content-Type") != "video/mp4" {
+		t.Fatalf("video range = %d, %v, %q", rec.Code, rec.Header(), rec.Body.String())
+	}
+
 	// 3. Traversal, absolute path, .git, directory, and missing path rejections.
 	for _, tc := range []struct {
 		url      string

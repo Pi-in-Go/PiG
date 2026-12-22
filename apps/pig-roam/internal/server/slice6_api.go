@@ -252,7 +252,7 @@ func (s *Server) handleFilesIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	resolvedRoot, targetDir, relDir, status, err := resolveWorkspaceSubdir(rootDir, rawDir)
 	if err != nil {
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -268,7 +268,7 @@ func (s *Server) handleFilesIndex(w http.ResponseWriter, r *http.Request) {
 	host := files.MachineHost{Env: e, Home: resolvedRoot, Platform: "posix"}
 	found, err := files.SearchFiles(r.Context(), host, targetDir, query)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	safeEntries := make([]files.FilesFoundEntry, 0, len(found.Files))
@@ -310,7 +310,7 @@ func (s *Server) handleFilesComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	resolvedRoot, targetDir, relDir, status, err := resolveWorkspaceSubdir(rootDir, rawDir)
 	if err != nil {
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	prefix := strings.TrimSpace(r.URL.Query().Get("prefix"))
@@ -326,7 +326,7 @@ func (s *Server) handleFilesComplete(w http.ResponseWriter, r *http.Request) {
 	host := files.MachineHost{Env: e, Home: resolvedRoot, Platform: "posix"}
 	completed, err := files.CompleteIn(r.Context(), host, targetDir, prefix)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	safeEntries := make([]files.FilesCompletedEntry, 0, len(completed.Entries))

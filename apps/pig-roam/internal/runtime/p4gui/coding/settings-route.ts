@@ -70,6 +70,14 @@ export interface SettingsViewOptions {
   onRename?: (nextName: string) => Promise<void> | void;
 }
 
+/** Shows the choices as they stand now in a view already drawn. */
+export function syncSettingsChoices(view: HTMLElement, opensWith: string, inheritThings: boolean): void {
+  const sel = view.querySelector<HTMLSelectElement>("[data-coding-opens-with]");
+  if (sel && sel.value !== opensWith) sel.value = opensWith;
+  const chk = view.querySelector<HTMLInputElement>("[data-coding-inherit-things]");
+  if (chk) chk.checked = inheritThings;
+}
+
 export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
   const manage = opts.manage || CODING_MANAGE;
   const root = el("section", {
@@ -115,12 +123,15 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
     const status = el("div", { className: "pgc-muted pgc-settings-status" });
     const commit = async () => {
       const next = input.value.trim();
-      if (!next || next === opts.target.name) return;
+      if (!next || next === opts.target.name || saveBtn.disabled) return;
+      saveBtn.disabled = true;
       try {
         await opts.onRename?.(next);
         status.textContent = "Saved.";
       } catch (err: any) {
         status.textContent = String(err?.message || err || "Failed to rename.");
+      } finally {
+        saveBtn.disabled = false;
       }
     };
     saveBtn.addEventListener("click", () => {
@@ -159,10 +170,18 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
     }
     sel.value = opts.opensWith || "coding";
     const owStatus = el("span", { className: "pgc-muted pgc-settings-status" });
+    let stored = sel.value;
     sel.addEventListener("change", () => {
       if (!opts.onChangeOpensWith) return;
       owStatus.textContent = "";
-      Promise.resolve(opts.onChangeOpensWith(sel.value)).catch((err: any) => {
+      const before = stored;
+      const next = sel.value;
+      stored = next;
+      Promise.resolve(opts.onChangeOpensWith(next)).catch((err: any) => {
+        if (stored === next) {
+          stored = before;
+          sel.value = before;
+        }
         owStatus.textContent = String(err?.message || err || "Failed to update.");
       });
     });
@@ -185,8 +204,9 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
     chk.addEventListener("change", () => {
       if (!opts.onChangeInheritThings) return;
       inhStatus.textContent = "";
-      Promise.resolve(opts.onChangeInheritThings(chk.checked)).catch((err: any) => {
-        chk.checked = !chk.checked;
+      const next = chk.checked;
+      Promise.resolve(opts.onChangeInheritThings(next)).catch((err: any) => {
+        chk.checked = !next;
         inhStatus.textContent = String(err?.message || err || "Failed to update.");
       });
     });

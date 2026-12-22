@@ -2,6 +2,8 @@
 // Top row ("+ New" + "⋯" rail menu with Show/Hide things switch) and rendered rail sections.
 
 import { el, iconButton } from "./dom.ts";
+import { createParts, type Parts, syncChildren } from "./keep.ts";
+import { dismissable } from "./popup.ts";
 import { renderRailNew } from "./rail-new.ts";
 import { renderRailSearch } from "./rail-search.ts";
 import { renderPlacesSection } from "./rail-sections.ts";
@@ -16,17 +18,86 @@ export interface RailViewOptions {
   onFilterChange?: (next: string) => void;
   onNewSession?: () => void;
   onDialog: (dialog: RailDialog) => void;
+  /** What is kept from the last draw; none: a rail of its own. */
+  parts?: Parts;
+  /** Draws again after a fold or a closed menu. */
+  onRedraw?: () => void;
 }
 
 export function renderRailView(opts: RailViewOptions): HTMLElement {
+  const { model, narrow } = opts;
+  const parts = opts.parts ?? createParts();
+  const nav = parts.keep("rail", [model.root], () =>
+    el("nav", {
+      className: "pgc-rail",
+      attrs: { "aria-label": MSG.rail },
+      dataset: { codingRail: model.root },
+    })
+  );
+  const children: HTMLElement[] = [
+    parts.keep("rail:top", [Boolean(narrow), model.offersAny(model.root)], () => renderRailTop(opts)),
+  ];
+
+  if (opts.onSearch) {
+    const onSearch = opts.onSearch;
+    children.push(
+      parts.keep("rail:search", [Boolean(narrow), Boolean(opts.searchOpen)], () =>
+        renderRailSearch({ narrow, active: Boolean(opts.searchOpen), onPress: onSearch })
+      )
+    );
+  }
+
+  if (opts.searchOpen && opts.onFilterChange) {
+    const field = parts.keep("rail:filter", [], () => {
+      const searchInput = el("input", {
+        className: "pgc-input pgc-rail-filter",
+        attrs: {
+          type: "search",
+          placeholder: MSG.searchPlaceholder,
+          "aria-label": MSG.searchPlaceholder,
+        },
+        dataset: { codingRailFilter: "" },
+      });
+      searchInput.addEventListener("input", () => {
+        opts.onFilterChange?.(searchInput.value);
+      });
+      return searchInput;
+    });
+    if (field.value !== (opts.filterQuery || "")) field.value = opts.filterQuery || "";
+    children.push(field);
+  }
+
+  for (const sec of model.sections) {
+    const sectionEl = parts.keep(`section:${sec.id}`, [sec.title], () => {
+      const node = el("section", {
+        className: "pgc-rail-section",
+        dataset: { codingSection: sec.id },
+      });
+      if (sec.title) node.appendChild(el("h3", { className: "pgc-rail-section-title", text: sec.title }));
+      return node;
+    });
+    if (sec.id === "pig-roam.coding.places") {
+      const places = renderPlacesSection({
+        root: model.root,
+        model,
+        narrow,
+        filterQuery: opts.filterQuery,
+        onDialog: opts.onDialog,
+        parts,
+        onRedraw: opts.onRedraw,
+      });
+      if (places.parentNode !== sectionEl) sectionEl.appendChild(places);
+    }
+    children.push(sectionEl);
+  }
+
+  syncChildren(nav, children);
+  return nav;
+}
+
+/** The rail's first line: "+ New" and the rail's own menu. */
+function renderRailTop(opts: RailViewOptions): HTMLElement {
   const { model, narrow, onDialog } = opts;
-
-  const nav = el("nav", {
-    className: "pgc-rail",
-    attrs: { "aria-label": MSG.rail },
-    dataset: { codingRail: model.root },
-  });
-
   const top = el("div", { className: "pgc-rail-top" });
   const newControl = renderRailNew({
     model,
@@ -41,8 +112,10 @@ export function renderRailView(opts: RailViewOptions): HTMLElement {
   }
 
   let menuPopup: HTMLElement | null = null;
+  let stopDismiss = () => {};
   const closeMenu = () => {
     if (menuPopup) {
+      stopDismiss();
       menuPopup.remove();
       menuPopup = null;
     }
@@ -77,59 +150,10 @@ export function renderRailView(opts: RailViewOptions): HTMLElement {
       pop.appendChild(toggleThings);
       top.appendChild(pop);
       menuPopup = pop;
+      stopDismiss = dismissable(pop, menuBtn, menuBtn, closeMenu);
+      toggleThings.focus();
     },
   });
   top.appendChild(menuBtn);
-  nav.appendChild(top);
-
-  if (opts.onSearch) {
-    nav.appendChild(
-      renderRailSearch({
-        narrow,
-        active: Boolean(opts.searchOpen),
-        onPress: opts.onSearch,
-      })
-    );
-  }
-
-  if (opts.searchOpen && opts.onFilterChange) {
-    const searchInput = el("input", {
-      className: "pgc-input pgc-rail-filter",
-      attrs: {
-        type: "search",
-        placeholder: MSG.searchPlaceholder,
-        "aria-label": MSG.searchPlaceholder,
-      },
-      dataset: { codingRailFilter: "" },
-    });
-    searchInput.value = opts.filterQuery || "";
-    searchInput.addEventListener("input", () => {
-      opts.onFilterChange?.(searchInput.value);
-    });
-    nav.appendChild(searchInput);
-  }
-
-  for (const sec of model.sections) {
-    const sectionEl = el("section", {
-      className: "pgc-rail-section",
-      dataset: { codingSection: sec.id },
-    });
-    if (sec.title) {
-      sectionEl.appendChild(el("h3", { className: "pgc-rail-section-title", text: sec.title }));
-    }
-    if (sec.id === "pig-roam.coding.places") {
-      sectionEl.appendChild(
-        renderPlacesSection({
-          root: model.root,
-          model,
-          narrow,
-          filterQuery: opts.filterQuery,
-          onDialog,
-        })
-      );
-    }
-    nav.appendChild(sectionEl);
-  }
-
-  return nav;
+  return top;
 }

@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 // Node 24: CHROME_BIN=... PIG_ROAM_BIN=... SHOT_DIR=dist/shots node internal/runtime/p4gui/chrome_shell/roam_visual.mjs
 // Real server, browser and user input only. All page-side probes are read-only.
 import { spawn } from 'node:child_process';
@@ -87,6 +86,13 @@ function ready(url) {
   }, 30000);
 }
 
+function checkLeftReads() {
+  report.network.forEach((item, at) => {
+    if (item.left && !report.network.slice(at + 1).some(later => later.run === item.run && later.path === item.path &&
+      later.status === 200 && !later.error)) report.failures.push({ run: item.run, step: item.step, reason: 'Read cancelled and never repeated', detail: item });
+  });
+}
+
 let sequence = 0;
 const pending = new Map();
 function send(method, params = {}) {
@@ -107,6 +113,8 @@ function send(method, params = {}) {
 }
 
 let workspacePrompt = 'unopened';
+// Holds the answers Home waits for, so that its loading state is painted.
+let hold = 0;
 const requests = new Map();
 function event(method, p) {
   switch (method) {
@@ -116,7 +124,8 @@ function event(method, p) {
       const denied = url.origin !== base || p.request.method === 'DELETE' ||
         (mutation && /\/(providers|secrets|sign-ins|oauth|login-import|terminals|sign-out)(\/|$)/.test(url.pathname));
       if (denied) fail('Blocked unexpected request', [p.request.method, url.origin, url.pathname]);
-      const resume = denied ? send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' })
+      const held = hold && ['/api/providers', '/api/coding/projects', '/api/things', '/api/p4/chrome/state'].includes(url.pathname);
+      const resume = held ? delay(hold).then(() => send('Fetch.continueRequest', { requestId: p.requestId })) : denied ? send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' })
         : send('Fetch.continueRequest', { requestId: p.requestId });
       resume.catch(error => fail('Request interception', error.message));
       break;
@@ -145,7 +154,9 @@ function event(method, p) {
     case 'Network.loadingFailed': {
       const item = requests.get(p.requestId) ?? { ...context(), type: p.type };
       Object.assign(item, { error: p.errorText, blocked: p.blockedReason, cancelled: p.canceled });
-      fail('Network failure', item);
+      // A view that is left ends its own read. That is no failure if the page reads the same thing again later.
+      if (p.canceled && !p.blockedReason && item.method === 'GET') item.left = true;
+      else fail('Network failure', item);
       requests.delete(p.requestId);
       break;
     }
@@ -330,8 +341,11 @@ function audit() {
       overflow.push(rect(el));
     }
   }
+  // Controls of the shell's own views; a checkbox is reached through its label.
+  const small = innerWidth >= 768 ? [] : shown(':is(.gap-section, .gap-hub, .gcs-palette, .gcs-keys, .gcs-search, .onb-panel, .onb-tour, .pg-cs-splits-root) :is(button, select, input:not([type="checkbox"]), .gap-check-label, .gap-step-link)')
+    .filter(el => !el.disabled).map(rect).filter(r => r.height < 44 || r.width < 44);
   return {
-    viewport: [innerWidth, innerHeight], theme: document.documentElement.dataset.theme,
+    small, viewport: [innerWidth, innerHeight], theme: document.documentElement.dataset.theme,
     route: window.__pigRoamShell?.getState()?.activeRoute,
     background: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
     themeColor: all('meta[name="theme-color"]').find(meta => !meta.media || matchMedia(meta.media).matches)?.content,
@@ -356,12 +370,40 @@ async function shot(name) {
   writeFileSync(join(output, file), Buffer.from(data, 'base64'));
   const state = await observe(audit);
   report.shots.push({ ...context(), file, ...state });
-  for (const field of ['inline', 'overflow', 'brokenSheets', 'errors', 'labels']) if (state[field].length) fail(field, { file, evidence: state[field] });
+  for (const field of ['small', 'inline', 'overflow', 'brokenSheets', 'errors', 'labels']) if (state[field].length) fail(field, { file, evidence: state[field] });
   const canvas = theme === 'dark' ? '#101c1a' : '#ffffff';
   if (state.themeColor !== canvas) fail('Browser chrome does not match canvas', file);
   if (state.viewport[0] !== width || state.viewport[1] !== height || state.theme !== theme || state.background !== canvas ||
       state.shell.some(count => count !== 1) || state.floor.length > 1 || state.panels.length > 1 || state.renderError) fail('Invalid frame', file);
   return state;
+}
+
+// What is on Home stays in place when its data arrives after the first paint.
+async function steadyHome(mode) {
+  hold = 400;
+  try {
+    const { errorText } = await send('Page.navigate', { url: `${base}/` });
+    if (errorText) throw new Error(errorText);
+    await expect(homeMode('loading'), 20000);
+    await expect(floor('tour'));
+    await expect(homeMode(mode), 20000);
+    await settle();
+    const shifts = await observe(async () => {
+      const found = [];
+      const observer = new PerformanceObserver(list => {
+        for (const { hadRecentInput, value, sources } of list.getEntries()) {
+          if (!hadRecentInput) found.push([value, ...sources.map(({ node, previousRect: a, currentRect: b }) => [node?.className, a.y, b.y])]);
+        }
+      });
+      observer.observe({ type: 'layout-shift', buffered: true });
+      await new Promise(resolve => setTimeout(resolve, 200));
+      observer.disconnect();
+      return found;
+    });
+    if (shifts.length) fail('Layout shift on Home', { mode, shifts });
+  } finally {
+    hold = 0;
+  }
 }
 
 async function load(mode = 'first') {
@@ -750,6 +792,7 @@ async function exercise() {
   });
   if (!boot) return;
   const flows = [
+    ['steady-first', () => steadyHome('first')],
     ['theme', async () => {
       const other = theme === 'dark' ? 'light' : 'dark';
       const bg = () => observe(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
@@ -785,16 +828,66 @@ async function exercise() {
       await click(inside('keys'), `${hub}:not([data-roam-provider]) [data-secret-key-input]`);
       await close();
     }]),
-    ['panes', panes], ['sessions', sessions], ['onboarding-links', onboardingLinks], ['returning', returning],
+    ['command-views', commandViews], ['panes', panes], ['sessions', sessions], ['onboarding-links', onboardingLinks], ['returning', returning],
   ];
   for (const [name, fn] of flows) {
     if (!await scenario(name, fn) && !await scenario(`recover-${name}`, () => load())) return;
   }
 }
 
+// The views that only the command palette opens, with the keys a real keyboard sends.
+async function commandViews() {
+  const open = async (title, target) => {
+    await key('k', 2);
+    await expect(`${panel('palette')} input:focus`);
+    await send('Input.insertText', { text: title });
+    await click(`${inside('command')}[aria-label="${title}"]`, target);
+  };
+  await open('Command Menu', '.gcs-palette [role=option]');
+  await shot('command-menu');
+  await close();
+  await open('Workspace & Session Search', '.gcs-search input');
+  await click('[data-gcs-scope="files"]', '[data-gcs-scope="files"]:focus');
+  await shot('search');
+  await close();
+  await open('Keyboard Shortcuts', '[data-gcs-rebind]');
+  await shot('shortcuts');
+  const row = '[data-gcs-key-action]:nth-child(2)';
+  await click(`${row} [data-gcs-rebind]`, '[data-gcs-recording]:focus');
+  // A chord starts with its modifier, and the frame's own Ctrl+K must not take it.
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 2 });
+  await key('k', 2);
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17 });
+  await expect(`${row} [data-gcs-rebind]:focus`);
+  const recorded = await observe(sel => [...document.querySelectorAll(sel)].map(cap => cap.textContent).join('+'), `${row} kbd`);
+  if (recorded !== 'Mod+K') fail('Shortcut not recorded', recorded);
+  await close();
+  await open('Pane Splits', '[data-pane-splits] [data-pane-tab]');
+  await shot('pane-splits');
+  const tab = '[data-pane-splits] [data-pane-tab][aria-selected="false"]';
+  if (await visible(tab)) {
+    const id = await observe(sel => document.querySelector(sel).dataset.paneTab, tab);
+    await click(`[data-pane-tab="${id}"]`, `[data-pane-tab="${id}"]:focus`);
+  }
+  if (await visible('[data-pane-divider]')) {
+    const share = () => observe(() => Number(document.querySelector('[data-pane-divider]').getAttribute('aria-valuenow')));
+    for (let i = 0; i < 20 && !(await visible('[data-pane-divider]:focus')); i++) await key('Tab');
+    await expect('[data-pane-divider]:focus');
+    const before = await share();
+    const row = await visible('[data-pane-divider][data-direction="row"]:focus');
+    for (let i = 0; i < 2; i++) await key(row ? 'ArrowRight' : 'ArrowDown');
+    if (await share() !== before + 10) fail('Divider lost the arrow keys', [before, await share()]);
+    // The layout is saved: put the divider back for the next viewport.
+    for (let i = 0; i < 2; i++) await key(row ? 'ArrowLeft' : 'ArrowUp');
+    if (await share() !== before) fail('Divider did not move back', [before, await share()]);
+  }
+  await close();
+}
+
 async function returning() {
   await click(floor('dismiss'), homeMode('returning'));
   await shot('returning');
+  await steadyHome('returning');
   await load('returning');
   await shot('returning-reload');
   const start = report.network.length;
@@ -842,6 +935,7 @@ try {
     const missing = [...exposed].filter(action => action !== 'workspace' && !clicked.has(action));
     if (missing.length) fail('Unexercised actions', { run: id, missing });
   }
+  checkLeftReads();
   if (workspacePrompt !== 'dismissed') fail('Workspace cancellation not observed', workspacePrompt);
   if (!report.network.some(item => item.strictCSP)) fail('No document CSP observed');
 } catch (error) {

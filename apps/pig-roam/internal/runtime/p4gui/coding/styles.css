@@ -1515,3 +1515,35 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* Touch screens: every control is at least 44px high, and fields are 16px so a phone does not zoom into them. */
+@media (pointer: coarse) {
+  .pgc-btn,
+  .pgc-icon-btn,
+  .pgc-menu-item,
+  .pgc-input,
+  .pgc-select,
+  .pgc-fold-button,
+  .pgc-pane-tab-btn,
+  .pgc-chip-tab,
+  .pgc-chip-remove,
+  .pgc-pane-tab-close {
+    min-height: 44px;
+  }
+
+  .pgc-icon-btn,
+  .pgc-chip-remove,
+  .pgc-pane-tab-close {
+    min-width: 44px;
+  }
+
+  .pgc-input,
+  .pgc-select,
+  .pgc-model-select,
+  .pgc-inline-title,
+  .pgc-composer-input,
+  .pgc-rail-filter,
+  .pgc-picker-search {
+    font-size: 16px;
+  }
+}

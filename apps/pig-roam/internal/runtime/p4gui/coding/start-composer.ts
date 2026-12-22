@@ -34,6 +34,8 @@ export interface StartComposerOptions {
   activeModel?: string;
   onAddProvider?: () => void;
   onPlaceChange?: (place: WorkspaceId) => void;
+  /** Called as the session is about to be made: the composer must stay on screen until it is, or until it failed. */
+  onStarting?: (place: WorkspaceId) => void;
   onCreated?: (sessionId: string, prompt: string, place: WorkspaceId) => void;
 }
 
@@ -64,6 +66,8 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
   const models = opts.models ?? opts.shell.getState?.()?.models ?? [];
   let selectedModel = opts.activeModel ?? opts.shell.getState?.()?.activeModel ?? (models[0]?.id || "");
   let sending = false;
+  // The session made for a prompt the shell then refused: sending again uses it rather than making another.
+  let made: { readonly id: string; readonly cwd: string } | null = null;
 
   // Mention popover state.
   let mentionTrigger: MentionTrigger | null = null;
@@ -368,10 +372,11 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
     submitBtn.setAttribute("disabled", "");
 
     const cwd = currentCwd();
+    opts.onStarting?.(selectedPlace);
 
     try {
-      let convId = "";
-      if (typeof opts.shell.createDurableConversation === "function") {
+      let convId = made?.cwd === cwd ? made.id : "";
+      if (!convId && typeof opts.shell.createDurableConversation === "function") {
         const title = text.slice(0, 60) || MSG.sessionName;
         const conv = await opts.shell.createDurableConversation({
           title,
@@ -379,6 +384,7 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
           cwd: cwd || undefined,
         });
         convId = conv?.id || "";
+        if (convId) made = { id: convId, cwd };
       }
       if (typeof opts.shell.sendPrompt === "function") {
         await opts.shell.sendPrompt(text, {
@@ -388,6 +394,7 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
         });
       }
       textarea.value = "";
+      made = null;
       opts.onCreated?.(convId || selectedPlace, text, selectedPlace);
     } catch (err: any) {
       errorBox.textContent = String(err?.message || err || MSG.cantStartHere);
@@ -436,7 +443,8 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
         return;
       }
     }
-    if (ke.key === "Enter" && !ke.shiftKey) {
+    // An Enter that ends a composition (IME) picks a word, it doesn't send.
+    if (ke.key === "Enter" && !ke.shiftKey && !ke.isComposing) {
       ke.preventDefault();
       void doSubmit();
     }

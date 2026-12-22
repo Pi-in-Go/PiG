@@ -81,6 +81,18 @@ func (w *stubWatchable[T]) Watch(ctx context.Context, onChange func(T)) (harness
 	return &stubWatchHandle[T]{w: w, id: id}, nil
 }
 
+func TestEndedSessionReleasesCarrierAndSpawn(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	sources := SubagentSources{Settings: newStubWatchable(&SettingsState{Ended: true})}
+	if _, err := KnownSettings(ctx, sources); err == nil || ctx.Err() != nil {
+		t.Fatalf("carrier did not detect session end: %v", err)
+	}
+	if _, err := awaitRegistration(ctx, sources, "2", "reviewer"); err == nil || ctx.Err() != nil {
+		t.Fatalf("spawn did not detect session end: %v", err)
+	}
+}
+
 // mockAgentThing implements AgentThing in memory and syncs choices to Durable + SettingsState.
 type mockAgentThing struct {
 	mu          sync.Mutex
@@ -1247,6 +1259,13 @@ func TestWorkerConfigureListAnswerArchiveFollowerAndCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-hangStarted
+	stale := &SettingsState{Known: true, Conversations: ConversationMap{namerKey: {Archived: true}}}
+	if err := w.worker.FollowSettings(context.Background(), w, stale); err != nil {
+		t.Fatal(err)
+	}
+	if stops, err := durable.Snapshot(context.Background(), w.durable, StopsDoc, namerID); err != nil || (stops != nil && stops.Count != 0) {
+		t.Fatalf("stale archive stopped a restored run: %+v, %v", stops, err)
+	}
 	if err := w.agent.ArchiveAgent(context.Background(), namerKey, true); err != nil {
 		t.Fatal(err)
 	}

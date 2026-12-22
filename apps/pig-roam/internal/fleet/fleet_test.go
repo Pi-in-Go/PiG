@@ -167,7 +167,7 @@ func TestWorkspacePathContainmentAndPreview(t *testing.T) {
 	}
 	_ = os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(root, "escape-link.txt"))
 
-	files, err := ListFiles(root, 50)
+	files, err := ListFiles(t.Context(), root, 50)
 	if err != nil {
 		t.Fatalf("ListFiles failed: %v", err)
 	}
@@ -398,7 +398,7 @@ func TestSearchFilesSkipsIgnoredAndBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	matches, err := SearchFiles(root, "needle", 50)
+	matches, err := SearchFiles(t.Context(), root, "needle", 50)
 	if err != nil {
 		t.Fatalf("SearchFiles: %v", err)
 	}
@@ -412,7 +412,7 @@ func TestSearchFilesSkipsIgnoredAndBinary(t *testing.T) {
 	}
 
 	// Verify limit cap works.
-	limited, err := SearchFiles(root, "needle", 1)
+	limited, err := SearchFiles(t.Context(), root, "needle", 1)
 	if err != nil {
 		t.Fatalf("SearchFiles limited: %v", err)
 	}

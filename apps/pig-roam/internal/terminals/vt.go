@@ -6,6 +6,7 @@ package terminals
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -353,13 +354,18 @@ func resizeScreen(s *vtScreen, cols, rows, maxScroll int) {
 		if pull > 0 && maxScroll > 0 {
 			restored := s.scrollback[len(s.scrollback)-pull:]
 			s.scrollback = s.scrollback[:len(s.scrollback)-pull]
-			s.lines = append(restored, s.lines...)
+			// A new array: restored is the tail of the scrollback's, which goes on growing.
+			s.lines = append(slices.Clip(restored), s.lines...)
 			s.cursorY += pull
 		}
 		for len(s.lines) < rows {
 			s.lines = append(s.lines, newBlankRow(cols))
 		}
 	} else if rows < len(s.lines) {
+		// Blank lines below the cursor go first, so that the cursor's line stays in view.
+		for len(s.lines) > rows && len(s.lines)-1 > s.cursorY && rowIsBlank(s.lines[len(s.lines)-1]) {
+			s.lines = s.lines[:len(s.lines)-1]
+		}
 		drop := len(s.lines) - rows
 		if maxScroll > 0 {
 			for i := 0; i < drop; i++ {
@@ -635,7 +641,8 @@ func (vt *pureVt) handleEsc(b byte) {
 
 func (vt *pureVt) putRune(r rune) {
 	s := vt.active()
-	if s.pendingWrap {
+	w := runeCellWidth(r)
+	if s.pendingWrap && w > 0 {
 		s.lines[s.cursorY].wrapped = true
 		s.cursorX = 0
 		s.pendingWrap = false
@@ -645,10 +652,15 @@ func (vt *pureVt) putRune(r rune) {
 			s.cursorY++
 		}
 	}
-	w := runeCellWidth(r)
 	if w == 0 {
-		// Combining mark: attach to previous cell if any.
+		// Combining mark: attach to previous cell if any (after the last column the cursor still stands on it).
 		col := s.cursorX - 1
+		if s.pendingWrap {
+			col = s.cursorX
+		}
+		if col > 0 && col < vt.cols && s.lines[s.cursorY].cells[col].Width == 0 {
+			col-- // the second half of a wide character
+		}
 		if col < 0 {
 			col = 0
 		}

@@ -401,3 +401,18 @@
   flex-direction: column;
   gap: 0.4rem;
 }
+
+/* A finger needs a larger target than a mouse pointer. */
+@media (pointer: coarse) {
+  .pso-btn,
+  .pso-tab-btn,
+  .pso-link-btn,
+  .pso-icon-btn,
+  .pso-fold-btn,
+  .pso-chip,
+  .pso-row-open,
+  .pso-input {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

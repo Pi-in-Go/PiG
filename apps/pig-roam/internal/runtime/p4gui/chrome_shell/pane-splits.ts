@@ -64,8 +64,8 @@ export function groupOf(tree: PaneNode, pane: PaneId): PaneGroup | undefined {
 
 function normalized(sizes: readonly number[]): number[] {
   const total = sizes.reduce((a, b) => a + b, 0);
-  if (total <= 0) return sizes.map(() => 1 / (sizes.length || 1));
-  return sizes.map((s) => Number((s / total).toFixed(4)));
+  // Never rounded: a share rounded to 0 makes the stored tree unreadable.
+  return sizes.map((s) => s / total);
 }
 
 function freshGroupId(tree: PaneNode): string {
@@ -110,12 +110,11 @@ export function tidyPaneTree(node: PaneNode): PaneNode | null {
   node.children.forEach((rawChild, i) => {
     const child = tidyPaneTree(rawChild);
     if (!child) return;
-    const share = node.sizes[i] ?? 1;
+    const share = node.sizes[i] ?? 1 / node.children.length;
     if (child.kind === "split" && child.direction === node.direction) {
-      const childTotal = child.sizes.reduce((a, b) => a + b, 0) || 1;
       child.children.forEach((grand, gi) => {
         children.push(grand);
-        sizes.push(share * ((child.sizes[gi] ?? 1) / childTotal));
+        sizes.push(share * (child.sizes[gi] ?? 1 / child.children.length));
       });
     } else {
       children.push(child);
@@ -139,19 +138,24 @@ function splitGroup(tree: PaneNode, targetGroup: string, pane: PaneId, edge: Pan
   return tidyPaneTree(replaced) ?? replaced;
 }
 
+// The shares of two neighbours once `by` moved from `shrink` to `grow`, at most the room above `least`.
+function shifted(grow: number, shrink: number, by: number, least: number): [number, number] | null {
+  const room = shrink - least;
+  if (by === 0 || room <= 0) return null;
+  return by >= room ? [grow + room, least] : [grow + by, shrink - by];
+}
+
 export function resizeSplit(node: PaneNode, path: readonly number[], index: number, delta: number): PaneNode {
   if (node.kind === "group") return node;
   if (path.length === 0) {
     if (index < 0 || index >= node.sizes.length - 1) return node;
     const left = node.sizes[index]!;
     const right = node.sizes[index + 1]!;
-    const pairSum = left + right;
-    const floor = Math.min(MIN_SHARE, left, right);
-    const nextLeft = Math.min(Math.max(left + delta, floor), Math.max(floor, pairSum - floor));
-    const nextRight = pairSum - nextLeft;
+    const least = Math.min(MIN_SHARE, left, right);
+    const moved = delta >= 0 ? shifted(left, right, delta, least) : shifted(right, left, -delta, least);
+    if (!moved) return node;
     const nextSizes = [...node.sizes];
-    nextSizes[index] = Number(nextLeft.toFixed(4));
-    nextSizes[index + 1] = Number(nextRight.toFixed(4));
+    [nextSizes[index], nextSizes[index + 1]] = delta >= 0 ? moved : [moved[1], moved[0]];
     return { ...node, sizes: nextSizes };
   }
   const [head, ...rest] = path;
@@ -198,9 +202,30 @@ export function openPane(tree: PaneNode, pane: PaneId, anchor?: PaneId): PaneNod
   return splitGroup(tree, target.paneGroup, pane, "right");
 }
 
-export function closePane(node: PaneNode, pane: PaneId): PaneNode | null {
-  if (!groupOf(node, pane)) return node;
-  return tidyPaneTree(removeTab(node, pane));
+// A tree whose last pane closed is one empty group.
+function emptyGroup(): PaneGroup {
+  return { kind: "group", paneGroup: FIRST_GROUP, tabs: [], active: null };
+}
+
+export function closePane(node: PaneNode, pane: PaneId): PaneNode {
+  return tidyPaneTree(removeTab(node, pane)) ?? emptyGroup();
+}
+
+/** `tree` without the panes `closed`, and the pane the focus goes to (none when no pane is left). */
+export function closePanes(
+  tree: PaneNode,
+  closed: readonly PaneId[],
+  focused: PaneId | undefined,
+): { readonly tree: PaneNode; readonly focus: PaneId | undefined } {
+  const next = closed.reduce(closePane, tree);
+  if (focused === undefined || !closed.includes(focused)) return { tree: next, focus: focused };
+  const group = groupOf(tree, focused)?.paneGroup;
+  const shown = groupsOf(next).find((each) => each.paneGroup === group)?.active;
+  if (shown) return { tree: next, focus: shown };
+  const order = panesOf(tree);
+  const at = order.indexOf(focused);
+  const nearest = [...order.slice(at + 1), ...order.slice(0, Math.max(0, at)).reverse()];
+  return { tree: next, focus: nearest.find((pane) => !closed.includes(pane)) };
 }
 
 export function applyPaneDrop(tree: PaneNode, pane: PaneId, target: DropTarget): PaneNode {
@@ -249,7 +274,7 @@ export function parsePaneTree(value: unknown): PaneNode | null {
   if (new Set(gIds).size !== gIds.length) return null;
   const pIds = panesOf(node);
   if (new Set(pIds).size !== pIds.length) return null;
-  return tidyPaneTree(node);
+  return tidyPaneTree(node) ?? emptyGroup();
 }
 
 export function loadStoredPaneTree(storageKey = PANE_SPLITS_KEY): PaneNode | null {
@@ -341,6 +366,8 @@ export interface PaneSplitsHandle {
   open(pane: PaneId, anchor?: PaneId): void;
   close(pane: PaneId): void;
   getMountedPaneElement(pane: PaneId): HTMLElement | null;
+  /** Ends a drag in progress, whose listeners are on the window. */
+  dispose(): void;
 }
 
 export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
@@ -353,6 +380,9 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
   let pendingFocusTab: PaneId | null = null;
   let dragTarget: DropTarget | null = null;
   let dragGhost: HTMLElement | null = null;
+  let endDrag: (() => void) | null = null;
+  let cells = new Map<string, HTMLElement>();
+  let dividers = new Map<string, HTMLElement>();
 
   const root = el("div", {
     className: "pg-cs-splits-root",
@@ -383,13 +413,49 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
     }
   }
 
+  function persist() {
+    if (opts.persistKey) safeStorageSet(opts.persistKey, JSON.stringify(tree));
+  }
+
   function commitTree(next: PaneNode) {
     tree = next;
-    if (opts.persistKey) {
-      safeStorageSet(opts.persistKey, JSON.stringify(tree));
-    }
+    persist();
     opts.onChange?.(tree);
     render();
+  }
+
+  // A resize keeps the mounted DOM: replacing the divider would drop its focus and end a touch drag.
+  function applySizes(node: PaneNode, path: number[]) {
+    if (node.kind === "group") return;
+    node.children.forEach((child, index) => {
+      const key = [...path, index].join(".");
+      setShare(cells.get(key), node.sizes[index]!);
+      dividers.get(key)?.setAttribute("aria-valuenow", String(Math.round(node.sizes[index]! * 100)));
+      applySizes(child, [...path, index]);
+    });
+  }
+
+  function setShare(cell: HTMLElement | undefined, share: number) {
+    cell?.setAttribute("data-share", share.toFixed(3));
+    cell?.setAttribute("data-split-pct", quantizePct(share));
+  }
+
+  function resizeTo(next: PaneNode) {
+    tree = next;
+    opts.onChange?.(tree);
+    applySizes(tree, []);
+  }
+
+  function closeTab(pane: PaneId) {
+    const hadFocus = closestMatching(document.activeElement, "[data-pane-splits]") === root;
+    const { tree: next, focus } = closePanes(tree, [pane], focused);
+    if (hadFocus) pendingFocusTab = closePanes(tree, [pane], pane).focus ?? null;
+    if (focus !== focused) {
+      focused = focus;
+      if (focus !== undefined) opts.onFocus?.(focus);
+    }
+    commitTree(next);
+    opts.onClose?.(pane);
   }
 
   function applyDropPreview(target: DropTarget | null) {
@@ -423,12 +489,14 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
   function beginTabDrag(paneId: PaneId, pe: PointerEvent) {
     if (pe.button !== undefined && pe.button !== 0) return;
     if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    endDrag?.();
     const pointerId = pe.pointerId ?? 0;
     const startX = pe.clientX ?? 0;
     const startY = pe.clientY ?? 0;
     let dragging = false;
 
     const cleanup = () => {
+      endDrag = null;
       window.removeEventListener("pointermove", onMove, true);
       window.removeEventListener("pointerup", onUp, true);
       window.removeEventListener("pointercancel", onCancel, true);
@@ -484,6 +552,7 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
     window.addEventListener("pointerup", onUp, true);
     window.addEventListener("pointercancel", onCancel, true);
     window.addEventListener("keydown", onKey, true);
+    endDrag = cleanup;
   }
 
   function handleTabKeyDown(group: PaneGroup, paneId: PaneId, ke: KeyboardEvent) {
@@ -586,7 +655,8 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
       else if (ke.key === "ArrowRight" || ke.key === "ArrowDown") step = 1;
       if (step === 0) return;
       ke.preventDefault();
-      commitTree(resizeSplit(tree, path, index, step * KEY_STEP));
+      resizeTo(resizeSplit(tree, path, index, step * KEY_STEP));
+      persist();
     });
 
     divider.addEventListener("pointerdown", (ev) => {
@@ -597,24 +667,32 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
       const rect = parent.getBoundingClientRect();
       const size = row ? rect.width : rect.height;
       if (size <= 0) return;
+      if (typeof window === "undefined") return;
+      endDrag?.();
+      const pointerId = pe.pointerId ?? 0;
       const startPos = row ? pe.clientX : pe.clientY;
       const baseTree = tree;
 
       const onMove = (moveEv: Event) => {
         const me = moveEv as PointerEvent;
+        if ((me.pointerId ?? 0) !== pointerId) return;
         const delta = ((row ? me.clientX : me.clientY) - startPos) / size;
-        commitTree(resizeSplit(baseTree, path, index, delta));
+        resizeTo(resizeSplit(baseTree, path, index, delta));
       };
-      const onUp = () => {
-        if (typeof window !== "undefined") {
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", onUp);
-        }
+      const cleanup = () => {
+        endDrag = null;
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onEnd);
+        window.removeEventListener("pointercancel", onEnd);
+        if (tree !== baseTree) persist();
       };
-      if (typeof window !== "undefined") {
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", onUp);
-      }
+      const onEnd = (endEv: Event) => {
+        if (((endEv as PointerEvent).pointerId ?? 0) === pointerId) cleanup();
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onEnd);
+      endDrag = cleanup;
     });
 
     return divider;
@@ -648,6 +726,7 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
       tab.appendChild(el("span", { text: spec?.title ?? id }));
       tab.addEventListener("click", () => {
         focused = id;
+        pendingFocusTab = id;
         opts.onFocus?.(id);
         commitTree(activatePane(tree, id));
       });
@@ -662,9 +741,7 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
         closeBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
         closeBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          const next = closePane(tree, id);
-          if (next) commitTree(next);
-          opts.onClose?.(id);
+          closeTab(id);
         });
         tab.appendChild(closeBtn);
       }
@@ -692,15 +769,14 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
       attrs: { "data-direction": node.direction },
     });
     node.children.forEach((child, index) => {
-      if (index > 0) wrap.appendChild(buildDivider(node, path, index - 1));
-      const pct = quantizePct(node.sizes[index] ?? 0.5);
-      const cell = el("div", {
-        className: "pg-cs-cell",
-        attrs: {
-          "data-share": (node.sizes[index] ?? 0.5).toFixed(3),
-          "data-split-pct": pct,
-        },
-      });
+      if (index > 0) {
+        const divider = buildDivider(node, path, index - 1);
+        dividers.set([...path, index - 1].join("."), divider);
+        wrap.appendChild(divider);
+      }
+      const cell = el("div", { className: "pg-cs-cell" });
+      setShare(cell, node.sizes[index] ?? 0.5);
+      cells.set([...path, index].join("."), cell);
       cell.appendChild(buildNode(child, [...path, index]));
       wrap.appendChild(cell);
     });
@@ -709,6 +785,8 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
 
   function render() {
     pruneInactiveBodies(tree);
+    cells = new Map();
+    dividers = new Map();
     root.replaceChildren(buildNode(tree, []));
     if (pendingFocusTab) {
       const targetTab = root.querySelector(`[data-pane-tab="${pendingFocusTab}"]`) as HTMLElement | null;
@@ -727,7 +805,8 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
       render();
     },
     resize(path: readonly number[], index: number, delta: number) {
-      commitTree(resizeSplit(tree, path, index, delta));
+      resizeTo(resizeSplit(tree, path, index, delta));
+      persist();
     },
     move(pane: PaneId, targetGroup: string, index: number) {
       const next = movePane(tree, pane, targetGroup, index);
@@ -742,12 +821,13 @@ export function createPaneSplits(opts: PaneSplitsOptions): PaneSplitsHandle {
       if (next !== tree) commitTree(next);
     },
     close(pane: PaneId) {
-      const next = closePane(tree, pane);
-      if (next) commitTree(next);
-      opts.onClose?.(pane);
+      closeTab(pane);
     },
     getMountedPaneElement(pane: PaneId) {
       return paneBodies.get(pane) ?? null;
+    },
+    dispose() {
+      endDrag?.();
     },
   };
 }

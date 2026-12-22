@@ -1,8 +1,9 @@
 // Port of apps/p4/plugins/coding/rail-row-view.tsx.
 // Renders one workspace/place/session/thing row with icon, link, fold toggle, time line, +, and ⋯ actions menu.
 
-import { createIcon, el, iconButton } from "./dom.ts";
+import { createIcon, el, iconButton, timeAgo } from "./dom.ts";
 import { iconForKind, rowKeyOf } from "./rail-model.ts";
+import { dismissable } from "./popup.ts";
 import { renderRowMenu } from "./rail-menu.ts";
 import { renderSessionMarkIcon, renderSessionTime } from "./session-rows.ts";
 import { MSG, type RailDialog, type RailModel, type RailRow } from "./types.ts";
@@ -34,6 +35,22 @@ export interface RailRowViewOptions {
   model: RailModel;
   narrow?: boolean;
   onDialog: (dialog: RailDialog) => void;
+  /** Called when the row's menu closes: a row drawn with an open menu takes its changes only then. */
+  onMenuClosed?: () => void;
+}
+
+/** Everything `renderRailRow` draws of `row`: the row is built again when one of them changes. */
+export function railRowValues(row: RailRow, model: RailModel, narrow: boolean | undefined): readonly unknown[] {
+  const place = row.kind === "workspace" ? row : undefined;
+  const folds = place !== undefined && model.folds(row);
+  return [
+    JSON.stringify(row),
+    Boolean(narrow),
+    model.selected === rowKeyOf(row),
+    folds,
+    folds && model.expanded(place!.workspace),
+    place?.workspaceKind === "session" && place.presence.kind === "present" ? timeAgo(place.presence.touchedAt) : "",
+  ];
 }
 
 export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
@@ -121,10 +138,13 @@ export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
   }
 
   let activeMenu: HTMLElement | null = null;
+  let stopDismiss = () => {};
   const closeMenu = () => {
     if (activeMenu) {
+      stopDismiss();
       activeMenu.remove();
       activeMenu = null;
+      opts.onMenuClosed?.();
     }
   };
 
@@ -142,6 +162,8 @@ export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
     });
     line.appendChild(menuEl);
     activeMenu = menuEl;
+    stopDismiss = dismissable(menuEl, moreBtn, moreBtn, closeMenu);
+    menuEl.querySelector<HTMLElement>("[data-coding-action]")?.focus();
   };
 
   const moreBtn = iconButton({

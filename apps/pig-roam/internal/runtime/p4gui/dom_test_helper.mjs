@@ -58,6 +58,17 @@ function camelToKebab(name) {
   return String(name).replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
 }
 
+// As in a browser, an element that leaves its parent, or sits in one that does, loses the focus.
+function dropFocus(node) {
+  const doc = node.ownerDocument;
+  for (let cur = doc?.activeElement; cur; cur = cur.parentNode) {
+    if (cur === node) {
+      doc.activeElement = null;
+      return;
+    }
+  }
+}
+
 class MockElement {
   constructor(tagName, doc) {
     this.tagName = String(tagName || "div").toUpperCase();
@@ -130,7 +141,10 @@ class MockElement {
     return this.childNodes.map((c) => c.textContent).join("");
   }
   set textContent(v) {
-    for (const c of this.childNodes) c.parentNode = null;
+    for (const c of this.childNodes) {
+      dropFocus(c);
+      c.parentNode = null;
+    }
     this.childNodes = [];
     this._text = v == null ? "" : String(v);
   }
@@ -170,13 +184,17 @@ class MockElement {
   removeChild(node) {
     const idx = this.childNodes.indexOf(node);
     if (idx >= 0) {
+      dropFocus(node);
       this.childNodes.splice(idx, 1);
       node.parentNode = null;
     }
     return node;
   }
   replaceChildren(...nodes) {
-    for (const c of this.childNodes) c.parentNode = null;
+    for (const c of this.childNodes) {
+      dropFocus(c);
+      c.parentNode = null;
+    }
     this.childNodes = [];
     this._text = "";
     this.append(...nodes);

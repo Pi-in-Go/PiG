@@ -35,6 +35,7 @@ import (
 	durablesqlite "github.com/Pi-in-Go/PiG/durable/storage/sqlite"
 	durablenode "github.com/Pi-in-Go/PiG/durable/storage/sqlite/node"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -1332,18 +1333,12 @@ func (r *Runtime) ChordApp() *chordapp.App {
 	return r.chordApp
 }
 
-// Status returns a snapshot of the runtime's current Chord, Durable, and plugin status.
-func (r *Runtime) Status() RuntimeStatus {
+// Liveness returns the fields of Status held in memory. Status also scans the plugin folders and counts the stored
+// conversations, too much for a call made on every proxied request.
+func (r *Runtime) Liveness() RuntimeStatus {
 	r.mu.Lock()
-	chordApp := r.chordApp
-	chordActive := r.chordActive
-	durableStorage := r.durableStorage
-	durableActive := r.durableActive
-	failedCopy := make(map[string]string, len(r.failedPlugins))
-	for k, v := range r.failedPlugins {
-		failedCopy[k] = v
-	}
-	st := RuntimeStatus{
+	defer r.mu.Unlock()
+	return RuntimeStatus{
 		Name:              r.name,
 		PID:               r.pid,
 		URL:               r.url,
@@ -1351,11 +1346,11 @@ func (r *Runtime) Status() RuntimeStatus {
 		DataDir:           r.dataDir,
 		PluginsDir:        r.userPluginsDir,
 		BuiltinPluginsDir: r.builtinPluginsDir,
-		ChordActive:       chordActive,
+		ChordActive:       r.chordActive,
 		ChordURL:          r.chordURL,
 		OwnerLink:         r.ownerLink,
 		ChordError:        r.chordError,
-		DurableActive:     durableActive,
+		DurableActive:     r.durableActive,
 		DurablePath:       r.durablePath,
 		DurableError:      r.durableError,
 		ApplyCount:        r.applyCount,
@@ -1363,10 +1358,19 @@ func (r *Runtime) Status() RuntimeStatus {
 		LastApplyError:    r.lastApplyError,
 		StartedAt:         r.startedAt,
 	}
+}
+
+// Status returns a snapshot of the runtime's current Chord, Durable, and plugin status.
+func (r *Runtime) Status() RuntimeStatus {
+	st := r.Liveness()
+	r.mu.Lock()
+	chordApp := r.chordApp
+	durableStorage := r.durableStorage
+	failedCopy := maps.Clone(r.failedPlugins)
 	r.mu.Unlock()
 	dirtySet := map[string]bool{}
 	dirtyList := []string{}
-	if chordActive && chordApp != nil && chordApp.Plugins.Component != nil {
+	if st.ChordActive && chordApp != nil && chordApp.Plugins.Component != nil {
 		marks := chordApp.Plugins.Component.Marks()
 		for _, name := range marks.Dirty {
 			dirtySet[name] = true
@@ -1383,7 +1387,7 @@ func (r *Runtime) Status() RuntimeStatus {
 	st.DirtyPlugins = dirtyList
 	st.Plugins = discoverPluginsOnDisk(r.builtinPluginsDir, r.userPluginsDir, dirtySet, failedCopy)
 
-	if durableActive && durableStorage != nil {
+	if st.DurableActive && durableStorage != nil {
 		st.DurableSessions = countDurableConversations(durableStorage)
 	}
 	return st

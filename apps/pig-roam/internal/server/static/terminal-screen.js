@@ -159,6 +159,7 @@ export class Screen {
   #background;
   #foreground;
   #pixels;
+  #view = { width: 0, height: 0 };
   #fontSize = 14;
   #family = 'monospace';
   cell = { width: 8, height: 18 };
@@ -182,6 +183,7 @@ export class Screen {
     this.#fontSize = parseFloat(font.fontSize);
     if (box.width && box.height) this.cell = { width: box.width / 100, height: box.height };
     this.#pixels = undefined;
+    this.#view = { width: this.#area.clientWidth, height: this.#area.clientHeight };
   }
 
   size() {
@@ -211,8 +213,9 @@ export class Screen {
   draw(frame, onCursor, force = false) {
     const ctx = this.#ctx, canvas = ctx.canvas;
     const ratio = this.#area.ownerDocument.defaultView.devicePixelRatio || 1;
-    const width = Math.round(this.#area.clientWidth * ratio);
-    const height = Math.round(this.#area.clientHeight * ratio);
+    // Read by measure, which follows every resize: reading here would force a layout for each frame.
+    const width = Math.round(this.#view.width * ratio);
+    const height = Math.round(this.#view.height * ratio);
     const cursor = frame.Cursor, previous = this.#cursor;
     const scroll = frame.Scrollbar;
     const bar = scroll?.Length > 0 && scroll.Offset + scroll.Length < scroll.Total ? scroll : null;

@@ -32,8 +32,9 @@ export function viewedFileOf(files: FilesClient, entry: FileEntry): ViewedFile {
       return files.downloadUrl(entry.path, lasts, signal);
     },
     page(signal) {
-      return files.pageUrl(entry.path, signal);
+      return files.page(entry.path, signal);
     },
+    blob: files.blob ? (signal) => files.blob!(entry.path, signal) : undefined,
   };
 }
 
@@ -54,10 +55,8 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
 
   let chosen = viewers.find((v) => v.viewer === opts.initialViewer)?.viewer ?? viewers[0].viewer;
   let expanded = place === "pane";
-  let downloadPending = false;
-  let downloadError = "";
+  let download: AbortController | null = null;
   let viewerDispose: (() => void) | null = null;
-  let status: ViewerStatus = { kind: "loading" };
 
   const root = el("div", "pfp-file");
   root.setAttribute("data-files-file", entry.path);
@@ -76,6 +75,46 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
   const statusBar = el("div", "pfp-file-status");
   const errLine = el("p", "pfp-error");
   errLine.setAttribute("role", "alert");
+
+  const dl = btn(filesMessages.download, "pfp-btn pfp-btn-secondary", async () => {
+    if (download) return;
+    download = new AbortController();
+    const { signal } = download;
+    dl.disabled = true;
+    errLine.hidden = true;
+    try {
+      if (files.blob && !opts.onDownloadUrl) {
+        const blob = await files.blob(entry.path, signal);
+        if (signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        try {
+          const link = el("a");
+          link.href = url;
+          link.download = entry.name;
+          document.body.append(link);
+          link.click();
+          link.remove();
+        } finally {
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+        }
+      } else {
+        const url = await files.downloadUrl(entry.path, "once", signal);
+        if (signal.aborted) return;
+        if (!isSafeMediaOrLinkUrl(url, false)) throw new Error(filesMessages.loadFailed);
+        if (opts.onDownloadUrl) opts.onDownloadUrl(url);
+        else window.location.assign(url);
+      }
+    } catch (err) {
+      if (signal.aborted) return;
+      errLine.textContent = errorTextOf(err);
+      errLine.hidden = false;
+    } finally {
+      download = null;
+      dl.disabled = false;
+    }
+  });
+  dl.setAttribute("aria-label", filesMessages.downloadFile(entry.name));
+  dl.setAttribute("data-files-download", "");
 
   const syncHeader = () => {
     const parts: Node[] = [];
@@ -101,38 +140,6 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
       parts.push(seg);
     }
 
-    const dl = btn(filesMessages.download, "pfp-btn pfp-btn-secondary", () => {
-      if (downloadPending) return;
-      downloadPending = true;
-      downloadError = "";
-      dl.disabled = true;
-      errLine.textContent = "";
-      errLine.hidden = true;
-      files
-        .downloadUrl(entry.path, "once")
-        .then((url) => {
-          if (!isSafeMediaOrLinkUrl(url, false)) {
-            throw new Error(filesMessages.loadFailed);
-          }
-          if (opts.onDownloadUrl) {
-            opts.onDownloadUrl(url);
-          } else if (typeof window !== "undefined" && window.location) {
-            window.location.assign(url);
-          }
-        })
-        .catch((err) => {
-          downloadError = errorTextOf(err);
-          errLine.textContent = downloadError;
-          errLine.hidden = false;
-        })
-        .finally(() => {
-          downloadPending = false;
-          dl.disabled = false;
-        });
-    });
-    dl.setAttribute("aria-label", filesMessages.downloadFile(entry.name));
-    dl.setAttribute("data-files-download", "");
-    dl.disabled = downloadPending;
     parts.push(dl);
 
     if (place === "inline") {
@@ -140,6 +147,7 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
         expanded = !expanded;
         media.className = expanded ? "pfp-file-media pfp-file-media-expanded" : "pfp-file-media";
         toggle.textContent = expanded ? filesMessages.showLess : filesMessages.showMore;
+        toggle.setAttribute("data-files-expand", String(expanded));
       });
       toggle.setAttribute("data-files-expand", expanded ? "true" : "false");
       parts.push(toggle);
@@ -149,7 +157,6 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
   };
 
   const applyStatus = (next: ViewerStatus) => {
-    status = next;
     card.setAttribute(
       "data-files-status",
       next.kind === "shown" ? "loaded" : next.kind === "failed" ? "error" : "loading",
@@ -192,7 +199,7 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
       viewerDispose();
       viewerDispose = null;
     }
-    void status;
+    download?.abort();
   };
 }
 

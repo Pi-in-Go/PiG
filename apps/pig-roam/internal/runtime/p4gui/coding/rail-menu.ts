@@ -91,12 +91,16 @@ export function renderRowMenu(opts: RowMenuOptions): HTMLElement {
           opts.onDialog(item.dialog);
           return;
         }
+        if (btn.disabled) return;
+        btn.disabled = true;
+        errorLine.hidden = true;
         try {
           await item.run();
           opts.onClose();
         } catch (err: any) {
           errorLine.textContent = String(err?.message || err || "Action failed.");
           errorLine.hidden = false;
+          btn.disabled = false;
         }
       });
       popup.appendChild(btn);

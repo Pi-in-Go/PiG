@@ -60,6 +60,7 @@ type terminalManager struct {
 	maxOpen   int
 	ticketTTL time.Duration
 	sessions  map[string]*terminalSession
+	closed    bool // closeAll ran: nothing opens after
 	seq       uint64
 }
 
@@ -90,6 +91,7 @@ func (m *terminalManager) list() []TerminalInfo {
 
 func (m *terminalManager) closeAll() {
 	m.mu.Lock()
+	m.closed = true
 	all := make([]*terminalSession, 0, len(m.sessions))
 	for id, ts := range m.sessions {
 		all = append(all, ts)
@@ -345,7 +347,7 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Body != nil {
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-				writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+				writeDecodeError(w, err)
 				return
 			}
 		}
@@ -366,11 +368,16 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 			if strings.Contains(err.Error(), "escapes") {
 				status = http.StatusForbidden
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 
 		s.terminals.mu.Lock()
+		if s.terminals.closed {
+			s.terminals.mu.Unlock()
+			writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
+			return
+		}
 		if len(s.terminals.sessions) >= s.terminals.maxOpen {
 			s.terminals.mu.Unlock()
 			writeJSONError(w, http.StatusTooManyRequests, fmt.Sprintf("maximum concurrent terminals (%d) reached", s.terminals.maxOpen))
@@ -392,7 +399,7 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 
 		pty, err := startPTY(cwd, s.buildTerminalEnv(), req.Cols, req.Rows)
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		var signInID base.SignInId
@@ -422,6 +429,12 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 		}
 
 		s.terminals.mu.Lock()
+		if s.terminals.closed {
+			s.terminals.mu.Unlock()
+			_ = pty.Close()
+			writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
+			return
+		}
 		if len(s.terminals.sessions) >= s.terminals.maxOpen {
 			s.terminals.mu.Unlock()
 			_ = pty.Close()
@@ -518,7 +531,7 @@ func (s *Server) handleTerminalSubroute(w http.ResponseWriter, r *http.Request) 
 			Rows int `json:"rows"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		ts, ok := s.terminals.get(id)

@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 import { fetchHome, type HomeProject, type HomeThing } from "./api_client.ts";
 import { onboardingMessages } from "./messages.ts";
 import { btn, el, replaceAll, type ProvidersConfigResponse, type ShellLike } from "./types.ts";
@@ -105,7 +104,8 @@ function openThing(thing: HomeThing, shell: HomeShell): void {
   }
 }
 
-function launchList<T>(title: string, items: readonly T[] | undefined, row: (item: T) => HTMLButtonElement): HTMLElement {
+// `expanded` holds the titles of the lists shown in full: a reload keeps them so.
+function launchList<T>(title: string, items: readonly T[] | undefined, row: (item: T) => HTMLButtonElement, expanded: Set<string>): HTMLElement {
   const list = el("section", "rh-list");
   list.dataset.launchList = title.toLowerCase();
   list.append(el("h2", "rh-list-title", title));
@@ -114,10 +114,11 @@ function launchList<T>(title: string, items: readonly T[] | undefined, row: (ite
   } else if (!items.length) {
     list.append(el("p", "rh-note", title === "Projects" ? "Open Coding to start a project." : "Open Things to add your first item."));
   } else {
-    const limit = 3;
+    const limit = expanded.has(title) ? items.length : 3;
     for (let i = 0; i < Math.min(items.length, limit); i++) list.append(row(items[i]!));
     if (items.length > limit) {
       const more = btn(`Show ${items.length - limit} more`, "rh-link", () => {
+        expanded.add(title);
         more.remove();
         const next = row(items[limit]!);
         list.append(next);
@@ -166,6 +167,7 @@ export function renderHome(container: HTMLElement, shell: HomeShell): () => void
   let showSetup = false;
   let dismissed: boolean | undefined;
   let configured = false;
+  const expanded = new Set<string>();
   const projectRow = (project: HomeProject) => {
     const button = btn("", "rh-row", async () => {
       if (opening) return;
@@ -232,7 +234,17 @@ export function renderHome(container: HTMLElement, shell: HomeShell): () => void
     const { chrome, projects, config } = data;
     const items = data.things?.filter(item => item.kind !== "home.app" && item.kind !== "coding.workspace" &&
       (!chrome?.homeApp || item.kind !== chrome.homeApp));
-    replaceAll(launchers, launchList("Projects", projects, projectRow), launchList("Things", items, thingRow));
+    const was = document.activeElement as HTMLElement | null;
+    const list = was?.closest(".rh-list") as HTMLElement | null;
+    const lost = list?.parentNode === launchers ? list.dataset.launchList : undefined;
+    replaceAll(launchers, launchList("Projects", projects, projectRow, expanded), launchList("Things", items, thingRow, expanded));
+    if (lost) {
+      const buttons = [...launchers.querySelectorAll<HTMLButtonElement>("button")]
+        .filter(b => (b.closest(".rh-list") as HTMLElement).dataset.launchList === lost);
+      const { roamProject, roamThing, roamAction } = was!.dataset;
+      const same = buttons.find(b => b.dataset.roamProject === roamProject && b.dataset.roamThing === roamThing && b.dataset.roamAction === roamAction);
+      (same ?? buttons[0] ?? refresh).focus({ preventScroll: true });
+    }
     if (!config) {
       home.dataset.roamMode = "error";
       replaceAll(providers, el("p", "rh-note", "Couldn’t load provider settings. Refresh to try again."));

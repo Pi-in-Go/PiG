@@ -21,6 +21,12 @@ export function setBoolAttr(node: HTMLElement, name: string, present: boolean): 
   else node.removeAttribute(name);
 }
 
+/** Whether `node` is `root` or inside it. */
+export function isWithin(root: Node | null | undefined, node: Node | null | undefined): boolean {
+  for (let at = node; at; at = at.parentNode) if (at === root) return true;
+  return false;
+}
+
 export function clearEl(node: HTMLElement): void {
   if (typeof node.replaceChildren === "function") {
     node.replaceChildren();

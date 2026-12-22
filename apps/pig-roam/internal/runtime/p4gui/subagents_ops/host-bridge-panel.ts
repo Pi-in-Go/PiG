@@ -4,6 +4,7 @@ import { fetchHostBridgeSpec, fetchMySignIns, revokeMySignIn } from "./api.ts";
 import { HOST_BRIDGE_MESSAGES } from "./messages.ts";
 import {
   btn,
+  createFocusKeeper,
   el,
   formatRelativeTime,
   type HostBridgeSpecMeta,
@@ -38,8 +39,13 @@ export function createHostBridgePanel(shell: ShellLike): HostBridgePanelHandle {
   let errorMsg = "";
   let authDenied = false;
   let disposed = false;
+  let refreshVersion = 0;
+  const keepFocus = createFocusKeeper(root);
 
+  const revoking = new Set<string>();
   const handleRevoke = async (id: string) => {
+    if (revoking.has(id)) return;
+    revoking.add(id);
     errorMsg = "";
     statusMsg = "";
     try {
@@ -52,7 +58,6 @@ export function createHostBridgePanel(shell: ShellLike): HostBridgePanelHandle {
         };
       }
       statusMsg = HOST_BRIDGE_MESSAGES.revoked;
-      paint();
     } catch (err) {
       if (disposed) return;
       if (isAuthDenied(err)) {
@@ -61,12 +66,17 @@ export function createHostBridgePanel(shell: ShellLike): HostBridgePanelHandle {
         signIns = null;
       }
       errorMsg = err instanceof Error ? err.message : String(err);
+    } finally {
+      revoking.delete(id);
       paint();
     }
   };
 
   const paint = () => {
-    if (disposed) return;
+    if (!disposed) keepFocus(draw);
+  };
+
+  const draw = () => {
     const h = el("h3", "pso-heading");
     h.textContent = HOST_BRIDGE_MESSAGES.plugin;
     const refreshBtn = btn("Refresh", "pso-btn pso-btn-ghost", () => void refresh(probeInputVal), {
@@ -157,6 +167,7 @@ export function createHostBridgePanel(shell: ShellLike): HostBridgePanelHandle {
           li.appendChild(
             btn(HOST_BRIDGE_MESSAGES.revoke, "pso-btn pso-btn-danger", () => void handleRevoke(row.id), {
               "data-signin-revoke": row.id,
+              disabled: revoking.has(row.id),
             }),
           );
         }
@@ -170,16 +181,19 @@ export function createHostBridgePanel(shell: ShellLike): HostBridgePanelHandle {
   };
 
   const refresh = async (routeKey?: string) => {
+    const version = ++refreshVersion;
+    const typed = probeInputVal;
     errorMsg = "";
     authDenied = false;
     const [specRes, signInsRes] = await Promise.allSettled([
       fetchHostBridgeSpec(shell, routeKey),
       fetchMySignIns(shell),
     ]);
-    if (disposed) return;
+    if (disposed || version !== refreshVersion) return;
     if (specRes.status === "fulfilled") {
       spec = specRes.value;
-      probeInputVal = spec.routeKeyProbe || probeInputVal;
+      // What was typed while the answer was on its way is the reader's next question.
+      if (probeInputVal === typed) probeInputVal = spec.routeKeyProbe || probeInputVal;
     } else {
       spec = null;
       if (isAuthDenied(specRes.reason)) authDenied = true;

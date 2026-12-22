@@ -149,7 +149,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 .pg-cs-menu-item:hover,
 .pg-cs-menu-item[aria-current="page"] {
   background: var(--pg-surface-2, #1d342b);
-  color: var(--pg-accent, #25c99b);
+  color: color-mix(in srgb, var(--pg-accent, #25c99b) 75%, var(--text));
 }
 
 .pg-cs-menu-item-main {
@@ -173,7 +173,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
   height: 24px;
   border-radius: 999px;
   background: var(--accent-soft, rgba(37, 201, 155, 0.16));
-  color: var(--pg-accent, #25c99b);
+  color: color-mix(in srgb, var(--pg-accent, #25c99b) 75%, var(--text));
   font-size: 12px;
   font-weight: 700;
   user-select: none;
@@ -203,7 +203,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 
 .pg-cs-chip-changed {
   border-color: var(--pg-accent, #25c99b);
-  color: var(--pg-accent, #25c99b);
+  color: color-mix(in srgb, var(--pg-accent, #25c99b) 75%, var(--text));
 }
 
 .pg-cs-chip-restart {
@@ -272,7 +272,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 
 .pg-cs-gear-active {
   border-color: var(--pg-accent, #25c99b);
-  color: var(--pg-accent, #25c99b);
+  color: color-mix(in srgb, var(--pg-accent, #25c99b) 75%, var(--text));
 }
 
 /* Phone top bar (<48rem / 768px) */
@@ -1000,7 +1000,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 .pg-cs-link-value {
   font-family: var(--pg-font-mono, monospace);
   font-size: 12px;
-  color: var(--pg-accent, #25c99b);
+  color: color-mix(in srgb, var(--pg-accent, #25c99b) 75%, var(--text));
   word-break: break-all;
   text-decoration: none;
 }
@@ -1067,7 +1067,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 /* Policy page status tints */
 .pg-cs-policy-read-read,
 .pg-cs-policy-field-applied {
-  color: var(--pg-accent, #25c99b);
+  color: color-mix(in srgb, var(--pg-accent, #25c99b) 75%, var(--text));
   border-color: var(--pg-accent, #25c99b);
 }
 
@@ -1338,9 +1338,10 @@ html[data-color-scheme="light"] { color-scheme: light; }
   .roam-view .pgc-picker-wrap, .roam-view .pgc-where-trigger { max-width: 100%; overflow-wrap: anywhere; }
   .roam-view .pgc-picker-popover { left: 50%; transform: translateX(-50%); width: min(20rem, 85vw); min-width: 0; }
   .roam-view .pgc-composer-footer { flex-wrap: wrap; }
-  .roam-frame :is(.pgc-start-composer, .pg-tr-composer, .pfp-tabs, .pg-cs-prefs, .gap-hub, [data-providers-suite], .pso-panel, .onb-panel, .onb-tour, .pg-cs-plugins-page) :is(button, input:not([type="checkbox"]), select, textarea),
+  .roam-frame :is(.pgc-start-composer, .pg-tr-composer, .pfp-tabs, .pg-cs-prefs, .gap-hub, [data-providers-suite], .pso-panel, .onb-panel, .onb-tour, .pg-cs-plugins-page, .gap-section, .gcs-palette, .gcs-keys, .gcs-search, .pg-cs-splits-root) :is(button, input:not([type="checkbox"]), select, textarea),
+  .roam-frame :is(.gap-check-label, .gap-step-link),
   .roam-frame .roam-inspector-bar select, .roam-frame .pg-cs-sheet-head button { min-height: 44px; }
-  .roam-frame :is(.pg-tr-composer, .pg-cs-prefs, .pg-cs-sheet-head, .pfp-tabs, .onb-header) button { min-width: 44px; }
+  .roam-frame :is(.pg-tr-composer, .pg-cs-prefs, .pg-cs-sheet-head, .pfp-tabs, .onb-header, .gap-section, .gcs-keys, .gcs-search, .pg-cs-splits-root) button { min-width: 44px; }
   .roam-frame .roam-panel input[type="search"], .roam-frame .onb-tab,
   .roam-frame .pgc-sidebar :is(button, .pgc-rail-link, .pgc-plain-row) { min-height: 44px; }
   .roam-frame .pgc-sidebar .pgc-icon-btn { min-width: 44px; }
@@ -1378,7 +1379,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 .roam-legacy-bar [hidden] { display: none; }
 .roam-legacy-inset { padding-left: 78px; }
 .roam-legacy-separator { color: var(--text-dim); }
-.roam-legacy-route[aria-current="page"] { background: var(--bg-hover); color: var(--accent); }
+.roam-legacy-route[aria-current="page"] { background: var(--bg-hover); color: color-mix(in srgb, var(--accent) 75%, var(--text)); }
 .roam-legacy-offline .roam-legacy-dot { background: var(--text-dim); }
-.roam-legacy-dirty { border-color: var(--accent); color: var(--accent); }
+.roam-legacy-dirty { border-color: var(--accent); color: color-mix(in srgb, var(--accent) 75%, var(--text)); }
 .roam-legacy-dirty .roam-legacy-dot { background: var(--warn, #f0c674); }

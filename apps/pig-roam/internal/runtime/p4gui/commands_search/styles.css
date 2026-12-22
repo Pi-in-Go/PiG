@@ -155,6 +155,11 @@
   text-overflow: ellipsis;
 }
 
+/* A path has no spaces to wrap at. */
+.gcs-result-title {
+  overflow-wrap: anywhere;
+}
+
 .gcs-item-sub,
 .gcs-result-snippet {
   font-size: 12px;

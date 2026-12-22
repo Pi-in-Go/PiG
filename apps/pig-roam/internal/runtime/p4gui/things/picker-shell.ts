@@ -109,6 +109,8 @@ export interface PickerShellProps {
   readonly data?: DataAttrs;
   readonly mount?: HTMLElement;
   readonly content: (close: () => void) => Node;
+  /** Told when the popup closed. */
+  readonly onClosed?: () => void;
 }
 
 export function PickerShell({
@@ -118,6 +120,7 @@ export function PickerShell({
   data,
   mount,
   content,
+  onClosed,
 }: PickerShellProps): HTMLElement {
   const wrap = el("div", { className: "pt-picker-wrap" });
   const trigger = el("button", {
@@ -144,6 +147,7 @@ export function PickerShell({
       s.close();
     }
     trigger.setAttribute("aria-expanded", "false");
+    onClosed?.();
   };
 
   trigger.addEventListener("click", () => {
@@ -179,6 +183,7 @@ export function PickerShell({
       if ((ev as KeyboardEvent).key === "Escape") {
         ev.stopPropagation();
         close();
+        trigger.focus();
       }
     });
     wrap.appendChild(popup);

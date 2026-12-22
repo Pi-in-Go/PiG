@@ -1,0 +1,218 @@
+# earendil-works/pi 8c9aa787aa4c4f57491f692a10b56f9bd355732b
+agent-to-agent/api local:network local:store remote:inbox remote:network-in-effect thing:messages
+agent-to-agent/plugin agent-to-agent
+agent-to-agent/rpc A2AStore.forget A2AStore.inboxOf A2AStore.owedTo A2AStore.owes A2AStore.placed A2AStore.replied A2AStore.sent A2AStore.setInbox A2AStore.started A2AStore.unreplied MessagesKind.answer MessagesKind.list MessagesKind.send MessagesKind.stop MessagesKind.switchTool SessionInbox.setInbox
+agent-to-agent/slot selection:network-sessions
+agent-to-agent/tool brokerTools:answer brokerTools:list brokerTools:send brokerTools:stop inboxTool:inbox
+auth/api local:credential-sign-ins remote:credential-sign-in route:callback
+auth/http GET:callback
+auth/plugin auth
+auth/rpc CredentialSignIn.answer CredentialSignIn.cancel CredentialSignIn.start CredentialSignIns.adopt CredentialSignIns.answer CredentialSignIns.cancel CredentialSignIns.hold CredentialSignIns.start
+auth/slot registry:credential-flows registry:oauth-returns
+auth/view component:sign-in-form component:sign-in-press
+backup/api local:catch-up local:deletions local:device local:onboarding local:server local:store local:uploads remote:list remote:session thing:backup
+backup/command backup-list backup-machines backup-restore
+backup/plugin backup
+backup/rpc BackupKindV1.backupsIn BackupKindV1.isNew BackupKindV1.restore BackupKindV1.setEnabled BackupKindV1.setTarget BackupKindV4.cancelRestore BackupStore.forget BackupStore.has BackupStore.report BackupStore.setEnabled BackupStore.setTarget BackupStore.track BackupsList.more CatchUp.failed CatchUp.forget CatchUp.pending CatchUp.reported CatchUp.settle Deletions.deleted Onboarding.backupsIn Onboarding.cancelRestore Onboarding.isNew Onboarding.restore ServerBackup.upload SessionBackup.abort SessionBackup.append SessionBackup.begin SessionBackup.describe SessionBackup.finish SessionBackup.report Uploads.abort Uploads.append Uploads.begin Uploads.describe Uploads.drain Uploads.finish
+backup/slot registry:restore-carry-overs registry:targets selection:live-sessions
+backup/view component:restore-backup
+canvas/api local:here local:motion local:store remote:text-view remote:viewer thing:board
+canvas/command fit redo undo zoom-in zoom-out zoom-reset
+canvas/event BoardMotion.motion entry:send
+canvas/plugin canvas
+canvas/rpc BoardKindV1.add BoardKindV1.clear BoardKindV1.erase BoardKindV1.point BoardKindV1.readSnapshot BoardKindV1.removeSnapshot BoardKindV1.reorder BoardKindV1.restyle BoardKindV1.retext BoardKindV1.send BoardKindV1.sketch BoardKindV1.takeSnapshot BoardKindV1.transform BoardKindV2.change BoardKindV2.listSnapshots BoardKindV2.readItems BoardKindV3.restore BoardMotion.send BoardViewer.leave BoardViewer.look BoardsHere.leave BoardsHere.look CanvasStore.add CanvasStore.change CanvasStore.clear CanvasStore.drop CanvasStore.erase CanvasStore.restore CanvasStore.textOf
+canvas/slot pageSlot:camera pageSlot:undo
+canvas/tool change:change draw:draw erase:erase make:make read:read view:view
+canvas/view view:board
+chrome/command apply-plugins home language me plugins restart-server sign-out switch-app text-bigger text-reset text-smaller theme
+chrome/plugin chrome
+chrome/slot pageSlot:source-notice preference:language preference:theme registry:host-keeps-sign-in registry:host-needs-separate-bar registry:host-phone-rail
+chrome/view app:plugins component:app-tiles component:person-initial component:title-bar-item component:title-bar-title component:title-bar-view modalRoute:me
+coding/api local:starter-store workspace:project
+coding/command archive-project close-side-panel delete-project hide-sidebar hide-things new-project new-session new-thing open-inbox open-row-menu pin-session rename-project restore-project settings show-all-things show-content show-sidebar unpin-session
+coding/plugin coding
+coding/rpc StarterStore.decide
+coding/slot mark:pinned pageSlot:area pageSlot:rail-fold pageSlot:rail-level pageSlot:rail-reached pageSlot:rail-started pageSlot:rail-width pageSlot:sidebar pageSlot:sidebar-collapsed registry:rail-actions registry:rail-rows registry:rail-sections selection:pinned-sessions sidePart:session-settings
+coding/tool make:make
+coding/view app:app component:rail-foot-view component:rail-row-view component:rail-view component:screen-title component:session-frame component:session-here component:session-strip-view component:start-composer view:project
+commands/api remote:pi-keys remote:pi-keys-file
+commands/command log-keys open
+commands/plugin commands
+commands/slot preference:keys registry:menu-opener
+commands/view component:command-group component:command-item component:command-result-content component:menu-button
+context/api thing:tools
+context/plugin context
+context/rpc ContextToolsKind.configure ContextToolsKind.switchTool
+context/tool config:config configure:configure handoffTool:handoff historyRead:read historySearch:search make:make switchOne:switch
+control/api local:plugin-lists local:sources local:sources-store remote:agent-plugins remote:plugins thing:tools
+control/command apply config config-check plugin-cancel plugin-check-updates plugin-install plugin-list plugin-look-up plugin-new plugin-remove plugin-retry plugin-sources plugin-switch plugin-update stop
+control/plugin control
+control/rpc AgentPlugins.errors AgentPluginsV3.apply AgentPluginsV3.config AgentPluginsV3.restart AgentPluginsV4.list AgentPluginsV4.switch AgentPluginsV5.checkUpdates AgentPluginsV5.install AgentPluginsV5.removeSource AgentPluginsV5.retrySource AgentPluginsV5.sources AgentPluginsV5.update AgentPluginsV7.new AgentPluginsV9.howStarted ControlPluginsV10.cancel ControlPluginsV11.changes ControlPluginsV4.apply ControlPluginsV4.details ControlPluginsV4.file ControlPluginsV4.more ControlPluginsV4.restart ControlPluginsV4.topics ControlPluginsV6.switch ControlPluginsV7.checkUpdates ControlPluginsV7.install ControlPluginsV7.lookUp ControlPluginsV7.removeSource ControlPluginsV7.retrySource ControlPluginsV7.setAutomatic ControlPluginsV7.update ControlPluginsV9.recheck PluginToolsKind.switchTool SOURCE_METHODS.cancel SOURCE_METHODS.checkUpdates SOURCE_METHODS.install SOURCE_METHODS.lookUp SOURCE_METHODS.removeSource SOURCE_METHODS.retrySource SOURCE_METHODS.setAutomatic SOURCE_METHODS.update SourcesObject.add SourcesObject.list SourcesStore.checked SourcesStore.forget SourcesStore.ran SourcesStore.setAutomatic SourcesStore.updates
+control/tool applyTool:apply configTool:config errorsTool:errors listTool:list newTool:new restartTool:restart sourceTools:check_updates sourceTools:install sourceTools:remove sourceTools:retry sourceTools:sources sourceTools:update switchTool:switch
+debug/api local:followed-tasks remote:session-debug
+debug/plugin debug
+debug/rpc SessionDebug.conversation SessionDebug.entry SessionDebug.inspect SessionDebug.overview SessionDebug.steps
+debug/slot sidePart:session-info
+docs/api remote:docs thing:tools
+docs/plugin docs
+docs/rpc Docs.list Docs.outline Docs.read
+docs/tool listTool:list readTool:read
+environments/api interface:machine local:keeper local:machine-rows remote:machines thing:this-device
+environments/plugin environments
+environments/rpc MachineKeeper.forget MachineKeeper.home MachineKeeper.place MachineKeeper.reconnect MachineKeeper.scratch
+environments/slot registry:connections registry:envs registry:fetches registry:hosts registry:machine-settings-parts registry:processes registry:uploads
+files/api local:attach-slots local:file-changes local:folder-rows local:place-folders-of remote:file remote:files remote:folder route:download route:page route:upload
+files/command browse
+files/http GET:download/:workspace/:machine/* GET:page/:workspace/:machine/* PUT:upload/:workspace/:machine/*
+files/plugin files
+files/rpc AttachSlots.issue AttachSlots.take FileChanges.tell FileShown.refresh Files.attach Files.complete Files.download Files.entry Files.folder Files.info Files.makeFolder Files.nearestFolder Files.page Files.read Files.refresh Files.search Files.upload FolderListing.more FolderListing.refresh FolderRows.refresh
+files/slot pageSlot:asked-line pageSlot:conversation-spots pageSlot:show-hidden registry:place-folders registry:types registry:viewers sidePart:file sidePart:pane
+files/view component:file-links component:file-picker component:folder-picker
+git/plugin git
+harness/api interface:agent-tools local:shows remote:shown-things thing:codemode thing:places
+harness/event ShownThings.shownPart Shows.shown Shows.shownPart
+harness/plugin harness
+harness/rpc CodemodeKind.configure CodemodeKind.switchCodemode CodemodeKind.switchTool PlacesToolsKind.switchTool PlacesToolsKindV2.switchTool Shows.show Shows.showPart toolSwitches.switchTool
+harness/slot registry:held registry:interface-parts registry:kind-tools registry:parts registry:plugins registry:session registry:session-settings registry:settings
+harness/tool addMemberTool:add-member archiveTool:archive archivedTool:archived askElevationTool:ask-elevation askTool:ask candidatesTool:candidates config:config configure:configure dropElevationTool:drop-elevation groupTool:group groupsTool:groups hideTool:hide inviteLinkTool:invite-link inviteTool:invite invitesTool:invites make:make makeGroupTool:make-group moveTool:move openTool:open previewInviteTool:preview-invite previewMoveTool:preview-move previewPrivateTool:preview-private removeGroupTool:remove-group removeMemberTool:remove-member removeTool:remove renameGroupTool:rename-group renameTool:rename replyExtension:reply requestSchemaTool:request-schema requestThingTool:request requestsTool:requests restoreTool:restore revokeInviteTool:revoke-invite rolesTool:roles setPrivateTool:set-private setRoleExtraTool:set-role-extra setRoleTool:set-role showThingsTool:show-things switchOne:switch switchesTools:config switchesTools:make switchesTools:switch things:things unsetRoleTool:unset-role withdrawTool:withdraw workspaces:workspaces
+home/plugin home
+home/slot pageSlot:intro-seen registry:parts
+home/view app:app component:act component:building-logo component:global-things-of component:hero component:mark-flight component:mini component:provider-choice component:provider-square component:slot-square component:square-group component:thing-square
+host-bridge/command pi-look-up
+host-bridge/plugin host-bridge
+host-bridge/slot registry:drag-mentions
+html-widgets/api local:open-frames local:store remote:frame route:frame thing:widget
+html-widgets/event entry:send
+html-widgets/http GET:frame/:workspace/:widget/:version
+html-widgets/plugin html-widgets
+html-widgets/rpc OpenFrames.answer OpenFrames.closed OpenFrames.present OpenFrames.run OpenFrames.seen WidgetFrame.answer WidgetFrame.closed WidgetFrame.present WidgetFrame.seen WidgetKind.changeState WidgetKind.edit WidgetKind.frame WidgetKind.readVersion WidgetKind.report WidgetKind.run WidgetKind.send WidgetKind.writeVersion WidgetsStore.changeState WidgetsStore.clear WidgetsStore.edit WidgetsStore.read WidgetsStore.report WidgetsStore.write
+html-widgets/tool changeState:change-state edit:edit errors:errors frames:frames make:make read:read run:run state:state write:write
+html-widgets/view view:widget
+layout/command close next-tab previous-tab select-all split-down split-right tab zoom
+layout/plugin layout
+layout/view component:panes component:tab component:tab-bar component:tab-menu
+markdown-documents/api local:store thing:document
+markdown-documents/event entry:comments
+markdown-documents/plugin markdown-documents
+markdown-documents/rpc DocumentKind.readText DocumentKind.writeText DocumentKindV1.edit DocumentKindV1.readVersion DocumentKindV1.send DocumentKindV1.writeVersion DocumentKindV2.saveUrl DocumentsStore.clear DocumentsStore.newest
+markdown-documents/slot pageSlot:comment-drafts pageSlot:editing
+markdown-documents/tool edit:edit make:make read:read write:write
+markdown-documents/view view:document
+mcp/api local:connection local:file-board local:file-credentials local:file-reporters local:files-store local:sign-ins local:store remote:file-auth remote:file-report remote:file-status remote:settings-servers thing:files thing:server
+mcp/event request:sign-in
+mcp/plugin mcp
+mcp/rpc FileBoard.put McpConnection.call McpConnection.challenge McpConnection.reconnect McpFileAuth.token McpFileAuth.unauthorized McpFileCredentials.challenge McpFileCredentials.drop McpFileCredentials.keep McpFileCredentials.token McpFileCredentials.unauthorized McpFileReport.report McpFilesKind.signIn McpFilesKind.signOut McpFilesKind.startSignIn McpFilesKindV1.set McpFilesStore.addPending McpFilesStore.clear McpFilesStore.dropSignIn McpFilesStore.forget McpFilesStore.set McpFilesStore.setSignIn McpFilesStore.withSignIns McpServerV1.call McpServerV1.reconnect McpServerV1.setTransport McpServerV2.signIn McpServerV2.signOut McpServerV2.startSignIn McpServerV5.setAlias McpSignIns.deleted McpSignIns.drop McpSignIns.followSource McpSignIns.keep McpSignIns.make McpSignIns.makeWithSource McpSignIns.setAlias McpSignIns.setTransport McpStore.clear McpStore.dropToken McpStore.forget McpStore.ids McpStore.make McpStore.recover McpStore.setAlias McpStore.setToken McpStore.setTransport
+mcp/slot registry:sign-in-sources
+mcp/tool askSignIn:ask-sign-in config:config configure:configure make:make reconnect:reconnect
+mentions/api local:expansion remote:mentions
+mentions/plugin mentions
+mentions/rpc Expansion.expand Mentions.check
+mentions/slot registry:expanders registry:slash-rewrites registry:types
+model-tools/api local:store thing:tools
+model-tools/plugin model-tools
+model-tools/rpc ModelToolsKind.switchTool ModelToolsStore.remove ModelToolsStore.set ModelToolsStore.switchTool
+model-tools/tool classifyTool:classify config:config imagesTool:generate-images make:make modelsTool:models switchOne:switch
+onboarding/api local:store remote:tracks
+onboarding/command end-tour next-step previous-step
+onboarding/plugin onboarding
+onboarding/rpc Onboarding.finish Onboarding.open Onboarding.reach OnboardingStore.finish OnboardingStore.opened OnboardingStore.reach OnboardingStore.workspaceOf
+onboarding/view app:app component:show-around
+ports/api local:machine-ports remote:forwards-on thing:forwards
+ports/plugin ports
+ports/rpc PortsKind.close PortsKind.closePort PortsKind.forwardPort PortsKind.forwardsOn PortsKind.open PortsKind.setPublic PortsKind.switchTool
+ports/slot registry:carriers
+ports/tool closeTool:close listTool:list openTool:open
+preferences/api local:store remote:mine
+preferences/plugin preferences
+preferences/rpc MyPreferences.set PreferenceStore.set
+preferences/slot registry:declarations registry:profile-rows registry:sections registry:views
+preferences/view component:choice
+prompt/api local:agents-files-at local:agents-files-store local:skills-at local:skills-store local:store local:templates-at local:templates-store remote:agents-files-list remote:skills-list remote:templates-list thing:agents-files thing:instructions thing:skills thing:templates
+prompt/plugin prompt
+prompt/rpc AgentsFilesKind.set AgentsFilesStore.clear AgentsFilesStore.set InstructionsKind.set PromptStore.clear PromptStore.set SkillsKind.set Store.clear Store.set TemplatesKind.set
+prompt/slot pageSlot:instructions-saves
+prompt/tool makeAgentsFiles:make makeInstructions:make makeSkills:make makeTemplates:make readAgentsFiles:config readInstructions:read readSkills:config readTemplates:config setAgentsFiles:configure setSkills:configure setTemplates:configure writeInstructions:write
+providers/api interface:model-provider local:model-provider-account local:model-providers local:models-keeper local:provider-catalog local:provider-model-rows local:provider-setup local:provider-variables local:session-model-set remote:keys remote:model-provider-models remote:model-provider-prompt-cache remote:session-models remote:worker-definitions thing:amazon-bedrock thing:ant-ling thing:anthropic thing:azure thing:baseten thing:cerebras thing:cloudflare-ai-gateway thing:cloudflare-workers-ai thing:compatible thing:deepseek thing:fireworks thing:github-copilot thing:google thing:google-vertex thing:groq thing:huggingface thing:kimi-coding thing:meta thing:minimax thing:minimax-cn thing:mistral thing:moonshotai thing:moonshotai-cn thing:nvidia thing:openai thing:openai-codex thing:opencode thing:opencode-go thing:openrouter thing:qwen-token-plan thing:qwen-token-plan-cn thing:qwen-token-plan-individual thing:qwen-token-plan-individual-cn thing:radius thing:together thing:typesafe thing:vercel-ai-gateway thing:xai thing:xiaomi thing:xiaomi-token-plan-ams thing:xiaomi-token-plan-cn thing:xiaomi-token-plan-sgp thing:zai thing:zai-coding-cn
+providers/command change-model thinking-level
+providers/plugin providers
+providers/rpc CONFIG_METHODS.model CONFIG_METHODS.replaceConfig CONFIG_METHODS.setConnection CONFIG_METHODS.setHeader CONFIG_METHODS.setModel CONFIG_METHODS.setOverride CONFIG_METHODS.signInAt ModelProviderAccount.bound ModelProviderAccount.definition ModelProviderAccount.model ModelProviderAccount.refresh ModelProviderStore.authorize ModelProviderStore.catalogAuth ModelProviderStore.create ModelProviderStore.createConnected ModelProviderStore.createKept ModelProviderStore.device ModelProviderStore.logins ModelProviderStore.ownerValues ModelProviderStore.placeOf ModelProviderStore.remove ModelProviderStore.replace ModelProviderStore.replaceConfig ModelProviderStore.request ModelProviderStore.saveCatalog ModelProviderStore.setConnection ModelProviderStore.setHeader ModelProviderStore.setHeaderValue ModelProviderStore.setKeyValue ModelProviderStore.setModel ModelProviderStore.setOverride ModelProviderStore.setPromptCache ModelProviderStore.settle ModelProviderStore.settleKept ModelProviderStore.signInAt ModelProviderV1.authorize ModelProviderV1.signInAgain ModelProviderV3.refreshModels ModelProviderV4.setPromptCache ProviderCatalog.refresh ProviderKeys.setHeader ProviderKeys.setKey ProviderKeys.values ProviderVariables.read SessionModels.definition SessionModels.list SessionModels.typed WorkerDefinitions.definition builtInModelProvider.model builtInModelProvider.replaceConfig builtInModelProvider.setConnection builtInModelProvider.setHeader builtInModelProvider.setModel builtInModelProvider.setOverride builtInModelProvider.signInAt
+providers/slot pageSlot:recent-providers registry:code registry:model-definitions registry:model-provider-types registry:typed-models
+providers/tool configTools:config configTools:configure modelsTool:models
+providers/view component:model-choices component:model-commands component:model-picker component:models-refreshed-row component:models-row component:prompt-cache-settings component:provider-mark component:thinking-choices
+public-address/api local:store thing:address
+public-address/plugin public-address
+public-address/rpc PublicAddressKind.change PublicAddressStore.change
+public-address/tool config:config configure:configure
+radius/api local:account-sign-in local:api local:channels local:credential local:device-agent local:device-forwards local:holder local:mcp-sync local:models-offered local:provider-sync local:remote local:reported-access local:store local:sync remote:machines remote:my-link remote:targets remote:this-device thing:account thing:machine thing:models
+radius/command radius-login radius-logout radius-open radius-pis radius-status
+radius/plugin radius
+radius/rpc DeviceForwardsStore.close DeviceForwardsStore.open DeviceForwardsStore.setPublic McpSync.gone McpSync.setOn McpSync.writeSwitch ProviderSync.gone ProviderSync.setOn ProviderSync.writeSwitch RadiusAccount.replaceDevice RadiusAccount.setDevice RadiusAccountSignIn.adopt RadiusAccountSignIn.carried RadiusAccountSignIn.carriedHeld RadiusAccountSignIn.signIn RadiusAccountSignIn.signOut RadiusAccountSignIn.startCommandSignIn RadiusAccountSignIn.token RadiusAccountV1.addMachine RadiusAccountV1.cancel RadiusAccountV1.setModels RadiusAccountV1.setSync RadiusAccountV1.signIn RadiusAccountV1.signOut RadiusAccountV2.setTools RadiusAccountV3.setRemote RadiusAccountV4.signInWith RadiusAccountV5.setModels RadiusAccountV7.enroll RadiusAccountV8.setRemoteName RadiusApi.enroll RadiusApi.list RadiusApi.remove RadiusChannels.forget RadiusChannels.target RadiusCredential.authorize RadiusCredential.credential RadiusCredential.credentialHeld RadiusCredential.settle RadiusCredential.signIn RadiusCredential.signOut RadiusDeviceAgent.disable RadiusDeviceAgent.enable RadiusDeviceAgent.read RadiusDeviceAgent.replace RadiusMachines.remove RadiusModelsOffered.definition RadiusModelsOffered.refresh RadiusRemote.setName RadiusRemote.setOn RadiusStore.clear RadiusStore.report RadiusStore.set RadiusSync.add RadiusSync.gone RadiusSync.made RadiusSync.setOn RadiusSync.wake RadiusSync.writeSwitch RadiusTargets.target RadiusThisDevice.replaceDevice RadiusThisDevice.setDevice
+radius/slot registry:access
+radius/view component:mark component:sign-in
+runner/plugin runner
+search/api local:index remote:feed remote:history remote:sessions
+search/command messages
+search/plugin search
+search/rpc SearchFeed.bookmark SearchFeed.index SearchFeed.trim SearchHistory.search SearchIndex.bookmark SearchIndex.history SearchIndex.index SearchIndex.matches SearchIndex.matchingSessions SearchIndex.remove SearchIndex.trim SearchIndex.visibleMatches SessionSearch.search
+secrets/api interface:vault local:encrypted-value-store local:file-provisioner local:secrets local:vault-carry-over local:vault-migration remote:recovery remote:vault-settings thing:file thing:macos-keychain thing:settings
+secrets/plugin secrets
+secrets/rpc EncryptedValueStore.adopt EncryptedValueStore.advance EncryptedValueStore.discard EncryptedValueStore.dropSource EncryptedValueStore.insert EncryptedValueStore.move EncryptedValueStore.read EncryptedValueStore.registerKey EncryptedValueStore.remove EncryptedValueStore.replace EncryptedValueStore.vaultSelection FileVaultProvisioner.provision Secrets.get Secrets.keepOnly Secrets.put Secrets.remove Secrets.replace Secrets.seal Secrets.stageRecoveryKey Secrets.unseal Secrets.unstageRecoveryKey VaultCarryOver.attempt VaultMigration.cancel VaultMigration.finish VaultMigration.prepare VaultMigration.status VaultMigration.switchVault VaultRecovery.recoveryKey VaultSettings.change VaultSettings.inventory
+secrets/slot registry:backends
+secrets/view component:recovery-key-row
+sessions/api local:defaults-store local:facts-publisher local:followed-conversation local:given-rows local:here-rows local:place-folders local:presences local:session-of local:store remote:agent-conversation remote:agent-things remote:control remote:conversation-choice remote:deliveries remote:here remote:own-agent remote:presence remote:recent-folders remote:start thing:agent thing:defaults workspace:session
+sessions/command archive change-location default-location default-model default-thinking delete make-default move rename restore switch
+sessions/event entry:chat
+sessions/plugin sessions
+sessions/rpc AgentConversation.abort AgentConversation.cancelCompaction AgentConversation.compact AgentConversation.entries AgentConversation.image AgentConversation.submit AgentConversation.take AgentConversation.withdraw AgentKindV1.moveLocation AgentKindV1.setCompaction AgentKindV1.setModel AgentKindV4.addAgent AgentKindV4.archiveAgent AgentKindV4.setMain AgentKindV4.setTools AgentStore.addAgent AgentStore.archive AgentStore.insert AgentStore.moveLocation AgentStore.named AgentStore.remember AgentStore.remove AgentStore.report AgentStore.setCompaction AgentStore.setMain AgentStore.setModel AgentStore.setTools DefaultsStore.remove DefaultsStore.set DefaultsStore.setFields FactsPublisher.publish OwnAgent.archive OwnAgent.name OwnAgent.report QuestionDeliveries.deliver RequestDeliveriesV3.main SessionControl.answer SessionControl.send SessionControl.stop SessionDefaultsKindV1.setFields
+sessions/slot mark:read-at pageSlot:deleting pageSlot:moving registry:removed
+sessions/tool archiveOwnTool:archive editDefaults:configure editSession:configure makeDefaults:make makeSession:make readDefaults:config readSession:config
+sessions/view component:conversation-picker component:first-login component:location-command component:location-page component:location-picker component:make-default-command component:place-defaults-commands component:place-page component:session-commands component:session-location component:session-mark
+shell-env/api local:env
+shell-env/plugin shell-env
+shell-env/slot registry:followers
+sign-in/api local:device-links local:flow local:sign-ins remote:mine remote:people
+sign-in/command owner-link
+sign-in/http device-link:GET:/ device-link:GET:/link.css device-link:POST:/ owner:GET:/ owner:GET:/link.css owner:POST:/
+sign-in/plugin sign-in
+sign-in/rpc DeviceLinks.forget DeviceLinks.mint DeviceLinks.redeem MySignIns.linkDevice MySignIns.more MySignIns.revoke PeopleSignIns.endSignIns SignInFlow.complete SignInFlow.identify SignInFlow.personOf SignInFlow.revokeIdentity SignInFlow.syncPeople SignIns.issue SignIns.revoke SignIns.revokeOf SignIns.urlToken SignIns.verify
+sign-in/slot registry:providers registry:relayed-identities
+sign-in/view component:sign-in-another-device
+ssh/api local:access local:host-key-rows local:run-rows local:store remote:config-hosts remote:draft remote:targets thing:host
+ssh/plugin ssh
+ssh/rpc SshAccess.adopt SshAccess.change SshAccess.changeSignIn SshAccess.create SshAccess.dropStaged SshAccess.forget SshAccess.prepare SshAccess.prepareServed SshAccess.report SshAccess.stageCarried SshAccess.stageKey SshAccess.stageManagedKey SshAccess.stagePassword SshAccess.stale SshAccess.test SshConfigHosts.list SshDraft.stageKey SshDraft.stageManagedKey SshDraft.stagePassword SshDraft.test SshHostV1.setAddress SshHostV2.setAddress SshHostV2.setSignIn SshStore.clear SshStore.set SshTargets.target
+subagents/api local:switches-store thing:tools
+subagents/command switch
+subagents/event awaited quiet
+subagents/plugin subagents
+subagents/rpc SubagentToolsKind.set SubagentToolsKind.switchTool SubagentToolsStore.clear SubagentToolsStore.set SubagentToolsStore.switchTool
+subagents/slot pageSlot:reveal sidePart:pane
+subagents/tool config:config make:make subagentTools:answer subagentTools:list subagentTools:send subagentTools:spawn subagentTools:stop subagentTools:update switchOne:switch
+subagents/view component:bar component:conversation-commands
+terminals/api local:host local:kept-rows local:screen-rows local:store remote:machine-terminals remote:terminal-tools remote:terminals route:attach thing:tools
+terminals/command new open paste
+terminals/http WS:attach/:session/:terminal
+terminals/plugin terminals
+terminals/rpc KeptRows.kill MachineTerminals.kill TerminalTools.capture TerminalTools.close TerminalTools.cursor TerminalTools.list TerminalTools.open TerminalTools.read TerminalTools.send Terminals.attach Terminals.close Terminals.open Terminals.rename Terminals.resize Terminals.theme TerminalsStore.beginCall TerminalsStore.clear TerminalsStore.dropCall TerminalsStore.endCall TerminalsStore.insert TerminalsStore.remove TerminalsStore.rename TerminalsStore.setEnded TerminalsStore.setKept TerminalsStore.setReadAt
+terminals/slot pageSlot:list-width registry:running sidePart:pane
+terminals/tool captureTool:capture closeTool:close listTool:list openTool:open readTool:read sendTool:send
+things/command copy-link invite-link share
+things/plugin things
+things/slot registry:public-address-parts registry:share-parts
+things/view component:qr-code component:request-browser component:settings-detail-sheet component:target-commands component:thing-settings-pane component:titled-page component:workspace-settings-pane
+tools/api local:coding-store thing:coding
+tools/plugin tools
+tools/rpc CodingToolsKind.configure CodingToolsKind.switchTool CodingToolsKindV1.switchTool CodingToolsStore.configure CodingToolsStore.remove CodingToolsStore.set CodingToolsStore.switchTool
+tools/tool config:config configure:configure make:make switchOne:switch
+transcript/api remote:chat-member
+transcript/command chat-mode compact detail queue send send-other stop stop-run
+transcript/event entry:elevation-ended entry:reply entry:request entry:request-status
+transcript/plugin transcript
+transcript/slot pageSlot:chat-mode pageSlot:draft pageSlot:drafts pageSlot:steps-shown-in-areas pageSlot:uploads preference:detail registry:composer-parts registry:entry-renderers registry:session-parts registry:tool-cards sidePart:note sidePart:steps sidePart:summary
+transcript/view component:answer-foot component:attach-drop component:composer component:composer-footer-view component:entry-link component:message-mention component:path-chip component:sender-line component:session-commands component:session-composer component:thing-item component:transcript component:transcript-column component:transcript-dock component:working-mark view:session
+translations/plugin translations
+vcs/api local:store remote:review thing:tools
+vcs/event entry:comments
+vcs/plugin vcs
+vcs/rpc CommentsStore.add CommentsStore.clear CommentsStore.edit CommentsStore.get CommentsStore.list CommentsStore.open CommentsStore.remove CommentsStore.setThread Vcs.comment Vcs.edit Vcs.files Vcs.list Vcs.patch Vcs.remove Vcs.reply Vcs.resolve Vcs.send Vcs.stack
+vcs/slot registry:backends sidePart:changes
+vcs/tool commentTool:comment commentsTool:comments replyTool:reply resolveTool:resolve

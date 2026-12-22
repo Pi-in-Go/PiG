@@ -12,6 +12,7 @@ import {
   el,
   errorTextOf,
   isAuthRefusal,
+  keepFocus,
   replaceAll,
   validateMessageBody,
   validateSessionId,
@@ -37,6 +38,8 @@ export function createMessagesPanel(
   let sending = false;
   let busyExchange: string | null = null;
   let authLocked = false;
+  // Counts the starts and ends of changes: a list asked for before the latest one is out of date.
+  let changes = 0;
   let errorText = "";
   let statusText = "";
   let sessions: A2ASession[] = [];
@@ -128,7 +131,16 @@ export function createMessagesPanel(
     return li;
   };
 
-  const paint = () => {
+  // A list that arrived meanwhile may show the message already.
+  const addMessage = (added: A2AMessage) => {
+    if (!messages.some((m) => m.id === added.id)) messages.push(added);
+  };
+
+  const paint = keepFocus(root, [
+    "data-ga2a-to-input", "data-ga2a-from-input", "data-ga2a-mode-select", "data-ga2a-body-input",
+    "data-ga2a-send-btn", "data-ga2a-pick-session", "data-ga2a-reply-input", "data-ga2a-answer-btn",
+    "data-ga2a-stop-btn", "data-ga2a-refresh",
+  ], () => {
     if (disposed) return;
 
     const head = el("div", "ga2a-head");
@@ -271,7 +283,7 @@ export function createMessagesPanel(
     }
 
     replaceAll(root, ...children);
-  };
+  });
 
   const sendMessage = async () => {
     if (authLocked || sending) return;
@@ -290,6 +302,7 @@ export function createMessagesPanel(
       return;
     }
     sending = true;
+    changes++;
     errorText = "";
     statusText = "";
     paint();
@@ -301,7 +314,7 @@ export function createMessagesPanel(
         mode: draftMode,
       });
       if (disposed) return;
-      messages.push(res.message);
+      addMessage(res.message);
       draftBody = "";
       statusText = msg.sentStatus(res.as, toCheck.value);
     } catch (err) {
@@ -313,6 +326,7 @@ export function createMessagesPanel(
       }
     } finally {
       sending = false;
+      changes++;
       paint();
     }
   };
@@ -328,6 +342,7 @@ export function createMessagesPanel(
       return;
     }
     busyExchange = exchangeId;
+    changes++;
     errorText = "";
     statusText = "";
     paint();
@@ -343,7 +358,7 @@ export function createMessagesPanel(
           break;
         }
       }
-      messages.push(res.message);
+      addMessage(res.message);
       replyDrafts.delete(exchangeId);
       statusText = msg.answeredStatus(exchangeId);
     } catch (err) {
@@ -355,6 +370,7 @@ export function createMessagesPanel(
       }
     } finally {
       busyExchange = null;
+      changes++;
       paint();
     }
   };
@@ -362,6 +378,7 @@ export function createMessagesPanel(
   const stopExchange = async (exchangeId: string) => {
     if (authLocked || busyExchange) return;
     busyExchange = exchangeId;
+    changes++;
     errorText = "";
     statusText = "";
     paint();
@@ -382,6 +399,7 @@ export function createMessagesPanel(
       }
     } finally {
       busyExchange = null;
+      changes++;
       paint();
     }
   };
@@ -392,8 +410,13 @@ export function createMessagesPanel(
     errorText = "";
     paint();
     try {
-      const res = await api.list(draftFrom.trim() || undefined);
-      if (disposed) return;
+      let res;
+      let asked;
+      do {
+        asked = changes;
+        res = await api.list(draftFrom.trim() || undefined);
+        if (disposed || authLocked) return;
+      } while (asked !== changes);
       sessions = [...res.sessions];
       messages = [...res.messages];
     } catch (err) {

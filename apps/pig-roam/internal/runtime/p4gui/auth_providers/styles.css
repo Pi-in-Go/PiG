@@ -167,7 +167,7 @@
 
 .gap-btn-primary {
   background: var(--accent, #2f81f7);
-  color: #ffffff;
+  color: var(--on-accent, #ffffff);
   border-color: transparent;
 }
 
@@ -207,7 +207,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--accent, #2f81f7);
+  color: color-mix(in srgb, var(--accent, #2f81f7) 75%, var(--text));
   text-decoration: none;
 }
 

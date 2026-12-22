@@ -2,6 +2,7 @@ package harness
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -132,30 +133,32 @@ type StreamEvent struct {
 
 // RunRequest configures a single JSON-streaming turn against a pig* binary.
 type RunRequest struct {
-	RunID         string
-	HarnessID     string
-	BinaryPath    string
-	Prompt        string
-	CWD           string
-	SessionPath   string
-	Model         string
-	ThinkingLevel string
-	ExtraArgs     []string
-	FileArgs      []string // validated local paths passed as @<path> after "--" for PiG multimodal/file args
-	Interactive   bool     // when true, keep stdin open for interactive_response and steer lines (omit --no-stdin)
+	RunID          string
+	ConversationID string // validated durable destination, never a CLI argument
+	HarnessID      string
+	BinaryPath     string
+	Prompt         string
+	CWD            string
+	SessionPath    string
+	Model          string
+	ThinkingLevel  string
+	ExtraArgs      []string
+	FileArgs       []string // validated local paths passed as @<path> after "--" for PiG multimodal/file args
+	Interactive    bool     // when true, keep stdin open for interactive_response and steer lines (omit --no-stdin)
 }
 
 // RunInfo describes an active, backgrounded, or recently completed harness run.
 type RunInfo struct {
-	ID           string `json:"id"`
-	Label        string `json:"label"`
-	Kind         string `json:"kind"` // "agent"
-	Harness      string `json:"harness"`
-	CWD          string `json:"cwd,omitempty"`
-	Status       string `json:"status"` // "running", "done", "failed", "cancelled"
-	Backgrounded bool   `json:"backgrounded"`
-	StartedAt    string `json:"startedAt"`
-	EndedAt      string `json:"endedAt,omitempty"`
+	ID             string `json:"id"`
+	ConversationID string `json:"conversationId,omitempty"`
+	Label          string `json:"label"`
+	Kind           string `json:"kind"` // "agent"
+	Harness        string `json:"harness"`
+	CWD            string `json:"cwd,omitempty"`
+	Status         string `json:"status"` // "running", "done", "failed", "cancelled"
+	Backgrounded   bool   `json:"backgrounded"`
+	StartedAt      string `json:"startedAt"`
+	EndedAt        string `json:"endedAt,omitempty"`
 }
 
 type activeRun struct {
@@ -497,13 +500,14 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 	}
 	ar := &activeRun{
 		info: RunInfo{
-			ID:        runID,
-			Label:     label,
-			Kind:      "agent",
-			Harness:   req.HarnessID,
-			CWD:       req.CWD,
-			Status:    "running",
-			StartedAt: time.Now().UTC().Format(time.RFC3339),
+			ID:             runID,
+			ConversationID: req.ConversationID,
+			Label:          label,
+			Kind:           "agent",
+			Harness:        req.HarnessID,
+			CWD:            req.CWD,
+			Status:         "running",
+			StartedAt:      time.Now().UTC().Format(time.RFC3339),
 		},
 		cancel:  cancel,
 		stdin:   stdinPipe,
@@ -652,33 +656,60 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 	return nil
 }
 
-func scanStderr(r io.Reader, emit func(StreamEvent)) {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 4096), 256*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line != "" {
-			emit(StreamEvent{Type: "stderr", Text: line})
+const (
+	maxStderrLine = 256 << 10
+	maxEventLine  = 4 << 20
+)
+
+// readLines calls line with every trimmed, non-empty line of r until it ends. A line longer than limit is skipped and
+// reported, never a reason to stop: the harness would block writing to a pipe nobody reads.
+func readLines(r io.Reader, limit int, line func([]byte), skipped func()) {
+	reader := bufio.NewReaderSize(r, 16<<10)
+	var held []byte
+	tooLong := false
+	for {
+		part, err := reader.ReadSlice('\n')
+		if !tooLong && len(held)+len(part) > limit {
+			tooLong, held = true, nil
+		}
+		if !tooLong {
+			held = append(held, part...)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if tooLong {
+			skipped()
+		} else if text := bytes.TrimSpace(held); len(text) > 0 {
+			line(text)
+		}
+		held, tooLong = held[:0], false
+		if err != nil {
+			return
 		}
 	}
 }
 
+func scanStderr(r io.Reader, emit func(StreamEvent)) {
+	readLines(r, maxStderrLine, func(line []byte) {
+		emit(StreamEvent{Type: "stderr", Text: string(line)})
+	}, func() {
+		emit(StreamEvent{Type: "stderr", Text: "skipped an error line longer than 256 KiB"})
+	})
+}
+
 func scanNDJSON(r io.Reader, emit func(StreamEvent)) {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 16*1024), 4*1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
+	readLines(r, maxEventLine, func(line []byte) {
+		if line[0] != '{' {
+			emit(StreamEvent{Type: "text_delta", Text: string(line) + "\n"})
+			return
 		}
-		if !strings.HasPrefix(line, "{") {
-			emit(StreamEvent{Type: "text_delta", Text: line + "\n"})
-			continue
-		}
-		if ev, ok := ParseNDJSONLine([]byte(line)); ok {
+		if ev, ok := ParseNDJSONLine(line); ok {
 			emit(ev)
 		}
-	}
+	}, func() {
+		emit(StreamEvent{Type: "stderr", Text: "skipped an event larger than 4 MiB"})
+	})
 }
 
 // ParseNDJSONLine normalizes a single PiG `--mode json` NDJSON line into a StreamEvent.

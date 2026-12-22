@@ -3,7 +3,9 @@
 // send mode menu (Steer / Queue), Stop button, live ShellState sync, extension buttons, model picker, and figures bar.
 
 import { createComposerButtons } from "./composer-buttons.ts";
+import { type ComposerDrafts, createComposerDrafts, type DraftOwner, type FailedUpload, putBack } from "./composer-drafts.ts";
 import { createConversationFigures, type FiguresSnapshot } from "./figures.ts";
+import { createRunOwner, type RunOwner } from "./live.ts";
 import { createSendMenu } from "./send-menu.ts";
 import {
 	ATTACH_MAX,
@@ -15,7 +17,6 @@ import {
 	type QuotePayload,
 	type TranscriptShellLike,
 	type TranscriptShellStateLike,
-	type UploadFailure,
 	type WhenBusy,
 } from "./types.ts";
 import { createUploadNotices } from "./upload-notices.ts";
@@ -31,6 +32,10 @@ export interface SessionComposerOptions {
 	readonly figures?: FiguresSnapshot;
 	readonly partButtons?: readonly ComposerPartButton[];
 	readonly shell?: TranscriptShellLike;
+	/** Where drafts go while no composer shows them; without it they last as long as this composer. */
+	readonly drafts?: ComposerDrafts;
+	/** Knows whose run is live; without it the composer takes a run it is mounted in for its own conversation's. */
+	readonly ownsRun?: RunOwner;
 	readonly onSend?: (payload: {
 		text: string;
 		mode: WhenBusy;
@@ -38,7 +43,7 @@ export interface SessionComposerOptions {
 		quote?: QuotePayload;
 	}) => void | Promise<void>;
 	readonly onStop?: () => void | Promise<void>;
-	readonly onUpload?: (file: File) => Promise<AttachmentItem>;
+	readonly onUpload?: (file: File, signal?: AbortSignal) => Promise<AttachmentItem>;
 	readonly onPickModel?: () => void;
 	readonly onAuthDenied?: (err: unknown) => void;
 }
@@ -54,6 +59,8 @@ export interface SessionComposerHandle {
 	readonly setModelRefused: (name: string, reason: string | null) => void;
 	readonly setNotice: (message: string | null, semantic?: "info" | "warning" | "negative") => void;
 	readonly setDisabled: (disabled: boolean) => void;
+	/** Closes the composer because this conversation refused the reader; another conversation opens it again. */
+	readonly deny: () => void;
 	readonly restoreDraft: (text: string) => void;
 	readonly updateFigures: (snap: FiguresSnapshot) => void;
 	readonly focus: () => void;
@@ -106,11 +113,24 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	let streaming = opts.streaming ?? Boolean(initialState?.streaming);
 	let quote: QuotePayload | undefined;
 	let attachments: AttachmentItem[] = [];
-	let failedUploads: Array<{ file: File; failure: UploadFailure }> = [];
+	let failedUploads: FailedUpload[] = [];
 	let leftOutNames: string[] = [];
-	let removedIds = new Set<string>();
+	// Drafts stay in the page, never in browser storage or another conversation.
+	const drafts = opts.drafts ?? createComposerDrafts();
+	let returned: ReturnType<typeof putBack>["returned"] = [];
+	/** The uploads under way; aborting one also lets the next file start. */
+	const uploads = new Map<AttachmentItem, AbortController>();
+	const uploadFiles = new WeakMap<AttachmentItem, File>();
 	let uploadEpoch = 0;
+	const ownsRun = opts.ownsRun ?? createRunOwner();
+	/** The shell is busy with another conversation's run, which a message written here must not steer. */
+	let foreignRun = false;
+	/** The stop asked for the live run, and where it was asked. It outlives a look at another conversation. */
+	let stopping: { readonly session: string | null } | undefined;
 	let disabled = false;
+	let manuallyDisabled = false;
+	let denied = false;
+	let unavailable = false;
 	let disposed = false;
 
 	// Status notices (archived subagent restore / model refusal)
@@ -139,14 +159,11 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	const uploadNotices = createUploadNotices({
 		onRetry: () => {
 			const retryFiles = failedUploads.map((f) => f.file);
-			failedUploads = [];
-			syncUploadNotices();
+			if (disabled) return;
+			clearFailed();
 			if (retryFiles.length > 0) void attachFiles(retryFiles);
 		},
-		onDismissFailed: () => {
-			failedUploads = [];
-			syncUploadNotices();
-		},
+		onDismissFailed: () => clearFailed(),
 		onDismissLeftOut: () => {
 			leftOutNames = [];
 			syncUploadNotices();
@@ -199,9 +216,9 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 				rm.setAttribute("aria-label", `Remove ${att.name}`);
 				rm.textContent = "×";
 				rm.addEventListener("click", () => {
-					removedIds.add(att.id);
-					attachments = attachments.filter((a) => a.id !== att.id);
+					attachments = attachments.filter((a) => a !== att);
 					failedUploads = failedUploads.filter((f) => f.failure.id !== att.id);
+					uploads.get(att)?.abort();
 					renderFileChips();
 					syncUploadNotices();
 					syncSendDisabled();
@@ -223,24 +240,62 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		}
 	};
 
-	const resetSessionAttachments = () => {
-		uploadEpoch++;
-		attachments = [];
+	const clearFailed = () => {
+		attachments = attachments.filter((a) => a.status !== "failed");
 		failedUploads = [];
-		leftOutNames = [];
-		removedIds = new Set<string>();
-		setQuote(undefined);
 		renderFileChips();
 		syncUploadNotices();
 		syncSendDisabled();
 	};
 
-	const resolveUploader = (): ((file: File) => Promise<AttachmentItem>) | undefined => {
+	const cancelUploads = () => {
+		uploadEpoch++;
+		for (const upload of uploads.values()) upload.abort();
+		uploads.clear();
+	};
+
+	/** Hands the draft to the store. A file still uploading goes back as a failed one, which Retry sends again. */
+	const keepDraft = () => {
+		const failed = [...failedUploads];
+		const files = attachments.map((item): AttachmentItem => {
+			const file = uploadFiles.get(item);
+			if (item.status !== "uploading" || !file) return item;
+			failed.push({ file, failure: { id: item.id, name: item.name, why: msg.uploadInterrupted } });
+			return { ...item, status: "failed", error: msg.uploadInterrupted };
+		});
+		cancelUploads();
+		drafts.keep(activeSessionId, { text: textarea.value, quote, files, failed, returned });
+	};
+
+	const showDraft = () => {
+		const saved = drafts.take(activeSessionId);
+		textarea.value = saved?.text ?? "";
+		attachments = [...(saved?.files ?? [])];
+		failedUploads = [...(saved?.failed ?? [])];
+		returned = saved?.returned ?? [];
+		leftOutNames = [];
+		setQuote(saved?.quote);
+		renderFileChips();
+		syncUploadNotices();
+		syncSendDisabled();
+	};
+
+	const switchSession = (next: string | null) => {
+		keepDraft();
+		activeSessionId = next;
+		denied = false;
+		closeModelMenu();
+		setNotice(null);
+		showDraft();
+		syncDisabled();
+	};
+
+	const resolveUploader = (): ((file: File, signal: AbortSignal) => Promise<AttachmentItem>) | undefined => {
 		if (opts.onUpload) return opts.onUpload;
 		if (opts.shell?.uploadAttachment) {
 			const uploadFn = opts.shell.uploadAttachment.bind(opts.shell);
-			return async (file: File) => {
-				const res = await uploadFn(file);
+			return async (file, signal) => {
+				const res = await uploadFn(file, { signal });
 				return {
 					id: res.id,
 					name: res.name,
@@ -255,7 +310,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	};
 
 	const attachFiles = async (files: File[]) => {
-		if (disposed) return;
+		if (disposed || disabled) return;
 		const valid: File[] = [];
 		const tooLarge: string[] = [];
 		for (const file of files) {
@@ -266,41 +321,56 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 			leftOutNames = [...leftOutNames, ...tooLarge];
 			syncUploadNotices();
 		}
+		if (!valid.length) return;
 		const uploader = resolveUploader();
+		if (!uploader) {
+			setNotice("File uploads are unavailable in this shell.");
+			return;
+		}
 		const myEpoch = uploadEpoch;
-		for (const file of valid) {
+		const batch = valid.map((file): AttachmentItem => ({
+			id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+			name: file.name, size: file.size, mime: file.type, status: "uploading",
+		}));
+		batch.forEach((item, i) => uploadFiles.set(item, valid[i]!));
+		attachments = [...attachments, ...batch];
+		renderFileChips();
+		syncSendDisabled();
+		for (const [index, item] of batch.entries()) {
 			if (disposed || myEpoch !== uploadEpoch) return;
-			const tempId = `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-			if (!uploader) {
-				attachments = [
-					...attachments,
-					{ id: tempId, name: file.name, size: file.size, mime: file.type, status: "ready" },
-				];
-				renderFileChips();
-				syncSendDisabled();
-				continue;
-			}
-			attachments = [
-				...attachments,
-				{ id: tempId, name: file.name, size: file.size, mime: file.type, status: "uploading" },
-			];
-			renderFileChips();
+			if (!attachments.includes(item)) continue;
+			const file = valid[index]!;
+			const abort = new AbortController();
+			uploads.set(item, abort);
 			try {
-				const uploaded = await uploader(file);
-				if (disposed || myEpoch !== uploadEpoch || removedIds.has(tempId)) {
-					continue;
-				}
-				attachments = attachments.map((a) => (a.id === tempId ? { ...uploaded, status: "ready" } : a));
+				// An uploader that ignores the signal must not hold up the files after a removed one.
+				await new Promise<void>((resolve, reject) => {
+					abort.signal.addEventListener("abort", () => reject(abort.signal.reason), { once: true });
+					uploader(file, abort.signal).then((uploaded) => {
+						// A removed or left file is not in the list any more, so its late answer changes nothing.
+						if (!disposed && attachments.includes(item)) {
+							attachments = attachments.map((a) => (a === item ? { ...uploaded, status: "ready" } : a));
+							renderFileChips();
+							syncSendDisabled();
+						}
+						resolve();
+					}, reject);
+				});
 			} catch (err) {
-				if (disposed || myEpoch !== uploadEpoch || removedIds.has(tempId)) {
-					continue;
+				if (disposed || myEpoch !== uploadEpoch) return;
+				if (!attachments.includes(item)) continue;
+				if (isAuthDeniedError(err)) {
+					attachments = attachments.filter((a) => a.status !== "uploading");
+					renderFileChips();
+					failAuthClosed(err);
+					return;
 				}
 				const why = err instanceof Error ? err.message : String(err);
-				attachments = attachments.map((a) =>
-					a.id === tempId ? { ...a, status: "failed", error: why } : a,
-				);
-				failedUploads.push({ file, failure: { id: tempId, name: file.name, why } });
+				attachments = attachments.map((a) => a === item ? { ...a, status: "failed", error: why } : a);
+				failedUploads.push({ file, failure: { id: item.id, name: file.name, why } });
 				syncUploadNotices();
+			} finally {
+				uploads.delete(item);
 			}
 			renderFileChips();
 			syncSendDisabled();
@@ -320,15 +390,20 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	stopBtn.className = "pg-tr-btn";
 	stopBtn.dataset.composerStop = "";
 	stopBtn.textContent = msg.stop;
-	stopBtn.hidden = !streaming;
 	const canStop = Boolean(opts.onStop || opts.shell?.stopRun);
+	const syncStop = () => {
+		stopBtn.hidden = !streaming;
+		stopBtn.disabled = disabled || !canStop || stopping !== undefined;
+	};
+	syncStop();
 	if (!canStop) {
-		stopBtn.disabled = true;
 		stopBtn.title = "Stop is unavailable in this shell";
 	}
 	stopBtn.addEventListener("click", () => {
 		if (stopBtn.disabled) return;
-		stopBtn.disabled = true;
+		const mine = { session: activeSessionId };
+		stopping = mine;
+		syncStop();
 		const run = async () => {
 			if (opts.onStop) {
 				await opts.onStop();
@@ -340,11 +415,14 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		};
 		void run()
 			.catch((err) => {
+				if (disposed || activeSessionId !== mine.session) return;
 				if (isAuthDeniedError(err)) failAuthClosed(err);
 				else setNotice(err instanceof Error ? err.message : String(err), "warning");
 			})
 			.finally(() => {
-				if (!disposed && !disabled && canStop) stopBtn.disabled = false;
+				if (disposed || stopping !== mine) return;
+				stopping = undefined;
+				syncStop();
 			});
 	});
 
@@ -359,94 +437,117 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		modelRefusal.hidden = false;
 	};
 
+	const syncDisabled = () => {
+		disabled = manuallyDisabled || unavailable || denied;
+		textarea.disabled = disabled;
+		attachBtn.disabled = disabled;
+		modelBtn.disabled = disabled || !canPickModel;
+		syncStop();
+		if (disabled) closeModelMenu();
+		syncSendDisabled();
+	};
+
 	const setDisabled = (next: boolean) => {
-		disabled = next;
-		textarea.disabled = next;
-		attachBtn.disabled = next;
-		modelBtn.disabled = next || !canPickModel;
-		stopBtn.disabled = next || !canStop;
-		if (next) sendMenu.setDisabled(true);
-		else syncSendDisabled();
+		manuallyDisabled = next;
+		syncDisabled();
+	};
+
+	const deny = () => {
+		denied = true;
+		syncDisabled();
+		setNotice(msg.denied, "negative");
 	};
 
 	const failAuthClosed = (err: unknown) => {
-		setDisabled(true);
-		setNotice(msg.denied, "negative");
+		deny();
 		opts.onAuthDenied?.(err);
 	};
 
 	const syncSendDisabled = () => {
-		if (disabled) {
-			sendMenu.setDisabled(true);
-			return;
-		}
-		const hasContent = textarea.value.trim().length > 0 || attachments.some((a) => a.status === "ready");
-		sendMenu.setDisabled(!hasContent);
-	};
-
-	const dispatchSend = async (payload: {
-		text: string;
-		mode: WhenBusy;
-		attachments: readonly AttachmentItem[];
-		quote?: QuotePayload;
-	}) => {
-		try {
-			if (opts.onSend) {
-				await opts.onSend(payload);
-				return;
-			}
-			if (!opts.shell) {
-				setNotice("Sending is unavailable in this shell.", "warning");
-				return;
-			}
-			const live = opts.shell.getState();
-			const runId = live.activeRunId ?? activeRunId;
-			const isBusy = Boolean(live.streaming ?? streaming);
-			if (isBusy && runId && opts.shell.steerRun) {
-				await opts.shell.steerRun(runId, payload.text, payload.mode === "followUp" ? "queue" : "steer");
-				return;
-			}
-			if (opts.shell.sendPrompt) {
-				await opts.shell.sendPrompt(payload.text, {
-					cwd: live.cwd ?? activeCwd,
-					model: live.activeModel ?? (activeModel || undefined),
-					attachments: payload.attachments.map((a) => ({
-						id: a.id,
-						name: a.name,
-						path: a.path,
-						mime: a.mime,
-					})),
-					quote: payload.quote,
-				});
-				return;
-			}
-			setNotice("Sending is unavailable in this shell.", "warning");
-		} catch (err) {
-			if (isAuthDeniedError(err)) {
-				failAuthClosed(err);
-				return;
-			}
-			setNotice(err instanceof Error ? err.message : String(err), "warning");
-		}
+		const hasContent = textarea.value.trim().length > 0 || (opts.onSend && attachments.length > 0);
+		sendMenu.setDisabled(disabled || !hasContent || attachments.some((a) => a.status !== "ready"));
 	};
 
 	const submit = async (mode: WhenBusy) => {
-		if (disposed || disabled) return;
-		const text = textarea.value.trim();
-		const ready = attachments.filter((a) => a.status === "ready");
-		if (!text && ready.length === 0) return;
+		if (disposed || disabled || attachments.some((a) => a.status !== "ready")) return;
+		const original = textarea.value;
+		const text = original.trim();
+		if (!text && (!opts.onSend || !attachments.length)) {
+			if (attachments.length) setNotice("Add a message to send these files.");
+			return;
+		}
+		const shell = opts.shell;
+		const live = shell?.getState();
+		if (live?.canSend === false || live?.loadingSession) return;
+		if (foreignRun && live?.streaming) {
+			setNotice(msg.otherRunBusy);
+			return;
+		}
+		const isBusy = live?.streaming ?? streaming;
+		const runId = live?.activeRunId ?? activeRunId;
+		if (!opts.onSend) {
+			if (isBusy && (attachments.length || quote)) {
+				setNotice("Wait for the current run to finish before sending files or quotes.");
+				return;
+			}
+			if (isBusy && !runId) {
+				setNotice("The run is starting. Try sending again when it is ready.");
+				return;
+			}
+			if (isBusy ? !shell?.steerRun : !shell?.sendPrompt) {
+				setNotice("Sending is unavailable in this shell.");
+				return;
+			}
+		}
+		// sendPrompt resolves at the end of the stream. Leave the field free for steering.
+		const session = activeSessionId;
 		const sentQuote = quote;
+		const ready = attachments;
+		const number = drafts.nextSend();
+		returned = [];
 		textarea.value = "";
-		attachments = attachments.filter((a) => a.status === "uploading");
+		attachments = [];
 		setQuote(undefined);
+		setNotice(null);
 		renderFileChips();
 		syncSendDisabled();
-		await dispatchSend({ text, mode, attachments: ready, quote: sentQuote });
+		try {
+			if (opts.onSend) {
+				await opts.onSend({ text, mode, attachments: ready, quote: sentQuote });
+			} else if (isBusy) {
+				await shell!.steerRun!(runId!, text, mode === "followUp" ? "queue" : "steer");
+			} else {
+				await shell!.sendPrompt!(text, {
+					rejectOnFailure: true,
+					cwd: live?.cwd ?? activeCwd,
+					model: live?.activeModel ?? (activeModel || undefined),
+					attachments: ready.map(({ id, name, path, mime }) => ({ id, name, path, mime })),
+					quote: sentQuote,
+				});
+			}
+		} catch (err) {
+			drafts.refuse(session, { send: number, text: original, quote: sentQuote, files: ready }, err, owner);
+		}
+	};
+
+	const owner: DraftOwner = {
+		session: () => activeSessionId,
+		refused(refusal, err) {
+			const draft = putBack({ text: textarea.value, quote, files: attachments, failed: failedUploads, returned }, refusal);
+			textarea.value = draft.text;
+			attachments = [...draft.files];
+			returned = draft.returned;
+			setQuote(draft.quote);
+			renderFileChips();
+			syncSendDisabled();
+			if (isAuthDeniedError(err)) failAuthClosed(err);
+			else setNotice(err instanceof Error ? err.message : String(err));
+		},
 	};
 
 	textarea.addEventListener("input", syncSendDisabled);
 	textarea.addEventListener("keydown", (ev) => {
-		if (ev.key === "Enter" && !ev.shiftKey) {
+		if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
 			ev.preventDefault();
 			const mode: WhenBusy = ev.altKey ? "followUp" : sendMenu.getMode();
 			void submit(mode);
@@ -526,9 +627,10 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		modelMenu.hidden = true;
 		modelBtn.setAttribute("aria-expanded", "false");
 	};
-	modelMenu.addEventListener("keydown", (ev) => {
-		if (ev.key === "Escape") {
+	modelWrap.addEventListener("keydown", (ev) => {
+		if (ev.key === "Escape" && modelMenuOpen) {
 			ev.preventDefault();
+			ev.stopPropagation();
 			closeModelMenu();
 			modelBtn.focus();
 		}
@@ -583,6 +685,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 			loadingEl.className = "pg-tr-menu-item";
 			loadingEl.textContent = msg.loading;
 			modelMenu.replaceChildren(loadingEl);
+			const session = activeSessionId;
 			void opts.shell
 				.apiFetch<{ models?: Array<{ id: string; name?: string }> }>("/api/models")
 				.then((res) => {
@@ -591,7 +694,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 					renderModelOptions(list);
 				})
 				.catch((err) => {
-					if (disposed) return;
+					if (disposed || session !== activeSessionId) return;
 					closeModelMenu();
 					if (isAuthDeniedError(err)) failAuthClosed(err);
 					else setNotice(err instanceof Error ? err.message : String(err), "warning");
@@ -641,15 +744,20 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 
 	const syncFromState = (state: TranscriptShellStateLike) => {
 		if (disposed) return;
-		const nextSession = state.activeSessionId ?? state.activeDurableId ?? null;
-		if (nextSession !== null && activeSessionId !== null && nextSession !== activeSessionId) {
-			resetSessionAttachments();
+		const nextSession = state.activeSessionId ?? state.activeDurableId ??
+			(state.activeSessionId === null || state.activeDurableId === null ? null : opts.where ?? null);
+		if (nextSession !== activeSessionId) switchSession(nextSession);
+		const blocked = state.canSend === false || Boolean(state.loadingSession);
+		if (unavailable !== blocked) {
+			unavailable = blocked;
+			syncDisabled();
 		}
-		if (nextSession !== null) activeSessionId = nextSession;
-		activeRunId = state.activeRunId ?? null;
+		streaming = ownsRun(state);
+		foreignRun = Boolean(state.streaming) && !streaming;
+		if (!state.streaming) stopping = undefined;
+		activeRunId = foreignRun ? null : state.activeRunId ?? null;
 		activeCwd = state.cwd;
-		streaming = Boolean(state.streaming);
-		stopBtn.hidden = !streaming;
+		syncStop();
 		root.dataset.streaming = streaming ? "true" : "false";
 		if (activeRunId) root.dataset.activeRunId = activeRunId;
 		else delete root.dataset.activeRunId;
@@ -661,6 +769,8 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		if (snap) figures.update(snap);
 	};
 
+	showDraft();
+	const unmount = drafts.mount(owner);
 	const unsub = opts.shell?.subscribe ? opts.shell.subscribe(syncFromState) : undefined;
 	if (initialState) syncFromState(initialState);
 
@@ -671,7 +781,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		setQuote,
 		setStreaming(next) {
 			streaming = next;
-			stopBtn.hidden = !streaming;
+			syncStop();
 			root.dataset.streaming = streaming ? "true" : "false";
 		},
 		setActiveRunId(runId) {
@@ -692,6 +802,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		},
 		setNotice,
 		setDisabled,
+		deny,
 		restoreDraft(text) {
 			const trimmed = text.trim();
 			if (!trimmed) return;
@@ -709,12 +820,12 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		getAttachments: () => attachments,
 		dispose() {
 			if (disposed) return;
+			keepDraft();
 			disposed = true;
-			uploadEpoch++;
+			unmount();
 			unsub?.();
 			attachments = [];
 			failedUploads = [];
-			removedIds.clear();
 		},
 	};
 }

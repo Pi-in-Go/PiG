@@ -223,10 +223,9 @@ export function createMarkerSheet(opts: MarkerSheetOptions = {}): MarkerSheetHan
 				badgeEl.hidden = true;
 			}
 			backdrop.hidden = false;
+			// The sheet is modal at once: Escape has to work while its text is still loading.
+			closeBtn.focus();
 			await loadContent(target);
-			if (typeof closeBtn.focus === "function" && !backdrop.hidden) {
-				closeBtn.focus();
-			}
 		},
 		close,
 		isOpen: () => !backdrop.hidden,

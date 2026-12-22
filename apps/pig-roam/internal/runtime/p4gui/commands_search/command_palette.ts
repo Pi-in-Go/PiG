@@ -185,6 +185,7 @@ export function renderCommandPalette(container: HTMLElement, opts: CommandPalett
       const selected = idx === activeIndex;
       node.classList.toggle("gcs-item-active", selected);
       node.setAttribute("aria-selected", selected ? "true" : "false");
+      if (selected) (node as HTMLElement).scrollIntoView?.({ block: "nearest" });
     });
     if (entries[activeIndex]) {
       input.setAttribute("aria-activedescendant", `gcs-opt-${activeIndex}`);
@@ -213,12 +214,15 @@ export function renderCommandPalette(container: HTMLElement, opts: CommandPalett
     }
   };
 
-  const paintList = () => {
+  // `keep`: the entries may have changed under the selection, so follow the entry and not its place.
+  const paintList = (keep?: string) => {
     entries = denied
       ? []
       : buildPaletteEntries(input.value, builtInActions(), sessions, store, shell, () => {
           if (mode === "overlay") onClose?.();
         });
+    const kept = keep === undefined ? -1 : entries.findIndex((entry) => entry.id === keep);
+    if (kept >= 0) activeIndex = kept;
     if (activeIndex >= entries.length) activeIndex = Math.max(0, entries.length - 1);
     if (activeIndex < 0) activeIndex = 0;
 
@@ -275,7 +279,7 @@ export function renderCommandPalette(container: HTMLElement, opts: CommandPalett
   const paint = () => {
     input.disabled = denied;
     paintStatus();
-    paintList();
+    paintList(entries[activeIndex]?.id);
   };
 
   const onInput = () => {
@@ -285,6 +289,7 @@ export function renderCommandPalette(container: HTMLElement, opts: CommandPalett
 
   const onKeyDown = (ev: Event) => {
     const kev = ev as KeyboardEvent;
+    if (kev.isComposing) return;
     if (kev.key === "ArrowDown") {
       kev.preventDefault();
       if (entries.length > 0) {
@@ -339,7 +344,7 @@ export function renderCommandPalette(container: HTMLElement, opts: CommandPalett
         return;
       }
       sessions = [...rows];
-      paintList();
+      paintList(entries[activeIndex]?.id);
     })
     .catch((err) => {
       if (disposed) return;

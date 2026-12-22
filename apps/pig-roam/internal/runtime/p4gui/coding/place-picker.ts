@@ -2,6 +2,7 @@
 // Searchable place selector (trigger + popover/sheet) for choosing where a new session is created.
 
 import { createIcon, el, matchesWords } from "./dom.ts";
+import { dismissable } from "./popup.ts";
 import { iconForKind } from "./rail-model.ts";
 import { MSG, type PlaceOption, type WorkspaceId } from "./types.ts";
 
@@ -15,9 +16,10 @@ export interface PlacePickerOptions {
 
 export function renderPlacePicker(opts: PlacePickerOptions): HTMLElement {
   const wrap = el("div", { className: "pgc-picker-wrap" });
-  const chosen = opts.places.find((p) => p.workspace === opts.value) || opts.places[0];
+  let chosen = opts.places.find((p) => p.workspace === opts.value) || opts.places[0];
 
   let openPopup: HTMLElement | null = null;
+  let stopDismiss = () => {};
 
   const trigger = el("button", {
     className: "pgc-where-trigger",
@@ -37,6 +39,7 @@ export function renderPlacePicker(opts: PlacePickerOptions): HTMLElement {
 
   const close = () => {
     if (openPopup) {
+      stopDismiss();
       openPopup.remove();
       openPopup = null;
       trigger.setAttribute("aria-expanded", "false");
@@ -44,6 +47,7 @@ export function renderPlacePicker(opts: PlacePickerOptions): HTMLElement {
   };
 
   const updateTrigger = (place: PlaceOption) => {
+    chosen = place;
     trigger.dataset.codingWhere = place.workspace;
     const nameEl = trigger.querySelector(".pgc-where-name");
     if (nameEl) nameEl.textContent = place.name;
@@ -111,6 +115,7 @@ export function renderPlacePicker(opts: PlacePickerOptions): HTMLElement {
       if ((ev as KeyboardEvent).key === "Escape") {
         ev.preventDefault();
         close();
+        trigger.focus();
       }
     });
 
@@ -161,6 +166,7 @@ export function renderPlacePicker(opts: PlacePickerOptions): HTMLElement {
       wrap.appendChild(pop);
       openPopup = pop;
     }
+    stopDismiss = dismissable(openPopup, trigger, trigger, close);
     const q = content.querySelector("input");
     if (q) q.focus();
   });

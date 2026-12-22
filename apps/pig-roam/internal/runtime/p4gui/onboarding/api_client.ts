@@ -70,7 +70,6 @@ export interface HomeThing {
 interface HomeMetadata {
   homeApp?: string;
   homePath?: string;
-  homeApi?: string;
 }
 
 type HomeResult =
@@ -88,15 +87,8 @@ export async function fetchHome(shell: Pick<ShellLike, "apiFetch">, signal: Abor
     if (!shell.apiFetch) throw new Error("API client unavailable");
     return shell.apiFetch<T>(path, { signal });
   };
-  const metadata = async () => {
-    const chrome = await get<HomeMetadata>("/api/p4/chrome/state");
-    // The base server exposes Home through chrome only. Never follow arbitrary advertised URLs.
-    if (chrome.homeApi !== "/api/p4/home") return chrome;
-    const home = await get<HomeMetadata>("/api/p4/home");
-    return { homeApp: home.homeApp ?? chrome.homeApp, homePath: home.homePath ?? chrome.homePath };
-  };
   const [chrome, providers, projects, things] = await Promise.allSettled([
-    metadata(),
+    get<HomeMetadata>("/api/p4/chrome/state"),
     get<ProvidersConfigResponse>("/api/providers"),
     get<{ projects: HomeProject[] }>("/api/coding/projects"),
     get<{ things: HomeThing[] }>("/api/things"),

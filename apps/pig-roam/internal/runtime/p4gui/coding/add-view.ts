@@ -3,6 +3,7 @@
 // to create/open a custom view as a tab via session-tabs.ts.
 
 import { createIcon, el } from "./dom.ts";
+import { dismissable } from "./popup.ts";
 import { iconForKind } from "./rail-model.ts";
 import { type SessionTabEntry, type SessionTabPick, type SessionTabThings } from "./session-tabs.ts";
 import { MSG } from "./types.ts";
@@ -47,10 +48,12 @@ export function renderAddViewButton(opts: AddViewButtonOptions): HTMLElement | n
   });
 
   let popup: HTMLElement | null = null;
+  let stopDismiss = () => {};
   let sheetBackdrop: HTMLElement | null = null;
 
   const closePopup = () => {
     if (popup) {
+      stopDismiss();
       popup.remove();
       popup = null;
       trigger.setAttribute("aria-expanded", "false");
@@ -253,6 +256,8 @@ export function renderAddViewButton(opts: AddViewButtonOptions): HTMLElement | n
     const menu = buildChoices();
     wrap.appendChild(menu);
     popup = menu;
+    stopDismiss = dismissable(menu, trigger, trigger, closePopup);
+    menu.querySelector("button")?.focus();
     trigger.setAttribute("aria-expanded", "true");
   });
 

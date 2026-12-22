@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -26,7 +25,7 @@ func (s *Server) handleCodingProjects(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		tree, err := s.cfg.Runtime.ListCodingTree()
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, tree)
@@ -37,8 +36,8 @@ func (s *Server) handleCodingProjects(w http.ResponseWriter, r *http.Request) {
 			Model   string `json:"model"`
 			Machine string `json:"machine"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
+			writeDecodeError(w, err)
 			return
 		}
 		cleanFolder, err := runtime.ValidateAbsFolderPath(req.Folder)
@@ -98,7 +97,7 @@ func (s *Server) handleCodingProjects(w http.ResponseWriter, r *http.Request) {
 			} else if strings.Contains(err.Error(), "limit reached") {
 				status = http.StatusConflict
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"project": proj})
@@ -127,7 +126,7 @@ func (s *Server) handleCodingProjectItem(w http.ResponseWriter, r *http.Request)
 				writeJSONError(w, http.StatusNotFound, "Not available")
 				return
 			}
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"project": proj})
@@ -135,8 +134,8 @@ func (s *Server) handleCodingProjectItem(w http.ResponseWriter, r *http.Request)
 		var req struct {
 			Name string `json:"name"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
+			writeDecodeError(w, err)
 			return
 		}
 		proj, err := s.cfg.Runtime.RenameCodingProject(id, req.Name)
@@ -155,7 +154,7 @@ func (s *Server) handleCodingProjectItem(w http.ResponseWriter, r *http.Request)
 				writeJSONError(w, http.StatusNotFound, "Not available")
 				return
 			}
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})

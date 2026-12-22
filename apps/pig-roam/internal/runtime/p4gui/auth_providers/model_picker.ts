@@ -91,6 +91,15 @@ export function renderModelPicker(container: HTMLElement, opts: ModelPickerOptio
   let query = "";
   let disposed = false;
 
+  const focusOn = (attr: string) => (container.querySelector(`[${attr}]`) as HTMLElement | null)?.focus();
+
+  // Every way out of the list gives the focus back to the button that opened it.
+  const close = () => {
+    open = false;
+    paint();
+    focusOn("data-providers-model-trigger");
+  };
+
   const paintList = (popup: HTMLElement) => {
     const currentModels = models ?? [];
     const offered = modelOffer(currentModels, null) !== "none";
@@ -126,8 +135,7 @@ export function renderModelPicker(container: HTMLElement, opts: ModelPickerOptio
         "gap-picker-item gap-no-model-btn",
         () => {
           if (value !== null) opts.onNone?.();
-          open = false;
-          paint();
+          close();
         },
       );
       noneBtn.setAttribute("data-providers-no-model", "");
@@ -151,8 +159,7 @@ export function renderModelPicker(container: HTMLElement, opts: ModelPickerOptio
           });
         }
         usedProvider(item.provider);
-        open = false;
-        paint();
+        close();
       });
       b.setAttribute("data-providers-model", item.info.model);
       b.setAttribute("aria-selected", String(selected));
@@ -205,6 +212,7 @@ export function renderModelPicker(container: HTMLElement, opts: ModelPickerOptio
       const next = select.value as ThinkingLevel;
       if (value && next !== value.thinking) {
         opts.onChange?.({ ...value, thinking: next });
+        focusOn("data-providers-thinking");
       }
     });
     parent.appendChild(select);
@@ -251,9 +259,14 @@ export function renderModelPicker(container: HTMLElement, opts: ModelPickerOptio
     root.setAttribute("data-providers-picker", "pick");
 
     const trigger = btn("", variant === "ghost" ? "gap-trigger gap-trigger-ghost" : "gap-trigger", () => {
-      open = !open;
-      if (open) query = "";
+      if (open) {
+        close();
+        return;
+      }
+      open = true;
+      query = "";
       paint();
+      focusOn("data-providers-search");
     });
     trigger.setAttribute("aria-label", providerMessages.model);
     trigger.setAttribute("aria-expanded", String(open));
@@ -281,10 +294,7 @@ export function renderModelPicker(container: HTMLElement, opts: ModelPickerOptio
         paintList(resultsBox);
       });
       searchInput.addEventListener("keydown", (ev) => {
-        if ((ev as KeyboardEvent).key === "Escape") {
-          open = false;
-          paint();
-        }
+        if ((ev as KeyboardEvent).key === "Escape") close();
       });
 
       paintList(resultsBox);

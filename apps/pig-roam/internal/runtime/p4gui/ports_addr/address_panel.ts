@@ -67,6 +67,7 @@ export function createAddressPanel(
 
   let disposed = false;
   let loading = false;
+  let request = 0;
   let authLocked = false;
   let errorText = "";
   let statusText = "";
@@ -87,6 +88,7 @@ export function createAddressPanel(
 
   const refresh = async () => {
     if (disposed) return;
+    const mine = ++request;
     loading = true;
     errorText = "";
     statusText = "";
@@ -94,20 +96,22 @@ export function createAddressPanel(
 
     try {
       const [h, r] = await Promise.all([api.getHealth(), api.getSystemResources()]);
-      if (disposed) return;
+      if (disposed || mine !== request) return;
       authLocked = false;
       health = h ?? null;
       resources = r ?? null;
     } catch (err) {
-      if (disposed) return;
+      if (disposed || mine !== request) return;
       if (isAuthRefusal(err)) {
         lockAuthFailClosed(err);
       } else {
         errorText = errorTextOf(err, msg.loadAddressError);
       }
     } finally {
-      loading = false;
-      if (!disposed) paint();
+      if (!disposed && mine === request) {
+        loading = false;
+        paint();
+      }
     }
   };
 

@@ -293,7 +293,7 @@ attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string }
 contextSnippets?: Array<{ path: string; startLine?: number; endLine?: number; text: string }>;
 quote?: { messageId?: string; text: string };
 ```
-- `POST /api/attachments` (`multipart/form-data`, max 10 MiB, requires `Origin` or `Sec-Fetch-Site: same-origin` plus `guardMutation`) stores the file under `<dataDir>/attachments/` (cleaned on server start; refuses if no persistent data dir is configured). Unknown attachment IDs in `POST /api/chat/stream` are dropped.
+- `POST /api/attachments` (`multipart/form-data`, max 25 MiB, requires `Origin` or `Sec-Fetch-Site: same-origin` plus `guardMutation`) stores the file under `<dataDir>/attachments/` (cleaned on server start; refuses if no persistent data dir is configured). Unknown attachment IDs in `POST /api/chat/stream` are dropped.
 - **Note on image attachments:** For PiG harnesses (`pig`, `pig-*`, `oh-my-*-pig`), uploaded image attachments (`image/*`) are passed as `@<server-path>` positional `FileArgs` after `--` so PiG's `ProcessCLIFileArguments` loads them into multimodal vision content blocks, while `[Attachment: <name> (<server-path>)]` preserves file references for non-PiG harnesses and durable history.
 
 ### Workspace File Mutations, Git Worktrees & Projects

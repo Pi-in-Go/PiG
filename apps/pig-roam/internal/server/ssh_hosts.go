@@ -507,7 +507,7 @@ func (s *Server) handleSSHHosts(w http.ResponseWriter, r *http.Request) {
 			hosts = append(hosts, rec)
 		}
 		if err := writeJSONViaTempAtomic(dataDir, fileName, sshHostsFile{Version: 1, Hosts: hosts}); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, statusCode, map[string]any{
@@ -547,7 +547,7 @@ func (s *Server) handleSSHHosts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := writeJSONViaTempAtomic(dataDir, fileName, sshHostsFile{Version: 1, Hosts: next}); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{

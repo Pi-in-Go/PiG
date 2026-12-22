@@ -125,6 +125,19 @@ export function renderSearchPanel(container: HTMLElement, opts: SearchPanelOptio
   let errorText = "";
   let timer: ReturnType<typeof setTimeout> | null = null;
   let seq = 0;
+  let inFlight: AbortController | null = null;
+
+  // Ends the search in flight and forgets what the last one found.
+  const reset = () => {
+    seq++;
+    inFlight?.abort();
+    inFlight = null;
+    lastQuery = "";
+    fileMatches = [];
+    sessionMatches = [];
+    errorText = "";
+    loading = false;
+  };
 
   const cancelTimer = () => {
     if (timer !== null) {
@@ -141,23 +154,29 @@ export function renderSearchPanel(container: HTMLElement, opts: SearchPanelOptio
     errorText = errorTextOf(err, messages.searchDeniedBanner);
   };
 
+  // Built once: a replaced button would drop the keyboard focus.
+  const scopeButtons = (
+    [
+      ["all", messages.searchScopeAll],
+      ["files", messages.searchScopeFiles],
+      ["sessions", messages.searchScopeSessions],
+    ] as const
+  ).map(([id, label]) => {
+    const b = btn(label, "gcs-tab", () => {
+      if (denied) return;
+      scope = id;
+      paint();
+    });
+    b.setAttribute("data-gcs-scope", id);
+    return { id, b };
+  });
+  replaceAll(scopeRow, ...scopeButtons.map(({ b }) => b));
+
   const paintScopes = () => {
-    const mk = (id: typeof scope, label: string) => {
-      const b = btn(label, scope === id ? "gcs-tab gcs-tab-active" : "gcs-tab", () => {
-        if (denied) return;
-        scope = id;
-        paint();
-      });
+    for (const { id, b } of scopeButtons) {
+      b.classList.toggle("gcs-tab-active", scope === id);
       b.disabled = denied;
-      b.setAttribute("data-gcs-scope", id);
-      return b;
-    };
-    replaceAll(
-      scopeRow,
-      mk("all", messages.searchScopeAll),
-      mk("files", messages.searchScopeFiles),
-      mk("sessions", messages.searchScopeSessions),
-    );
+    }
   };
 
   const paintResults = () => {
@@ -276,34 +295,29 @@ export function renderSearchPanel(container: HTMLElement, opts: SearchPanelOptio
   const executeSearch = async () => {
     if (denied) return;
     const query = input.value.trim();
+    reset();
     if (!query) {
-      lastQuery = "";
-      fileMatches = [];
-      sessionMatches = [];
-      errorText = "";
-      loading = false;
       paint();
       return;
     }
     if (query.length > MAX_QUERY_LEN) {
       errorText = messages.searchTooLong(MAX_QUERY_LEN);
-      loading = false;
       paint();
       return;
     }
 
-    const mySeq = ++seq;
+    const mySeq = seq;
+    const { signal } = (inFlight = new AbortController());
     lastQuery = query;
     loading = true;
-    errorText = "";
     paint();
 
     const cwd = String(shell.getState?.()?.cwd || "").trim() || undefined;
     try {
       const [wsRes, durableRows, activeRows] = await Promise.all([
-        api.searchWorkspace(query, { cwd, limit: 50 }),
-        api.listDurableConversations(),
-        api.listActiveSessions(40),
+        api.searchWorkspace(query, { cwd, limit: 50, signal }),
+        api.listDurableConversations(signal),
+        api.listActiveSessions(40, signal),
       ]);
       if (disposed || mySeq !== seq) return;
       fileMatches = [...wsRes.matches];
@@ -348,10 +362,7 @@ export function renderSearchPanel(container: HTMLElement, opts: SearchPanelOptio
       kev.preventDefault();
       cancelTimer();
       input.value = "";
-      lastQuery = "";
-      fileMatches = [];
-      sessionMatches = [];
-      errorText = "";
+      reset();
       paint();
     }
   };
@@ -363,6 +374,7 @@ export function renderSearchPanel(container: HTMLElement, opts: SearchPanelOptio
   return () => {
     disposed = true;
     cancelTimer();
+    inFlight?.abort();
     input.removeEventListener("input", onInput);
     input.removeEventListener("keydown", onKeyDown);
   };

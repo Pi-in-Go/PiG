@@ -17,6 +17,7 @@ import {
   btn,
   clearNode,
   CODING_TOOLS,
+  createFocusKeeper,
   type CodingTool,
   el,
   ensureStylesheet,
@@ -37,7 +38,7 @@ import { FirstLogin } from "./first-login.ts";
 import { LocationPickerView, StartLocationPill } from "./location-picker.ts";
 import type { BrowseEntry } from "./location-sheet.ts";
 import { SessionLocationView } from "./session-location.ts";
-import { NotesScreen } from "./notes-view.ts";
+import { type NotesDraft, NotesScreen } from "./notes-view.ts";
 import { CodingToolsSettings } from "./tools-switches.ts";
 
 export type PanelTab = "all" | "sessions" | "notes" | "tools";
@@ -183,7 +184,24 @@ export function mountSessionsSection(container: HTMLElement, shell: ShellLike): 
     return entries;
   };
 
-  const applyLocation = async (next: Location): Promise<void> => {
+  // Locations are set one after another, so the last one picked is the one that stays.
+  let moving: Promise<void> = Promise.resolve();
+  let moves = 0;
+  const applyLocation = (next: Location): Promise<void> => {
+    const run = moves === 0 ? moveTo(next) : moving.then(() => moveTo(next));
+    moves++;
+    moving = run.catch(() => {}).finally(() => {
+      moves--;
+    });
+    return run;
+  };
+  /** Picks a location; `moveTo` has shown why when it fails. */
+  const pickLocation = (next: Location | null): void => {
+    if (next) applyLocation(next).catch(() => {});
+  };
+
+  const moveTo = async (next: Location): Promise<void> => {
+    if (disposed) return;
     setErrorLine(errorLine, "");
     try {
       if (state.defaultsThing) {
@@ -258,9 +276,7 @@ export function mountSessionsSection(container: HTMLElement, shell: ShellLike): 
         homeByMachine: state.homeByMachine,
         recentFolders: state.recentFolders,
         onBrowseList: browseList,
-        onChange: (next) => {
-          if (next) void applyLocation(next);
-        },
+        onChange: pickLocation,
       }),
     );
     root.appendChild(locCard);
@@ -277,9 +293,7 @@ export function mountSessionsSection(container: HTMLElement, shell: ShellLike): 
         homeByMachine: state.homeByMachine,
         recentFolders: state.recentFolders,
         onBrowseList: browseList,
-        onChange: (next) => {
-          if (next) void applyLocation(next);
-        },
+        onChange: pickLocation,
       }),
     );
     defaultsRowCard.append(el("span", "snt-row-note", MSG.defaultsNote), row);
@@ -380,7 +394,22 @@ export function mountNotesSection(container: HTMLElement, shell: ShellLike): () 
     error: "",
   };
 
+  let pageSeq = 0;
+  let appending = false;
+  let creating = false;
+  const drafts = new Map<string, NotesDraft>();
+  const draftOf = (notebook: string): NotesDraft => {
+    let draft = drafts.get(notebook);
+    if (!draft) drafts.set(notebook, (draft = { add: "" }));
+    return draft;
+  };
+  const keepFocus = createFocusKeeper(root);
+
   const loadPage = async (append = false): Promise<void> => {
+    // A page that is already loading ends in the same place as another "More".
+    if (append && (appending || state.loading)) return;
+    const seq = ++pageSeq;
+    appending = append;
     if (!state.selectedNotebook) {
       state.rows = [];
       state.loading = false;
@@ -395,7 +424,8 @@ export function mountNotesSection(container: HTMLElement, shell: ShellLike): () 
       const qs = new URLSearchParams({ notebook: state.selectedNotebook });
       if (append && state.nextCursor) qs.set("after", state.nextCursor);
       const page = await shell.apiFetch<any>(`/api/notes?${qs.toString()}`);
-      if (disposed) return;
+      if (disposed || seq !== pageSeq) return;
+      appending = false;
       const incoming = normalizeNoteRows(page?.rows);
       state.rows = append && state.rows ? [...state.rows, ...incoming] : incoming;
       state.order = page?.order === "oldest" ? "oldest" : "newest";
@@ -406,7 +436,8 @@ export function mountNotesSection(container: HTMLElement, shell: ShellLike): () 
       state.loading = false;
       render();
     } catch (err) {
-      if (disposed) return;
+      if (disposed || seq !== pageSeq) return;
+      appending = false;
       state.loading = false;
       if (isAuthError(err)) {
         state.authDenied = true;
@@ -451,7 +482,10 @@ export function mountNotesSection(container: HTMLElement, shell: ShellLike): () 
   };
 
   const render = (): void => {
-    if (disposed) return;
+    if (!disposed) keepFocus(draw);
+  };
+
+  const draw = (): void => {
     clearNode(root);
 
     const card = el("div", "snt-card", undefined, { "data-snt-notes-card": "" });
@@ -485,7 +519,9 @@ export function mountNotesSection(container: HTMLElement, shell: ShellLike): () 
       });
       const createBtn = btn(MSG.createNotebook, "snt-btn snt-btn-primary", () => {
         const name = nameInput.value.trim();
-        if (!name) return;
+        if (!name || creating) return;
+        creating = true;
+        createBtn.disabled = true;
         void shell
           .apiFetch<any>("/api/notes/notebooks", {
             method: "POST",
@@ -497,7 +533,11 @@ export function mountNotesSection(container: HTMLElement, shell: ShellLike): () 
           })
           .catch((err) => {
             state.error = err instanceof Error ? err.message : String(err);
+            createBtn.disabled = false;
             render();
+          })
+          .finally(() => {
+            creating = false;
           });
       });
       createForm.addEventListener("submit", (ev) => {
@@ -510,6 +550,7 @@ export function mountNotesSection(container: HTMLElement, shell: ShellLike): () 
 
     card.appendChild(
       NotesScreen({
+        draft: draftOf(state.selectedNotebook),
         rows: state.rows,
         loading: state.loading,
         moreAfter: state.moreAfter,
@@ -574,8 +615,12 @@ export function mountToolsSection(container: HTMLElement, shell: ShellLike): () 
     error: "",
   };
 
+  const keepFocus = createFocusKeeper(root);
   const render = (): void => {
-    if (disposed) return;
+    if (!disposed) keepFocus(draw);
+  };
+
+  const draw = (): void => {
     clearNode(root);
     const card = el("div", "snt-card", undefined, { "data-snt-tools-card": "" });
     card.appendChild(el("h3", "snt-subheading", MSG.toolsKindTitle));

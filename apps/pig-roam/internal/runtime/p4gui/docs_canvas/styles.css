@@ -446,3 +446,15 @@
   border-radius: 8px;
   background: var(--surface, transparent);
 }
+
+/* A finger needs a larger target than a mouse pointer. */
+@media (pointer: coarse) {
+  .gdoc-btn,
+  .gdoc-input,
+  .gdoc-select,
+  .gdoc-row-btn,
+  .gdoc-outline-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

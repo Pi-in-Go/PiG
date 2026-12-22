@@ -71,8 +71,19 @@ type RunningEvents interface {
 	ScreenChanged(running *RunningTerminal)
 }
 
+// streamLock is held through each whole step of a terminal's stream: an attachment, an output, a resize, a viewer's
+// snapshot, the end and the close. Upstream runs each of them without interruption. Without it a page that attaches
+// during output misses or repeats bytes, or waits on a terminal that is gone. It is a channel so that a synctest bubble
+// can see a goroutine wait for it. Lock order: stream, then a Viewer's mu, then RunningTerminal's mu; call the holder's
+// events and the waiters without it.
+type streamLock chan struct{}
+
+func (l streamLock) lock()   { l <- struct{}{} }
+func (l streamLock) unlock() { <-l }
+
 // RunningTerminal is one terminal the server holds.
 type RunningTerminal struct {
+	stream      streamLock
 	mu          sync.Mutex
 	row         StoredTerminal
 	ring        *OutputRing
@@ -94,6 +105,7 @@ type RunningTerminal struct {
 	pending     [][]byte
 	pendingSize int
 	closed      bool
+	farewell    func(ViewerSink) // how the close told its viewers; one that comes later hears the same
 	now         func() base.EpochMs
 	afterFunc   func(d time.Duration, f func()) *time.Timer
 }
@@ -104,6 +116,7 @@ func NewRunningTerminal(row StoredTerminal, size TerminalSize, ghostty Ghostty, 
 		ghostty = WazeroGhostty{}
 	}
 	rt := &RunningTerminal{
+		stream:    make(streamLock, 1),
 		row:       row,
 		ring:      NewOutputRing(runningRingBytes),
 		viewers:   make(map[ViewerSink]struct{}),
@@ -193,35 +206,56 @@ func (rt *RunningTerminal) Screen() TerminalScreen {
 	}
 }
 
-// Attached attaches the terminal to remote as attach describes.
-func (rt *RunningTerminal) Attached(remote RemoteTerminal, attach Attach) {
+// UpdateRow changes the stored terminal metadata in one step, so that no concurrent change is undone.
+func (rt *RunningTerminal) UpdateRow(change func(*StoredTerminal)) {
 	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	change(&rt.row)
+}
+
+// Attached attaches the terminal to remote as attach describes. A terminal closed meanwhile lets remote go.
+func (rt *RunningTerminal) Attached(remote RemoteTerminal, attach Attach) {
+	rt.stream.lock()
+	if rt.Closed() {
+		rt.stream.unlock()
+		remote.Detach()
+		return
+	}
+	var old VtTerminal
+	vt := rt.VT()
+	if attach.Kind == "fresh" {
+		old, vt = vt, rt.newVT(attach.Cols, attach.Rows)
+	}
+	if cols, rows := vt.Cols(), vt.Rows(); cols != attach.Cols || rows != attach.Rows {
+		remote.Resize(cols, rows)
+	}
+	// Held input goes first: until it is written, new input still joins it.
+	rt.mu.Lock()
+	for len(rt.pending) > 0 {
+		pending := rt.pending
+		rt.pending = nil
+		rt.pendingSize = 0
+		rt.mu.Unlock()
+		for _, chunk := range pending {
+			remote.Write(chunk)
+		}
+		rt.mu.Lock()
+	}
 	rt.attachment = remote
 	rt.liveFrom = attach.LiveFrom
-	if attach.Kind == "fresh" {
-		rt.vt.Free()
-		rt.vt = rt.newVT(attach.Cols, attach.Rows)
-	}
 	rt.next = attach.From
-	vtCols, vtRows := rt.vt.Cols(), rt.vt.Rows()
-	if vtCols != attach.Cols || vtRows != attach.Rows {
-		remote.Resize(vtCols, vtRows)
-	}
-	pending := rt.pending
-	rt.pending = nil
-	rt.pendingSize = 0
+	rt.vt = vt
 	viewers := rt.viewerSliceLocked()
 	events := rt.events
 	rt.mu.Unlock()
 
-	for _, chunk := range pending {
-		remote.Write(chunk)
-	}
-	if attach.Kind == "fresh" {
+	if old != nil {
+		old.Free()
 		for _, v := range viewers {
 			v.Resync()
 		}
 	}
+	rt.stream.unlock()
 	if events != nil {
 		events.ScreenChanged(rt)
 	}
@@ -244,9 +278,11 @@ func (rt *RunningTerminal) Detached() {
 
 // Output processes output bytes arriving at absolute offset.
 func (rt *RunningTerminal) Output(data []byte, offset int) {
+	rt.stream.lock()
 	rt.mu.Lock()
 	if rt.closed || offset+len(data) <= rt.next {
 		rt.mu.Unlock()
+		rt.stream.unlock()
 		return
 	}
 	at := offset
@@ -307,6 +343,7 @@ func (rt *RunningTerminal) Output(data []byte, offset int) {
 	for _, v := range viewers {
 		v.Output(fresh)
 	}
+	rt.stream.unlock()
 	if titleChanged && events != nil {
 		events.ScreenChanged(rt)
 	}
@@ -341,9 +378,11 @@ func (rt *RunningTerminal) Write(data []byte) {
 
 // Resize resizes the terminal and notifies attachment and all viewers.
 func (rt *RunningTerminal) Resize(cols, rows int) {
+	rt.stream.lock()
 	rt.mu.Lock()
 	if rt.closed || (rt.vt.Cols() == cols && rt.vt.Rows() == rows) {
 		rt.mu.Unlock()
+		rt.stream.unlock()
 		return
 	}
 	vt := rt.vt
@@ -359,6 +398,7 @@ func (rt *RunningTerminal) Resize(cols, rows int) {
 	for _, v := range viewers {
 		v.Size(cols, rows)
 	}
+	rt.stream.unlock()
 	if events != nil {
 		events.ScreenChanged(rt)
 	}
@@ -366,6 +406,8 @@ func (rt *RunningTerminal) Resize(cols, rows int) {
 
 // Theme applies a viewer's page colours and notifies mode-2031 programs on scheme changes.
 func (rt *RunningTerminal) Theme(page PageColors) {
+	rt.stream.lock()
+	defer rt.stream.unlock()
 	rt.mu.Lock()
 	if rt.closed {
 		rt.mu.Unlock()
@@ -388,6 +430,35 @@ func (rt *RunningTerminal) Theme(page PageColors) {
 	}
 }
 
+// attach shows a viewer the screen and registers it in one step of the stream, so that its live output starts where its
+// snapshot ends. A viewer that comes after the end or the close hears of it at once.
+func (rt *RunningTerminal) attach(viewer ViewerSink) {
+	rt.stream.lock()
+	defer rt.stream.unlock()
+	rt.mu.Lock()
+	farewell, run := rt.farewell, rt.row.Run
+	rt.mu.Unlock()
+	if farewell != nil {
+		farewell(viewer)
+		return
+	}
+	viewer.Resync()
+	if run.Kind == "ended" {
+		viewer.End(run.ExitCode)
+		return
+	}
+	rt.AddViewer(viewer)
+}
+
+// resync shows an attached viewer the screen again, between two outputs.
+func (rt *RunningTerminal) resync(viewer ViewerSink) {
+	rt.stream.lock()
+	defer rt.stream.unlock()
+	if !rt.Closed() {
+		viewer.Resync()
+	}
+}
+
 // AddViewer registers a viewer.
 func (rt *RunningTerminal) AddViewer(viewer ViewerSink) {
 	rt.mu.Lock()
@@ -407,8 +478,13 @@ func (rt *RunningTerminal) RemoveViewer(viewer ViewerSink) {
 
 // End marks the program as ended with exitCode and notifies viewers and waiters.
 func (rt *RunningTerminal) End(exitCode *int, row StoredTerminal) {
+	rt.end(exitCode, func(current *StoredTerminal) { *current = row })
+}
+
+func (rt *RunningTerminal) end(exitCode *int, change func(*StoredTerminal)) {
+	rt.stream.lock()
 	rt.mu.Lock()
-	rt.row = row
+	change(&rt.row)
 	rt.attachment = nil
 	viewers := rt.viewerSliceLocked()
 	rt.viewers = make(map[ViewerSink]struct{})
@@ -419,6 +495,7 @@ func (rt *RunningTerminal) End(exitCode *int, row StoredTerminal) {
 	for _, v := range viewers {
 		v.End(exitCode)
 	}
+	rt.stream.unlock()
 	if events != nil {
 		events.ScreenChanged(rt)
 	}
@@ -452,12 +529,16 @@ func (rt *RunningTerminal) Release() {
 }
 
 func (rt *RunningTerminal) let(tell func(ViewerSink)) {
+	rt.stream.lock()
 	rt.mu.Lock()
 	if rt.closed {
 		rt.mu.Unlock()
+		rt.stream.unlock()
 		return
 	}
 	rt.closed = true
+	rt.farewell = tell
+	attachment := rt.attachment
 	rt.attachment = nil
 	if rt.outputPause != nil {
 		rt.outputPause.Stop()
@@ -472,10 +553,14 @@ func (rt *RunningTerminal) let(tell func(ViewerSink)) {
 	for _, v := range viewers {
 		tell(v)
 	}
+	vt.Free()
+	rt.stream.unlock()
+	if attachment != nil {
+		attachment.Detach()
+	}
 	for _, w := range waiters {
 		w()
 	}
-	vt.Free()
 }
 
 func (rt *RunningTerminal) printedLocked() {

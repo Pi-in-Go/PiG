@@ -130,8 +130,8 @@ export function createNewButton(controls: PaneControls): HTMLElement {
         toggle();
       },
     });
-    menu.addEventListener("keydown", (ev) => {
-      if ((ev as KeyboardEvent).key === "Escape") {
+    wrap.addEventListener("keydown", (ev) => {
+      if ((ev as KeyboardEvent).key === "Escape" && !menu.hidden) {
         ev.stopPropagation();
         menu.hidden = true;
         chevron.setAttribute("aria-expanded", "false");

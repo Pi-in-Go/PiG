@@ -347,7 +347,7 @@ func (s *Server) handleWorkspacePromptSources(w http.ResponseWriter, r *http.Req
 	}
 	sources, err := DiscoverWorkspacePromptSources(rootDir)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, sources)
@@ -570,7 +570,7 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 		}
 		cur.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 		if err := writeJSONViaTempAtomic(prefsDir, fileName, cur); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, cur)

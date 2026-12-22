@@ -165,6 +165,89 @@ describe("MCP transport validation and UI", () => {
     expect(states.at(-1).kind).toBe("ready");
   });
 
+  test("stdio snippets retain both fields across transport changes and never copy stale drafts", () => {
+    resetDOM();
+    const host = doc.createElement("div");
+    renderMcpServerMake(host);
+    const field = (name, value) => {
+      const input = host.querySelector(`[data-mcp-${name}]`);
+      input.value = value;
+      input.dispatchEvent(new Event(name === "kind" ? "change" : "input"));
+    };
+    field("kind", "stdio");
+    field("command", "node 'my server.js'");
+    field("folder", "/project/demo");
+    field("kind", "http");
+    field("kind", "stdio");
+    field("name", "demo");
+    host.querySelector("[data-mcp-create]").click();
+    const snippet = host.querySelector("[data-mcp-snippet]");
+    expect(JSON.parse(snippet.textContent).mcpServers.demo).toEqual({
+      command: "node", args: ["my server.js"], cwd: "/project/demo",
+    });
+    field("folder", "/project/other");
+    expect(snippet.textContent).toBe("");
+    expect(host.querySelector("[data-mcp-copy-json]").hidden).toBe(true);
+    host.querySelector("[data-mcp-create]").click();
+    expect(JSON.parse(snippet.textContent).mcpServers.demo.cwd).toBe("/project/other");
+    field("name", "renamed");
+    expect(snippet.textContent).toBe("");
+  });
+
+  test("same-name project servers retain their own metadata without ambiguous toggles", () => {
+    resetDOM();
+    const listed = [".pig/mcp.json", ".pi/mcp.json"].map((source) => ({
+      id: "project:files", name: "files", source: `/project/${source}`, scope: "project",
+      transport: "stdio", command: "node", enabled: true,
+    }));
+    const servers = mergeMcpEntries(listed, [
+      { name: "files", source: "workspace:.pi/mcp.json", transport: "stdio", envKeys: ["PI"], enabled: true },
+      { name: "files", source: "workspace:.pig/mcp.json", transport: "stdio", envKeys: ["PIG"], enabled: true },
+    ]);
+    expect(servers.map((s) => [s.source, s.envKeys])).toEqual([
+      ["workspace:.pi/mcp.json", ["PI"]], ["workspace:.pig/mcp.json", ["PIG"]],
+    ]);
+    const host = doc.createElement("div");
+    const show = (projectFile) => renderMcpFilesSettings(host, {
+      switches: { machineFile: true, projectFile }, servers, problems: [],
+      onToggleServer: () => { throw new Error("ambiguous target"); },
+    });
+    show(false);
+    expect(host.querySelector("[data-mcp-file-server]")).toBeNull();
+    show(true);
+    expect(host.querySelectorAll("[data-mcp-file-server]").length).toBe(2);
+    expect(host.querySelector("[data-mcp-row-toggle]")).toBeNull();
+  });
+
+  test("detail toggle failures remain visible and removed entries close on refresh", async () => {
+    resetDOM();
+    const host = doc.createElement("div");
+    let present = true;
+    const shell = createMockShell({
+      async apiFetch(path, opts) {
+        if (opts?.method === "POST") throw new Error("Configuration is locked");
+        if (present && path.startsWith("/api/mcp/servers")) return { servers: [{
+          id: "global:demo", name: "demo", scope: "global", source: "/agent/mcp.json",
+          enabled: true, connected: true, transport: "stdio", command: "node",
+        }] };
+        return { servers: [] };
+      },
+    });
+    const dispose = mountMcpPanel(host, shell);
+    await flush();
+    host.querySelector("[data-mcp-row-open]").click();
+    expect(host.textContent).toContain("connection not checked");
+    host.querySelector("[data-mcp-toggle]").click();
+    await flush();
+    expect(host.textContent).toContain("Configuration is locked");
+    present = false;
+    host.querySelector("[data-mcp-refresh]").click();
+    await flush();
+    expect(host.querySelector("[data-mcp-toggle]")).toBeNull();
+    expect(host.querySelector("[data-mcp-files-state]")).toBeTruthy();
+    dispose();
+  });
+
   test("renderMcpServerSettings shows problem details, tools sheet, save dirty check, and toggle", async () => {
     resetDOM();
     const host = doc.createElement("div");
@@ -299,6 +382,66 @@ describe("SSH fields, probe panel, and CRUD panel", () => {
     hostIn.value = "prod";
     hostIn.dispatchEvent(new Event("input"));
     expect(picked).toEqual({ host: "prod.internal", port: "2200", user: "deploy" });
+  });
+
+  test("alias import, edits, probe and save agree even when the first probe finishes last", async () => {
+    resetDOM();
+    const host = doc.createElement("div");
+    const probes = [];
+    let saved;
+    renderSshHostMake(host, {
+      aliases: [{ alias: "lab", hostname: "lab.example", port: 2200, user: "demo" }],
+      isOwner: true,
+      onProbe: (addr) => new Promise((resolve) => probes.push({ ...addr, resolve })),
+      onSave: async (payload) => { saved = payload; },
+    });
+    const input = (name, value) => {
+      const field = host.querySelector(`[data-ssh-${name}]`);
+      field.value = value;
+      field.dispatchEvent(new Event("input"));
+    };
+    input("host", "lab");
+    expect(host.querySelector("[data-ssh-port]").value).toBe("2200");
+    expect(host.querySelector("[data-ssh-user]").value).toBe("demo");
+    host.querySelector("[data-ssh-test-run]").click();
+    input("port", "2222");
+    input("user", "ops");
+    expect(host.querySelector("[data-ssh-test-run]").disabled).toBe(false);
+    host.querySelector("[data-ssh-test-run]").click();
+    expect(probes.map(({ host, port }) => [host, port])).toEqual([["lab.example", 2200], ["lab.example", 2222]]);
+    probes[1].resolve(testRunFromTcpProbe("new", { reachable: true, host: "lab.example", port: 2222, latencyMs: 4 }));
+    probes[0].resolve(testRunFromTcpProbe("old", { reachable: false, host: "lab.example", port: 2200, latencyMs: 100 }));
+    await flush();
+    expect(host.querySelector("[data-ssh-save]").disabled).toBe(false);
+    host.querySelector("[data-ssh-save]").click();
+    await flush();
+    expect(saved).toEqual({ alias: "ops@lab.example", hostname: "lab.example", user: "ops", port: 2222 });
+  });
+
+  test("testing an unsaved SSH edit never marks the saved address reachable", async () => {
+    resetDOM();
+    const host = doc.createElement("div");
+    const shell = createMockShell({
+      async apiFetch(path) {
+        if (path === "/api/ssh/hosts") return { hosts: [{ id: "a", hostname: "saved.example", port: 22 }] };
+        if (path === "/api/ssh/test") return { reachable: true, host: "edited.example", port: 22, latencyMs: 1 };
+        return { hosts: [] };
+      },
+    });
+    const dispose = mountSshPanel(host, shell);
+    await flush();
+    host.querySelector("[data-ssh-open]").click();
+    const field = host.querySelector("[data-ssh-host]");
+    field.value = "edited.example";
+    field.dispatchEvent(new Event("input"));
+    host.querySelector("[data-ssh-test-run]").click();
+    await flush();
+    expect(host.textContent).toContain("TCP reachable on edited.example:22");
+    host.querySelector('[data-ssh-tab="list"]').click();
+    host.querySelector("[data-ssh-open]").click();
+    expect(host.querySelector("[data-ssh-status]").textContent).toContain("Not tested");
+    expect(host.querySelector("[data-ssh-test]")).toBeNull();
+    dispose();
   });
 
   test("sign-in fields gate system method to owners and validate completion", () => {

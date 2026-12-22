@@ -365,7 +365,7 @@ func (s *Server) handleChatRespond(w http.ResponseWriter, r *http.Request) {
 		Cancel bool           `json:"cancel"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	if strings.TrimSpace(req.ID) == "" {
@@ -384,7 +384,7 @@ func (s *Server) handleChatRespond(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(err.Error(), "not found") {
 			status = http.StatusNotFound
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -411,7 +411,7 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 		Mode  string `json:"mode"` // steer, queue, interrupt
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	runID := strings.TrimSpace(req.RunID)
@@ -424,7 +424,7 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(err.Error(), "not found") {
 			status = http.StatusNotFound
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -446,7 +446,9 @@ func (s *Server) handleDurableConversationArchive(w http.ResponseWriter, r *http
 		Archived *bool `json:"archived"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req)
+		if !decodeOptional(w, r, 16*1024, &req) {
+			return
+		}
 	}
 	archived := true
 	if req.Archived != nil {
@@ -462,7 +464,7 @@ func (s *Server) handleDurableConversationArchive(w http.ResponseWriter, r *http
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -482,7 +484,9 @@ func (s *Server) handleDurableConversationPin(w http.ResponseWriter, r *http.Req
 		Pinned *bool `json:"pinned"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req)
+		if !decodeOptional(w, r, 16*1024, &req) {
+			return
+		}
 	}
 	pinned := true
 	if req.Pinned != nil {
@@ -498,7 +502,7 @@ func (s *Server) handleDurableConversationPin(w http.ResponseWriter, r *http.Req
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -518,7 +522,9 @@ func (s *Server) handleDurableConversationCompact(w http.ResponseWriter, r *http
 		Summary string `json:"summary"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req)
+		if !decodeOptional(w, r, 64*1024, &req) {
+			return
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
@@ -530,7 +536,7 @@ func (s *Server) handleDurableConversationCompact(w http.ResponseWriter, r *http
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

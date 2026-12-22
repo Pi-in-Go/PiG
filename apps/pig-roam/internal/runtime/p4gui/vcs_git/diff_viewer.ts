@@ -16,6 +16,8 @@ export interface DiffViewerOptions {
   readonly wordHighlight?: boolean;
   readonly layout?: DiffLayout;
   readonly error?: string;
+  /** The diff of the picked file is on its way: `diffText` is of another one, and isn't shown. */
+  readonly loading?: boolean;
   readonly onSelectFile?: (file: string) => void;
   readonly onToggleWordHighlight?: (enabled: boolean) => void;
   readonly onChangeLayout?: (layout: DiffLayout) => void;
@@ -264,6 +266,14 @@ export function renderDiffViewer(container: HTMLElement, opts: DiffViewerOptions
     const alert = el("div", "gvg-error", opts.error);
     alert.setAttribute("role", "alert");
     wrap.appendChild(alert);
+    replaceAll(container, wrap);
+    return;
+  }
+
+  if (opts.loading) {
+    const waiting = el("p", "gvg-muted", vcsMessages.loading);
+    waiting.setAttribute("role", "status");
+    wrap.appendChild(waiting);
     replaceAll(container, wrap);
     return;
   }

@@ -498,3 +498,19 @@
 .snt-switch-input {
   flex: none;
 }
+
+/* A finger needs a larger target than a mouse pointer. */
+@media (pointer: coarse) {
+  .snt-btn,
+  .snt-icon-btn,
+  .snt-tab,
+  .snt-input,
+  .snt-select,
+  .snt-switch-row,
+  .snt-loc-pill,
+  .snt-loc-row,
+  .snt-loc-line {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

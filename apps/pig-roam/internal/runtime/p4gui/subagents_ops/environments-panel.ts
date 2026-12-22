@@ -4,6 +4,7 @@ import { fetchEnvironmentsLocal, fetchSSHHosts, fetchSSHTargets } from "./api.ts
 import { ENVIRONMENTS_MESSAGES } from "./messages.ts";
 import {
   btn,
+  createFocusKeeper,
   el,
   type EnvironmentsLocalMeta,
   isAuthDenied,
@@ -48,6 +49,8 @@ export function createEnvironmentsPanel(
   let errorMsg = "";
   let authDenied = false;
   let disposed = false;
+  let refreshVersion = 0;
+  const keepFocus = createFocusKeeper(root);
 
   const buildMachines = (): MachineEntry[] => {
     const out: MachineEntry[] = [
@@ -83,7 +86,10 @@ export function createEnvironmentsPanel(
   };
 
   const paint = () => {
-    if (disposed) return;
+    if (!disposed) keepFocus(draw);
+  };
+
+  const draw = () => {
     const h = el("h3", "pso-heading");
     h.textContent = ENVIRONMENTS_MESSAGES.machines;
     const refreshBtn = btn("Refresh", "pso-btn pso-btn-ghost", () => void refresh(), {
@@ -130,7 +136,7 @@ export function createEnvironmentsPanel(
     }
     replaceAll(listWrap, ...rowNodes);
 
-    const parts: string[] = [`Selected: ${selectedId}`];
+    const parts: string[] = [`Selected: ${machines.find((m) => m.id === selectedId)?.label ?? selectedId}`];
     if (localMeta?.tickRungs?.length) {
       parts.push(`permissions: ${localMeta.tickRungs.join("/")}`);
     }
@@ -142,6 +148,7 @@ export function createEnvironmentsPanel(
   };
 
   const refresh = async () => {
+    const version = ++refreshVersion;
     errorMsg = "";
     authDenied = false;
     const [localRes, hostsRes, targetsRes] = await Promise.allSettled([
@@ -149,7 +156,7 @@ export function createEnvironmentsPanel(
       fetchSSHHosts(shell),
       fetchSSHTargets(shell),
     ]);
-    if (disposed) return;
+    if (disposed || version !== refreshVersion) return;
     if (localRes.status === "fulfilled") {
       localMeta = localRes.value;
     } else if (isAuthDenied(localRes.reason)) {

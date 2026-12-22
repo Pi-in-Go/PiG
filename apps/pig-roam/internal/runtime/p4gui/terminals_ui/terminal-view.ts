@@ -19,6 +19,8 @@ import type {
 } from "./types.ts";
 
 // Cell attribute bitmask matching internal/terminals/vt.go.
+const CELL_WIDTH = 8;
+const CELL_HEIGHT = 18;
 const CELL_BOLD = 1;
 const CELL_ITALIC = 2;
 const CELL_FAINT = 4;
@@ -27,6 +29,8 @@ const CELL_STRIKE = 16;
 const CELL_INVERSE = 32;
 const CELL_INVISIBLE = 64;
 const CELL_OVERLINE = 256;
+const CELL_DECORATIONS = CELL_UNDERLINE | CELL_STRIKE | CELL_OVERLINE;
+const SELECTION_HOLD_MS = 15_000;
 
 const rgbHex = (n: number): string => "#" + (n & 0xffffff).toString(16).padStart(6, "0");
 
@@ -51,99 +55,149 @@ export type TerminalViewHandle = {
   stop: () => void;
 };
 
+type Painted = { readonly frame: TerminalFrame; readonly bar: TerminalFrame["Scrollbar"] };
+
+function shownBar(frame: TerminalFrame): TerminalFrame["Scrollbar"] {
+  const bar = frame.Scrollbar;
+  return bar && bar.Length > 0 && bar.Offset + bar.Length < bar.Total ? bar : undefined;
+}
+
+function sameCursor(a: TerminalFrame["Cursor"], b: TerminalFrame["Cursor"]): boolean {
+  return a?.X === b?.X && a?.Y === b?.Y && a?.Style === b?.Style && a?.Color === b?.Color;
+}
+
+function drawCanvasRow(
+  ctx: CanvasRenderingContext2D,
+  frame: TerminalFrame,
+  row: TerminalFrameRow,
+  cellW: number,
+  cellH: number,
+  baseFont: string,
+): void {
+  const cursor = frame.Cursor;
+  const top = Math.round(row.Y * cellH);
+  const h = Math.round(cellH);
+  for (let x = 0; x < row.Cells.length; x++) {
+    const cell = row.Cells[x]!;
+    if (!cell.Width) continue;
+    const left = Math.round(x * cellW);
+    const w = Math.round(cell.Width * cellW);
+    let fg = cell.Fg < 0 ? frame.Foreground : cell.Fg;
+    let bg = cell.Bg < 0 ? frame.Background : cell.Bg;
+    if (cell.Flags & CELL_INVERSE) {
+      const tmp = fg;
+      fg = bg;
+      bg = tmp;
+    }
+    const atCursor = cursor && cursor.Y === row.Y && cursor.X === x;
+    if (atCursor && cursor.Style === "block") {
+      const tmp = fg;
+      fg = bg;
+      bg = typeof cursor.Color === "number" ? cursor.Color : tmp;
+    }
+    if (bg !== frame.Background) {
+      ctx.fillStyle = rgbHex(bg);
+      ctx.fillRect(left, top, w, h);
+    }
+    const text = cell.Text;
+    const inked = text && text !== " ";
+    if (!(cell.Flags & CELL_INVISIBLE) && (inked || cell.Flags & CELL_DECORATIONS)) {
+      ctx.fillStyle = rgbHex(fg);
+      ctx.globalAlpha = cell.Flags & CELL_FAINT ? 0.6 : 1;
+      if (inked) {
+        const prefix =
+          (cell.Flags & CELL_ITALIC ? "italic " : "") +
+          (cell.Flags & CELL_BOLD ? "bold " : "");
+        ctx.font = prefix + baseFont;
+        ctx.fillText(text, left, top + Math.round(h / 2), w);
+      }
+      if (cell.Flags & CELL_UNDERLINE) ctx.fillRect(left, top + h - 2, w, 1);
+      if (cell.Flags & CELL_STRIKE) ctx.fillRect(left, top + Math.floor(h / 2), w, 1);
+      if (cell.Flags & CELL_OVERLINE) ctx.fillRect(left, top, w, 1);
+      ctx.globalAlpha = 1;
+    }
+    if (atCursor && cursor.Style !== "block") {
+      ctx.fillStyle = rgbHex(typeof cursor.Color === "number" ? cursor.Color : fg);
+      if (cursor.Style === "bar") ctx.fillRect(left, top, 2, h);
+      else if (cursor.Style === "underline") ctx.fillRect(left, top + h - 2, w, 2);
+      else {
+        ctx.fillRect(left, top, w, 1);
+        ctx.fillRect(left, top + h - 1, w, 1);
+        ctx.fillRect(left, top, 1, h);
+        ctx.fillRect(left + w - 1, top, 1, h);
+      }
+    }
+  }
+}
+
+// Paints the rows of `dirty` and those the cursor left and reached; every row when anything they share changed.
 function drawFrameToCanvas(
   ctx: CanvasRenderingContext2D,
   frame: TerminalFrame,
   lines: readonly (TerminalFrameRow | undefined)[],
   cellW: number,
   cellH: number,
-): void {
+  painted: Painted | undefined,
+  dirty: ReadonlySet<number>,
+): Painted {
   const canvas = ctx.canvas;
   const cols = Math.max(1, frame.Cols || 80);
   const rows = Math.max(1, frame.Rows || 24);
   const targetW = Math.round(cols * cellW);
   const targetH = Math.round(rows * cellH);
+  const bar = shownBar(frame);
+  const before = painted?.bar;
+  const all = !painted || canvas.width !== targetW || canvas.height !== targetH ||
+    painted.frame.Background !== frame.Background || painted.frame.Foreground !== frame.Foreground ||
+    before?.Offset !== bar?.Offset || before?.Length !== bar?.Length || before?.Total !== bar?.Total;
   if (canvas.width !== targetW) canvas.width = targetW;
   if (canvas.height !== targetH) canvas.height = targetH;
 
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = rgbHex(frame.Background ?? 0x101c1a);
-  ctx.fillRect(0, 0, targetW, targetH);
+  const todo = new Set(all ? lines.keys() : dirty);
+  const oldCursor = painted?.frame.Cursor;
+  if (!all && !sameCursor(oldCursor, frame.Cursor)) {
+    if (oldCursor) todo.add(oldCursor.Y);
+    if (frame.Cursor) todo.add(frame.Cursor.Y);
+  }
+  if (!all && !todo.size) return { frame, bar };
 
+  const background = rgbHex(frame.Background ?? 0x101c1a);
+  ctx.textBaseline = "middle";
+  if (all) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, targetW, targetH);
+  }
   const fontSize = Math.max(10, Math.round(cellH * 0.78));
   const baseFont = `${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-  ctx.font = baseFont;
-
-  const cursor = frame.Cursor;
-  for (let y = 0; y < lines.length; y++) {
+  for (const y of todo) {
+    if (y < 0 || y >= rows) continue;
+    const top = Math.round(y * cellH);
     const row = lines[y];
-    if (!row) continue;
-    const top = Math.round(row.Y * cellH);
-    const h = Math.round(cellH);
-    for (let x = 0; x < row.Cells.length; x++) {
-      const cell = row.Cells[x]!;
-      if (!cell.Width) continue;
-      const left = Math.round(x * cellW);
-      const w = Math.round(cell.Width * cellW);
-      let fg = cell.Fg < 0 ? frame.Foreground : cell.Fg;
-      let bg = cell.Bg < 0 ? frame.Background : cell.Bg;
-      if (cell.Flags & CELL_INVERSE) {
-        const tmp = fg;
-        fg = bg;
-        bg = tmp;
-      }
-      const atCursor = cursor && cursor.Y === row.Y && cursor.X === x;
-      if (atCursor && cursor.Style === "block") {
-        const tmp = fg;
-        fg = bg;
-        bg = typeof cursor.Color === "number" ? cursor.Color : tmp;
-      }
-      if (bg !== frame.Background) {
-        ctx.fillStyle = rgbHex(bg);
-        ctx.fillRect(left, top, w, h);
-      }
-      const text = cell.Text;
-      if (!(cell.Flags & CELL_INVISIBLE) && text && text !== " ") {
-        ctx.fillStyle = rgbHex(fg);
-        ctx.globalAlpha = cell.Flags & CELL_FAINT ? 0.6 : 1;
-        const prefix =
-          (cell.Flags & CELL_ITALIC ? "italic " : "") +
-          (cell.Flags & CELL_BOLD ? "bold " : "");
-        ctx.font = prefix + baseFont;
-        ctx.fillText(text, left, top + Math.round(h / 2), w);
-        if (cell.Flags & CELL_UNDERLINE) ctx.fillRect(left, top + h - 2, w, 1);
-        if (cell.Flags & CELL_STRIKE) ctx.fillRect(left, top + Math.floor(h / 2), w, 1);
-        if (cell.Flags & CELL_OVERLINE) ctx.fillRect(left, top, w, 1);
-        ctx.globalAlpha = 1;
-      }
-      if (atCursor && cursor.Style !== "block") {
-        ctx.fillStyle = rgbHex(typeof cursor.Color === "number" ? cursor.Color : fg);
-        if (cursor.Style === "bar") ctx.fillRect(left, top, 2, h);
-        else if (cursor.Style === "underline") ctx.fillRect(left, top + h - 2, w, 2);
-        else {
-          ctx.fillRect(left, top, w, 1);
-          ctx.fillRect(left, top + h - 1, w, 1);
-          ctx.fillRect(left, top, 1, h);
-          ctx.fillRect(left + w - 1, top, 1, h);
-        }
-      }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, targetW, Math.round(cellH));
+    ctx.clip(); // Tall fallback glyphs must not leak into a row that stays as it is.
+    if (!all) {
+      ctx.fillStyle = background;
+      ctx.fillRect(0, top, targetW, Math.round(cellH));
     }
+    if (row) drawCanvasRow(ctx, frame, row, cellW, cellH, baseFont);
+    ctx.restore();
   }
 
-  const bar = frame.Scrollbar;
-  if (bar && bar.Length > 0 && bar.Offset + bar.Length < bar.Total) {
+  if (bar) {
     const bw = 3;
     const bh = Math.round(targetH * Math.max(0.04, bar.Length / bar.Total));
     const bt = Math.round(((targetH - bh) * bar.Offset) / (bar.Total - bar.Length));
     ctx.fillStyle = rgbHex(frame.Foreground ?? 0xe8f4f0);
     ctx.fillRect(targetW - bw, bt, bw, bh);
   }
+  return { frame, bar };
 }
 
-function renderDOMRow(rowEl: HTMLElement, row: TerminalFrameRow, frame: TerminalFrame): void {
+function renderDOMRow(rowEl: HTMLElement, row: TerminalFrameRow, cursor: TerminalFrame["Cursor"]): void {
   setBoolAttr(rowEl, "data-wrapped", Boolean(row.Wrapped));
   clearEl(rowEl);
-  const cursor = frame.Cursor;
   for (let x = 0; x < row.Cells.length; x++) {
     const cell = row.Cells[x]!;
     if (!cell.Width) continue;
@@ -179,6 +233,8 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
   let heldMods: StickyModifiers = { ...NONE_MODIFIERS };
   let lines: (TerminalFrameRow | undefined)[] = [];
   let lastFrame: TerminalFrame | undefined;
+  let shown: TerminalFrame | undefined; // what the rows show, older than lastFrame while a selection holds them
+  let painted: Painted | undefined;
   let keyRowHandle: ReturnType<typeof createKeyRow> | null = null;
   const removers: (() => void)[] = [];
 
@@ -245,7 +301,18 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
     return now;
   }
 
+  let stopped = false;
+  let composing = false;
+  let typed = "";
+  function clearTyped(): void {
+    typed = "";
+    field.value = "";
+  }
+
   function sendKey(input: KeyInput): void {
+    if (stopped || currentRun.kind === "ended") return;
+    release();
+    clearTyped();
     const mods = consumeModifiers();
     const merged: KeyInput = {
       ...input,
@@ -267,6 +334,9 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
 
     read().then(
       (text) => {
+        if (stopped || currentRun.kind === "ended") return;
+        release();
+        clearTyped();
         setPasteNote(undefined);
         props.onSend?.({ type: "paste", text });
         props.onKeyEncode?.([], text);
@@ -288,7 +358,7 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
   function syncKeyRow(): void {
     clearEl(keyRowContainer);
     keyRowHandle = null;
-    if (touch && currentRun.kind === "running") {
+    if (touch && currentRun.kind === "running" && connState !== "disconnected") {
       keyRowHandle = createKeyRow({
         modifiers: heldMods,
         onModifiers: (next) => {
@@ -303,8 +373,52 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
   syncKeyRow();
   root.append(keyRowContainer);
 
+  let lastCols = 0, lastRows = 0;
+  function fit(): void {
+    if (connState !== "connected" || !content.clientWidth || !content.clientHeight) return;
+    const cols = Math.min(300, Math.max(2, Math.floor(content.clientWidth / CELL_WIDTH)));
+    const rows = Math.min(120, Math.max(1, Math.floor(content.clientHeight / CELL_HEIGHT)));
+    if (cols === lastCols && rows === lastRows) return;
+    lastCols = cols;
+    lastRows = rows;
+    props.onSend?.({ type: "resize", cols, rows });
+  }
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(fit);
+    observer.observe(content);
+    removers.push(() => observer.disconnect());
+  }
+
+  let remainder = 0;
+  const onWheel = (ev: WheelEvent) => {
+    if (!lastFrame || ev.ctrlKey || currentRun.kind === "ended") return;
+    ev.preventDefault();
+    remainder += ev.deltaY * (ev.deltaMode === 1 ? CELL_HEIGHT : ev.deltaMode === 2 ? content.clientHeight : 1);
+    const delta = Math.trunc(remainder / CELL_HEIGHT);
+    if (!delta) return;
+    remainder -= delta * CELL_HEIGHT;
+    release();
+    const steps = Math.min(Math.abs(delta), 10);
+    if (lastFrame.MouseTracking) {
+      const box = content.getBoundingClientRect();
+      const mouse = {
+        action: "press", button: delta < 0 ? "wheelUp" : "wheelDown",
+        x: ev.clientX - box.left, y: ev.clientY - box.top, width: box.width, height: box.height,
+        cellWidth: CELL_WIDTH, cellHeight: CELL_HEIGHT, shift: ev.shiftKey, alt: ev.altKey,
+      };
+      for (let i = 0; i < steps; i++) props.onSend?.({ type: "mouse", mouse });
+    } else if (lastFrame.AlternateScroll) {
+      const code = delta < 0 ? "ArrowUp" : "ArrowDown";
+      for (let i = 0; i < steps; i++) props.onSend?.({ type: "key", key: { code, key: code } });
+    } else {
+      props.onSend?.({ type: "scroll", delta });
+    }
+  };
+  screen.addEventListener("wheel", onWheel, { passive: false });
+  removers.push(() => screen.removeEventListener("wheel", onWheel));
+
   const onScreenClick = () => {
-    if (field.hasAttribute("data-native-menu")) return;
+    if (field.hasAttribute("data-native-menu") || document.getSelection?.()?.toString()) return;
     if (typeof field.focus === "function") field.focus();
   };
   screen.addEventListener("click", onScreenClick);
@@ -315,7 +429,11 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
     const name = kev.key || "";
     if (!name || ["Shift", "Control", "Alt", "Meta", "CapsLock", "AltGraph"].includes(name)) return;
     if (kev.shiftKey && name === "Tab") return;
-    if (kev.metaKey) return;
+    if (kev.metaKey || composing || kev.isComposing || kev.keyCode === 229 ||
+        name === "Unidentified" || name === "Dead" || kev.getModifierState?.("AltGraph")) return;
+    if (kev.ctrlKey && (kev.code === "KeyV" ||
+        (kev.code === "KeyC" && (kev.shiftKey || document.getSelection?.()?.toString())))) return;
+    if (!kev.ctrlKey && !kev.altKey && !heldMods.ctrl && !heldMods.alt && Array.from(name).length === 1) return;
     if (typeof kev.preventDefault === "function") kev.preventDefault();
     sendKey({
       code: kev.code || name,
@@ -330,25 +448,55 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
   removers.push(() => field.removeEventListener("keydown", onKeyDown));
 
   const onInput = () => {
-    if (!field.value) return;
-    const text = field.value;
-    field.value = "";
+    if (composing || currentRun.kind === "ended") return;
+    const value = field.value;
+    if (typed === value) return;
+    let same = 0;
+    while (same < typed.length && typed.codePointAt(same) === value.codePointAt(same)) {
+      same += typed.codePointAt(same)! > 0xffff ? 2 : 1;
+    }
+    const deleted = Array.from(typed.slice(same)).length;
+    const text = value.slice(same).replace(/\r?\n/g, "\r");
+    typed = value;
     if (heldMods.ctrl || heldMods.alt) {
-      if (text.length === 1) {
-        sendKey({ code: `Key${text.toUpperCase()}`, key: text });
+      if (!deleted && text.length === 1) {
+        const code = /^[a-z]$/i.test(text) ? `Key${text.toUpperCase()}` : /^\d$/.test(text) ? `Digit${text}` : "";
+        sendKey({ code, key: text });
         return;
       }
       consumeModifiers();
     }
-    props.onSend?.({ type: "text", text, deleted: 0 });
+    release();
+    props.onSend?.({ type: "text", text, deleted });
+    if (text.includes("\r") || value.length > 500) clearTyped();
   };
+  const startComposition = () => { composing = true; };
+  const endComposition = () => { composing = false; onInput(); };
+  const beforeInput = (ev: InputEvent) => {
+    if (composing || ev.isComposing) return;
+    if (ev.inputType === "insertLineBreak" || ev.inputType === "insertParagraph") {
+      ev.preventDefault();
+      sendKey({ code: "Enter", key: "Enter" });
+    } else if (ev.inputType === "deleteContentBackward" && !field.value) {
+      ev.preventDefault();
+      sendKey({ code: "Backspace", key: "Backspace" });
+    }
+  };
+  field.addEventListener("beforeinput", beforeInput);
+  field.addEventListener("compositionstart", startComposition);
+  field.addEventListener("compositionend", endComposition);
+  removers.push(() => field.removeEventListener("beforeinput", beforeInput));
+  removers.push(() => field.removeEventListener("compositionstart", startComposition));
+  removers.push(() => field.removeEventListener("compositionend", endComposition));
   field.addEventListener("input", onInput);
   removers.push(() => field.removeEventListener("input", onInput));
 
   const onPaste = (ev: Event) => {
     const cev = ev as ClipboardEvent;
     const data = cev.clipboardData?.getData?.("text/plain");
-    if (data === undefined) return;
+    if (data === undefined || currentRun.kind === "ended") return;
+    release();
+    clearTyped();
     if (typeof cev.preventDefault === "function") cev.preventDefault();
     setPasteNote(undefined);
     props.onSend?.({ type: "paste", text: data });
@@ -357,50 +505,102 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
   field.addEventListener("paste", onPaste);
   removers.push(() => field.removeEventListener("paste", onPaste));
 
-  function drawFrame(frame: TerminalFrame, force = false): void {
-    lastFrame = frame;
-    const rowCount = Math.max(0, frame.Rows || 0);
-    if (force || frame.Dirty === "full") {
-      lines = new Array(rowCount);
-      clearEl(rowsWrap);
-    } else if (lines.length !== rowCount) {
-      lines.length = rowCount;
-    }
+  // Replacing a selected row loses the selection, its handles and the Copy menu. While one is held, frames only go
+  // into `lines`; the server hears of it and answers the release with a full frame.
+  let held = false;
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  function hasSelection(): boolean {
+    const selection = document.getSelection?.();
+    return Boolean(selection && !selection.isCollapsed && selection.rangeCount &&
+      selection.getRangeAt(0).intersectsNode(rowsWrap));
+  }
+  function endHold(): boolean {
+    clearTimeout(holdTimer);
+    if (!held) return false;
+    held = false;
+    props.onSend?.({ type: "hold", hold: false });
+    return true;
+  }
+  function release(): void {
+    if (endHold() && lastFrame) paint(lastFrame, lines.keys(), true);
+  }
+  const onSelection = () => {
+    if (!hasSelection() || currentRun.kind === "ended") return release();
+    clearTimeout(holdTimer);
+    if (!held) props.onSend?.({ type: "hold", hold: true });
+    held = true;
+    holdTimer = setTimeout(release, SELECTION_HOLD_MS);
+  };
+  document.addEventListener?.("selectionchange", onSelection);
+  removers.push(() => document.removeEventListener?.("selectionchange", onSelection));
 
-    while (rowsWrap.children.length < rowCount) {
+  function paint(frame: TerminalFrame, changed: Iterable<number>, full: boolean): void {
+    if (full) clearEl(rowsWrap);
+    while (rowsWrap.children.length < lines.length) {
       rowsWrap.append(el("div", "pgt-screen-row"));
     }
-    while (rowsWrap.children.length > rowCount) {
+    while (rowsWrap.children.length > lines.length) {
       const last = rowsWrap.children[rowsWrap.children.length - 1];
       if (last) last.remove();
     }
+    // The canvas shows the cursor; without one the rows do, so the cursor's old and new row change with it.
+    const text = new Set(changed);
+    const dirty = new Set(text);
+    const oldCursor = shown?.Cursor;
+    if (!ctx2d && !sameCursor(oldCursor, frame.Cursor)) {
+      if (oldCursor) text.add(oldCursor.Y);
+      if (frame.Cursor) text.add(frame.Cursor.Y);
+    }
+    shown = frame;
+    for (const y of text) {
+      const row = lines[y];
+      if (row) renderDOMRow(rowsWrap.children[y] as HTMLElement, row, ctx2d ? null : frame.Cursor);
+    }
+    if (ctx2d) {
+      painted = drawFrameToCanvas(ctx2d, frame, lines, CELL_WIDTH, CELL_HEIGHT, full ? undefined : painted, dirty);
+    }
+  }
 
+  function drawFrame(frame: TerminalFrame, force = false): void {
+    lastFrame = frame;
+    const rowCount = Math.max(0, frame.Rows || 0);
+    const full = force || frame.Dirty === "full";
+    if (full) lines = new Array(rowCount);
+    else if (lines.length !== rowCount) lines.length = rowCount;
+
+    const changed: number[] = [];
     for (const row of frame.Changed ?? []) {
       if (row.Y < 0 || row.Y >= rowCount) continue;
       lines[row.Y] = row;
-      const rowEl = rowsWrap.children[row.Y] as HTMLElement | undefined;
-      if (rowEl) renderDOMRow(rowEl, row, frame);
+      changed.push(row.Y);
     }
-
     if (frame.Cursor) {
       root.setAttribute("data-cursor-x", String(frame.Cursor.X));
       root.setAttribute("data-cursor-y", String(frame.Cursor.Y));
       root.setAttribute("data-cursor-style", frame.Cursor.Style || "block");
+    } else {
+      root.removeAttribute("data-cursor-x");
+      root.removeAttribute("data-cursor-y");
+      root.removeAttribute("data-cursor-style");
     }
-
-    if (ctx2d) {
-      drawFrameToCanvas(ctx2d, frame, lines, 8, 18);
-    }
+    if (held && !force) return;
+    paint(frame, changed, full);
   }
 
   function setConnectionState(next: ConnectionState): void {
+    field.disabled = next !== "connected" || currentRun.kind === "ended";
+    if (connState === next) return;
     connState = next;
     root.setAttribute("data-terminal-state", currentRun.kind === "ended" ? "ended" : connState);
+    syncKeyRow();
+    fit();
     props.onState?.(next);
   }
 
   function setRun(next: TerminalRun): void {
     currentRun = next;
+    if (next.kind === "ended") release();
+    field.disabled = next.kind === "ended" || connState !== "connected";
     root.setAttribute("data-terminal-state", currentRun.kind === "ended" ? "ended" : connState);
     syncKeyRow();
   }
@@ -417,8 +617,10 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
     setRun,
     setPasteNote,
     stop: () => {
+      stopped = true;
       for (const fn of removers) fn();
       removers.length = 0;
+      endHold();
       if (lastFrame) {
         lines = [];
       }

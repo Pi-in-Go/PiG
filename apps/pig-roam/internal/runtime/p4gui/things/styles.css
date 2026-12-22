@@ -684,3 +684,27 @@ button.pt-row:disabled,
   padding: 6px 8px;
   margin: 0;
 }
+
+/* Touch screens: every control is at least 44px high, and fields are 16px so a phone does not zoom into them. */
+@media (pointer: coarse) {
+  .pt-btn,
+  .pt-gear,
+  .pt-row,
+  .pt-more,
+  .pt-pick-option,
+  .pt-input,
+  .pt-switch-label {
+    min-height: 44px;
+  }
+
+  .pt-gear,
+  .pt-more {
+    min-width: 44px;
+  }
+
+  .pt-input,
+  .pt-title-input,
+  .pt-search-input {
+    font-size: 16px;
+  }
+}

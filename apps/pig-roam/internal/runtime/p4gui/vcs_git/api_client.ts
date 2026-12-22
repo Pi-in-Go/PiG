@@ -43,7 +43,8 @@ function jsonRequest(method: string, body: unknown): RequestInit {
   };
 }
 
-export function createVcsGitApi(shell: ShellLike): VcsGitApi {
+/** The git routes. `workspace` is the folder every request is of (none: the shell's as each request is made). */
+export function createVcsGitApi(shell: ShellLike, workspace?: string): VcsGitApi {
   const call = async <T>(path: string, opts?: RequestInit): Promise<T> => {
     if (!shell.apiFetch) {
       throw new Error("PiG Roam API client unavailable");
@@ -53,7 +54,7 @@ export function createVcsGitApi(shell: ShellLike): VcsGitApi {
 
   const resolveCwd = (cwd?: string): string => {
     if (typeof cwd === "string" && cwd.trim() !== "") return cwd.trim();
-    return activeCwdOf(shell);
+    return workspace ?? activeCwdOf(shell);
   };
 
   return {

@@ -188,11 +188,24 @@ export function btn(
   return button;
 }
 
-/** Replaces all child nodes of parent without touching markup strings. */
+/**
+ * Makes `children` the child nodes of parent without touching markup strings. A node already in its place stays there,
+ * its focus and scroll with it.
+ */
 export function replaceAll(parent: HTMLElement, ...children: Array<Node | null | undefined | false>): void {
   const nodes: Node[] = [];
   for (const ch of children) {
     if (ch) nodes.push(ch);
+  }
+  const now = Array.from(parent.childNodes);
+  if (now.length === nodes.length && now.every((n, i) => n === nodes[i])) return;
+  const wanted = new Set(nodes);
+  if (typeof parent.insertBefore === "function" && now.some((n) => wanted.has(n))) {
+    for (const n of now) if (!wanted.has(n)) parent.removeChild(n);
+    nodes.forEach((n, i) => {
+      if (parent.childNodes[i] !== n) parent.insertBefore(n, parent.childNodes[i] ?? null);
+    });
+    return;
   }
   if (typeof parent.replaceChildren === "function") {
     parent.replaceChildren(...nodes);

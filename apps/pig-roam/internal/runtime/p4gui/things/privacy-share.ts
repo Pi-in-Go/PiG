@@ -3,7 +3,6 @@ import {
   type ShareRow,
   type ShareSetter,
   el,
-  leavingOnPrivate,
   makeAvatar,
   makeErrorLine,
   rungLabel,
@@ -27,10 +26,12 @@ export function PrivateChoice({ checked, onChange }: PrivateChoiceProps): HTMLLI
   });
 }
 
+type LeavingParty = Pick<ShareRow, "partyKey" | "party" | "name">;
+
 export interface PrivateSwitchProps {
   readonly isRoot?: boolean;
   readonly isPrivate: boolean;
-  readonly rows?: readonly ShareRow[];
+  readonly loadPreview: () => Promise<readonly LeavingParty[]>;
   readonly onSetPrivate: (next: boolean) => Promise<unknown> | void;
   readonly mount?: HTMLElement;
 }
@@ -38,7 +39,7 @@ export interface PrivateSwitchProps {
 export function PrivateSwitch({
   isRoot = false,
   isPrivate,
-  rows,
+  loadPreview,
   onSetPrivate,
   mount,
 }: PrivateSwitchProps): HTMLElement | null {
@@ -49,81 +50,88 @@ export function PrivateSwitch({
   const wrap = el("div", { className: "pt-sheet-rows" });
   const errLine = makeErrorLine();
 
+  const ask = (leaving: readonly LeavingParty[]) => {
+    let closed = false;
+    let writing = false;
+    const finish = () => {
+      pending = false;
+      render();
+    };
+    const sheet = openConfirmSheet({
+      title: "Make this place private?",
+      text: leaving.length ? "These stop coming in:" : "Nobody stops coming in.",
+      act: "Make private",
+      danger: false,
+      data: { "data-things-private-confirm": "" },
+      mount,
+      children: [
+        leaving.length ? RowList({
+          children: leaving.map((row) => ValueRow({
+            label: row.name,
+            icon: makeAvatar(row.name, row.party.kind),
+            data: { "data-things-private-leaving": row.partyKey },
+          })),
+        }) : null,
+        RowNote({ text: "Owners and people explicitly shown here still come in." }),
+      ],
+      onClose: () => {
+        closed = true;
+        if (!writing) finish();
+      },
+      onConfirm: async () => {
+        // Membership can change while the question is open. Never apply a
+        // different preview from the one the manager just approved.
+        const latest = await loadPreview();
+        if (closed) return;
+        if (latest.length !== leaving.length || latest.some((r, i) =>
+          r.partyKey !== leaving[i].partyKey || r.name !== leaving[i].name
+        )) {
+          sheet.close();
+          setErrorLine(errLine, "Access changed. Review who will leave before making this place private.");
+          return;
+        }
+        writing = true;
+        try {
+          await onSetPrivate(true);
+          current = true;
+        } catch (err) {
+          if (closed) setErrorLine(errLine, err instanceof Error ? err.message : String(err));
+          throw err;
+        } finally {
+          writing = false;
+          if (closed) finish();
+        }
+      },
+    });
+  };
+
+  const change = async (on: boolean) => {
+    if (pending || on === current) return;
+    pending = true;
+    setErrorLine(errLine);
+    render();
+    try {
+      if (on) {
+        ask(await loadPreview());
+        return;
+      }
+      await onSetPrivate(false);
+      current = false;
+    } catch (err) {
+      setErrorLine(errLine, err instanceof Error ? err.message : String(err));
+    }
+    pending = false;
+    render();
+  };
+
   const render = () => {
     const sw = SwitchRow({
       label: "Private",
-      description: "Inherited roles stop here; inherited Admins still come in.",
+      description: "Stop inheriting people and groups from above. Owners still come in.",
       checked: current,
       disabled: pending,
       data: { "data-things-private": "" },
-      onChange: (on) => {
-        if (on) {
-          const leaving = rows ? leavingOnPrivate(rows) : undefined;
-          const summaryText =
-            leaving === undefined
-              ? "Inherited Admins still come in."
-              : leaving.length === 0
-                ? "Nobody stops coming in."
-                : "These stop coming in:";
-          const children: Node[] = [];
-          if (leaving && leaving.length > 0) {
-            children.push(
-              RowList({
-                children: leaving.map((row) =>
-                  ValueRow({
-                    label: row.name,
-                    icon: makeAvatar(row.name, row.party.kind),
-                    data: { "data-things-private-leaving": row.partyKey },
-                  })
-                ),
-              })
-            );
-          }
-          if (leaving !== undefined) {
-            children.push(RowNote({ text: "Inherited Admins still come in." }));
-          }
-          openConfirmSheet({
-            title: "Make this place private?",
-            text: summaryText,
-            act: "Make private",
-            danger: false,
-            data: { "data-things-private-confirm": "" },
-            mount,
-            children,
-            onClose: () => {
-              render();
-            },
-            onConfirm: async () => {
-              pending = true;
-              setErrorLine(errLine);
-              try {
-                await onSetPrivate(true);
-                current = true;
-              } catch (err) {
-                setErrorLine(errLine, err instanceof Error ? err.message : String(err));
-                throw err;
-              } finally {
-                pending = false;
-                render();
-              }
-            },
-          });
-          return;
-        }
-        pending = true;
-        setErrorLine(errLine);
-        Promise.resolve(onSetPrivate(false))
-          .then(() => {
-            current = false;
-          })
-          .catch((err) => {
-            setErrorLine(errLine, err instanceof Error ? err.message : String(err));
-          })
-          .finally(() => {
-            pending = false;
-            render();
-          });
-      },
+      onChange: (on) => void change(on),
     });
     wrap.replaceChildren(RowList({ children: [sw] }), errLine);
   };

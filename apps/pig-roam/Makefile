@@ -43,14 +43,23 @@ vet:
 	go vet ./...
 	cd cmd/pig-roam-desktop && go vet .
 
-portmap-check:
+.PHONY: route-check interface-check closure-check
+route-check:
+	go run ./scripts/closure -routes
+
+interface-check:
+	go run ./scripts/closure -interfaces $(if $(PI_UPSTREAM),-upstream "$(PI_UPSTREAM)")
+
+closure-check: route-check interface-check
+
+portmap-check: closure-check
 	python3 scripts/check-portmap.py
 
 branding-check:
 	python3 scripts/check-branding.py
 
 test:
-	go test -count=1 -race ./internal/fleet ./internal/runtime ./internal/server
+	go test -count=1 -race ./scripts/closure ./internal/fleet ./internal/runtime ./internal/server
 	cd cmd/pig-roam-desktop && go test -count=1 -race .
 
 test-e2e:

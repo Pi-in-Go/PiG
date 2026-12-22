@@ -38,11 +38,19 @@ export function renderFocusHeader(opts: FocusHeaderOptions): HTMLElement {
       dataset: { codingThingTitle: opts.target.id },
     });
     input.value = opts.target.name;
+    // Enter saves, and so does leaving the field: the same name is sent once.
+    let sent = opts.target.name;
     const commit = () => {
       const next = input.value.trim();
-      if (next && next !== opts.target.name) {
-        void opts.onRenameThing?.(next);
-      }
+      if (!next || next === sent || !opts.onRenameThing) return;
+      const before = sent;
+      sent = next;
+      input.removeAttribute("aria-invalid");
+      Promise.resolve(opts.onRenameThing(next)).catch((err: any) => {
+        if (sent === next) sent = before;
+        input.setAttribute("aria-invalid", "true");
+        input.title = String(err?.message || err || "Failed to rename.");
+      });
     };
     input.addEventListener("blur", commit);
     input.addEventListener("keydown", (ev: Event) => {
@@ -51,7 +59,7 @@ export function renderFocusHeader(opts: FocusHeaderOptions): HTMLElement {
         ke.preventDefault();
         commit();
       } else if (ke.key === "Escape") {
-        input.value = opts.target.name;
+        input.value = sent;
       }
     });
     titleNode = input;

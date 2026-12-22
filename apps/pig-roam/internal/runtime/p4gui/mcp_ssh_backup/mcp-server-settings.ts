@@ -8,6 +8,7 @@ import { renderSignInRow } from "./sign-in-row.ts";
 import { btn, copyTextSafe, el, makeCollapsible, replaceAll } from "./types.ts";
 
 export type McpStatus =
+  | { readonly kind: "configured" }
   | { readonly kind: "connected" }
   | { readonly kind: "connecting" }
   | { readonly kind: "signIn"; readonly details?: string }
@@ -37,6 +38,7 @@ export function renderStatusLine(status: McpStatus, count: number): HTMLElement 
   line.setAttribute("data-mcp-status", status.kind);
   line.appendChild(renderStatusDot(status.kind));
   const label =
+    status.kind === "configured" ? "Enabled · connection not checked" :
     status.kind === "connected"
       ? mcpMessages.connectedTools(count)
       : status.kind === "connecting"
@@ -131,6 +133,7 @@ export function renderMcpServerSettings(container: HTMLElement, opts: McpServerS
     { attrs: { "data-mcp-tools-open": "" } },
   );
   toolsRow.append(el("span", "pmsb-label", mcpMessages.tools), toolsOpenBtn);
+  toolsRow.hidden = Boolean(opts.readOnly && opts.tools.length === 0);
   const toolsSheet = el("div", "pmsb-sheet");
   toolsSheet.hidden = true;
   const signInHost = el("div", "");
@@ -233,6 +236,9 @@ export function renderMcpServerSettings(container: HTMLElement, opts: McpServerS
       onChange: (next) => {
         const kindChanged = next.kind !== draft.kind;
         draft = next;
+        savedSnippet = "";
+        snippetEl.hidden = true;
+        snippetEl.textContent = "";
         if (kindChanged) paintTransport();
         paintActions();
       },

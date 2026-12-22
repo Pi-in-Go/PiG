@@ -381,9 +381,6 @@ func (h *TerminalHost) Stop() {
 		cancel()
 	}
 	for _, r := range all {
-		if att := r.Attachment(); att != nil {
-			att.Detach()
-		}
 		r.Release()
 	}
 	h.published.Set(RunningTerminals{Kind: "restarting"})
@@ -508,9 +505,7 @@ func (h *TerminalHost) Open(opening Opening) (*RunningTerminal, error) {
 			return nil, err
 		}
 	}
-	updated := running.Row()
-	updated.Kept = kept
-	running.SetRow(updated)
+	running.UpdateRow(func(row *StoredTerminal) { row.Kept = kept })
 	running.Attached(remote, Attach{
 		Kind:     "continued",
 		From:     0,
@@ -625,8 +620,7 @@ func (h *TerminalHost) Rename(ctx context.Context, running *RunningTerminal, nam
 			return err
 		}
 	}
-	row.Name = name
-	running.SetRow(row)
+	running.UpdateRow(func(row *StoredTerminal) { row.Name = name })
 	return nil
 }
 
@@ -645,8 +639,7 @@ func (h *TerminalHost) ReadTo(ctx context.Context, running *RunningTerminal, rea
 	if readAt <= row.ReadAt {
 		return nil
 	}
-	row.ReadAt = readAt
-	running.SetRow(row)
+	running.UpdateRow(func(row *StoredTerminal) { row.ReadAt = max(row.ReadAt, readAt) })
 	if h.store != nil {
 		return h.store.SetReadAt(ctx, row.Session, row.Terminal, readAt)
 	}
@@ -708,9 +701,6 @@ func (h *TerminalHost) holdLocked(row StoredTerminal, size TerminalSize) *Runnin
 
 func (h *TerminalHost) let(running *RunningTerminal) {
 	row := running.Row()
-	if att := running.Attachment(); att != nil {
-		att.Detach()
-	}
 	running.Close()
 
 	h.mu.Lock()
@@ -876,8 +866,7 @@ func (h *TerminalHost) adopt(ctx context.Context, running *RunningTerminal, term
 					return "", err
 				}
 			}
-			row.Kept = entry.ID
-			running.SetRow(row)
+			running.UpdateRow(func(row *StoredTerminal) { row.Kept = entry.ID })
 			return entry.ID, nil
 		}
 	}
@@ -942,13 +931,12 @@ func (h *TerminalHost) ended(running *RunningTerminal, exitCode *int) error {
 	}
 	row := running.Row()
 	if !running.Closed() {
-		updated := row
-		updated.Run = TerminalRun{
+		run := TerminalRun{
 			Kind:     "ended",
 			At:       h.now(),
 			ExitCode: exitCode,
 		}
-		running.End(exitCode, updated)
+		running.end(exitCode, func(row *StoredTerminal) { row.Run = run })
 	}
 	if h.store != nil {
 		return h.store.SetEnded(ctx, row.Session, row.Terminal, exitCode)
@@ -1106,7 +1094,7 @@ type earlyBuffer struct {
 	mu      sync.Mutex
 	running *RunningTerminal
 	held    []earlyChunk
-	flushed bool
+	flushed bool // set once held is empty: until then output joins it, in order
 }
 
 func newEarlyBuffer(running *RunningTerminal) *earlyBuffer {
@@ -1127,13 +1115,18 @@ func (e *earlyBuffer) onData(bytes []byte, offset int) {
 }
 
 func (e *earlyBuffer) flush() {
-	e.mu.Lock()
-	held := e.held
-	e.held = nil
-	e.flushed = true
-	e.mu.Unlock()
-	for _, c := range held {
-		e.running.Output(c.bytes, c.offset)
+	for {
+		e.mu.Lock()
+		held := e.held
+		e.held = nil
+		e.flushed = len(held) == 0
+		e.mu.Unlock()
+		if len(held) == 0 {
+			return
+		}
+		for _, c := range held {
+			e.running.Output(c.bytes, c.offset)
+		}
 	}
 }
 

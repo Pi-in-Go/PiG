@@ -551,9 +551,8 @@ describe("Home floor", () => {
     expect(requests[1]).toEqual({ viewId: "p4-gui-notes-view" });
   });
 
-  test("an explicitly advertised Home can replace the chrome launcher identity", async () => {
-    replies["/api/p4/chrome/state"].homeApi = "/api/p4/home";
-    replies["/api/p4/home"] = { homeApp: "other.home" };
+  test("the chrome launcher identity determines which Home to omit", async () => {
+    replies["/api/p4/chrome/state"].homeApp = "other.home";
     replies["/api/things"].things.push({ id: "current", name: "Current", kind: "other.home" });
     dispose = renderHome(host, shell);
     await flush();
@@ -594,6 +593,134 @@ describe("Home floor", () => {
     expect(folder).toBe("/work/demo");
     expect(routes).toEqual(["coding"]);
   });
+
+  test("the page reserves the height of its tallest state, so that loading does not move what is below", () => {
+    const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const narrow = css.indexOf("@media (width < 48rem)", css.indexOf("@layer roam-home"));
+    const rules = (from) => [...from.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, names, body]) => [names.split(",").map((name) => name.trim()), body]);
+    const wide = rules(css.slice(css.indexOf("@layer roam-home"), narrow));
+    const value = (list, selector, name) => {
+      const found = list.filter(([names]) => names.includes(selector)).map(([, body]) => body.match(new RegExp(`(?:^|[\\s;])${name}:\\s*([^;]+);`))?.[1]);
+      return found.filter(Boolean).at(-1);
+    };
+    const rem = (selector, name) => {
+      const size = parseFloat(value(wide, selector, name));
+      expect(size).toBeGreaterThan(0);
+      return size;
+    };
+    // The first-run column: heading, four providers and a divider, and the link below them.
+    const heading = 1.125 * 1.4;
+    const provider = rem(".roam-home .rh-provider", "min-block-size");
+    const divider = 0.8125 * 1.45 + 2 * rem(".roam-home .rh-divider", "margin-block");
+    const link = rem(".roam-home .rh-link", "min-block-size");
+    const column = heading + 4 * provider + divider + 4 * rem(".rh-choices", "gap") + link + 2 * rem(".rh-providers", "gap");
+    // The other column: the tiles and a full list with its "Show more".
+    const list = 0.875 * 1.45 + rem(".roam-home .rh-list-title", "margin-block-end") + 4 * link;
+    const lists = rem(".roam-home .rh-tile", "min-block-size") + rem(".rh-stage", "gap") + list;
+    const reserved = rem(".rh-stage", "min-block-size");
+    expect(reserved).toBeGreaterThanOrEqual(Math.max(column, lists) - 0.01);
+    expect(reserved).toBeLessThan(column + 0.5);
+    expect(value(rules(css.slice(narrow)), ".rh-stage", "min-block-size")).toBe("calc(100svh - 13rem)");
+  });
+
+  test("the reload after a panel closes keeps the focus on its row and the list expanded", async () => {
+    replies["/api/things"].things = ["n", "o", "p", "q", "r"].map((id) => ({ id, name: id }));
+    dispose = renderHome(host, shell);
+    await flush();
+    control("more-things").click();
+    const row = (id) => host.querySelector(`[data-roam-thing="${id}"]`);
+    row("r").focus();
+    const reload = () => {
+      window.dispatchEvent(new CustomEvent("pig-roam:panel-closed", { detail: { viewId: "p4-gui-things" } }));
+      return flush();
+    };
+    await reload();
+    expect(row("r")).not.toBeNull();
+    expect(document.activeElement).toBe(row("r"));
+    // The row is gone: the focus stays in its list.
+    replies["/api/things"].things.pop();
+    await reload();
+    expect(document.activeElement).toBe(row("n"));
+  });
+
+  test("Home shows its latest load and a project opens only the Home it was chosen on, for every order up to the bound", async () => {
+    const DEPTH = 6;
+    const seen = new Set();
+    let frontier = [[]];
+    let sequences = 0;
+    const run = async (trace) => {
+      const loads = [];
+      const opens = [];
+      const gate = (list, extra) => new Promise((resolve, reject) => list.push({ resolve, reject, open: true, ...extra }));
+      let route = "home";
+      let visit = 0;
+      const live = {
+        getState: () => ({ activeRoute: route }),
+        setRoute: (next) => { route = next; leave(); },
+        selectProject: () => gate(opens, { visit }),
+        // The signal is not honored: a response that is already on its way still arrives.
+        apiFetch: (path) => path === "/api/coding/projects" ? gate(loads, { visit }) : shell.apiFetch(path),
+      };
+      const leave = () => { dispose?.(); dispose = undefined; };
+      const enter = () => { route = "home"; visit++; dispose = renderHome(host, live); };
+      enter();
+      const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(trace)}`); };
+      for (const [op, i, ok] of trace) {
+        const before = route;
+        const refused = route === "home" && mode() === "refused";
+        if (op === "reload") window.dispatchEvent(new CustomEvent("pig-roam:panel-closed", { detail: { viewId: "p4-gui-things" } }));
+        if (op === "leave") live.setRoute("coding");
+        if (op === "enter") enter();
+        if (op === "project") host.querySelector("[data-roam-project]").click();
+        if (op === "load") {
+          loads[i].open = false;
+          if (ok) loads[i].resolve({ projects: [{ id: `p${i}`, folder: "/w", name: `p${i}` }] });
+          else loads[i].reject(httpErr(403, "Forbidden"));
+        }
+        if (op === "open") {
+          opens[i].open = false;
+          if (ok) opens[i].resolve("/w");
+          else opens[i].reject(httpErr(404, "Gone"));
+        }
+        for (let n = 0; n < 12; n++) await Promise.resolve();
+        if (op === "open" && opens[i].visit !== visit && route !== before) fail("a project of an earlier Home navigated");
+        if (op === "open" && ok && opens[i].visit === visit && before === "home" && !refused && route !== "coding") fail("the project did not open");
+        if (route !== "home") { if (host.children.length) fail("Home is still mounted"); continue; }
+        const last = loads.length - 1;
+        const row = host.querySelector("[data-roam-project]")?.dataset.roamProject;
+        const answer = trace.find((each) => each[0] === "load" && each[1] === last);
+        if (!loads[last].open && !answer[2] && (mode() !== "refused" || row)) fail("a refusal left data on the page");
+        if (!loads[last].open && answer[2] && row !== `p${last}`) fail(`shows ${row}, not p${last}`);
+        if (loads[last].open && row === `p${last}`) fail("shows an answer that did not arrive");
+        if (row && loads[Number(row.slice(1))].visit !== visit) fail("shows a load of an earlier Home");
+      }
+      const state = JSON.stringify([route, route === "home" && [mode(), host.textContent, host.querySelector("[data-roam-project]")?.disabled],
+        loads.map((l) => [l.open, l.visit === visit]), opens.map((o) => [o.open, o.visit === visit])]);
+      const next = [];
+      if (route === "home") {
+        next.push(["leave"]);
+        if (loads.length < 4) next.push(["reload"]);
+        if (host.querySelector("[data-roam-project]") && opens.length < 2) next.push(["project"]);
+      } else next.push(["enter"]);
+      loads.forEach((l, i) => l.open && next.push(["load", i, true], ["load", i, false]));
+      opens.forEach((o, i) => o.open && next.push(["open", i, true], ["open", i, false]));
+      leave();
+      return { state, next };
+    };
+    for (let depth = 0; depth <= DEPTH; depth++) {
+      const level = [];
+      for (const trace of frontier) {
+        sequences++;
+        const { state, next } = await run(trace);
+        if (seen.has(state)) continue;
+        seen.add(state);
+        for (const op of next) level.push([...trace, op]);
+      }
+      frontier = level;
+    }
+    console.log(`Home: ${seen.size} states, ${sequences} sequences, depth ${DEPTH}`);
+    expect(seen.size).toBeGreaterThan(300);
+  }, 30000);
 
   test("one refused endpoint clears previously shown data, even when an older request arrives later", async () => {
     dispose = renderHome(host, shell);

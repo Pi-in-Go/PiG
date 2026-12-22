@@ -289,7 +289,7 @@ func (s *Server) handlePortsForwards(w http.ResponseWriter, r *http.Request) {
 			forwards = append(forwards, rec)
 		}
 		if err := writeJSONViaTempAtomic(dataDir, fileName, portForwardsFile{Version: 1, Forwards: forwards}); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 
@@ -338,7 +338,7 @@ func (s *Server) handlePortsForwards(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := writeJSONViaTempAtomic(dataDir, fileName, portForwardsFile{Version: 1, Forwards: next}); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{

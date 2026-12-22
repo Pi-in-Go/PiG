@@ -2,6 +2,7 @@
 // Renders the "Things · N" button counting non-fixed session things and opening a popover/sheet list.
 
 import { createIcon, el } from "./dom.ts";
+import { dismissable } from "./popup.ts";
 import { iconForKind } from "./rail-model.ts";
 import { MSG, type SessionId, type SessionThingItem, type ThingId } from "./types.ts";
 
@@ -22,9 +23,11 @@ export function renderSessionThings(opts: SessionThingsOptions): HTMLElement | n
 
   const wrap = el("div", { className: "pgc-things-wrap" });
   let popup: HTMLElement | null = null;
+  let stopDismiss = () => {};
 
   const close = () => {
     if (popup) {
+      stopDismiss();
       popup.remove();
       popup = null;
       trigger.setAttribute("aria-expanded", "false");
@@ -111,6 +114,8 @@ export function renderSessionThings(opts: SessionThingsOptions): HTMLElement | n
       wrap.appendChild(pop);
       popup = pop;
     }
+    stopDismiss = dismissable(popup, trigger, trigger, close);
+    popup.querySelector("button")?.focus();
   });
 
   wrap.appendChild(trigger);

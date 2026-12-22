@@ -59,6 +59,7 @@ export type TerminalScrollbar = {
 };
 
 export type TerminalFrame = {
+  readonly Title?: string;
   readonly Dirty: string;
   readonly Cols: number;
   readonly Rows: number;
@@ -148,17 +149,4 @@ export type ToolCallInput = {
   readonly args: string;
   readonly result: string;
   readonly status: "running" | "ok" | "err";
-};
-
-export type TerminalStateAPIResponse = {
-  readonly plugin?: string;
-  readonly engine?: string;
-  readonly wasmUsed?: boolean;
-  readonly frame?: TerminalFrame;
-  readonly cols?: number;
-  readonly rows?: number;
-  readonly alternateScreen?: boolean;
-  readonly text?: string;
-  readonly scrollbar?: TerminalScrollbar;
-  readonly dirty?: string;
 };

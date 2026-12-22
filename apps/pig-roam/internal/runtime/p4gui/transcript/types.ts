@@ -291,8 +291,10 @@ export interface TranscriptChatMessage {
 	readonly role: "user" | "assistant" | "system";
 	readonly content: string;
 	readonly harness?: string;
-	readonly timestamp?: string;
+	readonly timestamp?: string | number;
 	readonly streaming?: boolean;
+	readonly stopped?: boolean;
+	readonly error?: string;
 	readonly thinking?: string;
 	readonly tokens?: {
 		readonly input?: number;
@@ -311,6 +313,8 @@ export interface TranscriptChatMessage {
 		readonly name: string;
 		readonly input?: string;
 		readonly output?: string;
+		readonly args?: string;
+		readonly result?: string;
 		readonly status?: string;
 	}[];
 }
@@ -324,6 +328,7 @@ export interface TranscriptShellStateLike {
 	readonly cwd?: string;
 	readonly streaming?: boolean;
 	readonly canSend?: boolean;
+	readonly loadingSession?: boolean;
 	readonly compactionState?: "queued" | "running" | "idle";
 	readonly contextUsage?: { readonly used: number; readonly window: number };
 	readonly sessionTokens?: {
@@ -341,6 +346,7 @@ export interface TranscriptShellLike {
 	sendPrompt?(
 		prompt: string,
 		opts?: {
+			rejectOnFailure?: boolean;
 			cwd?: string;
 			model?: string;
 			attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string }>;
@@ -354,7 +360,7 @@ export interface TranscriptShellLike {
 	selectFile?(relPath: string): Promise<void>;
 	uploadAttachment?(
 		file: File,
-		opts?: { onProgress?: (pct: number) => void },
+		opts?: { onProgress?: (pct: number) => void; signal?: AbortSignal },
 	): Promise<{ id: string; name: string; path: string; mime: string; size: number; createdAt?: string }>;
 }
 
@@ -551,6 +557,8 @@ export const msg = {
 	images: (count: number) => (count === 1 ? "Image" : "Images"),
 	uploading: (name: string) => `Uploading ${name}`,
 	uploadFailedTip: (why: string) => `Upload failed: ${why}`,
+	uploadInterrupted: "the upload stopped when you left the conversation",
+	otherRunBusy: "Another conversation is still running. Send this once it finishes, or stop it there.",
 	uploadGone: (name: string) => `${name} can't be retried here anymore.`,
 	uploadsFailed: (items: readonly string[]) => formatConjunction(items),
 	didntUpload: (failed: readonly UploadFailure[]) =>

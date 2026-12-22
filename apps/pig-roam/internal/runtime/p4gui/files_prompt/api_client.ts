@@ -1,6 +1,6 @@
 // Server API adapter bridging PiGRoamShell.apiFetch/fetchResponse to FilesClient, Mentions, and Prompt APIs.
 // Verified endpoints against internal/server/{server,files_download,slice6_api,slice7_api}.go:
-// - GET /api/workspace/files -> { cwd, files: string[], count }
+// - GET /api/files/entries, /api/files/info, /api/files/page -> FilesPage, FileEntry, PagePart
 // - GET /api/workspace/file -> { path, content, size, truncated, binary } (400/403/404)
 // - GET/HEAD /api/workspace/file/download -> attachment bytes with inert MIME + nosniff + sandbox CSP
 // - GET /api/files/index -> { cwd, dir, query, files: FilesFoundEntry[], partial }
@@ -20,13 +20,14 @@ import type {
   FilesCursor,
   FilesPage,
   MentionItem,
+  PagePart,
   PreferencesDocResponse,
   PromptContextData,
   ShellLike,
   TwoSwitches,
   WorkspacePromptSourcesResponse,
 } from "./types.ts";
-import { baseNameOf, isAuthOrForbiddenError, workspaceDownloadUrl } from "./types.ts";
+import { baseNameOf, workspaceDownloadUrl } from "./types.ts";
 
 export interface PlacedMentionPayload {
   readonly type: string;
@@ -81,20 +82,6 @@ export function createShellFilesClient(shell: ShellLike, cwdOverride?: string): 
     throw new Error("API client unavailable");
   };
 
-  const toEntry = (raw: any, parentDir?: string): FileEntry => {
-    const rawName = raw?.name ? String(raw.name) : "";
-    const rawPath = raw?.path ? String(raw.path) : "";
-    const p = rawPath || (parentDir ? joinDirPath(parentDir, rawName) : rawName);
-    const name = rawName || baseNameOf(p);
-    const kind =
-      raw?.isDir || raw?.kind === "directory" || raw?.kind === "dir"
-        ? "directory"
-        : raw?.kind === "symlink"
-          ? "symlink"
-          : "file";
-    return { name, path: p, kind, size: Number(raw?.size ?? 0) };
-  };
-
   const relativizeDir = (rawDir?: string): string => {
     const clean = String(rawDir ?? "").trim();
     if (!clean || clean === ".") return "";
@@ -106,45 +93,30 @@ export function createShellFilesClient(shell: ShellLike, cwdOverride?: string): 
     return clean;
   };
 
-  const listDir = async (dir: string, _after?: FilesCursor, signal?: AbortSignal): Promise<FilesPage> => {
-    const rel = relativizeDir(dir);
+  const paramsFor = (path?: string) => {
     const params = new URLSearchParams();
+    if (path !== undefined) params.set("path", path);
     if (cwd()) params.set("cwd", cwd());
-    if (rel) params.set("dir", rel);
-    try {
-      const res = await api<any>(`/api/files/index?${params.toString()}`, { signal });
-      const entries = Array.isArray(res?.files) ? res.files.map((f: any) => toEntry(f)) : [];
-      return { entries };
-    } catch (err) {
-      if (isAuthOrForbiddenError(err) || rel) {
-        throw err;
-      }
-      const fallback = await api<any>(`/api/workspace/files${cwd() ? `?cwd=${encodeURIComponent(cwd())}` : ""}`, { signal });
-      const rawFiles: any[] = Array.isArray(fallback?.files) ? fallback.files : [];
-      const entries = rawFiles.map((f) =>
-        typeof f === "string" ? { name: baseNameOf(f), path: f, kind: "file" as const, size: 0 } : toEntry(f),
-      );
-      return { entries };
-    }
+    return params;
   };
 
   return {
     async home() {
       return cwd() || ".";
     },
-    async info(path, signal) {
-      const params = new URLSearchParams({ path });
-      if (cwd()) params.set("cwd", cwd());
-      const picked = await api<ServerViewerPickResponse>(`/api/files/viewer-pick?${params.toString()}`, { signal });
-      const resolvedPath = String(picked?.path || path);
-      return {
-        name: baseNameOf(resolvedPath),
-        path: resolvedPath,
-        kind: picked?.classification?.kind === "directory" ? "directory" : "file",
-        size: Number((picked as { size?: number })?.size ?? 0),
-      };
+    info(path, signal) {
+      return api<FileEntry>(`/api/files/info?${paramsFor(path)}`, { signal });
     },
-    entries: listDir,
+    entries(dir: string, after?: FilesCursor, signal?: AbortSignal) {
+      const params = paramsFor();
+      const rel = relativizeDir(dir);
+      if (rel) params.set("dir", rel);
+      if (after) {
+        params.set("after", after.name);
+        params.set("folder", String(after.folder));
+      }
+      return api<FilesPage>(`/api/files/entries?${params}`, { signal });
+    },
     async read(path, signal) {
       const params = new URLSearchParams({ path });
       if (cwd()) params.set("cwd", cwd());
@@ -161,8 +133,14 @@ export function createShellFilesClient(shell: ShellLike, cwdOverride?: string): 
     async downloadUrl(path) {
       return workspaceDownloadUrl(path, cwd() || undefined);
     },
-    async pageUrl(path) {
-      return workspaceDownloadUrl(path, cwd() || undefined);
+    page(path, signal) {
+      return api<PagePart>(`/api/files/page?${paramsFor(path)}`, { signal });
+    },
+    async blob(path, signal) {
+      if (!shell.fetchResponse) throw new Error("Download unavailable");
+      const response = await shell.fetchResponse(workspaceDownloadUrl(path, cwd()), { signal });
+      if (!response.ok) throw new Error(`Download failed (HTTP ${response.status})`);
+      return response.blob();
     },
     async search(query, dir, signal) {
       const rel = relativizeDir(dir);
@@ -170,8 +148,8 @@ export function createShellFilesClient(shell: ShellLike, cwdOverride?: string): 
       if (cwd()) params.set("cwd", cwd());
       if (rel) params.set("dir", rel);
       if (query) params.set("q", query);
-      const res = await api<any>(`/api/files/index?${params.toString()}`, { signal });
-      return Array.isArray(res?.files) ? res.files.map((f: any) => toEntry(f)) : [];
+      const res = await api<{ files: Pick<FileEntry, "path" | "kind">[] }>(`/api/files/index?${params}`, { signal });
+      return res.files.map(({ path, kind }) => ({ name: baseNameOf(path), kind, path: joinDirPath(rel, path), size: 0 }));
     },
     async complete(prefix, dir, signal) {
       const rel = relativizeDir(dir);
@@ -179,9 +157,8 @@ export function createShellFilesClient(shell: ShellLike, cwdOverride?: string): 
       if (cwd()) params.set("cwd", cwd());
       if (rel) params.set("dir", rel);
       if (prefix) params.set("prefix", prefix);
-      const res = await api<any>(`/api/files/complete?${params.toString()}`, { signal });
-      const effectiveDir = typeof res?.dir === "string" ? res.dir : dir;
-      return Array.isArray(res?.entries) ? res.entries.map((e: any) => toEntry(e, effectiveDir)) : [];
+      const res = await api<{ dir: string; entries: Pick<FileEntry, "name" | "kind">[] }>(`/api/files/complete?${params}`, { signal });
+      return res.entries.map(({ name, kind }) => ({ name, kind, path: joinDirPath(res.dir, name), size: 0 }));
     },
     async upload(file, _folder, onProgress) {
       if (!shell.uploadAttachment) throw new Error("Upload unavailable");
@@ -229,13 +206,14 @@ export async function fetchMentionCompletions(
   shell: ShellLike,
   query: string,
   cwdOverride?: string,
+  signal?: AbortSignal,
 ): Promise<readonly MentionItem[]> {
   if (!shell.apiFetch) return [];
   const cwd = cwdOverride || shell.getState?.()?.cwd || "";
   const params = new URLSearchParams();
   if (cwd) params.set("cwd", cwd);
   if (query) params.set("q", query);
-  const res = await shell.apiFetch<any>(`/api/mentions/complete?${params.toString()}`);
+  const res = await shell.apiFetch<{ items: unknown[] }>(`/api/mentions/complete?${params}`, { signal });
   const items: any[] = Array.isArray(res?.items) ? res.items : [];
   return items.map((it, idx) => {
     const hint = it?.hint ? String(it.hint) : undefined;
