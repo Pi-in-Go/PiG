@@ -459,7 +459,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-316eac6](#bf-316eac6) | `pig status` and `pig status --json` no longer print the credentials of a configured Package source | PiG's own defect | All platforms | 0.7.0 |
 | [BF-31740ec](#bf-31740ec) | A `waitForIdle()` waiter registered during a run stays pending through `agent_settled` handlers and the… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-31a7d77](#bf-31a7d77) | `SessionBeforeTreeResultSummary.Usage` is typed as `ai.Usage` | PiG's own defect | All platforms | 0.5.0 |
-| [BF-31ae9cd](#bf-31ae9cd) | An extension that stops reading no longer delays replies to the other extensions in its process (D20) | PiG's own defect | All platforms | Unreleased |
 | [BF-31cde9f](#bf-31cde9f) | A Node extension that calls `pi.appendEntry` now sees the new entry in `ctx.sessionManager.getEntries()` in… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-31d09fa](#bf-31d09fa) | Fixed OpenRouter router models such as `openrouter/auto` showing a cost of -$1,000,000 per 1M tokens… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-31d85ab](#bf-31d85ab) | fix duplicate jsstring import in tui/text.go | PiG's own defect | All platforms | Unreleased |
@@ -2349,6 +2348,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-e16cbba](#bf-e16cbba) | Tool search ranks a tool first when the query is its name, with `-` and other non-identifier characters read… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-e1764c3](#bf-e1764c3) | A live `/skill:` message renders as the collapsed `[skill] name` block instead of the raw `<skill>` XML | PiG's own defect | All platforms | 0.5.0 |
 | [BF-e1ad272](#bf-e1ad272) | The xAI, Kimi Code, Meta, Radius, OpenAI Codex, Sign in with ChatGPT and GitHub Copilot OAuth requests send… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-e1b2dee](#bf-e1b2dee) | An extension that stops reading no longer delays replies to the other extensions in its process (D20) | PiG's own defect | All platforms | Unreleased |
 | [BF-e1ba5d1](#bf-e1ba5d1) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-e1fdbe4](#bf-e1fdbe4) | fix(ai): classify finish_reason error in retry classifier, not provider messages | PiG's own defect | All platforms | Unreleased |
 | [BF-e231cc8](#bf-e231cc8) | A Node extension that fails to start or crashes no longer dies without saying why | PiG's own defect | All platforms | 0.7.0 |
@@ -8739,20 +8739,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `31a7d77703` (2026-10-06)
 - **Tests:** `coding/session_tree_test.go::TestNavigateTreeExtensionSummary`
 - **Release note:** `SessionBeforeTreeResultSummary.Usage` is typed as `ai.Usage`.
-
-### BF-31ae9cd
-
-**An extension that stops reading no longer delays replies to the other extensions in its process (D20)**
-
-- **Source:** PiG's own defect
-- **Symptom:** An extension that stops reading no longer delays replies to the other extensions in its process (D20).
-- **Root cause:** the shared cell reader blocked on one member's full inbox, so frames for the other members were not read
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `31ae9cd408` (2026-12-21)
-- **Tests:** `coding/extension/host/subprocess/cell_backlog_node_test.go::TestNodeCellAnswersWhileASiblingsErrorListenerWaits`, `coding/extension/host/subprocess/cell_backlog_test.go::TestStalledCellMemberDelaysOnlyItself`
-- **Release note:** An extension that stops reading no longer delays replies to the other extensions in its process (D20).
 
 ### BF-31cde9f
 
@@ -34933,6 +34919,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `01b94a8249` (2026-10-09), `e1ad272ec4` (2026-10-09)
 - **Tests:** `ai/oauth_credential_members_test.go::TestOAuthBuildersWriteCredentialMembersInPiOrder`, `ai/oauth_form_order_openai_test.go::TestOpenAIAndCopilotOAuthFormBodiesKeepPiFieldOrderAndEncoding`, `ai/oauth_form_order_test.go::TestOAuthFormBodiesKeepPiFieldOrderAndEncoding`
 - **Release note:** The xAI, Kimi Code, Meta, Radius, OpenAI Codex, Sign in with ChatGPT and GitHub Copilot OAuth requests send their form fields in Pi's order and with Pi's encoding (`*` kept, `~` encoded as `%7E`) instead of in alphabetical order.
+
+### BF-e1b2dee
+
+**An extension that stops reading no longer delays replies to the other extensions in its process (D20)**
+
+- **Source:** PiG's own defect
+- **Symptom:** An extension that stops reading no longer delays replies to the other extensions in its process (D20).
+- **Root cause:** the shared cell reader blocked on one member's full inbox, so frames for the other members were not read
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `e1b2dee851` (2026-12-21)
+- **Tests:** `coding/extension/host/subprocess/cell_backlog_node_test.go::TestNodeCellAnswersWhileASiblingsErrorListenerWaits`, `coding/extension/host/subprocess/cell_backlog_test.go::TestStalledCellMemberDelaysOnlyItself`
+- **Release note:** An extension that stops reading no longer delays replies to the other extensions in its process (D20).
 
 ### BF-e1ba5d1
 
