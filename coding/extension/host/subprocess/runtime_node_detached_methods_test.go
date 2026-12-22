@@ -183,6 +183,13 @@ const id = JSON.parse(frame.subarray(4).toString()).id;
 runtime.conn.resolveCall({ type: "call_result", id, call_result: { error: { message: "refused" } } });
 await settle();
 assert.deepEqual(written, ["pig: host call ui.notify failed: refused\n"]);
+// The host's refusal has already arrived when a shutdown races the catch.
+runtime.fireAndForget("ui.setStatus", { key: "status", text: "active" });
+const last = JSON.parse(socket.sent.at(-1).subarray(4).toString());
+runtime.conn.resolveCall({ type: "call_result", id: last.id, call_result: { error: { message: "rejected" } } });
+socket.emit("close");
+await settle();
+assert.deepEqual(written, ["pig: host call ui.notify failed: refused\n", "pig: host call ui.setStatus failed: rejected\n"]);
 `, (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String())
 	if output, err := exec.CommandContext(t.Context(), "node", "--input-type=module", "--eval", script).CombinedOutput(); err != nil {
 		t.Fatalf("fire-and-forget host call failure reporting: %v\n%s", err, output)

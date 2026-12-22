@@ -127,10 +127,11 @@ func (e *TransportError) Error() string {
 }
 func (e *TransportError) Unwrap() error { return e.Err }
 
-// Conn manages one extension socket with reader, writer, and heartbeat
-// goroutines. Only the reader reads the socket, and only the writer writes it.
+// Conn manages one extension's ordered requests, replies and heartbeat.
+// A packed Node member shares the physical reader and writer with its cell.
 // pig-specific: no upstream equivalent.
 type Conn struct {
+	cell *cellStream
 	// toolOrder keeps the tool_call requests of one batch in source order on the wire.
 	toolOrder jsloop.Lane
 	// toolUpdates runs the onUpdate callbacks of every tool_call request of the connection on one lane, in the order the update frames were read: Pi's tools of a parallel batch call onUpdate on one thread, so the update called first reaches the listeners first.
@@ -192,13 +193,8 @@ type Conn struct {
 	// autocompletePending is set when the host answered this connection's ui.autocomplete.current with {} (no provider yet): the editor its process builds
 	// from that answer was handed none. A sync that reaches the connection's editor clears it. The UIBridge sets and reads it.
 	autocompletePending atomic.Bool
-	// modelCatalogMu orders the catalog frames queued for this connection and guards the record of the last one: modelCatalogSent is the digest
-	// of the last frame a publication queued, when modelCatalogSentSet. modelCatalogAlways is set once the replica applied a registry state
-	// that was not a catalog frame (the result of its own refresh call): it is then sent every publication.
-	modelCatalogMu      sync.Mutex
-	modelCatalogSent    modelCatalogDigest
-	modelCatalogSentSet bool
-	modelCatalogAlways  bool
+	// Multiplexed members use their group's catalog instead.
+	catalog cellCatalogState
 
 	// Outgoing message queue. Writer goroutine drains this. A frame that is
 	// queued or being written is outstanding work, so the heartbeat runs while
@@ -215,6 +211,8 @@ type Conn struct {
 	// request ID → the sink for that request's tool_update notifications.
 	pendingMu sync.Mutex
 	pending   map[string]chan *Envelope
+	// effects holds only cell replies awaiting the host's application of the handler's ordered writes, keyed on the lead connection and guarded by pendingMu.
+	effects map[string]*orderedCompletion
 	// requestsFailed is the number of pending requests that fail answered; guarded by pendingMu.
 	requestsFailed int
 	// abandoned holds the channel each stalled request closes when its late response or the connection end settles it; guarded by pendingMu.
@@ -433,7 +431,7 @@ func (c *Conn) Start(ctx context.Context) {
 		<-ctx.Done()
 		c.endLifetime()
 		if c.closing.Load() {
-			_ = c.conn.Close()
+			_ = c.closeTransport()
 			return
 		}
 		c.fail(ctx.Err())
@@ -447,6 +445,8 @@ func (c *Conn) Start(ctx context.Context) {
 }
 
 type outboundFrame struct {
+	ping  bool
+	fence bool // Local queue checkpoint before another writer sends a segment.
 	// data is a complete payload without its length prefix. Frames the connection encodes itself carry frame instead, which holds the prefix too.
 	data   []byte
 	frame  *encodedFrame
@@ -861,9 +861,32 @@ func (c *Conn) requestWithOrder(ctx context.Context, env *Envelope, inactivity t
 		return operation
 	}
 
-	// Register the pending response channel.
 	respCh := c.responseChan()
 	received := false
+	var flight *segmentFlight
+	if env.Request != nil && len(env.Request.Segment) != 0 {
+		flight = c.cell.group.segments.begin(c.cell, ctx, env, respCh)
+	}
+	ctx, stateCh := c.registerRequest(ctx, env, respCh, inactivity, nil)
+	defer func() {
+		if flight != nil {
+			c.cell.group.segments.finish(flight, received)
+		}
+		c.unregisterRequest(ctx, env.ID)
+		if received {
+			// Nothing sends to the unregistered channel. Drop a second answer (a failure racing the response).
+			select {
+			case <-respCh:
+			default:
+			}
+			c.responseChans.Put(respCh)
+		}
+	}()
+
+	return c.awaitRequest(ctx, env, inactivity, operationName, order, respCh, stateCh, &received)
+}
+
+func (c *Conn) registerRequest(ctx context.Context, env *Envelope, respCh chan *Envelope, inactivity time.Duration, memberOf *segmentFlight) (context.Context, chan RequestStatePayload) {
 	c.pendingMu.Lock()
 	c.pending[env.ID] = respCh
 	// The request makes the process run again: its drained loop is not known until it reports again.
@@ -915,55 +938,54 @@ func (c *Conn) requestWithOrder(ctx context.Context, env *Envelope, inactivity t
 		ctx = withAckHoldGate(ctx, afterAck, invocation.AcknowledgedBySuspension(ctx))
 		c.ackHolds.Add(1)
 	}
-	sink := requestStateSink{ch: stateCh, ctx: ctx, event: event}
+	sink := requestStateSink{ch: stateCh, ctx: ctx, event: event, memberOf: memberOf}
 	c.stateMu.Lock()
 	c.requestStates[env.ID] = sink
 	c.stateMu.Unlock()
 
-	// Clean up on exit.
-	defer func() {
-		c.pendingMu.Lock()
-		delete(c.pending, env.ID)
-		delete(c.toolRequests, env.ID)
-		delete(c.answered, env.ID)
-		delete(c.arrived, env.ID)
-		delete(c.hostCallCounts, env.ID)
-		delete(c.startWindows, env.ID)
-		delete(c.earlierWindows, env.ID)
-		delete(c.drainable, env.ID)
-		delete(c.started, env.ID)
-		delete(c.requestCalls, env.ID)
-		delete(c.commands, env.ID)
-		c.pendingMu.Unlock()
-		if end := c.onRequestEnd.Load(); end != nil {
-			(*end)()
-		}
-		if received {
-			// The request is unregistered, so nothing sends to the channel any more; a second answer that arrived after the first (a failure racing the response) is dropped with the channel's content.
-			select {
-			case <-respCh:
-			default:
-			}
-			c.responseChans.Put(respCh)
-		}
-		c.stateMu.Lock()
-		delete(c.requestStates, env.ID)
-		delete(c.suspendedRequests, env.ID)
-		c.stateMu.Unlock()
-		c.settleCallers(env.ID)
-		if c.onRequestDone != nil {
-			c.onRequestDone(env.ID)
-		}
-		if hold := ackHoldOf(ctx); hold != nil {
-			hold.release()
-			c.ackHolds.Add(-1)
-		}
-		c.hostCallMu.Lock()
-		delete(c.cancelledParent, env.ID)
-		delete(c.abortedParent, env.ID)
-		c.hostCallMu.Unlock()
-	}()
+	return ctx, stateCh
+}
 
+func (c *Conn) unregisterRequest(ctx context.Context, id string) {
+	c.pendingMu.Lock()
+	delete(c.pending, id)
+	if fence := c.effects[id]; fence != nil {
+		delete(c.effects, id)
+		releaseResponse(fence.reply)
+	}
+	delete(c.toolRequests, id)
+	delete(c.answered, id)
+	delete(c.arrived, id)
+	delete(c.hostCallCounts, id)
+	delete(c.startWindows, id)
+	delete(c.earlierWindows, id)
+	delete(c.drainable, id)
+	delete(c.started, id)
+	delete(c.requestCalls, id)
+	delete(c.commands, id)
+	c.pendingMu.Unlock()
+	if end := c.onRequestEnd.Load(); end != nil {
+		(*end)()
+	}
+	c.stateMu.Lock()
+	delete(c.requestStates, id)
+	delete(c.suspendedRequests, id)
+	c.stateMu.Unlock()
+	c.settleCallers(id)
+	if c.onRequestDone != nil {
+		c.onRequestDone(id)
+	}
+	if hold := ackHoldOf(ctx); hold != nil {
+		hold.release()
+		c.ackHolds.Add(-1)
+	}
+	c.hostCallMu.Lock()
+	delete(c.cancelledParent, id)
+	delete(c.abortedParent, id)
+	c.hostCallMu.Unlock()
+}
+
+func (c *Conn) awaitRequest(ctx context.Context, env *Envelope, inactivity time.Duration, operationName func() string, order *sendOrder, respCh chan *Envelope, stateCh chan RequestStatePayload, received *bool) (*Envelope, error) {
 	// Own request liveness before queueing the frame. The frame itself also owns
 	// work until its write completes; overlapping the two keeps the connection
 	// continuously active instead of exposing a zero-work gap between write
@@ -1036,7 +1058,13 @@ func (c *Conn) requestWithOrder(ctx context.Context, env *Envelope, inactivity t
 	for {
 		select {
 		case resp := <-respCh:
-			received = true
+			*received = true
+			if env.Request != nil && len(env.Request.Segment) != 0 && resp != nil && resp.Response != nil && resp.Response.Error != nil && len(resp.Response.Result) == 0 {
+				// A member connection ended before the cell confirmed a prefix. Cancel the active handler even if it belongs to another stream.
+				*received = false
+				_ = c.Send(&Envelope{Type: MsgCancel, ID: env.ID, Cancel: &CancelPayload{RequestID: env.ID, Reason: resp.Response.Error.Message}})
+				c.cancelHostCalls(env.ID)
+			}
 			// A state frame that preceded the response was queued first; apply it before the response is delivered. The host delivers a suspension only after every earlier call of the connection applied, so the response waits for it only while a suspension can change what the response does.
 			if requestSuspensionDecides(ctx) {
 				c.awaitSuspensions(ctx, env.ID)
@@ -1208,7 +1236,7 @@ func (c *Conn) Close(reason string) error {
 	if c.cancel != nil {
 		c.cancel()
 	}
-	err := c.conn.Close()
+	err := c.closeTransport()
 	if transportAlreadyClosed(err) {
 		err = nil
 	}
@@ -1309,6 +1337,28 @@ func (c *Conn) RecentOversizedFrame() (uint64, bool) {
 
 // ── Internal ─────────────────────────────────────────────────────────────────
 
+// Read the complete length and payload without restarting on partial reads.
+// Closing the connection interrupts a pending read.
+func (d *inboundDecoder) read(c *Conn, reader *bufio.Reader, header []byte) (*Envelope, error) {
+	if _, err := io.ReadFull(reader, header); err != nil {
+		return nil, &TransportError{Extension: c.name, Operation: "read", Err: err}
+	}
+	size := binary.BigEndian.Uint32(header)
+	if size == 0 || size > MaxFrameSize {
+		return nil, &TransportError{Extension: c.name, Operation: "read frame", Err: fmt.Errorf("invalid frame size %d", size)}
+	}
+	frame, err := readFrameBuffer(reader, int(size))
+	if err != nil {
+		return nil, &TransportError{Extension: c.name, Operation: "read", Err: err}
+	}
+	env, err := d.decode(c, frame.data)
+	frame.release()
+	if err != nil {
+		return nil, &TransportError{Extension: c.name, Operation: "decode frame", Err: err}
+	}
+	return env, nil
+}
+
 // readLoop reads length-prefixed JSON frames from the socket and dispatches them.
 //
 //perf:hot
@@ -1334,7 +1384,10 @@ func (c *Conn) readLoop(ctx context.Context) {
 	if c.peerExit != nil {
 		source = peerReader{c}
 	}
-	reader := bufio.NewReaderSize(source, readBufferBytes)
+	var reader *bufio.Reader
+	if c.cell == nil {
+		reader = bufio.NewReaderSize(source, readBufferBytes)
+	}
 	var decoder inboundDecoder
 	for {
 		// Check context before each frame.
@@ -1342,45 +1395,19 @@ func (c *Conn) readLoop(ctx context.Context) {
 			return
 		}
 
-		// Read 4-byte big-endian length. No deadline on the length read -
-		// we use a blocking read and check ctx between frames. This avoids
-		// the partial-read bug: if we set a deadline and ReadFull gets 2 of
-		// 4 bytes before timeout, continuing would discard those bytes and
-		// permanently break framing.
-		//
-		// Instead, we close the socket from Close() which unblocks ReadFull
-		// with an error.
-		_, err := io.ReadFull(reader, lenBuf[:])
+		var env *Envelope
+		var err error
+		if c.cell != nil {
+			env, err = c.cell.receive(ctx)
+		} else {
+			env, err = decoder.read(c, reader, lenBuf[:])
+		}
 		if err != nil {
-			if ctx.Err() != nil || c.closed.Load() {
-				return
+			if ctx.Err() == nil && !c.closed.Load() {
+				c.fail(err)
 			}
-			// Real read error: connection lost.
-			c.fail(&TransportError{Extension: c.name, Operation: "read", Err: err})
 			return
 		}
-
-		msgLen := binary.BigEndian.Uint32(lenBuf[:])
-		if msgLen == 0 || msgLen > MaxFrameSize {
-			c.fail(&TransportError{Extension: c.name, Operation: "read frame", Err: fmt.Errorf("invalid frame size %d", msgLen)})
-			return
-		}
-
-		// Read the JSON payload.
-		frame, err := readFrameBuffer(reader, int(msgLen))
-		if err != nil {
-			c.fail(&TransportError{Extension: c.name, Operation: "read", Err: err})
-			return
-		}
-
-		// The decoded envelope owns everything it keeps from the frame.
-		env, err := decoder.decode(c, frame.data)
-		frame.release()
-		if err != nil {
-			c.fail(&TransportError{Extension: c.name, Operation: "decode frame", Err: err})
-			return
-		}
-
 		if c.inbound != nil && (env.Type != MsgResponse || c.inboundWantsResponse == nil || c.inboundWantsResponse(env.ID)) {
 			c.inbound(env)
 		}
@@ -1409,8 +1436,27 @@ func (c *Conn) readLoop(ctx context.Context) {
 				delete(c.provisionalBlocks, env.RequestState.RequestID)
 				c.stateMu.Unlock()
 			}
+			if env.RequestState.State == "completed" && c.cell != nil && c.orderCompletion(env) {
+				// No further calls were announced. The prefix still counts until applied, and the post-ack gate stays closed until its command replies or the request ends.
+				if hold := c.requestAckHold(env.RequestState.RequestID); hold != nil {
+					hold.wentOn()
+				}
+				if env.barrier != nil {
+					env.barrier.release()
+					env.barrier = nil
+				}
+				if env.effects != nil {
+					select {
+					case c.inCh <- env:
+					case <-ctx.Done():
+						return
+					}
+				}
+				// awaitRequest completes the invocation after the fenced response, not at the handler's return.
+				continue
+			}
 			if state := env.RequestState.State; state == "progress" || state == "completed" {
-				// The handler went on past the calls its blocked reports announced. A completed handler's calls applied before it answered; a progress report says nothing of the calls the read loop counted after the first.
+				// A completion without pending effects can release the hold. A progress report alone says nothing of later calls.
 				if hold := c.requestAckHold(env.RequestState.RequestID); hold != nil {
 					if state == "completed" {
 						hold.release()
@@ -1449,6 +1495,9 @@ func (c *Conn) readLoop(ctx context.Context) {
 				c.sendToolWindowSettled(env.RequestState.RequestID)
 			}
 			c.deliverRequestState(*env.RequestState)
+			if env.barrier != nil {
+				env.barrier.release()
+			}
 			continue
 		}
 		if env.Type == MsgNotify && env.Notify != nil && (env.Notify.Method == NotifyToolUpdate || env.Notify.Method == NotifyProviderStreamEvent) {
@@ -1761,9 +1810,10 @@ func drainRequestStates(ctx context.Context, stateCh <-chan RequestStatePayload)
 
 // requestStateSink is where a request's lifecycle frames go: its waiting goroutine's channel, or, for a request that does not react to them (a nil ch), the read loop applies them to the request's context.
 type requestStateSink struct {
-	ch    chan RequestStatePayload
-	ctx   context.Context
-	event string // the request's event name, empty for a request that is not an event
+	ch       chan RequestStatePayload
+	ctx      context.Context
+	event    string         // the request's event name, empty for a request that is not an event
+	memberOf *segmentFlight // a promoted cell member answers through the lead
 }
 
 // requestEvent returns the event a request in flight delivers, and whether the request is in flight.
@@ -1941,7 +1991,7 @@ func (c *Conn) writeLoop(ctx context.Context) {
 		batch = append(batch[:0], first)
 		var tail outboundFrame
 		hasTail := false
-		if coalescable(first) {
+		if c.cell == nil && coalescable(first) {
 			size := first.frame.buf.Len()
 		gather:
 			for len(batch) < writeBatchFrames {
@@ -2022,6 +2072,18 @@ func (c *Conn) writeLoop(ctx context.Context) {
 
 // writeOne writes one queued frame; the caller holds writeMu.
 func (c *Conn) writeOne(frame outboundFrame) error {
+	if frame.fence {
+		return nil
+	}
+	if s := c.cell; s != nil {
+		data, route := frame.data, s.id
+		if frame.frame != nil {
+			data = frame.frame.payload()
+		} else if frame.ping {
+			route |= cellPing
+		}
+		return s.write(route, data, frame.work)
+	}
 	c.observeOutbound(frame)
 	if frame.frame != nil {
 		return c.writeBytes(frame.frame.buf.Bytes(), frame.work)
@@ -2393,7 +2455,7 @@ func (c *Conn) heartbeatLoop(ctx context.Context) {
 			case <-ctx.Done():
 				deadline.Stop()
 				return
-			case queue <- outboundFrame{data: ping}:
+			case queue <- outboundFrame{data: ping, ping: true}:
 				pingQueued = true
 			case <-c.workChanged:
 				if !c.hasWork() {
@@ -2483,10 +2545,17 @@ func (c *Conn) sendResponse(id string, ch chan *Envelope, env *Envelope) bool {
 	c.pendingMu.Lock()
 	sent := false
 	if c.pending[id] == ch {
-		select {
-		case ch <- env:
-			sent = true
-		default:
+		if fence := c.effects[id]; fence != nil {
+			if fence.reply == nil {
+				fence.reply = env
+				sent = true
+			}
+		} else {
+			select {
+			case ch <- env:
+				sent = true
+			default:
+			}
 		}
 	}
 	c.pendingMu.Unlock()
@@ -2531,7 +2600,7 @@ func (c *Conn) fail(err error) {
 		if c.cancel != nil {
 			c.cancel()
 		}
-		_ = c.conn.Close()
+		_ = c.closeTransport()
 	})
 }
 

@@ -19,22 +19,73 @@ func TestNodeContextMembersThrowOnceTheRuntimeIsStale(t *testing.T) {
 import assert from "node:assert/strict";
 import { Runtime, addCommandContextMembers, requestSignal } from %q;
 const runtime = new Runtime("/ext/stale.mjs");
-// The session-replacing members exist on a command context only (D617): give the base context and the request context a command context's members.
+const controller = new AbortController();
+const request = runtime.createRequestContext(controller);
+assert.equal(Object.getPrototypeOf(request), Object.getPrototypeOf(runtime.ctx));
+assert.deepEqual(Object.keys(request), Object.keys(runtime.ctx));
+assert.equal(request[requestSignal], controller.signal);
+assert.deepEqual(Object.getOwnPropertyDescriptor(request, requestSignal), {
+  value: controller.signal, enumerable: false, configurable: false, writable: false,
+});
+const { getSystemPrompt } = request;
+assert.equal(getSystemPrompt(), runtime.ctx.getSystemPrompt());
+delete request.isIdle;
+const next = runtime.createRequestContext(new AbortController());
+const mode = Object.getOwnPropertyDescriptor(request, "mode");
+assert.equal(mode.enumerable, true);
+assert.equal(mode.configurable, true);
+assert.equal(mode.set, undefined);
+assert.equal(mode.get(), runtime.ctx.mode);
+runtime.contextValues.mode = "rpc";
+assert.equal(mode.get.call({mode:"print"}), "rpc");
+assert.equal(next.mode, "rpc");
+Object.defineProperty(request, "mode", {value: "local"});
+assert.equal(next.mode, runtime.ctx.mode);
+assert.equal(request.mode, "local");
+assert.equal(typeof next.isIdle, "function");
+assert.notEqual(next[requestSignal], controller.signal);
+const run = new AbortController();
+runtime.runSignal = {controller: run};
+assert.equal(next.signal, run.signal);
+controller.abort();
+assert.equal(request[requestSignal].aborted, true);
+assert.equal(request.signal.aborted, false);
+assert.equal(next[requestSignal].aborted, false);
+runtime.runSignal = undefined;
+assert.equal(request.signal, undefined);
+const base = runtime.exposeContext();
+base.extra = "one";
+let reads = 0;
+Object.defineProperty(base, "dynamic", {
+  enumerable: true,
+  get() { reads++; assert.equal(this, base); return this.extra; },
+});
+const exposed = runtime.createRequestContext(controller);
+base.extra = "two";
+assert.equal(exposed.extra, "two");
+assert.equal(reads, 0);
+assert.equal(Object.getOwnPropertyDescriptor(exposed, "dynamic").get.call({}), "two");
+assert.equal(reads, 1);
+base.extraMethod = () => "late";
+assert.equal(exposed.extraMethod, undefined);
+const withMethod = runtime.createRequestContext(controller);
+assert.equal(withMethod.extraMethod(), "late");
+base.extraMethod = () => "changed";
+assert.equal(withMethod.extraMethod(), "late");
+withMethod.extraMethod = () => "local";
+assert.equal(runtime.createRequestContext(controller).extraMethod(), "changed");
+Object.defineProperty(base, "__proto__", {value: "own", enumerable: true});
+const extended = runtime.createRequestContext(controller);
+assert.equal(Object.getPrototypeOf(extended), Object.getPrototypeOf(base));
+assert.equal(extended.__proto__, "own");
+// The session-replacing members exist on a command context only (D617).
 addCommandContextMembers(runtime.ctx, runtime.ctx);
-const request = () => {
-  const requestCtx = Object.create(Object.getPrototypeOf(runtime.ctx));
-  for (const key of Object.keys(runtime.ctx)) {
-    const descriptor = Object.getOwnPropertyDescriptor(runtime.ctx, key);
-    Object.defineProperty(requestCtx, key, { enumerable: true, configurable: true, ...(typeof descriptor.value === "function" ? { value: descriptor.value, writable: true } : { get: () => runtime.ctx[key] }) });
-  }
-  Object.defineProperty(requestCtx, requestSignal, { value: new AbortController().signal });
-  addCommandContextMembers(requestCtx, runtime.ctx);
-  return requestCtx;
-};
+addCommandContextMembers(next, runtime.ctx);
 const getters = ["ui", "mode", "hasUI", "cwd", "sessionManager", "modelRegistry", "model", "scopedModels", "thinkingLevel", "signal"];
 const methods = ["isIdle", "isProjectTrusted", "abort", "hasPendingMessages", "shutdown", "getContextUsage", "compact", "getSystemPrompt",
   "getSystemPromptOptions", "waitForIdle", "newSession", "fork", "navigateTree", "switchSession", "reload"];
-const contexts = { base: runtime.ctx, request: request() };
+addCommandContextMembers(exposed, runtime.ctx);
+const contexts = { base: runtime.ctx, request: next, exposed };
 
 // An active runtime answers every member.
 for (const [name, ctx] of Object.entries(contexts)) {

@@ -1602,9 +1602,11 @@ type ModelOperationBindings struct {
 	// CatalogRevision is supplied only by the Session that owns ModelCatalog.
 	// Arbitrary getters remain live, including when the Registry is unchanged.
 	CatalogRevision func() (registry, virtual uint64, stable bool)
-	Registry        *ModelRegistry
-	ModelBuilder    func(spec string) (*ai.Model, error)
-	SessionHandle   InteractiveSessionHandle
+	// CatalogCache belongs to that same Session. Without one, snapshots live only as long as this binding.
+	CatalogCache  *SessionCatalogCache
+	Registry      *ModelRegistry
+	ModelBuilder  func(spec string) (*ai.Model, error)
+	SessionHandle InteractiveSessionHandle
 	// Classify is the Session runtime's classify; an extension's ctx.modelRegistry.classify reaches it. Nil answers an error result.
 	Classify func(context.Context, *ai.ClassifierModel, ai.ClassifierContext, ...ai.ModelsClassifierOptions) ai.ClassifierResult
 	// GenerateImages is the Session runtime's generateImages; an extension's ctx.modelRegistry.generateImages reaches it. Nil answers an error result.
@@ -1642,7 +1644,9 @@ func WireModelOperations(bridge ModelOperationBridge, bindings ModelOperationBin
 		return object
 	})
 	catalogEncoding := &extensionCatalogEncoding{}
-	snapshots := &sessionCatalog{registry: bindings.Registry, get: bindings.ModelCatalog, revision: bindings.CatalogRevision}
+	if bindings.CatalogRevision != nil && bindings.CatalogCache == nil {
+		bindings.CatalogCache = new(SessionCatalogCache)
+	}
 	getModels := func() []json.RawMessage {
 		if bindings.ModelCatalog == nil {
 			return nil
@@ -1661,7 +1665,7 @@ func WireModelOperations(bridge ModelOperationBridge, bindings ModelOperationBin
 			if bindings.ModelCatalog == nil {
 				return json.RawMessage("null"), nil
 			}
-			if snapshot := snapshots.current(); snapshot != nil {
+			if snapshot := bindings.currentCatalog(); snapshot != nil {
 				return snapshot.getter, nil
 			}
 			// The first publication has no registry provider state or registration ordering yet. Share only its model encoding; later publications still read current metadata and auth.
@@ -1719,7 +1723,7 @@ func WireModelOperations(bridge ModelOperationBridge, bindings ModelOperationBin
 		return result
 	})
 	bridge.SetHostAction("getModelRegistryState", func() map[string]any {
-		if snapshot := snapshots.current(); snapshot != nil {
+		if snapshot := bindings.currentCatalog(); snapshot != nil {
 			return extensionRegistryState(bindings.Registry, snapshot.models, snapshot.providers, snapshot.typed, snapshot.typedProviders)
 		}
 		var catalog []*ai.Model
@@ -1792,7 +1796,12 @@ func WireModelOperations(bridge ModelOperationBridge, bindings ModelOperationBin
 		catalogEncoding.invalidateTyped()
 		publishChange()
 	})
-	bridge.PublishModelCatalog()
+	// The Session's replacement extensions already received the activation catalog. Recheck the complete binding, including auth and registration order, without resending identical bytes.
+	if bindings.CatalogRevision != nil {
+		publishChange()
+	} else {
+		bridge.PublishModelCatalog()
+	}
 	return detach
 }
 

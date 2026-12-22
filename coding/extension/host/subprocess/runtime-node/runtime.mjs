@@ -7,20 +7,19 @@ import { mountedOverlayHandle, overlayFocusTarget } from "./overlay-handle.mjs";
 import { disposeIndependentSessions } from "./independent-session-owner.mjs";
 import { dispatchNativeProvider, nativeDeclaration } from "./native-provider.mjs";
 import { dispatchProviderObjectSync, dispatchProviderObjectCallback, refreshModelsContext, remoteProvider } from "./provider-object.mjs";
-import { isWaiting, ProviderSocket, setProviderSocketsRef, shareDecodedFrames } from "./provider-socket.mjs";
+import { frameBytes, isWaiting, ProviderSocket, setProviderSocketsRef, shareDecodedFrames } from "./provider-socket.mjs";
 import { diagnose } from "./diagnostic.mjs";
 import { constants as bufferConstants } from "node:buffer";
 import { MessageChannel } from "node:worker_threads";
 import net from "node:net";
 import { closeSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { inspect, isDeepStrictEqual } from "node:util";
+import { inspect, isDeepStrictEqual, types } from "node:util";
 import { runtimeRequire as requireModule } from "./runtime-modules.mjs";
 import { stringWidget } from "./widget-component.mjs";
 import { installTimerOrigin, originKind, originToolCallId, outsideTimer, setHandlersRunning, setTimerDefer, setToolCallIdSource } from "./timer-origin.mjs";
-import { currentRuntime, runWithRuntime, setRuntime } from "./state.mjs";
+import { currentRuntime, RequestContext, setRuntime } from "./state.mjs";
 import { getKeybindings, KeybindingsManager, setKeybindings } from "./shims/pi-dist/pi-tui/keybindings.js";
 import { EditorComponentHost } from "./editor-component.mjs";
 import { setCapabilities as setTerminalCapabilities } from "./shims/pi-dist/pi-tui/terminal-image.js";
@@ -37,7 +36,7 @@ import { installCloneHooks, installTestCollect, Realm } from "./xref.mjs";
 import { SharedBus } from "./event-bus.mjs";
 import { deriveView, surfaceTheme, VIEW_THEME_TOKENS } from "./view-walk.mjs";
 import { dispatchComponentMouse, dispatchOverlayMouse, mouseRegions, takesMouse } from "./mouse.mjs";
-import { EventReplicas } from "./event-stream.mjs";
+import { cloneStreamValue, EventReplicas, segmentPayloadFactory } from "./event-stream.mjs";
 
 installTimerOrigin();
 setToolCallIdSource(() => {
@@ -61,6 +60,7 @@ setHandlersRunning(() => {
 // Host shares it: this process's listeners stay in its own heap, and
 // payloads cross to other realms by reference (xref.mjs).
 const liveRuntimes = new Set();
+const cellRuntimes = new Map();
 
 // pig additive (D20): the last step of the highlight.js load (shims/syntax-highlight.mjs: the first load of Pi's highlighter and its registration pass) holds this thread for tens of milliseconds. Pi starts it once the startup transcript is rendered (interactive-mode.ts init: renderInitialMessages, then loadAllHighlightLanguages); the host renders that transcript through requests to this process, which the pass would keep waiting. So the pass starts only while no host request is being handled or waits to be read, and once one has been answered or, when the host asks nothing, idleDelay after the grammars were imported: an extension the host never asks still gets every language. maxWait after the grammars were imported the pass starts whatever is outstanding, so requests that leave no gap cannot keep the languages away.
 export class HighlightLoadGate {
@@ -160,6 +160,9 @@ const xrefRealm = new Realm(() => {
   }
   return undefined;
 });
+// Capture the intrinsic before the realm installs its source mirror. Asking
+// a foreign callback for source must never itself become an extension call.
+const functionText = Function.prototype.call.bind(Function.prototype.toString);
 installCloneHooks(xrefRealm);
 installTestCollect(xrefRealm);
 xrefRealm.messages = { numberOf: messageNumber, resolve: resolveMessage };
@@ -285,6 +288,226 @@ function eventMemberEdits(event, before) {
 
 function memberEdit(name, value) {
   return JSON.stringify(value) === undefined ? { member: name, deleted: true } : { member: name, value };
+}
+
+// A transform may introduce images into an input that had none. Recreate the wire's member order as well as its separate mutable image objects.
+function segmentInput(args) {
+  const event = { type: args.type, text: args.text };
+  if (args.images !== undefined) event.images = cloneStreamValue(args.images);
+  event.source = args.source;
+  if (args.streamingBehavior !== undefined) event.streamingBehavior = args.streamingBehavior;
+  return event;
+}
+
+// Fold only canonical input results locally. Anything else ends the prefix and goes through the runner's ordinary result decoder, after the earlier transforms. The next callback sees the wire shape of ImageContent, not a handler's extra fields or references.
+function advanceInput(reply, args, result) {
+  if (result == null || result.action === "continue") return true;
+  if (result.action === "handled") {
+    reply.result = result;
+    return false;
+  }
+  const images = result.images;
+  if (result.action !== "transform" || typeof result.text !== "string" ||
+      (images != null && (!Array.isArray(images) || !images.every(image => typeof image?.data === "string" && typeof image.mimeType === "string")))) {
+    reply.prefix = reply.result;
+    reply.result = result;
+    return false;
+  }
+  args.text = result.text;
+  const transform = reply.result ??= { action: "transform" };
+  transform.text = args.text;
+  if (images != null) {
+    transform.images = images.map(({ data, mimeType }) => ({ type: "image", data, mimeType }));
+    if (images.length === 0) delete args.images;
+    else args.images = transform.images;
+  }
+  return true;
+}
+
+// A handler may leave work scheduled in its async-local scope. Never reuse that scope for the next handler. The lead alone owns the segment until a member actually needs a host-visible lifetime.
+class SegmentMember {
+  constructor(runtime, controller, index, event, nested) {
+    this.connection = runtime.conn;
+    this.controller = controller;
+    this.index = index;
+    this.event = event;
+    this.nested = nested;
+    this.settled = false;
+    this.responded = false;
+  }
+
+  // Reading a parent id precedes even the blocked report of a synchronous call.
+  get id() {
+    if (this.requestID === undefined && !this.responded) this.promote();
+    return this.requestID;
+  }
+
+  get pendingHostCalls() {
+    return this.pending ??= new Set();
+  }
+
+  promote() {
+    if (this.requestID !== undefined) return;
+    const { connection, controller, index } = this;
+    const runtime = connection.owner;
+    if (!controller.started) {
+      controller.lead.requestState(controller.leadID, "started");
+      controller.started = true;
+    }
+    const id = this.requestID = index ? `s${controller.cellID}:${controller.leadID}:${index}` : controller.leadID;
+    runtime.requestRecords.set(id, this);
+    connection.callEpochs.set(id, 0);
+    if (index) {
+      controller.segmentMember = this;
+      runtime.activeRequests.set(id, controller);
+      // A different member's shutdown must also join the handler it owns.
+      if (connection.socket.cellID !== controller.cellID) {
+        this.task = new Promise(resolve => { this.done = resolve; });
+        runtime.requestTasks.add(this.task);
+      }
+      connection.requestState(id, "started", "segment");
+    }
+    refreshQuitDrain(drainOf(this));
+  }
+
+  settle() {
+    this.cancelled = cancelsHostCalls(this.controller);
+    this.settled = true;
+  }
+
+  finish() {
+    if (!this.settled) this.settle();
+    this.responded = true;
+    if (this.requestID === undefined) return;
+    const ordered = this.controller.orderedMember === this;
+    // The primary reader reserves this member's calls and any completion fence before passing the lead's reply on.
+    if (!ordered) this.retire();
+    if (this.index) this.connection.requestState(this.requestID, "completed", ordered ? "host_call" : "segment");
+  }
+
+  retire() {
+    const { connection, requestID } = this;
+    const runtime = connection.owner;
+    runtime.requestRecords.delete(requestID);
+    connection.callEpochs.delete(requestID);
+    if (this.index) {
+      this.controller.segmentMember = undefined;
+      runtime.activeRequests.delete(requestID);
+      if (this.task) {
+        runtime.requestTasks.delete(this.task);
+        this.done();
+      }
+    }
+    refreshQuitDrain(drainOf(this));
+  }
+}
+
+function plainSegmentResult(value) {
+  if (types.isProxy(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+// A Proxy or accessor must be observed by Promise resolution itself: probing .then first would call extension code twice.
+function mayAwait(value) {
+  if (value == null || (typeof value !== "object" && typeof value !== "function")) return false;
+  if (types.isPromise(value)) return true;
+  if (plainSegmentResult(value) && !("then" in value)) return false;
+  for (let object = value; object; object = Object.getPrototypeOf(object)) {
+    if (types.isProxy(object)) return true;
+    const then = Object.getOwnPropertyDescriptor(object, "then");
+    if (then) return then.get !== undefined || typeof then.value === "function";
+  }
+  return false;
+}
+
+// Only arrows have lexical `arguments`. A single simple binding (including
+// a flat object pattern) cannot observe the context, even through eval.
+// Do not use .length: a default, rest parameter, bound function or Proxy
+// can observe argument two. Leave every uncertain signature on the normal
+// path. Inspect the header once at registration, never the callback body.
+const eventOnlyHandlers = new WeakSet();
+function eventOnlyArrow(handler) {
+  if (typeof handler !== "function" || types.isProxy(handler)) return false;
+  const source = functionText(handler);
+  const arrow = source.indexOf("=>");
+  if (arrow < 0) return false;
+  let head = source.slice(0, arrow).trim();
+  if (head.startsWith("async")) head = head.slice(5).trimStart();
+  if (head.startsWith("(") && head.endsWith(")")) head = head.slice(1, -1).trim();
+  const pattern = head.startsWith("{") && head.endsWith("}");
+  if (pattern) head = head.slice(1, -1);
+  // No comments, nested patterns, defaults, expressions or rest bindings.
+  // Commas are safe only *inside* the one destructured parameter.
+  for (const ch of head) {
+    if (pattern && " \n\r\t,:".includes(ch)) continue;
+    if (!"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$".includes(ch)) return false;
+  }
+  return true;
+}
+
+// Assimilate thenables in the handler's scope (including a user-defined then getter), not the lead's. The loop itself awaits the return exactly once, even when it is synchronous.
+function callSegmentHandler(member, handlerID, payload, streamError) {
+  if (streamError) throw streamError;
+  const runtime = member.connection.owner;
+  const selected = runtime.eventHandler(member.event, handlerID);
+  const handler = selected.handler;
+  const ctx = !runtime.baseContextExposed && eventOnlyHandlers.has(handler) ? undefined : runtime.createRequestContext(member.controller);
+  const value = Reflect.apply(handler, selected, [payload, ctx]);
+  if (!mayAwait(value)) return value;
+  member.promote();
+  return Promise.resolve(value);
+}
+
+// A nested pump can enter from a timer. Clear its origin for the whole
+// segment, including observation and continuations, not once per member.
+const dispatchSegment = outsideTimer((runtime, env, nested, before) => runtime.runEventSegment(env, nested, before));
+
+function invokeSegmentHandler(member, handlerID, payload, streamError, before) {
+  const { connection } = member;
+  const runtime = connection.owner;
+  if (member.index) {
+    if (connection.handedOff || connection.queue.length) runtime.applyUnreadPrefix(connection);
+  } else before?.();
+  if (runtime.loadedPromise && !runtime.loadedHandlersDone && !member.nested) {
+    member.promote();
+    return runtime.loadedPromise.then(() => callSegmentHandler(member, handlerID, payload, streamError));
+  }
+  return callSegmentHandler(member, handlerID, payload, streamError);
+}
+
+// Only skip the wire conversion for plain data that advanceInput consumes immediately without retaining the author's object. Accessors, proxies, toJSON("result"), omissions and noncanonical values keep the single-handler JSON boundary.
+function plainInputResult(value) {
+  if (typeof value !== "object" || !plainSegmentResult(value) || "toJSON" in value) return false;
+  const action = Object.getOwnPropertyDescriptor(value, "action");
+  if (!action?.enumerable) return false;
+  if (action.value === "continue") return Object.keys(value).length === 1;
+  if (action.value !== "transform" || "images" in value) return false;
+  const text = Object.getOwnPropertyDescriptor(value, "text");
+  return text?.enumerable && typeof text.value === "string" && Object.keys(value).length === 2;
+}
+
+// The runtime made the root a plain object. Only inspect its own enumerable
+// keys, so even a replacement prototype cannot run extension code here.
+// An accessor, edit or result needs observation in the handler's async scope.
+const lookupGetter = Object.prototype.__lookupGetter__;
+function unchangedSegmentMembers(payload, before, keys) {
+  const names = Object.keys(payload);
+  if (names.length !== keys.length) return false;
+  for (let i = 0; i < names.length; i++) {
+    const key = names[i];
+    if (key !== keys[i] || lookupGetter.call(payload, key) || payload[key] !== before[key]) return false;
+  }
+  return true;
+}
+
+function observeSegmentResult(value, payload, membersBefore) {
+  const edits = membersBefore && eventMemberEdits(payload, membersBefore);
+  if (edits) value = { _pigEventEdits: edits, _pigEventResult: value };
+  if (value == null) return undefined;
+  if (typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  return JSON.parse(JSON.stringify({ result: value })).result;
 }
 
 // messageNumbers is the number the host gave each message object this process holds: an object that crosses to another process (pi.events, xref) names its message by it, and the receiving process resolves the number to its own object (resolveMessage), so the message is === the receiver's own payload message, as in Pi's one realm.
@@ -464,6 +687,7 @@ function normalizeModel(model) {
 
 // catalogOf returns a registry snapshot's catalog: each model's normalized form under its registry key, in the order the runtime has always kept them (a key keeps its first position and takes its last model). The members of a cell receive one decoded snapshot (shareDecodedFrames below), so the catalog is built once per snapshot, and each member reads its own copy of a model (Runtime.modelFor) as an isolated extension holds its own.
 const catalogs = new WeakMap();
+const virtualProviders = new WeakMap();
 const emptyCatalog = new Map();
 function catalogOf(models) {
   if (!Array.isArray(models)) return emptyCatalog;
@@ -472,13 +696,36 @@ function catalogOf(models) {
   catalog = new Map();
   for (const raw of models) {
     const model = normalizeModel(raw);
-    if (!model) continue;
-    const provider = providerIDFromModel(model);
-    const modelId = modelIDFromModel(model);
-    if (provider && modelId) catalog.set(modelRegistryKey(provider, modelId), model);
+    if (model?.provider && model.id) catalog.set(modelRegistryKey(model.provider, model.id), model);
   }
+  // Only the winning value of a duplicate key can make its provider virtual. Auth and pending writes still belong to each replica.
+  const providers = new Set();
+  for (const model of catalog.values()) if (model.api === VIRTUAL_MODEL_API) providers.add(model.provider);
+  virtualProviders.set(catalog, providers);
   catalogs.set(models, catalog);
   return catalog;
+}
+
+// Capture only immutable fields of the decoded publication, not its chat models, envelope or runtime. Each replica owns a writable copy of a field from its first read, including reads by provider overlays.
+function registryReplica({ typedModels, providers, registered, error }) {
+  return {
+    get typedModels() {
+      const copy = Array.isArray(typedModels) ? typedModels.map((model) => ({ ...structuredClone(model) })) : [];
+      setOwnEntry(this, "typedModels", copy);
+      return copy;
+    },
+    get providers() {
+      const copy = providers && typeof providers === "object" ? structuredClone(providers) : {};
+      setOwnEntry(this, "providers", copy);
+      return copy;
+    },
+    get registered() {
+      const copy = Array.isArray(registered) ? structuredClone(registered) : [];
+      setOwnEntry(this, "registered", copy);
+      return copy;
+    },
+    error: typeof error === "string" && error !== "" ? error : undefined,
+  };
 }
 
 // The encoding a reply to a context event would carry for messages, or undefined when they do not encode: the reply then carries the list.
@@ -732,7 +979,7 @@ class RuntimeSessionManager {
     this.runtime.pendingEntries.push(entry);
     const direct = { id: entry.id, timestamp: entry.timestamp };
     if (event) direct.event = true;
-    this.runtime.fireAndForget("appendEntry", { customType, data, direct }, () => this.retractPending(entry.id));
+    this.runtime.fireAndForget("appendEntry", { customType, data, direct }, { onRejected: () => this.retractPending(entry.id) });
     return entry.id;
   }
 
@@ -1262,9 +1509,10 @@ function windowPending(owner) {
 
 // armRequestWindow closes the window of a command or of a quit session_shutdown handler at the next check phase after its handler's synchronous prefix, or once its pending short host calls settle. A command arms it before its handler runs with early set: its immediate is then queued ahead of every immediate the handler and its microtask continuations queue in this iteration, and it closes a MessagePort, whose close callback runs in this iteration's closing phase, after the check phase and before the next poll phase. A threadpool completion, a nested immediate and a timer therefore land after the window closes.
 // pig divergence (D85): a continuation that runs after this window closes can still execute in this runtime process until the host stops it, and the window cannot see a suspended session_shutdown handler of another runtime process; Pi runs everything on one event loop and exits.
-function armRequestWindow(owner, early = false) {
+function armRequestWindow(owner, early = false, span = undefined) {
   const drain = drainOf(owner);
   const close = () => {
+    if (span) owner = span.member;
     if (owner.responded || owner.turned) return;
     if (windowPending(owner)) {
       owner.windowWait = true;
@@ -1412,7 +1660,7 @@ const PROMPT_END_EVENTS = new Set(["input", "agent_settled", "session_shutdown"]
 const hostStep = { waiting: false, arrived: false, run: 0, baseRun: 0, broadcast: new Set() };
 
 // Pi's runner awaits each extension's handler in turn, on one event loop (runner.ts:1089-1116). When a later extension's handler awaits a timer, I/O or a child process, that loop turns and runs the callbacks an earlier extension queued, with a live ctx, before the handler resumes. A packed process shares that loop. Another process's handler suspends on its own loop, so in print and JSON mode a request's turn window tells the host when its handler yielded to the event loop: the window closes at the first check phase after the handler's synchronous run and microtasks (it is armed before the handler runs, ahead of every immediate the handler queues), or once the handler's pending short host calls settle (windowPending: Pi settles those in microtasks). If the request is unanswered then, the runtime sends loop_turned, and the host forwards it to every other Node process as its next step; the process stays in the turn until the host reports it taken (awaitTurnTaken). A host call the request starts or finishes after that is its handler running again, so the request gets a fresh window once its calls settle. A request that arrives during a run arms no window: the run's I/O already turns Pi's loop, and the run beginning ended every wait.
-function armTurnWindow(owner) {
+function armTurnWindow(owner, span = undefined) {
   owner.turnWindow = true;
   // The process stays in the turn from the closing phase of this iteration: after every immediate of its check phase, such as a quit handler's suspension report, which goes out as early as before, and before the timers and I/O the handler awaits.
   closeInCloseCallbacks(() => {
@@ -1421,6 +1669,7 @@ function armTurnWindow(owner) {
     if (turn !== undefined && !owner.settled) awaitTurnTaken(owner.connection, turn);
   });
   setImmediate(() => {
+    if (span) owner = span.member;
     if (owner.settled || owner.connection.closed) return;
     if (windowPending(owner)) {
       owner.windowWait = true;
@@ -1429,6 +1678,23 @@ function armTurnWindow(owner) {
     owner.turnedAt = hostCallEpoch(owner);
     owner.turnSent = sendTurn(owner.connection);
   });
+}
+
+// The event loop cannot turn between synchronous handlers. Arm the window before the first prefix, but report only the member still awaiting at the checkpoint. Promotion ends sharing: the next handler may run in a later turn.
+function segmentWindow(member, span) {
+  const runtime = member.connection.owner;
+  const turn = runtime.runSignal === undefined && PROMPT_END_MODES.has(runtime.ready?.mode);
+  if (!turn && !(member.event === "input" && runtime.contextValues.mode === "rpc")) return;
+  if (turn) member.turnWindow = true;
+  else member.reportsWait = true;
+  if (span && span.turn === turn) {
+    span.member = member;
+    return span;
+  }
+  span = { member, turn };
+  if (turn) armTurnWindow(member, span);
+  else armRequestWindow(member, true, span);
+  return span;
 }
 
 // turnWait.turn is the turn this process waits to hear taken, 0 for none; turnWait.sent numbers the turns it sends.
@@ -1630,6 +1896,8 @@ export class Connection {
       else {
         const controller = this.owner?.activeRequests.get(requestId);
         if (controller) controller.signalOnly = false;
+        const member = controller?.segmentMember;
+        if (member) member.connection.cancelParent(member.id, true);
         this.cancelParent(requestId, true);
       }
       refreshQuitDrain(drainFor(this.owner?.group));
@@ -1707,7 +1975,15 @@ export class Connection {
 
   // send writes the envelopes as consecutive frames in one socket write.
   send(...envs) {
-    return this.socket.write(frameBytes(...envs));
+    if (envs[0]?.type === "register") this.socket.registered = true;
+    if (this.socket.cellID !== undefined && (envs[0].type === "notify" || envs[0].type === "call")) {
+      const member = this.owner?.requestContext.getStore();
+      if (member instanceof SegmentMember && !member.settled) {
+        member.promote();
+        member.effect = true;
+      }
+    }
+    return this.socket.write(frameBytes(this.socket, envs));
   }
 
   next() {
@@ -1726,7 +2002,7 @@ export class Connection {
     if (epoch !== undefined) this.callEpochs.set(requestId, epoch + 1);
   }
 
-  call(method, args = {}, parentRequestId = "") {
+  call(method, args = {}, parentRequestId = "", ordered = false) {
     if (this.closed) return Promise.reject(new Error("extension connection closed"));
     const id = uuid();
     // pig additive (D189): a call made by a timer's or an immediate's callback after its request's handler returned (the call has no parent) says so, and the host holds it until Pi's loop would have run the callback. A callback that runs while the handler still awaits is a turn of Pi's loop already.
@@ -1738,7 +2014,7 @@ export class Connection {
     const originTool = tick ? originToolCallId() : undefined;
     return new Promise((resolve, reject) => {
       this.touchRequest(parentRequestId);
-      this.pending.set(id, { resolve, reject, parentRequestId, method });
+      this.pending.set(id, { resolve, reject, parentRequestId, method, ordered });
       refreshQuitDrain(drainFor(this.owner?.group));
       try {
         this.send({ type: "call", id, call: { method, args, ...(parentRequestId ? { parent_request_id: parentRequestId } : {}), ...(COMMAND_ONLY_CALLS.has(method) ? { command_context: true } : {}), ...(timer ? { timer: true } : {}), ...(tick ? { tick: true } : {}), ...(originTool !== undefined ? { origin_tool_call_id: originTool } : {}) } });
@@ -1827,10 +2103,19 @@ export class Connection {
     }
   }
 
-  respond(id, result = null, error = null) {
+  // Only plain effects may still be pending at a pipelined completion. A Promise the handler started but did not await (a dialog, exec, etc.) must never become a prerequisite of the reply.
+  canOrderEffects(owner) {
+    if (!owner.orderedEffects || owner.orderedEffects !== owner.pendingHostCalls.size) return false;
+    for (const pending of this.pending.values()) {
+      if (!pending.ordered && pending.parentRequestId === owner.id) return false;
+    }
+    return true;
+  }
+
+  respond(id, result = null, error = null, ordered = false) {
     // The completed state and the response leave in one write: the host reads them in one batch.
     return this.send(
-      { type: "request_state", request_state: { request_id: id, state: "completed" } },
+      { type: "request_state", request_state: { request_id: id, state: "completed", reason: ordered ? "host_call" : undefined } },
       { type: "response", id, response: error ? { result, error: errorInfo(error) } : { result } },
     );
   }
@@ -1841,25 +2126,6 @@ export class Connection {
       request_state: { request_id: id, state, ...(reason ? { reason } : {}) },
     });
   }
-}
-
-// frameBytes is the envelopes as consecutive length-prefixed frames in one buffer. A frame above the limit throws before any is built.
-function frameBytes(...envs) {
-  const bodies = envs.map(env => Buffer.from(JSON.stringify(env)));
-  let size = 0;
-  for (const data of bodies) {
-    if (data.length > MAX_FRAME_SIZE) {
-      throw new Error(`frame too large: ${data.length} bytes exceeds ${MAX_FRAME_SIZE}`);
-    }
-    size += 4 + data.length;
-  }
-  const frames = Buffer.allocUnsafe(size);
-  let offset = 0;
-  for (const data of bodies) {
-    offset = frames.writeUInt32BE(data.length, offset);
-    offset += data.copy(frames, offset);
-  }
-  return frames;
 }
 
 // errorInfo is the wire form of a thrown error. The stack travels with it
@@ -1890,6 +2156,10 @@ function bindOwnMethods(target) {
 
 // requestSignal keys a request's own AbortSignal on its context. Pi's ctx.signal is the run's (runner.ts:917-920), so the request's cancellation travels under this key, which no extension can enumerate or collide with.
 export const requestSignal = Symbol("pig.requestSignal");
+
+// The intrinsic defines an enumerable, configurable own getter without
+// interpreting a property descriptor for every live field of every request.
+const defineGetter = Object.prototype.__defineGetter__;
 
 // Pi's createContext (runner.ts:868-960) and createCommandContext (runner.ts:981-1016) guard every member with runner.assertActive(), so a context kept past a stale runtime throws the runner's message instead of answering. Here a member throws once extensionRuntime is stale; the runtime's own code reads the values it holds in runtime.contextValues, which no guard stands in front of.
 class RuntimeContext {
@@ -2549,7 +2819,7 @@ export class Runtime {
     this.markdownMessageTypes = undefined;
     // PiG-only: whether this extension owns the thinking runs of assistant messages. Recorded during load, carried by the register frame; later calls go to the host.
     this.ownsThinkingRuns = false;
-    this.requestContext = new AsyncLocalStorage();
+    this.requestContext = new RequestContext(this);
     // withSession callbacks of replacement calls in flight, by the handle the call names.
     this.withSessionCallbacks = new Map();
     this.nextWithSessionHandle = 0;
@@ -2779,7 +3049,7 @@ export class Runtime {
       // agent-session.ts sendCustomMessage appends an idle, non-triggering message to the in-process log before pi.sendMessage returns, so a read in the same handler sees it; a triggering or nextTurn message stays fire-and-forget.
       sendMessage: action((message, options = {}) => {
         this.reportCommandYield();
-        if (options?.deliverAs === "nextTurn") return this.fireAndForget("sendMessage", { message, options });
+        if (options?.deliverAs === "nextTurn") return this.fireAndForget("sendMessage", { message, options }, { join: true });
         // A triggering message marks the Session busy before pi.sendMessage returns (agent-session.ts sendCustomMessage awaits _startRun, which sets _isAgentRunActive before its first await), and Pi's loop runs nothing else until the code that sent it, a handler or a timer's or an I/O callback, awaits or returns. The host holds its isIdle answer busy, for every extension, from the send until this code yields (Host.syncRuns): the send carries a token and the first microtask checkpoint reports it (reportHandlerYield), whichever code sent. The Session holds back a message sent while the agent_settled handlers run (agent-session.ts:2344-2349) and stays idle: there the answer is the Host's and nothing is held.
         if (options?.triggerTurn) {
           const idle = this.state.isIdle;
@@ -2810,7 +3080,7 @@ export class Runtime {
       sendUserMessage: action((content, options = {}) => {
         this.reportCommandYield();
         // Pi reports a refused pi.sendUserMessage from a catch callback, after the run of the code that sent it (agent-session.ts:3552-3555). Only a message that names no delivery can be refused (:2240-2244), so only that send carries the token whose yield tells the host the run ended (Host.syncReports).
-        if (options?.deliverAs) return this.fireAndForget("sendUserMessage", { content, options });
+        if (options?.deliverAs) return this.fireAndForget("sendUserMessage", { content, options }, { join: true });
         const token = uuid("y");
         this.fireAndForget("sendUserMessage", { content, options, yield_token: token });
         this.reportHandlerYield(token);
@@ -2862,7 +3132,7 @@ export class Runtime {
         this.fireAndForget("setThinkingLevel", { level });
       }),
       setActiveTools: action((tools) => {
-        const operation = this.fireAndForget("setActiveTools", { tools });
+        const operation = this.fireAndForget("setActiveTools", { tools }, { join: true });
         if (operation) {
           setActiveToolsInFlight++;
           operation.finally(() => { setActiveToolsInFlight--; });
@@ -2988,6 +3258,7 @@ export class Runtime {
   // Retain callable identities for host-owned dispatch snapshots; removal changes the host's next snapshot, not an already admitted invocation.
   on(event, handler) {
     const bucket = this.handlers.get(event) ?? [];
+    if (eventOnlyArrow(handler)) eventOnlyHandlers.add(handler);
     const entry = { id: this.nextHandlerId++, handler, removed: false };
     bucket.push(entry);
     this.handlers.set(event, bucket);
@@ -3430,7 +3701,7 @@ export class Runtime {
     let emission;
     try {
       conn.requestState(env.id, "started");
-      runWithRuntime(this, () => this.requestContext.run(request, outsideTimer(() => {
+      this.requestContext.run(request, outsideTimer(() => {
         try {
           const args = env.request.args ?? {};
           if (env.request.method === "xref.op") result = xrefRealm.serve(args);
@@ -3442,7 +3713,7 @@ export class Runtime {
         } catch (error) {
           failure = error;
         }
-      })));
+      }));
     } finally {
       request.settled = true;
     }
@@ -3494,6 +3765,10 @@ export class Runtime {
 
   attachConnection(socket) {
     const conn = new Connection(socket);
+    if (socket.cellID !== undefined) {
+      cellRuntimes.set(socket.cellID, this);
+      socket.once("close", () => cellRuntimes.delete(socket.cellID));
+    }
     conn.nestedEvent = (env) => {
       if (!((conn.nestedWrites ?? 0) > 0 || this.activeRequest()?.pendingHostCalls.size > 0) || conn.queue.some((queued) => queued.type !== "notify" && queued.type !== "call_result")) return false;
       // The host sent these notifications, such as a state push, and the results of earlier asynchronous calls, such as an appendEntry, before the event: they apply first, as the serve loop would, the one it was handed and has not read before the ones queued. A request it holds is left to the loop, as it was before the loop's frames were visible here: the setter's event starts in the setter, as the host waits for it to start before it answers the setter.
@@ -3619,24 +3894,160 @@ export class Runtime {
     }
   }
 
+  eventHandler(event, id) {
+    const handlers = this.handlers.get(event);
+    if (handlers) {
+      for (const entry of handlers) if (entry.id === id) return entry;
+    }
+    throw new Error(`unknown event handler ${id} for ${event}`);
+  }
+
+  createRequestContext(controller) {
+    if (!this.contextConstructor) {
+      const base = this.ctx;
+      if (this.baseContextExposed) {
+        // An extension may change the prototype and any configurable member between requests. Forward reads with the base as receiver and define even "__proto__" as an own key.
+        const context = Object.create(Object.getPrototypeOf(base));
+        for (const key of Object.keys(base)) {
+          const { value } = Object.getOwnPropertyDescriptor(base, key);
+          if (typeof value === "function") setOwnEntry(context, key, value);
+          else defineGetter.call(context, key, () => base[key]);
+        }
+        return Object.defineProperty(context, requestSignal, { value: controller.signal });
+      }
+      // RuntimeContext's guarded getters close over the runtime, not their receiver. Reuse them like the bound methods, and forward the remaining data fields live.
+      const fields = Object.keys(base).map(key => {
+        const { value, get } = Object.getOwnPropertyDescriptor(base, key);
+        const method = typeof value === "function" ? value : undefined;
+        return { key, method, read: method ? undefined : get ?? (() => base[key]) };
+      });
+      this.contextConstructor = function Request(signal) {
+        for (const { key, method, read } of fields) {
+          if (read) defineGetter.call(this, key, read);
+          else this[key] = method;
+        }
+        Object.defineProperty(this, requestSignal, { value: signal });
+      };
+      this.contextConstructor.prototype = Object.getPrototypeOf(base);
+    }
+    return new this.contextConstructor(controller.signal);
+  }
+
+  // The loaded and view-abilities hooks receive the base context itself and can change its own members.
+  exposeContext() {
+    this.baseContextExposed = true;
+    this.contextConstructor = undefined;
+    return this.ctx;
+  }
+
+  // The first stream transports the event once. Its replica has already applied this frame in arrival order. Run each callback as a request of its own runtime, including its async-local context, call IDs, wait windows and cancellation. A host effect or an event edit returns control to Go before the next callback can read the changed state.
+  async runEventSegment(env, nested, before) {
+    const { event, args, segment, streamError } = env.request;
+    const socket = this.conn.socket;
+    const controller = new AbortController();
+    controller.cellID = socket.cellID;
+    controller.leadID = env.id;
+    controller.lead = this.conn;
+    this.activeRequests.set(env.id, controller);
+    const reply = { taken: 0 };
+    const input = event === "input";
+    let failure, span;
+    const cancelMember = () => {
+      const member = controller.segmentMember;
+      if (member) member.connection.cancelParent(member.id);
+    };
+    controller.signal.addEventListener("abort", cancelMember, { once: true });
+    try {
+      const membersBefore = input ? undefined : { ...args };
+      const keys = input ? undefined : Object.keys(membersBefore);
+      const snapshot = input ? undefined : segmentPayloadFactory(args, membersBefore);
+      for (let i = 0; i <= segment.length; i++) {
+        if (controller.signal.aborted) break;
+        const step = i === 0 ? undefined : segment[i - 1];
+        const runtime = step ? cellRuntimes.get(step[0]) : this;
+        if (step && (!runtime?.readyStateApplied || runtime.group !== this.group || runtime.conn.closed || runtime.conn.socket.cellGroup !== socket.cellGroup)) break;
+        const handlerID = step ? step[1] : env.request.handler_id;
+        const member = new SegmentMember(runtime, controller, i, event, nested);
+        const payload = input ? segmentInput(args) : snapshot();
+        let result;
+        try {
+          // A nested event's caller needs the synchronous-prefix report before the wait can return.
+          if (runtime.conn.syncWaits > 0) member.promote();
+          span = segmentWindow(member, span);
+          try {
+            // Pi awaits even a plain return (runner.ts:1116,1558). A
+            // microtask may change the result, call the host, or prepare
+            // the next member. Only actual waits promote the member.
+            result = await runtime.requestContext.run(member, invokeSegmentHandler, member, handlerID, payload, streamError, before);
+          } catch (error) {
+            failure = error instanceof Error ? error : new Error(String(error));
+          }
+          // Getters and toJSON are extension code, too. Keep edits made before a throw and attribute observation failures to this handler.
+          try {
+            if (input ? result != null && (member.pending?.size || !plainInputResult(result))
+                      : result != null || !unchangedSegmentMembers(payload, membersBefore, keys)) {
+              result = runtime.requestContext.run(member, observeSegmentResult, result, payload, membersBefore);
+            }
+          } catch (error) {
+            failure = error instanceof Error ? error : new Error(String(error));
+            result = undefined;
+          }
+          if (failure) member.promote();
+          // Nested writes cannot settle until the synchronous wait they are nested in ends.
+          if (member.pending?.size && !nested) {
+            member.settle();
+            if (member.connection.canOrderEffects(member)) controller.orderedMember = member;
+            else await Promise.all(member.pending);
+          }
+        } finally {
+          member.finish();
+        }
+        if (member.requestID !== undefined) span = undefined;
+        reply.taken++;
+        if (input) {
+          if (failure) {
+            reply.prefix = reply.result;
+            reply.result = undefined;
+          } else if (!advanceInput(reply, args, result)) break;
+        } else if (result?._pigEventEdits) {
+          reply.result = result;
+          break;
+        }
+        if (failure || member.effect) break;
+      }
+      this.conn.respond(env.id, reply, failure, controller.orderedMember?.index === 0);
+    } catch (error) {
+      if (!this.conn.closed) this.conn.respond(env.id, null, error, controller.orderedMember?.index === 0);
+    } finally {
+      // Only the host waits to publish the reply. Keep the real owner and cancellation route until the results (including refusals) have been consumed.
+      const member = controller.orderedMember;
+      if (member) {
+        controller.orderedMember = undefined;
+        if (endsPrompt(env.request, this.ready?.mode, this.runSignal !== undefined)) awaitHostStep(this.conn);
+        await Promise.all(member.pending);
+        member.retire();
+      }
+      controller.signal.removeEventListener("abort", cancelMember);
+      controller.lead = undefined;
+      this.activeRequests.delete(env.id);
+      highlightLoadGate.requestAnswered();
+      if (!member && endsPrompt(env.request, this.ready?.mode, this.runSignal !== undefined)) awaitHostStep(this.conn);
+    }
+  }
+
   // startRequest starts a host request's handler; it runs synchronously until the handler's first await.
   startRequest(env, { nested = false, before = undefined } = {}) {
     // The delta of an event stream applies where the frame is read, in arrival order (event-stream.mjs).
     if (env.request?.stream) (this.eventReplicas ??= new EventReplicas()).apply(env.request);
+    if (env.request?.segment && this.conn.socket.cellID !== undefined) {
+      return this.trackRequest(dispatchSegment(this, env, nested, before));
+    }
     this.conn.requestState(env.id, "started");
     const controller = new AbortController();
     // A session_before_compact or session_before_tree handler dispatched after the event's signal aborted starts with event.signal aborted (runner.ts emit awaits it so): the signal is that of the request, as a cancel frame queued ahead of the request would leave it.
     if (env.request?.signal_aborted) abortSignalOnly(controller, "context canceled");
     this.activeRequests.set(env.id, controller);
-    // Pi's context getters are enumerable own properties. Forward reads to the live context instead of snapshotting values or hiding them on a prototype; extensions can spread a context and retain ui/session/model access.
-    const requestCtx = Object.create(Object.getPrototypeOf(this.ctx));
-    for (const key of Object.keys(this.ctx)) {
-      // The descriptor decides, so a guarded getter is not read until the extension reads it (runner.ts:982-988).
-      const descriptor = typeof Object.getOwnPropertyDescriptor(this.ctx, key).value === "function" ? { value: this.ctx[key], writable: true } : { get: () => this.ctx[key] };
-      Object.defineProperty(requestCtx, key, { enumerable: true, configurable: true, ...descriptor });
-    }
-    // The request's own cancellation is not ctx.signal, which is the run's. The runtime's internals read it through this key, which no extension can enumerate or collide with.
-    Object.defineProperty(requestCtx, requestSignal, { value: controller.signal });
+    const requestCtx = this.createRequestContext(controller);
     // Only a command handler's and a withSession callback's context has the session-replacing members (addCommandContextMembers); an event, tool or shortcut context, kept or not, has none.
     if (env.request?.method === "command" || env.request?.method === "with_session") addCommandContextMembers(requestCtx, this.ctx);
     // Dispatch concurrently so long-running interactive calls
@@ -3662,19 +4073,28 @@ export class Runtime {
         if (env.request?.method === "event") this.loadHighlightLanguagesAfterStartup(env.request.event);
         request.cancelled ||= !request.settled && cancelsHostCalls(controller);
         request.settled = true;
+        if (request.orderedReply) {
+          if (endsPrompt(env.request, this.ready?.mode, this.runSignal !== undefined)) awaitHostStep(request.connection);
+          await Promise.all(request.pendingHostCalls);
+        }
         this.activeRequests.delete(env.id);
         this.requestRecords.delete(env.id);
         request.connection?.callEpochs?.delete(env.id);
         refreshQuitDrain(drainFor(this.group));
         highlightLoadGate.requestAnswered();
       }
-      if (request.responded && endsPrompt(env.request, this.ready?.mode, this.runSignal !== undefined)) awaitHostStep(request.connection);
+      if (request.responded && !request.orderedReply && endsPrompt(env.request, this.ready?.mode, this.runSignal !== undefined)) awaitHostStep(request.connection);
     }));
+    return this.trackRequest(task);
+  }
+
+  trackRequest(task) {
     this.requestTasks.add(task);
     void task.then(
       () => this.requestTasks.delete(task),
       () => this.requestTasks.delete(task),
     );
+    return task;
   }
 
   async serve() {
@@ -4790,12 +5210,7 @@ export class Runtime {
     if (!state || typeof state !== "object") return;
     if (Array.isArray(state.models)) this.replaceModels(state.models);
     this.registryProviders.clear();
-    this.hostRegistry = {
-      typedModels: Array.isArray(state.typedModels) ? state.typedModels.map((model) => ({ ...structuredClone(model) })) : [],
-      providers: state.providers && typeof state.providers === "object" ? structuredClone(state.providers) : {},
-      registered: Array.isArray(state.registered) ? structuredClone(state.registered) : [],
-      error: typeof state.error === "string" && state.error !== "" ? state.error : undefined,
-    };
+    this.hostRegistry = registryReplica(state);
     this.registryState = this.hostRegistry;
     for (const [key, write] of this.virtualWrites) if (this.hostShowsVirtualWrite(write)) this.virtualWrites.delete(key);
     for (const name of this.overlayNames()) this.overlayProvider(name);
@@ -4862,8 +5277,8 @@ export class Runtime {
   overlayNames() {
     const names = new Set(this.registryHolds.keys());
     for (const write of this.virtualWrites.values()) names.add(write.provider);
-    for (const model of this.hostCatalog.values()) {
-      if (model.api === VIRTUAL_MODEL_API && this.keylessVirtualProvider(model.provider)) names.add(model.provider);
+    for (const provider of virtualProviders.get(this.hostCatalog) ?? []) {
+      if (this.keylessVirtualProvider(provider)) names.add(provider);
     }
     return names;
   }
@@ -5065,9 +5480,10 @@ export class Runtime {
         } catch {
           return;
         }
-        setTimerDefer(args?.on === true);
-        // The host waits for this ack before it dispatches the command's first event (Turns.Arm): every call this runtime made before the hold is on the wire ahead of it.
-        this.conn?.notify("timer_defer_ack", { seq: args?.seq ?? 0 });
+        const hold = args?.on === true;
+        setTimerDefer(hold);
+        // Only a hold gates dispatch (Turns.Arm). A release precedes the next hold on the same lane and needs no reply.
+        if (hold) this.conn?.notify("timer_defer_ack", { seq: args.seq });
         return;
       }
       case "run_signal": {
@@ -5167,8 +5583,19 @@ export class Runtime {
       case "state_update":
         try {
           const args = typeof notify.args === "string" ? JSON.parse(notify.args) : notify.args;
-          const state = args?.state ?? args;
-          if (state && typeof state === "object") {
+          let state = args?.state ?? args;
+          if (args?.state_revision !== undefined) {
+            if (args.state_revision <= (this.stateRevision ?? 0)) return;
+            this.stateRevision = args.state_revision;
+            // The cell decodes a publication once. Neither handler-visible
+            // objects nor the log arrays that applyEntryAppend extends can
+            // alias a sibling's copy. A private diff need not carry UI state.
+            state = args.state ? structuredClone(args.state) : {};
+            if (args.flags !== undefined) state.flags = args.flags;
+            else delete state.flags;
+            if (args.session) state.session = structuredClone(args.session);
+          }
+          if (state && typeof state === "object" && (args.state_revision === undefined || args.state)) {
             this.setFrontend(state.frontend === true);
             this.setViewAbilities(state.uiAbilities);
           }
@@ -5376,7 +5803,7 @@ export class Runtime {
       };
     }
     this.providers.set(name, config);
-    if (this.providersSent) this.holdRegistryWrite(name, this.fireAndForget("registerProvider", { ...this.providerDeclaration(name, config), configRef: this.providerConfigRef(merged) }));
+    if (this.providersSent) this.holdRegistryWrite(name, this.fireAndForget("registerProvider", { ...this.providerDeclaration(name, config), configRef: this.providerConfigRef(merged) }, { join: true }));
     this.refreshCurrentModelFromRegistry();
   }
 
@@ -5438,7 +5865,7 @@ export class Runtime {
       this.nativeProviderObjects.set(provider.id, { owner: this, provider });
     }
     if (this.providersSent) {
-      this.holdRegistryWrite(provider.id, this.fireAndForget("registerProvider", { name: provider.id, config: {}, native: declaration }));
+      this.holdRegistryWrite(provider.id, this.fireAndForget("registerProvider", { name: provider.id, config: {}, native: declaration }, { join: true }));
     } else {
       const models = this.allModels();
       for(const [key,model] of models) if(model.provider===provider.id)models.delete(key);
@@ -5457,7 +5884,7 @@ export class Runtime {
     this.registeredProviderConfigs.delete(name);
     this.nativeProviders.delete(name);
     if (this.loadState === "active") this.transferProviderOwnership(name, undefined);
-    if (this.providersSent) this.holdRegistryWrite(name, this.fireAndForget("unregisterProvider", { name }));
+    if (this.providersSent) this.holdRegistryWrite(name, this.fireAndForget("unregisterProvider", { name }, { join: true }));
     this.refreshCurrentModelFromRegistry();
   }
 
@@ -5766,10 +6193,8 @@ export class Runtime {
         }
         case "event": {
           if (request.streamError) throw request.streamError;
-          const handlers = this.handlers.get(request.event) ?? [];
-          const selected = handlers.find(({ id: handlerId }) => handlerId === request.handler_id);
-          if (!selected) throw new Error(`unknown event handler ${request.handler_id} for ${request.event}`);
-          // pig divergence (D657): one request frame for each handler, decoded for this call, so a write to the payload reaches no other handler (the message objects of a message event are shared per process, D541). Pi hands every handler of an emit the one event object.
+          const selected = this.eventHandler(request.event, request.handler_id);
+          // pig divergence (D657): each handler gets its own decoded payload, so a write to it reaches no other handler (the message objects of a message event are shared per process, D541). Pi hands every handler of an emit the one event object.
           const event = request.args ?? {};
           if (Array.isArray(request.message_seqs)) shareEventMessages(request.event, event, request.message_seqs);
           // Upstream preparation.fileOps holds Set<string> values; the wire
@@ -6146,10 +6571,13 @@ export class Runtime {
       owner.settled = true;
       // A request nested in a synchronous wait answers at once: its fire-and-forget calls went out before the answer, and their
       // results cannot settle until the wait it is nested in ends.
-      if (owner.pendingHostCalls.size > 0 && !owner.nested) await Promise.all([...owner.pendingHostCalls]);
+      if (owner.pendingHostCalls.size > 0 && !owner.nested) {
+        if (owner.orderedEffects && this.conn.canOrderEffects(owner)) owner.orderedReply = true;
+        else await Promise.all(owner.pendingHostCalls);
+      }
       owner.responded = true;
     }
-    this.conn.respond(id, result, error);
+    this.conn.respond(id, result, error, owner?.orderedReply);
   }
 
   // The host request whose handler is running the current code. Code the
@@ -6406,7 +6834,7 @@ export class Runtime {
     this.viewAbilitiesDelivery = this.viewAbilitiesDelivery.then(async () => {
       for (const handler of handlers) {
         try {
-          await handler(abilities ? structuredClone(abilities) : null, this.ctx);
+          await handler(abilities ? structuredClone(abilities) : null, this.exposeContext());
         } catch (error) {
           diagnose(`extension: ${this.name}: onViewAbilities handler failed: ${error?.stack ?? error}\n`);
         }
@@ -6441,11 +6869,12 @@ export class Runtime {
     this.loadedHandlers = [];
     for (const handler of handlers) {
       try {
-        await handler(this.ctx);
+        await handler(this.exposeContext());
       } catch (error) {
         diagnose(`extension: ${this.name}: onLoaded handler failed: ${error?.stack ?? error}\n`);
       }
     }
+    this.loadedHandlersDone = true;
   }
 
   addWidthChangeHandler(handler) {
@@ -6545,13 +6974,12 @@ export class Runtime {
     return entry;
   }
 
-  // onRejected runs when the host answers the call with an error, for a caller that showed the call's effect ahead of the answer.
-  fireAndForget(method, args = {}, onRejected = undefined) {
+  // Join locally when the caller consumes or exposes the result, or needs
+  // to roll back an optimistic write. Only independent void effects can
+  // settle behind the host's ordered completion fence.
+  fireAndForget(method, args = {}, { join = false, onRejected } = {}) {
     if (!this.conn) return;
-    // The caller does not await, but the dispatcher owns the operation through
-    // its parent request. The response cannot report completed while this call
-    // is still blocked, and a host rejection remains visible on the existing
-    // stderr path.
+    // The dispatcher owns the operation through its parent request, including diagnostics after a cell handler returned. A write with a local rollback, registry overlay or loadout wait must settle in this runtime before the host can continue.
     const owner = this.activeRequest();
     const parentRequestId = owner?.id || "";
     // These synchronous RPC effects must reach the host before invocation acknowledgment.
@@ -6559,11 +6987,18 @@ export class Runtime {
     const conn = this.conn;
     // A closed connection throws on write; the call itself then rejects as a host cancellation would.
     if (parentRequestId && !synchronousRPC && !conn.closed) conn.requestState(parentRequestId, "blocked", "host_call");
+    // D189: a tool result releases its nextTick calls at tool_execution_end.
+    // An early reply could overtake their enqueue, even if the host fenced
+    // every inline write. Pipeline only event handlers outside run/quit holds.
+    const ordered = !!parentRequestId && !!owner.event && !owner.nested && !owner.quit && !owner.quitTail &&
+      !RUN_AWAITED_EVENTS.has(owner.event) && conn.socket?.cellID !== undefined &&
+      !join && onRejected === undefined && !WINDOW_CLOSING_CALLS.has(method);
+    if (ordered) owner.orderedEffects = (owner.orderedEffects ?? 0) + 1;
     let operation;
-    operation = conn.call(method, args, parentRequestId).catch((err) => {
+    operation = conn.call(method, args, parentRequestId, ordered).catch((err) => {
       if (onRejected !== undefined && isHostRejection(err)) onRejected();
       // A host cancellation (the connection closed or the parent request was cancelled) and a call made after the close are not failures: Pi's calls are in-process and never fail at shutdown or with their caller, so they have nothing to report.
-      if (isHostCancellation(err) || conn.closed) return;
+      if (isHostCancellation(err) || (conn.closed && !isHostRejection(err))) return;
       const reason = err && err.message ? err.message : String(err);
       try {
         diagnose(`pig: host call ${method} failed: ${reason}\n`);
@@ -6572,7 +7007,8 @@ export class Runtime {
         // rejection in a path the caller never awaits.
       }
     }).finally(() => {
-      if (parentRequestId && !conn.closed) conn.requestState(parentRequestId, "progress");
+      if (parentRequestId && !owner.responded && !conn.closed) conn.requestState(parentRequestId, "progress");
+      if (ordered) owner.orderedEffects--;
       owner?.pendingHostCalls.delete(operation);
     });
     owner?.pendingHostCalls.add(operation);
@@ -6665,7 +7101,18 @@ export function reportLoadFailure(sockPath, failure) {
       resolve();
       return;
     }
-    const data = Buffer.from(JSON.stringify({ type: "notify", notify: { method: "load_failed", args: failure } }));
+    const failed = { type: "notify", notify: { method: "load_failed", args: failure } };
+    if (sockPath.startsWith("pig-cell:")) {
+      const stream = new ProviderSocket(sockPath);
+      stream.once("error", () => stream.destroy());
+      stream.once("close", () => resolve());
+      stream.once("ready", () => {
+        stream.write(frameBytes(stream, [failed]));
+        stream.destroy();
+      });
+      return;
+    }
+    const data = Buffer.from(JSON.stringify(failed));
     const header = Buffer.alloc(4);
     header.writeUInt32BE(data.length, 0);
     const socket = net.createConnection(sockPath, () => {

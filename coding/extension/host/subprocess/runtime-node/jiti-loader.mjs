@@ -32,7 +32,10 @@ function booleanEnv(name, fallback) {
 // pig additive (D20): keep source-validated transforms in PiG's disposable cache, separate from immutable cell artifacts.
 function transformCacheDir() {
   if (!booleanEnv("JITI_FS_CACHE", booleanEnv("JITI_CACHE", true))) return false;
-  const options = Object.entries(process.env).filter(([key]) => key.startsWith("JITI_")).sort(([a], [b]) => a.localeCompare(b));
+  // Factories can change compiler options between admissions. Read just those values, not the entire environment on every import.
+  const options = [];
+  for (const key of Object.keys(process.env)) if (key.startsWith("JITI_")) options.push([key, process.env[key]]);
+  options.sort(([a], [b]) => a.localeCompare(b));
   const identity = createHash("sha256").update(compilerIdentity()).update(JSON.stringify(options)).digest("hex");
   return join(getRuntimeCacheDir(), "jiti", identity);
 }

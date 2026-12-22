@@ -2455,12 +2455,6 @@ snippet = "args, err := json.Marshal(fields)"
 [[hit]]
 check = "mapkeyorder"
 file = "coding/extension/host/subprocess/ui_bridge.go"
-func = "UIBridge.Snapshot"
-snippet = "if encoded, err := json.Marshal(actions.GetSettings()); err == nil {"
-
-[[hit]]
-check = "mapkeyorder"
-file = "coding/extension/host/subprocess/ui_bridge.go"
 func = "UIBridge.handleIsIdle"
 snippet = "result, _ := json.Marshal(map[string]any{\"idle\": idle})"
 
@@ -2872,12 +2866,6 @@ check = "nilslicenull"
 file = "ai/oauth_openai_chatgpt.go"
 func = "chatgptCredentialFromTokenResponse"
 snippet = "scopesJSON, _ := json.Marshal(scopes)"
-
-[[hit]]
-check = "nilslicenull"
-file = "coding/extension/host/subprocess/packed_node.go"
-func = "buildNodePackedCell"
-snippet = "data, err := json.Marshal(manifest)"
 
 [[hit]]
 check = "nilslicenull"
@@ -6654,12 +6642,6 @@ check = "hotpathjson"
 file = "coding/cli/rpc_events.go"
 func = "rpcMessageUpdate"
 snippet = "if err := json.Unmarshal(encoded, &wire); err != nil {"
-
-[[hit]]
-check = "hotpathjson"
-file = "coding/extension/host/subprocess/host.go"
-func = "Host.pushState"
-snippet = "leanBody, err := json.Marshal(stateUpdateBody{State: &lean})"
 
 [[hit]]
 check = "hotpathjson"

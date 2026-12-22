@@ -69,20 +69,12 @@ func (t *Turns) Command() (end func()) {
 	if t == nil {
 		return func() {}
 	}
-	t.mu.Lock()
-	t.commands++
-	t.syncDeferLocked()
+	t.changeDefer(&t.commands, 1)
 	var once sync.Once
-	return func() {
-		once.Do(func() {
-			t.mu.Lock()
-			t.commands--
-			t.syncDeferLocked()
-		})
-	}
+	return func() { once.Do(func() { t.changeDefer(&t.commands, -1) }) }
 }
 
-// ObserveDefer registers fn, which runs with true when the timer callbacks of an extension runtime must wait (a command runs and no wait is open) and with false when they may run. fn runs in the order of the changes. applied, when it is not nil, returns once every runtime applied the changes fn made (Arm waits for it).
+// ObserveDefer registers fn, which runs with true when the timer callbacks of an extension runtime must wait (a command runs and no wait is open) and with false when they may run. fn runs in the order of the changes. applied, when it is not nil, returns once every runtime applied the hold fn sent (Arm waits for it).
 func (t *Turns) ObserveDefer(fn func(deferring bool), applied func(ctx context.Context)) {
 	if t == nil {
 		return
@@ -102,7 +94,8 @@ func (t *Turns) Arm(ctx context.Context) (end func()) {
 		return end
 	}
 	t.mu.Lock()
-	waits := append([]func(context.Context){}, t.appliedWaits...)
+	// Both observer lists are append-only. A concurrent registration cannot change the entries in this snapshot.
+	waits := t.appliedWaits
 	t.mu.Unlock()
 	for _, applied := range waits {
 		applied(ctx)
@@ -110,20 +103,19 @@ func (t *Turns) Arm(ctx context.Context) (end func()) {
 	return end
 }
 
-// syncDeferLocked tells the observers when the deferring state changed, and unlocks.
-func (t *Turns) syncDeferLocked() {
+// Serialize the transition with its publication. Even an Arm joining an existing command must see the hold sent before it looks for acknowledgements. No callback or wire write runs under mu.
+func (t *Turns) changeDefer(count *int, delta int) {
+	t.notifyMu.Lock()
+	defer t.notifyMu.Unlock()
+	t.mu.Lock()
+	*count += delta
 	now := t.commands > 0 && t.waits == 0
 	if now == t.deferring {
 		t.mu.Unlock()
 		return
 	}
 	t.deferring = now
-	observers := append([]func(bool){}, t.observers...)
-	t.mu.Unlock()
-	t.notifyMu.Lock()
-	defer t.notifyMu.Unlock()
-	t.mu.Lock()
-	now = t.deferring
+	observers := t.observers
 	t.mu.Unlock()
 	for _, fn := range observers {
 		fn(now)
@@ -135,19 +127,11 @@ func (t *Turns) Wait() (done func()) {
 	if t == nil {
 		return func() {}
 	}
-	t.mu.Lock()
-	t.waits++
-	t.syncDeferLocked()
+	t.changeDefer(&t.waits, 1)
 	t.mu.Lock()
 	t.flushLocked(false)
 	var once sync.Once
-	return func() {
-		once.Do(func() {
-			t.mu.Lock()
-			t.waits--
-			t.syncDeferLocked()
-		})
-	}
+	return func() { once.Do(func() { t.changeDefer(&t.waits, -1) }) }
 }
 
 // Turn says one completion of real work ran, which is a turn of the loop: the held callbacks run.

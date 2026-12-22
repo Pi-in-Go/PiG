@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -30,6 +31,7 @@ import (
 	piglet "github.com/Pi-in-Go/PiG/coding/piglet"
 	"github.com/Pi-in-Go/PiG/coding/rpcclient"
 	json "github.com/Pi-in-Go/PiG/extensions/sdk/json"
+	"github.com/Pi-in-Go/PiG/internal/childwait"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/internal/handleryield"
@@ -1000,6 +1002,15 @@ func serveRPCMode(ctx context.Context, rt *coding.Runtime, options rpcModeOption
 	// ── Command loop ───────────────────────────────────────────────────────
 
 	inputLines := make(chan [][]byte, 64)
+	// D174: an inherited, blocking stdin read can take the only P into
+	// the kernel just as the cell acknowledges the command's timer hold.
+	// When the pipe is idle, let the batch drain first. This is only a
+	// scheduling hint: bound it so a stalled batch can never block new
+	// input. A late hint may be dropped; it carries no command state.
+	var batchDrained chan struct{}
+	if transport.processOwned && runtime.GOMAXPROCS(0) == 1 {
+		batchDrained = make(chan struct{})
+	}
 	// Input is attached: a ctx.shutdown() requested during startup is checked now.
 	shutdownGate.InputReady()
 	inputDone := make(chan error, 1)
@@ -1007,9 +1018,34 @@ func serveRPCMode(ctx context.Context, rt *coding.Runtime, options rpcModeOption
 	// before stdin ended.
 	loopIdle := make(chan struct{})
 	go func() {
+		var budget *time.Timer
 		err := rpcclient.ReadJSONLBatches(transport.in, func(lines [][]byte) bool {
 			select {
 			case inputLines <- lines:
+				if batchDrained != nil {
+					// D19: even one extra event-loop turn can let an extension
+					// answer after EOF. Keep the original handoff for ready
+					// input, hangup and platforms without a readiness probe.
+					if !childwait.PipeIdle(os.Stdin) {
+						runtime.Gosched()
+						return true
+					}
+					if budget == nil {
+						budget = time.NewTimer(time.Millisecond)
+					} else {
+						budget.Reset(time.Millisecond)
+					}
+					select {
+					case <-batchDrained:
+						budget.Stop()
+						// The drain queued output. Let the stdout writer run.
+						runtime.Gosched()
+					case <-budget.C:
+					case <-ctx.Done():
+						budget.Stop()
+						return false
+					}
+				}
 				return true
 			case <-ctx.Done():
 				return false
@@ -1057,6 +1093,10 @@ commandLoop:
 		if len(inputBatch) == 0 && inputTurn != nil {
 			inputTurn.End()
 			inputTurn = nil
+			select {
+			case batchDrained <- struct{}{}:
+			default:
+			}
 		}
 		if ctx.Err() != nil {
 			break commandLoop

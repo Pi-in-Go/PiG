@@ -21,7 +21,7 @@ export function setRuntime(next) {
 }
 
 export function currentRuntime() {
-  return perExtension.getStore() ?? singleton;
+  return perExtension.getStore()?.runtime ?? singleton;
 }
 
 export function getRuntime() {
@@ -32,6 +32,32 @@ export function getRuntime() {
   return runtime;
 }
 
+function enclosingRequest() {
+  const scope = perExtension.getStore();
+  return scope?.request ? scope : scope?.parent;
+}
+
 export function runWithRuntime(runtime, fn) {
-  return perExtension.run(runtime, fn);
+  // A process-wide worker must not inherit its first generation's requests.
+  if (!runtime) return perExtension.run(undefined, fn);
+  return perExtension.run({ runtime, parent: enclosingRequest() }, fn);
+}
+
+// One async context slot per process, not per loaded extension. A nested
+// synchronous pump can run B while A is blocked. A callback into A must
+// still see A's request, never B's. Keep only the enclosing request scopes.
+export class RequestContext {
+  constructor(runtime) {
+    this.runtime = runtime;
+  }
+
+  run(request, fn, ...args) {
+    return perExtension.run({ runtime: this.runtime, request, parent: enclosingRequest() }, fn, ...args);
+  }
+
+  getStore() {
+    for (let scope = perExtension.getStore(); scope; scope = scope.parent) {
+      if (scope.runtime === this.runtime && scope.request) return scope.request;
+    }
+  }
 }

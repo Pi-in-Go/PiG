@@ -87,6 +87,36 @@ func TestArmWaitsForTheRuntimeToAcknowledgeTheHold(t *testing.T) {
 	}
 }
 
+// While real work is outstanding the loop turns. A command joining it must not wait for a reply to the release.
+func TestArmDoesNotWaitForAReleaseDuringIO(t *testing.T) {
+	h, _, peer := timerDeferHost(t)
+	var turns jsloop.Turns
+	h.SetTimerTurns(&turns)
+	end := turns.Command()
+	hold := nextTimerDefer(t, peer)
+	ackTimerDefer(t, peer, hold.Seq)
+	wait := turns.Wait()
+	release := nextTimerDefer(t, peer)
+	if !hold.On || release.On || release.Seq <= hold.Seq {
+		t.Fatalf("hold then release = %+v, %+v", hold, release)
+	}
+	armed := make(chan func(), 1)
+	go func() { armed <- turns.Arm(t.Context()) }()
+	select {
+	case finish := <-armed:
+		finish()
+	case <-time.After(10 * time.Second):
+		t.Fatal("Arm waited for a one-way release")
+	}
+	wait()
+	again := nextTimerDefer(t, peer)
+	if !again.On || again.Seq <= release.Seq {
+		t.Fatalf("hold after I/O = %+v", again)
+	}
+	ackTimerDefer(t, peer, again.Seq)
+	end()
+}
+
 // A runtime that ended has no callback left to hold, and a command must not wait for it.
 func TestArmDoesNotWaitForARuntimeThatEnded(t *testing.T) {
 	h, conn, peer := timerDeferHost(t)

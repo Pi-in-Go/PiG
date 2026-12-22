@@ -19,6 +19,7 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/invocation"
+	"github.com/Pi-in-Go/PiG/coding/extension/internal/eventsegment"
 	"github.com/Pi-in-Go/PiG/internal/boundarywire"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/prompts"
 	"github.com/Pi-in-Go/PiG/internal/eventwire"
@@ -1887,6 +1888,22 @@ func toolResultUsage(usage any) *ai.Usage {
 	return nil
 }
 
+// callNext offers only a routed proxy its successors. Other handlers still receive exactly the event and context. A segment ends at the first failure, so its last subscription owns the diagnostic.
+func callNext(cursor *eventsegment.Cursor, event any, ctx context.Context) (any, string, error) {
+	steps := cursor.Steps
+	first := steps[0]
+	cursor.Taken = 1
+	var result any
+	var err error
+	if first.Route != nil && len(steps) > 1 && steps[1].Route != nil {
+		result, err = callHandler(first.Handler, event, ctx, cursor)
+	} else {
+		result, err = callHandler(first.Handler, event, ctx)
+	}
+	cursor.Steps = steps[cursor.Taken:]
+	return result, steps[cursor.Taken-1].Path, err
+}
+
 // EmitInput dispatches an input event to every "input" handler across
 // all extensions, in load order. streamingBehavior identifies a prompt queued
 // as a steer or follow-up; an empty value represents idle input. The dispatch
@@ -1918,48 +1935,56 @@ func (r *Runner) EmitInput(ctx context.Context, text string, images []extension.
 	currentImages := images
 	imagesChanged := false // pig: explicit flag instead of upstream's reference-equality.
 
-	for _, snapshot := range snapshotEventHandlers(r.extensions, "input") {
-		ext, handlers := snapshot.ext, snapshot.handlers
-		if len(handlers) == 0 {
+	cursor := eventsegment.Capture(r.extensions, "input")
+	defer cursor.Release()
+	var dispatchErr error
+	for len(cursor.Steps) > 0 {
+		event := extension.InputEvent{
+			Type:              "input",
+			Text:              currentText,
+			Images:            currentImages,
+			Source:            source,
+			StreamingBehavior: streamingBehavior,
+		}
+		handlerResult, path, err := callNext(cursor, event, dispatchCtx)
+		if prefix, ok := cursor.Prefix.(extension.InputEventResultTransform); ok {
+			currentText = prefix.Text
+			if prefix.Images != nil {
+				currentImages = prefix.Images
+				imagesChanged = true
+			}
+			cursor.Prefix = nil
+		}
+		if err != nil {
+			if cursor.Unknown {
+				dispatchErr = err
+				break
+			}
+			r.recordHandlerError(ctx, path, "input", err)
 			continue
 		}
-		for _, handler := range handlers {
-			event := extension.InputEvent{
-				Type:              "input",
-				Text:              currentText,
-				Images:            currentImages,
-				Source:            source,
-				StreamingBehavior: streamingBehavior,
-			}
-			handlerResult, err := callHandler(handler, event, dispatchCtx)
-			if err != nil {
-				r.recordHandlerError(ctx, ext.Path, "input", err)
-				continue
-			}
-			if handlerResult == nil {
-				continue
-			}
-			typed, ok := coerceInputEventResult(handlerResult)
-			if !ok {
-				r.recordHandlerError(ctx, ext.Path, "input",
-					fmt.Errorf("handler returned %T, expected extension.InputEventResult", handlerResult))
-				continue
-			}
+		if handlerResult == nil {
+			continue
+		}
+		typed, ok := coerceInputEventResult(handlerResult)
+		if !ok {
+			r.recordHandlerError(ctx, path, "input",
+				fmt.Errorf("handler returned %T, expected extension.InputEventResult", handlerResult))
+			continue
+		}
 
-			switch v := typed.(type) {
-			case extension.InputEventResultHandled:
-				return v, nil
-			case extension.InputEventResultTransform:
-				currentText = v.Text
-				// upstream: `result.images ?? currentImages` -
-				// nil/undefined Images means "keep current".
-				if v.Images != nil {
-					currentImages = v.Images
-					imagesChanged = true
-				}
-			case extension.InputEventResultContinue:
-				// no-op
+		switch v := typed.(type) {
+		case extension.InputEventResultHandled:
+			return v, nil
+		case extension.InputEventResultTransform:
+			currentText = v.Text
+			// upstream: `result.images ?? currentImages` - nil/undefined Images means "keep current".
+			if v.Images != nil {
+				currentImages = v.Images
+				imagesChanged = true
 			}
+		case extension.InputEventResultContinue:
+			// no-op
 		}
 	}
 
@@ -1967,9 +1992,9 @@ func (r *Runner) EmitInput(ctx context.Context, text string, images []extension.
 		return extension.InputEventResultTransform{
 			Text:   currentText,
 			Images: currentImages,
-		}, nil
+		}, dispatchErr
 	}
-	return extension.InputEventResultContinue{}, nil
+	return extension.InputEventResultContinue{}, dispatchErr
 }
 
 // EmitContext threads a messages slice through every "context"
@@ -3034,6 +3059,22 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 	}
 
 	dispatchCtx := r.dispatchContext(ctx)
+	if eventsegment.Notification(eventType) {
+		cursor := eventsegment.Capture(r.extensions, eventType)
+		defer cursor.Release()
+		for len(cursor.Steps) > 0 {
+			_, path, err := callNext(cursor, event, dispatchCtx)
+			if cursor.Unknown {
+				invocation.Acknowledge(dispatchCtx)
+				return nil, err
+			}
+			if err != nil {
+				r.recordHandlerError(ctx, path, eventType, err)
+			}
+			invocation.Acknowledge(dispatchCtx)
+		}
+		return nil, nil
+	}
 	isSessionBefore := isSessionBeforeEvent(event)
 	var result any
 

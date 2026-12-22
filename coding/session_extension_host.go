@@ -504,6 +504,7 @@ func BindSessionModelOperations(bridge *subprocess.UIBridge, session *Session, s
 	return icodingagent.WireModelOperations(bridge, icodingagent.ModelOperationBindings{
 		CurrentModel: session.Model, ModelLookup: runtime.GetModel, ModelCatalog: runtime.GetModels, Classify: runtime.Classify, GenerateImages: runtime.GenerateImages,
 		CatalogRevision: session.ExtensionCatalogRevision,
+		CatalogCache:    &session.extensionCatalog,
 		Registry:        services.Registry().ModelRegistry, ModelBuilder: func(spec string) (*ai.Model, error) { return BuildModel(spec, services) },
 		SessionHandle: session,
 	})

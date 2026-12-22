@@ -90,6 +90,15 @@ func encodeFrame(env *Envelope) (*encodedFrame, error) {
 		f.buf.Grow(pooledFrameMin)
 	}
 	f.buf.Reset()
+	// jsontext keeps 25% spare capacity on a bytes.Buffer. Growing from
+	// a nearly full size class can double it past the retention ceiling.
+	// Reserve the raw arguments, envelope and slack before the first flush.
+	// Large requests need this most: the pool limit bounds retention, not
+	// the size of the single allocation for a legal provider payload.
+	if r := env.Request; r != nil && len(r.Args) > f.buf.Cap()/2 && len(r.Args) <= MaxFrameSize {
+		n := len(r.Args) + len(r.Args)/4 + pooledFrameMin
+		f.buf.Grow(n)
+	}
 	f.buf.Write([]byte{0, 0, 0, 0})
 	// Reject invalid UTF-8 while encoding, before it can turn into U+FFFD.
 	// The SDK codec preserves WTF-8 surrogate units and supplies the wire's
@@ -111,7 +120,7 @@ func encodeFrame(env *Envelope) (*encodedFrame, error) {
 
 // Unlike size-classed reads, the next write may be tiny. Do not retain
 // catalog-sized encoder buffers for subsequent control frames.
-const maxPooledEncodedFrame = 64 << 10
+const maxPooledEncodedFrame = 128 << 10
 
 func (f *encodedFrame) release() {
 	if f.buf.Cap() > maxPooledEncodedFrame {

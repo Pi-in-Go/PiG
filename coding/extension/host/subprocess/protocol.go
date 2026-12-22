@@ -99,6 +99,9 @@ type Envelope struct {
 	// ackCounted records that readLoop counted this MsgCall frame in its request's ackHold before sealing.
 	ackCounted bool
 
+	// effects joins a cell handler's completed report to its host-call lane, off the reader.
+	effects *orderedCompletion
+
 	// afterAck, when non-nil, is the embedder's command-reply gate captured for a post-acknowledgment MsgCall frame (Host.SetPostAckGate).
 	afterAck <-chan struct{}
 	// afterAckCancel, when non-nil, closes if a later call on the same request needs an answer (is not a post-ack fire-and-forget call), releasing any held post-ack calls on that lane so the handler cannot deadlock waiting for the host.
@@ -683,6 +686,9 @@ type RequestPayload struct {
 	ExecuteID string `json:"execute_id,omitempty"`
 	// Stream, on a message_update or tool_execution_update event, says the payload is one of a numbered sequence on this connection: a request with Args is a keyframe the runtime keeps, a request without Args applies Stream.Ops to the payload numbered Stream.Base. The runtime hands the handler the full event either way.
 	Stream *EventStream `json:"stream,omitempty"`
+	// Segment lists [stream, handler] pairs after the lead. A member is
+	// promoted to a request only when it needs host-visible ownership.
+	Segment segmentDispatch `json:"segment,omitempty"` //portlint:allow emptydrop an empty tail is an ordinary single-handler request
 }
 
 // EventStream numbers the payloads of one connection's message_update and tool_execution_update events and carries the operations that turn the previous one into the next. An operation is {"op":"set"|"append","path":[...],"value":...}: set writes the value at the path (an object key, or an array index no further than the array's length), append adds the string value to the string at the path. A path element is an object key or an array index; an empty path is the whole payload. Members keep the order the full payload would have: set creates a new key last.
@@ -736,7 +742,7 @@ const NotifyReloadStarted = "reload_started"
 // NotifyTimerDefer (host→Node runtime) says whether the runtime must hold the timer and immediate callbacks it would run (D189): Pi runs the microtasks of a stdin command and its response before any timer, so a callback that fires while a command runs waits for the response, and the host cannot hold such a callback's calls because the runtime may wait for their answers. The args are TimerDeferArgs. The frame precedes every request the host sends for the command, so the runtime holds the callbacks before its handlers run.
 const NotifyTimerDefer = "timer_defer"
 
-// TimerDeferArgs carries NotifyTimerDefer. Seq numbers the frames of one connection; the runtime answers each with NotifyTimerDeferAck.
+// TimerDeferArgs carries NotifyTimerDefer. Seq numbers the frames of one connection; the runtime answers holds with NotifyTimerDeferAck. Releases are one-way on the same ordered lane.
 type TimerDeferArgs struct {
 	On  bool   `json:"on"`
 	Seq uint64 `json:"seq"`
@@ -1705,7 +1711,7 @@ type PongPayload struct {
 
 // RequestStatePayload reports activity for one host-owned request. A blocked
 // state means the handler has entered an awaited operation; completed means its
-// body returned. The Node runtime reports suspended when an extension command's, or a quit session_shutdown handler's, event-loop window closed with the request unresponded. Either admits the next unawaited UI prompt event. Started alone
+// body returned. A cell completion with reason host_call still owes the effects queued on this request's lane. The Node runtime reports suspended when an extension command's, or a quit session_shutdown handler's, event-loop window closed with the request unresponded. Either admits the next unawaited UI prompt event. Started alone
 // reports dispatch and does not establish handler-body invocation order.
 type RequestStatePayload struct {
 	RequestID string `json:"request_id"`

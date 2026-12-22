@@ -11,9 +11,51 @@ func TestNodeEventStreamReplicas(t *testing.T) {
 	path := filepath.Join(findModuleRoot(t), "coding", "extension", "host", "subprocess", "runtime-node", "event-stream.mjs")
 	script := `import assert from "node:assert/strict";
 import {pathToFileURL} from "node:url";
-const {EventReplicas} = await import(pathToFileURL(process.argv[1]));
+const {EventReplicas, segmentPayloadFactory} = await import(pathToFileURL(process.argv[1]));
+// Both small partials and long block lists must isolate every handler, even
+// when a previous handler keeps the event, freezes it or installs accessors.
+for (const count of [1, 256]) {
+  const payload = {
+    message: {content: Array.from({length: count}, () => ({text: "original"}))},
+    assistantMessageEvent: {partial: {content: [{text: "original"}]}},
+    extra: JSON.parse('{"__proto__":{"list":[{"value":1}]}}'),
+  };
+  const snapshot = segmentPayloadFactory(payload);
+  const early = snapshot();
+  const later = snapshot();
+  later.message.content[0].text = "later";
+  later.assistantMessageEvent.partial.content.length = 0;
+  assert.deepEqual(early, payload);
+  assert.equal(early.message.content, early.message.content);
+  early.message.content[0].text = "early";
+  assert.equal(later.message.content[0].text, "later");
+  assert.equal(payload.message.content[0].text, "original");
+  assert.equal(Object.getPrototypeOf(later.extra), Object.prototype);
+  later.extra.__proto__.list[0].value = 2;
+  assert.equal(payload.extra.__proto__.list[0].value, 1);
+  Object.defineProperty(later.message, "content", {get() { throw Error("read prior handler's copy"); }});
+  const retained = snapshot();
+  Object.freeze(retained.message);
+  assert.deepEqual(structuredClone(retained), payload);
+  assert.throws(() => { retained.message.content = []; }, TypeError);
+  const edited = snapshot();
+  edited.assistantMessageEvent.partial = undefined;
+  delete edited.message.content;
+  assert.equal(edited.assistantMessageEvent.partial, undefined);
+  assert.equal("content" in edited.message, false);
+  assert.deepEqual(snapshot(), payload);
+  assert.equal(early.message.content[0].text, "early");
+}
 const request = (stream, args) => ({event: "message_update", stream, ...(args === undefined ? {} : {args})});
 const replicas = new EventReplicas();
+const unusual = request({seq: 1}, JSON.parse('{"__proto__":{"list":[{"value":1}]}}'));
+replicas.apply(unusual);
+assert.equal(Object.getPrototypeOf(unusual.args), Object.prototype);
+assert.equal(Object.hasOwn(unusual.args, "__proto__"), true);
+unusual.args.__proto__.list[0].value = 2;
+const held = request({seq: 2, base: 1, ops: []});
+replicas.apply(held);
+assert.equal(held.args.__proto__.list[0].value, 1);
 const first = request({seq: 1}, {type: "message_update", text: "ab", list: [1], nested: {k: "v"}});
 replicas.apply(first);
 assert.equal(first.streamError, undefined);
