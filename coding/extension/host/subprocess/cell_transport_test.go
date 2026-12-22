@@ -177,7 +177,7 @@ func TestCellTransportRenewsWriteDeadlinePerChunk(t *testing.T) {
 		m := new(cellSocket)
 		s := reserveCellStream(t, m, new(Host), "writer", new(cellGroup))
 		wire, peer := net.Pipe()
-		defer peer.Close()
+		defer func() { _ = peer.Close() }()
 		m.start(wire, t.Context().Done())
 		payload := `{"data":"` + strings.Repeat("x", writeChunk) + `"}`
 		sent := make(chan error, 1)
@@ -211,7 +211,7 @@ func TestCellTransportDetachReleasesBackpressure(t *testing.T) {
 		blocked := reserveCellStream(t, m, h, "blocked", group)
 		sibling := reserveCellStream(t, m, h, "sibling", group)
 		wire, peer := net.Pipe()
-		defer peer.Close()
+		defer func() { _ = peer.Close() }()
 		m.start(wire, t.Context().Done())
 		// One small frame past the inbox waits in the backlog; a frame of the whole budget then has to wait for the member.
 		small := cellTestFrame(blocked.id, `{"type":"notify","notify":{"method":"test"}}`)

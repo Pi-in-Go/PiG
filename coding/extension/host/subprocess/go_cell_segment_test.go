@@ -105,6 +105,19 @@ func testNativeCellSegment(t *testing.T, configs []ExtConfig) {
 		runner := inproc.NewRunner(h.Extensions(), root)
 		var failed []string
 		runner.AddErrorListener(func(e *extension.ExtensionError) { failed = append(failed, e.Error) })
+		// A member joins a segment only once its runtime has handled ready, which the load does not wait for. Until then its handlers get an ordinary request, so the exact counts below start after one input reached every member in one request.
+		for deadline := time.Now().Add(30 * time.Second); ; {
+			frames.Store(0)
+			if _, err := runner.EmitInput(t.Context(), "ready", nil, "rpc", ""); err != nil {
+				t.Fatal(err)
+			}
+			if frames.Load() == 1 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("one input still takes %d requests", frames.Load())
+			}
+		}
 		session.Store(level)
 		frames.Store(0)
 		updates.Store(0)

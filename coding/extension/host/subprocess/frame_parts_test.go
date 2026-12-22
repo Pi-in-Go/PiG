@@ -102,7 +102,7 @@ func TestFusedConnRejectsOversizedFrame(t *testing.T) {
 	for _, mode := range []string{"bytes", "SDK"} {
 		t.Run(mode, func(t *testing.T) {
 			host, ext := newFusedConn()
-			defer ext.Close()
+			defer func() { _ = ext.Close() }()
 			const size = MaxFrameSize + 1
 			go func() {
 				defer func() { _ = host.Close() }()
@@ -123,7 +123,7 @@ func TestFusedConnRejectsOversizedFrame(t *testing.T) {
 
 func TestFusedConnBehavesAsAPipe(t *testing.T) {
 	host, ext := newFusedConn()
-	defer host.Close()
+	defer func() { _ = host.Close() }()
 	conn := NewConn("fused", host)
 	done := make(chan error, 1)
 	payload := []byte(`{"a":[1]}`)
