@@ -237,7 +237,7 @@ func (s *packedMember) receive(data []byte, state *packedState) error {
 	}
 	if state.revision > s.revision {
 		s.revision = state.revision
-		s.owner.enqueue(envelope{Type: msgNotify, Notify: &notifyMsg{cell: state}})
+		s.owner.enqueue(envelope{Type: msgNotify, Notify: &notifyMsg{Method: "state_update", cell: state}})
 	}
 	return nil
 }

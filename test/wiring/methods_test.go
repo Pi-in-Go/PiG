@@ -224,7 +224,9 @@ func TestHostFramesHaveSDKHandlers(t *testing.T) {
 func TestSDKFramesAreSentOrHandled(t *testing.T) {
 	host := goPkg(t, "coding/extension/host/subprocess")
 	sdk := goPkg(t, "extensions/sdk")
-	l := newLedger(t, "sdk-frame", nil)
+	l := newLedger(t, "sdk-frame", map[string]string{
+		"notify state_update sent by go": "the cell reader queues the host's own state broadcast to a member in the same process; it never reaches the socket",
+	})
 	for _, frame := range []string{"request", "notify"} {
 		sent := host.sentMethods(host.envelopeFieldType(t, frame))
 		goHandled, _ := sdk.handledMethods(sdk.envelopeFieldType(t, frame))
