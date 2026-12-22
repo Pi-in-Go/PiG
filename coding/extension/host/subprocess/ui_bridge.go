@@ -67,6 +67,7 @@ type UIBridge struct {
 	mcpServers    func() []extension.RegisteredMcpServer
 	mu            sync.RWMutex
 	headerMu      sync.Mutex
+	terminal      terminalHandoff
 	footerMu      sync.Mutex             // footer admission, pending state and application are one step, as for headerMu; lock headerMu first
 	widgets       map[string]*PushProxy  // widget key → proxy; one namespace for every extension, as Pi's setExtensionWidget keys its maps
 	widgetOwners  map[string]widgetOwner // widget key → the extension that set it and its connection, for ClearExtension
@@ -1619,6 +1620,8 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleInput(ctx, ui, call.Args)
 	case CallUIFormDialog:
 		return b.handleFormDialog(ctx, ui, call.Args)
+	case "ui.terminal":
+		return b.terminal.handle(ctx, ui, owner, call.Args)
 	case CallUICustomControl:
 		return b.handleCustomControl(ctx, extName, owner, call.Args)
 	case CallTuiAlt:

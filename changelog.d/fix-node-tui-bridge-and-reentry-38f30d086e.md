@@ -1,0 +1,4 @@
+### Fixed
+
+- Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility, and custom overlay handoff forward through the host UI bridge (`#680`). <!-- fix: c7a8849864 --> <!-- cause: Node runtime lacked full ui.custom terminal handoff bridge and UIBridge dropped terminal/cursor notifications without an active editor proxy --> <!-- tests: coding/extension/host/subprocess/terminal_handoff_test.go -->
+- Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners sharing the worker thread run their synchronous prefix before the setter returns without deadlocking. <!-- fix: 38f30d086e --> <!-- cause: Packed extensions share the JS thread across sibling sockets, so session_info_changed waited behind the synchronous setSessionName call on the setter's socket instead of reentering nested within the caller's host group --> <!-- tests: coding/session_name_upstream_node_test.go -->
