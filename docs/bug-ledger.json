@@ -11745,6 +11745,7 @@
         }
       ],
       "tests": [
+        "coding/extension/host/subprocess/cell_backlog_node_test.go::TestNodeCellAnswersWhileASiblingsErrorListenerWaits",
         "coding/extension/host/subprocess/cell_backlog_test.go::TestStalledCellMemberDelaysOnlyItself"
       ]
     },

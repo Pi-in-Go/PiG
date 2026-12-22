@@ -8751,7 +8751,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `31ae9cd408` (2026-12-21)
-- **Tests:** `coding/extension/host/subprocess/cell_backlog_test.go::TestStalledCellMemberDelaysOnlyItself`
+- **Tests:** `coding/extension/host/subprocess/cell_backlog_node_test.go::TestNodeCellAnswersWhileASiblingsErrorListenerWaits`, `coding/extension/host/subprocess/cell_backlog_test.go::TestStalledCellMemberDelaysOnlyItself`
 - **Release note:** An extension that stops reading no longer delays replies to the other extensions in its process (D20).
 
 ### BF-31cde9f
