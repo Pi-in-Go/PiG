@@ -62,7 +62,7 @@ func TestLoadTreeHashGivesTheKeysOfAReadingPerCell(t *testing.T) {
 				}
 				key := fmt.Sprintf("cell-%d", i)
 				own := goPackedCellHash(cacheRoot, key, normalized, sdkRoot)
-				shared := goPackedCellHashOfSDK(cacheRoot, key, normalized, loadTreeHash(load, sdkRoot))
+				shared := goPackedCellHashOfSDK(cacheRoot, key, normalized, loadTreeHash(load, sdkRoot), nil)
 				if strings.HasPrefix(own, "error:") || shared != own {
 					t.Fatalf("cell %d: key %q from the load's reading of the SDK, %q from a reading of its own", i, shared, own)
 				}
@@ -141,7 +141,7 @@ func TestACellBuiltDuringALoadIsPublishedUnderItsOwnReadingOfTheSDK(t *testing.T
 		t.Fatal(err)
 	}
 	load := WithLoadTreeHashes(t.Context())
-	atFirstCell := goPackedCellHashOfSDK(cacheRoot, "late-cell", normalized, loadTreeHash(load, found))
+	atFirstCell := goPackedCellHashOfSDK(cacheRoot, "late-cell", normalized, loadTreeHash(load, found), nil)
 	source, err := os.OpenFile(filepath.Join(sdkRoot, "extension.go"), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)

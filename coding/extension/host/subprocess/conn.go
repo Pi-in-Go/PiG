@@ -687,13 +687,28 @@ func (c *Conn) encodeEnvelope(env *Envelope) (*encodedFrame, error) {
 	if err := checkResultFrameSize(env); err != nil {
 		return nil, err
 	}
-	frame, err := encodeFrame(env)
+	var frame *encodedFrame
+	var err error
+	// Nested RawMessages were checked individually. The assembled argument must also fit the wire's nesting limit; let the ordinary encoder report its exact error on failure.
+	if host, ok := c.conn.(*fusedHostConn); ok && env.encodedEvent && host.parts.Load() && len(env.Request.Args) != 0 && json.Valid(env.Request.Args) {
+		frame, err = host.encodeEvent(env)
+	} else {
+		frame, err = encodeFrame(env)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("marshal envelope: %w", err)
 	}
-	if size := len(frame.payload()); size > MaxFrameSize {
+	if size := frame.payloadSize(); size > MaxFrameSize {
 		frame.release()
-		return nil, &FrameTooLargeError{Size: size, Max: MaxFrameSize}
+		return nil, oversizedFrameError(size)
+	}
+	// Only diagnostics need a contiguous encoding. The SDK receives the same parts with or without an observer.
+	if frame.fused != nil && c.outbound != nil {
+		frame.fused.observed, err = json.Marshal(env)
+		if err != nil {
+			frame.release()
+			return nil, fmt.Errorf("marshal envelope: %w", err)
+		}
 	}
 	return frame, nil
 }
@@ -1965,7 +1980,7 @@ const (
 
 // coalescable reports whether the writer may put frame in a coalesced write: an encoded frame no larger than a batch. Pings and frames that drain in chunks are written on their own.
 func coalescable(frame outboundFrame) bool {
-	return frame.frame != nil && frame.frame.buf.Len() <= writeBatchBytes
+	return frame.frame != nil && frame.frame.fused == nil && frame.frame.buf.Len() <= writeBatchBytes
 }
 
 // writeLoop serializes outgoing messages to the socket. Encoded frames that are queued together leave in one write.
@@ -2086,6 +2101,9 @@ func (c *Conn) writeOne(frame outboundFrame) error {
 	}
 	c.observeOutbound(frame)
 	if frame.frame != nil {
+		if frame.frame.fused != nil {
+			return c.writeFusedEvent(frame.frame, frame.work)
+		}
 		return c.writeBytes(frame.frame.buf.Bytes(), frame.work)
 	}
 	return c.writeFrame(frame.data, frame.work)
@@ -2096,10 +2114,12 @@ func (c *Conn) observeOutbound(frame outboundFrame) {
 	if c.outbound == nil {
 		return
 	}
-	if frame.frame != nil {
-		c.outbound(frame.frame.payload())
-	} else {
+	if frame.frame == nil {
 		c.outbound(frame.data)
+	} else if frame.frame.fused != nil {
+		c.outbound(frame.frame.fused.observed)
+	} else {
+		c.outbound(frame.frame.payload())
 	}
 }
 

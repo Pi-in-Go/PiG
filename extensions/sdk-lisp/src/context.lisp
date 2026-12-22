@@ -16,6 +16,20 @@
 (defvar *after-call-sent* nil
   "When a function, HOST-CALL calls it once the call's frame is written, before it waits (the caller's order point).")
 
+(defvar *handling-extension* nil "The connection to use for context-free helpers during a callback.")
+
+(defun report-locked (conn id state &optional reason)
+  (let ((payload (obj "request_id" id "state" state)))
+    (when reason (setf (gethash "reason" payload) reason))
+    (send-frame-locked conn (obj "type" "request_state" "request_state" payload))))
+
+(defun promote-segment (conn parent)
+  "The host must see a tail's parent on its own lane before any blocked report or host call. The caller holds the write lock."
+  (case (request-segment parent)
+    (:lead (setf (request-segment parent) :effect))
+    (:tail (report-locked conn (request-id parent) "started" "segment")
+           (setf (request-segment parent) :promoted))))
+
 (defun host-call (ext method &optional args parent (request-id ""))
   "Call METHOD on the host and wait for the answer; the result value (NIL for null).
 PARENT is the request that owns the call. Signals HOST-CALL-ERROR when the host answers with an error."
@@ -41,7 +55,9 @@ PARENT is the request that owns the call. Signals HOST-CALL-ERROR when the host 
           (when (and parent (request-command parent)) (setf (gethash "command_context" call) t))
           (when timer (setf (gethash "timer" call) t))
           (setf frame (obj "type" "call" "id" id "call" call))))
-      (handler-case (send-frame-locked conn frame)
+      (handler-case (progn
+                      (when (and parent (plusp (length request-id))) (promote-segment conn parent))
+                      (send-frame-locked conn frame))
         (error (e)
           (sb-thread:with-mutex ((extension-state-lock ext)) (remhash id (extension-pending ext)))
           (error e))))
@@ -95,33 +111,38 @@ PARENT is the request that owns the call. Signals HOST-CALL-ERROR when the host 
         (sb-thread:with-mutex ((extension-state-lock ext))
           (when (or (request-finished parent)
                     (and (eq (request-state parent) :cancelled) (string/= state "progress")))
-            (return-from send-request-state nil))))
-      (let ((payload (obj "request_id" request-id "state" state)))
-        (when reason (setf (gethash "reason" payload) reason))
-        (send-frame-locked conn (obj "type" "request_state" "request_state" payload))))))
+            (return-from send-request-state nil)))
+        (promote-segment conn parent))
+      (report-locked conn request-id state reason))))
 
-(defun respond (ext request-id result error-message &optional shell-exit)
-  "Answer request REQUEST-ID: a result, or an error message (with SHELL-EXIT, the wire object of Pi's shellExit, for a local shell command's timeout)."
+(defun finish-parent (ext request)
+  "Retire the context before publishing completion. The caller holds both write and state locks."
+  (setf (request-finished request) t)
+  (when (eq (request-state request) :active)
+    (setf (request-state request) :completed)
+    (maphash (lambda (id slot) (declare (ignore id))
+               (when (equal (call-slot-parent-id slot) (request-id request)) (setf (call-slot-parent-id slot) "")))
+             (extension-pending ext))))
+
+(defun response-octets (conn request-id result error-message &optional shell-exit)
+  (let ((failure (when error-message (obj "message" error-message))))
+    (when (and failure shell-exit) (setf (gethash "shellExit" failure) shell-exit))
+    (frame-octets (obj "type" "response" "id" request-id "response" (obj "result" result "error" failure))
+                  (conn-route conn))))
+
+(defun respond-frame (ext request-id frame)
   (let ((conn (extension-conn ext)))
     (sb-thread:with-mutex ((conn-write-lock conn))
       (sb-thread:with-mutex ((extension-state-lock ext))
         (let ((request (gethash request-id (extension-active ext))))
           (remhash request-id (extension-active ext))
-          (when request
-            (setf (request-finished request) t)
-            (when (eq (request-state request) :active) (setf (request-state request) :completed))))
-        ;; a call the handler left running continues, owned by no request
-        (maphash (lambda (id slot) (declare (ignore id))
-                   (when (equal (call-slot-parent-id slot) request-id) (setf (call-slot-parent-id slot) "")))
-                 (extension-pending ext)))
-      (send-frame-locked conn (obj "type" "request_state" "request_state" (obj "request_id" request-id "state" "completed")))
-      (send-frame-locked conn (obj "type" "response" "id" request-id
-                                   "response" (obj "result" result
-                                                   "error" (if error-message
-                                                               (let ((error-object (obj "message" error-message)))
-                                                                 (when shell-exit (setf (gethash "shellExit" error-object) shell-exit))
-                                                                 error-object)
-                                                               nil)))))))
+          (when request (finish-parent ext request))))
+      (report-locked conn request-id "completed")
+      (write-frame-locked conn frame))))
+
+(defun respond (ext request-id result error-message &optional shell-exit)
+  "Answer request REQUEST-ID with a result or an error, encoding before publishing the completion fence."
+  (respond-frame ext request-id (response-octets (extension-conn ext) request-id result error-message shell-exit)))
 
 ;;; ---------------------------------------------------------------- the context
 

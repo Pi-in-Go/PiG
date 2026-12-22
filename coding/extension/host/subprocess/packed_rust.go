@@ -11,7 +11,7 @@ import (
 
 // LoadRustPackedCell starts a generated Rust packed-cell runner and registers
 // every contained extension atomically. It mirrors LoadGoPackedCell. Each
-// extension keeps one socket and one register handshake on the current wire.
+// extension keeps one logical stream and one registration handshake.
 func (h *Host) LoadRustPackedCell(ctx context.Context, cell *runtimecell.RustPackedCell) ([]extension.Extension, error) {
 	staged, registered, err := h.startRustPackedCell(ctx, cell)
 	if err != nil {
@@ -43,6 +43,7 @@ func rustStartCell(cell *runtimecell.RustPackedCell) (*runtimecell.GoPackedCell,
 		BinaryPath:    cell.BinaryPath,
 		Cached:        cell.Cached,
 		BuildDuration: cell.BuildDuration,
+		Multiplexed:   cell.SupportsCellMux(),
 		Extensions:    make([]runtimecell.GoExtension, 0, len(cell.Extensions)),
 	}
 	for _, ext := range cell.Extensions {

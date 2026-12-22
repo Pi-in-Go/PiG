@@ -5,7 +5,6 @@ package subprocess
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
@@ -151,17 +149,6 @@ export default pi => pi.on('message_update', async e => {
 	}
 }
 
-type segmentDialog struct {
-	extension.UIContext
-	entered chan context.Context
-}
-
-func (d *segmentDialog) Input(ctx context.Context, _, _ string, _ extension.ExtensionUIDialogOptions) (string, error) {
-	d.entered <- ctx
-	<-ctx.Done()
-	return "", ctx.Err()
-}
-
 const segmentDialogSource = `export default pi => pi.on('input', async (e,ctx) => { await ctx.ui.input(e.text); });`
 const segmentTransformSource = `export default pi => pi.on('input', e => ({action:'transform',text:e.text+'a'}));`
 
@@ -183,42 +170,5 @@ func testSegmentDialogCancellation(t *testing.T, first, second string) {
 	bridge.SetUIContext(dialog)
 	h.SetUIBridge(bridge)
 	loaded := loadSegmentMembers(t, h, root, first, second)
-	called := make(chan struct{}, 1)
-	native := extension.Extension{Path: "native"}
-	native.AddEventHandler("input", 1, func(...any) (any, error) { called <- struct{}{}; return nil, nil })
-	runner := inproc.NewRunner(append(loaded, native), root)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	done := make(chan error, 1)
-	go func() {
-		_, err := runner.EmitInput(ctx, "x", nil, "interactive", "")
-		done <- err
-	}()
-	select {
-	case input := <-dialog.entered:
-		if input.Err() != nil {
-			t.Fatal("dialog started without a live request")
-		}
-		cancel()
-		select {
-		case <-input.Done():
-		case <-time.After(5 * time.Second):
-			t.Fatal("cancellation did not reach the member's host call")
-		}
-	case err := <-done:
-		t.Fatalf("dispatch returned before the dialog: %v", err)
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("dispatch error %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("dispatch did not return after dialog cancellation")
-	}
-	if len(called) != 0 {
-		t.Fatal("dispatch continued past the unconfirmed segment")
-	}
+	assertSegmentDialogCancellation(t, dialog, loaded, root)
 }

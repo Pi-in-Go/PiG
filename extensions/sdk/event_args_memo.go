@@ -10,7 +10,7 @@ import (
 
 // eventArgsMemo decodes an event payload once for the fused extensions of one process and hands every handler its own copy. Fused extensions (D31) run in the pig process and receive the same payload bytes, so without it K handlers of one turn_end each decoded the same args. The decoded master is never handed out: each caller gets cloneStreamValue(master), so a handler may change or keep its value and no other handler, extension or later event sees it (D20, D31).
 //
-// Lifetime: an entry is held strongly only while a handler that decoded it is running (pin until release). Otherwise the memo keeps weak pointers, so the collector frees an idle entry at its next cycle and the memo retains nothing between dispatches. An entry the collector freed between two handlers of one dispatch is decoded again. The memo holds its own copy of the bytes it compares, so a caller reusing its buffer cannot change an entry.
+// Lifetime: an entry is held strongly only while a handler that decoded it is running (pin until release). Otherwise the memo keeps weak pointers, so the collector frees an idle entry at its next cycle and the memo retains nothing between dispatches. An entry the collector freed between two handlers of one dispatch is decoded again.
 type eventArgsMemo struct {
 	mu      sync.Mutex
 	entries [eventArgsMemoSize]weak.Pointer[eventArgsMemoEntry]
@@ -19,7 +19,7 @@ type eventArgsMemo struct {
 	pinned map[*eventArgsMemoEntry]int
 	// hits and misses count decodes served from an entry and decodes that built one.
 	hits, misses uint64
-	// trusted is set for a memo whose payloads are the host's own encoder output, valid JSON that needs no validity pass before the decode.
+	// A trusted memo receives immutable, validated host frames. Other callers may reuse their input after the call.
 	trusted bool
 }
 
@@ -34,7 +34,7 @@ type eventArgsMemoEntry struct {
 	isMap bool
 }
 
-// fusedEventArgs is the memo of the fused extensions of this process. Extensions in their own process decode their args directly. A fused extension's event args are what the host's encoder wrote for the frame (encodedArgs, ReadFrameParts), so the memo decodes them without validating them first.
+// Fused extensions share a memo over the immutable bytes from ReadFrameParts. Extensions in their own process decode their args directly.
 var fusedEventArgs = eventArgsMemo{trusted: true}
 
 // decode returns what `var data map[string]any; json.Unmarshal(args, &data)` leaves in data: a fresh value the caller owns, or nil when the payload is not an object or does not decode. The caller calls release once its handler has returned.
@@ -60,11 +60,12 @@ func (m *eventArgsMemo) decodeWithMaster(args []byte) (data, master map[string]a
 	if entry == nil {
 		m.misses++
 		m.mu.Unlock()
-		entry = &eventArgsMemoEntry{args: bytes.Clone(args)}
+		entry = &eventArgsMemoEntry{args: args}
 		var err error
 		if m.trusted {
 			entry.master, entry.order, err = json.UnmarshalTrustedObject(args)
 		} else {
+			entry.args = bytes.Clone(args)
 			entry.master, entry.order, err = json.UnmarshalObject(args)
 		}
 		entry.isMap = err == nil && entry.master != nil
@@ -87,10 +88,22 @@ func (m *eventArgsMemo) decodeWithMaster(args []byte) (data, master map[string]a
 	if !entry.isMap {
 		return nil, nil, nil, release
 	}
-	order = entry.order.Copies()
+	data, order = entry.copyArgs()
+	return data, entry.master, order, release
+}
+
+// copyArgs gives one handler a private payload. A packed segment holds its own entry through dispatch; a fused decode borrows one from the memo.
+func (entry *eventArgsMemoEntry) copyArgs() (map[string]any, *json.ObjectOrder) {
+	if entry.master == nil {
+		return nil, nil
+	}
+	var order *json.ObjectOrder
+	if entry.order != nil {
+		order = entry.order.Copies()
+	}
 	// pig divergence (D657): the handler gets a clone of the shared master, never the master, so a write by one handler reaches no other handler or extension. Pi hands every handler the one event object.
 	out, _ := cloneStreamValueOrdered(entry.master, order).(map[string]any)
-	return out, entry.master, order, release
+	return out, order
 }
 
 // held reports how many entries the collector has not freed.

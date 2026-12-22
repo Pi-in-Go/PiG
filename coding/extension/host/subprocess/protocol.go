@@ -96,6 +96,9 @@ type Envelope struct {
 	// held, when set, marks a frame the read loop did not act on because a report_error notification it read earlier is not applied yet: the loop that reads Incoming acts on it after the report (Conn.applyHeld).
 	held bool
 
+	// encodedEvent marks immutable, compact event args from the host's own encoder. A caller of Conn.Send or Conn.Request may reuse its bytes, so those requests always take a snapshot.
+	encodedEvent bool
+
 	// ackCounted records that readLoop counted this MsgCall frame in its request's ackHold before sealing.
 	ackCounted bool
 

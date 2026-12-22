@@ -358,7 +358,7 @@ func (s *cellState) prepare(h *Host, actions *HostCallbacks, state *StatePayload
 						}
 					}
 				}
-				if actions.GetMessageEntries != nil {
+				if actions.GetMessageEntries != nil && owner.hostsNodeRuntime() {
 					tail.MessageEntries, delivery.next = actions.GetMessageEntries(key.pairs)
 				}
 				if len(tail.EntriesAppended) != 0 || len(tail.MessageEntries) != 0 || (key.subscribed && tail.EntryCount != key.entries) {

@@ -91,6 +91,8 @@ pub struct Envelope<R = Value> {
     pub pong: Option<PongMsg>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_state: Option<RequestStateMsg>,
+    #[serde(skip)]
+    pub(crate) cell_state: Option<crate::packed_cell::State>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -348,6 +350,7 @@ pub struct RequestMsg {
     pub event: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub handler_id: u32,
+    pub segment: Vec<[u32; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
     /// Names the parallel batch a `tool_call` belongs to: the same non-empty value on every call of one batch, absent for a sequential batch, a nested call and every other request.
@@ -412,6 +415,8 @@ struct RawRequestMsg {
     event: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     handler_id: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    segment: Vec<[u32; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tool_call_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -524,6 +529,7 @@ impl TryFrom<RawRequestMsg> for RequestMsg {
             tool: raw.tool,
             event: raw.event,
             handler_id: raw.handler_id,
+            segment: raw.segment,
             tool_call_id: raw.tool_call_id,
             batch: raw.batch,
             args,
@@ -555,6 +561,7 @@ impl From<RequestMsg> for RawRequestMsg {
             tool: req.tool,
             event: req.event,
             handler_id: req.handler_id,
+            segment: req.segment,
             tool_call_id: req.tool_call_id,
             batch: req.batch,
             tool_call_index: req.tool_call_index,
@@ -803,6 +810,9 @@ pub(crate) struct RequestParent {
     id: String,
     state: AtomicU8,
     finished: AtomicBool,
+    // Promotion and retirement are ordered with host calls by Connection::writer.
+    segment_tail: AtomicBool,
+    segment_effect: AtomicBool,
     /// Set when the request hands its handler a command context (a command handler, a withSession callback). The context keeps the kind after the request ended.
     command: AtomicBool,
     /// A `tool_call` request's place in the batch orders (`ToolStartOrder`), set once by the read loop. Its host calls are awaits of
@@ -839,6 +849,14 @@ impl RequestParent {
         }
         self.start.get().map(|start| &**start)
     }
+}
+
+enum Transport {
+    Socket {
+        reader: Mutex<UnixStream>,
+        control: UnixStream,
+    },
+    Cell(Arc<crate::packed_cell::Member>),
 }
 
 /// A thread-safe connection to the host over a Unix socket.
@@ -881,10 +899,9 @@ pub struct Connection {
     pub(crate) setups: crate::setup_session::SetupRegistry,
     /// The functions passed in options of session graph objects (DefaultResourceLoader's overrides), by the name the host runs them under.
     pub(crate) graph_callbacks: crate::graph::GraphCallbacks,
-    reader: Mutex<UnixStream>,
-    writer: Mutex<UnixStream>,
-    // control ends the socket for every clone without waiting on a reader or writer lock.
-    control: UnixStream,
+    transport: Transport,
+    // The logical writer also orders request retirement and promotion. Only standalone sockets own a private writer.
+    writer: Mutex<Option<UnixStream>>,
     call_id: std::sync::atomic::AtomicU64,
     pending_calls: Mutex<HashMap<String, PendingCallSender>>,
     request_parents: Mutex<HashMap<String, Arc<RequestParent>>>,
@@ -992,10 +1009,36 @@ impl Connection {
         let control = stream
             .try_clone()
             .expect("clone UnixStream for extension protocol control");
+        Self::with_transport(
+            Transport::Socket {
+                reader: Mutex::new(stream),
+                control,
+            },
+            Some(writer),
+        )
+    }
+
+    pub(crate) fn connect(path: &str) -> io::Result<Self> {
+        match path.strip_prefix("pig-cell:") {
+            Some(route) => Ok(Self::with_transport(
+                Transport::Cell(crate::packed_cell::Member::connect(route)?),
+                None,
+            )),
+            None => UnixStream::connect(path).map(Self::new),
+        }
+    }
+
+    pub(crate) fn member(&self) -> Option<&crate::packed_cell::Member> {
+        match &self.transport {
+            Transport::Cell(member) => Some(member),
+            Transport::Socket { .. } => None,
+        }
+    }
+
+    fn with_transport(transport: Transport, writer: Option<UnixStream>) -> Self {
         Self {
-            reader: Mutex::new(stream),
+            transport,
             writer: Mutex::new(writer),
-            control,
             call_id: std::sync::atomic::AtomicU64::new(0),
             pending_calls: Mutex::new(HashMap::new()),
             request_parents: Mutex::new(HashMap::new()),
@@ -1036,6 +1079,8 @@ impl Connection {
             id: id.to_owned(),
             state: AtomicU8::new(0),
             finished: AtomicBool::new(false),
+            segment_tail: AtomicBool::new(false),
+            segment_effect: AtomicBool::new(false),
             command: AtomicBool::new(false),
             start: std::sync::OnceLock::new(),
         });
@@ -1150,12 +1195,20 @@ impl Connection {
     /// Ends the socket when the serve loop returns, as Go's RunWithConn closes its connection. A Context the extension keeps past its generation still holds this Connection, and the host's Retire waits for the close while the process lives on for later factory generations.
     pub(crate) fn close_transport(&self) {
         self.closed.store(true, Ordering::Release);
-        let _ = self.control.shutdown(std::net::Shutdown::Both);
+        match &self.transport {
+            Transport::Socket { control, .. } => {
+                let _ = control.shutdown(std::net::Shutdown::Both);
+            }
+            Transport::Cell(member) => member.close(),
+        }
     }
 
     /// Read one frame from the socket (4-byte length prefix + JSON).
     pub fn read_envelope(&self) -> io::Result<Envelope<Box<serde_json::value::RawValue>>> {
-        let mut stream = self.reader.lock().unwrap();
+        let mut stream = match &self.transport {
+            Transport::Socket { reader, .. } => reader.lock().unwrap(),
+            Transport::Cell(member) => return member.receive(),
+        };
         let mut hdr = [0u8; 4];
         stream.read_exact(&mut hdr)?;
         let size = u32::from_be_bytes(hdr);
@@ -1172,35 +1225,47 @@ impl Connection {
 
     /// Write one frame to the socket.
     pub fn write_envelope(&self, env: &Envelope) -> io::Result<()> {
-        Self::write_envelope_to(&mut self.writer.lock().unwrap(), env)
+        self.write_envelope_to(&mut self.writer.lock().unwrap(), env)
     }
 
-    fn write_envelope_to(stream: &mut UnixStream, env: &impl Serialize) -> io::Result<()> {
-        Self::write_frame_to(stream, env)
+    fn write_envelope_to(
+        &self,
+        stream: &mut Option<UnixStream>,
+        env: &impl Serialize,
+    ) -> io::Result<()> {
+        match stream {
+            Some(stream) => Self::write_frame_to(stream, env),
+            None => {
+                let member = self.member().unwrap();
+                member.send(&Self::encode_frame(env, member.id)?)
+            }
+        }
     }
 
     fn write_frame_to(stream: &mut impl Write, env: &impl Serialize) -> io::Result<()> {
-        Self::write_encoded_frame(stream, &Self::encode_frame(env)?)
+        Self::write_encoded_frame(stream, &Self::encode_frame(env, 0)?)
     }
 
     /// The frame of an envelope: a 4-byte length and the JSON body in one buffer, so it goes out in one write (a header and a body sent apart cost the
     /// host two reads and, on a stream socket, two segments).
-    fn encode_frame(env: &impl Serialize) -> io::Result<Vec<u8>> {
-        let data =
-            serde_json::to_vec(env).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        if data.len() > MAX_FRAME_SIZE as usize {
+    pub(crate) fn encode_frame(env: &impl Serialize, route: u32) -> io::Result<Vec<u8>> {
+        let mut frame = Vec::with_capacity(128);
+        frame.extend_from_slice(&[0; 4]);
+        if route != 0 {
+            frame.extend_from_slice(&route.to_be_bytes());
+        }
+        let header = frame.len();
+        serde_json::to_writer(&mut frame, env)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let size = frame.len() - header;
+        if size > MAX_FRAME_SIZE as usize {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!(
-                    "frame too large: {} bytes exceeds {}",
-                    data.len(),
-                    MAX_FRAME_SIZE
-                ),
+                format!("frame too large: {} bytes exceeds {}", size, MAX_FRAME_SIZE),
             ));
         }
-        let mut frame = Vec::with_capacity(4 + data.len());
-        frame.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        frame.extend_from_slice(&data);
+        let length = (frame.len() - 4) as u32;
+        frame[..4].copy_from_slice(&length.to_be_bytes());
         Ok(frame)
     }
 
@@ -1242,29 +1307,45 @@ impl Connection {
         // The response is encoded before the writer lock is taken: a result of hundreds of MiB takes seconds to encode, and the same lock carries the
         // heartbeat's pong, which the host answers by closing a connection that stays silent.
         let had_result = result.is_some();
-        let response = match Self::encode_frame(&Reply {
-            kind: "response",
-            id,
-            response: Response { result, error },
-        }) {
+        let route = self.member().map_or(0, |member| member.id);
+        let response = match Self::encode_frame(
+            &Reply {
+                kind: "response",
+                id,
+                response: Response { result, error },
+            },
+            route,
+        ) {
             // The host waits for this request's response. A result that cannot be framed (past MAX_FRAME_SIZE, or not serializable) is answered with that failure, as the Node and Python SDKs answer it, rather than leaving the call to hang until it is aborted.
             Err(err) if had_result && err.kind() == io::ErrorKind::InvalidData => {
-                Self::encode_frame(&Reply {
-                    kind: "response",
-                    id,
-                    response: Response::<()> {
-                        result: None,
-                        error: Some(ErrorInfo {
-                            code: None,
-                            message: err.to_string(),
-                            shell_exit: None,
-                        }),
+                Self::encode_frame(
+                    &Reply {
+                        kind: "response",
+                        id,
+                        response: Response::<()> {
+                            result: None,
+                            error: Some(ErrorInfo {
+                                code: None,
+                                message: err.to_string(),
+                                shell_exit: None,
+                            }),
+                        },
                     },
-                })
+                    route,
+                )
             }
             outcome => outcome,
         };
         let mut writer = self.writer.lock().unwrap();
+        self.finish_parent(id);
+        self.send_state(&mut writer, id, "completed", None)?;
+        match writer.as_mut() {
+            Some(stream) => Self::write_encoded_frame(stream, &response?),
+            None => self.member().unwrap().send(&response?),
+        }
+    }
+
+    fn finish_parent(&self, id: &str) {
         if let Some(parent) = self.request_parents.lock().unwrap().remove(id) {
             parent.finished.store(true, Ordering::Release);
             let _ = parent
@@ -1277,19 +1358,36 @@ impl Connection {
                 pending.parent_request_id = None;
             }
         }
-        Self::write_envelope_to(
-            &mut writer,
-            &Envelope::<Value> {
-                msg_type: "request_state".to_string(),
-                request_state: Some(RequestStateMsg {
-                    request_id: id.to_string(),
-                    state: "completed".to_string(),
-                    reason: None,
-                }),
-                ..Default::default()
-            },
-        )?;
-        Self::write_encoded_frame(&mut *writer, &response?)
+    }
+
+    pub(crate) fn call_count(&self) -> u64 {
+        self.call_id.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn mark_tail(&self, parent: &RequestParent) {
+        parent.segment_tail.store(true, Ordering::Release);
+    }
+
+    fn promote(&self, writer: &mut Option<UnixStream>, parent: &RequestParent) -> io::Result<()> {
+        if parent.segment_tail.load(Ordering::Acquire)
+            && !parent.segment_effect.swap(true, Ordering::AcqRel)
+        {
+            self.send_state(writer, &parent.id, "started", Some("segment"))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish_segment(&self, parent: &RequestParent, failed: bool) -> bool {
+        let mut writer = self.writer.lock().unwrap();
+        if failed {
+            let _ = self.promote(&mut writer, parent);
+        }
+        self.finish_parent(&parent.id);
+        let effect = parent.segment_effect.load(Ordering::Acquire);
+        if effect && parent.segment_tail.load(Ordering::Acquire) {
+            let _ = self.send_state(&mut writer, &parent.id, "completed", Some("segment"));
+        }
+        effect
     }
 
     pub fn request_state(&self, id: &str, state: &str, reason: Option<&str>) -> io::Result<()> {
@@ -1310,8 +1408,22 @@ impl Connection {
         {
             return Ok(());
         }
-        Self::write_envelope_to(
-            &mut writer,
+        if let Some(parent) = scope {
+            self.promote(&mut writer, parent)?;
+            parent.segment_effect.store(true, Ordering::Release);
+        }
+        self.send_state(&mut writer, id, state, reason)
+    }
+
+    fn send_state(
+        &self,
+        writer: &mut Option<UnixStream>,
+        id: &str,
+        state: &str,
+        reason: Option<&str>,
+    ) -> io::Result<()> {
+        self.write_envelope_to(
+            writer,
             &Envelope::<Value> {
                 msg_type: "request_state".to_string(),
                 request_state: Some(RequestStateMsg {
@@ -1430,6 +1542,9 @@ impl Connection {
             Some(parent) => Some(parent.id.as_str()),
             None => parent_request_id,
         };
+        if let Some(parent) = scope.filter(|_| parent_request_id.is_some()) {
+            self.promote(&mut writer, parent)?;
+        }
         let command_context = scope.is_some_and(RequestParent::command);
         let id = format!(
             "c{}",
@@ -1465,7 +1580,7 @@ impl Connection {
             id: &'a str,
             call: Call<'a, A>,
         }
-        if let Err(err) = Self::write_envelope_to(
+        if let Err(err) = self.write_envelope_to(
             &mut writer,
             &Request {
                 kind: "call",
@@ -1548,7 +1663,7 @@ impl Connection {
             msg_type: &'static str,
             notify: TypedNotify<'a, A>,
         }
-        Self::write_envelope_to(
+        self.write_envelope_to(
             &mut self.writer.lock().unwrap(),
             &TypedEnvelope {
                 msg_type: "notify",
@@ -1665,7 +1780,7 @@ pub(crate) fn on_deep_stack<R: Send>(decode: impl FnOnce() -> R + Send) -> io::R
 /// hold it, so a refused frame is decoded again with each unpaired surrogate written as U+FFFD (divergence D648: a Rust extension holds
 /// U+FFFD where Pi's handler holds the unit, and writes U+FFFD back when it echoes the text). A frame that decodes the first time is
 /// untouched, so the lossless fields keep their units.
-fn decode_frame(buf: &[u8]) -> io::Result<Envelope<Box<serde_json::value::RawValue>>> {
+pub(crate) fn decode_frame(buf: &[u8]) -> io::Result<Envelope<Box<serde_json::value::RawValue>>> {
     match serde_json::from_slice(buf) {
         // pig divergence (D648): a lone UTF-16 surrogate becomes U+FFFD here, where Pi's JavaScript string keeps the unit; the lossless Rust value type removes it.
         Err(err) if err.is_data() || err.is_syntax() => {

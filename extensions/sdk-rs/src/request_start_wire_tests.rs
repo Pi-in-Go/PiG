@@ -38,6 +38,7 @@ fn request(
             stream_error: None,
             args_error: None,
             deep_args: false,
+            segment: Vec::new(),
             tool_call_index: None,
             signal_aborted: false,
             args_raw: None,

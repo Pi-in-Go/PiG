@@ -758,7 +758,7 @@ func TestAKeyForABuildIsReadFromTheFilesWhateverTheMemoHolds(t *testing.T) {
 	if got := reads(); got != sdkFixtureCount {
 		t.Errorf("the key of a build read %d files, want all %d", got, sdkFixtureCount)
 	}
-	if shared := goPackedCellHashOfSDK(cacheRoot, "ask", normalized, loadTreeHash(WithLoadTreeHashes(t.Context()), root)); shared != key {
+	if shared := goPackedCellHashOfSDK(cacheRoot, "ask", normalized, loadTreeHash(WithLoadTreeHashes(t.Context()), root), nil); shared != key {
 		t.Errorf("the key a load looks under from the memo is %s, and the key of a build is %s", shared, key)
 	}
 }

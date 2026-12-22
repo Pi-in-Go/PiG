@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,9 +51,49 @@ func TestRequestFrameIsTheEnvelopesEncoding(t *testing.T) {
 		})
 	}
 	big := RequestPayload{Method: "event", Event: "e", Args: oversizedJSONString()}
-	_, err = NewConn("big", nil).encodeEnvelope(&Envelope{Type: MsgRequest, ID: "r1", Request: &big})
-	if tooLarge, ok := errors.AsType[*FrameTooLargeError](err); !ok || tooLarge.Max != MaxFrameSize || tooLarge.Size != MaxFrameSize+len(`{"type":"request","id":"r1","request":{"method":"event","event":"e","args":""}}`) {
-		t.Fatalf("oversized request: %v", err)
+	env := &Envelope{Type: MsgRequest, ID: "r1", Request: &big, encodedEvent: true}
+	host, ext := newFusedConn()
+	defer host.Close()
+	defer ext.Close()
+	ext.host.parts.Store(true)
+	fused := NewConn("parts", host)
+	const overhead = len(`{"type":"request","id":"r1","request":{"method":"event","event":"e","args":}}`)
+	for _, conn := range []*Conn{NewConn("wire", nil), fused} {
+		_, err = conn.encodeEnvelope(env)
+		if tooLarge, ok := errors.AsType[*FrameTooLargeError](err); !ok || tooLarge.Max != MaxFrameSize || tooLarge.Size != len(big.Args)+overhead {
+			t.Fatalf("%s oversized request: %v", conn.name, err)
+		}
+	}
+	big.Args = big.Args[:MaxFrameSize-overhead]
+	big.Args[len(big.Args)-1] = '"'
+	frame, err := fused.encodeEnvelope(env)
+	if err != nil {
+		t.Fatalf("request exactly at the frame limit: %v", err)
+	}
+	frame.release()
+}
+
+// A raw payload can be valid on its own but too deep once the event contains it.
+func TestFusedEventChecksAssembledArgumentDepth(t *testing.T) {
+	host, ext := newFusedConn()
+	defer host.Close()
+	defer ext.Close()
+	ext.host.parts.Store(true)
+	fused := NewConn("parts", host)
+	for _, depth := range []int{9999, 10000} {
+		args := json.RawMessage(`{"payload":` + strings.Repeat("[", depth) + strings.Repeat("]", depth) + `}`)
+		env := &Envelope{Type: MsgRequest, Request: &RequestPayload{Method: "event", Args: args}, encodedEvent: true}
+		frame, err := fused.encodeEnvelope(env)
+		if frame != nil {
+			frame.release()
+		}
+		if depth == 9999 {
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if _, want := NewConn("wire", nil).encodeEnvelope(env); want == nil || err == nil || err.Error() != want.Error() {
+			t.Fatalf("fused: %v, wire: %v", err, want)
+		}
 	}
 }
 

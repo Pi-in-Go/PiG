@@ -74,8 +74,17 @@ func (frame *frameBuffer) release() {
 
 // An encodedFrame owns its length prefix and JSON until the writer releases it. jsontext appends directly to a bytes.Buffer.
 type encodedFrame struct {
-	buf bytes.Buffer
-	enc jsontext.Encoder
+	buf   bytes.Buffer
+	enc   jsontext.Encoder
+	fused *fusedEvent
+}
+
+func (f *encodedFrame) payloadSize() int64 {
+	size := int64(len(f.payload()))
+	if f.fused != nil {
+		size += f.fused.memberSize()
+	}
+	return size
 }
 
 func (f *encodedFrame) payload() []byte { return f.buf.Bytes()[4:] }
@@ -123,6 +132,7 @@ func encodeFrame(env *Envelope) (*encodedFrame, error) {
 const maxPooledEncodedFrame = 128 << 10
 
 func (f *encodedFrame) release() {
+	f.fused = nil
 	if f.buf.Cap() > maxPooledEncodedFrame {
 		return
 	}

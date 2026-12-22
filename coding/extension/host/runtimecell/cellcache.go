@@ -42,6 +42,7 @@ type cellEntryMeta struct {
 	Size           int64  `json:"size"`
 	Artifact       string `json:"artifact"`
 	Language       string `json:"language,omitempty"`
+	Multiplexed    bool   `json:"multiplexed,omitempty"`
 	Target         string `json:"target"`
 	Created        int64  `json:"created"`
 }
@@ -400,6 +401,8 @@ func publishArtifact(ctx context.Context, finalDir, canonicalName, inputDigest, 
 			return PublishedEntry{}, fmt.Errorf("stage cell artifact: %w", err)
 		}
 	}
+	// Cargo's resolved graph is available only before the build directory is pruned.
+	multiplexed := language == "rust" && canonicalName == packedRunnerName(runtime.GOOS, "rust") && rustRunnerMux(scratch)
 	if err := pruneExcept(scratch, canonicalName, keepAlso...); err != nil {
 		return PublishedEntry{}, err
 	}
@@ -416,6 +419,7 @@ func publishArtifact(ctx context.Context, finalDir, canonicalName, inputDigest, 
 		Size:           size,
 		Artifact:       canonicalName,
 		Language:       language,
+		Multiplexed:    multiplexed,
 		Target:         runtime.GOOS + "/" + runtime.GOARCH,
 		Created:        time.Now().Unix(),
 	})

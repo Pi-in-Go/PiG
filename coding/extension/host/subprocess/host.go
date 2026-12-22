@@ -5172,6 +5172,8 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 				payload.MessageSeqs = extension.MessageSequences(parent)
 			}
 			envelope := &Envelope{Type: MsgRequest, Request: payload}
+			// Stream preparation and member or prompt edits can supply raw JSON from a peer. Only the unchanged event encoding can travel as immutable frame data.
+			envelope.encodedEvent = !streamed && members == nil && event != "before_agent_start"
 			switch {
 			case update != nil:
 				resp, err = conn.requestOrdered(parent, envelope, me.messageUpdates.order(&me.host.messageUpdateShare, conn, *update, payload, args[0], boundaryWire))
@@ -5301,7 +5303,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			}
 			// pig divergence (D541): a message_update handler's in-place edit of the partial's content is not looked for (a snapshot and a compare per delta cost 11 to 24 % per delta); only an assigned member of the event is read.
 			// The reply of a message_update, turn_start or agent_start handler is read only when it carries edits of members: another reply of these events is a result nobody reads. An edit from a handler on the delta stream leaves the extension's copy of the stream as the handler saw it, so its next delta is a keyframe.
-			if eventsegment.Notification(event) && len(args) > 0 && len(resp.Response.Result) > 0 && bytes.Contains(resp.Response.Result, eventEditsMember) {
+			if eventsegment.Notification(event) && len(args) > 0 && hasEventEdits(resp.Response.Result) {
 				result, err := unwrapEventReply(parent, event, args[0], resp.Response.Result)
 				if err != nil {
 					return nil, err

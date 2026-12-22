@@ -12,6 +12,7 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Iterator, Optional
 
+from . import _cell
 from .image_dimension_note import ResizedImage
 
 _CALL_PARSE_FRONTMATTER = "frontmatter.parse"
@@ -372,11 +373,18 @@ def _socket_path() -> str:
 
 
 def _send_frame(sock: Any, env: dict) -> None:
+    if isinstance(sock, _cell.Member):
+        from . import _encode_frame
+
+        sock.send(_encode_frame(env))
+        return
     data = json.dumps(env, separators=(",", ":")).encode()
     sock.sendall(struct.pack(">I", len(data)) + data)
 
 
 def _read_frame(sock: Any) -> dict:
+    if isinstance(sock, _cell.Member):
+        return sock.receive()
     header = _read_exact(sock, 4)
     return json.loads(_read_exact(sock, struct.unpack(">I", header)[0]))
 
@@ -422,6 +430,8 @@ def report_load_failure(sock_path: str) -> None:
 
     Raises ``OSError`` when there is no connection to close and the socket cannot be reached."""
     sock = take_helper_socket(sock_path)
+    take_early_notifies(sock_path)
+    take_shutdown(sock_path)
     if sock is None:
         from . import _connect_unix
 

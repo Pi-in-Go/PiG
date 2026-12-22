@@ -104,9 +104,7 @@ func isGoSourceDiagnostic(line []byte) bool {
 	return len(bytes.TrimSpace(rest)) > 0
 }
 
-// GoPackedCell describes a generated runner artifact. Packing is an execution
-// optimization only: the generated binary is still a subprocess and each
-// contained extension uses its own host socket.
+// GoPackedCell describes a generated subprocess runner. Each member has its own logical connection, even when the process shares one host socket.
 type GoPackedCell struct {
 	Key           string
 	Hash          string
@@ -115,6 +113,8 @@ type GoPackedCell struct {
 	Cached        bool
 	BuildDuration time.Duration
 	Extensions    []GoExtension
+	// Multiplexed is set only for an SDK that accepts routed addresses. Prebuilt runners with unknown capabilities keep per-member sockets.
+	Multiplexed bool
 	// Generation is this spawn attempt's packed-cell generation number
 	// (pig additive, CNC-002), claimed by the caller before any build work so
 	// an async crash report for a process this attempt is replacing cannot
@@ -170,7 +170,8 @@ func buildGoPackedCell(ctx context.Context, cacheRoot, key string, extensions []
 			return nil, err
 		}
 		return pigsdklock.WithBuildForRoot(ctx, sdkRoot, func() (*GoPackedCell, error) {
-			hash := goPackedCellHash(cacheRoot, key, normalized, sdkRoot)
+			aliases := requiredLegacyGoSDKPaths(normalized)
+			hash := goPackedCellHashOfSDK(cacheRoot, key, normalized, hashTree(sdkRoot), aliases)
 			if after, ok := strings.CutPrefix(hash, "error:"); ok {
 				return nil, fmt.Errorf("hash Go packed cell: %s", after)
 			}
@@ -232,7 +233,7 @@ func buildGoPackedCell(ctx context.Context, cacheRoot, key string, extensions []
 			if !entry.Reused {
 				dur = time.Since(start)
 			}
-			return &GoPackedCell{Key: key, Hash: hash, CacheDir: entry.Dir, BinaryPath: entry.ArtifactPath, Cached: entry.Reused, BuildDuration: dur, Extensions: normalized}, nil
+			return &GoPackedCell{Key: key, Hash: hash, CacheDir: entry.Dir, BinaryPath: entry.ArtifactPath, Cached: entry.Reused, BuildDuration: dur, Extensions: normalized, Multiplexed: goCellMux(sdkRoot, normalized, aliases)}, nil
 		})
 	})
 }
@@ -249,7 +250,8 @@ func reuseGoPackedCell(ctx context.Context, cacheRoot, key string, normalized []
 	if err != nil {
 		return nil, false
 	}
-	hash := goPackedCellHashOfSDK(cacheRoot, key, normalized, loadTreeHash(ctx, sdkRoot))
+	aliases := requiredLegacyGoSDKPaths(normalized)
+	hash := goPackedCellHashOfSDK(cacheRoot, key, normalized, loadTreeHash(ctx, sdkRoot), aliases)
 	if strings.HasPrefix(hash, "error:") {
 		return nil, false
 	}
@@ -257,7 +259,16 @@ func reuseGoPackedCell(ctx context.Context, cacheRoot, key string, normalized []
 	if !ok {
 		return nil, false
 	}
-	return &GoPackedCell{Key: key, Hash: hash, CacheDir: entry.Dir, BinaryPath: entry.ArtifactPath, Cached: true, Extensions: normalized}, true
+	return &GoPackedCell{Key: key, Hash: hash, CacheDir: entry.Dir, BinaryPath: entry.ArtifactPath, Cached: true, Extensions: normalized, Multiplexed: goCellMux(sdkRoot, normalized, aliases)}, true
+}
+
+// The capability belongs to the selected SDK tree, not to the host version.
+// A legacy module alias links a second copy of the SDK with an independent connection registry.
+func goCellMux(root string, members []GoExtension, aliases []string) bool {
+	if len(members) < 2 || len(aliases) != 0 {
+		return false
+	}
+	return sdkCellMux(root, "packed_cell.go", "//")
 }
 
 func normalizeGoExtensions(extensions []GoExtension, requireFactory bool) ([]GoExtension, error) {
@@ -309,11 +320,11 @@ func normalizeGoExtensions(extensions []GoExtension, requireFactory bool) ([]GoE
 }
 
 func goPackedCellHash(cacheRoot, key string, extensions []GoExtension, sdkRoot string) string {
-	return goPackedCellHashOfSDK(cacheRoot, key, extensions, hashTree(sdkRoot))
+	return goPackedCellHashOfSDK(cacheRoot, key, extensions, hashTree(sdkRoot), requiredLegacyGoSDKPaths(extensions))
 }
 
 // goPackedCellHashOfSDK is goPackedCellHash for an SDK tree whose hashTree the caller holds.
-func goPackedCellHashOfSDK(cacheRoot, key string, extensions []GoExtension, sdkHash string) string {
+func goPackedCellHashOfSDK(cacheRoot, key string, extensions []GoExtension, sdkHash string, aliases []string) string {
 	if strings.HasPrefix(sdkHash, "error:") {
 		return sdkHash
 	}
@@ -331,7 +342,7 @@ func goPackedCellHashOfSDK(cacheRoot, key string, extensions []GoExtension, sdkH
 	hashBuildInput(h, "compiler", goCompilerRevision(goToolchain))
 	hashBuildInput(h, "buildflags", strings.Join(goPackedBuildFlags, " "))
 	hashBuildInput(h, "template", renderGoRunner(extensions))
-	for _, legacyPath := range requiredLegacyGoSDKPaths(extensions) {
+	for _, legacyPath := range aliases {
 		hashBuildInput(h, "sdk-alias", legacyPath)
 	}
 	for _, ext := range extensions {
