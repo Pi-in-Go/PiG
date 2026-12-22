@@ -128,7 +128,7 @@ func contextStart(cache *boundarywire.Cache, args []byte) int32 {
 	if !ok {
 		return 0
 	}
-	return int32(min(len(head)-1+len(contextMember), MaxFrameSize)) //nolint:gosec // G115: MaxFrameSize fits an int32.
+	return int32(min(len(head)-1+len(contextMember), MaxFrameSize))
 }
 
 // marshalEventWire returns json.Marshal(wire). A boundary event's context, the part that grows with the session, is appended as it is encoded instead of passing through the encoder again: it is json.Marshal output already, compact and escaped, so the encoder's compaction of a Marshaler's output would copy it unchanged.

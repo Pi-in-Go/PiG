@@ -349,12 +349,6 @@ func comparePackedHooks(t *testing.T, mode string, cases []hookCase) {
 	}
 }
 
-const (
-	hookWorldSeeOptions = `(e, ctx) => { log(e.systemPromptOptions, e.systemPrompt === ctx.getSystemPrompt(), e.systemPrompt.length); }`
-	hookWorldSeeInput   = `e => { log(e); }`
-	hookWorldSeeTurn    = `e => { log(e, e.message === st.ended); st.turn = e.message; }`
-)
-
 func bas(name, a, b, c string) hookCase {
 	return hookCase{name: name, event: "before_agent_start", bodies: [3]string{a, b, c}}
 }
