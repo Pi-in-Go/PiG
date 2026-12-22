@@ -54,6 +54,7 @@ type hookWorld struct {
 	crashes  int
 	configs  []ExtConfig
 	tail     bool // a Go handler runs after c
+	settles  bool // every handler settles, a cancelled one after its dispatch returned
 }
 
 func (w *hookWorld) effect(s string) { w.mu.Lock(); w.effects = append(w.effects, s); w.mu.Unlock() }
@@ -93,6 +94,12 @@ const ME = %q;
 const log = (...s) => appendFileSync(new URL('./effects', import.meta.url), ME + ':' + s.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const waitFile = async n => { while (!existsSync(new URL('./' + n, import.meta.url))) await sleep(5); };
+const active = c => appendFileSync(new URL('./active', import.meta.url), c);
+const run = f => {
+  active('+');
+  let r;
+  try { return r = f(); } finally { if (r instanceof Promise) r.then(() => active('-'), () => active('-')); else active('-'); }
+};
 const st = {};
 `
 
@@ -155,7 +162,7 @@ func newHookWorldRestarting(t *testing.T, cases []hookCase, isolated bool, mode 
 			fmt.Fprintf(&src, "%q: %s,\n", tc.name, body)
 		}
 		src.WriteString(`};
-for (const event of ['before_agent_start','tool_call','turn_end']) pi.on(event, function (e, ctx) { const f = cases[key(e)]; if (!f) return; return f.call(this, e, ctx, pi); });
+for (const event of ['before_agent_start','tool_call','turn_end']) pi.on(event, function (e, ctx) { const f = cases[key(e)]; if (!f) return; return run(() => f.call(this, e, ctx, pi)); });
 pi.on('message_end', e => { st.ended = e.message; });
 pi.on('agent_end', e => { log('agent_end', e.messages[0] === st.ended, e.messages[0] === st.turn, e.messages); });
 };`)
@@ -233,6 +240,21 @@ func (w *hookWorld) preview(drafts []extension.SessionBoundaryDraft) (extension.
 	return p, err
 }
 
+// waitSettled waits for every handler that started: a cancelled handler runs on after its dispatch returned.
+func (w *hookWorld) waitSettled(t *testing.T) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+		data, _ := os.ReadFile(filepath.Join(w.root, "active"))
+		started, settled := strings.Count(string(data), "+"), strings.Count(string(data), "-")
+		if started == settled {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of %d handlers never settled", started-settled, started)
+		}
+	}
+}
+
 func (w *hookWorld) emit(t *testing.T, tc hookCase) string {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -253,6 +275,7 @@ func (w *hookWorld) emit(t *testing.T, tc hookCase) string {
 	w.thinking, w.tools, w.effects, w.failures, w.cancel, w.during = "low", []string{"read"}, nil, nil, cancel, tc.during
 	w.mu.Unlock()
 	write(t, filepath.Join(w.root, "effects"), "")
+	write(t, filepath.Join(w.root, "active"), "")
 	if tc.aborted {
 		cancel()
 	}
@@ -319,6 +342,9 @@ func (w *hookWorld) emit(t *testing.T, tc hookCase) string {
 	}
 	close(stop)
 	watch.Wait()
+	if w.settles {
+		w.waitSettled(t)
+	}
 	if tc.at != nil || tc.during != nil {
 		time.Sleep(100 * time.Millisecond) // a cancelled handler runs on
 	}
@@ -336,6 +362,7 @@ var hookRequestIDs = regexp.MustCompile(`\b(s\d+:)?r\d+(:\d+)?\b|\b\d{9}\b`)
 func comparePackedHooks(t *testing.T, mode string, cases []hookCase) {
 	t.Helper()
 	isolated, packed := newHookWorld(t, cases, true, mode), newHookWorld(t, cases, false, mode)
+	isolated.settles, packed.settles = true, true
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			want, got := hookRequestIDs.ReplaceAllString(isolated.emit(t, tc), "ID"), hookRequestIDs.ReplaceAllString(packed.emit(t, tc), "ID")
