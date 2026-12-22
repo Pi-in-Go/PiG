@@ -179,6 +179,7 @@ jobs:
 
   test:
     name: Test (${{ matrix.os }})
+    needs: changes
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
@@ -244,7 +245,7 @@ jobs:
         run: go test -count=1 -gcflags=all=-d=checkptr .
 
       - name: Test against root PiG go.work (Unix)
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && needs.changes.outputs.full == 'true'
         working-directory: .
         env:
           GOWORK: 'auto'
@@ -254,6 +255,19 @@ jobs:
             go test -count=1 -race ./apps/pig-roam/...
           else
             echo "No root go.work present; skipping workspace test."
+          fi
+
+      - name: Vet against root PiG go.work (Unix PR)
+        if: runner.os != 'Windows' && needs.changes.outputs.full != 'true'
+        working-directory: .
+        env:
+          GOWORK: 'auto'
+        run: |
+          set -euo pipefail
+          if [ -f go.work ]; then
+            go vet ./apps/pig-roam/...
+          else
+            echo "No root go.work present; skipping workspace vet."
           fi
 
       - name: Save Go module cache (main/release dispatch only)
