@@ -1460,17 +1460,11 @@ func (c *Conn) readLoop(ctx context.Context) {
 					env.barrier.release()
 					env.barrier = nil
 				}
-				if env.effects != nil {
-					select {
-					case c.inCh <- env:
-					case <-ctx.Done():
-						return
-					}
-				}
 				// awaitRequest completes the invocation after the fenced response, not at the handler's return.
-				continue
-			}
-			if state := env.RequestState.State; state == "progress" || state == "completed" {
+				if env.effects == nil {
+					continue
+				}
+			} else if state := env.RequestState.State; state == "progress" || state == "completed" {
 				// A completion without pending effects can release the hold. A progress report alone says nothing of later calls.
 				if hold := c.requestAckHold(env.RequestState.RequestID); hold != nil {
 					if state == "completed" {
@@ -1480,11 +1474,14 @@ func (c *Conn) readLoop(ctx context.Context) {
 					}
 				}
 			}
-			if env.RequestState.State == "suspended" {
+			suspended := env.RequestState.State == "suspended"
+			if suspended {
 				// A suspension reports that the calls sent before it are in flight. The host loop delivers it after those calls applied their synchronous parts.
 				c.stateMu.Lock()
 				c.suspending[env.RequestState.RequestID]++
 				c.stateMu.Unlock()
+			}
+			if suspended || env.effects != nil {
 				select {
 				case c.inCh <- env:
 				case <-ctx.Done():
