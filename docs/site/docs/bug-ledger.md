@@ -464,6 +464,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-31d85ab](#bf-31d85ab) | fix duplicate jsstring import in tui/text.go | PiG's own defect | All platforms | Unreleased |
 | [BF-31f4517](#bf-31f4517) | Radius gateway and OAuth authorization URLs are parsed and serialized with the WHATWG URL parser, as Node's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-32017a5](#bf-32017a5) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
+| [BF-3257643](#bf-3257643) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-3270e5f](#bf-3270e5f) | `llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-3296eb9](#bf-3296eb9) | fix(durable/core): match the rejected step with errors.AsType | PiG's own defect | All platforms | Unreleased |
 | [BF-32ae04c](#bf-32ae04c) | Durable (Pi 89e5c2c0): a generation waiting on a blocking threshold compaction fails with `model_error`… | PiG's own defect | All platforms | 0.5.0 |
@@ -8807,6 +8808,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `32017a52c9` (2026-10-29)
 - **Tests:** None recorded.
+
+### BF-3257643
+
+**Fix in shipped code**
+
+- **Source:** PiG's own defect
+- **Symptom:** Fix in shipped code
+- **Root cause:** Fixes every failure reported on PR #696 run 50986077272:
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `3257643d58` (2026-12-22)
+- **Tests:** `internal/testenv/symlink_callers_test.go::TestSymlinkCallersAreFileOrUnresolvableLinks`
 
 ### BF-3270e5f
 

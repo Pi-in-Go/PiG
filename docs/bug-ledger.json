@@ -11911,6 +11911,27 @@
       "tests": []
     },
     {
+      "id": "BF-3257643",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "Fixes every failure reported on PR #696 run 50986077272:",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "3257643d58",
+          "date": "2026-12-22"
+        }
+      ],
+      "tests": [
+        "internal/testenv/symlink_callers_test.go::TestSymlinkCallersAreFileOrUnresolvableLinks"
+      ]
+    },
+    {
       "id": "BF-3270e5f",
       "title": "`llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp`…",
       "symptom": "`llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp` (Go's `math.Exp` differs in the last bit for some arguments on amd64).",
