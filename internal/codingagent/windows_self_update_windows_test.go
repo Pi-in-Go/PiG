@@ -55,3 +55,38 @@ func TestQuarantineWaitsOutAHandleHeldOnTheRunningImage(t *testing.T) {
 		}
 	}
 }
+
+func TestCleanupStandaloneUpdateBackupsAvoidsDirectoryReadBuffer(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "pig.exe")
+	if err := os.WriteFile(exe, []byte("current"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe+".old-123", []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe+".update-failed-456", []byte("keep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(exe+".old-dir", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cleanupStandaloneUpdateBackupsForExe(exe)
+
+	if _, err := os.Stat(exe + ".old-123"); !os.IsNotExist(err) {
+		t.Fatalf("stale backup still exists or unexpected error: %v", err)
+	}
+	for _, kept := range []string{exe, exe + ".update-failed-456", exe + ".old-dir"} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Fatalf("expected %s to remain: %v", kept, err)
+		}
+	}
+
+	allocs := testing.AllocsPerRun(5, func() {
+		cleanupStandaloneUpdateBackupsForExe(exe)
+	})
+	if allocs > 8 {
+		t.Fatalf("cleanupStandaloneUpdateBackupsForExe no-op allocs = %v, want <= 8", allocs)
+	}
+}

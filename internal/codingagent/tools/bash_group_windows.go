@@ -180,7 +180,8 @@ func openJobMembers(job windows.Handle) ([]windows.Handle, error) {
 		if err != nil {
 			return nil, fmt.Errorf("list bash job members: %w", err)
 		}
-		ids := unsafe.Slice(&list.ids[0], list.listed) //nolint:gosec // G103: the API wrote listed ids after the header, inside buf.
+		listed := min(list.listed, capacity)
+		ids := unsafe.Slice(&list.ids[0], listed) //nolint:gosec // G103: the API wrote listed ids after the header, inside buf.
 		var members []windows.Handle
 		for _, id := range ids {
 			if h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(id)); err == nil {

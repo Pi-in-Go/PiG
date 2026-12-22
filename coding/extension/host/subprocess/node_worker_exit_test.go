@@ -1,10 +1,12 @@
 package subprocess
 
 import (
+	"crypto/rand"
 	"encoding/binary"
 	"io"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -42,7 +44,12 @@ for (let i=0; i<3; i++) {
 assert.equal(retired.deref(), undefined, "worker retained its first client");
 b.destroy();
 server.close();`
-	cmd := exec.CommandContext(t.Context(), "node", "--expose-gc", "--input-type=module", "-e", script, module, filepath.Join(shortSockDir(t), "io"))
+	listenAddr := filepath.Join(shortSockDir(t), "io")
+	if runtime.GOOS == "windows" {
+		// Node's net.Server.listen treats filesystem paths as invalid pipe names on Windows.
+		listenAddr = `\\.\pipe\pig-test-` + rand.Text()
+	}
+	cmd := exec.CommandContext(t.Context(), "node", "--expose-gc", "--input-type=module", "-e", script, module, listenAddr)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("retired worker client: %v\n%s", err, output)
 	}

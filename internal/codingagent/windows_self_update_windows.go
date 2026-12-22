@@ -3,6 +3,9 @@
 package codingagent
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -52,4 +55,40 @@ func longWindowsPath(path string) string {
 		return path
 	}
 	return windows.UTF16ToString(buf[:n])
+}
+
+// cleanupStandaloneUpdateBackupsForExe removes exe.old-* files via FindFirstFile/FindNextFile so normal startups without stale backups avoid os.ReadDir's 64 KiB directory buffer.
+func cleanupStandaloneUpdateBackupsForExe(exe string) {
+	pattern := exe + ".old-*"
+	if len(pattern) >= windows.MAX_PATH && !strings.HasPrefix(pattern, `\\?\`) {
+		if unc, ok := strings.CutPrefix(pattern, `\\`); ok {
+			pattern = `\\?\UNC\` + unc
+		} else {
+			pattern = `\\?\` + pattern
+		}
+	}
+	ptr, err := windows.UTF16PtrFromString(pattern)
+	if err != nil {
+		return
+	}
+	var data windows.Win32finddata
+	handle, err := windows.FindFirstFile(ptr, &data)
+	if err != nil {
+		return
+	}
+	defer func() { _ = windows.FindClose(handle) }()
+	dir := filepath.Dir(exe)
+	prefix := strings.ToLower(filepath.Base(exe) + ".old-")
+	for {
+		if data.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+			name := windows.UTF16ToString(data.FileName[:])
+			if strings.HasPrefix(strings.ToLower(name), prefix) {
+				// A still-running old image stays for the next start.
+				_ = os.Remove(filepath.Join(dir, name))
+			}
+		}
+		if err := windows.FindNextFile(handle, &data); err != nil {
+			return
+		}
+	}
 }

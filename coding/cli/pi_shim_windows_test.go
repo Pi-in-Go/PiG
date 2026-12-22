@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/internal/fspublish"
 )
 
 func TestPiShimWindowsCmd(t *testing.T) {
@@ -63,25 +65,82 @@ func TestPiShimWindowsExplicitBatchChild(t *testing.T) {
 
 func TestPiShimWindowsAliasGuard(t *testing.T) {
 	self := piTestExecutable(t)
-	dir, err := os.MkdirTemp(t.TempDir(), piShimPrefix)
+	// Hard links cannot cross volumes (e.g. D:\ binary to C:\ temp dir), so stage a same-volume binary to test os.Link and also test the copy fallback.
+	localSelf := filepath.Join(t.TempDir(), "pig.exe")
+	if err := fspublish.LinkOrCopy(self, localSelf); err != nil {
+		t.Fatal(err)
+	}
+	linkDir, err := os.MkdirTemp(t.TempDir(), piShimPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := filepath.Join(dir, "pi.exe")
-	if err := os.Link(self, name); err != nil {
+	linkName := filepath.Join(linkDir, "pi.exe")
+	if err := os.Link(localSelf, linkName); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := filepath.EvalSymlinks(name)
+	resolved, err := filepath.EvalSymlinks(linkName)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(piShimDirEnv, dir)
-	t.Setenv(piShimExeEnv, self)
-	if got := piShimExecutable(resolved); got != self {
+	t.Setenv(piShimDirEnv, linkDir)
+	t.Setenv(piShimExeEnv, localSelf)
+	if got := piShimExecutable(resolved); got != localSelf {
 		t.Fatalf("hard link did not resolve to this process: %q", got)
 	}
 	t.Setenv(piShimDirEnv, t.TempDir())
 	if got := piShimExecutable(resolved); got != resolved {
 		t.Fatalf("an unowned alias bypassed the binary identity check: %q", got)
+	}
+
+	copyDir, err := os.MkdirTemp(t.TempDir(), piShimPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyName := filepath.Join(copyDir, "pi.exe")
+	data, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(copyName, data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	resolvedCopy, err := filepath.EvalSymlinks(copyName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(piShimDirEnv, copyDir)
+	t.Setenv(piShimExeEnv, self)
+	if got := piShimExecutable(resolvedCopy); got != self {
+		t.Fatalf("copy alias did not resolve to this process: %q", got)
+	}
+	t.Setenv(piShimDirEnv, t.TempDir())
+	if got := piShimExecutable(resolvedCopy); got != resolvedCopy {
+		t.Fatalf("an unowned copy alias bypassed the binary identity check: %q", got)
+	}
+}
+
+func TestPiShimWindowsCopyAliasExcludedFromUpstreamPath(t *testing.T) {
+	self := piTestExecutable(t)
+	data, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aliasDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(aliasDir, "pi.exe"), data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := upstreamPiPath(aliasDir, self); err == nil {
+		t.Fatal("upstreamPiPath accepted a copy of PiG as upstream pi")
+	}
+	upstreamDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(upstreamDir, "pi.cmd"), []byte("@echo ok\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := upstreamPiPath(aliasDir+";"+upstreamDir, self)
+	if err != nil {
+		t.Fatalf("upstreamPiPath: %v", err)
+	}
+	if got != upstreamDir {
+		t.Fatalf("upstreamPiPath kept self-copy directory in PATH: %q, want %q", got, upstreamDir)
 	}
 }

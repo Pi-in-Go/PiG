@@ -15,7 +15,6 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/fsretry"
 	"github.com/Pi-in-Go/PiG/internal/linkerexec"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
-	"github.com/Pi-in-Go/PiG/internal/noderealpath"
 	"github.com/Pi-in-Go/PiG/internal/resolvepath"
 )
 
@@ -57,9 +56,6 @@ func CleanupWindowsStandaloneUpdateBackups() {
 	if err != nil {
 		return
 	}
-	if resolved, err := noderealpath.Eval(exe); err == nil {
-		exe = resolved
-	}
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
@@ -67,19 +63,7 @@ func CleanupWindowsStandaloneUpdateBackups() {
 	if err != nil {
 		return
 	}
-	dir := filepath.Dir(exe)
-	prefix := strings.ToLower(filepath.Base(exe) + ".old-")
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasPrefix(strings.ToLower(entry.Name()), prefix) {
-			continue
-		}
-		// A still-running old image stays for the next start.
-		_ = os.Remove(filepath.Join(dir, entry.Name()))
-	}
+	cleanupStandaloneUpdateBackupsForExe(exe)
 }
 
 // normalizeWindowsPath is windows-self-update.ts normalizePath: toNamespacedPath(resolve(path)).
