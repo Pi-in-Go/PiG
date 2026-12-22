@@ -56,7 +56,7 @@ func TestPackedCellFactoryAndPark(t *testing.T) {
 		t.Fatal(err)
 	}
 	host := <-accepted
-	defer host.Close()
+	defer func() { _ = host.Close() }()
 	pending, err := factory.beginCallFor("", "parseDate", "now")
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestPackedCellPublicationPrecedesSegment(t *testing.T) {
 	path, accepted := listenForReport(t)
 	lead := packedTestMember(t, "pig-cell:1:1:"+path)
 	host := <-accepted
-	defer host.Close()
+	defer func() { _ = host.Close() }()
 	tail := packedTestMember(t, "pig-cell:2:1:"+path)
 	other := packedTestMember(t, "pig-cell:3:3:"+path)
 	if lead.conn.cellID() != 1 || lead.conn.cellMember(2) != tail || lead.conn.cellMember(3) != nil {
@@ -176,7 +176,7 @@ func TestPackedCellCancelledBeforeAdmission(t *testing.T) {
 	path, accepted := listenForReport(t)
 	last := packedTestMember(t, "pig-cell:3:1:"+path).conn
 	host := <-accepted
-	defer host.Close()
+	defer func() { _ = host.Close() }()
 	writePackedFrame(t, host, cellEOF|2, "")
 	writePackedFrame(t, host, cellPing|3, `{"type":"ping","ping":{"nonce":"after"}}`)
 	if route, env := readPackedFrame(t, host); route != 3 || env.Pong == nil {

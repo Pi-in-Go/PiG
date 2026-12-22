@@ -57,7 +57,7 @@ type packedMember struct {
 func dialHostSocket(path string) (net.Conn, error) {
 	address, packed := strings.CutPrefix(path, "pig-cell:")
 	if !packed {
-		return net.Dial("unix", path)
+		return net.Dial("unix", path) //nolint:gosec // G704: a unix socket the host that started this process created and named; no network address is reached.
 	}
 	route, address, _ := strings.Cut(address, ":")
 	scope, address, _ := strings.Cut(address, ":")
@@ -70,7 +70,7 @@ func dialHostSocket(path string) (net.Conn, error) {
 	defer packedCells.Unlock()
 	m := packedCells.byAddress[address]
 	if m == nil {
-		wire, err := net.Dial("unix", address)
+		wire, err := net.Dial("unix", address) //nolint:gosec // G704: a unix socket the host that started this process created and named; no network address is reached.
 		if err != nil {
 			return nil, err
 		}
