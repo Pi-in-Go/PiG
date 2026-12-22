@@ -11,6 +11,7 @@ export interface RailDialogOptions {
   onClose: () => void;
   onCreate?: (workspace: string, kind: "session" | "project", name: string) => Promise<void>;
   onMoveWorkspace?: (workspace: string, targetParent: string) => Promise<void>;
+  onMoveThing?: (thing: string, fromWorkspace: string, targetWorkspace: string) => Promise<void>;
 }
 
 export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
@@ -103,11 +104,18 @@ export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
         text: "Create",
       });
       submitBtn.addEventListener("click", async () => {
+        if (submitBtn.disabled) return;
         const name = nameInput.value.trim() || "New session";
+        submitBtn.disabled = true;
+        errorLine.hidden = true;
         try {
-          await opts.onCreate?.(dialog.workspace, kindSel.value === "project" ? "project" : "session", name);
+          if (!opts.onCreate) {
+            throw new Error("Creation handler is unavailable.");
+          }
+          await opts.onCreate(dialog.workspace, kindSel.value === "project" ? "project" : "session", name);
           close();
         } catch (err) {
+          submitBtn.disabled = false;
           setError(err);
         }
       });
@@ -136,15 +144,19 @@ export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
         text: MSG.save,
       });
       const submit = async () => {
+        if (saveBtn.disabled) return;
         const next = input.value.trim();
         if (!next) {
           setError(new Error("Name cannot be empty."));
           return;
         }
+        saveBtn.disabled = true;
+        errorLine.hidden = true;
         try {
           await dialog.rename(next);
           close();
         } catch (err) {
+          saveBtn.disabled = false;
           setError(err);
         }
       };
@@ -174,10 +186,14 @@ export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
         text: MSG.archiveAction,
       });
       confirmBtn.addEventListener("click", async () => {
+        if (confirmBtn.disabled) return;
+        confirmBtn.disabled = true;
+        errorLine.hidden = true;
         try {
           await dialog.archive();
           close();
         } catch (err) {
+          confirmBtn.disabled = false;
           setError(err);
         }
       });
@@ -202,10 +218,14 @@ export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
         text: MSG.removeHere,
       });
       delBtn.addEventListener("click", async () => {
+        if (delBtn.disabled) return;
+        delBtn.disabled = true;
+        errorLine.hidden = true;
         try {
           await dialog.remove();
           close();
         } catch (err) {
+          delBtn.disabled = false;
           setError(err);
         }
       });
@@ -229,15 +249,30 @@ export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
         text: MSG.createInvite,
       });
       inviteBtn.addEventListener("click", async () => {
-        if (!opts.shell?.createRemoteInvite) {
-          status.textContent = "Remote invites are unavailable in this shell.";
-          return;
-        }
+        if (inviteBtn.disabled) return;
+        inviteBtn.disabled = true;
+        errorLine.hidden = true;
         try {
-          const res = await opts.shell.createRemoteInvite({ workspace: dialog.workspace, role: "member" });
-          status.textContent = res?.url ? `Invite created: ${res.url}` : "Invite created.";
+          let url = "";
+          if (opts.shell?.createRemoteInvite) {
+            const res = await opts.shell.createRemoteInvite({ workspace: dialog.workspace, role: "member" });
+            url = String(res?.url || "");
+          } else if (typeof opts.shell?.apiFetch === "function") {
+            const res = await opts.shell.apiFetch<{ url?: string }>("/api/things/invites", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ workspace: dialog.workspace, role: "member", uses: "one" }),
+            });
+            url = String(res?.url || "");
+          } else {
+            status.textContent = "Remote invites are unavailable in this shell.";
+            return;
+          }
+          status.textContent = url ? `Invite created: ${url}` : "Invite created.";
         } catch (err) {
           setError(err);
+        } finally {
+          inviteBtn.disabled = false;
         }
       });
       body.append(el("p", { text: `Share access to “${dialog.name}”.` }), status);
@@ -254,29 +289,46 @@ export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
         attrs: { "aria-label": MSG.moveTarget },
         dataset: { codingMoveTarget: "" },
       });
+      let firstValue = "";
       for (const p of opts.places || []) {
         if (dialog.kind === "move-workspace" && p.workspace === dialog.workspace) continue;
+        if (dialog.kind === "move-thing" && p.workspace === dialog.from) continue;
+        if (!firstValue) firstValue = p.workspace;
         sel.appendChild(el("option", { attrs: { value: p.workspace }, text: p.name }));
       }
+      if (!sel.value && firstValue) sel.value = firstValue;
+      const noTargets = sel.children.length === 0;
       const moveBtn = el("button", {
         className: "pgc-btn pgc-btn-primary",
-        attrs: { type: "button" },
+        attrs: { type: "button", ...(noTargets ? { disabled: true, title: "No other place available" } : {}) },
         text: "Move",
       });
       moveBtn.addEventListener("click", async () => {
+        if (moveBtn.disabled || !sel.value) return;
+        moveBtn.disabled = true;
+        errorLine.hidden = true;
         try {
-          if (dialog.kind === "move-workspace" && sel.value) {
-            await opts.onMoveWorkspace?.(dialog.workspace, sel.value);
+          if (dialog.kind === "move-workspace") {
+            if (!opts.onMoveWorkspace) throw new Error("Move workspace is unavailable.");
+            await opts.onMoveWorkspace(dialog.workspace, sel.value);
+          } else if (dialog.kind === "move-thing") {
+            if (!opts.onMoveThing) throw new Error("Move item is unavailable.");
+            await opts.onMoveThing(dialog.thing, dialog.from, sel.value);
           }
           close();
         } catch (err) {
+          moveBtn.disabled = false;
           setError(err);
         }
+      });
+      const moveBody = el("div", {
+        className: "pgc-dialog-body",
+        children: [noTargets ? el("p", { className: "pgc-muted", text: "No other place available." }) : sel],
       });
       panel.append(
         makeHead(`${MSG.move} ${dialog.name}`),
         errorLine,
-        el("div", { className: "pgc-dialog-body", children: [sel] }),
+        moveBody,
         makeFooter(moveBtn)
       );
       break;

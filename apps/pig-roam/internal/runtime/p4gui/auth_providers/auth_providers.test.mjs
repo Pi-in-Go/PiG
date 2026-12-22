@@ -596,3 +596,396 @@ describe("model picker, search, provider settings & preferences", () => {
     expect(host.querySelector("[data-preferences-error]").textContent).toContain("Couldn't save");
   });
 });
+
+describe("live provider OAuth bridge", () => {
+  beforeEach(() => {
+    createTestDOM();
+  });
+
+  test("executes GitHub Copilot device-code flow, polls, answers prompt, and transitions to signedIn", async () => {
+    const host = document.createElement("div");
+    let copilotSignedIn = false;
+    let pollCount = 0;
+    const calls = [];
+    let answeredPayload = null;
+
+    const shell = createMockShell({
+      apiFetch: async (path, opts) => {
+        const method = opts?.method || "GET";
+        calls.push({ method, path, body: opts?.body ? JSON.parse(opts.body) : undefined });
+
+        if (path === "/api/providers") {
+          return { defaultModel: "", defaultHarness: "pig", defaultThinking: "medium", slots: [], availableModelsCount: 0 };
+        }
+        if (path === "/api/providers/detected") return { providers: [] };
+        if (path === "/api/models") return { models: [], count: 0, defaultModel: "" };
+        if (path === "/api/secrets") return { secrets: [], backend: "aes-256-gcm", count: 0 };
+        if (path === "/api/providers/oauth/flows") {
+          return {
+            providers: [
+              {
+                id: "github-copilot",
+                name: "GitHub Copilot",
+                methods: [
+                  { method: "oauth", label: "GitHub Copilot" },
+                  { method: "apiKey", label: "GitHub Copilot token" },
+                ],
+                signedIn: copilotSignedIn,
+                source: copilotSignedIn ? "vault" : "none",
+              },
+              {
+                id: "anthropic",
+                name: "Anthropic",
+                methods: [
+                  { method: "oauth", label: "Anthropic (Claude Pro/Max)" },
+                  { method: "apiKey", label: "Anthropic API key" },
+                ],
+                signedIn: false,
+                source: "none",
+              },
+              {
+                id: "openai",
+                name: "OpenAI",
+                methods: [
+                  { method: "oauth", label: "Sign in with ChatGPT" },
+                  { method: "apiKey", label: "OpenAI API key" },
+                ],
+                signedIn: false,
+                source: "none",
+              },
+              {
+                id: "openrouter",
+                name: "OpenRouter",
+                methods: [
+                  { method: "oauth", label: "Sign in with OpenRouter" },
+                  { method: "apiKey", label: "OpenRouter API key" },
+                ],
+                signedIn: false,
+                source: "none",
+              },
+            ],
+          };
+        }
+        if (path === "/api/providers/oauth/start" && method === "POST") {
+          return {
+            attempt: "att-copilot-1",
+            flow: "github-copilot",
+            method: "oauth",
+            status: "working",
+            notices: [
+              {
+                type: "device_code",
+                userCode: "WDJB-MJHT",
+                verificationUri: "https://github.com/login/device",
+              },
+            ],
+            prompt: null,
+          };
+        }
+        if (path === "/api/providers/oauth/attempts/att-copilot-1" && method === "GET") {
+          pollCount += 1;
+          if (!answeredPayload) {
+            return {
+              attempt: "att-copilot-1",
+              flow: "github-copilot",
+              method: "oauth",
+              status: "working",
+              notices: [
+                {
+                  type: "device_code",
+                  userCode: "WDJB-MJHT",
+                  verificationUri: "https://github.com/login/device",
+                },
+              ],
+              prompt: {
+                prompt: "prompt-ghe-1",
+                type: "text",
+                message: "Your GitHub Enterprise address. Leave it empty for github.com.",
+                placeholder: "company.ghe.com",
+              },
+            };
+          }
+          copilotSignedIn = true;
+          return {
+            attempt: "att-copilot-1",
+            flow: "github-copilot",
+            method: "oauth",
+            status: "done",
+            notices: [
+              {
+                type: "device_code",
+                userCode: "WDJB-MJHT",
+                verificationUri: "https://github.com/login/device",
+              },
+            ],
+            prompt: null,
+          };
+        }
+        if (path === "/api/providers/oauth/attempts/att-copilot-1/answer" && method === "POST") {
+          answeredPayload = JSON.parse(opts.body);
+          return {
+            attempt: "att-copilot-1",
+            flow: "github-copilot",
+            method: "oauth",
+            status: "working",
+            notices: [
+              {
+                type: "device_code",
+                userCode: "WDJB-MJHT",
+                verificationUri: "https://github.com/login/device",
+              },
+              { type: "progress", message: "Turning on your models…" },
+            ],
+            prompt: null,
+          };
+        }
+        return {};
+      },
+    });
+
+    const dispose = renderProvidersSuitePanel(host, createAuthProvidersApi(shell), { pollIntervalMs: 5 });
+    await flush();
+
+    // Renders "Add Provider / Sign In" with GitHub Copilot, Anthropic, OpenAI, OpenRouter.
+    expect(host.querySelector("[data-oauth-providers]")).not.toBeNull();
+    expect(host.querySelector("[data-oauth-provider='github-copilot']")).not.toBeNull();
+    expect(host.querySelector("[data-oauth-provider='anthropic']")).not.toBeNull();
+    expect(host.querySelector("[data-oauth-provider='openai']")).not.toBeNull();
+    expect(host.querySelector("[data-oauth-provider='openrouter']")).not.toBeNull();
+    expect(host.querySelector("[data-oauth-provider='github-copilot']").getAttribute("data-oauth-status")).toBe("none");
+
+    // Click GitHub Copilot OAuth button -> POST /api/providers/oauth/start.
+    const copilotRow = host.querySelector("[data-oauth-provider='github-copilot']");
+    copilotRow.querySelector("[data-oauth-method='oauth']").click();
+    await flush();
+
+    expect(calls.some((c) => c.method === "POST" && c.path === "/api/providers/oauth/start")).toBe(true);
+    const sheet = host.querySelector("[data-oauth-active-sheet='github-copilot']");
+    expect(sheet).not.toBeNull();
+    const codeEl = sheet.querySelector("[data-providers-device-code]");
+    expect(codeEl).not.toBeNull();
+    expect(codeEl.textContent).toBe("WDJB-MJHT");
+
+    const verifyAnchor = sheet.querySelector("[data-providers-verify]");
+    expect(verifyAnchor).not.toBeNull();
+    expect(verifyAnchor.tagName).toBe("A");
+    expect(verifyAnchor.href).toBe("https://github.com/login/device");
+
+    const copyBtn = sheet.querySelector("button[aria-label='Copy']");
+    expect(copyBtn).not.toBeNull();
+    copyBtn.click();
+    expect(copyBtn.textContent).toBe("Copied");
+
+    // Wait for poll to surface the GHE domain prompt.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(pollCount).toBeGreaterThanOrEqual(1);
+    const promptInput = sheet.querySelector("[data-providers-prompt='text']");
+    expect(promptInput).not.toBeNull();
+    promptInput.value = "";
+    sheet.querySelector("form").dispatchEvent(new Event("submit", { cancelable: true }));
+    await flush();
+
+    expect(answeredPayload).toEqual({ prompt: "prompt-ghe-1", value: "" });
+
+    // Wait for poll to transition to status === "done" and refresh flows.
+    await new Promise((r) => setTimeout(r, 25));
+    expect(sheet.querySelector("[data-providers-done]")).not.toBeNull();
+    const row = host.querySelector("[data-oauth-provider='github-copilot']");
+    expect(row.getAttribute("data-oauth-status")).toBe("signedIn");
+    expect(row.getAttribute("data-oauth-source")).toBe("vault");
+    dispose();
+  });
+
+  test("cancels active OAuth attempt via DELETE and cleans up sheet", async () => {
+    const host = document.createElement("div");
+    const calls = [];
+    const shell = createMockShell({
+      apiFetch: async (path, opts) => {
+        const method = opts?.method || "GET";
+        calls.push({ method, path });
+        if (path === "/api/providers") {
+          return { defaultModel: "", defaultHarness: "pig", defaultThinking: "medium", slots: [], availableModelsCount: 0 };
+        }
+        if (path === "/api/providers/detected") return { providers: [] };
+        if (path === "/api/models") return { models: [], count: 0, defaultModel: "" };
+        if (path === "/api/secrets") return { secrets: [], backend: "aes-256-gcm", count: 0 };
+        if (path === "/api/providers/oauth/flows") {
+          return {
+            providers: [
+              {
+                id: "github-copilot",
+                name: "GitHub Copilot",
+                methods: [{ method: "oauth", label: "GitHub Copilot" }],
+                signedIn: false,
+                source: "none",
+              },
+            ],
+          };
+        }
+        if (path === "/api/providers/oauth/start" && method === "POST") {
+          return {
+            attempt: "att-cancel-1",
+            flow: "github-copilot",
+            method: "oauth",
+            status: "working",
+            notices: [{ type: "device_code", userCode: "XXXX-YYYY", verificationUri: "https://github.com/login/device" }],
+            prompt: null,
+          };
+        }
+        if (path === "/api/providers/oauth/attempts/att-cancel-1" && method === "DELETE") {
+          return { ok: true, cancelled: true, attempt: "att-cancel-1", status: "ended" };
+        }
+        return {
+          attempt: "att-cancel-1",
+          flow: "github-copilot",
+          method: "oauth",
+          status: "working",
+          notices: [],
+          prompt: null,
+        };
+      },
+    });
+
+    const dispose = renderProvidersSuitePanel(host, createAuthProvidersApi(shell), { pollIntervalMs: 100 });
+    await flush();
+
+    host.querySelector("[data-oauth-start='github-copilot']").click();
+    await flush();
+    expect(host.querySelector("[data-oauth-active-sheet='github-copilot']")).not.toBeNull();
+
+    const cancelBtn = host.querySelector("[data-providers-cancel]");
+    expect(cancelBtn).not.toBeNull();
+    cancelBtn.click();
+    await flush();
+
+    expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/providers/oauth/attempts/att-cancel-1")).toBe(true);
+    expect(host.querySelector("[data-oauth-active-sheet='github-copilot']")).toBeNull();
+    dispose();
+  });
+
+  test("fails closed on 401 during OAuth polling", async () => {
+    const host = document.createElement("div");
+    const shell = createMockShell({
+      apiFetch: async (path, opts) => {
+        if (path === "/api/providers") {
+          return { defaultModel: "", defaultHarness: "pig", defaultThinking: "medium", slots: [], availableModelsCount: 0 };
+        }
+        if (path === "/api/providers/detected") return { providers: [] };
+        if (path === "/api/models") return { models: [], count: 0, defaultModel: "" };
+        if (path === "/api/secrets") return { secrets: [], backend: "aes-256-gcm", count: 0 };
+        if (path === "/api/providers/oauth/flows") {
+          return {
+            providers: [
+              {
+                id: "github-copilot",
+                name: "GitHub Copilot",
+                methods: [{ method: "oauth", label: "GitHub Copilot" }],
+                signedIn: false,
+                source: "none",
+              },
+            ],
+          };
+        }
+        if (path === "/api/providers/oauth/start" && opts?.method === "POST") {
+          return {
+            attempt: "att-401",
+            flow: "github-copilot",
+            method: "oauth",
+            status: "working",
+            notices: [{ type: "device_code", userCode: "UNAU-TH40", verificationUri: "https://github.com/login/device" }],
+            prompt: null,
+          };
+        }
+        if (path === "/api/providers/oauth/attempts/att-401") {
+          throw httpErr(401, "authentication required");
+        }
+        return {};
+      },
+    });
+
+    const dispose = renderProvidersSuitePanel(host, createAuthProvidersApi(shell), { pollIntervalMs: 5 });
+    await flush();
+
+    host.querySelector("[data-oauth-start='github-copilot']").click();
+    await flush();
+    await new Promise((r) => setTimeout(r, 25));
+
+    expect(host.querySelector("[data-providers-denied]")).not.toBeNull();
+    expect(host.querySelector("[data-oauth-providers]")).toBeNull();
+    expect(host.querySelector("[data-oauth-active-sheet]")).toBeNull();
+    dispose();
+  });
+
+  test("initialProvider focuses and orders target row first without auto-starting OAuth mutation", async () => {
+    const host = document.createElement("div");
+    const calls = [];
+    const shell = createMockShell({
+      apiFetch: async (path, opts) => {
+        const method = opts?.method || "GET";
+        calls.push({ method, path, body: opts?.body || null });
+        if (path === "/api/providers") {
+          return { defaultModel: "", defaultHarness: "pig", defaultThinking: "medium", slots: [], availableModelsCount: 0 };
+        }
+        if (path === "/api/providers/detected") return { providers: [] };
+        if (path === "/api/models") return { models: [], count: 0, defaultModel: "" };
+        if (path === "/api/secrets") return { secrets: [], backend: "aes-256-gcm", count: 0 };
+        if (path === "/api/providers/oauth/flows") {
+          return {
+            providers: [
+              {
+                id: "anthropic",
+                name: "Claude",
+                methods: [{ method: "oauth", label: "Claude" }],
+                signedIn: false,
+                source: "none",
+              },
+              {
+                id: "github-copilot",
+                name: "GitHub Copilot",
+                methods: [{ method: "oauth", label: "GitHub Copilot" }],
+                signedIn: false,
+                source: "none",
+              },
+            ],
+          };
+        }
+        if (path === "/api/providers/oauth/start" && method === "POST") {
+          return {
+            attempt: "att-copilot-focus",
+            flow: "github-copilot",
+            method: "oauth",
+            status: "working",
+            notices: [{ type: "device_code", userCode: "FOCU-S123", verificationUri: "https://github.com/login/device" }],
+            prompt: null,
+          };
+        }
+        return {};
+      },
+    });
+
+    const dispose = renderProvidersSuitePanel(host, createAuthProvidersApi(shell), {
+      initialProvider: "github-copilot",
+    });
+    await flush();
+
+    // Must NOT have fired POST /api/providers/oauth/start on mount.
+    expect(calls.some((c) => c.method === "POST" && c.path === "/api/providers/oauth/start")).toBe(false);
+    expect(host.querySelector("[data-oauth-active-sheet]")).toBeNull();
+
+    const rows = Array.from(host.querySelectorAll("[data-oauth-provider]"));
+    expect(rows.length).toBe(2);
+    expect(rows[0].getAttribute("data-oauth-provider")).toBe("github-copilot");
+    expect(rows[0].getAttribute("data-gap-oauth-focused")).toBe("true");
+    expect(rows[1].getAttribute("data-gap-oauth-focused")).toBeNull();
+
+    // Clicking the focused row's sign-in button starts OAuth cleanly.
+    const startBtn = rows[0].querySelector("[data-oauth-start]");
+    expect(startBtn).not.toBeNull();
+    startBtn.click();
+    await flush();
+
+    expect(calls.some((c) => c.method === "POST" && c.path === "/api/providers/oauth/start")).toBe(true);
+    expect(host.querySelector("[data-oauth-active-sheet='github-copilot']")).not.toBeNull();
+    dispose();
+  });
+});

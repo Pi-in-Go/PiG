@@ -6,6 +6,8 @@
 // - GET /api/workspace/recent    (server.go:933, AudienceOwner)
 // - GET /api/things              (server.go:1945, AudienceOwner)
 // - GET /api/health              (server.go:622, AudiencePublic)
+// - GET /api/coding/projects     (coding_projects.go, AudienceOwner)
+// - GET /api/p4/chrome/state     (slice7_api.go, AudienceSignedIn)
 
 import {
   errorTextOf,
@@ -50,6 +52,68 @@ function fromSettled<T>(settled: PromiseSettledResult<T>): EndpointResult<T> {
     return wrapSuccess(settled.value);
   }
   return wrapFailure<T>(settled.reason);
+}
+
+export interface HomeProject {
+  id: string;
+  name: string;
+  folder: string;
+}
+
+export interface HomeThing {
+  id: string;
+  name: string;
+  kind: string;
+  route?: string;
+}
+
+interface HomeMetadata {
+  homeApp?: string;
+  homePath?: string;
+  homeApi?: string;
+}
+
+type HomeResult =
+  | { refused: true; status?: number }
+  | {
+      refused: false;
+      chrome?: HomeMetadata;
+      config?: ProvidersConfigResponse;
+      projects?: readonly HomeProject[];
+      things?: readonly HomeThing[];
+    };
+
+export async function fetchHome(shell: Pick<ShellLike, "apiFetch">, signal: AbortSignal): Promise<HomeResult> {
+  const get = async <T>(path: string): Promise<T> => {
+    if (!shell.apiFetch) throw new Error("API client unavailable");
+    return shell.apiFetch<T>(path, { signal });
+  };
+  const metadata = async () => {
+    const chrome = await get<HomeMetadata>("/api/p4/chrome/state");
+    // The base server exposes Home through chrome only. Never follow arbitrary advertised URLs.
+    if (chrome.homeApi !== "/api/p4/home") return chrome;
+    const home = await get<HomeMetadata>("/api/p4/home");
+    return { homeApp: home.homeApp ?? chrome.homeApp, homePath: home.homePath ?? chrome.homePath };
+  };
+  const [chrome, providers, projects, things] = await Promise.allSettled([
+    metadata(),
+    get<ProvidersConfigResponse>("/api/providers"),
+    get<{ projects: HomeProject[] }>("/api/coding/projects"),
+    get<{ things: HomeThing[] }>("/api/things"),
+  ]);
+  // An owner-only refusal invalidates the entire snapshot, including fulfilled siblings.
+  for (const result of [chrome, providers, projects, things]) {
+    if (result.status === "rejected" && isAuthRefusal(result.reason)) {
+      return { refused: true, status: httpStatusOf(result.reason) };
+    }
+  }
+  return {
+    refused: false,
+    chrome: chrome.status === "fulfilled" ? chrome.value : undefined,
+    config: providers.status === "fulfilled" ? providers.value : undefined,
+    projects: projects.status === "fulfilled" ? projects.value.projects : undefined,
+    things: things.status === "fulfilled" ? things.value.things : undefined,
+  };
 }
 
 export function createOnboardingApi(shell: ShellLike): OnboardingApi {

@@ -44,6 +44,32 @@ export default defineFacet((host) => {
 
 	const openSteps = (spot: StepsSpot) => {
 		currentSpot = spot;
+		if (spot.steps && spot.steps.length > 0) {
+			currentSteps = [...spot.steps];
+		} else {
+			const messages = shell.getState?.()?.messages;
+			if (Array.isArray(messages)) {
+				const derived: StepItem[] = [];
+				for (const m of messages) {
+					for (const tc of m.toolCalls ?? []) {
+						const status = tc.status === "running" ? "running" : tc.status === "error" ? "error" : "done";
+						derived.push({
+							kind: "call",
+							id: tc.id || `${m.id}-${tc.name}`,
+							call: {
+								toolCall: tc.id || `${m.id}-${tc.name}`,
+								name: tc.name,
+								args: tc.input,
+								output: status === "error" ? undefined : tc.output,
+								error: status === "error" ? tc.output : undefined,
+								status,
+							},
+						});
+					}
+				}
+				currentSteps = derived;
+			}
+		}
 		for (const sv of stepsViews) sv.setRun(currentSpot, currentSteps);
 	};
 
@@ -66,6 +92,30 @@ export default defineFacet((host) => {
 					modelLabel: state.activeModel || msg.pickModel,
 					shell,
 					onOpenSteps: openSteps,
+					onShown: (answeredAt) => {
+						const liveId = shell.getState?.()?.activeDurableId ?? shell.getState?.()?.activeSessionId ?? sessionId;
+						if (!liveId || liveId === "default" || typeof shell.apiFetch !== "function") return;
+						void shell.apiFetch("/api/coding/read-at", {
+							method: "POST",
+							body: JSON.stringify({ conversationId: liveId, answeredAt }),
+						}).catch((err) => {
+							console.warn?.("[gui-transcript] failed to update read-at marker:", err);
+						});
+					},
+					loadMarkerText: async (target) => {
+						const liveId = shell.getState?.()?.activeDurableId ?? shell.getState?.()?.activeSessionId ?? sessionId;
+						if (!liveId || liveId === "default" || typeof shell.apiFetch !== "function") return undefined;
+						const res = await shell.apiFetch<{ entries?: Array<{ id?: string; summary?: string; content?: string; text?: string }> }>(
+							`/api/durable/conversations/${encodeURIComponent(liveId)}/entries`,
+						);
+						const entries = Array.isArray(res?.entries) ? res.entries : [];
+						if (target.entryId !== undefined) {
+							const found = entries.find((e) => String(e.id ?? "") === String(target.entryId));
+							if (found) return found.summary || found.content || found.text;
+						}
+						const fallback = entries.find((e) => e.summary || e.content || e.text);
+						return fallback ? (fallback.summary || fallback.content || fallback.text) : undefined;
+					},
 				});
 				sessionViews.add(view);
 				el.replaceChildren(view.el);

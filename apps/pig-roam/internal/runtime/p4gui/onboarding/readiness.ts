@@ -88,7 +88,7 @@ export function computeReadiness(snapshot: OnboardingSnapshot): ReadinessSummary
   const modelList = Array.isArray(modelsData?.models) ? modelsData!.models! : [];
   const modelCount = typeof modelsData?.count === "number" ? modelsData.count : modelList.length;
   const detectedCount = detectedList.filter((d) => d.configured).length;
-  const slotCount = Array.isArray(provCfg?.slots) ? provCfg!.slots!.length : 0;
+  const slotCount = provCfg?.slots?.filter(slot => slot.provider?.trim() || slot.model?.trim()).length ?? 0;
   const hasDefaultModel = Boolean((provCfg?.defaultModel || modelsData?.defaultModel || "").trim());
   const providerEndpointsOk = snapshot.providers.ok || snapshot.detected.ok || snapshot.models.ok;
 
@@ -156,7 +156,7 @@ export function computeReadiness(snapshot: OnboardingSnapshot): ReadinessSummary
       state: "warn",
       detail: "Unable to read active workspace folders right now.",
       actionLabel: onboardingMessages.checkWorkspaceOpen,
-      actionPatch: { activeRoute: "coding", activeInspectorTab: "gui-files-prompt-files" },
+      actionPatch: { activeRoute: "coding", activeInspectorTab: "workspace-rail" },
     };
   } else if (cwd) {
     const leaf = safePathLeaf(cwd) || cwd;
@@ -167,7 +167,7 @@ export function computeReadiness(snapshot: OnboardingSnapshot): ReadinessSummary
       state: "ready",
       detail: `Active: ${leaf}${recentNote}`,
       actionLabel: onboardingMessages.checkWorkspaceOpen,
-      actionPatch: { activeRoute: "coding", activeInspectorTab: "gui-files-prompt-files" },
+      actionPatch: { activeRoute: "coding", activeInspectorTab: "workspace-rail" },
     };
   } else {
     workspaceItem = {
@@ -176,7 +176,7 @@ export function computeReadiness(snapshot: OnboardingSnapshot): ReadinessSummary
       state: "pending",
       detail: "Select a project folder to begin coding with PiG Roam.",
       actionLabel: onboardingMessages.checkWorkspaceOpen,
-      actionPatch: { activeRoute: "coding", activeInspectorTab: "gui-files-prompt-files" },
+      actionPatch: { activeRoute: "coding", activeInspectorTab: "workspace-rail" },
     };
   }
 

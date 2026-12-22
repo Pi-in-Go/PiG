@@ -53,7 +53,7 @@ export type SignInPrompt =
     }
   | {
       readonly prompt: string;
-      readonly type: "text" | "secret" | "code";
+      readonly type: "text" | "secret" | "code" | "manual_code";
       readonly message: string;
       readonly placeholder?: string;
     };
@@ -152,6 +152,7 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
   let actionError = "";
   let handedId: string | undefined;
   let disposed = false;
+  const cancelledAttempts = new Set<string>();
 
   const getMine = (): SignInAttempt | undefined => {
     if (!attempt) return undefined;
@@ -387,6 +388,16 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
       if (mine.status === "working" && !asking && lastNotice?.type !== "progress") {
         wrap.appendChild(el("p", "gap-muted", authMessages.working));
       }
+      if (mine.status === "working" && opts.onCancel) {
+        const actions = el("div", "gap-actions");
+        const cancelBtn = btn(authMessages.cancel, "gap-btn gap-btn-quiet", () => {
+          cancelledAttempts.add(mine.attempt);
+          void runAction(() => opts.onCancel!(mine.attempt));
+        });
+        cancelBtn.setAttribute("data-providers-cancel", "");
+        actions.appendChild(cancelBtn);
+        wrap.appendChild(actions);
+      }
       if (mine.status === "done") {
         const doneEl = el("p", "gap-ok", authMessages.done);
         doneEl.setAttribute("data-providers-done", "");
@@ -416,7 +427,8 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
     dispose() {
       disposed = true;
       const mine = getMine();
-      if (mine?.status === "working" && opts.onCancel) {
+      if (mine?.status === "working" && opts.onCancel && !cancelledAttempts.has(mine.attempt)) {
+        cancelledAttempts.add(mine.attempt);
         void Promise.resolve(opts.onCancel(mine.attempt)).catch(() => undefined);
       }
     },

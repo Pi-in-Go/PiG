@@ -15,25 +15,37 @@ export const PACKAGE_NAME = "@pig-roam/gui-terminals-ui";
 export default defineFacet((host) => {
   const disposers: Array<() => void> = [];
   let activePane: TerminalsPaneHandle | null = null;
+  let pendingTerminalId: string | undefined;
+  let pendingNewOnMount = false;
 
   // Load plugin stylesheet once, guarded against duplicate <link> elements.
   ensureStylesheet(host.shell.pluginAssetUrl(PACKAGE_NAME, "styles.css"));
 
   const openTerminalInPane = (terminalId?: string) => {
-    if (terminalId && activePane) {
-      activePane.selectTerminal(terminalId);
+    if (terminalId) {
+      if (activePane) activePane.selectTerminal(terminalId);
+      else pendingTerminalId = terminalId;
     }
-    host.shell.setState?.({ activeRoute: "coding" });
+    host.shell.setState?.({ activeRoute: "coding", inspectorTab: "terminals" });
   };
 
   const mountPane = (container: HTMLElement): (() => void) => {
     clearEl(container);
+    const initialId = pendingTerminalId;
+    pendingTerminalId = undefined;
+    const shouldOpenNew = pendingNewOnMount;
+    pendingNewOnMount = false;
     const pane = createTerminalsPane({
       shell: host.shell,
+      initialTerminalId: initialId,
     });
     activePane = pane;
     container.append(pane.element);
-    void pane.refresh();
+    void pane.refresh().then(() => {
+      if (shouldOpenNew) {
+        void pane.openNew({ kind: "session" });
+      }
+    });
     return () => {
       if (activePane === pane) activePane = null;
       pane.dispose();
@@ -70,32 +82,65 @@ export default defineFacet((host) => {
       order: 95,
       render: (container) => {
         clearEl(container);
+        let disposed = false;
+        const errBox = document.createElement("div");
+        errBox.className = "pgt-error";
+        errBox.setAttribute("role", "alert");
+        errBox.hidden = true;
         const part = createMachineTerminalsPart({
           machineName: MESSAGES.thisDevice,
           rows: [],
+          onOpenSession: () => {
+            host.shell.setState?.({ activeRoute: "coding" });
+          },
           onKill: async (keptId) => {
             await host.shell.closeTerminal(keptId);
           },
         });
-        container.append(part.element);
-        void host.shell.listTerminals().then((listed) => {
-          const rows: MachineTerminalRow[] = listed.terminals.map((t) => {
-            const numMatch = t.id.match(/(\d+)$/);
-            return {
-              kept: t.id,
-              number: numMatch ? Number(numMatch[1]) : undefined,
-              name: "",
-              folder: t.cwd,
-              startedAt: t.createdAt || new Date().toISOString(),
-              exitCode: null,
-              owner: {
-                kind: "session",
-                name: host.shell.getState().cwd || MESSAGES.thisDevice,
-              },
-            };
-          });
-          part.update(rows);
-        });
+        const refreshList = () => {
+          errBox.hidden = true;
+          errBox.textContent = "";
+          void host.shell.listTerminals().then(
+            (listed) => {
+              if (disposed) return;
+              const rows: MachineTerminalRow[] = listed.terminals.map((t) => {
+                const numMatch = t.id.match(/(\d+)$/);
+                return {
+                  kept: t.id,
+                  number: numMatch ? Number(numMatch[1]) : undefined,
+                  name: "",
+                  folder: t.cwd,
+                  startedAt: t.createdAt || new Date().toISOString(),
+                  exitCode: null,
+                  owner: {
+                    kind: "session",
+                    name: host.shell.getState().cwd || MESSAGES.thisDevice,
+                  },
+                };
+              });
+              part.update(rows);
+            },
+            (err) => {
+              if (disposed) return;
+              errBox.textContent = String((err as any)?.message || err || "Failed to load terminals.");
+              errBox.hidden = false;
+            },
+          );
+        };
+        const bar = document.createElement("div");
+        bar.className = "pgt-machine-bar";
+        const refreshBtn = document.createElement("button");
+        refreshBtn.type = "button";
+        refreshBtn.className = "pgt-btn pgt-btn-ghost";
+        refreshBtn.dataset.terminalsMachineRefresh = "";
+        refreshBtn.textContent = "Refresh";
+        refreshBtn.addEventListener("click", refreshList);
+        bar.append(refreshBtn);
+        container.append(bar, errBox, part.element);
+        refreshList();
+        return () => {
+          disposed = true;
+        };
       },
     }),
   );
@@ -120,8 +165,13 @@ export default defineFacet((host) => {
       category: "Terminals",
       keywords: "new terminal shell spawn",
       run: () => {
-        openTerminalInPane();
-        void activePane?.openNew({ kind: "session" });
+        if (activePane) {
+          openTerminalInPane();
+          void activePane.openNew({ kind: "session" });
+        } else {
+          pendingNewOnMount = true;
+          openTerminalInPane();
+        }
       },
     }),
   );

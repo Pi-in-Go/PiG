@@ -8,12 +8,13 @@ import (
 	"fmt"
 	"html"
 	"image/color"
-	"math"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"unicode/utf8"
 
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/hostbridge"
 	"github.com/egoist/mygo"
 )
 
@@ -55,10 +56,50 @@ type hostBridgeRegion struct {
 }
 
 type hostBridgeValues struct {
-	Insets       hostBridgeInsets   `json:"insets"`
-	TitlebarArea hostBridgeRect     `json:"titlebarArea"`
-	Regions      []hostBridgeRegion `json:"regions"`
-	LinkBase     string             `json:"linkBase,omitempty"`
+	Insets                 hostBridgeInsets   `json:"insets"`
+	TitlebarArea           hostBridgeRect     `json:"titlebarArea"`
+	TitlebarAreaInsetRight *float64           `json:"titlebarAreaInsetRight,omitempty"`
+	Regions                []hostBridgeRegion `json:"regions"`
+	LinkBase               string             `json:"linkBase,omitempty"`
+}
+
+func fromHostBridgeValues(v hostbridge.Values) hostBridgeValues {
+	regions := make([]hostBridgeRegion, len(v.Regions))
+	for i, r := range v.Regions {
+		regions[i] = hostBridgeRegion{
+			ID:     r.ID,
+			X:      r.X,
+			Y:      r.Y,
+			Width:  r.Width,
+			Height: r.Height,
+		}
+	}
+	var insetRight *float64
+	if v.TitlebarAreaInsetRight != nil {
+		val := *v.TitlebarAreaInsetRight
+		insetRight = &val
+	}
+	linkBase := ""
+	if v.LinkBase != nil {
+		linkBase = *v.LinkBase
+	}
+	return hostBridgeValues{
+		Insets: hostBridgeInsets{
+			Top:    v.Insets.Top,
+			Right:  v.Insets.Right,
+			Bottom: v.Insets.Bottom,
+			Left:   v.Insets.Left,
+		},
+		TitlebarArea: hostBridgeRect{
+			X:      v.TitlebarArea.X,
+			Y:      v.TitlebarArea.Y,
+			Width:  v.TitlebarArea.Width,
+			Height: v.TitlebarArea.Height,
+		},
+		TitlebarAreaInsetRight: insetRight,
+		Regions:                regions,
+		LinkBase:               linkBase,
+	}
 }
 
 type hostBridgeHelloMsg struct {
@@ -337,44 +378,51 @@ func readHostBridgePageMessage(raw any) pageMessageReading {
 }
 
 type hostBridgeSession struct {
-	mu           sync.Mutex
-	sequence     int64
-	latestHello  int64
-	covered      bool
-	signedOut    bool
-	foreign      bool
-	appearance   string
-	routeKey     string
-	routeTitle   string
-	capabilities []string
-	values       hostBridgeValues
+	mu                  sync.Mutex
+	sequence            int64
+	latestHello         int64
+	covered             bool
+	signedOut           bool
+	foreign             bool
+	appearance          string
+	routeKey            string
+	routeTitle          string
+	lastPointerAsk      int64
+	lastPointerDrag     bool
+	capabilities        []string
+	values              hostBridgeValues
+	nonFullscreenValues hostBridgeValues
+}
+
+func cloneBridgeValues(vals hostBridgeValues) hostBridgeValues {
+	out := vals
+	if vals.TitlebarAreaInsetRight != nil {
+		v := *vals.TitlebarAreaInsetRight
+		out.TitlebarAreaInsetRight = &v
+	}
+	if vals.Regions != nil {
+		out.Regions = append([]hostBridgeRegion(nil), vals.Regions...)
+	}
+	return out
+}
+
+func defaultHostBridgeValuesForPlatform(goos string, titlebarHeight, viewportWidth float64) hostBridgeValues {
+	return fromHostBridgeValues(hostbridge.DefaultTitlebarValues(goos, titlebarHeight, viewportWidth))
 }
 
 func newDefaultHostBridgeValues(titlebarHeight float64) hostBridgeValues {
-	if titlebarHeight <= 0 {
-		titlebarHeight = 42
-	}
-	return hostBridgeValues{
-		Insets: hostBridgeInsets{Top: titlebarHeight},
-		TitlebarArea: hostBridgeRect{
-			X:      78,
-			Y:      0,
-			Width:  1200,
-			Height: titlebarHeight,
-		},
-		Regions: []hostBridgeRegion{
-			{ID: "window-controls", X: 14, Y: 14, Width: 56, Height: 14},
-		},
-	}
+	return defaultHostBridgeValuesForPlatform(runtime.GOOS, titlebarHeight, 1360)
 }
 
 func newHostBridgeSession(titlebarHeight float64, capabilities []string) *hostBridgeSession {
 	caps := append([]string(nil), capabilities...)
+	defaults := newDefaultHostBridgeValues(titlebarHeight)
 	return &hostBridgeSession{
-		covered:      true,
-		appearance:   "system",
-		capabilities: caps,
-		values:       newDefaultHostBridgeValues(titlebarHeight),
+		covered:             true,
+		appearance:          "system",
+		capabilities:        caps,
+		values:              cloneBridgeValues(defaults),
+		nonFullscreenValues: cloneBridgeValues(defaults),
 	}
 }
 
@@ -420,6 +468,11 @@ func (s *hostBridgeSession) handleRaw(raw any) (reply any, becameReady bool, rea
 		}
 	case "appearance":
 		s.appearance = msg.Preference
+	case "pointer":
+		if !s.foreign && s.latestHello > 0 && msg.Sequence >= s.latestHello {
+			s.lastPointerAsk = msg.Ask
+			s.lastPointerDrag = msg.Control == nil
+		}
 	case "route":
 		s.routeKey = msg.Key
 		s.routeTitle = msg.Title
@@ -429,16 +482,89 @@ func (s *hostBridgeSession) handleRaw(raw any) (reply any, becameReady bool, rea
 	return nil, becameReady, reading
 }
 
+func (s *hostBridgeSession) canDragFromLastPointer() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastPointerAsk > 0 && s.lastPointerDrag
+}
+
+func (s *hostBridgeSession) hasLastPointer() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastPointerAsk > 0
+}
+
 func (s *hostBridgeSession) updateValues(vals hostBridgeValues) hostBridgeValuesMsg {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sequence++
-	s.values = vals
+	cloned := cloneBridgeValues(vals)
+	s.values = cloneBridgeValues(cloned)
+	s.nonFullscreenValues = cloneBridgeValues(cloned)
 	return hostBridgeValuesMsg{
 		Kind:     "values",
 		Version:  hostBridgeVersion,
 		Sequence: s.sequence,
-		Values:   vals,
+		Values:   cloned,
+	}
+}
+
+// updateTitleBarValues applies title-bar payload metrics. While fullScreen is
+// true, it preserves the non-fullscreen baseline for restore on fullscreen exit
+// and keeps active emitted values zeroed.
+func (s *hostBridgeSession) updateTitleBarValues(fullScreen bool, tb titleBarPayload) hostBridgeValuesMsg {
+	incoming := hostBridgeValuesFromTitleBar(tb)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sequence++
+	active := incoming
+	if fullScreen {
+		active = hostBridgeValuesFromTitleBar(titleBarPayload{ViewportWidth: tb.ViewportWidth})
+	} else {
+		s.nonFullscreenValues = cloneBridgeValues(incoming)
+	}
+	s.values = cloneBridgeValues(active)
+	return hostBridgeValuesMsg{
+		Kind:     "values",
+		Version:  hostBridgeVersion,
+		Sequence: s.sequence,
+		Values:   cloneBridgeValues(active),
+	}
+}
+
+// resizeAndSnapshot recomputes active titlebar width & right-side control
+// bounds atomically under s.mu while keeping nonFullscreenValues intact across
+// fullscreen transitions.
+func (s *hostBridgeSession) resizeAndSnapshot(fullScreen bool, cw float64) hostBridgeValuesMsg {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sequence++
+	if fullScreen {
+		fsVals := hostBridgeValuesFromTitleBar(titleBarPayload{ViewportWidth: cw})
+		s.values = cloneBridgeValues(fsVals)
+		return hostBridgeValuesMsg{
+			Kind:     "values",
+			Version:  hostBridgeVersion,
+			Sequence: s.sequence,
+			Values:   cloneBridgeValues(fsVals),
+		}
+	}
+	vals := cloneBridgeValues(s.nonFullscreenValues)
+	if cw > 0 {
+		vals.TitlebarArea.Width = clampBridgeLength(cw - vals.Insets.Left - vals.Insets.Right)
+		for i := range vals.Regions {
+			if vals.Regions[i].ID == "window-controls-right" && vals.Insets.Right > 0 {
+				vals.Regions[i].X = clampBridgeLength(cw - vals.Insets.Right)
+			}
+		}
+	}
+	s.values = cloneBridgeValues(vals)
+	s.nonFullscreenValues = cloneBridgeValues(vals)
+	return hostBridgeValuesMsg{
+		Kind:     "values",
+		Version:  hostBridgeVersion,
+		Sequence: s.sequence,
+		Values:   cloneBridgeValues(vals),
 	}
 }
 
@@ -466,7 +592,7 @@ func (s *hostBridgeSession) currentAppearance() string {
 func (s *hostBridgeSession) currentValues() hostBridgeValues {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.values
+	return cloneBridgeValues(s.values)
 }
 
 type titleBarPayload struct {
@@ -481,7 +607,7 @@ type titleBarPayload struct {
 }
 
 func clampBridgeLength(v float64) float64 {
-	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+	if v < 0 {
 		return 0
 	}
 	if v > hostBridgeMaxLength {
@@ -491,64 +617,15 @@ func clampBridgeLength(v float64) float64 {
 }
 
 func hostBridgeValuesFromTitleBar(tb titleBarPayload) hostBridgeValues {
-	h := clampBridgeLength(tb.Height)
-	left := clampBridgeLength(tb.Left)
-	right := clampBridgeLength(tb.Right)
-	bottom := clampBridgeLength(tb.Bottom)
-	ctrlLeft := clampBridgeLength(tb.ControlsLeft)
-	ctrlRight := clampBridgeLength(tb.ControlsRight)
-	vw := clampBridgeLength(tb.ViewportWidth)
-
-	areaWidth := clampBridgeLength(vw - left - right)
-	if vw == 0 {
-		areaWidth = 0
-	}
-	regionHeight := bottom
-	if h > regionHeight {
-		regionHeight = h
-	}
-	var regions []hostBridgeRegion
-	if left > 0 {
-		rw := left - ctrlLeft
-		if rw < 0 {
-			rw = left
-		}
-		regions = append(regions, hostBridgeRegion{
-			ID:     "window-controls",
-			X:      ctrlLeft,
-			Y:      0,
-			Width:  clampBridgeLength(rw),
-			Height: regionHeight,
-		})
-	}
-	if right > 0 {
-		rw := right - ctrlRight
-		if rw < 0 {
-			rw = right
-		}
-		rx := clampBridgeLength(vw - right)
-		regions = append(regions, hostBridgeRegion{
-			ID:     "window-controls-right",
-			X:      rx,
-			Y:      0,
-			Width:  clampBridgeLength(rw),
-			Height: regionHeight,
-		})
-	}
-	return hostBridgeValues{
-		Insets: hostBridgeInsets{
-			Top:   h,
-			Left:  left,
-			Right: right,
-		},
-		TitlebarArea: hostBridgeRect{
-			X:      left,
-			Y:      0,
-			Width:  areaWidth,
-			Height: h,
-		},
-		Regions: regions,
-	}
+	return fromHostBridgeValues(hostbridge.ValuesFromTitlebarMetrics(hostbridge.TitlebarMetrics{
+		Height:        tb.Height,
+		Left:          tb.Left,
+		Right:         tb.Right,
+		Bottom:        tb.Bottom,
+		ControlsLeft:  tb.ControlsLeft,
+		ControlsRight: tb.ControlsRight,
+		ViewportWidth: tb.ViewportWidth,
+	}))
 }
 
 func themeSourceForAppearance(appearance string) mygo.ThemeSource {
@@ -664,22 +741,48 @@ a.reload:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </html>`, safeKind, safeTitle, safeTitle, safeDetail, safeURL)
 }
 
-// hostBridgePreloadScript installs the ERNDL-1474 host-bridge v1 transport shim on the
-// allowed origin only, forwarding window.webkit.messageHandlers.piHost.postMessage into
-// mygo.call("piHost.Message", ...) and dispatching host events as CustomEvent("pi-host").
+// hostBridgePreloadScript installs the ERNDL-1474 / ERNDL-1209 host-bridge v1 transport shim
+// on the allowed origin only, forwarding window.webkit.messageHandlers.piHost.postMessage into
+// mygo.call("piHost.Message", ...), propagating `--titlebar-area-*` / `--safe-area-inset-*`,
+// handling `--app-region: drag` double-click zoom fallbacks, and dispatching host events as
+// CustomEvent("pi-host").
 func hostBridgePreloadScript(allowedOrigin string) string {
 	originJSON, _ := json.Marshal(allowedOrigin)
+	interactiveJSON, _ := json.Marshal(hostbridge.InteractiveSelector)
 	return fmt.Sprintf(`(() => {
   if (window.location.origin !== %s) return;
   if (!window.mygo || typeof window.mygo.call !== "function") return;
+  const INTERACTIVE = %s;
+  const readAppRegion = (el) => {
+    if (!(el instanceof Element)) return "";
+    for (let node = el; node; node = node.parentElement) {
+      const wk = getComputedStyle(node).getPropertyValue("-webkit-app-region").trim();
+      if (wk === "drag" || wk === "no-drag") return wk;
+      const inlineCustom = node.style ? node.style.getPropertyValue("--app-region").trim() : "";
+      if (inlineCustom === "drag" || inlineCustom === "no-drag") return inlineCustom;
+    }
+    const custom = getComputedStyle(el).getPropertyValue("--app-region").trim();
+    if (custom === "drag" || custom === "no-drag") return custom;
+    return "";
+  };
+  const isDragRegionTarget = (el) => {
+    if (!(el instanceof Element)) return false;
+    if (el.closest(INTERACTIVE)) return false;
+    return readAppRegion(el) === "drag";
+  };
   const applyHostValuesCSS = (vals) => {
     const root = document.documentElement;
     if (!root || !vals) return;
     const ta = vals.titlebarArea || {};
     const ins = vals.insets || {};
-    root.style.setProperty("--titlebar-area-x", (Number(ta.x) || 0) + "px");
+    const x = Number(ta.x) || 0;
+    const hasInsetRight = typeof vals.titlebarAreaInsetRight === "number" && Number.isFinite(vals.titlebarAreaInsetRight);
+    const widthCSS = hasInsetRight
+      ? ("calc(100vw - " + x + "px - " + vals.titlebarAreaInsetRight + "px)")
+      : ((Number(ta.width) || 0) + "px");
+    root.style.setProperty("--titlebar-area-x", x + "px");
     root.style.setProperty("--titlebar-area-y", (Number(ta.y) || 0) + "px");
-    root.style.setProperty("--titlebar-area-width", (Number(ta.width) || 0) + "px");
+    root.style.setProperty("--titlebar-area-width", widthCSS);
     root.style.setProperty("--titlebar-area-height", (Number(ta.height) || 0) + "px");
     root.style.setProperty("--safe-area-inset-top", (Number(ins.top) || 0) + "px");
     root.style.setProperty("--safe-area-inset-right", (Number(ins.right) || 0) + "px");
@@ -697,6 +800,20 @@ func hostBridgePreloadScript(allowedOrigin string) string {
   }
   if (!window.__pigRoamHostBridgeBound) {
     window.__pigRoamHostBridgeBound = true;
+    let mygoHandledDblClick = false;
+    window.addEventListener("mousedown", (e) => {
+      mygoHandledDblClick = e.button === 0 && e.detail === 2 && e.defaultPrevented;
+    }, true);
+    window.addEventListener("dblclick", (e) => {
+      if (e.button !== 0 || e.defaultPrevented || mygoHandledDblClick) {
+        mygoHandledDblClick = false;
+        return;
+      }
+      mygoHandledDblClick = false;
+      if (!isDragRegionTarget(e.target)) return;
+      e.preventDefault();
+      void window.mygo.call("piHost.DoubleClickZoom").catch(() => {});
+    }, true);
     window.mygo.on("pi-host", (msg) => {
       if (msg && (msg.kind === "values" || msg.kind === "hello") && msg.values) {
         applyHostValuesCSS(msg.values);
@@ -712,6 +829,7 @@ func hostBridgePreloadScript(allowedOrigin string) string {
       applyHostValuesCSS({
         insets: { top: height, left, right, bottom: 0 },
         titlebarArea: { x: left, y: 0, width: Math.max(0, vw - left - right), height },
+        titlebarAreaInsetRight: right,
       });
       void window.mygo.call("piHost.TitleBar", {
         height,
@@ -725,14 +843,15 @@ func hostBridgePreloadScript(allowedOrigin string) string {
       }).catch(() => {});
     });
   }
-})();`, string(originJSON))
+})();`, string(originJSON), string(interactiveJSON))
 }
 
 var piHostBridgeEvent = mygo.NewEvent[any](hostBridgeChannel)
 
 type piHostService struct {
-	onMessage  func(win *mygo.Window, raw any)
-	onTitleBar func(win *mygo.Window, tb titleBarPayload)
+	onMessage     func(win *mygo.Window, raw any)
+	onTitleBar    func(win *mygo.Window, tb titleBarPayload)
+	onDoubleClick func(win *mygo.Window)
 }
 
 func (p *piHostService) Message(ctx context.Context, raw any) {
@@ -749,4 +868,12 @@ func (p *piHostService) TitleBar(ctx context.Context, tb titleBarPayload) {
 	}
 	win := mygo.CallerWindow(ctx)
 	p.onTitleBar(win, tb)
+}
+
+func (p *piHostService) DoubleClickZoom(ctx context.Context) {
+	if p.onDoubleClick == nil {
+		return
+	}
+	win := mygo.CallerWindow(ctx)
+	p.onDoubleClick(win)
 }

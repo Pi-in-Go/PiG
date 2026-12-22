@@ -53,7 +53,12 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 			btn.className = "pg-tr-gap-btn";
 			btn.dataset.transcriptGap = "";
 			btn.textContent = `${msg.gap} (${row.count})`;
-			btn.addEventListener("click", () => row.onLoad?.());
+			if (row.onLoad) {
+				btn.addEventListener("click", () => row.onLoad?.());
+			} else {
+				btn.disabled = true;
+				btn.title = "History loader unavailable";
+			}
 			return btn;
 		}
 		case "user": {
@@ -136,10 +141,20 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 			const label = row.steps.length > 0 ? msg.stepsCount(row.steps.length) : msg.working;
 			const extra = row.elapsedSec !== undefined ? ` · ${formatElapsed(row.elapsedSec)}` : "";
 			btn.textContent = `${label}${extra}`;
-			btn.addEventListener("click", () => {
-				const firstStep = row.steps[0]?.id ?? row.key;
-				ctx.onOpenSteps?.({ conversation: ctx.conversation, run: row.key, step: firstStep });
-			});
+			if (ctx.onOpenSteps) {
+				btn.addEventListener("click", () => {
+					const firstStep = row.steps[0]?.id ?? row.key;
+					ctx.onOpenSteps?.({
+						conversation: ctx.conversation,
+						run: row.key,
+						step: firstStep,
+						steps: row.steps,
+					});
+				});
+			} else {
+				btn.disabled = true;
+				btn.title = "Steps panel unavailable";
+			}
 			return btn;
 		}
 		case "working": {

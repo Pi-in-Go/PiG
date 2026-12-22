@@ -63,18 +63,28 @@ export function renderTourStage(
 
   const applyState = (next: TourState) => {
     if (disposed) return;
+    // Repainting replaces the focused button. Keep keyboard navigation inside
+    // the tour and keep repeated Next/Previous activations on the same control.
+    const focused = document.activeElement;
     state = next;
     opts.onStepChange?.(state);
     paint();
+    const target = next.status !== "active" ? "[data-tour-restart]"
+      : focused?.hasAttribute("data-stage-region") ? `[data-stage-region="${TOUR_STEPS[next.index]!.region}"]`
+      : focused?.hasAttribute("data-tour-dot") ? `[data-tour-dot="${next.index}"]`
+      : focused?.hasAttribute("data-tour-prev") && next.index > 0 ? "[data-tour-prev]"
+      : "[data-tour-next]";
+    root.querySelector<HTMLButtonElement>(target)?.focus();
   };
 
   const onKeyDown = (ev: Event) => {
     if (disposed) return;
     const kev = ev as KeyboardEvent;
-    if (isTextInputTarget(kev.target)) return;
+    if (kev.altKey || kev.ctrlKey || kev.metaKey || isTextInputTarget(kev.target)) return;
     const res = handleTourKey(state, String(kev.key || ""));
     if (!res.handled) return;
-    if (typeof kev.preventDefault === "function") kev.preventDefault();
+    kev.preventDefault();
+    kev.stopPropagation();
     applyState(res.state);
   };
 
@@ -114,6 +124,7 @@ export function renderTourStage(
         () => applyState(goToStep(state, i)),
       );
       dot.setAttribute("role", "tab");
+      dot.tabIndex = active ? 0 : -1;
       dot.setAttribute("data-tour-dot", String(i));
       dot.setAttribute("aria-label", `Step ${i + 1}: ${step.title}`);
       if (active) {
@@ -136,6 +147,7 @@ export function renderTourStage(
     if (state.status === "active") {
       const counter = el("span", "onb-pill onb-pill-muted", `Step ${state.index + 1} of ${state.total}`);
       counter.setAttribute("data-tour-counter", "true");
+      counter.setAttribute("role", "status");
       titleWrap.append(counter);
     }
 
@@ -146,14 +158,10 @@ export function renderTourStage(
       });
       skipBtn.setAttribute("data-tour-skip", "true");
       topActions.append(skipBtn);
+      header.append(titleWrap, topActions);
     } else {
-      const restartBtn = btn(onboardingMessages.tourRestart, "onb-btn onb-btn-sm", () => {
-        applyState(restartTour(state));
-      });
-      restartBtn.setAttribute("data-tour-restart", "true");
-      topActions.append(restartBtn);
+      header.append(titleWrap);
     }
-    header.append(titleWrap, topActions);
 
     if (state.status !== "active") {
       const isSkipped = state.status === "skipped";

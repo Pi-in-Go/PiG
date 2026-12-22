@@ -412,10 +412,19 @@ export function openCreateInviteSheet({ placeName, onCreate, onClose, mount }: C
             data: { "data-things-invite-copy": "" },
           });
           copyBtn.addEventListener("click", () => {
-            if (validUrl && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-              void navigator.clipboard.writeText(validUrl).catch(() => {});
-              copyBtn.textContent = "Copied";
+            if (!validUrl) return;
+            if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+              void navigator.clipboard.writeText(validUrl).then(
+                () => {
+                  copyBtn.textContent = "Copied";
+                },
+                () => {
+                  copyBtn.textContent = "Select link above";
+                }
+              );
+              return;
             }
+            copyBtn.textContent = "Select link above";
           });
           const doneBtn = el("button", {
             className: "pt-btn pt-btn-primary",

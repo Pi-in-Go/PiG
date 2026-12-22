@@ -280,6 +280,13 @@ export function PickRow<V extends string = string>({
       return;
     }
     menu = el("div", { className: "pt-pick-menu", role: "listbox", data: { "data-pick-sheet": "" } });
+    menu.addEventListener("keydown", (ev) => {
+      if ((ev as KeyboardEvent).key === "Escape") {
+        ev.stopPropagation();
+        closeMenu();
+        trigger.focus();
+      }
+    });
     for (const opt of options) {
       const btn = el(
         "button",

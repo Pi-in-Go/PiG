@@ -232,6 +232,12 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
           // Ignore malformed frame payloads.
         }
       };
+      ws.onerror = () => {
+        if (activeViewId === terminalId) {
+          connection = "disconnected";
+          activeView?.setConnectionState("disconnected");
+        }
+      };
       ws.onclose = () => {
         sockets.delete(terminalId);
         rows = rows.map((r) =>
@@ -420,23 +426,36 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
     if (disposed) return;
     const state = shell.getState();
     const cwd = state.activeSession?.cwd || state.cwd || "";
-    const listed = await shell.listTerminals();
-    if (!listed.supported) {
+    try {
+      const listed = await shell.listTerminals();
+      if (disposed) return;
+      errorText = undefined;
+      if (!listed.supported) {
+        where = {
+          kind: "disabled",
+          reason: listed.reason || MESSAGES.remoteDisabled,
+        };
+        rows = [];
+        render();
+        return;
+      }
+      where = cwd ? { kind: "somewhere", cwd } : { kind: "nowhere" };
+      rows = listed.terminals.map(toRow);
+      if (!wantedId && rows.length > 0) {
+        wantedId = shownOf(rows, undefined)?.terminal;
+      }
+      await fetchSnapshot();
+      render();
+    } catch (err: any) {
+      if (disposed) return;
+      errorText = String(err?.message || err || MESSAGES.remoteDisabled);
       where = {
         kind: "disabled",
-        reason: listed.reason || MESSAGES.remoteDisabled,
+        reason: errorText,
       };
       rows = [];
       render();
-      return;
     }
-    where = cwd ? { kind: "somewhere", cwd } : { kind: "nowhere" };
-    rows = listed.terminals.map(toRow);
-    if (!wantedId && rows.length > 0) {
-      wantedId = shownOf(rows, undefined)?.terminal;
-    }
-    await fetchSnapshot();
-    render();
   }
 
   function renderBusySheet(): HTMLElement | null {
@@ -524,7 +543,15 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
         role: "alert",
         "data-terminals-error": "",
       });
-      errEl.textContent = errorText;
+      const errSpan = el("span");
+      errSpan.textContent = errorText;
+      const retryBtn = el("button", "pgt-btn pgt-btn-ghost", {
+        type: "button",
+        "data-terminals-retry": "",
+      });
+      retryBtn.textContent = "Retry";
+      retryBtn.addEventListener("click", () => void refresh());
+      errEl.append(errSpan, retryBtn);
       main.append(errEl);
     }
 

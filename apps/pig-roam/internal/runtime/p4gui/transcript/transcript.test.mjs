@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+mock.module("@pig-roam/app/v1/web", () => ({
+	defineFacet: (setup) => ({ setup }),
+}));
 import { createTestDOM } from "../dom_test_helper.mjs";
 import { createAnswerMarkdown } from "./answer-markdown.ts";
 import { createAttachDropZone } from "./attach-drop.ts";
@@ -1060,5 +1063,129 @@ describe("post-v1.10.0 UX upgrades", () => {
 		expect(msg.used("fetch", 2, "first")).toBe("Used fetch 2 times");
 		expect(msg.used("fetch", 2, "later")).toBe("used fetch 2 times");
 		expect(msg.joined(["A", "B", "C"])).toBe("A, B, and C");
+	});
+
+	test("built-in composer model picker fetches /api/models, calls setModel, and handles 401/unavailable", async () => {
+		// 1. Disabled when no model source or callback exists
+		const bareComp = createSessionComposer({ where: "s1" });
+		const bareBtn = bareComp.el.querySelector("[data-composer-model-picker]");
+		expect(bareBtn.disabled).toBe(true);
+		bareComp.dispose();
+
+		// 2. Built-in picker fetches /api/models and selects model via shell.setModel
+		const chosen = [];
+		let failAuth = false;
+		const comp = createSessionComposer({
+			where: "s1",
+			shell: {
+				getState: () => ({ activeModel: "gpt-a", cwd: "/repo" }),
+				setModel: (id) => chosen.push(id),
+				apiFetch: async (path) => {
+					if (failAuth) {
+						const err = new Error("Unauthorized");
+						err.status = 401;
+						throw err;
+					}
+					if (path === "/api/models") {
+						return {
+							models: [
+								{ id: "gpt-a", name: "GPT A" },
+								{ id: "claude-b", name: "Claude B" },
+							],
+						};
+					}
+					return {};
+				},
+			},
+		});
+		document.body.appendChild(comp.el);
+		const modelBtn = comp.el.querySelector("[data-composer-model-picker]");
+		expect(modelBtn.disabled).toBe(false);
+		modelBtn.click();
+		await new Promise((r) => setTimeout(r, 15));
+		const opt = comp.el.querySelector('[data-composer-model-option="claude-b"]');
+		expect(opt).not.toBeNull();
+		opt.click();
+		expect(chosen).toEqual(["claude-b"]);
+		expect(modelBtn.textContent).toBe("Claude B");
+
+		// 3. 401 fails closed on composer
+		failAuth = true;
+		modelBtn.click();
+		await new Promise((r) => setTimeout(r, 15));
+		expect(comp.textarea.disabled).toBe(true);
+		comp.dispose();
+	});
+
+	test("transcript web facet wires activity->stepsView, read-at, and marker entry loading", async () => {
+		const facetMod = await import("./web.ts");
+		const facet = facetMod.default;
+		const views = new Map();
+		const requests = [];
+		const shell = {
+			pluginAssetUrl: (pkg, asset) => `/plugins/${pkg}/assets/${asset}`,
+			getState: () => ({
+				activeDurableId: "conv-42",
+				activeModel: "m1",
+				messages: [
+					{
+						id: "msg-1",
+						role: "assistant",
+						content: "Done.",
+						toolCalls: [{ id: "tc-1", name: "bash", input: "ls", output: "ok", status: "done" }],
+					},
+					{
+						id: "msg-2",
+						kind: "compaction",
+						role: "system",
+						content: "",
+					},
+				],
+			}),
+			subscribe: () => () => {},
+			apiFetch: async (path, opts) => {
+				requests.push({ path, opts });
+				if (path === "/api/durable/conversations/conv-42/entries") {
+					return { entries: [{ id: "e1", summary: "Compacted summary text" }] };
+				}
+				return { ok: true };
+			},
+		};
+		const host = {
+			shell,
+			registerView: (spec) => {
+				views.set(spec.id, spec);
+				return () => {};
+			},
+			registerToolCard: () => () => {},
+			registerTranscriptHeaderExt: () => () => {},
+			registerComposerExt: () => () => {},
+			registerPaletteAction: () => () => {},
+			registerShortcutHelp: () => () => {},
+		};
+		const disposeFacet = facet.setup(host);
+
+		const sessEl = document.createElement("div");
+		const stepsEl = document.createElement("div");
+		const dSess = views.get("gui-transcript-session").render(sessEl, { shell, state: shell.getState() });
+		const dSteps = views.get("gui-transcript-steps").render(stepsEl, { shell, state: shell.getState() });
+
+		// Clicking activity row populates StepsView with real steps
+		const actBtn = sessEl.querySelector("[data-transcript-activity]");
+		expect(actBtn).not.toBeNull();
+		actBtn.click();
+		expect(stepsEl.querySelector("[data-transcript-steps]").textContent).toContain("bash");
+
+		// Clicking compaction marker fetches entries and renders summary in MarkerSheet
+		const markerBtn = sessEl.querySelector('[data-marker-open="compaction"]');
+		expect(markerBtn).not.toBeNull();
+		markerBtn.click();
+		await new Promise((r) => setTimeout(r, 15));
+		expect(requests.some((r) => r.path === "/api/durable/conversations/conv-42/entries")).toBe(true);
+		expect(sessEl.querySelector("[data-transcript-context-sheet]").textContent).toContain("Compacted summary text");
+
+		dSess?.();
+		dSteps?.();
+		disposeFacet?.();
 	});
 });

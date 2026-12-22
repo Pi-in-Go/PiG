@@ -38,11 +38,16 @@ var (
 		"OPENROUTER_API_KEY",
 	}
 
-	// runtimeVaults maps each active *Runtime to its lazily opened Chord-backed
-	// secrets.NamedVault, avoiding edits to Runtime's struct in runtime.go.
-	runtimeVaultsMu sync.Mutex
-	runtimeVaults   = map[*Runtime]*secrets.NamedVault{}
+	// runtimeVaultSlots maps each active *Runtime to a serialized lazy-open slot
+	// for its Chord-backed secrets.NamedVault, avoiding edits to Runtime's struct in runtime.go.
+	runtimeVaultsMu   sync.Mutex
+	runtimeVaultSlots = map[*Runtime]*runtimeVaultSlot{}
 )
+
+type runtimeVaultSlot struct {
+	mu    sync.Mutex
+	vault *secrets.NamedVault
+}
 
 // SecretMeta is the non-secret metadata returned by ListSecrets and SetSecret.
 // It never contains plaintext secret values.
@@ -192,11 +197,18 @@ func (r *Runtime) openOrGetSecretsVault(ctx context.Context) (*secrets.NamedVaul
 		return nil, errors.New("runtime data directory is unavailable")
 	}
 	runtimeVaultsMu.Lock()
-	if v, ok := runtimeVaults[r]; ok {
-		runtimeVaultsMu.Unlock()
-		return v, nil
+	slot, ok := runtimeVaultSlots[r]
+	if !ok {
+		slot = &runtimeVaultSlot{}
+		runtimeVaultSlots[r] = slot
 	}
 	runtimeVaultsMu.Unlock()
+
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	if slot.vault != nil {
+		return slot.vault, nil
+	}
 
 	if ctx == nil {
 		ctx = context.Background()
@@ -209,15 +221,7 @@ func (r *Runtime) openOrGetSecretsVault(ctx context.Context) (*secrets.NamedVaul
 		_ = v.Close(ctx)
 		return nil, err
 	}
-
-	runtimeVaultsMu.Lock()
-	if existing, ok := runtimeVaults[r]; ok {
-		runtimeVaultsMu.Unlock()
-		_ = v.Close(ctx)
-		return existing, nil
-	}
-	runtimeVaults[r] = v
-	runtimeVaultsMu.Unlock()
+	slot.vault = v
 	return v, nil
 }
 
@@ -228,10 +232,17 @@ func (r *Runtime) CloseSecretsVault(ctx context.Context) error {
 		return nil
 	}
 	runtimeVaultsMu.Lock()
-	v, ok := runtimeVaults[r]
-	delete(runtimeVaults, r)
+	slot, ok := runtimeVaultSlots[r]
+	delete(runtimeVaultSlots, r)
 	runtimeVaultsMu.Unlock()
-	if !ok || v == nil {
+	if !ok || slot == nil {
+		return nil
+	}
+	slot.mu.Lock()
+	v := slot.vault
+	slot.vault = nil
+	slot.mu.Unlock()
+	if v == nil {
 		return nil
 	}
 	return v.Close(ctx)

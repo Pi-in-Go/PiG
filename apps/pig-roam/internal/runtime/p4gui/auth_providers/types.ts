@@ -61,6 +61,23 @@ export interface DetectedProviderEnv {
   readonly configured: boolean;
 }
 
+export interface OAuthFlowMethod {
+  readonly method: "oauth" | "apiKey" | string;
+  readonly label: string;
+}
+
+export interface OAuthProviderFlow {
+  readonly id: string;
+  readonly name: string;
+  readonly methods: readonly OAuthFlowMethod[];
+  readonly signedIn: boolean;
+  readonly source: "vault" | "env" | "none" | string;
+}
+
+export interface OAuthFlowsResponse {
+  readonly providers: readonly OAuthProviderFlow[];
+}
+
 export interface SecretMeta {
   readonly key: string;
   readonly maskedValue: string;

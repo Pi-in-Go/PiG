@@ -65,8 +65,8 @@ export interface SettingsViewOptions {
   inheritThings?: boolean;
   manage?: readonly SettingsManage[];
   onBack?: () => void;
-  onChangeOpensWith?: (next: string) => void;
-  onChangeInheritThings?: (next: boolean) => void;
+  onChangeOpensWith?: (next: string) => Promise<void> | void;
+  onChangeInheritThings?: (next: boolean) => Promise<void> | void;
   onRename?: (nextName: string) => Promise<void> | void;
 }
 
@@ -158,10 +158,15 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
       sel.appendChild(opt);
     }
     sel.value = opts.opensWith || "coding";
+    const owStatus = el("span", { className: "pgc-muted pgc-settings-status" });
     sel.addEventListener("change", () => {
-      opts.onChangeOpensWith?.(sel.value);
+      if (!opts.onChangeOpensWith) return;
+      owStatus.textContent = "";
+      Promise.resolve(opts.onChangeOpensWith(sel.value)).catch((err: any) => {
+        owStatus.textContent = String(err?.message || err || "Failed to update.");
+      });
     });
-    row.append(lbl, sel);
+    row.append(lbl, sel, owStatus);
     list.appendChild(row);
   }
 
@@ -175,11 +180,17 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
       attrs: { type: "checkbox", "aria-label": MSG.inheritThings },
       dataset: { codingInheritThings: "" },
     });
+    const inhStatus = el("span", { className: "pgc-muted pgc-settings-status" });
     chk.checked = opts.inheritThings !== false;
     chk.addEventListener("change", () => {
-      opts.onChangeInheritThings?.(chk.checked);
+      if (!opts.onChangeInheritThings) return;
+      inhStatus.textContent = "";
+      Promise.resolve(opts.onChangeInheritThings(chk.checked)).catch((err: any) => {
+        chk.checked = !chk.checked;
+        inhStatus.textContent = String(err?.message || err || "Failed to update.");
+      });
     });
-    row.append(lbl, chk);
+    row.append(lbl, chk, inhStatus);
     list.appendChild(row);
   }
 

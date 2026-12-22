@@ -245,6 +245,7 @@ export interface StepsSpot {
 	readonly conversation: string;
 	readonly run: string;
 	readonly step?: string;
+	readonly steps?: readonly StepItem[];
 }
 
 export interface ComposerPartButton {
@@ -319,6 +320,7 @@ export interface TranscriptShellStateLike {
 	readonly activeDurableId?: string | null;
 	readonly activeRunId?: string | null;
 	readonly activeModel?: string;
+	readonly models?: readonly { readonly id: string; readonly name?: string }[];
 	readonly cwd?: string;
 	readonly streaming?: boolean;
 	readonly canSend?: boolean;
@@ -347,6 +349,9 @@ export interface TranscriptShellLike {
 	): Promise<void>;
 	steerRun?(runId: string, text: string, mode?: "steer" | "queue" | "interrupt"): Promise<void>;
 	stopRun?(runId?: string): Promise<void>;
+	setModel?(modelId: string): void;
+	apiFetch?<T = any>(path: string, opts?: RequestInit): Promise<T>;
+	selectFile?(relPath: string): Promise<void>;
 	uploadAttachment?(
 		file: File,
 		opts?: { onProgress?: (pct: number) => void },

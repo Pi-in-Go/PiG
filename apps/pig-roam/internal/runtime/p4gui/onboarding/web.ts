@@ -1,10 +1,9 @@
 // @pig-roam/gui-onboarding web facet entrypoint.
-// Ports upstream onboarding ("Build your PiG Roam" readiness checklist + "Show me around" guided tour)
-// into strict-CSP pure-DOM modules.
-// Registers ONLY in slot: "inspector" (orders 68-69) and coding inspector tab "gui-onboarding".
+// The Home floor, readiness checklist and guided tour share the same setup panels.
 
 import { defineFacet, type FacetHost } from "@pig-roam/app/v1/web";
 import { createOnboardingApi } from "./api_client.ts";
+import { openRoamPanel, renderHome } from "./home.ts";
 import { onboardingMessages } from "./messages.ts";
 import { renderReadinessPanel } from "./readiness.ts";
 import { renderShowAroundChip, renderTourStage } from "./tour_stage.ts";
@@ -76,6 +75,22 @@ export default defineFacet((host: FacetHost) => {
   const disposers: Array<() => void> = [];
 
   disposers.push(
+    host.registerView({
+      id: "roam-home",
+      slot: "floor",
+      title: "Home",
+      render(container, ctx) {
+        return renderHome(container, ctx?.shell ?? host.shell);
+      },
+    }),
+  );
+
+  const openSetup = (viewId: string) => {
+    if (document.querySelector(".roam-frame")) openRoamPanel(viewId);
+    else shell.setState?.({ activeInspectorTab: PLUGIN_ID });
+  };
+
+  disposers.push(
     host.registerCodingInspectorTab({
       id: PLUGIN_ID,
       label: onboardingMessages.tabLabel,
@@ -96,9 +111,7 @@ export default defineFacet((host: FacetHost) => {
         const s = (ctx?.shell ?? shell) as ShellLike;
         return renderReadinessPanel(container, s, {
           api: createOnboardingApi(s),
-          onStartTour: () => {
-            s.setState?.({ activeInspectorTab: PLUGIN_ID });
-          },
+          onStartTour: () => openSetup("gui-onboarding-tour"),
         });
       },
     }),
@@ -113,9 +126,7 @@ export default defineFacet((host: FacetHost) => {
       render(container, ctx) {
         const s = (ctx?.shell ?? shell) as ShellLike;
         return renderTourStage(container, s, {
-          onOpenChecklist: () => {
-            s.setState?.({ activeInspectorTab: PLUGIN_ID });
-          },
+          onOpenChecklist: () => openSetup("gui-onboarding-checklist"),
         });
       },
     }),
@@ -128,9 +139,7 @@ export default defineFacet((host: FacetHost) => {
         label: onboardingMessages.paletteOpenChecklist,
         category: onboardingMessages.tabLabel,
         keywords: "onboarding setup build pig roam pig-roam readiness checklist",
-        run: () => {
-          shell.setState?.({ activeInspectorTab: PLUGIN_ID });
-        },
+        run: () => openSetup("gui-onboarding-checklist"),
       }),
     );
     disposers.push(
@@ -139,9 +148,7 @@ export default defineFacet((host: FacetHost) => {
         label: onboardingMessages.paletteStartTour,
         category: onboardingMessages.tabLabel,
         keywords: "tour show me around walkthrough guide shortcuts",
-        run: () => {
-          shell.setState?.({ activeInspectorTab: PLUGIN_ID });
-        },
+        run: () => openSetup("gui-onboarding-tour"),
       }),
     );
   }

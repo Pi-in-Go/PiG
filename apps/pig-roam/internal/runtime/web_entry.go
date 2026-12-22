@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	_ "embed"
 	"fmt"
+	"html"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,10 +54,27 @@ func writeFileIfChanged(path string, data []byte, perm os.FileMode) error {
 
 func renderPiggyWebPage(nonce string, assets nodesurfaces.PageAssets) string {
 	var b strings.Builder
-	b.WriteString(`<!doctype html><html lang="en" data-theme="dark"><head>`)
+	b.WriteString(`<!doctype html><html lang="en"><head>`)
 	b.WriteString(`<meta charset="utf-8">`)
 	b.WriteString(`<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`)
-	b.WriteString(`<meta name="theme-color" content="#101c1a">`)
+	b.WriteString(`<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101c1a">
+<script nonce="` + html.EscapeString(nonce) + `">(() => {
+  let choice;
+  try { choice = localStorage.getItem("pig-roam.theme"); } catch {}
+  const root = document.documentElement;
+  if (choice !== "light" && choice !== "dark") {
+    root.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return;
+  }
+  root.dataset.theme = root.dataset.colorScheme = choice;
+  const color = document.createElement("meta");
+  color.name = "theme-color";
+  color.content = choice === "dark" ? "#101c1a" : "#ffffff";
+  color.setAttribute("data-chosen-theme-color", "");
+  document.head.prepend(color);
+})();</script>`)
 	b.WriteString(`<title>PiG Roam</title>`)
 	b.WriteString(`<link rel="icon" type="image/png" href="/logo.png">`)
 	b.WriteString(`<!-- PiG Brand Tokens: #101c1a / #25c99b -->`)
@@ -64,7 +83,7 @@ func renderPiggyWebPage(nonce string, assets nodesurfaces.PageAssets) string {
 	return b.String()
 }
 
-const defaultPiggyCoreWebTS = `import { defineFacet, escapeHtml } from "@pig-roam/app/v1/web";
+const defaultPiggyCoreWebTS = `import { defineFacet } from "@pig-roam/app/v1/web";
 
 export default defineFacet(({ registerView }) => {
 	registerView({
@@ -76,108 +95,23 @@ export default defineFacet(({ registerView }) => {
 			const active = state.runtime?.chordActive ? "Chord Live" : "Standby";
 			const plugins = Array.isArray(state.runtime?.plugins) ? state.runtime.plugins.length : 0;
 			const dirty = Array.isArray(state.runtime?.dirtyPlugins) ? state.runtime.dirtyPlugins.length : 0;
-			el.innerHTML = '<span class="pg-pill pg-pill-accent">' + escapeHtml(active) + '</span>' +
-				'<span class="pg-pill">' + plugins + ' plugins' + (dirty > 0 ? ' · ' + dirty + ' dirty' : '') + '</span>';
+			const status = document.createElement("span");
+			status.className = "pg-pill pg-pill-accent";
+			status.textContent = active;
+			const count = document.createElement("span");
+			count.className = "pg-pill";
+			count.textContent = plugins + " plugins" + (dirty > 0 ? " · " + dirty + " dirty" : "");
+			el.replaceChildren(status, count);
 		},
 	});
 });
 `
 
-const piggyWebTokensCSS = `/* Official PiG Brand Tokens (pig.dark / pig.light) */
-:root,
-[data-theme="dark"] {
-  color-scheme: dark;
-  --pg-bg: #101c1a;
-  --pg-surface: #172824;
-  --pg-surface-2: #1d342b;
-  --pg-border: #30463e;
-  --pg-text: #e8f4f0;
-  --pg-text-muted: #a0b5ac;
-  --pg-accent: #25c99b;
-  --pg-accent-fg: #101c1a;
-  --pg-danger: #f4948c;
-  --pg-warn: #f0c674;
-  --pg-radius: 10px;
-  --pg-font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-  --pg-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --sans: var(--pg-font-sans);
-  --mono: var(--pg-font-mono);
-  /* Standard aliases used by @pig-roam/* apps/p4 plugins */
-  --bg: #101c1a;
-  --bg-elev: #172824;
-  --bg-panel: #172824;
-  --bg-hover: #1d342b;
-  --border: #30463e;
-  --text: #e8f4f0;
-  --text-muted: #a0b5ac;
-  --text-dim: #7f958c;
-  --accent: #25c99b;
-  --on-accent: #101c1a;
-  --accent-soft: rgba(37, 201, 155, 0.16);
-  --ok: #7fe0bf;
-  --warn: #f0c674;
-  --err: #f4948c;
-  --diff-add-bg: #12342a;
-  --diff-add-fg: #7fe0bf;
-  --diff-del-bg: #3a2220;
-  --diff-del-fg: #f4a19a;
-  --diff-hunk-fg: #8fbaff;
-}
+//go:embed roam_theme.css
+var roamThemeCSS string
 
-[data-theme="light"] {
-  color-scheme: light;
-  --pg-bg: #ffffff;
-  --pg-surface: #eef4f1;
-  --pg-surface-2: #e2ede8;
-  --pg-border: #dce5e0;
-  --pg-text: #18302c;
-  --pg-text-muted: #52645e;
-  --pg-accent: #008567;
-  --pg-accent-fg: #ffffff;
-  --pg-danger: #b3261e;
-  --pg-warn: #8a5a00;
-  --bg: #ffffff;
-  --bg-elev: #eef4f1;
-  --bg-panel: #f3f7f5;
-  --bg-hover: #e4eee9;
-  --border: #dce5e0;
-  --text: #18302c;
-  --text-muted: #52645e;
-  --text-dim: #6f827b;
-  --sans: var(--pg-font-sans);
-  --mono: var(--pg-font-mono);
-  --accent: #008567;
-  --on-accent: #ffffff;
-  --accent-soft: rgba(0, 133, 103, 0.12);
-  --ok: #0b6b50;
-  --warn: #8a5a00;
-  --err: #b3261e;
-  --diff-add-bg: #e1f4ec;
-  --diff-add-fg: #0b6b50;
-  --diff-del-bg: #fde7e6;
-  --diff-del-fg: #a8302a;
-  --diff-hunk-fg: #1f55b3;
-}
-* { box-sizing: border-box; }
-html, body {
-  margin: 0;
-  padding: 0;
-  height: 100%;
-  background: var(--pg-bg);
-  color: var(--pg-text);
-  font-family: var(--pg-font-sans);
-  font-size: 14px;
-  line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-}
-
-#pig-roam-root {
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
+var piggyWebTokensCSS = roamThemeCSS + `
+@layer roam-legacy {
 .pg-shell {
   display: flex;
   flex-direction: column;
@@ -1070,38 +1004,38 @@ html, body {
   .pg-sidebar, .pg-inspector { display: none; }
 }
 @media (max-width: 768px) {
-  .pig-roam-chrome-bar {
+  .pg-shell .pig-roam-chrome-bar {
     min-height: 64px !important;
     height: 64px !important;
     padding-left: 12px !important;
     padding-right: 12px !important;
     gap: 6px !important;
   }
-  .pig-roam-chrome-bar [data-connection="connected"],
-  .pig-roam-chrome-bar [data-pig-roam-apply-pill],
-  .pig-roam-chrome-bar [data-pig-roam-inspector-btn],
-  .pig-roam-chrome-bar .pig-roam-chrome-toolbar-slot,
-  .pig-roam-chrome-bar .pig-roam-mobile-toggle,
-  .pig-roam-chrome-bar .pig-roam-breadcrumb > *:not(.pig-roam-session-badge) {
+  .pg-shell .pig-roam-chrome-bar [data-connection="connected"],
+  .pg-shell .pig-roam-chrome-bar [data-pig-roam-apply-pill],
+  .pg-shell .pig-roam-chrome-bar [data-pig-roam-inspector-btn],
+  .pg-shell .pig-roam-chrome-bar .pig-roam-chrome-toolbar-slot,
+  .pg-shell .pig-roam-chrome-bar .pig-roam-mobile-toggle,
+  .pg-shell .pig-roam-chrome-bar .pig-roam-breadcrumb > *:not(.pig-roam-session-badge) {
     display: none !important;
   }
-  .pig-roam-chrome-bar .pig-roam-breadcrumb {
+  .pg-shell .pig-roam-chrome-bar .pig-roam-breadcrumb {
     display: flex !important;
     flex: 1 !important;
     min-width: 0 !important;
   }
-  .pig-roam-chrome-bar .pig-roam-session-badge {
+  .pg-shell .pig-roam-chrome-bar .pig-roam-session-badge {
     max-width: 100% !important;
     font-size: 15px !important;
     min-height: 44px !important;
   }
-  .pig-roam-chrome-bar nav[aria-label="App switcher"] {
+  .pg-shell .pig-roam-chrome-bar nav[aria-label="App switcher"] {
     display: none !important;
   }
-  .pig-roam-chrome-bar [data-pig-roam-brand] {
+  .pg-shell .pig-roam-chrome-bar [data-pig-roam-brand] {
     flex-shrink: 0 !important;
   }
-  .pig-roam-chrome-bar [data-pig-roam-brand] span {
+  .pg-shell .pig-roam-chrome-bar [data-pig-roam-brand] span {
     font-size: 14px !important;
   }
   .pg-prose th, .pg-prose td {
@@ -2867,10 +2801,13 @@ details[open] > .pg-things-fold-summary .pg-things-fold-chev {
   flex-direction: row;
   overflow: hidden;
 }
+}
 `
 
 const piggyWebAPITS = `// @pig-roam/app/v1/web — Browser Plugin API for PiG Roam Chord AppWeb.
 export type SlotName =
+  | "frame"
+  | "floor"
   | "chrome"
   | "layout"
   | "home"
@@ -2919,8 +2856,8 @@ export interface DurableConversation {
   forkEntryId?: string;
   cwd?: string;
   entryCount: number;
-  createdAt?: string;
-  updatedAt?: string;
+  createdAt: number;
+  updatedAt: number;
   title?: string;
   active?: boolean;
   archived?: boolean;
@@ -3135,6 +3072,7 @@ export interface ChatMessage {
 export interface ShellState {
   theme: "dark" | "light";
   activeRoute: string;
+  activeInspectorTab?: string;
   activeHarness: string;
   models: ModelInfo[];
   activeModel: string;
@@ -3186,6 +3124,7 @@ export interface ViewContext {
   state: ShellState;
   slot: SlotName;
   pluginName: string;
+  provider?: string;
 }
 
 export interface ViewSpec {
@@ -3575,6 +3514,24 @@ export function createActionError(initialText?: string): ActionErrorHandle {
   return { el: p, set, clear: () => set(null) };
 }
 
+function strokeIcon(size: number, d: string): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(ns, "svg");
+  icon.setAttribute("width", String(size));
+  icon.setAttribute("height", String(size));
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("fill", "none");
+  icon.setAttribute("stroke", "currentColor");
+  icon.setAttribute("stroke-width", "2");
+  icon.setAttribute("stroke-linecap", "round");
+  icon.setAttribute("stroke-linejoin", "round");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", d);
+  icon.append(path);
+  return icon;
+}
+
 export function createNotAvailable(): HTMLElement {
   const root = document.createElement("div");
   root.className = "pg-things-empty";
@@ -3582,7 +3539,7 @@ export function createNotAvailable(): HTMLElement {
   const ill = document.createElement("div");
   ill.className = "pg-things-empty-icon";
   ill.setAttribute("aria-hidden", "true");
-  ill.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+  ill.append(strokeIcon(28, "M7 11V7a5 5 0 0 1 10 0v4M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z"));
   const title = document.createElement("h2");
   title.className = "pg-things-empty-title";
   title.textContent = "Not available";
@@ -3758,7 +3715,7 @@ export function openSheetFrame(opts: SheetFrameOptions): SheetFrameHandle {
   closeBtn.className = "pg-sheet-close";
   closeBtn.dataset.sheetClose = "";
   closeBtn.setAttribute("aria-label", "Close");
-  closeBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  closeBtn.append(strokeIcon(16, "M18 6 6 18M6 6l12 12"));
 
   const body = document.createElement("div");
   body.className = "pg-sheet-body";
@@ -4696,12 +4653,12 @@ export function mountHostedView(
 ): () => void {
   let disposed = false;
   let innerCleanup: (() => void) | undefined;
-  container.innerHTML = "";
+  container.replaceChildren();
   container.dataset.thingsHostedView = props.view;
   void (async () => {
     const pick = await resolveViewOrder(props.target, { where: "tab", asked: props.view });
     if (disposed) return;
-    container.innerHTML = "";
+    container.replaceChildren();
     if (pick.kind === "view" && pick.entry.view === props.view) {
       const route = createHostedRoute(pick.entry.route, props.piece, props.onPiece);
       const renderProps: HostedViewRenderProps = {
@@ -4990,7 +4947,7 @@ export class PageViewController {
     this._keptKey = "";
     try { this._cleanup?.(); } catch {}
     this._cleanup = undefined;
-    this._container.innerHTML = "";
+    this._container.replaceChildren();
   }
 }
 
@@ -5131,7 +5088,7 @@ export function openManageDialog(opts: {
       const snap = await fetchPage(0, 0, false);
       if (disposed || !snap) return;
       const renderContent = () => {
-        body.innerHTML = "";
+        body.replaceChildren();
         const head = document.createElement("div");
         head.className = "pg-things-btn-row";
         if (snap.canHide) {
@@ -5290,7 +5247,7 @@ export function openManageDialog(opts: {
       renderContent();
     } catch (e: any) {
       if (disposed) return;
-      body.innerHTML = "";
+      body.replaceChildren();
       if (e?.status === 403 || e?.status === 404) {
         body.append(createNotAvailable());
       } else {
@@ -5316,7 +5273,7 @@ export function toggledCellValue(local: "none" | "given" | "withheld", others: b
 
 // Upstream: apps/p4/plugins/chrome/me-page.tsx:32-144 (MePage).
 export function renderMePage(container: HTMLElement): () => void {
-  container.innerHTML = "";
+  container.replaceChildren();
   const root = document.createElement("div");
   root.className = "pg-me-page";
   root.dataset.me = "";
@@ -5329,7 +5286,7 @@ export function renderMePage(container: HTMLElement): () => void {
 
   const render = () => {
     if (disposed) return;
-    root.innerHTML = "";
+    root.replaceChildren();
     const me = pageData?.me;
     const head = document.createElement("header");
     head.className = "pg-me-head";
@@ -5748,7 +5705,7 @@ export function createPartyPicker(opts: {
   });
 
   const renderRows = (rows: readonly PartyPickerRow[], showMore: boolean) => {
-    listHost.innerHTML = "";
+    listHost.replaceChildren();
     const ul = document.createElement("ul");
     ul.className = "pg-things-rows";
     ul.dataset.thingsRows = "picker-" + opts.purpose;
@@ -5882,7 +5839,7 @@ export function openPersonViewSheet(workspace: string, person: string, triggerEl
         apiFetch<any>("/api/me/sign-ins").catch(() => null),
       ]);
       if (disposed) return;
-      wrap.innerHTML = "";
+      wrap.replaceChildren();
       if (!loc || loc.kind !== "ready" || loc.placement !== "people" || !loc.partyRow) {
         wrap.append(createNotAvailable());
         return;
@@ -6031,7 +5988,7 @@ export function openGroupViewSheet(workspace: string, group: string, triggerEl?:
       if (workspace) qs.set("workspace", workspace);
       const loc = await apiFetch<any>("/api/things/locate?" + qs.toString());
       if (disposed) return;
-      wrap.innerHTML = "";
+      wrap.replaceChildren();
       if (!loc || loc.kind !== "ready" || ((loc.placement !== "people" || !loc.partyRow) && (loc.placement !== "group" || !loc.groupRow))) {
         wrap.append(createNotAvailable());
         return;
@@ -6333,7 +6290,7 @@ export function openAddThingSheet(opts: {
 
   const render = () => {
     if (disposed) return;
-    body.innerHTML = "";
+    body.replaceChildren();
     if (!wsData) return;
     const wsId = String(wsData.info?.workspace || opts.workspace || "");
     const hasLink = Boolean(wsData.link);
@@ -6543,7 +6500,7 @@ export function openAddThingSheet(opts: {
     wsKindsMap: Record<string, any>,
     hasLink: boolean
   ) => {
-    host.innerHTML = "";
+    host.replaceChildren();
     if (part === "link" && hasLink) {
       if (linkableErr) {
         const e = createActionError(linkableErr);
@@ -6760,7 +6717,7 @@ export function openSettingsSheet(opts: {
       if (det.open) {
         if (fields.childElementCount === 0) mount(fields);
       } else {
-        fields.innerHTML = "";
+        fields.replaceChildren();
       }
     };
     sync();
@@ -6780,7 +6737,7 @@ export function openSettingsSheet(opts: {
     cWrap.className = "pg-things-fields";
     let cSheet: SheetFrameHandle | null = null;
     const renderConfirm = () => {
-      cWrap.innerHTML = "";
+      cWrap.replaceChildren();
       cWrap.dataset.thingsConfirm = expect;
       const titleEl = cWrap.closest("[data-sheet-frame]")?.querySelector(".pg-sheet-title");
       if (titleEl) titleEl.textContent = expect === "delete" ? "Delete" : "Remove from here";
@@ -6844,7 +6801,7 @@ export function openSettingsSheet(opts: {
         const qs = wsId ? "?workspace=" + encodeURIComponent(wsId) : "";
         const res = await apiFetch<any>("/api/things/workspaces" + qs);
         if (disposed) return;
-        root.innerHTML = "";
+        root.replaceChildren();
         const info = res?.info;
         if (!info || info.present !== true) {
           root.append(createNotAvailable());
@@ -6887,7 +6844,7 @@ export function openSettingsSheet(opts: {
                 { value: "admin", label: "Super Admin" },
               ];
               const populateOptions = (extra: Array<{ value: string; label: string }>) => {
-                sel.innerHTML = "";
+                sel.replaceChildren();
                 const seen = new Set<string>();
                 for (const vo of [...viewOptions, ...extra]) {
                   if (seen.has(vo.value)) continue;
@@ -7002,7 +6959,7 @@ export function openSettingsSheet(opts: {
         apiFetch<any>("/api/things/workspaces" + (workspace ? "?workspace=" + encodeURIComponent(workspace) : "")),
       ]);
       if (disposed) return;
-      root.innerHTML = "";
+      root.replaceChildren();
       if (!loc || loc.kind !== "ready" || !loc.thingRow) {
         root.append(createNotAvailable());
         return;
@@ -7434,7 +7391,7 @@ export function renderDefaultsSettings(
   ctx: { workspace: string; thing: string; readOnly?: boolean; onChanged?: () => void }
 ): () => void {
   let disposed = false;
-  container.innerHTML = "";
+  container.replaceChildren();
   const loading = document.createElement("div");
   loading.className = "pg-notes-faded";
   loading.textContent = "Loading session defaults…";
@@ -7443,7 +7400,7 @@ export function renderDefaultsSettings(
   void apiFetch<any>("/api/sessions/defaults?workspace=" + encodeURIComponent(ctx.workspace || ""))
     .then((snap) => {
       if (disposed) return;
-      container.innerHTML = "";
+      container.replaceChildren();
       const ro = Boolean(ctx.readOnly || !snap?.canEdit);
       const ui = buildDefaultsFormUI({
         workspace: snap?.workspace || ctx.workspace,
@@ -7467,7 +7424,7 @@ export function renderDefaultsSettings(
     })
     .catch((e: any) => {
       if (disposed) return;
-      container.innerHTML = "";
+      container.replaceChildren();
       container.append(createActionError(e?.message || "Could not load session defaults.").el);
     });
 
@@ -7481,7 +7438,7 @@ export function renderDefaultsMake(
   ctx: { workspace: string; overrides?: string; setInput: (input: any, ready: boolean) => void }
 ): () => void {
   let disposed = false;
-  container.innerHTML = "";
+  container.replaceChildren();
   const wrap = document.createElement("div");
   wrap.dataset.sessionsDefaultsSource = ctx.overrides ? "override" : "nearest";
   const loading = document.createElement("div");
@@ -7493,7 +7450,7 @@ export function renderDefaultsMake(
   void apiFetch<any>("/api/sessions/defaults?workspace=" + encodeURIComponent(ctx.workspace || ""))
     .then((snap) => {
       if (disposed) return;
-      wrap.innerHTML = "";
+      wrap.replaceChildren();
       const initial: SessionDefaultsValue = snap?.defaults || { model: null, location: null, shared: true };
       ctx.setInput({ defaults: initial }, true);
       const ui = buildDefaultsFormUI({
@@ -7510,7 +7467,7 @@ export function renderDefaultsMake(
     })
     .catch(() => {
       if (disposed) return;
-      wrap.innerHTML = "";
+      wrap.replaceChildren();
       const fallback: SessionDefaultsValue = { model: null, location: null, shared: true };
       ctx.setInput({ defaults: fallback }, true);
       const ui = buildDefaultsFormUI({
@@ -7552,7 +7509,7 @@ export function openCodingSettingsScreen(
 
   const load = async () => {
     clearCleanups();
-    wrap.innerHTML = "";
+    wrap.replaceChildren();
     const loadingEl = document.createElement("div");
     loadingEl.className = "pg-notes-faded";
     loadingEl.textContent = "Loading settings…";
@@ -7566,7 +7523,7 @@ export function openCodingSettingsScreen(
         apiFetch<any>("/api/providers").catch(() => null),
       ]);
       if (disposed) return;
-      wrap.innerHTML = "";
+      wrap.replaceChildren();
       const info = wsRes?.info;
       if (!info || info.present !== true) {
         wrap.dataset.codingEmpty = "not-available";
@@ -7858,7 +7815,7 @@ export function openCodingSettingsScreen(
       wrap.append(pplSec);
     } catch (e: any) {
       if (disposed) return;
-      wrap.innerHTML = "";
+      wrap.replaceChildren();
       if (e?.status === 403 || e?.status === 404) {
         wrap.dataset.codingEmpty = "not-available";
         wrap.append(createNotAvailable());
@@ -7910,6 +7867,14 @@ export function openWhoMaySheet(workspace: string, thing: string, title: string,
   wrap.append(errHandle.el, body);
   let disposed = false;
   const pendingRows: Array<{ party: any; partyKey: string; name: string }> = [];
+  let activePopover: HTMLElement | null = null;
+  const positions = new CSSStyleSheet();
+  const closePopover = () => {
+    if (!activePopover) return;
+    activePopover.remove();
+    activePopover = null;
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== positions);
+  };
 
   const load = async () => {
     errHandle.clear();
@@ -7919,7 +7884,7 @@ export function openWhoMaySheet(workspace: string, thing: string, title: string,
       if (thing) qs.set("thing", thing);
       const snap = await apiFetch<any>("/api/things/who-may?" + qs.toString());
       if (disposed) return;
-      body.innerHTML = "";
+      body.replaceChildren();
       const cols: any[] = Array.isArray(snap?.columns) ? snap.columns : [];
       const lines: any[] = Array.isArray(snap?.lines) ? snap.lines : [];
       const liveKeys = new Set(lines.map((l: any) => String(l.partyKey || "")));
@@ -7969,13 +7934,6 @@ export function openWhoMaySheet(workspace: string, thing: string, title: string,
       const narrow = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 47.99rem)").matches : window.innerWidth < 768;
       const regularCols = cols.filter((c: any) => c.kind !== "make");
       const makeCols = cols.filter((c: any) => c.kind === "make");
-      let activePopover: HTMLElement | null = null;
-      const closePopover = () => {
-        if (activePopover) {
-          activePopover.remove();
-          activePopover = null;
-        }
-      };
 
       const makeCellBtn = (line: any, cell: any, label: string): HTMLButtonElement => {
         const btn = document.createElement("button");
@@ -8106,10 +8064,12 @@ export function openWhoMaySheet(workspace: string, thing: string, title: string,
               closeBtn.onclick = closePopover;
               pop.append(pTitle, grantsEl, closeBtn);
               const rect = mBtn.getBoundingClientRect();
-              pop.style.left = Math.max(8, Math.min(window.innerWidth - 280, rect.left)) + "px";
-              pop.style.top = Math.max(8, Math.min(window.innerHeight - 260, rect.bottom + 4)) + "px";
               document.body.append(pop);
               activePopover = pop;
+              const left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, rect.left));
+              const top = Math.max(8, Math.min(window.innerHeight - pop.offsetHeight - 8, rect.bottom + 4));
+              positions.replaceSync(".pg-things-make-popover { left:" + left + "px; top:" + top + "px; }");
+              document.adoptedStyleSheets = [...document.adoptedStyleSheets, positions];
             }
           };
           tdM.append(mBtn);
@@ -8121,7 +8081,7 @@ export function openWhoMaySheet(workspace: string, thing: string, title: string,
       body.append(tbl);
     } catch (e: any) {
       if (e?.status === 403 || e?.status === 404) {
-        body.innerHTML = "";
+        body.replaceChildren();
         body.append(createNotAvailable());
       } else {
         errHandle.set(e?.message || "Failed to load permissions.");
@@ -8134,7 +8094,7 @@ export function openWhoMaySheet(workspace: string, thing: string, title: string,
     triggerEl,
     onClose: () => {
       disposed = true;
-      document.querySelectorAll(".pg-things-make-popover").forEach((el) => el.remove());
+      closePopover();
     },
   });
   void load();
@@ -8161,17 +8121,17 @@ export function openInviteSheet(workspace: string, workspaceName: string, trigge
 
   const roleSel = document.createElement("select");
   roleSel.className = "pg-form-input";
-  roleSel.innerHTML = '<option value="member">Member</option><option value="guest">Guest</option>';
+  roleSel.append(new Option("Member", "member"), new Option("Guest", "guest"));
   roleSel.onchange = () => { role = roleSel.value === "guest" ? "guest" : "member"; guestsOut = false; syncBtn(); };
 
   const usesSel = document.createElement("select");
   usesSel.className = "pg-form-input";
-  usesSel.innerHTML = '<option value="one">One use</option><option value="several">Several uses</option>';
+  usesSel.append(new Option("One use", "one"), new Option("Several uses", "several"));
   usesSel.onchange = () => { uses = usesSel.value === "several" ? "several" : "one"; };
 
   const daysSel = document.createElement("select");
   daysSel.className = "pg-form-input";
-  daysSel.innerHTML = '<option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option>';
+  daysSel.append(new Option("1 day", "1"), new Option("7 days", "7", true, true), new Option("30 days", "30"));
   daysSel.onchange = () => { days = Number(daysSel.value) || 7; };
 
   // Optional GroupField using PartyPicker(purpose="inviteGroup") (upstream invite-dialog.tsx:159-190).
@@ -8181,7 +8141,7 @@ export function openInviteSheet(workspace: string, workspaceName: string, trigge
   const chosenRow = document.createElement("div");
   chosenRow.className = "pg-things-btn-row";
   const renderChosenGroup = () => {
-    chosenRow.innerHTML = "";
+    chosenRow.replaceChildren();
     if (!chosenGroup) return;
     const span = document.createElement("span");
     span.dataset.thingsInviteGroupChosen = chosenGroup.group;
@@ -8246,7 +8206,7 @@ export function openInviteSheet(workspace: string, workspaceName: string, trigge
         }),
       });
       const fullUrl = new URL(res.url, window.location.origin).href;
-      outBox.innerHTML = "";
+      outBox.replaceChildren();
       const lbl = document.createElement("p");
       lbl.dataset.thingsInviteFor = "";
       lbl.textContent = res.note ? ("Invite link for " + res.note) : "Invite link";
@@ -8297,7 +8257,7 @@ export function openWhoIsHereSheet(workspace: string, triggerEl?: HTMLElement | 
       const qs = workspace ? "?workspace=" + encodeURIComponent(workspace) : "";
       const snap = await apiFetch<any>("/api/things/people" + qs);
       if (disposed) return;
-      body.innerHTML = "";
+      body.replaceChildren();
 
       const bar = document.createElement("div");
       bar.className = "pg-me-bar";
@@ -8527,7 +8487,7 @@ export function openWhoIsHereSheet(workspace: string, triggerEl?: HTMLElement | 
       };
       const rowsHost = document.createElement("div");
       const renderPeopleFold = () => {
-        rowsHost.innerHTML = "";
+        rowsHost.replaceChildren();
         const sorted = [...people].sort((a: any, b: any) => {
           const an = String(a.name || "").trim();
           const bn = String(b.name || "").trim();
@@ -8836,7 +8796,7 @@ export function openMoveDialog(opts: {
   };
 
   const renderReport = () => {
-    reportHost.innerHTML = "";
+    reportHost.replaceChildren();
     syncConfirm();
     if (currentTo === undefined) return;
     if (currentRead.kind === "failed") {
@@ -8967,7 +8927,7 @@ export function openMoveDialog(opts: {
   };
 
   const loadLevel = async (at: string) => {
-    levelHost.innerHTML = "";
+    levelHost.replaceChildren();
     try {
       const data = await apiFetch("/api/things/workspaces?workspace=" + encodeURIComponent(at));
       if (disposed || !data?.info) return;
@@ -10438,7 +10398,7 @@ export function createSearchableModelPicker(opts: {
 
   const renderOptions = (query: string) => {
     if (!listEl) return;
-    listEl.innerHTML = "";
+    listEl.replaceChildren();
     flatItems = [];
     let grouped: RankedModelGroup[];
     let ranked: ModelInfo[] | undefined;
@@ -10752,7 +10712,7 @@ export function createSessionMark(info?: SessionMarkInput | null): {
         : "Idle session";
     el.setAttribute("aria-label", label);
     el.title = label;
-    el.innerHTML = "";
+    el.replaceChildren();
     if (m.working) {
       const working = document.createElement("span");
       working.className = "pg-session-mark-working";
@@ -10807,7 +10767,7 @@ export function isNavigationAPISupported(win?: any): boolean {
 }
 
 export function renderTooOldNotice(container: HTMLElement): HTMLElement {
-  container.innerHTML = "";
+  container.replaceChildren();
   const root = document.createElement("div");
   root.className = "pg-too-old";
   root.dataset.tooOld = "";
@@ -11267,7 +11227,7 @@ export function createFilePreview(opts: {
 
   const showError = (msg: string) => {
     if (disposed) return;
-    body.innerHTML = "";
+    body.replaceChildren();
     const err = document.createElement("div");
     err.className = "pg-file-preview-err";
     err.textContent = msg;
@@ -11294,7 +11254,7 @@ export function createFilePreview(opts: {
           reader.readAsDataURL(blob);
         });
         if (disposed) return;
-        body.innerHTML = "";
+        body.replaceChildren();
         const img = document.createElement("img");
         img.className = "pg-file-preview-img";
         img.alt = base;
@@ -11308,7 +11268,7 @@ export function createFilePreview(opts: {
     };
     void loadImage();
   } else if (info.kind === "audio" || info.kind === "video") {
-    body.innerHTML = "";
+    body.replaceChildren();
     const dlUrl = workspaceFileDownloadUrl(filePath, opts.cwd);
     const metaLine = document.createElement("div");
     metaLine.className = "pg-file-preview-meta";
@@ -11347,7 +11307,7 @@ export function createFilePreview(opts: {
         // Keep fallback metadata even if HEAD probe is unavailable in offline unit tests.
       }
       if (disposed) return;
-      body.innerHTML = "";
+      body.replaceChildren();
       const metaCard = document.createElement("div");
       metaCard.className = "pg-file-preview-card";
       metaCard.dataset.filesPdf = "";
@@ -11388,7 +11348,7 @@ export function createFilePreview(opts: {
           ? await sh.apiFetch<any>("/api/workspace/file" + q)
           : await fetch("/api/workspace/file" + q).then((r) => r.json());
         if (disposed) return;
-        body.innerHTML = "";
+        body.replaceChildren();
         const metaCard = document.createElement("div");
         metaCard.className = "pg-file-preview-card";
         metaCard.dataset.filesPage = "";
@@ -11433,7 +11393,7 @@ export function createFilePreview(opts: {
           ? await sh.apiFetch<any>("/api/workspace/file" + q)
           : await fetch("/api/workspace/file" + q).then((r) => r.json());
         if (disposed) return;
-        body.innerHTML = "";
+        body.replaceChildren();
         if (fp?.binary) {
           const note = document.createElement("div");
           note.className = "pg-file-preview-meta";
@@ -11551,9 +11511,16 @@ function createPiggyShell(): PiggyShell & {
   let desiredSkinId: string | null = (() => {
     try { return localStorage.getItem(SKIN_KEY) || null; } catch { return null; }
   })();
+  const deviceTheme = window.matchMedia("(prefers-color-scheme: dark)");
+  const initialChoice = document.documentElement.dataset.colorScheme;
+  let themeChoice = initialChoice === "dark" || initialChoice === "light" ? initialChoice : "system";
+  function resolvedTheme(): ShellState["theme"] {
+    if (themeChoice === "light" || themeChoice === "dark") return themeChoice;
+    return deviceTheme.matches ? "dark" : "light";
+  }
   let state: ShellState = {
-    theme: (localStorage.getItem("pig-roam.theme") === "light" ? "light" : "dark"),
-    activeRoute: "coding",
+    theme: resolvedTheme(),
+    activeRoute: "home",
     activeHarness: "pig",
     models: [],
     activeModel: savedModel,
@@ -11570,6 +11537,7 @@ function createPiggyShell(): PiggyShell & {
     activeRunId: null,
     pendingRequests: [],
     runtime: null,
+    workspaceFiles: [],
     selectedFile: null,
     selectedFileContent: null,
     gitDiff: "",
@@ -11598,9 +11566,7 @@ function createPiggyShell(): PiggyShell & {
   const transcriptHeaderExts = new Map<string, RegisteredTranscriptHeaderExt>();
   const plugins = new Map<string, PluginRecord>();
   const skins = new Map<string, RegisteredSkin>();
-  let appliedSkinTokenBackup: Map<string, string> | null = null;
-  let activeSkinStyleEl: HTMLStyleElement | null = null;
-  let activeSkinSheet: CSSStyleSheet | null = null;
+  let disposeSkinStyles: (() => void) | undefined;
   let skinRouteCleanup: (() => void) | null = null;
   const renderCleanups = new Map<string, () => void>();
   let currentPluginName = "core";
@@ -11608,32 +11574,104 @@ function createPiggyShell(): PiggyShell & {
   let rootEl: HTMLElement | null = null;
   let renderScheduled = false;
   const slotVersions = new Map<SlotName, number>();
+  let viewRevision = 0;
   let abortController: AbortController | null = null;
   let knownStyles = new Map<string, HTMLLinkElement>();
 
   function applyThemeAttr() {
-    document.documentElement.setAttribute("data-theme", state.theme);
+    const root = document.documentElement;
+    root.dataset.theme = state.theme;
+    const chosen = document.head.querySelector<HTMLMetaElement>("meta[data-chosen-theme-color]");
+    if (themeChoice === "system") {
+      delete root.dataset.colorScheme;
+      chosen?.remove();
+      return;
+    }
+    root.dataset.colorScheme = state.theme;
+    const meta = chosen ?? document.createElement("meta");
+    meta.name = "theme-color";
+    meta.content = state.theme === "dark" ? "#101c1a" : "#ffffff";
+    if (!chosen) {
+      meta.setAttribute("data-chosen-theme-color", "");
+      document.head.prepend(meta);
+    }
   }
   applyThemeAttr();
-  function applyActiveSkinVisuals() {
-    const rootStyle = document.documentElement.style;
-    if (appliedSkinTokenBackup) {
-      for (const [prop, oldVal] of appliedSkinTokenBackup.entries()) {
-        if (oldVal) rootStyle.setProperty(prop, oldVal);
-        else rootStyle.removeProperty(prop);
+  deviceTheme.addEventListener("change", () => {
+    if (themeChoice !== "system") return;
+    state = { ...state, theme: resolvedTheme() };
+    applyThemeAttr();
+    if (state.activeSkin) applyActiveSkinVisuals();
+    emit(mountedShellMode === "fallback");
+  });
+
+  // One sheet per contributor lets a facet go away in any order without restoring stale tokens.
+  function adoptStyles(sheet: CSSStyleSheet): () => void {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    return () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+    };
+  }
+
+  function addRule(sheet: CSSStyleSheet, selector: string): CSSStyleDeclaration {
+    const index = sheet.insertRule(selector + " {}", sheet.cssRules.length);
+    return (sheet.cssRules[index] as CSSStyleRule).style;
+  }
+
+  function themeStyles(tokens?: Record<string, string>, css?: string): () => void {
+    const sheet = new CSSStyleSheet();
+    if (css) sheet.replaceSync(css);
+    if (tokens) {
+      const rule = addRule(sheet, ":root");
+      for (const [key, value] of Object.entries(tokens)) {
+        rule.setProperty(key.startsWith("--") ? key : "--" + key, value);
       }
-      appliedSkinTokenBackup = null;
     }
-    if (activeSkinStyleEl) {
-      activeSkinStyleEl.remove();
-      activeSkinStyleEl = null;
-    }
-    if (activeSkinSheet && "adoptedStyleSheets" in document) {
-      try {
-        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== activeSkinSheet);
-      } catch {}
-      activeSkinSheet = null;
-    }
+    return adoptStyles(sheet);
+  }
+
+  // The native bridge publishes pixel measurements as root declarations. Move just those
+  // measurements into a persistent rule before paint, leaving unrelated declarations alone.
+  function followHostGeometry() {
+    const root = document.documentElement;
+    const properties = [
+      "--safe-area-inset-top", "--safe-area-inset-right", "--safe-area-inset-bottom", "--safe-area-inset-left",
+      "--titlebar-area-x", "--titlebar-area-y", "--titlebar-area-width", "--titlebar-area-height",
+    ];
+    const sheet = new CSSStyleSheet();
+    const rule = addRule(sheet, ":root");
+    adoptStyles(sheet);
+    const sync = () => {
+      const inline = root.style;
+      let moved = false;
+      for (const name of properties) {
+        const value = inline.getPropertyValue(name).trim();
+        if (!value) continue;
+        if (!value.endsWith("px") || value.length <= 2 || !Number.isFinite(Number(value.slice(0, -2)))) continue;
+        rule.setProperty(name, value);
+        if (name === "--titlebar-area-width") {
+          if (parseFloat(value) === 0) rule.setProperty("--roam-titlebar-width", "100%");
+          else rule.removeProperty("--roam-titlebar-width");
+        }
+        inline.removeProperty(name);
+        moved = true;
+      }
+      if (moved && !root.getAttribute("style")?.trim()) root.removeAttribute("style");
+    };
+    const observer = new MutationObserver((records) => {
+      if (records.some((r) => r.attributeName === "data-host-shell")) {
+        for (const name of properties) rule.removeProperty(name);
+        rule.removeProperty("--roam-titlebar-width");
+      }
+      sync();
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ["style", "data-host-shell"] });
+    sync();
+  }
+
+  function applyActiveSkinVisuals() {
+    disposeSkinStyles?.();
+    disposeSkinStyles = undefined;
     const skin = state.activeSkin ? skins.get(state.activeSkin) : undefined;
     if (!skin) {
       document.documentElement.removeAttribute("data-skin");
@@ -11643,42 +11681,7 @@ function createPiggyShell(): PiggyShell & {
     const tokenMap = state.theme === "light"
       ? (skin.tokens?.light || skin.tokens?.dark)
       : (skin.tokens?.dark || skin.tokens?.light);
-    if (tokenMap && Object.keys(tokenMap).length > 0) {
-      const backup = new Map<string, string>();
-      for (const [k, v] of Object.entries(tokenMap)) {
-        const prop = k.startsWith("--") ? k : "--" + k;
-        backup.set(prop, rootStyle.getPropertyValue(prop));
-        rootStyle.setProperty(prop, String(v));
-      }
-      appliedSkinTokenBackup = backup;
-    }
-    if (skin.css && skin.css.trim()) {
-      // Prefer constructable CSSStyleSheet (adoptedStyleSheets) which works under strict style-src CSP
-      // without inline <style> tags; fall back to <style nonce=...> copying the page script nonce.
-      let adopted = false;
-      if (typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in document) {
-        try {
-          const sheet = new CSSStyleSheet();
-          sheet.replaceSync(skin.css);
-          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-          activeSkinSheet = sheet;
-          adopted = true;
-        } catch {}
-      }
-      if (!adopted) {
-        const styleEl = document.createElement("style");
-        styleEl.id = "pig-roam-skin-stylesheet";
-        styleEl.dataset.skinId = skin.id;
-        const pageNonce =
-          (document.querySelector("script[nonce]") as HTMLScriptElement | null)?.nonce ||
-          document.querySelector("script[nonce]")?.getAttribute("nonce") ||
-          "";
-        if (pageNonce) styleEl.nonce = pageNonce;
-        styleEl.textContent = skin.css;
-        document.head.appendChild(styleEl);
-        activeSkinStyleEl = styleEl;
-      }
-    }
+    if (tokenMap || skin.css) disposeSkinStyles = themeStyles(tokenMap, skin.css);
   }
 
   function resolveSkinHarness(skin: RegisteredSkin | undefined, harnesses: Array<{ id: string }>, loaded = harnessesLoaded): { activeHarness?: string; missingHarness: string | null } {
@@ -11697,7 +11700,7 @@ function createPiggyShell(): PiggyShell & {
   }
 
   function bumpAllSlotVersions() {
-    const allSlots: SlotName[] = ["chrome", "layout", "home", "sidebar", "main", "inspector", "transcript", "composer"];
+    const allSlots: SlotName[] = ["frame", "floor", "chrome", "layout", "home", "sidebar", "main", "inspector", "transcript", "composer"];
     for (const sl of allSlots) bumpSlotVersion(sl);
   }
 
@@ -11812,9 +11815,7 @@ function createPiggyShell(): PiggyShell & {
     btn.className = "pig-roam-brand-mark";
     btn.setAttribute("data-pig-roam-brand", "1");
     btn.title = "PiG · PiG Roam";
-    btn.style.cssText =
-      "display:inline-flex;align-items:center;gap:7px;cursor:pointer;flex-shrink:0;" +
-      "background:transparent;border:0;padding:2px 4px;border-radius:7px;color:var(--text);";
+    btn.classList.toggle("pg-brand-compact", Boolean(opts?.compact));
     btn.onclick = () => {
       if (opts && typeof opts.onClick === "function") {
         opts.onClick();
@@ -11827,11 +11828,8 @@ function createPiggyShell(): PiggyShell & {
     logo.alt = "PiG";
     logo.width = opts?.compact ? 18 : 22;
     logo.height = opts?.compact ? 18 : 22;
-    logo.style.cssText = "image-rendering:pixelated;border-radius:5px;display:block;";
     const label = document.createElement("span");
     label.textContent = "PiG Roam";
-    label.style.cssText =
-      "font-weight:700;font-size:" + (opts?.compact ? "13px" : "14.5px") + ";letter-spacing:-0.015em;color:var(--text);";
     btn.append(logo, label);
     if (container) {
       container.appendChild(btn);
@@ -11854,8 +11852,15 @@ function createPiggyShell(): PiggyShell & {
     if (!delta) return;
     const prevRoute = state.activeRoute;
     const prevTheme = state.theme;
-    state = { ...state, ...delta };
-    applyThemeAttr();
+    const choice: string | undefined = delta.preferences?.theme ?? delta.theme;
+    if (choice === "light" || choice === "dark" || choice === "system") {
+      themeChoice = choice;
+      try { localStorage.setItem("pig-roam.theme", choice); } catch {}
+      state = { ...state, ...delta, theme: resolvedTheme() };
+      applyThemeAttr();
+    } else {
+      state = { ...state, ...delta };
+    }
     if (state.theme !== prevTheme && state.activeSkin) {
       applyActiveSkinVisuals();
     }
@@ -11871,10 +11876,14 @@ function createPiggyShell(): PiggyShell & {
   function registerView(spec: ViewSpec): () => void {
     const pluginName = currentPluginName;
     const key = pluginName + "::" + spec.id;
-    views.set(key, { ...spec, pluginName });
+    const view = { ...spec, pluginName };
+    views.set(key, view);
+    viewRevision++;
     bumpSlotVersion(spec.slot);
     const dispose = () => {
+      if (views.get(key) !== view) return;
       views.delete(key);
+      viewRevision++;
       bumpSlotVersion(spec.slot);
       const cleanup = renderCleanups.get(key);
       if (cleanup) {
@@ -12047,19 +12056,7 @@ function createPiggyShell(): PiggyShell & {
   }
 
   function registerTheme(tokens: Record<string, string>): () => void {
-    const rootStyle = document.documentElement.style;
-    const prev = new Map<string, string>();
-    for (const [k, v] of Object.entries(tokens || {})) {
-      const prop = k.startsWith("--") ? k : "--" + k;
-      prev.set(prop, rootStyle.getPropertyValue(prop));
-      rootStyle.setProperty(prop, String(v));
-    }
-    const dispose = () => {
-      for (const [prop, oldVal] of prev.entries()) {
-        if (oldVal) rootStyle.setProperty(prop, oldVal);
-        else rootStyle.removeProperty(prop);
-      }
-    };
+    const dispose = themeStyles(tokens);
     if (currentPluginDisposers) currentPluginDisposers.push(dispose);
     return dispose;
   }
@@ -12232,6 +12229,7 @@ function createPiggyShell(): PiggyShell & {
         registerSkin,
         onDispose(fn: () => void) { disposers.push(fn); },
       };
+      let ret: unknown;
       if (exported && typeof exported.setup === "function") {
         ret = exported.setup(host);
       } else if (typeof exported === "function") {
@@ -12438,9 +12436,6 @@ function createPiggyShell(): PiggyShell & {
         prefPatch.preferences = prefsRes;
         if (prefsRes.density === "compact" || prefsRes.density === "comfortable") {
           document.documentElement.setAttribute("data-density", prefsRes.density);
-        }
-        if (prefsRes.theme === "light" || prefsRes.theme === "dark") {
-          prefPatch.theme = prefsRes.theme;
         }
         if (prefsRes.locale === "en" || prefsRes.locale === "de" || prefsRes.locale === "system") {
           document.documentElement.lang = piggyWebAPI.resolveLocale(prefsRes.locale);
@@ -13378,10 +13373,6 @@ function createPiggyShell(): PiggyShell & {
     if (res?.density === "compact" || res?.density === "comfortable") {
       document.documentElement.setAttribute("data-density", res.density);
     }
-    if (res?.theme === "light" || res?.theme === "dark") {
-      nextPatch.theme = res.theme;
-      try { localStorage.setItem("pig-roam.theme", res.theme); } catch {}
-    }
     if (res?.locale === "en" || res?.locale === "de" || res?.locale === "system") {
       document.documentElement.lang = piggyWebAPI.resolveLocale(res.locale);
     }
@@ -13566,7 +13557,6 @@ function createPiggyShell(): PiggyShell & {
 
   function toggleTheme() {
     const next = state.theme === "dark" ? "light" : "dark";
-    try { localStorage.setItem("pig-roam.theme", next); } catch {}
     setState({ theme: next });
     void updatePreferences({ theme: next }).catch(() => {});
   }
@@ -13575,7 +13565,7 @@ function createPiggyShell(): PiggyShell & {
     if (route !== "page" && typeof window !== "undefined") {
       try {
         if (window.location.pathname.startsWith("/w/")) {
-          window.history.replaceState({}, "", "/p4");
+          window.history.replaceState({}, "", "/");
         } else if (window.location.search) {
           const sp = new URLSearchParams(window.location.search);
           if (sp.has("view") || sp.has("app")) {
@@ -13637,7 +13627,7 @@ function createPiggyShell(): PiggyShell & {
   }
   function renderSlotViews(container: HTMLElement, slot: SlotName): number {
     const slotViews = getViews(slot);
-    container.innerHTML = "";
+    container.replaceChildren();
     for (const v of slotViews) {
       const key = v.pluginName + "::" + v.id;
       const oldCleanup = renderCleanups.get(key);
@@ -13666,7 +13656,7 @@ function createPiggyShell(): PiggyShell & {
         pre.textContent = err instanceof Error ? (err.stack || err.message) : String(err);
         det.append(sum, pre);
         errBox.append(title, det);
-        hostEl.innerHTML = "";
+        hostEl.replaceChildren();
         hostEl.append(errBox);
       }
     }
@@ -13837,6 +13827,7 @@ function createPiggyShell(): PiggyShell & {
   }
 
   let activeInspectorId = "";
+  let pendingInspector = "";
   let mountedInspectorId = "";
   let activeAdminTab = "plugins";
   let adminLayout: AdminPaneNode = loadAdminLayout();
@@ -13862,7 +13853,7 @@ function createPiggyShell(): PiggyShell & {
 
   function applyNavigationTarget(detail: { route?: string; tab?: string; session?: string; viewId?: string }) {
     if (!detail) return;
-    const validRoutes = ["home", "coding", "admin", "sessions", "plugins", "settings"];
+    const validRoutes = ["home", "coding", "admin", "sessions", "plugins", "settings", "me"];
     const activeSkinObj = state.activeSkin ? skins.get(state.activeSkin) : undefined;
     if (activeSkinObj && Array.isArray(activeSkinObj.routes)) {
       for (const r of activeSkinObj.routes) {
@@ -13871,6 +13862,7 @@ function createPiggyShell(): PiggyShell & {
     }
     if (detail.viewId) {
       activeInspectorId = String(detail.viewId);
+      pendingInspector = activeInspectorId;
     }
     if (detail.tab) {
       const rawTab = String(detail.tab);
@@ -13885,7 +13877,7 @@ function createPiggyShell(): PiggyShell & {
     if (detail.route && validRoutes.includes(detail.route)) {
       const targetRoute = detail.route === "settings" ? "admin" : detail.route;
       if (state.activeRoute !== targetRoute) {
-        setState({ activeRoute: targetRoute });
+        setRoute(targetRoute);
       } else {
         scheduleRender();
       }
@@ -13916,6 +13908,8 @@ function createPiggyShell(): PiggyShell & {
       let tab = params.get("tab") || "";
       let session = params.get("session") || "";
       const viewId = params.get("viewId") || params.get("inspector") || "";
+      const app = params.get("app");
+      if (!route && (app === "home" || app === "coding" || app === "admin")) route = app;
       if (seg0 === "~plugins" || seg1 === "~plugins") {
         route = "admin";
         tab = "plugins";
@@ -13931,6 +13925,9 @@ function createPiggyShell(): PiggyShell & {
       } else if (seg0 === "durable" && seg1) {
         route = route || "coding";
         void selectDurableConversation(decodeURIComponent(seg1));
+      }
+      if (!route && (session || viewId || tab)) {
+        route = tab && ADMIN_TAB_IDS.includes(tab === "~plugins" ? "plugins" : tab) ? "admin" : "coding";
       }
       if (route || tab || session || viewId) {
         applyNavigationTarget({
@@ -14022,20 +14019,13 @@ function createPiggyShell(): PiggyShell & {
       const primary = insViews.find((v) => v.id === "pig-roam.coding.inspector") || insViews[0];
       activeInspectorId = primary.id;
     }
-    container.innerHTML = "";
+    container.replaceChildren();
     const bar = document.createElement("div");
-    bar.style.cssText =
-      "display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border);" +
-      "background:var(--bg-elev);flex-shrink:0;";
+    bar.classList.add("pg-inspector-bar");
     const lbl = document.createElement("span");
     lbl.textContent = "Panel";
-    lbl.style.cssText =
-      "font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);flex-shrink:0;";
     const sel = document.createElement("select");
     sel.title = "Select inspector panel";
-    sel.style.cssText =
-      "flex:1;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--border);" +
-      "border-radius:7px;padding:5px 8px;font-size:12px;font-weight:600;cursor:pointer;outline:none;";
     for (const v of insViews) {
       const opt = document.createElement("option");
       opt.value = v.id;
@@ -14051,7 +14041,7 @@ function createPiggyShell(): PiggyShell & {
     container.appendChild(bar);
 
     const bodyEl = document.createElement("div");
-    bodyEl.style.cssText = "flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;";
+    bodyEl.classList.add("pg-scroll-column");
     const chosen = insViews.find((v) => v.id === activeInspectorId) || insViews[0];
     if (mountedInspectorId) {
       const prevCleanup = renderCleanups.get("inspector:" + mountedInspectorId);
@@ -14068,7 +14058,7 @@ function createPiggyShell(): PiggyShell & {
     }
     const hostEl = document.createElement("div");
     hostEl.className = "pg-slot-view";
-    hostEl.style.cssText = "flex:1;min-height:0;display:flex;flex-direction:column;";
+    hostEl.classList.add("pg-fill-column");
     hostEl.dataset.viewId = chosen.id;
     hostEl.dataset.plugin = chosen.pluginName;
     bodyEl.appendChild(hostEl);
@@ -14083,17 +14073,18 @@ function createPiggyShell(): PiggyShell & {
     return insViews.length;
   }
 
-  function renderAdminPaneNode(node: AdminPaneNode, insViews: RegisteredView[], totalLeaves: number): HTMLElement {
+  function renderAdminPaneNode(node: AdminPaneNode, insViews: RegisteredView[], totalLeaves: number, splitRules: CSSStyleSheet): HTMLElement {
     if (node.type === "split") {
       const splitEl = document.createElement("div");
       splitEl.dataset.paneSplitId = node.id;
       const isRow = node.direction === "row";
-      splitEl.style.cssText =
-        "flex:1;min-width:0;min-height:0;display:flex;flex-direction:" + (isRow ? "row" : "column") + ";overflow:hidden;";
+      splitEl.className = "pg-admin-split";
+      splitEl.dataset.direction = node.direction;
+      const rule = addRule(splitRules, '[data-pane-split-id="' + CSS.escape(node.id) + '"]');
+      rule.setProperty("--split-ratio", String(node.ratio));
 
       const paneA = document.createElement("div");
-      paneA.style.cssText = "min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;flex:" + node.ratio + " 1 0%;";
-      paneA.appendChild(renderAdminPaneNode(node.a, insViews, totalLeaves));
+      paneA.appendChild(renderAdminPaneNode(node.a, insViews, totalLeaves, splitRules));
 
       const handle = document.createElement("div");
       handle.setAttribute("role", "separator");
@@ -14103,11 +14094,7 @@ function createPiggyShell(): PiggyShell & {
       handle.setAttribute("aria-valuenow", String(Math.round(node.ratio * 100)));
       handle.tabIndex = 0;
       handle.title = "Drag or use Arrow keys to resize panes";
-      handle.style.cssText = isRow
-        ? "width:6px;flex-shrink:0;cursor:col-resize;background:var(--border);opacity:0.6;transition:opacity 0.12s;outline:none;"
-        : "height:6px;flex-shrink:0;cursor:row-resize;background:var(--border);opacity:0.6;transition:opacity 0.12s;outline:none;";
-      handle.onmouseenter = () => { handle.style.opacity = "1"; handle.style.background = "var(--accent)"; };
-      handle.onmouseleave = () => { handle.style.opacity = "0.6"; handle.style.background = "var(--border)"; };
+      handle.classList.add("pg-admin-grip");
       handle.addEventListener("keydown", (ev: KeyboardEvent) => {
         let delta = 0;
         if (isRow && ev.key === "ArrowLeft") delta = -0.05;
@@ -14123,8 +14110,7 @@ function createPiggyShell(): PiggyShell & {
       });
 
       const paneB = document.createElement("div");
-      paneB.style.cssText = "min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;flex:" + (1 - node.ratio) + " 1 0%;";
-      paneB.appendChild(renderAdminPaneNode(node.b, insViews, totalLeaves));
+      paneB.appendChild(renderAdminPaneNode(node.b, insViews, totalLeaves, splitRules));
 
       handle.addEventListener("pointerdown", (ev: PointerEvent) => {
         ev.preventDefault();
@@ -14136,8 +14122,7 @@ function createPiggyShell(): PiggyShell & {
           if (span <= 0) return;
           const pos = isRow ? (moveEv.clientX - rect.left) : (moveEv.clientY - rect.top);
           latestRatio = Math.min(0.9, Math.max(0.1, pos / span));
-          paneA.style.flex = latestRatio + " 1 0%";
-          paneB.style.flex = (1 - latestRatio) + " 1 0%";
+          rule.setProperty("--split-ratio", String(latestRatio));
           handle.setAttribute("aria-valuenow", String(Math.round(latestRatio * 100)));
         };
         const onUp = (upEv: PointerEvent) => {
@@ -14159,17 +14144,13 @@ function createPiggyShell(): PiggyShell & {
 
     const leafEl = document.createElement("div");
     leafEl.dataset.paneId = node.id;
-    leafEl.style.cssText =
-      "flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg-elev);" +
-      "border:1px solid var(--border);border-radius:10px;overflow:hidden;";
+    leafEl.classList.add("pg-admin-leaf");
 
     const bar = document.createElement("div");
-    bar.style.cssText =
-      "display:flex;align-items:center;gap:4px;padding:6px 8px;border-bottom:1px solid var(--border);" +
-      "background:var(--bg);flex-shrink:0;overflow-x:auto;";
+    bar.classList.add("pg-admin-bar");
 
     const tabStrip = document.createElement("div");
-    tabStrip.style.cssText = "display:flex;align-items:center;gap:4px;flex:1;min-width:0;flex-wrap:wrap;";
+    tabStrip.classList.add("pg-admin-tabs");
 
     for (const tabId of node.tabs) {
       const tabDef = ADMIN_TABS.find((t) => t.id === tabId);
@@ -14178,11 +14159,8 @@ function createPiggyShell(): PiggyShell & {
       const tabChip = document.createElement("div");
       tabChip.draggable = true;
       tabChip.title = "Drag to move tab to another pane";
-      tabChip.style.cssText =
-        "display:inline-flex;align-items:center;gap:4px;border-radius:7px;padding:4px 8px;font-size:12px;font-weight:600;" +
-        "border:1px solid " + (on ? "var(--accent)" : "var(--border)") + ";" +
-        "background:" + (on ? "var(--accent-soft)" : "var(--bg-elev)") + ";" +
-        "color:" + (on ? "var(--accent)" : "var(--text-muted)") + ";cursor:grab;white-space:nowrap;user-select:none;";
+      tabChip.className = "pg-admin-tab";
+      tabChip.classList.toggle("is-active", on);
       tabChip.addEventListener("auxclick", (ev: MouseEvent) => {
         if (ev.button !== 1 || node.tabs.length <= 1) return;
         ev.preventDefault();
@@ -14199,10 +14177,10 @@ function createPiggyShell(): PiggyShell & {
           ev.dataTransfer.effectAllowed = "move";
           ev.dataTransfer.setData("text/plain", JSON.stringify({ fromPaneId: node.id, tabId }));
         }
-        tabChip.style.opacity = "0.55";
+        tabChip.classList.add("is-dragging");
       });
       tabChip.addEventListener("dragend", () => {
-        tabChip.style.opacity = "1";
+        tabChip.classList.remove("is-dragging");
       });
       const labelBtn = document.createElement("span");
       labelBtn.setAttribute(piggyWebAPI.PANE_OPENS, tabId);
@@ -14222,8 +14200,6 @@ function createPiggyShell(): PiggyShell & {
         closeTab.type = "button";
         closeTab.textContent = "×";
         closeTab.title = piggyWebAPI.t("closeTab");
-        closeTab.style.cssText =
-          "border:none;background:transparent;color:inherit;cursor:pointer;padding:0 2px;font-size:12px;line-height:1;opacity:0.75;";
         closeTab.onclick = (e) => {
           e.stopPropagation();
           const updated = updatePaneNode(adminLayout, node.id, (leaf) => {
@@ -14243,9 +14219,7 @@ function createPiggyShell(): PiggyShell & {
     if (missingTabs.length > 0) {
       const addSel = document.createElement("select");
       addSel.title = "Add tab to pane";
-      addSel.style.cssText =
-        "background:var(--bg-elev);color:var(--text-muted);border:1px dashed var(--border);border-radius:7px;" +
-        "padding:3px 6px;font-size:11.5px;font-weight:600;cursor:pointer;outline:none;";
+      addSel.classList.add("pg-small-action", "pg-admin-add-tab");
       const placeholder = document.createElement("option");
       placeholder.value = "";
       placeholder.textContent = piggyWebAPI.t("addTab");
@@ -14271,16 +14245,14 @@ function createPiggyShell(): PiggyShell & {
     }
 
     const controls = document.createElement("div");
-    controls.style.cssText = "display:flex;align-items:center;gap:4px;flex-shrink:0;";
+    controls.classList.add("pg-admin-controls");
 
     const makeCtrlBtn = (label: string, title: string, onClick: () => void) => {
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = label;
       b.title = title;
-      b.style.cssText =
-        "padding:3px 7px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;" +
-        "border:1px solid var(--border);background:var(--bg-elev);color:var(--text-muted);white-space:nowrap;";
+      b.classList.add("pg-small-action");
       b.onclick = onClick;
       return b;
     };
@@ -14323,23 +14295,17 @@ function createPiggyShell(): PiggyShell & {
     let dragHoverDepth = 0;
     const clearDropHighlight = () => {
       dragHoverDepth = 0;
-      bar.style.boxShadow = "";
-      bar.style.borderBottomColor = "var(--border)";
-      leafEl.style.borderColor = "var(--border)";
+      leafEl.classList.remove("is-drop-target");
     };
     bar.addEventListener("dragenter", (ev: DragEvent) => {
       ev.preventDefault();
       dragHoverDepth++;
-      bar.style.boxShadow = "inset 0 0 0 2px var(--accent)";
-      bar.style.borderBottomColor = "var(--accent)";
-      leafEl.style.borderColor = "var(--accent)";
+      leafEl.classList.add("is-drop-target");
     });
     bar.addEventListener("dragover", (ev: DragEvent) => {
       ev.preventDefault();
       if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
-      bar.style.boxShadow = "inset 0 0 0 2px var(--accent)";
-      bar.style.borderBottomColor = "var(--accent)";
-      leafEl.style.borderColor = "var(--accent)";
+      leafEl.classList.add("is-drop-target");
     });
     bar.addEventListener("dragleave", () => {
       dragHoverDepth = Math.max(0, dragHoverDepth - 1);
@@ -14371,7 +14337,7 @@ function createPiggyShell(): PiggyShell & {
     leafEl.appendChild(bar);
 
     const body = document.createElement("div");
-    body.style.cssText = "flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;";
+    body.classList.add("pg-scroll-column");
 
     const activeTabDef = ADMIN_TABS.find((t) => t.id === node.activeTab) || ADMIN_TABS[0];
     if (activeTabDef.codingTab) {
@@ -14387,7 +14353,7 @@ function createPiggyShell(): PiggyShell & {
       }
       const hostEl = document.createElement("div");
       hostEl.className = "pg-slot-view";
-      hostEl.style.cssText = "flex:1;min-height:0;display:flex;flex-direction:column;padding:12px;";
+      hostEl.classList.add("pg-fill-column", "pg-admin-hosted");
       hostEl.dataset.viewId = activeTabDef.hostedView;
       hostEl.dataset.paneId = node.id;
       body.appendChild(hostEl);
@@ -14422,7 +14388,7 @@ function createPiggyShell(): PiggyShell & {
       }
       const hostEl = document.createElement("div");
       hostEl.className = "pg-slot-view";
-      hostEl.style.cssText = "flex:1;min-height:0;display:flex;flex-direction:column;";
+      hostEl.classList.add("pg-fill-column");
       hostEl.dataset.viewId = chosen.id;
       hostEl.dataset.plugin = chosen.pluginName;
       hostEl.dataset.paneId = node.id;
@@ -14601,22 +14567,20 @@ function createPiggyShell(): PiggyShell & {
   function renderAdminPhoneSettings(paneHost: HTMLElement, insViews: RegisteredView[]) {
     const list = document.createElement("div");
     list.dataset.thingsSettings = "narrow";
-    list.style.cssText = "flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:4px 0;";
+    list.classList.add("pg-scroll-column", "pg-admin-sections");
     for (let i = 0; i < ADMIN_TABS.length; i++) {
       const tabDef = ADMIN_TABS[i];
       const det = document.createElement("details");
       det.dataset.thingsSection = tabDef.id;
       if (i === 0) det.open = true;
-      det.style.cssText = "border-bottom:1px solid var(--border);padding:8px 0;";
       const sum = document.createElement("summary");
       sum.dataset.thingsSectionToggle = tabDef.id;
       sum.textContent = tabDef.label;
-      sum.style.cssText = "cursor:pointer;font-size:14px;font-weight:600;color:var(--text);list-style:none;display:flex;align-items:center;justify-content:space-between;padding:4px 2px;";
       const openTabBtn = document.createElement("button");
       openTabBtn.type = "button";
       openTabBtn.setAttribute(piggyWebAPI.PANE_OPENS, tabDef.id);
       openTabBtn.textContent = "Open tab";
-      openTabBtn.style.cssText = "border:1px solid var(--border);background:transparent;color:var(--text-muted);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600;cursor:pointer;";
+      openTabBtn.classList.add("pg-small-action");
       openTabBtn.onclick = (ev: MouseEvent) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -14628,7 +14592,6 @@ function createPiggyShell(): PiggyShell & {
       det.append(sum);
       const body = document.createElement("div");
       body.dataset.thingsSectionFields = tabDef.id;
-      body.style.cssText = "padding:8px 2px 4px;";
       const mountBody = () => {
         if (body.childElementCount > 0) return;
         if (tabDef.codingTab) (globalThis as any).__piggyCodingTab = tabDef.codingTab;
@@ -14658,20 +14621,18 @@ function createPiggyShell(): PiggyShell & {
 
   function renderAdminRoute(container: HTMLElement) {
     disposeAdminPaneCleanups();
-    container.innerHTML = "";
+    container.replaceChildren();
     const wrap = document.createElement("div");
-    wrap.style.cssText =
-      "flex:1;min-height:0;width:100%;padding:14px 18px 18px;display:flex;flex-direction:column;gap:12px;overflow:hidden;";
+    wrap.classList.add("pg-admin-route", "pg-fill-column");
 
     const head = document.createElement("div");
-    head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex-shrink:0;";
+    head.classList.add("pg-admin-head");
     const h1 = document.createElement("h1");
     h1.textContent = "Admin & Settings";
-    h1.style.cssText = "margin:0;font-size:18px;font-weight:700;color:var(--text);letter-spacing:-0.01em;";
     head.append(h1);
 
     const paneHost = document.createElement("div");
-    paneHost.style.cssText = "flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;";
+    paneHost.classList.add("pg-clip-column");
     const insViews = getViews("inspector");
     const narrow = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 47.99rem)").matches : window.innerWidth < 768;
     if (narrow) {
@@ -14680,7 +14641,7 @@ function createPiggyShell(): PiggyShell & {
         backBtn.type = "button";
         backBtn.dataset.adminToTree = "";
         backBtn.textContent = "← Sections";
-        backBtn.style.cssText = "border:1px solid var(--border);background:transparent;color:var(--text-muted);border-radius:6px;padding:3px 9px;font-size:11.5px;font-weight:600;cursor:pointer;";
+        backBtn.classList.add("pg-small-action");
         backBtn.onclick = () => {
           phoneAdminTabOpen = false;
           scheduleRender();
@@ -14743,13 +14704,13 @@ function createPiggyShell(): PiggyShell & {
           const root = await piggyWebAPI.apiFetch("/api/things/workspaces");
           if (treeDisposed) return;
           if (!root?.info?.workspace) {
-            treeListHost.innerHTML = "";
+            treeListHost.replaceChildren();
             treeListHost.append(piggyWebAPI.createNotAvailable());
             return;
           }
           treeKinds = root.workspaceKinds || {};
           clearTreeNodes();
-          treeListHost.innerHTML = "";
+          treeListHost.replaceChildren();
           const ul = document.createElement("ul");
           ul.className = "pg-admin-tree-list";
 
@@ -14818,7 +14779,7 @@ function createPiggyShell(): PiggyShell & {
           }
         } catch (err: any) {
           if (!treeDisposed && (err?.status === 403 || err?.status === 404)) {
-            treeListHost.innerHTML = "";
+            treeListHost.replaceChildren();
             treeListHost.append(piggyWebAPI.createNotAvailable());
           } else {
             console.error("[pig-roam] loadAdminTree failed:", err);
@@ -14833,9 +14794,9 @@ function createPiggyShell(): PiggyShell & {
       void loadAdminTree();
 
       const totalLeaves = countLeaves(adminLayout);
-      const paneArea = renderAdminPaneNode(adminLayout, insViews, totalLeaves);
-      paneArea.style.flex = "1";
-      paneArea.style.minWidth = "0";
+      const splitRules = new CSSStyleSheet();
+      const paneArea = renderAdminPaneNode(adminLayout, insViews, totalLeaves, splitRules);
+      if (splitRules.cssRules.length) renderCleanups.set("adminPane::splits", adoptStyles(splitRules));
       adminBody.append(treeNav, paneArea);
       paneHost.appendChild(adminBody);
     }
@@ -15040,15 +15001,19 @@ function createPiggyShell(): PiggyShell & {
     };
   }
 
-  window.addEventListener("popstate", () => {
-    const addr = parsePageAddress();
-    if (addr) {
-      if (state.activeRoute !== "page") setState({ activeRoute: "page" as any });
+  function navigateToLocation() {
+    if (parsePageAddress()) {
+      if (state.activeRoute !== "page") setState({ activeRoute: "page" });
       else scheduleRender();
-    } else if (state.activeRoute === "page") {
-      setState({ activeRoute: "coding" });
+      return;
     }
-  });
+    if (state.activeRoute === "page") setState({ activeRoute: "home" });
+    const { href, hash, search } = window.location;
+    const params = new URLSearchParams(search);
+    const explicit = ["route", "tab", "session", "viewId", "inspector", "app"].some((key) => params.has(key));
+    handleDeepLink(hash.length > 1 && !explicit ? "/" + hash.replace(/^#\/?/, "") : href);
+  }
+  window.addEventListener("popstate", navigateToLocation);
 
   function renderMainSlots(mainEl: HTMLElement, draftValue: string) {
     disposeAdminPaneCleanups();
@@ -15057,14 +15022,14 @@ function createPiggyShell(): PiggyShell & {
       skinRouteCleanup = null;
       try { fn(); } catch (_) {}
     }
-    mainEl.innerHTML = "";
+    mainEl.replaceChildren();
     const activeSkinObj = state.activeSkin ? skins.get(state.activeSkin) : undefined;
     const skinRoute = activeSkinObj?.routes?.find((r) => r.id === state.activeRoute);
     if (activeSkinObj && skinRoute) {
       const routeScroll = document.createElement("div");
       routeScroll.className = "pg-skin-route";
       routeScroll.dataset.skinRoute = skinRoute.id;
-      routeScroll.style.cssText = "flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;";
+      routeScroll.classList.add("pg-scroll-column");
       try {
         const cleanup = skinRoute.render(routeScroll, { shell, state, slot: "main", pluginName: activeSkinObj.pluginName });
         if (typeof cleanup === "function") skinRouteCleanup = cleanup;
@@ -15076,25 +15041,25 @@ function createPiggyShell(): PiggyShell & {
     }
     if (state.activeRoute === "home" && getViews("home").length > 0) {
       const homeScroll = document.createElement("div");
-      homeScroll.style.cssText = "flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;";
+      homeScroll.classList.add("pg-scroll-column");
       renderSlotViews(homeScroll, "home");
       const homeView = homeScroll.firstElementChild as HTMLElement | null;
       if (homeView) {
-        homeView.style.cssText = "flex:1;min-height:100%;display:flex;flex-direction:column;";
+        homeView.classList.add("pg-home-column");
       }
       mainEl.appendChild(homeScroll);
       return;
     }
     if (state.activeRoute === "admin" || state.activeRoute === "plugins") {
       const adminScroll = document.createElement("div");
-      adminScroll.style.cssText = "flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;";
+      adminScroll.classList.add("pg-clip-column");
       renderAdminRoute(adminScroll);
       mainEl.appendChild(adminScroll);
       return;
     }
     if (state.activeRoute === "me") {
       const meScroll = document.createElement("div");
-      meScroll.style.cssText = "flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding:18px 24px;";
+      meScroll.classList.add("pg-scroll-column", "pg-route-inset");
       const cleanup = piggyWebAPI.renderMePage(meScroll);
       if (typeof cleanup === "function") skinRouteCleanup = cleanup;
       mainEl.appendChild(meScroll);
@@ -15104,25 +15069,25 @@ function createPiggyShell(): PiggyShell & {
     if (state.activeRoute === "page" || pageAddr) {
       const pageHostEl = document.createElement("div");
       pageHostEl.dataset.thingsPageView = "";
-      pageHostEl.style.cssText = "flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding:18px 24px;";
+      pageHostEl.classList.add("pg-scroll-column", "pg-route-inset");
       mainEl.appendChild(pageHostEl);
       const cleanup = mountPageAddress(pageHostEl, pageAddr);
       if (typeof cleanup === "function") skinRouteCleanup = cleanup;
       return;
     }
     const mainScroll = document.createElement("div");
-    mainScroll.style.cssText = "flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;";
+    mainScroll.classList.add("pg-clip-column");
     if (renderSlotViews(mainScroll, "transcript") > 0) {
       const trView = mainScroll.firstElementChild as HTMLElement | null;
       if (trView) {
-        trView.style.cssText = "flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;";
+        trView.classList.add("pg-clip-column");
       }
     } else {
       renderSlotViews(mainScroll, "home");
     }
     mainEl.appendChild(mainScroll);
     const composerWrap = document.createElement("div");
-    composerWrap.style.cssText = "flex-shrink:0;background:var(--bg);";
+    composerWrap.classList.add("pg-composer-column");
     renderSlotViews(composerWrap, "composer");
     const ta = composerWrap.querySelector<HTMLTextAreaElement>("textarea");
     if (ta && draftValue && !ta.value) ta.value = draftValue;
@@ -15134,7 +15099,8 @@ function createPiggyShell(): PiggyShell & {
     return ver + "::" + getViews(slot).map((v) => v.pluginName + "::" + v.id + ":" + (v.order ?? 50)).join("|");
   }
 
-  let mountedShellMode: "none" | "layout" | "fallback" = "none";
+  let mountedShellMode: "none" | "frame" | "layout" | "fallback" = "none";
+  let mountedFrameRevision = -1;
   let mountedOuterEl: HTMLElement | null = null;
   let mountedChromeHost: HTMLElement | null = null;
   let mountedLayoutHost: HTMLElement | null = null;
@@ -15145,6 +15111,17 @@ function createPiggyShell(): PiggyShell & {
   let mountedInspectorKey = "";
 
   function resetMountedShellRefs() {
+    if (skinRouteCleanup) {
+      const dispose = skinRouteCleanup;
+      skinRouteCleanup = null;
+      try { dispose(); } catch (err) { console.error("[pig-roam] route cleanup failed", err); }
+    }
+    for (const [key, dispose] of renderCleanups) {
+      renderCleanups.delete(key);
+      try { dispose(); } catch (err) { console.error("[pig-roam] view cleanup failed", key, err); }
+    }
+    mountedInspectorId = "";
+    mountedFrameRevision = -1;
     mountedShellMode = "none";
     mountedOuterEl = null;
     mountedChromeHost = null;
@@ -15164,17 +15141,12 @@ function createPiggyShell(): PiggyShell & {
       if (!existingFallback) {
         const strip = document.createElement("div");
         strip.setAttribute("data-pig-roam-brand-fallback", "1");
-        strip.style.cssText =
-          "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 12px;" +
-          "background:var(--bg-elev);border-bottom:1px solid var(--border);font-size:12px;";
         renderBrandMark(strip, { compact: true });
         const clearBtn = document.createElement("button");
         clearBtn.type = "button";
         clearBtn.textContent = "Default UI";
         clearBtn.title = "Clear active skin and restore default PiG Roam UI";
-        clearBtn.style.cssText =
-          "background:var(--bg);color:var(--text-muted);border:1px solid var(--border);" +
-          "border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600;cursor:pointer;";
+        clearBtn.className = "pg-small-action";
         clearBtn.onclick = () => setActiveSkin(null);
         strip.appendChild(clearBtn);
         chromeHost.prepend(strip);
@@ -15192,9 +15164,6 @@ function createPiggyShell(): PiggyShell & {
       } else {
         const banner = document.createElement("div");
         banner.setAttribute("data-pig-roam-missing-harness", "1");
-        banner.style.cssText =
-          "padding:5px 12px;font-size:12px;font-weight:500;background:rgba(240,198,116,0.16);" +
-          "color:var(--warn, #f0c674);border-bottom:1px solid var(--border);flex-shrink:0;";
         banner.textContent = msg;
         chromeHost.appendChild(banner);
       }
@@ -15204,6 +15173,38 @@ function createPiggyShell(): PiggyShell & {
   }
 
   function renderDefaultShell(root: HTMLElement) {
+    // Home, Coding and their settings share one subscribed frame. A skin or a hosted page still owns
+    // its layout; registry changes alone invalidate the frame's mounted child views.
+    const frame = !state.activeSkin && (state.activeRoute === "home" || state.activeRoute === "coding" || state.activeRoute === "settings")
+      ? getViews("frame").find((view) => view.id === "roam-frame")
+      : undefined;
+    if (frame) {
+      if (mountedShellMode !== "frame" || mountedOuterEl !== root || mountedFrameRevision !== viewRevision) {
+        resetMountedShellRefs();
+        root.replaceChildren();
+        mountedShellMode = "frame";
+        mountedOuterEl = root;
+        mountedFrameRevision = viewRevision;
+        try {
+          const cleanup = frame.render(root, { shell, state, slot: "frame", pluginName: frame.pluginName });
+          if (typeof cleanup === "function") renderCleanups.set(frame.pluginName + "::" + frame.id, cleanup);
+        } catch (err) {
+          console.error("[pig-roam] frame render failed", err);
+          const notice = document.createElement("p");
+          notice.className = "pg-view-error";
+          notice.setAttribute("role", "alert");
+          notice.textContent = "PiG Roam could not open this view.";
+          root.replaceChildren(notice);
+        }
+      }
+      if (pendingInspector && getViews().some((view) => view.id === pendingInspector)) {
+        const viewId = pendingInspector;
+        pendingInspector = "";
+        window.dispatchEvent(new CustomEvent("pig-roam:panel", { detail: { viewId } }));
+      }
+      return;
+    }
+    pendingInspector = "";
     const layoutViews = getViews("layout");
     if (layoutViews.length > 0) {
       const layoutViewsKey = viewsKeyFor("layout");
@@ -15233,18 +15234,18 @@ function createPiggyShell(): PiggyShell & {
         const existingInput = root.querySelector<HTMLTextAreaElement>("textarea");
         const draftValue = existingInput ? existingInput.value : "";
 
-        root.innerHTML = "";
+        resetMountedShellRefs();
+        root.replaceChildren();
         const outer = document.createElement("div");
         outer.className = "pg-shell";
         const chromeHost = document.createElement("div");
         chromeHost.className = "pg-chrome-host";
-        chromeHost.style.cssText = "flex-shrink:0;";
         if (renderSlotViews(chromeHost, "chrome") > 0) {
           outer.appendChild(chromeHost);
         }
         const layoutHost = document.createElement("div");
         layoutHost.className = "pg-layout-host";
-        layoutHost.style.cssText = "flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;";
+        layoutHost.classList.add("pg-clip-column");
         renderSlotViews(layoutHost, "layout");
         const sb = layoutHost.querySelector<HTMLElement>('[data-slot="sidebar"]');
         if (sb) renderSlotViews(sb, "sidebar");
@@ -15314,34 +15315,47 @@ function createPiggyShell(): PiggyShell & {
     const existingInput = root.querySelector<HTMLTextAreaElement>("textarea");
     const draftValue = existingInput ? existingInput.value : "";
 
-    root.innerHTML = "";
+    root.replaceChildren();
     const shellEl = document.createElement("div");
     shellEl.className = "pg-shell";
     // Chrome header
     const chrome = document.createElement("header");
     chrome.className = "pg-chrome";
-    chrome.innerHTML =
-      '<div class="pg-brand"><img src="/logo.png" alt="PiG Roam"><span>PiG Roam</span></div>' +
-      '<nav class="pg-nav">' +
-      '<button class="pg-btn ' + (state.activeRoute === "home" ? "pg-btn-active" : "") + '" data-route="home">Home</button>' +
-      '<button class="pg-btn ' + (state.activeRoute === "coding" ? "pg-btn-active" : "") + '" data-route="coding">Coding</button>' +
-      '<button class="pg-btn ' + (state.activeRoute === "sessions" ? "pg-btn-active" : "") + '" data-route="sessions">Sessions</button>' +
-      '<button class="pg-btn ' + (state.activeRoute === "plugins" ? "pg-btn-active" : "") + '" data-route="plugins">Plugins</button>' +
-      '</nav>' +
-      '<div class="pg-chrome-slot" data-slot="chrome"></div>' +
-      '<div class="pg-nav">' +
-      '<button class="pg-btn" data-action="theme">' + (state.theme === "dark" ? "Light" : "Dark") + '</button>' +
-      '<button class="pg-btn pg-btn-primary" data-action="apply">' + (state.applying ? "Applying..." : "Apply Plugins") + '</button>' +
-      '</div>';
-    chrome.querySelectorAll<HTMLButtonElement>("[data-route]").forEach((btn) => {
-      btn.onclick = () => setRoute(btn.dataset.route as ShellState["activeRoute"]);
-    });
-    const themeBtn = chrome.querySelector<HTMLButtonElement>('[data-action="theme"]');
-    if (themeBtn) themeBtn.onclick = toggleTheme;
-    const applyBtn = chrome.querySelector<HTMLButtonElement>('[data-action="apply"]');
-    if (applyBtn) applyBtn.onclick = () => { void applyPlugins(); };
-    const chromeSlot = chrome.querySelector<HTMLElement>('[data-slot="chrome"]');
-    if (chromeSlot) renderSlotViews(chromeSlot, "chrome");
+    renderBrandMark(chrome);
+    const nav = document.createElement("nav");
+    nav.className = "pg-nav";
+    for (const label of ["Home", "Coding", "Sessions", "Plugins"]) {
+      const route = label.toLowerCase();
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pg-btn";
+      btn.classList.toggle("pg-btn-active", state.activeRoute === route);
+      btn.dataset.route = route;
+      btn.textContent = label;
+      btn.onclick = () => setRoute(route);
+      nav.append(btn);
+    }
+    const chromeSlot = document.createElement("div");
+    chromeSlot.className = "pg-chrome-slot";
+    chromeSlot.dataset.slot = "chrome";
+    renderSlotViews(chromeSlot, "chrome");
+    const actions = document.createElement("div");
+    actions.className = "pg-nav";
+    const themeBtn = document.createElement("button");
+    themeBtn.type = "button";
+    themeBtn.className = "pg-btn";
+    themeBtn.dataset.action = "theme";
+    themeBtn.textContent = state.theme === "dark" ? "Light" : "Dark";
+    themeBtn.onclick = toggleTheme;
+    const applyBtn = document.createElement("button");
+    applyBtn.type = "button";
+    applyBtn.className = "pg-btn pg-btn-primary";
+    applyBtn.dataset.action = "apply";
+    applyBtn.textContent = state.applying ? "Applying..." : "Apply Plugins";
+    applyBtn.disabled = state.applying;
+    applyBtn.onclick = () => { void applyPlugins(); };
+    actions.append(themeBtn, applyBtn);
+    chrome.append(nav, chromeSlot, actions);
     shellEl.appendChild(chrome);
 
     // Body 3-pane layout
@@ -15352,8 +15366,8 @@ function createPiggyShell(): PiggyShell & {
     const sidebar = document.createElement("aside");
     sidebar.className = "pg-sidebar";
     if (renderSlotViews(sidebar, "sidebar") === 0) {
-      const hTitle = document.createElement("div");
-      hTitle.innerHTML = '<strong>Harnesses</strong>';
+      const hTitle = document.createElement("strong");
+      hTitle.textContent = "Harnesses";
       sidebar.appendChild(hTitle);
       const sel = document.createElement("select");
       sel.className = "pg-select";
@@ -15368,13 +15382,18 @@ function createPiggyShell(): PiggyShell & {
       sel.onchange = () => setHarness(sel.value);
       sidebar.appendChild(sel);
 
-      const sTitle = document.createElement("div");
-      sTitle.innerHTML = '<strong>Sessions (' + state.sessions.length + ')</strong>';
+      const sTitle = document.createElement("strong");
+      sTitle.textContent = "Sessions (" + state.sessions.length + ")";
       sidebar.appendChild(sTitle);
       for (const s of state.sessions.slice(0, 25)) {
         const item = document.createElement("button");
         item.className = "pg-list-item" + (s.id === state.activeSessionId ? " active" : "");
-        item.innerHTML = '<span>' + piggyWebAPI.escapeHtml(s.title || s.id) + '</span><span class="pg-muted">' + piggyWebAPI.escapeHtml(s.harness) + '</span>';
+        const name = document.createElement("span");
+        name.textContent = s.title || s.id;
+        const harness = document.createElement("span");
+        harness.className = "pg-muted";
+        harness.textContent = s.harness;
+        item.append(name, harness);
         item.onclick = () => selectSession(s);
         sidebar.appendChild(item);
       }
@@ -15398,15 +15417,23 @@ function createPiggyShell(): PiggyShell & {
         if (state.messages.length === 0) {
           const empty = document.createElement("div");
           empty.className = "pg-card";
-          empty.innerHTML = '<strong>PiG Roam Chord AppWeb</strong><div class="pg-muted">Live plugin hot-reload active · Harness: ' +
-            piggyWebAPI.escapeHtml(state.activeHarness) + ' · Reloads: ' + state.hotReloadCount + '</div>';
+          const title = document.createElement("strong");
+          title.textContent = "PiG Roam Chord AppWeb";
+          const detail = document.createElement("div");
+          detail.className = "pg-muted";
+          detail.textContent = "Live plugin hot-reload active · Harness: " + state.activeHarness + " · Reloads: " + state.hotReloadCount;
+          empty.append(title, detail);
           transcriptHost.appendChild(empty);
         } else {
           for (const m of state.messages) {
             const box = document.createElement("div");
             box.className = "pg-msg" + (m.role === "user" ? " pg-msg-user" : "");
-            box.innerHTML = '<div class="pg-muted">' + piggyWebAPI.escapeHtml(m.role) + (m.harness ? " · " + piggyWebAPI.escapeHtml(m.harness) : "") + '</div>' +
-              '<div>' + piggyWebAPI.escapeHtml(m.content || (m.streaming ? "..." : "")) + '</div>';
+            const role = document.createElement("div");
+            role.className = "pg-muted";
+            role.textContent = m.role + (m.harness ? " · " + m.harness : "");
+            const message = document.createElement("div");
+            message.textContent = m.content || (m.streaming ? "..." : "");
+            box.append(role, message);
             transcriptHost.appendChild(box);
           }
         }
@@ -15423,10 +15450,7 @@ function createPiggyShell(): PiggyShell & {
         ta.setAttribute("data-pig-roam-composer", "1");
         ta.value = draftValue;
         const row = document.createElement("div");
-        row.style.display = "flex";
-        row.style.justifyContent = "flex-end";
-        row.style.gap = "8px";
-        row.style.marginTop = "8px";
+        row.className = "pg-composer-actions";
         const sendBtn = document.createElement("button");
         sendBtn.className = "pg-btn pg-btn-primary";
         sendBtn.textContent = state.streaming ? "Stop" : "Send";
@@ -15454,8 +15478,8 @@ function createPiggyShell(): PiggyShell & {
     const inspector = document.createElement("aside");
     inspector.className = "pg-inspector";
     if (renderSlotViews(inspector, "inspector") === 0) {
-      const title = document.createElement("div");
-      title.innerHTML = '<strong>Workspace & Plugins</strong>';
+      const title = document.createElement("strong");
+      title.textContent = "Workspace & Plugins";
       inspector.appendChild(title);
       if (state.lastApplyMessage) {
         const note = document.createElement("div");
@@ -15614,7 +15638,13 @@ function createPiggyShell(): PiggyShell & {
     loadPluginFacet,
     syncWebScripts,
     mount(root: HTMLElement) {
+      if (!rootEl) followHostGeometry();
+      else if (rootEl !== root) {
+        resetMountedShellRefs();
+        rootEl.replaceChildren();
+      }
       rootEl = root;
+      navigateToLocation();
       scheduleRender();
     },
   };
@@ -15753,27 +15783,6 @@ async function boot() {
   drainQueuedFacets();
   const root = document.getElementById("pig-roam-root") || document.body;
   shell.mount(root);
-  if (window.location.search || window.location.hash) {
-    const params = new URLSearchParams(window.location.search);
-    const route = params.get("route") || "";
-    const tab = params.get("tab") || "";
-    const session = params.get("session") || "";
-    const viewId = params.get("viewId") || params.get("inspector") || "";
-    if (route || tab || session || viewId) {
-      window.dispatchEvent(new CustomEvent("pig-roam:navigate", {
-        detail: {
-          route: route || undefined,
-          tab: tab || undefined,
-          session: session || undefined,
-          viewId: viewId || undefined,
-        },
-      }));
-    } else if (window.location.hash.length > 1) {
-      window.dispatchEvent(new CustomEvent("pig-roam:deeplink", {
-        detail: "https://pig.local/" + window.location.hash.replace(/^#\/?/, ""),
-      }));
-    }
-  }
   void shell.refreshData();
   // Poll runtime status lightly so CLI "pig-roam apply" hot-reloads open browser tabs.
   setInterval(() => {

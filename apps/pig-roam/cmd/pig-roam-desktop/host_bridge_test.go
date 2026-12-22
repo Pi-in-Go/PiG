@@ -192,6 +192,62 @@ func TestHostBridgeSessionHandshakeAndPreloadSecurity(t *testing.T) {
 	if !strings.Contains(script, "mygo:title-bar") || !strings.Contains(script, "--titlebar-area-height") || !strings.Contains(script, "piHost.TitleBar") {
 		t.Fatalf("preload script missing title-bar sync hooks")
 	}
+	if !strings.Contains(script, "--titlebar-area-x") || !strings.Contains(script, "--titlebar-area-y") || !strings.Contains(script, "--titlebar-area-width") {
+		t.Fatalf("preload script missing ERNDL-1209 titlebar CSS variable setters")
+	}
+	if !strings.Contains(script, "titlebarAreaInsetRight") || !strings.Contains(script, "--app-region") || !strings.Contains(script, "piHost.DoubleClickZoom") {
+		t.Fatalf("preload script missing inset-right/drag/zoom hooks: %s", script)
+	}
+
+	// Pointer responses track whether the pointer is on a draggable area (control == nil) or control.
+	_, _, _ = sess.handleRaw(map[string]any{
+		"kind":     "pointer",
+		"version":  float64(1),
+		"sequence": float64(1),
+		"ask":      float64(5),
+		"control":  nil,
+	})
+	if !sess.canDragFromLastPointer() {
+		t.Fatal("expected control:nil pointer reply to mark drag-eligible")
+	}
+	_, _, _ = sess.handleRaw(map[string]any{
+		"kind":     "pointer",
+		"version":  float64(1),
+		"sequence": float64(1),
+		"ask":      float64(6),
+		"control":  map[string]any{"x": float64(120), "y": float64(8), "width": float64(48), "height": float64(28)},
+	})
+	if sess.canDragFromLastPointer() {
+		t.Fatal("expected non-nil control pointer reply to forbid window drag")
+	}
+
+	// Entering fullscreen zeroes active insets without clobbering saved non-fullscreen insets/regions.
+	tbMsg := sess.updateTitleBarValues(false, titleBarPayload{
+		Height:        44,
+		Left:          0,
+		Right:         138,
+		ControlsRight: 138,
+		ViewportWidth: 1200,
+	})
+	if tbMsg.Values.Insets.Right != 138 || len(tbMsg.Values.Regions) != 1 {
+		t.Fatalf("unexpected non-fullscreen titlebar values: %+v", tbMsg.Values)
+	}
+	fsMsg := sess.resizeAndSnapshot(true, 1440)
+	if fsMsg.Values.Insets.Left != 0 || fsMsg.Values.Insets.Right != 0 || len(fsMsg.Values.Regions) != 0 {
+		t.Fatalf("expected fullscreen values to zero insets & regions, got %+v", fsMsg.Values)
+	}
+	// A zeroed mygo:title-bar event while fullscreen must NOT clobber nonFullscreenValues.
+	fsTB := sess.updateTitleBarValues(true, titleBarPayload{ViewportWidth: 1440})
+	if fsTB.Values.Insets.Right != 0 || len(fsTB.Values.Regions) != 0 {
+		t.Fatalf("expected fullscreen titlebar event to stay zeroed, got %+v", fsTB.Values)
+	}
+	restoredMsg := sess.resizeAndSnapshot(false, 1000)
+	if restoredMsg.Values.Insets.Right != 138 || restoredMsg.Values.TitlebarArea.Width != 862 {
+		t.Fatalf("expected restored non-fullscreen insets & resized width 862, got %+v", restoredMsg.Values)
+	}
+	if len(restoredMsg.Values.Regions) != 1 || restoredMsg.Values.Regions[0].X != 862 {
+		t.Fatalf("expected restored right window-control region at X=862, got %+v", restoredMsg.Values.Regions)
+	}
 }
 
 func TestDesktopRecoveryStateAndCoverHTML(t *testing.T) {
@@ -271,5 +327,56 @@ func TestDesktopThemeAndTitleBarValuesHelpers(t *testing.T) {
 	}
 	if len(vals.Regions) != 2 || vals.Regions[0].ID != "window-controls" || vals.Regions[0].Width != 64 {
 		t.Fatalf("unexpected regions: %+v", vals.Regions)
+	}
+	if vals.TitlebarAreaInsetRight == nil || *vals.TitlebarAreaInsetRight != 12 {
+		t.Fatalf("expected TitlebarAreaInsetRight = 12, got %v", vals.TitlebarAreaInsetRight)
+	}
+
+	// macOS default: traffic-light inset on left, zero right inset.
+	macDefault := defaultHostBridgeValuesForPlatform("darwin", 42, 1360)
+	if macDefault.TitlebarArea.X != 78 || macDefault.TitlebarArea.Width != 1282 || macDefault.TitlebarArea.Height != 42 {
+		t.Fatalf("macOS default TitlebarArea = %+v", macDefault.TitlebarArea)
+	}
+	if macDefault.TitlebarAreaInsetRight == nil || *macDefault.TitlebarAreaInsetRight != 0 {
+		t.Fatalf("macOS default TitlebarAreaInsetRight = %v, want 0", macDefault.TitlebarAreaInsetRight)
+	}
+	if len(macDefault.Regions) != 1 || macDefault.Regions[0].ID != "window-controls" || macDefault.Regions[0].X != 14 {
+		t.Fatalf("macOS default Regions = %+v", macDefault.Regions)
+	}
+
+	// Windows default: caption controls on right, X = 0.
+	winDefault := defaultHostBridgeValuesForPlatform("windows", 42, 1280)
+	if winDefault.TitlebarArea.X != 0 || winDefault.TitlebarArea.Width != 1142 || winDefault.TitlebarArea.Height != 42 {
+		t.Fatalf("windows default TitlebarArea = %+v", winDefault.TitlebarArea)
+	}
+	if winDefault.TitlebarAreaInsetRight == nil || *winDefault.TitlebarAreaInsetRight != 138 {
+		t.Fatalf("windows default TitlebarAreaInsetRight = %v, want 138", winDefault.TitlebarAreaInsetRight)
+	}
+	if len(winDefault.Regions) != 1 || winDefault.Regions[0].ID != "window-controls-right" || winDefault.Regions[0].X != 1142 {
+		t.Fatalf("windows default Regions = %+v", winDefault.Regions)
+	}
+
+	// Windows live mygo:title-bar propagation.
+	winLive := hostBridgeValuesFromTitleBar(titleBarPayload{
+		Height:        42,
+		Left:          0,
+		Right:         138,
+		Bottom:        42,
+		ViewportWidth: 1000,
+	})
+	if winLive.TitlebarArea.X != 0 || winLive.TitlebarArea.Width != 862 || winLive.Insets.Right != 138 {
+		t.Fatalf("windows live values = %+v", winLive)
+	}
+	if winLive.TitlebarAreaInsetRight == nil || *winLive.TitlebarAreaInsetRight != 138 {
+		t.Fatalf("windows live TitlebarAreaInsetRight = %v, want 138", winLive.TitlebarAreaInsetRight)
+	}
+
+	// Fallback / browser defaults: full width, zero insets, no window-control regions.
+	browserDefault := defaultHostBridgeValuesForPlatform("browser", 0, 1440)
+	if browserDefault.TitlebarArea.X != 0 || browserDefault.TitlebarArea.Width != 1440 || browserDefault.TitlebarArea.Height != 0 {
+		t.Fatalf("browser default TitlebarArea = %+v", browserDefault.TitlebarArea)
+	}
+	if browserDefault.TitlebarAreaInsetRight != nil || len(browserDefault.Regions) != 0 {
+		t.Fatalf("browser default unexpected inset/regions: %+v", browserDefault)
 	}
 }

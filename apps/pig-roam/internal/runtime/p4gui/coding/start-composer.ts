@@ -122,9 +122,13 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
         text: "Connect a model provider to start a session here.",
       })
     );
+    const canOpenSettings = Boolean(opts.onAddProvider || opts.shell.setRoute);
     const addBtn = el("button", {
       className: "pgc-btn pgc-btn-ghost",
-      attrs: { type: "button" },
+      attrs: {
+        type: "button",
+        ...(canOpenSettings ? {} : { disabled: true, title: "Settings route unavailable" }),
+      },
       dataset: { codingFirstLoginAction: "" },
       text: "Add provider",
     });
@@ -171,15 +175,38 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
     attrs: { "aria-label": "Model" },
     dataset: { codingStartModel: "" },
   });
-  if (models.length === 0) {
-    modelSelect.appendChild(el("option", { attrs: { value: "" }, text: "Choose a model" }));
-  } else {
-    for (const m of models) {
+  let discoveredModels = [...models];
+  const populateModelSelect = (list: ReadonlyArray<{ id: string; name?: string }>) => {
+    discoveredModels = [...list];
+    modelSelect.replaceChildren();
+    if (discoveredModels.length === 0) {
+      modelSelect.appendChild(el("option", { attrs: { value: "" }, text: "Choose a model" }));
+      return;
+    }
+    if (!selectedModel || !discoveredModels.some((m) => m.id === selectedModel)) {
+      selectedModel = discoveredModels[0]?.id || "";
+    }
+    for (const m of discoveredModels) {
       const opt = el("option", { attrs: { value: m.id }, text: m.name || m.id });
       if (m.id === selectedModel) opt.selected = true;
       modelSelect.appendChild(opt);
     }
     modelSelect.value = selectedModel;
+    if (firstLoginBanner) {
+      firstLoginBanner.hidden = true;
+    }
+  };
+  populateModelSelect(models);
+  if (models.length === 0 && typeof opts.shell.apiFetch === "function") {
+    void opts.shell
+      .apiFetch<{ models?: Array<{ id: string; name?: string }> }>("/api/models")
+      .then((res) => {
+        const fetched = Array.isArray(res?.models) ? res.models : [];
+        if (fetched.length > 0 && modelSelect.isConnected) {
+          populateModelSelect(fetched);
+        }
+      })
+      .catch(() => {});
   }
   modelSelect.addEventListener("change", () => {
     selectedModel = modelSelect.value;
@@ -322,8 +349,13 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
     if (sending) return;
     const text = textarea.value.trim();
     if (!text) return;
-    if (models.length > 0 && !selectedModel) {
+    if (discoveredModels.length > 0 && !selectedModel) {
       errorBox.textContent = MSG.chooseModelFirst;
+      errorBox.hidden = false;
+      return;
+    }
+    if (typeof opts.shell.createDurableConversation !== "function" && typeof opts.shell.sendPrompt !== "function") {
+      errorBox.textContent = MSG.cantStartHere;
       errorBox.hidden = false;
       return;
     }

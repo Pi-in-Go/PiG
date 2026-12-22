@@ -61,3 +61,61 @@ func TestApplyAndRemoveSafeAreas(t *testing.T) {
 		t.Fatalf("after RemoveSafeAreas, got %#v", style.Snapshot())
 	}
 }
+
+func TestTitlebarAreaInsetRightAndPlatformDefaults(t *testing.T) {
+	// macOS: traffic lights on the left, zero right inset.
+	macVals := DefaultTitlebarValues("darwin", 42, 1360)
+	if macVals.TitlebarArea.X != 78 || macVals.TitlebarArea.Y != 0 || macVals.TitlebarArea.Width != 1282 || macVals.TitlebarArea.Height != 42 {
+		t.Fatalf("darwin TitlebarArea = %+v", macVals.TitlebarArea)
+	}
+	if macVals.TitlebarAreaInsetRight == nil || *macVals.TitlebarAreaInsetRight != 0 {
+		t.Fatalf("darwin TitlebarAreaInsetRight = %v, want 0", macVals.TitlebarAreaInsetRight)
+	}
+	if len(macVals.Regions) != 1 || macVals.Regions[0].ID != "window-controls" || macVals.Regions[0].X != 14 {
+		t.Fatalf("darwin Regions = %+v", macVals.Regions)
+	}
+	macCSS := FormatSafeAreaCSS(macVals)
+	if macCSS["--titlebar-area-x"] != "78px" || macCSS["--titlebar-area-width"] != "calc(100vw - 78px - 0px)" || macCSS["--titlebar-area-height"] != "42px" {
+		t.Fatalf("darwin CSS = %#v", macCSS)
+	}
+
+	// Windows: caption controls on the right, X = 0.
+	winVals := DefaultTitlebarValues("windows", 42, 1200)
+	if winVals.TitlebarArea.X != 0 || winVals.TitlebarArea.Y != 0 || winVals.TitlebarArea.Width != 1062 || winVals.TitlebarArea.Height != 42 {
+		t.Fatalf("windows TitlebarArea = %+v", winVals.TitlebarArea)
+	}
+	if winVals.TitlebarAreaInsetRight == nil || *winVals.TitlebarAreaInsetRight != 138 {
+		t.Fatalf("windows TitlebarAreaInsetRight = %v, want 138", winVals.TitlebarAreaInsetRight)
+	}
+	if len(winVals.Regions) != 1 || winVals.Regions[0].ID != "window-controls-right" || winVals.Regions[0].X != 1062 || winVals.Regions[0].Width != 138 {
+		t.Fatalf("windows Regions = %+v", winVals.Regions)
+	}
+	winCSS := FormatSafeAreaCSS(winVals)
+	if winCSS["--titlebar-area-x"] != "0px" || winCSS["--titlebar-area-width"] != "calc(100vw - 0px - 138px)" {
+		t.Fatalf("windows CSS = %#v", winCSS)
+	}
+
+	// Fallback / browser defaults: full width, zero insets, no TitlebarAreaInsetRight calc override.
+	browserVals := DefaultTitlebarValues("browser", 0, 1280)
+	if browserVals.TitlebarArea.X != 0 || browserVals.TitlebarArea.Width != 1280 || browserVals.TitlebarArea.Height != 0 {
+		t.Fatalf("browser TitlebarArea = %+v", browserVals.TitlebarArea)
+	}
+	if browserVals.TitlebarAreaInsetRight != nil || len(browserVals.Regions) != 0 {
+		t.Fatalf("browser unexpected inset/regions: %+v", browserVals)
+	}
+	browserCSS := FormatSafeAreaCSS(browserVals)
+	if browserCSS["--titlebar-area-width"] != "1280px" || browserCSS["--titlebar-area-height"] != "0px" {
+		t.Fatalf("browser CSS = %#v", browserCSS)
+	}
+
+	// Fullscreen clears insets and regions while preserving viewport width.
+	fsVals := ValuesFromTitlebarMetrics(TitlebarMetrics{
+		Height:        42,
+		Left:          78,
+		ViewportWidth: 1440,
+		FullScreen:    true,
+	})
+	if fsVals.TitlebarArea.Height != 0 || fsVals.TitlebarArea.X != 0 || fsVals.TitlebarArea.Width != 1440 || len(fsVals.Regions) != 0 {
+		t.Fatalf("fullscreen Values = %+v", fsVals)
+	}
+}

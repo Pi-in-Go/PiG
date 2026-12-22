@@ -321,7 +321,14 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	stopBtn.dataset.composerStop = "";
 	stopBtn.textContent = msg.stop;
 	stopBtn.hidden = !streaming;
+	const canStop = Boolean(opts.onStop || opts.shell?.stopRun);
+	if (!canStop) {
+		stopBtn.disabled = true;
+		stopBtn.title = "Stop is unavailable in this shell";
+	}
 	stopBtn.addEventListener("click", () => {
+		if (stopBtn.disabled) return;
+		stopBtn.disabled = true;
 		const run = async () => {
 			if (opts.onStop) {
 				await opts.onStop();
@@ -331,10 +338,14 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 				await opts.shell.stopRun(activeRunId ?? undefined);
 			}
 		};
-		void run().catch((err) => {
-			if (isAuthDeniedError(err)) failAuthClosed(err);
-			else setNotice(err instanceof Error ? err.message : String(err), "warning");
-		});
+		void run()
+			.catch((err) => {
+				if (isAuthDeniedError(err)) failAuthClosed(err);
+				else setNotice(err instanceof Error ? err.message : String(err), "warning");
+			})
+			.finally(() => {
+				if (!disposed && !disabled && canStop) stopBtn.disabled = false;
+			});
 	});
 
 	const setNotice = (message: string | null, semantic: "info" | "warning" | "negative" = "warning") => {
@@ -352,8 +363,8 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		disabled = next;
 		textarea.disabled = next;
 		attachBtn.disabled = next;
-		modelBtn.disabled = next;
-		stopBtn.disabled = next;
+		modelBtn.disabled = next || !canPickModel;
+		stopBtn.disabled = next || !canStop;
 		if (next) sendMenu.setDisabled(true);
 		else syncSendDisabled();
 	};
@@ -384,7 +395,10 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 				await opts.onSend(payload);
 				return;
 			}
-			if (!opts.shell) return;
+			if (!opts.shell) {
+				setNotice("Sending is unavailable in this shell.", "warning");
+				return;
+			}
 			const live = opts.shell.getState();
 			const runId = live.activeRunId ?? activeRunId;
 			const isBusy = Boolean(live.streaming ?? streaming);
@@ -404,7 +418,9 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 					})),
 					quote: payload.quote,
 				});
+				return;
 			}
+			setNotice("Sending is unavailable in this shell.", "warning");
 		} catch (err) {
 			if (isAuthDeniedError(err)) {
 				failAuthClosed(err);
@@ -482,12 +498,109 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	// Footer (ComposerFooterView layout): pickers at start, location + figures at end
 	const footerLeft = document.createElement("div");
 	footerLeft.className = "pg-tr-composer-controls pg-tr-composer-pickers";
+	const modelWrap = document.createElement("div");
+	modelWrap.className = "pg-tr-menu-wrap";
 	const modelBtn = document.createElement("button");
 	modelBtn.type = "button";
 	modelBtn.className = "pg-tr-btn";
 	modelBtn.dataset.composerModelPicker = "";
 	modelBtn.textContent = opts.modelLabel ?? (activeModel || msg.pickModel);
-	modelBtn.addEventListener("click", () => opts.onPickModel?.());
+	const canPickModel = Boolean(
+		opts.onPickModel ||
+			opts.shell?.setModel ||
+			opts.shell?.apiFetch ||
+			(opts.shell?.getState()?.models?.length ?? 0) > 0,
+	);
+	if (!canPickModel) {
+		modelBtn.disabled = true;
+		modelBtn.title = "Model picker unavailable";
+	}
+	const modelMenu = document.createElement("div");
+	modelMenu.className = "pg-tr-menu-popup";
+	modelMenu.dataset.composerModelMenu = "";
+	modelMenu.setAttribute("role", "listbox");
+	modelMenu.hidden = true;
+	let modelMenuOpen = false;
+	const closeModelMenu = () => {
+		modelMenuOpen = false;
+		modelMenu.hidden = true;
+		modelBtn.setAttribute("aria-expanded", "false");
+	};
+	modelMenu.addEventListener("keydown", (ev) => {
+		if (ev.key === "Escape") {
+			ev.preventDefault();
+			closeModelMenu();
+			modelBtn.focus();
+		}
+	});
+	const renderModelOptions = (models: ReadonlyArray<{ id: string; name?: string }>) => {
+		if (models.length === 0) {
+			const empty = document.createElement("div");
+			empty.className = "pg-tr-menu-item";
+			empty.textContent = "No models available";
+			modelMenu.replaceChildren(empty);
+			return;
+		}
+		modelMenu.replaceChildren(
+			...models.map((m) => {
+				const item = document.createElement("button");
+				item.type = "button";
+				item.className = "pg-tr-menu-item";
+				item.setAttribute("role", "option");
+				item.setAttribute("aria-selected", m.id === activeModel ? "true" : "false");
+				item.dataset.composerModelOption = m.id;
+				item.textContent = m.name || m.id;
+				item.addEventListener("click", () => {
+					activeModel = m.id;
+					modelBtn.textContent = m.name || m.id;
+					opts.shell?.setModel?.(m.id);
+					closeModelMenu();
+				});
+				return item;
+			}),
+		);
+	};
+	modelBtn.addEventListener("click", () => {
+		if (disabled || !canPickModel) return;
+		if (opts.onPickModel) {
+			opts.onPickModel();
+			return;
+		}
+		if (modelMenuOpen) {
+			closeModelMenu();
+			return;
+		}
+		modelMenuOpen = true;
+		modelBtn.setAttribute("aria-expanded", "true");
+		modelMenu.hidden = false;
+		const cached = opts.shell?.getState()?.models;
+		if (Array.isArray(cached) && cached.length > 0) {
+			renderModelOptions(cached);
+			return;
+		}
+		if (opts.shell?.apiFetch) {
+			const loadingEl = document.createElement("div");
+			loadingEl.className = "pg-tr-menu-item";
+			loadingEl.textContent = msg.loading;
+			modelMenu.replaceChildren(loadingEl);
+			void opts.shell
+				.apiFetch<{ models?: Array<{ id: string; name?: string }> }>("/api/models")
+				.then((res) => {
+					if (disposed || !modelMenuOpen) return;
+					const list = Array.isArray(res?.models) ? res.models : [];
+					renderModelOptions(list);
+				})
+				.catch((err) => {
+					if (disposed) return;
+					closeModelMenu();
+					if (isAuthDeniedError(err)) failAuthClosed(err);
+					else setNotice(err instanceof Error ? err.message : String(err), "warning");
+				});
+			return;
+		}
+		renderModelOptions([]);
+	});
+	modelWrap.append(modelBtn, modelMenu);
 
 	const footerExt = createComposerButtons({
 		slot: "footer",
@@ -498,7 +611,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		focus: focusComposer,
 	});
 
-	footerLeft.append(attachBtn, fileInput, modelBtn, footerExt);
+	footerLeft.append(attachBtn, fileInput, modelWrap, footerExt);
 
 	const initialFigures: FiguresSnapshot =
 		opts.figures ??

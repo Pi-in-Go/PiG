@@ -1,4 +1,7 @@
-import { describe, expect, test, beforeEach } from "bun:test";
+import { describe, expect, mock, test, beforeEach } from "bun:test";
+mock.module("@pig-roam/app/v1/web", () => ({
+  defineFacet: (setup) => ({ setup }),
+}));
 import { createTestDOM } from "../dom_test_helper.mjs";
 import { createAnswerRunner, renderAnswered, renderHeldPart } from "./answer.ts";
 import { AttachSendError, createComposerAttacher, whyAttachFailed } from "./attach.ts";
@@ -1042,5 +1045,104 @@ describe("files_prompt GUI components", () => {
     expect(isSafeMediaOrLinkUrl("/a\\b")).toBe(false);
     expect(isSafeMediaOrLinkUrl("\nhttps://example.com")).toBe(false);
     expect(isSafeMediaOrLinkUrl("https://example.com/ok")).toBe(true);
+  });
+
+  test("prompt settings web facet persists instructions & switches to /api/roam/prompt/settings and mentions surfaces errors", async () => {
+    const { renderMentionsPanel } = await import("./mentions.ts");
+    const { renderFolderMenu } = await import("./files_browser.ts");
+
+    // 1. MentionsPanel disables expand when onExpand missing, and displays 401/500 errors
+    const mHost1 = document.createElement("div");
+    const d1 = renderMentionsPanel(mHost1, {});
+    expect(mHost1.querySelector("[data-mentions-expand-btn]").disabled).toBe(true);
+    d1();
+
+    const mHost2 = document.createElement("div");
+    const d2 = renderMentionsPanel(mHost2, {
+      onLoad: async () => [],
+      onExpand: async () => {
+        const err = new Error("Server error");
+        err.status = 500;
+        throw err;
+      },
+    });
+    mHost2.querySelector("[data-mentions-expand-btn]").click();
+    await new Promise((r) => setTimeout(r, 15));
+    expect(mHost2.querySelector("[data-mentions-error]").hidden).toBe(false);
+    expect(mHost2.querySelector("[data-mentions-error]").textContent).toContain("Server error");
+    d2();
+
+    // 2. FolderMenu Refresh button triggers onRefresh
+    let refreshed = "";
+    const menuWrap = renderFolderMenu("src", "src", () => {}, (f) => { refreshed = f; });
+    menuWrap.querySelector('[data-files-refresh="src"]').click();
+    expect(refreshed).toBe("src");
+
+    // 3. web.ts prompt suite persists switch & instructions mutations to /api/roam/prompt/settings
+    const facetMod = await import("./web.ts");
+    const facet = facetMod.default;
+    const views = new Map();
+    const puts = [];
+    let failPut = false;
+    const shell = {
+      pluginAssetUrl: (pkg, asset) => `/plugins/${pkg}/assets/${asset}`,
+      getState: () => ({ cwd: "/repo", instructions: "" }),
+      setState: () => {},
+      subscribe: () => () => {},
+      apiFetch: async (path, opts) => {
+        const method = opts?.method || "GET";
+        if (path.startsWith("/api/p4/prompt/context")) {
+          return { agentsFiles: [], skills: [], templates: [] };
+        }
+        if (path.startsWith("/api/roam/prompt/settings") && method === "GET") {
+          return {
+            ok: true,
+            instructions: "Loaded rules",
+            agentsFiles: { serverGlobal: true, machineGlobal: true, workingFolder: true },
+            skills: { user: true, project: true },
+            templates: { user: true, project: true },
+          };
+        }
+        if (path === "/api/roam/prompt/settings" && method === "PUT") {
+          if (failPut) throw new Error("Save refused");
+          const body = JSON.parse(opts.body);
+          puts.push(body);
+          return { ok: true, ...body };
+        }
+        return {};
+      },
+    };
+    const host = {
+      shell,
+      registerView: (spec) => { views.set(spec.id, spec); return () => {}; },
+      registerCodingInspectorTab: () => () => {},
+      registerComposerExt: () => () => {},
+      registerPaletteAction: () => () => {},
+      onDispose: () => {},
+    };
+    facet.setup(host);
+    const promptHost = document.createElement("div");
+    const dPrompt = views.get("prompt-settings").render(promptHost, { shell, state: shell.getState() });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Loaded instruction summary reflects server response
+    expect(promptHost.querySelector("[data-instructions-text]").textContent).toBe("Loaded rules");
+
+    // Toggle skills switch -> triggers PUT /api/roam/prompt/settings
+    const userSwitch = promptHost.querySelector('[data-skills-switch="user"]').querySelector("input");
+    userSwitch.checked = false;
+    userSwitch.dispatchEvent(new Event("change"));
+    await new Promise((r) => setTimeout(r, 15));
+    expect(puts.some((p) => p.skills && p.skills.user === false)).toBe(true);
+
+    // Fail closed on PUT error -> shows alert error in skills form
+    failPut = true;
+    const projSwitch = promptHost.querySelector('[data-skills-switch="project"]').querySelector("input");
+    projSwitch.checked = false;
+    projSwitch.dispatchEvent(new Event("change"));
+    await new Promise((r) => setTimeout(r, 15));
+    expect(promptHost.querySelector("[data-skills-settings]").querySelector('[role="alert"]').textContent).toContain("Save refused");
+
+    dPrompt?.();
   });
 });

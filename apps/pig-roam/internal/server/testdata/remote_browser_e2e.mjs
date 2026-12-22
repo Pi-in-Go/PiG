@@ -328,13 +328,22 @@ try {
     throw new Error("Expected shell & file creation refused with reason: " + JSON.stringify(remoteGates));
   }
 
-  // Step 8: Switch back to built-in UI, click the Sign out button, and confirm redirect + 401 with old token.
+  // Step 8: Switch back to built-in UI, click the Sign out button (directly or via Me menu in roam-frame), and confirm redirect + 401 with old token.
   const oldToken = await cdp.evalJS(`localStorage.getItem("p4.sign-in")`);
   await cdp.evalJS(`window.__piggyShell.setActiveSkin(null)`);
   await waitUntil(async () => {
-    return await cdp.evalJS(`Boolean(document.querySelector('[data-pig-roam-sign-out-btn]'))`);
-  }, "Sign out button rendered");
-  await cdp.evalJS(`document.querySelector('[data-pig-roam-sign-out-btn]').click()`);
+    return await cdp.evalJS(`Boolean(document.querySelector('[data-pig-roam-sign-out-btn]') || document.querySelector('[data-roam-action="me"]'))`);
+  }, "Sign out button or Me menu trigger rendered");
+  const hasDirectSignOut = await cdp.evalJS(`Boolean(document.querySelector('[data-pig-roam-sign-out-btn]'))`);
+  if (hasDirectSignOut) {
+    await cdp.evalJS(`document.querySelector('[data-pig-roam-sign-out-btn]').click()`);
+  } else {
+    await cdp.evalJS(`document.querySelector('[data-roam-action="me"]').click()`);
+    await waitUntil(async () => {
+      return await cdp.evalJS(`Boolean(document.querySelector('[data-roam-panel="me"] [data-roam-action="sign-out"]'))`);
+    }, "Sign out action rendered in Me menu");
+    await cdp.evalJS(`document.querySelector('[data-roam-panel="me"] [data-roam-action="sign-out"]').click()`);
+  }
   const afterSignOutURL = await waitUntil(async () => {
     const u = await cdp.evalJS("window.location.href");
     return u && u.includes("/_p4/sign-in/owner/") ? u : null;

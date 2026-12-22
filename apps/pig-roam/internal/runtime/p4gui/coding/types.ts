@@ -302,6 +302,12 @@ export interface CodingShellLike {
       durableConversationId?: string;
     }
   ): Promise<void>;
+  stopRun?(runId?: string): Promise<void>;
+  selectFile?(relPath: string): Promise<void>;
+  openTerminal?(opts?: { cwd?: string; cols?: number; rows?: number }): Promise<any>;
+  closeTerminal?(id: string): Promise<void>;
+  listTerminals?(): Promise<{ supported: boolean; reason?: string; terminals: Array<{ id: string; cwd: string }>; max: number }>;
+  getViews?(slot?: string): Array<{ id: string; pluginName: string; render: (el: HTMLElement, ctx: any) => void | (() => void) }>;
   setRoute?(route: string): void;
   setModel?(modelId: string): void;
   setThinkingLevel?(level: string): Promise<void>;
@@ -334,6 +340,7 @@ export interface RailModel {
   deleteArchived(item: ArchivedItemRow): Promise<void>;
   createIn(workspace: WorkspaceId, kind: "session" | "project", name: string): Promise<void>;
   moveWorkspace(workspace: WorkspaceId, targetParent: WorkspaceId): Promise<void>;
+  moveThing?(thing: ThingId, fromWorkspace: WorkspaceId, targetWorkspace: WorkspaceId): Promise<void>;
 }
 
 export const MSG = {
