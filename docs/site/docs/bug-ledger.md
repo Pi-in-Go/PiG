@@ -459,7 +459,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-316eac6](#bf-316eac6) | `pig status` and `pig status --json` no longer print the credentials of a configured Package source | PiG's own defect | All platforms | 0.7.0 |
 | [BF-31740ec](#bf-31740ec) | A `waitForIdle()` waiter registered during a run stays pending through `agent_settled` handlers and the… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-31a7d77](#bf-31a7d77) | `SessionBeforeTreeResultSummary.Usage` is typed as `ai.Usage` | PiG's own defect | All platforms | 0.5.0 |
-| [BF-31ae9cd](#bf-31ae9cd) | An extension that stops reading no longer delays replies to the other extensions in its process (D20) | PiG's own defect | All platforms | Unreleased |
 | [BF-31cde9f](#bf-31cde9f) | A Node extension that calls `pi.appendEntry` now sees the new entry in `ctx.sessionManager.getEntries()` in… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-31d09fa](#bf-31d09fa) | Fixed OpenRouter router models such as `openrouter/auto` showing a cost of -$1,000,000 per 1M tokens… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-31d85ab](#bf-31d85ab) | fix duplicate jsstring import in tui/text.go | PiG's own defect | All platforms | Unreleased |
@@ -2088,6 +2087,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-ca675e0](#bf-ca675e0) | A list item whose text is `[ ] ` or `[x] ` with nothing after the spaces on the line is plain text, not a… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-ca818aa](#bf-ca818aa) | Quoted `git rev-parse 'HEAD^{tree}'` in `.github/workflows/ci.yml` to satisfy shellcheck SC1083 and synced… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-ca83bfc](#bf-ca83bfc) | ai: an Azure OpenAI Responses base URL that already carries the full Responses endpoint path with a query… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-caa2e2e](#bf-caa2e2e) | An extension that stops reading no longer delays replies to the other extensions in its process (D20) | PiG's own defect | All platforms | Unreleased |
 | [BF-caae28a](#bf-caae28a) | In RPC mode, `exit.log` no longer says "received SIGTERM" for a single signal that arrived during a shutdown… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-cafa121](#bf-cafa121) | fix(llama): default llama.cpp server URL is port 9931 (Pi, #12001); NVIDIA RTX guide mirror (Pi) | PiG's own defect | All platforms | Unreleased |
 | [BF-cb00273](#bf-cb00273) | OpenRouter's signature-only `reasoning.text` delta for Claude is kept and replayed with its reasoning block… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
@@ -8739,20 +8739,6 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `31a7d77703` (2026-10-06)
 - **Tests:** `coding/session_tree_test.go::TestNavigateTreeExtensionSummary`
 - **Release note:** `SessionBeforeTreeResultSummary.Usage` is typed as `ai.Usage`.
-
-### BF-31ae9cd
-
-**An extension that stops reading no longer delays replies to the other extensions in its process (D20)**
-
-- **Source:** PiG's own defect
-- **Symptom:** An extension that stops reading no longer delays replies to the other extensions in its process (D20).
-- **Root cause:** the shared cell reader blocked on one member's full inbox, so frames for the other members were not read
-- **User impact:** Behavior differed from Pi
-- **Platform:** All platforms
-- **Fixed in:** Unreleased
-- **Fix commits:** `31ae9cd408` (2026-12-21)
-- **Tests:** `coding/extension/host/subprocess/cell_backlog_node_test.go::TestNodeCellAnswersWhileASiblingsErrorListenerWaits`, `coding/extension/host/subprocess/cell_backlog_test.go::TestStalledCellMemberDelaysOnlyItself`
-- **Release note:** An extension that stops reading no longer delays replies to the other extensions in its process (D20).
 
 ### BF-31cde9f
 
@@ -31322,6 +31308,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `ca83bfc373` (2026-11-23)
 - **Tests:** `ai/azure_request_url_oracle_test.go::TestAzureResponsesRequestURLMatchesSDK`, `ai/azure_request_url_test.go::TestAzureResponsesRequestURL`
 - **Release note:** ai: an Azure OpenAI Responses base URL that already carries the full Responses endpoint path with a query string (such as `https://<resource>.openai.azure.com/openai/responses?api-version=2025-04-01-preview` or a gateway `.../responses?api-version=...`) now reaches the endpoint, as in Pi, instead of appending `/responses?api-version=...` onto the query string and failing the request.
+
+### BF-caa2e2e
+
+**An extension that stops reading no longer delays replies to the other extensions in its process (D20)**
+
+- **Source:** PiG's own defect
+- **Symptom:** An extension that stops reading no longer delays replies to the other extensions in its process (D20).
+- **Root cause:** the shared cell reader blocked on one member's full inbox, so frames for the other members were not read
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `caa2e2e8e3` (2026-12-21)
+- **Tests:** `coding/extension/host/subprocess/cell_backlog_node_test.go::TestNodeCellAnswersWhileASiblingsErrorListenerWaits`, `coding/extension/host/subprocess/cell_backlog_test.go::TestStalledCellMemberDelaysOnlyItself`
+- **Release note:** An extension that stops reading no longer delays replies to the other extensions in its process (D20).
 
 ### BF-caae28a
 
