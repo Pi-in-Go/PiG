@@ -112482,7 +112482,7 @@
       "evidence": [
         "test:chord/next/host/host_pace_test.go#TestPaceDoesNotHoldTheReaderForATeardownParkedOnALaterFrame",
         "test:chord/next/host/host_route_admission_test.go#TestRouteAdmissionFirstBoundFilteredAtRelaySpendsAHoldsFirstAnswerEvenWhenForwardedEmpty",
-        "test:chord/next/host/remote_hold_test.go#TestHoldFailuresWhileTheWindowIsFull"
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows"
       ]
     },
     {
@@ -112504,7 +112504,7 @@
       "evidence": [
         "test:chord/next/host/host_pace_test.go#TestPaceDoesNotHoldTheReaderForATeardownParkedOnALaterFrame",
         "test:chord/next/host/host_route_admission_test.go#TestRouteAdmissionFirstBoundFilteredAtRelaySpendsAHoldsFirstAnswerEvenWhenForwardedEmpty",
-        "test:chord/next/host/remote_relay_test.go#TestRelayAnswersThroughARelay"
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows"
       ]
     },
     {
@@ -112526,7 +112526,7 @@
       "evidence": [
         "test:chord/next/host/host_pace_test.go#TestPaceDoesNotHoldTheReaderForATeardownParkedOnALaterFrame",
         "test:chord/next/host/host_route_admission_test.go#TestRouteAdmissionFirstBoundFilteredAtRelaySpendsAHoldsFirstAnswerEvenWhenForwardedEmpty",
-        "test:chord/next/host/remote_relay_test.go#TestRelayAnswersThroughARelay"
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows"
       ]
     },
     {
@@ -112546,9 +112546,9 @@
         "call:chord/next/link/channel.go#Channel.Send"
       ],
       "evidence": [
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows",
         "test:chord/next/host/remote_hold_test.go#TestHoldFailuresWhileTheWindowIsFull",
-        "test:chord/next/link/follow_erndl1242_test.go#TestFollowProtocolERNDL1242",
-        "test:chord/nextnode/plugins/plugins_node_test.go#TestNodeTheFirstUseOfTheLinkAttachesItAndStartsTheHostsHeartbeat"
+        "test:chord/next/link/follow_erndl1242_test.go#TestFollowProtocolERNDL1242"
       ]
     },
     {
@@ -112568,9 +112568,9 @@
         "call:chord/next/link/channel.go#Channel.Send"
       ],
       "evidence": [
+        "test:chord/next/host/raw_peer_ack_order_test.go#TestRawPeerAcksBeforeAMessageShows",
         "test:chord/next/host/remote_hold_test.go#TestHoldFailuresWhileTheWindowIsFull",
-        "test:chord/next/link/follow_erndl1242_test.go#TestFollowProtocolERNDL1242",
-        "test:chord/nextnode/plugins/plugins_node_test.go#TestNodeTheFirstUseOfTheLinkAttachesItAndStartsTheHostsHeartbeat"
+        "test:chord/next/link/follow_erndl1242_test.go#TestFollowProtocolERNDL1242"
       ]
     },
     {
