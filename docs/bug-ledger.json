@@ -10052,6 +10052,28 @@
       ]
     },
     {
+      "id": "BF-2afb7c9",
+      "title": "fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene",
+      "symptom": "fix(session): drop redundant CustomEntry remarshal, clear lint and hygiene",
+      "rootCause": "entryWithoutRedundantRecord called jsstring.MarshalJSON on every CustomEntry append, adding 4-6 allocations and ~560-736 B per append.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "2afb7c989d",
+          "date": "2026-12-20"
+        }
+      ],
+      "tests": [
+        "coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction",
+        "coding/session_opaque_history_api_test.go::TestSessionManagerDoesNotExposeOpaqueHistoryHelpers"
+      ]
+    },
+    {
       "id": "BF-2b29409",
       "title": "The find tool no longer returns no results for patterns that start with `./`, such as `./src/*.ts`; the…",
       "symptom": "The find tool no longer returns no results for patterns that start with `./`, such as `./src/*.ts`; the leading `./` is dropped, as under Pi (upstream #12020).",
@@ -37429,6 +37451,35 @@
       ],
       "tests": [
         "coding/cli/port_wave_10_self_update_test.go::TestPortWave10NativeSelfUpdate"
+      ]
+    },
+    {
+      "id": "BF-8905238",
+      "title": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction",
+      "symptom": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction.",
+      "rootCause": "Model-facing replay and native compaction prepared full history records even though plain custom entries do not contribute model messages. Regression-Test: TestNewSessionResumeCustomCacheRetention, TestCustomSnapshotsThroughContinuationAndCompaction, TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction. Explicit history reads and registered compaction hooks still receive the complete payloads.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "89052388f6",
+          "date": "2026-12-08"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/runtime_node_compaction_branch_test.go::TestNodeLegacyCompactionReceivesWholeBranch",
+        "coding/session_custom_compaction_test.go::TestCustomSnapshotsThroughContinuationAndCompaction",
+        "coding/session_custom_resume_retention_test.go::TestNewSessionResumeCustomCacheRetention",
+        "internal/codingagent/session_compaction_snapshot_test.go::TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
+        "internal/codingagent/session_compaction_snapshot_test.go::TestLegacyCompactionSnapshotIncludesEarlierSummarizedTurns",
+        "internal/codingagent/session_custom_cache_retention_test.go::TestCustomEntryContextCachesDoNotRetainUnboundedPayloads",
+        "internal/codingagent/session_custom_cache_retention_test.go::TestProjectionFirstKeptCustomEntryMatchesFresh",
+        "internal/codingagent/session_virtual_state_index_test.go::TestVirtualRouterStateReadsNoUnrelatedCustomBodies"
       ]
     },
     {
