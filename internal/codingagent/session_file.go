@@ -770,7 +770,7 @@ func prepareIndexLineAfter(line []byte, previous string) preparedLine {
 		var account sessionAccountingEntry
 		decoded := json.Unmarshal(line, &account) == nil
 		var ct string
-		if base.Type == typeCustom {
+		if base.Type == typeCustom || base.Type == typeCustomMessage {
 			ct = rawCustomType(line)
 		}
 		return prepareMessageLine(sessionentry.WithJSValues(line, base), ct, account, decoded, line)
@@ -799,7 +799,7 @@ func isLazyIndexedType(typ string) bool {
 // when decoded. The /tree search text is read when /tree first needs it (indexSearchTexts, after the selector's first paint), not here.
 func prepareMessageLine(base SessionEntryBase, customType string, account sessionAccountingEntry, decoded bool, line []byte) preparedLine {
 	p := preparedLine{state: lineMessage, base: base, slot: baseSlot(base), account: account, counted: decoded, hash: recordHash(line)}
-	if base.Type == typeCustom {
+	if base.Type == typeCustom || base.Type == typeCustomMessage {
 		p.slot.customType = customType
 	}
 	if base.Type == "message" {

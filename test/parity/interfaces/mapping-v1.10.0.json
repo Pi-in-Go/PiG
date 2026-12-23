@@ -226027,8 +226027,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/custom_entry_identity_test.go#TestEntryRenderIdentitiesGoWithTheSessionLog",
-        "test:internal/codingagent/session_compaction_snapshot_test.go#TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
-        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation"
+        "test:internal/codingagent/session_branch_refs_custom_type_test.go#TestBranchRefCustomTypeFollowsSessionFileReplacement",
+        "test:internal/codingagent/session_compaction_snapshot_test.go#TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove"
       ]
     },
     {
@@ -226049,8 +226049,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/custom_entry_identity_test.go#TestEntryRenderIdentitiesGoWithTheSessionLog",
-        "test:internal/codingagent/session_compaction_snapshot_test.go#TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove",
-        "test:internal/codingagent/session_manager_lookup_test.go#TestSessionManagerCustomSessionDirAndLazyDirCreation"
+        "test:internal/codingagent/session_branch_refs_custom_type_test.go#TestBranchRefCustomTypeFollowsSessionFileReplacement",
+        "test:internal/codingagent/session_compaction_snapshot_test.go#TestCompactionBranchSnapshotKeepsSlotsAcrossLeafMove"
       ]
     },
     {
@@ -226115,8 +226115,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/custom_entry_identity_test.go#TestEntryRenderIdentitiesGoWithTheSessionLog",
-        "test:internal/codingagent/session_set_file_test.go#TestSetSessionFileChangesTheRevision",
-        "test:internal/codingagent/session_set_file_test.go#TestSetSessionFileOnAnInMemoryManagerDoesNotPersist"
+        "test:internal/codingagent/session_branch_refs_custom_type_test.go#TestBranchRefCustomTypeFollowsSessionFileReplacement",
+        "test:internal/codingagent/session_set_file_test.go#TestSetSessionFileChangesTheRevision"
       ]
     },
     {
@@ -226137,8 +226137,8 @@
       ],
       "evidence": [
         "test:internal/codingagent/custom_entry_identity_test.go#TestEntryRenderIdentitiesGoWithTheSessionLog",
-        "test:internal/codingagent/session_set_file_test.go#TestSetSessionFileChangesTheRevision",
-        "test:internal/codingagent/session_set_file_test.go#TestSetSessionFileOnAnInMemoryManagerDoesNotPersist"
+        "test:internal/codingagent/session_branch_refs_custom_type_test.go#TestBranchRefCustomTypeFollowsSessionFileReplacement",
+        "test:internal/codingagent/session_set_file_test.go#TestSetSessionFileChangesTheRevision"
       ]
     },
     {

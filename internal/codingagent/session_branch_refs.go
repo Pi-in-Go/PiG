@@ -24,6 +24,8 @@ type BranchRef struct {
 	Type string
 	// Role is the message's role, "" for an entry that is no message.
 	Role string
+	// CustomType is the entry's customType for "custom" and "custom_message" entries, "" for other types.
+	CustomType string
 	// Timestamp is the entry's timestamp, as its record carries it.
 	Timestamp string
 }
@@ -50,7 +52,7 @@ func (s *Session) BranchRefs(fromID ...string) []BranchRef {
 	refs := make([]BranchRef, len(path))
 	for k, i := range path {
 		slot := &s.slots[i]
-		refs[k] = BranchRef{ID: s.idOf(slot), ParentID: s.parentPtrLocked(int(i)), Type: slot.typ(), Role: slot.role(), Timestamp: s.timestampLocked(int(i))}
+		refs[k] = BranchRef{ID: s.idOf(slot), ParentID: s.parentPtrLocked(int(i)), Type: slot.typ(), Role: slot.role(), CustomType: s.customTypeAtLocked(int(i)), Timestamp: s.timestampLocked(int(i))}
 	}
 	return refs
 }
