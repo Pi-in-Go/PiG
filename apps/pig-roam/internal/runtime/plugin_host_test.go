@@ -18,13 +18,14 @@ type pluginLab struct {
 }
 
 const (
-	goodPlugin  = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => {});`
-	exitsLater  = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { setTimeout(() => process.exit(3), 200); });`
-	throwsLater = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { setTimeout(() => { throw new Error("BOOM-LATER"); }, 200); });`
-	throwsNow   = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { throw new Error("BOOM-NOW"); });`
-	exitsAtOnce = `process.exit(4);` + goodPlugin
-	exitsByName = `import { exit } from "node:process"; import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { setTimeout(() => exit(5), 200); });`
-	neverEnds   = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { for (;;) {} });`
+	goodPlugin    = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => {});`
+	exitsLater    = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { setTimeout(() => process.exit(3), 200); });`
+	throwsLater   = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { setTimeout(() => { throw new Error("BOOM-LATER"); }, 200); });`
+	throwsNow     = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { throw new Error("BOOM-NOW"); });`
+	exitsAtOnce   = `process.exit(4);` + goodPlugin
+	exitsByName   = `import { exit } from "node:process"; import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { setTimeout(() => exit(5), 200); });`
+	failsAsItEnds = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { process.on("exit", () => { process.exitCode = 9; }); });`
+	neverEnds     = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { for (;;) {} });`
 )
 
 func startPluginLab(t *testing.T, setup func(plugins string)) *pluginLab {
@@ -340,5 +341,33 @@ func TestApplyAndCloseAtOnce(t *testing.T) {
 				t.Fatal("the instance file is still there")
 			}
 		})
+	}
+}
+
+// A plugins' process that ends with an error while PiG Roam closes must not keep the rest of the plugin app open: its store
+// and the lock of the data folder are free again, for the next start.
+func TestAProcessThatFailsAsItClosesLeavesNothingOpen(t *testing.T) {
+	l := startPluginLab(t, nil)
+	l.write("bad", failsAsItEnds)
+	l.works()
+	node := l.rt.ChordApp().Node
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := l.rt.Close(ctx)
+	if node.Err() == nil {
+		t.Fatal("the process ended without an error, so this proves nothing")
+	}
+	if err == nil {
+		t.Fatal("the close does not tell of the error")
+	}
+	assertNoLeakedChordGoroutines(t)
+
+	again, err := Start(ctx, Options{Name: "host", DataDir: l.rt.dataDir, HomeDir: l.rt.homeDir, IsolatedRoot: filepath.Dir(l.rt.dataDir), CWD: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = again.Close(ctx) }()
+	if again.ChordApp() == nil {
+		t.Fatalf("the plugins do not start again: %s", again.chordError)
 	}
 }

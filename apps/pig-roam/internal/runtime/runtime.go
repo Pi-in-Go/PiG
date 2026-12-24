@@ -751,7 +751,7 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 	}
 	r.pluginDigests = digests
 	r.mu.Unlock()
-	go r.watchPluginHost(app)
+	go r.watchPluginHost(app, app.Node)
 	r.noteBrokenPlugins(bindCtx, app)
 	if r.thingsWorld != nil && app.Host != nil {
 		sessions.BindWorldHooks(r.thingsWorld, app.Host)
@@ -1780,6 +1780,9 @@ func (r *Runtime) Close(ctx context.Context) error {
 		})
 	}
 	if chordApp != nil {
+		if err := endPlugins(ctx, chordNode, chordApp); err != nil {
+			errs = append(errs, err)
+		}
 		r.dropEndedNodeAtClose(ctx, chordNode, chordApp)
 		if err := closePluginApp(ctx, chordApp); err != nil {
 			errs = append(errs, err)

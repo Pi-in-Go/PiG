@@ -32,11 +32,10 @@ const exitMark = "[pig-roam] a plugin called "
 var applyLimit = 60 * time.Second
 
 // watchPluginHost says that the plugins' process ended, and starts the plugins again without the one that ended it.
-func (r *Runtime) watchPluginHost(app *chordapp.App) {
-	if app == nil || app.Node == nil {
+func (r *Runtime) watchPluginHost(app *chordapp.App, node *plugins.NodeHost) {
+	if node == nil {
 		return
 	}
-	node := app.Node
 	<-node.Exited()
 	err := node.Err()
 	r.mu.Lock()
@@ -207,6 +206,7 @@ func (r *Runtime) restartPluginHost(ctx context.Context, must bool) bool {
 		r.chordApp = nil
 		r.mu.Unlock()
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		_ = endPlugins(closeCtx, app.Node, app)
 		dropEndedNode(app)
 		_ = closePluginApp(closeCtx, app)
 		cancel()
@@ -220,6 +220,7 @@ func (r *Runtime) restartPluginHost(ctx context.Context, must bool) bool {
 	app, closed = r.chordApp, r.closed
 	r.mu.Unlock()
 	if closed && app != nil { // the server stopped meanwhile
+		_ = endPlugins(context.WithoutCancel(ctx), app.Node, app)
 		dropEndedNode(app)
 		_ = closePluginApp(context.WithoutCancel(ctx), app)
 	}
@@ -269,14 +270,37 @@ func dropEndedNode(app *chordapp.App) {
 	}
 }
 
-// dropEndedNodeAtClose waits for an apply that still reads the process, which ends soon when the process has.
-func (r *Runtime) dropEndedNodeAtClose(ctx context.Context, node *plugins.NodeHost, app *chordapp.App) {
+// endPlugins closes what serves pages, then the workers, then the plugins' process: the app's own order, whose close ends at
+// the first error, before the stores and the lock of the data folder. So the process has ended before that close begins, and
+// one that ended with an error can be taken out first. It gives the error of a process that failed as it closed.
+func endPlugins(ctx context.Context, node *plugins.NodeHost, app *chordapp.App) error {
 	if node == nil {
-		return
+		return nil
 	}
 	select {
 	case <-node.Exited():
+		return nil
 	default:
+	}
+	var err error
+	runUnlocked(func() {
+		if app.HTTP != nil {
+			app.HTTP.Close(ctx)
+		}
+		for _, workers := range app.Workers {
+			_ = workers.Close(ctx) // the app's close gives this error again
+		}
+		if err = node.Close(ctx); err != nil {
+			err = fmt.Errorf("close the plugins' process: %w", err)
+		}
+	})
+	return err
+}
+
+// dropEndedNodeAtClose waits for an apply that still reads the process, which ends soon when the process has. A process that
+// ended as asked stays: the app's close passes it.
+func (r *Runtime) dropEndedNodeAtClose(ctx context.Context, node *plugins.NodeHost, app *chordapp.App) {
+	if node == nil || node.Err() == nil {
 		return
 	}
 	for !r.applyMu.TryLock() {
