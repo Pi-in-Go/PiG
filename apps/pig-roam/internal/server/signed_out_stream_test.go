@@ -5,6 +5,7 @@ package server
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -41,5 +42,24 @@ func TestAnOpenStreamEndsWithItsSignIn(t *testing.T) {
 	case <-ended:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the logs stay open after their sign-in ended")
+	}
+}
+
+// A sign-in that ends after the route let its request in, and before the request is tied to it, leaves nothing open.
+func TestNothingOpensUnderASignInThatJustEnded(t *testing.T) {
+	_, srv, _, _ := setupSkinExtrasTestServer(t, false)
+	requireSignIn(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/logs/stream", nil)
+	req.Header.Set("Authorization", "Bearer ended.secret")
+	ctx, cancel := srv.untilSignedOut(req)
+	defer cancel()
+	if ctx.Err() == nil {
+		t.Error("the stream opens")
+	}
+	req.RemoteAddr = "" // a call made inside this process has no sign-in that could end
+	ctx, cancel = srv.untilSignedOut(req)
+	defer cancel()
+	if ctx.Err() != nil {
+		t.Error("a call of this process is refused")
 	}
 }

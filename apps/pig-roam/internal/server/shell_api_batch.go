@@ -325,6 +325,8 @@ func (s *Server) handleLogsStream(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
+	ctx, cancel := s.untilSignedOut(r)
+	defer cancel()
 	b := s.ensureBatchState()
 	ch := make(chan ServerLogEntry, 64)
 	b.mu.Lock()
@@ -352,8 +354,6 @@ func (s *Server) handleLogsStream(w http.ResponseWriter, r *http.Request) {
 	}
 	flusher.Flush()
 
-	ctx, cancel := s.untilSignedOut(r)
-	defer cancel()
 	keepAlive := time.NewTicker(20 * time.Second)
 	defer keepAlive.Stop()
 	for {

@@ -287,6 +287,9 @@ func (s *Server) untilSignedOut(r *http.Request) (context.Context, context.Cance
 // whileSignedIn cancels ctx also when the sign-in r came with ends.
 func (s *Server) whileSignedIn(r *http.Request, ctx context.Context, cancel context.CancelFunc) (context.Context, context.CancelFunc) {
 	principal := s.principalOf(r)
+	if principal == nil && !trustedCaller(r) { // ended since the route let r in
+		cancel()
+	}
 	if principal == nil || principal.SignIn == "" {
 		return ctx, cancel
 	}
