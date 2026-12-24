@@ -129,6 +129,8 @@ func (s *Session) replaceSessionLog(branched *Session) {
 	s.header = branched.header
 	s.effectiveCWD = branched.effectiveCWD
 	s.slots = branched.slots
+	s.logGeneration++
+	s.virtualStateSlots = branched.virtualStateSlots
 	s.ids, s.resident, s.searchRefs = branched.ids, branched.resident, branched.searchRefs
 	s.byID = branched.byID
 	s.danglingParents = branched.danglingParents
@@ -136,6 +138,7 @@ func (s *Session) replaceSessionLog(branched *Session) {
 	s.coldChunks, s.coldCount, s.oversizedSizes = branched.coldChunks, branched.coldCount, branched.oversizedSizes
 	s.backing, s.snapshot = branched.backing, branched.snapshot
 	s.firstKept = branched.firstKept
+	s.customTypeIDs, s.customTypeTable, s.slotCustomTypes = branched.customTypeIDs, branched.customTypeTable, branched.slotCustomTypes
 	s.labels = branched.labels
 	s.searchTexts = branched.searchTexts
 	s.oddTimestamps, s.blocks, s.blockList = branched.oddTimestamps, branched.blocks, branched.blockList

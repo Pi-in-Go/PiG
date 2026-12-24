@@ -30,7 +30,7 @@
 (defvar *ticket-tails* (make-hash-table :test 'eq :synchronized t))
 
 (defun reserve-ticket (ext)
-  "The next place in the order handlers start. Only the reader thread calls it, in arrival order."
+  "The reader reserves in arrival order. Segment tails reserve only between frames, while holding the inbox lock."
   (let ((ticket (make-start-ticket (gethash ext *ticket-tails*))))
     (setf (gethash ext *ticket-tails*) (start-ticket-done ticket))
     ticket))
@@ -85,6 +85,20 @@
                  (setf signal (cdr (extension-run-signal ext)))))))
     (when (and signal (eq (jget frame "aborted") t)) (signal-abort signal))))
 
+(defun apply-state-update (ext state)
+  (let (footer-changed branch-changed callbacks)
+    (sb-thread:with-mutex ((extension-state-lock ext))
+      (multiple-value-setq (footer-changed branch-changed) (apply-footer-data ext (jget state "footerData")))
+      (apply-ui-state ext state)
+      (when (and footer-changed branch-changed)
+        (setf callbacks (mapcar #'cdr (extension-branch-subscribers ext)))))
+    (run-hooks '*state-hooks* ext state)
+    (dolist (callback callbacks)
+      (handler-case (funcall callback)
+        (error (e) (ignore-errors (notify-host ext "ui.notify"
+                                               (obj "message" (format nil "footer branch subscriber failed: ~A" e)
+                                                    "level" "error"))))))))
+
 (defun handle-notify (ext env)
   (let* ((notify (or (jget env "notify") (obj)))
          (method (jget notify "method" ""))
@@ -96,19 +110,7 @@
          (sb-thread:with-mutex ((extension-state-lock ext))
            (when (and (null (extension-stale-message ext)) (stringp message) (plusp (length message)))
              (setf (extension-stale-message ext) message)))))
-      ((equal method "state_update")
-       (let ((state (or (jget args "state") (obj))) footer-changed branch-changed callbacks)
-         (sb-thread:with-mutex ((extension-state-lock ext))
-           (multiple-value-setq (footer-changed branch-changed) (apply-footer-data ext (jget state "footerData")))
-           (apply-ui-state ext state)
-           (when (and footer-changed branch-changed)
-             (setf callbacks (mapcar #'cdr (extension-branch-subscribers ext)))))
-         (run-hooks '*state-hooks* ext state)
-         (dolist (callback callbacks)
-           (handler-case (funcall callback)
-             (error (e) (ignore-errors (notify-host ext "ui.notify"
-                                                    (obj "message" (format nil "footer branch subscriber failed: ~A" e)
-                                                         "level" "error"))))))))
+      ((equal method "state_update") (apply-state-update ext (or (jget args "state") (obj))))
       ((equal method "width_change")
        (let ((w (jget args "width")))
          (when (and (integerp w) (plusp w))
@@ -123,27 +125,43 @@
 
 ;;; ---------------------------------------------------------------- event stream replicas
 
-(defun clone-stream-value (value)
-  "A copy of the containers of VALUE (strings and scalars are shared). It walks with a stack of its own, so a payload nested thousands of levels deep does not depend on the thread's control stack."
+(defun clone-stream-value (value &optional private-strings)
+  "A stack-safe copy of the containers of VALUE. A callback sharing a snapshot with other members also gets private, mutable Lisp strings."
   (flet ((shell (v)
-           (cond ((hash-table-p v) (make-hash-table :test 'equal))
+           (cond ((and private-strings (stringp v)) (copy-seq v))
+                 ((hash-table-p v) (make-hash-table :test 'equal))
                  ((and (vectorp v) (not (stringp v))) (make-array (length v)))
                  (t v))))
     (declare (inline shell))
-    (let* ((root (shell value)) (stack (if (eq root value) '() (list (cons value root)))))
+    (let* ((root (shell value)) (stack (unless (or (eq root value) (stringp value)) (list (cons value root)))))
       (loop while stack
             do (destructuring-bind (source . target) (pop stack)
                  (if (hash-table-p source)
                      (maphash (lambda (k v)
                                 (let ((child (shell v)))
-                                  (setf (gethash k target) child)
-                                  (unless (eq child v) (push (cons v child) stack))))
+                                  (setf (gethash (if private-strings (copy-seq k) k) target) child)
+                                  (unless (or (eq child v) (stringp v)) (push (cons v child) stack))))
                               source)
                      (dotimes (i (length source))
                        (let* ((v (aref source i)) (child (shell v)))
                          (setf (svref target i) child)
-                         (unless (eq child v) (push (cons v child) stack)))))))
+                         (unless (or (eq child v) (stringp v)) (push (cons v child) stack)))))))
       root)))
+
+(declaim (ftype function apply-session-page handle-segment))
+
+(defun apply-cell-update (ext update)
+  ;; The SDK reads flags from the host. Share the immutable catalog; a member's session entries and UI callbacks expose mutable objects.
+  (let ((state (cell-update-state update)) (page (cell-update-page update)))
+    (cond ((null state) (apply-session-page ext (clone-stream-value page t)))
+          (t (let ((snapshot (obj)))
+               (maphash (lambda (k v)
+                          (setf (gethash k snapshot)
+                                (if (member k '("uiAbilities" "footerData" "session" "model" "settings") :test #'equal)
+                                    (clone-stream-value v t) v)))
+                        state)
+               (when page (setf (gethash "session" snapshot) (clone-stream-value page t)))
+               (apply-state-update ext snapshot))))))
 
 (defun stream-member (parent key)
   (cond ((and (hash-table-p parent) (stringp key))
@@ -205,7 +223,7 @@
                     (setf root (apply-stream-ops (cdr replica) (jget stream "ops")))))
               (setf (gethash ident replicas) (cons (let ((s (jget stream "seq"))) (if (integerp s) s 0)) root))
               ;; pig divergence (D657): the handler gets a clone of the replica, not the replica itself, so a write by one handler reaches no other handler. Pi hands every handler the one event object.
-              (setf (gethash "args" req) (clone-stream-value root)))
+              (setf (gethash "args" req) (clone-stream-value root t)))
           (error (e)
             (remhash ident replicas)
             (setf (gethash "_stream_error" req) (princ-to-string e))))
@@ -491,8 +509,10 @@
              (funcall handler ctx)
              (respond ext id nil nil)))
           ((equal method "event")
-           (multiple-value-bind (result error-message) (run-event-handler ext ctx req)
-             (respond ext id result error-message)))
+           (if (and (conn-cell (extension-conn ext)) (plusp (length (jget req "segment"))))
+               (handle-segment ext ctx req)
+               (multiple-value-bind (result error-message) (run-event-handler ext ctx req)
+                 (respond ext id result error-message))))
           ((gethash method *request-handlers*)
            (ticket-begin (request-ticket request))
            (respond ext id (funcall (gethash method *request-handlers*) ext ctx req) nil))
@@ -508,7 +528,7 @@
        (progn
          ;; A tui.alt.cb request answers a screen the extension created, which can be an on-loaded handler's: it must not wait for that handler to return.
          (unless (equal (jget (jget env "request") "method") "tui.alt.cb") (wait-loaded ext))
-         (handle-request ext env ctx))
+         (let ((*handling-extension* ext)) (handle-request ext env ctx)))
     (sb-thread:with-mutex ((extension-state-lock ext))
       (setf (extension-request-threads ext) (remove sb-thread:*current-thread* (extension-request-threads ext))))))
 
@@ -531,35 +551,41 @@
         (setf (request-ticket request) (reserve-ticket ext)))
       (send-request-state ext id "started")
       (handler-case
-          (let ((thread (sb-thread:make-thread #'handle-request-thread :name (format nil "pig-request-~A" id)
-                                                                       :arguments (list ext env ctx))))
-            (sb-thread:with-mutex ((extension-state-lock ext))
-              (push thread (extension-request-threads ext))))
+          (sb-thread:with-mutex ((extension-state-lock ext))
+            (push (sb-thread:make-thread #'handle-request-thread :name (format nil "pig-request-~A" id)
+                                                               :arguments (list ext env ctx))
+                  (extension-request-threads ext)))
         (error (e)
           (when (request-ticket request) (latch-set (start-ticket-done (request-ticket request))))
           (when (ctx-tool-start ctx) (tool-start-release (ctx-tool-start ctx)))
           (respond ext id nil (format nil "start extension handler: ~A" e)))))))
+
+(defun cancel-request (ext id reason signal-only &optional parent)
+  (let ((request nil) (cancelled '()) (on-end nil))
+    (sb-thread:with-mutex ((extension-state-lock ext))
+      (setf request (or parent (gethash id (extension-active ext))))
+      (when (and parent (request-finished parent)) (return-from cancel-request))
+      (when request
+        (setf (request-reason request) reason)
+        (unless (or signal-only (request-finished request))
+          (setf (request-state request) :cancelled on-end (request-on-end request))))
+      (unless signal-only
+        (maphash (lambda (call-id slot)
+                   (when (equal (call-slot-parent-id slot) id)
+                     (remhash call-id (extension-pending ext))
+                     (push slot cancelled)))
+                 (extension-pending ext))))
+    (when request (signal-abort (request-signal request) reason))
+    (when on-end (funcall on-end))
+    (dolist (slot cancelled) (finish-slot slot nil :cancelled t))))
 
 (defun handle-cancel (ext env)
   "An ordinary cancel ends the request and its host calls. A signal-only cancel (session_before_compact / session_before_tree: Pi's abort fires event.signal and nothing else) only aborts the signal the handler holds: its host calls, pending and later, are answered and its reply is delivered."
   (let* ((cancel (or (jget env "cancel") (obj)))
          (id (let ((r (jget cancel "request_id"))) (if (stringp r) r (jget env "id" ""))))
          (reason (let ((r (jget cancel "reason"))) (and (stringp r) r)))
-         (signal-only (eq (jget cancel "signal_only") t))
-         (request nil) (cancelled '()) (on-end nil))
-    (sb-thread:with-mutex ((extension-state-lock ext))
-      (setf request (gethash id (extension-active ext)))
-      (when request
-        (setf (request-reason request) reason)
-        (unless (or signal-only (request-finished request))
-          (setf (request-state request) :cancelled on-end (request-on-end request))))
-      (unless signal-only
-        (maphash (lambda (call-id slot) (declare (ignore call-id))
-                   (when (equal (call-slot-parent-id slot) id) (push slot cancelled)))
-                 (extension-pending ext))))
-    (when request (signal-abort (request-signal request) reason))
-    (when on-end (funcall on-end))
-    (dolist (slot cancelled) (finish-slot slot nil :cancelled t))))
+         (signal-only (eq (jget cancel "signal_only") t)))
+    (cancel-request ext id reason signal-only)))
 
 (defun stop-runtime (ext)
   "End every pending call and request; wait up to two seconds for handler threads. True when they all stopped."
@@ -577,6 +603,12 @@
     (dolist (signal signals) (signal-abort signal))
     (dolist (end ends) (funcall end))
     (let ((deadline (+ (get-internal-real-time) (* 2 internal-time-units-per-second))))
+      ;; A segment tail runs on another member's request thread. Join the callback, not the rest of that member's flight.
+      (let* ((box (conn-inbox (extension-conn ext)))
+             (drained (and box (sb-thread:with-mutex (*cells-lock*)
+                                 (when (plusp (inbox-tails box))
+                                   (setf (inbox-drained box) (sb-thread:make-semaphore)))))))
+        (when (and drained (not (sb-thread:wait-on-semaphore drained :timeout 2))) (return-from stop-runtime nil)))
       (dolist (thread threads)
         (let ((remaining (/ (- deadline (get-internal-real-time)) internal-time-units-per-second)))
           (sb-thread:join-thread thread :default nil :timeout (max 0.0 remaining))))
@@ -614,7 +646,8 @@ The first value is :SHUTDOWN when the host shut the extension down first, whethe
       (let ((env (read-frame conn)))
         (when (eq env :eof) (error "the host closed the connection before it answered the registration"))
         (let ((type (jget env "type")))
-          (cond ((equal type "ready") (return (values env (nreverse early))))
+          (cond ((cell-update-p env) (apply-cell-update ext env))
+                ((equal type "ready") (return (values env (nreverse early))))
                 ((equal type "shutdown") (return (values :shutdown (nreverse early))))
                 ((refused-request-p env) (refuse-request conn env))
                 ((equal type "refused") (note-dropped-frame))
@@ -634,6 +667,9 @@ True when every handler thread stopped in time.
 A shutdown before ready ends the run as one after ready does: no error, because Pi's session shutdown never fails an extension (runner.ts emitSessionShutdownEvent) and the node runtime returns.
 The register frame is sent, and the dispatches read before the shutdown are answered while the handler threads stop."
   (setf (extension-conn ext) conn)
+  (when (conn-cell conn)
+    (sb-thread:with-mutex (*cells-lock*)
+      (unless (conn-closed conn) (setf (inbox-owner (conn-inbox conn)) ext))))
   (let ((stopped t) (early '()) (shutdown nil))
     (unwind-protect
          (progn
@@ -659,11 +695,14 @@ The register frame is sent, and the dispatches read before the shutdown are answ
            (unless shutdown (run-loaded-handlers ext))
            (dolist (env early) (start-request ext env))
            (unless shutdown
+             (when (conn-cell conn)
+               (sb-thread:with-mutex (*cells-lock*) (setf (inbox-ready (conn-inbox conn)) t)))
              (loop
                (let ((env (handler-case (read-frame conn) (error () :eof))))
                  (when (eq env :eof) (return))
                  (let ((type (jget env "type")))
                    (cond
+                     ((cell-update-p env) (apply-cell-update ext env))
                      ((equal type "ping")
                       (send-frame conn (obj "type" "pong" "pong" (obj "nonce" (jget (or (jget env "ping") (obj)) "nonce" "")))))
                      ((equal type "call_result") (deliver-call-result ext env))
@@ -676,6 +715,10 @@ The register frame is sent, and the dispatches read before the shutdown are answ
                       (start-request ext env))
                      ((equal type "cancel") (handle-cancel ext env))
                      ((equal type "shutdown") (return))))))))
+      (when (conn-cell conn)
+        (sb-thread:with-mutex (*cells-lock*)
+          (setf (inbox-owner (conn-inbox conn)) nil)
+          (sb-thread:condition-broadcast (inbox-queue (conn-inbox conn)))))
       (setf stopped (stop-runtime ext))
       (remhash ext *ticket-tails*)
       (conn-close conn))

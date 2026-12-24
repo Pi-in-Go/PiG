@@ -17,8 +17,9 @@
 
 (defun helper-running-for (path)
   "The running extension a call uses: the one on socket PATH, or with no socket named (or known) the first that runs."
-  (sb-thread:with-recursive-lock (*helper-lock*)
-    (car (find-if (lambda (entry) (or (null path) (null (cdr entry)) (string= path (cdr entry)))) *helper-running*))))
+  (or *handling-extension*
+      (sb-thread:with-recursive-lock (*helper-lock*)
+        (car (find-if (lambda (entry) (or (null path) (null (cdr entry)) (string= path (cdr entry)))) *helper-running*)))))
 
 (defun helper-path-enter (path)
   "Count the calling thread among the users of the lock that serialises the factory-time calls on the connection dialled to PATH, and return its entry. The host

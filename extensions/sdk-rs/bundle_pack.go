@@ -59,6 +59,7 @@ var bundledFiles = []string{
 	"src/model_runtime.rs",
 	"src/oauth.rs",
 	"src/package_manager.rs",
+	"src/packed_cell.rs",
 	"src/pi_ai_helpers.rs",
 	"src/project_trust.rs",
 	"src/protocol.rs",
@@ -68,6 +69,7 @@ var bundledFiles = []string{
 	"src/replaced_session.rs",
 	"src/request_start_order.rs",
 	"src/resource_loader.rs",
+	"src/segment.rs",
 	"src/serialize_conversation.rs",
 	"src/session_context.rs",
 	"src/session_entry_messages.rs",
@@ -104,4 +106,4 @@ var bundledFiles = []string{
 }
 
 // stagedHash is the staging hash of the files, as pigsdk names a staged SDK by it: the first 16 hex digits.
-const stagedHash = "ab2920d15cec1134"
+const stagedHash = "3faeaafe1e9d71ff"

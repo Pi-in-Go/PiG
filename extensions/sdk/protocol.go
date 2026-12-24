@@ -213,6 +213,8 @@ type requestMsg struct {
 	ToolCallID string          `json:"tool_call_id,omitempty"`
 	Args       json.RawMessage `json:"args,omitempty"`
 	Stream     *eventStreamMsg `json:"stream,omitempty"`
+	// Segment is the ordered tail of an event dispatch, as [cell stream, handler] pairs.
+	Segment [][2]int `json:"segment,omitempty"` //portlint:allow emptydrop no tail on an ordinary request
 	// Batch, on tool_call, names the parallel batch the call belongs to; absent for a call outside one, which takes part in no order (toolBatchOrders).
 	Batch string `json:"batch,omitempty"`
 	// ChildSession names the child agent session whose customTools define Tool (tool_call, tool_prepare_arguments).
@@ -238,6 +240,7 @@ type responseMsg struct {
 type notifyMsg struct {
 	Method string          `json:"method"`
 	Args   json.RawMessage `json:"args,omitempty"`
+	cell   *packedState
 }
 
 type callMsg struct {
@@ -367,6 +370,13 @@ type pendingCall struct {
 }
 
 func newConn(nc net.Conn) *conn {
+	if member, ok := nc.(*packedMember); ok {
+		return member.owner
+	}
+	return makeConn(nc)
+}
+
+func makeConn(nc net.Conn) *conn {
 	_, fused := nc.(framePartsReader)
 	return &conn{
 		nc:             nc,
@@ -385,22 +395,27 @@ func (c *conn) stopCalls() {
 	c.stopOnce.Do(func() { close(c.stopped) })
 }
 
-// start begins the read loop goroutine.
+// A packed member already has the physical cell reader.
 func (c *conn) start() {
-	go c.readLoop()
+	if _, packed := c.nc.(*packedMember); !packed {
+		go c.readLoop()
+	}
+}
+
+func (c *conn) finishRead() {
+	close(c.incoming)
+	c.pendingMu.Lock()
+	clear(c.pending)
+	clear(c.pendingParents)
+	clear(c.pendingSlots)
+	clear(c.requestParents)
+	clear(c.unarmed)
+	c.pendingMu.Unlock()
+	close(c.done)
 }
 
 func (c *conn) readLoop() {
-	defer func() {
-		c.pendingMu.Lock()
-		clear(c.pending)
-		clear(c.pendingParents)
-		clear(c.requestParents)
-		clear(c.unarmed)
-		c.pendingMu.Unlock()
-		close(c.done)
-	}()
-	defer close(c.incoming)
+	defer c.finishRead()
 	parts, _ := c.nc.(framePartsReader)
 	for {
 		var data, args []byte
@@ -410,88 +425,95 @@ func (c *conn) readLoop() {
 		} else {
 			data, err = c.readFrame()
 		}
-		if err != nil {
+		if err != nil || c.receiveFrame(data, args) != nil {
 			return
 		}
-		var env envelope
-		if err := json.UnmarshalFrame(data, &env); err != nil {
-			// pig divergence (D268): Pi fails a call at a V8-stack-dependent depth (about 4400 levels); the SDK reads every frame the host can send (json.UnmarshalFrame).
-			// A frame nested past what the reader takes is not a reason to end the connection (the host sends none: its own marshal refuses a value past 10000 levels): the
-			// request it carries is answered with Pi's RangeError, a host call's result is that error, and a notification is dropped with a diagnostic. Any other frame the
-			// SDK cannot decode ends the connection, as the host does; skipping it would leave the host waiting for the answer to a request it carried.
-			if !strings.Contains(err.Error(), "exceeded max depth") {
-				return
-			}
-			kind, id := frameHead(data)
-			switch {
-			case kind == msgRequest && id != "":
-				if c.respond(id, nil, errTooDeep) != nil {
-					return
-				}
-				continue
-			case kind == msgCallResult && id != "":
-				env = envelope{Type: msgCallResult, ID: id, CallResult: &callResultMsg{Error: &errorInfo{Message: errTooDeep.Error()}}}
-			default:
-				diagnosticf("pig-sdk: dropped a frame nested deeper than the reader takes\n")
-				continue
-			}
-		}
-		if args != nil {
-			if env.Request == nil {
-				return
-			}
-			env.Request.Args = args
-		}
-		if env.Type == msgPing && env.Ping != nil {
-			if err := c.send(envelope{Type: msgPong, Pong: &pongMsg{Nonce: env.Ping.Nonce}}); err != nil {
-				return
-			}
-			continue
-		}
-		// Route call_result to pending callers.
-		if env.Type == msgCallResult {
-			c.pendingMu.Lock()
-			ch, ok := c.pending[env.ID]
-			slot := c.pendingSlots[env.ID]
-			if ok {
-				delete(c.pending, env.ID)
-				delete(c.pendingParents, env.ID)
-				delete(c.pendingSlots, env.ID)
-			}
-			c.pendingMu.Unlock()
-			// Pi resumes the handlers whose dialogs were answered in the order the answers arrived. This loop reads them in that order, which the goroutines that wait do not keep.
-			slot.settle()
-			if ok && ch != nil {
-				if env.CallResult != nil {
-					env.CallResult.notifySeq = c.notifications.Load()
-				}
-				ch <- env.CallResult
-			}
-			continue
-		}
-		if env.Type == msgCancel {
-			id := env.ID
-			if id == "" && env.Cancel != nil {
-				id = env.Cancel.RequestID
-			}
-			signalOnly := env.Cancel != nil && env.Cancel.SignalOnly
-			var cause error
-			if env.Cancel != nil && env.Cancel.Reason != "" {
-				cause = cancelReason(env.Cancel.Reason)
-			}
-			if c.routeCancel(id, signalOnly, cause) {
-				continue
-			}
-		}
-		// Everything else goes to the main loop.
-		if env.Type == msgNotify {
-			c.notifications.Add(1)
-		}
-		if env.Type == msgRequest {
-			c.queueRequest(env.ID)
-		}
-		c.incoming <- env
 	}
+}
+
+func (c *conn) receiveFrame(data, args []byte) error {
+	var env envelope
+	if err := json.UnmarshalFrame(data, &env); err != nil {
+		// pig divergence (D268): Pi fails a call at a V8-stack-dependent depth (about 4400 levels); the SDK reads every frame the host can send (json.UnmarshalFrame).
+		// A frame nested past what the reader takes is not a reason to end the connection: answer a request or host call with Pi's RangeError and drop a notification with a diagnostic. Any other decode failure ends the connection rather than leaving the host waiting for an answer.
+		if !strings.Contains(err.Error(), "exceeded max depth") {
+			return err
+		}
+		kind, id := frameHead(data)
+		switch {
+		case kind == msgRequest && id != "":
+			return c.respond(id, nil, errTooDeep)
+		case kind == msgCallResult && id != "":
+			env = envelope{Type: msgCallResult, ID: id, CallResult: &callResultMsg{Error: &errorInfo{Message: errTooDeep.Error()}}}
+		default:
+			diagnosticf("pig-sdk: dropped a frame nested deeper than the reader takes\n")
+			return nil
+		}
+	}
+	if args != nil {
+		if env.Request == nil {
+			return errors.New("frame arguments without a request")
+		}
+		env.Request.Args = args
+	}
+	if env.Type == msgPing && env.Ping != nil {
+		return c.send(envelope{Type: msgPong, Pong: &pongMsg{Nonce: env.Ping.Nonce}})
+	}
+	if env.Type == msgCallResult {
+		c.pendingMu.Lock()
+		ch, ok := c.pending[env.ID]
+		slot := c.pendingSlots[env.ID]
+		if ok {
+			delete(c.pending, env.ID)
+			delete(c.pendingParents, env.ID)
+			delete(c.pendingSlots, env.ID)
+		}
+		c.pendingMu.Unlock()
+		// Pi resumes the handlers whose dialogs were answered in the order the answers arrived. This loop reads them in that order, which the goroutines that wait do not keep.
+		slot.settle()
+		if ok && ch != nil {
+			if env.CallResult != nil {
+				env.CallResult.notifySeq = c.notifications.Load()
+			}
+			ch <- env.CallResult
+		}
+		return nil
+	}
+	if env.Type == msgCancel {
+		id := env.ID
+		if id == "" && env.Cancel != nil {
+			id = env.Cancel.RequestID
+		}
+		signalOnly := env.Cancel != nil && env.Cancel.SignalOnly
+		var cause error
+		if env.Cancel != nil && env.Cancel.Reason != "" {
+			cause = cancelReason(env.Cancel.Reason)
+		}
+		if c.routeCancel(id, signalOnly, cause) {
+			return nil
+		}
+	}
+	c.enqueue(env)
+	return nil
+}
+
+// The physical reader counts and queues every state recipient before dispatching a subsequent segment, even when its lead is a different member.
+func (c *conn) enqueue(env envelope) {
+	if env.Type == msgNotify {
+		c.notifications.Add(1)
+	}
+	if env.Type == msgRequest {
+		c.queueRequest(env.ID)
+	}
+	if member, ok := c.nc.(*packedMember); ok {
+		select {
+		case c.incoming <- env:
+		case <-member.stop:
+		case <-c.stopped:
+		}
+		return
+	}
+	c.incoming <- env
 }
 
 // errTooDeep is V8's RangeError, which Pi's JavaScript parser and stringify throw for a value nested past the stack: a request nested past the reader's bound fails with it.
@@ -591,7 +613,7 @@ func frameHead(frame []byte) (kind, id string) {
 	}
 }
 
-// framePartsReader is the connection of a fused extension (D31), which runs in the host's process: ReadFrameParts returns each host frame's JSON with the placeholder 0 in place of a request's Args, and the Args bytes the host encoded, by reference and never written again, or nil when the frame has none. The extension decodes the small envelope and reads Args where they are, without copying or validating them. A socket does not have the method, so an extension in its own process reads byte frames.
+// framePartsReader supplies a complete envelope or omits the request's args and transfers them separately (D31). The host owns validation and never writes the returned bytes again. A socket always carries the complete frame.
 type framePartsReader interface {
 	ReadFrameParts() (shell, args []byte, err error)
 }
@@ -619,6 +641,9 @@ func (c *conn) writeFrame(data []byte) error {
 }
 
 func (c *conn) writeFrameLocked(data []byte) error {
+	if member, ok := c.nc.(*packedMember); ok {
+		return member.write(data)
+	}
 	// One write: a header and a body written apart cost the host two reads and, on a stream socket, two segments. A small frame is copied behind its header; a large one goes out as one vectored write instead of being copied.
 	if len(data) <= smallFrameBytes {
 		frame := make([]byte, 4, 4+len(data))
@@ -740,11 +765,17 @@ func (c *conn) beginCall(parentRequestID string, parent *requestParent, method s
 	}
 	c.pendingMu.Unlock()
 
-	if err := c.sendLocked(envelope{
-		Type: msgCall,
-		ID:   id,
-		Call: &callMsg{Method: method, Args: argsJSON, ParentRequestID: parentRequestID, CommandContext: commandContext, Timer: timer},
-	}); err != nil {
+	if parent != nil && parentRequestID != "" {
+		err = parent.promoteSegmentLocked()
+	}
+	if err == nil {
+		err = c.sendLocked(envelope{
+			Type: msgCall,
+			ID:   id,
+			Call: &callMsg{Method: method, Args: argsJSON, ParentRequestID: parentRequestID, CommandContext: commandContext, Timer: timer},
+		})
+	}
+	if err != nil {
 		c.pendingMu.Lock()
 		delete(c.pending, id)
 		delete(c.pendingParents, id)
@@ -781,6 +812,17 @@ func (c *conn) waitCall(call pendingCall) (*callResultMsg, error) {
 			}
 			return result, nil
 		case <-c.done:
+			// A final response may already have been routed before EOF. Do not let the scheduling of its caller discard that response.
+			select {
+			case result, ok := <-call.ch:
+				if ok {
+					return result, nil
+				}
+			default:
+			}
+			if member, ok := c.nc.(*packedMember); ok {
+				return nil, fmt.Errorf("connection closed while waiting for %s response: %w", call.method, member.err)
+			}
 			return nil, fmt.Errorf("connection closed while waiting for %s response", call.method)
 		case <-c.stopped:
 			return nil, fmt.Errorf("extension stopped while waiting for %s response", call.method)
@@ -848,9 +890,24 @@ func (c *conn) respond(id string, result any, respErr error) error {
 	response, encodeErr := encodeResponse(id, result, respErr)
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
+	c.finishParentLocked(id)
+	if err := c.sendLocked(envelope{Type: msgRequestState, RequestState: &requestStateMsg{RequestID: id, State: "completed"}}); err != nil {
+		return err
+	}
+	if encodeErr != nil {
+		return encodeErr
+	}
+	return c.writeFrameLocked(response)
+}
+
+// finishParentLocked moves retained contexts and outstanding calls to runtime ownership before publishing completion. The caller holds writeMu.
+func (c *conn) finishParentLocked(id string) {
 	c.pendingMu.Lock()
 	if parent := c.requestParents[id]; parent != nil {
 		parent.finished = true
+		if parent.segment != 0 && parent.request.Err() != nil {
+			parent.cancelled = true
+		}
 		parent.completed = !parent.cancelled
 		delete(c.requestParents, id)
 		if parent.completed {
@@ -863,13 +920,6 @@ func (c *conn) respond(id string, result any, respErr error) error {
 		}
 	}
 	c.pendingMu.Unlock()
-	if err := c.sendLocked(envelope{Type: msgRequestState, RequestState: &requestStateMsg{RequestID: id, State: "completed"}}); err != nil {
-		return err
-	}
-	if encodeErr != nil {
-		return encodeErr
-	}
-	return c.writeFrameLocked(response)
 }
 
 // orderedReply is a result whose objects the host sent, written with the member order it sent them in (json.ObjectOrder).

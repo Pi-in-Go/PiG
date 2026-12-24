@@ -5,6 +5,7 @@ import (
 	"iter"
 	"sync"
 
+	"github.com/Pi-in-Go/PiG/internal/goroutineid"
 	"github.com/Pi-in-Go/PiG/internal/jsloop"
 )
 
@@ -15,6 +16,9 @@ type StreamObservation struct {
 	turn *continuationTurn
 	// owner is the goroutine that runs the callback this observation scopes.
 	owner uint64
+	// A stream reader stays on one goroutine across deltas. Its token is
+	// valid only until end; retained contexts still need the permanent ID.
+	readerToken uintptr
 
 	mu          sync.Mutex
 	suspensions int
@@ -26,7 +30,7 @@ type StreamObservation struct {
 }
 
 // completionClass is the callback queue that settles the promise an asynchronous wait resolves.
-type completionClass int
+type completionClass uint8
 
 const (
 	completionReady completionClass = iota
@@ -112,6 +116,16 @@ func (executor *continuationExecutor) activeProducer() *StreamObservation {
 
 // ownedByCaller reports whether the calling goroutine runs the callback this observation scopes.
 func (observation *StreamObservation) ownedByCaller() bool {
+	if observation.readerToken != 0 {
+		observation.mu.Lock()
+		ended := observation.ended
+		observation.mu.Unlock()
+		if !ended {
+			// The caller is already alive at the check above. It cannot
+			// reuse the record of the reader that still owned the turn.
+			return observation.readerToken == goroutineid.Token()
+		}
+	}
 	return observation.owner != 0 && observation.owner == currentGoroutineID()
 }
 
@@ -363,6 +377,11 @@ func (stream *AssistantMessageEventStream) observeEvents(ctx context.Context, ma
 			iterator := newContinuationEventIterator(ctx, stream, executor)
 			defer iterator.close()
 			owner := currentGoroutineID()
+			var readerToken uintptr
+			if ^uint(0)>>32 != 0 {
+				// On 32-bit systems a stack-derived token can truncate an ID.
+				readerToken = goroutineid.Token()
+			}
 			// The run's own reader reports the tasks of Pi's loop (jsloop.Task). A task runs from the event the reader takes and ends once every ready reaction has run, which is where the reader would wait for the provider. One process.nextTick-class reaction per task ends it: Node runs such a callback after the microtasks of the task and before the next I/O completion. Once the reader has handled the response's last event, the loop's end events follow in the same task (agent-loop.ts emits them back to back, awaiting nothing), so the task then runs on until the loop ends it (Tail).
 			task := jsloop.TaskReaderFrom(ctx)
 			parking := false
@@ -388,7 +407,7 @@ func (stream *AssistantMessageEventStream) observeEvents(ctx context.Context, ma
 						}
 					}
 				}
-				observation := &StreamObservation{turn: turn, owner: owner}
+				observation := &StreamObservation{turn: turn, owner: owner, readerToken: readerToken}
 				executor.mu.Lock()
 				executor.observation = observation
 				executor.mu.Unlock()

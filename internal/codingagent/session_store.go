@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/jsonstringify"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
@@ -291,6 +292,8 @@ func (slot *entrySlot) eagerlyRetainedInTail() bool {
 type pendingSlot struct {
 	entrySlot
 	id string
+	// customType is the customType of a custom or custom_message entry, "" otherwise.
+	customType string
 	// entry is the decoded entry, nil when the entry is not resident.
 	entry SessionEntry
 }
@@ -305,6 +308,12 @@ func newSlot(entry SessionEntry) pendingSlot {
 	slot := baseSlot(entry.Base())
 	slot.entry = entry
 	slot.setMessageKind(messageKindOf(entry))
+	switch typed := entry.(type) {
+	case CustomEntry:
+		slot.customType = typed.CustomType
+	case CustomMessageEntry:
+		slot.customType = typed.CustomType
+	}
 	return slot
 }
 
@@ -341,6 +350,21 @@ func (s *Session) appendSlotLocked(pending pendingSlot, parent *string, raw []by
 		s.resident.set(idx, pending.entry)
 	}
 	s.byID.set(s, idx)
+	if slot.typ() == typeCustom || slot.typ() == typeCustomMessage {
+		ct := pending.customType
+		if ct == "" && len(raw) > 0 {
+			ct = rawCustomType(raw)
+		}
+		if ct != "" {
+			s.setCustomTypeLocked(idx, ct)
+		}
+	}
+	if slot.typ() == typeCustom && pending.customType == extension.VirtualModelStateEntry {
+		if s.virtualStateSlots == nil {
+			s.virtualStateSlots = make(map[int32]struct{})
+		}
+		s.virtualStateSlots[int32(idx)] = struct{}{}
+	}
 	if slot.typ() == typeCompaction {
 		var compaction struct {
 			FirstKeptEntryID string `json:"firstKeptEntryId"`
@@ -365,6 +389,63 @@ func (s *Session) appendSlotLocked(pending pendingSlot, parent *string, raw []by
 		}
 	}
 	return idx
+}
+
+// rawCustomType extracts customType from a raw custom/custom_message JSON record when not already probed.
+func rawCustomType(raw []byte) string {
+	var probe struct {
+		CustomType string `json:"customType"`
+	}
+	if json.Unmarshal(raw, &probe) != nil {
+		return ""
+	}
+	return probe.CustomType
+}
+
+// setCustomTypeLocked records customType for slot idx using a session-local string table. The caller holds s.mu for writing.
+func (s *Session) setCustomTypeLocked(idx int, customType string) {
+	if customType == "" {
+		return
+	}
+	if s.customTypeIDs == nil {
+		s.customTypeIDs = map[string]uint32{}
+		s.slotCustomTypes = map[int32]uint32{}
+	}
+	code, ok := s.customTypeIDs[customType]
+	if !ok {
+		s.customTypeTable = append(s.customTypeTable, customType)
+		code = uint32(len(s.customTypeTable))
+		s.customTypeIDs[customType] = code
+	}
+	s.slotCustomTypes[int32(idx)] = code
+}
+
+// customTypeAtLocked returns the indexed customType for slot idx, or "" when none was recorded. The caller holds s.mu.
+func (s *Session) customTypeAtLocked(idx int) string {
+	if s.slotCustomTypes == nil {
+		return ""
+	}
+	code := s.slotCustomTypes[int32(idx)]
+	if code == 0 || int(code) > len(s.customTypeTable) {
+		return ""
+	}
+	return s.customTypeTable[code-1]
+}
+
+// VirtualRouterStateEntries reads only the reserved state records on the active context branch.
+func VirtualRouterStateEntries(s *Session) []SessionEntry {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.leafID == nil || len(s.virtualStateSlots) == 0 {
+		return nil
+	}
+	var slots []int32
+	for _, idx := range s.contextIndexesLocked(*s.leafID) {
+		if _, ok := s.virtualStateSlots[idx]; ok {
+			slots = append(slots, idx)
+		}
+	}
+	return s.entriesAtLocked(slots)
 }
 
 // entryLabel is an entry's label and the timestamp of the label entry that set it.
@@ -428,6 +509,51 @@ func (s *Session) entriesAtLocked(indexes []int32) []SessionEntry {
 	for k, i := range indexes {
 		if entry := s.resident.get(int(i)); entry != nil {
 			out[k] = entry
+		} else {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) == 0 {
+		return out
+	}
+	need := make([]int32, len(missing))
+	for j, k := range missing {
+		need[j] = indexes[k]
+	}
+	read := s.readSlotsLocked(need)
+	for j, k := range missing {
+		out[k] = read[j]
+	}
+	return out
+}
+
+// deferredCustomStub represents a non-resident custom entry during projection without reading or decoding its JSON payload.
+// Its Base() preserves ID, ParentID, Type, and Timestamp so compaction firstKeptEntryId matching and base-metadata reads stay exact.
+type deferredCustomStub struct {
+	RawEntry
+	slot int32
+}
+
+func (s *Session) customStubLocked(idx int32) deferredCustomStub {
+	return deferredCustomStub{
+		Type:      typeCustom,
+		ID:        s.idAt(int(idx)),
+		ParentID:  s.parentPtrLocked(int(idx)),
+		Timestamp: s.timestampLocked(int(idx)),
+		slot:      idx,
+	}
+}
+
+// entriesForProjectionLocked is entriesAtLocked that substitutes deferredCustomStub for non-resident custom entries so projections
+// and context builders never read or retain unbounded custom payloads. The caller holds s.mu.
+func (s *Session) entriesForProjectionLocked(indexes []int32) []SessionEntry {
+	out := make([]SessionEntry, len(indexes))
+	var missing []int
+	for k, i := range indexes {
+		if entry := s.resident.get(int(i)); entry != nil {
+			out[k] = entry
+		} else if s.slots[i].typ() == typeCustom {
+			out[k] = s.customStubLocked(i)
 		} else {
 			missing = append(missing, k)
 		}

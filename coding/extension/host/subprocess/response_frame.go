@@ -2,14 +2,15 @@ package subprocess
 
 import (
 	"bytes"
-	stdjson "encoding/json"
+	"encoding/json/jsontext"
+	"errors"
+	"io"
+	"strconv"
 	"sync"
-	"unicode/utf8"
-
-	"github.com/Pi-in-Go/PiG/internal/jsonwire"
 )
 
-// responseFrame is the Envelope of a response frame the read loop decoded by itself (parseResponseFrame), with its payload and room for a short result. The frames of an event round trip are one per event and carry no more than a result, so they are reused: the dispatcher of the request that received one returns it with releaseResponse once it holds nothing of it, and one that is not returned is simply collected.
+// responseFrame owns a reply and its short result until the dispatcher calls
+// releaseResponse. A caller that keeps the reply simply leaves it to the GC.
 type responseFrame struct {
 	env     Envelope
 	payload ResponsePayload
@@ -28,47 +29,105 @@ func releaseResponse(resp *Envelope) {
 	responseFrames.Put(frame)
 }
 
-var (
-	responseFramePrefix = []byte(`{"type":"response","id":"`)
-	responseFrameMiddle = []byte(`","response":{`)
-	responseFrameResult = []byte(`"result":`)
-	responseFrameEnd    = []byte("}}")
-)
+// inboundDecoder belongs to one read loop. jsontext reads directly from a
+// bytes.Buffer; reset both after each frame so neither pins the input while
+// the connection is idle.
+type inboundDecoder struct {
+	input bytes.Buffer
+	dec   jsontext.Decoder
+}
 
-// parseResponseFrame recognizes the frame that answers a request when it has exactly the shape the SDKs write for a handler that completed: a response envelope with a plain ASCII id and a response that holds nothing or only a result, as {"type":"response","id":ID,"response":{"result":RESULT}}. It returns the id and the raw result, nil for an empty response. Any other frame is not recognized, and decodeEnvelope reads it: a response that carries an error, other members, escapes in the id, or a result that is not valid JSON, that is padded with white space or that holds a lone surrogate escape.
-func parseResponseFrame(data []byte) (id, result []byte, ok bool) {
-	rest, found := bytes.CutPrefix(data, responseFramePrefix)
-	if !found {
-		return nil, nil, false
+func (d *inboundDecoder) decode(c *Conn, data []byte) (*Envelope, error) {
+	d.input = *bytes.NewBuffer(data)
+	d.dec.Reset(&d.input, jsontext.AllowDuplicateNames(true))
+	resp := d.response(c, data)
+	d.input = bytes.Buffer{}
+	d.dec.Reset(&d.input)
+	if resp != nil {
+		return resp, nil
 	}
-	end := 0
-	for end < len(rest) && rest[end] != '"' {
-		if b := rest[end]; b < 0x20 || b == '\\' || b >= utf8.RuneSelf {
-			return nil, nil, false
+	var env Envelope
+	if err := decodeEnvelope(data, &env); err != nil {
+		return nil, err
+	}
+	return &env, nil
+}
+
+// response decodes the common result-only reply into pooled storage. Anything
+// else, including repeated envelope fields, errors, lone surrogates and syntax
+// errors, goes through decodeEnvelope for the full protocol semantics.
+func (d *inboundDecoder) response(c *Conn, data []byte) *Envelope {
+	if !d.take('{') {
+		return nil
+	}
+	var id string
+	var result []byte
+	var typed, payload bool
+	for {
+		key, err := d.dec.ReadToken()
+		if err != nil {
+			return nil
 		}
-		end++
+		if key.Kind() == '}' {
+			break
+		}
+		switch key.String() {
+		case "type":
+			if typed || !d.takeString(MsgResponse) {
+				return nil
+			}
+			typed = true
+		case "id":
+			value, err := d.dec.ReadToken()
+			if err != nil || id != "" || value.Kind() != '"' {
+				return nil
+			}
+			id = c.internRequestID(value)
+			if id == "" {
+				return nil
+			}
+		case "response":
+			if payload || !d.take('{') {
+				return nil
+			}
+			if d.dec.PeekKind() != '}' {
+				if !d.takeString("result") {
+					return nil
+				}
+				raw, err := d.dec.ReadValue()
+				if err != nil {
+					return nil
+				}
+				// ReadValue expires at the next token. Keep the span in the
+				// original frame and copy only after validating the whole reply.
+				end := int(d.dec.InputOffset())
+				result = data[end-len(raw) : end]
+			}
+			if !d.take('}') {
+				return nil
+			}
+			payload = true
+		default:
+			return nil
+		}
 	}
-	if end == 0 || end == len(rest) {
-		return nil, nil, false
+	if !typed || !payload || id == "" {
+		return nil
 	}
-	id = rest[:end]
-	rest, found = bytes.CutPrefix(rest[end:], responseFrameMiddle)
-	if !found {
-		return nil, nil, false
+	if _, err := d.dec.ReadToken(); !errors.Is(err, io.EOF) {
+		return nil
 	}
-	if bytes.Equal(rest, responseFrameEnd) {
-		return id, nil, true
-	}
-	rest, found = bytes.CutPrefix(rest, responseFrameResult)
-	if !found {
-		return nil, nil, false
-	}
-	result, found = bytes.CutSuffix(rest, responseFrameEnd)
-	// A valid JSON value followed by the two closing braces is the whole of the frame: the value cannot swallow a brace that belongs to a later member.
-	if !found || len(result) == 0 || result[0] <= ' ' || result[len(result)-1] <= ' ' || !utf8.Valid(result) || !stdjson.Valid(result) || jsonwire.HasLoneSurrogateEscape(data) {
-		return nil, nil, false
-	}
-	return id, result, true
+	return pooledResponse(id, result)
+}
+
+func (d *inboundDecoder) take(kind jsontext.Kind) bool {
+	t, err := d.dec.ReadToken()
+	return err == nil && t.Kind() == kind
+}
+
+func (d *inboundDecoder) takeString(s string) bool {
+	t, err := d.dec.ReadToken()
+	return err == nil && t.Kind() == '"' && t.String() == s
 }
 
 // pooledResponse returns the envelope of a parsed response frame for the request named id, holding result.
@@ -88,19 +147,16 @@ func pooledResponse(id string, result []byte) *Envelope {
 	return &frame.env
 }
 
-// internRequestID returns the string for id, the bytes of a response's id, without allocating when it is an ID of the connection's current chunk.
-func (c *Conn) internRequestID(id []byte) string {
-	if chunk := c.idChunk.Load(); chunk != nil && len(id) > 1 && id[0] == 'r' {
-		var n uint64
-		for _, b := range id[1:] {
-			if b < '0' || b > '9' || n > (1<<60) {
-				return string(id)
+// internRequestID reuses the spelling of an ID in the connection's current
+// chunk. The temporary token string need not escape on a hit.
+func (c *Conn) internRequestID(token jsontext.Token) string {
+	if chunk := c.idChunk.Load(); chunk != nil {
+		if id := token.String(); len(id) > 1 && id[0] == 'r' {
+			n, err := strconv.ParseUint(id[1:], 10, 64)
+			if at := n - chunk.first; err == nil && at < idChunkSize && chunk.ids[at] == id {
+				return chunk.ids[at]
 			}
-			n = n*10 + uint64(b-'0')
-		}
-		if at := n - chunk.first; at < idChunkSize && chunk.ids[at] == string(id) {
-			return chunk.ids[at]
 		}
 	}
-	return string(id)
+	return token.String()
 }

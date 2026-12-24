@@ -153,3 +153,66 @@ commit = "845ec5ccfb"
 class = "NOBEHAVIOR"
 cite = ""
 reason = "The D39 standalone-binary update is PiG's own mechanism: Pi self-updates only through the npm registry (package-manager-cli.ts) and has no standalone-binary replacement, so no Pi line governs these expectations. The commit updates the Windows standalone tier test to expect tierStandalone when a standalone receipt is present and tierUnsupported only when the receipt is absent."
+
+[[entry]]
+path = "codemode/worker_config_upstream_test.go"
+commit = "b26d182f5b"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "PiG embeds quickjs.wasm where Pi reads it from node_modules. The //go:embed line moved to codemode/assets/quickjs.go so the Node runtime can share the one copy; the test still requires the same embedded asset and the same SHA-256."
+
+[[entry]]
+path = "coding/extension/host/subprocess/encoded_args_unwritten_test.go"
+commit = "ceaf8da4f9"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "PiG's subprocess transport has no Pi counterpart (Pi loads extensions in process, D19/D20), so no Pi line governs it. Send now snapshots a request, so the test requires that clearing the caller's buffer leaves the queued bytes intact instead of requiring that both sides share one buffer."
+
+[[entry]]
+path = "coding/extension/host/subprocess/frame_parts_test.go"
+commit = "ceaf8da4f9"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "PiG's subprocess transport has no Pi counterpart (Pi loads extensions in process, D19/D20), so no Pi line governs it. Requests are written as one buffer instead of split parts. The frame must still equal json.Marshal of its envelope, now also for raw spellings, null and lone surrogates; the oversize error keeps its exact size."
+
+[[entry]]
+path = "coding/extension/host/subprocess/response_frame_test.go"
+commit = "ceaf8da4f9"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "PiG's subprocess transport has no Pi counterpart (Pi loads extensions in process, D19/D20), so no Pi line governs it. One decoder replaced the fast path that could decline a frame. The test now requires every frame and corruption to give the full decoder's result or its exact error, where it skipped frames the fast path declined."
+
+[[entry]]
+path = "coding/extension/host/subprocess/response_route_test.go"
+commit = "ceaf8da4f9"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "PiG's subprocess transport has no Pi counterpart (Pi loads extensions in process, D19/D20), so no Pi line governs it. The fast route that bypassed the inbound observer is gone. The test drops the expectation of a bypass and requires the observer to see each response once, before the waiter."
+
+[[entry]]
+path = "coding/extension/host/subprocess/message_update_delta_share_test.go"
+commit = "a3ac10e902"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "PiG's subprocess transport has no Pi counterpart (Pi loads extensions in process, D19/D20), so no Pi line governs it. The test still requires one preparation per publication; it adds escaped text and a late subscriber that must receive a full keyframe, and rewords the failure message."
+
+[[entry]]
+path = "coding/extension/host/subprocess/node_catalog_ready_test.go"
+commit = "a3ac10e902"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "PiG's subprocess transport has no Pi counterpart (Pi loads extensions in process, D19/D20), so no Pi line governs it. Packed members share a connection, so one catalog precedes both ready frames where each member used to get its own copy. The test adds republication, change and read-count checks."
+
+[[entry]]
+path = "coding/extension/host/subprocess/packed_node_cache_test.go"
+commit = "a3ac10e902"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "PiG's subprocess transport has no Pi counterpart (Pi loads extensions in process, D19/D20), so no Pi line governs it. The launcher identity no longer includes source hashes, so an edited source reuses the launcher. The test requires a different runtime version, launcher format, member set or embedded runtime to change the identity."
+
+[[entry]]
+path = "coding/extension/host/subprocess/frame_parts_test.go"
+commit = "7f236c8ba8"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "PiG's subprocess transport has no Pi counterpart (Pi loads extensions in process, D19/D20), so no Pi line governs it. The oversize check now runs on the fused and the wire encoder and adds the exact limit and nesting-depth cases."

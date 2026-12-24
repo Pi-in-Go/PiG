@@ -60,7 +60,7 @@ The standalone entry point: (pig:run-extension (new-extension)) in an executable
     (unless (helper-drop-conn socket) (ignore-errors (conn-close (connect-unix socket))))))
 
 (defun runner-main ()
-  "The toplevel of a generated image: serve every baked member on its own socket and thread, admit further
+  "The toplevel of a generated image: serve every baked member on its own connection and thread, admit further
 generations on the host's control lines, and exit once none is live (unless the host parked the process)."
   (setf (sb-ext:bytes-consed-between-gcs) (* 32 1024 1024))
   (let ((lock (sb-thread:make-mutex :name "pig runner"))

@@ -41,6 +41,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/invocation"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/runtimecell"
+	"github.com/Pi-in-Go/PiG/coding/extension/internal/eventsegment"
 )
 
 // ExtConfig describes a subprocess extension to load.
@@ -302,6 +303,8 @@ type Host struct {
 	childSessions childSessionTable
 	// timerTurns holds the calls an extension runtime marks as made by a timer or an immediate until Pi's loop would run them (SetTimerTurns); nil holds nothing.
 	timerTurns atomic.Pointer[jsloop.Turns]
+	// timerHolds is the immutable snapshot of lanes sent the current hold, guarded by mu. A release has no acknowledgement.
+	timerHolds []*Conn
 	// nested tracks executeTool calls in flight (host_extension_api.go).
 	nested nestedCalls
 	// sessionGraphObjects holds the session graph objects each connection built; sessionGraphBackend serves them (session_graph.go).
@@ -407,6 +410,8 @@ type Host struct {
 	inboundObserver func(extName string, env *Envelope)
 	// outboundObserver, when set, sees every frame the host writes to an extension (see SetOutboundObserver).
 	outboundObserver func(extName string, frame []byte)
+	// invocationObserver sees logical event deliveries, not transport frames.
+	invocationObserver func(name, event string, handlerID int)
 
 	// onCrash is called when an extension process exits unexpectedly.
 	// The callback receives the extension name and the supervisor's decision
@@ -516,6 +521,8 @@ type Host struct {
 	acceptGate acceptGateFunc
 	// deathGate is a test seam over the two observations of a process's end (deathGateFunc). Production leaves it nil.
 	deathGate deathGateFunc
+	// liveness is a test seam over the heartbeat of the connections this Host opens. Production leaves it zero: the defaults of newConnWithOptions.
+	liveness connOptions
 
 	runtimeDrainHandler func()
 	// runtimeLoopDrainHandler is the process-owner callback for a drained loop alone (SetRuntimeLoopDrainHandler). loopDrainActed records that the drained loop was handed to the handlers: once. Both are guarded by h.mu. loopDrainPending is set once a Node process with a pending handler reported its loop drained (runtime_drained): from then on the host evaluates whether any runtime still holds the loop (evaluateLoopDrain).
@@ -727,6 +734,9 @@ type managedExt struct {
 	// skip identical writes and to omit catalog fields the recipient already
 	// holds byte-for-byte.
 	lastStatePush map[*Conn]*connStatePushCache
+	// segmentReplica holds the same baseline for shared cell publications.
+	// An ordinary write and a shared one invalidate one another under entryCursorMu.
+	segmentReplica cellReplica
 	// statePushQueue coalesces the pushes of host state changes to this extension (see queueStatePush).
 	statePushQueue statePushQueue
 	// runtimeStateGen counts the moments a runtime changed its own copy of the
@@ -913,6 +923,12 @@ func (h *Host) SetInboundObserver(fn func(extName string, env *Envelope)) {
 // pig additive (D107): conformance uses it to prove that every frame is the encoder's json.Marshal of its envelope.
 func (h *Host) SetOutboundObserver(fn func(extName string, frame []byte)) {
 	h.outboundObserver = fn
+}
+
+func (h *Host) observeInvocation(name, event string, handlerID int) {
+	if h.invocationObserver != nil {
+		h.invocationObserver(name, event, handlerID)
+	}
 }
 
 // SetCallHandler registers the callback for extension→host calls (ui.notify,
@@ -1951,44 +1967,26 @@ func (h *Host) pushState(ctx context.Context, me *managedExt, conn *Conn, cursor
 		// lighter payload is unobservable: every omitted field is identical
 		// to the copy the recipient would otherwise keep. A connection without a
 		// cache omits nothing, so its push is the full snapshot.
-		partial := pushedState{StatePayload: *state, SystemPrompt: &state.SystemPrompt}
 		cache := me.lastStatePush[conn]
 		if cache != nil && cache.gen != gen {
 			cache = nil
 		}
-		if cache != nil {
-			if bytes.Equal(state.Commands, cache.commands) {
-				partial.Commands = nil
-			}
-			if bytes.Equal(state.SystemPromptOptions, cache.promptOptions) {
-				partial.SystemPromptOptions = nil
-			}
-			if equalWireValue(state.Theme, cache.theme) {
-				partial.Theme = nil
-			}
-			if equalWireValue(state.Keybindings, cache.keybindings) {
-				partial.Keybindings = nil
-			}
-			if equalWireValue(state.TerminalCapabilities, cache.terminalCapabilities) {
-				partial.TerminalCapabilities = nil
-			}
-			if cache.systemPrompt == state.SystemPrompt && cache.hasSystemPrompt {
-				partial.SystemPrompt = nil
-			}
+		segmented := me.segmentReplica.holds(conn, gen)
+		if segmented {
+			cache = me.segmentReplica.shared
 		}
-		// lean is the body without every field that can be omitted. A push that
-		// sends none of them is the lean body itself, so the common push encodes
-		// the state once; the lean body is also the comparison baseline of the
-		// next push.
-		sendsHeavy := partial.Commands != nil || partial.SystemPromptOptions != nil || partial.Theme != nil || partial.Keybindings != nil || partial.TerminalCapabilities != nil || partial.SystemPrompt != nil
-		lean := partial
-		lean.Commands, lean.SystemPromptOptions = nil, nil
-		lean.Theme, lean.Keybindings, lean.TerminalCapabilities, lean.SystemPrompt = nil, nil, nil, nil
-		leanBody, err := json.Marshal(stateUpdateBody{State: &lean})
+		partial, sendsHeavy := stateDelta(state, cache)
+		leanBody, err := leanStateBody(state)
 		if err != nil {
 			return err
 		}
-		if cache != nil && !sendsHeavy && len(pairs) == 0 && bytes.Equal(cache.lastPayload, leanBody) {
+		unchanged := cache != nil && !sendsHeavy && len(pairs) == 0
+		if unchanged && segmented {
+			unchanged = me.segmentReplica.matches(state, leanBody, me.entryCursor, includeEntries)
+		} else if unchanged {
+			unchanged = bytes.Equal(cache.lastPayload, leanBody)
+		}
+		if unchanged {
 			// The write would leave the recipient's copy unchanged. Cursor
 			// bookkeeping still applies so a large session log keeps paging.
 			if state.Session == nil || !includeEntries {
@@ -2032,7 +2030,8 @@ func (h *Host) pushState(ctx context.Context, me *managedExt, conn *Conn, cursor
 			}
 		}
 		me.entryPairCursor = pairsNext
-		me.lastStatePush[conn] = &connStatePushCache{gen: gen, lastPayload: leanBody, commands: state.Commands, promptOptions: state.SystemPromptOptions, theme: state.Theme, keybindings: state.Keybindings, terminalCapabilities: state.TerminalCapabilities, systemPrompt: state.SystemPrompt, hasSystemPrompt: true}
+		me.segmentReplica = cellReplica{}
+		me.lastStatePush[conn] = stateCache(state, leanBody, gen)
 		if state.Session == nil || !includeEntries {
 			return nil
 		}
@@ -2660,33 +2659,64 @@ func (h *Host) SetTimerTurns(turns *jsloop.Turns) {
 	}
 }
 
-// timerDeferConns returns the connections of every Node runtime of the host.
-func (h *Host) timerDeferConns() []*Conn {
+// timerDeferConns selects one ordered lane for each timer-origin.mjs
+// instance. Its hold is process-wide. Prefer the oldest live route so a
+// later admission cannot move an outstanding acknowledgment to a new lane.
+func (h *Host) timerDeferConns(deferring bool) []*Conn {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	conns := make([]*Conn, 0, len(h.exts))
+	var conns []*Conn
+	byCell := make(map[*cellSocket]int)
 	for _, me := range h.exts {
-		if conn := me.connection(); conn != nil && me.hostsNodeRuntime() {
-			conns = append(conns, conn)
+		conn := me.connection()
+		if conn == nil || !me.hostsNodeRuntime() {
+			continue
 		}
+		if stream := conn.cell; stream != nil {
+			if !conn.takesCalls() {
+				continue
+			}
+			if index, ok := byCell[stream.mux]; ok {
+				if stream.id < conns[index].cell.id {
+					conns[index] = conn
+				}
+				continue
+			}
+			byCell[stream.mux] = len(conns)
+		}
+		conns = append(conns, conn)
+	}
+	h.timerHolds = nil
+	if deferring {
+		h.timerHolds = conns
 	}
 	return conns
 }
 
 // sendTimerDefer tells every Node runtime of the host whether it must hold its timer and immediate callbacks (NotifyTimerDefer). The frames of one host keep the order of the changes, and each precedes the requests the host sends after the change.
 func (h *Host) sendTimerDefer(deferring bool) {
-	for _, conn := range h.timerDeferConns() {
-		args, err := json.Marshal(TimerDeferArgs{On: deferring, Seq: conn.timerDefer.next()})
+	for _, conn := range h.timerDeferConns(deferring) {
+		args, err := json.Marshal(TimerDeferArgs{On: deferring, Seq: conn.timerDefer.number(deferring)})
 		if err != nil {
 			continue
 		}
-		_ = conn.Send(&Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: NotifyTimerDefer, Args: args}})
+		frame := &Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: NotifyTimerDefer, Args: args}}
+		if conn.cell != nil {
+			// Put the change on the shared wire before any sibling can issue
+			// the next request. Arm still waits for the execution-thread ack.
+			_ = conn.sendAndWait(conn.lifetime, frame)
+		} else {
+			_ = conn.Send(frame)
+		}
 	}
 }
 
-// awaitTimerDefer returns once every Node runtime applied the frames sendTimerDefer sent (NotifyTimerDeferAck), or ended, or ctx ended.
+// Wait on the actual hold recipients. A second registry walk could pick a new lane that never received the hold. Even a previously idle runtime can arm a timer in an I/O callback before it reads the hold.
 func (h *Host) awaitTimerDefer(ctx context.Context) {
-	for _, conn := range h.timerDeferConns() {
+	h.mu.Lock()
+	conns := h.timerHolds
+	h.mu.Unlock()
+	for _, conn := range conns {
 		conn.timerDefer.await(ctx, conn.Done())
 	}
 }
@@ -3870,7 +3900,7 @@ func (h *Host) acceptExtConn(ctx context.Context, cancel context.CancelFunc, me 
 // in-process load paths.
 func (h *Host) adoptConn(ctx context.Context, me *managedExt, rawConn net.Conn, extCtx context.Context, cancel context.CancelFunc, isRestart bool) (*extension.Extension, error) {
 	// Wrap in managed connection.
-	conn := NewConn(me.config.Name, rawConn)
+	conn := newConnWithOptions(me.config.Name, rawConn, h.liveness)
 	conn.awaitReady()
 	// The process's exit ends the connection's read when the socket does not (peer_exit.go); the share's exit channel for a process other extensions share.
 	conn.watchPeerExit(me.exited())
@@ -4400,9 +4430,8 @@ func (h *Host) buildExtension(me *managedExt, reg *RegisterPayload) *extension.E
 	}
 
 	// Build event handlers.
-	for _, hd := range reg.Handlers {
-		h := hd // capture
-		ext.AddJSONEventHandler(h.Event, h.HandlerID, me.makeEventHandler(h.Event, h.HandlerID))
+	for _, h := range reg.Handlers {
+		me.addEventProxy(ext, h.Event, h.HandlerID)
 	}
 	if me.hostsNodeRuntime() {
 		// pig additive (D19): Pi runs its tools on the extensions' event loop; a Node process takes one turn of its own before a tool's result reaches it.
@@ -4922,7 +4951,7 @@ func (h *Host) handleEventSubscription(me *managedExt, call *CallPayload) (*Call
 		return nil, errors.New("extension registration is no longer active")
 	}
 	if call.Method == "event.subscribe" {
-		me.ext.AddJSONEventHandler(request.Event, request.HandlerID, me.makeEventHandler(request.Event, request.HandlerID))
+		me.addEventProxy(me.ext, request.Event, request.HandlerID)
 	} else {
 		me.ext.RemoveEventHandler(request.Event, request.HandlerID)
 	}
@@ -4978,8 +5007,16 @@ func reloadChainEvent(args []any) bool {
 //
 //pig:hotpath
 func (me *managedExt) makeEventHandler(event string, handlerID int) extension.HandlerFn {
+	var registered *Conn
+	if c := me.connection(); c != nil && c.cell != nil && (event == "input" || eventsegment.Notification(event)) {
+		registered = c
+	}
 	return func(args ...any) (any, error) {
 		conn := me.connection()
+		if registered != nil && conn != registered {
+			// A restart cannot inherit a handler ID from an in-flight subscription snapshot.
+			return nil, extension.ErrHandlerStopped
+		}
 		if conn == nil {
 			return nil, errors.New("extension not connected")
 		}
@@ -5106,21 +5143,30 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			// The state push of a handler Pi awaits through the abort is part of the awaited dispatch: the abort must not end it either; the request below reuses this context, which also carries the abort as the handler's signal.
 			stateCtx = &signalOnlyCtx{Context: parent, signal: parent}
 		}
-		if err := me.host.pushStateTo(stateCtx, me, conn); err != nil {
-			return nil, me.dispatchError(fmt.Errorf("sync extension state for event %s: %w", event, me.host.invocationError(err)))
+		var cursor *eventsegment.Cursor
+		if conn.cell != nil && len(args) > 2 && boundaryWire == nil {
+			cursor, _ = args[2].(*eventsegment.Cursor)
 		}
-
+		segment, stateErr := me.prepareSegment(stateCtx, conn, cursor)
+		if stateErr != nil {
+			return nil, me.dispatchError(fmt.Errorf("sync extension state for event %s: %w", event, me.host.invocationError(stateErr)))
+		}
+		if len(segment) == 0 {
+			me.host.observeInvocation(me.config.Name, event, handlerID)
+		} else {
+			cursor.Unknown = true
+		}
 		var resp *Envelope
 		var err error
 		// dispatched holds, for a session_start only, where the read loop leaves the marker that closes once the host dispatched the frames the handler sent before its reply (see the session_start case below). The request can end before its reply is read, so the read loop and this goroutine share it through an atomic.
 		var dispatched *atomic.Pointer[dispatchMark]
 		request := func() error {
 			payload := &RequestPayload{
-				Method:      "event",
-				Event:       event,
-				HandlerID:   handlerID,
-				Args:        argsJSON,
-				encodedArgs: !streamed,
+				Method:    "event",
+				Event:     event,
+				HandlerID: handlerID,
+				Args:      argsJSON,
+				Segment:   segment.ref(),
 			}
 			// pig divergence (D541): the numbers name messages for the objects of this process only; another process holds its own object for a number.
 			// Only a Node runtime shares message objects between its payloads; numbering a message for another SDK would cost a Session allocations it has no use for.
@@ -5128,6 +5174,8 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 				payload.MessageSeqs = extension.MessageSequences(parent)
 			}
 			envelope := &Envelope{Type: MsgRequest, Request: payload}
+			// Stream preparation and member or prompt edits can supply raw JSON from a peer. Only the unchanged event encoding can travel as immutable frame data.
+			envelope.encodedEvent = !streamed && members == nil && event != "before_agent_start"
 			switch {
 			case update != nil:
 				resp, err = conn.requestOrdered(parent, envelope, me.messageUpdates.order(&me.host.messageUpdateShare, conn, *update, payload, args[0], boundaryWire))
@@ -5172,6 +5220,14 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 		}
 		// The reply's frame is reused once the handler holds nothing of it: what leaves is a copy of its result.
 		defer releaseResponse(resp)
+		if len(segment) != 0 {
+			if err == nil {
+				err = acceptSegment(cursor, event, len(segment)+1, resp.Response)
+			}
+			if err != nil {
+				err = fmt.Errorf("cell dispatch outcome unknown: %w", err)
+			}
+		}
 		if streamed && (err != nil || resp.Response == nil || resp.Response.Error != nil) {
 			// The runtime may not hold the payload this frame carried: the next one is a keyframe.
 			if update != nil {
@@ -5249,7 +5305,7 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 			}
 			// pig divergence (D541): a message_update handler's in-place edit of the partial's content is not looked for (a snapshot and a compare per delta cost 11 to 24 % per delta); only an assigned member of the event is read.
 			// The reply of a message_update, turn_start or agent_start handler is read only when it carries edits of members: another reply of these events is a result nobody reads. An edit from a handler on the delta stream leaves the extension's copy of the stream as the handler saw it, so its next delta is a keyframe.
-			if (event == "message_update" || event == "turn_start" || event == "agent_start") && len(args) > 0 && len(resp.Response.Result) > 0 && bytes.Contains(resp.Response.Result, eventEditsMember) {
+			if eventsegment.Notification(event) && len(args) > 0 && hasEventEdits(resp.Response.Result) {
 				result, err := unwrapEventReply(parent, event, args[0], resp.Response.Result)
 				if err != nil {
 					return nil, err
@@ -5452,6 +5508,11 @@ func (h *Host) handleIncoming(me *managedExt, conn *Conn) {
 	for env := range conn.Incoming() {
 		if env.barrier != nil {
 			env.barrier.release()
+			continue
+		}
+		if env.RequestState != nil && env.RequestState.effects != nil {
+			// A retired generation also settles the writes it refused. Only this handler's lane participates: a different lane may be waiting for this reply.
+			lanes.after(conn.callLane(env.RequestState.RequestID), env.RequestState.effects.applied)
 			continue
 		}
 		// A frame the read loop held behind a report (a response, a quiesce): it is acted on after the report ahead of it was applied.
@@ -5694,6 +5755,14 @@ func (h *Host) handleIncoming(me *managedExt, conn *Conn) {
 	// The host did not close this connection. A killed process still takes control lines until it is reaped, so neither its exit channel nor a claim's probe can tell that it is gone: withdraw it from retention claims now, whether it is a packed cell or an isolated Node factory process.
 	me.withdrawProcessFromRetention()
 
+	// This is an attributed protocol fault, not evidence of process death.
+	// Do not wait out the shared heartbeat or restart/replay the callback.
+	// Registered policy handlers still dispatch to the failed connection.
+	if errors.Is(conn.failureError(), errMalformedCellFrame) {
+		h.disablePackedMember(me, fmt.Sprintf("quarantined cell route %d: %v; /reload restarts it", conn.cell.id, errMalformedCellFrame))
+		return
+	}
+
 	if unresponsive, ok := errors.AsType[*ExtensionUnresponsiveError](conn.failureError()); ok {
 		if unresponsive.ReloadDeadline > 0 {
 			// The running reload ended this connection, replaces the generation and reports it (supersedeGenerations, ReloadReport.Unacknowledged): the host records no crash, schedules no restart and detaches no packed member, so no extension of the process is reported as crashed or disabled. An isolated process stops here; a process that several generations share ends when the reload's commit retires them.
@@ -5876,6 +5945,11 @@ func (h *Host) disablePackedMember(me *managedExt, reason string) {
 
 func (h *Host) handleUnresponsiveExtension(me *managedExt, failure *ExtensionUnresponsiveError) {
 	reason := failure.Error()
+	// pig divergence (D56): the IO worker of a Node process answers the heartbeat of every member (provider-socket.mjs), so a missed pong means the process stalled, not one member: it is recovered as a crashed process (D20), with no member blamed, and its members serve again.
+	if p := me.packedProcess; p != nil && p.node {
+		h.goDrainTask(func() { h.recoverNodeProcess(p, reason, false) })
+		return
+	}
 	if me.packedCellKey != "" {
 		h.disablePackedMember(me, reason)
 		return

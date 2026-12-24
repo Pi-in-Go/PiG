@@ -103,6 +103,38 @@ def test_tool_dialog_order_passes_an_ended_request():
     assert steps.list() == ["second", "third"]
 
 
+def test_parked_first_call_is_released_when_another_handler_calls_through_its_context():
+    # A place belongs to the Context that carries it, not to the handler thread that uses the Context. The later call's own first host call must resume when another handler passes that Context's place.
+    order, wait_parked = parked_order()
+    a, b = order.reserve(), order.reserve()
+    a.begin()
+    b.begin()
+    threads = Threads()
+    threads.go(lambda: (b.before_call(), b.after_call()))
+    wait_parked()
+    b.before_call()  # a's handler, through b's Context
+    b.after_call()
+    a.release()
+    threads.wait()
+    b.release()
+
+
+def test_call_through_a_later_context_is_released_when_that_call_passes_its_place():
+    # A host call through another request's Context takes that request's place. The caller must resume when the request that owns the Context passes the place.
+    order, wait_parked = parked_order()
+    a, b = order.reserve(), order.reserve()
+    a.begin()
+    b.begin()
+    threads = Threads()
+    threads.go(lambda: (b.before_call(), b.after_call()))  # a's handler, through b's Context
+    wait_parked()
+    b.before_call()  # b's own handler
+    b.after_call()
+    b.release()
+    threads.wait()
+    a.release()
+
+
 def test_ending_a_request_never_waits_for_the_earlier_ones():
     # Passing a dialog place only takes the request out of the queue: a request that ends while an earlier one still holds its place returns at once, and the earlier request's pass readies the next one that remains.
     order, wait_parked = parked_order()

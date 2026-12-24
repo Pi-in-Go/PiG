@@ -90,6 +90,9 @@ func TestExtractNodeRuntimeWritesTheTreeOneMkdirPerFileDid(t *testing.T) {
 	if err := extractEveryFileMakesItsDirectory(nodeRuntimeArchive, before); err != nil {
 		t.Fatal(err)
 	}
+	if err := extractQuickJSWasm(before); err != nil {
+		t.Fatal(err)
+	}
 	if err := extractNodeRuntime(after); err != nil {
 		t.Fatal(err)
 	}

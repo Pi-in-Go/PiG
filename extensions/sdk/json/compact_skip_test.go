@@ -68,6 +68,8 @@ func TestAppendCompactSkipsStringBodiesLikeTheScanner(t *testing.T) {
 		`{"text":"` + long + `","n": 1.5e3}`,
 		`[ "plain string longer than eight bytes", "<>&", "\u2028 \u00e9 é 日本語", "\u003c" ]`,
 		"{\"a\":\"\xe2\x80\xa8 and \xe2\x80\xa9 and \xe2\x80\xaa\"}",
+		`{"a":"日本語—` + "\u2028" + `\n<&>","b":"é\"\\` + "\u2029" + `"}`,
+		"\"日本語\x80\xff\\q\"", "\"日本語\x01\"", "\"é\xe2\x80\"",
 		`{"esc":"\\\\\"\\n\\r\\b\\f\\/\\u00e9\\u12"}`,
 		`{"bad":"\q"}`, `{"bad":"\u12g4"}`, "{\"ctl\":\"a\x01b\"}", `{"open":"abc`, `{"open":"abc\`, `{"open":"abc\\`, `"`, `"\`, ``, `   `,
 		`{"k\n":"v\n","<":"&"}`, `{"a":"x"}  `, ` [ "a" , "b" ] x`,

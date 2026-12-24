@@ -80,3 +80,11 @@ def test_a_collected_autocomplete_provider_queues_its_release():
         gc.enable()
     ext._flush_finalizer_frames()
     assert _read_frame(host) == {"type": "notify", "notify": {"method": "ui.autocomplete.release", "args": {"id": "p2"}}}
+
+
+def test_a_release_queued_by_a_request_is_written_after_its_response():
+    ext, host = _connected()
+    ext._send_from_finalizer({"type": "notify", "notify": {"method": "ui.autocomplete.release", "args": {"id": "p3"}}})
+    ext._respond("r1", None, None)
+    assert [_read_frame(host)["type"], _read_frame(host)["type"]] == ["request_state", "response"]
+    assert _read_frame(host) == {"type": "notify", "notify": {"method": "ui.autocomplete.release", "args": {"id": "p3"}}}

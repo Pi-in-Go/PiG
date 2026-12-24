@@ -31,6 +31,7 @@ fn provider_superseded_keeps_the_stream_the_host_still_calls() {
             stream_error: None,
             args_error: None,
             deep_args: false,
+            segment: Vec::new(),
             tool_call_index: None,
             signal_aborted: false,
             args_raw: None,

@@ -40,9 +40,10 @@ type UIBridge struct {
 	modelCatalogEncoder func() (json.RawMessage, error)
 	// modelCatalogBatches counts open BatchModelCatalogPublication calls; modelCatalogPending records a publication one of them deferred, and
 	// modelCatalogPendingAll that a deferred one was a PublishModelCatalog, which reaches every replica.
-	modelCatalogBatches    int
-	modelCatalogPending    bool
-	modelCatalogPendingAll bool
+	modelCatalogBatches     int
+	modelCatalogPending     bool
+	modelCatalogPendingAll  bool
+	modelCatalogPublication uint64
 	// commandsCache memoizes the encoded command catalog between matching GetCommandsVersion readings; version 0 is empty.
 	commandsCache struct {
 		version uint64
@@ -67,6 +68,7 @@ type UIBridge struct {
 	mcpServers    func() []extension.RegisteredMcpServer
 	mu            sync.RWMutex
 	headerMu      sync.Mutex
+	terminal      terminalHandoff
 	footerMu      sync.Mutex             // footer admission, pending state and application are one step, as for headerMu; lock headerMu first
 	widgets       map[string]*PushProxy  // widget key → proxy; one namespace for every extension, as Pi's setExtensionWidget keys its maps
 	widgetOwners  map[string]widgetOwner // widget key → the extension that set it and its connection, for ClearExtension
@@ -607,6 +609,22 @@ type CommandInfo struct {
 // extension that never inspects the session would otherwise hold a full copy
 // of it in resident memory for nothing.
 func (b *UIBridge) Snapshot(flagNames []string, cursor int, wantSessionLog bool) *StatePayload {
+	state, _ := b.snapshot(flagNames, cursor, wantSessionLog, nil, nil)
+	return state
+}
+
+// A cell holds its publication lock until encoding finishes. Only the
+// committed baseline (rememberLeanState) outlives this scratch space.
+// Ordinary Snapshot callers instead own each object they receive.
+type cellSnapshot struct {
+	state   StatePayload
+	session SessionStatePayload
+	footer  FooterDataPayload
+}
+
+// A segment fills its private flags and log tails from the same binding as
+// the shared snapshot, even if a session replacement rebinds the bridge.
+func (b *UIBridge) snapshot(flagNames []string, cursor int, wantSessionLog bool, previous *StatePayload, scratch *cellSnapshot) (*StatePayload, *HostCallbacks) {
 	b.mu.RLock()
 	actions := b.actions
 	uiCtx := b.uiCtx
@@ -619,7 +637,13 @@ func (b *UIBridge) Snapshot(flagNames []string, cursor int, wantSessionLog bool)
 
 	// Upstream runner.ts:578-580 reports UI availability from the bound context.
 	// A catalog the host has no source for stays the explicit null the wire always carried, which the runtime reads as an empty list.
-	state := &StatePayload{Commands: json.RawMessage("null"), IsIdle: true, HasUI: uiCtx != nil && uiCtx != extension.NoopUIContext, Frontend: frontend, ProjectTrusted: true, ScopedModels: []scopedModelSnapshot{}, McpServers: []extension.RegisteredMcpServer{}}
+	var state *StatePayload
+	if scratch != nil {
+		state = &scratch.state
+	} else {
+		state = &StatePayload{}
+	}
+	*state = StatePayload{Commands: json.RawMessage("null"), IsIdle: true, HasUI: uiCtx != nil && uiCtx != extension.NoopUIContext, Frontend: frontend, ProjectTrusted: true, ScopedModels: []scopedModelSnapshot{}, McpServers: []extension.RegisteredMcpServer{}}
 	// pi.getMcpServers() is synchronous upstream (types.ts:1839), so the SDKs answer it from state.
 	if mcpServers != nil {
 		state.McpServers = mcpServers()
@@ -648,27 +672,16 @@ func (b *UIBridge) Snapshot(flagNames []string, cursor int, wantSessionLog bool)
 			state.AllThemes = append(state.AllThemes, themeMetaDTO{Name: m.Name, Path: m.Path})
 		}
 	}
-	if len(flagNames) > 0 {
-		state.Flags = make(map[string]json.RawMessage, len(flagNames))
-		for _, name := range flagNames {
-			val := b.flagValue(actions, "", name)
-			if val == nil {
-				state.Flags[name] = json.RawMessage("null")
-				continue
-			}
-			if raw, err := json.Marshal(val); err == nil {
-				state.Flags[name] = raw
-			}
-		}
-	}
+	state.Flags, _ = b.snapshotFlags(actions, flagNames, nil)
 	if actions == nil {
-		return state
+		return state, nil
 	}
 	// pi.getSettings() is synchronous upstream (types.ts:1708).
 	switch {
 	case actions.GetSettingsJSON != nil:
 		state.Settings = actions.GetSettingsJSON()
 	case actions.GetSettings != nil:
+		//portlint:allow mapkeyorder only for embedders supplying an unordered Go map; Pi's ordered settings use GetSettingsJSON above
 		if encoded, err := json.Marshal(actions.GetSettings()); err == nil {
 			state.Settings = encoded
 		}
@@ -688,10 +701,20 @@ func (b *UIBridge) Snapshot(flagNames []string, cursor int, wantSessionLog bool)
 		state.ScopedModels = snapshotScopedModels(actions.GetScopedModels())
 	}
 	if actions.GetSessionID != nil || actions.GetSessionName != nil || actions.GetSessionFile != nil || actions.GetLeafID != nil || actions.GetEntriesPage != nil || actions.SessionRead != nil {
-		state.Session = &SessionStatePayload{}
+		if scratch != nil {
+			state.Session = &scratch.session
+		} else {
+			state.Session = &SessionStatePayload{}
+		}
 		if actions.SessionRead != nil {
 			if info, err := actions.SessionRead("info", nil); err == nil {
-				state.Session.Info, _ = json.Marshal(info)
+				// SessionRead may already supply the exact encoded header.
+				// Reuse only bytes previously validated and owned by this cell.
+				if raw, ok := info.(json.RawMessage); ok && len(raw) != 0 && previous != nil && previous.Session != nil && bytes.Equal(raw, previous.Session.Info) {
+					state.Session.Info = previous.Session.Info
+				} else {
+					state.Session.Info, _ = json.Marshal(info)
+				}
 			}
 		}
 		if actions.GetSessionID != nil {
@@ -717,7 +740,11 @@ func (b *UIBridge) Snapshot(flagNames []string, cursor int, wantSessionLog bool)
 		state.ProjectTrusted = actions.IsProjectTrusted()
 	}
 	if actions.GetGitBranch != nil || actions.GetExtensionStatuses != nil || actions.GetAvailableProviderCount != nil {
-		state.FooterData = &FooterDataPayload{}
+		if scratch != nil {
+			state.FooterData = &scratch.footer
+		} else {
+			state.FooterData = &FooterDataPayload{}
+		}
 		if actions.GetGitBranch != nil {
 			state.FooterData.GitBranch = actions.GetGitBranch()
 		}
@@ -741,7 +768,40 @@ func (b *UIBridge) Snapshot(flagNames []string, cursor int, wantSessionLog bool)
 			state.SystemPromptOptions = encoded
 		}
 	}
-	return state
+	return state, actions
+}
+
+// snapshotFlags reads each registered name once and reports whether the
+// wire values changed. Reuse the immutable replica until a value differs;
+// even then the old map must survive a failed publication unchanged.
+func (b *UIBridge) snapshotFlags(actions *HostCallbacks, names []string, held map[string]json.RawMessage) (map[string]json.RawMessage, bool) {
+	if len(names) == 0 {
+		return nil, len(held) != 0
+	}
+	var flags map[string]json.RawMessage
+	if len(names) != len(held) {
+		flags = make(map[string]json.RawMessage, len(names))
+	}
+	for i, name := range names {
+		raw, err := json.Marshal(b.flagValue(actions, "", name))
+		if flags == nil {
+			if err == nil && bytes.Equal(raw, held[name]) {
+				continue
+			}
+			flags = make(map[string]json.RawMessage, len(names))
+			for _, matched := range names[:i] {
+				flags[matched] = held[matched]
+			}
+		}
+		if err == nil {
+			flags[name] = raw
+		}
+	}
+	if flags == nil {
+		return held, false
+	}
+	// A flag omitted on encoding failure may have been absent already.
+	return flags, !equalFlags(flags, held)
 }
 
 // systemPromptOptionsWire is the encoded system prompt options for a state push, made once for each key the host reports.
@@ -1491,7 +1551,8 @@ func (b *UIBridge) SetHostAction(key string, fn any) {
 	}
 	b.mu.Unlock()
 	if key == "getModels" || key == "getModelRegistryState" {
-		b.PublishModelCatalog()
+		// Rebinding a getter announces a possible change, never an acknowledgement of a replica's registry write.
+		b.PublishModelCatalogChange()
 	}
 }
 
@@ -1619,6 +1680,8 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleInput(ctx, ui, call.Args)
 	case CallUIFormDialog:
 		return b.handleFormDialog(ctx, ui, call.Args)
+	case "ui.terminal":
+		return b.terminal.handle(ctx, ui, owner, call.Args)
 	case CallUICustomControl:
 		return b.handleCustomControl(ctx, extName, owner, call.Args)
 	case CallTuiAlt:
@@ -2096,17 +2159,46 @@ func (b *UIBridge) SetModelCatalog(getModels func() []json.RawMessage, encodeMod
 	b.actions.GetModels = getModels
 	b.modelCatalogEncoder = encodeModels
 	b.mu.Unlock()
-	b.PublishModelCatalog()
+	b.PublishModelCatalogChange()
 }
 
 func (b *UIBridge) ModelCatalog() []json.RawMessage {
 	b.mu.RLock()
-	actions := b.actions
+	var getModels func() []json.RawMessage
+	if b.actions != nil {
+		getModels = b.actions.GetModels
+	}
 	b.mu.RUnlock()
-	if actions == nil || actions.GetModels == nil {
+	if getModels == nil {
 		return nil
 	}
-	return actions.GetModels()
+	return getModels()
+}
+
+// pig additive (D20): one Node admission subscribes and receives catalog frames as a unit, even if the member that activated it leaves. A separate transport has one such record per connection.
+type cellCatalogState struct {
+	active bool // multiplexed subscription, under UIBridge.mu
+
+	// mu orders delivery and the digest of the last successful send. A newer publication may finish while an older one is still reading host callbacks.
+	mu          sync.Mutex
+	publication uint64
+	sent        modelCatalogDigest
+	sentSet     bool
+	always      bool // a refresh result can replace the snapshot independently of the catalog stream
+}
+
+func (c *Conn) catalogState() *cellCatalogState {
+	if c.cell != nil {
+		return &c.cell.group.catalog
+	}
+	return &c.catalog
+}
+
+func (c *Conn) sendCatalog(data encodedEnvelope) error {
+	if c.cell != nil {
+		return c.sendCellCatalog(data)
+	}
+	return c.sendEncoded(data)
 }
 
 // PublishModelCatalog sends the current registry snapshot to every connected
@@ -2131,20 +2223,34 @@ func (b *UIBridge) publishModelCatalog(all bool) {
 		b.mu.Unlock()
 		return
 	}
-	b.mu.Unlock()
-	b.mu.RLock()
-	connections := make([]*Conn, 0, len(b.extConns))
+	b.modelCatalogPublication++
+	publication := b.modelCatalogPublication
+	var connections []*Conn
+	groups := map[*cellGroup]int{}
 	for _, connection := range b.extConns {
-		// pig additive (D19): a runtime that reads getModelRegistryState on use gets no snapshot it would discard.
-		if connection.modelRegistry {
-			connections = append(connections, connection)
+		if cell := connection.cell; cell != nil {
+			if !cell.group.catalog.active || !connection.takesCalls() {
+				continue
+			}
+			// Attribute each physical frame to the first surviving stream in admission order.
+			if i, ok := groups[cell.group]; ok {
+				if cell.id < connections[i].cell.id {
+					connections[i] = connection
+				}
+				continue
+			}
+			groups[cell.group] = len(connections)
+		} else if !connection.modelRegistry {
+			// pig additive (D19): a runtime that reads getModelRegistryState on use gets no snapshot it would discard.
+			continue
 		}
+		connections = append(connections, connection)
 	}
-	b.mu.RUnlock()
+	b.mu.Unlock()
 	if len(connections) == 0 {
 		return
 	}
-	state, err := b.modelRegistryState(true)
+	state, err := b.modelRegistryState(true, false)
 	if err != nil {
 		return
 	}
@@ -2155,16 +2261,24 @@ func (b *UIBridge) publishModelCatalog(all bool) {
 	digest := update.digest()
 	var message encodedEnvelope
 	for _, connection := range connections {
-		connection.modelCatalogMu.Lock()
-		if all || connection.modelCatalogAlways || !connection.modelCatalogSentSet || connection.modelCatalogSent != digest {
+		catalog := connection.catalogState()
+		catalog.mu.Lock()
+		if connection.cell != nil {
+			// A late broadcast must not roll the group back, even when the newer publication needed no write. Equal bytes can still answer an explicit registry write.
+			if publication < catalog.publication && catalog.sent != digest {
+				catalog.mu.Unlock()
+				continue
+			}
+			catalog.publication = max(catalog.publication, publication)
+		}
+		if all || catalog.always || !catalog.sentSet || catalog.sent != digest {
 			if message == nil {
 				message = update.encode()
 			}
-			// A frame that was not queued says nothing about the replica.
-			connection.modelCatalogSentSet = connection.sendEncoded(message) == nil
-			connection.modelCatalogSent = digest
+			catalog.sentSet = connection.sendCatalog(message) == nil
+			catalog.sent = digest
 		}
-		connection.modelCatalogMu.Unlock()
+		catalog.mu.Unlock()
 	}
 }
 
@@ -2196,7 +2310,7 @@ func (b *UIBridge) BatchModelCatalogPublication() func() {
 }
 
 func (b *UIBridge) modelCatalogUpdate() encodedEnvelope {
-	state, err := b.modelRegistryState(true)
+	state, err := b.modelRegistryState(true, false)
 	if err != nil {
 		return nil
 	}
@@ -2303,13 +2417,62 @@ func (u modelRegistryUpdate) digest() (sum modelCatalogDigest) {
 // provider configs extensions registered, in registration order. Upstream
 // ModelRegistry reads the same state in process.
 func (b *UIBridge) ModelRegistryState() map[string]any {
-	state, _ := b.modelRegistryState(false)
+	state, _ := b.modelRegistryState(false, false)
+	// Only the wire encoder borrows an immutable Session projection. Callers
+	// of the value API own their model bytes, including across publications.
+	for _, key := range []string{"models", "typedModels"} {
+		if raw, ok := state[key].(json.RawMessage); ok {
+			state[key] = json.RawMessage(bytes.Clone(raw))
+		}
+	}
 	return state
 }
 
-func (b *UIBridge) modelRegistryState(encodedModels bool) (map[string]any, error) {
+// activateNodeCatalog runs in admission order after all factories have registered. The first packed member subscribes the entire group and completes its physical write before any ready. A publication during the host read can supply that snapshot instead.
+func (b *UIBridge) activateNodeCatalog(conn *Conn) error {
+	catalog := conn.catalogState()
+	b.mu.Lock()
+	if conn.cell != nil {
+		catalog.active = true
+	} else {
+		conn.modelRegistry = true
+	}
+	b.mu.Unlock()
+	catalog.mu.Lock()
+	sent := catalog.sentSet
+	catalog.mu.Unlock()
+	if sent {
+		return nil
+	}
+	state, err := b.modelRegistryState(true, true)
+	var update modelRegistryUpdate
+	if err == nil {
+		update, err = newModelRegistryUpdate(state)
+	}
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	if catalog.sentSet {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	message := update.encode()
+	if err := conn.sendCatalog(message); err != nil {
+		return err
+	}
+	catalog.sent = sha256.Sum256(message)
+	catalog.sentSet = true
+	return nil
+}
+
+func (b *UIBridge) modelRegistryState(encodedModels, activating bool) (map[string]any, error) {
 	b.mu.RLock()
-	actions := b.actions
+	var getState func() map[string]any
+	var getModels func() []json.RawMessage
+	if b.actions != nil {
+		getState, getModels = b.actions.GetModelRegistryState, b.actions.GetModels
+	}
 	encodeModels := b.modelCatalogEncoder
 	registered := make([]map[string]any, 0, len(b.registeredProviderOrder))
 	for _, name := range b.registeredProviderOrder {
@@ -2321,18 +2484,23 @@ func (b *UIBridge) modelRegistryState(encodedModels bool) (map[string]any, error
 	}
 	b.mu.RUnlock()
 	state := map[string]any{}
-	if actions != nil && actions.GetModelRegistryState != nil {
-		maps.Copy(state, actions.GetModelRegistryState())
+	if getState != nil {
+		maps.Copy(state, getState())
 	}
-	if _, ok := state["models"]; !ok {
-		if encodedModels && encodeModels != nil {
+	// The ready catalog uses getter order. A normal publication uses the
+	// registry's registration order, which can differ for custom catalogs.
+	if _, ok := state["models"]; !ok || (activating && getModels != nil) {
+		switch {
+		case encodedModels && encodeModels != nil:
 			models, err := encodeModels()
 			if err != nil {
 				return nil, err
 			}
 			state["models"] = models
-		} else {
-			state["models"] = b.ModelCatalog()
+		case getModels != nil:
+			state["models"] = getModels()
+		default:
+			state["models"] = []json.RawMessage(nil)
 		}
 	}
 	state["registered"] = registered
@@ -2464,12 +2632,12 @@ func (b *UIBridge) RegisterExtConn(extName string, conn *Conn, wantsModelRegistr
 	message := b.modelCatalogUpdate()
 	// The runtime applies the ready frame's catalog (ReadyPayload.Models, read before this registration) after this frame, so the frame is not
 	// recorded as what the replica holds: the first publication reaches the connection whatever it carries.
-	conn.modelCatalogMu.Lock()
-	conn.modelCatalogSentSet = false
+	conn.catalog.mu.Lock()
+	conn.catalog.sentSet = false
 	if message != nil {
 		_ = conn.sendEncoded(message)
 	}
-	conn.modelCatalogMu.Unlock()
+	conn.catalog.mu.Unlock()
 }
 
 // HandleNotify routes a Node→Go fire-and-forget notification. Currently
@@ -4760,17 +4928,17 @@ func (b *UIBridge) handleRefreshModelRegistry(ctx context.Context, actions *Host
 	// The caller's synchronous reads after `await refresh()` see the
 	// refreshed registry, so the result carries the state it applies.
 	refreshed["state"] = b.ModelRegistryState()
-	// The replica applies that state in place of its last catalog frame, and the host cannot tell where among the frames: from here on it is sent
-	// every publication (Conn.modelCatalogAlways).
+	// A refresh result can land between any two frames, so its replica (or the whole broadcast group containing it) needs every publication from here on.
 	if owner == nil {
 		b.mu.RLock()
 		owner = b.extConns[extName]
 		b.mu.RUnlock()
 	}
 	if owner != nil {
-		owner.modelCatalogMu.Lock()
-		owner.modelCatalogAlways = true
-		owner.modelCatalogMu.Unlock()
+		catalog := owner.catalogState()
+		catalog.mu.Lock()
+		catalog.always = true
+		catalog.mu.Unlock()
 	}
 	result, err := json.Marshal(refreshed)
 	if err != nil {

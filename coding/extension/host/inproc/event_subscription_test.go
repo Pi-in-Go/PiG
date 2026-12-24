@@ -8,6 +8,33 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension"
 )
 
+func TestNestedNotificationKeepsOuterSubscriptions(t *testing.T) {
+	var ext extension.Extension
+	var runner *Runner
+	var calls []string
+	event := extension.AgentStartEvent{Type: "agent_start"}
+	record := func(name string) extension.HandlerFn {
+		return func(...any) (any, error) {
+			calls = append(calls, name)
+			return nil, nil
+		}
+	}
+	ext.AddEventHandler(event.Type, 1, func(...any) (any, error) {
+		ext.RemoveEventHandler(event.Type, 1)
+		ext.RemoveEventHandler(event.Type, 2)
+		ext.AddEventHandler(event.Type, 3, record("nested"))
+		return runner.Emit(t.Context(), event)
+	})
+	ext.AddEventHandler(event.Type, 2, record("outer"))
+	runner = NewRunner([]extension.Extension{ext}, t.TempDir())
+	if _, err := runner.Emit(t.Context(), event); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(calls, []string{"nested", "outer"}) {
+		t.Fatalf("nested notification changed the outer snapshot: %v", calls)
+	}
+}
+
 func TestEventSubscriptionChangesApplyToNextDispatchSnapshot(t *testing.T) {
 	var calls []string
 	ext := extension.Extension{

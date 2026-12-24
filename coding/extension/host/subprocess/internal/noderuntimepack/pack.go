@@ -184,6 +184,9 @@ func uvarint(s string) (uint64, int) {
 	return binary.Uvarint([]byte(s[:min(len(s), binary.MaxVarintLen64)]))
 }
 
+// QuickJSWasm is the runtime file the archive leaves out because the binary already embeds the same bytes for codemode (internal/quickjswasm). The generator still puts it in the runtime digest, and extraction writes it.
+const QuickJSWasm = "runtime-node/shims/quickjs-wasi/quickjs.wasm"
+
 // UnreadAtRuntime reports whether nothing reads a file of the runtime tree while the runtime runs, so the embedded archive and the extracted runtime omit it (the generator skips it, and the tests that compare the archive with the source tree skip it too). The files stay in the source tree: the vendoring scripts and the provenance tests check them there.
 //
 //   - Source maps (*.map): Node reads one only under --enable-source-maps, which the host never passes; without the file the option is a no-op.

@@ -5,6 +5,9 @@ package subprocess
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -13,6 +16,75 @@ import (
 
 	"github.com/Pi-in-Go/PiG/internal/jsloop"
 )
+
+// A quiet runtime can arm a timer from I/O after the last command released its hold. An unwrapped timer queued behind it witnesses the turn without opening a handler or a host wait.
+func TestNodeTimerArmedByBackgroundIOWaitsForCommandRelease(t *testing.T) {
+	nodeCellRequireNode(t)
+	shortSockDir(t)
+	for _, isolation := range []string{"", "isolated"} {
+		t.Run("isolation="+isolation, func(t *testing.T) {
+			listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = listener.Close() }()
+			root := t.TempDir()
+			entry := filepath.Join(root, "io.mjs")
+			write(t, entry, fmt.Sprintf(`import { connect } from "node:net";
+import { setTimeout as checkpoint } from "node:timers";
+export default function () {
+  const socket = connect(%d, "127.0.0.1");
+  socket.once("data", () => {
+    setTimeout(() => socket.write("T"), 0);
+    checkpoint(() => socket.write("C"), 0);
+  });
+}`, listener.Addr().(*net.TCPAddr).Port))
+			cfg := []ExtConfig{{Name: "io", Source: entry, Enabled: true, Isolation: isolation}}
+			if isolation == "" {
+				neighbor := filepath.Join(root, "first.mjs")
+				write(t, neighbor, `export default function (pi) { pi.on("input", () => {}); }`)
+				cfg = append([]ExtConfig{{Name: "first", Source: neighbor, Enabled: true}}, cfg...)
+			}
+			h := newTestHost(t)
+			defer h.Shutdown("test done")
+			var turns jsloop.Turns
+			h.SetTimerTurns(&turns)
+			ctx, cancel := context.WithTimeout(t.Context(), testTimeout(t, 10*time.Second))
+			defer cancel()
+			if exts, errs := h.LoadAll(ctx, cfg); len(errs) != 0 || len(exts) != len(cfg) {
+				t.Fatalf("LoadAll = %v, %v", exts, errs)
+			}
+			deadline, _ := ctx.Deadline()
+			if err := listener.SetDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			conn, err := listener.Accept()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close() }()
+			if err := conn.SetDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			turns.Arm(ctx)()
+			end := turns.Arm(ctx)
+			defer end()
+			if _, err := conn.Write([]byte("arm")); err != nil {
+				t.Fatal(err)
+			}
+			read := func(want byte) {
+				t.Helper()
+				var b [1]byte
+				if _, err := io.ReadFull(conn, b[:]); err != nil || b[0] != want {
+					t.Fatalf("socket read = %q, %v; want %q", b[0], err, want)
+				}
+			}
+			read('C')
+			end()
+			read('T')
+		})
+	}
+}
 
 // notifyRecorder records the notifications the host receives, in order.
 type notifyRecorder struct {

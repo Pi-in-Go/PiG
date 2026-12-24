@@ -3,8 +3,10 @@ package subprocess
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,13 +47,51 @@ const (
 	deltaArray
 )
 
-// deltaNode is the JSON an event encoded to, with every long string held by value.
+// The sparse JSON and its parsed nodes are immutable. Consecutive updates
+// often differ only in the strings referenced by their slots.
 type deltaNode struct {
-	kind  deltaKind
-	raw   []byte
-	str   string
-	keys  [][]byte
-	items []*deltaNode
+	kind    deltaKind
+	dynamic bool // this subtree references the string table
+	slot    int
+	raw     []byte
+	keys    [][]byte
+	items   []*deltaNode
+}
+
+type deltaValue struct {
+	*deltaNode
+	table []string
+}
+
+func (v deltaValue) child(i int) deltaValue {
+	return deltaValue{v.items[i], v.table}
+}
+
+type deltaTree struct {
+	deltaValue
+	encoded []byte
+	shape   *extension.MessageUpdateEvent // owned, with variable strings replaced by slots
+}
+
+func parseDelta(encoded []byte, table []string, base *deltaTree) (*deltaTree, error) {
+	if base != nil && len(table) == len(base.table) && bytes.Equal(encoded, base.encoded) {
+		// Same tokens, including every verified placeholder exactly once.
+		return &deltaTree{deltaValue: deltaValue{base.deltaNode, table}, encoded: base.encoded}, nil
+	}
+	parser := deltaParser{data: encoded, table: table, used: make([]bool, len(table))}
+	root, err := parser.parse()
+	if err != nil {
+		return nil, err
+	}
+	return &deltaTree{deltaValue: deltaValue{root, table}, encoded: encoded}, nil
+}
+
+func (next *deltaTree) patch(base *deltaTree) []byte {
+	// Start with room for the message, partial and event field operations.
+	ops := make([]byte, 1, 3*len(appendOpFraming)+2)
+	ops[0] = '['
+	ops = diffDelta(ops, make([]byte, 0, diffPathCap), base.deltaValue, next.deltaValue)
+	return append(ops, ']')
 }
 
 var errDeltaUnsupported = errors.New("message_update delta: unsupported payload")
@@ -60,7 +100,8 @@ var errDeltaUnsupported = errors.New("message_update delta: unsupported payload"
 type sparse struct {
 	table []string
 	ok    bool
-	// validated holds long strings known to be valid UTF-8: the previous payload's of the stream, then each this one validates.
+	// validated is the previous payload's string table. New strings that
+	// pass validation are already recorded in table.
 	validated []string
 	// strict has a short string checked for UTF-8 as a long one is: a payload whose encoder the keyframe does not share (a tool's partial result) must not write a lone unit differently from it.
 	strict bool
@@ -73,6 +114,12 @@ func (s *sparse) str(value string) string {
 		}
 		return value
 	}
+	return s.variable(value)
+}
+
+// A delta changes on every update, even when too short to merit an append.
+// Keeping it in the table makes the parsed shape independent of its text.
+func (s *sparse) variable(value string) string {
 	// A string the encoders may write differently from one another (an unmatched UTF-16 unit) is sent whole by a keyframe.
 	if !s.validUTF8(value) {
 		s.ok = false
@@ -86,18 +133,17 @@ func (s *sparse) str(value string) string {
 func (s *sparse) validUTF8(value string) bool {
 	data := unsafe.StringData(value) //nolint:gosec // G103: compares string data addresses for identity; the pointers are never dereferenced
 	covered := 0
-	for _, known := range s.validated {
-		if len(known) > covered && len(known) <= len(value) && unsafe.StringData(known) == data { //nolint:gosec // G103: compares string data addresses for identity; the pointers are never dereferenced
-			covered = len(known)
+	for _, table := range [2][]string{s.validated, s.table} {
+		for _, known := range table {
+			if len(known) > covered && len(known) <= len(value) && unsafe.StringData(known) == data { //nolint:gosec // G103: compares string data addresses for identity; the pointers are never dereferenced
+				covered = len(known)
+				if covered == len(value) {
+					return true
+				}
+			}
 		}
 	}
-	if !utf8.ValidString(value[covered:]) {
-		return false
-	}
-	if covered < len(value) {
-		s.validated = append(s.validated, value)
-	}
-	return true
+	return utf8.ValidString(value[covered:])
 }
 
 // key accepts an object key that encodes as itself: a long key would be compared as a short string.
@@ -157,15 +203,11 @@ func (s *sparse) object(object ai.JsonObject) ai.JsonObject {
 	return out
 }
 
-func (s *sparse) content(blocks []ai.AssistantContentBlock) []ai.AssistantContentBlock {
-	if blocks == nil {
-		return nil
-	}
-	out := make([]ai.AssistantContentBlock, len(blocks))
+// Observe owns the slice. Replacing its boxed values leaves the provider's blocks untouched.
+func (s *sparse) content(blocks []ai.AssistantContentBlock) {
 	for index, block := range blocks {
-		out[index] = s.block(block)
+		blocks[index] = s.block(block)
 	}
-	return out
 }
 
 func (s *sparse) block(block ai.AssistantContentBlock) ai.AssistantContentBlock {
@@ -188,134 +230,143 @@ func (s *sparse) block(block ai.AssistantContentBlock) ai.AssistantContentBlock 
 	}
 }
 
-// aiMessage returns a copy of an owned snapshot with its long strings swapped.
 func (s *sparse) aiMessage(message *ai.AssistantMessage) *ai.AssistantMessage {
-	if message == nil {
-		return nil
+	owned := message.Observe()
+	if owned != nil {
+		s.content(owned.Content)
+		owned.ErrorMessage = s.str(owned.ErrorMessage)
 	}
-	out := *message
-	out.Content = s.content(message.Content)
-	out.ErrorMessage = s.str(message.ErrorMessage)
-	return &out
+	return owned
 }
 
-func (s *sparse) agentMessage(message *agent.AssistantMessage) *agent.AssistantMessage {
-	out := *message
-	out.Content = s.content(message.Content)
-	out.ErrorMessage = s.str(message.ErrorMessage)
-	return &out
-}
-
-// eventPartial applies swap to the message an assistant event carries and returns the event holding the result. ok is false for an event the delta does not know.
-func eventPartial(event any, swap func(*ai.AssistantMessage) *ai.AssistantMessage) (any, bool) {
+// Observe the event's partial and replace the variable strings in both the partial and the event itself.
+func (s *sparse) assistantEvent(event any) (any, bool) {
 	switch typed := event.(type) {
 	case ai.StartEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
 		return typed, true
 	case ai.TextStartEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
 		return typed, true
 	case ai.TextDeltaEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
+		typed.Delta = s.variable(typed.Delta)
 		return typed, true
 	case ai.TextEndEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
+		typed.Content = s.str(typed.Content)
 		return typed, true
 	case ai.ThinkingStartEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
 		return typed, true
 	case ai.ThinkingDeltaEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
+		typed.Delta = s.variable(typed.Delta)
 		return typed, true
 	case ai.ThinkingEndEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
+		typed.Content = s.str(typed.Content)
 		return typed, true
 	case ai.ToolCallStartEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
 		return typed, true
 	case ai.ToolCallDeltaEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
+		typed.Delta = s.variable(typed.Delta)
 		return typed, true
 	case ai.ToolCallEndEvent:
-		typed.Partial = swap(typed.Partial)
+		typed.Partial = s.aiMessage(typed.Partial)
+		typed.ToolCall = s.block(typed.ToolCall).(ai.ToolCall)
 		return typed, true
 	case ai.DoneEvent:
-		typed.Message = swap(typed.Message)
+		typed.Message = s.aiMessage(typed.Message)
 		return typed, true
 	case ai.ErrorEvent:
-		typed.Error = swap(typed.Error)
+		typed.Error = s.aiMessage(typed.Error)
 		return typed, true
 	default:
 		return nil, false
 	}
 }
 
-// sparseEventFields swaps the long strings an assistant event carries besides its message.
-func (s *sparse) sparseEventFields(event any) any {
-	switch typed := event.(type) {
-	case ai.TextEndEvent:
-		typed.Content = s.str(typed.Content)
-		return typed
-	case ai.ThinkingEndEvent:
-		typed.Content = s.str(typed.Content)
-		return typed
-	case ai.ToolCallEndEvent:
-		typed.ToolCall = s.block(typed.ToolCall).(ai.ToolCall)
-		return typed
-	case ai.TextDeltaEvent:
-		typed.Delta = s.str(typed.Delta)
-		return typed
-	case ai.ThinkingDeltaEvent:
-		typed.Delta = s.str(typed.Delta)
-		return typed
-	case ai.ToolCallDeltaEvent:
-		typed.Delta = s.str(typed.Delta)
-		return typed
+// Only retain shapes whose encoding is determined by owned values. In
+// particular a tool's argument order, arbitrary diagnostics and deferred
+// data must still go through their encoders.
+func reusableMessageShape(event *extension.MessageUpdateEvent) bool {
+	switch event.AssistantMessageEvent.(type) {
+	case ai.TextDeltaEvent, ai.ThinkingDeltaEvent:
 	default:
-		return event
+		return false
 	}
+	m := event.Message.Assistant
+	p, _ := comparableEventPartial(event.AssistantMessageEvent)
+	if p == nil || m.Deferred != nil || p.Deferred != nil || len(m.Diagnostics) != 0 || len(p.Diagnostics) != 0 ||
+		m.FailureResponse != nil || p.FailureResponse != nil {
+		return false
+	}
+	for _, blocks := range [2][]ai.AssistantContentBlock{m.Content, p.Content} {
+		for _, block := range blocks {
+			switch block.(type) {
+			case ai.TextContent, ai.ThinkingContent:
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
-// messageUpdateSnapshot is an event frozen into messages nobody else holds.
-type messageUpdateSnapshot struct {
-	event extension.MessageUpdateEvent
-}
-
-// snapshotMessageUpdate freezes the event: its two messages are observed once, at this call, and its payload is encoded from the copies. ok is false when the event is not an assistant message update the delta can carry.
-func snapshotMessageUpdate(event extension.MessageUpdateEvent) (messageUpdateSnapshot, bool) {
+// Observe both messages once. The verified tree and its string table are the frozen payload for both keyframes and patches.
+func sparseMessageUpdate(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (*deltaTree, error) {
 	if event.Message.Assistant == nil {
-		return messageUpdateSnapshot{}, false
+		return nil, errDeltaUnsupported
 	}
-	frozen, ok := eventPartial(event.AssistantMessageEvent, (*ai.AssistantMessage).Observe)
+	s := &sparse{ok: true, validated: validated, table: make([]string, 0, min(len(validated), 8))}
+	frozen, ok := s.assistantEvent(event.AssistantMessageEvent)
 	if !ok {
-		return messageUpdateSnapshot{}, false
+		return nil, errDeltaUnsupported
 	}
-	event.Message = agent.AgentMessage{Assistant: event.Message.Assistant.Observe()}
+	message := event.Message.Assistant.Observe()
+	s.content(message.Content)
+	message.ErrorMessage = s.str(message.ErrorMessage)
+	// These non-wire conveniences duplicate values already in Content.
+	message.Thinking, message.ThinkingSignature = "", ""
+	event.Message = agent.AgentMessage{Assistant: message}
 	event.AssistantMessageEvent = frozen
-	return messageUpdateSnapshot{event: event}, true
-}
-
-// sparsePayload encodes the frozen event with its long strings swapped and parses the result. validated holds long strings already known to be valid UTF-8.
-func (f messageUpdateSnapshot) sparsePayload(validated []string) (*deltaNode, []string, error) {
-	// The previous payload's table is only read: what this payload validates is appended to a copy.
-	s := &sparse{ok: true, validated: validated[:len(validated):len(validated)]}
-	event := f.event
-	event.Message = agent.AgentMessage{Assistant: s.agentMessage(f.event.Message.Assistant)}
-	swapped, _ := eventPartial(f.event.AssistantMessageEvent, s.aiMessage)
-	event.AssistantMessageEvent = s.sparseEventFields(swapped)
 	if !s.ok {
-		return nil, nil, errDeltaUnsupported
+		return nil, errDeltaUnsupported
+	}
+	// Compare both freshly observed messages, not identities or a presumed
+	// append. On a hit the validated slot positions and tokens are identical;
+	// only the new table is needed. A metadata change takes the normal path.
+	if base != nil && base.shape != nil && len(base.table) == len(s.table) && base.shape.Type == event.Type &&
+		//perf:ok compares the two observed messages to skip the marshal below, not two marshal results; unchanged strings compare by pointer
+		reflect.DeepEqual(base.shape.Message.Assistant, event.Message.Assistant) &&
+		reflect.DeepEqual(base.shape.AssistantMessageEvent, event.AssistantMessageEvent) {
+		next := *base
+		next.table = s.table
+		return &next, nil
 	}
 	encoded, err := json.Marshal(event)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	parser := deltaParser{data: encoded, table: s.table, used: make([]bool, len(s.table))}
-	root, err := parser.parse()
+	root, err := parseDelta(encoded, s.table, base)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return root, s.table, nil
+	if reusableMessageShape(&event) {
+		// Observe owns the usage records but not the optional billing
+		// flags they reference. Detach those before retaining the shape.
+		partial, _ := comparableEventPartial(event.AssistantMessageEvent)
+		for _, usage := range [2]*ai.Usage{event.Message.Assistant.Usage, &partial.Usage} {
+			if usage != nil && usage.Cost.TotalFromProvider != nil {
+				usage.Cost.TotalFromProvider = new(*usage.Cost.TotalFromProvider)
+			}
+		}
+		root.shape = new(event)
+	}
+	return root, nil
 }
 
 type deltaParser struct {
@@ -426,6 +477,7 @@ func (p *deltaParser) value() (*deltaNode, error) {
 			}
 			node.keys = append(node.keys, key)
 			node.items = append(node.items, member)
+			node.dynamic = node.dynamic || member.dynamic
 			p.space()
 			if p.pos >= len(p.data) {
 				return nil, errDeltaUnsupported
@@ -455,6 +507,7 @@ func (p *deltaParser) value() (*deltaNode, error) {
 				return nil, err
 			}
 			node.items = append(node.items, member)
+			node.dynamic = node.dynamic || member.dynamic
 			p.space()
 			if p.pos >= len(p.data) {
 				return nil, errDeltaUnsupported
@@ -480,7 +533,7 @@ func (p *deltaParser) value() (*deltaNode, error) {
 				return nil, errDeltaUnsupported
 			}
 			node := p.newNode(deltaBig)
-			node.str = p.table[index]
+			node.slot, node.dynamic = index, true
 			return node, nil
 		}
 		if raw[0] == '"' && bytes.Contains(raw, []byte("pig-big")) {
@@ -545,12 +598,12 @@ func (p *deltaParser) token() ([]byte, error) {
 }
 
 // encode writes the JSON the node holds.
-func (n *deltaNode) encode(out []byte) []byte {
+func (n deltaValue) encode(out []byte) []byte {
 	switch n.kind {
 	case deltaScalar:
 		return append(out, n.raw...)
 	case deltaBig:
-		return appendJSONString(out, n.str)
+		return appendJSONString(out, n.table[n.slot])
 	case deltaObject:
 		out = append(out, '{')
 		for index, key := range n.keys {
@@ -559,16 +612,16 @@ func (n *deltaNode) encode(out []byte) []byte {
 			}
 			out = append(out, key...)
 			out = append(out, ':')
-			out = n.items[index].encode(out)
+			out = n.child(index).encode(out)
 		}
 		return append(out, '}')
 	default:
 		out = append(out, '[')
-		for index, item := range n.items {
+		for index := range n.items {
 			if index > 0 {
 				out = append(out, ',')
 			}
-			out = item.encode(out)
+			out = n.child(index).encode(out)
 		}
 		return append(out, ']')
 	}
@@ -576,6 +629,19 @@ func (n *deltaNode) encode(out []byte) []byte {
 
 // appendJSONString writes value as a JSON string. A string reaching here is valid UTF-8.
 func appendJSONString(out []byte, value string) []byte {
+	// Match encoding/json's HTML and JavaScript escaping on the wire.
+	if !strings.ContainsAny(value, "<>&\u2028\u2029") {
+		quoted, err := jsontext.AppendQuote(out, value)
+		if err != nil {
+			return appendMarshaledString(out, value)
+		}
+		return quoted
+	}
+	return appendMarshaledString(out, value)
+}
+
+// appendMarshaledString takes the general encoder, which also accepts invalid UTF-8.
+func appendMarshaledString(out []byte, value string) []byte {
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		panic(err)
@@ -589,7 +655,10 @@ func appendJSONString(out []byte, value string) []byte {
 const diffPathCap = 128
 
 // diffDelta appends the operations that turn old into new. path is the path of old, in a buffer with room for the paths below it. A path element is a quoted key or an array index.
-func diffDelta(ops []byte, path []byte, old, next *deltaNode) []byte {
+func diffDelta(ops []byte, path []byte, old, next deltaValue) []byte {
+	if old.deltaNode == next.deltaNode && !next.dynamic {
+		return ops
+	}
 	if old.kind != next.kind {
 		return appendSetOp(ops, path, next)
 	}
@@ -600,29 +669,36 @@ func diffDelta(ops []byte, path []byte, old, next *deltaNode) []byte {
 		}
 		return appendSetOp(ops, path, next)
 	case deltaBig:
-		if old.str == next.str {
+		before, after := old.table[old.slot], next.table[next.slot]
+		if before == after {
 			return ops
 		}
 		// Every long string passed the UTF-8 check (sparse.str), so an append never splits a code point and the runtime's string, extended by the tail, is the full payload's.
-		if len(next.str) > len(old.str) && extends(next.str, old.str) {
-			return appendOp(ops, "append", path, appendJSONString(nil, next.str[len(old.str):]))
+		if len(after) > len(before) && extends(after, before) {
+			ops = appendOpPrefix(ops, "append", path)
+			return append(appendJSONString(ops, after[len(before):]), '}')
 		}
 		return appendSetOp(ops, path, next)
 	case deltaObject:
 		if len(next.keys) < len(old.keys) {
 			return appendSetOp(ops, path, next)
 		}
-		for index, key := range old.keys {
-			if !bytes.Equal(key, next.keys[index]) {
-				return appendSetOp(ops, path, next)
+		if old.deltaNode != next.deltaNode {
+			for index, key := range old.keys {
+				if !bytes.Equal(key, next.keys[index]) {
+					return appendSetOp(ops, path, next)
+				}
 			}
 		}
 		for index := range next.keys {
+			if old.deltaNode == next.deltaNode && !next.items[index].dynamic {
+				continue
+			}
 			member := pushMemberPath(path, next.keys[index])
 			if index < len(old.keys) {
-				ops = diffDelta(ops, member, old.items[index], next.items[index])
+				ops = diffDelta(ops, member, old.child(index), next.child(index))
 			} else {
-				ops = appendSetOp(ops, member, next.items[index])
+				ops = appendSetOp(ops, member, next.child(index))
 			}
 			popMemberPath(path)
 		}
@@ -633,11 +709,14 @@ func diffDelta(ops []byte, path []byte, old, next *deltaNode) []byte {
 		}
 		var digits [20]byte
 		for index := range next.items {
+			if old.deltaNode == next.deltaNode && !next.items[index].dynamic {
+				continue
+			}
 			member := pushMemberPath(path, strconv.AppendInt(digits[:0], int64(index), 10))
 			if index < len(old.items) {
-				ops = diffDelta(ops, member, old.items[index], next.items[index])
+				ops = diffDelta(ops, member, old.child(index), next.child(index))
 			} else {
-				ops = appendSetOp(ops, member, next.items[index])
+				ops = appendSetOp(ops, member, next.child(index))
 			}
 			popMemberPath(path)
 		}
@@ -671,12 +750,18 @@ func popMemberPath(path []byte) {
 	}
 }
 
-func appendSetOp(ops []byte, path []byte, value *deltaNode) []byte {
-	return appendOp(ops, "set", path, value.encode(nil))
+func appendSetOp(ops []byte, path []byte, value deltaValue) []byte {
+	return append(value.encode(appendOpPrefix(ops, "set", path)), '}')
 }
 
 func appendOp(ops []byte, name string, path []byte, value []byte) []byte {
-	if len(ops) > 0 {
+	ops = append(appendOpPrefix(ops, name, path), value...)
+	return append(ops, '}')
+}
+
+func appendOpPrefix(ops []byte, name string, path []byte) []byte {
+	// A child-session diff starts empty; a stream patch starts with '['.
+	if len(ops) > 1 {
 		ops = append(ops, ',')
 	}
 	ops = append(ops, `{"op":"`...)
@@ -687,9 +772,7 @@ func appendOp(ops []byte, name string, path []byte, value []byte) []byte {
 	} else {
 		ops = append(ops, path...)
 	}
-	ops = append(ops, `,"value":`...)
-	ops = append(ops, value...)
-	return append(ops, '}')
+	return append(ops, `,"value":`...)
 }
 
 // messageUpdateStream is the payload an extension connection last received for message_update, which the next delta applies to. One mutex orders the frames of the connection: a patch is computed against the state the previous frame left and queued before the next one is computed.
@@ -697,7 +780,7 @@ type messageUpdateStream struct {
 	mu   sync.Mutex
 	conn *Conn
 	seq  uint64
-	base *deltaNode
+	base *deltaTree
 	// validated holds the long strings of the last payload prepared, all valid UTF-8; the next payload's texts extend them.
 	validated []string
 }
@@ -706,7 +789,7 @@ type messageUpdateStream struct {
 type preparedMessageUpdate struct {
 	args   json.RawMessage
 	stream *EventStream
-	next   *deltaNode
+	next   *deltaTree
 	seq    uint64
 }
 
@@ -721,11 +804,11 @@ func (m *messageUpdateStream) prepareShared(share *messageUpdateShare, conn *Con
 	if m.conn != conn {
 		base = nil
 	}
-	frame, ok, err := share.frame(event, m.validated, base)
-	if err != nil || !ok {
+	frame, err := share.frame(event, m.validated, base)
+	if err != nil || frame.next == nil {
 		return preparedMessageUpdate{}, false, err
 	}
-	m.validated = frame.validated
+	m.validated = frame.next.table
 	seq := m.seq + 1
 	if base == nil {
 		return preparedMessageUpdate{args: frame.args, stream: &EventStream{Seq: seq}, next: frame.next, seq: seq}, true, nil
@@ -797,31 +880,22 @@ func comparableEventPartial(event any) (*ai.AssistantMessage, bool) {
 
 // messageUpdatePayload is an event frozen and encoded for the delta, with the frames made from it so far.
 type messageUpdatePayload struct {
-	// carried is false for an event the delta does not carry: it is sent whole, outside the stream.
-	carried   bool
-	frozen    messageUpdateSnapshot
-	next      *deltaNode
-	validated []string
+	next      *deltaTree // nil for an event sent whole, outside the stream
 	args      json.RawMessage
-	patchBase *deltaNode
+	patchBase *deltaTree
 	patch     []byte
 }
 
 // messageUpdateFrame is the keyframe (args) or the patch (ops) of a payload for one extension.
 type messageUpdateFrame struct {
-	args      json.RawMessage
-	ops       []byte
-	next      *deltaNode
-	validated []string
+	args json.RawMessage
+	ops  []byte
+	next *deltaTree
 }
 
 // prepareMessageUpdatePayload freezes and encodes event. validated holds long strings already known to be valid UTF-8.
-func prepareMessageUpdatePayload(event extension.MessageUpdateEvent, validated []string) (*messageUpdatePayload, error) {
-	frozen, ok := snapshotMessageUpdate(event)
-	if !ok {
-		return &messageUpdatePayload{}, nil
-	}
-	next, validated, err := frozen.sparsePayload(validated)
+func prepareMessageUpdatePayload(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (*messageUpdatePayload, error) {
+	next, err := sparseMessageUpdate(event, validated, base)
 	if err != nil {
 		if !errors.Is(err, errDeltaUnsupported) {
 			return nil, err
@@ -829,17 +903,17 @@ func prepareMessageUpdatePayload(event extension.MessageUpdateEvent, validated [
 		// The payload cannot be a delta: send it whole, outside the stream, and keep the runtime's copy.
 		return &messageUpdatePayload{}, nil
 	}
-	return &messageUpdatePayload{carried: true, frozen: frozen, next: next, validated: validated}, nil
+	return &messageUpdatePayload{next: next}, nil
 }
 
-// frame returns the keyframe of event when base is nil and otherwise the patch from base. A nil share prepares the payload for this call alone. ok is false when the event is sent whole, outside the stream.
-func (share *messageUpdateShare) frame(event extension.MessageUpdateEvent, validated []string, base *deltaNode) (messageUpdateFrame, bool, error) {
+// frame returns the keyframe of event when base is nil and otherwise the patch from base. A nil share prepares the payload for this call alone. An empty frame means to send the event whole, outside the stream.
+func (share *messageUpdateShare) frame(event extension.MessageUpdateEvent, validated []string, base *deltaTree) (messageUpdateFrame, error) {
 	if share == nil {
-		payload, err := prepareMessageUpdatePayload(event, validated)
+		payload, err := prepareMessageUpdatePayload(event, validated, base)
 		if err != nil {
-			return messageUpdateFrame{}, false, err
+			return messageUpdateFrame{}, err
 		}
-		return payload.frame(base)
+		return payload.frame(base), nil
 	}
 	share.mu.Lock()
 	defer share.mu.Unlock()
@@ -847,8 +921,8 @@ func (share *messageUpdateShare) frame(event extension.MessageUpdateEvent, valid
 	payload := share.payload
 	if !shareable || payload == nil || share.key != key {
 		var err error
-		if payload, err = prepareMessageUpdatePayload(event, validated); err != nil {
-			return messageUpdateFrame{}, false, err
+		if payload, err = prepareMessageUpdatePayload(event, validated, base); err != nil {
+			return messageUpdateFrame{}, err
 		}
 		share.prepared++
 		share.key, share.payload = messageUpdateKey{}, nil
@@ -857,30 +931,30 @@ func (share *messageUpdateShare) frame(event extension.MessageUpdateEvent, valid
 			share.key, share.payload = key, payload
 		}
 	}
-	return payload.frame(base)
+	return payload.frame(base), nil
 }
 
-func (payload *messageUpdatePayload) frame(base *deltaNode) (messageUpdateFrame, bool, error) {
-	if !payload.carried {
-		return messageUpdateFrame{}, false, nil
+func (payload *messageUpdatePayload) frame(base *deltaTree) messageUpdateFrame {
+	next := payload.next
+	if next == nil {
+		return messageUpdateFrame{}
 	}
-	frame := messageUpdateFrame{next: payload.next, validated: payload.validated}
+	frame := messageUpdateFrame{next: next}
 	if base == nil {
 		if payload.args == nil {
-			args, err := json.Marshal(payload.frozen.event)
-			if err != nil {
-				return messageUpdateFrame{}, false, err
+			payload.args = next.encoded
+			if len(next.table) != 0 {
+				payload.args = next.encode(make([]byte, 0, len(next.encoded)))
 			}
-			payload.args = args
 		}
 		frame.args = payload.args
-		return frame, true, nil
+		return frame
 	}
 	if payload.patch == nil || payload.patchBase != base {
-		payload.patchBase, payload.patch = base, append(append([]byte{'['}, diffDelta(nil, make([]byte, 0, diffPathCap), base, payload.next)...), ']')
+		payload.patchBase, payload.patch = base, payload.next.patch(base)
 	}
 	frame.ops = payload.patch
-	return frame, true, nil
+	return frame
 }
 
 // sent records the outcome of queueing the frame. A frame that may not have reached the runtime leaves no baseline, so the next one is a keyframe.
@@ -911,10 +985,10 @@ func streamedMessageUpdate(name string, event any, boundary *boundarywire.Cache)
 // order returns the send order that fills request with the keyframe or patch for update, sharing the payload through share with the host's other extensions. An event the delta cannot carry is sent whole, outside the stream, and leaves the extension's copy as it is.
 func (m *messageUpdateStream) order(share *messageUpdateShare, conn *Conn, update extension.MessageUpdateEvent, request *RequestPayload, original any, boundary *boundarywire.Cache) *sendOrder {
 	var prepared preparedMessageUpdate
-	var inStream bool
 	return &sendOrder{
 		mu: &m.mu,
 		prepare: func() error {
+			var inStream bool
 			var err error
 			if prepared, inStream, err = m.prepareShared(share, conn, update); err != nil {
 				return fmt.Errorf("marshal event args: %w", err)
@@ -931,7 +1005,7 @@ func (m *messageUpdateStream) order(share *messageUpdateShare, conn *Conn, updat
 			return nil
 		},
 		sent: func(err error) {
-			if inStream {
+			if prepared.stream != nil {
 				m.sent(conn, prepared, err)
 			}
 		},

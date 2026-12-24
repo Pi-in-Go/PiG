@@ -423,6 +423,8 @@ export interface PiGViewIntentResult {
 
 declare module "@earendil-works/pi-coding-agent" {
   interface ExtensionAPI {
+    /** Declare during factory execution. Read-only message_update handlers may receive a shared, deeply frozen event. */
+    registerCapabilities(capabilities: { messagesReadOnly?: boolean }): void;
     /**
      * Run `handler(ctx)` once the runtime registered and has its state, before
      * it serves a request (`session_start` included) and after the emits its

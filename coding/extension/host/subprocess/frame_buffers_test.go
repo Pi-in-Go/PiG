@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"io"
 	"strconv"
+	"strings"
 	"testing"
+
+	sdkjson "github.com/Pi-in-Go/PiG/extensions/sdk/json"
 )
 
 func TestFrameClassCoversEverySizeWithABufferThatFits(t *testing.T) {
@@ -82,6 +85,56 @@ func TestEnvelopeDecodedFromPooledFrameSurvivesReuse(t *testing.T) {
 	}
 	if decoded[0].ID != "one" || string(decoded[0].Response.Result) != `{"v":"AAAAAAAA"}` || decoded[1].ID != "two" || string(decoded[1].Response.Result) != `{"v":"BBBBBBBB"}` {
 		t.Fatalf("decoded = %+v / %+v", decoded[0], decoded[1])
+	}
+}
+
+// The SDK accepts 10,000 levels in a raw value, not counting the envelope. A syntax error must not leave partially encoded bytes in a subsequent frame.
+func TestEncodedFrameRawValueBoundaries(t *testing.T) {
+	env := &Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: "m"}}
+	for _, raw := range []string{
+		`{"broken":`, `true false`, `"valid"`,
+		strings.Repeat("[", 10000) + strings.Repeat("]", 10000),
+		strings.Repeat("[", 10001) + strings.Repeat("]", 10001),
+		`[ "a", null, false, {"a": -0.00} ]`,
+	} {
+		env.Notify.Args = json.RawMessage(raw)
+		want, wantErr := sdkjson.Marshal(env)
+		frame, err := encodeFrame(env)
+		if wantErr != nil {
+			if err == nil || frame != nil {
+				t.Fatalf("accepted invalid raw value of length %d: %v", len(raw), err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("encoding raw value of length %d: %v", len(raw), err)
+		}
+		if !bytes.Equal(frame.payload(), want) {
+			t.Fatalf("frame differs from the SDK for raw value of length %d", len(raw))
+		}
+		frame.release()
+	}
+}
+
+func TestEncodedReadyPreservesSurrogatesAndRawStrings(t *testing.T) {
+	env := &Envelope{Type: MsgReady, Ready: &ReadyPayload{
+		Cwd: "work\xed\xa0\x80",
+		State: &StatePayload{
+			EditorText: "paired \xed\xa0\xbd\xed\xb8\x80, malformed \xe2\x80",
+			Flags:      map[string]json.RawMessage{"\xed\xb0\x80": nil, "a": json.RawMessage(`"\uD800"`)},
+		},
+	}}
+	want, err := sdkjson.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame, err := encodeFrame(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer frame.release()
+	if !bytes.Equal(frame.payload(), want) {
+		t.Fatalf("ready frame %q, want %q", frame.payload(), want)
 	}
 }
 

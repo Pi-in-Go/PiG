@@ -17,6 +17,7 @@ var bundledFiles = []string{
 	"src/autocomplete.lisp",
 	"src/build.lisp",
 	"src/builtin-tool.lisp",
+	"src/cell.lisp",
 	"src/child-session.lisp",
 	"src/coding-helpers.lisp",
 	"src/compaction.lisp",
@@ -53,6 +54,7 @@ var bundledFiles = []string{
 	"src/renderer.lisp",
 	"src/resource-loader.lisp",
 	"src/runner.lisp",
+	"src/segment.lisp",
 	"src/session-manager.lisp",
 	"src/session-ops.lisp",
 	"src/settings-manager.lisp",
@@ -82,4 +84,4 @@ var bundledFiles = []string{
 }
 
 // stagedHash is the staging hash of the files, as pigsdk names a staged SDK by it: the first 16 hex digits.
-const stagedHash = "b568ddee2aecfe1e"
+const stagedHash = "8c3fed38e268ea3c"

@@ -29,13 +29,14 @@ type runSignals struct {
 	endedAborted bool
 }
 
-// frame returns the state of the run signal that read returns, which is nil while no run is active, and whether held, the state a runtime holds, is a run that has since been aborted. A signal not seen before begins a run and is watched: abort runs when it is cancelled.
-// A host with several runtimes (a packed cell) syncs them concurrently and they share this numbering. read runs under the numbering's lock, so a sync never applies a read that another sync has since read past: the older state would take the numbering back to a run that ended, the live run would be numbered again, and a runtime holding that run's signal would never see it aborted.
-// frame must be called under the lock of the Conn the frame is for, so a newer state never overtakes an older one on the wire.
-func (r *runSignals) frame(read func() context.Context, abort func(), held runSignalFrame) (heldAborted bool, frame runSignalFrame) {
+// frame returns the state of the current run signal and whether the run a
+// runtime holds has since been aborted. Read under the numbering lock so a
+// stale read from another member cannot bring back an ended run.
+// The caller holds the Conn's lock so a newer frame cannot overtake this one.
+func (r *runSignals) frame(h *Host, held runSignalFrame) (heldAborted bool, frame runSignalFrame) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	signal := read()
+	signal := h.uiBridge.RunSignal()
 	if signal != r.current {
 		if r.stop != nil {
 			r.stop()
@@ -47,7 +48,8 @@ func (r *runSignals) frame(read func() context.Context, abort func(), held runSi
 		r.current = signal
 		if signal != nil {
 			r.id++
-			r.stop = context.AfterFunc(signal, abort)
+			// Bind the callback once per new run, not once per member sync.
+			r.stop = context.AfterFunc(signal, h.syncRunSignals)
 		}
 	}
 	if held.Active && !held.Aborted {
@@ -89,19 +91,31 @@ func (h *Host) syncRunSignal(conn *Conn) error {
 	if h.uiBridge == nil || conn == nil {
 		return nil
 	}
+	_, err := h.syncSegmentSignal(conn, nil)
+	return err
+}
+
+// Take one live signal snapshot for the segment. A member that already has
+// that frame needs no work. If it differs, read under the usual locks: a
+// concurrent abort or new run may already have advanced this member past
+// the lead. Never send the cached frame to catch it up.
+func (h *Host) syncSegmentSignal(conn *Conn, lead *runSignalFrame) (runSignalFrame, error) {
 	conn.runSignal.mu.Lock()
 	defer conn.runSignal.mu.Unlock()
-	heldAborted, frame := h.runSignals.frame(h.uiBridge.RunSignal, h.syncRunSignals, conn.runSignal.sent)
+	if lead != nil && conn.runSignal.sent == *lead {
+		return *lead, nil
+	}
+	heldAborted, frame := h.runSignals.frame(h, conn.runSignal.sent)
 	if frame == conn.runSignal.sent {
-		return nil
+		return frame, nil
 	}
 	// Upstream aborts the signal a handler holds synchronously (agent.ts:336-338). The run may end, or another begin, before the watcher forwards the abort, so a runtime still holding the aborted run first learns of the abort, then of the new state.
 	if heldAborted && (frame.Run != conn.runSignal.sent.Run || !frame.Active) {
 		if err := h.sendRunSignal(conn, runSignalFrame{Run: conn.runSignal.sent.Run, Active: true, Aborted: true}); err != nil {
-			return err
+			return frame, err
 		}
 	}
-	return h.sendRunSignal(conn, frame)
+	return frame, h.sendRunSignal(conn, frame)
 }
 
 // sendRunSignal queues frame for conn's runtime and records it as sent. The caller holds conn.runSignal.mu.

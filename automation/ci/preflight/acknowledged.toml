@@ -1,0 +1,5 @@
+# Pi's dist module, copied verbatim like its neighbours; REUSE.toml's pi-dist annotation gives it Pi's MIT license.
+[[ack]]
+check = "licenses"
+file = "coding/extension/host/subprocess/runtime-node/shims/pi-dist/pi-ai/api/openai-codex-responses.impl.js"
+blob = "063c51543c5b860be0de62b538e7f619469122e8"

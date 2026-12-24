@@ -1692,6 +1692,19 @@ func makeInprocFixture(ui extension.UIContext, actions *[]string) extension.Exte
 				},
 				Source: inprocFixtureName,
 			},
+			// shared_context_order exists here only so the transports' tool lists match this reference. It probes the native SDK batch gates (Go, Python, Rust) in
+			// TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs; in-process extensions have no SDK batch gate, so the tool answers with an error.
+			"shared_context_order": {
+				Definition: extension.ToolDefinition{
+					Name:        "shared_context_order",
+					Description: "Call the host through the later tool call's Context",
+					Parameters:  json.RawMessage(`{"type":"object","required":["token","shape","role"],"properties":{"token":{"type":"string"},"shape":{"type":"number"},"role":{"type":"string"}}}`),
+					Execute: func(context.Context, string, json.RawMessage, extension.AgentToolUpdateCallback) (extension.AgentToolResult, error) {
+						return agent.AgentToolResult{}, errors.New("shared_context_order: the in-process fixture does not implement the native SDK batch-gate probe; it is registered only so the transports' tool lists match")
+					},
+				},
+				Source: inprocFixtureName,
+			},
 			"order_probe": {
 				Definition: extension.ToolDefinition{
 					Name:        "order_probe",

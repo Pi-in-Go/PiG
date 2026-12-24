@@ -1411,42 +1411,42 @@ allocs = 26
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=5000/available=5/available-only-index"
-allocs = 8
+allocs = 5
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=5000/available=5/catalog-wide-index"
-allocs = 25
+allocs = 22
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=5000/available=500/available-only-index"
-allocs = 11
-
-[[benchmark]]
-package = "./coding"
-benchmark = "BenchmarkAvailableRuntimeModels/catalog=5000/available=500/catalog-wide-index"
-allocs = 25
-
-[[benchmark]]
-package = "./coding"
-benchmark = "BenchmarkAvailableRuntimeModels/catalog=900/available=5/available-only-index"
 allocs = 8
 
 [[benchmark]]
 package = "./coding"
+benchmark = "BenchmarkAvailableRuntimeModels/catalog=5000/available=500/catalog-wide-index"
+allocs = 22
+
+[[benchmark]]
+package = "./coding"
+benchmark = "BenchmarkAvailableRuntimeModels/catalog=900/available=5/available-only-index"
+allocs = 5
+
+[[benchmark]]
+package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=900/available=5/catalog-wide-index"
-allocs = 13
+allocs = 10
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=900/available=500/available-only-index"
-allocs = 11
+allocs = 8
 
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkAvailableRuntimeModels/catalog=900/available=500/catalog-wide-index"
-allocs = 13
+allocs = 10
 
 [[benchmark]]
 package = "./coding"
@@ -1496,7 +1496,7 @@ allocs = 20300
 [[benchmark]]
 package = "./coding"
 benchmark = "BenchmarkModelAvailabilitySnapshot/1"
-allocs = 355
+allocs = 327
 
 [[benchmark]]
 package = "./coding"
@@ -2066,12 +2066,12 @@ allocs = 11806
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkSessionReplacementCycle/1ext"
-allocs = 9730
+allocs = 8949
 
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkSessionReplacementCycle/4ext"
-allocs = 15606
+allocs = 12625
 
 [[benchmark]]
 package = "./coding/cli"
@@ -2081,7 +2081,7 @@ allocs = 17826
 [[benchmark]]
 package = "./coding/cli"
 benchmark = "BenchmarkSessionReplacementPhases/4ext"
-allocs = 21334
+allocs = 18807
 
 [[benchmark]]
 package = "./coding/cli"
@@ -2181,7 +2181,7 @@ allocs = 133
 [[benchmark]]
 package = "./coding/extension/host/inproc"
 benchmark = "BenchmarkRunnerContextBinding"
-allocs = 133
+allocs = 69
 
 [[benchmark]]
 package = "./coding/extension/host/inproc"
@@ -2241,12 +2241,12 @@ allocs = 2
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkChildSessionForward/deltas=16"
-allocs = 324
+allocs = 410
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkChildSessionForward/deltas=256"
-allocs = 1138
+allocs = 1229
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2266,7 +2266,7 @@ allocs = 10
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkConnRequestRoundTrip/64KiB"
-allocs = 14
+allocs = 10
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2291,7 +2291,7 @@ allocs = 198
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkDialogStateSnapshot"
-allocs = 133
+allocs = 85
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2321,7 +2321,7 @@ allocs = 7
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkEnvelopeDecode/notify/v2"
-allocs = 10
+allocs = 5
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2401,32 +2401,32 @@ allocs = 817
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkFillContentHashesGoExtensions/16_extensions,_one_at_a_time"
-allocs = 63412
+allocs = 67351
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkFillContentHashesGoExtensions/16_extensions,_together"
-allocs = 63449
+allocs = 67385
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkFillContentHashesGoExtensions/1_extensions,_one_at_a_time"
-allocs = 3964
+allocs = 4210
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkFillContentHashesGoExtensions/1_extensions,_together"
-allocs = 3964
+allocs = 4210
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkFillContentHashesGoExtensions/4_extensions,_one_at_a_time"
-allocs = 15853
+allocs = 16838
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkFillContentHashesGoExtensions/4_extensions,_together"
-allocs = 15865
+allocs = 16849
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2471,7 +2471,7 @@ allocs = 16
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkHostShutdownProviderCatalog/20"
-allocs = 268
+allocs = 287
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2496,32 +2496,32 @@ allocs = 734
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=1/shared=false"
-allocs = 15339
+allocs = 7734
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=1/shared=true"
-allocs = 15200
+allocs = 7702
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=10/shared=false"
-allocs = 151950
+allocs = 76965
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=10/shared=true"
-allocs = 17974
+allocs = 10213
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=3/shared=false"
-allocs = 45591
+allocs = 23092
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkMessageUpdateExtensions/extensions=3/shared=true"
-allocs = 15818
+allocs = 8260
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2561,7 +2561,7 @@ allocs = 2
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkNodeAcknowledgedEventNotify"
-allocs = 38
+allocs = 73
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2626,7 +2626,7 @@ allocs = 41
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkNodeMessageUpdateStream"
-allocs = 186660
+allocs = 64677
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2686,7 +2686,7 @@ allocs = 129
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkPromptHandlerFIFOThroughFusedSDK"
-allocs = 150
+allocs = 160
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2771,7 +2771,7 @@ allocs = 0
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkReload_PackedCellWarmCache/checkout-fixed"
-allocs = 1437
+allocs = 1305
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -2786,7 +2786,7 @@ allocs = 801
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
 benchmark = "BenchmarkReload_PackedCellWarmCache/fixed"
-allocs = 1442
+allocs = 1314
 
 [[benchmark]]
 package = "./coding/extension/host/subprocess"
@@ -3281,7 +3281,7 @@ allocs = 3174
 [[benchmark]]
 package = "./internal/codingagent"
 benchmark = "BenchmarkModelPickerScopedReopen/per-1000-entries"
-allocs = 69861
+allocs = 63954
 
 [[benchmark]]
 package = "./internal/codingagent"

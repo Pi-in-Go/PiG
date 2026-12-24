@@ -23,6 +23,15 @@ var noEditReplies = []struct {
 	{"string result", `{"_pigX":"a,\"b\":2}"}`},
 }
 
+func TestNotificationEditKey(t *testing.T) {
+	if !hasEventEdits([]byte(`{"_pigEventResult":null,"\u005fpigEventEdits":[{"member":"note","value":1}]}`)) {
+		t.Fatal("escaped edit member ignored")
+	}
+	if hasEventEdits([]byte(`{"result":{"_pigEventEdits":[]},"label":"_pigEventEdits"}`)) {
+		t.Fatal("ordinary notification result treated as an edit")
+	}
+}
+
 func TestNoEditReplyIsUnwrappedWithoutAllocation(t *testing.T) {
 	for _, event := range []string{"tool_result", "message_end"} {
 		member := map[string]string{"tool_result": "_pigToolResultResult", "message_end": "_pigEventResult"}[event]

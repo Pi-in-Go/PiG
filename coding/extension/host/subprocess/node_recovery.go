@@ -114,8 +114,9 @@ func (p *packedProcessState) culprit() string {
 }
 
 // recoverNodeProcess restarts factories, never interrupted invocations. Unknown failure gets one whole-group retry, then progressively smaller diagnostic groups. Identifying the culprit rejoins all healthy members on one bus.
+// attributable is false for a failure that names no member, a missed heartbeat: no member is blamed from its stderr or its last request.
 // pig additive (D20): process recovery preserves cooperating Node extensions instead of isolating every member.
-func (h *Host) recoverNodeProcess(failed *packedProcessState, reason string) {
+func (h *Host) recoverNodeProcess(failed *packedProcessState, reason string, attributable bool) {
 	h.transitionMu.Lock()
 	defer h.transitionMu.Unlock()
 	h.mu.Lock()
@@ -153,7 +154,10 @@ func (h *Host) recoverNodeProcess(failed *packedProcessState, reason string) {
 		h.nodeGroups = map[string]string{}
 		h.nodeCrashes = map[string]int{}
 	}
-	culprit := failed.culprit()
+	culprit := ""
+	if attributable {
+		culprit = failed.culprit()
+	}
 	h.nodeCrashes[failed.key]++
 	action := "restart packed group"
 	bisect := false

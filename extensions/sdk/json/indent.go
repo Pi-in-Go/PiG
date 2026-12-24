@@ -95,10 +95,19 @@ func appendCompact(dst, src []byte, escape bool) ([]byte, error) {
 	return dst, nil
 }
 
-// skipStringBody returns the index of the first byte at or after i, inside a string, that the compaction must look at: the closing quote, a byte below 0x20, a byte from 0x80, with html '<', '>' and '&', or a backslash that does not start a valid escape. The bytes before it, and the valid escapes among them (a \uXXXX is the escape the encoder writes for <, > and &), leave the scanner in the string's state.
+// Inside a string, valid escapes and bytes from 0x80 leave the scanner in the string's state. Only the U+2028 and U+2029 sequences among those bytes need escaping in HTML mode.
 func skipStringBody(src []byte, i int, html bool) int {
 	for {
 		i = stringStopIndex(src, i, html)
+		if i < len(src) && src[i] >= 0x80 {
+			for i < len(src) && src[i] >= 0x80 {
+				if html && src[i] == 0xe2 && i+2 < len(src) && src[i+1] == 0x80 && src[i+2]&^1 == 0xa8 {
+					return i
+				}
+				i++
+			}
+			continue
+		}
 		if i+1 >= len(src) || src[i] != '\\' {
 			return i
 		}

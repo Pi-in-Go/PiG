@@ -245,7 +245,7 @@ func (r *ModelRegistry) availableProviderAllModels(ctx context.Context, id strin
 		return nil, err
 	}
 	if r.GetProvider(id) != nil {
-		return r.NativeModels().GetAllAvailable(ctx, id)
+		return r.nativeCollection().GetAllAvailable(ctx, id)
 	}
 	check, err := r.CheckRegistryAuth(ctx, id)
 	if err != nil || check == nil {

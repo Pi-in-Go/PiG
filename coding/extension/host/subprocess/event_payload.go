@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"maps"
 	"slices"
@@ -213,8 +214,31 @@ func decodeBoundaryEditsStrictly(raw json.RawMessage) error {
 	return decoder.Decode(&reply)
 }
 
-// eventEditsMember is the name of the reply member that carries the edits.
-var eventEditsMember = []byte(`"_pigEventEdits"`)
+// Only a top-level member denotes edits. Notification results can contain
+// arbitrary strings or nested objects, and a key can use JSON escapes.
+func hasEventEdits(raw []byte) bool {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) < len(`{"_pigEventEdits":0}`) || raw[0] != '{' {
+		return false
+	}
+	dec := jsontext.NewDecoder(bytes.NewReader(raw))
+	if _, err := dec.ReadToken(); err != nil {
+		return false
+	}
+	for dec.PeekKind() == '"' {
+		key, err := dec.ReadToken()
+		if err != nil {
+			return false
+		}
+		if key.String() == "_pigEventEdits" {
+			return true
+		}
+		if err := dec.SkipValue(); err != nil {
+			return false
+		}
+	}
+	return false
+}
 
 // eventTypeOf is the type of the events memberEvent names, read from the event value the host handed the handler.
 func eventTypeOf(event any) string {

@@ -8,6 +8,10 @@
     "pi-mcp-adapter": "7.0.1"
   },
   "overrides": {
+    "cross-spawn": "7.1.1",
+    "minimatch": "11.0.10",
+    "semver": "7.8.6",
+    "ws": "8.23.0",
     "@earendil-works/pi-coding-agent": {
       "undici": "8.12.4"
     }

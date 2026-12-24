@@ -205,6 +205,7 @@ func (r *ModelRegistry) refreshNativeProvider(parent context.Context, p *extensi
 			r.mu.Lock()
 			if r.native[p.ID].provider == p {
 				r.dynamic[p.ID] = parsed
+				r.catalogRevision.Add(1)
 			}
 			listener := r.onChange
 			r.mu.Unlock()
@@ -280,6 +281,7 @@ func (r *ModelRegistry) refreshNativeProvider(parent context.Context, p *extensi
 	if r.native[p.ID].provider == p {
 		r.dynamic[p.ID] = parsed
 		r.native[p.ID] = registeredNativeProvider{provider: p, check: check, available: available}
+		r.catalogRevision.Add(1)
 	}
 	r.mu.Unlock()
 	return nil

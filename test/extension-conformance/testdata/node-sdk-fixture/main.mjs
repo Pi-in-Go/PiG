@@ -646,6 +646,16 @@ export default function (pi) {
       return { content: [{ type: "text", text: `dialog:${params.title}=${selected ?? ""}` }] };
     },
   });
+  // shared_context_order runs only on the native SDKs (Go, Python, Rust) in TestToolBatchHostCallsThroughAnotherRequestsContextSettleAcrossNativeSDKs;
+  // registered here so the transports' tool lists match.
+  pi.registerTool({
+    name: "shared_context_order",
+    description: "Call the host through the later tool call's Context",
+    parameters: { type: "object", required: ["token", "shape", "role"], properties: { token: { type: "string" }, shape: { type: "number" }, role: { type: "string" } } },
+    async execute() {
+      throw new Error("shared_context_order: the Node fixture does not implement the native SDK batch-gate probe; it is registered only so the transports' tool lists match");
+    },
+  });
   pi.registerTool({
     name: "throw_probe",
     description: "Throw a value of the requested kind",

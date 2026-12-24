@@ -15,6 +15,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess/internal/noderuntimepack"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess/internal/noderuntimepeers"
+	"github.com/Pi-in-Go/PiG/internal/quickjswasm"
 	"github.com/Pi-in-Go/PiG/internal/zstdblob"
 )
 
@@ -71,6 +72,16 @@ func generate(root, archive, metadata string) error {
 		name := "runtime-node/" + relative
 		digest.Write([]byte(name))
 		digest.Write(data)
+		if name == noderuntimepack.QuickJSWasm {
+			module, err := zstdblob.Decode(quickjswasm.QuickJSWasmFrame())
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(module, data) {
+				return fmt.Errorf("%s differs from the module codemode embeds; the runtime ships that one copy", path)
+			}
+			return nil
+		}
 		files = append(files, noderuntimepack.File{Name: name, Data: data})
 		return nil
 	})

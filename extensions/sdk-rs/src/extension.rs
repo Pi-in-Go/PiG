@@ -13,7 +13,8 @@ use crate::tool_render::{
     ToolRenderResultHandler, ToolRenderResultOptions, ToolRenderResultViewHandler, ToolRenderShell,
     ToolRendererSet, ToolRenderers,
 };
-use crate::transport::UnixStream;
+#[path = "segment.rs"]
+pub(crate) mod segment;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::io;
@@ -606,6 +607,8 @@ struct RequestCancel {
     provider_stream: Arc<Mutex<Option<Arc<ModelEventStream>>>>,
     // Set by an ordinary cancel and by the end of the runtime: the request has ended. A signal-only cancel leaves it clear.
     ended: Arc<AtomicBool>,
+    // While a segment tail runs, cancellation on the lead also ends calls on the tail's route.
+    forwarded: Option<(Arc<Connection>, String)>,
 }
 
 impl RequestCancel {
@@ -616,6 +619,7 @@ impl RequestCancel {
             signal: crate::ProviderSignal::new(),
             provider_stream: Arc::new(Mutex::new(None)),
             ended: Arc::new(AtomicBool::new(false)),
+            forwarded: None,
         }
     }
 
@@ -630,6 +634,9 @@ impl RequestCancel {
     fn end_request(&self, reason: impl Into<String>) {
         self.ended.store(true, Ordering::Relaxed);
         self.cancel(reason);
+        if let Some((conn, id)) = &self.forwarded {
+            conn.cancel_pending_calls_for(id);
+        }
         if let Some(stream) = self.provider_stream.lock().unwrap().as_ref() {
             stream.end(Value::Null);
         }
@@ -1797,8 +1804,16 @@ impl Extension {
                 conn.set_loading(false);
                 conn
             }
-            None => Arc::new(Connection::new(UnixStream::connect(sock_path)?)),
+            None => Arc::new(Connection::connect(sock_path)?),
         };
+        // An error or panic during the handshake must release the route even if a factory retained its connection.
+        struct Close<'a>(&'a Connection);
+        impl Drop for Close<'_> {
+            fn drop(&mut self) {
+                self.0.close_transport();
+            }
+        }
+        let _close = Close(&conn);
         crate::host_helpers::adopt(&conn, sock_path);
         let _ = conn.provider_objects.set(self.provider_objects.clone());
         let _ = conn.provider_callbacks.set(self.provider_callbacks.clone());
@@ -2064,6 +2079,7 @@ impl Extension {
             let spawned = thread::Builder::new()
                 .name("pig-on-loaded".to_string())
                 .spawn(move || {
+                    let _binding = crate::host_helpers::bind(&loaded_ctx.conn);
                     for handler in &loaded_ext.loaded_fns {
                         if let Err(payload) = crate::diagnostic::recover(|| handler(&loaded_ctx)) {
                             let detail = payload
@@ -2085,8 +2101,22 @@ impl Extension {
             }
         }
         let tool_batches = crate::tool_start_order::ToolBatches::default();
-        let request_starts = crate::request_start_order::RequestStartOrder::default();
+        let request_starts = Arc::new(crate::request_start_order::RequestStartOrder::default());
+        let runtime = conn.member().map(|member| {
+            let runtime = segment::Runtime::new(
+                &base_ctx,
+                &ext,
+                &active_requests,
+                &request_starts,
+                &loaded_gate,
+            );
+            member.bind(&runtime);
+            runtime
+        });
         let stop_requests = |reason: &str| -> io::Result<()> {
+            if let Some(runtime) = &runtime {
+                runtime.stop();
+            }
             width_deliveries.stop();
             base_ctx.host_subs.stop();
             for cancel in active_requests.lock().unwrap().values() {
@@ -2100,7 +2130,6 @@ impl Extension {
             ext.bus.reset();
             ext.provider_objects.clear();
             conn.autocomplete.clear();
-            conn.close_transport();
             if drained {
                 Ok(())
             } else {
@@ -2139,7 +2168,9 @@ impl Extension {
                     let id = env.id.unwrap_or_default();
                     if let Some(mut req) = env.request {
                         event_replicas.apply(&mut req);
-                        conn.request_state(&id, "started", None)?;
+                        if conn.request_state(&id, "started", None).is_err() {
+                            return stop_requests("connection closed");
+                        }
                         let cancel = RequestCancel::new();
                         if req.signal_aborted {
                             // session_before_compact / session_before_tree dispatched after the event's signal aborted: the request starts cancelled, as a cancel frame queued ahead of it would (runner.ts emit awaits the handler with event.signal aborted), so is_cancelled() is true on the handler's first line.
@@ -2192,6 +2223,20 @@ impl Extension {
                                     loaded_gate.wait();
                                 }
                                 let handled = crate::diagnostic::recover(|| {
+                                    if req.method == "event"
+                                        && !req.segment.is_empty()
+                                        && conn.member().is_some()
+                                    {
+                                        segment::dispatch(
+                                            &base,
+                                            &ext.events,
+                                            &active,
+                                            &mut req,
+                                            request_start.as_deref(),
+                                        );
+                                        return;
+                                    }
+                                    let _binding = crate::host_helpers::bind(&conn);
                                     ext.handle_request(
                                         &base,
                                         &conn,
@@ -2287,7 +2332,9 @@ impl Extension {
                     }
                 }
                 "notify" => {
-                    if let Some(notify) = env.notify {
+                    if let Some(update) = env.cell_state {
+                        apply_state(&base_ctx, update.shared.as_deref(), update.page.as_deref());
+                    } else if let Some(notify) = env.notify {
                         if notify.args_error.is_some() {
                             // A notification nested past what the reader takes cannot be decoded: it is dropped, with a diagnostic, and the connection goes on.
                             crate::diagnostic::diagnose(&format!(
@@ -2369,32 +2416,7 @@ impl Extension {
                                     && let Some(state) =
                                         args.get("state").and_then(|s| s.as_object())
                                 {
-                                    let change =
-                                        base_ctx.shared_ui.lock().unwrap().apply_state(state);
-                                    base_ctx.host_subs.publish(change);
-                                    base_ctx.shared_identity.lock().unwrap().apply_state(state);
-                                    conn.api_state.lock().unwrap().apply_state(state);
-                                    conn.views.apply_state(state);
-                                    if let Some(abilities) = conn.view_state.apply_state(state) {
-                                        base_ctx.host_subs.publish_view_abilities(abilities);
-                                    }
-                                    let (footer_changed, branch_changed) = conn.footer.apply(state);
-                                    if footer_changed {
-                                        base_ctx.refresh_footer();
-                                        if branch_changed {
-                                            conn.footer.notify_branch(|message| {
-                                                base_ctx.notify(&message, "error")
-                                            });
-                                        }
-                                    }
-                                    // Session replication: apply incremental entries.
-                                    if let Some(session) = state.get("session") {
-                                        let _ = base_ctx
-                                            .shared_session
-                                            .lock()
-                                            .unwrap()
-                                            .apply_update(session);
-                                    }
+                                    apply_state(&base_ctx, Some(state), None);
                                 }
                             }
                             "theme_change" => {
@@ -3600,18 +3622,7 @@ impl Extension {
                     if let Some(request_start) = request_start {
                         request_start.begin();
                     }
-                    match crate::diagnostic::recover(|| handler(&ctx, &mut data)) {
-                        Ok(result) => result,
-                        Err(payload) => Err(payload
-                            .downcast_ref::<String>()
-                            .cloned()
-                            .or_else(|| {
-                                payload
-                                    .downcast_ref::<&str>()
-                                    .map(|message| (*message).to_string())
-                            })
-                            .unwrap_or_else(|| "extension handler panicked".to_string())),
-                    }
+                    call_event_handler(&handler, &ctx, &mut data)
                 } else {
                     Err(format!(
                         "unknown event handler {} for {}",
@@ -4077,7 +4088,8 @@ pub fn report_load_failure(sock_path: &str) -> io::Result<()> {
         conn.close_transport();
         return Ok(());
     }
-    UnixStream::connect(sock_path).map(drop)
+    Connection::connect(sock_path)?.close_transport();
+    Ok(())
 }
 
 /// The message objects of an event a handler may edit in place, by the position the reply names them at (`_pigEventEdits`): message_end has one.
@@ -4192,12 +4204,64 @@ fn event_message_edits(event: Option<&str>, data: &Value, before: &[Option<Strin
         .collect()
 }
 
+fn call_event_handler(
+    handler: &EventHandler,
+    ctx: &Context,
+    data: &mut Value,
+) -> Result<Option<Value>, String> {
+    crate::diagnostic::recover(|| handler(ctx, data)).unwrap_or_else(|payload| {
+        Err(payload
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_else(|| "extension handler panicked".into()))
+    })
+}
+
+fn apply_state(
+    ctx: &Context,
+    shared: Option<&serde_json::Map<String, Value>>,
+    page: Option<&Value>,
+) {
+    // A private log page must not replay a previous session identity, UI snapshot or settings.
+    if let Some(state) = shared {
+        let change = ctx.shared_ui.lock().unwrap().apply_state(state);
+        ctx.host_subs.publish(change);
+        ctx.shared_identity.lock().unwrap().apply_state(state);
+        ctx.conn.api_state.lock().unwrap().apply_state(state);
+        ctx.conn.views.apply_state(state);
+        if let Some(abilities) = ctx.conn.view_state.apply_state(state) {
+            ctx.host_subs.publish_view_abilities(abilities);
+        }
+        let (footer_changed, branch_changed) = ctx.conn.footer.apply(state);
+        if footer_changed {
+            ctx.refresh_footer();
+            if branch_changed {
+                ctx.conn
+                    .footer
+                    .notify_branch(|message| ctx.notify(&message, "error"));
+            }
+        }
+    }
+    if let Some(session) = page.or_else(|| shared?.get("session")) {
+        ctx.shared_session.lock().unwrap().apply_update(session);
+    }
+}
+
 /// Keeps a notify the host sent before the ready. A state is older than the ready's snapshot, so `run` applies it before that snapshot; any other notify is served by the main loop once the extension is ready, in arrival order. Neither is dropped, and neither fails the load.
 fn keep_early_notify(
     env: Envelope<Box<serde_json::value::RawValue>>,
     states: &mut Vec<Value>,
     frames: &mut VecDeque<Envelope<Box<serde_json::value::RawValue>>>,
 ) {
+    if let Some(update) = env.cell_state {
+        let mut state = update.shared.map(Arc::unwrap_or_clone).unwrap_or_default();
+        if let Some(page) = update.page {
+            state.insert("session".into(), Arc::unwrap_or_clone(page));
+        }
+        states.push(Value::Object(state));
+        return;
+    }
     let state = env
         .notify
         .as_ref()
@@ -4495,6 +4559,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "render_message".to_string(),
@@ -4583,6 +4648,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "command".to_string(),
@@ -4702,6 +4768,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "command".to_string(),
@@ -4877,6 +4944,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "provider_stream_simple".to_string(),
@@ -5137,6 +5205,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "oauth_login".to_string(),
@@ -5209,6 +5278,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "oauth_get_api_key".to_string(),
@@ -5239,6 +5309,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "oauth_refresh".to_string(),
@@ -5270,6 +5341,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "oauth_store_credentials".to_string(),
@@ -5298,6 +5370,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "oauth_credential_status".to_string(),
@@ -5396,6 +5469,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "command".to_string(),
@@ -5434,6 +5508,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "command".to_string(),
@@ -5508,6 +5583,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "command".to_string(),
@@ -5571,6 +5647,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "command".to_string(),
@@ -5656,6 +5733,7 @@ mod tests {
                     stream_error: None,
                     args_error: None,
                     deep_args: false,
+                    segment: Vec::new(),
                     tool_call_index: None,
                     args_raw: None,
                     method: "command".to_string(),
@@ -5725,6 +5803,7 @@ mod tests {
                 stream_error: None,
                 args_error: None,
                 deep_args: false,
+                segment: Vec::new(),
                 tool_call_index: None,
                 args_raw: None,
                 method: method.to_string(),
