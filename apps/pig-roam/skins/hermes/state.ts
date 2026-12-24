@@ -126,7 +126,7 @@ export interface HermesStore {
   applyPreset(preset: LayoutPreset): void;
 }
 
-const STORAGE_KEY = "piggy.skin.hermes.v2";
+const STORAGE_KEY = "pig-roam.skin.hermes.v2";
 
 function loadPersisted(): Partial<HermesSkinState> {
   try {

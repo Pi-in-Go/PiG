@@ -714,9 +714,9 @@ func TestM3ThingsAndToolsPolicyAPI(t *testing.T) {
 	if err := json.Unmarshal(raw, &listResp); err != nil {
 		t.Fatalf("decode things: %v", err)
 	}
-	// 5 default workspace surfaces + 2 OneThing singletons ("This device", "Backup").
-	if len(listResp.Things) != 7 {
-		t.Fatalf("expected 7 default things (5 defaults + This device + Backup), got %d", len(listResp.Things))
+	// 5 default workspace surfaces + the 11 things seeded in Global.
+	if len(listResp.Things) != 16 {
+		t.Fatalf("expected 16 default things (5 defaults + 11 in Global), got %d", len(listResp.Things))
 	}
 
 	// POST /api/things
@@ -737,7 +737,7 @@ func TestM3ThingsAndToolsPolicyAPI(t *testing.T) {
 	if err := json.Unmarshal(raw, &createResp); err != nil {
 		t.Fatalf("decode create thing: %v", err)
 	}
-	if createResp.Thing.ID == "" || len(createResp.Things) != 8 {
+	if createResp.Thing.ID == "" || len(createResp.Things) != 17 {
 		t.Fatalf("unexpected create thing response: %+v", createResp)
 	}
 

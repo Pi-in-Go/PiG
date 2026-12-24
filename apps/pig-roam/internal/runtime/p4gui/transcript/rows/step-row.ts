@@ -2,6 +2,8 @@
 // Collapsible/pressable ticker-style line for a single tool call step with status, call words, and failure extra.
 
 import { createCallIcon, createCallWords, createExtra } from "../call-words.ts";
+import { createIcon } from "../icon.ts";
+import { cardOf } from "../own-cards.ts";
 import { renderCallResultBlock, renderScriptDetail } from "../script-detail.ts";
 import {
 	type CallRef,
@@ -17,7 +19,7 @@ export function renderStepRow(call: CallRef, ctx: TranscriptContextValue, open?:
 	const wrap = document.createElement("div");
 	wrap.className = "pg-tr-step-row";
 
-	const card = call.kind === "call" ? ctx.toolCards?.get(call.name) : undefined;
+	const card = call.kind === "call" ? cardOf(ctx.toolCards, call.name) : undefined;
 	const status = call.status ?? (call.error ? "error" : ctx.busy ? "running" : "done");
 	const failed = status === "error" || status === "interrupted";
 	const toolCall: ToolCall = {
@@ -29,6 +31,8 @@ export function renderStepRow(call: CallRef, ctx: TranscriptContextValue, open?:
 		status,
 		calls: call.calls,
 		images: call.images,
+		durationMs: call.durationMs,
+		details: call.details,
 		kind: call.kind,
 	};
 
@@ -38,7 +42,9 @@ export function renderStepRow(call: CallRef, ctx: TranscriptContextValue, open?:
 	btn.dataset.transcriptStepRow = call.name;
 	btn.dataset.status = status;
 
-	let expanded = open ?? ctx.showingRun === call.toolCall;
+	// Where steps open beside the chat, the line opens them there and nothing under itself.
+	const beside = ctx.onOpenSteps;
+	let expanded = beside ? ctx.showingRun === call.toolCall : open ?? false;
 	btn.setAttribute("aria-expanded", expanded ? "true" : "false");
 
 	const main = document.createElement("span");
@@ -54,8 +60,22 @@ export function renderStepRow(call: CallRef, ctx: TranscriptContextValue, open?:
 
 	const chevron = document.createElement("span");
 	chevron.setAttribute("aria-hidden", "true");
-	chevron.textContent = expanded ? "⌄" : "›";
+	chevron.className = "pg-tr-line-end";
+	chevron.append(createIcon("chevron"));
 	btn.append(main, chevron);
+
+	wrap.append(btn);
+	if (beside) {
+		btn.addEventListener("click", () => {
+			beside({
+				conversation: ctx.conversation,
+				run: call.toolCall,
+				step: call.toolCall,
+				steps: [{ kind: "call", id: call.toolCall, call: toolCall }],
+			});
+		});
+		return wrap;
+	}
 
 	const detailPanel = document.createElement("div");
 	detailPanel.className = "pg-tr-thought-panel";
@@ -75,21 +95,12 @@ export function renderStepRow(call: CallRef, ctx: TranscriptContextValue, open?:
 	if (expanded) populateDetail();
 
 	btn.addEventListener("click", () => {
-		if (ctx.onOpenSteps) {
-			ctx.onOpenSteps({
-				conversation: ctx.conversation,
-				run: call.toolCall,
-				step: call.toolCall,
-				steps: [{ kind: "call", id: call.toolCall, call: toolCall }],
-			});
-		}
 		expanded = !expanded;
 		btn.setAttribute("aria-expanded", expanded ? "true" : "false");
-		chevron.textContent = expanded ? "⌄" : "›";
 		if (expanded) populateDetail();
 		detailPanel.hidden = !expanded;
 	});
 
-	wrap.append(btn, detailPanel);
+	wrap.append(detailPanel);
 	return wrap;
 }

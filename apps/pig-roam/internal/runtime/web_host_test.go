@@ -26,7 +26,7 @@ func bundleWebHost(t *testing.T) string {
 	}
 	res := api.Build(api.BuildOptions{
 		Stdin: &api.StdinOptions{
-			Contents:   string(src) + "\nexport { createPiggyShell, boot, piggyWebAPI };\n",
+			Contents:   string(src) + "\nexport { createPiGRoamShell, boot, roamWebAPI };\n",
 			ResolveDir: files.Dir,
 			Loader:     api.LoaderTS,
 		},

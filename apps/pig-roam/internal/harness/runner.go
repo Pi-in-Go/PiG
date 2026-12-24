@@ -3,11 +3,13 @@ package harness
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -24,6 +26,17 @@ type TokenUsage struct {
 	CacheWrite        int  `json:"cacheWrite,omitempty"`
 	UncachedInput     *int `json:"uncachedInput,omitempty"`
 	TotalPromptTokens *int `json:"totalPromptTokens,omitempty"`
+	// Cost is the price of each kind of token, when the harness says it.
+	Cost *TokenCost `json:"cost,omitempty"`
+}
+
+// TokenCost is what the tokens of a request cost in dollars. Total is what was billed, which a provider may say itself.
+type TokenCost struct {
+	Input      float64 `json:"input"`
+	Output     float64 `json:"output"`
+	CacheRead  float64 `json:"cacheRead"`
+	CacheWrite float64 `json:"cacheWrite"`
+	Total      float64 `json:"total"`
 }
 
 // TodoItem represents one structured task checklist entry projected from a session stream or tool call.
@@ -36,9 +49,10 @@ type TodoItem struct {
 
 // RetryInfo describes a retry/backoff event emitted by a harness.
 type RetryInfo struct {
-	Attempt int    `json:"attempt"`
-	NextAt  string `json:"nextAt,omitempty"`
-	Message string `json:"message,omitempty"`
+	Attempt     int    `json:"attempt"`
+	MaxAttempts int    `json:"maxAttempts,omitempty"`
+	NextAt      string `json:"nextAt,omitempty"`
+	Message     string `json:"message,omitempty"`
 }
 
 // DiffStats summarizes added/removed line counts on file-modifying tool calls.
@@ -46,6 +60,27 @@ type DiffStats struct {
 	Additions int `json:"additions"`
 	Deletions int `json:"deletions"`
 	Files     int `json:"files,omitempty"`
+}
+
+// ToolDetails is what a tool tells the page beside its result.
+type ToolDetails struct {
+	// Diff is what an edit changed in the file: its lines with their numbers, a sign before each.
+	Diff string `json:"diff,omitempty"`
+}
+
+// ToolDetailsOf reads the details of a tool's result that worked, nil when they say nothing the page shows.
+func ToolDetailsOf(result any) *ToolDetails {
+	r, _ := result.(map[string]any)
+	details, _ := r["details"].(map[string]any)
+	diff := stringField(details, "diff")
+	if diff == "" {
+		return nil
+	}
+	if len(diff) > maxToolDiff {
+		diff = strings.ToValidUTF8(diff[:maxToolDiff], "")
+		diff = diff[:strings.LastIndexByte(diff, '\n')+1] + " ..."
+	}
+	return &ToolDetails{Diff: diff}
 }
 
 // Diagnostic describes a structured diagnostic (e.g. LSP error/warning) attached to a tool result.
@@ -98,6 +133,8 @@ type ContextUsage struct {
 
 // StreamEvent is a normalized event streamed from a pig-* harness turn over SSE.
 type StreamEvent struct {
+	answered bool // a message_end of an answer that did not fail
+
 	Type            string          `json:"type"` // start, text_delta, thinking_delta, tool_start, tool_end, message_end, context_usage, todos_update, retry, compaction_queued, compaction_start, compaction, notice, interactive_request, interactive_resolved, stderr, error, done
 	RunID           string          `json:"runId,omitempty"`
 	Harness         string          `json:"harness,omitempty"`
@@ -110,6 +147,7 @@ type StreamEvent struct {
 	InputParts      []any           `json:"inputParts,omitempty"`
 	Result          string          `json:"result,omitempty"`
 	OutputParts     []any           `json:"outputParts,omitempty"`
+	Details         *ToolDetails    `json:"details,omitempty"`
 	Metadata        map[string]any  `json:"metadata,omitempty"`
 	DiffStats       *DiffStats      `json:"diffStats,omitempty"`
 	Diagnostics     []Diagnostic    `json:"diagnostics,omitempty"`
@@ -132,6 +170,9 @@ type StreamEvent struct {
 }
 
 // RunRequest configures a single JSON-streaming turn against a pig* binary.
+// MCPTools in RunRequest.ToolsOff turns MCP off.
+const MCPTools = "mcp"
+
 type RunRequest struct {
 	RunID          string
 	ConversationID string // validated durable destination, never a CLI argument
@@ -143,8 +184,12 @@ type RunRequest struct {
 	Model          string
 	ThinkingLevel  string
 	ExtraArgs      []string
-	FileArgs       []string // validated local paths passed as @<path> after "--" for PiG multimodal/file args
-	Interactive    bool     // when true, keep stdin open for interactive_response and steer lines (omit --no-stdin)
+	// Env is added to the server's own environment: the keys the server holds for the agent.
+	Env         []string
+	FileArgs    []string // validated local paths passed as @<path> after "--" for PiG multimodal/file args
+	PromptArgs  []string // PiG flags for what the agent is told: context files, skills, templates
+	ToolsOff    []string // tool names the agent must not have; MCPTools stands for every MCP server
+	Interactive bool     // when true, keep stdin open for interactive_response and steer lines (omit --no-stdin)
 }
 
 // RunInfo describes an active, backgrounded, or recently completed harness run.
@@ -183,10 +228,27 @@ func (ar *activeRun) writeLine(v any) error {
 	ar.stdinMu.Lock()
 	defer ar.stdinMu.Unlock()
 	if ar.stdin == nil {
-		return errors.New("run stdin is closed")
+		return ErrNoMidTurnInput
 	}
 	_, err = ar.stdin.Write(b)
 	return err
+}
+
+// ErrNoMidTurnInput reports a run that reads nothing after its prompt.
+var ErrNoMidTurnInput = errors.New("this agent can't take a message while it works; send it when the reply is done")
+
+// takesMidTurnInput is false for stock PiG: its JSON mode reads piped input as part of the prompt, so it waits for the
+// pipe to close before it starts and never reads interactive_response or steer lines.
+func takesMidTurnInput(req RunRequest) bool {
+	return req.Interactive && normalizedHarnessID(req) != "pig"
+}
+
+func normalizedHarnessID(req RunRequest) string {
+	id := req.HarnessID
+	if id == "" {
+		id = strings.TrimSuffix(filepath.Base(req.BinaryPath), ".exe")
+	}
+	return strings.ToLower(strings.TrimSpace(id))
 }
 
 // Runner manages active harness turns and supports cancellation, steering, backgrounding, and interactive replies by run ID.
@@ -403,8 +465,10 @@ func (r *Runner) Steer(runID, text, mode string) error {
 }
 
 // defaultStopGrace is the grace period given to a cancelled harness process group after
-// SIGTERM before escalating to SIGKILL (lets PiG print/JSON mode run disposeRuntime()).
-const defaultStopGrace = 500 * time.Millisecond
+// SIGTERM before escalating to SIGKILL (lets PiG print/JSON mode run disposeRuntime()). PiG waits 3 s for a tool that
+// does not stop (coding/extension/host/subprocess ToolAbortGrace) before it kills its extension host, which is in a
+// process group of its own: a PiG killed earlier leaves that host running.
+const defaultStopGrace = 4 * time.Second
 
 // SupportsFileArgs reports whether the harness CLI follows PiG's `@file` positional argument
 // convention after `--` (which loads images into multimodal vision blocks and files into prompt context).
@@ -441,7 +505,7 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 	args := make([]string, 0, len(req.ExtraArgs)+len(req.FileArgs)+10)
 	args = append(args, req.ExtraArgs...)
 	args = append(args, "-p", "--mode", "json")
-	if !req.Interactive {
+	if !takesMidTurnInput(req) {
 		args = append(args, "--no-stdin")
 	}
 	if req.SessionPath != "" {
@@ -453,6 +517,20 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 	if lvl := strings.TrimSpace(req.ThinkingLevel); lvl != "" {
 		args = append(args, "--thinking", lvl)
 	}
+	if SupportsFileArgs(req.HarnessID, req.BinaryPath) {
+		args = append(args, req.PromptArgs...)
+		var tools []string
+		for _, name := range req.ToolsOff {
+			if name == MCPTools {
+				args = append(args, "--no-mcp")
+			} else {
+				tools = append(tools, name)
+			}
+		}
+		if len(tools) > 0 {
+			args = append(args, "--exclude-tools", strings.Join(tools, ","))
+		}
+	}
 	args = append(args, "--")
 	if len(req.FileArgs) > 0 && SupportsFileArgs(req.HarnessID, req.BinaryPath) {
 		for _, fp := range req.FileArgs {
@@ -463,6 +541,9 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 	}
 	args = append(args, req.Prompt)
 	cmd := exec.CommandContext(runCtx, req.BinaryPath, args...)
+	if len(req.Env) > 0 {
+		cmd.Env = append(os.Environ(), req.Env...)
+	}
 	if req.CWD != "" {
 		cmd.Dir = req.CWD
 	}
@@ -510,9 +591,11 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 			StartedAt:      time.Now().UTC().Format(time.RFC3339),
 		},
 		cancel:  cancel,
-		stdin:   stdinPipe,
 		pending: make(map[string]PendingRequest),
 		emit:    safeEmit,
+	}
+	if takesMidTurnInput(req) {
+		ar.stdin = stdinPipe // set before the run can be found, so no line is taken that the agent never reads
 	}
 
 	r.mu.Lock()
@@ -536,25 +619,27 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 	cleanupProc := procGuard.onStart(cmd)
 	defer cleanupProc()
 
-	if !req.Interactive {
+	if !takesMidTurnInput(req) {
 		// Close stdin immediately for non-interactive runs so binaries waiting on EOF do not hang.
-		ar.stdinMu.Lock()
-		if ar.stdin != nil {
-			_ = ar.stdin.Close()
-			ar.stdin = nil
-		}
-		ar.stdinMu.Unlock()
+		_ = stdinPipe.Close()
 	}
 
 	turnStart := time.Now()
 	var firstOutputAt time.Time
 	safeEmit(StreamEvent{Type: "start", TimestampMs: turnStart.UnixMilli()})
 
+	// Written by the readers below, read once both are done.
+	var lastStderr, modelError string
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		scanStderr(stderr, safeEmit)
+		scanStderr(stderr, func(ev StreamEvent) {
+			if ev.Text != "" {
+				lastStderr = ev.Text
+			}
+			safeEmit(ev)
+		})
 	}()
 
 	scanDone := make(chan struct{})
@@ -579,6 +664,10 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 					ev.EndedAt = now.UTC().Format(time.RFC3339Nano)
 				}
 			case "message_end":
+				// An answer after a failed one is a retry that worked.
+				if ev.Error != "" || ev.answered {
+					modelError, ev.Error = ev.Error, ""
+				}
 				dur := now.Sub(turnStart).Milliseconds()
 				if dur < 0 {
 					dur = 0
@@ -647,9 +736,22 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 	}
 	if waitErr != nil {
 		finalStatus = "failed"
-		safeEmit(StreamEvent{Type: "error", Error: waitErr.Error()})
+		reason := waitErr.Error()
+		if modelError != "" {
+			reason = modelError
+		} else if lastStderr != "" {
+			reason = lastStderr + " (" + reason + ")"
+		}
+		safeEmit(StreamEvent{Type: "error", Error: reason})
 		safeEmit(StreamEvent{Type: "done", Error: waitErr.Error()})
 		return waitErr
+	}
+	// The agent exits normally when the model failed; only its last answer says so.
+	if modelError != "" {
+		finalStatus = "failed"
+		safeEmit(StreamEvent{Type: "error", Error: modelError})
+		safeEmit(StreamEvent{Type: "done", Error: "failed"})
+		return errors.New(modelError)
 	}
 
 	safeEmit(StreamEvent{Type: "done"})
@@ -659,6 +761,9 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 const (
 	maxStderrLine = 256 << 10
 	maxEventLine  = 4 << 20
+	// A call's arguments, and what an edit changed, are kept whole to these sizes: the page reads both.
+	maxToolArgs = 512 << 10
+	maxToolDiff = 512 << 10
 )
 
 // readLines calls line with every trimmed, non-empty line of r until it ends. A line longer than limit is skipped and
@@ -760,7 +865,7 @@ func ParseNDJSONLine(raw []byte) (StreamEvent, bool) {
 	case "tool_execution_start":
 		id := stringField(top, "toolCallId", "id")
 		name := stringField(top, "toolName", "name")
-		args := compactJSON(top["args"])
+		args := toolArgs(top["args"])
 		ev := StreamEvent{
 			Type:           "tool_start",
 			ToolID:         id,
@@ -794,6 +899,9 @@ func ParseNDJSONLine(raw []byte) (StreamEvent, bool) {
 			DiffStats:      parseDiffStats(top["diffStats"], top["result"]),
 			Diagnostics:    parseDiagnostics(top["diagnostics"], top["result"]),
 		}
+		if !isErr {
+			ev.Details = ToolDetailsOf(top["result"])
+		}
 		if parts := extractOutputParts(top["result"]); len(parts) > 0 {
 			ev.OutputParts = parts
 		}
@@ -821,6 +929,13 @@ func ParseNDJSONLine(raw []byte) (StreamEvent, bool) {
 			Tokens:       parseTokenUsage(top["usage"], top["tokens"], top["message"]),
 			Cost:         parseCost(top["cost"], top["usage"], top["message"]),
 			ContextUsage: parseContextUsage(top["contextUsage"]),
+		}
+		if msg, ok := top["message"].(map[string]any); ok && stringField(msg, "role") == "assistant" {
+			if stringField(msg, "stopReason") == "error" {
+				ev.Error = cmp.Or(stringField(msg, "errorMessage"), "The model failed without giving a reason.")
+			} else {
+				ev.answered = true
+			}
 		}
 		if dm, ok := intFieldPresent(top, "decodeMs", "decode_ms"); ok && dm >= 0 {
 			dm64 := int64(dm)
@@ -850,6 +965,15 @@ func ParseNDJSONLine(raw []byte) (StreamEvent, bool) {
 			Type:  "todos_update",
 			Todos: todos,
 		}, true
+	case "auto_retry_start":
+		// pig tries a failed answer again: the failed one stays above the next.
+		msg := stringField(top, "errorMessage")
+		retry := &RetryInfo{Attempt: intField(top, "attempt"), MaxAttempts: intField(top, "maxAttempts"), Message: msg}
+		if wait, ok := intFieldPresent(top, "delayMs"); ok {
+			retry.NextAt = time.Now().Add(time.Duration(wait) * time.Millisecond).UTC().Format(time.RFC3339Nano)
+		}
+		return StreamEvent{Type: "retry", EntryKind: "retry", Text: msg, Retry: retry}, true
+
 	case "retry", "session_retry":
 		attempt := intField(top, "attempt", "count")
 		nextAt := stringField(top, "nextAt", "next_at", "retryAt")
@@ -1069,10 +1193,27 @@ func parseTokenUsage(candidates ...any) *TokenUsage {
 				u.UncachedInput = &inCopy
 			}
 			u.TotalPromptTokens = totalPrompt
+			u.Cost = parseTokenCost(m["cost"])
 			return u
 		}
 	}
 	return nil
+}
+
+func parseTokenCost(v any) *TokenCost {
+	m, _ := v.(map[string]any)
+	in, hasIn := floatField(m, "input")
+	out, hasOut := floatField(m, "output")
+	if !hasIn && !hasOut {
+		return nil
+	}
+	read, _ := floatField(m, "cacheRead")
+	write, _ := floatField(m, "cacheWrite")
+	total, hasTotal := floatField(m, "total")
+	if !hasTotal {
+		total = in + out + read + write
+	}
+	return &TokenCost{Input: in, Output: out, CacheRead: read, CacheWrite: write, Total: total}
 }
 
 func intFieldPresent(m map[string]any, keys ...string) (int, bool) {
@@ -1202,7 +1343,12 @@ func stringField(m map[string]any, keys ...string) string {
 	return ""
 }
 
-func compactJSON(v any) string {
+func compactJSON(v any) string { return jsonWithin(v, 2048) }
+
+// toolArgs is a call's arguments as JSON the page can read, cut only when they are very long.
+func toolArgs(v any) string { return jsonWithin(v, maxToolArgs) }
+
+func jsonWithin(v any, limit int) string {
 	if v == nil {
 		return ""
 	}
@@ -1213,8 +1359,8 @@ func compactJSON(v any) string {
 	if err != nil {
 		return ""
 	}
-	if len(b) > 2048 {
-		return string(b[:2048]) + "..."
+	if len(b) > limit {
+		return string(b[:limit]) + "..."
 	}
 	return string(b)
 }

@@ -123,7 +123,7 @@ func TestP4GUILiveIntegration(t *testing.T) {
 			}, "web", model.BuildOptions{
 				Platform:     model.PlatformBrowser,
 				Api:          apiDef,
-				HostPackages: []string{"@pig-roam/app/v1", "@pig-roam/app/v1/web", "@piggy/app/v1", "@pig-roam/app/v1/web"},
+				HostPackages: []string{"@pig-roam/app/v1", "@pig-roam/app/v1/web"},
 				Kinds:        []string{"server", "web"},
 			}, ctx)
 			if err != nil {

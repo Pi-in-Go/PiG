@@ -245,6 +245,34 @@ describe("gui-subagents-ops", () => {
     panel.dispose();
   });
 
+  it("control panel counts and names the failing plugins of every host", async () => {
+    createTestDOM();
+    const shell = createMockShell({
+      async apiFetch(path) {
+        if (path !== "/api/control/plugins") return {};
+        return {
+          owner: true,
+          plugins: [],
+          marks: { dirty: [], install: [], base: [] },
+          failures: [{ host: { kind: "server" }, failed: [
+            { plugin: "@t/bad", lines: ["It called process.exit(3)", "    at server.ts:2"] },
+            { plugin: "@t/typo", lines: ["worker.ts:1: error"] },
+          ] }],
+          problems: [],
+          lastApply: null,
+        };
+      },
+    });
+    const panel = createControlPanel(shell);
+    document.body.appendChild(panel.element);
+    await panel.refresh();
+    await flush();
+    expect(panel.element.querySelector("[data-control-failures='2']")).not.toBeNull();
+    const lines = [...panel.element.querySelector(".pso-error-list").children].map((li) => li.textContent);
+    expect(lines).toEqual(["@t/bad: It called process.exit(3)", "@t/typo: worker.ts:1: error"]);
+    panel.dispose();
+  });
+
   it("harness open card shows allowed/denied states and lists things", async () => {
     createTestDOM();
     const cardHost = document.createElement("div");

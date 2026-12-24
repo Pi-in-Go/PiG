@@ -22,6 +22,8 @@ export interface PaneGroup {
   paneGroup: string;
   tabs: PaneId[];
   active: PaneId | null;
+  /** The preview that the next one opened in the group takes the place of, until the person keeps it. */
+  pending?: PaneId;
 }
 
 export interface PaneSplit {
@@ -77,7 +79,7 @@ function freshGroupId(tree: PaneNode): string {
   return `g${max + 1}`;
 }
 
-function mapGroups(tree: PaneNode, change: (group: PaneGroup) => PaneNode): PaneNode {
+export function mapGroups(tree: PaneNode, change: (group: PaneGroup) => PaneNode): PaneNode {
   if (tree.kind === "group") return change(tree);
   return { ...tree, children: tree.children.map((child) => mapGroups(child, change)) };
 }
@@ -88,11 +90,48 @@ function removeTab(tree: PaneNode, pane: PaneId): PaneNode {
     if (at === -1) return group;
     const tabs = group.tabs.filter((tab) => tab !== pane);
     const active = group.active === pane ? (tabs[at] ?? tabs[at - 1] ?? null) : group.active;
-    return { ...group, tabs, active };
+    return { ...group, tabs, active, pending: group.pending === pane ? undefined : group.pending };
   });
 }
 
-function insertTab(tree: PaneNode, groupId: string, pane: PaneId, index: number): PaneNode {
+/** `tree` with `pane`, a preview moved into another group, a preview there too unless the group has one. */
+function pendingIfNone(tree: PaneNode, pane: PaneId): PaneNode {
+  return mapGroups(tree, (group) => (group.tabs.includes(pane) && !group.pending ? { ...group, pending: pane } : group));
+}
+
+/** `tree` with `pane` kept: no longer its group's preview. */
+export function keepPane(tree: PaneNode, pane: PaneId): PaneNode {
+  if (groupOf(tree, pane)?.pending !== pane) return tree;
+  return mapGroups(tree, (group) => (group.pending === pane ? { ...group, pending: undefined } : group));
+}
+
+/** `tree` with `next` in `pane`'s place, as its tab, active and a preview where `pane` was. */
+export function replacePane(tree: PaneNode, pane: PaneId, next: PaneId): PaneNode {
+  if (pane === next || !groupOf(tree, pane)) return tree;
+  const without = groupOf(tree, next) ? (tidyPaneTree(removeTab(tree, next)) ?? tree) : tree;
+  return mapGroups(without, (group) => group.tabs.includes(pane) ? {
+    ...group,
+    tabs: group.tabs.map((tab) => (tab === pane ? next : tab)),
+    active: group.active === pane ? next : group.active,
+    pending: group.pending === pane ? next : group.pending,
+  } : group);
+}
+
+/** `tree` without the panes that `keep` leaves out; null when none is left. */
+export function keepPanes(tree: PaneNode, keep: (pane: PaneId) => boolean): PaneNode | null {
+  return tidyPaneTree(mapGroups(tree, (group) => {
+    const tabs = group.tabs.filter(keep);
+    if (tabs.length === group.tabs.length) return group;
+    return {
+      ...group,
+      tabs,
+      active: group.active !== null && tabs.includes(group.active) ? group.active : (tabs[0] ?? null),
+      pending: group.pending && tabs.includes(group.pending) ? group.pending : undefined,
+    };
+  }));
+}
+
+export function insertTab(tree: PaneNode, groupId: string, pane: PaneId, index: number): PaneNode {
   return mapGroups(tree, (each) => {
     if (each.paneGroup !== groupId) return each;
     const tabs = [...each.tabs];
@@ -105,12 +144,21 @@ export function tidyPaneTree(node: PaneNode): PaneNode | null {
   if (node.kind === "group") {
     return node.tabs.length === 0 ? null : node;
   }
-  const children: PaneNode[] = [];
-  const sizes: number[] = [];
+  // A group that goes gives its whole share to its neighbour, so the panes beyond it keep their size.
+  const kept: { child: PaneNode; share: number }[] = [];
+  let orphaned = 0;
   node.children.forEach((rawChild, i) => {
     const child = tidyPaneTree(rawChild);
-    if (!child) return;
     const share = node.sizes[i] ?? 1 / node.children.length;
+    if (child) {
+      kept.push({ child, share: share + orphaned });
+      orphaned = 0;
+    } else if (kept.length) kept[kept.length - 1]!.share += share;
+    else orphaned += share;
+  });
+  const children: PaneNode[] = [];
+  const sizes: number[] = [];
+  for (const { child, share } of kept) {
     if (child.kind === "split" && child.direction === node.direction) {
       child.children.forEach((grand, gi) => {
         children.push(grand);
@@ -120,7 +168,7 @@ export function tidyPaneTree(node: PaneNode): PaneNode | null {
       children.push(child);
       sizes.push(share);
     }
-  });
+  }
   if (children.length === 0) return null;
   if (children.length === 1) return children[0]!;
   return { kind: "split", direction: node.direction, children, sizes: normalized(sizes) };
@@ -143,6 +191,13 @@ function shifted(grow: number, shrink: number, by: number, least: number): [numb
   const room = shrink - least;
   if (by === 0 || room <= 0) return null;
   return by >= room ? [grow + room, least] : [grow + by, shrink - by];
+}
+
+/** What the boundary between two neighbours moves in: `before` from `min` to `max`; `fixed` when it has no room. */
+export function splitRange(before: number, after: number): { min: number; max: number; fixed: boolean } {
+  const min = Math.min(MIN_SHARE, before, after);
+  const max = before + after - min;
+  return { min, max, fixed: max <= min };
 }
 
 export function resizeSplit(node: PaneNode, path: readonly number[], index: number, delta: number): PaneNode {
@@ -181,7 +236,8 @@ export function movePane(tree: PaneNode, pane: PaneId, targetGroup: string, inde
   }
   const without = tidyPaneTree(removeTab(tree, pane));
   if (!without) return { kind: "group", paneGroup: FIRST_GROUP, tabs: [pane], active: pane };
-  return insertTab(without, targetGroup, pane, index);
+  const moved = insertTab(without, targetGroup, pane, index);
+  return source.pending === pane ? pendingIfNone(moved, pane) : moved;
 }
 
 export function splitPane(tree: PaneNode, pane: PaneId, targetGroup: string, edge: PaneEdge): PaneNode {
@@ -190,7 +246,8 @@ export function splitPane(tree: PaneNode, pane: PaneId, targetGroup: string, edg
   if (groupsOf(tree).every((g) => g.paneGroup !== targetGroup)) return tree;
   const without = tidyPaneTree(removeTab(tree, pane));
   if (!without) return { kind: "group", paneGroup: FIRST_GROUP, tabs: [pane], active: pane };
-  return splitGroup(without, targetGroup, pane, edge);
+  const split = splitGroup(without, targetGroup, pane, edge);
+  return source.pending === pane ? pendingIfNone(split, pane) : split;
 }
 
 export function openPane(tree: PaneNode, pane: PaneId, anchor?: PaneId): PaneNode {
@@ -240,13 +297,14 @@ function parsePaneNode(value: unknown): PaneNode | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
   if (raw.kind === "group") {
-    const { paneGroup, tabs, active } = raw;
+    const { paneGroup, tabs, active, pending } = raw;
     if (typeof paneGroup !== "string" || !Array.isArray(tabs) || !tabs.every((t) => typeof t === "string")) {
       return null;
     }
     const list = tabs as PaneId[];
     const shown = typeof active === "string" && list.includes(active) ? active : (list[0] ?? null);
-    return { kind: "group", paneGroup, tabs: [...list], active: shown };
+    const group: PaneGroup = { kind: "group", paneGroup, tabs: [...list], active: shown };
+    return typeof pending === "string" && list.includes(pending) ? { ...group, pending } : group;
   }
   if (raw.kind === "split") {
     const { direction, children, sizes } = raw;

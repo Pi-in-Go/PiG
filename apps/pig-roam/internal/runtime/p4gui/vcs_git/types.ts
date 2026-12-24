@@ -64,6 +64,61 @@ export interface WorktreesResult {
   readonly worktrees: readonly WorktreeInfo[];
 }
 
+/** One entry of a stack: a commit, or the working copy. `at` is in epoch milliseconds. */
+export interface Revision {
+  readonly revision: string;
+  readonly kind: "commit" | "working";
+  readonly short: string;
+  readonly title: string;
+  readonly author: string;
+  readonly at: number;
+}
+
+/** A branch's revisions, newest first, back to where it left its base (`null`: none found). */
+export interface Stack {
+  readonly root: string;
+  readonly branch: string;
+  readonly base: { readonly name: string; readonly revision: string } | null;
+  readonly revisions: readonly Revision[];
+  readonly cut: boolean;
+}
+
+export interface RepositoryRead {
+  readonly kind: "none" | "repository";
+  readonly cwd: string;
+  readonly stamp: string;
+  readonly stack?: Stack;
+}
+
+/** The changes from `from` to `to`, both entries of a stack and both included. */
+export interface VcsRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+export type FileStatus = "added" | "modified" | "deleted" | "renamed" | "copied" | "typechange";
+
+export interface ChangedFile {
+  readonly path: string;
+  readonly previous?: string;
+  readonly status: FileStatus;
+  readonly additions: number;
+  readonly deletions: number;
+  readonly binary: boolean;
+}
+
+/** A range's files, and the new folders of many files standing for theirs. */
+export interface ChangedFiles {
+  readonly files: readonly ChangedFile[];
+  readonly folders: readonly { readonly path: string; readonly files: number }[];
+  readonly cut: boolean;
+}
+
+export interface FilePatch {
+  readonly text: string;
+  readonly cut: boolean;
+}
+
 export interface GroupedStatusFiles {
   readonly staged: readonly GitStatusFile[];
   readonly unstaged: readonly GitStatusFile[];

@@ -291,7 +291,11 @@ describe("sign-in form & sign-in make", () => {
     renderMySignInsPanel(host, createAuthProvidersApi(shell));
     await flush();
     expect(host.querySelectorAll("[data-sign-in-id]").length).toBe(2);
+    expect(host.querySelector("[data-sign-in-revoke='s-1']")).toBeNull();
     host.querySelector("[data-sign-in-revoke='s-2']").click();
+    await flush();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    document.querySelector("[data-sign-in-revoke-confirm='s-2']").closest("form").dispatchEvent(new Event("submit"));
     await flush();
     expect(calls.some((c) => c.method === "DELETE" && c.path === "/api/me/sign-ins/s-2")).toBe(true);
     expect(host.querySelectorAll("[data-sign-in-id]").length).toBe(1);
@@ -587,6 +591,18 @@ describe("model picker, search, provider settings & preferences", () => {
     themeSel.dispatchEvent(new Event("change"));
     await flush();
     expect(host.querySelector("[data-preferences-saved]")).not.toBeNull();
+    expect([...themeSel.children].map((o) => o.textContent)).toEqual(["System", "Light", "Dark"]);
+
+    // The page's own save also applies the choice, so it is the one used.
+    const patches = [];
+    const live = document.createElement("div");
+    renderPreferencesPanel(live, createAuthProvidersApi({ ...shell, updatePreferences: async (patch) => { patches.push(patch.theme); return { version: 1, theme: patch.theme, density: "compact", locale: "en" }; } }), reg);
+    await flush();
+    const select = live.querySelector("[data-pref-theme]");
+    select.value = "light";
+    select.dispatchEvent(new Event("change"));
+    await flush();
+    expect(patches).toEqual(["light"]);
 
     failSave = true;
     const densSel = host.querySelector("[data-pref-density]");
@@ -986,6 +1002,102 @@ describe("live provider OAuth bridge", () => {
 
     expect(calls.some((c) => c.method === "POST" && c.path === "/api/providers/oauth/start")).toBe(true);
     expect(host.querySelector("[data-oauth-active-sheet='github-copilot']")).not.toBeNull();
+    dispose();
+  });
+
+  // Upstream's "New in Global" lists the kinds by name, and a provider opens on a step of its own.
+  test("lists providers by name under those that give models, one of them from models.json", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const flow = (id, name, signedIn = false) => ({ id, name, methods: [{ method: "apiKey", label: `${name} key` }], signedIn, source: signedIn ? "vault" : "none" });
+    const api = {
+      getProvidersConfig: async () => ({ defaultModel: "", defaultThinking: "", defaultHarness: "", slots: {} }),
+      fetchDetectedProviders: async () => [],
+      fetchModels: async () => ({ models: [{ id: "local/one", provider: "local", model: "one" }, { id: "groq/two", provider: "groq", model: "two" }] }),
+      listSecrets: async () => ({ secrets: [] }),
+      fetchOAuthFlows: async () => ({ providers: [flow("xai", "xAI"), flow("groq", "Groq", true), flow("anthropic", "Anthropic")] }),
+    };
+    const dispose = renderProvidersSuitePanel(host, api);
+    await flush();
+    const rows = () => host.querySelectorAll("[data-oauth-provider]");
+    expect(rows().map((row) => row.getAttribute("data-oauth-provider"))).toEqual(["groq", "local", "anthropic", "xai"]);
+    expect(rows().map((row) => row.hidden)).toEqual([false, false, false, false]);
+
+    host.querySelector("[data-oauth-choose='local']").click();
+    expect(rows().map((row) => row.hidden)).toEqual([true, false, true, true]);
+    expect(host.querySelector("[data-providers-models-of='local']").textContent).toBe("one");
+    expect(document.activeElement).toBe(rows()[1].querySelector("[data-providers-back]"));
+    expect(host.querySelector("[data-providers-advanced]").hidden).toBe(true);
+
+    rows()[1].querySelector("[data-providers-back]").click();
+    expect(document.activeElement).toBe(host.querySelector("[data-oauth-choose='local']"));
+    expect(rows().some((row) => row.hidden)).toBe(false);
+    expect(host.querySelector("[data-providers-advanced]").hidden).toBe(false);
+    dispose();
+  });
+
+  test("searches provider names by folded word prefixes and keeps the filter on Back", async () => {
+    const dialog = document.createElement("section");
+    dialog.setAttribute("role", "dialog");
+    const close = document.createElement("button");
+    const host = document.createElement("div");
+    dialog.append(close, host);
+    document.body.append(dialog);
+    close.focus();
+    const dispose = renderProvidersSuitePanel(host, {
+      getProvidersConfig: async () => ({ defaultModel: "" }),
+      fetchDetectedProviders: async () => [],
+      fetchModels: async () => ({ models: [{ id: "local/x", provider: "local", model: "x" }] }),
+      listSecrets: async () => ({ secrets: [] }),
+      fetchOAuthFlows: async () => ({ providers: [
+        { id: "openai", name: "OpenAI", methods: [], signedIn: false },
+        { id: "openai-codex", name: "OpenAI Codex", methods: [], signedIn: false },
+      ] }),
+    });
+    await flush();
+    const search = host.querySelector('input[aria-label="Search"]');
+    expect(search).not.toBeNull();
+    expect(document.activeElement).toBe(search);
+    const filter = text => {
+      search.value = text;
+      search.dispatchEvent(new Event("input"));
+      return host.querySelectorAll("[data-oauth-provider]").filter(row => !row.hidden).map(row => row.getAttribute("data-oauth-provider"));
+    };
+    expect(filter("dex")).toEqual([]);
+    expect(host.querySelector("[role='status']").textContent).toBe("Nothing to add here.");
+    expect(filter("CÓD op")).toEqual(["openai-codex"]);
+    const row = host.querySelector("[data-oauth-provider='openai-codex']");
+    row.querySelector("[data-oauth-choose]").click();
+    expect(search.hidden).toBe(true);
+    row.querySelector("[data-providers-back]").click();
+    expect(search.hidden).toBe(false);
+    expect(search.value).toBe("CÓD op");
+    expect(host.querySelector("[data-oauth-provider='local']").hidden).toBe(true);
+    expect(filter("LOC")).toEqual(["local"]);
+    expect(filter("")).toEqual(["local", "openai", "openai-codex"]);
+    dispose();
+  });
+
+  test("shows available models even when the built-in flow has no sign-in", async () => {
+    const host = document.createElement("div");
+    const dispose = renderProvidersSuitePanel(host, {
+      getProvidersConfig: async () => ({ defaultModel: "" }),
+      fetchDetectedProviders: async () => [],
+      fetchModels: async () => ({ models: [{ id: "groq/local", provider: "groq", model: "local" }] }),
+      listSecrets: async () => ({ secrets: [] }),
+      fetchOAuthFlows: async () => ({ providers: ["Anthropic", "Groq"].map((name) => ({
+        id: name.toLowerCase(), name, methods: [{ method: "apiKey", label: `${name} key` }], signedIn: false, source: "none",
+      })) }),
+    });
+    await flush();
+    const rows = host.querySelectorAll("[data-oauth-provider]");
+    expect(rows.map(row => row.getAttribute("data-oauth-provider"))).toEqual(["groq", "anthropic"]);
+    const groq = rows[0];
+    expect(groq.querySelector("[data-oauth-badge]").textContent).toBe("1 model");
+    expect(groq.getAttribute("data-oauth-status")).toBe("none");
+    groq.querySelector("[data-oauth-choose]").click();
+    expect(groq.querySelector("[data-providers-models-of]").textContent).toBe("local");
+    expect(groq.querySelector("[data-oauth-start]").textContent).toBe("Groq key");
     dispose();
   });
 });

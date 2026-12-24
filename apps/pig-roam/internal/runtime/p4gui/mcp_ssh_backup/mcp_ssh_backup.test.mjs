@@ -248,6 +248,55 @@ describe("MCP transport validation and UI", () => {
     dispose();
   });
 
+  test("the panel shows what a check of the servers found", async () => {
+    resetDOM();
+    const host = doc.createElement("div");
+    const servers = (states) => ["docs", "mail", "bad", "other"].map((name) => ({
+      id: `global:${name}`, name, scope: "global", source: "/agent/mcp.json", enabled: true, transport: "stdio", command: name,
+      connected: states[name]?.status === "connected", status: "unchecked", tools: [], ...states[name],
+    }));
+    const found = { docs: { status: "connected", tools: ["search", "read"] }, mail: { status: "signIn" }, bad: { status: "failed", problem: "exited" }, other: { status: "notLoaded", problem: "Not read." } };
+    const checks = [];
+    let answer;
+    const shell = createMockShell({
+      async apiFetch(path, opts) {
+        if (path === "/api/mcp/servers/check") {
+          checks.push(JSON.parse(opts.body));
+          return new Promise((resolve, reject) => { answer = { resolve, reject }; });
+        }
+        return { servers: path.startsWith("/api/mcp/servers") ? servers({ other: found.other }) : [] };
+      },
+    });
+    const dispose = mountMcpPanel(host, shell);
+    const dots = () => Object.fromEntries([...host.querySelectorAll("[data-mcp-file-server]")].map((row) => [row.getAttribute("data-mcp-file-server"), row.querySelector("[data-status]").getAttribute("data-status")]));
+    const words = (name) => [...host.querySelectorAll("[data-mcp-file-server]")].find((row) => row.getAttribute("data-mcp-file-server") === name).textContent;
+    await flush();
+    expect(dots()).toEqual({ docs: "connecting", mail: "connecting", bad: "connecting", other: "notLoaded" });
+    answer.resolve({ servers: servers(found), error: "" });
+    await flush();
+    expect(dots()).toEqual({ docs: "connected", mail: "signIn", bad: "failed", other: "notLoaded" });
+    expect(words("docs")).toContain("Connected · 2 tools");
+    expect(words("mail")).toContain("Needs a sign-in");
+    expect(words("bad")).toContain("exited");
+    expect(words("other")).toContain("Not read.");
+    expect(checks.map((c) => c.force)).toEqual([false]);
+
+    host.querySelector("[data-mcp-row-open]").click();
+    expect(host.querySelector('[data-mcp-status="connected"]').textContent).toContain("2 tools");
+    host.querySelector("[data-mcp-tools-open]").click();
+    expect(host.querySelectorAll("[data-mcp-tool]").length).toBe(2);
+    host.querySelector('[data-mcp-tab="files"]').click();
+
+    host.querySelector("[data-mcp-refresh]").click();
+    await flush();
+    expect(checks.map((c) => c.force)).toEqual([false, true]);
+    answer.reject(new Error("No pig"));
+    await flush();
+    expect(dots().docs).toBe("configured");
+    expect(host.textContent).toContain("No pig");
+    dispose();
+  });
+
   test("renderMcpServerSettings shows problem details, tools sheet, save dirty check, and toggle", async () => {
     resetDOM();
     const host = doc.createElement("div");
@@ -300,6 +349,12 @@ describe("MCP transport validation and UI", () => {
     let lastSwitches = null;
     renderMcpFilesMake(makeHost, { onState: (s) => (lastSwitches = s) });
     expect(lastSwitches).toEqual({ machineFile: true, projectFile: false });
+    const draftSwitch = makeHost.querySelector('[data-mcp-files-switch="projectFile"]').querySelector("input");
+    draftSwitch.focus();
+    draftSwitch.checked = true;
+    draftSwitch.dispatchEvent(new Event("change"));
+    expect(lastSwitches.projectFile).toBe(true);
+    expect(doc.activeElement === draftSwitch).toBe(true);
 
     const merged = mergeMcpEntries(
       [{ id: "project:fs", name: "fs", scope: "project", transport: "stdio", command: "node", enabled: true, connected: true, source: ".pi/mcp.json" }],
@@ -340,6 +395,14 @@ describe("MCP transport validation and UI", () => {
     mountMcpPanel(panelHost, shell);
     await flush();
     expect(panelHost.querySelector("[data-mcp-file-server]")).toBeTruthy();
+    const machineSwitch = () => panelHost.querySelector('[data-mcp-files-switch="machineFile"]').querySelector("input");
+    machineSwitch().focus();
+    machineSwitch().checked = false;
+    machineSwitch().dispatchEvent(new Event("change"));
+    expect(panelHost.querySelector("[data-mcp-file-server]")).toBeNull();
+    expect(doc.activeElement === machineSwitch()).toBe(true);
+    machineSwitch().checked = true;
+    machineSwitch().dispatchEvent(new Event("change"));
     panelHost.querySelector("[data-mcp-row-toggle]").click();
     await flush();
     expect(calls.some((c) => c.method === "POST" && c.path.includes("toggle"))).toBe(true);
@@ -580,9 +643,9 @@ describe("SSH fields, probe panel, and CRUD panel", () => {
 
 describe("Backup restore preview, confirm, and panel", () => {
   const validBundle = JSON.stringify({
-    format: "piggy-backup/v1",
+    format: "pig-roam-backup/v1",
     exportedAt: "2026-12-20T10:00:00Z",
-    instanceName: "my-piggy",
+    instanceName: "my-roam",
     chordActive: true,
     durable: { active: true, conversationCount: 4 },
     providers: {},
@@ -595,7 +658,7 @@ describe("Backup restore preview, confirm, and panel", () => {
     const ok = parseBackupBundlePreview(validBundle);
     expect(ok.ok).toBe(true);
     if (ok.ok) {
-      expect(ok.preview.instanceName).toBe("my-piggy");
+      expect(ok.preview.instanceName).toBe("my-roam");
       expect(ok.preview.conversationCount).toBe(4);
       expect(ok.preview.chordArchiveCount).toBe(1);
       expect(ok.preview.hasProviders).toBe(true);
@@ -615,7 +678,7 @@ describe("Backup restore preview, confirm, and panel", () => {
       onExport: async () => validBundle,
       onImport: async (raw) => {
         imported = raw;
-        return { ok: true, importedKeys: ["providers", "chord:session/s1"] };
+        return { ok: true, importedKeys: ["providers", "chord:session/s1"], conversations: 2, kept: 1, missing: 4 };
       },
     });
 
@@ -631,14 +694,14 @@ describe("Backup restore preview, confirm, and panel", () => {
     await flush();
     host.querySelector("[data-backup-preview-btn]").click();
     expect(host.querySelector("[data-backup-preview]")).toBeTruthy();
-    expect(host.textContent).toContain("my-piggy");
+    expect(host.textContent).toContain("my-roam");
     expect(imported).toBeNull();
 
     host.querySelector("[data-backup-confirm-btn]").click();
     await flush();
     expect(imported).toBe(validBundle);
     expect(host.querySelector("[data-backup-restored]")).toBeTruthy();
-    expect(host.textContent).toContain("providers");
+    expect(host.textContent).toContain("2 conversations restored. 1 already here. 4 not in this backup");
   });
 
   test("mountBackupPanel loads settings/sessions/commands and handles 401", async () => {
@@ -797,7 +860,7 @@ describe("MCP sign-in row/form, policy locks, and tool cards", () => {
 
   test("MCP config/configure tool cards handle object and JSON-stringified tool.args", () => {
     resetDOM();
-    expect(matchMcpConfigTool("piggy__mcp__config")).toBe("config");
+    expect(matchMcpConfigTool("pig_roam__mcp__config")).toBe("config");
     expect(matchMcpConfigTool("mcp_files.configure")).toBe("configure");
     expect(matchMcpConfigTool("unrelated_tool")).toBeNull();
     expect(parseMcpToolArgs('{"files":"f-1","switches":{"machineFile":true}}')).toEqual({
@@ -973,7 +1036,7 @@ describe("Vault & Secrets sub-panel, recovery key, and SSH/Backup policy polish"
       createMockShell({
         async apiFetch(path) {
           if (path.startsWith("/api/backup/settings")) {
-            return { ok: true, enabled: true, canManage: true, target: { type: "folder", settings: { machine: "box", path: "/backups/piggy" } } };
+            return { ok: true, enabled: true, canManage: true, target: { type: "folder", settings: { machine: "box", path: "/backups/pig-roam" } } };
           }
           if (path.startsWith("/api/backup/sessions")) return { rows: [] };
           return { commands: [] };
@@ -981,14 +1044,7 @@ describe("Vault & Secrets sub-panel, recovery key, and SSH/Backup policy polish"
       }),
     );
     await flush();
-    expect(backupHost.querySelector("[data-backup-placed-path]").textContent).toContain("/backups/piggy");
+    expect(backupHost.querySelector("[data-backup-placed-path]").textContent).toContain("/backups/pig-roam");
     expect(backupHost.querySelector("[data-backup-policy-note]")).toBeTruthy();
-  });
-
-  test("Wave 19C backup format accepts both pig-roam-backup/v1 and legacy piggy-backup/v1", () => {
-    const modern = parseBackupBundlePreview(JSON.stringify({ format: "pig-roam-backup/v1", instanceName: "work" }));
-    expect(modern.ok).toBe(true);
-    const legacy = parseBackupBundlePreview(JSON.stringify({ format: "piggy-backup/v1", instanceName: "old" }));
-    expect(legacy.ok).toBe(true);
   });
 });

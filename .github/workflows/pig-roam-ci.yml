@@ -424,6 +424,7 @@ jobs:
           node --check internal/server/testdata/things_views_e2e.mjs
           node --check internal/server/testdata/p4gui_plugins_e2e.mjs
           node --check internal/server/testdata/remote_browser_e2e.mjs
+          node --check internal/server/testdata/sign_in.mjs
 
       - name: Run headless Chromium E2E suite (when Chrome is present)
         run: |

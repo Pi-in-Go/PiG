@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -161,7 +162,7 @@ func TestSlice7MCPStatusAndCommandLineRedaction(t *testing.T) {
 			t.Fatalf("expected legacyTool from read-only .pi/p4 fallback, got: %s", recLegacy.Body.String())
 		}
 		if _, err := os.Stat(filepath.Join(legacyHome, ".pig-roam")); !os.IsNotExist(err) {
-			t.Fatalf("read-only fallback check should not create .piggy, stat err = %v", err)
+			t.Fatalf("read-only fallback check should not create .pig-roam, stat err = %v", err)
 		}
 	})
 }
@@ -302,6 +303,12 @@ func TestSlice7PromptContextAndTemplateFillContainment(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(workDir, ".pi", "skills", "demo", "SKILL.md"), []byte(skillDoc), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(workDir, ".pig", "skills", "own"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workDir, ".pig", "skills", "own", "SKILL.md"), []byte(strings.ReplaceAll(skillDoc, "demo", "own")), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	outsideFile := filepath.Join(outsideDir, "secret.md")
 	if err := os.WriteFile(outsideFile, []byte("OUTSIDE-PROMPT-SECRET\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -323,8 +330,24 @@ func TestSlice7PromptContextAndTemplateFillContainment(t *testing.T) {
 	h := srv.Handler()
 	baseURL := "http://127.0.0.1:8080"
 
-	// 1. GET /api/p4/prompt/context discovers AGENTS.md, skills, and templates inside workspace.
+	// 0. A folder that is not trusted keeps its skills and templates, and says so: the agent does not load them either.
 	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/prompt/context", nil))
+	var held struct {
+		AgentsFiles, Skills, Templates []any
+		Untrusted                      struct{ Skills, Templates []string }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &held); err != nil {
+		t.Fatal(err)
+	}
+	if len(held.AgentsFiles) != 1 || len(held.Skills)+len(held.Templates) != 0 ||
+		!slices.Equal(held.Untrusted.Skills, []string{".pig/skills/own/SKILL.md", ".pi/skills/demo/SKILL.md"}) || !slices.Equal(held.Untrusted.Templates, []string{".pi/prompts/review.md"}) {
+		t.Fatalf("a folder that is not trusted offers %s", rec.Body)
+	}
+	trustFolder(t, srv, workDir)
+
+	// 1. GET /api/p4/prompt/context discovers AGENTS.md, skills, and templates inside workspace.
+	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/api/p4/prompt/context", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/p4/prompt/context = %d body=%s", rec.Code, rec.Body.String())

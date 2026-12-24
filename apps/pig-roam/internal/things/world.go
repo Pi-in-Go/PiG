@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Pi-in-Go/PiG/chord/sqlite"
 	"github.com/google/uuid"
@@ -53,6 +55,8 @@ type SelectionSpec struct {
 type StoreConfig struct {
 	Now   func() int64 // epoch ms clock; defaults to time.Now().UnixMilli()
 	Clock *WorldClock  // optional WorldClock for SelectionView time-window expiries
+	// MachineUser is the account the server runs as. It names the owner made at the first start.
+	MachineUser string
 }
 
 // World owns the SQLite database, registered kinds/marks/hooks/selections, and in-memory live caches + access memos.
@@ -172,7 +176,11 @@ func NewWorldFromDB(db sqlite.SqliteDatabase, cfg ...StoreConfig) (*World, error
 	w.expiries = NewExpiries[string, ViewCandidate](clock, w.handleExpiredCandidates, nil)
 	w.rebuildCatalogLocked()
 
-	if err := w.ensureFirstStart(); err != nil {
+	machineUser := ""
+	if len(cfg) > 0 {
+		machineUser = cfg[0].MachineUser
+	}
+	if err := w.ensureFirstStart(ownerNameOf(machineUser)); err != nil {
 		return nil, err
 	}
 	if err := w.reloadLiveLocked(); err != nil {
@@ -295,7 +303,18 @@ func (w *World) invalidateMemosLocked() {
 	clear(w.accessMemo)
 }
 
-func (w *World) ensureFirstStart() error {
+const unnamedOwner = "Owner"
+
+// ownerNameOf returns the owner's first name: the account with a capital (upstream people.ts ensureOwner).
+func ownerNameOf(user string) string {
+	first, size := utf8.DecodeRuneInString(user)
+	if size == 0 {
+		return unnamedOwner
+	}
+	return string(unicode.ToUpper(first)) + user[size:]
+}
+
+func (w *World) ensureFirstStart(ownerName string) error {
 	return w.db.Transaction(func(tx sqlite.SqliteExecutor) error {
 		// Check Pi workspace.
 		piRow, err := tx.Get(`SELECT "workspace" FROM "p4.things.workspaces" WHERE "parent" = ? AND "archivedAt" = 0 LIMIT 1`, NoParent)
@@ -328,7 +347,7 @@ func (w *World) ensureFirstStart() error {
 			ownerID := uuid.NewString()
 			if err := tx.Run(
 				`INSERT INTO "p4.things.persons" ("person","name","owner","madeBy","madeByKey") VALUES (?,?,1,?,?)`,
-				ownerID, "Owner", string(srcJSON), srcKey,
+				ownerID, ownerName, string(srcJSON), srcKey,
 			); err != nil {
 				return err
 			}
@@ -347,6 +366,10 @@ func (w *World) ensureFirstStart() error {
 			w.ownerID = ownerID
 		} else {
 			w.ownerID = ownerRow["person"].(string)
+			// Stores made before the owner had a name hold the placeholder.
+			if ownerName != unnamedOwner {
+				return tx.Run(`UPDATE "p4.things.persons" SET "name" = ? WHERE "person" = ? AND "name" = ?`, ownerName, w.ownerID, unnamedOwner)
+			}
 		}
 		return nil
 	})

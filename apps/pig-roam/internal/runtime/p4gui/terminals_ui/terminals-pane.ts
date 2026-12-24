@@ -5,10 +5,10 @@
 // Supports route fragments (#~side/pi.terminals.pane/<id>), desktop list vs narrow switcher,
 // unseen markers, remote-disabled states, and busy-process kill confirmation.
 
-import { clearEl, el, isNarrowViewport, isWithin, setBoolAttr } from "./dom-utils.ts";
+import { clearEl, el, followNarrowViewport, isNarrowViewport, isWithin, setBoolAttr } from "./dom-utils.ts";
 import { createEmptyPane } from "./empty-pane.ts";
 import { MESSAGES } from "./messages.ts";
-import { createTerminalFooter } from "./terminal-footer.ts";
+import { createOpensFooter, createTerminalFooter } from "./terminal-footer.ts";
 import { createTerminalList, updateTerminalList } from "./terminal-list.ts";
 import { computeUnseenSet, TerminalNameCache } from "./terminal-mark.ts";
 import { createTerminalSwitcher } from "./terminal-switcher.ts";
@@ -40,6 +40,8 @@ export type TerminalsShellAdapter = {
   getState: () => { cwd?: string; theme?: string; activeSession?: { cwd?: string } };
   listTerminals: () => Promise<{
     supported: boolean;
+    /** The home folder of the computer the app runs on. */
+    home?: string;
     reason?: string;
     terminals: Array<{
       id: string;
@@ -153,6 +155,7 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
   let seqCounter = 0;
   let wantedId: string | undefined = opts.initialTerminalId;
   let where: WhereState = { kind: "loading" };
+  let home: string | undefined;
   const engine = "libghostty-vt";
   let pending = false;
   let errorText: string | undefined;
@@ -215,6 +218,7 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
   const observer = typeof MutationObserver === "function" ? new MutationObserver(syncTheme) : null;
   observer?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   systemLight?.addEventListener?.("change", syncTheme);
+  const stopFollowing = followNarrowViewport(() => { if (!disposed) render(); });
 
   function sendToSocket(terminalId: string, msg: Record<string, unknown>): void {
     const ws = sockets.get(terminalId);
@@ -443,6 +447,7 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
       const listed = await shell.listTerminals();
       if (overtaken(request)) return;
       if (!keepError) errorText = undefined;
+      home = listed.home;
       if (!listed.supported) {
         where = {
           kind: "disabled",
@@ -591,6 +596,7 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
 
     const controls: PaneControls = {
       where,
+      home,
       machines: machines(),
       pending,
       narrow,
@@ -653,7 +659,7 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
       activeView.setConnectionState(connection);
     }
 
-    if (!narrow && shown) {
+    if (!narrow) {
       const props = { controls, rows, screens, shown, unseen, nameCache };
       if (listNav) {
         updateTerminalList(listNav, props);
@@ -677,6 +683,9 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
           reachable: connection !== "disconnected" && (meta?.reachable ?? true),
         }),
       );
+    } else {
+      const opens = createOpensFooter(controls);
+      if (opens) footer.append(opens);
     }
   }
 
@@ -692,6 +701,7 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
       disposed = true;
       observer?.disconnect();
       systemLight?.removeEventListener?.("change", syncTheme);
+      stopFollowing();
       activeView?.stop();
       activeView = null;
       activeViewId = undefined;

@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: MIT
+
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+type pluginLab struct {
+	t  *testing.T
+	rt *Runtime
+}
+
+const (
+	goodPlugin  = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => {});`
+	exitsLater  = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { setTimeout(() => process.exit(3), 200); });`
+	throwsLater = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { setTimeout(() => { throw new Error("BOOM-LATER"); }, 200); });`
+	throwsNow   = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { throw new Error("BOOM-NOW"); });`
+	exitsAtOnce = `process.exit(4);` + goodPlugin
+	exitsByName = `import { exit } from "node:process"; import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { setTimeout(() => exit(5), 200); });`
+	neverEnds   = `import { defineFacet } from "@pig-roam/app/v1"; export default defineFacet(() => { for (;;) {} });`
+)
+
+func startPluginLab(t *testing.T, setup func(plugins string)) *pluginLab {
+	t.Helper()
+	root := t.TempDir()
+	data := filepath.Join(root, "data")
+	if setup != nil {
+		setup(filepath.Join(data, "plugins"))
+	}
+	rt, err := Start(context.Background(), Options{Name: "host", DataDir: data, HomeDir: filepath.Join(root, "home"), IsolatedRoot: root, CWD: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_ = rt.Close(ctx)
+	})
+	return &pluginLab{t, rt}
+}
+
+func writePlugin(t *testing.T, dir, name, server string) {
+	t.Helper()
+	dir = filepath.Join(dir, name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pkg, _ := json.Marshal(map[string]any{"name": "@t/" + name, "version": "0.1.0", "type": "module", "private": true})
+	for file, text := range map[string]string{"package.json": string(pkg), "server.ts": server} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func (l *pluginLab) write(name, server string) { writePlugin(l.t, l.rt.userPluginsDir, name, server) }
+
+func (l *pluginLab) remove(name string) {
+	if err := os.RemoveAll(filepath.Join(l.rt.userPluginsDir, name)); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func (l *pluginLab) apply() (ApplyResult, error) { return l.rt.Apply(context.Background()) }
+
+func (l *pluginLab) works() ApplyResult {
+	l.t.Helper()
+	res, err := l.apply()
+	if err != nil || !res.OK || len(res.DirtyPlugins) != 0 {
+		l.t.Fatalf("apply: %+v (%v)", res, err)
+	}
+	return res
+}
+
+func (l *pluginLab) plugin(name string) (PluginInfo, bool) {
+	for _, p := range l.rt.Plugins().Plugins {
+		if p.Name == "@t/"+name {
+			return p, true
+		}
+	}
+	return PluginInfo{}, false
+}
+
+// resumed waits until the plugins run again after bad ended their process, and checks what is said of them.
+func (l *pluginLab) resumed(why string, bad ...string) {
+	l.t.Helper()
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		app, status := l.rt.ChordApp(), l.rt.Plugins()
+		told := status.ChordActive && app != nil && strings.Contains(status.LastApplyError, "run again without")
+		for _, name := range bad {
+			p, _ := l.plugin(name)
+			told = told && p.Status == "error"
+		}
+		if told {
+			select {
+			case <-app.Node.Exited():
+			default:
+				last := bad[len(bad)-1]
+				if p, _ := l.plugin(last); !strings.Contains(p.Error, why) || !strings.Contains(status.LastApplyError, "@t/"+last) {
+					l.t.Fatalf("%q does not say %q; %q", p.Error, why, status.LastApplyError)
+				}
+				return
+			}
+		}
+		if time.Now().After(end) {
+			l.t.Fatalf("the plugins do not run again: %+v", status)
+		}
+	}
+}
+
+func TestAPluginThatEndsTheProcessDoesNotBlockTheOthers(t *testing.T) {
+	for name, c := range map[string]struct{ server, why string }{
+		"exits": {exitsLater, "process.exit(3)"}, "exits by name": {exitsByName, "process.exit(5)"}, "throws": {throwsLater, "BOOM-LATER"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := startPluginLab(t, nil)
+			l.write("good", goodPlugin)
+			l.works()
+			l.write("bad", c.server)
+			_, _ = l.apply() // it may end before the answer
+			l.resumed(c.why, "bad")
+			if p, _ := l.plugin("good"); p.Status != "clean" {
+				t.Fatalf("the other plugin: %+v", p)
+			}
+
+			l.remove("bad")
+			l.write("good", goodPlugin+"\n// edited")
+			if res := l.works(); len(res.Steps) == 0 || res.Steps[0] != "restart" {
+				t.Fatalf("steps %v", res.Steps)
+			}
+			if got := l.rt.Plugins().LastApplyError; got != "" {
+				t.Fatalf("still says %q", got)
+			}
+			// What uses the plugin app is connected to the new one.
+			if l.rt.notesService == nil || l.rt.backupSvc() == nil || l.rt.SignInsClient() == nil {
+				t.Fatal("a service was not connected again")
+			}
+			if snapshot := l.rt.SignInProviders().Snapshot(); len(snapshot) < 2 {
+				t.Fatalf("sign-in providers %v", snapshot)
+			}
+			if res := l.works(); len(res.Steps) > 0 && res.Steps[0] == "restart" {
+				t.Fatal("started again for nothing")
+			}
+		})
+	}
+}
+
+// Each plugin that ends the process is left out once, so that the starts come to an end; Apply tries them all again. It is
+// the same when the server starts with them.
+func TestPluginsThatEndTheProcessAreLeftOutOneByOne(t *testing.T) {
+	l := startPluginLab(t, func(dir string) {
+		writePlugin(t, dir, "good", goodPlugin)
+		writePlugin(t, dir, "atonce", exitsAtOnce)
+		writePlugin(t, dir, "later", exitsLater)
+	})
+	l.resumed("process.exit(3)", "atonce", "later")
+	if p, _ := l.plugin("atonce"); !strings.Contains(p.Error, "process.exit(4)") {
+		t.Fatalf("%+v", p)
+	}
+	if p, _ := l.plugin("good"); p.Status != "clean" {
+		t.Fatalf("the other plugin: %+v", p)
+	}
+	// The Plugins page counts and lists these.
+	fails := l.rt.ControlPluginsSnapshot().Failures
+	if len(fails) != 1 || len(fails[0].Failed) != 2 || fails[0].Failed[0].Plugin != "@t/atonce" ||
+		!strings.Contains(strings.Join(fails[0].Failed[1].Lines, " "), "process.exit(3)") {
+		t.Fatalf("on the Plugins page: %+v", fails)
+	}
+	app := l.rt.ChordApp()
+	select {
+	case <-app.Node.Exited():
+		t.Fatal("the process ended again")
+	case <-time.After(time.Second):
+	}
+	if l.rt.ChordApp() != app {
+		t.Fatal("started again for nothing")
+	}
+
+	l.write("later", goodPlugin)
+	_, _ = l.apply() // the other one is tried again, and ends the process
+	l.resumed("process.exit(4)", "atonce")
+	if p, _ := l.plugin("later"); p.Status != "clean" {
+		t.Fatalf("mended: %+v", p)
+	}
+	l.write("atonce", goodPlugin)
+	l.works()
+	for _, name := range []string{"good", "later", "atonce"} {
+		if p, _ := l.plugin(name); p.Status != "clean" {
+			t.Fatalf("mended: %+v", p)
+		}
+	}
+	if fails := l.rt.ControlPluginsSnapshot().Failures; len(fails) != 0 {
+		t.Fatalf("mended, on the Plugins page: %+v", fails)
+	}
+	if link, err := os.Readlink(filepath.Join(l.rt.chordDir, "plugins")); err != nil || link != l.rt.userPluginsDir {
+		t.Fatalf("the plugins folder is %q (%v)", link, err)
+	}
+}
+
+func TestAPluginThatNeverLoadsIsStopped(t *testing.T) {
+	was := applyLimit
+	applyLimit = 8 * time.Second
+	t.Cleanup(func() { applyLimit = was })
+	l := startPluginLab(t, nil)
+	l.write("loop", neverEnds)
+	res, err := l.apply()
+	if err == nil || !strings.Contains(res.Error, "did not finish loading") {
+		t.Fatalf("%+v (%v)", res, err)
+	}
+	l.remove("loop")
+	l.write("good", goodPlugin)
+	l.works()
+}
+
+// A plugin that does not load at the start is said to be broken, also after another one was applied.
+func TestAPluginBrokenAtTheStartIsShown(t *testing.T) {
+	l := startPluginLab(t, func(dir string) { writePlugin(t, dir, "bad", throwsNow) })
+	broken := func() {
+		t.Helper()
+		if p, ok := l.plugin("bad"); !ok || p.Status != "error" || !strings.Contains(p.Error, "BOOM-NOW") {
+			t.Fatalf("%+v; errors %q", p, l.rt.chordErrors)
+		}
+	}
+	broken()
+	l.write("good", goodPlugin)
+	_, _ = l.apply()
+	broken()
+	l.write("bad", goodPlugin)
+	l.works()
+	if p, _ := l.plugin("bad"); p.Status != "clean" {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// A page part that does not build at the start is said to be broken, and why, without an apply. A server
+// part that imports the modules of @earendil-works is told which modules this app has.
+func TestAPagePluginBrokenAtTheStartIsShown(t *testing.T) {
+	page := func(dir, name, file, source string) {
+		writePlugin(t, dir, name, goodPlugin)
+		if err := os.Rename(filepath.Join(dir, name, "server.ts"), filepath.Join(dir, name, file)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name, file), []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	good := strings.Replace(goodPlugin, "/v1", "/v1/web", 1)
+	l := startPluginLab(t, func(dir string) {
+		page(dir, "good", "web.ts", good)
+		page(dir, "typo", "web.ts", "export default defineFacet((;")
+		page(dir, "other", "web.tsx", `import { defineFacet } from "@earendil-works/pi-roam/v1"; import { useEffect } from "react"; export default defineFacet(() => { useEffect(() => {}); });`)
+		writePlugin(t, dir, "otherserver", `import { defineFacet } from "@earendil-works/p4/v1"; export default defineFacet(() => {});`)
+	})
+	const has = `Plugins here import from "@pig-roam/app/v1"`
+	if p, _ := l.plugin("good"); p.Status != "clean" || p.Error != "" {
+		t.Fatalf("%+v", p)
+	}
+	if p, _ := l.plugin("typo"); p.Status != "error" || !strings.Contains(p.Error, "web.ts:1:") || strings.Contains(p.Error, has) {
+		t.Fatalf("%+v", p)
+	}
+	if p, _ := l.plugin("other"); p.Status != "clean" || p.Error != "" {
+		t.Fatalf("a page part written for upstream runs: %+v", p)
+	}
+	if p, _ := l.plugin("otherserver"); p.Status != "error" || !strings.Contains(p.Error, `"@earendil-works/`) || !strings.Contains(p.Error, has) {
+		t.Fatalf("%+v", p)
+	}
+	_, _ = l.apply()
+	if p, _ := l.plugin("otherserver"); p.Status != "error" || strings.Count(p.Error, has) != 1 {
+		t.Fatalf("after an apply: %+v", p)
+	}
+	page(l.rt.userPluginsDir, "other", "web.tsx", good)
+	page(l.rt.userPluginsDir, "typo", "web.ts", good)
+	l.write("otherserver", goodPlugin)
+	l.works()
+	if p, _ := l.plugin("other"); p.Status != "clean" || p.Error != "" {
+		t.Fatalf("mended: %+v", p)
+	}
+}
+
+// So is a worker part, though no worker runs yet to load it.
+func TestAWorkerPluginBrokenAtTheStartIsShown(t *testing.T) {
+	worker := func(dir, name, source string) {
+		writePlugin(t, dir, name, source)
+		if err := os.Rename(filepath.Join(dir, name, "server.ts"), filepath.Join(dir, name, "worker.ts")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const typo = "export default defineFacet((;"
+	l := startPluginLab(t, func(dir string) {
+		worker(dir, "good", goodPlugin)
+		worker(dir, "typo", typo)
+	})
+	want := func(when, name, status, text string) {
+		t.Helper()
+		if p, _ := l.plugin(name); p.Status != status || !strings.Contains(p.Error, text) || (text == "" && p.Error != "") {
+			t.Fatalf("%s: %+v", when, p)
+		}
+	}
+	want("at the start", "good", "clean", "")
+	want("at the start", "typo", "error", "worker.ts:1:")
+	worker(l.rt.userPluginsDir, "typo", goodPlugin)
+	l.works()
+	want("mended", "typo", "clean", "")
+	worker(l.rt.userPluginsDir, "typo", typo)
+	res, err := l.apply()
+	if err == nil || res.OK || !strings.Contains(res.Error, "worker.ts:1:") {
+		t.Fatalf("an apply of a broken worker part: %+v (%v)", res, err)
+	}
+	want("broken by an apply", "typo", "error", "worker.ts:1:")
+}
+
+// Closing does not wait for an apply, and an apply after it, or during it, fails instead of using what is closed.
+func TestApplyAndCloseAtOnce(t *testing.T) {
+	for _, wait := range []time.Duration{0, 200 * time.Millisecond, 400 * time.Millisecond} {
+		t.Run(wait.String(), func(t *testing.T) {
+			t.Parallel()
+			l := startPluginLab(t, nil)
+			l.write("bad", exitsLater)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_, _ = l.apply()
+			}()
+			time.Sleep(wait)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			_ = l.rt.Close(ctx) // it may say that the plugins' process ended with an error
+			<-done
+			if res, err := l.apply(); err == nil || res.OK {
+				t.Fatalf("an apply after the close: %+v", res)
+			}
+			if _, err := os.Stat(l.rt.instanceFile); err == nil {
+				t.Fatal("the instance file is still there")
+			}
+		})
+	}
+}

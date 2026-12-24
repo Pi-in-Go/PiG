@@ -8,8 +8,12 @@
 import type { AuthProvidersApi } from "./api_client.ts";
 import { groupServerModels } from "./api_client.ts";
 import { authMessages, providerMessages } from "./messages.ts";
+import { renderImportLoginsCard } from "./login_import.ts";
 import { renderModelPicker } from "./model_picker.ts";
-import { filteredModels } from "./search.ts";
+import { renderCompatibleMake } from "./compatible_make.ts";
+import { endpointMark, providerMark } from "./provider_mark.ts";
+import { renderProviderPage, type ProviderPage } from "./provider_page.ts";
+import { filteredModels, searchWords, startsOne } from "./search.ts";
 import {
   renderSignInForm,
   type SignInAttempt,
@@ -32,6 +36,7 @@ import {
   type ModelInfo,
   type OAuthProviderFlow,
   type ProviderRows,
+  type ProviderSetup,
   type ProvidersConfigResponse,
   type SecretMeta,
   type ThinkingLevel,
@@ -232,29 +237,18 @@ export function renderModelProviderSettings(
   };
 }
 
-const FEATURED_OAUTH_ORDER: readonly string[] = [
-  "github-copilot",
-  "anthropic",
-  "openai",
-  "openai-codex",
-  "openrouter",
-  "kimi-coding",
-  "xai",
-  "meta",
-];
-
-function sortOAuthFlows(list: readonly OAuthProviderFlow[]): OAuthProviderFlow[] {
-  const rank = new Map<string, number>();
-  FEATURED_OAUTH_ORDER.forEach((id, idx) => rank.set(id, idx));
-  return [...list].sort((a, b) => {
-    const ra = rank.get(a.id);
-    const rb = rank.get(b.id);
-    if (ra !== undefined && rb !== undefined) return ra - rb;
-    if (ra !== undefined) return -1;
-    if (rb !== undefined) return 1;
-    return a.name.localeCompare(b.name);
-  });
+function line(d: string): SVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "gap-icon");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
 }
+const chevron = () => line("M9 6l6 6-6 6");
 
 function attemptFingerprint(att: SignInAttempt): string {
   return [
@@ -270,7 +264,9 @@ function attemptFingerprint(att: SignInAttempt): string {
 // Controls a repaint of the suite replaces with an equal one.
 const SUITE_FOCUS_ATTRS = [
   "data-providers-refresh",
-  "data-oauth-filter",
+  "data-providers-query",
+  "data-oauth-choose",
+  "data-providers-back",
   "data-providers-save-defaults",
   "data-providers-model-trigger",
   "data-secret-key-input",
@@ -280,9 +276,22 @@ const SUITE_FOCUS_ATTRS = [
 
 const MAX_POLL_DELAY_MS = 15_000;
 
+/** The step that makes a compatible endpoint, beside the providers' own ids. */
+export const COMPATIBLE = "compatible";
+
 export interface ProvidersSuiteOptions {
   readonly pollIntervalMs?: number;
   readonly initialProvider?: string;
+  /** Only `initialProvider`'s own page, without the list around it (a row of Settings opens it so). */
+  readonly alone?: boolean;
+  /** Only what can be added, not the providers already here. */
+  readonly add?: boolean;
+  /** What to start on `initialProvider`'s page. */
+  readonly act?: "rename" | "delete";
+  /** After a provider is made, changed or deleted. */
+  readonly onChanged?: () => void;
+  /** Shows what was made elsewhere, instead of here. */
+  readonly onMade?: (made: ProviderSetup) => void;
 }
 
 /**
@@ -301,10 +310,18 @@ export function renderProvidersSuitePanel(
   let modelRows: readonly ProviderRows[] = [];
   let secrets: readonly SecretMeta[] = [];
   let oauthFlows: readonly OAuthProviderFlow[] = [];
-  let oauthFilter = "";
-  let oauthShowAll = false;
+  let setups: readonly ProviderSetup[] = [];
+  let apis: readonly string[] = [];
+  /** The open provider's page. */
+  let page: ProviderPage | null = null;
+  let act: ProvidersSuiteOptions["act"];
+  /** The provider whose step is shown; "" shows the list. */
+  let chosen = "";
+  let providerQuery = "";
+  let advancedOpen = false;
   let activeOAuth: { provider: OAuthProviderFlow; attempt: SignInAttempt } | null = null;
   let oauthError = "";
+  let setupError = "";
   let selectedChoice: ModelChoice | null = null;
   let loading = true;
   let authDenied = false;
@@ -314,6 +331,7 @@ export function renderProvidersSuitePanel(
   let secretValInput = "";
   let secretError = "";
   let pickerDispose: (() => void) | null = null;
+  let importDispose: (() => void) | null = null;
   let oauthSignInCtrl: SignInFormController | null = null;
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
   let lastAttemptFingerprint = "";
@@ -369,6 +387,9 @@ export function renderProvidersSuitePanel(
   const clearSensitive = () => {
     leaveOAuth();
     oauthFlows = [];
+    setups = [];
+    page?.dispose();
+    page = null;
     config = null;
     detected = [];
     modelRows = [];
@@ -386,8 +407,8 @@ export function renderProvidersSuitePanel(
 
   const paintOAuthError = () => {
     if (!oauthErrorHostRef) return;
-    if (oauthError) {
-      const p = el("p", "gap-error", oauthError);
+    if (oauthError || setupError) {
+      const p = el("p", "gap-error", oauthError || setupError);
       p.setAttribute("data-oauth-error", "");
       replaceAll(oauthErrorHostRef, p);
     } else {
@@ -397,86 +418,235 @@ export function renderProvidersSuitePanel(
 
   const paintOAuthList = () => {
     if (!oauthListHostRef) return;
-    const sorted = sortOAuthFlows(oauthFlows);
-    const q = oauthFilter.trim().toLowerCase();
-    const featuredSet = new Set(FEATURED_OAUTH_ORDER);
-    const filteredVisible = sorted.filter((p) => {
-      if (q) {
-        return (
-          p.name.toLowerCase().includes(q) ||
-          p.id.toLowerCase().includes(q) ||
-          p.methods.some((m) => m.label.toLowerCase().includes(q))
-        );
-      }
-      if (oauthShowAll) return true;
-      return featuredSet.has(p.id) || p.signedIn || matchesInitial(p);
-    });
-    const visible = wantedProvider
-      ? [...filteredVisible].sort((a, b) => Number(matchesInitial(b)) - Number(matchesInitial(a)))
-      : filteredVisible;
+    const initial = oauthFlows.find(matchesInitial);
+    // A built-in can give models through the CLI without a sign-in here. Keep its sign-in methods too.
+    type Provider = { id: string; name: string; flow?: OAuthProviderFlow; setup?: ProviderSetup; models: readonly ModelInfo[] };
+    const providers = new Map<string, Provider>();
+    for (const row of modelRows) {
+      providers.set(row.provider, { id: row.provider, name: row.providerName || row.name, models: row.models });
+    }
+    for (const flow of oauthFlows) {
+      providers.set(flow.id, { id: flow.id, name: flow.name, flow, models: providers.get(flow.id)?.models ?? [] });
+    }
+    for (const setup of setups) {
+      const known = providers.get(setup.id);
+      providers.set(setup.id, { id: setup.id, name: setup.name, flow: known?.flow, setup, models: known?.models ?? [] });
+    }
+    if (apis.length) providers.set(COMPATIBLE, { id: COMPATIBLE, name: providerMessages.compatibleName, models: [] });
+    if (chosen && !providers.has(chosen)) chosen = "";
+    const here: Provider[] = [];
+    const others: Provider[] = [];
+    for (const row of Array.from(providers.values()).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (row.models.length || row.flow?.signedIn || row.setup) here.push(row);
+      else if (initial && row.flow === initial) others.unshift(row);
+      else others.push(row);
+    }
 
-    if (sorted.length === 0) {
+    const rowOf = ({ id, name, flow, setup, models }: Provider) => {
+      const own = setup !== undefined || id === COMPATIBLE;
+      const li = el("li", "gap-provider");
+      li.setAttribute("data-oauth-provider", id);
+      li.setAttribute("data-oauth-status", id !== COMPATIBLE && (!flow || flow.signedIn) ? "signedIn" : "none");
+      li.setAttribute("data-oauth-source", flow?.source ?? "models.json");
+      if (flow && flow === initial) li.setAttribute("data-gap-oauth-focused", "true");
+      const open = btn("", "gap-line gap-line-open", () => {
+        chosen = id;
+        fillStep();
+        showRows();
+        back.focus();
+      });
+      open.setAttribute("data-oauth-choose", id);
+      open.append(id === COMPATIBLE || setup?.compatible ? endpointMark() : providerMark(id), el("span", "gap-line-label", name));
+      const status = models.length ? providerMessages.modelsCount(models.length) : flow?.signedIn ? providerMessages.signedIn : "";
+      const badge = el("span", "gap-line-value", status);
+      badge.setAttribute("data-oauth-badge", id);
+      open.append(badge, chevron());
+
+      // The provider's own step: how to sign in, and what it gives.
+      const step = el("div", "gap-step");
+      const head = el("div", "gap-step-head");
+      const back = btn("", "gap-btn gap-btn-quiet gap-step-back", () => {
+        chosen = "";
+        leaveOAuth();
+        page?.dispose();
+        page = null;
+        // The list says what the provider's page changed.
+        if (own) paintOAuthList();
+        else showRows();
+        (container.querySelector(`[data-oauth-choose="${id}"]`) as HTMLElement | null)?.focus();
+      });
+      back.append(line("M19 12H5M11 6l-6 6 6 6"));
+      back.setAttribute("data-providers-back", "");
+      back.setAttribute("aria-label", providerMessages.allProviders);
+      const words = el("div", "gap-step-words");
+      words.append(
+        el("h3", "gap-title", name),
+        el("p", "gap-muted", !flow ? providerMessages.fromModelsFile : flow.signedIn ? providerMessages.signedInSource(flow.source) : status || providerMessages.notSignedIn),
+      );
+      head.append(back, providerMark(id), words);
+      if (!own) step.append(head);
+      const ways = el("div", "gap-lines");
+      for (const m of flow?.methods ?? []) {
+        const b = btn("", "gap-line", () => void startOAuth(flow!, m.method));
+        b.append(el("span", "gap-line-label", m.label), chevron());
+        b.setAttribute("data-oauth-start", id);
+        b.setAttribute("data-oauth-method", m.method);
+        ways.append(b);
+      }
+      const fillStep = () => {
+        if (!own) return;
+        page?.dispose();
+        page = null;
+        if (id === COMPATIBLE) {
+          const make = renderCompatibleMake(step, {
+            api,
+            apis,
+            back,
+            onMade: (made) => {
+              if (opts?.onMade) {
+                opts.onChanged?.();
+                opts.onMade(made);
+                return;
+              }
+              setups = [...setups, made];
+              chosen = made.id;
+              paintOAuthList();
+              (container.querySelector("[data-providers-title]") as HTMLElement | null)?.focus();
+              void refreshModels();
+              opts?.onChanged?.();
+            },
+          });
+          globalThis.queueMicrotask(() => make.focus());
+          return;
+        }
+        page = renderProviderPage(step, {
+          api,
+          apis,
+          setup: setups.find((each) => each.id === id) ?? setup!,
+          ways: flow?.methods.length ? ways : undefined,
+          back: opts?.alone ? undefined : back,
+          onChanged: (next) => {
+            setups = next ? setups.map((each) => (each.id === id ? next : each)) : setups.filter((each) => each.id !== id);
+            if (!next) {
+              page?.dispose();
+              page = null;
+              chosen = "";
+              leaveOAuth();
+              void refreshModels();
+            }
+            opts?.onChanged?.();
+          },
+        });
+        const start = act;
+        act = undefined;
+        if (start) globalThis.queueMicrotask(() => page?.start(start));
+      };
+      if (!own && flow?.methods.length) step.append(ways);
+      if (!own && models.length) {
+        const list = el("ul", "gap-lines");
+        list.setAttribute("data-providers-models-of", id);
+        for (const model of models) {
+          const item = el("li", "gap-line");
+          item.append(el("span", "gap-line-label", model.name));
+          list.append(item);
+        }
+        step.append(el("h4", "gap-subtitle", providerMessages.models), list);
+      }
+      li.append(open, step);
+      if (chosen === id) fillStep();
+      return { id, li, open, step, words: searchWords(name) };
+    };
+    const groups = [
+      { title: providerMessages.inThisPig, entries: opts?.add ? here.filter((row) => row.id === chosen) : here },
+      { title: providerMessages.addProvider, entries: others },
+    ].filter(({ entries }) => entries.length).map(({ title, entries }) => {
+      const heading = el("h4", "gap-subtitle", title);
+      const list = el("ul", "gap-lines gap-provider-list");
+      const rows = entries.map(rowOf);
+      for (const row of rows) list.append(row.li);
+      return { heading, list, rows };
+    });
+
+    if (!groups.length) {
       replaceAll(oauthListHostRef, el("p", "gap-muted", providerMessages.noProviders));
       return;
     }
-    if (visible.length === 0) {
-      replaceAll(oauthListHostRef, el("p", "gap-muted", providerMessages.noMatchingProviders));
-      return;
-    }
 
-    const ul = el("ul", "gap-row-list");
-    for (const p of visible) {
-      const li = el("li", "gap-row gap-oauth-row");
-      li.setAttribute("data-oauth-provider", p.id);
-      li.setAttribute("data-oauth-status", p.signedIn ? "signedIn" : "none");
-      li.setAttribute("data-oauth-source", p.source);
-      if (matchesInitial(p)) {
-        li.setAttribute("data-gap-oauth-focused", "true");
+    const query = el("input", "gap-input gap-provider-search");
+    query.placeholder = providerMessages.providerSearch;
+    query.setAttribute("aria-label", query.placeholder);
+    query.setAttribute("data-providers-query", "");
+    query.maxLength = 200;
+    query.autocomplete = "off";
+    query.value = providerQuery;
+    const empty = el("p", "gap-muted gap-provider-empty", providerMessages.nothingToAdd);
+    empty.setAttribute("role", "status");
+    const more = container.querySelector<HTMLElement>("[data-providers-advanced]");
+
+    // Keep the buttons mounted: focus belongs to the selected step and returns to its own filtered row.
+    const showRows = () => {
+      const typed = searchWords(providerQuery);
+      query.hidden = Boolean(chosen);
+      let found = false;
+      for (const { heading, list, rows } of groups) {
+        let any = false;
+        for (const { id, li, open, step, words } of rows) {
+          open.hidden = chosen === id;
+          step.hidden = chosen !== id;
+          li.hidden = chosen ? step.hidden : !typed.every(word => startsOne(word, words));
+          if (!li.hidden) any = true;
+        }
+        heading.hidden = Boolean(chosen) || !any;
+        list.hidden = !any;
+        if (any) found = true;
       }
+      empty.hidden = found;
+      if (more) more.hidden = Boolean(chosen) || opts?.alone === true || typed.length > 0;
+    };
+    query.addEventListener("input", () => {
+      providerQuery = query.value;
+      showRows();
+    });
+    replaceAll(oauthListHostRef, query, empty, ...groups.flatMap(({ heading, list }) => [heading, list]));
+    showRows();
+  };
 
-      const info = el("div", "gap-row-info");
-      info.appendChild(el("span", "gap-row-label", p.name));
-      const badgeText = p.signedIn ? providerMessages.signedInSource(p.source) : providerMessages.notSignedIn;
-      const badge = el("span", p.signedIn ? "gap-badge gap-badge-ok" : "gap-badge", badgeText);
-      badge.setAttribute("data-oauth-badge", p.id);
-      info.appendChild(badge);
+  /** How the providers are set up. A models.json that can't be read says so, and the rest of the panel stays. */
+  const fetchSetups = async () => {
+    try {
+      const res = await api.fetchProviderSetups();
+      setupError = "";
+      return res;
+    } catch (err) {
+      if (isAuthRefusal(err)) throw err;
+      setupError = errorTextOf(err, "The providers' settings can't be read.");
+      return { providers: [], apis: [] };
+    }
+  };
 
-      const actions = el("div", "gap-oauth-actions");
-      for (const m of p.methods) {
-        const b = btn(m.label, "gap-btn gap-btn-secondary", () => void startOAuth(p, m.method));
-        b.setAttribute("data-oauth-start", p.id);
-        b.setAttribute("data-oauth-method", m.method);
-        actions.appendChild(b);
+  /** The lists again after a change on a provider's page, without the page itself. */
+  const refreshModels = async () => {
+    try {
+      const [flowsRes, setupRes, modelsRes, secRes] = await Promise.all([
+        api.fetchOAuthFlows(),
+        fetchSetups(),
+        api.fetchModels(),
+        api.listSecrets(),
+      ]);
+      if (disposed) return;
+      oauthFlows = flowsRes.providers;
+      setups = setupRes.providers;
+      modelRows = groupServerModels(modelsRes.models);
+      secrets = secRes.secrets;
+      if (!chosen) paint();
+    } catch (err) {
+      if (disposed) return;
+      if (isAuthRefusal(err)) failClosedAuth(err, "Authentication required.");
+      else {
+        oauthError = errorTextOf(err, "Failed to refresh the providers.");
+        paintOAuthError();
       }
-
-      li.append(info, actions);
-      ul.appendChild(li);
     }
-
-    if (!q && sorted.length > visible.length) {
-      const moreBtn = btn(
-        providerMessages.showAllProviders(sorted.length),
-        "gap-btn gap-btn-quiet",
-        () => {
-          oauthShowAll = true;
-          paintOAuthList();
-        },
-      );
-      moreBtn.setAttribute("data-oauth-show-all", "");
-      replaceAll(oauthListHostRef, ul, moreBtn);
-      return;
-    }
-    if (!q && oauthShowAll && sorted.length > FEATURED_OAUTH_ORDER.length) {
-      const lessBtn = btn(providerMessages.showFeaturedProviders, "gap-btn gap-btn-quiet", () => {
-        oauthShowAll = false;
-        paintOAuthList();
-      });
-      lessBtn.setAttribute("data-oauth-show-featured", "");
-      replaceAll(oauthListHostRef, ul, lessBtn);
-      return;
-    }
-
-    replaceAll(oauthListHostRef, ul);
   };
 
   const schedulePoll = (attemptId: string) => {
@@ -536,13 +706,16 @@ export function renderProvidersSuitePanel(
   const refreshAfterOAuthDone = async (provider: OAuthProviderFlow) => {
     stopPolling();
     try {
-      const [flowsRes, secRes, modelsRes] = await Promise.all([
+      const [flowsRes, secRes, modelsRes, setupRes] = await Promise.all([
         api.fetchOAuthFlows(),
         api.listSecrets(),
         api.fetchModels(),
+        fetchSetups(),
       ]);
       if (disposed) return;
       oauthFlows = flowsRes.providers;
+      setups = setupRes.providers;
+      opts?.onChanged?.();
       secrets = secRes.secrets;
       modelRows = groupServerModels(modelsRes.models);
       statusMsg = `${providerMessages.signedIn}: ${provider.name}`;
@@ -675,18 +848,21 @@ export function renderProvidersSuitePanel(
   };
 
   const loadAll = async () => {
+    const dialog = container.closest('[role="dialog"]');
+    const openingFocus = document.activeElement;
     loading = true;
     errorMsg = "";
     oauthError = "";
     statusMsg = "";
     paint();
     try {
-      const [cfg, det, modelsRes, secRes, flowsRes] = await Promise.all([
+      const [cfg, det, modelsRes, secRes, flowsRes, setupRes] = await Promise.all([
         api.getProvidersConfig(),
         api.fetchDetectedProviders(),
         api.fetchModels(),
         api.listSecrets(),
         api.fetchOAuthFlows(),
+        fetchSetups(),
       ]);
       if (disposed) return;
       config = cfg;
@@ -694,7 +870,15 @@ export function renderProvidersSuitePanel(
       modelRows = groupServerModels(modelsRes.models);
       secrets = secRes.secrets;
       oauthFlows = flowsRes.providers;
+      setups = setupRes.providers;
+      apis = setupRes.apis;
       authDenied = false;
+      if (!focusedInitial) {
+        chosen = setups.find((each) => each.id.toLowerCase() === wantedProvider)?.id ??
+          oauthFlows.find(matchesInitial)?.id ??
+          (apis.length && wantedProvider === COMPATIBLE ? COMPATIBLE : chosen);
+        act = opts?.act;
+      }
 
       if (cfg.defaultModel) {
         const matched = modelsRes.models.find((m) => m.id === cfg.defaultModel || m.model === cfg.defaultModel);
@@ -715,13 +899,14 @@ export function renderProvidersSuitePanel(
     } finally {
       loading = false;
       paint();
-      if (!disposed && !authDenied && !focusedInitial && wantedProvider) {
+      if (!disposed && !authDenied && !focusedInitial) {
         focusedInitial = true;
-        const focusedBtn = container.querySelector(
-          "[data-gap-oauth-focused='true'] [data-oauth-start]",
-        ) as HTMLButtonElement | null;
-        if (focusedBtn && typeof focusedBtn.focus === "function") {
-          focusedBtn.focus({ preventScroll: true });
+        if (wantedProvider) {
+          container.querySelector<HTMLButtonElement>("[data-gap-oauth-focused='true'] [data-oauth-start]")?.focus({ preventScroll: true });
+        } else if (dialog?.contains(openingFocus) && document.activeElement === openingFocus &&
+          !globalThis.matchMedia?.("(width < 48rem), (pointer: coarse)").matches) {
+          // Only a newly opened dialog asks for search focus, never the inspector or a phone keyboard.
+          container.querySelector<HTMLInputElement>("[data-providers-query]")?.focus({ preventScroll: true });
         }
       }
     }
@@ -805,6 +990,8 @@ export function renderProvidersSuitePanel(
     if (disposed) return;
     pickerDispose?.();
     pickerDispose = null;
+    importDispose?.();
+    importDispose = null;
     focusLost = focusWithin(container) ?? focusLost;
     oauthListHostRef = null;
     oauthErrorHostRef = null;
@@ -813,12 +1000,10 @@ export function renderProvidersSuitePanel(
     root.setAttribute("data-providers-suite", "");
 
     const head = el("div", "gap-head");
-    head.appendChild(el("h3", "gap-title", providerMessages.plugin));
     const refreshBtn = btn("Refresh", "gap-btn gap-btn-quiet", () => void loadAll());
     refreshBtn.disabled = loading;
     refreshBtn.setAttribute("data-providers-refresh", "");
     head.appendChild(refreshBtn);
-    root.appendChild(head);
 
     if (loading) {
       root.appendChild(el("p", "gap-muted", "Loading providers…"));
@@ -846,36 +1031,27 @@ export function renderProvidersSuitePanel(
     // Add Provider / Sign In section (OAuth + API key live flows)
     const oauthCard = el("div", "gap-card");
     oauthCard.setAttribute("data-oauth-providers", "");
-    const oauthHead = el("div", "gap-head");
-    oauthHead.appendChild(el("h4", "gap-subtitle", providerMessages.addProviderSignIn));
-    oauthCard.appendChild(oauthHead);
-
-    const filterRow = el("div", "gap-oauth-toolbar");
-    const filterInput = el("input", "gap-input");
-    filterInput.type = "search";
-    filterInput.placeholder = providerMessages.filterProviders;
-    filterInput.value = oauthFilter;
-    filterInput.setAttribute("aria-label", providerMessages.filterProviders);
-    filterInput.setAttribute("data-oauth-filter", "");
-    filterInput.addEventListener("input", () => {
-      oauthFilter = filterInput.value;
-      paintOAuthList();
-    });
-    filterRow.appendChild(filterInput);
-    oauthCard.appendChild(filterRow);
 
     const oauthErrHost = el("div", "");
     oauthErrorHostRef = oauthErrHost;
     oauthCard.appendChild(oauthErrHost);
 
-    oauthCard.appendChild(oauthSheetHost);
-
     const oauthListHost = el("div", "");
     oauthListHost.setAttribute("data-oauth-list", "");
     oauthListHostRef = oauthListHost;
     oauthCard.appendChild(oauthListHost);
+    oauthCard.appendChild(oauthSheetHost);
 
     root.appendChild(oauthCard);
+
+    const advanced = el("details", "gap-advanced");
+    advanced.setAttribute("data-providers-advanced", "");
+    advanced.open = advancedOpen;
+    advanced.addEventListener("toggle", () => {
+      advancedOpen = advanced.open;
+    });
+    advanced.append(el("summary", "gap-line gap-line-action", providerMessages.advanced));
+    root.appendChild(advanced);
 
     // Model picker section
     const pickerCard = el("div", "gap-card");
@@ -885,7 +1061,7 @@ export function renderProvidersSuitePanel(
     const saveDefaultsBtn = btn(providerMessages.saveDefaults, "gap-btn gap-btn-secondary", () => void saveDefaults());
     saveDefaultsBtn.setAttribute("data-providers-save-defaults", "");
     pickerCard.appendChild(saveDefaultsBtn);
-    root.appendChild(pickerCard);
+    advanced.appendChild(pickerCard);
 
     // Detected environment variables (boolean presence only)
     if (detected.length > 0) {
@@ -902,7 +1078,7 @@ export function renderProvidersSuitePanel(
         ul.appendChild(li);
       }
       detCard.appendChild(ul);
-      root.appendChild(detCard);
+      advanced.appendChild(detCard);
     }
 
     // Secrets vault (masked values only)
@@ -960,7 +1136,11 @@ export function renderProvidersSuitePanel(
       sErr.setAttribute("data-secret-error", "");
       secCard.appendChild(sErr);
     }
-    root.appendChild(secCard);
+    advanced.appendChild(secCard);
+    const importCard = el("div", "gap-card");
+    advanced.appendChild(importCard);
+    importDispose = renderImportLoginsCard(importCard, { api });
+    advanced.appendChild(head);
 
     replaceAll(container, root);
 
@@ -992,6 +1172,8 @@ export function renderProvidersSuitePanel(
   return () => {
     disposed = true;
     leaveOAuth();
+    page?.dispose();
     pickerDispose?.();
+    importDispose?.();
   };
 }

@@ -6,8 +6,8 @@
 
 import type { AuthProvidersApi } from "./api_client.ts";
 import { preferencesMessages } from "./messages.ts";
+import { actionRow, errorLine, pickRow, rowHeading, rowList, rowNote, toggleRow } from "./setup_rows.ts";
 import {
-  btn,
   el,
   errorTextOf,
   isAuthRefusal,
@@ -48,200 +48,156 @@ export function createPreferenceViewsRegistry(): PreferenceViewsRegistry {
   };
 }
 
+/** Draws the view named `id` in `host`; `undefined` where the page has none. */
+export type MountView = (id: string, host: HTMLElement) => (() => void) | undefined;
+
 export function renderPreferencesPanel(
   container: HTMLElement,
   api: AuthProvidersApi,
   registry?: PreferenceViewsRegistry,
+  mountView: MountView = () => undefined,
 ): () => void {
-  let doc: PreferencesDoc | null = null;
-  let views: readonly PreferenceViewMeta[] = [];
-  let loading = true;
-  let saving = false;
-  let authDenied = false;
-  let errorMsg = "";
-  let savedMsg = "";
+  const t = preferencesMessages;
+  let doc: PreferencesDoc;
   let disposed = false;
+  const disposers: Array<() => void> = [];
+  const root = el("div", "gap-section gap-page");
+  root.setAttribute("data-preferences-panel", "");
+  replaceAll(container, root);
+
+  const say = (cls: string, attr: string, text: string) => {
+    const line = el("p", cls, text);
+    line.setAttribute(attr, "");
+    line.setAttribute("role", attr === "data-preferences-saved" ? "status" : "alert");
+    return line;
+  };
+
+  // The rows stay as they are while a choice is saved: each shows what is stored once the answer is here.
+  const syncs: Array<() => void> = [];
+  const status = el("div");
+  let writes = 0;
+  const save = async (patch: Partial<PreferencesDoc>) => {
+    const write = ++writes;
+    replaceAll(status);
+    try {
+      const next = await api.updatePreferences({ version: doc.version, ...patch });
+      if (disposed || write !== writes) return;
+      doc = next;
+      replaceAll(status, say("gap-visually-hidden", "data-preferences-saved", t.saved));
+    } catch (err) {
+      if (disposed) return;
+      if (isAuthRefusal(err)) return deny(err);
+      replaceAll(status, say("gap-error", "data-preferences-error", t.saveFailed));
+    }
+    for (const sync of syncs) sync();
+  };
+
+  const deny = (err: unknown) => {
+    while (disposers.length) disposers.pop()?.();
+    replaceAll(root, say("gap-error", "data-preferences-denied", errorTextOf(err, t.saveFailed)));
+  };
+
+  const pick = (label: string, attr: string, options: readonly string[], key: "theme" | "density" | "locale") => {
+    const row = pickRow({
+      label,
+      value: doc[key],
+      options: options.map((value) => ({ value, label: t.options[value] ?? value })),
+      attrs: { [attr]: "" },
+      onPick: (value) => void save({ [key]: value }),
+    });
+    const select = row.querySelector("select")!;
+    syncs.push(() => {
+      select.value = doc[key];
+    });
+    return row;
+  };
+
+  const toggle = (key: keyof NotificationPrefs, label: string) => {
+    const row = toggleRow({
+      label,
+      checked: Boolean(doc.notifications?.[key]),
+      look: "switch",
+      attrs: { [`data-pref-notif-${key}`]: "" },
+      onChange: (checked) => void save({ notifications: { ...doc.notifications, [key]: checked } }),
+    });
+    const box = row.querySelector("input")!;
+    syncs.push(() => {
+      box.checked = Boolean(doc.notifications?.[key]);
+    });
+    return row;
+  };
+
+  /** A preference another part of the page keeps: its control at the end of its row, or no row without it. */
+  const part = (id: string, label: string, description?: string) => {
+    const host = el("span", "gap-line-end");
+    const dispose = mountView(id, host);
+    if (!dispose) return null;
+    disposers.push(dispose);
+    const row = el("div", "gap-line");
+    row.setAttribute("data-pref-view", id);
+    const words = el("span", "gap-line-label");
+    words.append(el("span", "", label));
+    if (description) words.append(el("span", "gap-line-description", description));
+    row.append(words, host);
+    return row;
+  };
+
+  const group = (heading: string, ...rows: Array<HTMLElement | null>) =>
+    rows.some(Boolean) ? [rowHeading(heading), rowList(...rows)] : [];
+
+  const show = (views: readonly PreferenceViewMeta[]) => {
+    const options = (name: string, otherwise: readonly string[]) => views.find((v) => v.name === name)?.options ?? otherwise;
+    const custom = (registry?.compose() ?? []).filter((entry) => entry.render).map((entry) => {
+      const slot = el("div", "gap-pref-custom");
+      slot.setAttribute("data-pref-view", entry.viewId);
+      const draw = () => {
+        replaceAll(slot);
+        entry.render!(slot, doc, (patch) => void save(patch));
+      };
+      draw();
+      syncs.push(draw);
+      return slot;
+    });
+    replaceAll(
+      root,
+      ...group(
+        t.appearance,
+        pick(t.theme, "data-pref-theme", options("theme", ["system", "light", "dark"]), "theme"),
+        pick(t.density, "data-pref-density", options("density", ["comfortable", "compact"]), "density"),
+        part("gui-chrome-shell.text-size", t.textSize),
+      ),
+      ...group(t.languageAndRegion, pick(t.locale, "data-pref-locale", options("locale", ["system", "en", "de"]), "locale")),
+      ...group(t.transcript, part("gui-transcript-detail-picker", t.detail, t.detailHint)),
+      ...group(
+        t.notifications,
+        toggle("desktop", t.desktop),
+        toggle("sound", t.sound),
+        toggle("onComplete", t.onComplete),
+        toggle("onApproval", t.onApproval),
+        toggle("onError", t.onError),
+      ),
+      ...custom,
+      status,
+    );
+  };
 
   const load = async () => {
-    loading = true;
-    errorMsg = "";
-    savedMsg = "";
-    paint();
+    replaceAll(root, rowNote(t.loading));
     try {
       const [loadedDoc, loadedViews] = await Promise.all([api.getPreferences(), api.getPreferencesViews()]);
       if (disposed) return;
       doc = loadedDoc;
-      views = Array.isArray(loadedViews?.views) ? loadedViews.views : [];
-      authDenied = false;
+      show(Array.isArray(loadedViews?.views) ? loadedViews.views : []);
     } catch (err) {
       if (disposed) return;
-      doc = null;
-      views = [];
-      authDenied = isAuthRefusal(err);
-      errorMsg = errorTextOf(err, preferencesMessages.saveFailed);
-    } finally {
-      loading = false;
-      paint();
+      if (isAuthRefusal(err)) return deny(err);
+      replaceAll(root, errorLine(errorTextOf(err, t.saveFailed)), actionRow({ label: t.again, onChoose: () => void load() }));
     }
-  };
-
-  const applyPatch = async (patch: Partial<PreferencesDoc>) => {
-    if (!doc) return;
-    saving = true;
-    errorMsg = "";
-    savedMsg = "";
-    paint();
-    try {
-      const next = await api.updatePreferences({ version: doc.version, ...patch });
-      if (disposed) return;
-      doc = next;
-      savedMsg = preferencesMessages.saved;
-    } catch (err) {
-      if (disposed) return;
-      if (isAuthRefusal(err)) {
-        doc = null;
-        views = [];
-        authDenied = true;
-      }
-      errorMsg = isAuthRefusal(err) ? errorTextOf(err, preferencesMessages.saveFailed) : preferencesMessages.saveFailed;
-    } finally {
-      saving = false;
-      paint();
-    }
-  };
-
-  const paintSelectRow = (
-    parent: HTMLElement,
-    label: string,
-    attr: string,
-    options: readonly string[],
-    current: string,
-    onChange: (val: string) => void,
-  ) => {
-    const row = el("label", "gap-pref-row");
-    row.appendChild(el("span", "gap-row-label", label));
-    const select = el("select", "gap-select");
-    select.setAttribute("aria-label", label);
-    select.setAttribute(attr, "");
-    select.disabled = saving;
-    for (const opt of options) {
-      const o = document.createElement("option");
-      o.value = opt;
-      o.textContent = opt;
-      o.selected = opt === current;
-      select.appendChild(o);
-    }
-    select.addEventListener("change", () => onChange(select.value));
-    row.appendChild(select);
-    parent.appendChild(row);
-  };
-
-  const paint = () => {
-    if (disposed) return;
-    const root = el("div", "gap-section");
-    root.setAttribute("data-preferences-panel", "");
-
-    const head = el("div", "gap-head");
-    head.appendChild(el("h3", "gap-title", preferencesMessages.title));
-    const refreshBtn = btn("Refresh", "gap-btn gap-btn-quiet", () => void load());
-    refreshBtn.disabled = loading || saving;
-    head.appendChild(refreshBtn);
-    root.appendChild(head);
-
-    if (loading) {
-      root.appendChild(el("p", "gap-muted", preferencesMessages.loading));
-      replaceAll(container, root);
-      return;
-    }
-
-    if (authDenied) {
-      const denied = el("p", "gap-error", errorMsg);
-      denied.setAttribute("data-preferences-denied", "");
-      root.appendChild(denied);
-      replaceAll(container, root);
-      return;
-    }
-
-    if (!doc) {
-      root.appendChild(el("p", "gap-error", errorMsg || preferencesMessages.saveFailed));
-      replaceAll(container, root);
-      return;
-    }
-
-    const card = el("div", "gap-card");
-    const themeOptions = views.find((v) => v.name === "theme")?.options ?? ["system", "light", "dark"];
-    const densityOptions = views.find((v) => v.name === "density")?.options ?? ["comfortable", "compact"];
-    const localeOptions = views.find((v) => v.name === "locale")?.options ?? ["en", "de", "system"];
-
-    paintSelectRow(card, preferencesMessages.theme, "data-pref-theme", themeOptions, doc.theme, (theme) => {
-      void applyPatch({ theme: theme as PreferencesDoc["theme"] });
-    });
-    paintSelectRow(card, preferencesMessages.density, "data-pref-density", densityOptions, doc.density, (density) => {
-      void applyPatch({ density: density as PreferencesDoc["density"] });
-    });
-    paintSelectRow(card, preferencesMessages.locale, "data-pref-locale", localeOptions, doc.locale, (locale) => {
-      void applyPatch({ locale: locale as PreferencesDoc["locale"] });
-    });
-
-    // Notifications toggles
-    const notifTitle = el("h4", "gap-subtitle", preferencesMessages.notifications);
-    card.appendChild(notifTitle);
-    const notifKeys: Array<[keyof NotificationPrefs, string]> = [
-      ["desktop", preferencesMessages.desktop],
-      ["sound", preferencesMessages.sound],
-      ["onComplete", preferencesMessages.onComplete],
-      ["onApproval", preferencesMessages.onApproval],
-      ["onError", preferencesMessages.onError],
-    ];
-    for (const [key, label] of notifKeys) {
-      const row = el("label", "gap-check-label");
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = Boolean(doc.notifications?.[key]);
-      cb.disabled = saving;
-      cb.setAttribute(`data-pref-notif-${key}`, "");
-      cb.addEventListener("change", () => {
-        if (!doc) return;
-        void applyPatch({
-          notifications: {
-            ...doc.notifications,
-            [key]: cb.checked,
-          },
-        });
-      });
-      row.append(cb, el("span", "gap-row-label", label));
-      card.appendChild(row);
-    }
-
-    // Custom registered preference views
-    const custom = registry?.compose() ?? [];
-    for (const entry of custom) {
-      if (entry.render) {
-        const slot = el("div", "gap-pref-custom");
-        slot.setAttribute("data-pref-view", entry.viewId);
-        entry.render(slot, doc, (patch) => void applyPatch(patch));
-        card.appendChild(slot);
-      }
-    }
-
-    root.appendChild(card);
-
-    if (errorMsg) {
-      const errEl = el("p", "gap-error", errorMsg);
-      errEl.setAttribute("data-preferences-error", "");
-      root.appendChild(errEl);
-    }
-    if (savedMsg) {
-      const okEl = el("p", "gap-ok", savedMsg);
-      okEl.setAttribute("data-preferences-saved", "");
-      root.appendChild(okEl);
-    }
-
-    replaceAll(container, root);
   };
 
   void load();
   return () => {
     disposed = true;
+    while (disposers.length) disposers.pop()?.();
   };
 }

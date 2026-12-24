@@ -210,7 +210,7 @@ export function applyData(el: HTMLElement, data?: DataAttrs): void {
 export function isNarrowViewport(): boolean {
   try {
     if (typeof globalThis.matchMedia === "function") {
-      return globalThis.matchMedia("(max-width: 767px)").matches;
+      return globalThis.matchMedia("(width < 48rem)").matches;
     }
     if (typeof globalThis.innerWidth === "number") {
       return globalThis.innerWidth < 768;

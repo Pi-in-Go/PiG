@@ -54,23 +54,27 @@ func msgData(key, _ string) *contracts.MessageData {
 }
 
 // CodingToolsKind is p4.tools.coding (version 1, makers:"plugin", stacking:"nearest",
-// agents-only ticks: read/write/edit/bash, defaultTicks all 4) (apps/p4/plugins/tools/contract.ts:16).
+// a people's "view" tick and agents-only ticks read/write/edit/bash, defaultTicks all 5) (apps/p4/plugins/tools/contract.ts:16).
 var CodingToolsKind = mustCodingToolsKind()
 
 func mustCodingToolsKind() *things.ThingKind {
+	view := things.Message(things.MsgTickPresent)
 	k, err := things.DefineThing(mustPluginID(PluginNamespace, "coding"), things.ThingDeclaration{
 		Version:  1,
 		Makers:   things.MakersPlugin,
 		Stacking: things.StackingNearest,
 		Ticks: map[string]things.TickDeclaration{
+			"view":  {Label: &view, For: things.TickForPeople},
 			"read":  {Label: msgData(MsgTickReadKey, MsgTickReadText), For: things.TickForAgents},
 			"write": {Label: msgData(MsgTickWriteKey, MsgTickWriteText), For: things.TickForAgents},
 			"edit":  {Label: msgData(MsgTickEditKey, MsgTickEditText), For: things.TickForAgents},
 			"bash":  {Label: msgData(MsgTickBashKey, MsgTickBashText), For: things.TickForAgents},
 		},
 		DefaultTicks: things.DefaultTicks{
-			Agents: []string{"read", "write", "edit", "bash"},
+			Everyone: []string{"view"},
+			Agents:   []string{"read", "write", "edit", "bash"},
 		},
+		One: &things.OneThingDeclaration{Name: "Coding tools", Input: map[string]any{}},
 	})
 	if err != nil {
 		panic(fmt.Sprintf("p4 tools: define CodingToolsKind: %v", err))

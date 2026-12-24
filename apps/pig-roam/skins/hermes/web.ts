@@ -14,7 +14,7 @@ import {
   registerShortcutHelp,
   registerSkin,
   renderBrandMark,
-  type PiggyShell,
+  type PiGRoamShell,
   type ViewContext,
 } from "@pig-roam/app/v1/web";
 import { renderChatPane } from "./chat";
@@ -25,7 +25,7 @@ import { createHermesStore, eachFrame, type HermesStore } from "./state";
 import { createTerminalDeckController } from "./terminal";
 import { HERMES_SKIN_CSS } from "./styles";
 import { HARNESS_ID, NOUS_DARK_TOKENS, NOUS_LIGHT_TOKENS, SKIN_ID, THEME_PRESETS } from "./tokens";
-function buildFontFaceCss(shell: PiggyShell): string {
+function buildFontFaceCss(shell: PiGRoamShell): string {
   if (typeof shell.pluginAssetUrl !== "function") return "";
   const reg = shell.pluginAssetUrl("@pig-roam/skin-hermes", "JetBrainsMono-Regular.woff2");
   const bold = shell.pluginAssetUrl("@pig-roam/skin-hermes", "JetBrainsMono-Bold.woff2");
@@ -92,7 +92,7 @@ let statusbarTimerHandle: number | null = null;
 
 function renderStatusbar(
   el: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: HermesStore
 ): void {
   const s = store.get();
@@ -320,7 +320,7 @@ function renderWorkspaceSubpage(
   title: string,
   subtitle: string,
   bodyHtml: string,
-  shell: PiggyShell
+  shell: PiGRoamShell
 ): void {
   el.innerHTML = "";
   const wrap = document.createElement("div");

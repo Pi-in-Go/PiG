@@ -52,8 +52,12 @@ type MCPServerInfo struct {
 	Command   string `json:"command,omitempty"`
 	URL       string `json:"url,omitempty"`
 	Enabled   bool   `json:"enabled"`
-	Connected bool   `json:"connected"`
+	Connected bool   `json:"connected"` // the last check found it so
 	Source    string `json:"source"`
+	// Status is one of the states in mcp_check.go, and Problem says why it is not connected.
+	Status  string   `json:"status"`
+	Problem string   `json:"problem,omitempty"`
+	Tools   []string `json:"tools"`
 }
 
 // SkillInfo describes one discovered SKILL.md skill entry.
@@ -115,23 +119,29 @@ type shellBatchState struct {
 	sshMu        sync.Mutex
 	portsMu      sync.Mutex
 	runCancelsMu sync.Mutex
-	runCancels   map[string]context.CancelFunc
+	runCancels   map[string]runCancel
+}
+
+// runCancel ends a run, started or still waiting, of a saved conversation (or of none).
+type runCancel struct {
+	conversation string
+	cancel       context.CancelFunc
 }
 
 func (s *Server) ensureBatchState() *shellBatchState {
 	s.batchOnce.Do(func() {
 		s.batch = &shellBatchState{
 			logSubs:    make(map[chan ServerLogEntry]struct{}),
-			runCancels: make(map[string]context.CancelFunc),
+			runCancels: make(map[string]runCancel),
 		}
 	})
 	return s.batch
 }
 
-func (s *Server) registerRunCancel(runID string, cancel context.CancelFunc) {
+func (s *Server) registerRunCancel(runID, conversation string, cancel context.CancelFunc) {
 	b := s.ensureBatchState()
 	b.runCancelsMu.Lock()
-	b.runCancels[runID] = cancel
+	b.runCancels[runID] = runCancel{conversation, cancel}
 	b.runCancelsMu.Unlock()
 }
 
@@ -142,14 +152,45 @@ func (s *Server) unregisterRunCancel(runID string) {
 	b.runCancelsMu.Unlock()
 }
 
+// runConversation names the saved conversation of a run that is under way or waiting.
+func (s *Server) runConversation(runID string) string {
+	b := s.ensureBatchState()
+	b.runCancelsMu.Lock()
+	defer b.runCancelsMu.Unlock()
+	return b.runCancels[runID].conversation
+}
+
+func (s *Server) cancelRun(runID string) bool {
+	b := s.ensureBatchState()
+	b.runCancelsMu.Lock()
+	cancel := b.runCancels[runID].cancel
+	b.runCancelsMu.Unlock()
+	if cancel == nil {
+		return false
+	}
+	cancel()
+	return true
+}
+
+func (s *Server) cancelConversationRuns(conversation string) {
+	b := s.ensureBatchState()
+	b.runCancelsMu.Lock()
+	defer b.runCancelsMu.Unlock()
+	for _, run := range b.runCancels {
+		if run.conversation == conversation {
+			run.cancel()
+		}
+	}
+}
+
 func (s *Server) cancelAllRuns() {
 	b := s.ensureBatchState()
 	b.runCancelsMu.Lock()
 	cancels := make([]context.CancelFunc, 0, len(b.runCancels))
-	for _, fn := range b.runCancels {
-		cancels = append(cancels, fn)
+	for _, run := range b.runCancels {
+		cancels = append(cancels, run.cancel)
 	}
-	b.runCancels = make(map[string]context.CancelFunc)
+	b.runCancels = make(map[string]runCancel)
 	b.runCancelsMu.Unlock()
 	for _, fn := range cancels {
 		fn()
@@ -311,7 +352,7 @@ func (s *Server) handleLogsStream(w http.ResponseWriter, r *http.Request) {
 	}
 	flusher.Flush()
 
-	ctx, cancel := s.untilShutdown(r)
+	ctx, cancel := s.untilSignedOut(r)
 	defer cancel()
 	keepAlive := time.NewTicker(20 * time.Second)
 	defer keepAlive.Stop()
@@ -460,7 +501,6 @@ func readMCPServersFromFile(src mcpConfigSource) []MCPServerInfo {
 			Command:   filepath.Base(strings.TrimSpace(cmd)),
 			URL:       sanitizeMCPURL(rawURL),
 			Enabled:   enabled,
-			Connected: enabled,
 			Source:    src.path,
 		})
 	}
@@ -475,6 +515,7 @@ func (s *Server) listMCPServers(cwd string) []MCPServerInfo {
 	for _, src := range s.mcpConfigSources(cwd) {
 		out = append(out, readMCPServersFromFile(src)...)
 	}
+	s.stateMCP(cwd, out)
 	return out
 }
 
@@ -493,6 +534,10 @@ func (s *Server) handleMCPServers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rest := strings.TrimPrefix(r.URL.Path, "/api/mcp/servers/")
+	if rest == "check" {
+		s.handleMCPCheck(w, r)
+		return
+	}
 	parts := strings.Split(strings.Trim(rest, "/"), "/")
 	if len(parts) != 2 || parts[1] != "toggle" {
 		writeJSONError(w, http.StatusNotFound, "not found")
@@ -588,6 +633,7 @@ func (s *Server) handleMCPServers(w http.ResponseWriter, r *http.Request) {
 	for _, src := range s.mcpConfigSources(cwd) {
 		out = append(out, readMCPServersFromFile(src)...)
 	}
+	s.stateMCP(cwd, out)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,
 		"servers": out,
@@ -625,7 +671,7 @@ func (s *Server) skillRoots(cwd string) []skillRoot {
 		add("global", filepath.Join(home, ".pi", "skills"))
 		add("global", filepath.Join(home, ".agents", "skills"))
 	}
-	if cwd != "" {
+	if projectTrusted(s.agentDir(), cwd) { // else the agent loads none of them
 		add("project", filepath.Join(cwd, ".pig", "skills"))
 		add("project", filepath.Join(cwd, ".pi", "skills"))
 		add("project", filepath.Join(cwd, ".agents", "skills"))
@@ -727,8 +773,9 @@ func (s *Server) handleSkills(w http.ResponseWriter, r *http.Request) {
 	cwd := s.resolveRequestCWD(r.URL.Query().Get("cwd"))
 	skills := s.listSkills(cwd)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"skills": skills,
-		"count":  len(skills),
+		"skills":         skills,
+		"count":          len(skills),
+		"projectTrusted": projectTrusted(s.agentDir(), cwd),
 	})
 }
 
@@ -1123,22 +1170,29 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 		b.schedulesMu.Unlock()
 
 		runCtx, cancelRun := context.WithCancel(context.Background())
-		s.registerRunCancel(runID, cancelRun)
+		s.registerRunCancel(runID, "", cancelRun)
 		s.bgRunsWg.Add(1)
 		go func() {
 			defer s.bgRunsWg.Done()
 			defer s.unregisterRunCancel(runID)
 			defer cancelRun()
-			err := s.runner.Run(runCtx, harness.RunRequest{
-				RunID:       runID,
-				HarnessID:   chosen.ID,
-				BinaryPath:  chosen.BinaryPath,
-				Prompt:      task.Prompt,
-				CWD:         cwd,
-				Model:       task.Model,
-				ExtraArgs:   chosen.Args,
-				Interactive: false,
-			}, func(harness.StreamEvent) {})
+			promptArgs, promptDone, err := s.turnPrompt(runCtx, chosen.ID, chosen.BinaryPath, cwd)
+			defer promptDone()
+			if err == nil {
+				err = s.runner.Run(runCtx, harness.RunRequest{
+					RunID:       runID,
+					HarnessID:   chosen.ID,
+					BinaryPath:  chosen.BinaryPath,
+					Prompt:      task.Prompt,
+					CWD:         cwd,
+					Model:       task.Model,
+					ExtraArgs:   chosen.Args,
+					Env:         s.agentKeys(),
+					ToolsOff:    s.toolsOff(),
+					PromptArgs:  promptArgs,
+					Interactive: false,
+				}, func(harness.StreamEvent) {})
+			}
 			status := "done"
 			if err != nil {
 				status = "failed"

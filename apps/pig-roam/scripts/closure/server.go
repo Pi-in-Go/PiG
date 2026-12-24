@@ -142,7 +142,7 @@ func readServer(dir string) (registry, error) {
 				handler = c.Args[0]
 			}
 			fn := selector(handler)
-			if !strings.HasPrefix(p, "/") || routes[p] != nil || h[fn] == nil || !slices.Contains([]string{"AudienceOwner", "AudienceSignedIn", "AudiencePublic"}, aud) {
+			if !strings.HasPrefix(p, "/") || routes[p] != nil || h[fn] == nil || !slices.Contains([]string{"AudienceOwner", "AudienceSignedIn", "AudienceShared", "AudiencePublic"}, aud) {
 				err = fmt.Errorf("%s: unresolved or duplicate route %q %s %s", fs.Position(x.Pos()), p, aud, fn)
 				return false
 			}
@@ -318,6 +318,14 @@ func actionSuffix(n ast.Node) string {
 func (routes registry) check(req request) error {
 	// Do not let the public shell's / fallback satisfy an unknown API call.
 	r := routes[req.path]
+	if r == nil {
+		// A pattern for one item's part wins over the prefix it lies under, as in the server's mux.
+		for path, candidate := range routes {
+			if strings.Contains(path, "{id}") && matchItem(path, req.path) {
+				r = candidate
+			}
+		}
+	}
 	if r == nil {
 		longest := 1
 		for prefix, candidate := range routes {

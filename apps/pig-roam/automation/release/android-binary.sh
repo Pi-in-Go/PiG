@@ -11,7 +11,7 @@ die() {
 
 # Use the same cgo configuration for the build and its dependency notices.
 ndk_go() {
-  local ndk=${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}} api=${PIG_ROAM_ANDROID_API:-${PIGGY_ANDROID_API:-24}}
+  local ndk=${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}} api=${PIG_ROAM_ANDROID_API:-24}
   local cc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android${api}-clang"
   [[ -n "$ndk" ]] || die 'set ANDROID_NDK_LATEST_HOME or ANDROID_NDK_HOME'
   [[ -x "$cc" ]] || die "missing NDK compiler: $cc"

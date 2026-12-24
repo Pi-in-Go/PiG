@@ -141,9 +141,8 @@ func TestFilesPrivacyAndConfig(t *testing.T) {
 	}
 	t.Setenv("HOME", home)
 	t.Setenv("PIG_ROAM_HOME", "")
-	t.Setenv("PIGGY_HOME", "")
 
-	t.Run("PisRoot defaults to ~/.pig-roam and honors PIG_ROAM_HOME and legacy PIGGY_HOME without touching ~/.pi/p4", func(t *testing.T) {
+	t.Run("PisRoot defaults to ~/.pig-roam and honors PIG_ROAM_HOME without touching ~/.pi/p4", func(t *testing.T) {
 		got, err := PisRoot()
 		if err != nil {
 			t.Fatal(err)
@@ -165,17 +164,6 @@ func TestFilesPrivacyAndConfig(t *testing.T) {
 		if gotCustom != custom {
 			t.Fatalf("PisRoot() with PIG_ROAM_HOME = %q, want %q", gotCustom, custom)
 		}
-		t.Setenv("PIG_ROAM_HOME", "")
-		t.Setenv("PIGGY_HOME", custom)
-		gotLegacy, err := PisRoot()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if gotLegacy != custom {
-			t.Fatalf("PisRoot() with legacy PIGGY_HOME = %q, want %q", gotLegacy, custom)
-		}
-		t.Setenv("PIGGY_HOME", "")
-		t.Setenv("PIG_ROAM_HOME", custom)
 		for _, reserved := range []string{"prompts", "skills", "uploads", "imports"} {
 			if err := os.MkdirAll(filepath.Join(custom, reserved), 0o700); err != nil {
 				t.Fatal(err)
@@ -192,7 +180,6 @@ func TestFilesPrivacyAndConfig(t *testing.T) {
 			t.Fatalf("Pis() included reserved dir or missed default: %+v", gotPis)
 		}
 		t.Setenv("PIG_ROAM_HOME", "")
-		t.Setenv("PIGGY_HOME", "")
 	})
 
 	t.Run("isPiName validates kebab/snake lowercase <=32 chars", func(t *testing.T) {

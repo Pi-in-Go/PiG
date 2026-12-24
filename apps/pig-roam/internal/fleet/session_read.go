@@ -17,6 +17,8 @@ const DefaultMaxSessionMessages = 200
 const (
 	maxSessionScanLineBytes = 4 * 1024 * 1024
 	maxToolFieldLen         = 4000
+	// A call's arguments and an edit's changes are read as JSON and as a diff, so a cut would lose them whole.
+	maxToolReadLen = 512 << 10
 )
 
 // ErrPathOutsideSessionRoots is returned when a requested session path is not inside
@@ -29,6 +31,17 @@ type SessionTokens struct {
 	Output     int `json:"output,omitempty"`
 	CacheRead  int `json:"cacheRead,omitempty"`
 	CacheWrite int `json:"cacheWrite,omitempty"`
+	// Cost is the price of each kind of token in dollars; Total is what was billed.
+	Cost *SessionCost `json:"cost,omitempty"`
+}
+
+// SessionCost is what a transcript message's request cost.
+type SessionCost struct {
+	Input      float64 `json:"input"`
+	Output     float64 `json:"output"`
+	CacheRead  float64 `json:"cacheRead"`
+	CacheWrite float64 `json:"cacheWrite"`
+	Total      float64 `json:"total"`
 }
 
 // SessionTool describes a tool invocation and its optional result inside a SessionMessage.
@@ -40,6 +53,13 @@ type SessionTool struct {
 	Status         string         `json:"status"` // done, error, pending
 	Metadata       map[string]any `json:"metadata,omitempty"`
 	ChildSessionID string         `json:"childSessionId,omitempty"`
+	// Details is what the tool tells the page beside its result.
+	Details *SessionToolDetails `json:"details,omitempty"`
+}
+
+// SessionToolDetails holds what an edit changed in its file: the lines with their numbers, a sign before each.
+type SessionToolDetails struct {
+	Diff string `json:"diff"`
 }
 
 // SessionMessage is a normalized message extracted from a PiG, Codex, DSH, or generic JSONL session.
@@ -250,14 +270,13 @@ func parseSessionReader(r io.Reader, maxMessages int) ([]SessionMessage, error) 
 				ToolCallID string          `json:"toolCallId"`
 				ToolName   string          `json:"toolName"`
 				IsError    bool            `json:"isError"`
+				Details    json.RawMessage `json:"details"`
 				Usage      struct {
-					Input      int `json:"input"`
-					Output     int `json:"output"`
-					CacheRead  int `json:"cacheRead"`
-					CacheWrite int `json:"cacheWrite"`
-					Cost       struct {
-						Total float64 `json:"total"`
-					} `json:"cost"`
+					Input      int         `json:"input"`
+					Output     int         `json:"output"`
+					CacheRead  int         `json:"cacheRead"`
+					CacheWrite int         `json:"cacheWrite"`
+					Cost       SessionCost `json:"cost"`
 				} `json:"usage"`
 			}
 			if err := json.Unmarshal(env.Message, &pm); err != nil {
@@ -273,8 +292,12 @@ func parseSessionReader(r io.Reader, maxMessages int) ([]SessionMessage, error) 
 				}
 				if pm.ToolCallID != "" {
 					if ref, ok := toolIndex[pm.ToolCallID]; ok && ref.msgIdx < len(messages) && ref.toolIdx < len(messages[ref.msgIdx].Tools) {
-						messages[ref.msgIdx].Tools[ref.toolIdx].Result = resText
-						messages[ref.msgIdx].Tools[ref.toolIdx].Status = status
+						tool := &messages[ref.msgIdx].Tools[ref.toolIdx]
+						tool.Result, tool.Status = resText, status
+						var details SessionToolDetails
+						if !pm.IsError && json.Unmarshal(pm.Details, &details) == nil && details.Diff != "" && len(details.Diff) <= maxToolReadLen {
+							tool.Details = &details
+						}
 						continue
 					}
 				}
@@ -297,9 +320,11 @@ func parseSessionReader(r io.Reader, maxMessages int) ([]SessionMessage, error) 
 					}
 				}
 				var costPtr *float64
-				if pm.Usage.Cost.Total > 0 {
-					c := pm.Usage.Cost.Total
-					costPtr = &c
+				if cost := pm.Usage.Cost; cost.Total > 0 {
+					costPtr = &cost.Total
+					if toks != nil {
+						toks.Cost = &cost
+					}
 				}
 				msg := SessionMessage{
 					ID:        nextID(env.ID),
@@ -538,7 +563,7 @@ func parsePiGContent(raw json.RawMessage) (text string, thinking string, tools [
 			tools = append(tools, SessionTool{
 				ID:     b.ID,
 				Name:   b.Name,
-				Args:   truncateField(args, maxToolFieldLen),
+				Args:   truncateField(args, maxToolReadLen),
 				Status: "pending",
 			})
 		}

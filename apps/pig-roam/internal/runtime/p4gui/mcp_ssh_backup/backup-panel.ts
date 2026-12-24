@@ -2,7 +2,7 @@
 // GET/PUT/DELETE /api/backup/settings, GET /api/backup/sessions,
 // GET /api/backup/export, POST /api/backup/import, GET /api/p4/backup/commands.
 
-import { renderRestoreCard } from "./backup-restore-card.ts";
+import { renderRestoreCard, type BackupImported } from "./backup-restore-card.ts";
 import { backupMessages } from "./messages.ts";
 import { btn, el, errorMessageOf, formatTimestamp, inputEl, isAuthDeniedError, keepFocus, replaceAll, selectEl, type ShellLike } from "./types.ts";
 
@@ -205,7 +205,7 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
 
   const importBundle = async (rawJson: string) => {
     if (!shell.apiFetch) throw new Error("Shell API unavailable.");
-    return await shell.apiFetch<{ ok: boolean; importedKeys?: string[] }>("/api/backup/import", {
+    return await shell.apiFetch<BackupImported>("/api/backup/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: rawJson,
@@ -250,7 +250,8 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.checked = Boolean(settings.enabled);
-      cb.disabled = !canManage || saving;
+      // Nothing uploads yet, so it can only be turned off, as upstream has it.
+      cb.disabled = !canManage || saving || !settings.enabled;
       cb.setAttribute("data-backup-enabled-toggle", "");
       cb.addEventListener("change", () => void updateEnabled(cb.checked));
       toggleRow.append(el("span", "pmsb-label", backupMessages.enabled), cb);
@@ -287,6 +288,7 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
       const policyNote = el("p", "pmsb-muted", backupMessages.placedPathNote);
       policyNote.setAttribute("data-backup-policy-note", "");
       const placedNodes: Node[] = [el("h4", "pmsb-heading", backupMessages.where), toggleRow];
+      if (!settings.enabled) placedNodes.push(el("p", "pmsb-muted", backupMessages.enabledSoon));
       if (errorEl) placedNodes.unshift(errorEl);
       if (settings.target?.settings?.path) {
         const placed = el(

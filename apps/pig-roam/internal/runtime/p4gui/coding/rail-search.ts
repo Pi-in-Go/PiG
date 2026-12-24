@@ -5,7 +5,6 @@ import { MSG } from "./types.ts";
 
 export interface RailSearchOptions {
   narrow?: boolean;
-  active?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }
@@ -16,7 +15,6 @@ export function renderRailSearch(opts: RailSearchOptions): HTMLButtonElement {
     attrs: {
       type: "button",
       "aria-label": MSG.search,
-      "aria-pressed": opts.active !== undefined ? String(opts.active) : undefined,
       ...(opts.disabled ? { disabled: true } : {}),
     },
     dataset: { codingSearch: "" },
@@ -38,7 +36,6 @@ export function renderRailSearchIcon(opts: Omit<RailSearchOptions, "narrow">): H
     icon: "search",
     label: MSG.search,
     className: "pgc-compact-action",
-    pressed: opts.active,
     disabled: opts.disabled,
     attrs: { "data-coding-search": "" },
     onClick: () => {

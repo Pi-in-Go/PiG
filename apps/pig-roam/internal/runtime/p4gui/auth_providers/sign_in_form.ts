@@ -3,6 +3,7 @@
 
 import type { AuthProvidersApi } from "./api_client.ts";
 import { authMessages } from "./messages.ts";
+import { actionRow, confirmSheet, errorLine, ICONS, lineIcon, rowHeading, rowList, rowNote } from "./setup_rows.ts";
 import {
   btn,
   el,
@@ -501,63 +502,83 @@ export function renderSignInForm(container: HTMLElement, opts: SignInFormOptions
  * Renders the caller's own sign-ins list over GET/DELETE /api/me/sign-ins.
  * Fails closed on 401/403 (clears rows immediately and renders auth denial notice).
  */
+/** Every browser and device signed in as this person (upstream chrome/me-sign-ins.tsx). */
 export function renderMySignInsPanel(container: HTMLElement, api: AuthProvidersApi): () => void {
+  const t = authMessages;
   let rows: readonly MySignInItem[] = [];
   let ownSignIn = "";
   let loading = true;
   let errorMsg = "";
   let authDenied = false;
   let statusMsg = "";
+  let next = "";
   let disposed = false;
+  let asking: { close(): void } | undefined;
   const revoking = new Set<string>();
+
+  const time = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const day = (at: number) => new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" });
+  const nameOf = (row: MySignInItem) => row.label || t.aBrowser;
+
+  const signInRow = (row: MySignInItem, own: boolean): HTMLElement => {
+    const li = el("div", "gap-line");
+    li.setAttribute("data-sign-in-id", row.id);
+    const info = el("span", "gap-line-label");
+    const via = row.via || row.provider;
+    const facts = [
+      ...(own || !row.lastUsed ? [] : [t.lastUsed(time(row.lastUsed))]),
+      ...(row.created ? [via ? t.signedInWith(day(row.created), via) : t.signedIn(day(row.created))] : []),
+    ];
+    info.append(el("span", "", nameOf(row)), el("span", "gap-line-description", facts.join(" · ")));
+    li.append(info);
+    // This browser signs out by the page's own Sign out.
+    if (own) return li;
+    const out = btn("", "gap-icon-btn", () => {
+      asking = confirmSheet({
+        title: t.signOutOfAsk(nameOf(row)),
+        text: t.signOutOfWhat(time(row.lastUsed)),
+        act: t.signOut,
+        attrs: { "data-sign-in-revoke-confirm": row.id },
+        run: async () => void revoke(row),
+      });
+    });
+    out.append(lineIcon(ICONS.signOut));
+    out.title = t.signOutOf(nameOf(row));
+    out.setAttribute("aria-label", out.title);
+    out.setAttribute("data-sign-in-revoke", row.id);
+    out.disabled = revoking.has(row.id);
+    li.append(out);
+    return li;
+  };
 
   const paint = () => {
     if (disposed) return;
-    const root = el("div", "gap-section");
+    const root = el("div", "gap-section gap-page");
     root.setAttribute("data-auth-sign-ins", "");
-
-    const head = el("div", "gap-head");
-    head.appendChild(el("h3", "gap-title", authMessages.signInsTitle));
-    const refreshBtn = btn("Refresh", "gap-btn gap-btn-quiet", () => void load());
-    refreshBtn.disabled = loading;
-    head.appendChild(refreshBtn);
-    root.appendChild(head);
-
-    if (loading) {
-      root.appendChild(el("p", "gap-muted", authMessages.working));
+    if (loading && !rows.length) {
+      root.append(rowNote(t.working));
     } else if (authDenied) {
-      const denied = el("p", "gap-error", errorMsg || authMessages.authDenied);
+      const denied = errorLine(errorMsg || t.authDenied);
       denied.setAttribute("data-auth-denied", "");
-      root.appendChild(denied);
-    } else if (errorMsg) {
-      const errEl = el("p", "gap-error", errorMsg);
-      errEl.setAttribute("data-auth-error", "");
-      root.appendChild(errEl);
-    } else if (rows.length === 0) {
-      root.appendChild(el("p", "gap-muted", authMessages.noSignIns));
-    }
-    if (!loading && !authDenied && rows.length > 0) {
-      const list = el("ul", "gap-row-list");
-      for (const row of rows) {
-        const li = el("li", "gap-row");
-        li.setAttribute("data-sign-in-id", row.id);
-        const info = el("div", "gap-row-info");
-        const title = row.id === ownSignIn ? `${row.label} (${authMessages.thisSession})` : row.label;
-        info.appendChild(el("span", "gap-row-label", title));
-        info.appendChild(el("span", "gap-muted", `${row.via || row.provider} · ${row.kind}`));
-        const revokeBtn = btn(authMessages.revoke, "gap-btn gap-btn-quiet", () => void revoke(row.id));
-        revokeBtn.setAttribute("data-sign-in-revoke", row.id);
-        revokeBtn.disabled = revoking.has(row.id);
-        li.append(info, revokeBtn);
-        list.appendChild(li);
+      root.append(denied);
+    } else {
+      if (errorMsg) {
+        const line = errorLine(errorMsg);
+        line.setAttribute("data-auth-error", "");
+        root.append(line);
       }
-      root.appendChild(list);
+      const here = rows.find((row) => row.id === ownSignIn);
+      const others = rows.filter((row) => row !== here);
+      if (rows.length) root.append(rowNote(t.signInsHint));
+      if (here) root.append(rowHeading(t.thisBrowser), rowList(signInRow(here, true)));
+      if (rows.length || !errorMsg) {
+        root.append(rowHeading(t.otherSignIns), others.length ? rowList(...others.map((row) => signInRow(row, false))) : rowNote(t.noSignIns));
+      }
+      if (next) root.append(actionRow({ label: t.loadMore, disabled: loading, onChoose: () => void load(), attrs: { "data-sign-ins-more": "" } }));
     }
-
-    if (statusMsg) {
-      root.appendChild(el("p", "gap-ok", statusMsg));
-    }
-
+    const status = el("p", "gap-visually-hidden", statusMsg);
+    status.setAttribute("role", "status");
+    root.append(status);
     replaceAll(container, root);
   };
 
@@ -567,34 +588,38 @@ export function renderMySignInsPanel(container: HTMLElement, api: AuthProvidersA
     statusMsg = "";
     paint();
     try {
-      const page = await api.listMySignIns(50);
+      const page = await api.listMySignIns(50, next || undefined);
       if (disposed) return;
-      rows = Array.isArray(page?.rows) ? page.rows : [];
-      ownSignIn = page?.ownSignIn || "";
+      rows = [...rows, ...(Array.isArray(page?.rows) ? page.rows : [])];
+      ownSignIn = page?.ownSignIn || ownSignIn;
+      next = page?.moreAfter ? page.next || "" : "";
       authDenied = false;
     } catch (err) {
       if (disposed) return;
-      rows = [];
-      ownSignIn = "";
       authDenied = isAuthRefusal(err);
-      errorMsg = errorTextOf(err, authMessages.failed);
+      if (authDenied) rows = [];
+      errorMsg = errorTextOf(err, t.failed);
     } finally {
       loading = false;
       paint();
     }
   };
 
-  const revoke = async (id: string) => {
+  const revoke = async (row: MySignInItem) => {
+    const { id } = row;
     if (revoking.has(id)) return;
     revoking.add(id);
     errorMsg = "";
     statusMsg = "";
     paint();
+    let after = id;
     try {
       await api.revokeMySignIn(id);
       if (disposed) return;
-      statusMsg = authMessages.revoked;
-      rows = rows.filter((r) => r.id !== id);
+      statusMsg = t.signedOut(nameOf(row));
+      const at = rows.findIndex((each) => each.id === id);
+      rows = rows.filter((each) => each.id !== id);
+      after = rows.slice(at).find((each) => each.id !== ownSignIn)?.id ?? "";
     } catch (err) {
       if (disposed) return;
       if (isAuthRefusal(err)) {
@@ -602,15 +627,21 @@ export function renderMySignInsPanel(container: HTMLElement, api: AuthProvidersA
         ownSignIn = "";
         authDenied = true;
       }
-      errorMsg = errorTextOf(err, authMessages.failed);
+      errorMsg = errorTextOf(err, t.failed);
     } finally {
       revoking.delete(id);
       paint();
+      // The row that had the focus may be gone: the next one takes it.
+      if (!disposed) {
+        const buttons = Array.from(container.querySelectorAll<HTMLElement>("[data-sign-in-revoke]"));
+        buttons.find((each) => each.getAttribute("data-sign-in-revoke") === after)?.focus();
+      }
     }
   };
 
   void load();
   return () => {
     disposed = true;
+    asking?.close();
   };
 }

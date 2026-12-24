@@ -64,6 +64,16 @@ func (r *Runtime) ControlPluginsSnapshot() ControlPluginsSnapshot {
 			failures = f
 		}
 	}
+	// The server builds every part and runs the server parts, so it is the host of what it knows to have failed.
+	failed := []base.FailedPlugin{}
+	for _, p := range st.Plugins {
+		if p.Status == "error" && p.Error != "" {
+			failed = append(failed, base.FailedPlugin{Plugin: base.PluginPath(p.Name), Lines: strings.Split(p.Error, "\n")})
+		}
+	}
+	if len(failed) > 0 {
+		failures = append([]base.HostFailures{{Host: base.RunningHost{Kind: "server"}, Failed: failed}}, failures...)
+	}
 	problems := []base.ProblemRow{}
 	if r != nil {
 		if sr := r.BaseRuntime(); sr != nil && sr.Plugins.Discovery != nil {
@@ -102,6 +112,7 @@ type ManagedThingRow struct {
 	Fixed       bool   `json:"fixed,omitempty"`
 	OnlyHere    bool   `json:"onlyHere"`
 	Pinned      bool   `json:"pinned"`
+	App         bool   `json:"app,omitempty"` // stands for an app's page; Home's floor and the sidebar list apps apart
 }
 
 // ManagedThingsSnapshot is the workspace-scoped managed things listing.
@@ -188,6 +199,7 @@ func (r *Runtime) ListManagedThings(caller things.Caller, workspaceID string) (M
 			Hidden:      hasLive && lr.Hidden,
 			OnlyHere:    m.OnlyHere,
 			Pinned:      wt.Pinned,
+			App:         isAppSurfaceKind(m.Kind),
 		}
 		if !m.Here {
 			row.From = "PiG Roam"

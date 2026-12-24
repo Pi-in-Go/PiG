@@ -1,6 +1,8 @@
 // Port of apps/p4/plugins/transcript/stand-ins/timeline.tsx
 // Accessible multi-open accordion timeline for the Steps view.
 
+import { createIcon } from "../icon.ts";
+
 export type TimelineStatus = "done" | "running" | "failed";
 
 export interface TimelineRootHandle {
@@ -15,6 +17,8 @@ export interface TimelineItemOptions {
 	readonly icon: Node;
 	readonly title: Node;
 	readonly description?: string;
+	/** What stays at the end of the title's line: how it failed, how long it took. */
+	readonly end?: Node;
 	readonly defaultOpen?: boolean;
 	readonly panelContent: Node;
 }
@@ -105,9 +109,11 @@ export function createTimelineItem(
 	desc.className = "pg-tr-tl-desc";
 
 	const chevron = document.createElement("span");
-	chevron.setAttribute("aria-hidden", "true");
-	chevron.textContent = open ? "▾" : "▸";
-	trigger.append(words, chevron);
+	chevron.className = "pg-tr-tl-chevron";
+	chevron.append(createIcon("down"));
+	const end = document.createElement("span");
+	end.className = "pg-tr-tl-end";
+	trigger.append(words, end, chevron);
 
 	header.append(iconWrap, trigger);
 
@@ -128,14 +134,15 @@ export function createTimelineItem(
 		} else {
 			desc.remove();
 		}
+		end.replaceChildren(...(item.end ? [item.end] : []));
 		if (panel.childNodes[0] !== item.panelContent) panel.replaceChildren(item.panelContent);
 	};
 	update(opts);
 
 	const setOpen = (next: boolean) => {
+		if (open === next) return;
 		open = next;
 		trigger.setAttribute("aria-expanded", open ? "true" : "false");
-		chevron.textContent = open ? "▾" : "▸";
 		panel.hidden = !open;
 		onToggle?.(open);
 	};

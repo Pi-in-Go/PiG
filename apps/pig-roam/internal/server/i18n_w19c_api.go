@@ -236,3 +236,18 @@ func (s *Server) handleI18nResolve(w http.ResponseWriter, r *http.Request) {
 		"resolved":  resolved,
 	})
 }
+
+// handleI18nPage serves GET /api/i18n/page?locale=<tag> (AudienceSignedIn): what the page shows for its English words.
+func (s *Server) handleI18nPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	resolved, ok := i18n.ResolveLocale(r.URL.Query().Get("locale"))
+	if !ok {
+		writeJSONError(w, http.StatusNotFound, "unknown translation locale")
+		return
+	}
+	words, _ := i18n.PageWords(resolved)
+	writeJSON(w, http.StatusOK, map[string]any{"locale": resolved, "words": words})
+}

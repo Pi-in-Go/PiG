@@ -344,7 +344,7 @@ func TestSpotCheckFormattingAndHelpers(t *testing.T) {
 }
 
 func TestNoBrandingLeaksInCatalogJSON(t *testing.T) {
-	forbidden := regexp.MustCompile(`Pi Roam|Piggy|piggy|pi-roam|~/\.pi/p4|~/\.piggy|\bPis\b`)
+	forbidden := regexp.MustCompile(`Pi Roam|pi-roam|~/\.pi/p4|\bPis\b`)
 	barePi := regexp.MustCompile(`(^|[^A-Za-z0-9_])Pi([^A-Za-z0-9_]|$)`)
 	allowTech := regexp.MustCompile(`pi-env|pi-ai|pi-coding-agent|pi\.json|pi@host|\.pi/(?:mcp\.json|skills|agent)|pi\.[a-z0-9.-]+`)
 

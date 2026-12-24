@@ -67,6 +67,29 @@ describe("terminals pane upkeep", () => {
     } finally { t.done(); }
   });
 
+  test("the list goes and comes back as the window crosses the narrow width", async () => {
+    const was = globalThis.matchMedia;
+    const listeners = new Set();
+    let narrow = false;
+    globalThis.matchMedia = (query) => ({
+      get matches() { return query === "(width < 48rem)" && narrow; },
+      addEventListener: (_, call) => { if (query === "(width < 48rem)") listeners.add(call); },
+      removeEventListener: (_, call) => listeners.delete(call),
+    });
+    const t = await twoTerminals({ narrow: undefined });
+    try {
+      for (narrow of [true, false]) {
+        for (const call of listeners) call();
+        expect(t.$("[data-terminals-list]") === null).toBe(narrow);
+        expect(t.$("[data-terminals-switcher]") === null).toBe(!narrow);
+      }
+    } finally {
+      t.done();
+      globalThis.matchMedia = was;
+    }
+    expect(listeners.size).toBe(0);
+  });
+
   test("a narrow pane keeps its open switcher and the focus inside it", async () => {
     const t = await twoTerminals({ narrow: true });
     try {

@@ -79,7 +79,7 @@ describe("answer-markdown & answer-chips", () => {
 		expect(copyBtn).not.toBeNull();
 		copyBtn.click();
 		expect(copied).toEqual(["const x = 1;"]);
-		expect(copyBtn.textContent).toBe("Copied");
+		expect(copyBtn.getAttribute("aria-label")).toBe("Copied");
 
 		// Path chip upgrades live when resolved
 		resolvedPath = { id: "f1", label: "app.ts", type: "file", subject: "file:src/app.ts" };
@@ -116,33 +116,24 @@ describe("transcript rows", () => {
 		expect(panel.textContent).toBe("Checking files first");
 	});
 
-	test("step row toggles detail, displays failure extra, and fires onOpenSteps", () => {
+	test("step row displays its failure and opens beside the chat, or under itself where nothing can", () => {
 		const opened = [];
-		const el = renderStepRow(
-			{
-				toolCall: "tc-1",
-				name: "bash",
-				kind: "call",
-				args: { command: "go test ./..." },
-				error: "exit status 1",
-				status: "error",
-			},
-			{
-				session: "s1",
-				conversation: "c1",
-				detail: 2,
-				busy: false,
-				onOpenSteps: (spot) => opened.push(spot),
-			},
-		);
+		const call = {
+			toolCall: "tc-1", name: "bash", kind: "call", args: { command: "go test ./..." }, error: "exit status 1", status: "error",
+		};
+		const ctx = { session: "s1", conversation: "c1", detail: 2, busy: false };
+		const el = renderStepRow(call, { ...ctx, onOpenSteps: (spot) => opened.push(spot) });
 		const btn = el.querySelector("[data-transcript-step-row]");
 		expect(btn.dataset.status).toBe("error");
 		expect(btn.textContent).toContain("Failed");
 		btn.click();
 		expect(opened[0]).toMatchObject({ conversation: "c1", run: "tc-1", step: "tc-1" });
 		expect(opened[0].steps[0].call.error).toBe("exit status 1");
-		expect(btn.getAttribute("aria-expanded")).toBe("true");
-		expect(el.querySelector("[data-step-detail]").textContent).toContain("exit status 1");
+		expect(el.querySelector("[data-step-detail]")).toBeNull();
+		const alone = renderStepRow(call, ctx);
+		alone.querySelector("[data-transcript-step-row]").click();
+		expect(alone.querySelector("[data-transcript-step-row]").getAttribute("aria-expanded")).toBe("true");
+		expect(alone.querySelector("[data-step-detail]").textContent).toContain("exit status 1");
 	});
 
 	test("marker, nested, results, and generic row-view render expected states", () => {
@@ -602,7 +593,7 @@ describe("session-view & written-in", () => {
 		expect(view.listEl.querySelector("[data-transcript-thought-row]").getAttribute("aria-expanded")).toBe("true");
 		expect(view.listEl.querySelector("[data-transcript-activity]")).toBeNull();
 		view.listEl.querySelector("[data-transcript-step-row]").click();
-		expect(view.listEl.querySelector("[data-step-detail]").textContent).toContain("permission denied");
+		expect(opened[1]).toMatchObject({ run: "tool", step: "tool" });
 		view.dispose();
 	});
 
@@ -786,6 +777,13 @@ describe("session-view & written-in", () => {
 			},
 		};
 
+		const [fromAgent] = chatMessagesToRows([
+			{ id: "m0", role: "user", content: "Is main green?", sender: { session: "7", name: "Builder" } },
+		]);
+		expect(fromAgent.entry.senderName).toBe("Builder");
+		const fromAgentRow = renderRow(fromAgent);
+		expect(fromAgentRow.getAttribute("aria-label")).toBe("Builder");
+		expect(fromAgentRow.textContent).toContain("Is main green?");
 		const rowsPreview = chatMessagesToRows(
 			[
 				{ id: "c1", kind: "compaction", role: "system", content: "saved tokens" },
@@ -1025,8 +1023,8 @@ describe("post-v1.10.0 UX upgrades", () => {
 		expect(firstRow.querySelector("[data-transcript-note]").textContent).toBe("Queued (steer)");
 		const actions = firstRow.querySelector("[data-transcript-actions]");
 		expect(actions).not.toBeNull();
-		expect(actions.querySelector('[data-transcript-action="edit"]').textContent).toBe("Edit");
-		expect(actions.querySelector('[data-transcript-action="cancel"]').textContent).toBe("Cancel");
+		expect(actions.querySelector('[data-transcript-action="edit"]').getAttribute("aria-label")).toBe("Edit");
+		expect(actions.querySelector('[data-transcript-action="cancel"]').getAttribute("aria-label")).toBe("Cancel");
 
 		// Edit puts text back in composer before any existing draft
 		sv.composer.textarea.value = "existing draft";
@@ -1377,7 +1375,8 @@ describe("post-v1.10.0 UX upgrades", () => {
 		const actBtn = sessEl.querySelector("[data-transcript-activity]");
 		expect(actBtn).not.toBeNull();
 		actBtn.click();
-		expect(stepsEl.querySelector("[data-transcript-steps]").textContent).toContain("bash");
+		expect(stepsEl.querySelector("[data-transcript-steps]").textContent).toContain("Ran a commandlisting");
+		expect(actBtn.getAttribute("aria-expanded")).toBe("true");
 
 		// Clicking compaction marker fetches entries and renders summary in MarkerSheet
 		const markerBtn = sessEl.querySelector('[data-marker-open="compaction"]');

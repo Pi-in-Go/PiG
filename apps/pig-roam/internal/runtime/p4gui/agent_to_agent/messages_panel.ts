@@ -90,6 +90,12 @@ export function createMessagesPanel(
     const body = el("p", "ga2a-msg-body", m.body);
     const meta = el("span", "ga2a-mono ga2a-muted", `${m.exchangeId} · ${m.createdAt}`);
     li.append(top, body, meta);
+    if (m.status !== "stopped" && (m.delivery === "queued" || m.delivery === "failed")) {
+      const failed = m.delivery === "failed";
+      const state = el("p", failed ? "ga2a-error" : "ga2a-muted", failed ? msg.deliveryFailed(m.error ?? "") : msg.deliveryQueued);
+      state.setAttribute("data-ga2a-delivery", m.delivery);
+      li.append(state);
+    }
 
     if (m.status !== "stopped") {
       const isBusy = busyExchange === m.exchangeId;

@@ -19,7 +19,7 @@ const must = (ok, invariant) => {
 };
 
 test("Markdown grown by any pieces equals the same text rendered at once", () => {
-	const pieces = ["\n", "\r\n", "a", "`", "```", "```ts x\n", "**", "- i", "1. n", "# h", "> q", "|", "| - |", "[l](/u)", " "];
+	const pieces = ["\n", "\r\n", "a", "`", "```", "```ts x\n", "**", "- i", "1. n", "# h", "> q", "|", "| - |", "[l](/u)", " ", "  - j", "---", "|a|\n|-|", "- [ ] t\n"];
 	const depth = 4;
 	let texts = 0;
 	const grow = (path) => {

@@ -48,7 +48,7 @@ func TestThingsGUIRegisteredAndEmbedded(t *testing.T) {
 		t.Fatal("missing embedded styles.css")
 	}
 	panelTS := found.Files["panel.ts"]
-	if !strings.Contains(panelTS, `pluginAssetUrl("@pig-roam/gui-things", "styles.css")`) && !strings.Contains(panelTS, `pluginAssetUrl("@piggy/gui-things", "styles.css")`) {
+	if !strings.Contains(panelTS, `pluginAssetUrl("@pig-roam/gui-things", "styles.css")`) {
 		t.Error("panel.ts does not load styles.css via pluginAssetUrl")
 	}
 	if err := SeedP4GUIPlugins(filepath.Join(t.TempDir(), "builtin")); err != nil {

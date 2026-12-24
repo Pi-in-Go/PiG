@@ -1,4 +1,4 @@
-// Zero-dependency DOM & Shell mock harness for Piggy GUI unit tests (strict #30 CSP).
+// Zero-dependency DOM & Shell mock harness for PiG Roam GUI unit tests (strict #30 CSP).
 // Runs cleanly under both `bun test` and `node --test`.
 
 class MockClassList {
@@ -314,6 +314,9 @@ export function createTestDOM() {
     head: null,
     body: null,
     createElement(tag) {
+      return new MockElement(tag, doc);
+    },
+    createElementNS(_ns, tag) {
       return new MockElement(tag, doc);
     },
     createTextNode(txt) {

@@ -1,5 +1,6 @@
 // Server API adapter bridging PiGRoamShell.apiFetch/fetchResponse to FilesClient, Mentions, and Prompt APIs.
 // Verified endpoints against internal/server/{server,files_download,slice6_api,slice7_api}.go:
+// - GET /api/files/top -> FilesTop
 // - GET /api/files/entries, /api/files/info, /api/files/page -> FilesPage, FileEntry, PagePart
 // - GET /api/workspace/file -> { path, content, size, truncated, binary } (400/403/404)
 // - GET/HEAD /api/workspace/file/download -> attachment bytes with inert MIME + nosniff + sandbox CSP
@@ -19,6 +20,7 @@ import type {
   FilesClient,
   FilesCursor,
   FilesPage,
+  FilesTop,
   MentionItem,
   PagePart,
   PreferencesDocResponse,
@@ -27,7 +29,7 @@ import type {
   TwoSwitches,
   WorkspacePromptSourcesResponse,
 } from "./types.ts";
-import { baseNameOf, workspaceDownloadUrl } from "./types.ts";
+import { baseNameOf, folderOf, isFullPath, pathWithin, workspaceDownloadUrl } from "./types.ts";
 
 export interface PlacedMentionPayload {
   readonly type: string;
@@ -82,6 +84,20 @@ export function createShellFilesClient(shell: ShellLike, cwdOverride?: string): 
     throw new Error("API client unavailable");
   };
 
+  /**
+   * The folder a request names, and the path below it. A path outside the workspace's folder is asked about from its
+   * own folder: whether that one opens is the server's rule, the same as for any workspace.
+   */
+  const placeOf = (path: string, isFolder = false): { cwd: string; path: string; prefix: string } => {
+    const root = cwd().replace(/\/+$/, "");
+    const rel = pathWithin(root, path);
+    if (!isFullPath(rel)) return { cwd: cwd(), path: rel, prefix: "" };
+    const at = isFolder ? path : folderOf(path);
+    return { cwd: at.endsWith(":") ? `${at}/` : at, path: isFolder ? "" : baseNameOf(path), prefix: at };
+  };
+  const named = <T extends { readonly path: string }>(entry: T, prefix: string): T =>
+    prefix ? { ...entry, path: prefix.endsWith("/") ? `${prefix}${entry.path}` : `${prefix}/${entry.path}` } : entry;
+
   const relativizeDir = (rawDir?: string): string => {
     const clean = String(rawDir ?? "").trim();
     if (!clean || clean === ".") return "";
@@ -93,52 +109,58 @@ export function createShellFilesClient(shell: ShellLike, cwdOverride?: string): 
     return clean;
   };
 
-  const paramsFor = (path?: string) => {
+  const paramsFor = (at: { readonly cwd: string; readonly path?: string }) => {
     const params = new URLSearchParams();
-    if (path !== undefined) params.set("path", path);
-    if (cwd()) params.set("cwd", cwd());
+    if (at.path !== undefined) params.set("path", at.path);
+    if (at.cwd) params.set("cwd", at.cwd);
     return params;
   };
 
   return {
+    top(signal) {
+      return api<FilesTop>(`/api/files/top?${paramsFor({ cwd: cwd() })}`, { signal });
+    },
     async home() {
       return cwd() || ".";
     },
-    info(path, signal) {
-      return api<FileEntry>(`/api/files/info?${paramsFor(path)}`, { signal });
+    async info(path, signal) {
+      const at = placeOf(path);
+      return named(await api<FileEntry>(`/api/files/info?${paramsFor(at)}`, { signal }), at.prefix);
     },
-    entries(dir: string, after?: FilesCursor, signal?: AbortSignal) {
-      const params = paramsFor();
-      const rel = relativizeDir(dir);
-      if (rel) params.set("dir", rel);
+    async entries(dir: string, after?: FilesCursor, signal?: AbortSignal) {
+      const at = placeOf(relativizeDir(dir), true);
+      const params = paramsFor({ cwd: at.cwd });
+      if (at.path) params.set("dir", at.path);
       if (after) {
         params.set("after", after.name);
         params.set("folder", String(after.folder));
       }
-      return api<FilesPage>(`/api/files/entries?${params}`, { signal });
+      const page = await api<FilesPage>(`/api/files/entries?${params}`, { signal });
+      return at.prefix ? { ...page, entries: page.entries.map((entry) => named(entry, at.prefix)) } : page;
     },
     async read(path, signal) {
-      const params = new URLSearchParams({ path });
-      if (cwd()) params.set("cwd", cwd());
       const preview = await api<{
         path?: string;
         content?: string;
         size?: number;
         truncated?: boolean;
         binary?: boolean;
-      }>(`/api/workspace/file?${params.toString()}`, { signal });
-      if (preview?.binary) return { kind: "binary" };
+      }>(`/api/workspace/file?${paramsFor(placeOf(path))}`, { signal });
+      // Of a file longer than the server gives as text there is only the start: like one that is no text, it isn't shown.
+      if (preview?.binary || preview?.truncated) return { kind: "binary" };
       return { kind: "text", text: String(preview?.content ?? "") };
     },
     async downloadUrl(path) {
-      return workspaceDownloadUrl(path, cwd() || undefined);
+      const at = placeOf(path);
+      return workspaceDownloadUrl(at.path, at.cwd || undefined);
     },
     page(path, signal) {
-      return api<PagePart>(`/api/files/page?${paramsFor(path)}`, { signal });
+      return api<PagePart>(`/api/files/page?${paramsFor(placeOf(path))}`, { signal });
     },
     async blob(path, signal) {
       if (!shell.fetchResponse) throw new Error("Download unavailable");
-      const response = await shell.fetchResponse(workspaceDownloadUrl(path, cwd()), { signal });
+      const at = placeOf(path);
+      const response = await shell.fetchResponse(workspaceDownloadUrl(at.path, at.cwd), { signal });
       if (!response.ok) throw new Error(`Download failed (HTTP ${response.status})`);
       return response.blob();
     },
@@ -274,6 +296,10 @@ export async function fetchPromptContext(shell: ShellLike, cwdOverride?: string)
     skills: Array.isArray(res?.skills) ? res.skills : [],
     skippedSkillCount: Number(res?.skippedSkills ?? 0),
     templates: Array.isArray(res?.templates) ? res.templates : [],
+    untrusted: {
+      skills: Array.isArray(res?.untrusted?.skills) ? res.untrusted.skills : [],
+      templates: Array.isArray(res?.untrusted?.templates) ? res.untrusted.templates : [],
+    },
   };
 }
 

@@ -5,6 +5,9 @@ package main
 import (
 	"encoding/json"
 	"image/color"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -229,7 +232,7 @@ func TestHostBridgeSessionHandshakeAndPreloadSecurity(t *testing.T) {
 		ControlsRight: 138,
 		ViewportWidth: 1200,
 	})
-	if tbMsg.Values.Insets.Right != 138 || len(tbMsg.Values.Regions) != 1 {
+	if tbMsg.Values.Insets.Right != 0 || *tbMsg.Values.TitlebarAreaInsetRight != 138 || len(tbMsg.Values.Regions) != 1 {
 		t.Fatalf("unexpected non-fullscreen titlebar values: %+v", tbMsg.Values)
 	}
 	fsMsg := sess.resizeAndSnapshot(true, 1440)
@@ -242,7 +245,7 @@ func TestHostBridgeSessionHandshakeAndPreloadSecurity(t *testing.T) {
 		t.Fatalf("expected fullscreen titlebar event to stay zeroed, got %+v", fsTB.Values)
 	}
 	restoredMsg := sess.resizeAndSnapshot(false, 1000)
-	if restoredMsg.Values.Insets.Right != 138 || restoredMsg.Values.TitlebarArea.Width != 862 {
+	if *restoredMsg.Values.TitlebarAreaInsetRight != 138 || restoredMsg.Values.TitlebarArea.Width != 862 {
 		t.Fatalf("expected restored non-fullscreen insets & resized width 862, got %+v", restoredMsg.Values)
 	}
 	if len(restoredMsg.Values.Regions) != 1 || restoredMsg.Values.Regions[0].X != 862 {
@@ -319,7 +322,7 @@ func TestDesktopThemeAndTitleBarValuesHelpers(t *testing.T) {
 		ControlsRight: 0,
 		ViewportWidth: 1200,
 	})
-	if vals.Insets.Top != 42 || vals.Insets.Left != 78 || vals.Insets.Right != 12 {
+	if vals.Insets.Top != 42 || vals.Insets.Left != 0 || vals.Insets.Right != 0 {
 		t.Fatalf("unexpected insets: %+v", vals.Insets)
 	}
 	if vals.TitlebarArea.X != 78 || vals.TitlebarArea.Width != 1110 || vals.TitlebarArea.Height != 42 {
@@ -364,7 +367,7 @@ func TestDesktopThemeAndTitleBarValuesHelpers(t *testing.T) {
 		Bottom:        42,
 		ViewportWidth: 1000,
 	})
-	if winLive.TitlebarArea.X != 0 || winLive.TitlebarArea.Width != 862 || winLive.Insets.Right != 138 {
+	if winLive.TitlebarArea.X != 0 || winLive.TitlebarArea.Width != 862 || winLive.Insets.Right != 0 {
 		t.Fatalf("windows live values = %+v", winLive)
 	}
 	if winLive.TitlebarAreaInsetRight == nil || *winLive.TitlebarAreaInsetRight != 138 {
@@ -378,5 +381,64 @@ func TestDesktopThemeAndTitleBarValuesHelpers(t *testing.T) {
 	}
 	if browserDefault.TitlebarAreaInsetRight != nil || len(browserDefault.Regions) != 0 {
 		t.Fatalf("browser default unexpected inset/regions: %+v", browserDefault)
+	}
+}
+
+// macOS as it is: each time the source is set it reports a change, before the call returns.
+type reportingTheme struct {
+	source  mygo.ThemeSource
+	sets    int
+	changed func()
+}
+
+func (r *reportingTheme) Source() mygo.ThemeSource { return r.source }
+func (r *reportingTheme) SetSource(s mygo.ThemeSource) {
+	r.source = s
+	if r.sets++; r.sets < 100 {
+		r.changed()
+	}
+}
+
+func TestAChangeOfThemeIsNotAnsweredWithItself(t *testing.T) {
+	theme := &reportingTheme{source: mygo.ThemeLight}
+	theme.changed = func() { setThemeSource(theme, mygo.ThemeSystem) }
+	setThemeSource(theme, mygo.ThemeSystem)
+	if theme.source != mygo.ThemeSystem || theme.sets != 1 {
+		t.Fatalf("source %q set %d times, want system once", theme.source, theme.sets)
+	}
+}
+
+func TestTheAppsOwnRequestsCarryItsSignIn(t *testing.T) {
+	var got string
+	ts := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + r.Header.Get("Authorization") + " " + string(body)
+	}))
+	defer ts.Close()
+	token := "id.secret"
+	for want, tok := range map[string]*string{"POST Bearer id.secret {}": &token, "POST  {}": nil} {
+		res, err := postAsApp(ts.URL, tok, []byte("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if got != want {
+			t.Errorf("the server got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestSignInScriptKeepsTheSignInToTheAppsOwnPage(t *testing.T) {
+	script := signInScript("http://127.0.0.1:4242", `a"b</script>`)
+	for _, want := range []string{
+		`window.location.origin !== "http://127.0.0.1:4242"`, `window.top !== window`, `sessionStorage.getItem("pig-roam.app")`,
+		`localStorage.setItem("p4.sign-in", "a\"b\u003c/script\u003e")`,
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("no %s in %s", want, script)
+		}
+	}
+	if strings.Index(script, "sessionStorage.getItem") > strings.Index(script, "localStorage.setItem") {
+		t.Error("the window is signed in before it is asked whether it was")
 	}
 }

@@ -208,6 +208,53 @@ describe("files_prompt GUI components", () => {
     expect(pickedFile).toBe("/home/user/README.md");
   });
 
+  test("switching a Markdown file keeps keyboard focus and lets the reader arrow back to rendered text", async () => {
+    const host = document.createElement("div");
+    const files = makeMockFilesClient({ read: async () => ({ kind: "text", text: "# A\n\nB\n" }) });
+    const stop = renderFileView(host, { files, entry: await files.info("/home/user/README.md"), place: "pane" });
+    const source = host.querySelector('[data-files-viewer="pi.files.text"]');
+    source.focus();
+    source.click();
+    await flush();
+    expect(document.activeElement === source).toBe(true);
+    expect(host.querySelector("[data-files-text]").textContent).toBe("# A\n\nB\n");
+    expect(host.querySelector(".pfp-gutter").textContent).toBe("1\n2\n3\n4");
+    source.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    await flush();
+    expect(document.activeElement?.getAttribute("data-files-viewer")).toBe("pi.files.markdown");
+    expect(document.activeElement?.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector("[data-files-markdown]")?.querySelector("h1")?.textContent).toBe("A");
+    stop();
+  });
+
+  test("a phone steps into folders, keeps the opened file current, and returns to the workspace via crumbs", async () => {
+    const host = document.createElement("div");
+    const files = makeMockFilesClient();
+    const view = { matches: true, addEventListener(_, fn) { this.change = fn; }, removeEventListener() { this.change = undefined; } };
+    const original = globalThis.matchMedia;
+    globalThis.matchMedia = () => view;
+    let stop;
+    try {
+      stop = renderFilesPane(host, { held: { kind: "ready", files }, path: "/home/user", home: "/home/user" });
+      await flush();
+      host.querySelector('[data-files-entry="src"]').click();
+      await flush();
+      expect(host.querySelector("[data-files-path]").getAttribute("data-files-path")).toBe("/home/user/src");
+      host.querySelector('[data-files-entry="app.ts"]').click();
+      expect(host.querySelector('[data-files-entry="app.ts"]').getAttribute("aria-current")).toBe("true");
+      view.matches = false;
+      view.change();
+      expect(host.querySelector('[role="tree"]')?.getAttribute("aria-label")).toBe("/home/user/src");
+      host.querySelector('[data-files-crumb="/home/user"]').click();
+      expect(host.querySelector('[data-files-entry="README.md"]')).not.toBeNull();
+    } finally {
+      stop?.();
+      if (original === undefined) delete globalThis.matchMedia;
+      else globalThis.matchMedia = original;
+    }
+    expect(view.change).toBeUndefined();
+  });
+
   test("file viewer switches between page and text viewers, supports media & pdf", async () => {
     const files = makeMockFilesClient();
     const registry = createViewerRegistry();
@@ -248,8 +295,13 @@ describe("files_prompt GUI components", () => {
     expect(videoHost.querySelector("[data-files-video]")?.getAttribute("src")).toContain("clip.mp4");
 
     const previewHost = document.createElement("div");
-    renderFilePreview(previewHost, { files, path: "/home/user/README.md", registry });
+    renderFilePreview(previewHost, { files, path: "/home/user/notes.txt", registry });
     expect(previewHost.children.length).toBe(0);
+    // Upstream's Markdown viewer draws a README, and shows its source on request.
+    renderFilePreview(previewHost, { files, path: "/home/user/README.md", registry });
+    await flush();
+    expect(previewHost.querySelector("[data-files-markdown]")?.textContent).toBe("content of /home/user/README.md");
+    expect(previewHost.querySelectorAll("[data-files-viewer]").map((tab) => tab.textContent)).toEqual(["Rendered", "Text"]);
 
     const pdfHost = document.createElement("div");
     const prevNav = globalThis.navigator;
@@ -360,13 +412,20 @@ describe("files_prompt GUI components", () => {
     expect(panelHost.querySelector("[data-mentions-expanded]")?.textContent).toBe("expanded:@src/app.ts");
   });
 
-  test("opening a nested page preserves the expanded tree and resets it on workspace change", async () => {
+  test("a file opens in a tab of its own, beside the tree as it was, and a double click keeps it", async () => {
     const facet = (await import("./web.ts")).default;
     const state = { cwd: "/first" };
-    let tab, onState;
+    let tab, file;
+    const followers = new Set();
+    const onState = (next) => { for (const fn of [...followers]) fn(next); };
+    const asked = [];
+    const custom = globalThis.CustomEvent;
+    globalThis.window = document.createElement("window");
+    globalThis.CustomEvent = Event;
+    window.addEventListener("pig-roam:open-file", (ev) => asked.push(ev.detail));
     const shell = {
       getState: () => state,
-      subscribe: (fn) => { onState = fn; return () => { onState = undefined; }; },
+      subscribe: (fn) => { followers.add(fn); return () => followers.delete(fn); },
       async apiFetch(url) {
         const { pathname, searchParams } = new URL(url, "https://local");
         if (pathname === "/api/files/entries") {
@@ -385,7 +444,10 @@ describe("files_prompt GUI components", () => {
     };
     facet.setup({
       shell,
-      registerView: () => () => {},
+      registerView: (spec) => {
+        if (spec.id === "files-prompt-file") file = spec;
+        return () => {};
+      },
       registerCodingInspectorTab: (spec) => {
         if (spec.id === "gui-files-prompt-files") tab = spec;
         return () => {};
@@ -401,15 +463,24 @@ describe("files_prompt GUI components", () => {
     await flush();
     host.querySelector('[data-files-entry="a.html"]').click();
     await flush();
-    expect(host.querySelector("[data-files-page]").textContent).toBe("First workspace");
-    host.querySelectorAll("button").find((b) => b.textContent === "Files").click();
+    expect(asked).toEqual([{ path: "src/a.html", pending: true }]);
+    expect(host.querySelector("[data-files-page]")).toBeNull();
     expect(host.querySelector('[data-files-toggle="src"]').getAttribute("aria-expanded")).toBe("true");
+    host.querySelector('[data-files-entry="a.html"]').dispatchEvent(new Event("dblclick"));
+    expect(asked.at(-1)).toEqual({ path: "src/a.html", pending: false });
+    const tabHost = document.createElement("div");
+    const close = file.render(tabHost, { piece: ["src/a.html"] });
+    await flush();
+    expect(tabHost.querySelector("[data-files-page]").textContent).toBe("First workspace");
+    expect(tabHost.querySelector(".pfp-file-top")).toBeNull();
+    close();
     state.cwd = "/second";
     onState(state);
     await flush();
     expect(host.querySelector('[data-files-entry="a.html"]')).toBeNull();
-    expect(host.querySelector("[data-files-page]")).toBeNull();
     stop();
+    delete globalThis.window;
+    globalThis.CustomEvent = custom;
   });
 
   test("file suggestions refresh the current query, cancel stale searches, and descend one folder at a time", async () => {
@@ -551,6 +622,15 @@ describe("files_prompt GUI components", () => {
     expect(skillsHost.querySelectorAll("[data-skills-skill]").length).toBe(1);
     expect(skillsHost.querySelectorAll("[data-skills-skipped]").length).toBe(2);
 
+    const untrusted = document.createElement("div");
+    renderSkillsSettings(untrusted, { context: { agentsFiles: [], skills: [], templates: [], untrusted: { skills: [".pig/skills/a/SKILL.md"], templates: [] } } });
+    expect(untrusted.querySelector("[data-skills-skipped]")?.textContent).toBe(
+      ".pig/skills/a/SKILL.md\nThis folder is not trusted, so the agent does not load it. To trust it, run pig there and enter /trust.",
+    );
+    const untrustedTemplates = document.createElement("div");
+    renderTemplatesSettings(untrustedTemplates, { context: { agentsFiles: [], skills: [], templates: [], untrusted: { skills: [], templates: [".pig/prompts/a.md"] } } });
+    expect(untrustedTemplates.querySelector("[data-templates-skipped]")?.textContent).toContain("This folder is not trusted");
+
     const tmplHost = document.createElement("div");
     renderTemplatesSettings(tmplHost, {
       context: promptCtx,
@@ -667,6 +747,7 @@ describe("files_prompt GUI components", () => {
             err.status = 403;
             throw err;
           }
+          if (url.includes("long.txt")) return { path: "long.txt", content: "only its start", size: 9_000_000, truncated: true, binary: false };
           if (url.includes("bin.dat")) {
             return { path: "bin.dat", content: "", size: 128, truncated: false, binary: true };
           }
@@ -731,6 +812,8 @@ describe("files_prompt GUI components", () => {
     // /api/workspace/file text, binary, 404, 403
     expect(await client.read("README.md")).toEqual({ kind: "text", text: "# Hello\n" });
     expect(await client.read("bin.dat")).toEqual({ kind: "binary" });
+    // A file longer than the server gives can't be shown: its start alone would pass for all of it.
+    expect(await client.read("long.txt")).toEqual({ kind: "binary" });
     await expect(client.read("missing.txt")).rejects.toThrow("file not found");
     await expect(client.read("secret.txt")).rejects.toThrow("path escapes workspace root");
 
@@ -1335,5 +1418,163 @@ describe("files_prompt GUI components", () => {
     expect(promptHost.querySelector("[data-skills-settings]").querySelector('[role="alert"]').textContent).toContain("Save refused");
 
     dPrompt?.();
+  });
+});
+
+describe("the path of the Files pane", () => {
+  beforeEach(() => {
+    createTestDOM();
+  });
+
+  const listings = {
+    "/home/u/code": [["project", "directory"], ["notes.md", "file"]],
+    "/home/u/code/project": [["apps", "directory"]],
+    "/home/u/code/project/apps": [["web", "directory"], ["go.mod", "file"]],
+    "/home/u/code/project/apps/web": [["src", "directory"], ["index.ts", "file"]],
+    "/home/u/code/project/apps/web/src": [["a.ts", "file"]],
+  };
+  const cwd = "/home/u/code/project/apps/web";
+
+  /** The server as `files_browser.go` answers: a listing's paths are relative to the `cwd` asked about. */
+  function openPane(more = {}) {
+    const asked = [];
+    const opened = [];
+    const shell = {
+      getState: () => ({ cwd }),
+      async apiFetch(url) {
+        asked.push(url);
+        const { pathname, searchParams: q } = new URL(url, "http://x");
+        if (pathname === "/api/files/top") return { folder: cwd, top: "/home/u/code", home: "/home/u", ...more };
+        const dir = q.get("dir");
+        const at = listings[dir ? `${q.get("cwd")}/${dir}` : q.get("cwd")];
+        if (pathname !== "/api/files/entries" || !at) throw new Error(`refused: ${url}`);
+        return { entries: at.map(([name, kind]) => ({ name, kind, path: dir ? `${dir}/${name}` : name, size: 1 })) };
+      },
+    };
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const stop = renderFilesPane(host, {
+      held: { kind: "ready", files: createShellFilesClient(shell, cwd) },
+      path: ".",
+      name: "web",
+      start: ".",
+      narrow: false,
+      onOpenFile: (path) => opened.push(path),
+    });
+    const names = () => [...host.querySelectorAll("[data-files-entry]")].map((row) => row.getAttribute("data-files-entry"));
+    const ancestors = () => [...host.querySelectorAll("[data-files-ancestor]")].map((item) => [item.textContent, item.getAttribute("data-files-ancestor")]);
+    const here = () => host.querySelector("[data-files-crumbs]").querySelector('[aria-current="location"]').textContent;
+    return { host, asked, opened, stop, names, ancestors, here };
+  }
+
+  test("is one line, led by the parent, with a menu of the folders above that open", async () => {
+    const pane = openPane();
+    await flush();
+    expect(pane.here()).toBe("web");
+    const crumbs = pane.host.querySelector("[data-files-crumbs]");
+    expect(crumbs.getAttribute("aria-label")).toBe(cwd);
+    expect([...crumbs.querySelectorAll("[data-files-crumb]")].map((b) => b.textContent)).toEqual(["apps"]);
+    const trigger = crumbs.querySelector("[data-files-parents]");
+    expect(trigger.getAttribute("aria-label")).toBe("Parent folders");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    trigger.click();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    // Nearest first, to the outermost folder the server opens: neither `~` nor `/`.
+    expect(pane.ancestors()).toEqual([
+      ["apps", "/home/u/code/project/apps"],
+      ["project", "/home/u/code/project"],
+      ["code", "/home/u/code"],
+    ]);
+    expect(crumbs.querySelector("[data-files-full-path]").textContent).toBe(cwd);
+    pane.stop();
+  });
+
+  test("a folder above lists, its files open by their full path, and the way back is the chat's own folder", async () => {
+    const pane = openPane();
+    await flush();
+    pane.host.querySelector('[data-files-ancestor="/home/u/code"]').click();
+    await flush();
+    expect(pane.here()).toBe("code");
+    expect(pane.names()).toEqual(["project", "notes.md"]);
+    expect(pane.host.querySelector("[data-files-crumb]")).toBeNull();
+    pane.host.querySelector('[data-files-entry="notes.md"]').click();
+    pane.host.querySelector('[data-files-working-folder]').click();
+    await flush();
+    expect(pane.here()).toBe("web");
+    pane.host.querySelector('[data-files-crumb="/home/u/code/project/apps"]').click();
+    await flush();
+    // Down again through the tree: the same folder and the same files as from the start, named alike.
+    pane.host.querySelector('[data-files-toggle="/home/u/code/project/apps/web"]').click();
+    await flush();
+    pane.host.querySelector('[data-files-entry="index.ts"]').click();
+    expect(pane.opened).toEqual(["/home/u/code/notes.md", "index.ts"]);
+    pane.stop();
+  });
+
+  test("below the home it reads ~, and a server that opens nothing above offers nothing above", async () => {
+    const all = openPane({ top: "/" });
+    await flush();
+    expect(all.ancestors().map(([name]) => name)).toEqual(["apps", "project", "code", "~", "home", "/"]);
+    all.stop();
+    const none = openPane({ top: cwd });
+    await flush();
+    expect(none.ancestors()).toEqual([]);
+    expect(none.host.querySelector("[data-files-crumb]")).toBeNull();
+    expect(none.here()).toBe("web");
+    none.host.querySelector('[data-files-toggle="src"]').click();
+    none.stop();
+  });
+
+  test("a file above the chat's folder is read from its own folder", async () => {
+    const asked = [];
+    const files = createShellFilesClient({
+      getState: () => ({ cwd }),
+      apiFetch: async (url) => {
+        asked.push(new URL(url, "http://x"));
+        return { name: "x", path: "notes.md", kind: "file", content: "hi", children: [] };
+      },
+    });
+    const at = "/home/u/code/notes.md";
+    expect((await files.info(at)).path).toBe(at);
+    await files.read(at);
+    await files.page(at);
+    asked.push(new URL(await files.downloadUrl(at), "http://x"));
+    for (const { searchParams } of asked) expect([searchParams.get("cwd"), searchParams.get("path")]).toEqual(["/home/u/code", "notes.md"]);
+    expect(asked).toHaveLength(4);
+    asked.length = 0;
+    await files.info(`${cwd}/src/a.ts`);
+    expect([asked[0].searchParams.get("cwd"), asked[0].searchParams.get("path")]).toEqual([cwd, "src/a.ts"]);
+  });
+
+  test("its menu takes the arrow keys, and Escape and a press elsewhere close it", async () => {
+    const heard = new Map();
+    document.addEventListener = (type, fn) => heard.set(type, fn);
+    document.removeEventListener = (type) => heard.delete(type);
+    const pane = openPane();
+    await flush();
+    const trigger = pane.host.querySelector("[data-files-parents]");
+    const items = [...pane.host.querySelectorAll("[data-files-ancestor]")];
+    const key = (name) => {
+      const ev = new Event("keydown", { bubbles: true });
+      ev.key = name;
+      document.activeElement.dispatchEvent(ev);
+    };
+    trigger.click();
+    expect(document.activeElement === items[0]).toBe(true);
+    key("ArrowDown");
+    expect(document.activeElement === items[1]).toBe(true);
+    key("ArrowUp");
+    key("ArrowUp");
+    expect(document.activeElement === items[2]).toBe(true);
+    key("Escape");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement === trigger).toBe(true);
+    trigger.click();
+    heard.get("pointerdown")({ target: items[1] });
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    heard.get("pointerdown")({ target: document.body });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(heard.size).toBe(0);
+    pane.stop();
   });
 });

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -23,6 +24,38 @@ func (s *Server) workspaceFilesRoot(w http.ResponseWriter, r *http.Request) (str
 		writeJSONError(w, http.StatusForbidden, "workspace is not accessible")
 	}
 	return root, ok
+}
+
+// handleFilesTop says which of the folders above the asked one open: the path of the Files pane stops at `top`.
+func (s *Server) handleFilesTop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	cwd, ok := s.workspaceFilesRoot(w, r)
+	if !ok {
+		return
+	}
+	folder := resolvedFolder(cwd)
+	writeJSON(w, http.StatusOK, map[string]string{
+		"folder": filepath.ToSlash(folder),
+		"top":    filepath.ToSlash(s.topFolder(folder)),
+		"home":   filepath.ToSlash(resolvedFolder(s.cfg.HomeDir)),
+	})
+}
+
+// topFolder walks up from folder for as long as the rule that answers every listing opens the folder above.
+func (s *Server) topFolder(folder string) string {
+	for {
+		above := filepath.Dir(folder)
+		if above == folder {
+			return folder
+		}
+		if _, ok := s.resolveStrictRequestCWD(above); !ok {
+			return folder
+		}
+		folder = above
+	}
 }
 
 // Entries is a single directory, not the bounded recursive search used by mentions.

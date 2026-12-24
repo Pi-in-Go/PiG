@@ -5,18 +5,23 @@
 
 import { defineFacet, type FacetHost } from "@pig-roam/app/v1/web";
 import { renderChangesPane } from "./changes_pane.ts";
+import { renderCommitPane } from "./commit_pane.ts";
 import { followWorkspace } from "./follow_workspace.ts";
 import { renderLogPane } from "./log_pane.ts";
 import { vcsMessages } from "./messages.ts";
 import { btn, el, ensureStylesheet, PLUGIN_ID, replaceAll, type ShellLike } from "./types.ts";
 import { renderWorktreesPane } from "./worktrees_pane.ts";
 
+function renderChanges(container: HTMLElement, shell: ShellLike): () => void {
+  return followWorkspace(container, shell, (body, api) => renderChangesPane(body, api, shell));
+}
+
 function renderHub(container: HTMLElement, shell: ShellLike): () => void {
   const wrap = el("div", "gvg-hub");
   const tabs = el("div", "gvg-tabs");
   const body = el("div", "gvg-hub-body");
 
-  let active: "changes" | "log" | "worktrees" = "changes";
+  let active: "changes" | "commit" | "log" | "worktrees" = "changes";
   let bodyDispose: (() => void) | null = null;
 
   const paint = () => {
@@ -35,12 +40,15 @@ function renderHub(container: HTMLElement, shell: ShellLike): () => void {
     replaceAll(
       tabs,
       makeTab("changes", vcsMessages.tabChanges),
+      makeTab("commit", vcsMessages.tabCommit),
       makeTab("log", vcsMessages.tabLog),
       makeTab("worktrees", vcsMessages.tabWorktrees),
     );
 
     if (active === "changes") {
-      bodyDispose = followWorkspace(body, shell, renderChangesPane);
+      bodyDispose = renderChanges(body, shell);
+    } else if (active === "commit") {
+      bodyDispose = followWorkspace(body, shell, (host, api, draft) => renderCommitPane(host, api, draft, shell));
     } else if (active === "log") {
       bodyDispose = followWorkspace(body, shell, renderLogPane);
     } else {
@@ -82,7 +90,7 @@ export default defineFacet((host: FacetHost) => {
       title: vcsMessages.tabChanges,
       order: 60,
       render(container, ctx) {
-        return followWorkspace(container, (ctx?.shell ?? shell) as ShellLike, renderChangesPane);
+        return renderChanges(container, (ctx?.shell ?? shell) as ShellLike);
       },
     }),
   );
@@ -130,7 +138,7 @@ export default defineFacet((host: FacetHost) => {
       host.registerShortcutHelp(
         vcsMessages.pluginTitle,
         "Tab",
-        "Switch between Changes, History, and Worktrees views",
+        "Switch between Changes, Commit, History, and Worktrees views",
       ),
     );
   }

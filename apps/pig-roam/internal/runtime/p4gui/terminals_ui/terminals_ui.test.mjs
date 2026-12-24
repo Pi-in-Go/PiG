@@ -14,12 +14,12 @@ import { createTerminalFooter } from "./terminal-footer.ts";
 import { createTerminalList } from "./terminal-list.ts";
 import { computeUnseenSet, TerminalNameCache } from "./terminal-mark.ts";
 import { createTerminalSwitcher } from "./terminal-switcher.ts";
-import { MESSAGES } from "./messages.ts";
+import { MESSAGES, shortFolder } from "./messages.ts";
 import { createTerminalView } from "./terminal-view.ts";
 import { createTerminalsPane, parseTerminalRoute } from "./terminals-pane.ts";
 import { registerTerminalToolCards, renderTerminalToolCard } from "./tool-cards.ts";
 
-function makeSampleFrame(text = "piggy vt ready", cursorX = 14) {
+function makeSampleFrame(text = "pig-roam vt ready", cursorX = 14) {
   return {
     Dirty: "full",
     Cols: 40,
@@ -91,8 +91,7 @@ describe("@pig-roam/gui-terminals-ui", () => {
       where: { kind: "somewhere", cwd: "/workspace/demo", machine: "local" },
     });
     expect(emptyEl.hasAttribute("data-terminals-empty")).toBe(true);
-    expect(emptyEl.textContent).toContain("No terminal is open in this session.");
-    expect(emptyEl.querySelector("[data-terminals-opens-at]").textContent).toContain("Opens on");
+    expect(emptyEl.textContent).toContain("No terminals in this session");
     emptyEl.querySelector("[data-terminals-new]").click();
     expect(opened[0]).toEqual({ kind: "session" });
 
@@ -115,6 +114,18 @@ describe("@pig-roam/gui-terminals-ui", () => {
     expect(disabledEl.hasAttribute("data-terminals-disabled")).toBe(true);
     expect(disabledEl.textContent).toContain("Remote terminals disabled");
     expect(disabledEl.querySelector("[data-terminals-new]").disabled).toBe(true);
+  });
+
+  test("a folder reads from the home folder, and a deep one by its last two names", () => {
+    for (const [folder, home, words] of [
+      ["/Users/me", "/Users/me", "~"],
+      ["/Users/me/web", "/Users/me", "~/web"],
+      ["/Users/me/code/apps/web", "/Users/me", "~/…/apps/web"],
+      ["/Users/meter/a", "/Users/me", "…/meter/a"],
+      ["/var/www", undefined, "/var/www"],
+      ["/srv/a/b/c", "/Users/me", "…/b/c"],
+      ["C:\\Users\\me\\code\\apps\\web", "C:\\Users\\me", "~\\…\\apps\\web"],
+    ]) expect(shortFolder(folder, home)).toBe(words);
   });
 
   test("new-terminal split button and pane-button accessibility", () => {
@@ -462,6 +473,10 @@ describe("@pig-roam/gui-terminals-ui", () => {
     });
     await pane.refresh();
     expect(pane.element.querySelector("[data-terminals-empty]")).not.toBeNull();
+    // Without a terminal the list and the footer stay, so the pane keeps its layout.
+    expect(pane.element.querySelector("[data-terminals-list]").querySelector("[data-terminals-new]")).not.toBeNull();
+    expect(pane.element.querySelector("[data-terminals-none]").textContent).toBe("No terminals");
+    expect(pane.element.querySelector("[data-terminals-opens-footer]").textContent).toContain("Opens on");
 
     // Create two terminals.
     await pane.openNew();

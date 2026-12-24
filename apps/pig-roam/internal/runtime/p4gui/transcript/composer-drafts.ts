@@ -31,6 +31,8 @@ export interface ComposerDraft {
 export interface DraftOwner {
 	readonly session: () => string | null;
 	readonly refused: (refusal: RefusedSend, err: unknown) => void;
+	/** Puts what is in its field into the store, for a page that is about to load again. */
+	readonly keep?: () => void;
 }
 
 export interface ComposerDrafts {
@@ -40,6 +42,10 @@ export interface ComposerDrafts {
 	/** Returns a refused send to the composer showing `session`, or to its stored draft. */
 	readonly refuse: (session: string | null, refusal: RefusedSend, err: unknown, from: DraftOwner) => void;
 	readonly mount: (owner: DraftOwner) => () => void;
+	/** Every draft, also those in a field, as text that `restore` reads in the page after this one. A file that did not
+	 * upload stays behind. */
+	readonly pack: () => string;
+	readonly restore: (packed: string) => void;
 }
 
 const EMPTY: ComposerDraft = { text: "", files: [], failed: [], returned: [] };
@@ -67,23 +73,24 @@ export function createComposerDrafts(): ComposerDrafts {
 	const stored = new Map<string | null, ComposerDraft>();
 	const owners = new Set<DraftOwner>();
 	let sends = 0;
+	const keep = (session: string | null, draft: ComposerDraft) => {
+		if (!draft.text && !draft.quote && !draft.files.length && !draft.failed.length) return;
+		const other = stored.get(session);
+		stored.set(session, other === undefined ? draft : {
+			text: joined(other.text, draft.text),
+			quote: draft.quote ?? other.quote,
+			files: [...other.files, ...draft.files],
+			failed: [...other.failed, ...draft.failed],
+			returned: other.returned,
+		});
+	};
 	return {
 		take(session) {
 			const draft = stored.get(session);
 			stored.delete(session);
 			return draft;
 		},
-		keep(session, draft) {
-			if (!draft.text && !draft.quote && !draft.files.length && !draft.failed.length) return;
-			const other = stored.get(session);
-			stored.set(session, other === undefined ? draft : {
-				text: joined(other.text, draft.text),
-				quote: draft.quote ?? other.quote,
-				files: [...other.files, ...draft.files],
-				failed: [...other.failed, ...draft.failed],
-				returned: other.returned,
-			});
-		},
+		keep,
 		nextSend: () => ++sends,
 		refuse(session, refusal, err, from) {
 			const owner = [from, ...owners].find((each) => owners.has(each) && each.session() === session);
@@ -93,6 +100,17 @@ export function createComposerDrafts(): ComposerDrafts {
 		mount(owner) {
 			owners.add(owner);
 			return () => owners.delete(owner);
+		},
+		pack() {
+			for (const owner of owners) owner.keep?.();
+			return JSON.stringify([...stored].map(([session, draft]) => [session, { ...draft, files: draft.files.filter((file) => file.status === "ready"), failed: [] }]));
+		},
+		restore(packed) {
+			try {
+				for (const [session, draft] of JSON.parse(packed)) keep(session, { ...EMPTY, ...draft });
+			} catch {
+				// Not a draft of this page's.
+			}
 		},
 	};
 }

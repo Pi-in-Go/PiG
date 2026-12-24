@@ -34,14 +34,11 @@ export const DEFAULT_KEYBINDINGS: readonly KeybindingActionDef[] = [
 ];
 
 const LOCAL_CACHE_KEY = "pig-roam.commands.keybindings.v1";
-const LEGACY_CACHE_KEY = "piggy.commands.keybindings.v1";
 
 function safeReadLocalCache(): Record<string, string> {
   try {
     if (typeof globalThis.localStorage === "undefined") return {};
-    const raw =
-      globalThis.localStorage.getItem(LOCAL_CACHE_KEY) ??
-      globalThis.localStorage.getItem(LEGACY_CACHE_KEY);
+    const raw = globalThis.localStorage.getItem(LOCAL_CACHE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return sanitizeOverrides(parsed);
@@ -77,24 +74,12 @@ export function sanitizeOverrides(raw: unknown): Record<string, string> {
 
 const MOD_ORDER = ["Mod", "Ctrl", "Alt", "Shift", "Super"] as const;
 
+/** The keys as the browser names them, in one text: apart, "Delete" would be shown as a word of the person's language,
+ * and a shortcut must not be. */
+const KEYS = "Escape Enter Space ArrowUp ArrowDown ArrowLeft ArrowRight Tab Backspace Delete".split(" ");
 const KEY_ALIASES: Readonly<Record<string, string>> = {
-  esc: "Escape",
-  escape: "Escape",
-  return: "Enter",
-  enter: "Enter",
-  space: "Space",
-  " ": "Space",
-  arrowup: "ArrowUp",
-  up: "ArrowUp",
-  arrowdown: "ArrowDown",
-  down: "ArrowDown",
-  arrowleft: "ArrowLeft",
-  left: "ArrowLeft",
-  arrowright: "ArrowRight",
-  right: "ArrowRight",
-  tab: "Tab",
-  backspace: "Backspace",
-  delete: "Delete",
+  ...Object.fromEntries(KEYS.map((key) => [key.toLowerCase(), key])),
+  ...Object.fromEntries("esc:Escape return:Enter up:ArrowUp down:ArrowDown left:ArrowLeft right:ArrowRight".split(" ").map((pair) => pair.split(":"))),
 };
 
 /** Normalizes a key combination string into canonical order (e.g. `shift+mod+k` -> `Mod+Shift+K`). */

@@ -12,7 +12,7 @@ import {
   registerPaletteAction,
   registerShortcutHelp,
   registerSkin,
-  type PiggyShell,
+  type PiGRoamShell,
   type ViewContext,
 } from "@pig-roam/app/v1/web";
 import { renderConversation } from "./conversation";
@@ -27,7 +27,7 @@ import { DshStore, eachFrame } from "./state";
 import { DSH_CSS } from "./styles";
 import { disposeAllTerminals } from "./terminal";
 import { DSH_DARK_TOKENS, DSH_LIGHT_TOKENS, HARNESS_ID, SKIN_ID } from "./tokens";
-function buildFontFaceCss(shell: PiggyShell): string {
+function buildFontFaceCss(shell: PiGRoamShell): string {
   const url = (file: string) =>
     typeof shell.pluginAssetUrl === "function"
       ? shell.pluginAssetUrl("@pig-roam/skin-dsh", file)
@@ -84,7 +84,7 @@ function attachColumnResize(
 }
 
 function renderShell(el: HTMLElement, ctx: ViewContext, store: DshStore): () => void {
-  const shell: PiggyShell = ctx.shell;
+  const shell: PiGRoamShell = ctx.shell;
   let lastViewportBucket = "";
 
   const computeBucket = (vw: number): "drawer" | "rail" | "wide" => {

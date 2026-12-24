@@ -118,6 +118,13 @@ func TestPromptSourcesAndPreferencesEndpoints(t *testing.T) {
 		t.Fatalf("invite redeem status=%d resp=%+v", rCode, redeemAns)
 	}
 
+	// 0. Not trusted: AGENTS.md is read, skills and templates are not.
+	_, held := doReq(http.MethodGet, "/api/workspace/prompt-sources", "127.0.0.1:50000", nil, nil)
+	if counts, _ := held["counts"].(map[string]any); counts["agentsFiles"] != 1.0 || counts["skills"] != 0.0 || counts["templates"] != 0.0 {
+		t.Fatalf("a folder that is not trusted offers %v", held)
+	}
+	trustFolder(t, srv, workDir)
+
 	// 1. Prompt sources discovery & path jail.
 	code, ps := doReq(http.MethodGet, "/api/workspace/prompt-sources", "127.0.0.1:50000", nil, nil)
 	if code != http.StatusOK {
@@ -196,6 +203,24 @@ func TestPromptSourcesAndPreferencesEndpoints(t *testing.T) {
 	})
 	if code != http.StatusOK || updatedOwner["theme"] != "dark" || updatedOwner["density"] != "compact" || updatedOwner["locale"] != "de" {
 		t.Fatalf("PUT owner preferences = %d %+v", code, updatedOwner)
+	}
+	// The transcript's detail level is a choice of 1 to 4, kept with the others; one out of it is refused.
+	if updatedOwner["detail"] != float64(2) {
+		t.Fatalf("detail nobody chose = %v, want 2", updatedOwner["detail"])
+	}
+	for _, c := range []struct {
+		body       string
+		code, want int
+	}{{`{"detail":4}`, http.StatusOK, 4}, {`{"detail":5}`, http.StatusBadRequest, 4}, {`{"detail":0}`, http.StatusBadRequest, 4}, {`{"theme":"dark"}`, http.StatusOK, 4}} {
+		if code, _ := doReq(http.MethodPut, "/api/preferences", "127.0.0.1:50000", []byte(c.body), map[string]string{
+			"Content-Type":   "application/json",
+			"Sec-Fetch-Site": "same-origin",
+		}); code != c.code {
+			t.Fatalf("PUT %s = %d, want %d", c.body, code, c.code)
+		}
+		if _, got := doReq(http.MethodGet, "/api/preferences", "127.0.0.1:50000", nil, nil); got["detail"] != float64(c.want) {
+			t.Fatalf("detail after %s = %v, want %d", c.body, got["detail"], c.want)
+		}
 	}
 	// Invalid locale enum refused with 400.
 	code, _ = doReq(http.MethodPut, "/api/preferences", "127.0.0.1:50000", []byte(`{"locale":"xx"}`), map[string]string{

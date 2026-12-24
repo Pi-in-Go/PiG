@@ -3,6 +3,7 @@
 
 import { defineFacet } from "@pig-roam/app/v1/web";
 import { createComposerDrafts } from "./composer-drafts.ts";
+import { useCodeColors } from "./code_colors.ts";
 import { createDetailPicker, type DetailPickerHandle } from "./detail-picker.ts";
 import { createRunOwner } from "./live.ts";
 import { renderScriptDetail } from "./script-detail.ts";
@@ -20,6 +21,16 @@ import {
 } from "./types.ts";
 
 const PKG_NAME = "@pig-roam/gui-transcript";
+const DRAFTS_KEY = "pig-roam.drafts";
+
+/** The tab's own store, where the browser gives one. */
+function safeSession<T>(use: (store: Storage) => T): T | undefined {
+	try {
+		return use(window.sessionStorage);
+	} catch {
+		return undefined;
+	}
+}
 
 function ensureStylesheet(shell: { pluginAssetUrl(pkg: string, asset: string): string }): void {
 	const href = shell.pluginAssetUrl(PKG_NAME, "styles.css");
@@ -40,59 +51,99 @@ function ensureStylesheet(shell: { pluginAssetUrl(pkg: string, asset: string): s
 export default defineFacet((host) => {
 	const { shell } = host;
 	ensureStylesheet(shell);
+	useCodeColors(shell);
 
-	let detail: DetailLevel = 2;
+	const storedDetail = () => {
+		const { detail: level } = (shell.getState?.()?.preferences ?? {}) as { detail?: number };
+		return level === 1 || level === 2 || level === 3 || level === 4 ? level : undefined;
+	};
+	let detail: DetailLevel = storedDetail() ?? 2;
+	let seenDetail = storedDetail();
 	let currentSpot: StepsSpot | undefined;
 	let currentSteps: readonly StepItem[] = [];
-	let selectedDetail: DetailLevel = detail;
 	let closeInlineSteps: (() => void) | undefined;
 	const drafts = createComposerDrafts();
+	const kept = safeSession((store) => {
+		const packed = store.getItem(DRAFTS_KEY);
+		store.removeItem(DRAFTS_KEY);
+		return packed;
+	});
+	if (kept) drafts.restore(kept);
+	// A language chosen loads the page again: what was written and not sent goes with it.
+	const keepDrafts = () => { safeSession((store) => store.setItem(DRAFTS_KEY, drafts.pack())); };
+	globalThis.window?.addEventListener("pig-roam:reload", keepDrafts);
 	const ownsRun = createRunOwner();
 	const pickers = new Set<DetailPickerHandle>();
 	const stepsViews = new Set<StepsViewHandle>();
 	const sessionViews = new Set<SessionViewHandle>();
 
-	const setDetail = (next: DetailLevel) => {
+	const showDetail = (next: DetailLevel) => {
 		detail = next;
 		for (const picker of pickers) picker.setValue(next);
 		for (const v of sessionViews) v.setDetail(next);
+		if (currentSpot && stepsViews.size) {
+			lastMessages = undefined;
+			refreshSteps(shell.getState());
+		}
+	};
+
+	/** The person's choice, for all of their pages; where it can't be stored, what is stored shows again. */
+	const setDetail = (next: DetailLevel) => {
+		showDetail(next);
+		void Promise.resolve(shell.updatePreferences?.({ detail: next })).catch(() => showDetail(storedDetail() ?? 2));
+	};
+	const followDetail = () => {
+		const stored = storedDetail();
+		if (stored === seenDetail) return;
+		seenDetail = stored;
+		if (stored && stored !== detail) showDetail(stored);
 	};
 
 	const disposers: Array<() => void> = [];
+	const unfollowDetail = shell.subscribe?.(followDetail);
+	if (unfollowDetail) disposers.push(unfollowDetail);
 	// A view may open while a run is live, so whose run it is has to be followed from here.
 	const followRun = () => void ownsRun(shell.getState?.());
 	followRun();
 	const unfollow = shell.subscribe?.(followRun);
 	if (unfollow) disposers.push(unfollow);
 
-	// Inspector tabs are mutually exclusive in the default shell. Keep the selected
-	// run live even while the dedicated Steps tab is serving it without a Session tab.
+	const STEPS = "gui-transcript-steps";
+	const markRun = () => {
+		const run = stepsViews.size ? currentSpot?.run : undefined;
+		for (const view of sessionViews) view.setShowingRun(run);
+	};
 	let lastMessages: readonly TranscriptChatMessage[] | undefined;
+	const forgetSteps = () => {
+		closeInlineSteps?.();
+		currentSpot = undefined;
+		currentSteps = [];
+		lastMessages = undefined;
+	};
+	/** Finds the open run in the conversation as it is now: whole runs, whatever the chat's detail shows of them. */
+	const findSteps = (state: TranscriptShellStateLike) => {
+		if (!currentSpot) return;
+		const { run } = currentSpot;
+		const known = currentSteps.find((step) => step.kind === "call")?.id;
+		lastMessages = state.messages;
+		const rows = chatMessagesToRows(state.messages ?? [], { detail: detail === 1 ? 1 : 2 });
+		// A saved run's thoughts are named anew; its calls keep their names.
+		const row = rows.find((r) => r.kind === "activity" && r.steps.some((step) => step.id === run)) ??
+			rows.find((r) => r.kind === "activity" && r.steps.some((step) => step.id === known));
+		if (row?.kind !== "activity") return forgetSteps();
+		currentSteps = row.steps;
+		if (!row.steps.some((step) => step.id === run)) currentSpot = { ...currentSpot, run: row.steps[0]!.id };
+	};
 	const refreshSteps = (state: TranscriptShellStateLike) => {
 		if (!currentSpot) return;
 		const session = state.activeSessionId ?? state.activeDurableId ?? "default";
-		if (state.loadingSession || session !== currentSpot.conversation) {
-			closeInlineSteps?.();
-			currentSpot = undefined;
-			currentSteps = [];
-			lastMessages = undefined;
-		} else {
+		if (state.loadingSession || session !== currentSpot.conversation) forgetSteps();
+		else {
 			if (state.messages === lastMessages || !stepsViews.size) return;
-			lastMessages = state.messages;
-			const rows = chatMessagesToRows(state.messages ?? [], { detail: selectedDetail });
-			const run = currentSpot.run;
-			const row = rows.find((r) => r.kind === "activity" ? r.key === run :
-				r.kind === "step" && r.call.toolCall === run);
-			if (row?.kind === "activity") currentSteps = row.steps;
-			else if (row?.kind === "step") {
-				currentSteps = [{ kind: "call", id: run, call: { ...row.call, status: row.call.status ?? "done" } }];
-			} else {
-				closeInlineSteps?.();
-				currentSpot = undefined;
-				currentSteps = [];
-			}
+			findSteps(state);
 		}
 		for (const sv of stepsViews) sv.setRun(currentSpot, currentSteps);
+		markRun();
 	};
 	disposers.push(shell.subscribe(refreshSteps));
 
@@ -109,7 +160,7 @@ export default defineFacet((host) => {
 				const markRead = (answeredAt: number) => {
 					const state = shell.getState();
 					const conversationId = state.activeDurableId;
-					if (!conversationId || state.loadingSession) return;
+					if (!conversationId || state.loadingSession || state.isOwner === false) return;
 					if (inline) {
 						pendingMark = { conversationId, answeredAt };
 						return;
@@ -129,12 +180,13 @@ export default defineFacet((host) => {
 					el.replaceChildren(view.el);
 					view.restoreScroll();
 					for (const button of view.listEl.querySelectorAll<HTMLElement>("[data-transcript-activity]")) {
-						if (button.dataset.transcriptActivity === currentSpot?.run) button.focus();
+						if (button.getAttribute("aria-expanded") === "true") button.focus();
 					}
 					if (pendingMark && pendingMark.conversationId === shell.getState().activeDurableId) {
 						markRead(pendingMark.answeredAt);
 					}
 					pendingMark = undefined;
+					markRun();
 				};
 				const view = createSessionView({
 					session: sessionId,
@@ -148,12 +200,16 @@ export default defineFacet((host) => {
 					ownsRun,
 					onOpenSteps: (spot) => {
 						currentSpot = spot;
-						selectedDetail = detail;
-						lastMessages = shell.getState().messages;
 						currentSteps = spot.steps ?? [];
-						for (const sv of stepsViews) sv.setRun(spot, currentSteps);
-						if (stepsViews.size || detail === 4) return;
-						inline = createStepsView({ spot, steps: currentSteps });
+						findSteps(shell.getState());
+						// The workspace shows the steps beside the chat; where nothing does, they take its place.
+						if (!stepsViews.size && typeof window !== "undefined") {
+							window.dispatchEvent?.(new CustomEvent("pig-roam:panel", { detail: { viewId: STEPS } }));
+						}
+						for (const sv of stepsViews) sv.setRun(currentSpot, currentSteps);
+						markRun();
+						if (stepsViews.size) return;
+						inline = createStepsView({ spot: currentSpot, steps: currentSteps });
 						stepsViews.add(inline);
 						closeInlineSteps = closeSteps;
 						const back = document.createElement("button");
@@ -190,6 +246,7 @@ export default defineFacet((host) => {
 					},
 				});
 				sessionViews.add(view);
+				markRun();
 				el.replaceChildren(view.el);
 				return () => {
 					if (inline) {
@@ -228,17 +285,21 @@ export default defineFacet((host) => {
 
 	disposers.push(
 		host.registerView({
-			id: "gui-transcript-steps",
+			id: STEPS,
 			slot: "inspector",
 			title: msg.stepsTitle,
 			order: 25,
 			render(el) {
-				const sv = createStepsView({ spot: currentSpot, steps: currentSteps });
+				const sv = createStepsView();
 				stepsViews.add(sv);
-				refreshSteps(shell.getState());
 				el.replaceChildren(sv.el);
+				refreshSteps(shell.getState());
+				// On the page first: a view opens where its run is scrolled to.
+				sv.setRun(currentSpot, currentSteps);
+				markRun();
 				return () => {
 					stepsViews.delete(sv);
+					markRun();
 				};
 			},
 		}),
@@ -335,6 +396,7 @@ export default defineFacet((host) => {
 	);
 
 	return () => {
+		globalThis.window?.removeEventListener("pig-roam:reload", keepDrafts);
 		for (const fn of disposers) fn();
 	};
 });

@@ -1,5 +1,5 @@
 // Port of upstream apps/p4/plugins/terminals/terminal-list.tsx.
-// Desktop right-edge terminal list with keyboard/pointer resizable splitter (using
+// Desktop right-edge terminal list, with none its New over "No terminals", so the pane keeps its layout; its keyboard/pointer resizable splitter (using
 // discrete CSS width classes rather than inline styles for strict CSP compliance).
 
 import { el, readStorage, setBoolAttr, writeStorage } from "./dom-utils.ts";
@@ -18,7 +18,8 @@ export type TerminalListProps = {
   readonly controls: PaneControls;
   readonly rows: readonly TerminalRow[];
   readonly screens: readonly TerminalScreenSnapshot[] | undefined;
-  readonly shown: TerminalRow;
+  /** The terminal shown, none while there are none. */
+  readonly shown: TerminalRow | undefined;
   readonly unseen: ReadonlySet<string>;
   readonly nameCache: TerminalNameCache;
 };
@@ -110,6 +111,13 @@ export function updateTerminalList(nav: HTMLElement, props: TerminalListProps): 
   const head = el("div", "pgt-list-head");
   head.append(createNewButton(controls));
 
+  if (rows.length === 0) {
+    const none = el("span", "pgt-none", { "data-terminals-none": "" });
+    none.textContent = MESSAGES.noTerminals;
+    nav.replaceChildren(head, none);
+    return;
+  }
+
   const listEl = el("div", "pgt-rows", {
     role: "tree",
     "aria-label": MESSAGES.terminals,
@@ -124,7 +132,7 @@ export function updateTerminalList(nav: HTMLElement, props: TerminalListProps): 
 
   for (const row of rows) {
     const name = names.get(row.terminal) ?? MESSAGES.untitled(row.number);
-    const isCurrent = row.terminal === shown.terminal;
+    const isCurrent = row.terminal === shown?.terminal;
     const isUnseen = unseen.has(row.terminal);
     const isEnded = row.run.kind === "ended";
 
@@ -169,7 +177,7 @@ export function updateTerminalList(nav: HTMLElement, props: TerminalListProps): 
     const closeWrap = el("span", "pgt-row-close");
     const killBtn = createPaneButton({
       label: isEnded ? MESSAGES.remove(row.number) : MESSAGES.kill(row.number),
-      glyph: "×",
+      icon: "close",
       disabled: controls.pending,
       narrow: controls.narrow,
       data: { "data-terminals-kill": row.terminal },

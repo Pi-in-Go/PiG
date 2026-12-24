@@ -9,6 +9,7 @@ import re
 import shutil
 import sys
 import tarfile
+import urllib.parse
 import zipfile
 
 TARGETS = ('source', 'linux-amd64', 'linux-arm64', 'darwin-amd64', 'darwin-arm64',
@@ -49,11 +50,13 @@ def package(version, target):
         required = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'pig-roam-cli' + ext]
         if target != 'android-arm64':
             required.append('pig-roam' + ext)
+        if target.startswith('linux-'):
+            required += ['pig-roam.desktop', 'pig-roam.png']
         if win:
             shutil.copyfile('installer/PiGRoamSetup.exe', stage / 'PiGRoamSetup.exe')
             shutil.move('installer/PiGRoamSetup.exe', root / names[1])
         if target.startswith('darwin-'):
-            required.append('PiGRoam.app/Contents/MacOS/PiGRoam')
+            required.append('PiG Roam.app/Contents/MacOS/PiG Roam')
             shutil.move(stage / 'PiGRoam.dmg', root / names[1])
         for name in required:
             digest(stage / name)
@@ -87,7 +90,7 @@ def assemble(version):
     archives = []
     binaries = {}
     for target in TARGETS:
-        root = Path('inputs') / ('candidate-' + target)
+        root = Path('inputs') / ('pig-roam-candidate-' + target)
         names = verify(root, version, target)
         archives.extend(names)
         reports = evidence(version, target, names)
@@ -96,8 +99,9 @@ def assemble(version):
         for item in names + reports:
             shutil.copyfile(root / item, dest / item)
         if target != 'source':
+            tag = urllib.parse.quote(f'apps/pig-roam/v{version}', safe='')
             binaries[target.replace('-', '/')] = {
-                'url': f'https://github.com/Pi-in-Go/PiG/releases/download/apps/pig-roam/v{version}/{names[0]}',
+                'url': f'https://github.com/Pi-in-Go/PiG/releases/download/{tag}/{names[0]}',
                 'sha256': digest(dest / names[0]),
             }
     (dest / 'SHA256SUMS').write_text(sums(dest, archives))

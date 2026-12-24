@@ -50,6 +50,9 @@ export interface A2AMessage {
   readonly updatedAt: string;
   readonly stoppedAt?: string;
   readonly stoppedBy?: string;
+  /** How far it got on its way into the receiving chat; none: no chat takes it. */
+  readonly delivery?: "queued" | "delivered" | "failed";
+  readonly error?: string;
 }
 
 export interface A2AExchange {

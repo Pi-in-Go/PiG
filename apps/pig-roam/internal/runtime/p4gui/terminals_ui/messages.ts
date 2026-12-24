@@ -22,14 +22,15 @@ export const MESSAGES = {
   machineFolder: (machine: string, folder: string) => `${machine} · ${folder}`,
   machineGone: "a machine no longer here",
   thisDevice: "This device",
-  empty: "No terminal is open in this session.",
+  empty: "No terminals in this session",
+  noTerminals: "No terminals",
   nowhere: "This session works nowhere, so no terminal can open here.",
   remoteDisabled: "Terminals are disabled for remote access. Restart with --allow-remote-terminal or open locally.",
   kill: (number: number) => `Kill terminal ${number}`,
   remove: (number: number) => `Remove terminal ${number}`,
   killTitle: (number: number) => `Kill terminal ${number}?`,
   killText: (program: string) => `${program} is running in this terminal. Killing the terminal ends it.`,
-  killUnknown: "A program is running in this terminal. Killing the terminal ends it.",
+  killUnknown: "A program might be running in this terminal. Killing the terminal ends it.",
   killAct: "Kill",
   cancel: "Cancel",
   exited: (code: number) => `Exited with code ${code}`,
@@ -74,24 +75,31 @@ export const MESSAGES = {
   unknownKey: (key: string) => `${key} is no key name.`,
 } as const;
 
-export function shortFolder(cwd: string): string {
-  const clean = String(cwd || "").trim().replace(/\/+$/, "");
-  if (!clean) return "~";
-  const parts = clean.split("/");
-  if (parts.length <= 2) return clean;
-  return `…/${parts[parts.length - 1]}`;
+/** The segments of a deep folder its words keep: its last ones. */
+const KEPT_SEGMENTS = 2;
+
+/** `folder` from `home` (`~`) or its root, cut to its last segments after "…" when it is deeper (`~/…/apps/web`). */
+export function shortFolder(folder: string, home?: string): string {
+  const separator = /^([A-Za-z]:|\\\\)/.test(folder) ? "\\" : "/";
+  const names = (path: string) => path.split(/[\\/]/).filter(Boolean);
+  const root = names(home ?? "");
+  const whole = names(folder);
+  const inHome = root.length > 0 && root.every((name, at) => name === whole[at]);
+  const below = inHome ? whole.slice(root.length) : whole;
+  if (below.length <= KEPT_SEGMENTS) return inHome ? ["~", ...below].join(separator) : folder;
+  return [...(inHome ? ["~"] : []), "…", ...below.slice(-KEPT_SEGMENTS)].join(separator);
 }
 
 export function formatLocationWords(
   machineName: string | undefined,
   folder: string | undefined,
+  home?: string,
 ): { text: string; full: string } | undefined {
   const m = (machineName || "").trim() || MESSAGES.thisDevice;
   const f = (folder || "").trim();
   if (!f && !machineName) return undefined;
-  const displayFolder = f ? shortFolder(f) : "~";
   return {
-    text: MESSAGES.machineFolder(m, displayFolder),
+    text: MESSAGES.machineFolder(m, f ? shortFolder(f, home) : "~"),
     full: f ? `${m} · ${f}` : m,
   };
 }

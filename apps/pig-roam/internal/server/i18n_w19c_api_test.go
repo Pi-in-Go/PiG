@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -147,5 +148,58 @@ func TestI18nLanguagesAndScriptAwareResolve(t *testing.T) {
 		if ok != tc.ok || got != tc.want {
 			t.Fatalf("normalizePreferenceLocale(%q) = (%q, %v), want (%q, %v)", tc.put, got, ok, tc.want, tc.ok)
 		}
+	}
+}
+
+// A person can pick every language the page has words in.
+func TestPreferencesOfferEachLanguageThePageHas(t *testing.T) {
+	srv, err := New(Config{Host: "127.0.0.1", CWD: t.TempDir()})
+	if err != nil {
+		t.Fatalf("New server: %v", err)
+	}
+	h := srv.Handler()
+	get := func(path string, into any) int {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, path, nil))
+		if rec.Code == http.StatusOK {
+			if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
+				t.Fatalf("%s: %v", path, err)
+			}
+		}
+		return rec.Code
+	}
+	var offered struct {
+		Views []struct {
+			Name    string   `json:"name"`
+			Options []string `json:"options"`
+		} `json:"views"`
+	}
+	if code := get("/api/preferences/views", &offered); code != http.StatusOK {
+		t.Fatalf("GET /api/preferences/views = %d", code)
+	}
+	var languages []string
+	for _, view := range offered.Views {
+		if view.Name == "locale" {
+			languages = view.Options
+		}
+	}
+	for _, want := range supportedTranslationLanguages {
+		if !slices.Contains(languages, want.Locale) {
+			t.Errorf("%s is not offered: %v", want.Locale, languages)
+		}
+		if want.Locale == "en" {
+			continue
+		}
+		var page struct {
+			Locale string            `json:"locale"`
+			Words  map[string]string `json:"words"`
+		}
+		if code := get("/api/i18n/page?locale="+want.Locale, &page); code != http.StatusOK || page.Locale != want.Locale || page.Words["Cancel"] == "" {
+			t.Errorf("the page's words in %s: %d, %q, %d words", want.Locale, code, page.Locale, len(page.Words))
+		}
+	}
+	if code := get("/api/i18n/page?locale=tlh", nil); code != http.StatusNotFound {
+		t.Errorf("a language without catalogs = %d", code)
 	}
 }

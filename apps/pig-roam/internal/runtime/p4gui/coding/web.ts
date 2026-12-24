@@ -4,7 +4,8 @@
 import { defineFacet } from "@pig-roam/app/v1/web";
 import { mountCodingApp } from "./coding-app.ts";
 import { ensureStylesheet } from "./dom.ts";
-import { MSG } from "./types.ts";
+import { loadRailSwitches } from "./rail-switches.ts";
+import { MSG, type RailThings } from "./types.ts";
 
 export const PLUGIN_ID = "gui-coding";
 export const PACKAGE_NAME = "@pig-roam/gui-coding";
@@ -46,10 +47,14 @@ export { renderSessionThings, sessionThingRows } from "./session-things.ts";
 export { CODING_MANAGE, createSettingsRoute, renderSettingsView } from "./settings-route.ts";
 export { renderStartComposer } from "./start-composer.ts";
 
+type App = ReturnType<typeof mountCodingApp>;
+
 export default defineFacet((host) => {
   ensureStylesheet(host.shell, PACKAGE_NAME);
 
   const disposers: Array<() => void> = [];
+  let app: App | undefined;
+  let waiting: ((app: App) => void) | undefined;
 
   disposers.push(
     host.registerView({
@@ -59,35 +64,43 @@ export default defineFacet((host) => {
       order: 72,
       render(el, ctx) {
         const handle = mountCodingApp(el, ctx.shell);
-        return () => handle.dispose();
+        app = handle;
+        waiting?.(handle);
+        waiting = undefined;
+        return () => {
+          if (app === handle) app = undefined;
+          handle.dispose();
+        };
       },
     })
   );
 
-  disposers.push(
-    host.registerPaletteAction({
-      id: "gui-coding.new-session",
-      label: "Coding: New session",
-      category: "Coding",
-      shortcut: "Cmd+Shift+N",
-      keywords: "new start session coding",
-      run() {
-        host.shell.setRoute?.("coding");
-      },
-    })
-  );
-
-  disposers.push(
-    host.registerPaletteAction({
-      id: "gui-coding.settings",
-      label: "Coding: Open settings",
-      category: "Coding",
-      keywords: "coding settings manage",
-      run() {
-        host.shell.setRoute?.("settings");
-      },
-    })
-  );
+  // Upstream coding/commands.tsx and pane-commands.tsx. The app is drawn once Coding was opened; until then a command
+  // waits for it.
+  const inApp = (act: (app: App) => void) => () => {
+    if (!app) waiting = act;
+    host.shell.setRoute?.("coding");
+    if (app) act(app);
+  };
+  const things = (id: string, label: string, mode: RailThings) => ({
+    id: `gui-coding.${id}`, label, glyph: "things", keywords: "sidebar things", when: () => (app?.things ?? loadRailSwitches().things) !== mode,
+    run: inApp((shown) => shown.setThings(mode)),
+  });
+  const commands = [
+    { id: "gui-coding.new-session", label: MSG.newSession, glyph: "add", shortcut: "Cmd+Shift+N", keywords: "start coding", run: () => host.shell.setRoute?.("coding") },
+    { id: "gui-coding.new-project", label: MSG.newProjectHere, glyph: "add", keywords: "folder coding", run: inApp((shown) => shown.newProject()) },
+    {
+      id: "gui-coding.new-thing", label: MSG.newThing, glyph: "add", keywords: "make add",
+      // The picker of what can be made in Global.
+      run: () => globalThis.window?.dispatchEvent?.(new CustomEvent("pig-roam:panel", { detail: { viewId: "p4-gui-things", part: "new" } })),
+    },
+    { id: "gui-coding.settings", label: MSG.openSettings, glyph: "settings", keywords: "coding manage", run: () => host.shell.setRoute?.("settings") },
+    { id: "gui-coding.restore-project", label: MSG.restoreProject, glyph: "archive", keywords: "archived unarchive", run: inApp((shown) => shown.restoreProject()) },
+    things("hide-things", MSG.hideThings, "none"),
+    things("show-content", MSG.showContent, "content"),
+    things("show-all-things", MSG.showAllThings, "all"),
+  ];
+  for (const command of commands) disposers.push(host.registerPaletteAction({ category: MSG.app, ...command }));
 
   disposers.push(
     host.registerShortcutHelp("Coding", "Enter", "Send prompt on Start screen"),

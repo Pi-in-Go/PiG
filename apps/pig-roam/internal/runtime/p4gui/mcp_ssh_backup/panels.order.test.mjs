@@ -98,19 +98,26 @@ describe("backup panel", () => {
     expect(t.$("[data-backup-placed-path]").textContent).toContain("/new/place");
   });
 
-  test("settings read before a change do not undo it", async () => {
+  test("backups cannot be turned on while nothing uploads", async () => {
     const t = manual(mountBackupPanel);
     await loaded(t);
+    expect(t.$("[data-backup-enabled-toggle]").disabled).toBe(true);
+    expect(t.box.textContent).toContain("Coming soon: backups can't be turned on yet.");
+  });
+
+  test("settings read before a change do not undo it", async () => {
+    const t = manual(mountBackupPanel);
+    await loaded(t, settings({ enabled: true }));
     t.$("[data-backup-refresh]").click();
     await settle();
     const toggle = t.$("[data-backup-enabled-toggle]");
-    toggle.checked = true;
+    toggle.checked = false;
     toggle.dispatchEvent(new Event("change"));
-    await t.answer("/api/backup/settings", settings({ enabled: true }), { method: "PUT" });
-    await loaded(t, settings({ enabled: false }));
-    expect(t.$("[data-backup-enabled-toggle]").checked).toBe(true);
+    await t.answer("/api/backup/settings", settings({ enabled: false }), { method: "PUT" });
     await loaded(t, settings({ enabled: true }));
-    expect(t.$("[data-backup-enabled-toggle]").checked).toBe(true);
+    expect(t.$("[data-backup-enabled-toggle]").checked).toBe(false);
+    await loaded(t, settings({ enabled: false }));
+    expect(t.$("[data-backup-enabled-toggle]").checked).toBe(false);
     expect(t.find("/api/backup").length).toBe(0);
   });
 });

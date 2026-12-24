@@ -278,6 +278,7 @@ test("sessions: opening, leaving, deleting and answers in every order", async ()
 test("runs: sending, stopping, ending and late stop answers in every order", async () => {
   await check("prompt runs", async (path) => {
     const w = createWorld({ mount: false });
+    w.shell.setState({ activeSessionId: "s", activeSessionPath: "/s.jsonl" });
     const live = [];
     for (const event of path) {
       if (event === "send") {

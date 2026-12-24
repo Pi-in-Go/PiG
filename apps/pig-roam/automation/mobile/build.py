@@ -135,7 +135,7 @@ def main():
         elif target == "ios-ipa":
             ipa = destination / f"ios-arm64/pig-roam-{version}.ipa"
             run("ditto", "-x", "-k", ipa, scratch)
-            bundle = scratch / "Payload/PiGRoam.app"
+            bundle = scratch / "Payload/PiG Roam.app"
             if not (bundle / "embedded.mobileprovision").is_file():
                 raise SystemExit("Missing embedded App Store profile")
             run("codesign", "--verify", "--deep", "--strict", bundle)

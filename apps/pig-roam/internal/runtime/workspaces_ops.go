@@ -21,6 +21,8 @@ type RecentWorkspace struct {
 	Path     string `json:"path"`
 	Name     string `json:"name"`
 	LastUsed string `json:"lastUsed"`
+	// Unopened marks the folder the server runs in, which nobody chose as a project.
+	Unopened bool `json:"unopened,omitempty"`
 }
 
 func (r *Runtime) recentWorkspacesPath() (string, error) {
@@ -170,6 +172,7 @@ func (r *Runtime) ListRecentWorkspaces(currentCWD string) []RecentWorkspace {
 				Path:     abs,
 				Name:     workspaceDisplayName(abs),
 				LastUsed: time.Now().UTC().Format(time.RFC3339),
+				Unopened: true,
 			}
 			list = append([]RecentWorkspace{entry}, list...)
 			if len(list) > maxRecentWorkspaces {

@@ -1,8 +1,12 @@
 // Port of apps/p4/plugins/transcript/rows/row-view.tsx
 // Dispatches any transcript row kind to its dedicated DOM renderer, and keeps a list of rows mounted by key.
 
+import { longText } from "./long-text.ts";
 import { createAnswerMarkdown } from "../answer-markdown.ts";
+import { activityWords, createCallWords, createExtra, createNoteWords, createThoughtWords } from "../call-words.ts";
+import { createIcon, setIcon } from "../icon.ts";
 import { holdFocus, sameData } from "../live.ts";
+import { cardOf } from "../own-cards.ts";
 import { renderScriptDetail } from "../script-detail.ts";
 import {
 	type AnyRow,
@@ -25,11 +29,14 @@ interface MountedRow {
 	/** Shows `next` in place; false when the row must be drawn again. */
 	readonly update?: (next: AnyRow, ctx: TranscriptContextValue) => boolean;
 	readonly dispose?: () => void;
+	readonly setShowingRun?: (run: string | undefined) => void;
 }
 
 export interface RowRendererCache {
 	/** Makes `parent` show exactly `rows`, touching only the rows whose data changed. */
 	sync(parent: HTMLElement, rows: readonly AnyRow[], ctx: TranscriptContextValue): void;
+	/** Marks the row holding step `run` as the one whose steps are open. */
+	setShowingRun(run: string | undefined): void;
 	clear(): void;
 }
 
@@ -85,6 +92,13 @@ export function createRowCache(): RowRendererCache {
 				at++;
 			}
 		},
+		setShowingRun(run) {
+			for (const { row, mounted } of shown.values()) {
+				if (row.kind === "step") {
+					mounted.el.querySelector("[data-transcript-step-row]")?.setAttribute("aria-expanded", String(row.call.toolCall === run));
+				} else mounted.setShowingRun?.(run);
+			}
+		},
 		clear() {
 			for (const entry of shown.values()) {
 				dispose(entry);
@@ -122,6 +136,7 @@ function mountRow(row: AnyRow, ctx: TranscriptContextValue): MountedRow {
 function mountAnswer(start: RowOf<"answer"> | RowOf<"streaming">, ctx: TranscriptContextValue): MountedRow {
 	const el = document.createElement("article");
 	el.className = "pg-tr-answer-row";
+	el.setAttribute("data-transcript-answer", "final");
 	const md = createAnswerMarkdown({
 		text: start.kind === "answer" ? start.entry.text : start.text,
 		writing: start.kind === "streaming",
@@ -131,7 +146,8 @@ function mountAnswer(start: RowOf<"answer"> | RowOf<"streaming">, ctx: Transcrip
 	el.appendChild(md.el);
 	const finish = (row: RowOf<"answer">, now: TranscriptContextValue) => {
 		el.dataset.transcriptAnswerRow = row.entry.id;
-		el.appendChild(renderAnswerFoot(row, now));
+		// What is written between two steps isn't the answer yet, so there is nothing to copy or quote.
+		if (row.final) el.appendChild(renderAnswerFoot(row, now));
 		if (row.entry.answeredAt !== undefined) now.onShown?.(row.entry.answeredAt);
 	};
 	let streaming = start.kind === "streaming";
@@ -167,10 +183,10 @@ function renderAnswerFoot(row: RowOf<"answer">, ctx: TranscriptContextValue): HT
 	copyBtn.type = "button";
 	copyBtn.className = "pg-tr-btn";
 	copyBtn.dataset.answerCopy = "";
-	copyBtn.textContent = msg.copyAnswer;
+	setIcon(copyBtn, "copy", msg.copyAnswer);
 	copyBtn.addEventListener("click", () => {
 		copyText(row.entry.text, ctx.onCopy);
-		copyBtn.textContent = msg.copied;
+		setIcon(copyBtn, "check", msg.copied);
 	});
 	actions.appendChild(copyBtn);
 	if (ctx.onQuote) {
@@ -178,7 +194,7 @@ function renderAnswerFoot(row: RowOf<"answer">, ctx: TranscriptContextValue): HT
 		quoteBtn.type = "button";
 		quoteBtn.className = "pg-tr-btn";
 		quoteBtn.dataset.answerQuote = "";
-		quoteBtn.textContent = msg.quote;
+		setIcon(quoteBtn, "quote", msg.quote);
 		quoteBtn.addEventListener("click", () => {
 			ctx.onQuote?.({ messageId: row.entry.id, text: row.entry.text });
 		});
@@ -196,27 +212,73 @@ function renderAnswerFoot(row: RowOf<"answer">, ctx: TranscriptContextValue): HT
 	return foot;
 }
 
+function workingMark(): HTMLElement {
+	const mark = document.createElement("span");
+	mark.dataset.transcriptWorking = "";
+	mark.className = "pg-tr-working";
+	mark.setAttribute("aria-hidden", "true");
+	return mark;
+}
+
 function mountActivity(start: RowOf<"activity">, ctx: TranscriptContextValue): MountedRow {
 	let row = start;
 	const btn = document.createElement("button");
 	btn.type = "button";
 	btn.className = "pg-tr-line";
 	btn.dataset.transcriptActivity = row.key;
+	const time = document.createElement("span");
+	const end = document.createElement("span");
+	end.className = "pg-tr-line-end";
+	end.setAttribute("aria-hidden", "true");
+	end.append(time);
+	if (ctx.onOpenSteps) end.append(createIcon("chevron"));
+	let timer: ReturnType<typeof setInterval> | undefined;
+	// Counting writes only its own text, so the line's words and a reader's selection stay.
+	const count = () => {
+		if (row.startedAt !== undefined) time.textContent = formatElapsed(Date.now() - row.startedAt);
+	};
+	let showing = ctx.showingRun;
+	const mark = () => {
+		if (ctx.onOpenSteps) btn.setAttribute("aria-expanded", String(row.steps.some((step) => step.id === showing)));
+	};
+	let words: HTMLElement | undefined;
 	const show = () => {
 		btn.dataset.status = row.state;
-		const label = row.steps.length > 0 ? msg.stepsCount(row.steps.length) : msg.working;
-		const extra = row.elapsedSec !== undefined ? ` · ${formatElapsed(row.elapsedSec)}` : "";
-		if (btn.textContent !== `${label}${extra}`) btn.textContent = `${label}${extra}`;
+		const last = row.steps.at(-1);
+		const next = document.createElement("span");
+		next.className = "pg-tr-line-main";
+		if (last && row.state !== "running") {
+			const calls = row.steps.flatMap((step) => (step.kind === "call" ? [step.call] : []));
+			const failed = calls.filter((call) => call.status === "error").length;
+			next.append(activityWords(calls, ctx.toolCards), createExtra(msg.stepsCount(row.steps.length)));
+			if (failed) next.append(createExtra(msg.failures(failed), true));
+		} else if (last) {
+			next.append(
+				workingMark(),
+				last.kind === "call" ? createCallWords(cardOf(ctx.toolCards, last.call.name), last.call)
+					: last.kind === "thought" ? createThoughtWords(Boolean(last.streaming)) : createNoteWords(),
+			);
+		} else next.textContent = msg.working;
+		// Replacing equal words would drop a reader's selection while the run streams.
+		if (words?.textContent !== next.textContent) {
+			btn.replaceChildren(next, end);
+			words = next;
+		}
+		mark();
+		if (row.state === "running" && row.startedAt !== undefined) {
+			count();
+			timer ??= setInterval(count, 1000);
+			return;
+		}
+		clearInterval(timer);
+		timer = undefined;
+		time.textContent = row.startedAt !== undefined && row.endedAt !== undefined
+			? formatElapsed(row.endedAt - row.startedAt) : "";
 	};
 	show();
 	if (ctx.onOpenSteps) {
 		btn.addEventListener("click", () => {
-			ctx.onOpenSteps?.({
-				conversation: ctx.conversation,
-				run: row.key,
-				step: row.steps[0]?.id ?? row.key,
-				steps: row.steps,
-			});
+			ctx.onOpenSteps?.({ conversation: ctx.conversation, run: row.steps[0]?.id ?? row.key, steps: row.steps });
 		});
 	} else {
 		btn.disabled = true;
@@ -230,14 +292,33 @@ function mountActivity(start: RowOf<"activity">, ctx: TranscriptContextValue): M
 			show();
 			return true;
 		},
+		dispose: () => clearInterval(timer),
+		setShowingRun(run) {
+			showing = run;
+			mark();
+		},
 	};
+}
+
+/** A failure as Elanor's Notice words it: what happened, and its reason in small print below. */
+function fillFailure(el: HTMLElement, title: string, detail?: string): void {
+	el.setAttribute("role", "alert");
+	const what = document.createElement("div");
+	what.className = "pg-tr-failure-title";
+	what.textContent = title;
+	el.append(createIcon("alert"), what);
+	if (!detail) return;
+	const why = document.createElement("div");
+	why.className = "pg-tr-failure-detail";
+	why.textContent = detail;
+	el.appendChild(why);
 }
 
 export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement {
 	switch (row.kind) {
 		case "edge": {
 			const el = document.createElement("div");
-			el.className = "pg-tr-empty";
+			el.className = "pg-tr-edge";
 			el.dataset.transcriptEdge = "";
 			el.textContent = msg.start;
 			return el;
@@ -263,17 +344,17 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 			wrap.setAttribute("aria-label", row.entry.senderName ?? msg.you);
 			const meta = document.createElement("div");
 			meta.className = "pg-tr-user-meta";
-			const who = document.createElement("span");
-			who.textContent = row.entry.senderName ?? msg.you;
-			meta.appendChild(who);
+			if (row.entry.senderName) {
+				const who = document.createElement("span");
+				who.textContent = row.entry.senderName;
+				meta.appendChild(who);
+			}
 			if (row.entry.timestamp) {
 				const time = document.createElement("span");
 				time.textContent = formatClock(row.entry.timestamp);
 				meta.appendChild(time);
 			}
-			const body = document.createElement("div");
-			body.textContent = row.entry.text;
-			wrap.append(meta, body);
+			wrap.append(...longText(row.entry.text), meta);
 			return wrap;
 		}
 		case "answer":
@@ -284,9 +365,8 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 		case "working": {
 			const el = document.createElement("div");
 			el.className = "pg-tr-line";
-			el.dataset.transcriptWorking = row.state;
 			el.setAttribute("role", "status");
-			el.textContent = row.state === "thinking" ? msg.thinking : msg.working;
+			el.append(workingMark(), row.state === "thinking" ? msg.thinking : msg.working);
 			return el;
 		}
 		case "call": {
@@ -304,6 +384,7 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 						status: row.call.status ?? "done",
 						calls: row.call.calls,
 						images: row.call.images,
+						details: row.call.details,
 					},
 					toolCards: ctx.toolCards,
 					onCopy: ctx.onCopy,
@@ -351,11 +432,10 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 			});
 		case "failed": {
 			const el = document.createElement("div");
-			el.className = "pg-tr-notice";
+			el.className = "pg-tr-failure";
 			el.dataset.semantic = "negative";
 			el.dataset.transcriptFailed = row.entry.id;
-			el.setAttribute("role", "alert");
-			el.textContent = row.entry.error ? `${msg.answerFailed}: ${row.entry.error}` : msg.answerFailed;
+			fillFailure(el, msg.answerFailed, row.entry.error);
 			return el;
 		}
 		case "queued": {
@@ -369,16 +449,14 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 			const bubble = document.createElement("div");
 			bubble.className = "pg-tr-queued-bubble";
 
-			const body = document.createElement("div");
-			body.className = "pg-tr-queued-text";
-			body.textContent = row.item.text;
-
-			const note = document.createElement("span");
-			note.className = "pg-tr-said-note";
-			note.dataset.transcriptNote = "";
-			note.textContent = row.item.mode === "steer" ? msg.queuedSteer : msg.queuedFollowUp;
-
-			bubble.append(body, note);
+			bubble.append(...longText(row.item.prompt ?? row.item.text));
+			if (row.noted !== false) {
+				const note = document.createElement("span");
+				note.className = "pg-tr-said-note";
+				note.dataset.transcriptNote = "";
+				note.textContent = row.item.mode === "steer" ? msg.queuedSteer : msg.queuedFollowUp;
+				bubble.append(note);
+			}
 			el.appendChild(bubble);
 
 			const onEdit = row.onEdit ?? ctx.onEditQueued;
@@ -394,8 +472,7 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 					edit.type = "button";
 					edit.className = "pg-tr-btn pg-tr-queued-action";
 					edit.dataset.transcriptAction = "edit";
-					edit.setAttribute("aria-label", msg.editQueued);
-					edit.textContent = msg.editQueued;
+					setIcon(edit, "edit", msg.editQueued);
 					edit.disabled = Boolean(row.disabled);
 					edit.addEventListener("click", () => onEdit(row.item));
 					actions.appendChild(edit);
@@ -405,8 +482,7 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 					cancel.type = "button";
 					cancel.className = "pg-tr-btn pg-tr-queued-action";
 					cancel.dataset.transcriptAction = "cancel";
-					cancel.setAttribute("aria-label", msg.cancelQueued);
-					cancel.textContent = msg.cancelQueued;
+					setIcon(cancel, "close", msg.cancelQueued);
 					cancel.disabled = Boolean(row.disabled);
 					cancel.addEventListener("click", () => onCancel(row.item));
 					actions.appendChild(cancel);
@@ -420,11 +496,10 @@ export function renderRow(row: AnyRow, ctx: TranscriptContextValue): HTMLElement
 			return renderMarkerRow("compacted", true);
 		case "run-failed": {
 			const el = document.createElement("div");
-			el.className = "pg-tr-notice";
+			el.className = "pg-tr-failure";
 			el.dataset.semantic = "negative";
 			el.dataset.transcriptRunFailed = "";
-			el.setAttribute("role", "alert");
-			el.textContent = row.message ? `${msg.runFailed}: ${row.message}` : msg.runFailed;
+			fillFailure(el, msg.runFailed, row.message);
 			return el;
 		}
 	}

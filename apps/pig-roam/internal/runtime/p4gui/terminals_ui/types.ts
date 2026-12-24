@@ -118,6 +118,8 @@ export type BusyPrompt = {
 
 export type PaneControls = {
   readonly where: WhereState;
+  /** The home folder of the computer the app runs on, once known. */
+  readonly home?: string;
   readonly machines: readonly MachineRow[];
   readonly sessionMachine?: string;
   readonly pending: boolean;

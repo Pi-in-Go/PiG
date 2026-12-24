@@ -4,6 +4,7 @@
 
 import { el, setBoolAttr } from "./dom-utils.ts";
 import { formatLocationWords, MESSAGES } from "./messages.ts";
+import { hereWords } from "./new-terminal.ts";
 import type { ConnectionState, PaneControls, TerminalRow } from "./types.ts";
 
 export type TerminalFooterProps = {
@@ -26,7 +27,7 @@ export function createTerminalFooter(props: TerminalFooterProps): HTMLElement {
   });
 
   const machineName = controls.machines.find((m) => m.machine === row.location.machine)?.name;
-  const where = formatLocationWords(machineName, row.location.folder || row.cwd);
+  const where = formatLocationWords(machineName, row.location.folder || row.cwd, controls.home);
   if (where) {
     const whereEl = el("span", "pgt-where", {
       "data-terminals-where": "",
@@ -75,5 +76,16 @@ export function createTerminalFooter(props: TerminalFooterProps): HTMLElement {
     footer.append(again);
   }
 
+  return footer;
+}
+
+/** The footer while no terminal shows: where New opens, when it may. */
+export function createOpensFooter(controls: PaneControls): HTMLElement | undefined {
+  const here = hereWords(controls);
+  if (!here) return undefined;
+  const footer = el("div", "pgt-footer", { "data-terminals-opens-footer": "" });
+  const where = el("span", "pgt-where", { "data-terminals-opens-at": "", title: here.full });
+  where.textContent = MESSAGES.opensAt(here.text);
+  footer.append(where);
   return footer;
 }

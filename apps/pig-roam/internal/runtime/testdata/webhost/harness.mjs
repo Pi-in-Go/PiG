@@ -145,8 +145,8 @@ export function createWorld({ stored, url, routes = {}, mount = true } = {}) {
       if (answer !== undefined) request.json(typeof answer === "function" ? answer(request) : answer);
     });
   });
-  const shell = host.createPiggyShell();
-  define("__piggyShell", shell);
+  const shell = host.createPiGRoamShell();
+  define("__pigRoamShell", shell);
   const root = page.document.createElement("div");
   root.id = "pig-roam-root";
   page.document.body.append(root);

@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/backup"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness/environments"
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness/tools"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/notes"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 	"github.com/Pi-in-Go/PiG/chord/next/contracts"
@@ -97,6 +97,11 @@ func defaultWorkspaceThings() []WorkspaceThing {
 	}
 }
 
+// isAppSurfaceKind says whether kind is that of a default workspace surface: an app's page, not one of Global's things.
+func isAppSurfaceKind(kind string) bool {
+	return slices.ContainsFunc(defaultWorkspaceThings(), func(t WorkspaceThing) bool { return t.Kind == kind })
+}
+
 func defaultToolsPolicy() ToolsPolicy {
 	return ToolsPolicy{
 		Read:  true,
@@ -140,7 +145,7 @@ func registerGenericThingKind(w *things.World, kindName string) {
 // the default surface things on first start.
 func (r *Runtime) initThingsWorld() error {
 	dbPath := filepath.Join(r.dataDir, thingsDBFileName)
-	w, err := things.OpenWorld(dbPath)
+	w, err := things.OpenWorld(dbPath, things.StoreConfig{MachineUser: machineUser()})
 	if err != nil {
 		return fmt.Errorf("open things world: %w", err)
 	}
@@ -155,7 +160,9 @@ func (r *Runtime) initThingsWorld() error {
 	for _, d := range defaultWorkspaceThings() {
 		registerGenericThingKind(w, d.Kind)
 	}
-	_ = tools.RegisterServer(w)
+	if err := registerGlobalThings(w); err != nil {
+		return err
+	}
 	_ = environments.RegisterServer(w)
 	(&backup.Service{}).RegisterWithWorld(w)
 	notes.NewService(nil, nil, w).RegisterWithWorld(w)

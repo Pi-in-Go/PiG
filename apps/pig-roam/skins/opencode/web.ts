@@ -14,7 +14,7 @@ import {
   registerPaletteAction,
   registerShortcutHelp,
   registerSkin,
-  type PiggyShell,
+  type PiGRoamShell,
   type SessionInfo,
   type ViewContext,
 } from "@pig-roam/app/v1/web";
@@ -26,7 +26,7 @@ import { createOpenCodeStore, eachFrame, type OpenCodeStore, type OpenTab } from
 import { OPENCODE_SKIN_CSS } from "./styles";
 import { createTerminalController, type TerminalController } from "./terminal";
 import { HARNESS_ID, OPENCODE_DARK_TOKENS, OPENCODE_LIGHT_TOKENS, SKIN_ID } from "./tokens";
-function buildFontFaceCss(shell: PiggyShell): string {
+function buildFontFaceCss(shell: PiGRoamShell): string {
   if (typeof shell.pluginAssetUrl !== "function") return "";
   const inter = shell.pluginAssetUrl("@pig-roam/skin-opencode", "Inter.ttf");
   const monoReg = shell.pluginAssetUrl("@pig-roam/skin-opencode", "OpenMono-Regular-latin.woff2");
@@ -73,7 +73,7 @@ function buildFontFaceCss(shell: PiggyShell): string {
 `;
 }
 
-function openSession(shell: PiggyShell, store: OpenCodeStore, session: SessionInfo): void {
+function openSession(shell: PiGRoamShell, store: OpenCodeStore, session: SessionInfo): void {
   const ui = store.get();
   const exists = ui.tabs.find((t) => t.sessionId === session.id);
   const tab: OpenTab = exists || {
@@ -118,7 +118,7 @@ function closeTab(store: OpenCodeStore, tabId: string): void {
   });
 }
 
-function renderChrome(el: HTMLElement, shell: PiggyShell, store: OpenCodeStore): void {
+function renderChrome(el: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void {
   const st = shell.getState();
   const ui = store.get();
   const vertical = ui.tabLayout !== "horizontal";
@@ -266,7 +266,7 @@ function renderChrome(el: HTMLElement, shell: PiggyShell, store: OpenCodeStore):
 
 function renderVerticalSidebar(
   parent: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore
 ): void {
   const st = shell.getState();
@@ -432,7 +432,7 @@ function renderVerticalSidebar(
   parent.appendChild(aside);
 }
 
-function renderLayout(el: HTMLElement, shell: PiggyShell, store: OpenCodeStore, termCtrl: TerminalController): void {
+function renderLayout(el: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore, termCtrl: TerminalController): void {
   const st = shell.getState();
   const ui = store.get();
   const vertical = ui.tabLayout !== "horizontal";

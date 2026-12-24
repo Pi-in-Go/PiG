@@ -7,6 +7,7 @@ import type { ComposerDrafts } from "./composer-drafts.ts";
 import { createRunOwner, type RunOwner } from "./live.ts";
 import { createMarkerSheet, type MarkerSheetHandle } from "./marker-sheet.ts";
 import { createRowCache } from "./rows/row-view.ts";
+import { setIcon } from "./icon.ts";
 import { createSessionComposer, type SessionComposerHandle } from "./session-composer.ts";
 import {
 	type AnyRow,
@@ -16,6 +17,7 @@ import {
 	type MarkerSheetTarget,
 	msg,
 	type QueuedItem,
+	queuedItem,
 	type QuotePayload,
 	type StepItem,
 	type TranscriptChatMessage,
@@ -53,8 +55,51 @@ function mapToolStatus(raw?: string): "pending" | "running" | "done" | "error" {
 	}
 }
 
+/** A message as rows are made of it: a thought, then calls, then text. */
+interface Stretch extends TranscriptChatMessage {
+	/** The message this is a stretch of. */
+	readonly of?: TranscriptChatMessage;
+	/** The answer goes on after this stretch. */
+	readonly more?: boolean;
+	readonly thought?: "writing" | "written";
+	/** An attempt that failed and was tried again, by its reason. */
+	readonly failed?: string;
+}
+
+const STRETCH_ORDER = { thinking: 0, tool: 1, text: 2, failed: 3 } as const;
+
+/** One answer's stretches in the order they happened. */
+function stretches(m: TranscriptChatMessage): readonly Stretch[] {
+	// A failed answer's content ends in its error, which has a field of its own.
+	const own = m.kind === "error" && m.error ? { ...m, kind: undefined, content: "" } : m;
+	if (m.role !== "assistant" || !m.parts?.length) return [own];
+	const out: Array<{ -readonly [K in keyof Stretch]: Stretch[K] }> = [];
+	const base = {
+		id: m.id, entryId: m.entryId, role: m.role, harness: m.harness, timestamp: m.timestamp, of: m, more: true, content: "",
+	} as const;
+	const open = () => out[out.push({ ...base, id: out.length ? `${m.id}.${out.length}` : m.id }) - 1]!;
+	let at = Infinity;
+	for (const [i, part] of m.parts.entries()) {
+		if (part.kind !== "tool" && part.kind !== "failed" && !part.text.trim()) continue;
+		const order = STRETCH_ORDER[part.kind];
+		const stretch = order > at || (order === at && part.kind === "tool") ? out.at(-1)! : open();
+		at = order;
+		if (part.kind === "tool") {
+			const call = m.toolCalls?.[part.tool];
+			if (call) stretch.toolCalls = [...(stretch.toolCalls ?? []), call];
+		} else if (part.kind === "thinking") {
+			stretch.thinking = part.text;
+			stretch.thought = m.streaming && i === m.parts.length - 1 ? "writing" : "written";
+		} else if (part.kind === "failed") stretch.failed = part.text;
+		else stretch.content = part.text;
+	}
+	const last = !out.length || out.at(-1)!.failed !== undefined ? open() : out.at(-1)!;
+	Object.assign(last, { more: false, streaming: m.streaming, stopped: m.stopped, error: m.error });
+	return out;
+}
+
 export function chatMessagesToRows(
-	messages: readonly TranscriptChatMessage[],
+	chat: readonly TranscriptChatMessage[],
 	opts?: {
 		readonly compactionState?: "queued" | "running" | "idle";
 		readonly streaming?: boolean;
@@ -63,15 +108,23 @@ export function chatMessagesToRows(
 ): AnyRow[] {
 	const rows: AnyRow[] = [];
 	const detail = opts?.detail ?? 2;
+	const messages = chat.flatMap(stretches);
 	let steps: StepItem[] = [];
 	let run = "";
+	let startedAt = Infinity;
+	let endedAt = 0;
 	const flushSteps = () => {
 		if (!steps.length) return;
 		const running = steps.some((s) => s.kind === "thought" ? s.streaming :
 			s.kind === "call" && (s.call.status === "running" || s.call.status === "pending"));
 		const failed = steps.some((s) => s.kind === "call" && s.call.status === "error");
-		rows.push({ kind: "activity", key: run, steps, state: running ? "running" : failed ? "error" : "done" });
+		rows.push({
+			kind: "activity", key: run, steps, state: running ? "running" : failed ? "error" : "done",
+			...(startedAt < Infinity ? { startedAt } : {}), ...(endedAt > 0 ? { endedAt } : {}),
+		});
 		steps = [];
+		startedAt = Infinity;
+		endedAt = 0;
 	};
 	for (let i = 0; i < messages.length; i++) {
 		const m = messages[i];
@@ -121,12 +174,15 @@ export function chatMessagesToRows(
 					id: m.id,
 					role: "user",
 					text: m.content,
+					...(m.sender ? { senderName: m.sender.name } : {}),
 					timestamp: validTs,
 				},
 			});
 			continue;
 		}
 		if (m.role === "assistant") {
+			const writing = Boolean(m.streaming && !m.stopped && !m.error);
+			const thinking = m.thought ? m.thought === "writing" && writing : writing;
 			if (m.thinking && detail >= 3) {
 				flushSteps();
 				rows.push({
@@ -137,22 +193,29 @@ export function chatMessagesToRows(
 						thinking: m.thinking, timestamp: validTs,
 					},
 					open: detail === 4,
-					streaming: Boolean(m.streaming),
+					streaming: thinking,
 				});
 			}
 			if (!steps.length) run = `act-${m.id}`;
 			if (m.thinking && detail <= 2) {
-				steps.push({ kind: "thought", id: `${m.id}-thought`, text: m.thinking, streaming: m.streaming });
+				steps.push({ kind: "thought", id: `${m.id}-thought`, text: m.thinking, streaming: thinking });
 			}
 			for (let idx = 0; idx < (m.toolCalls?.length ?? 0); idx++) {
 				const tc = m.toolCalls![idx]!;
 				const status = mapToolStatus(tc.status);
 				const id = tc.id || `${m.id}-tc-${idx}`;
 				const output = tc.output ?? tc.result;
+				const began = Date.parse(tc.startedAt ?? "");
+				const ended = Date.parse(tc.endedAt ?? "");
+				if (began) startedAt = Math.min(startedAt, began);
+				if (ended) endedAt = Math.max(endedAt, ended);
+				const durationMs = tc.durationMs ?? (began && ended ? Math.max(0, ended - began) : undefined);
 				const call = {
 					toolCall: id, name: tc.name, args: tc.input ?? tc.args, status,
 					output: status === "error" ? undefined : output,
 					error: status === "error" ? output : undefined,
+					...(durationMs === undefined ? {} : { durationMs }),
+					...(tc.details === undefined ? {} : { details: tc.details }),
 				};
 				if (detail === 4) {
 					rows.push({ kind: "step", key: `step-${m.id}-${idx}`, call: { ...call, kind: "call" } });
@@ -167,8 +230,8 @@ export function chatMessagesToRows(
 				steps.push({ kind: "note", id: `${m.id}-note`, text: m.content });
 				continue;
 			}
-			if (m.content || m.streaming || m.error || m.stopped) flushSteps();
-			if (m.streaming) {
+			if (m.content || m.failed !== undefined || m.error || m.stopped || (m.streaming && !m.of)) flushSteps();
+			if (writing && m.content) {
 				rows.push({
 					kind: "streaming",
 					key: `s-${m.id}`,
@@ -186,13 +249,18 @@ export function chatMessagesToRows(
 						timestamp: validTs,
 						answeredAt: validTs,
 					},
-					final: true,
+					final: !m.more,
 					alone: false,
 				});
 			}
-			if (m.error || m.stopped) {
-				rows.push({ kind: "marker", key: `end-${m.id}`, marks: m.error ? "error" : "stopped", detail: m.error });
+			if (m.failed !== undefined || m.error) {
+				rows.push({
+					kind: "failed",
+					key: `fail-${m.id}`,
+					entry: { id: m.id, role: "assistant", text: "", error: m.failed ?? m.error, timestamp: validTs },
+				});
 			}
+			if (m.stopped && !m.error) rows.push({ kind: "marker", key: `end-${m.id}`, marks: "stopped" });
 			continue;
 		}
 		rows.push({
@@ -203,7 +271,17 @@ export function chatMessagesToRows(
 		});
 	}
 
+	const last = chat[chat.length - 1];
+	const going = steps.length > 0;
 	flushSteps();
+	// Between two steps of a run its line still tells that the run goes on.
+	const line = rows.at(-1);
+	if (going && line?.kind === "activity" && opts?.streaming && last?.streaming && !last.stopped && !last.error) {
+		rows[rows.length - 1] = { ...line, state: "running" };
+	}
+	if (last?.role === "assistant" && last.error && !opts?.streaming) {
+		rows.push({ kind: "run-failed", key: `run-${last.id}`, message: last.error });
+	}
 	if (opts?.compactionState === "running" || opts?.compactionState === "queued") {
 		rows.push({
 			kind: "marker",
@@ -214,9 +292,10 @@ export function chatMessagesToRows(
 		});
 	}
 
-	const last = messages[messages.length - 1];
-	const alreadyStreaming = last?.role === "assistant" && Boolean(last.streaming);
-	if (opts?.streaming && !alreadyStreaming) {
+	// Sending mounts an empty assistant message before any text, thought or tool is available.
+	const represented = last?.role === "assistant" && (last.stopped || last.error ||
+		(last.streaming && (last.content || last.thinking || last.toolCalls?.length || last.parts?.length || last.kind === "error" || last.kind === "retry")));
+	if (opts?.streaming && !represented) {
 		rows.push({ kind: "working", key: "live-working", state: "running" });
 	}
 	return rows;
@@ -269,6 +348,8 @@ export interface SessionViewHandle {
 	readonly setBusy: (busy: boolean) => void;
 	readonly setError: (error: string | null) => void;
 	readonly setDetail: (detail: DetailLevel) => void;
+	/** Marks the line of the run whose steps are open beside the chat (`run`: one of its steps). */
+	readonly setShowingRun: (run: string | undefined) => void;
 	readonly scrollToEnd: () => void;
 	/** Puts the list back where it was; a list taken out of the page and back loses its scroll position. */
 	readonly restoreScroll: () => void;
@@ -294,16 +375,24 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 	let compactionState = initialState?.compactionState;
 	const liveRows = () => messages ? chatMessagesToRows(messages, { compactionState, streaming: busy, detail }) : [];
 	let currentRows: readonly AnyRow[] = opts.rows ?? liveRows();
-	let queuedItems: QueuedItem[] = opts.queued ? [...opts.queued] : [];
+	let queuedItems: QueuedItem[] = opts.queued ? [...opts.queued] : (initialState?.queued ?? []).map(queuedItem);
+	let shellQueue = initialState?.queued;
 	let pendingQueueIds = new Set<string>();
 	let pinnedToEnd = true;
 	/** Where the list was last known to be scrolled to. */
 	let lastTop = 0;
+	/** The size the list was last seen at, and the row a reader who scrolled up has at its top: a new width keeps it there. */
+	let seenWidth = 0;
+	let seenHeight = 0;
+	let held: { readonly row: Element; readonly above: number } | undefined;
+	/** Where the page itself last moved the list to its end. */
+	let pinnedAt: number | undefined;
 	let lastMarkedRead: number | undefined;
 	let newestAnswer: number | undefined;
 	let disposed = false;
 	const rowCache = createRowCache();
 	let emptyEl: HTMLElement | undefined;
+	let showingRun: string | undefined;
 
 	const shellEl = document.createElement("div");
 	shellEl.className = "pg-tr-session";
@@ -364,9 +453,9 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 
 	const toEndBtn = document.createElement("button");
 	toEndBtn.type = "button";
-	toEndBtn.className = "pg-tr-btn pg-tr-to-end";
+	toEndBtn.className = "pg-tr-btn pg-tr-icon-btn pg-tr-to-end";
 	toEndBtn.dataset.transcriptToEnd = "";
-	toEndBtn.textContent = msg.toEnd;
+	setIcon(toEndBtn, "end", msg.toEnd);
 	toEndBtn.hidden = true;
 
 	const isNearBottom = (): boolean => {
@@ -388,7 +477,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 	const pinToEnd = () => {
 		if (typeof listEl.scrollHeight !== "number") return;
 		listEl.scrollTop = listEl.scrollHeight;
-		lastTop = listEl.scrollTop;
+		lastTop = pinnedAt = listEl.scrollTop;
 	};
 
 	const scrollToEnd = () => {
@@ -402,9 +491,52 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 		pinnedToEnd = isNearBottom();
 		toEndBtn.hidden = pinnedToEnd;
 		lastTop = listEl.scrollTop;
+		held = pinnedToEnd ? undefined : rowAtTop();
 	};
+
+	/** The first row that reaches below the list's top, and the share of it that stands above. */
+	const rowAtTop = (): typeof held => {
+		if (typeof listEl.getBoundingClientRect !== "function") return undefined;
+		const { top } = listEl.getBoundingClientRect();
+		const rows = listEl.children;
+		let low = 0;
+		let high = rows.length - 1;
+		while (low < high) {
+			const middle = (low + high) >> 1;
+			if (rows[middle].getBoundingClientRect().bottom > top) high = middle;
+			else low = middle + 1;
+		}
+		const row = rows[low];
+		if (!row) return undefined;
+		const box = row.getBoundingClientRect();
+		return { row, above: box.height ? (top - box.top) / box.height : 0 };
+	};
+
+	// A new size wraps the rows anew: the end stays in view for who follows it, and the row being read for who does not.
+	const fitted = () => {
+		const { clientWidth, clientHeight } = listEl;
+		if (!clientHeight || (clientWidth === seenWidth && clientHeight === seenHeight)) return false;
+		const wrapped = clientWidth !== seenWidth;
+		seenWidth = clientWidth;
+		seenHeight = clientHeight;
+		if (pinnedToEnd) pinToEnd();
+		else if (wrapped && held?.row.parentNode === listEl) {
+			const box = held.row.getBoundingClientRect();
+			listEl.scrollTop += box.top + held.above * box.height - listEl.getBoundingClientRect().top;
+			lastTop = listEl.scrollTop;
+		}
+		return true;
+	};
+	const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(() => { fitted(); }) : undefined;
+	sizes?.observe(listEl);
+
 	listEl.addEventListener("scroll", () => {
-		readScroll();
+		// A browser that moves the list for its new size says so as a scroll, which is not the reader's.
+		if (sizes && fitted()) return;
+		// The event of the page's own move can come after the room changed again. Only a move up is the reader's.
+		if (pinnedToEnd && pinnedAt !== undefined && listEl.scrollTop >= pinnedAt - 1) {
+			if (!isNearBottom()) pinToEnd();
+		} else readScroll();
 		markShown();
 	});
 	toEndBtn.addEventListener("click", scrollToEnd);
@@ -460,7 +592,18 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 		renderRows();
 		try {
 			const handler = kind === "edit" ? opts.onEditQueued : opts.onCancelQueued;
-			const result = handler ? await handler(item) : undefined;
+			let result: void | "gone";
+			if (handler) result = await handler(item);
+			else if (opts.shell?.takeQueued) {
+				const session = activeSessionId;
+				const taken = await opts.shell.takeQueued(item.id);
+				// It is this page's now, also when the reader has gone to another conversation.
+				if (taken.length) composer?.giveBack(session, taken.map(queuedItem));
+				if (disposed || pending !== pendingQueueIds) return;
+				queuedItems = queuedItems.filter((q) => q.id !== item.id);
+				if (!taken.length) composer?.setNotice(msg.queuedGone, "warning");
+				return;
+			}
 			if (disposed || pending !== pendingQueueIds) return;
 			if (result === "gone") {
 				queuedItems = queuedItems.filter((q) => q.id !== item.id);
@@ -495,15 +638,16 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 				? [
 						...currentRows,
 						...queuedItems.map(
-							(item): AnyRow => ({
+							(item, i): AnyRow => ({
 								kind: "queued",
 								key: `q-${item.id}`,
 								item,
+								noted: queuedItems[i + 1]?.mode !== item.mode,
 								disabled: pendingQueueIds.has(item.id),
 							}),
 						),
 					]
-				: currentRows;
+				: [...currentRows];
 
 		newestAnswer = undefined;
 		if (allRows.length === 0) {
@@ -520,6 +664,8 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 		}
 		emptyEl?.remove();
 		emptyEl = undefined;
+		// The agent's whole history is here, so what stands above it is its start.
+		allRows.unshift({ kind: "edge", key: "edge" });
 		const ctx: TranscriptContextValue = {
 			session: activeSessionId,
 			conversation: opts.subagentTitle ? opts.conversation : activeSessionId,
@@ -528,6 +674,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			toolCards: opts.toolCards,
 			entryRenderers: opts.entryRenderers,
 			onOpenSteps: opts.onOpenSteps,
+			showingRun,
 			onOpenMarker: (target, triggerEl) => {
 				void markerSheet.open(target, triggerEl);
 			},
@@ -537,7 +684,10 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			onCancelQueued: (item) => {
 				void withdrawQueued(item, "cancel");
 			},
-			onQuote: composer ? (q) => composer.setQuote(q) : undefined,
+			onQuote: composer ? (q) => {
+				composer.setQuote(q);
+				composer.focus();
+			} : undefined,
 		};
 		for (const row of allRows) {
 			const ts = row.kind === "answer" ? row.entry.answeredAt : row.kind === "thought" ? row.answeredAt : undefined;
@@ -562,14 +712,18 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			lastMarkedRead = newestAnswer = undefined;
 			pinnedToEnd = true;
 			lastTop = 0;
+			pinnedAt = undefined;
 			toEndBtn.hidden = true;
 			queuedItems = [];
+			shellQueue = undefined;
 			pendingQueueIds = new Set();
 			markerSheet.close();
 			showError(null);
 			errorBanner.dataset.semantic = "warning";
 			shellEl.dataset.transcriptSession = activeSessionId;
 		}
+		const queueMoved = state.queued !== undefined && state.queued !== shellQueue;
+		if (queueMoved) queuedItems = (shellQueue = state.queued!).map(queuedItem);
 		activeRunId = state.streaming && !nextBusy ? null : state.activeRunId ?? null;
 		if (activeRunId) shellEl.dataset.activeRunId = activeRunId;
 		else delete shellEl.dataset.activeRunId;
@@ -584,7 +738,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			compactionState = nextCompaction;
 			currentRows = liveRows();
 			renderRows();
-		} else if (changed) {
+		} else if (changed || queueMoved) {
 			renderRows();
 		}
 	};
@@ -629,6 +783,10 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			if (useLiveMessages) currentRows = liveRows();
 			renderRows();
 		},
+		setShowingRun(next) {
+			showingRun = next;
+			rowCache.setShowingRun(next);
+		},
 		scrollToEnd,
 		restoreScroll() {
 			if (pinnedToEnd) pinToEnd();
@@ -641,6 +799,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 		dispose() {
 			if (disposed) return;
 			disposed = true;
+			sizes?.disconnect();
 			unsub?.();
 			markerSheet.dispose();
 			rowCache.clear();

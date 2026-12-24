@@ -29,7 +29,7 @@ func TestDiscoverHarnessesFiltersBackupsAndVersions(t *testing.T) {
 		"pig-atelier.bak",
 		"pig-roam",
 		"pig-roam-cli",
-		"piggy",
+		"pig-roam",
 		"pigstyd-green",
 		"other-tool",
 	}
@@ -331,7 +331,7 @@ mainstai        claude-opus-4.8     264K     32.8K    no        no
 	var seenPath atomic.Value
 	runModelProbeMu.Lock()
 	prevProbe := runModelProbe
-	runModelProbe = func(_ context.Context, pigBin string) ([]byte, error) {
+	runModelProbe = func(_ context.Context, pigBin string, _ []string) ([]byte, error) {
 		invocations.Add(1)
 		seenPath.Store(pigBin)
 		return []byte(table), nil
@@ -596,5 +596,14 @@ func TestParseModelsTableContextWindow(t *testing.T) {
 	}
 	if got[2].ContextWindow != 0 || got[2].Thinking {
 		t.Fatalf("model[2] = %+v, want ContextWindow=0 Thinking=false", got[2])
+	}
+}
+
+// With no provider signed in, pig prints where to read about them. No word of it is a model.
+func TestParseModelsTableReadsNoModelFromASentence(t *testing.T) {
+	raw := "No models available. Use /login to log into a provider via OAuth or API key. See:\n" +
+		"  /home/me/.pig/docs/providers.md\n  /home/me/.pig/docs/models.md\n"
+	if got := parseModelsTable(raw); len(got) != 0 {
+		t.Fatalf("models = %+v, want none", got)
 	}
 }

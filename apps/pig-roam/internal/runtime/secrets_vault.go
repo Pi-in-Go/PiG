@@ -109,7 +109,7 @@ func (r *Runtime) vaultPaths() (keyPath, vaultPath string, err error) {
 
 // encryptAESGCM and decryptAESGCM implement the legacy secrets.vault AES-256-GCM
 // format (12-byte random nonce prepended, nil AAD), retained for migrating
-// existing Piggy secrets.vault blobs on first open.
+// existing secrets.vault blobs on first open.
 func encryptAESGCM(key, plaintext []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {

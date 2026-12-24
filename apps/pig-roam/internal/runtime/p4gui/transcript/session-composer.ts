@@ -2,6 +2,9 @@
 // Full interactive session composer with attachments, upload cleanup, upload notices, quote preview,
 // send mode menu (Steer / Queue), Stop button, live ShellState sync, extension buttons, model picker, and figures bar.
 
+import { createComposerPlaces } from "./plugin-places.ts";
+import { conversationFigures } from "./conversation-figures.ts";
+import { setIcon } from "./icon.ts";
 import { createComposerButtons } from "./composer-buttons.ts";
 import { type ComposerDrafts, createComposerDrafts, type DraftOwner, type FailedUpload, putBack } from "./composer-drafts.ts";
 import { createConversationFigures, type FiguresSnapshot } from "./figures.ts";
@@ -14,6 +17,8 @@ import {
 	formatFileSize,
 	isAuthDeniedError,
 	msg,
+	type QueuedItem,
+	queuedItem,
 	type QuotePayload,
 	type TranscriptShellLike,
 	type TranscriptShellStateLike,
@@ -62,41 +67,14 @@ export interface SessionComposerHandle {
 	/** Closes the composer because this conversation refused the reader; another conversation opens it again. */
 	readonly deny: () => void;
 	readonly restoreDraft: (text: string) => void;
+	/** Puts messages that will not be sent back where they were written, before what is there. */
+	readonly giveBack: (session: string | null, items: readonly QueuedItem[]) => void;
 	readonly updateFigures: (snap: FiguresSnapshot) => void;
 	readonly focus: () => void;
 	readonly getValue: () => string;
 	readonly getActiveRunId: () => string | null;
 	readonly getAttachments: () => readonly AttachmentItem[];
 	readonly dispose: () => void;
-}
-
-function figuresFromState(state: TranscriptShellStateLike, narrow?: boolean): FiguresSnapshot | undefined {
-	if (!state.contextUsage && !state.sessionTokens) return undefined;
-	const used = state.contextUsage?.used ?? 0;
-	const windowSize = state.contextUsage?.window ?? null;
-	const tok = state.sessionTokens;
-	let totalCost = 0;
-	if (state.messages) {
-		for (const m of state.messages) {
-			if (typeof m.cost === "number" && Number.isFinite(m.cost)) totalCost += m.cost;
-		}
-	}
-	const usage = tok
-		? {
-				input: tok.input ?? 0,
-				output: tok.output ?? 0,
-				cacheRead: tok.cacheRead ?? 0,
-				cacheWrite: tok.cacheWrite ?? 0,
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: totalCost },
-			}
-		: undefined;
-	return {
-		context: used,
-		contextWindow: windowSize,
-		last: usage,
-		spent: usage,
-		narrow,
-	};
 }
 
 export function createSessionComposer(opts: SessionComposerOptions): SessionComposerHandle {
@@ -126,6 +104,10 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	/** The shell is busy with another conversation's run, which a message written here must not steer. */
 	let foreignRun = false;
 	/** The stop asked for the live run, and where it was asked. It outlives a look at another conversation. */
+	/** Ends the waits for a run that is over but not yet on the page. */
+	const waits = new Set<() => void>();
+	/** The conversation whose returned messages were asked for. */
+	let askedReturned: { readonly session: string | null } | undefined;
 	let stopping: { readonly session: string | null } | undefined;
 	let disabled = false;
 	let manuallyDisabled = false;
@@ -151,6 +133,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 
 	const textarea = document.createElement("textarea");
 	textarea.className = "pg-tr-textarea";
+	textarea.setAttribute("data-message", "");
 	textarea.setAttribute("aria-label", msg.message);
 	textarea.setAttribute("placeholder", opts.placeholder ?? msg.placeholder);
 
@@ -287,6 +270,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		closeModelMenu();
 		setNotice(null);
 		showDraft();
+		places.show(next);
 		syncDisabled();
 	};
 
@@ -389,7 +373,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	stopBtn.type = "button";
 	stopBtn.className = "pg-tr-btn";
 	stopBtn.dataset.composerStop = "";
-	stopBtn.textContent = msg.stop;
+	setIcon(stopBtn, "stop", msg.stop);
 	const canStop = Boolean(opts.onStop || opts.shell?.stopRun);
 	const syncStop = () => {
 		stopBtn.hidden = !streaming;
@@ -465,8 +449,30 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 
 	const syncSendDisabled = () => {
 		const hasContent = textarea.value.trim().length > 0 || (opts.onSend && attachments.length > 0);
+		root.dataset.empty = String(!hasContent);
 		sendMenu.setDisabled(disabled || !hasContent || attachments.some((a) => a.status !== "ready"));
 	};
+
+	/**
+	 * Waits until the page sees that `run` is over: null then, the id of the run that followed it, or undefined when the
+	 * reader left the conversation.
+	 */
+	const runOver = (session: string | null, run: string) => new Promise<string | null | undefined>((resolve) => {
+		let unsubscribe: (() => void) | undefined;
+		const look = () => {
+			const state = opts.shell?.getState();
+			const now = disposed || activeSessionId !== session ? undefined
+				: !state?.streaming ? null : state.activeRunId && state.activeRunId !== run ? state.activeRunId : run;
+			if (now === run) return;
+			waits.delete(look);
+			unsubscribe?.();
+			resolve(now);
+		};
+		waits.add(look);
+		unsubscribe = opts.shell?.subscribe?.(look);
+		look();
+		if (!waits.has(look)) unsubscribe?.();
+	});
 
 	const submit = async (mode: WhenBusy) => {
 		if (disposed || disabled || attachments.some((a) => a.status !== "ready")) return;
@@ -474,6 +480,12 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		const text = original.trim();
 		if (!text && (!opts.onSend || !attachments.length)) {
 			if (attachments.length) setNotice("Add a message to send these files.");
+			return;
+		}
+		// The page may take the words for itself (chrome_shell/egg.ts); then nothing is sent.
+		if (!attachments.length && !dispatchEvent(new CustomEvent("pig-roam:typed", { detail: text, cancelable: true }))) {
+			textarea.value = "";
+			syncSendDisabled();
 			return;
 		}
 		const shell = opts.shell;
@@ -486,7 +498,8 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		const isBusy = live?.streaming ?? streaming;
 		const runId = live?.activeRunId ?? activeRunId;
 		if (!opts.onSend) {
-			if (isBusy && (attachments.length || quote)) {
+			// A shell that keeps no queue steers with text alone.
+			if (isBusy && (attachments.length || quote) && !shell?.takeQueued) {
 				setNotice("Wait for the current run to finish before sending files or quotes.");
 				return;
 			}
@@ -514,17 +527,29 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		try {
 			if (opts.onSend) {
 				await opts.onSend({ text, mode, attachments: ready, quote: sentQuote });
-			} else if (isBusy) {
-				await shell!.steerRun!(runId!, text, mode === "followUp" ? "queue" : "steer");
-			} else {
-				await shell!.sendPrompt!(text, {
-					rejectOnFailure: true,
-					cwd: live?.cwd ?? activeCwd,
-					model: live?.activeModel ?? (activeModel || undefined),
-					attachments: ready.map(({ id, name, path, mime }) => ({ id, name, path, mime })),
-					quote: sentQuote,
-				});
+				return;
 			}
+			const brings = ready.length || sentQuote
+				? { attachments: ready.map(({ id, name, path, mime, size }) => ({ id, name, path, mime, size })), quote: sentQuote } : undefined;
+			for (let run = isBusy ? runId : null; run;) {
+				try {
+					await shell!.steerRun!(run, text, mode === "followUp" ? "queue" : "steer", brings);
+					return;
+				} catch (err) {
+					// The run ended while this was on its way. It took nothing, so the message goes out when the page knows too.
+					if ((err as { status?: number } | null)?.status !== 404) throw err;
+					const next = await runOver(session, run);
+					if (next === undefined || (next === null && !shell!.sendPrompt)) throw err;
+					run = next;
+				}
+			}
+			await shell!.sendPrompt!(text, {
+				rejectOnFailure: true,
+				cwd: live?.cwd ?? activeCwd,
+				model: live?.activeModel ?? (activeModel || undefined),
+				attachments: ready.map(({ id, name, path, mime }) => ({ id, name, path, mime })),
+				quote: sentQuote,
+			});
 		} catch (err) {
 			drafts.refuse(session, { send: number, text: original, quote: sentQuote, files: ready }, err, owner);
 		}
@@ -532,6 +557,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 
 	const owner: DraftOwner = {
 		session: () => activeSessionId,
+		keep: () => keepDraft(),
 		refused(refusal, err) {
 			const draft = putBack({ text: textarea.value, quote, files: attachments, failed: failedUploads, returned }, refusal);
 			textarea.value = draft.text;
@@ -540,9 +566,29 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 			setQuote(draft.quote);
 			renderFileChips();
 			syncSendDisabled();
+			if (err === undefined) return;
 			if (isAuthDeniedError(err)) failAuthClosed(err);
 			else setNotice(err instanceof Error ? err.message : String(err));
 		},
+	};
+
+	const giveBack = (session: string | null, items: readonly QueuedItem[]) => {
+		for (const { text, quote, files } of items) {
+			drafts.refuse(session, { send: drafts.nextSend(), text, quote, files: files ?? [] }, undefined, owner);
+		}
+	};
+
+	/** What waited behind a stopped run was not sent, so it comes back to be sent, changed or left. */
+	const takeReturned = (state: TranscriptShellStateLike) => {
+		if (!state.returned) {
+			askedReturned = undefined;
+			return;
+		}
+		if (!opts.shell?.takeQueued || state.loadingSession || state.canSend === false || askedReturned?.session === activeSessionId) return;
+		const asked = askedReturned = { session: activeSessionId };
+		void opts.shell.takeQueued().then((items) => giveBack(asked.session, items.map(queuedItem)), (err) => {
+			if (!disposed && activeSessionId === asked.session) setNotice(err instanceof Error ? err.message : String(err));
+		});
 	};
 
 	textarea.addEventListener("input", syncSendDisabled);
@@ -569,8 +615,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	attachBtn.type = "button";
 	attachBtn.className = "pg-tr-btn";
 	attachBtn.dataset.composerAttach = "";
-	attachBtn.setAttribute("aria-label", msg.attach);
-	attachBtn.textContent = "📎";
+	setIcon(attachBtn, "add", msg.attach);
 	attachBtn.addEventListener("click", () => fileInput.click());
 
 	const insertText = (val: string) => {
@@ -588,13 +633,21 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		focus: focusComposer,
 	});
 
+	const places = createComposerPlaces({
+		lend: opts.shell?.lendPluginPlace?.bind(opts.shell),
+		workspace: () => activeCwd ?? "",
+		insert: insertText,
+		focus: focusComposer,
+	});
+
 	const inputRow = document.createElement("div");
 	inputRow.className = "pg-tr-composer-input-row";
-	inputRow.append(textarea, controlsExt, stopBtn, sendMenu.el);
+	inputRow.append(attachBtn, controlsExt, places.el.controls, stopBtn, sendMenu.el);
 
 	const box = document.createElement("div");
 	box.className = "pg-tr-composer-box";
-	box.append(quoteWrap, fileChipsWrap, inputRow);
+	box.setAttribute("data-composer-field", "");
+	box.append(quoteWrap, fileChipsWrap, textarea, inputRow);
 
 	// Footer (ComposerFooterView layout): pickers at start, location + figures at end
 	const footerLeft = document.createElement("div");
@@ -605,7 +658,22 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	modelBtn.type = "button";
 	modelBtn.className = "pg-tr-btn";
 	modelBtn.dataset.composerModelPicker = "";
-	modelBtn.textContent = opts.modelLabel ?? (activeModel || msg.pickModel);
+	// A model as upstream's picker words it: its name, and quietly whose it is.
+	const showModel = (picked?: { id: string; name?: string }) => {
+		if (!activeModel) return modelBtn.replaceChildren(document.createTextNode(msg.pickModel));
+		const known: { name?: string; provider?: string; providerName?: string } | undefined = opts.shell?.getState()?.models?.find((m) => m.id === activeModel) ?? picked;
+		const cut = activeModel.indexOf("/");
+		const provider = known?.provider || (cut > 0 ? activeModel.slice(0, cut) : "");
+		const rest = provider && activeModel.startsWith(`${provider}/`) ? activeModel.slice(provider.length + 1) : activeModel;
+		const name = document.createElement("span");
+		name.textContent = known?.name && known.name !== activeModel ? known.name : rest;
+		const whose = document.createElement("span");
+		whose.className = "pg-tr-model-provider";
+		whose.textContent = ` (${known?.providerName || provider})`;
+		modelBtn.replaceChildren(name, ...(provider ? [whose] : []));
+	};
+	if (opts.modelLabel !== undefined && opts.modelLabel !== activeModel) modelBtn.textContent = opts.modelLabel;
+	else showModel();
 	const canPickModel = Boolean(
 		opts.onPickModel ||
 			opts.shell?.setModel ||
@@ -654,7 +722,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 				item.textContent = m.name || m.id;
 				item.addEventListener("click", () => {
 					activeModel = m.id;
-					modelBtn.textContent = m.name || m.id;
+					showModel(m);
 					opts.shell?.setModel?.(m.id);
 					closeModelMenu();
 				});
@@ -714,11 +782,11 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		focus: focusComposer,
 	});
 
-	footerLeft.append(attachBtn, fileInput, modelWrap, footerExt);
+	footerLeft.append(fileInput, modelWrap, footerExt, places.el.footer);
 
 	const initialFigures: FiguresSnapshot =
 		opts.figures ??
-		(initialState ? figuresFromState(initialState, opts.narrow) : undefined) ?? {
+		initialState ? conversationFigures(initialState, opts.narrow) : {
 			context: 0,
 			contextWindow: 128000,
 			narrow: opts.narrow,
@@ -740,7 +808,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	footer.dataset.composerFooter = "";
 	footer.append(footerLeft, footerDetails);
 
-	root.append(statusNotices, modelRefusal, uploadNotices.el, box, footer);
+	root.append(statusNotices, modelRefusal, uploadNotices.el, box, footer, places.el.below);
 
 	const syncFromState = (state: TranscriptShellStateLike) => {
 		if (disposed) return;
@@ -763,16 +831,17 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		else delete root.dataset.activeRunId;
 		if (state.activeModel !== undefined && state.activeModel !== activeModel) {
 			activeModel = state.activeModel;
-			modelBtn.textContent = activeModel || msg.pickModel;
+			showModel();
 		}
-		const snap = figuresFromState(state, opts.narrow);
-		if (snap) figures.update(snap);
+		figures.update(conversationFigures(state, opts.narrow));
+		takeReturned(state);
 	};
 
 	showDraft();
 	const unmount = drafts.mount(owner);
 	const unsub = opts.shell?.subscribe ? opts.shell.subscribe(syncFromState) : undefined;
 	if (initialState) syncFromState(initialState);
+	places.show(activeSessionId);
 
 	return {
 		el: root,
@@ -791,7 +860,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		},
 		setModelLabel(label) {
 			activeModel = label;
-			modelBtn.textContent = label;
+			showModel();
 		},
 		setModelRefused(name, reason) {
 			if (!reason) {
@@ -811,6 +880,10 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 			syncSendDisabled();
 			if (typeof textarea.focus === "function") textarea.focus();
 		},
+		giveBack(session, items) {
+			giveBack(session, items);
+			if (session === activeSessionId) focusComposer();
+		},
 		updateFigures(snap) {
 			figures.update(snap);
 		},
@@ -822,8 +895,10 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 			if (disposed) return;
 			keepDraft();
 			disposed = true;
+			places.dispose();
 			unmount();
 			unsub?.();
+			for (const look of [...waits]) look();
 			attachments = [];
 			failedUploads = [];
 		},

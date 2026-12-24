@@ -99,8 +99,6 @@ export default defineFacet((host: FacetHost) => {
     if (typeof document === "undefined" || !document.body) return;
     document.getElementById("pig-roam-cmdk-overlay")?.remove();
     document.getElementById("pig-roam-shortcuts-overlay")?.remove();
-    document.getElementById("piggy-cmdk-overlay")?.remove();
-    document.getElementById("piggy-shortcuts-overlay")?.remove();
     if (overlayBackdrop) {
       closeOverlay();
       return;

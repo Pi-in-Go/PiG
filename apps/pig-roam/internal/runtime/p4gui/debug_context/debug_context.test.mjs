@@ -103,15 +103,15 @@ const SAMPLE_PROMPT_SOURCES = {
   skills: [
     {
       name: "deploy",
-      description: "Deploy Piggy service",
-      path: "/workspace/demo/.piggy/skills/deploy/SKILL.md",
+      description: "Deploy PiG Roam service",
+      path: "/workspace/demo/.pig-roam/skills/deploy/SKILL.md",
       source: "project",
       disableModelInvocation: true,
     },
     {
       name: "review",
       description: "Code review checklist",
-      path: "/workspace/demo/.piggy/skills/review/SKILL.md",
+      path: "/workspace/demo/.pig-roam/skills/review/SKILL.md",
       source: "global",
     },
   ],
@@ -120,7 +120,7 @@ const SAMPLE_PROMPT_SOURCES = {
       name: "bugfix",
       description: "Structured bugfix prompt",
       argumentHint: "<issue>",
-      path: "/workspace/demo/.piggy/prompts/bugfix.md",
+      path: "/workspace/demo/.pig-roam/prompts/bugfix.md",
       source: "project",
     },
   ],

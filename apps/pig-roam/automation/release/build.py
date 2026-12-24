@@ -52,11 +52,18 @@ def stage_notices(modules):
                 append(f"{name}: {path.relative_to(root).as_posix()}", path)
 
 
-def darwin_app(arch, version, stamps):
-    # Run the pinned CLI on the host even when the target is another arch.
-    env = dict(os.environ, MYGO_LDFLAGS=stamps)
+def package(goos, arch, version, ldflags, out, *flags):
+    # Run the pinned CLI on the host even when the target is another platform.
+    # It gives the app what mygo.json says of it: name, icon, version, links.
+    env = dict(os.environ, MYGO_LDFLAGS=ldflags)
     env.pop("GOOS", None)
     env.pop("GOARCH", None)
+    subprocess.run(["go", "run", MYGO, "build", "-platform", f"{goos}/{arch}",
+                    "-version", version, *flags, "-o", out], cwd=DESKTOP, env=env, check=True)
+    return Path(out) / f"{goos}-{arch}"
+
+
+def darwin_app(arch, version, stamps):
     # Include notices in the app before MyGo seals its resources ad hoc.
     resources = DESKTOP / "resources"
     resources.mkdir()
@@ -64,13 +71,30 @@ def darwin_app(arch, version, stamps):
         for name in NOTICES:
             shutil.copyfile(STAGE / name, resources / name)
         with tempfile.TemporaryDirectory(dir=STAGE) as out:
-            subprocess.run(["go", "run", MYGO, "build", "-platform", f"darwin/{arch}",
-                            "-version", version, "-sign", "-", "-skip-dmg", "-skip-notarize", "-o", out],
-                           cwd=DESKTOP, env=env, check=True)
-            app = STAGE / "PiGRoam.app"
-            (Path(out) / f"darwin-{arch}" / app.name).rename(app)
+            built = package("darwin", arch, version, stamps, out, "-sign", "-", "-skip-dmg", "-skip-notarize")
+            app = STAGE / "PiG Roam.app"
+            (built / app.name).rename(app)
     finally:
         shutil.rmtree(resources)
+
+
+def windows_app(arch, version, stamps):
+    with tempfile.TemporaryDirectory(dir=STAGE) as out:
+        # The app is a command too (pig-roam owner-link), so it keeps its console.
+        built = package("windows", arch, version, f"-H=windows {stamps}", out, "-skip-installer")
+        exe = built / "PiG Roam.exe"
+        if "VS_VERSION_INFO".encode("utf-16-le") not in exe.read_bytes():
+            raise SystemExit("The Windows app has no version information")
+        exe.rename(STAGE / "pig-roam.exe")
+
+
+def linux_app(arch, version, stamps):
+    with tempfile.TemporaryDirectory(dir=STAGE) as out:
+        built = package("linux", arch, version, stamps, out)
+        # Icon themes hold sizes up to 512.
+        for source, name in (("pig-roam", "pig-roam"), ("pig-roam.desktop", "pig-roam.desktop"),
+                             ("pig-roam-512x512.png", "pig-roam.png")):
+            (built / source).rename(STAGE / name)
 
 
 def build(goos, arch, version, sha):
@@ -89,12 +113,15 @@ def build(goos, arch, version, sha):
     if goos != "android":
         modules.update(dependencies(["go"], ".", DESKTOP, env))
     stage_notices(modules)
-    if goos != "android":
-        # A standalone Mach-O should not carry the app bundle's resource seal.
-        subprocess.run(["go", "build", *flags, "-o", STAGE / ("pig-roam" + ext), "."],
-                       cwd=DESKTOP, env=env, check=True)
     if goos == "darwin":
+        # A standalone Mach-O should not carry the app bundle's resource seal.
+        subprocess.run(["go", "build", *flags, "-o", STAGE / "pig-roam", "."],
+                       cwd=DESKTOP, env=env, check=True)
         darwin_app(arch, version, stamps)
+    elif goos == "windows":
+        windows_app(arch, version, stamps)
+    elif goos == "linux":
+        linux_app(arch, version, stamps)
 
 
 def installer(version):

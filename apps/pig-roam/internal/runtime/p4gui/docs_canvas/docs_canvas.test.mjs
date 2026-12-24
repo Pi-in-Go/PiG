@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createMockShell, createTestDOM } from "../dom_test_helper.mjs";
 import { createDocsCanvasApi } from "./api_client.ts";
+import { useCodeColors } from "./code_colors.ts";
 import {
   createSandboxedFrame,
   PRESET_WIDGETS,
@@ -10,7 +11,7 @@ import {
   renderWidgetNode,
   validateWidgetTree,
 } from "./canvas_widgets.ts";
-import { renderDocsViewer } from "./docs_viewer.ts";
+import { renderDocsViewer, renderWorkspaceDocs } from "./docs_viewer.ts";
 import { extractOutline, parseMarkdown, renderMarkdownInto } from "./markdown.ts";
 import {
   ensureStylesheet,
@@ -38,7 +39,7 @@ describe("docs_canvas URL & path guards", () => {
   });
 
   test("safeExternalUrl, safeFrameUrl, and safeDocLinkUrl block /\\evil.com, //, control chars, and dangerous schemes", () => {
-    expect(safeExternalUrl("https://piggy.dev/docs")).toBe("https://piggy.dev/docs");
+    expect(safeExternalUrl("https://example.com/docs")).toBe("https://example.com/docs");
     expect(safeExternalUrl("http://127.0.0.1:8080/ok")).toBe("http://127.0.0.1:8080/ok");
 
     for (const bad of [
@@ -143,7 +144,7 @@ describe("docs_canvas Markdown AST & XSS immunity", () => {
       "",
       "| Name | Role |",
       "| --- | --- |",
-      "| Piggy | Agent |",
+      "| PiG Roam | Agent |",
       "",
       "```ts",
       "const x = 1;",
@@ -173,7 +174,7 @@ describe("docs_canvas Markdown AST & XSS immunity", () => {
     expect(host.querySelector("ol")?.textContent).toContain("step one");
     const table = host.querySelector("table");
     expect(table?.querySelector("th")?.textContent).toBe("Name");
-    expect(table?.querySelector("td")?.textContent).toBe("Piggy");
+    expect(table?.querySelector("td")?.textContent).toBe("PiG Roam");
     expect(host.querySelector("code")?.textContent).toBe("inline()");
     const pre = host.querySelector("pre");
     expect(pre?.querySelector("code")?.textContent).toBe("const x = 1;");
@@ -242,6 +243,74 @@ describe("docs_canvas API client & Docs viewer", () => {
     expect(calls.length).toBe(4);
   });
 
+  test("changing chat folders replaces the document, even if an earlier read finishes last", async () => {
+    const container = document.createElement("div");
+    const state = { cwd: "/chat/one" };
+    let changed, finishFirst;
+    const requests = [];
+    const stop = renderWorkspaceDocs(container, {
+      getState: () => state,
+      subscribe(fn) {
+        changed = fn;
+        return () => { changed = undefined; };
+      },
+      async apiFetch(url) {
+        const { pathname, searchParams } = new URL(url, "https://local");
+        if (pathname === "/api/workspace/recent") return { recent: [] };
+        const cwd = searchParams.get("cwd");
+        requests.push([pathname, cwd]);
+        if (pathname === "/api/files/index") return { cwd, files: [{ path: "guide.md", kind: "file" }] };
+        if (pathname === "/api/skills") return { skills: [] };
+        if (pathname === "/api/workspace/file") {
+          const reply = { path: "guide.md", content: `# Guide in ${cwd}`, size: 32 };
+          if (cwd === "/chat/one") return new Promise(resolve => { finishFirst = () => resolve(reply); });
+          return reply;
+        }
+        throw new Error(url);
+      },
+    });
+    await flush();
+    state.cwd = "/chat/two & three";
+    changed(state);
+    await flush();
+    expect(container.textContent).toContain("Guide in /chat/two & three");
+    finishFirst();
+    await flush();
+    expect(container.textContent).not.toContain("Guide in /chat/one");
+    expect(container.textContent).toContain("Guide in /chat/two & three");
+    expect(requests).toEqual(["/chat/one", state.cwd].flatMap(cwd =>
+      ["/api/files/index", "/api/skills", "/api/workspace/file"].map(path => [path, cwd]),
+    ));
+    stop();
+    expect(changed).toBeUndefined();
+  });
+
+  test("Docs source colors the original Markdown without interpreting tags or changing the copied text", async () => {
+    const host = document.createElement("div");
+    const content = "# Hello\n<script>literal</script>\n";
+    useCodeColors({ apiFetch: async () => ({ runs: [7, 2, content.length - 7, 0] }) });
+    const stop = renderDocsViewer(host, { api: {
+      indexFiles: async () => ({ files: [{ path: "guide.md", kind: "file" }] }),
+      readWorkspaceFile: async path => ({ path, content, size: content.length }),
+      listSkills: async () => ({ skills: [] }),
+      listRecentWorkspaces: async () => ({ recent: [] }),
+    } });
+    try {
+      await flush();
+      const source = host.querySelector('[data-gdoc-mode="source"]');
+      source.click();
+      await flush();
+      const pre = host.querySelector(".gdoc-source-pre");
+      expect(pre.textContent).toBe(content);
+      expect(pre.querySelector("script")).toBeNull();
+      expect(pre.querySelector(".code-keyword")?.textContent).toBe("# Hello");
+      expect(source.getAttribute("aria-pressed")).toBe("true");
+    } finally {
+      stop();
+      useCodeColors(undefined);
+    }
+  });
+
   test("docs viewer loads markdown docs and skills, toggles source/outline, and fails closed on 401/403", async () => {
     const container = document.createElement("div");
     const api = {
@@ -257,7 +326,7 @@ describe("docs_canvas API client & Docs viewer", () => {
       }),
       readWorkspaceFile: async (p) => ({
         path: p,
-        content: "# Welcome\n\n## Details\n\nHello **Piggy**!",
+        content: "# Welcome\n\n## Details\n\nHello **PiG Roam**!",
         size: 40,
         truncated: false,
         binary: false,
@@ -270,14 +339,14 @@ describe("docs_canvas API client & Docs viewer", () => {
             name: "helper",
             description: "Project skill docs",
             scope: "project",
-            path: "/repo/.piggy/skills/helper/SKILL.md",
+            path: "/repo/.pig-roam/skills/helper/SKILL.md",
           },
           {
             id: "global:outside",
             name: "outside",
             description: "Global outside workspace",
             scope: "global",
-            path: "/home/user/.piggy/skills/outside/SKILL.md",
+            path: "/home/user/.pig-roam/skills/outside/SKILL.md",
           },
         ],
       }),
@@ -290,7 +359,7 @@ describe("docs_canvas API client & Docs viewer", () => {
 
     // Only safe Markdown doc listed, and project skill resolved from absolute path under cwd.
     expect(container.querySelectorAll("[data-gdoc-doc]").length).toBe(1);
-    expect(container.querySelector("[data-gdoc-skill-doc=\".piggy/skills/helper/SKILL.md\"]")).not.toBeNull();
+    expect(container.querySelector("[data-gdoc-skill-doc=\".pig-roam/skills/helper/SKILL.md\"]")).not.toBeNull();
     expect(container.querySelectorAll("[data-gdoc-skill-doc]").length).toBe(1);
     expect(container.querySelector("h1")?.textContent).toBe("Welcome");
     expect(container.textContent).toContain("helper");

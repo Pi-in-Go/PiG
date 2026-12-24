@@ -1,7 +1,8 @@
 // Port of apps/p4/plugins/coding/settings-route.tsx.
 // Manages the CODING_MANAGE rows and the Settings route controller for the Coding App main area.
 
-import { createIcon, el } from "./dom.ts";
+import { el, iconButton } from "./dom.ts";
+import { renderGlobalSettings, settingsHeading, settingsPageTitle } from "./global-settings.ts";
 import { type CodingFocusTarget, type CodingShellLike, MSG } from "./types.ts";
 
 export type SettingsManage = "opensWith" | "inheritThings";
@@ -68,6 +69,8 @@ export interface SettingsViewOptions {
   onChangeOpensWith?: (next: string) => Promise<void> | void;
   onChangeInheritThings?: (next: boolean) => Promise<void> | void;
   onRename?: (nextName: string) => Promise<void> | void;
+  /** Where the page leaves what ends it. */
+  onDrop?: (dispose: () => void) => void;
 }
 
 /** Shows the choices as they stand now in a view already drawn. */
@@ -79,34 +82,27 @@ export function syncSettingsChoices(view: HTMLElement, opensWith: string, inheri
 }
 
 export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
-  const manage = opts.manage || CODING_MANAGE;
+  // Nothing stands above Global for it to inherit from.
+  const manage = opts.manage || (opts.target.targetKind === "pi" ? CODING_MANAGE.filter((row) => row !== "inheritThings") : CODING_MANAGE);
   const root = el("section", {
     className: "pgc-settings",
     attrs: { "aria-label": MSG.settingsOf(opts.target.name) },
     dataset: { codingSettings: opts.target.id, codingSettingsKind: opts.target.kind },
   });
 
-  if (opts.onBack) {
-    const backBtn = el("button", {
-      className: "pgc-btn pgc-btn-ghost pgc-settings-back",
-      attrs: { type: "button" },
-      dataset: { codingSettingsBack: "" },
-      children: [createIcon("back"), el("span", { text: MSG.back })],
-    });
-    backBtn.addEventListener("click", () => opts.onBack?.());
-    root.appendChild(backBtn);
+  const isRoot = opts.target.targetKind === "pi";
+  const title = settingsPageTitle(
+    opts.target.name,
+    opts.target.kind === "thing" ? MSG.thing : opts.target.targetKind === "session" ? MSG.sessionName : MSG.project,
+    opts.target.kind === "thing" ? "thing" : opts.target.targetKind === "session" ? "chat" : "folder"
+  );
+  if (!isRoot) root.appendChild(title);
+  if (opts.onBack && !isRoot) {
+    const backBtn = iconButton({ icon: "back", label: MSG.back, attrs: { "data-coding-settings-back": "" }, onClick: () => opts.onBack?.() });
+    title.appendChild(backBtn);
   }
 
-  const head = el("div", {
-    className: "pgc-settings-head",
-    children: [
-      el("h3", { className: "pgc-settings-title", text: MSG.settingsOf(opts.target.name) }),
-      el("span", { className: "pgc-badge", text: opts.target.targetKind || opts.target.kind }),
-    ],
-  });
-  root.appendChild(head);
-
-  if (opts.onRename) {
+  if (opts.onRename && !isRoot) {
     const renameRow = el("div", { className: "pgc-settings-row" });
     const label = el("label", { className: "pgc-settings-label", text: MSG.name });
     const input = el("input", {
@@ -214,6 +210,13 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
     list.appendChild(row);
   }
 
-  root.appendChild(list);
+  if (isRoot) {
+    return renderGlobalSettings({
+      shell: opts.shell,
+      manage: [list, el("p", { className: "pgc-set-note", text: MSG.topFixed })],
+      onDrop: opts.onDrop,
+    });
+  }
+  root.append(settingsHeading(MSG.manage), list);
   return root;
 }

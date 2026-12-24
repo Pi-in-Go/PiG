@@ -19,7 +19,9 @@ import (
 	chordapp "github.com/Pi-in-Go/PiG/chord/nextnode/app"
 )
 
-const backupBundleFormat = "piggy-backup/v1"
+const (
+	backupBundleFormat = "pig-roam-backup/v1"
+)
 
 // BackupChordArchive holds one base64-encoded Chord worker data archive exported via chordApp.ExportData.
 type BackupChordArchive struct {
@@ -43,6 +45,7 @@ type BackupBundle struct {
 	ChordActive   bool                 `json:"chordActive"`
 	Durable       BackupDurableMeta    `json:"durable"`
 	Providers     *ProvidersConfig     `json:"providers,omitempty"`
+	Conversations []BackupConversation `json:"conversations"`
 	ChordArchives []BackupChordArchive `json:"chordArchives,omitempty"`
 }
 
@@ -50,6 +53,11 @@ type BackupBundle struct {
 type BackupImportResult struct {
 	OK           bool     `json:"ok"`
 	ImportedKeys []string `json:"importedKeys"`
+	// Conversations counts the restored ones, Kept those this instance already had.
+	Conversations int `json:"conversations"`
+	Kept          int `json:"kept"`
+	// Missing counts the conversations the backup says existed and does not hold.
+	Missing int `json:"missing,omitempty"`
 }
 
 func (r *Runtime) discoverChordSessionAddresses(chordApp *chordapp.App) []contracts.Address {
@@ -121,9 +129,12 @@ func (r *Runtime) ExportBackup(ctx context.Context) ([]byte, error) {
 	r.mu.Unlock()
 
 	providersCfg := r.GetProvidersConfig()
-	convCount := 0
+	var conversations []BackupConversation
 	if durableActive && durableStorage != nil {
-		convCount = countDurableConversations(durableStorage)
+		var err error
+		if conversations, err = r.exportConversations(ctx); err != nil {
+			return nil, err
+		}
 	}
 
 	bundle := BackupBundle{
@@ -133,9 +144,10 @@ func (r *Runtime) ExportBackup(ctx context.Context) ([]byte, error) {
 		ChordActive:  chordActive,
 		Durable: BackupDurableMeta{
 			Active:            durableActive,
-			ConversationCount: convCount,
+			ConversationCount: len(conversations),
 		},
-		Providers: &providersCfg,
+		Providers:     &providersCfg,
+		Conversations: conversations,
 	}
 
 	if chordActive && chordApp != nil && len(chordApp.Workers) > 0 {
@@ -194,6 +206,21 @@ func (r *Runtime) ImportBackup(ctx context.Context, data []byte) (BackupImportRe
 		return BackupImportResult{}, fmt.Errorf("unsupported backup format %q (expected %q)", bundle.Format, backupBundleFormat)
 	}
 
+	drafts, err := decodeConversations(bundle.Conversations)
+	if err != nil {
+		return BackupImportResult{}, err
+	}
+
+	archives := make([][]byte, len(bundle.ChordArchives))
+	for i, item := range bundle.ChordArchives {
+		if strings.TrimSpace(item.Kind) == "" || strings.TrimSpace(item.Key) == "" {
+			return BackupImportResult{}, fmt.Errorf("invalid chord archive %d: missing kind or key", i)
+		}
+		if archives[i], err = base64.StdEncoding.DecodeString(item.Archive64); err != nil {
+			return BackupImportResult{}, fmt.Errorf("invalid chord archive %s/%s: %w", item.Kind, item.Key, err)
+		}
+	}
+
 	importedKeys := []string{}
 
 	if bundle.Providers != nil {
@@ -201,6 +228,18 @@ func (r *Runtime) ImportBackup(ctx context.Context, data []byte) (BackupImportRe
 			return BackupImportResult{}, fmt.Errorf("import providers config: %w", err)
 		}
 		importedKeys = append(importedKeys, "providers")
+	}
+
+	res := BackupImportResult{Missing: max(0, bundle.Durable.ConversationCount-len(bundle.Conversations))}
+	if len(bundle.Conversations) > 0 {
+		ids, kept, err := r.importConversations(ctx, bundle.Conversations, drafts)
+		if err != nil {
+			return BackupImportResult{}, err
+		}
+		res.Conversations, res.Kept = len(ids), kept
+		for _, id := range ids {
+			importedKeys = append(importedKeys, "conversation:"+id)
+		}
 	}
 
 	r.mu.Lock()
@@ -218,15 +257,8 @@ func (r *Runtime) ImportBackup(ctx context.Context, data []byte) (BackupImportRe
 		for i, item := range bundle.ChordArchives {
 			kind := strings.TrimSpace(item.Kind)
 			key := strings.TrimSpace(item.Key)
-			if kind == "" || key == "" {
-				return BackupImportResult{}, fmt.Errorf("chord archive %d missing kind or key", i)
-			}
-			rawArchive, err := base64.StdEncoding.DecodeString(item.Archive64)
-			if err != nil {
-				return BackupImportResult{}, fmt.Errorf("decode chord archive %s/%s: %w", kind, key, err)
-			}
 			archivePath := filepath.Join(tmpDir, fmt.Sprintf("import-%d.tar", i))
-			if err := os.WriteFile(archivePath, rawArchive, 0o600); err != nil {
+			if err := os.WriteFile(archivePath, archives[i], 0o600); err != nil {
 				return BackupImportResult{}, fmt.Errorf("stage chord archive %s/%s: %w", kind, key, err)
 			}
 			addr := contracts.Address{Kind: kind, Key: key}
@@ -237,8 +269,6 @@ func (r *Runtime) ImportBackup(ctx context.Context, data []byte) (BackupImportRe
 		}
 	}
 
-	return BackupImportResult{
-		OK:           true,
-		ImportedKeys: importedKeys,
-	}, nil
+	res.OK, res.ImportedKeys = true, importedKeys
+	return res, nil
 }

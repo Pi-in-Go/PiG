@@ -282,7 +282,13 @@ async function fetchWorkspaceSnapshot(shell: ThingsShellLike, workspaceId: strin
   };
 }
 
-export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): () => void {
+/** Only one person's own page, and what follows when they are taken out there. */
+export interface ThingsPanelOptions {
+  readonly person?: string;
+  readonly onChanged?: () => void;
+}
+
+export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike, opts?: ThingsPanelOptions): () => void {
   ensureStylesheet(shell);
   let disposed = false;
   let workspaceId = "";
@@ -305,7 +311,8 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
   root.appendChild(body);
   elRoot.replaceChildren(root);
 
-  const inUse = () => Boolean(body.querySelector("[data-things-rename], [data-things-new-picker]"));
+  const inUse = () => Boolean(body.querySelector("[data-things-rename], [data-things-new-picker]") ||
+    sheets.querySelector("[data-things-new-picker]"));
   const release = () => {
     if (!held || inUse()) return;
     const draw = held;
@@ -509,8 +516,10 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
     const picker = PickerShell({
       mount: sheets,
       triggerLabel: "+ New",
+      align: "end",
       title: `New in ${snap.name}`,
       data: { "data-things-new-picker": "" },
+      triggerData: { "data-things-new-open": "" },
       onClosed: release,
       content: (close) => {
         const wrap = el("div", { className: "pt-sheet-rows" });
@@ -836,7 +845,7 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
         className: "pt-btn",
         type: "button",
         text: "+ New invite link",
-        data: { "data-things-invite-new": "" },
+        data: { "data-things-invite-new": "", "data-things-invite-open": "" },
       });
       inviteBtn.addEventListener("click", () => {
         openCreateInviteSheet({
@@ -971,6 +980,51 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
         });
     };
 
+    /** What is known of person `p` and can be done with them, in a sheet or on their page. */
+    const personRows = (
+      p: PiPersonRow,
+      { close, gone = close, setError }: { close: () => void; gone?: () => void; setError: (text?: string) => void },
+    ) =>
+      PersonManageRows({
+        row: p,
+        piWorkspace: snap.workspace,
+        mount: sheets,
+        canManage: snap.canManagePeople,
+        onOpenGroup: (ws, gid) => {
+          close();
+          openGroupLocation(ws, gid);
+        },
+        onRemovePerson: async (pid) => {
+          await removeMembership(pid);
+          gone();
+        },
+        onHideParty: !snap.parent || p.local ? undefined : async (pid, shown) => {
+          setError();
+          try {
+            await shell.apiFetch("/api/things/people", {
+              method: "PATCH",
+              body: JSON.stringify({
+                workspace: snap.workspace,
+                hideParty: { kind: "person", person: pid },
+                shown,
+              }),
+            });
+            gone();
+            reload();
+          } catch (err) {
+            setError(errorMessage(err));
+          }
+        },
+      });
+
+    if (opts?.person) {
+      const row = snap.people.find((p) => p.person === opts.person);
+      show(row
+        ? personRows(row, { close: () => {}, gone: opts.onChanged, setError: (text) => setErrorLine(errLine, text) })
+        : RowNote({ text: "This person has no access here any more." }));
+      return;
+    }
+
     sections.push(RowHeading(snap.name));
     sections.push(
       RowList({
@@ -1019,39 +1073,7 @@ export function mountThingsPanel(elRoot: HTMLElement, shell: ThingsShellLike): (
                   line: p.owner ? "Person · Owner" : "Person · Member",
                   data: { "data-things-person-sheet": p.person },
                   onClose: () => {},
-                  body: ({ close, setError }) => {
-                    return PersonManageRows({
-                      row: p,
-                      piWorkspace: snap.workspace,
-                      mount: sheets,
-                      canManage: snap.canManagePeople,
-                      onOpenGroup: (ws, gid) => {
-                        close();
-                        openGroupLocation(ws, gid);
-                      },
-                      onRemovePerson: async (pid) => {
-                        await removeMembership(pid);
-                        close();
-                      },
-                      onHideParty: !snap.parent || p.local ? undefined : async (pid, shown) => {
-                        setError();
-                        try {
-                          await shell.apiFetch("/api/things/people", {
-                            method: "PATCH",
-                            body: JSON.stringify({
-                              workspace: snap.workspace,
-                              hideParty: { kind: "person", person: pid },
-                              shown,
-                            }),
-                          });
-                          close();
-                          reload();
-                        } catch (err) {
-                          setError(errorMessage(err));
-                        }
-                      },
-                    });
-                  },
+                  body: (sheet) => personRows(p, sheet),
                 }),
             })
           ),

@@ -318,9 +318,9 @@ func TestThingsCRUDAndPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListThings: %v", err)
 	}
-	// 5 default workspace surfaces + 2 OneThing singletons ("This device", "Backup").
-	if len(initial) != 7 {
-		t.Fatalf("expected 7 seeded things (5 defaults + This device + Backup), got %d", len(initial))
+	// 5 default workspace surfaces + 11 things seeded in Global (TestGlobalHoldsItsSeededThings names them).
+	if len(initial) != 16 {
+		t.Fatalf("expected 16 seeded things (5 defaults + 11 in Global), got %d", len(initial))
 	}
 	thingsDBPath := filepath.Join(dataDir, thingsDBFileName)
 	if _, err := os.Stat(thingsDBPath); err != nil {
@@ -364,8 +364,8 @@ func TestThingsCRUDAndPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListThings after delete: %v", err)
 	}
-	if len(afterDelete) != 7 {
-		t.Fatalf("expected 7 things after delete, got %d", len(afterDelete))
+	if len(afterDelete) != 16 {
+		t.Fatalf("expected 16 things after delete, got %d", len(afterDelete))
 	}
 }
 

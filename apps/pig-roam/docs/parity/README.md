@@ -1,6 +1,6 @@
-# Piggy Parity Harness & Inventory
+# PiG Roam Parity Harness & Inventory
 
-This directory tracks feature, layout, and behaviour parity between Piggy's stock web UI (`internal/runtime/plugins_p4.go`, `internal/runtime/web_entry.go`) and upstream `apps/p4`.
+This directory tracks feature, layout, and behaviour parity between PiG Roam's stock web UI (`internal/runtime/plugins_p4.go`, `internal/runtime/web_entry.go`) and upstream `apps/p4`.
 
 ## Running Upstream `apps/p4` Locally for Side-by-Side Comparison
 
@@ -20,14 +20,14 @@ cd "$REPO/apps/p4"
 exec env HOME="$HOME_DIR" node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts server --dir "$DATA_DIR" --port "$PORT"
 ```
 
-Start Piggy in full isolation beside it using `--isolated-root` (example paths):
+Start PiG Roam in full isolation beside it using `--isolated-root` (example paths):
 
 ```bash
-piggy server --isolated-root /tmp/example-piggy-iso --cwd /tmp/example-piggy-ws --port 18912
+pig-roam server --isolated-root /tmp/example-pig-roam-iso --cwd /tmp/example-pig-roam-ws --port 18912
 ```
 
 Capture dark/light × `1440×900` and `390×844` screenshots and DOM dumps against both servers for Home, Coding (empty and populated), and Admin.
 
 ## Admin Workbench vs Upstream Super Admin
 
-Piggy's Admin view uses a multi-tab recursive split/tab `PaneLayout` workbench (introduced deliberately in commits `76d0ff8` and `9233e13` as Milestone 3/4 UX: drag-to-dock tabs, split panes, and middle-click close) covering Plugins, Providers & Models, Secrets, Backup, Sign-In, Control, Runtime Admin, Environments, Tools, Things, and Notes. Upstream `apps/p4` renders a single-column Super Admin tree + tab grid (`apps/p4/plugins/admin/admin-app.tsx`). Because Piggy's multi-tab workbench is a deliberate extension, pixel diffs on Admin (`8.8%–14.2%`) reflect that intentional layout divergence rather than a regression.
+PiG Roam's Admin view uses a multi-tab recursive split/tab `PaneLayout` workbench (introduced deliberately in commits `76d0ff8` and `9233e13` as Milestone 3/4 UX: drag-to-dock tabs, split panes, and middle-click close) covering Plugins, Providers & Models, Secrets, Backup, Sign-In, Control, Runtime Admin, Environments, Tools, Things, and Notes. Upstream `apps/p4` renders a single-column Super Admin tree + tab grid (`apps/p4/plugins/admin/admin-app.tsx`). Because PiG Roam's multi-tab workbench is a deliberate extension, pixel diffs on Admin (`8.8%–14.2%`) reflect that intentional layout divergence rather than a regression.

@@ -6,7 +6,8 @@
 import { defineFacet, type FacetHost } from "@pig-roam/app/v1/web";
 import { createDocsCanvasApi } from "./api_client.ts";
 import { renderCanvasWidgets } from "./canvas_widgets.ts";
-import { renderDocsViewer } from "./docs_viewer.ts";
+import { openDocument, renderWorkspaceDocs } from "./docs_viewer.ts";
+import { useCodeColors } from "./code_colors.ts";
 import { docsCanvasMessages } from "./messages.ts";
 import {
   btn,
@@ -20,7 +21,6 @@ import {
 } from "./types.ts";
 
 function renderHub(container: HTMLElement, shell: ShellLike): () => void {
-  const api = createDocsCanvasApi(shell);
   const wrap = el("div", "gdoc-hub");
   const tabs = el("div", "gdoc-tabs");
   const body = el("div", "gdoc-hub-body");
@@ -55,9 +55,9 @@ function renderHub(container: HTMLElement, shell: ShellLike): () => void {
     replaceAll(tabs, docsBtn, canvasBtn);
 
     if (active === "docs") {
-      bodyDispose = renderDocsViewer(body, { api });
+      bodyDispose = renderWorkspaceDocs(body, shell);
     } else {
-      bodyDispose = renderCanvasWidgets(body, { api });
+      bodyDispose = renderCanvasWidgets(body, { api: createDocsCanvasApi(shell) });
     }
   };
 
@@ -74,6 +74,7 @@ function renderHub(container: HTMLElement, shell: ShellLike): () => void {
 export default defineFacet((host: FacetHost) => {
   const shell = host.shell as ShellLike;
   ensureStylesheet(shell);
+  useCodeColors(shell);
 
   const disposers: Array<() => void> = [];
 
@@ -95,7 +96,7 @@ export default defineFacet((host: FacetHost) => {
       title: docsCanvasMessages.docsTitle,
       order: 73,
       render(container, ctx) {
-        return renderDocsViewer(container, { api: createDocsCanvasApi((ctx?.shell ?? shell) as ShellLike) });
+        return renderWorkspaceDocs(container, (ctx?.shell ?? shell) as ShellLike);
       },
     }),
   );
@@ -111,6 +112,14 @@ export default defineFacet((host: FacetHost) => {
       },
     }),
   );
+
+  // A document chosen elsewhere (the search of the page's frame) is the view's part.
+  const onPanel = (ev: Event) => {
+    const { viewId, part } = (ev as CustomEvent<{ viewId?: string; part?: string } | undefined>).detail ?? {};
+    if (viewId === DOCS_VIEW_ID && part) openDocument(part);
+  };
+  globalThis.window?.addEventListener?.("pig-roam:panel", onPanel);
+  disposers.push(() => globalThis.window?.removeEventListener?.("pig-roam:panel", onPanel));
 
   if (typeof host.registerPaletteAction === "function") {
     disposers.push(

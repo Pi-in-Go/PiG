@@ -1,11 +1,14 @@
 // Port of apps/p4/plugins/chrome/me-modal-route.tsx
-// Modal account route with grouped navigation:
-//   - You: Profile
-//   - Your preferences: Preferences (theme, language, text size)
+// The person's own page, with grouped navigation:
+//   - You: Profile (name, typed in place, role, groups)
+//   - Your preferences: Preferences, Keyboard shortcuts
 //   - Sign-ins and security: Sign in another device (/api/signin & /api/things/invites), Sign-ins (/api/me/sign-ins)
 //   - Sign out (POST /_p4/sign-out)
+// In the frame it is the content of its sheet (`embedded`), and a section that is a view of its own is that view. On a
+// phone the list of sections comes first and a section takes its place, with Back.
 // Fail-closed on 401/403. Zero inline styles, pure DOM.
 
+import { icon } from "./controls.ts";
 import { createLanguagePicker } from "./language.ts";
 import { type AnotherDeviceShellLike, createAnotherDeviceView } from "./me-another-device.ts";
 import { createPersonInitial } from "./person-initial.ts";
@@ -20,7 +23,14 @@ import {
   makeTranslator,
 } from "./types.ts";
 
-export type MeSectionId = "profile" | "preferences" | "another-device" | "sign-ins";
+export type MeSectionId = "profile" | "preferences" | "shortcuts" | "another-device" | "sign-ins";
+
+/** The sections that are views of other plugins. */
+const VIEWS: Partial<Record<MeSectionId, string>> = {
+  preferences: "gui-auth-preferences",
+  shortcuts: "gui-commands-keys",
+  "sign-ins": "gui-auth-sign-ins",
+};
 
 export interface SignInRow {
   id: string;
@@ -44,6 +54,12 @@ export interface MeModalShellLike extends AnotherDeviceShellLike {
 
 export interface MeModalRouteOptions {
   me?: MeIdentity;
+  /** Without a backdrop and a close button of its own: the sheet it is in has both. */
+  embedded?: boolean;
+  /** Draws the view named `id` in `host`; `undefined` where there is no such view. */
+  mountView?: (id: string, host: HTMLElement) => (() => void) | undefined;
+  onHelp?: () => void;
+  onRename?: (name: string) => void;
   initialSection?: MeSectionId;
   shell?: MeModalShellLike;
   theme?: ThemeChoice;
@@ -84,6 +100,10 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
   let signOutError = "";
   let signOutPending = false;
   let closed = false;
+  let me = opts.me;
+  let groups: readonly string[] | undefined;
+  let rename: ((name: string) => Promise<void>) | undefined;
+  let disposeView: (() => void) | undefined;
   let activeAnotherDevice: ReturnType<typeof createAnotherDeviceView> | null = null;
   let activeTextControls: ReturnType<typeof createTextSizeControls> | null = null;
 
@@ -97,7 +117,8 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
     },
   });
 
-  const panel = el("div", { className: "pg-cs-me-panel" });
+  // `data-me-open`: a section was asked for, so a phone shows it and not the list.
+  const panel = el("div", { className: "pg-cs-me-panel", attrs: { "data-me-open": opts.initialSection ? "" : undefined } });
   const nav = el("nav", { className: "pg-cs-me-nav", attrs: { "aria-label": t("account") } });
   const contentWrap = el("div", { className: "pg-cs-me-main" });
   const head = el("div", { className: "pg-cs-sheet-head" });
@@ -109,7 +130,16 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
   });
   const body = el("div", { className: "pg-cs-me-body", attrs: { "data-me-section-body": activeSection } });
 
+  const backBtn = el("button", { className: "pg-cs-icon-btn pg-cs-me-back", attrs: { type: "button", "aria-label": t("back", "Back"), "data-me-back": "" } });
+  backBtn.append(icon("back"));
+  backBtn.addEventListener("click", () => {
+    panel.removeAttribute("data-me-open");
+    nav.querySelector<HTMLElement>(`[data-me-nav="${activeSection}"]`)?.focus();
+  });
+
   function cleanupSection() {
+    disposeView?.();
+    disposeView = undefined;
     activeAnotherDevice?.dispose();
     activeAnotherDevice = null;
     activeTextControls?.dispose();
@@ -136,25 +166,29 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
     }
   });
 
-  head.appendChild(headTitle);
-  head.appendChild(closeBtn);
+  head.append(backBtn, headTitle);
+  if (!opts.embedded) head.appendChild(closeBtn);
   contentWrap.appendChild(head);
   contentWrap.appendChild(body);
   panel.appendChild(nav);
   panel.appendChild(contentWrap);
   backdrop.appendChild(panel);
 
-  const sectionsMeta: Array<{
-    group: string;
-    items: Array<{ id: MeSectionId; label: string }>;
-  }> = [
-    { group: t("you"), items: [{ id: "profile", label: t("profile") }] },
-    { group: t("yourPreferences"), items: [{ id: "preferences", label: t("preferences") }] },
+  type Section = { id: MeSectionId; label: string; glyph: Parameters<typeof icon>[0] };
+  const sectionsMeta: Array<{ group: string; items: Section[] }> = [
+    { group: t("you"), items: [{ id: "profile", label: t("profile"), glyph: "me" }] },
+    {
+      group: t("yourPreferences"),
+      items: [
+        { id: "preferences", label: t("preferences"), glyph: "settings" },
+        ...(opts.mountView ? [{ id: "shortcuts", label: t("keyboardShortcuts", "Keyboard shortcuts"), glyph: "keyboard" } as const] : []),
+      ],
+    },
     {
       group: t("signInsAndSecurity"),
       items: [
-        { id: "another-device", label: t("anotherDevice") },
-        { id: "sign-ins", label: t("signIns") },
+        { id: "another-device", label: t("anotherDevice"), glyph: "link" },
+        { id: "sign-ins", label: t("signIns"), glyph: "keys" },
       ],
     },
   ];
@@ -168,15 +202,16 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
     return t("account");
   }
 
-  function renderNav() {
-    const nodes: HTMLElement[] = [];
+  const identity = el("div", { className: "pg-cs-me-identity" });
+  /** Drawn by itself: the name comes in while the rows below may be under a press, which a new row would lose. */
+  function renderIdentity() {
+    const name = me?.kind === "person" && me.name ? me.name : t("account");
+    identity.replaceChildren(createPersonInitial(name), el("span", { className: "pg-cs-me-name", text: name }));
+  }
 
-    // Identity header
-    const idRow = el("div", { className: "pg-cs-me-identity" });
-    const name = opts.me?.kind === "person" && opts.me.name ? opts.me.name : t("account");
-    idRow.appendChild(createPersonInitial(name));
-    idRow.appendChild(el("span", { className: "pg-cs-me-name", text: name }));
-    nodes.push(idRow);
+  function renderNav() {
+    renderIdentity();
+    const nodes: HTMLElement[] = [identity];
 
     for (const group of sectionsMeta) {
       nodes.push(el("div", { className: "pg-cs-sheet-label", text: group.group }));
@@ -184,29 +219,43 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
         const isCurrent = item.id === activeSection;
         const btn = el("button", {
           className: "pg-cs-menu-item",
-          text: item.label,
           attrs: {
             type: "button",
             "aria-current": isCurrent ? "page" : undefined,
             "data-me-nav": item.id,
           },
         });
-        btn.addEventListener("click", () => setSection(item.id));
+        btn.append(icon(item.glyph), el("span", { text: item.label }));
+        btn.addEventListener("click", () => {
+          panel.setAttribute("data-me-open", "");
+          setSection(item.id);
+          // On a phone the list is gone now, and its rows take no focus.
+          const link = nav.querySelector<HTMLElement>(`[data-me-nav="${item.id}"]`);
+          link?.focus();
+          if (document.activeElement !== link) backBtn.focus();
+        });
         nodes.push(btn);
       }
     }
 
+    const foot = el("div", { className: "pg-cs-me-foot" });
+    if (opts.onHelp) {
+      const helpBtn = el("button", { className: "pg-cs-menu-item", attrs: { type: "button", "data-roam-action": "help" } });
+      helpBtn.append(icon("help"), el("span", { text: t("helpAndTour", "Help and tour") }));
+      helpBtn.addEventListener("click", opts.onHelp);
+      foot.append(helpBtn);
+    }
     if (opts.onSignOut) {
-      nodes.push(el("div", { className: "pg-cs-menu-sep" }));
       const signOutBtn = el("button", {
-        className: "pg-cs-menu-item pg-cs-btn-danger",
-        text: t("signOut"),
+        className: "pg-cs-menu-item",
         attrs: {
           type: "button",
           disabled: signOutPending ? true : undefined,
           "data-me-sign-out": "",
+          "data-roam-action": "sign-out",
         },
       });
+      signOutBtn.append(icon("sign-out"), el("span", { text: t("signOut") }));
       signOutBtn.addEventListener("click", async () => {
         if (signOutPending || !opts.onSignOut) return;
         signOutPending = true;
@@ -221,9 +270,9 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
           if (!closed) renderNav();
         }
       });
-      nodes.push(signOutBtn);
+      foot.append(signOutBtn);
       if (signOutError) {
-        nodes.push(
+        foot.append(
           el("p", {
             className: "pg-cs-error-line",
             text: signOutError,
@@ -233,24 +282,106 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
       }
     }
 
+    if (foot.children.length) nodes.push(foot);
+    const focused = nav.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.meNav : undefined;
     nav.replaceChildren(...nodes);
+    if (focused) nav.querySelector<HTMLElement>(`[data-me-nav="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
+  function valueRow(label: string, value: Node | string, attrs: Record<string, string>) {
+    const row = el("div", { className: "pg-cs-me-row", attrs });
+    row.append(el("span", { text: label }), typeof value === "string" ? el("span", { className: "pg-cs-me-value", text: value }) : value);
+    return row;
+  }
+
+  /** The name in a field at its row's end, saved as it is left or on Enter; Escape takes an edit back. */
+  function nameField(name: string, save: (name: string) => Promise<void>) {
+    const input = el("input", { className: "pg-cs-me-name-field", attrs: { type: "text", "aria-label": t("name", "Name"), autocomplete: "off", maxlength: "200", "data-me-name-field": "" } });
+    input.value = name;
+    const refusal = el("p", { className: "pg-cs-error-line pg-cs-hidden", attrs: { role: "alert", "data-me-name-error": "" } });
+    let refused: string | undefined;
+    const settle = (text = "") => {
+      refusal.textContent = text;
+      refusal.classList.toggle("pg-cs-hidden", !text);
+    };
+    const edited = () => {
+      if (input.value === name) input.removeAttribute("data-me-edited");
+      else input.setAttribute("data-me-edited", "");
+    };
+    const leave = async () => {
+      const next = input.value.trim();
+      if (input.readOnly || next === refused) return;
+      if (!next || next === name) {
+        input.value = name;
+        return edited();
+      }
+      input.readOnly = true;
+      try {
+        await save(next);
+      } catch (err) {
+        refused = next;
+        settle(err instanceof Error ? err.message : "That didn't work. Try again.");
+      } finally {
+        input.readOnly = false;
+      }
+    };
+    input.addEventListener("input", () => {
+      refused = undefined;
+      settle();
+      edited();
+    });
+    input.addEventListener("blur", () => void leave());
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && !ev.isComposing) void leave();
+      if (ev.key !== "Escape" || !input.hasAttribute("data-me-edited")) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (input.readOnly) return;
+      input.value = name;
+      settle();
+      edited();
+    });
+    return { input, refusal };
   }
 
   function renderProfile() {
-    const wrap = el("div", { className: "pg-cs-sheet-group", attrs: { "data-me-profile": "" } });
-    const list = el("div", { className: "pg-cs-row-list" });
-    const nameRow = el("div", { className: "pg-cs-row" });
-    nameRow.appendChild(el("span", { text: "Name" }));
-    nameRow.appendChild(el("span", { text: opts.me?.kind === "person" ? opts.me.name : "Anonymous" }));
-    list.appendChild(nameRow);
-
-    const roleRow = el("div", { className: "pg-cs-row" });
-    roleRow.appendChild(el("span", { text: "Role" }));
-    roleRow.appendChild(el("span", { text: opts.me?.owner ? "Owner" : "Member" }));
-    list.appendChild(roleRow);
-
-    wrap.appendChild(list);
+    const wrap = el("div", { className: "pg-cs-me-rows", attrs: { "data-me-profile": "" } });
+    const name = me?.kind === "person" ? me.name : "";
+    const field = rename && name ? nameField(name, rename) : undefined;
+    wrap.append(valueRow(t("name", "Name"), field?.input ?? name, { "data-me-name": "" }));
+    if (field) wrap.append(field.refusal);
+    wrap.append(valueRow(t("role", "Role"), me ? (me.owner ? t("owner", "Owner") : t("member", "Person")) : "", { "data-me-role": "" }));
+    if (groups) wrap.append(valueRow(t("groups", "Groups"), groups.join(", ") || t("none", "None"), { "data-me-groups": "" }));
     body.replaceChildren(wrap);
+  }
+
+  /** Who this is: the name and role, then the groups and whether the name may be changed. */
+  async function readMe() {
+    const ask = opts.shell?.apiFetch;
+    if (opts.me || !ask) return;
+    const own = (await ask<{ me?: { person?: string; name?: string; owner?: boolean } }>("/api/me/sign-ins?limit=1"))?.me;
+    if (closed || !own?.name) return;
+    me = { kind: "person", name: own.name, owner: Boolean(own.owner) };
+    const show = () => {
+      renderIdentity();
+      if (activeSection === "profile") renderProfile();
+    };
+    show();
+    if (!own.person) return;
+    const path = `/api/things/persons/${encodeURIComponent(own.person)}`;
+    const about = await ask<{ groups?: Array<{ name?: string }> | null; canRename?: boolean }>(path);
+    if (closed) return;
+    groups = [...new Set((about?.groups ?? []).map((group) => group.name ?? "").filter(Boolean))];
+    if (about?.canRename) {
+      rename = async (name) => {
+        await ask(path, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+        if (closed) return;
+        me = { kind: "person", name, owner: Boolean(own.owner) };
+        opts.onRename?.(name);
+        show();
+      };
+    }
+    show();
   }
 
   function renderPreferences() {
@@ -414,7 +545,13 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
     cleanupSection();
     headTitle.textContent = titleForSection(activeSection);
     body.setAttribute("data-me-section-body", activeSection);
-    if (activeSection === "profile") renderProfile();
+    const view = VIEWS[activeSection];
+    if (view && opts.mountView) {
+      const host = el("div");
+      body.replaceChildren(host);
+      disposeView = opts.mountView(view, host);
+      if (!disposeView) body.replaceChildren(el("p", { className: "pg-cs-plugins-status", text: t("notAvailable", "Not available") }));
+    } else if (activeSection === "profile") renderProfile();
     else if (activeSection === "preferences") renderPreferences();
     else if (activeSection === "another-device") renderAnotherDevice();
     else if (activeSection === "sign-ins") renderSignIns();
@@ -429,9 +566,11 @@ export function createMeModalRoute(opts: MeModalRouteOptions = {}): MeModalRoute
 
   renderNav();
   renderSection();
+  // The person's name stays "Account" where it can't be read; the sections still work.
+  void readMe().catch(() => {});
 
   return {
-    element: backdrop,
+    element: opts.embedded ? panel : backdrop,
     setSection,
     getSection: () => activeSection,
     close,

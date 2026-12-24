@@ -48,10 +48,17 @@ func TestRunnerCancelKillsGrandchildProcessTree(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Variant 4: as PiG with a stuck extension tool, the parent needs 3 s to kill a child in a process group of its own.
+	scriptSlow := filepath.Join(dir, "fake-slow")
+	if err := os.WriteFile(scriptSlow, []byte("#!/bin/sh\nset -m\nsleep 300 &\nchild=$!\nset +m\ntrap 'sleep 3; kill -9 $child; exit 0' TERM\necho $child\nwait\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
 	for _, tc := range []struct {
 		name   string
 		binary string
 	}{
+		{"cleans_up_slowly", scriptSlow},
 		{"parent_waits", scriptWait},
 		{"parent_exits_first", scriptOrphan},
 		{"ignores_sigterm", scriptTrap},

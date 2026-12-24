@@ -99,6 +99,32 @@ func (w *World) WorkspaceChildren(caller Caller, workspace string) ([]ChildRow, 
 	return out, nil
 }
 
+// PlaceOfKind is one live workspace of a kind, and whether a caller is present there.
+type PlaceOfKind struct {
+	Workspace string
+	Name      string
+	Parent    string
+	Summary   any
+	Present   bool
+}
+
+// PlacesOfKind lists every live workspace of kind, all read at one moment. It also names places caller is not present
+// in: for server code that decides what a caller may read, never an answer to that caller.
+func (w *World) PlacesOfKind(caller Caller, kind string) []PlaceOfKind {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []PlaceOfKind
+	for _, ws := range w.workspaces {
+		if ws.Kind == kind {
+			out = append(out, PlaceOfKind{ws.Workspace, ws.Name, ws.Parent, ws.Summary, w.isPresentLocked(ws.Workspace, caller)})
+		}
+	}
+	slices.SortFunc(out, func(a, b PlaceOfKind) int {
+		return CompareNames(a.Name, a.Workspace, b.Name, b.Workspace)
+	})
+	return out
+}
+
 // ThingListRow is one row of ThingsList.list and LinkableList.list.
 type ThingListRow struct {
 	Thing      string    `json:"thing"`

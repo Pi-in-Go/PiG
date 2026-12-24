@@ -63,7 +63,7 @@ export const portsAddrMessages = {
   postureLabel: "Posture",
   copyOrigin: "Copy origin URL",
   healthHeading: "PiG Roam service health",
-  livenessOnly: "Loopback details hidden: /api/health returned liveness only for a non-loopback request.",
+  livenessOnly: "Details hidden: /api/health returned liveness only, as it does for anyone but the owner.",
   serviceLabel: "Service",
   versionLabel: "Version",
   instanceLabel: "Instance",

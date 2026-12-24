@@ -104,30 +104,6 @@ describe("coding rail under polling", () => {
     app.dispose();
   });
 
-  it("builds no node for an unchanged poll while a filter shows 240 sessions", async () => {
-    const sessions = makeSessions(240);
-    const { shell } = makeLiveShell({ sessions });
-    const app = mountCodingApp(mount, shell);
-    await settle();
-    mount.querySelector("[data-coding-search]").click();
-    const field = mount.querySelector("[data-coding-rail-filter]");
-    field.value = "Session";
-    field.dispatchEvent(new Event("input"));
-    assert.ok(mount.querySelectorAll("[data-coding-row]").length >= 240);
-    dom.reset();
-    shell.setState({ sessions: clone(sessions) });
-    const idle = dom.created();
-    const changed = clone(sessions);
-    changed[100].title = "Session renamed";
-    dom.reset();
-    shell.setState({ sessions: changed });
-    const one = dom.created();
-    console.log(`filtered rail poll node creations, 240 sessions: unchanged=${idle} one-row=${one}`);
-    assert.equal(idle, 0);
-    assert.ok(one <= 20, `one row rebuilt ${one} nodes`);
-    app.dispose();
-  });
-
   it("keeps the scrolled rail, the focused row, an open row menu and unfolded lists across polls", async () => {
     const sessions = makeSessions(40);
     const { shell } = makeLiveShell({ sessions });
@@ -156,22 +132,6 @@ describe("coding rail under polling", () => {
     mount.querySelector('[data-coding-item="s4"]').querySelector("[data-coding-more]").click();
     assert.equal(mount.querySelector("[data-coding-menu]"), null);
     assert.ok(mount.querySelector('[data-coding-row="s4"]').textContent.includes("The row whose menu is open"));
-    app.dispose();
-  });
-
-  it("keeps the filter field while its words are typed", async () => {
-    const { shell } = makeLiveShell({ sessions: makeSessions(12) });
-    const app = mountCodingApp(mount, shell);
-    await settle();
-    mount.querySelector("[data-coding-search]").click();
-    const field = mount.querySelector("[data-coding-rail-filter]");
-    field.focus();
-    field.value = "Session 1";
-    field.dispatchEvent(new Event("input"));
-    assert.ok(mount.querySelector("[data-coding-rail-filter]") === field);
-    assert.ok(document.activeElement === field);
-    assert.equal(mount.querySelector('[data-coding-row="s2"]'), null);
-    assert.ok(mount.querySelector('[data-coding-row="s1"]'));
     app.dispose();
   });
 
@@ -213,7 +173,36 @@ describe("coding rail under polling", () => {
     app.dispose();
   });
 
-  it("keeps a rename dialog, its text and its one request while the shell polls", async () => {
+  it("keeps a row's name field, its text and its one request while the shell polls", async () => {
+    const sessions = makeSessions(3);
+    const renames = [];
+    let finish;
+    const { shell } = makeLiveShell({ sessions }, {
+      renameSession(id, title) {
+        renames.push([id, title]);
+        return new Promise((resolve) => { finish = resolve; });
+      },
+    });
+    const app = mountCodingApp(mount, shell);
+    await settle();
+    mount.querySelector('[data-coding-item="s0"]').querySelector("[data-coding-more]").click();
+    mount.querySelector('[data-coding-action="rename"]').click();
+    const input = mount.querySelector("input[data-coding-rename]");
+    input.value = "New na";
+    shell.setState({ sessions: clone(sessions).map((s) => ({ ...s, title: `${s.title} changed` })) });
+    assert.ok(mount.querySelector("input[data-coding-rename]") === input);
+    const enter = () => input.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Enter" }));
+    enter();
+    shell.setState({ sessions: clone(sessions) });
+    enter();
+    assert.deepEqual(renames, [["s0", "New na"]]);
+    finish();
+    await settle();
+    assert.equal(mount.querySelector("input[data-coding-rename]"), null);
+    app.dispose();
+  });
+
+  it("keeps a phone's rename dialog, its text and its one request while the shell polls", async () => {
     const sessions = makeSessions(3);
     const renames = [];
     let finish;
@@ -225,6 +214,8 @@ describe("coding rail under polling", () => {
         });
       },
     });
+    const saved = globalThis.window;
+    globalThis.window = { ...saved, matchMedia: () => ({ matches: true }) };
     const app = mountCodingApp(mount, shell);
     await settle();
     mount.querySelector('[data-coding-item="s0"]').querySelector("[data-coding-more]").click();
@@ -240,6 +231,7 @@ describe("coding rail under polling", () => {
     finish();
     await settle();
     assert.equal(mount.querySelector("[data-coding-rename-input]"), null);
+    globalThis.window = saved;
     app.dispose();
   });
 

@@ -267,6 +267,12 @@ test("following a fragment link opens its session once", async () => {
 });
 
 const encoder = new TextEncoder();
+// A page with a session open: a blank one is saved before its first message is sent.
+function openSession(opts) {
+  const w = createWorld(opts);
+  w.shell.setState({ activeSessionId: "s", activeSessionPath: "/s.jsonl" });
+  return w;
+}
 // The body of a run's answer; like a browser's, it fails once its request is aborted.
 function answerRun(w) {
   const request = w.open("/api/chat/stream")[0];
@@ -278,11 +284,11 @@ function answerRun(w) {
 function stream() {
   let out;
   const body = new ReadableStream({ start(c) { out = c; } });
-  return { response: new Response(body, { status: 200, headers: { "X-Pig-Roam-Run-ID": "r" } }), send: (ev) => out.enqueue(encoder.encode("data: " + JSON.stringify(ev) + "\n\n")), fail: (err) => out.error(err) };
+  return { response: new Response(body, { status: 200, headers: { "X-Pig-Roam-Run-ID": "r" } }), send: (ev) => out.enqueue(encoder.encode("data: " + JSON.stringify(ev) + "\n\n")), fail: (err) => out.error(err), end: () => out.close() };
 }
 
 test("a late answer to Stop does not end the run started after it", async () => {
-  const w = createWorld();
+  const w = openSession();
   void w.shell.sendPrompt("one");
   answerRun(w);
   await settle();
@@ -298,7 +304,7 @@ test("a late answer to Stop does not end the run started after it", async () => 
 });
 
 test("Stop before the run has an id stops that run alone, once the id is known", async () => {
-  const w = createWorld();
+  const w = openSession();
   void w.shell.sendPrompt("one");
   await settle();
   const stopped = w.shell.stopRun();
@@ -316,7 +322,7 @@ test("Stop before the run has an id stops that run alone, once the id is known",
 });
 
 test("Stop with nothing running asks nothing, and stopping another run leaves the shown one streaming", async () => {
-  const w = createWorld();
+  const w = openSession();
   void w.shell.stopRun();
   await settle();
   assert.equal(w.open("/api/chat/stop").length, 0);
@@ -357,7 +363,7 @@ test("a cancelled upload ends its request", async () => {
 });
 
 test("a run's notices and usage stay out of a session opened while it streams", async () => {
-  const w = createWorld({ routes: { "/api/durable/conversations/b/entries": { entries: [{ id: "mb", text: "from b" }] } } });
+  const w = openSession({ routes: { "/api/durable/conversations/b/entries": { entries: [{ id: "mb", text: "from b" }] } } });
   void w.shell.sendPrompt("one");
   const run = answerRun(w);
   await settle();
@@ -370,6 +376,57 @@ test("a run's notices and usage stay out of a session opened while it streams", 
   const s = w.state();
   assert.deepEqual(s.messages.map((m) => m.content), ["from b"]);
   assert.deepEqual([s.contextUsage, s.todos, s.sessionTokens, s.telemetry], [undefined, undefined, undefined, undefined]);
+});
+
+test("an answer stays on its chat when the chat is opened again while it runs", async () => {
+  const saved = [{ id: "u1", role: "user", text: "yes" }, { id: "a1", role: "assistant", text: "first" }, { id: "u2", role: "user", text: "yes" }];
+  let entries = saved;
+  const w = createWorld({ routes: { "/api/durable/conversations/b/entries": { entries: [{ id: "mb", role: "user", text: "from b" }] }, "/api/durable/conversations/a/entries": () => ({ entries }) } });
+  const shown = () => w.state().messages.map((m) => [m.role, m.content]);
+  w.shell.setState({ activeSessionId: "a", activeDurableId: "a" });
+  void w.shell.sendPrompt("yes");
+  const run = answerRun(w);
+  await settle();
+  run.send({ type: "text_delta", text: "se" });
+  await settle(3);
+  const live = [["user", "yes"], ["assistant", "first"], ["user", "yes"], ["assistant", "se"]];
+  // The open chat's own row.
+  await w.shell.selectDurableConversation({ id: "a", title: "A" });
+  assert.deepEqual(shown(), live);
+  // Another chat, and back: what arrived meanwhile is there, and what follows too.
+  await w.shell.selectDurableConversation({ id: "b", title: "B" });
+  run.send({ type: "text_delta", text: "co" });
+  await settle(3);
+  assert.deepEqual(shown(), [["user", "from b"]]);
+  await w.shell.selectDurableConversation({ id: "a", title: "A" });
+  run.send({ type: "text_delta", text: "nd" });
+  await settle(3);
+  assert.deepEqual(shown().at(-1), ["assistant", "second"]);
+  assert.equal(shown().length, 4);
+  run.end();
+  await settle(3);
+  assert.equal(w.state().streaming, false);
+  assert.equal(w.state().messages.at(-1).streaming, false);
+  // Once saved, the answer is the saved one alone.
+  entries = [...saved, { id: "a2", role: "assistant", text: "second" }];
+  await w.shell.selectDurableConversation({ id: "a", title: "A" });
+  assert.deepEqual(w.state().messages.map((m) => m.id), ["u1", "a1", "u2", "a2"]);
+});
+
+test("an answer keeps what its requests measured, while it runs and from a saved chat", async () => {
+  const usage = { input: 40, output: 5, cacheRead: 110, cacheWrite: 0, cost: { total: 0.5 } };
+  const spent = { input: 140, output: 30, cacheRead: 120, cacheWrite: 0, cost: { total: 0.75 } };
+  const w = openSession({ routes: { "/api/durable/conversations/b/entries": { entries: [{ id: "x", role: "assistant", text: "a", usage, spent }, { id: "y", role: "assistant", text: "b", usage }] } } });
+  void w.shell.sendPrompt("one");
+  const run = answerRun(w);
+  await settle();
+  run.send({ type: "message_end", tokens: { input: 100, output: 25, cacheRead: 10 }, cost: 0.25 });
+  run.send({ type: "message_end", tokens: { input: 40, output: 5, cacheRead: 110 }, cost: 0.5 });
+  await settle(3);
+  const live = w.state().messages.at(-1);
+  assert.deepEqual([live.tokens.input, live.spent, live.cost], [40, { input: 140, output: 30, cacheRead: 120, cacheWrite: 0 }, 0.75]);
+  await w.shell.selectDurableConversation({ id: "b", title: "B" });
+  assert.deepEqual(w.state().messages.map((m) => [m.tokens.input, m.spent.input, m.cost]), [[40, 140, 0.75], [40, 40, 0.5]]);
 });
 
 const harnesses = [{ id: "pig", thinkingLevels: ["low", "high"] }, { id: "other", thinkingLevels: ["max"] }];
@@ -410,8 +467,39 @@ test("the notice for a skin's missing harness shows once the harnesses are known
   assert.match(banner(w) ?? "", /absent/);
 });
 
+test("a browser that is not signed in goes to the sign-in page before anything asks for data", async () => {
+  const w = createWorld({ mount: false, stored: { "p4.sign-in": "ended" } });
+  const gone = [];
+  w.window.location.replace = (to) => gone.push(to);
+  const booted = host.boot();
+  w.open("/_p4/signed-in")[0].json({}, 401);
+  await booted;
+  assert.deepEqual(gone, ["/_p4/sign-in/owner/"]);
+  assert.equal(localStorage.getItem("p4.sign-in"), null);
+  assert.deepEqual(w.requests.map((r) => r.path), ["/_p4/signed-in"]);
+});
+
+test("every request to PiG Roam carries the sign-in, a plugin's plain fetch too, and no other origin gets it", async () => {
+  const w = createWorld({ mount: false, stored: { "p4.sign-in": "mine" }, routes: { "/_p4/signed-in": {} } });
+  const real = globalThis.setInterval;
+  globalThis.setInterval = () => 0;
+  try { await host.boot(); } finally { globalThis.setInterval = real; }
+  const sent = (path, init) => {
+    void fetch(path, init);
+    return new Headers(w.requests.at(-1).init.headers).get("authorization");
+  };
+  assert.equal(sent("/api/fleet"), "Bearer mine");
+  assert.equal(sent(new URL("/api/fleet", window.location.href)), "Bearer mine");
+  assert.equal(sent("/api/fleet", { method: "POST", headers: { Authorization: "Bearer own" } }), "Bearer own");
+  assert.equal(sent("https://elsewhere.example/api/fleet"), null);
+  assert.equal(sent("//elsewhere.example/api/fleet"), null);
+  localStorage.removeItem("p4.sign-in");
+  assert.equal(sent("/api/fleet"), null);
+  assert.ok(w.requests.every((r) => r.path.includes("elsewhere") || r.path === "/api/fleet" || new Headers(r.init.headers).get("authorization") === "Bearer mine"));
+});
+
 test("the runtime check asks once at a time and not from a hidden tab", async () => {
-  const w = createWorld({ mount: false, routes: Object.fromEntries(["fleet", "sessions", "models"].map((p) => ["/api/" + p, {}])) });
+  const w = createWorld({ mount: false, routes: { "/_p4/signed-in": {}, ...Object.fromEntries(["fleet", "sessions", "models"].map((p) => ["/api/" + p, {}])) } });
   const ticks = [];
   const real = globalThis.setInterval;
   globalThis.setInterval = (fn) => { ticks.push(fn); return 0; };
@@ -429,4 +517,332 @@ test("the runtime check asks once at a time and not from a hidden tab", async ()
   w.document.hidden = false;
   w.document.dispatchEvent(new Event("visibilitychange"));
   assert.equal(asked() - before, 2);
+});
+
+test("the page of somebody who is not an owner asks for nothing that only an owner gets", async () => {
+  const w = createWorld({ mount: false });
+  const ticks = [];
+  const real = globalThis.setInterval;
+  globalThis.setInterval = (fn) => { ticks.push(fn); return 0; };
+  try {
+    const booted = host.boot();
+    w.open("/_p4/signed-in")[0].json({}, 200, { "X-Pig-Roam-Access": "shared" });
+    await booted;
+  } finally { globalThis.setInterval = real; }
+  await settle();
+  ticks[0]();
+  assert.deepEqual([...new Set(w.requests.map((r) => r.path))].sort(), [
+    "/_p4/signed-in", "/api/durable/conversations", "/api/preferences", "/api/session/permissions",
+  ]);
+});
+
+test("the first message of a blank session is sent in a saved conversation", async () => {
+  const w = createWorld({ routes: { "/api/durable/conversations/7/entries": { entries: [] } } });
+  void w.shell.sendPrompt("one");
+  void w.shell.sendPrompt("pressed twice");
+  await settle();
+  const saves = w.open("/api/durable/conversations").filter((r) => r.init?.method === "POST");
+  assert.equal(saves.length, 1);
+  assert.equal(w.open("/api/chat/stream").length, 0);
+  saves[0].json({ conversation: { id: "7", title: "T" } });
+  for (let i = 0; i < 5; i++) {
+    for (const list of w.open("/api/durable/conversations")) list.json({ conversations: [{ id: "7", title: "T" }] });
+    await settle();
+  }
+  const runs = w.open("/api/chat/stream");
+  assert.equal(runs.length, 1);
+  const body = JSON.parse(runs[0].init.body);
+  assert.deepEqual([body.prompt, body.durableConversationId], ["one", "7"]);
+  assert.deepEqual(w.state().messages.map((m) => m.content), ["one", ""]);
+});
+
+test("a blank session that can't be saved still sends its message", async () => {
+  const w = createWorld();
+  void w.shell.sendPrompt("one");
+  await settle();
+  w.open("/api/durable/conversations").find((r) => r.init?.method === "POST").json({ error: "no" }, 503);
+  await settle(3);
+  const [run] = w.open("/api/chat/stream");
+  assert.equal(JSON.parse(run.init.body).durableConversationId, "");
+});
+
+test("a page opened at a chat's address takes the chat's name and folder from the list it has not read yet", async () => {
+  const w = createWorld({ url: "http://localhost/#/durable/7", routes: { "/api/durable/conversations/7/entries": { entries: [{ id: "m", text: "hello" }] } } });
+  w.shell.setState({ cwd: "/launch" });
+  await settle();
+  assert.equal(w.state().activeSessionTitle, null);
+  assert.equal(w.state().loadingSession, true);
+  w.open("/api/durable/conversations")[0].json({ conversations: [{ id: "7", title: "Fix the build", cwd: "/work" }] });
+  await settle(3);
+  const { activeDurableId, activeSessionTitle, cwd, loadingSession, messages, activeRoute } = w.state();
+  assert.deepEqual([activeDurableId, activeSessionTitle, cwd, loadingSession, messages.length, activeRoute], ["7", "Fix the build", "/work", false, 1, "coding"]);
+});
+
+test("an address that names a session by its id opens the file the session list gives", async () => {
+  const w = createWorld({ url: "http://localhost/#/session/s1", mount: false });
+  w.shell.mount(w.root);
+  void w.shell.refreshData();
+  await settle();
+  assert.equal(w.open("/api/sessions/messages").length, 0);
+  w.open("/api/sessions").find((r) => r.path === "/api/sessions").json({ sessions: [{ id: "s1", title: "Old one", harness: "pig", cwd: "/old", path: "/s/1.jsonl" }] });
+  for (let i = 0; i < 6; i++) { for (const r of w.open("/api/")) if (!r.path.includes("/messages")) r.json({}); await settle(2); }
+  assert.deepEqual(w.open("/api/sessions/messages").map((r) => r.path), ["/api/sessions/messages?path=" + encodeURIComponent("/s/1.jsonl")]);
+  assert.equal(w.state().activeSessionTitle, "Old one");
+});
+
+test("the open chat's own link brings it back without loading it again", async () => {
+  const w = createWorld({ url: "http://localhost/#/durable/7", routes: { "/api/durable/conversations": { conversations: [{ id: "7", title: "T" }] }, "/api/durable/conversations/7/entries": { entries: [] } } });
+  await settle(3);
+  w.shell.setState({ streaming: true, messages: [{ id: "live", role: "assistant", content: "so far" }] });
+  w.shell.setRoute("home");
+  w.window.dispatchEvent(new Event("popstate"));
+  await settle(3);
+  assert.equal(w.state().activeRoute, "coding");
+  assert.equal(w.state().messages[0]?.content, "so far");
+  assert.equal(w.requests.filter((r) => r.path.includes("/7/entries")).length, 1);
+});
+
+test("a plugin's view is drawn in its slot of the frame, without the older page's, and leaves with the plugin", async () => {
+  const w = createWorld({ url: "http://localhost/?route=home" });
+  const cleaned = [];
+  const view = (id, slot, text) => ({ id, slot, title: id, render(el) { el.textContent = text; return () => { cleaned.push(id); }; } });
+  for (const name of ["home", "core"]) load(w, "@pig-roam/" + name, "1", ({ registerView }) => registerView(view("old", "home", "older page")));
+  load(w, "frame", "1", ({ registerView, shell }) => registerView({
+    id: "roam-frame", slot: "frame", title: "Frame",
+    render(el) {
+      const at = document.createElement("div");
+      at.dataset.at = "home";
+      el.append(at);
+      return shell.renderPluginViews(at, "home");
+    },
+  }));
+  load(w, "mine", "1", ({ registerView }) => {
+    registerView(view("hello", "home", "hello from a plugin"));
+    registerView({ id: "broken", slot: "home", title: "Broken", render() { throw new Error("no"); } });
+  });
+  await settle();
+  const shown = () => w.root.querySelector('[data-at="home"]').textContent;
+  assert.match(shown(), /hello from a plugin/);
+  assert.match(shown(), /Plugin render error \(broken\)/);
+  assert.doesNotMatch(shown(), /older page/);
+  const before = cleaned.length;
+  load(w, "mine", "2", () => {});
+  await settle();
+  assert.equal(shown(), "");
+  assert.deepEqual(cleaned.slice(before), ["hello"]);
+});
+
+const lastMessage = (w) => w.state().messages.at(-1);
+async function runWith(w, events) {
+  const run = answerRun(w);
+  await settle();
+  for (const ev of events) run.send(ev);
+  await settle(2);
+  return run;
+}
+
+test("Stop shows on the answer at once, with nothing in it still going", async () => {
+  const w = openSession();
+  void w.shell.sendPrompt("one");
+  await runWith(w, [{ type: "text_delta", text: "so far" }, { type: "tool_start", toolId: "c", toolName: "bash" }]);
+  void w.shell.stopRun();
+  const { stopped, streaming, content, toolCalls } = lastMessage(w);
+  assert.deepEqual([stopped, streaming, content, toolCalls[0].status, toolCalls[0].output], [true, false, "so far", "error", "No result was received."]);
+});
+
+test("a run stopped before it has an id, or from elsewhere, shows as stopped", async () => {
+  const early = openSession();
+  void early.shell.sendPrompt("one");
+  await settle();
+  void early.shell.stopRun();
+  assert.equal(lastMessage(early).stopped, true);
+  const w = openSession();
+  void w.shell.sendPrompt("one");
+  const run = await runWith(w, [{ type: "text_delta", text: "x" }, { type: "done", error: "cancelled" }]);
+  run.end();
+  await settle();
+  assert.deepEqual([lastMessage(w).stopped, lastMessage(w).content, w.state().streaming], [true, "x", false]);
+});
+
+test("an answer keeps its text, tools and failed attempts in the order they happened", async () => {
+  const w = openSession();
+  void w.shell.sendPrompt("one");
+  const run = await runWith(w, [
+    { type: "text_delta", text: "a" }, { type: "text_delta", text: "b" },
+    { type: "tool_start", toolId: "c", toolName: "bash" }, { type: "tool_end", toolId: "c", result: "ok" }, { type: "message_end" },
+    { type: "retry", retry: { attempt: 1, message: "503" }, entryKind: "retry", text: "503" },
+  ]);
+  assert.deepEqual([lastMessage(w).kind, lastMessage(w).retry.message], ["retry", "503"]);
+  for (const ev of [{ type: "text_delta", text: "d" }, { type: "message_end" }, { type: "text_delta", text: "e" }]) run.send(ev);
+  await settle(2);
+  assert.deepEqual(lastMessage(w).parts, [
+    { kind: "text", text: "ab" }, { kind: "tool", tool: 0 }, { kind: "failed", text: "503" }, { kind: "text", text: "d" }, { kind: "text", text: "e" },
+  ]);
+  assert.equal(lastMessage(w).content, "abde");
+  // Skins that show a retry in place of the answer show the answer again.
+  assert.deepEqual([lastMessage(w).kind === "retry", lastMessage(w).retry], [false, undefined]);
+  run.send({ type: "error", error: "400 no" });
+  run.send({ type: "done", error: "failed" });
+  run.end();
+  await settle();
+  assert.deepEqual([lastMessage(w).error, lastMessage(w).content], ["400 no", "abde400 no"]);
+});
+
+test("a sent message shows its quote and files as it is saved", async () => {
+  const w = openSession();
+  const tick = String.fromCharCode(96).repeat(3);
+  void w.shell.sendPrompt("look", {
+    quote: { text: " one\ntwo " },
+    contextSnippets: [{ path: "a.go", startLine: 3, endLine: 5, text: "x := 1" }],
+    attachments: [{ id: "1", name: "p.png", path: "/data/attachments/att-1-p.png", mime: "image/png" }],
+  });
+  await settle();
+  const sent = w.state().messages.at(-2);
+  assert.equal(sent.content, "> one\n> two\n\nContext (a.go:3-5):\n" + tick + "\nx := 1\n" + tick + "\n\n[Attachment: p.png (/data/attachments/att-1-p.png)]\n\nlook");
+});
+
+const chat = (entries, live) => ({ entries, live });
+const u1 = { id: "u1", role: "user", text: "one" };
+
+test("a message the agent can't take yet waits in the chat, and follows the run without a gap", async () => {
+  const w = openSession();
+  w.shell.setState({ activeSessionId: "7", activeDurableId: "7", activeSessionPath: null, activeModel: "m2" });
+  void w.shell.sendPrompt("one");
+  const run = await runWith(w, [{ type: "text_delta", text: "a1" }]);
+  const steered = w.shell.steerRun("r", "two", "steer", { quote: { text: "q" } });
+  await settle();
+  const [steer] = w.open("/api/chat/steer");
+  assert.deepEqual(JSON.parse(steer.init.body), { runId: "r", text: "two", mode: "steer", model: "m2", thinkingLevel: "", quote: { text: "q" } });
+  const item = { id: "q1", text: "two", prompt: "> q\n\ntwo" };
+  steer.json({ ok: true, mode: "queue", queue: { queued: [item], returned: 0, rev: 5 } });
+  await steered;
+  assert.deepEqual(w.state().queued, [item]);
+  // An older account of the queue, sent before, changes nothing.
+  run.send({ type: "queue", queued: [], returned: 0, rev: 4 });
+  await settle();
+  assert.equal(w.state().queued.length, 1);
+  const flags = [];
+  w.shell.subscribe((state) => flags.push(state.streaming));
+  run.send({ type: "done" });
+  run.send({ type: "queue", queued: [], returned: 0, rev: 6 });
+  run.send({ type: "next", runId: "r2", entryId: "9", message: "> q\n\ntwo", harness: "pig" });
+  run.end();
+  await settle(3);
+  assert.deepEqual([w.state().queued, w.state().activeRunId, flags.includes(false)], [[], "r2", false]);
+  assert.deepEqual(w.state().messages.map((m) => [m.role, m.content, Boolean(m.streaming)]), [
+    ["user", "one", false], ["assistant", "a1", false], ["user", "> q\n\ntwo", false], ["assistant", "", true],
+  ]);
+  assert.equal(w.open("/api/chat/stream")[0].path, "/api/chat/stream?runId=r2");
+  const second = await runWith(w, [{ type: "text_delta", text: "a2" }, { type: "done" }]);
+  second.end();
+  await settle(2);
+  assert.deepEqual([lastMessage(w).content, w.state().streaming], ["a2", false]);
+});
+
+test("a chat that opens while its run goes on shows the run from its start, and what waits", async () => {
+  const queued = [{ id: "q1", text: "two", prompt: "two" }];
+  const w = createWorld({ routes: { "/api/durable/conversations/7/entries": chat([u1], { runId: "r", entryId: "u1", queued, returned: 0, rev: 3 }) } });
+  void w.shell.selectDurableConversation({ id: "7", title: "T" });
+  await settle(3);
+  assert.equal(w.open("/api/chat/stream")[0].path, "/api/chat/stream?runId=r");
+  assert.deepEqual([w.state().streaming, w.state().activeRunId, w.state().queued], [true, "r", queued]);
+  const run = await runWith(w, [{ type: "text_delta", text: "a1" }]);
+  assert.deepEqual(w.state().messages.map((m) => m.content), ["one", "a1"]);
+  // Another chat has no part in it.
+  w.shell.setState({ activeSessionId: "8", activeDurableId: "8", messages: [] });
+  assert.deepEqual(w.state().queued, []);
+  run.end();
+});
+
+test("a run that ended while its chat opened shows its saved answer once", async () => {
+  let entries = [u1];
+  let live = { runId: "r", entryId: "u1", queued: [], returned: 0, rev: 3 };
+  const w = createWorld({ routes: { "/api/durable/conversations": { conversations: [{ id: "7", title: "T" }] }, "/api/durable/conversations/7/entries": () => chat(entries, live) } });
+  void w.shell.selectDurableConversation({ id: "7", title: "T" });
+  await settle(3);
+  entries = [u1, { id: "a1", role: "assistant", text: "done" }];
+  live = undefined;
+  w.open("/api/chat/stream")[0].json({ error: "that run is over" }, 404);
+  await settle(4);
+  assert.deepEqual([w.state().messages.map((m) => m.content), w.state().streaming], [["one", "done"], false]);
+});
+
+test("a broken connection doesn't end the run on the page: it is read again from its start", async () => {
+  const w = openSession();
+  w.shell.setState({ activeSessionId: "7", activeDurableId: "7", activeSessionPath: null });
+  void w.shell.sendPrompt("one");
+  const run = await runWith(w, [{ type: "text_delta", text: "a" }]);
+  run.fail(new TypeError("network error"));
+  await settle(3);
+  assert.deepEqual([w.open("/api/chat/stream")[0].path, w.state().streaming], ["/api/chat/stream?runId=r", true]);
+  await runWith(w, [{ type: "text_delta", text: "a" }, { type: "text_delta", text: "b" }]);
+  assert.deepEqual([lastMessage(w).content, w.state().messages.length], ["ab", 2]);
+});
+
+test("Stop tells what comes back from the queue, and reopens a chat whose run had ended before", async () => {
+  const w = openSession();
+  w.shell.setState({ activeSessionId: "7", activeDurableId: "7", activeSessionPath: null });
+  void w.shell.sendPrompt("one");
+  await runWith(w, [{ type: "queue", queued: [{ id: "q", text: "two", prompt: "two" }], returned: 0, rev: 2 }]);
+  void w.shell.stopRun();
+  await settle();
+  w.open("/api/chat/stop")[0].json({ ok: true, stopped: 1 });
+  await settle(2);
+  const [asked] = w.open("/api/chat/queue");
+  assert.equal(asked.path, "/api/chat/queue?conversationId=7");
+  asked.json({ queued: [], returned: 1, rev: 3 });
+  await settle();
+  assert.deepEqual([w.state().queued, w.state().returned], [[], 1]);
+  const taken = w.shell.takeQueued();
+  await settle();
+  const [take] = w.open("/api/chat/queue");
+  assert.deepEqual(JSON.parse(take.init.body), { conversationId: "7", take: "returned" });
+  take.json({ queued: [], returned: 0, rev: 4, taken: [{ id: "q", text: "two", prompt: "two" }] });
+  assert.deepEqual([(await taken).map((m) => m.text), w.state().returned], [["two"], 0]);
+
+  void w.shell.sendPrompt("three");
+  await runWith(w, []);
+  void w.shell.stopRun();
+  await settle();
+  w.open("/api/chat/stop")[0].json({ ok: true, stopped: 0 });
+  await settle(2);
+  assert.equal(w.open("/api/durable/conversations/7/entries").length, 1);
+});
+
+test("a run that fails still lets the message behind it follow", async () => {
+  const w = openSession();
+  const failed = assert.rejects(w.shell.sendPrompt("one", { rejectOnFailure: true }), /400 no/);
+  const run = await runWith(w, [{ type: "error", error: "400 no" }, { type: "done", error: "failed" }, { type: "next", runId: "r2", message: "two" }]);
+  run.end();
+  await failed;
+  assert.deepEqual([w.state().activeRunId, w.state().streaming, w.state().messages.length], ["r2", true, 4]);
+});
+
+test("a broken connection to a session file's run is joined again, and what it said stays when the run is over", async () => {
+  const w = openSession();
+  void w.shell.sendPrompt("one");
+  const run = await runWith(w, [{ type: "text_delta", text: "said" }]);
+  run.fail(new TypeError("network error"));
+  await settle(3);
+  w.open("/api/chat/stream")[0].json({ error: "that run is over" }, 404);
+  await settle(3);
+  assert.deepEqual([lastMessage(w).content, lastMessage(w).error, w.state().streaming], ["said", "The connection to this run was lost.", false]);
+});
+
+test("what waited behind a run this page stopped is this page's", async () => {
+  const w = openSession();
+  w.shell.setState({ activeSessionId: "7", activeDurableId: "7", activeSessionPath: null });
+  void w.shell.sendPrompt("one");
+  const item = { id: "q", text: "two", prompt: "two" };
+  await runWith(w, [{ type: "queue", queued: [item], returned: 0, rev: 2 }]);
+  void w.shell.stopRun();
+  await settle();
+  const [stop] = w.open("/api/chat/stop");
+  assert.deepEqual(JSON.parse(stop.init.body), { runId: "r", take: true });
+  stop.json({ ok: true, stopped: 1, taken: [item] });
+  await settle(2);
+  w.open("/api/chat/queue")[0].json({ queued: [], returned: 0, rev: 3 });
+  await settle();
+  assert.deepEqual([w.state().queued, w.state().returned], [[], 1]);
+  assert.deepEqual([await w.shell.takeQueued(), w.state().returned, w.open("/api/chat/queue").length], [[item], 0, 0]);
 });

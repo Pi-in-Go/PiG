@@ -13,17 +13,26 @@ const CONTROLS = {
 };
 const FIELDS = { coding: ".pgc-input", files_prompt: ".pfp-input", things: ".pt-input", vcs_git: ".gvg-input" };
 
+/** The rules inside a stylesheet's blocks for touch screens, each with its selectors and body. */
+function touchRules(css) {
+  const rules = [];
+  for (const media of css.matchAll(/@media [^{]*\(pointer: coarse\)[^{]*\{((?:[^{}]*\{[^{}]*\})*)/g)) {
+    for (const [, selectors, body] of media[1].matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      rules.push({ selectors: selectors.split(",").map((selector) => selector.trim()), body });
+    }
+  }
+  return rules;
+}
+
 for (const [dir, controls] of Object.entries(CONTROLS)) {
   test(`${dir}: controls are 44px high on a touch screen`, () => {
     const css = readFileSync(new URL(`../${dir}/styles.css`, import.meta.url), "utf8");
-    const at = css.lastIndexOf("@media (pointer: coarse)");
-    expect(at).toBeGreaterThan(-1);
-    const rules = [...css.slice(css.indexOf("{", at) + 1).matchAll(/([^{}]+)\{([^{}]*)\}/g)];
-    const covered = (prop, value) =>
-      new Set(rules.filter(([, , body]) => body.includes(`${prop}: ${value}`)).flatMap(([, s]) => s.split(",").map((one) => one.trim())));
-    const high = covered("min-height", "44px");
-    expect(controls.filter((c) => !high.has(c))).toEqual([]);
-    expect(covered("font-size", "16px").has(FIELDS[dir])).toBe(true);
-    for (const control of controls) expect(css.slice(0, at)).toContain(control);
+    const rules = touchRules(css);
+    const pixels = (control, prop) =>
+      Math.max(0, ...rules.filter((rule) => rule.selectors.includes(control)).map((rule) => Number(new RegExp(`${prop}: [^;]*?(\\d+)px`).exec(rule.body)?.[1] ?? 0)));
+    expect(controls.filter((control) => pixels(control, "min-height") < 44)).toEqual([]);
+    expect(pixels(FIELDS[dir], "font-size")).toBeGreaterThanOrEqual(16);
+    const mouse = css.slice(0, [...css.matchAll(/@media [^{]*\(pointer: coarse\)/g)].at(-1).index);
+    expect(controls.filter((control) => !mouse.includes(control))).toEqual([]);
   });
 }

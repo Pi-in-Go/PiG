@@ -42,8 +42,8 @@ func workspaceStatus(ctx context.Context, root string) fleet.GitStatusResult {
 }
 
 func runGitCmd(ctx context.Context, root string, args ...string) (string, error) {
-	fullArgs := make([]string, 0, len(args)+6)
-	fullArgs = append(fullArgs, "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false", "-C", root)
+	fullArgs := make([]string, 0, len(args)+8)
+	fullArgs = append(fullArgs, "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "-C", root)
 	fullArgs = append(fullArgs, args...)
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
 	configureShellProcessGroup(cmd)

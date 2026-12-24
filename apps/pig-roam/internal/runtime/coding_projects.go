@@ -71,6 +71,14 @@ type CodingProject struct {
 	Model   string `json:"model,omitempty"`
 	Machine string `json:"machine,omitempty"`
 	Parent  string `json:"parent"`
+	// Private is a project that takes in no people from Coding: its maker sees it, and whoever is put in.
+	Private bool `json:"private,omitempty"`
+}
+
+// CodingProjectInput is what a project is made with (upstream coding/contract.ts ProjectInput).
+type CodingProjectInput struct {
+	Name, Folder, Model, Machine string
+	Private                      bool
 }
 
 // CodingTree is the live workspace tree rooted at the Coding workspace.
@@ -183,22 +191,8 @@ func (r *Runtime) ListCodingTree() (CodingTree, error) {
 		if err != nil || info == nil {
 			continue
 		}
-		proj := CodingProject{
-			ID:     info.Workspace,
-			Name:   info.Name,
-			Parent: codingID,
-		}
-		if m, ok := info.Summary.(map[string]any); ok {
-			if s, ok := m["folder"].(string); ok {
-				proj.Folder = s
-			}
-			if s, ok := m["model"].(string); ok {
-				proj.Model = s
-			}
-			if s, ok := m["machine"].(string); ok {
-				proj.Machine = s
-			}
-		}
+		proj := codingProjectOf(info)
+		proj.Parent = codingID
 		projects = append(projects, proj)
 	}
 	return CodingTree{
@@ -208,9 +202,37 @@ func (r *Runtime) ListCodingTree() (CodingTree, error) {
 	}, nil
 }
 
-// CreateCodingProject validates ProjectInput (upstream apps/p4/plugins/coding/contract.ts:18-22,
-// project.ts:32-66) and creates a Project workspace under Coding in *things.World.
+func codingProjectOf(info *things.WorkspaceInfo) CodingProject {
+	proj := codingProjectFrom(info.Workspace, info.Name, info.Parent, info.Summary)
+	proj.Private = info.Present && !info.ShowsPeople
+	return proj
+}
+
+// CodingProjectAt returns the live project of folder, a session's working folder being how the page names its project.
+func (r *Runtime) CodingProjectAt(folder string) (CodingProject, bool) {
+	if r == nil || r.ThingsWorld() == nil || strings.TrimSpace(folder) == "" {
+		return CodingProject{}, false
+	}
+	tree, err := r.ListCodingTree()
+	if err != nil {
+		return CodingProject{}, false
+	}
+	for _, proj := range tree.Projects {
+		if proj.Folder == folder {
+			return proj, true
+		}
+	}
+	return CodingProject{}, false
+}
+
+// CreateCodingProject makes a project that whoever is in Coding sees.
 func (r *Runtime) CreateCodingProject(name, folder, model, machine string) (CodingProject, error) {
+	return r.MakeCodingProject(CodingProjectInput{Name: name, Folder: folder, Model: model, Machine: machine})
+}
+
+// MakeCodingProject validates ProjectInput (upstream apps/p4/plugins/coding/contract.ts:18-22,
+// project.ts:32-66) and creates a Project workspace under Coding in *things.World.
+func (r *Runtime) MakeCodingProject(in CodingProjectInput) (CodingProject, error) {
 	if r == nil {
 		return CodingProject{}, errors.New("runtime not initialized")
 	}
@@ -218,22 +240,22 @@ func (r *Runtime) CreateCodingProject(name, folder, model, machine string) (Codi
 	if w == nil {
 		return CodingProject{}, errors.New("things world not initialized")
 	}
-	name = strings.TrimSpace(name)
+	name := strings.TrimSpace(in.Name)
 	if name == "" {
 		return CodingProject{}, errors.New("A name is needed.")
 	}
 	if len(name) > MaxCodingProjectName {
 		return CodingProject{}, fmt.Errorf("project name must be at most %d characters", MaxCodingProjectName)
 	}
-	model = strings.TrimSpace(model)
+	model := strings.TrimSpace(in.Model)
 	if len(model) > MaxCodingProjectModel {
 		return CodingProject{}, fmt.Errorf("project model must be at most %d characters", MaxCodingProjectModel)
 	}
-	machine = strings.TrimSpace(machine)
+	machine := strings.TrimSpace(in.Machine)
 	if len(machine) > MaxCodingProjectMachine {
 		return CodingProject{}, fmt.Errorf("project machine must be at most %d characters", MaxCodingProjectMachine)
 	}
-	cleanFolder, err := ValidateAbsFolderPath(folder)
+	cleanFolder, err := ValidateAbsFolderPath(in.Folder)
 	if err != nil {
 		return CodingProject{}, err
 	}
@@ -274,7 +296,7 @@ func (r *Runtime) CreateCodingProject(name, folder, model, machine string) (Codi
 		return CodingProject{}, fmt.Errorf("project limit reached (max %d)", MaxCodingProjects)
 	}
 
-	wsID, err := w.MakeWorkspace(owner, codingID, WorkspaceKindProject, name, nil, things.Without{})
+	wsID, err := w.MakeWorkspace(owner, codingID, WorkspaceKindProject, name, nil, things.Without{InheritedPeople: in.Private})
 	if err != nil {
 		return CodingProject{}, err
 	}
@@ -298,6 +320,7 @@ func (r *Runtime) CreateCodingProject(name, folder, model, machine string) (Codi
 		Model:   model,
 		Machine: machine,
 		Parent:  codingID,
+		Private: in.Private,
 	}, nil
 }
 
@@ -322,23 +345,7 @@ func (r *Runtime) GetCodingProject(id string) (CodingProject, error) {
 	if err != nil || info == nil || info.Kind != WorkspaceKindProject {
 		return CodingProject{}, ErrCodingProjectNotFound
 	}
-	proj := CodingProject{
-		ID:     info.Workspace,
-		Name:   info.Name,
-		Parent: info.Parent,
-	}
-	if m, ok := info.Summary.(map[string]any); ok {
-		if s, ok := m["folder"].(string); ok {
-			proj.Folder = s
-		}
-		if s, ok := m["model"].(string); ok {
-			proj.Model = s
-		}
-		if s, ok := m["machine"].(string); ok {
-			proj.Machine = s
-		}
-	}
-	return proj, nil
+	return codingProjectOf(info), nil
 }
 
 // RenameCodingProject renames a Project workspace in *things.World.
@@ -364,6 +371,48 @@ func (r *Runtime) RenameCodingProject(id, name string) (CodingProject, error) {
 	}
 	proj.Name = name
 	return proj, nil
+}
+
+// ArchivedCodingProjects returns the projects archived in Coding, by name. A folder is known again once one is restored.
+// Upstream: apps/p4/plugins/sessions/place-pages.tsx (PlacePage action="restore").
+func (r *Runtime) ArchivedCodingProjects() ([]CodingProject, error) {
+	tree, err := r.ListCodingTree()
+	if err != nil {
+		return nil, err
+	}
+	w := r.ThingsWorld()
+	rows, _, err := w.ArchivedList(things.PersonCaller(w.MachineOwner()), tree.CodingID, MaxCodingProjects)
+	if err != nil {
+		return nil, err
+	}
+	projects := []CodingProject{}
+	for _, row := range rows {
+		if row.Kind == WorkspaceKindProject {
+			projects = append(projects, CodingProject{ID: row.Workspace, Name: row.Name, Parent: tree.CodingID})
+		}
+	}
+	return projects, nil
+}
+
+// RestoreCodingProject brings an archived project back with everything in it.
+func (r *Runtime) RestoreCodingProject(id string) (CodingProject, error) {
+	archived, err := r.ArchivedCodingProjects()
+	if err != nil {
+		return CodingProject{}, err
+	}
+	r.projectMu.Lock()
+	defer r.projectMu.Unlock()
+	for _, proj := range archived {
+		if proj.ID != id {
+			continue
+		}
+		w := r.ThingsWorld()
+		if _, err := w.ArchiveWorkspace(things.PersonCaller(w.MachineOwner()), proj.Parent, id, false); err != nil {
+			return CodingProject{}, err
+		}
+		return r.GetCodingProject(id)
+	}
+	return CodingProject{}, ErrCodingProjectNotFound
 }
 
 // ArchiveCodingProject archives a Project workspace in *things.World.

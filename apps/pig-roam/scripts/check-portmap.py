@@ -65,7 +65,7 @@ def check_inventory_jsonl() -> list[str]:
     seen_ids: dict[str, str] = {}
     for path in sorted(glob.glob(os.path.join(INVENTORY_DIR, "*.jsonl"))):
         base = os.path.basename(path)
-        if base.startswith("port-Piggy"):
+        if base.startswith("port-"):
             errors.append(f"stale overlay file must not exist: docs/parity/inventory/{base}")
             continue
         with open(path, "r", encoding="utf-8") as fh:
@@ -84,14 +84,6 @@ def check_inventory_jsonl() -> list[str]:
     return errors
 
 
-# Legacy path aliases for renamed cmd/ directories referenced by the frozen
-# docs/parity/PORT_MAP.md ledger.
-TARGET_PATH_ALIASES: tuple[tuple[str, str], ...] = (
-    ("cmd/piggy-desktop/", "cmd/pig-roam-desktop/"),
-    ("cmd/piggy/", "cmd/pig-roam/"),
-)
-
-
 def parse_target_paths(raw_target: str) -> tuple[list[str], list[str]]:
     targets: list[str] = []
     errors: list[str] = []
@@ -104,15 +96,6 @@ def parse_target_paths(raw_target: str) -> tuple[list[str], list[str]]:
             continue
         resolved = token
         full = os.path.normpath(os.path.join(REPO_ROOT, resolved))
-        if not os.path.isfile(full):
-            for old_prefix, new_prefix in TARGET_PATH_ALIASES:
-                if token.startswith(old_prefix):
-                    candidate = new_prefix + token.removeprefix(old_prefix)
-                    cand_full = os.path.normpath(os.path.join(REPO_ROOT, candidate))
-                    if cand_full.startswith(REPO_ROOT + os.sep) and os.path.isfile(cand_full):
-                        resolved = candidate
-                        full = cand_full
-                        break
         if not full.startswith(REPO_ROOT + os.sep) or not os.path.isfile(full):
             errors.append(f"missing target file: {token}")
             continue
@@ -144,7 +127,7 @@ PROOFS = {
     ),
     "apps/p4/plugins/providers/model-list.ts": (
         ("internal/p4providers/model_list.go", "RankedModels"),
-        ("internal/runtime/web_entry.go", "piggyWebAPITS"),
+        ("internal/runtime/web_entry.go", "roamWebAPITS"),
         ("internal/p4providers/model_list_offer_test.go", "TestModelList"),
         ("internal/runtime/plugins_p4_test.go", "TestSlice2WebEntryAndRuntimeHelpers"),
     ),

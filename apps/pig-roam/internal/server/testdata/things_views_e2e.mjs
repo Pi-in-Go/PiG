@@ -2,6 +2,7 @@
 // AddThing (Make + Link + Defaults), PartyPicker (Add someone / Add party / Invite group / Add member),
 // PersonView (header marks + PersonDetails + /me account link), and GroupView (header + Add/Remove member).
 // Run via: bun internal/server/testdata/things_views_e2e.mjs
+import { signIn } from "./sign_in.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -104,8 +105,8 @@ fs.mkdirSync(workDir, { recursive: true });
 fs.mkdirSync(isolatedRoot, { recursive: true });
 fs.mkdirSync(chromeProfile, { recursive: true });
 
-const piggyBin = path.join(tmpDir, "pig-roam");
-const build = spawnSync("go", ["build", "-o", piggyBin, "./cmd/pig-roam"], {
+const roamBin = path.join(tmpDir, "pig-roam");
+const build = spawnSync("go", ["build", "-o", roamBin, "./cmd/pig-roam"], {
   cwd: repoRoot,
   env: { ...process.env, GOWORK: "off", GOFLAGS: "-p=2" },
   stdio: "inherit",
@@ -116,7 +117,7 @@ const port = await getFreePort("127.0.0.1");
 const cdpPort = await getFreePort("127.0.0.1");
 const baseUrl = `http://127.0.0.1:${port}`;
 
-const server = spawn(piggyBin, ["server", "--host", "127.0.0.1", "--port", String(port), "--isolated-root", isolatedRoot, "--cwd", workDir], {
+const server = spawn(roamBin, ["server", "--host", "127.0.0.1", "--port", String(port), "--isolated-root", isolatedRoot, "--cwd", workDir], {
   cwd: workDir,
   env: { ...process.env, HOME: homeDir, PIG_CODING_AGENT_DIR: "", PI_CODING_AGENT_DIR: "" },
   stdio: ["ignore", "pipe", "pipe"],
@@ -130,18 +131,19 @@ let cdp = null;
 
 try {
   await waitForHTTP(`${baseUrl}/api/health`);
+  const { api, pageScript } = await signIn(roamBin, isolatedRoot, baseUrl);
 
   // Seed a child workspace and a group so SettingsView, AddThing, PartyPicker, PersonView, GroupView all have live data.
-  const rootRes = await (await fetch(`${baseUrl}/api/things/workspaces`)).json();
+  const rootRes = await (await api(`/api/things/workspaces`)).json();
   const piId = rootRes.info.workspace;
-  const subRes = await (await fetch(`${baseUrl}/api/things/workspaces`, {
+  const subRes = await (await api(`/api/things/workspaces`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ parent: piId, kind: "p4.things.plain", name: "Studio" }),
   })).json();
   const subId = subRes.workspace;
 
-  const grpRes = await (await fetch(`${baseUrl}/api/things/groups`, {
+  const grpRes = await (await api(`/api/things/groups`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ workspace: piId, name: "Builders" }),
@@ -179,13 +181,14 @@ try {
   await cdp.send("Runtime.enable");
   await cdp.send("Network.enable");
   await cdp.send("Page.enable");
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: pageScript });
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
   await cdp.send("Page.navigate", { url: `${baseUrl}/p4` });
-  await waitFor(cdp, `Boolean(window.__piggyShell && document.querySelector('[data-slot="main"]'))`, "shell loaded");
+  await waitFor(cdp, `Boolean(window.__pigRoamShell && document.querySelector('[data-slot="main"]'))`, "shell loaded");
 
   // Navigate to Admin & Settings route via shell API.
-  await cdp.evaluateInPage(`window.__piggyShell.setRoute("admin")`);
+  await cdp.evaluateInPage(`window.__pigRoamShell.setRoute("admin")`);
 
   // 1. SettingsButton + SettingsView (WorkspaceSettings: Rename, Opens with, Sections, Archive).
   await waitFor(cdp, `Boolean(document.querySelector('[data-things-settings-button="${subId}"]'))`, "SettingsButton on Studio in AdminTree");
@@ -255,7 +258,7 @@ try {
   await cdp.evaluateInPage(`document.querySelectorAll('[data-sheet-close]')[document.querySelectorAll('[data-sheet-close]').length - 1].click()`);
 
   // 6. Create and redeem a guest invite on Pi so the Guests group has 1 member, then test TakeOutGuests confirm sheet.
-  const invRes = await fetch(`${baseUrl}/api/things/invites`, {
+  const invRes = await api(`/api/things/invites`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ workspace: piId, role: "guest", uses: "one", note: "test guest", expires: 86400000 }),
@@ -327,7 +330,7 @@ try {
         const wsResp = await fetch('/api/things/workspaces').then(async (r) => ({ status: r.status, text: (await r.text()).slice(0, 300) }));
         return {
           url: location.href,
-          route: window.__piggyShell?.getState?.()?.activeRoute,
+          route: window.__pigRoamShell?.getState?.()?.activeRoute,
           treeHTML: document.querySelector('[data-admin-tree]')?.innerHTML?.slice(0, 600),
           wsResp,
         };

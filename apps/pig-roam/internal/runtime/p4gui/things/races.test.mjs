@@ -173,6 +173,18 @@ describe("the Things panel", () => {
     server.dispose();
   });
 
+  test("New takes the keyboard and Escape returns to its trigger without closing Things", async () => {
+    const server = await start();
+    const trigger = one("[data-things-picker-trigger]");
+    trigger.focus();
+    trigger.click();
+    const picker = one("[data-things-new-picker]");
+    expect(picker.contains(document.activeElement)).toBe(true);
+    key(document.activeElement, "Escape");
+    expect(one("[data-things-new-picker]")).toBeNull();
+    expect(document.activeElement === trigger).toBe(true);
+    server.dispose();
+  });
   test("an open + New stays open when a reload answers", async () => {
     const server = await start();
     one("[data-things-settings-toggle]").click();
@@ -290,13 +302,17 @@ describe("the sheets", () => {
     for (const rename of ["allowed", "only"]) {
       const saved = [];
       const handle = sheet({ rename, onRename: (n) => { saved.push(n); } });
-      if (rename === "allowed") one("[data-start]").click();
+      if (rename === "allowed") {
+        one("[data-start]").focus();
+        one("[data-start]").click();
+      }
       const input = one("[data-things-row-rename]");
       input.focus();
       input.value = "New";
       key(input, "Escape");
       expect(saved).toEqual([]);
       expect(one("[data-things-row-rename]")).toBeNull();
+      if (rename === "allowed") expect(document.activeElement === one("[data-start]")).toBe(true);
       handle.close();
     }
   });

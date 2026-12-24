@@ -1,8 +1,10 @@
 // Ports of apps/p4/plugins/files/{files-tree,files-rows,files-pane,picker}.tsx
 
 import { renderAnswered, renderHeldPart, renderSpot } from "./answer.ts";
-import { renderCrumbs, shortened } from "./crumbs.ts";
+import { HOME, renderCrumbs, renderPaneCrumbs, shortened } from "./crumbs.ts";
+import { entryIcon, icon, type IconName } from "./icons.ts";
 import { filesMessages } from "./messages.ts";
+import { popupMenu } from "./popup_menu.ts";
 import { createRows, type Rows } from "./rows.ts";
 import {
   btn,
@@ -11,9 +13,12 @@ import {
   type FileEntry,
   type FilesClient,
   type FilesCursor,
+  type FilesTop,
   folderOf,
   type HeldFiles,
+  isFullPath,
   matchesWords,
+  pathWithin,
   replaceAll,
 } from "./types.ts";
 import { createUploadCards, createUploadsManager, type UploadCards, type UploadsManager } from "./upload_card.ts";
@@ -108,51 +113,28 @@ export function createFoldersManager(files: FilesClient): FoldersManager {
 export function renderFolderMenu(
   folder: string,
   name: string,
-  onUpload: (folder: string) => void,
+  /** None where the folder's list has a row for it. */
+  onUpload: ((folder: string) => void) | undefined,
   onRefresh?: (folder: string) => void,
+  /** Back to the folder the pane started at: in the menu of the pane's own folder. */
+  onStart?: () => void,
 ): HTMLElement {
-  const wrap = el("div", "pfp-folder-menu");
-  const trigger = btn("⋯", "pfp-btn pfp-btn-ghost pfp-folder-menu-btn", (ev) => {
-    ev.stopPropagation();
-    menu.hidden = !menu.hidden;
-    trigger.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
-  });
+  const trigger = btn("", "pfp-btn pfp-btn-ghost pfp-folder-menu-btn", () => {});
+  trigger.append(icon("more"));
   trigger.setAttribute("aria-label", filesMessages.folderMenu(name));
-  trigger.setAttribute("aria-expanded", "false");
   trigger.setAttribute("data-files-folder-menu", folder);
-
-  const menu = el("div", "pfp-popup-menu");
-  menu.hidden = true;
-  menu.addEventListener("keydown", (ev) => {
-    if ((ev as KeyboardEvent).key === "Escape") {
-      ev.stopPropagation?.();
-      menu.hidden = true;
-      trigger.setAttribute("aria-expanded", "false");
-      trigger.focus?.();
-    }
-  });
-  const uploadItem = btn(filesMessages.uploadHere, "pfp-menu-item", (ev) => {
-    ev.stopPropagation();
-    menu.hidden = true;
-    trigger.setAttribute("aria-expanded", "false");
-    onUpload(folder);
-  });
-  uploadItem.setAttribute("data-files-upload-here", folder);
-  menu.append(uploadItem);
-
-  if (onRefresh) {
-    const refreshItem = btn("Refresh", "pfp-menu-item", (ev) => {
-      ev.stopPropagation();
-      menu.hidden = true;
-      trigger.setAttribute("aria-expanded", "false");
-      onRefresh(folder);
-    });
-    refreshItem.setAttribute("data-files-refresh", folder);
-    menu.append(refreshItem);
-  }
-
-  wrap.append(trigger, menu);
-  return wrap;
+  const popup = popupMenu(trigger, "end");
+  const add = (glyph: IconName, text: string, attr: string, value: string, run: () => void) => {
+    const item = btn("", "pfp-menu-item", popup.picked(run));
+    item.append(icon(glyph), text);
+    item.setAttribute("role", "menuitem");
+    item.setAttribute(attr, value);
+    popup.menu.append(item);
+  };
+  if (onUpload) add("upload", filesMessages.uploadHere, "data-files-upload-here", folder, () => onUpload(folder));
+  if (onRefresh) add("refresh", "Refresh", "data-files-refresh", folder, () => onRefresh(folder));
+  if (onStart) add("folder", filesMessages.workingFolder, "data-files-working-folder", "", onStart);
+  return popup.root;
 }
 
 // ---------------------------------------------------------------------------
@@ -243,7 +225,7 @@ export function renderFilesTree(container: HTMLElement, opts: FilesTreeOptions):
     row.setAttribute("data-files-entry", entry.name);
     row.setAttribute("data-files-entry-kind", "directory");
     bindDrop(row, entry.path);
-    const toggle = btn(`▸ ${entry.name}`, "pfp-tree-btn", () => {
+    const toggle = btn("", "pfp-tree-btn", () => {
       const next = new Set(expanded);
       if (!next.delete(entry.path)) {
         next.add(entry.path);
@@ -251,6 +233,7 @@ export function renderFilesTree(container: HTMLElement, opts: FilesTreeOptions):
       }
       onExpandedChange(next);
     });
+    toggle.append(icon("chevron"), icon("folder"), icon("folder-open"), el("span", "pfp-entry-name", entry.name));
     toggle.setAttribute("aria-expanded", "false");
     toggle.setAttribute("data-files-toggle", entry.path);
     row.append(toggle, renderFolderMenu(entry.path, entry.name, onUpload, (f) => folders.reload(f)));
@@ -268,7 +251,8 @@ export function renderFilesTree(container: HTMLElement, opts: FilesTreeOptions):
 
   const fileRow = (entry: FileEntry, depth: number): HTMLElement => {
     const li = item(depth);
-    const row = btn(`${entry.kind === "symlink" ? "↗" : "·"} ${entry.name}`, "", () => onOpen(entry));
+    const row = btn("", "", () => onOpen(entry));
+    row.append(entryIcon(entry.kind), el("span", "pfp-entry-name", entry.name));
     row.setAttribute("data-files-entry", entry.name);
     row.setAttribute("data-files-entry-kind", entry.kind);
     markCurrent(row, current === entry.path);
@@ -375,7 +359,6 @@ export function renderFilesTree(container: HTMLElement, opts: FilesTreeOptions):
     if (shown.open !== open) {
       shown.open = open;
       shown.row.className = open ? "pfp-tree-row pfp-tree-folder open" : "pfp-tree-row pfp-tree-folder";
-      shown.toggle.textContent = `${open ? "▾" : "▸"} ${entry.name}`;
       shown.toggle.setAttribute("aria-expanded", open ? "true" : "false");
       if (!open) onPage.get(entry.path)?.list.remove();
     }
@@ -414,6 +397,12 @@ export function renderFilesTree(container: HTMLElement, opts: FilesTreeOptions):
   });
 }
 
+/** An entry's row of a list one folder deep: its icon and name, and a chevron on a folder. */
+function nameRow(row: HTMLElement, entry: FileEntry): void {
+  row.append(entryIcon(entry.kind), el("span", "pfp-entry-name", entry.name));
+  if (entry.kind === "directory") row.append(icon("chevron"));
+}
+
 /** "Load more", or why the page asked last didn't come: a press asks it again. */
 function morePageButton(
   page: { readonly more: boolean; readonly moreError?: unknown },
@@ -441,6 +430,7 @@ export function renderFilesRows(
   container: HTMLElement,
   opts: {
     readonly folder: string;
+    readonly current?: string;
     readonly folders: FoldersManager;
     readonly uploads: UploadsManager;
     readonly onOpen: (entry: FileEntry) => void;
@@ -452,7 +442,8 @@ export function renderFilesRows(
 
   const root = el("div", "pfp-rows");
   root.setAttribute("data-files-rows", "");
-  const uploadBtn = btn(`↑ ${filesMessages.uploadHere}`, "pfp-choice-row", () => onUpload(folder));
+  const uploadBtn = btn("", "pfp-choice-row", () => onUpload(folder));
+  uploadBtn.append(icon("upload"), el("span", "pfp-entry-name", filesMessages.uploadHere));
   uploadBtn.setAttribute("data-files-upload-here", folder);
   const cards = createUploadCards(uploads);
   const upWrap = el("div", "pfp-uploads");
@@ -492,10 +483,15 @@ export function renderFilesRows(
     if (listing.entries.length === 0) return el("p", "pfp-faded", filesMessages.empty);
     const items = listing.entries.map((entry) =>
       rows.row(entry.path, entry.kind, () => {
-        const prefix = entry.kind === "directory" ? "▸" : entry.kind === "symlink" ? "↗" : "·";
-        const row = btn(`${prefix} ${entry.name}${entry.kind === "directory" ? " ›" : ""}`, "pfp-choice-row", () =>
-          onOpen(entry),
-        );
+        const row = btn("", "pfp-choice-row", () => {
+          if (entry.kind !== "directory") {
+            list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+            row.setAttribute("aria-current", "true");
+          }
+          onOpen(entry);
+        });
+        if (entry.path === opts.current) row.setAttribute("aria-current", "true");
+        nameRow(row, entry);
         row.setAttribute("data-files-entry", entry.name);
         row.setAttribute("data-files-entry-kind", entry.kind);
         return row;
@@ -524,6 +520,10 @@ export interface FilesPaneOptions {
   readonly held: HeldFiles;
   readonly path?: string;
   readonly home?: string;
+  /** What the workspace's own folder is called, for paths below it. */
+  readonly name?: string;
+  /** Where "Working folder" goes back to. */
+  readonly start?: string;
   readonly narrow?: boolean;
   readonly onOpenFile?: (path: string) => void;
   readonly onNavigate?: (folder: string) => void;
@@ -538,6 +538,7 @@ export function renderFilesPane(container: HTMLElement, opts: FilesPaneOptions):
     const uploads = createUploadsManager(files, (folder) => folders.reload(folder));
     let expanded = new Set<string>();
     let currentFolder = opts.path ?? opts.home ?? ".";
+    const phone = opts.narrow === undefined ? globalThis.matchMedia?.("(width < 48rem)") : undefined;
     let home = opts.home;
     let openedFile: string | undefined;
     let uploadTarget = currentFolder;
@@ -575,17 +576,25 @@ export function renderFilesPane(container: HTMLElement, opts: FilesPaneOptions):
       input.click();
     };
 
-    const goFolder = (folder: string) => {
+    /** Known once the server said it: until then the path starts at the workspace's folder. */
+    let top: FilesTop | undefined;
+    const left = new AbortController();
+    /** One name for what is in the workspace's folder, reached from above it or not. */
+    const named = (path: string) => (top ? pathWithin(top.folder, path) : path);
+
+    const goFolder = (to: string) => {
+      const folder = named(to);
       opened += 1;
       currentFolder = folder;
       opts.onNavigate?.(folder);
       drawSpot();
+      body.querySelector<HTMLElement>('[aria-current="location"]')?.focus();
     };
 
     const openFile = (path: string) => {
       openedFile = path;
       tree?.show({ current: path });
-      opts.onOpenFile?.(path);
+      opts.onOpenFile?.(named(path));
     };
 
     const handleOpen = (entry: FileEntry) => {
@@ -598,15 +607,19 @@ export function renderFilesPane(container: HTMLElement, opts: FilesPaneOptions):
           (resolved) => {
             if (left()) return;
             if (resolved.kind === "directory") goFolder(resolved.path);
-            else opts.onOpenFile?.(resolved.path);
+            else opts.onOpenFile?.(named(resolved.path));
           },
           () => {
-            if (!left()) opts.onOpenFile?.(entry.path);
+            if (!left()) opts.onOpenFile?.(named(entry.path));
           },
         );
       }
     };
 
+    let drawCrumbs = () => {};
+    /** Files that name no outermost folder: every folder above a full path is offered. */
+    const unlimited = (): FilesTop | undefined =>
+      !files.top && home && isFullPath(currentFolder) ? { folder: home, top: currentFolder.slice(0, currentFolder.indexOf("/") + 1), home } : undefined;
     const drawSpot = () => {
       if (innerDispose) {
         innerDispose();
@@ -617,17 +630,36 @@ export function renderFilesPane(container: HTMLElement, opts: FilesPaneOptions):
       pane.setAttribute("data-files-path", currentFolder);
 
       const head = el("div", "pfp-head");
-      const crumbs = renderCrumbs(currentFolder, home, goFolder);
-      if (crumbs) head.append(crumbs);
-      if (!opts.narrow) head.append(renderFolderMenu(currentFolder, currentFolder, pickInto, (f) => folders.reload(f)));
+      const crumbsAt = el("div", "pfp-path-at");
+      head.append(crumbsAt);
+      drawCrumbs = () => {
+        const next = renderPaneCrumbs(currentFolder, top ?? unlimited(), opts.name || HOME, goFolder);
+        const held = crumbsAt.contains(document.activeElement);
+        replaceAll(crumbsAt, next);
+        if (held) next.querySelector<HTMLElement>("[data-files-parents]")?.focus();
+      };
+      drawCrumbs();
+      const narrow = opts.narrow ?? phone?.matches;
+      const name = currentFolder === "." && opts.name ? opts.name : currentFolder;
+      const start = opts.start;
+      head.append(
+        renderFolderMenu(
+          currentFolder,
+          name,
+          narrow ? undefined : pickInto,
+          (f) => folders.reload(f),
+          start === undefined ? undefined : () => goFolder(start),
+        ),
+      );
 
       const viewHost = el("div", "pfp-view-host");
       pane.append(head, viewHost);
       replaceAll(body, pane);
 
-      if (opts.narrow) {
+      if (narrow) {
         innerDispose = renderFilesRows(viewHost, {
           folder: currentFolder,
+          current: openedFile,
           folders,
           uploads,
           onOpen: handleOpen,
@@ -652,24 +684,39 @@ export function renderFilesPane(container: HTMLElement, opts: FilesPaneOptions):
       }
     };
 
+    const start = () => {
+      drawSpot();
+      files.top?.(left.signal).then(
+        (answer) => {
+          if (disposed) return;
+          top = answer;
+          drawCrumbs();
+        },
+        // The path then starts at the workspace's folder: nothing above it is offered.
+        () => {},
+      );
+      phone?.addEventListener("change", drawSpot);
+    };
     if (!opts.path && !home) {
       files.home().then(
         (h) => {
           if (disposed) return;
           home = h;
           currentFolder = h;
-          drawSpot();
+          start();
         },
         () => {
-          if (!disposed) drawSpot();
+          if (!disposed) start();
         },
       );
     } else {
-      drawSpot();
+      start();
     }
 
     return () => {
       disposed = true;
+      left.abort();
+      phone?.removeEventListener("change", drawSpot);
       folders.dispose();
       if (innerDispose) innerDispose();
     };
@@ -744,7 +791,8 @@ export function renderPicker(container: HTMLElement, opts: PickerOptions): () =>
     if (onClose) {
       const top = el("div", "pfp-picker-header");
       top.append(el("strong", "pfp-picker-title", pick === "folder" ? filesMessages.pickFolder : filesMessages.pickFile));
-      const closeBtn = btn("×", "pfp-btn pfp-btn-icon", onClose);
+      const closeBtn = btn("", "pfp-btn pfp-btn-ghost pfp-btn-icon", onClose);
+      closeBtn.append(icon("close"));
       closeBtn.setAttribute("aria-label", "Close");
       top.append(closeBtn);
       nodes.push(top);
@@ -785,7 +833,7 @@ export function renderPicker(container: HTMLElement, opts: PickerOptions): () =>
     const items: Node[] = [];
 
     if (pick === "folder") {
-      const useBtn = btn(`✓ ${filesMessages.useFolder(shortened(currentFolder, home))}`, "pfp-choice-row pfp-choice-use", () =>
+      const useBtn = btn(`${filesMessages.useFolder(shortened(currentFolder, home))}`, "pfp-choice-row pfp-choice-use", () =>
         onPick(currentFolder),
       );
       useBtn.setAttribute("data-files-use", "");
@@ -807,8 +855,7 @@ export function renderPicker(container: HTMLElement, opts: PickerOptions): () =>
   };
 
   const rowButton = (row: FileEntry): HTMLElement => {
-    const icon = row.kind === "directory" ? "▸" : row.kind === "symlink" ? "↗" : "·";
-    const rowBtn = btn(`${icon} ${row.name}${row.kind === "directory" ? " ›" : ""}`, "pfp-choice-row", () => {
+    const rowBtn = btn("", "pfp-choice-row", () => {
       if (row.kind === "directory") loadFolder(row.path);
       else if (pick === "file" && row.kind === "file") onPick(row.path);
       else if (row.kind === "symlink") {
@@ -827,6 +874,7 @@ export function renderPicker(container: HTMLElement, opts: PickerOptions): () =>
         );
       }
     });
+    nameRow(rowBtn, row);
     rowBtn.setAttribute("data-files-entry", row.name);
     rowBtn.setAttribute("data-files-entry-kind", row.kind);
     return rowBtn;

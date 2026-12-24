@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,9 +12,12 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
 	"github.com/Pi-in-Go/PiG/durable"
 	durableharness "github.com/Pi-in-Go/PiG/durable/harness"
 	durablesqlite "github.com/Pi-in-Go/PiG/durable/storage/sqlite"
+
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 )
 
 const (
@@ -30,7 +34,10 @@ type DurableConversationSummary struct {
 	ParentID    string `json:"parentId,omitempty"`
 	ForkEntryID string `json:"forkEntryId,omitempty"`
 	CWD         string `json:"cwd,omitempty"`
+	Scratch     bool   `json:"scratch,omitempty"` // CWD is an empty folder made for this chat, not a project
+	Project     string `json:"project,omitempty"` // the folder of the project it belongs to, when it works in another one
 	Title       string `json:"title"`
+	Model       string `json:"model,omitempty"` // the one its turns run on, by its id in /api/models
 	EntryCount  int    `json:"entryCount"`
 	CreatedAt   int64  `json:"createdAt"`
 	UpdatedAt   int64  `json:"updatedAt"`
@@ -49,16 +56,32 @@ type DurableToolCallView struct {
 	DurationMs *int64 `json:"durationMs,omitempty"`
 	StartedAt  string `json:"startedAt,omitempty"`
 	EndedAt    string `json:"endedAt,omitempty"`
+	// Details is what the tool tells the page beside its result.
+	Details *harness.ToolDetails `json:"details,omitempty"`
 }
 
 // DurableAssistantTurn carries the full structured payload of an assistant turn for durable storage.
 type DurableAssistantTurn struct {
+	// Parts are the turn's stretches in the order they happened. Without them it thought, ran its tools and wrote.
+	Parts    []DurableAnswerPart   `json:"parts,omitempty"`
 	Text     string                `json:"text"`
 	Thinking string                `json:"thinking,omitempty"`
 	Tools    []DurableToolCallView `json:"tools,omitempty"`
 	Error    string                `json:"error,omitempty"`
 	Stopped  bool                  `json:"stopped,omitempty"`
 	Harness  string                `json:"harness,omitempty"`
+	// Usage is what the turn's last request measured, which is the context's size after it.
+	Usage *ai.Usage `json:"usage,omitempty"`
+	// Spent sums the turn's requests, when it made more than one.
+	Spent *ai.Usage `json:"spent,omitempty"`
+}
+
+// DurableAnswerPart is one stretch of an answer: "text", "thinking", "tool" or "failed", an attempt that was tried again.
+type DurableAnswerPart struct {
+	Kind string `json:"kind"`
+	Text string `json:"text,omitempty"`
+	// Tool is the call's place in the turn's Tools.
+	Tool *int `json:"tool,omitempty"`
 }
 
 // DurableEntryView is the JSON view of one Durable transcript entry.
@@ -69,11 +92,29 @@ type DurableEntryView struct {
 	Text      string                `json:"text"`
 	Thinking  string                `json:"thinking,omitempty"`
 	Tools     []DurableToolCallView `json:"tools,omitempty"`
+	Parts     []DurableAnswerPart   `json:"parts,omitempty"`
 	Error     string                `json:"error,omitempty"`
 	Stopped   bool                  `json:"stopped,omitempty"`
 	Harness   string                `json:"harness,omitempty"`
 	Timestamp int64                 `json:"timestamp"`
 	ParentID  string                `json:"parentId,omitempty"`
+	Usage     *ai.Usage             `json:"usage,omitempty"`
+	Spent     *ai.Usage             `json:"spent,omitempty"`
+	Sender    *DurableSender        `json:"sender,omitempty"` // whose agent wrote a user entry; none: a person
+}
+
+// DurableSender is the session whose agent sent a message to another session's.
+type DurableSender struct {
+	Session string `json:"session"`
+	Name    string `json:"name"`
+}
+
+// Tagged gives text as the receiving agent reads it: under the block that says which agent wrote it.
+func (d *DurableSender) Tagged(text string) string {
+	if d == nil {
+		return text
+	}
+	return harness.SenderText(harness.InputAuthor{Kind: harness.InputAuthorAgent, Session: base.SessionId(d.Session), Name: d.Name}) + "\n" + text
 }
 
 func (r *Runtime) durableHandles() (durableharness.Harness, *durablesqlite.SqliteStorage, error) {
@@ -146,6 +187,12 @@ func (r *Runtime) ListDurableConversations(ctx context.Context) ([]DurableConver
 // CreateDurableConversation creates a new ownerless Durable conversation in durable.sqlite
 // and records optional title/cwd metadata.
 func (r *Runtime) CreateDurableConversation(ctx context.Context, title, cwd string) (DurableConversationSummary, error) {
+	return r.CreateDurableConversationIn(ctx, title, cwd, "")
+}
+
+// CreateDurableConversationIn is CreateDurableConversation for a session of the project at folder project, which may work in
+// another folder cwd.
+func (r *Runtime) CreateDurableConversationIn(ctx context.Context, title, cwd, project string) (DurableConversationSummary, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -168,6 +215,9 @@ func (r *Runtime) CreateDurableConversation(ctx context.Context, title, cwd stri
 		}
 		if cwd != "" {
 			meta["cwd"] = cwd
+		}
+		if project != "" && project != cwd {
+			meta["project"] = project
 		}
 		opts.Init = func(tx durable.Tx, convID durable.ConversationId) error {
 			_, err := tx.AppendEntry(convID, durable.EntryDraft{
@@ -220,6 +270,20 @@ func (r *Runtime) DurableConversationCWD(ctx context.Context, convID string) str
 	return strings.TrimSpace(summary.CWD)
 }
 
+// DurableConversationDeleted reports whether the conversation was deleted.
+func (r *Runtime) DurableConversationDeleted(ctx context.Context, convID string) bool {
+	h, _, err := r.durableHandles()
+	if err != nil {
+		return false
+	}
+	id, err := parseDurableConversationID(convID)
+	if err != nil {
+		return false
+	}
+	_, deleted, err := r.buildDurableConversationSummary(ctx, h, durable.ConversationRecord{Id: id})
+	return err == nil && deleted
+}
+
 // DurableConversationEntries returns the fork-aware chronological transcript entries of a Durable conversation.
 func (r *Runtime) DurableConversationEntries(ctx context.Context, convID string, limit int) ([]DurableEntryView, error) {
 	if ctx == nil {
@@ -267,6 +331,15 @@ func (r *Runtime) DurableConversationEntries(ctx context.Context, convID string,
 
 // AppendDurableMessage commits a user or assistant message entry into a Durable conversation.
 func (r *Runtime) AppendDurableMessage(ctx context.Context, convID, role, text string) (DurableEntryView, error) {
+	return r.appendDurableMessage(ctx, convID, role, text, nil)
+}
+
+// AppendDurableAgentMessage commits a message from another session's agent.
+func (r *Runtime) AppendDurableAgentMessage(ctx context.Context, convID string, sender DurableSender, text string) (DurableEntryView, error) {
+	return r.appendDurableMessage(ctx, convID, "user", text, &sender)
+}
+
+func (r *Runtime) appendDurableMessage(ctx context.Context, convID, role, text string, sender *DurableSender) (DurableEntryView, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -286,6 +359,10 @@ func (r *Runtime) AppendDurableMessage(ctx context.Context, convID, role, text s
 		return DurableEntryView{}, fmt.Errorf("durable conversation %d not found", id)
 	}
 
+	if r.DurableConversationDeleted(ctx, convID) {
+		return DurableEntryView{}, fmt.Errorf("durable conversation %d not found", id)
+	}
+
 	role = strings.ToLower(strings.TrimSpace(role))
 	if role == "" {
 		role = "user"
@@ -296,7 +373,7 @@ func (r *Runtime) AppendDurableMessage(ctx context.Context, convID, role, text s
 	switch role {
 	case "user":
 		msg = ai.UserMessage{
-			Content:   ai.UserText(text),
+			Content:   ai.UserText(sender.Tagged(text)),
 			Timestamp: nowMs,
 		}
 	case "assistant":
@@ -314,10 +391,15 @@ func (r *Runtime) AppendDurableMessage(ctx context.Context, convID, role, text s
 		return DurableEntryView{}, fmt.Errorf("unsupported durable message role %q", role)
 	}
 
+	var data any
+	if sender != nil {
+		data = map[string]any{"sender": map[string]any{"session": sender.Session, "name": sender.Name}}
+	}
 	rec, err := durable.Commit(ctx, conv, func(tx durable.Tx) (durable.EntryRecord, error) {
 		return tx.AppendEntry(conv.Id(), durable.EntryDraft{
 			Kind:  durableMessageEntryKind,
 			Model: []ai.Message{msg},
+			Data:  data,
 		})
 	})
 	if err != nil {
@@ -405,8 +487,11 @@ func (r *Runtime) AppendDurableAssistantTurn(ctx context.Context, convID string,
 		ErrorMessage: turn.Error,
 		Timestamp:    nowMs,
 	}
+	if turn.Usage != nil {
+		msg.Usage = *turn.Usage
+	}
 	var data map[string]any
-	if turn.Thinking != "" || len(turn.Tools) > 0 || turn.Error != "" || turn.Stopped || turn.Harness != "" {
+	if turn.Spent != nil || turn.Thinking != "" || len(turn.Tools) > 0 || len(turn.Parts) > 0 || turn.Error != "" || turn.Stopped || turn.Harness != "" {
 		data = map[string]any{}
 		if turn.Thinking != "" {
 			data["thinking"] = turn.Thinking
@@ -430,9 +515,25 @@ func (r *Runtime) AppendDurableAssistantTurn(ctx context.Context, convID string,
 				if tc.EndedAt != "" {
 					m["endedAt"] = tc.EndedAt
 				}
+				if tc.Details != nil {
+					m["details"] = map[string]any{"diff": tc.Details.Diff}
+				}
 				rawTools = append(rawTools, m)
 			}
 			data["tools"] = rawTools
+		}
+		if len(turn.Parts) > 0 {
+			rawParts := make([]any, 0, len(turn.Parts))
+			for _, part := range turn.Parts {
+				m := map[string]any{"kind": part.Kind}
+				if part.Tool != nil {
+					m["tool"] = *part.Tool
+				} else {
+					m["text"] = part.Text
+				}
+				rawParts = append(rawParts, m)
+			}
+			data["parts"] = rawParts
 		}
 		if turn.Error != "" {
 			data["error"] = turn.Error
@@ -442,6 +543,16 @@ func (r *Runtime) AppendDurableAssistantTurn(ctx context.Context, convID string,
 		}
 		if turn.Harness != "" {
 			data["harness"] = turn.Harness
+		}
+		if spent := turn.Spent; spent != nil {
+			data["spent"] = map[string]any{
+				"input": spent.Input, "output": spent.Output, "cacheRead": spent.CacheRead, "cacheWrite": spent.CacheWrite,
+				"totalTokens": spent.TotalTokens,
+				"cost": map[string]any{
+					"input": spent.Cost.Input, "output": spent.Cost.Output, "cacheRead": spent.Cost.CacheRead, "cacheWrite": spent.Cost.CacheWrite,
+					"total": spent.Cost.Total,
+				},
+			}
 		}
 	}
 	rec, err := durable.Commit(ctx, conv, func(tx durable.Tx) (durable.EntryRecord, error) {
@@ -557,7 +668,11 @@ func (r *Runtime) RewindDurableConversation(ctx context.Context, convID, entryID
 			return DurableConversationSummary{}, err
 		}
 	} else {
-		rewound, err = r.CreateDurableConversation(ctx, origSummary.Title, origSummary.CWD)
+		rewound, err = r.CreateDurableConversationIn(ctx, origSummary.Title, origSummary.CWD, origSummary.Project)
+		if err != nil {
+			return DurableConversationSummary{}, err
+		}
+		rewound, err = r.SetDurableConversationModel(ctx, rewound.ID, origSummary.Model)
 		if err != nil {
 			return DurableConversationSummary{}, err
 		}
@@ -624,6 +739,45 @@ func (r *Runtime) RenameDurableConversation(ctx context.Context, convID, title s
 	if err != nil {
 		return DurableConversationSummary{}, err
 	}
+	return summary, nil
+}
+
+// SetDurableConversationModel gives a conversation the model its turns run on. An empty model, or the one it has, changes
+// nothing. The change is no activity: the conversation keeps its place among the others.
+func (r *Runtime) SetDurableConversationModel(ctx context.Context, convID, model string) (DurableConversationSummary, error) {
+	h, storage, err := r.durableHandles()
+	if err != nil {
+		return DurableConversationSummary{}, err
+	}
+	id, err := parseDurableConversationID(convID)
+	if err != nil {
+		return DurableConversationSummary{}, err
+	}
+	conv, err := h.Conversation(ctx, id)
+	if err != nil {
+		return DurableConversationSummary{}, fmt.Errorf("lookup durable conversation %d: %w", id, err)
+	}
+	if conv == nil {
+		return DurableConversationSummary{}, fmt.Errorf("durable conversation %d not found", id)
+	}
+	rec := r.findDurableConversationRecord(ctx, storage, id)
+	summary, deleted, err := r.buildDurableConversationSummary(ctx, h, rec)
+	if err != nil {
+		return DurableConversationSummary{}, err
+	}
+	if deleted {
+		return DurableConversationSummary{}, fmt.Errorf("durable conversation %d not found", id)
+	}
+	model = strings.TrimSpace(model)
+	if model == "" || model == summary.Model {
+		return summary, nil
+	}
+	if _, err := durable.Commit(ctx, conv, func(tx durable.Tx) (durable.EntryRecord, error) {
+		return tx.AppendEntry(conv.Id(), durable.EntryDraft{Kind: durableMetaEntryKind, Data: map[string]any{"model": model}})
+	}); err != nil {
+		return DurableConversationSummary{}, fmt.Errorf("set the model of durable conversation %d: %w", id, err)
+	}
+	summary.Model = model
 	return summary, nil
 }
 
@@ -928,84 +1082,107 @@ func (r *Runtime) buildDurableConversationSummary(ctx context.Context, h durable
 		return summary, false, nil
 	}
 
-	page, err := conv.Entries(ctx, durable.EntryQuery{}, defaultDurableEntryLimit, nil)
+	facts, err := r.conversationFacts(ctx, conv)
 	if err != nil {
 		return summary, false, nil
 	}
 
-	// Walk chronologically (oldest -> newest) so the latest explicit title or deletion wins.
-	var metaTitle string
-	var metaCWD string
-	var firstUserText string
-	var createdAt int64
-	var updatedAt int64
-	var deleted bool
-	var archived bool
-	var pinned bool
-	count := 0
-
-	for i := len(page.Items) - 1; i >= 0; i-- {
-		entry := page.Items[i]
-		if entry.Kind == durableMetaEntryKind {
-			meta := extractDurableMeta(entry.Data)
-			if meta.Title != "" {
-				metaTitle = meta.Title
-			}
-			if meta.CWD != "" {
-				metaCWD = meta.CWD
-			}
-			if meta.Deleted != nil {
-				deleted = *meta.Deleted
-			}
-			if meta.Archived != nil {
-				archived = *meta.Archived
-			}
-			if meta.Pinned != nil {
-				pinned = *meta.Pinned
-			}
-			if meta.CreatedAt > 0 {
-				if createdAt == 0 || meta.CreatedAt < createdAt {
-					createdAt = meta.CreatedAt
-				}
-				if meta.CreatedAt > updatedAt {
-					updatedAt = meta.CreatedAt
-				}
-			}
-			if meta.UpdatedAt > 0 && meta.UpdatedAt > updatedAt {
-				updatedAt = meta.UpdatedAt
-			}
-			continue
-		}
-		count++
-		role, text, ts := extractEntryContent(entry)
-		if ts > 0 {
-			if createdAt == 0 || ts < createdAt {
-				createdAt = ts
-			}
-			if ts > updatedAt {
-				updatedAt = ts
-			}
-		}
-		if firstUserText == "" && role == "user" && strings.TrimSpace(text) != "" {
-			firstUserText = strings.TrimSpace(text)
-		}
-	}
-
-	summary.EntryCount = count
-	summary.CreatedAt = createdAt
-	summary.UpdatedAt = updatedAt
-	summary.Archived = archived
-	summary.Pinned = pinned
-	summary.CWD = metaCWD
+	summary.EntryCount = facts.count
+	summary.CreatedAt = facts.createdAt
+	summary.UpdatedAt = facts.updatedAt
+	summary.Archived = facts.archived
+	summary.Pinned = facts.pinned
+	summary.CWD = facts.cwd
+	summary.Model = facts.model
+	summary.Project = facts.project
+	summary.Scratch = r.InScratch(facts.cwd)
 	switch {
-	case metaTitle != "":
-		summary.Title = truncateDurableTitle(metaTitle)
-	case firstUserText != "":
-		summary.Title = truncateDurableTitle(firstUserText)
+	case facts.title != "":
+		summary.Title = truncateDurableTitle(facts.title)
+	case facts.firstUserText != "":
+		summary.Title = truncateDurableTitle(facts.firstUserText)
 	case rec.Parent != nil:
 		summary.Title = fmt.Sprintf("Fork of #%d", rec.Parent.ConversationId)
 	}
-	return summary, deleted, nil
+	return summary, facts.deleted, nil
+}
+
+// conversationFacts is what a summary takes from a conversation's entries. The latest title, folder, model and marks win, and
+// they may be as old as the conversation.
+type conversationFacts struct {
+	last                             durable.EntryId // the newest entry read
+	count                            int
+	title, cwd, model, firstUserText string
+	project                          string
+	createdAt, updatedAt             int64
+	deleted, archived, pinned        bool
+}
+
+func (f *conversationFacts) add(entry durable.EntryRecord) {
+	f.last = entry.Id
+	if entry.Kind == durableMetaEntryKind {
+		meta := extractDurableMeta(entry.Data)
+		f.title = cmp.Or(meta.Title, f.title)
+		f.cwd = cmp.Or(meta.CWD, f.cwd)
+		f.model = cmp.Or(meta.Model, f.model)
+		f.project = cmp.Or(meta.Project, f.project)
+		for value, mark := range map[*bool]*bool{meta.Deleted: &f.deleted, meta.Archived: &f.archived, meta.Pinned: &f.pinned} {
+			if value != nil {
+				*mark = *value
+			}
+		}
+		f.seen(meta.CreatedAt)
+		f.updatedAt = max(f.updatedAt, meta.UpdatedAt)
+		return
+	}
+	f.count++
+	role, text, ts := extractEntryContent(entry)
+	f.seen(ts)
+	if f.firstUserText == "" && role == "user" {
+		f.firstUserText = strings.TrimSpace(text)
+	}
+}
+
+func (f *conversationFacts) seen(ts int64) {
+	if ts <= 0 {
+		return
+	}
+	if f.createdAt == 0 || ts < f.createdAt {
+		f.createdAt = ts
+	}
+	f.updatedAt = max(f.updatedAt, ts)
+}
+
+// conversationFacts reads the entries added since the last call: entries are only ever added.
+func (r *Runtime) conversationFacts(ctx context.Context, conv durableharness.Conversation) (conversationFacts, error) {
+	r.factsMu.Lock()
+	facts := r.facts[conv.Id()]
+	r.factsMu.Unlock()
+	order := durable.ScanAscending
+	from := facts.last + 1
+	var cursor durable.Cursor
+	for {
+		page, err := conv.Entries(ctx, durable.EntryQuery{Order: &order, MinEntryId: &from}, defaultDurableEntryLimit, cursor)
+		if err != nil {
+			return conversationFacts{}, err
+		}
+		for _, entry := range page.Items {
+			facts.add(entry)
+		}
+		if page.Next == nil || len(page.Items) == 0 {
+			break
+		}
+		cursor = *page.Next
+	}
+	r.factsMu.Lock()
+	defer r.factsMu.Unlock()
+	if r.facts == nil {
+		r.facts = map[durable.ConversationId]conversationFacts{}
+	}
+	if facts.last > r.facts[conv.Id()].last {
+		r.facts[conv.Id()] = facts
+	}
+	return facts, nil
 }
 
 func entryRecordToView(rec durable.EntryRecord, parentID string) DurableEntryView {
@@ -1017,6 +1194,9 @@ func entryRecordToView(rec durable.EntryRecord, parentID string) DurableEntryVie
 		Text:      text,
 		Timestamp: ts,
 		ParentID:  parentID,
+	}
+	if role == "user" {
+		view.Sender = durableSenderOf(rec)
 	}
 	if len(rec.Model) > 0 {
 		for _, m := range rec.Model {
@@ -1036,6 +1216,10 @@ func entryRecordToView(rec durable.EntryRecord, parentID string) DurableEntryVie
 				if am.StopReason == ai.StopReasonAborted {
 					view.Stopped = true
 				}
+				if am.Usage.TotalTokens > 0 {
+					usage := am.Usage
+					view.Usage = &usage
+				}
 			}
 		}
 	}
@@ -1049,6 +1233,7 @@ func entryRecordToView(rec durable.EntryRecord, parentID string) DurableEntryVie
 				if len(extra.Tools) > 0 {
 					view.Tools = extra.Tools
 				}
+				view.Parts = extra.Parts
 				if view.Error == "" && extra.Error != "" {
 					view.Error = extra.Error
 				}
@@ -1058,10 +1243,27 @@ func entryRecordToView(rec durable.EntryRecord, parentID string) DurableEntryVie
 				if extra.Harness != "" {
 					view.Harness = extra.Harness
 				}
+				view.Spent = extra.Spent
 			}
 		}
 	}
 	return view
+}
+
+// durableSenderOf returns the agent that sent a message entry, as Data records it; what the text claims does not count.
+func durableSenderOf(rec durable.EntryRecord) *DurableSender {
+	if rec.Kind != durableMessageEntryKind || rec.Data == nil {
+		return nil
+	}
+	raw, err := json.Marshal(rec.Data)
+	if err != nil {
+		return nil
+	}
+	var data struct {
+		Sender *DurableSender `json:"sender"`
+	}
+	_ = json.Unmarshal(raw, &data)
+	return data.Sender
 }
 
 func extractEntryContent(rec durable.EntryRecord) (role, text string, ts int64) {
@@ -1119,7 +1321,11 @@ func extractEntryContent(rec durable.EntryRecord) (role, text string, ts int64) 
 		}
 		text = strings.Join(parts, "\n")
 	}
-	if text == "" && rec.Data != nil {
+	if role == "user" {
+		text = strings.TrimPrefix(text, durableSenderOf(rec).Tagged(""))
+	}
+	// An assistant turn may have no text (stopped, failed, only tools): its data is not something it said.
+	if text == "" && rec.Data != nil && role != "assistant" {
 		if raw, err := json.Marshal(rec.Data); err == nil {
 			text = string(raw)
 		}
@@ -1174,11 +1380,15 @@ func extractSystemContentText(content ai.SystemContent) string {
 type durableMetaPayload struct {
 	Title     string `json:"title"`
 	CWD       string `json:"cwd"`
+	Model     string `json:"model"`
+	Project   string `json:"project"`
 	CreatedAt int64  `json:"createdAt"`
 	UpdatedAt int64  `json:"updatedAt"`
 	Deleted   *bool  `json:"deleted"`
 	Archived  *bool  `json:"archived"`
 	Pinned    *bool  `json:"pinned"`
+	// RestoredFrom is the origin of a conversation that came out of a backup.
+	RestoredFrom string `json:"restoredFrom"`
 }
 
 func extractDurableMeta(data durable.JsonValue) durableMetaPayload {
@@ -1195,6 +1405,7 @@ func extractDurableMeta(data durable.JsonValue) durableMetaPayload {
 	}
 	m.Title = strings.TrimSpace(m.Title)
 	m.CWD = strings.TrimSpace(m.CWD)
+	m.Model = strings.TrimSpace(m.Model)
 	return m
 }
 

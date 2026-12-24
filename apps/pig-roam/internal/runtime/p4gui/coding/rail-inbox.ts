@@ -1,4 +1,4 @@
-// Inbox trigger for the Coding App rail foot (expanded and compact modes).
+// Inbox trigger for the Coding App rail foot, with a dot while a request waits.
 // Wired to GET /api/coding/active-sessions with fail-closed auth handling.
 
 import { createIcon, el } from "./dom.ts";
@@ -7,7 +7,6 @@ import { type ActiveSessionRow, type CodingShellLike, isAuthRefusal, MSG } from 
 export interface RailInboxButtonOptions {
   count?: number;
   open: boolean;
-  compact?: boolean;
   disabled?: boolean;
   onClick: () => void;
 }
@@ -62,44 +61,25 @@ export async function fetchInboxCount(shell: CodingShellLike): Promise<{ count: 
 }
 
 export function renderRailInboxButton(opts: RailInboxButtonOptions): HTMLButtonElement {
-  const badge = formatInboxBadge(opts.count);
   const label = formatInboxLabel(opts.count);
-  const waiting = badge !== undefined;
+  const waiting = formatInboxBadge(opts.count) !== undefined;
 
-  const glyphChildren: Array<Node | null> = [createIcon("inbox")];
-  if (waiting && opts.compact) {
-    glyphChildren.push(
-      el("span", {
-        className: "pgc-inbox-dot",
-        attrs: { "aria-hidden": "true" },
-        dataset: { codingInboxBadge: String(opts.count) },
-      })
-    );
-  }
-
-  const children: Array<Node | null> = [
-    el("span", {
-      className: "pgc-inbox-glyph",
-      children: glyphChildren,
-    }),
-  ];
-
-  if (!opts.compact) {
-    children.push(el("span", { className: "pgc-rail-name", text: MSG.inbox }));
-    if (badge !== undefined) {
-      children.push(
-        el("span", {
-          className: "pgc-inbox-badge",
-          attrs: { "aria-hidden": "true" },
-          dataset: { codingInboxBadge: String(opts.count) },
-          text: badge,
-        })
-      );
-    }
-  }
+  const glyph = el("span", {
+    className: "pgc-inbox-glyph",
+    children: [
+      createIcon("inbox"),
+      waiting
+        ? el("span", {
+            className: "pgc-inbox-dot",
+            attrs: { "aria-hidden": "true" },
+            dataset: { codingInboxBadge: String(opts.count) },
+          })
+        : null,
+    ],
+  });
 
   const btn = el("button", {
-    className: opts.compact ? "pgc-icon-btn pgc-inbox-btn-compact" : "pgc-plain-row pgc-inbox-row",
+    className: "pgc-icon-btn pgc-inbox-btn",
     attrs: {
       type: "button",
       "aria-label": label,
@@ -109,7 +89,7 @@ export function renderRailInboxButton(opts: RailInboxButtonOptions): HTMLButtonE
       ...(opts.disabled ? { disabled: true } : {}),
     },
     dataset: { codingInboxEntry: "" },
-    children,
+    children: [glyph],
   });
   btn.addEventListener("click", () => {
     if (opts.disabled) return;

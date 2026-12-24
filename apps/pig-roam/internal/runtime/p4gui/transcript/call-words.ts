@@ -10,48 +10,32 @@ import {
 	type ToolCall,
 	type ToolCardSpec,
 } from "./types.ts";
+import { createIcon, type IconName } from "./icon.ts";
+import { cardOf } from "./own-cards.ts";
 
-const KIND_GLYPHS: Record<LabelKind, string> = {
-	command: "$",
-	search: "⌕",
-	read: "📄",
-	edit: "✎",
-	script: "{ }",
-	agent: "◎",
-	file: "📄",
-	tool: "⚙",
+const ICONS: Record<LabelKind, IconName> = {
+	command: "command", search: "search", read: "file", edit: "edit", script: "script", agent: "agent", file: "file", tool: "tool",
 };
 
 const CODE_KINDS: ReadonlySet<LabelKind> = new Set(["command", "search"]);
 
-export function createCallIcon(card: ToolCardSpec | undefined, call: ToolCall | NestedCall | CallRef): HTMLElement {
-	const described = call.kind === "result" ? undefined : card?.describe?.(call as ToolCall);
-	const kind: LabelKind = described?.label?.kind ?? "tool";
+function iconOf(kind: string, name: IconName): HTMLElement {
 	const el = document.createElement("span");
 	el.className = "pg-tr-call-icon";
 	el.dataset.iconKind = kind;
 	el.setAttribute("aria-hidden", "true");
-	el.textContent = KIND_GLYPHS[kind];
+	el.appendChild(createIcon(name));
 	return el;
 }
 
-export function createThoughtIcon(): HTMLElement {
-	const el = document.createElement("span");
-	el.className = "pg-tr-call-icon";
-	el.dataset.iconKind = "thought";
-	el.setAttribute("aria-hidden", "true");
-	el.textContent = "✦";
-	return el;
+export function createCallIcon(card: ToolCardSpec | undefined, call: ToolCall | NestedCall | CallRef): HTMLElement {
+	const described = call.kind === "result" ? undefined : card?.describe?.(call as ToolCall);
+	const kind: LabelKind = described?.label?.kind ?? "tool";
+	return iconOf(kind, ICONS[kind]);
 }
 
-export function createNoteIcon(): HTMLElement {
-	const el = document.createElement("span");
-	el.className = "pg-tr-call-icon";
-	el.dataset.iconKind = "note";
-	el.setAttribute("aria-hidden", "true");
-	el.textContent = "💬";
-	return el;
-}
+export const createThoughtIcon = (): HTMLElement => iconOf("thought", "thought");
+export const createNoteIcon = (): HTMLElement => iconOf("note", "note");
 
 /** Private-use marker standing for the object while placing it in a translated verb template. */
 const OBJECT_MARK = "\uE000";
@@ -101,7 +85,7 @@ export function createCallWords(card: ToolCardSpec | undefined, call: ToolCall |
 		if (arg) {
 			wrap.appendChild(document.createTextNode(" "));
 			const code = document.createElement("code");
-			code.className = "pg-tr-inline-code";
+			code.className = "pg-tr-call-code";
 			code.textContent = arg;
 			wrap.appendChild(code);
 		}
@@ -118,7 +102,7 @@ export function createCallWords(card: ToolCardSpec | undefined, call: ToolCall |
 	const objectEl = CODE_KINDS.has(label.kind)
 		? (() => {
 				const code = document.createElement("code");
-				code.className = "pg-tr-inline-code";
+				code.className = "pg-tr-call-code";
 				code.textContent = label.object;
 				return code;
 			})()
@@ -177,4 +161,20 @@ export function createExtra(text: string, negative = false): HTMLElement {
 	sr.textContent = ", ";
 	span.append(sr, document.createTextNode(text));
 	return span;
+}
+
+/** What a finished run did, tool by tool in the order they were first called. */
+export function activityWords(
+	calls: readonly { readonly name: string }[],
+	cards: ReadonlyMap<string, ToolCardSpec> | undefined,
+): string {
+	if (calls.length === 0) return msg.thought;
+	const counts = new Map<string, number>();
+	for (const { name } of calls) counts.set(name, (counts.get(name) ?? 0) + 1);
+	return [...counts].map(([name, count], i) => {
+		const place = i === 0 ? "first" : "later";
+		const summary = cardOf(cards, name)?.summary;
+		return summary ? summary(count, place)
+			: `${place === "first" ? "Used" : "used"} ${name}${count === 1 ? "" : ` ${count} times`}`;
+	}).join(", ");
 }

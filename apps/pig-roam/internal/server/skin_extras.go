@@ -902,7 +902,7 @@ func (s *Server) handleChatShell(w http.ResponseWriter, r *http.Request) {
 	if req.TimeoutMs > 0 && time.Duration(req.TimeoutMs)*time.Millisecond < timeout {
 		timeout = time.Duration(req.TimeoutMs) * time.Millisecond
 	}
-	open, closeOpen := s.untilShutdown(r)
+	open, closeOpen := s.untilSignedOut(r)
 	defer closeOpen()
 	if s.life.Err() != nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")

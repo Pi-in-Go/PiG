@@ -120,7 +120,7 @@ export interface DshUIState {
 
 type Listener = (s: DshUIState) => void;
 
-const STORAGE_KEY = "piggy.skin.dsh.v2";
+const STORAGE_KEY = "pig-roam.skin.dsh.v2";
 
 function loadPersisted(): Partial<DshUIState> {
   try {

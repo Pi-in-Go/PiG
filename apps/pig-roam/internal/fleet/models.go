@@ -2,6 +2,8 @@ package fleet
 
 import (
 	"context"
+	"crypto/sha256"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -37,19 +39,30 @@ type modelCacheEntry struct {
 	fetchedAt time.Time
 }
 
+// modelCacheKey is a CLI and the keys it was given, as a digest.
+type modelCacheKey struct {
+	pigBin string
+	env    [sha256.Size]byte
+}
+
 var (
 	modelCacheMu sync.Mutex
-	modelCache   = make(map[string]modelCacheEntry)
+	modelCache   = make(map[modelCacheKey]modelCacheEntry)
 	// modelProbes holds the probe under way for each binary, for concurrent callers to share.
-	modelProbes = make(map[string]*modelProbe)
+	modelProbes = make(map[modelCacheKey]*modelProbe)
 	// runModelProbe executes `<pigBin> --list-models`; overridden in tests for fast,
 	// cross-platform deterministic verification without spawning external processes.
 	runModelProbeMu sync.RWMutex
 	runModelProbe   = defaultRunModelProbe
 )
 
-func defaultRunModelProbe(ctx context.Context, pigBin string) ([]byte, error) {
+func defaultRunModelProbe(ctx context.Context, pigBin string, env []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, pigBin, "--list-models")
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	cleanup := configureFleetProcessGroup(cmd, defaultFleetKillGrace)
+	defer cleanup()
 	return cmd.Output()
 }
 
@@ -57,23 +70,30 @@ func defaultRunModelProbe(ctx context.Context, pigBin string) ([]byte, error) {
 // `pig --list-models` with a 15s timeout, parses the tabular output, and caches
 // the result in memory for 60s.
 func DiscoverModels(binDirs ...string) []ModelOption {
+	return DiscoverModelsWith(nil, binDirs...)
+}
+
+// DiscoverModelsWith is DiscoverModels with env added to the CLI's environment: the keys the server holds, which
+// decide the models listed.
+func DiscoverModelsWith(env []string, binDirs ...string) []ModelOption {
 	pigBin := findPigBinary(binDirs...)
 	if pigBin == "" {
 		return []ModelOption{}
 	}
+	at := modelCacheKey{pigBin: pigBin, env: sha256.Sum256([]byte(strings.Join(env, "\x00")))}
 
 	modelCacheMu.Lock()
-	if entry, ok := modelCache[pigBin]; ok && time.Since(entry.fetchedAt) < modelCacheTTL {
+	if entry, ok := modelCache[at]; ok && time.Since(entry.fetchedAt) < modelCacheTTL {
 		modelCacheMu.Unlock()
 		return slices.Clone(entry.models)
 	}
-	if running := modelProbes[pigBin]; running != nil {
+	if running := modelProbes[at]; running != nil {
 		modelCacheMu.Unlock()
 		<-running.done
 		return slices.Clone(running.models)
 	}
 	mine := &modelProbe{done: make(chan struct{}), models: []ModelOption{}}
-	modelProbes[pigBin] = mine
+	modelProbes[at] = mine
 	modelCacheMu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), modelProbeTimeout)
@@ -83,22 +103,28 @@ func DiscoverModels(binDirs ...string) []ModelOption {
 	probe := runModelProbe
 	runModelProbeMu.RUnlock()
 
-	raw, err := probe(ctx, pigBin)
+	raw, err := probe(ctx, pigBin, env)
 	modelCacheMu.Lock()
 	defer modelCacheMu.Unlock()
 	if err == nil {
 		mine.models = parseModelsTable(string(raw))
-		modelCache[pigBin] = modelCacheEntry{models: mine.models, fetchedAt: time.Now()}
 	}
-	delete(modelProbes, pigBin)
+	// A probe that began before a reset may have read what the reset was for: its own callers get it, nobody later.
+	if modelProbes[at] == mine {
+		delete(modelProbes, at)
+		if err == nil {
+			modelCache[at] = modelCacheEntry{models: mine.models, fetchedAt: time.Now()}
+		}
+	}
 	close(mine.done)
 	return slices.Clone(mine.models)
 }
 
-// ResetModelCache clears the in-memory model discovery cache (useful for tests).
+// ResetModelCache forgets the models found: the providers or their keys changed.
 func ResetModelCache() {
 	modelCacheMu.Lock()
-	modelCache = make(map[string]modelCacheEntry)
+	modelCache = make(map[modelCacheKey]modelCacheEntry)
+	modelProbes = make(map[modelCacheKey]*modelProbe)
 	modelCacheMu.Unlock()
 }
 
@@ -127,14 +153,19 @@ func parseModelsTable(raw string) []ModelOption {
 	lines := strings.Split(raw, "\n")
 	models := make([]ModelOption, 0, len(lines))
 	seen := make(map[string]bool)
+	inTable := false // with no models, pig prints a sentence in place of the table
 
 	for _, line := range lines {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue
 		}
-		// Skip header row ("provider  model  context  max-out  thinking  images")
+		// The rows follow the header ("provider  model  context  max-out  thinking  images").
 		if strings.EqualFold(fields[0], "provider") && strings.EqualFold(fields[1], "model") {
+			inTable = true
+			continue
+		}
+		if !inTable {
 			continue
 		}
 		// Skip decorative separator lines (e.g. "----")

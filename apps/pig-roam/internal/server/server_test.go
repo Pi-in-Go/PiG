@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -77,6 +79,16 @@ func TestServerEndpoints(t *testing.T) {
 	h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/logo.png", nil))
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || rec.Body.Len() == 0 {
 		t.Fatalf("GET /logo.png = %d (%s, %d bytes)", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Len())
+	}
+	// The mark stands on the page's own background in either theme: no tile behind it.
+	mark, err := png.Decode(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []image.Point{{}, {X: mark.Bounds().Dx() - 1}, {Y: mark.Bounds().Dy() - 1}, mark.Bounds().Max.Sub(image.Pt(1, 1))} {
+		if _, _, _, alpha := mark.At(at.X, at.Y).RGBA(); alpha != 0 {
+			t.Fatalf("GET /logo.png is not transparent at %v", at)
+		}
 	}
 	// GET /api/health
 	rec = httptest.NewRecorder()

@@ -3,7 +3,10 @@
 // and the script's output/error/images block.
 
 import { createCallIcon, createCallWords } from "./call-words.ts";
-import { copyText, msg, safeUrl, type NestedCall, type ToolCall, type ToolCardSpec } from "./types.ts";
+import { createCodeSection } from "./code-section.ts";
+import { cardOf } from "./own-cards.ts";
+import { createTimelineRoot, createTimelineSection, type TimelineStatus } from "./stand-ins/timeline.ts";
+import { CODEMODE_TOOL, formatStepTime, msg, safeUrl, type NestedCall, type ToolCall, type ToolCardSpec } from "./types.ts";
 
 const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$/i;
 
@@ -29,44 +32,95 @@ export function renderScriptDetail(opts: ScriptDetailOptions): HTMLElement {
 	const calls = call.calls ?? [];
 	const failed = calls.filter((n) => n.status === "error").length;
 
-	const caption = document.createElement("div");
-	caption.className = "pg-tr-card-caption";
-	caption.dataset.transcriptScriptCalls = "";
-	caption.textContent = msg.scriptCalls(calls.length, failed);
-	root.appendChild(caption);
-
-	for (const nested of calls) {
-		root.appendChild(renderNestedEntry(nested, toolCards?.get(nested.name)));
+	if (calls.length > 0) {
+		const timeline = createTimelineRoot();
+		for (const nested of calls) {
+			const card = cardOf(toolCards, nested.name);
+			const panel = document.createElement("div");
+			panel.className = "pg-tr-step-parts";
+			const said = nested.status === "error" ? undefined : card?.describe?.(nested)?.description;
+			if (said) panel.appendChild(quietLine(said));
+			appendCallParts(panel, nested, card, onCopy);
+			const item = timeline.addItem({
+				id: nested.toolCall,
+				status: timelineStatus(nested),
+				icon: createCallIcon(card, nested),
+				title: createCallWords(card, nested),
+				end: createStepEnd(card, nested),
+				panelContent: panel,
+			});
+			item.el.dataset.transcriptNested = nested.name;
+		}
+		const section = createTimelineSection(msg.scriptCalls(calls.length, failed), timeline.el);
+		section.children[0]!.setAttribute("data-transcript-script-calls", "");
+		root.appendChild(section);
 	}
-
 	root.appendChild(renderCallResultBlock(call, onCopy));
 	return root;
 }
 
-function renderNestedEntry(nested: NestedCall, card?: ToolCardSpec): HTMLElement {
-	const item = document.createElement("div");
-	item.className = "pg-tr-nested-item";
-	item.dataset.status = nested.status;
-	item.dataset.transcriptNested = nested.name;
+function quietLine(text: string): HTMLElement {
+	const line = document.createElement("p");
+	line.className = "pg-tr-card-caption";
+	line.textContent = text;
+	return line;
+}
 
-	const head = document.createElement("div");
-	head.className = "pg-tr-card-head";
-	head.append(createCallIcon(card, nested), createCallWords(card, nested));
-	item.appendChild(head);
+export function timelineStatus(call: ToolCall | NestedCall): TimelineStatus {
+	if (call.status === "error" || call.status === "interrupted") return "failed";
+	return call.status === "running" || call.status === "pending" ? "running" : "done";
+}
 
-	if (card?.renderInput) {
-		const inputWrap = document.createElement("div");
-		inputWrap.className = "pg-tr-nested-input";
-		card.renderInput(inputWrap, nested);
-		item.appendChild(inputWrap);
+/** What stays at the end of a call's title line: how it failed and how long it took. */
+export function createStepEnd(card: ToolCardSpec | undefined, call: ToolCall | NestedCall): HTMLElement | undefined {
+	const word = call.status === "error" ? card?.failure?.(call) ?? msg.statusError
+		: call.status === "interrupted" ? msg.statusInterrupted : undefined;
+	if (word === undefined && call.durationMs === undefined) return undefined;
+	const end = document.createElement("span");
+	if (word !== undefined) {
+		const failure = document.createElement("span");
+		failure.className = "pg-tr-step-failure";
+		failure.textContent = word;
+		end.append(failure);
 	}
-	if (card?.renderDetail) {
-		const detailWrap = document.createElement("div");
-		detailWrap.className = "pg-tr-nested-detail";
-		card.renderDetail(detailWrap, nested);
-		item.appendChild(detailWrap);
+	if (call.durationMs !== undefined) {
+		const time = document.createElement("span");
+		time.dataset.stepTime = "";
+		time.textContent = `${word === undefined ? "" : " · "}${formatStepTime(call.durationMs)}`;
+		end.append(time);
 	}
-	return item;
+	return end;
+}
+
+/** An opened call's parts: its card's, else its input and what it gave back. */
+export function appendCallParts(
+	el: HTMLElement,
+	call: ToolCall | NestedCall,
+	card: ToolCardSpec | undefined,
+	onCopy?: (text: string) => void,
+): void {
+	if (card?.renderInput) card.renderInput(el, call);
+	else if (!card?.renderDetail) {
+		const args = typeof call.args === "string" ? call.args : call.args === undefined ? "" : JSON.stringify(call.args, null, 2);
+		if (args.trim() && args.trim() !== "{}") {
+			el.appendChild(createCodeSection({ label: call.name === CODEMODE_TOOL ? msg.script : msg.input, code: indented(args), of: { language: call.name === CODEMODE_TOOL ? "javascript" : "json" }, onCopy }));
+		}
+	}
+	if (!card?.renderDetail) {
+		el.appendChild(renderCallResultBlock(call, onCopy));
+		return;
+	}
+	card.renderDetail(el, call);
+	if (timelineStatus(call) === "running") el.appendChild(quietLine(msg.runningNow));
+}
+
+/** Arguments kept as one line of JSON, laid out to be read; anything else as it is. */
+function indented(args: string): string {
+	try {
+		return JSON.stringify(JSON.parse(args), null, 2);
+	} catch {
+		return args;
+	}
 }
 
 export function renderCallResultBlock(call: ToolCall | NestedCall, onCopy?: (text: string) => void): HTMLElement {
@@ -74,33 +128,11 @@ export function renderCallResultBlock(call: ToolCall | NestedCall, onCopy?: (tex
 	wrap.className = "pg-tr-call-result";
 	const text = call.error ?? call.output ?? "";
 	if (!text && (!call.images || call.images.length === 0)) {
-		const empty = document.createElement("div");
-		empty.className = "pg-tr-card-caption";
-		empty.textContent = call.status === "running" || call.status === "pending" ? msg.runningNow : msg.noOutput;
-		wrap.appendChild(empty);
+		wrap.appendChild(quietLine(call.status === "running" || call.status === "pending" ? msg.runningNow : msg.noOutput));
 		return wrap;
 	}
 	if (text) {
-		const box = document.createElement("div");
-		box.className = "pg-tr-md-codeblock";
-		const head = document.createElement("div");
-		head.className = "pg-tr-md-codehead";
-		const label = document.createElement("span");
-		label.textContent = call.error ? msg.error : msg.output;
-		const copyBtn = document.createElement("button");
-		copyBtn.type = "button";
-		copyBtn.className = "pg-tr-btn";
-		copyBtn.textContent = msg.copy;
-		copyBtn.addEventListener("click", () => {
-			copyText(text, onCopy);
-			copyBtn.textContent = msg.copied;
-		});
-		head.append(label, copyBtn);
-		const pre = document.createElement("pre");
-		pre.className = "pg-tr-code";
-		pre.textContent = text;
-		box.append(head, pre);
-		wrap.appendChild(box);
+		wrap.appendChild(createCodeSection({ label: call.error ? msg.error : msg.output, code: text, error: Boolean(call.error), onCopy }));
 	}
 	if (call.images && call.images.length > 0) {
 		const gallery = document.createElement("div");

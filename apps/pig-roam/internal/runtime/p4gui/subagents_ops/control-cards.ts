@@ -155,7 +155,8 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
 
     const dirtyCount = snapshot?.marks?.dirty?.length ?? 0;
     const installCount = snapshot?.marks?.install?.length ?? 0;
-    const failCount = snapshot?.failures?.length ?? 0;
+    const failed = (snapshot?.failures ?? []).flatMap((host) => host.failed ?? []);
+    const failCount = failed.length;
     const probCount = snapshot?.problems?.length ?? 0;
 
     const makeStat = (label: string, val: number, attr: string) => {
@@ -193,11 +194,11 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
         }
         detailNodes.push(ul);
       }
-      if (snapshot.failures?.length) {
+      if (failed.length) {
         const ul = el("ul", "pso-rows pso-error-list");
-        for (const f of snapshot.failures) {
+        for (const f of failed) {
           const li = el("li", "pso-row");
-          li.textContent = `${f.plugin || "plugin"}: ${f.error || f.message || "failed"}`;
+          li.textContent = `${f.plugin}: ${f.lines?.[0] || "failed"}`;
           ul.appendChild(li);
         }
         detailNodes.push(ul);

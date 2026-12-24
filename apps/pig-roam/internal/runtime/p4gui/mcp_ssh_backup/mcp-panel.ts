@@ -9,7 +9,7 @@ import {
   renderMcpFilesSettings,
 } from "./mcp-files-settings.ts";
 import { renderMcpServerMake } from "./mcp-server-make.ts";
-import { renderMcpServerSettings } from "./mcp-server-settings.ts";
+import { renderMcpServerSettings, statusOf } from "./mcp-server-settings.ts";
 import { checkedTransport, type McpTransport } from "./mcp-transport.ts";
 import { btn, el, errorMessageOf, isAuthDeniedError, replaceAll, safeHttpUrl, type ShellLike } from "./types.ts";
 
@@ -21,7 +21,9 @@ interface ServerListEntry {
   command?: string;
   url?: string;
   enabled: boolean;
-  connected?: boolean;
+  status?: string;
+  problem?: string;
+  tools?: readonly string[];
   source: string;
 }
 
@@ -44,7 +46,7 @@ export function mergeMcpEntries(
     seen.add(server.id);
   }
   for (const server of listed) {
-    const { name, scope, command, url, enabled, transport } = server;
+    const { name, scope, command, url, enabled, transport, status, problem, tools } = server;
     const path = server.source.replaceAll("\\", "/");
     const rel = [".pig/mcp.json", ".pi/mcp.json", ".mcp.json"].find(
       (file) => path === file || path.endsWith(`/${file}`),
@@ -52,11 +54,10 @@ export function mergeMcpEntries(
     const source = scope === "global" ? "agent:mcp.json" : rel ? `workspace:${rel}` : server.source;
     const index = indexes.get(`${source}:${name}`);
     const existing = index === undefined ? undefined : out[index];
-    // The list API mirrors enabled into connected; it does not test a connection.
     const entry = {
       ...existing,
       id: duplicates.has(server.id) ? undefined : server.id,
-      name, source, scope, command, url, enabled,
+      name, source, scope, command, url, enabled, status, problem, tools,
       transport: existing?.transport || transport,
       commandOrUrl: existing?.commandOrUrl || url || command || "",
     };
@@ -87,6 +88,8 @@ export function mountMcpPanel(
   let problems: McpConfigProblem[] = [];
   let selected: McpConfigServerEntry | null = null;
   let loading = false;
+  let checks = 0; // the newest list has the newest check
+  let checking = false;
   let error = "";
   let denied = false;
   let disposed = false;
@@ -98,7 +101,7 @@ export function mountMcpPanel(
 
   const bar = el("div", "pmsb-head");
   const tabRow = el("div", "pmsb-row");
-  const refreshBtn = btn(mcpMessages.refresh, "pmsb-btn", () => void load(), {
+  const refreshBtn = btn(mcpMessages.refresh, "pmsb-btn", () => void load(true), {
     attrs: { "data-mcp-refresh": "" },
   });
   bar.append(tabRow, refreshBtn);
@@ -135,8 +138,36 @@ export function mountMcpPanel(
     }
   };
 
-  const load = async () => {
+  // The agent connects when it works, so the servers are asked now. That takes a while; the list is there before.
+  const check = async (mine: number, cwd: string, configured: readonly McpConfigServerEntry[], force: boolean) => {
+    try {
+      const res = await shell.apiFetch!<{ servers?: ServerListEntry[]; error?: string }>("/api/mcp/servers/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force, ...(cwd ? { cwd } : {}) }),
+      });
+      if (disposed || mine !== checks) return;
+      if (Array.isArray(res?.servers)) take(res.servers, configured);
+      error = res?.error || "";
+    } catch (err) {
+      if (disposed || mine !== checks) return;
+      error = errorMessageOf(err, "Failed to check the MCP servers.");
+    }
+    checking = false;
+    paint();
+  };
+
+  const take = (listed: readonly ServerListEntry[], configured: readonly McpConfigServerEntry[]) => {
+    servers = mergeMcpEntries(listed, configured);
+    if (!selected) return;
+    selected = servers.find((s) => s.name === selected!.name && s.source === selected!.source) ?? null;
+    if (!selected && mode === "detail") mode = "files";
+  };
+
+  const load = async (force = false) => {
     if (!shell.apiFetch || disposed) return;
+    const mine = ++checks;
+    checking = false;
     loading = true;
     error = "";
     denied = false;
@@ -148,15 +179,15 @@ export function mountMcpPanel(
         shell.apiFetch<{ servers?: ServerListEntry[] }>(`/api/mcp/servers${qs}`),
         shell.apiFetch<{ servers?: McpConfigServerEntry[]; problems?: McpConfigProblem[] }>(`/api/mcp/config${qs}`),
       ]);
-      if (disposed) return;
-      servers = mergeMcpEntries(srvRes?.servers ?? [], cfgRes?.servers ?? []);
+      if (disposed || mine !== checks) return;
+      take(srvRes?.servers ?? [], cfgRes?.servers ?? []);
       problems = cfgRes?.problems ?? [];
-      if (selected) {
-        selected = servers.find((s) => s.name === selected!.name && s.source === selected!.source) ?? null;
-        if (!selected && mode === "detail") mode = "files";
+      if (srvRes?.servers?.some((s) => s.enabled && (force || s.status === "unchecked"))) {
+        checking = true;
+        void check(mine, cwd, cfgRes?.servers ?? [], force);
       }
     } catch (err) {
-      if (disposed) return;
+      if (disposed || mine !== checks) return;
       denied = isAuthDeniedError(err);
       error = denied ? mcpMessages.denied : errorMessageOf(err, "Failed to load MCP servers.");
       servers = [];
@@ -164,7 +195,7 @@ export function mountMcpPanel(
       selected = null;
       mode = "files";
     } finally {
-      if (!disposed) {
+      if (!disposed && mine === checks) {
         loading = false;
         paint();
       }
@@ -224,9 +255,9 @@ export function mountMcpPanel(
       const entry = selected;
       bodyDispose = renderMcpServerSettings(body, {
         name: entry.name,
-        status: { kind: entry.enabled ? "configured" : "disabled" },
+        status: statusOf(entry, checking),
         readOnly: true,
-        tools: [],
+        tools: (entry.tools ?? []).map((name) => ({ name })),
         transport: entryToTransport(entry),
         enabled: entry.enabled,
         envKeys: entry.envKeys,
@@ -251,10 +282,10 @@ export function mountMcpPanel(
       servers,
       problems,
       pending: loading,
+      checking,
       error: error || undefined,
       onTurn: (name, on) => {
         switches = { ...switches, [name]: on };
-        paint();
       },
       onToggleServer: (entry, next) => void toggleServer(entry, next),
       onSelectServer: (entry) => {

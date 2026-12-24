@@ -2,6 +2,7 @@
 // (allowed drop -> MovedNotice + Undo, refused drop -> data-things-drop="refused")
 // and ConversationTranscriptModel rendering.
 // Run via: bun internal/server/testdata/move_drag_transcript_e2e.mjs
+import { signIn } from "./sign_in.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -101,14 +102,15 @@ fs.mkdirSync(bin, { recursive: true });
 fs.writeFileSync(path.join(bin, "pig"), `#!/bin/sh
 [ "$1" = --list-models ] || exit 1
 cat <<'MODELS'
+provider model context max-out thinking images
 openrouter anthropic/claude-sonnet-4.6
 openrouter anthropic/claude-opus-4.6
 openai gpt-5.2-codex
 MODELS
 `, { mode: 0o700 });
 
-const piggyBin = path.join(tmpDir, "pig-roam");
-const build = spawnSync("go", ["build", "-o", piggyBin, "./cmd/pig-roam"], {
+const roamBin = path.join(tmpDir, "pig-roam");
+const build = spawnSync("go", ["build", "-o", roamBin, "./cmd/pig-roam"], {
   cwd: repoRoot,
   env: { ...process.env, GOWORK: "off", GOFLAGS: "-p=2" },
   stdio: "inherit",
@@ -119,7 +121,7 @@ const port = await getFreePort("127.0.0.1");
 const cdpPort = await getFreePort("127.0.0.1");
 const baseUrl = `http://127.0.0.1:${port}`;
 
-const server = spawn(piggyBin, ["server", "--host", "127.0.0.1", "--port", String(port), "--isolated-root", isolatedRoot, "--cwd", workDir], {
+const server = spawn(roamBin, ["server", "--host", "127.0.0.1", "--port", String(port), "--isolated-root", isolatedRoot, "--cwd", workDir], {
   cwd: workDir,
   env: { ...process.env, HOME: homeDir, SHELL: "/bin/sh", LANG: "en_US.UTF-8" },
   stdio: ["ignore", "pipe", "pipe"],
@@ -135,18 +137,19 @@ try {
   if (!(await waitForHTTP(`${baseUrl}/api/health`, 25000))) {
     throw new Error("pig-roam server failed to start:\n" + serverLog);
   }
+  const { api, pageScript } = await signIn(roamBin, isolatedRoot, baseUrl);
   // Create two plain workspaces under Pi (FolderA, FolderB) and a child workspace under FolderA (SubItem).
-  const wsA = await fetch(`${baseUrl}/api/things/workspaces`, {
+  const wsA = await api(`/api/things/workspaces`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "FolderA" }),
   }).then((r) => r.json());
-  const wsB = await fetch(`${baseUrl}/api/things/workspaces`, {
+  const wsB = await api(`/api/things/workspaces`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "FolderB" }),
   }).then((r) => r.json());
-  const wsChild = await fetch(`${baseUrl}/api/things/workspaces`, {
+  const wsChild = await api(`/api/things/workspaces`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ parent: wsA.workspace, name: "SubItem" }),
@@ -155,7 +158,7 @@ try {
     throw new Error("failed to create test workspaces: " + JSON.stringify({ wsA, wsB, wsChild }));
   }
 
-  const conv = await fetch(`${baseUrl}/api/durable/conversations`, {
+  const conv = await api(`/api/durable/conversations`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title: "ModelTest" }),
@@ -189,6 +192,7 @@ try {
   if (!pageTarget) throw new Error("no chrome page target");
   cdp = new CDPClient(pageTarget.webSocketDebuggerUrl);
   await cdp.send("Page.enable");
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: pageScript });
   await cdp.send("Runtime.enable");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
@@ -196,8 +200,8 @@ try {
   // Wait for roam-frame Home boot, then enter the classic transcript+composer route for model & transcript checks.
   const booted = await cdp.evaluateInPage(`(async () => {
     for (let i = 0; i < 80; i++) {
-      if (window.__piggyShell && document.querySelector('[data-slot="main"]') && document.querySelector('[data-roam-home]')) {
-        window.__piggyShell.setRoute("transcript");
+      if (window.__pigRoamShell && document.querySelector('[data-slot="main"]') && document.querySelector('[data-roam-home]')) {
+        window.__pigRoamShell.setRoute("transcript");
         for (let j = 0; j < 50; j++) {
           if (document.querySelector('[data-composer] [data-model-picker-trigger]')) return true;
           await new Promise((r) => setTimeout(r, 100));
@@ -232,7 +236,7 @@ try {
   }
 
   const modelCheck = await cdp.evaluateInPage(`(async () => {
-    const shell = window.__piggyShell;
+    const shell = window.__pigRoamShell;
     const trigger = document.querySelector("[data-composer] [data-model-picker-trigger]");
     if (!trigger) throw new Error("missing composer picker");
     for (let i = 0; i < 60 && !shell.getState().models.length; i++) {
@@ -268,7 +272,7 @@ try {
   //    - dragging a child workspace marks self/parent refused and valid target allowed
   //    - dropping on allowed target moves it and displays MovedNotice with working Undo
   const dragCheck = await cdp.evaluateInPage(`(async () => {
-    window.__piggyShell.setRoute("admin");
+    window.__pigRoamShell.setRoute("admin");
     for (let i = 0; i < 50; i++) {
       if (document.querySelector('[data-admin-tree] [data-admin-workspace]')) break;
       await new Promise((r) => setTimeout(r, 150));
@@ -344,7 +348,7 @@ try {
     throw new Error("Expected SubItem parent=FolderA after Undo, got: " + JSON.stringify(dragCheck));
   }
   console.log("E2E_OK", JSON.stringify({ transcriptCheck, dragCheck }));
-  await terminalE2E(cdp, baseUrl, workDir);
+  await terminalE2E(cdp, baseUrl, fs.realpathSync(workDir), api);
 } finally {
   if (cdp) cdp.close();
   if (chrome) { try { chrome.kill("SIGKILL"); } catch {} }

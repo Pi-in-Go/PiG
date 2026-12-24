@@ -106,7 +106,7 @@ export function renderRailNew(opts: RailNewOptions): HTMLElement | null {
       projectItem.addEventListener("click", () => {
         closeMenu();
         if (opts.onNewProject) opts.onNewProject();
-        else onDialog({ kind: "new", workspace: model.root, name: model.rootName });
+        else onDialog({ kind: "new", workspace: model.root, name: model.rootName, make: "project" });
       });
 
       const anyItem = el("button", {

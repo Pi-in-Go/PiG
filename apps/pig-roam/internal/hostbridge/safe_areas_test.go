@@ -74,6 +74,9 @@ func TestTitlebarAreaInsetRightAndPlatformDefaults(t *testing.T) {
 	if len(macVals.Regions) != 1 || macVals.Regions[0].ID != "window-controls" || macVals.Regions[0].X != 14 {
 		t.Fatalf("darwin Regions = %+v", macVals.Regions)
 	}
+	if macVals.Insets != (Insets{Top: 42}) {
+		t.Fatalf("darwin Insets = %+v, want only the top", macVals.Insets)
+	}
 	macCSS := FormatSafeAreaCSS(macVals)
 	if macCSS["--titlebar-area-x"] != "78px" || macCSS["--titlebar-area-width"] != "calc(100vw - 78px - 0px)" || macCSS["--titlebar-area-height"] != "42px" {
 		t.Fatalf("darwin CSS = %#v", macCSS)
@@ -89,6 +92,9 @@ func TestTitlebarAreaInsetRightAndPlatformDefaults(t *testing.T) {
 	}
 	if len(winVals.Regions) != 1 || winVals.Regions[0].ID != "window-controls-right" || winVals.Regions[0].X != 1062 || winVals.Regions[0].Width != 138 {
 		t.Fatalf("windows Regions = %+v", winVals.Regions)
+	}
+	if winVals.Insets != (Insets{Top: 42}) {
+		t.Fatalf("windows Insets = %+v, want only the top", winVals.Insets)
 	}
 	winCSS := FormatSafeAreaCSS(winVals)
 	if winCSS["--titlebar-area-x"] != "0px" || winCSS["--titlebar-area-width"] != "calc(100vw - 0px - 138px)" {

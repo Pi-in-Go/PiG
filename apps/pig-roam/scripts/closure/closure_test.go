@@ -29,7 +29,7 @@ func TestLiveRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	audience := map[server.RouteAudience]string{server.AudienceOwner: "AudienceOwner", server.AudienceSignedIn: "AudienceSignedIn", server.AudiencePublic: "AudiencePublic"}
+	audience := map[server.RouteAudience]string{server.AudienceOwner: "AudienceOwner", server.AudienceSignedIn: "AudienceSignedIn", server.AudienceShared: "AudienceShared", server.AudiencePublic: "AudiencePublic"}
 	for _, route := range s.RegisteredRoutes() {
 		entry := found[route.Pattern]
 		if entry == nil || entry.audience != audience[route.Audience] {
@@ -66,6 +66,7 @@ func TestDispatchIsolation(t *testing.T) {
 		{"GET", "/api/mcp/servers/one/toggle", false}, {"POST", "/api/mcp/servers/one/toggle", true},
 		{"POST", "/api/things/workspaces/linkable", false}, {"GET", "/api/things/workspaces/linkable", true},
 		{"POST", "/api/durable/conversations/a/export", false}, {"GET", "/api/durable/conversations/a/export", true},
+		{"GET", "/api/durable/conversations/a/entries", true}, {"DELETE", "/api/durable/conversations/a/entries", false},
 	} {
 		if err := r.check(request{"sample.ts", c.method, c.path}); (err == nil) != c.valid {
 			t.Errorf("%s %s expected valid=%t, got %v", c.method, c.path, c.valid, err)

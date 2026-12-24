@@ -94,13 +94,13 @@ type oauthPendingPrompt struct {
 }
 
 type oauthAttempt struct {
-	id         string
-	flow       string
-	method     string
-	provider   providers.BuiltInProvider
-	ctx        context.Context
-	cancel     context.CancelFunc
-	done       chan struct{}
+	id       string
+	flow     string
+	method   string
+	provider providers.BuiltInProvider
+	ctx      context.Context
+	cancel   context.CancelFunc
+	done     chan struct{}
 
 	mu         sync.Mutex
 	status     string

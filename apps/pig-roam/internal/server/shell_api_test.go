@@ -597,7 +597,7 @@ func TestSecurityGuardDNSRebindingOriginAndRemoteRules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("server.New remote: %v", err)
 	}
-	if code := doReq(remoteSrv, http.MethodPost, "/api/chat/stop", "piggy.internal:8799", "https://piggy.internal:8799", "203.0.113.99:54321"); code != http.StatusUnauthorized {
+	if code := doReq(remoteSrv, http.MethodPost, "/api/chat/stop", "pig-roam.internal:8799", "https://pig-roam.internal:8799", "203.0.113.99:54321"); code != http.StatusUnauthorized {
 		t.Fatalf("AllowRemote unauthenticated POST /api/chat/stop = %d, want 401", code)
 	}
 	// Even under AllowRemote, 192.0.2.1:1234 + Host example.com must require authentication (401).
@@ -605,7 +605,7 @@ func TestSecurityGuardDNSRebindingOriginAndRemoteRules(t *testing.T) {
 		t.Fatalf("AllowRemote 192.0.2.1:1234 + Host example.com = %d, want 401", code)
 	}
 	// Cross-origin on AllowRemote is still refused (403).
-	if code := doReq(remoteSrv, http.MethodPost, "/api/chat/stop", "piggy.internal:8799", "https://evil.example", "203.0.113.99:54321"); code != http.StatusForbidden {
+	if code := doReq(remoteSrv, http.MethodPost, "/api/chat/stop", "pig-roam.internal:8799", "https://evil.example", "203.0.113.99:54321"); code != http.StatusForbidden {
 		t.Fatalf("AllowRemote cross-origin POST /api/chat/stop = %d, want 403", code)
 	}
 }

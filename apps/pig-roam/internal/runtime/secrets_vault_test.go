@@ -27,7 +27,7 @@ func TestSecretsVaultMigrationFromLegacyBlob(t *testing.T) {
 		t.Fatalf("mkdir dataDir: %v", err)
 	}
 
-	// Build a legacy Piggy vault.key + secrets.vault inside dataDir.
+	// Build a legacy vault.key + secrets.vault inside dataDir.
 	legacyKey := make([]byte, vaultKeySize)
 	if _, err := io.ReadFull(rand.Reader, legacyKey); err != nil {
 		t.Fatalf("generate legacy key: %v", err)

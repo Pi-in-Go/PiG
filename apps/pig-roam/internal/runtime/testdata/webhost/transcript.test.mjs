@@ -15,6 +15,7 @@ for (const moved of [false, true]) {
     const w = createWorld({
       url: "http://roam.test/#/coding",
       routes: {
+        "/api/durable/conversations": { conversations: [{ id: "a", title: "A" }, { id: "b", title: "B" }] },
         "/api/durable/conversations/a/entries": () => { loads.push("a"); return { entries: [] }; },
         "/api/durable/conversations/b/entries": () => { loads.push("b"); return { entries: [] }; },
       },

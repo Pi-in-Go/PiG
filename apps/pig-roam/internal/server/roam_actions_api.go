@@ -40,6 +40,8 @@ type RoamPromptSettingsDoc struct {
 	Skills       RoamTwoSwitches         `json:"skills"`
 	Templates    RoamTwoSwitches         `json:"templates"`
 	UpdatedAt    string                  `json:"updatedAt,omitempty"`
+	// Inherits says the folder has instructions and no switches of its own: the global ones apply.
+	Inherits bool `json:"inherits,omitempty"`
 }
 
 func defaultRoamPromptSettingsDoc(scope string) RoamPromptSettingsDoc {
@@ -99,7 +101,17 @@ func (s *Server) promptSettingsDataDir() string {
 }
 
 func (s *Server) loadRoamPromptSettings(scope string) RoamPromptSettingsDoc {
+	doc := s.storedRoamPromptSettings(scope)
+	if scope != "global" && doc.Inherits {
+		global := s.storedRoamPromptSettings("global")
+		doc.AgentsFiles, doc.Skills, doc.Templates = global.AgentsFiles, global.Skills, global.Templates
+	}
+	return doc
+}
+
+func (s *Server) storedRoamPromptSettings(scope string) RoamPromptSettingsDoc {
 	def := defaultRoamPromptSettingsDoc(scope)
+	def.Inherits = scope != "global"
 	dataDir := s.promptSettingsDataDir()
 	if dataDir == "" {
 		roamPromptMemMu.Lock()
@@ -206,6 +218,9 @@ func (s *Server) handleRoamPromptSettings(w http.ResponseWriter, r *http.Request
 				return
 			}
 			doc.Instructions = *req.Instructions
+		}
+		if req.AgentsFiles != nil || req.Skills != nil || req.Templates != nil {
+			doc.Inherits = false
 		}
 		if req.AgentsFiles != nil {
 			doc.AgentsFiles = *req.AgentsFiles

@@ -661,7 +661,8 @@ function renderBackupSettings(
 			sw.type = "checkbox";
 			sw.checked = Boolean(snap.enabled);
 			sw.dataset.backupEnabled = "";
-			sw.disabled = Boolean(ctx.readOnly);
+			// Nothing uploads yet, so it can only be turned off, as upstream has it.
+			sw.disabled = Boolean(ctx.readOnly) || !snap.enabled;
 			sw.onchange = async () => {
 				sw.disabled = true;
 				errBox.clear();
@@ -680,6 +681,12 @@ function renderBackupSettings(
 			};
 			switchRow.append(swLbl, sw);
 			root.append(switchRow);
+			if (!snap.enabled) {
+				const soon = document.createElement("div");
+				soon.className = "pg-ops-meta";
+				soon.textContent = "Coming soon: backups can't be turned on yet.";
+				root.append(soon);
+			}
 
 			// 2. TargetForm (Machine dropdown + folder path + Save/Clear)
 			const targetForm = document.createElement("form");
@@ -1102,7 +1109,9 @@ export default defineFacet(() => {
 					const importedKeys = Array.isArray(data?.importedKeys)
 						? data.importedKeys.length
 						: Number(data?.importedKeys ?? 0);
-					importMsg.textContent = "Import complete (" + importedKeys + " keys restored).";
+					const missing = Number(data?.missing ?? 0);
+					importMsg.textContent = "Import complete: " + Number(data?.conversations ?? 0) + " conversations restored, " + Number(data?.kept ?? 0) + " already here, " + importedKeys + " items in all." +
+						(missing ? " " + missing + " are not in this backup: it was made before backups held conversations." : "");
 					importMsg.style.color = "var(--ok)";
 					fileInput.value = "";
 					void fetchRuntime();

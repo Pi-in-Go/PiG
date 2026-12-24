@@ -3,7 +3,8 @@
   "identifier": "dev.piingo.pigroam",
   "license": "MIT",
   "urlSchemes": ["pig-roam"],
-  "icon": "logo.png",
+  "icon": "icon.png",
+  "linux": { "comment": "Work with coding agents", "categories": ["Development"] },
   "ios": {
     "infoPlist": {
       "NSLocalNetworkUsageDescription": "Connect to the PiG Roam server you choose on your network.",

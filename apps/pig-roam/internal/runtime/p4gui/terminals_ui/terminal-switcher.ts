@@ -67,7 +67,7 @@ export function createTerminalSwitcher(props: TerminalListProps): HTMLElement {
     const isUnseen = unseen.has(row.terminal);
     const isEnded = row.run.kind === "ended";
     const machineName = controls.machines.find((m) => m.machine === row.location.machine)?.name;
-    const where = formatLocationWords(machineName, row.location.folder || row.cwd);
+    const where = formatLocationWords(machineName, row.location.folder || row.cwd, controls.home);
     const subText = isEnded
       ? row.run.exitCode === null
         ? MESSAGES.endedShort

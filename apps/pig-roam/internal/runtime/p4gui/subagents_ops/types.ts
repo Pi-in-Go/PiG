@@ -95,7 +95,7 @@ export type ControlPluginsSnapshot = {
     install: string[];
     base: string[];
   };
-  failures: Array<{ plugin?: string; error?: string; message?: string; phase?: string }>;
+  failures: Array<{ failed?: Array<{ plugin: string; lines?: string[] }> }>;
   problems: Array<{ plugin?: string; message?: string; path?: string; severity?: string }>;
   lastApply: {
     ok?: boolean;

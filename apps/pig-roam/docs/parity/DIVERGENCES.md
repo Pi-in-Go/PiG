@@ -40,15 +40,84 @@ This document records intentional architectural and security divergences between
 
 10. **Isolated `~/.pig-roam` Storage Root & `pig-roam eat` Migration (`D681`, `internal/base/`, `internal/cli/eat.go`, `internal/runtime/`)**
     - Upstream `apps/p4` writes instance directories, uploads, global `AGENTS.md`, `mcp.json`, prompts, and skills directly under `~/.pi/p4`.
-    - Matching PiG's `D681` storage-isolation rule, PiG Roam unifies its writable storage root across both desktop and CLI binaries under `$PIG_ROAM_HOME` (legacy fallback `$PIGGY_HOME`) or `~/.pig-roam` (`~/.pig-roam/<name>`, `~/.pig-roam/uploads`, `~/.pig-roam/mcp.json`, `~/.pig-roam/prompts`, `~/.pig-roam/skills`, and global context `~/.pig-roam/AGENTS.md`) and never writes to `~/.pi/p4`. Read-only coexistence fallback remains supported for machine `~/.pi/p4/mcp.json`.
-    - `pig-roam eat` (alias `pig-roam migrate`) imports portable configuration, `mcp.json`, context docs, prompts, skills, and uploads from upstream `~/.pi/p4` (`p4` / `pi-roam`), legacy `~/.pig-roam` predecessor `~/.piggy` (`piggy`), or legacy `~/.pig/piggy` (`legacy`) into an isolated `~/.pig-roam/imports/<name>` (or `--to`) snapshot without touching the source or executing plugins/extensions. Credentials (`--include-auth`, `0600`) and stopped-instance SQLite databases (`--include-data`) remain opt-in.
+    - Matching PiG's `D681` storage-isolation rule, PiG Roam unifies its writable storage root across both desktop and CLI binaries under `$PIG_ROAM_HOME` or `~/.pig-roam` (`~/.pig-roam/<name>`, `~/.pig-roam/uploads`, `~/.pig-roam/mcp.json`, `~/.pig-roam/prompts`, `~/.pig-roam/skills`, and global context `~/.pig-roam/AGENTS.md`) and never writes to `~/.pi/p4`. Read-only coexistence fallback remains supported for machine `~/.pi/p4/mcp.json`.
+    - `pig-roam eat` (alias `pig-roam migrate`) imports portable configuration, `mcp.json`, context docs, prompts, skills, and uploads from upstream `~/.pi/p4` (`p4` / `pi-roam`) or a data folder given by path into an isolated `~/.pig-roam/imports/<name>` (or `--to`) snapshot without touching the source or executing plugins/extensions. Credentials (`--include-auth`, `0600`) and stopped-instance SQLite databases (`--include-data`) remain opt-in.
 
 11. **PiG Roam Branding Invariant, `PiG/apps/pig-roam` Monorepo & Unified `@pig-roam/*` (`scripts/check-branding.py`)**
-    - PiG Roam lives directly inside the `Pi-in-Go/PiG` monorepo as `apps/pig-roam` (`module github.com/Pi-in-Go/PiG/apps/pig-roam`), with mobile/desktop identifiers `PiGRoam.app`, `pig-roam.apk`, and `dev.piingo.pigroam`.
-    - Every user-facing string across UI plugins (`internal/runtime/p4gui/`), `web_entry.go`, desktop/CLI output and flags (`pig-roam on ...`, `pig-roam: ...`), domain error/status catalogs, and all six localized i18n catalogs (`internal/i18n/{de,ja,zh,ko,es,fr}/`) must brand the application and host strictly as **PiG Roam** (`pig-roam`) and user storage as `~/.pig-roam/...` — with zero leaks of `Piggy`, `piggy`, `Pi Roam`, `pi-roam`, `p4`, `~/.pi/p4`, `~/.piggy`, `<PisRoot>`, `Pis`, or unbranded `Pi`.
+    - PiG Roam lives directly inside the `Pi-in-Go/PiG` monorepo as `apps/pig-roam` (`module github.com/Pi-in-Go/PiG/apps/pig-roam`), with mobile/desktop identifiers `PiG Roam.app`, `pig-roam.apk`, and `dev.piingo.pigroam`.
+    - Every user-facing string across UI plugins (`internal/runtime/p4gui/`), `web_entry.go`, desktop/CLI output and flags (`pig-roam on ...`, `pig-roam: ...`), domain error/status catalogs, and all six localized i18n catalogs (`internal/i18n/{de,ja,zh,ko,es,fr}/`) must brand the application and host strictly as **PiG Roam** (`pig-roam`) and user storage as `~/.pig-roam/...` — with zero leaks of `Pi Roam`, `pi-roam`, `p4`, `~/.pi/p4`, `<PisRoot>`, `Pis`, or unbranded `Pi`.
     - Internal plugin/package/DOM contracts are unified under `@pig-roam/*` (`@pig-roam/workspaces`, `@pig-roam/app/v1/web`, `@pig-roam/gui-*`, `@pig-roam/skin-*`), stylesheet attribute `data-pig-roam-plugin-css`, desktop CustomEvents (`pig-roam:navigate`, `pig-roam:workspace-changed`, `pig-roam:deeplink`, `pig-roam:toggle-inspector`, `pig-roam:toggle-theme`), and primary env vars (`PIG_ROAM_HOME`, `PIG_ROAM_ISOLATED_ROOT`, `PIG_ROAM_SUPERVISOR_LISTEN_{FD,FILE}`).
-    - Explicitly scoped backwards-compatibility exceptions are limited to: (a) migration copy and subcommands naming the source being imported (`pig-roam eat p4`, `pig-roam eat pi-roam`, `pig-roam eat piggy`, `~/.pi/p4` and legacy `~/.pig/piggy` descriptions in `internal/cli/eat.go` / `internal/cli/cli.go`, and `"Pi / PiG auth.json"` / `"existing Pi or PiG"` in `loginimport` / `auth_providers`), (b) legacy `PIGGY_*` env-var fallbacks in Go helpers, (c) real on-disk compatibility filenames/binaries (`.pi/mcp.json`, `pi-env`, `pi.json`) and `--pi` CLI flag alias, and (d) internal wire/route/CSS/plugin IDs (`piHost`, `pi-host`, `/api/p4/...`, `/_p4/...`, `/_pi-roam/...`, `pi.*`, `p4.*`, `p4__`, `slot: "inspector"`).
+    - Explicitly scoped backwards-compatibility exceptions are limited to: (a) migration copy and subcommands naming the source being imported (`pig-roam eat p4`, `pig-roam eat pi-roam`, and `~/.pi/p4` descriptions in `internal/cli/eat.go` / `internal/cli/cli.go`, and `"Pi / PiG auth.json"` / `"existing Pi or PiG"` in `loginimport` / `auth_providers`), (b) real on-disk compatibility filenames/binaries (`.pi/mcp.json`, `pi-env`, `pi.json`) and `--pi` CLI flag alias, and (c) internal wire/route/CSS/plugin IDs (`piHost`, `pi-host`, `/api/p4/...`, `/_p4/...`, `/_pi-roam/...`, `pi.*`, `p4.*`, `p4__`, `slot: "inspector"`).
+    - The product mark is 28px in the top bar and at the foot of the sidebar, where upstream's is 20px: at 28px each square of the 14-square pig is whole. The owner approved this size on 2026-12-22.
     - Enforced permanently via `make branding-check` (`python3 scripts/check-branding.py`) and `.github/workflows/pig-roam-ci.yml`.
+
+12. **React only inside the plugin library (`internal/pluginlib/`)**
+    - The app's own page has no React. Plugins written for upstream's page need it, so the page loads `/_p4/plugin-library/library.js` while one of them is on, and never otherwise. The file holds upstream's `/v1` modules, built from the pinned source, and the packages they use; `/_p4/plugin-library/licenses.txt` has their licenses.
+    - The `#30` policy is unchanged: no inline styles or scripts, no code made from text. React and CodeMirror assign `innerHTML` in their own code; no app code does.
+    - `go test ./internal/pluginlib` checks that the library makes no code from text and answers both upstream package names.
+    - The owner approved this on 2026-12-23, for plugin support only.
+
+13. **It updates itself (`internal/update/`, `pig-roam update`)**
+    - Upstream has neither a command that replaces the app nor a notice of a newer version. `pig-roam update` runs `install.sh`, which the program carries, against the copy it runs from. An "Update" button stands in the owner's top bar only while a newer version is out or waits for a restart.
+    - Nothing is looked for in a build from source, in a trial with its own root, or with `PI_SKIP_VERSION_CHECK`, `PI_OFFLINE` or `PIG_OFFLINE` set. Nothing is installed unasked. On Windows it names the setup program instead.
+    - The download is trusted as the installer's is: HTTPS and the release's `SHA256SUMS`. The signature of `update.json` is not read.
+    - The owner approved the command and the notice on 2026-12-23.
+
+## Look and layout
+
+The stock page looks and behaves as upstream's does. Compare the two running side by side, with the same window,
+messages and model, at `8c9aa787aa4c4f57491f692a10b56f9bd355732b`. Section 11 (branding) covers the name, the mark,
+the pixel logo and the green and teal colours. Skins (section 3) may look as they like.
+The pixel logo is the pig chosen with `/sprite` in the terminal, and the stock pig until one is.
+PiG's easter eggs (D87 in PiG) play here as in its terminal: `/pigsayhi` or `/arminsayshi` in a message box, which is then
+not sent, and a click on the logo while Home is open. Upstream's page has none, and sends those words to the model.
+
+Every other visible difference is a gap to close, not a decision. A gap becomes a divergence only as a numbered
+section above, with the owner's approval. Remove its row when the two match.
+
+| Screen | Upstream | PiG Roam today |
+|---|---|---|
+| Panes | "New…" in the "+" of a column; keyboard commands that move and split panes | neither; the "+" also offers "Side panel", which lies over the chat under 70rem |
+| Window | opens at 1100x720 on a Mac | opens at 1360x860 |
+| Start | "Work in <folder>" for a folder without a project; a choice of machine; folders found by word anywhere in the home folder | a chosen folder becomes a place, "Work on <folder>", and is listed in the sidebar; this device only; the browser completes names in the folder shown |
+| Search | "New thing…" opens a searchable "New in Global" sheet; "Search messages for …" | "New thing…" opens the Things view with its own list, every provider in it; messages are not offered |
+| Changes | comments on lines, sent to the agent together; the agent's own review tools; a conversation picked above the view | none of these; staging, discarding, committing, history and worktrees are in "Git & VCS" in the side panel, which upstream does not have; a changed file outside the chat's folder can't be opened from the view |
+| Home, first run | 20 of Global's things on the floor, Backup muted as "Coming soon" and Public address as "Only on this device"; the hosted Radius card; a provider's mark flies to its square | 12 things, none muted; no Radius card; the page changes to Models without the flight |
+| Home, providers | Disconnect | removed in its settings |
+| Address | `/w/<place>` with `?app=`; a tab or a sheet is in it too | a chat is `#/durable/<id>`, with the view in use and an open sheet after it (`/~side/<view>`, `/~<sheet>`) |
+| Tool run | an edit's line numbers open the file at that line, under a chip with the file's name | the same lines, numbers and colours; the numbers are no links and there is no chip |
+| Message while the agent works | sent to the agent, which reads it between two steps | held on the server and sent as the next message when the run ends, shown as "Queued (follow-up)"; one-shot `pig` takes no message while it works |
+| Settings | "This device" and every other thing has a row with its own menu | only providers have the menu; "Control & harness", "Notes", "Port forwards", "SSH hosts" and "Subagents" stand beside them |
+| Signed out | the words alone | the same words, and a field for the owner link, for a phone that can't open the address the command prints |
+| Me | profile, preferences with the start app, shortcuts, sign-ins | the same page without the start app, with density and notifications, and "Help and tour" at its foot; this browser's own row in the sign-ins has no Sign out, which is at the page's foot |
+| Providers | "New here" opens one alphabetical list with "Compatible endpoint" | the same list, under the providers that already give models, and over an "Advanced" part with defaults, detected keys, the key vault and login import |
+| One provider | a compatible endpoint is made in two steps; a changed model field shows its default; "Move…" | it is made in one form; neither of the others |
+| Dialogs | rows with a line under each | the same, but the instructions box in Skills and AGENTS.md and the "Add plugin" button still have borders |
+| Files | Markdown is drawn with its diagrams; the path goes up to the machine's root; hidden files show only after "Show hidden files" | diagrams in a Markdown file show as their source; the path goes up to the outermost folder PiG Roam has open; hidden files always show |
+| Answers | diagrams drawn; formulas by KaTeX | the same Markdown and HTML at the same measures; diagrams as their source; formulas by the browser's MathML in the system's maths font, without equation numbers, and as their TeX when they use a rarer command such as `\over` or `\rule` |
+| Code colours | Shiki, in the page; code of any length | the same colours from PiG's highlight.js on the server, which tells fewer names apart; code over 1 MiB, the longest file shown, or code that takes over 5 seconds has none |
+| Language | the page changes at once, in every word | the page loads again in the language, with what is typed; words the catalogues do not have, plurals, dates and words the server sends stay English |
+
+Not compared yet: sign-in and sharing.
+
+## Behaviour gaps
+
+Found by running both, or by running the port against its own promise. The rule above holds here too: these are to be
+fixed, not decided.
+
+- `pig-roam setup`, and a question the desktop app asks when Node.js or `pig` is missing, have no counterpart upstream.
+  They wait for the owner's approval as a divergence.
+- An invited person, member or guest, reads the projects they are present in and those projects' chats, and changes
+  nothing there. Upstream's roles let a participant send and stop, and an editor or admin make, configure and share
+  sessions; here only an owner can. A chat cannot be shared or made private by itself, a chat in no project is only the
+  owner's, and an open chat does not update by itself for a reader. `/chord` takes only the owner.
+- The server parts of all plugins share one process, where upstream runs them in the server. When one ends the process,
+  it is named and the others start again without it until the next apply. When no user plugin can be named, as after a
+  kill or when memory runs out, all stay stopped until the next apply.
+- The state of an MCP server is that of the last check, not of a live connection: the agent connects to MCP servers only
+  while it works.
+- Backups to a folder upload nothing. The switch is read only, as upstream's is; an exported file holds everything but
+  secrets.
 
 ## Plugin interface coverage
 
@@ -85,8 +154,11 @@ Remaining flow limits: the embedded terminal uses a server-side VT, not
 browser WASM or cross-device process reattachment. HTML previews omit scripts
 and styling. SSH host tests check reachability, not authentication. The MCP
 editor produces a configuration snippet; it does not install a server.
-Run history is not a distributed subagent task queue. Transcript steering
-is text-only. Private workspace creation does not imply atomic moves.
+Run history is not a distributed subagent task queue. Stock `pig` takes no message while it works: one sent
+meanwhile waits on the server and follows as the next message. In a chat opened from a session file the run ends when
+the last page that shows it leaves. Each saved
+conversation runs in one agent session under `<dataDir>/conversation-sessions/`,
+rebuilt from the transcript after a fork, a rewind or a compaction. Private workspace creation does not imply atomic moves.
 
 ```plugin-closure
 agent-to-agent/api !api local:network local:store remote:inbox remote:network-in-effect thing:messages
@@ -141,7 +213,7 @@ chrome/command internal/runtime/p4gui/chrome_shell/frame.ts#goHome home
 chrome/command internal/runtime/p4gui/chrome_shell/language.ts#createLanguagePicker language
 chrome/command internal/runtime/p4gui/chrome_shell/frame.ts#account me
 chrome/command internal/runtime/p4gui/chrome_shell/plugins-page.ts#createPluginsPage plugins
-chrome/command internal/runtime/p4gui/chrome_shell/frame.ts#appMenu switch-app
+chrome/command internal/runtime/p4gui/chrome_shell/frame.ts#openPalette switch-app
 chrome/command internal/runtime/p4gui/chrome_shell/theme.ts#createThemePicker theme
 chrome/command !command apply-plugins restart-server sign-out text-bigger text-reset text-smaller
 chrome/plugin internal/runtime/plugins_p4.go#plugin:chrome chrome
@@ -232,7 +304,7 @@ harness/tool !tool addMemberTool:add-member archiveTool:archive archivedTool:arc
 home/plugin internal/runtime/plugins_p4.go#plugin:home home
 home/slot !slot pageSlot:intro-seen registry:parts
 home/view internal/runtime/p4gui/onboarding/home.ts#renderHome app:app
-home/view internal/runtime/p4gui/onboarding/home.ts#showProviders component:provider-choice
+home/view internal/runtime/p4gui/onboarding/home.ts#providerChoice component:provider-choice
 home/view !view component:act component:building-logo component:global-things-of component:hero component:mark-flight component:mini component:provider-square component:slot-square component:square-group component:thing-square
 host-bridge/command !command pi-look-up
 host-bridge/plugin internal/runtime/plugins_p4_workspace.go#plugin:host-bridge host-bridge

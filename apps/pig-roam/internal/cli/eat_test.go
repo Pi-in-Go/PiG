@@ -63,11 +63,8 @@ func TestRunEatMigrationFlows(t *testing.T) {
 	p4Root := filepath.Join(home, ".pi", "p4")
 	seedSourceTree(t, p4Root)
 
-	legacyPiggyRoot := filepath.Join(home, ".piggy")
-	seedSourceTree(t, legacyPiggyRoot)
-
-	legacyRoot := filepath.Join(home, ".pig", "piggy")
-	seedSourceTree(t, legacyRoot)
+	otherRoot := filepath.Join(home, "other-data")
+	seedSourceTree(t, otherRoot)
 
 	t.Run("help exits 0 and documents usage", func(t *testing.T) {
 		code, out, errOut := runEatTest([]string{"--help"}, "", false)
@@ -76,18 +73,18 @@ func TestRunEatMigrationFlows(t *testing.T) {
 		}
 	})
 
-	t.Run("piggy and pi-roam aliases dry-run cleanly", func(t *testing.T) {
-		code, out, errOut := runEatTest([]string{"piggy", "--dry-run", "--json"}, "", false)
+	t.Run("a data folder and the pi-roam alias dry-run cleanly", func(t *testing.T) {
+		code, out, errOut := runEatTest([]string{otherRoot, "--name", "other", "--dry-run", "--json"}, "", false)
 		if code != 0 || errOut != "" {
-			t.Fatalf("piggy dry-run failed: (%d, %q, %q)", code, out, errOut)
+			t.Fatalf("folder dry-run failed: (%d, %q, %q)", code, out, errOut)
 		}
 		var plan eatPlan
 		if err := json.Unmarshal([]byte(out), &plan); err != nil {
 			t.Fatalf("json decode: %v\n%s", err, out)
 		}
-		wantPiggyDest := filepath.Join(home, ".pig-roam", "imports", "piggy")
-		if plan.Status != "preview" || plan.Files != 6 || plan.Destination != wantPiggyDest {
-			t.Fatalf("unexpected piggy dry-run plan: %+v (want dest %q)", plan, wantPiggyDest)
+		wantDest := filepath.Join(home, ".pig-roam", "imports", "other")
+		if plan.Status != "preview" || plan.Files != 6 || plan.Destination != wantDest {
+			t.Fatalf("unexpected folder dry-run plan: %+v (want dest %q)", plan, wantDest)
 		}
 
 		code2, out2, errOut2 := runEatTest([]string{"pi-roam", "--dry-run", "--json"}, "", false)
@@ -234,7 +231,7 @@ func TestRunEatMigrationFlows(t *testing.T) {
 	t.Run("legacy migrate shorthand, --include-auth and --include-data work when stopped", func(t *testing.T) {
 		dest := filepath.Join(home, ".pig-roam", "imports", "legacy-full")
 		code, out, errOut := runEatTest([]string{
-			"legacy", "--to", dest, "--include-auth", "--include-data", "--yes", "--json",
+			otherRoot, "--to", dest, "--include-auth", "--include-data", "--yes", "--json",
 		}, "", false)
 		if code != 0 || errOut != "" {
 			t.Fatalf("legacy full import = (%d, %q, %q)", code, out, errOut)
@@ -258,7 +255,7 @@ func TestRunEatMigrationFlows(t *testing.T) {
 
 		// Running instance refuses --include-data.
 		if runtime.GOOS != "windows" {
-			taken, err := base.TakeSocket(base.ServerSocketPath(filepath.Join(legacyRoot, "default")), context.Background(), func(any) (any, error) {
+			taken, err := base.TakeSocket(base.ServerSocketPath(filepath.Join(otherRoot, "default")), context.Background(), func(any) (any, error) {
 				return map[string]any{
 					"kind": "running", "pid": os.Getpid(), "workers": []int{}, "port": 8799, "version": "test", "startedAt": 0,
 				}, nil
@@ -269,7 +266,7 @@ func TestRunEatMigrationFlows(t *testing.T) {
 			defer taken.Socket.Release()
 
 			codeLive, _, errLive := runEatTest([]string{
-				"legacy", "--to", filepath.Join(home, ".pig-roam", "imports", "legacy-live"), "--include-data", "--yes",
+				otherRoot, "--to", filepath.Join(home, ".pig-roam", "imports", "legacy-live"), "--include-data", "--yes",
 			}, "", false)
 			if codeLive != 1 || !strings.Contains(errLive, "active") {
 				t.Fatalf("expected running instance to refuse --include-data, got (%d, %q)", codeLive, errLive)

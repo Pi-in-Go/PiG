@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* The looks of the components Pi Roam's plugins draw with. Below the page's own styles: it changes nothing of the page. */
+@layer elanor;
+@import "@earendil-works/elanor-react/elanor.min.css";
+@import "@earendil-works/elanor-markdown/markdown.css";

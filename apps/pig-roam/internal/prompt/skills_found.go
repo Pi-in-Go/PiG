@@ -130,6 +130,11 @@ func skillRootsOf(ctx context.Context, fs env.ExecutionEnv, home, folder string)
 		}
 		walked[i] = p
 	}
+	// The folder PiG reads itself comes first: its skill wins a name both have.
+	projectPig, err := fs.JoinPath(ctx, []string{folder, ".pig", "skills"})
+	if err != nil {
+		return nil, err
+	}
 	projectPi, err := fs.JoinPath(ctx, []string{folder, ".pi", "skills"})
 	if err != nil {
 		return nil, err
@@ -138,8 +143,11 @@ func skillRootsOf(ctx context.Context, fs env.ExecutionEnv, home, folder string)
 	if err != nil {
 		return nil, err
 	}
-	roots := make([]skillRoot, 0, 3+len(walked))
-	roots = append(roots, skillRoot{path: projectPi, source: SourceProject, loose: looseTop})
+	roots := make([]skillRoot, 0, 4+len(walked))
+	roots = append(roots,
+		skillRoot{path: projectPig, source: SourceProject, loose: looseTop},
+		skillRoot{path: projectPi, source: SourceProject, loose: looseTop},
+	)
 	for _, p := range walked {
 		if p == userAgents {
 			continue

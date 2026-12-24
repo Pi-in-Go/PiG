@@ -34,6 +34,7 @@ export interface ModelEntry {
   readonly id?: string;
   readonly provider?: string;
   readonly model?: string;
+  readonly thinking?: boolean;
 }
 
 export interface ModelsResponse {

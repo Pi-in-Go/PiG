@@ -1,5 +1,6 @@
 // Pure rail model helpers: grouping, older-session slicing, expansion state, and row menu construction.
 
+import { globalThingKind } from "./global-things.ts";
 import {
   type ArchivedItemRow,
   type IconName,
@@ -22,6 +23,8 @@ export function rowKeyOf(row: RailRow): string {
 }
 
 export function iconForKind(kind: string): IconName {
+  const settings = globalThingKind(kind);
+  if (settings) return settings.icon;
   switch (kind) {
     case "session":
       return "chat";
@@ -65,21 +68,27 @@ export function groupThingsByKind(rows: readonly ThingRailRow[]): LevelThings {
   const makeGroups = (list: readonly ThingRailRow[]): ThingGroup[] => {
     const byKind = new Map<string, ThingRailRow[]>();
     for (const item of list) {
-      const k = item.thingKind || "thing";
+      const k = globalThingKind(item.thingKind)?.heading ?? (item.thingKind || "thing");
       if (!byKind.has(k)) byKind.set(k, []);
       byKind.get(k)!.push(item);
     }
-    const groups: ThingGroup[] = [];
+    const groups: (ThingGroup & { readonly rank: number })[] = [];
     for (const [k, items] of byKind.entries()) {
-      const title = k.charAt(0).toUpperCase() + k.slice(1);
+      const settings = globalThingKind(items[0].thingKind);
+      const title = k === "agent-tools"
+        ? MSG.agentTools
+        : settings
+          ? settings.title ?? items[0].name
+          : MSG.kinds[k] ?? k.charAt(0).toUpperCase() + k.slice(1);
       groups.push({
         key: k,
         title,
-        icon: iconForKind(k),
+        icon: k === "agent-tools" ? "robot" : iconForKind(k),
         rows: [...items].sort((a, b) => a.name.localeCompare(b.name)),
+        rank: settings?.override ? 0 : 1,
       });
     }
-    return groups.sort((a, b) => a.title.localeCompare(b.title));
+    return groups.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title)).map(({ rank: _, ...group }) => group);
   };
 
   return {
@@ -128,7 +137,7 @@ export function buildLevel(opts: {
   if (mode === "all" && opts.things.length > 0) {
     levelThings = groupThingsByKind(opts.things);
   } else if (mode === "content") {
-    const contentRows = opts.things.filter((r) => !r.hidden && !r.fixed && r.from === null);
+    const contentRows = opts.things.filter((r) => !r.hidden && !r.fixed && !r.view && r.from === null);
     if (contentRows.length > 0) {
       const grouped = groupThingsByKind(contentRows);
       if (grouped.kind === "ready" && grouped.here.length > 0) {
@@ -178,6 +187,10 @@ export interface RowMenuHandlers {
 }
 
 export function buildRowMenuItems(row: RailRow, handlers: RowMenuHandlers): RailMenuItem[] {
+  // Global's settings are the plugins' own: the view that holds one is all a row offers.
+  if (row.kind === "thing" && row.view) {
+    return [{ id: "settings", kind: "action", title: MSG.openSettings, icon: "settings", run: async () => handlers.openRow(row) }];
+  }
   const items: RailMenuItem[] = [
     {
       id: "open",

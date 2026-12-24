@@ -2636,7 +2636,7 @@
         },
         {
           "file": "internal/runtime/web_entry.go",
-          "symbol": "piggyWebAPITS"
+          "symbol": "roamWebAPITS"
         }
       ],
       "unitTests": [

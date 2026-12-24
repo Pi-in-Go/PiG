@@ -58,9 +58,9 @@ func TestThingsLegacyImportLeavesJSONUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListThings: %v", err)
 	}
-	// 2 imported legacy things + 2 OneThing singletons ("This device", "Backup").
-	if len(list) != 4 {
-		t.Fatalf("expected 4 things (2 imported + This device + Backup), got %d: %+v", len(list), list)
+	// 2 imported legacy things + the 11 seeded in Global.
+	if len(list) != 13 {
+		t.Fatalf("expected 13 things (2 imported + 11 in Global), got %d: %+v", len(list), list)
 	}
 	foundPinned := false
 	for _, item := range list {

@@ -5,24 +5,24 @@
 import { createTestDOM } from "../dom_test_helper.mjs";
 
 const counters = { created: 0, inserted: 0, removed: 0, text: 0, attrs: 0 };
-let patched = false;
 
 /** Installs a fresh test DOM whose nodes also count insertions, text appends and attribute/child mutations. */
 export function installDOM() {
 	const doc = createTestDOM();
+	doc.createElementNS ??= (_ns, tag) => doc.createElement(tag);
 	const elementProto = Object.getPrototypeOf(doc.createElement("div"));
 	const textProto = Object.getPrototypeOf(doc.createTextNode(""));
-	if (!patched) {
-		patched = true;
-		const origInsertBefore = elementProto.insertBefore;
+	if (!elementProto.countsOperations) {
+		elementProto.countsOperations = true;
+		const insertBefore = elementProto.insertBefore;
 		elementProto.insertBefore = function (node, ref) {
 			if (ref && node !== ref) counters.inserted++;
-			return origInsertBefore.call(this, node, ref);
+			return insertBefore.call(this, node, ref);
 		};
-		const origAppendData = textProto.appendData;
+		const appendData = textProto.appendData;
 		textProto.appendData = function (data) {
 			counters.text++;
-			return origAppendData.call(this, data);
+			return appendData.call(this, data);
 		};
 		const wrap = (name, count) => {
 			const original = elementProto[name];

@@ -13,6 +13,8 @@
 // - POST /api/providers/oauth/start      (providers_oauth_api.go)
 // - GET/DELETE /api/providers/oauth/attempts/{id}
 // - POST /api/providers/oauth/attempts/{id}/answer
+// - GET  /api/providers/setup          (providers_setup_api.go)
+// - POST /api/providers/setup/<change> (providers_setup_api.go)
 // - GET  /api/p4/providers/offers        (slice8_api.go:380)
 // - GET  /api/models                     (server.go:809)
 // - GET/POST/DELETE /api/secrets         (server.go:1820)
@@ -29,8 +31,11 @@ import type {
   OAuthProviderFlow,
   PreferencesDoc,
   PreferencesViewsResponse,
+  ProviderChange,
   ProviderOffersResponse,
   ProviderRows,
+  ProviderSetup,
+  ProviderSetups,
   ProviderSlot,
   ProvidersConfigResponse,
   SecretMeta,
@@ -60,6 +65,10 @@ export interface AuthProvidersApi {
   getOAuthAttempt(attemptId: string): Promise<SignInAttempt>;
   answerOAuthPrompt(attemptId: string, promptId: string, value: string): Promise<SignInAttempt>;
   cancelOAuthAttempt(attemptId: string): Promise<{ ok: boolean; cancelled: boolean; attempt: string; status: string }>;
+  fetchProviderSetups(): Promise<ProviderSetups>;
+  changeProvider(change: ProviderChange, body: Readonly<Record<string, unknown>>): Promise<ProviderSetup | null>;
+  /** The key and the headers that read a variable or run a command, as their texts. */
+  fetchProviderValues(provider: string): Promise<{ readonly key?: string; readonly headers: Readonly<Record<string, string>> }>;
   fetchProviderOffers(query?: string, level?: string): Promise<ProviderOffersResponse>;
   fetchModels(): Promise<{ models: readonly ServerModelOption[]; count: number; defaultModel: string }>;
   listSecrets(): Promise<{ secrets: readonly SecretMeta[]; backend: string; count: number }>;
@@ -205,6 +214,24 @@ export function createAuthProvidersApi(shell: ShellLike): AuthProvidersApi {
         { method: "DELETE" },
       );
     },
+    async fetchProviderSetups() {
+      const res = await call<Partial<ProviderSetups>>("/api/providers/setup");
+      return {
+        providers: Array.isArray(res?.providers) ? res.providers : [],
+        apis: Array.isArray(res?.apis) ? res.apis : [],
+      };
+    },
+    async changeProvider(change, body) {
+      const res = await call<{ provider?: ProviderSetup | null }>(`/api/providers/setup/${change}`, jsonRequest("POST", body));
+      return res?.provider ?? null;
+    },
+    async fetchProviderValues(provider) {
+      const res = await call<{ key?: string; headers?: Record<string, string> | null }>(
+        "/api/providers/setup/values",
+        jsonRequest("POST", { provider }),
+      );
+      return { key: res?.key || undefined, headers: res?.headers ?? {} };
+    },
     fetchProviderOffers(query = "", level = "") {
       const params = new URLSearchParams();
       if (query) params.set("q", query);
@@ -244,6 +271,7 @@ export function createAuthProvidersApi(shell: ShellLike): AuthProvidersApi {
       return call<PreferencesDoc>("/api/preferences");
     },
     updatePreferences(patch) {
+      if (shell?.updatePreferences) return shell.updatePreferences(patch);
       return call<PreferencesDoc>("/api/preferences", jsonRequest("PUT", patch));
     },
     getPreferencesViews() {

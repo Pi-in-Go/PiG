@@ -5,7 +5,7 @@
 import {
   escapeHtml,
   type PendingRequest,
-  type PiggyShell,
+  type PiGRoamShell,
   type ShellState,
   type ToolCallItem,
 } from "@pig-roam/app/v1/web";
@@ -283,7 +283,7 @@ function renderToolCard(tool: ToolCallItem, key: string, store: DshStore): HTMLE
 
 function renderTakeoverCard(
   req: PendingRequest,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: DshStore
 ): HTMLElement {
   const wrap = document.createElement("div");
@@ -414,7 +414,7 @@ function renderTakeoverCard(
 }
 
 function renderComposer(
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: DshStore,
   isHero: boolean
@@ -1356,7 +1356,7 @@ function renderTrajectoryView(
 
 export function renderConversation(
   el: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: DshStore,
   isDrawer: boolean

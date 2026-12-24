@@ -1,6 +1,6 @@
 // Command Palette, Settings screen (all tabs), Toasts, and web-honourable keyboard shortcuts.
 
-import { escapeHtml, type PiggyShell, type SessionInfo } from "@pig-roam/app/v1/web";
+import { escapeHtml, type PiGRoamShell, type SessionInfo } from "@pig-roam/app/v1/web";
 import { iconSvg } from "./icons";
 import { addFileSelectionToContext, cycleThinkingLevel } from "./session";
 import type { OpenCodeStore, SettingsTab, TabLayout } from "./state";
@@ -17,7 +17,7 @@ export interface PaletteEntry {
 
 export function renderCommandPalette(
   host: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore,
   onOpenSession: (s: SessionInfo) => void,
   onNewSession: () => void
@@ -325,7 +325,7 @@ export function renderCommandPalette(
   queueMicrotask(() => input.focus());
 }
 
-export function renderModelDialog(host: HTMLElement, shell: PiggyShell, store: OpenCodeStore): void {
+export function renderModelDialog(host: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void {
   const ui = store.get();
   if (!ui.modelDialogOpen) return;
   const st = shell.getState();
@@ -439,7 +439,7 @@ export function renderModelDialog(host: HTMLElement, shell: PiggyShell, store: O
   queueMicrotask(() => input.focus());
 }
 
-export function renderProjectPickerDialog(host: HTMLElement, shell: PiggyShell, store: OpenCodeStore): void {
+export function renderProjectPickerDialog(host: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void {
   const ui = store.get();
   if (!ui.projectPickerOpen) return;
   const st = shell.getState();
@@ -523,7 +523,7 @@ export function renderProjectPickerDialog(host: HTMLElement, shell: PiggyShell, 
   queueMicrotask(() => inp.focus());
 }
 
-export function renderConnectProviderDialog(host: HTMLElement, shell: PiggyShell, store: OpenCodeStore): void {
+export function renderConnectProviderDialog(host: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void {
   const ui = store.get();
   if (!ui.connectDialogOpen) return;
 
@@ -652,7 +652,7 @@ function makeSwitchRow(
 
 export function renderSettingsScreen(
   host: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore
 ): void {
   const st = shell.getState();
@@ -1193,7 +1193,7 @@ export function renderToasts(host: HTMLElement, store: OpenCodeStore): void {
 }
 
 export function attachKeybinds(
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore,
   onNewSession: () => void
 ): () => void {

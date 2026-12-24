@@ -10,7 +10,6 @@ import (
 
 func TestParseDesktopConfig(t *testing.T) {
 	t.Setenv("PIG_ROAM_ISOLATED_ROOT", "")
-	t.Setenv("PIGGY_ISOLATED_ROOT", "")
 
 	t.Run("defaults", func(t *testing.T) {
 		cfg, err := parseDesktopConfig(nil)
@@ -61,19 +60,6 @@ func TestParseDesktopConfig(t *testing.T) {
 		}
 		if shouldRequestSingleInstanceLock(cfg) {
 			t.Fatalf("expected explicit data-dir to skip single instance lock")
-		}
-	})
-
-	t.Run("legacy PIGGY_ISOLATED_ROOT fallback", func(t *testing.T) {
-		tmp := t.TempDir()
-		t.Setenv("PIG_ROAM_ISOLATED_ROOT", "")
-		t.Setenv("PIGGY_ISOLATED_ROOT", tmp)
-		cfg, err := parseDesktopConfig(nil)
-		if err != nil {
-			t.Fatalf("parseDesktopConfig: %v", err)
-		}
-		if cfg.IsolatedRoot != filepath.Clean(tmp) {
-			t.Fatalf("got IsolatedRoot %q, want %q", cfg.IsolatedRoot, filepath.Clean(tmp))
 		}
 	})
 

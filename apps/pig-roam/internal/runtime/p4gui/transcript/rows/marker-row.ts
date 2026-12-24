@@ -1,9 +1,10 @@
 // Port of apps/p4/plugins/transcript/rows/marker-row.tsx
 // Renders context/run boundary markers: compaction/compacted, handoff, reset, branch, retry, error, stopped, and custom.
 
+import { createIcon } from "../icon.ts";
 import { type MarkerKind, type MarkerOptions, msg } from "../types.ts";
 
-const MARKER_GLYPHS: Record<MarkerKind, string> = {
+const MARKER_GLYPHS: Partial<Record<MarkerKind, string>> = {
 	compacted: "⇄",
 	compaction: "⇄",
 	handoff: "↗",
@@ -11,7 +12,6 @@ const MARKER_GLYPHS: Record<MarkerKind, string> = {
 	branch: "⑂",
 	retry: "↻",
 	error: "⚠",
-	stopped: "■",
 	custom: "•",
 };
 
@@ -67,9 +67,13 @@ export function renderMarkerRow(marks: MarkerKind, active = false, opts?: Marker
 
 	const label = document.createElement("span");
 	label.className = "pg-tr-marker-label";
-	const icon = document.createElement("span");
-	icon.setAttribute("aria-hidden", "true");
-	icon.textContent = MARKER_GLYPHS[marks] ?? "•";
+	let icon: Element;
+	if (marks === "stopped") icon = createIcon("stopped");
+	else {
+		icon = document.createElement("span");
+		icon.setAttribute("aria-hidden", "true");
+		icon.textContent = MARKER_GLYPHS[marks] ?? "•";
+	}
 	const text = document.createElement("span");
 	text.dataset.markerText = "";
 	text.textContent = defaultMarkerText(marks, active, opts);

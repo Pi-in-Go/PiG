@@ -2,7 +2,7 @@
 // all tool card variants, composer with docks (permission, question, elicitation), mentions & slash popover,
 // model/agent/variant chips, attachments affordances, right side panel & bottom terminal pane.
 
-import { escapeHtml, type ChatMessage, type PiggyShell } from "@pig-roam/app/v1/web";
+import { escapeHtml, type ChatMessage, type PiGRoamShell } from "@pig-roam/app/v1/web";
 import { highlightCodeBlock, highlightCodeLine, highlightDiffPair } from "./highlight";
 import { fileTypeIconSvg, iconSvg } from "./icons";
 import type { OpenCodeStore, OpenCodeUIState } from "./state";
@@ -383,7 +383,7 @@ function renderGroupedToolCalls(calls: ToolCallItem[], store: OpenCodeStore): HT
   return nodes;
 }
 export async function uploadFilesToComposer(
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore,
   files: FileList | File[]
 ): Promise<void> {
@@ -434,7 +434,7 @@ export async function uploadFilesToComposer(
   }
 }
 
-export function addFileSelectionToContext(shell: PiggyShell, store: OpenCodeStore): boolean {
+export function addFileSelectionToContext(shell: PiGRoamShell, store: OpenCodeStore): boolean {
   const st = shell.getState();
   const selText = (window.getSelection()?.toString() || "").trim();
   const activeFile = st.selectedFile || "";
@@ -453,7 +453,7 @@ export function addFileSelectionToContext(shell: PiggyShell, store: OpenCodeStor
 
 export function renderComposer(
   host: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore,
   onAfterSend?: () => void
 ): void {
@@ -1040,7 +1040,7 @@ export function renderComposer(
   host.appendChild(box);
 }
 
-export async function cycleThinkingLevel(shell: PiggyShell, store: OpenCodeStore): Promise<void> {
+export async function cycleThinkingLevel(shell: PiGRoamShell, store: OpenCodeStore): Promise<void> {
   const st = shell.getState();
   const levels = Array.isArray(st.thinkingLevels) ? st.thinkingLevels : [];
   if (levels.length === 0 || typeof shell.setThinkingLevel !== "function") return;
@@ -1056,9 +1056,9 @@ export async function cycleThinkingLevel(shell: PiggyShell, store: OpenCodeStore
 
 export function renderSessionScreen(
   host: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore,
-  termCtrl?: { isSupported(): boolean; mount(host: HTMLElement, shell: PiggyShell, store: OpenCodeStore): void }
+  termCtrl?: { isSupported(): boolean; mount(host: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void }
 ): void {
   const st = shell.getState();
   const ui = store.get();

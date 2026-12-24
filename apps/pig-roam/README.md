@@ -15,22 +15,51 @@
 
 ---
 
-**PiG Roam** (`github.com/Pi-in-Go/PiG/apps/pig-roam`) is a single Go codebase living in the [PiG](https://github.com/Pi-in-Go/PiG) monorepo. It runs as a standalone web UI, a responsive mobile web UI, an iOS/Android app, and a native desktop app (macOS, Windows, Linux via WebView) on top of PiG's `chord`, `durable`, `coding`, `ai`, and `env` packages, localized across `en`, `de`, `ja`, `zh`, `ko`, `es`, and `fr`.
+PiG Roam puts your coding agents in one window: start a session, watch it work, answer it, and pick it up again from another screen. It runs on your computer. Open it as a desktop app, in a browser, or from your phone on the same network.
 
-State and config live isolated under `$PIG_ROAM_HOME` (fallback `$PIGGY_HOME`) or `~/.pig-roam`. To import portable state from upstream or legacy installs without executing code, run `pig-roam eat <p4|pi-roam|piggy|PATH>`.
+It is the Go version of [Pi Roam](https://github.com/earendil-works/pi) and works with the [`pig`](https://pi-in-go.dev) agent.
 
-## Quick start
+## Install
+
+**macOS and Linux** (also Android in Termux):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Pi-in-Go/PiG/main/apps/pig-roam/install.sh | sh
+```
+
+**Windows:** download `pig-roam-<version>-windows-amd64-setup.exe` (or `arm64`) from the [releases page](https://github.com/Pi-in-Go/PiG/releases?q=apps%2Fpig-roam) and run it.
+
+You need nothing else first. PiG Roam runs on Node.js and the `pig` agent. The installer fetches each one only when your computer does not have it. Every download is checked before it is used, and nothing needs administrator rights.
+
+## Start
+
+Open **PiG Roam** from your applications, or run:
+
+```sh
+pig-roam
+```
+
+Then pick a model provider, sign in or paste a key, and choose **Coding** to start a session.
+
+On a server without a screen, `pig-roam start` runs it in the background and prints a link to open in a browser.
+
+## Guides
+
+- [Using PiG Roam](docs/guide.md): sign-in, phones and other computers, updating, your data, and what to do when something is wrong
+- [Plugins](docs/plugins.md) and [writing your own](docs/plugin-authoring.md)
+- [Skins](docs/skin-shell-api.md)
+- [How it differs from Pi Roam](docs/parity/DIVERGENCES.md)
+
+## Build from source
+
+You need this only to change PiG Roam itself. It takes Go 1.27 or newer.
 
 ```sh
 GOWORK=off go build -o dist/pig-roam-cli ./cmd/pig-roam
-./dist/pig-roam-cli
-```
-
-For the native desktop shell (`PiGRoam.app` / `pig-roam`):
-
-```sh
 GOWORK=off go -C cmd/pig-roam-desktop build -o ../../dist/pig-roam .
 ```
+
+The first is the server and command, the second also opens the desktop window. [Releasing](docs/RELEASING.md) describes the packages.
 
 ## Layout
 

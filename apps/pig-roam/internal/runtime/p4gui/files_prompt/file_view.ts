@@ -1,6 +1,7 @@
 // Ports of apps/p4/plugins/files/{file-view,file-preview,file-pane}.tsx
 
 import { renderHeldPart, renderSpot } from "./answer.ts";
+import { icon } from "./icons.ts";
 import { filesMessages } from "./messages.ts";
 import {
   baseNameOf,
@@ -64,11 +65,11 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
 
   const card = el("div", "pfp-file-card");
   const head = el("div", "pfp-file-card-head");
-  const icon = el("span", "pfp-file-icon", "📄");
-  icon.setAttribute("aria-hidden", "true");
-
   const meta = el("div", "pfp-file-meta");
-  meta.append(el("span", "pfp-file-title", entry.name), el("span", "pfp-file-desc", formatSize(entry.size)));
+  const title = el("span", "pfp-file-title", entry.name);
+  // In the File pane the name stands above the file.
+  title.hidden = place === "pane";
+  meta.append(title, el("span", "pfp-file-desc", formatSize(entry.size)));
 
   const actions = el("div", "pfp-file-actions");
   const media = el("div", expanded ? "pfp-file-media pfp-file-media-expanded" : "pfp-file-media");
@@ -76,7 +77,7 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
   const errLine = el("p", "pfp-error");
   errLine.setAttribute("role", "alert");
 
-  const dl = btn(filesMessages.download, "pfp-btn pfp-btn-secondary", async () => {
+  const dl = btn("", "pfp-btn pfp-btn-ghost pfp-btn-icon", async () => {
     if (download) return;
     download = new AbortController();
     const { signal } = download;
@@ -113,48 +114,62 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
       dl.disabled = false;
     }
   });
+  dl.append(icon("download"));
+  dl.title = filesMessages.download;
   dl.setAttribute("aria-label", filesMessages.downloadFile(entry.name));
   dl.setAttribute("data-files-download", "");
 
-  const syncHeader = () => {
-    const parts: Node[] = [];
-    if (viewers.length >= 2) {
-      const seg = el("div", "pfp-segmented");
-      seg.setAttribute("role", "tablist");
-      seg.setAttribute("aria-label", filesMessages.viewers);
-      for (const each of viewers) {
-        const active = each.viewer === chosen;
-        const tab = btn(each.title, active ? "pfp-seg-btn pfp-seg-active" : "pfp-seg-btn", () => {
-          if (chosen === each.viewer) return;
-          chosen = each.viewer;
-          syncHeader();
-          mountViewer();
-        });
-        tab.setAttribute("role", "tab");
-        tab.setAttribute("aria-selected", active ? "true" : "false");
-        tab.setAttribute("data-files-viewer", each.viewer);
-        parts.push(tab);
-      }
-      seg.append(...parts);
-      parts.length = 0;
-      parts.push(seg);
-    }
-
-    parts.push(dl);
-
-    if (place === "inline") {
-      const toggle = btn(expanded ? filesMessages.showLess : filesMessages.showMore, "pfp-btn pfp-btn-ghost", () => {
-        expanded = !expanded;
-        media.className = expanded ? "pfp-file-media pfp-file-media-expanded" : "pfp-file-media";
-        toggle.textContent = expanded ? filesMessages.showLess : filesMessages.showMore;
-        toggle.setAttribute("data-files-expand", String(expanded));
+  if (viewers.length >= 2) {
+    const seg = el("div", "pfp-segmented");
+    seg.setAttribute("role", "tablist");
+    seg.setAttribute("aria-label", filesMessages.viewers);
+    const tabs = viewers.map((each, index) => {
+      const tab = btn(each.title, "pfp-seg-btn", () => {
+        if (chosen === each.viewer) return;
+        chosen = each.viewer;
+        syncTabs();
+        mountViewer();
       });
-      toggle.setAttribute("data-files-expand", expanded ? "true" : "false");
-      parts.push(toggle);
-    }
-
-    replaceAll(actions, ...parts);
-  };
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("data-files-viewer", each.viewer);
+      tab.addEventListener("keydown", (event) => {
+        let next: number;
+        switch (event.key) {
+          case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
+          case "ArrowRight": next = (index + 1) % tabs.length; break;
+          case "Home": next = 0; break;
+          case "End": next = tabs.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        tabs[next]!.focus();
+        tabs[next]!.click();
+      });
+      return tab;
+    });
+    const syncTabs = () => {
+      tabs.forEach((tab, index) => {
+        const active = viewers[index]!.viewer === chosen;
+        tab.tabIndex = active ? 0 : -1;
+        tab.classList.toggle("pfp-seg-active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+    };
+    syncTabs();
+    seg.append(...tabs);
+    actions.append(seg);
+  }
+  actions.append(dl);
+  if (place === "inline") {
+    const toggle = btn(filesMessages.showMore, "pfp-btn pfp-btn-ghost", () => {
+      expanded = !expanded;
+      media.className = expanded ? "pfp-file-media pfp-file-media-expanded" : "pfp-file-media";
+      toggle.textContent = expanded ? filesMessages.showLess : filesMessages.showMore;
+      toggle.setAttribute("data-files-expand", String(expanded));
+    });
+    toggle.setAttribute("data-files-expand", "false");
+    actions.append(toggle);
+  }
 
   const applyStatus = (next: ViewerStatus) => {
     card.setAttribute(
@@ -186,12 +201,14 @@ export function renderFileView(container: HTMLElement, opts: FileViewOptions): (
   };
 
   errLine.hidden = true;
-  head.append(icon, meta, actions);
-  card.append(head, statusBar, media);
+  if (place === "inline") head.append(icon("file"));
+  head.append(meta, actions);
+  // The File pane keeps a file's facts at its foot, as upstream's; a card in the chat leads with them.
+  if (place === "pane") card.append(media, statusBar, head);
+  else card.append(head, statusBar, media);
   root.append(card, errLine);
   replaceAll(container, root);
 
-  syncHeader();
   mountViewer();
 
   return () => {
@@ -237,6 +254,9 @@ export interface FilePaneOptions {
   readonly registry?: ViewerRegistry;
   readonly onOpenFolder?: (folderPath: string) => void;
   readonly onDownloadUrl?: (url: string) => void;
+  readonly onClose?: () => void;
+  /** Without the line of the file's name, where a tab says it. */
+  readonly bare?: boolean;
 }
 
 export function renderFilePane(container: HTMLElement, opts: FilePaneOptions): () => void {
@@ -248,9 +268,20 @@ export function renderFilePane(container: HTMLElement, opts: FilePaneOptions): (
   }
   const section = el("section", "pfp-pane");
   section.setAttribute("data-files-pane-file", opts.path);
+  const top = el("div", "pfp-file-top");
+  top.append(icon("file"), el("span", "pfp-entry-name", baseNameOf(opts.path)));
+  if (opts.onClose) {
+    const close = btn("", "pfp-btn pfp-btn-ghost pfp-btn-icon", opts.onClose);
+    close.append(icon("close"));
+    close.setAttribute("aria-label", filesMessages.closeFile(baseNameOf(opts.path)));
+    close.setAttribute("data-files-close", "");
+    top.append(close);
+  }
+  const body = el("div", "pfp-file-body");
+  section.append(...(opts.bare ? [] : [top]), body);
   replaceAll(container, section);
 
-  return renderHeldPart(section, opts.held, (files, target) =>
+  return renderHeldPart(body, opts.held, (files, target) =>
     renderSpot(target, files, opts.path!, (entry, spotTarget) => {
       if (entry.kind === "directory") {
         const note = el("div", "pfp-folder-note");

@@ -3,7 +3,13 @@
 // safe URL validation, and streaming last-block marking. Pure DOM node construction only.
 
 import { renderCodeOrMention, renderTextRun, type TextRun, tokenizeMentions } from "./answer-chips.ts";
+import { colorCode, leavePlain } from "./code_colors.ts";
+import { setIcon } from "./icon.ts";
 import { growText, sameData } from "./live.ts";
+import { columnMeasure, type MdBlock, type MdInline, type MdItem, parseBlocks, parseInline, plainText } from "./markdown_blocks.ts";
+import type { MdAttrs } from "./markdown_html.ts";
+import { copyFormulasAsTex, formula } from "./markdown_math.ts";
+import { textWidth } from "./text-width.ts";
 import { type AnswerMentionsContext, copyText, msg, safeUrl } from "./types.ts";
 
 export interface AnswerMarkdownOptions {
@@ -19,9 +25,6 @@ export interface MountedMarkdown {
 	readonly dispose: () => void;
 }
 
-const INLINE_RE = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|~~[^~]+~~|\[[^\]]+\]\([^)]+\))/g;
-const FENCE_END_RE = /^```\s*$/;
-
 /** The source lines of `raw`; only a complete line loses its carriage return. */
 function linesOf(raw: string): string[] {
 	const lines = raw.split("\n");
@@ -35,19 +38,21 @@ function linesOf(raw: string): string[] {
  * Mounts a CSP-strict Markdown answer renderer with live update support.
  *
  * Text that grows is parsed again only from its first unsettled block, and only the DOM that changed is touched. A
- * block is settled once a complete line follows it, because the grammar never looks further than that line.
+ * block is settled once the next one starts on complete lines, because the grammar never looks back past a block.
  */
 export function createAnswerMarkdown(opts: AnswerMarkdownOptions): MountedMarkdown {
 	const root = document.createElement("div");
-	root.className = "pg-tr-md";
+	root.className = "pg-tr-md roam-prose";
+	root.setAttribute("data-transcript-markdown", "");
 	root.dataset.answerMarkdown = "";
+	root.addEventListener("copy", copyFormulasAsTex);
 	const shown: MountedBlock[] = [];
 	let text = "";
 	/** Blocks before this one are settled; `tailStart` is where the source of the rest starts. */
 	let settled = 0;
 	let tailStart = 0;
 	/** The open fence at the end of the text: its complete lines, and where its last, incomplete line starts. */
-	let fence: { lang: string; code: string; from: number } | undefined;
+	let fence: { lang: string; code: string; from: number; closes: RegExp } | undefined;
 	let marked: HTMLElement | undefined;
 
 	const show = (at: number, block: MdBlock) => {
@@ -68,7 +73,8 @@ export function createAnswerMarkdown(opts: AnswerMarkdownOptions): MountedMarkdo
 	const growFence = (next: string): boolean => {
 		if (!fence) return false;
 		const lines = linesOf(next.slice(fence.from));
-		if (lines.some((line) => FENCE_END_RE.test(line))) return false;
+		const { closes } = fence;
+		if (lines.some((line) => closes.test(line))) return false;
 		const last = lines.pop()!;
 		if (lines.length > 0) fence.code += `${lines.join("\n")}\n`;
 		fence.from = next.length - last.length;
@@ -86,22 +92,30 @@ export function createAnswerMarkdown(opts: AnswerMarkdownOptions): MountedMarkdo
 			fence = undefined;
 			const raw = next.slice(tailStart);
 			const lines = linesOf(raw);
-			const blocks = splitBlocks(lines);
+			const blocks = parseBlocks(lines, "github");
 			for (let i = 0; i < blocks.length; i++) show(settled + i, blocks[i]!.block);
 			for (const gone of shown.splice(settled + blocks.length)) {
 				gone.dispose();
 				gone.el.remove();
 			}
-			let firstOpen = blocks.findIndex((each) => each.end >= lines.length - 1);
-			if (firstOpen < 0) firstOpen = blocks.length;
+			const isSettled = (at: number) => {
+				const after = blocks[at + 1];
+				// A table is one only with its second line.
+				return after !== undefined && after.start + (after.block.kind === "table" ? 1 : 0) < lines.length - 1;
+			};
+			let firstOpen = 0;
+			while (isSettled(firstOpen)) firstOpen++;
+			// One block of raw HTML may make several of these: they are read again together.
+			while (firstOpen > 0 && blocks[firstOpen]?.start === blocks[firstOpen - 1]!.start) firstOpen--;
 			const open = blocks[firstOpen];
 			settled += firstOpen;
-			let line = open?.start ?? lines.length - 1;
+			// With nothing shown the text is blank so far, or a comment that its next line may still be in.
+			let line = open?.start ?? 0;
 			while (line-- > 0) tailStart = next.indexOf("\n", tailStart) + 1;
-			if (open?.block.kind === "code" && open.end === lines.length && open.start < lines.length - 1 && !open.closed) {
+			if (open?.block.kind === "code" && open.fence?.indent === 0 && open.start < lines.length - 1) {
 				const last = lines.at(-1)!;
 				const code = open.block.code;
-				fence = { lang: open.block.lang, code: code.slice(0, code.length - last.length), from: next.length - last.length };
+				fence = { lang: open.block.lang, code: code.slice(0, code.length - last.length), from: next.length - last.length, closes: open.fence.closes };
 			}
 		}
 		root.dataset.writing = writing ? "true" : "false";
@@ -109,8 +123,17 @@ export function createAnswerMarkdown(opts: AnswerMarkdownOptions): MountedMarkdo
 		if (marked !== mark) {
 			delete marked?.dataset.streamingBlock;
 			if (mark) mark.dataset.streamingBlock = "true";
-			marked = mark;
 		}
+		// Code gets its colors once it is whole.
+		if (marked !== mark || !writing) {
+			for (const code of root.querySelectorAll<HTMLElement>("[data-plain-lang]")) {
+				if (mark?.contains(code)) continue;
+				const language = code.dataset.plainLang;
+				delete code.dataset.plainLang;
+				colorCode(code, code.textContent ?? "", { language });
+			}
+		}
+		marked = mark;
 	};
 
 	render(opts.text, Boolean(opts.writing));
@@ -124,113 +147,6 @@ export function createAnswerMarkdown(opts: AnswerMarkdownOptions): MountedMarkdo
 			for (const block of shown) block.dispose();
 		},
 	};
-}
-
-type MdBlock =
-	| { kind: "code"; lang: string; code: string }
-	| { kind: "heading"; level: number; text: string }
-	| { kind: "blockquote"; text: string }
-	| { kind: "list"; ordered: boolean; items: string[] }
-	| { kind: "table"; headers: string[]; rows: string[][] }
-	| { kind: "paragraph"; text: string };
-
-/** A block, the line it starts on, the line after it, and whether a fence was closed. */
-type ParsedBlock = { readonly block: MdBlock; readonly start: number; readonly end: number; readonly closed: boolean };
-
-function splitBlocks(lines: readonly string[]): ParsedBlock[] {
-	const out: ParsedBlock[] = [];
-	let i = 0;
-	let start = 0;
-	const push = (block: MdBlock, closed = true) => out.push({ block, start, end: i, closed });
-	while (i < lines.length) {
-		const line = lines[i]!;
-		if (!line.trim()) {
-			i++;
-			continue;
-		}
-		start = i;
-		// The info string may hold more than the language; a backtick in it makes the line inline code instead.
-		const fence = line.match(/^```\s*([^\s`]*)[^`]*$/);
-		if (fence) {
-			const lang = fence[1] ?? "";
-			const buf: string[] = [];
-			i++;
-			while (i < lines.length && !FENCE_END_RE.test(lines[i]!)) {
-				buf.push(lines[i]!);
-				i++;
-			}
-			const closed = i < lines.length;
-			if (closed) i++;
-			push({ kind: "code", lang, code: buf.join("\n") }, closed);
-			continue;
-		}
-		const heading = line.match(/^(#{1,6})\s+(.*)$/);
-		if (heading) {
-			i++;
-			push({ kind: "heading", level: heading[1]!.length, text: heading[2]! });
-			continue;
-		}
-		if (line.startsWith(">")) {
-			const buf: string[] = [];
-			while (i < lines.length && lines[i]!.startsWith(">")) {
-				buf.push(lines[i]!.replace(/^>\s?/, ""));
-				i++;
-			}
-			push({ kind: "blockquote", text: buf.join("\n") });
-			continue;
-		}
-		if (isTableHeader(lines, i)) {
-			const headers = parseTableRow(line);
-			i += 2;
-			const rows: string[][] = [];
-			while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim()) {
-				rows.push(parseTableRow(lines[i]!));
-				i++;
-			}
-			push({ kind: "table", headers, rows });
-			continue;
-		}
-		const ulMatch = line.match(/^\s*[-*+]\s+(.*)$/);
-		const olMatch = line.match(/^\s*\d+\.\s+(.*)$/);
-		if (ulMatch || olMatch) {
-			const ordered = Boolean(olMatch);
-			const re = ordered ? /^\s*\d+\.\s+(.*)$/ : /^\s*[-*+]\s+(.*)$/;
-			const items: string[] = [];
-			while (i < lines.length) {
-				const m = lines[i]!.match(re);
-				if (!m) break;
-				items.push(m[1]!);
-				i++;
-			}
-			push({ kind: "list", ordered, items });
-			continue;
-		}
-		// The first line always belongs to the paragraph, so a line no other block took cannot stop the parse.
-		const buf: string[] = [line];
-		i++;
-		while (i < lines.length && lines[i]!.trim() && !/^(```|#{1,6}\s|>|\s*[-*+]\s|\s*\d+\.\s)/.test(lines[i]!)) {
-			buf.push(lines[i]!);
-			i++;
-		}
-		push({ kind: "paragraph", text: buf.join("\n") });
-	}
-	return out;
-}
-
-function isTableHeader(lines: readonly string[], idx: number): boolean {
-	if (idx + 1 >= lines.length) return false;
-	const head = lines[idx]!;
-	const sep = lines[idx + 1]!;
-	return head.includes("|") && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(sep);
-}
-
-function parseTableRow(line: string): string[] {
-	return line
-		.trim()
-		.replace(/^\|/, "")
-		.replace(/\|$/, "")
-		.split("|")
-		.map((c) => c.trim());
 }
 
 interface MountedBlock {
@@ -249,7 +165,8 @@ function mountBlock(
 		case "code":
 			return mountCode(block, onCopy);
 		case "heading": {
-			const el = document.createElement(`h${Math.min(6, Math.max(1, block.level))}`);
+			// A heading of an answer stands below the page's own, as upstream.
+			const el = document.createElement(`h${Math.min(6, block.level + 1)}`);
 			const inline = mountInline(el, block.text, mentions);
 			return {
 				el,
@@ -261,53 +178,129 @@ function mountBlock(
 				dispose: inline.dispose,
 			};
 		}
-		case "blockquote":
+		case "hr":
+			return { el: document.createElement("hr"), update: (next) => next.kind === "hr", dispose() {} };
+		case "math":
+			return { el: formula(block.tex, "display"), update: (next) => next.kind === "math" && next.tex === block.tex, dispose() {} };
+		case "blockquote": {
+			const el = document.createElement("blockquote");
+			const inner = mountBlocks(el, mentions, onCopy);
+			inner.update(block.blocks);
+			return {
+				el,
+				update(next) {
+					if (next.kind !== "blockquote") return false;
+					inner.update(next.blocks);
+					return true;
+				},
+				dispose: inner.dispose,
+			};
+		}
 		case "paragraph": {
-			const el = document.createElement(block.kind === "paragraph" ? "p" : "blockquote");
+			const el = document.createElement("p");
 			const inline = mountInline(el, block.text, mentions);
 			return {
 				el,
 				update(next) {
-					if (next.kind !== block.kind) return false;
-					inline.update((next as typeof block).text);
+					if (next.kind !== "paragraph") return false;
+					inline.update(next.text);
 					return true;
 				},
 				dispose: inline.dispose,
 			};
 		}
+		case "run": {
+			const el = document.createElement("span");
+			const inline = mountInline(el, block.nodes, mentions);
+			return {
+				el,
+				update(next) {
+					if (next.kind !== "run") return false;
+					inline.update(next.nodes);
+					return true;
+				},
+				dispose: inline.dispose,
+			};
+		}
+		case "html": {
+			const heading = /^h([1-6])$/.exec(block.tag);
+			const inner = document.createElement(heading ? `h${Math.min(6, Number(heading[1]) + 1)}` : block.tag);
+			setAttributes(inner, block.attrs);
+			const blocks = mountBlocks(inner, mentions, onCopy);
+			blocks.update(block.blocks);
+			let el = inner;
+			if (block.tag === "table") {
+				el = document.createElement("div");
+				el.dataset.table = "";
+				el.appendChild(inner);
+			}
+			return {
+				el,
+				update(next) {
+					// What the reader opened stays so: an element's own attributes are set once.
+					if (next.kind !== "html" || next.tag !== block.tag || !sameData(next.attrs, block.attrs)) return false;
+					blocks.update(next.blocks);
+					return true;
+				},
+				dispose: blocks.dispose,
+			};
+		}
 		case "list": {
 			const el = document.createElement(block.ordered ? "ol" : "ul");
-			const items = mountChildren(el, "li", (li, item: string) => mountInline(li, item, mentions));
-			items.update(block.items);
+			const items = mountChildren(el, "li", (li, item: MdItem) => mountItem(li, item, mentions, onCopy));
+			const show = (next: typeof block) => {
+				if (next.start === 1) el.removeAttribute("start");
+				else el.setAttribute("start", String(next.start));
+				items.update(next.items);
+			};
+			show(block);
 			return {
 				el,
 				update(next) {
 					if (next.kind !== "list" || next.ordered !== block.ordered) return false;
-					items.update(next.items);
+					show(next);
 					return true;
 				},
 				dispose: items.dispose,
 			};
 		}
 		case "table": {
-			const el = document.createElement("table");
-			el.className = "pg-tr-md-table";
+			const el = document.createElement("div");
+			el.dataset.table = "";
+			const table = document.createElement("table");
 			const thead = document.createElement("thead");
+			const tbody = document.createElement("tbody");
+			const columns = measureColumns();
+			let measures = columns([block.headers, ...block.rows]);
 			const cells = (tag: "th" | "td") => (tr: HTMLElement, row: readonly string[]) => {
-				const mounted = mountChildren(tr, tag, (cell, text: string) => mountInline(cell, text, mentions));
+				const mounted = mountChildren(tr, tag, (cell, text: string, at) => {
+					if (measures[at]) cell.dataset.measure = measures[at];
+					const align = block.align[at];
+					if (align && align !== "start") cell.dataset.align = align;
+					return mountInline(cell, text, mentions);
+				});
 				mounted.update(row);
 				return mounted;
 			};
 			const head = mountChildren(thead, "tr", cells("th"));
 			head.update([block.headers]);
-			const tbody = document.createElement("tbody");
 			const rows = mountChildren(tbody, "tr", cells("td"));
 			rows.update(block.rows);
-			el.append(thead, tbody);
+			table.append(thead, tbody);
+			el.appendChild(table);
 			return {
 				el,
 				update(next) {
-					if (next.kind !== "table") return false;
+					if (next.kind !== "table" || !sameData(next.align, block.align)) return false;
+					const before = measures;
+					measures = columns([next.headers, ...next.rows]);
+					if (!sameData(before, measures)) {
+						for (const row of [...thead.children, ...tbody.children]) {
+							for (const [at, cell] of [...row.children].entries()) {
+								if (measures[at]) (cell as HTMLElement).dataset.measure = measures[at];
+							}
+						}
+					}
 					head.update([next.headers]);
 					rows.update(next.rows);
 					return true;
@@ -321,45 +314,131 @@ function mountBlock(
 	}
 }
 
+/** The attributes markdown_html.ts keeps; where words stand is the style sheet's. */
+function setAttributes(el: HTMLElement, attrs: MdAttrs): void {
+	for (const [name, value] of Object.entries(attrs)) {
+		if (name === "align") el.dataset.align = value === "right" ? "end" : value;
+		else el.setAttribute(name, value);
+	}
+}
+
+/** How each column of a table sets (`columnMeasure`). A cell is measured once. */
+function measureColumns(): (rows: readonly (readonly string[])[]) => string[] {
+	let known = new Map<string, number>();
+	return (rows) => {
+		// Only what the table still says is kept: an answer being written changes its last cell with every word.
+		const widths = new Map<string, number>();
+		const widest: number[] = [];
+		for (const row of rows) {
+			for (const [at, text] of row.entries()) {
+				const width = widths.get(text) ?? known.get(text) ?? textWidth(plainText(parseInline(text, "github")));
+				widths.set(text, width);
+				widest[at] = Math.max(widest[at] ?? 0, width);
+			}
+		}
+		known = widths;
+		return widest.map((width, at) => columnMeasure(at, width));
+	};
+}
+
+/** Keeps the blocks inside a quote or a list's item, after what else its element holds. */
+function mountBlocks(
+	parent: HTMLElement,
+	mentions: AnswerMentionsContext | undefined,
+	onCopy: ((text: string) => void) | undefined,
+): MountedPart<readonly MdBlock[]> {
+	const shown: MountedBlock[] = [];
+	return {
+		update(blocks) {
+			blocks.forEach((block, at) => {
+				const old = shown[at];
+				if (old?.update(block)) return;
+				const next = mountBlock(block, mentions, onCopy);
+				if (old) {
+					parent.insertBefore(next.el, old.el);
+					old.dispose();
+					old.el.remove();
+				} else parent.appendChild(next.el);
+				shown[at] = next;
+			});
+			for (const gone of shown.splice(blocks.length)) {
+				gone.dispose();
+				gone.el.remove();
+			}
+		},
+		dispose() {
+			for (const each of shown.splice(0)) each.dispose();
+		},
+	};
+}
+
+function mountItem(
+	li: HTMLElement,
+	item: MdItem,
+	mentions: AnswerMentionsContext | undefined,
+	onCopy: ((text: string) => void) | undefined,
+): MountedPart<MdItem> {
+	const blocks = mountBlocks(li, mentions, onCopy);
+	let box: HTMLInputElement | undefined;
+	const update = (next: MdItem) => {
+		if (next.checked === undefined) {
+			box?.remove();
+			box = undefined;
+			delete li.dataset.task;
+		} else {
+			if (!box) {
+				box = document.createElement("input");
+				box.type = "checkbox";
+				box.disabled = true;
+				li.insertBefore(box, li.firstChild);
+				li.dataset.task = "";
+			}
+			box.checked = next.checked;
+		}
+		blocks.update(next.blocks);
+	};
+	update(item);
+	return { update, dispose: blocks.dispose };
+}
+
 function mountCode(
 	block: Extract<MdBlock, { kind: "code" }>,
 	onCopy: ((text: string) => void) | undefined,
 ): MountedBlock {
 	let current = block;
 	const el = document.createElement("div");
-	el.className = "pg-tr-md-codeblock";
-	const head = document.createElement("div");
-	head.className = "pg-tr-md-codehead";
-	const lang = document.createElement("span");
-	lang.textContent = block.lang || "text";
+	el.dataset.code = "";
 	const copyBtn = document.createElement("button");
 	copyBtn.type = "button";
 	copyBtn.className = "pg-tr-btn";
+	const showCopy = (done: boolean) => setIcon(copyBtn, done ? "check" : "copy", done ? msg.copied : msg.copy);
 	copyBtn.dataset.copyCode = "";
-	copyBtn.textContent = msg.copy;
+	showCopy(false);
 	let copied = false;
 	copyBtn.addEventListener("click", () => {
 		copyText(current.code, onCopy);
 		copied = true;
-		copyBtn.textContent = msg.copied;
+		showCopy(true);
 	});
-	head.append(lang, copyBtn);
 	const pre = document.createElement("pre");
 	const code = document.createElement("code");
 	const text = document.createTextNode(block.code);
 	code.appendChild(text);
+	if (block.lang) code.dataset.plainLang = block.lang;
 	pre.appendChild(code);
-	el.append(head, pre);
+	el.append(pre, copyBtn);
 	return {
 		el,
 		update(next) {
 			if (next.kind !== "code") return false;
-			if (next.lang !== current.lang) lang.textContent = next.lang || "text";
 			if (next.code !== current.code) {
 				growText(text, next.code);
-				if (copied) copyBtn.textContent = msg.copy;
+				leavePlain(code);
+				if (text.parentNode !== code) code.replaceChildren(text);
+				if (copied) showCopy(false);
 				copied = false;
 			}
+			if (next.lang && (next.code !== current.code || next.lang !== current.lang)) code.dataset.plainLang = next.lang;
 			current = next;
 			return true;
 		},
@@ -376,7 +455,7 @@ interface MountedPart<T> {
 function mountChildren<T>(
 	parent: HTMLElement,
 	tag: "li" | "tr" | "th" | "td",
-	mount: (el: HTMLElement, value: T) => MountedPart<T>,
+	mount: (el: HTMLElement, value: T, at: number) => MountedPart<T>,
 ): MountedPart<readonly T[]> {
 	let shown: Array<{ el: HTMLElement; value: T; part: MountedPart<T> }> = [];
 	return {
@@ -386,7 +465,7 @@ function mountChildren<T>(
 				const old = shown[i];
 				if (!old) {
 					const el = document.createElement(tag);
-					shown.push({ el, value, part: mount(el, value) });
+					shown.push({ el, value, part: mount(el, value, i) });
 					parent.appendChild(el);
 				} else if (!sameData(old.value, value)) {
 					old.value = value;
@@ -405,51 +484,49 @@ function mountChildren<T>(
 	};
 }
 
-type InlinePart =
-	| TextRun
-	| { readonly kind: "code"; readonly text: string }
-	| { readonly kind: "strong" | "em" | "del"; readonly runs: readonly TextRun[] }
-	| { readonly kind: "link"; readonly label: string; readonly href: string };
+type InlinePart = TextRun | Exclude<MdInline, { kind: "text" }>;
 
-function parseInline(text: string, mentions: AnswerMentionsContext | undefined): InlinePart[] {
-	const out: InlinePart[] = [];
-	let last = 0;
-	for (const match of text.matchAll(INLINE_RE)) {
-		const token = match[0];
-		if (match.index > last) out.push(...tokenizeMentions(text.slice(last, match.index), mentions));
-		last = match.index + token.length;
-		if (token.startsWith("`")) out.push({ kind: "code", text: token.slice(1, -1) });
-		else if (token.startsWith("**")) out.push({ kind: "strong", runs: tokenizeMentions(token.slice(2, -2), mentions) });
-		else if (token.startsWith("*")) out.push({ kind: "em", runs: tokenizeMentions(token.slice(1, -1), mentions) });
-		else if (token.startsWith("~~")) out.push({ kind: "del", runs: tokenizeMentions(token.slice(2, -2), mentions) });
-		else {
-			const link = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-			if (!link) continue;
-			const href = safeUrl(link[2]!);
-			out.push(href ? { kind: "link", label: link[1]!, href } : { kind: "words", text: link[1]! });
-		}
-	}
-	if (last < text.length) out.push(...tokenizeMentions(text.slice(last), mentions));
-	return out;
+/** The words of `nodes` with their mentions and paths; a link that may not be followed is its words. */
+function partsOf(nodes: readonly MdInline[], mentions: AnswerMentionsContext | undefined): InlinePart[] {
+	return nodes.flatMap((node): InlinePart[] => {
+		if (node.kind === "text") return tokenizeMentions(node.text, mentions);
+		if (node.kind === "link" && !safeUrl(node.href)) return partsOf(node.children, mentions);
+		if (node.kind === "image" && !safeUrl(node.href)) return [{ kind: "words", text: node.alt }];
+		return [node];
+	});
 }
 
 function renderInline(part: InlinePart, mentions: AnswerMentionsContext | undefined, disposables: Array<() => void>): Node {
 	switch (part.kind) {
 		case "code":
 			return renderCodeOrMention(part.text, mentions, disposables);
+		case "break":
+			return document.createElement("br");
+		case "math":
+			return formula(part.tex, part.layout);
 		case "strong":
 		case "em":
 		case "del": {
 			const el = document.createElement(part.kind);
-			for (const run of part.runs) el.appendChild(renderTextRun(run, mentions, disposables));
+			for (const each of partsOf(part.children, mentions)) el.appendChild(renderInline(each, mentions, disposables));
 			return el;
 		}
-		case "link": {
+		case "html": {
+			const el = document.createElement(part.tag);
+			setAttributes(el, part.attrs);
+			for (const each of partsOf(part.children, mentions)) el.appendChild(renderInline(each, mentions, disposables));
+			return el;
+		}
+		case "link":
+		case "image": {
 			const a = document.createElement("a");
 			a.className = "pg-tr-md-link";
-			a.href = part.href;
+			a.href = safeUrl(part.href)!;
+			// A link opens beside the app, never in its place.
+			a.setAttribute("target", "_blank");
 			a.setAttribute("rel", "noreferrer noopener");
-			a.textContent = part.label;
+			const children: readonly MdInline[] = part.kind === "link" ? part.children : [{ kind: "text", text: part.alt || part.href }];
+			for (const each of partsOf(children, undefined)) a.appendChild(renderInline(each, undefined, disposables));
 			return a;
 		}
 		default:
@@ -460,9 +537,9 @@ function renderInline(part: InlinePart, mentions: AnswerMentionsContext | undefi
 /** Shows inline Markdown in `parent`: the parts before the first change keep their nodes, and words grow in place. */
 function mountInline(
 	parent: HTMLElement,
-	text: string,
+	source: string | readonly MdInline[],
 	mentions: AnswerMentionsContext | undefined,
-): MountedPart<string> {
+): MountedPart<string | readonly MdInline[]> {
 	let shown: Array<{ part: InlinePart; node: Node; disposables: Array<() => void> }> = [];
 	const drop = (from: number) => {
 		for (const { node, disposables } of shown.splice(from)) {
@@ -470,8 +547,8 @@ function mountInline(
 			parent.removeChild(node);
 		}
 	};
-	const update = (next: string) => {
-		const parts = parseInline(next, mentions);
+	const update = (next: string | readonly MdInline[]) => {
+		const parts = partsOf(typeof next === "string" ? parseInline(next, "github") : next, mentions);
 		let at = 0;
 		while (at < parts.length && at < shown.length && sameData(shown[at]!.part, parts[at])) at++;
 		const old = shown[at];
@@ -489,7 +566,7 @@ function mountInline(
 			shown.push({ part, node, disposables });
 		}
 	};
-	update(text);
+	update(source);
 	return {
 		update,
 		dispose() {

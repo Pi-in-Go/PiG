@@ -90,6 +90,11 @@ func TemplatesWatchTargets(ctx context.Context, at Where) ([]env.WatchTarget, er
 }
 
 func templateFoldersOf(ctx context.Context, fs env.ExecutionEnv, home, folder string) ([]templateFolder, error) {
+	// The folder PiG reads itself comes first: its template wins a name both have.
+	pigDir, err := fs.JoinPath(ctx, []string{folder, ".pig", "prompts"})
+	if err != nil {
+		return nil, err
+	}
 	projectDir, err := fs.JoinPath(ctx, []string{folder, ".pi", "prompts"})
 	if err != nil {
 		return nil, err
@@ -99,6 +104,7 @@ func templateFoldersOf(ctx context.Context, fs env.ExecutionEnv, home, folder st
 		return nil, err
 	}
 	return []templateFolder{
+		{path: pigDir, source: SourceProject},
 		{path: projectDir, source: SourceProject},
 		{path: userDir, source: SourceUser},
 	}, nil

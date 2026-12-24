@@ -36,7 +36,16 @@ export interface PagePart {
   readonly children?: readonly PagePart[];
 }
 
+/** Where a workspace's folder is, and the outermost folder holding it that opens: full paths, the links followed. */
+export interface FilesTop {
+  readonly folder: string;
+  readonly top: string;
+  readonly home: string;
+}
+
 export interface FilesClient {
+  /** None where the folders above the workspace's are not to be opened. */
+  top?(signal?: AbortSignal): Promise<FilesTop>;
   home(signal?: AbortSignal): Promise<string>;
   info(path: string, signal?: AbortSignal): Promise<FileEntry>;
   entries(path: string, after?: FilesCursor, signal?: AbortSignal): Promise<FilesPage>;
@@ -185,6 +194,8 @@ export interface PromptContextData {
   readonly skippedSkills?: readonly SkippedSkillEntry[];
   readonly skippedSkillCount?: number;
   readonly templates: readonly TemplateEntry[];
+  /** Files of a folder that is not trusted, which the agent does not load. */
+  readonly untrusted?: { readonly skills: readonly string[]; readonly templates: readonly string[] };
   readonly lockedSwitches?: Partial<Record<AgentsSourceKind | PromptSourceKind, boolean>>;
   readonly lockReason?: string;
 }
@@ -271,6 +282,16 @@ export function folderOf(path: string): string {
   const slash = path.lastIndexOf("/");
   if (slash <= 0) return path.startsWith("/") ? "/" : ".";
   return path.slice(0, slash);
+}
+
+/** Whether `path` is a full one (`/a`, `C:/a`), not one below a workspace's folder. */
+export const isFullPath = (path: string): boolean => /^(?:[A-Za-z]:)?\//.test(path);
+
+/** `path` as named below `folder` (`.` for the folder itself), unchanged when it isn't in it. */
+export function pathWithin(folder: string, path: string): string {
+  if (!folder || path === folder) return folder ? "." : path;
+  const lead = folder.endsWith("/") ? folder : `${folder}/`;
+  return path.startsWith(lead) ? path.slice(lead.length) : path;
 }
 
 export function baseNameOf(path: string): string {

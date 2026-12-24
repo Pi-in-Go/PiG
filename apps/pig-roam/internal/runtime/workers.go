@@ -32,10 +32,8 @@ const (
 	WorkerAPIEnvVar = "PIG_ROAM_CHORD_API_MODULE"
 	// WorkerWebAPIEnvVar passes the server's @pig-roam/app/v1/web module path to spawned workers.
 	WorkerWebAPIEnvVar = "PIG_ROAM_CHORD_WEB_API_MODULE"
-	// Legacy env var fallbacks kept for older supervisors/workers.
-	legacyWorkerEnvVar       = "PIGGY_CHORD_WORKER"
-	legacyWorkerAPIEnvVar    = "PIGGY_CHORD_API_MODULE"
-	legacyWorkerWebAPIEnvVar = "PIGGY_CHORD_WEB_API_MODULE"
+	// SessionHostFacet is the plugin part a session's worker loads.
+	SessionHostFacet = "worker"
 	// DefaultWorkerIdleTimeout is the idle shutdown duration for Chord session workers.
 	DefaultWorkerIdleTimeout = 5 * time.Minute
 )
@@ -72,7 +70,7 @@ func buildWorkerKinds(apiModulePath, webAPIModulePath string, checkAccess Sessio
 			Entry:    exe,
 			ExecArgv: []string{"_worker"},
 			Env:      env,
-			Facet:    "worker",
+			Facet:    SessionHostFacet,
 			Start: func(address contracts.Address, _ context.Context) (delta.JsonValue, error) {
 				sess, _ := address.Params.Value("session").(string)
 				return delta.JsonObjectOf(
@@ -146,11 +144,11 @@ func BuildWorkerFacets(rt *base.WorkerRuntime, bindings mentions.WorkerBindings,
 }
 
 // RunWorkerProcess runs the current process as a Chord worker host.
-// It resolves the API module path from args (`--api-module PATH`) or PIG_ROAM_CHORD_API_MODULE
-// (fallback PIGGY_CHORD_API_MODULE), then hands off to chordapp.StartWorker.
+// It resolves the API module path from args (`--api-module PATH`) or PIG_ROAM_CHORD_API_MODULE,
+// then hands off to chordapp.StartWorker.
 func RunWorkerProcess(args []string) int {
-	apiModulePath := envOrLegacy(WorkerAPIEnvVar, legacyWorkerAPIEnvVar)
-	webAPIModulePath := envOrLegacy(WorkerWebAPIEnvVar, legacyWorkerWebAPIEnvVar)
+	apiModulePath := strings.TrimSpace(os.Getenv(WorkerAPIEnvVar))
+	webAPIModulePath := strings.TrimSpace(os.Getenv(WorkerWebAPIEnvVar))
 
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
@@ -175,7 +173,7 @@ func RunWorkerProcess(args []string) int {
 		}
 		defer os.RemoveAll(tmpDir)
 		apiModulePath = tmpDir + string(os.PathSeparator) + "v1.mjs"
-		if err := os.WriteFile(apiModulePath, []byte(piggyAPIv1MJS), 0o644); err != nil {
+		if err := os.WriteFile(apiModulePath, []byte(roamAPIv1MJS), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "pig-roam worker: write fallback api module: %v\n", err)
 			return 1
 		}
@@ -183,12 +181,9 @@ func RunWorkerProcess(args []string) int {
 
 	modules := plugins.HostPackages{
 		"@pig-roam/app/v1": apiModulePath,
-		// Legacy compat alias for pre-rebrand plugins.
-		"@piggy/app/v1": apiModulePath,
 	}
 	if webAPIModulePath != "" {
 		modules["@pig-roam/app/v1/web"] = webAPIModulePath
-		modules["@piggy/app/v1/web"] = webAPIModulePath
 	}
 
 	chordapp.StartWorker(chordapp.WorkerOptions{

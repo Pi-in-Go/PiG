@@ -1,6 +1,6 @@
 # PORT_MAP
 
-Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
+Canonical upstream `earendil-works/pi` `apps/p4` to PiG Roam file parity map.
 
 - **Upstream pin:** `earendil-works/pi` `v1.10.0` (`23b38e60d3506a7fefc2b31db65e680f4d7a8350`)
 - **Scope:** Every non-test source file under `apps/p4/` at `v1.10.0` (`1,193` files, zero duplicates).
@@ -14,7 +14,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/bench/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/bench/apply.ts` | (benchmark harness; see DIVERGENCES.md) | n/a |
 | `apps/p4/bench/archive.ts` | (benchmark harness; see DIVERGENCES.md) | n/a |
@@ -63,7 +63,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/docs/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/docs/recipes/rc-counter/contract.ts` | (upstream documentation; see DIVERGENCES.md) | n/a |
 | `apps/p4/docs/recipes/rc-counter/messages.ts` | (upstream documentation; see DIVERGENCES.md) | n/a |
@@ -116,7 +116,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/auth/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/auth/contract.server.ts` | `internal/p4auth/contract_server.go` | ✅ |
 | `apps/p4/plugins/auth/contract.ts` | `internal/p4auth/contract.go` | ✅ |
@@ -131,7 +131,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/backup/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/backup/backup-settings.tsx` | `internal/runtime/plugins_p4_ops.go`, `internal/runtime/session_defaults_notes.go`, `internal/server/session_defaults_notes.go` | ✅ |
 | `apps/p4/plugins/backup/catch-up.ts` | `internal/backup/contract.go`, `internal/backup/server.go`, `internal/backup/store.go` | ✅ |
@@ -164,7 +164,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/chrome/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/chrome/account-menu.tsx` | `internal/runtime/plugins_p4.go` | ✅ |
 | `apps/p4/plugins/chrome/app-switcher.tsx` | `internal/runtime/p4gui/chrome_shell/app-switcher.ts`, `internal/runtime/p4_gui_chrome_shell.go` | ✅ |
@@ -205,11 +205,11 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/coding/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/coding/app-frame.tsx` | `internal/runtime/plugins_p4.go` | ✅ |
 | `apps/p4/plugins/coding/app-route.ts` | `internal/coding/app_route.go`, `internal/runtime/web_entry.go` | ✅ |
-| `apps/p4/plugins/coding/area-grid.ts` | `internal/coding/area_grid.go`, `internal/coding/panetree.go` | ✅ |
+| `apps/p4/plugins/coding/area-grid.ts` | `internal/coding/area_grid.go`, `internal/coding/panetree.go`, `internal/runtime/p4gui/chrome_shell/area-grid.ts` | ✅ |
 | `apps/p4/plugins/coding/area-moves.ts` | `internal/coding/area_moves.go` | ✅ |
 | `apps/p4/plugins/coding/coding-app.tsx` | `internal/runtime/p4gui/coding/coding-app.ts`, `internal/runtime/p4_gui_coding.go`, `internal/runtime/plugins_p4.go` | 🟡 |
 | `apps/p4/plugins/coding/contract.ts` | `internal/coding/contract.go`, `internal/runtime/coding_projects.go`, `internal/server/coding_projects.go` | ✅ |
@@ -259,7 +259,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/control/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/control/agent-contract.ts` | `internal/control/agent_contract.go` | ✅ |
 | `apps/p4/plugins/control/agent-plugins.ts` | `internal/control/agent_plugins.go` | ✅ |
@@ -277,7 +277,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/environments/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/environments/contract.server.ts` | `internal/harness/environments/environments.go` | ✅ |
 | `apps/p4/plugins/environments/contract.ts` | `internal/harness/environments/environments.go`, `internal/runtime/plugins_p4_platform.go` | ✅ |
@@ -300,7 +300,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/files/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/files/answer.tsx` | `internal/runtime/p4gui/files_prompt/answer.ts`, `internal/runtime/p4_gui_files_prompt.go` | ✅ |
 | `apps/p4/plugins/files/attach.tsx` | `internal/runtime/p4gui/files_prompt/attach.ts`, `internal/runtime/p4_gui_files_prompt.go` | ✅ |
@@ -356,7 +356,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/harness/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/harness/again-when.ts` | `internal/harness/parts_helpers.go` | ✅ |
 | `apps/p4/plugins/harness/agent-make.ts` | `internal/p4harness/agent_make.go` | ✅ |
@@ -400,7 +400,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/home/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/home/about-radius.tsx` | (not applicable / host-provided; see DIVERGENCES.md) | n/a |
 | `apps/p4/plugins/home/contract.ts` | `internal/home/contract.go` | ✅ |
@@ -412,13 +412,13 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/host-bridge/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/host-bridge/controls.ts` | `internal/hostbridge/controls.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
 | `apps/p4/plugins/host-bridge/frames.ts` | `internal/runtime/plugins_p4_workspace.go` | ✅ |
-| `apps/p4/plugins/host-bridge/handshake.ts` | `cmd/piggy-desktop/host_bridge.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
+| `apps/p4/plugins/host-bridge/handshake.ts` | `cmd/pig-roam-desktop/host_bridge.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
 | `apps/p4/plugins/host-bridge/plugin.ts` | `internal/hostbridge/plugin.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
-| `apps/p4/plugins/host-bridge/route.ts` | `cmd/piggy-desktop/host_bridge.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
+| `apps/p4/plugins/host-bridge/route.ts` | `cmd/pig-roam-desktop/host_bridge.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
 | `apps/p4/plugins/host-bridge/safe-areas.ts` | `internal/hostbridge/safe_areas.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
 | `apps/p4/plugins/host-bridge/server.ts` | `internal/signin/link_page.go` | ✅ |
 | `apps/p4/plugins/host-bridge/signed-in.ts` | `internal/runtime/plugins_p4_workspace.go` | ✅ |
@@ -434,28 +434,28 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 | `apps/p4/plugins/host-bridge/spec/reference-window.ts` | `internal/hostbridge/reference_window.go` | ✅ |
 | `apps/p4/plugins/host-bridge/spec/schemas.ts` | `internal/hostbridge/schemas.go` | ✅ |
 | `apps/p4/plugins/host-bridge/spec/wire.ts` | `internal/hostbridge/wire.go` | ✅ |
-| `apps/p4/plugins/host-bridge/transport.ts` | `internal/hostbridge/transport.go`, `cmd/piggy-desktop/host_bridge.go`, `cmd/piggy-desktop/main.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
+| `apps/p4/plugins/host-bridge/transport.ts` | `internal/hostbridge/transport.go`, `cmd/pig-roam-desktop/host_bridge.go`, `cmd/pig-roam-desktop/main.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
 | `apps/p4/plugins/host-bridge/web.tsx` | `internal/runtime/p4gui/subagents_ops/host-bridge-panel.ts`, `internal/runtime/p4gui/subagents_ops/web.ts`, `internal/runtime/p4_gui_subagents_ops.go`, `internal/runtime/plugins_p4_workspace.go` | 🟡 |
 
 ## `apps/p4/plugins/layout/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/layout/contract.web.ts` | `internal/layout/contract_web.go` | ✅ |
 | `apps/p4/plugins/layout/grid-store.ts` | `internal/layout/grid_store.go` | ✅ |
 | `apps/p4/plugins/layout/messages.ts` | `internal/layout/messages.go` | ✅ |
 | `apps/p4/plugins/layout/pane-chips.tsx` | `internal/runtime/web_entry.go` | ✅ |
-| `apps/p4/plugins/layout/pane-drag.ts` | `internal/layout/pane_drag.go` | ✅ |
+| `apps/p4/plugins/layout/pane-drag.ts` | `internal/layout/pane_drag.go`, `internal/runtime/p4gui/chrome_shell/pane-grid.ts` | ✅ |
 | `apps/p4/plugins/layout/pane-layout.tsx` | `internal/runtime/plugins_p4.go` | ✅ |
-| `apps/p4/plugins/layout/pane-splits.tsx` | `internal/runtime/p4gui/chrome_shell/pane-splits.ts`, `internal/runtime/p4_gui_chrome_shell.go`, `internal/runtime/web_entry.go` | ✅ |
+| `apps/p4/plugins/layout/pane-splits.tsx` | `internal/runtime/p4gui/chrome_shell/pane-splits.ts`, `internal/runtime/p4gui/chrome_shell/pane-grid.ts`, `internal/runtime/p4_gui_chrome_shell.go`, `internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/layout/plugin.ts` | `internal/layout/plugin.go` | ✅ |
-| `apps/p4/plugins/layout/tab-bar.tsx` | `internal/runtime/web_entry.go` | ✅ |
+| `apps/p4/plugins/layout/tab-bar.tsx` | `internal/runtime/p4gui/chrome_shell/pane-grid.ts`, `internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/layout/tree.ts` | `internal/layout/tree.go`, `internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/layout/web.tsx` | `internal/runtime/p4gui/chrome_shell/web.ts`, `internal/runtime/p4_gui_chrome_shell.go` | 🟡 |
 
 ## `apps/p4/plugins/login-import/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/login-import/contract.ts` | `internal/loginimport/contract.go` | ✅ |
 | `apps/p4/plugins/login-import/contract.web.ts` | `internal/runtime/p4gui/auth_providers/login_import.ts`, `internal/runtime/p4_gui_auth_providers.go`, `internal/loginimport/contract_web.go` | ✅ |
@@ -473,7 +473,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/mcp/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/mcp/code-mode-tools.ts` | `internal/mcp/code_mode_tools.go` | ✅ |
 | `apps/p4/plugins/mcp/command-line.ts` | `internal/mcp/command_line.go` | ✅ |
@@ -510,7 +510,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/mentions/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/mentions/contract.ts` | `internal/mentions/contract.go` | ✅ |
 | `apps/p4/plugins/mentions/contract.web.ts` | `internal/mentions/contract_web.go` | ✅ |
@@ -536,7 +536,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/notes/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/notes/contract.ts` | `internal/notes/contract.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
 | `apps/p4/plugins/notes/messages.ts` | `internal/p4core/plugin_notes_messages.go` | ✅ |
@@ -550,7 +550,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/preferences/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/preferences/contract.server.ts` | `internal/preferences/contract_server.go` | ✅ |
 | `apps/p4/plugins/preferences/contract.ts` | `internal/preferences/contract.go`, `internal/server/prompt_sources_preferences.go` | ✅ |
@@ -563,7 +563,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/prompt/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/prompt/agents-files-form.tsx` | `internal/runtime/p4gui/files_prompt/prompt_forms.ts`, `internal/runtime/p4_gui_files_prompt.go` | ✅ |
 | `apps/p4/plugins/prompt/agents-files-found.ts` | `internal/prompt/agents_files_found.go`, `internal/server/prompt_sources_preferences.go` | ✅ |
@@ -612,7 +612,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/providers/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/providers/contract.server.ts` | `internal/providers/contract_server.go`, `internal/runtime/providers_ops.go` | ✅ |
 | `apps/p4/plugins/providers/contract.ts` | `internal/p4providers/contract.go`, `internal/providers/contract.go`, `internal/providers/credential_sign_ins.go`, `internal/providers/server.go` | ✅ |
@@ -652,7 +652,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/radius/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/radius/account-machines.tsx` | (not applicable / host-provided; see DIVERGENCES.md) | n/a |
 | `apps/p4/plugins/radius/account-remote.tsx` | (not applicable / host-provided; see DIVERGENCES.md) | n/a |
@@ -705,7 +705,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/runner/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/runner/local-runner.ts` | `internal/runner/local_runner.go` | ✅ |
 | `apps/p4/plugins/runner/plugin.ts` | `internal/p4core/plugin_runner.go`, `internal/runtime/plugins_p4.go` | ✅ |
@@ -715,7 +715,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/secrets/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/secrets/contract.server.ts` | `internal/runtime/secrets_vault.go`, `internal/secrets/contract.go`, `internal/secrets/server.go` | ✅ |
 | `apps/p4/plugins/secrets/contract.ts` | `internal/secrets/plugin.go` | ✅ |
@@ -733,7 +733,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/sessions/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/sessions/agent-conversation.ts` | `internal/sessions/worker_conversation.go` | ✅ |
 | `apps/p4/plugins/sessions/agent-thing.ts` | `internal/sessions/server.go` | ✅ |
@@ -793,7 +793,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/shell-env/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/shell-env/contract.server.ts` | `internal/shellenv/contract_server.go` | ✅ |
 | `apps/p4/plugins/shell-env/env-watch.ts` | `internal/shellenv/env_watch.go` | ✅ |
@@ -804,7 +804,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/sign-in/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/sign-in/browser-label.ts` | `internal/signin/browser_label.go` | ✅ |
 | `apps/p4/plugins/sign-in/contract.server.ts` | `internal/signin/flow.go`, `internal/signin/providers.go`, `internal/signin/sign_ins.go` | ✅ |
@@ -826,7 +826,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/ssh/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/ssh/access.ts` | `internal/ssh/access.go` | ✅ |
 | `apps/p4/plugins/ssh/address-fields.tsx` | `internal/runtime/p4gui/mcp_ssh_backup/ssh-address-fields.ts`, `internal/runtime/p4_gui_mcp_ssh_backup.go` | ✅ |
@@ -863,7 +863,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/subagents/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/subagents/agent-list.tsx` | `internal/runtime/p4gui/subagents_ops/subagents-bar.ts`, `internal/runtime/p4_gui_subagents_ops.go` | ✅ |
 | `apps/p4/plugins/subagents/agents.ts` | `internal/subagents/agents.go`, `internal/server/slice8_api.go` | ✅ |
@@ -887,7 +887,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/terminals/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/terminals/attach-socket.ts` | `internal/server/terminal.go` | 🟡 |
 | `apps/p4/plugins/terminals/attach.ts` | `internal/terminals/attach.go` | ✅ |
@@ -956,7 +956,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/things/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/things/add-offers.ts` | `internal/p4things/plugin_add_offers.go` | ✅ |
 | `apps/p4/plugins/things/add-people.tsx` | `internal/runtime/web_entry.go` | ✅ |
@@ -1013,11 +1013,11 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/tools/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/tools/agent-tools.ts` | `internal/p4core/plugin_tools_agent.go` | ✅ |
-| `apps/p4/plugins/tools/coding-cards.tsx` | `internal/runtime/web_entry.go`, `internal/runtime/plugins_p4.go` | ✅ |
-| `apps/p4/plugins/tools/coding-words.ts` | `internal/runtime/web_entry.go` | ✅ |
+| `apps/p4/plugins/tools/coding-cards.tsx` | `internal/runtime/p4gui/transcript/own-cards.ts`, `internal/runtime/web_entry.go`, `internal/runtime/plugins_p4.go` | ✅ |
+| `apps/p4/plugins/tools/coding-words.ts` | `internal/runtime/p4gui/transcript/own-cards.ts`, `internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/tools/contract.ts` | `internal/harness/tools/tools.go`, `internal/runtime/things_tools_ops.go` | ✅ |
 | `apps/p4/plugins/tools/messages.ts` | `internal/p4core/plugin_tools_messages.go` | ✅ |
 | `apps/p4/plugins/tools/plugin.ts` | `internal/p4core/plugin_tools.go`, `internal/runtime/plugins_p4_workspace.go` | ✅ |
@@ -1028,7 +1028,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/transcript/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/transcript/answer-chips.tsx` | `internal/runtime/p4gui/transcript/answer-chips.ts`, `internal/runtime/p4_gui_transcript.go` | ✅ |
 | `apps/p4/plugins/transcript/answer-markdown.tsx` | `internal/runtime/p4gui/transcript/answer-markdown.ts`, `internal/runtime/p4_gui_transcript.go` | ✅ |
@@ -1047,7 +1047,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 | `apps/p4/plugins/transcript/content.ts` | `internal/transcript/content.go` | ✅ |
 | `apps/p4/plugins/transcript/contract.ts` | `internal/transcript/plugin.go` | ✅ |
 | `apps/p4/plugins/transcript/contract.web.ts` | `internal/transcript/contract_web.go`, `internal/runtime/plugins_p4.go` | 🟡 |
-| `apps/p4/plugins/transcript/conversation-figures.ts` | `internal/transcript/conversation_figures.go` | ✅ |
+| `apps/p4/plugins/transcript/conversation-figures.ts` | `internal/transcript/conversation_figures.go`, `internal/runtime/p4gui/transcript/conversation-figures.ts` | ✅ |
 | `apps/p4/plugins/transcript/conversation-model.ts` | `internal/runtime/plugins_p4.go`, `internal/runtime/web_entry.go` | ✅ |
 | `apps/p4/plugins/transcript/detail-picker.tsx` | `internal/runtime/p4gui/transcript/detail-picker.ts`, `internal/runtime/p4_gui_transcript.go` | ✅ |
 | `apps/p4/plugins/transcript/detail.ts` | `internal/transcript/plugin.go` | ✅ |
@@ -1115,7 +1115,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/plugins/translations-de/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/plugins/translations-de/catalogs.ts` | `internal/i18n/de/catalogs.go`, `internal/i18n/de/format.go`, `internal/server/slice6_api.go` | ✅ |
 | `apps/p4/plugins/translations-de/catalogs/auth.ts` | `internal/i18n/de/catalog_auth.go` | ✅ |
@@ -1150,7 +1150,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/scripts/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/scripts/build-release.ts` | (upstream tooling; see DIVERGENCES.md) | n/a |
 | `apps/p4/scripts/release-local.ts` | (upstream tooling; see DIVERGENCES.md) | n/a |
@@ -1158,7 +1158,7 @@ Canonical upstream `earendil-works/pi` `apps/p4` to Piggy file parity map.
 
 ## `apps/p4/src/`
 
-| upstream | piggy | status |
+| upstream | pig-roam | status |
 |---|---|---|
 | `apps/p4/src/api/v1/index.ts` | `internal/p4api/index.go`, `internal/base/app.go`, `internal/runtime/runtime.go`, `internal/runtime/workers.go`, `internal/server/slice8_api.go` | ✅ |
 | `apps/p4/src/api/v1/server.ts` | `internal/p4api/server.go`, `internal/base/app.go`, `internal/base/registries.go`, `internal/runtime/workers.go` | ✅ |

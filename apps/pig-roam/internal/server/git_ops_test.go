@@ -30,7 +30,7 @@ func initTestGitRepo(t *testing.T) (string, *Server) {
 	}
 	run("init")
 	run("config", "user.name", "PiG Roam Test")
-	run("config", "user.email", "piggy@example.com")
+	run("config", "user.email", "pig-roam@example.com")
 	run("config", "commit.gpgsign", "false")
 	run("config", "core.autocrlf", "false")
 

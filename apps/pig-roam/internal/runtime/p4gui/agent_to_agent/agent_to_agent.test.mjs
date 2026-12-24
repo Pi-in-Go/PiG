@@ -332,6 +332,32 @@ describe("@pig-roam/gui-agent-to-agent", () => {
     }
   });
 
+  test("messages_panel says which messages have not reached their chat", async () => {
+    const message = { exchangeId: "ex", from: "1", to: "2", body: "hi", mode: "followUp", as: "message", status: "open", createdAt: "x", updatedAt: "x" };
+    const shell = createMockShell({
+      async apiFetch() {
+        return {
+          sessions: [],
+          messages: [
+            { ...message, id: "waits", delivery: "queued" },
+            { ...message, id: "gone", delivery: "failed", error: "this conversation was deleted" },
+            { ...message, id: "there", delivery: "delivered" },
+            { ...message, id: "stopped", delivery: "queued", status: "stopped" },
+          ],
+        };
+      },
+    });
+    const box = doc.createElement("div");
+    const panel = createMessagesPanel(box, createAgentToAgentApi(shell));
+    await flush();
+    const said = (id) => box.querySelector(`[data-ga2a-msg-id="${id}"]`).querySelector("[data-ga2a-delivery]")?.textContent;
+    expect(said("waits")).toBe("Waits for the session's agent to finish");
+    expect(said("gone")).toBe("Not delivered: this conversation was deleted");
+    expect(said("there")).toBeUndefined();
+    expect(said("stopped")).toBeUndefined();
+    panel.dispose();
+  });
+
   test("messages_panel preserves composer and shows policy error on replies-only 403", async () => {
     const shell = createMockShell({
       async apiFetch(path) {
@@ -443,11 +469,11 @@ describe("@pig-roam/gui-agent-to-agent", () => {
   });
 
   test("tool_cards match all verbs and parse both JSON-stringified and object args", () => {
-    expect(matchA2AToolAction("piggy__agent_to_agent__messages__send")).toBe("send");
+    expect(matchA2AToolAction("pig_roam__agent_to_agent__messages__send")).toBe("send");
     expect(matchA2AToolAction("pi.agent-to-agent.messages.answer")).toBe("answer");
     expect(matchA2AToolAction("agent_to_agent.stop")).toBe("stop");
-    expect(matchA2AToolAction("piggy__agent_to_agent__messages__list")).toBe("list");
-    expect(matchA2AToolAction("piggy__agent_to_agent__messages__inbox")).toBe("inbox");
+    expect(matchA2AToolAction("pig_roam__agent_to_agent__messages__list")).toBe("list");
+    expect(matchA2AToolAction("pig_roam__agent_to_agent__messages__inbox")).toBe("inbox");
     expect(matchA2AToolAction("unrelated__tool")).toBeNull();
 
     expect(parseToolArgs('{"session":"s1","message":"Hi\\nMore"}')).toEqual({
@@ -468,7 +494,7 @@ describe("@pig-roam/gui-agent-to-agent", () => {
       container,
       {
         id: "t1",
-        name: "piggy__agent_to_agent__messages__send",
+        name: "pig_roam__agent_to_agent__messages__send",
         status: "ok",
         args: JSON.stringify({ session: "sess-b", message: "Check logs\nLine 2" }),
       },
@@ -483,7 +509,7 @@ describe("@pig-roam/gui-agent-to-agent", () => {
       container,
       {
         id: "t2",
-        name: "piggy__agent_to_agent__messages__inbox",
+        name: "pig_roam__agent_to_agent__messages__inbox",
         status: "ok",
         args: { session: "sess-a", inbox: "replies" },
       },
@@ -495,7 +521,7 @@ describe("@pig-roam/gui-agent-to-agent", () => {
       container,
       {
         id: "t3",
-        name: "piggy__agent_to_agent__messages__inbox",
+        name: "pig_roam__agent_to_agent__messages__inbox",
         status: "running",
         args: { session: "sess-a" },
       },

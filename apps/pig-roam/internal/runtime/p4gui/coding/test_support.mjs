@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Test-only support for the workspace plugins (coding, files_prompt, things, vcs_git): node-creation counters,
-// the DOM operations dom_test_helper.mjs leaves out, controllable promises, and a breadth-first state explorer.
+// controllable promises, and a breadth-first state explorer.
 // EmbedTSDir embeds .ts and .json files only, so nothing here ships.
 
-/** Adds insertBefore/contains/isConnected/firstChild to the mock DOM and counts created nodes and moved children. */
+/** Counts the nodes a mock DOM creates and the children it moves. */
 export function instrumentDom(doc) {
   const counts = { elements: 0, texts: 0, moves: 0 };
   const createElement = doc.createElement.bind(doc);

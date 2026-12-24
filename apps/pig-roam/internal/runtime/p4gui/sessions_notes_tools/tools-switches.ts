@@ -3,7 +3,6 @@
 // Includes both `CodingToolsMake` (override start + state emitter) and `CodingToolsSettings` (live switches).
 
 import {
-  clearNode,
   CODING_TOOLS,
   type CodingTool,
   el,
@@ -45,7 +44,7 @@ export function ToolSwitches(opts: ToolSwitchesOptions): HTMLElement {
       input.setAttribute("disabled", "");
     } else {
       input.addEventListener("change", () => {
-        const nextOn = !opts.off.includes(tool) ? false : true;
+        const nextOn = input.checked;
         input.setAttribute("aria-checked", nextOn ? "true" : "false");
         opts.onSwitch?.(tool, nextOn);
       });
@@ -68,29 +67,14 @@ export function CodingToolsMake(opts: CodingToolsMakeOptions): HTMLElement {
     "data-tools-override-source": opts.source,
   });
   wrap.appendChild(el("p", "snt-row-note", MSG.toolsNote));
-  const holder = el("div", "snt-tools-switches-holder");
-  wrap.appendChild(holder);
-
-  const emit = (): void => {
-    opts.onState({ kind: "ready", input: { disabled: [...off] } });
-  };
-
-  const render = (): void => {
-    clearNode(holder);
-    holder.appendChild(
-      ToolSwitches({
-        off,
-        onSwitch: (tool, on) => {
-          off = switched(off, tool, on);
-          emit();
-          render();
-        },
-      }),
-    );
-  };
-
-  emit();
-  render();
+  opts.onState({ kind: "ready", input: { disabled: [...off] } });
+  wrap.appendChild(ToolSwitches({
+    off,
+    onSwitch: (tool, on) => {
+      off = switched(off, tool, on);
+      opts.onState({ kind: "ready", input: { disabled: [...off] } });
+    },
+  }));
   return wrap;
 }
 

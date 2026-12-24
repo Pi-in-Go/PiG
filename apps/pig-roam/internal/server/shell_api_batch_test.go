@@ -247,7 +247,11 @@ func TestShellBatch27RoutesAndSecurityGuards(t *testing.T) {
 		t.Fatalf("expected github disabled after toggle, got %v", mcpAfter)
 	}
 
-	// 2. Skills list.
+	// 2. Skills list: the folder's own only when it is trusted, as the agent loads them.
+	if _, out := doSameOriginJSON(t, ts, http.MethodGet, "/api/skills", nil); out["count"] != 1.0 || out["projectTrusted"] != false {
+		t.Fatalf("a folder that is not trusted offers its skills: %v", out)
+	}
+	trustFolder(t, srv, workDir)
 	code, skillsOut := doSameOriginJSON(t, ts, http.MethodGet, "/api/skills", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/skills = %d: %v", code, skillsOut)

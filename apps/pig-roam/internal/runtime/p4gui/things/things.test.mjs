@@ -8,6 +8,7 @@ import { AppCannotShowView, HostedViewPart, PageViewPart, SettingsUp } from "./b
 import { TitleInPlace, TitleRow } from "./title-row.ts";
 import { openThingRowSheet, openLinkSheet, OffersHold } from "./sheets-and-links.ts";
 import { openPickSheet } from "./picker-shell.ts";
+import { openConfirmSheet } from "./row-sheet.ts";
 import { PrivateSwitch, WhyDisclosure } from "./privacy-share.ts";
 import { PersonManageRows, AllPeopleRow } from "./people.ts";
 import { ensureStylesheet, formatKindLabel, mountThingsPanel } from "./panel.ts";
@@ -257,6 +258,34 @@ test("row sheet and thing row sheet open, rename, delete confirm, and close", as
   assert.equal(deleted, true);
   handle.close();
   assert.equal(doc.body.querySelector("[data-things-thing-sheet]"), null);
+});
+
+test("a pending confirmation cannot be dismissed and a refusal leaves it available to retry", async () => {
+  resetBody();
+  let reject;
+  let closed = 0;
+  const sheet = openConfirmSheet({
+    title: "Archive project?",
+    text: "Move the project to the archive.",
+    act: "Archive",
+    onClose: () => closed++,
+    onConfirm: () => new Promise((_, fail) => { reject = fail; }),
+  });
+  const cancel = sheet.element.querySelector("[data-things-confirm-cancel]");
+  const go = sheet.element.querySelector("[data-things-confirm-go]");
+  go.focus();
+  go.click();
+  assert.equal(cancel.disabled, true);
+  go.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  sheet.element.click();
+  assert.equal(closed, 0);
+  reject(new Error("Not permitted"));
+  await Promise.resolve();
+  assert.match(sheet.element.textContent, /Not permitted/);
+  assert.equal(cancel.disabled, false);
+  assert.equal(go.disabled, false);
+  cancel.click();
+  assert.equal(closed, 1);
 });
 
 test("pick-sheet shows search past threshold, filters words, and selects choice", () => {

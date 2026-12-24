@@ -3,7 +3,8 @@
 // StartComposer, SessionArea (with SessionStrip, SessionHere, SessionThings), and SettingsRoute view.
 
 import { renderAddViewButton } from "./add-view.ts";
-import { clearEl, createIcon, el, iconButton } from "./dom.ts";
+import { openCommandPage } from "./command-page.ts";
+import { clearEl, createIcon, el, iconButton, matchesWords } from "./dom.ts";
 import { renderFocusHeader } from "./focus-header.ts";
 import { createInboxStore, renderInboxView } from "./inbox-view.ts";
 import { renderMainHeader } from "./main-header.ts";
@@ -26,7 +27,7 @@ import { TRANSCRIPT_PANE_ID } from "./session-strip.ts";
 import { createSessionTabsModel } from "./session-tabs.ts";
 import { renderSessionThings } from "./session-things.ts";
 import { createSettingsRoute, renderSettingsView, syncSettingsChoices } from "./settings-route.ts";
-import { renderStartComposer } from "./start-composer.ts";
+import { renderNoStart, renderStartComposer, updateStartComposer } from "./start-composer.ts";
 import {
   type CodingFocusTarget,
   type CodingRoute,
@@ -35,6 +36,7 @@ import {
   type PresentPerson,
   type RailDialog,
   type RailRow,
+  type RailThings,
   type SessionPane,
 } from "./types.ts";
 
@@ -52,7 +54,38 @@ export interface CodingAppHandle {
   setRoute(route: CodingRoute): void;
   setNarrow(narrow: boolean): void;
   getRoute(): CodingRoute;
+  /** Opens the form a project is made with. */
+  newProject(): void;
+  /** Opens the archived projects, to bring one back. */
+  restoreProject(): void;
+  /** What the sidebar lists besides places and sessions. */
+  readonly things: RailThings;
+  setThings(next: RailThings): void;
   dispose(): void;
+}
+
+const COLLAPSED_KEY = "pig-roam.coding.sidebar-collapsed";
+
+/** Whether the person collapsed the sidebar on this device. */
+function loadCollapsed(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(COLLAPSED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveCollapsed(collapsed: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(COLLAPSED_KEY, String(collapsed));
+  } catch {
+    // The choice lasts until the page is left.
+  }
+}
+
+/** Says something to the frame around the app. */
+function tell(name: string): void {
+  globalThis.window?.dispatchEvent?.(new CustomEvent(name));
 }
 
 /** The scrolling bodies of the session area's panes. */
@@ -75,19 +108,23 @@ export function mountCodingApp(
   opts: CodingAppOptions = {}
 ): CodingAppHandle {
   let narrow = Boolean(opts.narrow);
-  let collapsed = false;
+  let collapsed = loadCollapsed();
   let drawerOpen = false;
   let route: CodingRoute = opts.initialRoute || { kind: "main" };
+  /** What the start screen was last told: the route that chose its place, and the models offered. */
+  let startShown: CodingRoute | undefined;
+  let modelsShown: unknown;
+  let shownRoute = route;
   let activeFocus: CodingFocusTarget | null = null;
   let focusBeforeSettings: CodingFocusTarget | null | undefined = undefined;
   let focusBeforeInbox: CodingFocusTarget | null | undefined = undefined;
   let activeDialog: RailDialog | null = null;
-  let searchOpen = false;
-  let filterQuery = "";
   let sessionSettingsStore: SessionSettingsStore | null = null;
   let sessionSettingsKey = "";
   let shownActiveId: string | null = null;
   let disposed = false;
+  /** Whether somebody looks who is not an owner: they read what is shared with them, and the rest is not offered. */
+  const reads = () => shell.getState?.()?.isOwner === false;
   const parts = createParts();
 
   const rootEl = el("div", {
@@ -572,6 +609,13 @@ export function mountCodingApp(
     return wrap;
   };
 
+  /** What plugins add to the sidebar and to the page beside it: nodes that stay while the app is open. */
+  const plugged = (["sidebar", "main"] as const).map((slot) => {
+    const node = el("div", { className: "pgc-slot", dataset: { codingSlot: slot } });
+    const dispose = shell.renderPluginViews?.(node, slot);
+    return { nodes: node.children.length ? [node] : [], dispose };
+  });
+
   const renderMain = (): HTMLElement => {
     const main = parts.keep("main", [narrow], () =>
       el("main", {
@@ -579,7 +623,7 @@ export function mountCodingApp(
         dataset: { codingMain: "", ...(narrow ? { narrow: "" } : {}) },
       })
     );
-    syncChildren(main, mainChildren());
+    syncChildren(main, [...mainChildren(), ...(route.kind === "start" || route.kind === "main" ? plugged[1]!.nodes : [])]);
     return main;
   };
 
@@ -621,12 +665,14 @@ export function mountCodingApp(
         targetKind: "pi",
         gear: "toggle",
       };
-      const hdr = parts.keep("header", ["settings", narrow, JSON.stringify(settingsTarget)], () =>
+      // The page has its own title, and the gear that opened Global's settings closes them.
+      const bare = settingsTarget.targetKind === "pi";
+      const hdr = (narrow || !bare) && parts.keep("header", ["settings", narrow, JSON.stringify(settingsTarget)], () =>
         settingsTarget.kind === "workspace"
           ? renderMainHeader({
-          mark: settingsTarget.targetKind === "session" ? "chat" : "folder",
-          name: settingsTarget.name,
-          gear: "toggle",
+          mark: bare ? null : settingsTarget.targetKind === "session" ? "chat" : "folder",
+          name: bare ? "" : settingsTarget.name,
+          gear: bare ? "none" : "toggle",
           settings,
           narrow,
           onOpenRail: openRailDrawer,
@@ -639,9 +685,9 @@ export function mountCodingApp(
           onRenameThing: (next) => store.renameTarget(settingsTarget.id, next, "thing"),
         })
       );
-      const inset = parts.keep("settings", [JSON.stringify(settingsTarget)], () =>
+      const inset = parts.keep("settings", [JSON.stringify(settingsTarget)], (b) =>
         el("div", {
-          className: "pgc-inset",
+          className: "pgc-inset pgc-inset-settings",
           children: [
             renderSettingsView({
               target: settingsTarget,
@@ -649,6 +695,7 @@ export function mountCodingApp(
               opensWith: store.getOpensWith(settingsTarget.id),
               inheritThings: store.getInheritThings(settingsTarget.id),
               onBack: () => settings.close(),
+              onDrop: b.onDrop,
               onChangeOpensWith: (next) => store.setOpensWith(settingsTarget.id, next),
               onChangeInheritThings: (next) => store.setInheritThings(settingsTarget.id, next),
               onRename: (next) =>
@@ -662,7 +709,7 @@ export function mountCodingApp(
         })
       );
       syncSettingsChoices(inset, store.getOpensWith(settingsTarget.id), store.getInheritThings(settingsTarget.id));
-      return [hdr, inset];
+      return hdr ? [hdr, inset] : [inset];
     }
 
     // 1b. Inbox route
@@ -710,26 +757,38 @@ export function mountCodingApp(
       return [header, inset];
     }
 
+    // 2a. Who can start no session lands in the first of their places, and there reads why.
+    if (reads() && (route.kind === "start" || target?.targetKind !== "session")) {
+      const place = (target?.targetKind !== "session" ? target : null) ?? store.firstPlace();
+      const header = (place || narrow) && parts.keep("header", ["read", narrow, place?.name], () =>
+        renderMainHeader({ mark: place ? "folder" : null, name: place?.name ?? "", gear: "none", settings, narrow, onOpenRail: openRailDrawer })
+      );
+      const known = place !== undefined; // nothing flashes before the first place is found
+      const inset = parts.keep("start", ["read", known], () =>
+        el("div", { className: "pgc-inset pgc-inset-start", children: known ? [renderNoStart()] : [] })
+      );
+      return header ? [header, inset] : [inset];
+    }
+
     // 2. Start route or no focus
     if (route.kind === "start" || !target) {
-      const startPlace = route.kind === "start" ? route.place : st.cwd || ROOT_ID;
-      const header = parts.keep("header", ["start", narrow, settings.shown], () =>
+      const startPlace = route.kind === "start" ? route.place : ROOT_ID;
+      // The place is in the sentence and the settings in the sidebar's foot; only a drawer needs a way to it.
+      const header = narrow && parts.keep("header", ["start"], () =>
         renderMainHeader({
-          mark: "code",
-          name: MSG.app,
-          gear: "toggle",
+          name: "",
+          gear: "none",
           settings,
           narrow,
           onOpenRail: openRailDrawer,
         })
       );
-      const hasModels = Array.isArray(st.models) && st.models.length > 0;
       const inset = parts.keep(
         "start",
-        [startPlace, narrow, hasModels, hasModels ? JSON.stringify(st.models.map((m: any) => [m.id, m.name])) : ""],
+        [narrow],
         (b) => {
           const node = el("div", {
-            className: "pgc-inset",
+            className: "pgc-inset pgc-inset-start",
             children: [
               renderStartComposer({
                 root: ROOT_ID,
@@ -738,12 +797,16 @@ export function mountCodingApp(
                   return store.placesList();
                 },
                 shell,
-                narrow,
-                onStarting: () => {
+                onNewProject: newProject,
+                onStarting: (place) => {
                   // The shell selects the session as it makes it; the prompt stays until it was sent, or says why not.
-                  if (route.kind === "main") route = { kind: "start", place: startPlace };
+                  if (route.kind === "main") route = startShown = { kind: "start", place };
                 },
                 onCreated: (sessionId, prompt) => {
+                  // This comes once the first run is over. Its chat came forward as it was made, and by now something else
+                  // may stand beside it, or another chat be open.
+                  const open = shell.getState?.()?.activeDurableId;
+                  if (open !== undefined && open !== sessionId) return;
                   activeFocus = {
                     kind: "workspace",
                     id: sessionId,
@@ -753,6 +816,7 @@ export function mountCodingApp(
                     gear: "toggle",
                   };
                   route = { kind: "main" };
+                  if (open === sessionId) shownRoute = route;
                   render();
                 },
               }),
@@ -764,7 +828,13 @@ export function mountCodingApp(
           return node;
         }
       );
-      return [header, inset];
+      const composer = inset.querySelector("[data-coding-start-composer]");
+      const place = route.kind === "start" && route !== startShown ? route.place : undefined;
+      const offered = st.models !== modelsShown ? st.models : undefined;
+      startShown = route;
+      modelsShown = st.models;
+      if (composer) updateStartComposer(composer, { place, models: offered });
+      return header ? [header, inset] : [inset];
     }
 
     // 3. Session focus
@@ -797,7 +867,7 @@ export function mountCodingApp(
             name: target.name,
             line: st.cwd || undefined,
             actions: [hereNode, thingsBtn].filter((n): n is HTMLElement => n !== null),
-            gear: "toggle",
+            gear: reads() ? "none" : "toggle",
             settings,
             narrow,
             onOpenRail: openRailDrawer,
@@ -859,7 +929,7 @@ export function mountCodingApp(
           onClose: (paneId) => closePane(paneId),
           onSeen: (paneId) => tabs.markSeen(paneId),
           stripEnd: narrow ? thingsButton() : null,
-          addControl: renderAddViewButton({
+          addControl: reads() ? null : renderAddViewButton({
             group: target.id,
             entries: tabs.availableEntries(),
             things: tabs.unopenedThings(),
@@ -942,41 +1012,9 @@ export function mountCodingApp(
     );
     if (collapsed && !narrow) aside.setAttribute("data-collapsed", "");
     else aside.removeAttribute("data-collapsed");
-    const head = parts.keep("rail:head", [narrow, collapsed], buildRailHead);
     const body = !collapsed || narrow ? [renderRailScroll()] : renderCompactTop();
-    syncChildren(aside, [head, ...body, renderFoot()]);
+    syncChildren(aside, [...body, ...(!collapsed || narrow ? plugged[0]!.nodes : []), renderFoot()]);
     return aside;
-  };
-
-  const buildRailHead = (): HTMLElement => {
-    const head = el("div", { className: "pgc-rail-head" });
-    head.appendChild(el("span", { className: "pgc-app-brand", text: "π Coding" }));
-    if (narrow) {
-      head.appendChild(
-        iconButton({
-          icon: "close",
-          label: MSG.close,
-          onClick: () => {
-            drawerOpen = false;
-            render();
-          },
-        })
-      );
-    } else {
-      head.appendChild(
-        iconButton({
-          icon: "sidebar",
-          label: collapsed ? MSG.expandRail : MSG.collapseRail,
-          expanded: !collapsed,
-          attrs: { "data-coding-collapse": "" },
-          onClick: () => {
-            collapsed = !collapsed;
-            render();
-          },
-        })
-      );
-    }
-    return head;
   };
 
   const toggleInbox = () => {
@@ -995,21 +1033,58 @@ export function mountCodingApp(
     render();
   };
 
-  const openNewStart = () => {
-    drawerOpen = false;
-    route = { kind: "start", place: shell.getState?.()?.cwd || ROOT_ID };
-    render();
+  const newProject = () => setDialog({ kind: "new", workspace: ROOT_ID, name: "Global", make: "project" });
+
+  let closeRestore: (() => void) | undefined;
+  /** The archived projects, one of which a press brings back and opens (upstream sessions/place-pages.tsx). */
+  const restoreProject = () => {
+    const archived = shell.apiFetch!<{ projects?: readonly { id: string; name: string }[] }>("/api/coding/projects?archived=true");
+    closeRestore?.();
+    closeRestore = openCommandPage(document.body, {
+      title: MSG.restoreProjectTitle,
+      empty: MSG.nothingArchived,
+      groups: async (query) => [{
+        title: MSG.restoreProjectTitle,
+        rows: ((await archived).projects ?? []).filter((project) => matchesWords(project.name, query)).map((project) => ({
+          icon: "folder",
+          title: project.name,
+          dataset: { codingRestoreProject: project.id },
+          run: async () => {
+            const place = await store.restoreProject(project.id);
+            if (!disposed && place) {
+              route = { kind: "start", place };
+              render();
+            }
+          },
+        })),
+      }],
+    });
   };
 
-  const toggleSearch = () => {
-    if (collapsed && !narrow) {
-      collapsed = false;
-      searchOpen = true;
-    } else {
-      searchOpen = !searchOpen;
-      if (!searchOpen) filterQuery = "";
-    }
+  const openNewStart = () => {
+    drawerOpen = false;
+    route = { kind: "start", place: ROOT_ID };
     render();
+    // A keyboard is at hand; on a phone the focus would cover half the screen with one.
+    if (globalThis.window?.matchMedia?.("(any-pointer: fine)")?.matches) {
+      rootEl.querySelector<HTMLElement>("[data-coding-start-input]")?.focus?.({ preventScroll: true });
+    }
+  };
+
+  /** Search is the command menu, which finds sessions too. */
+  const openSearch = () => {
+    if (drawerOpen) {
+      drawerOpen = false;
+      render();
+    }
+    tell("pig-roam:open-palette");
+  };
+
+  const toggleCollapsed = () => {
+    collapsed = !collapsed;
+    saveCollapsed(collapsed);
+    render();
+    rootEl.querySelector<HTMLElement>("[data-coding-collapse]")?.focus();
   };
 
   const renderRailScroll = (): HTMLElement => {
@@ -1018,13 +1093,7 @@ export function mountCodingApp(
       renderRailView({
         model: store.model,
         narrow,
-        filterQuery,
-        searchOpen,
-        onSearch: toggleSearch,
-        onFilterChange: (next) => {
-          filterQuery = next;
-          render();
-        },
+        onSearch: openSearch,
         onNewSession: openNewStart,
         onDialog: setDialog,
         parts,
@@ -1035,13 +1104,13 @@ export function mountCodingApp(
   };
 
   const renderCompactTop = (): HTMLElement[] => {
-    const compactTop = parts.keep("rail:compact", [searchOpen], () =>
+    const compactTop = parts.keep("rail:compact", [], () =>
       el("div", {
         className: "pgc-compact-top",
         dataset: { codingCompactTop: "" },
         children: [
           renderRailNewIcon({ model: store.model, onPress: openNewStart }),
-          renderRailSearchIcon({ active: searchOpen, onPress: toggleSearch }),
+          renderRailSearchIcon({ onPress: openSearch }),
         ],
       })
     );
@@ -1055,7 +1124,7 @@ export function mountCodingApp(
     const things = store.model.things;
     return parts.keep(
       "rail:foot",
-      [settingsOpen, compact, inboxState.activeRows.length, route.kind === "inbox", inboxState.authDenied, things],
+      [settingsOpen, compact, narrow, inboxState.activeRows.length, route.kind === "inbox", inboxState.authDenied, things, reads()],
       () =>
         renderRailFoot({
           root: ROOT_ID,
@@ -1066,9 +1135,16 @@ export function mountCodingApp(
           inboxOpen: route.kind === "inbox",
           inboxDisabled: inboxState.authDenied,
           things,
-          onOpenInbox: toggleInbox,
+          onHome: shell.setRoute ? () => shell.setRoute?.("home") : undefined,
+          onCollapse: narrow ? undefined : toggleCollapsed,
+          onOpenInbox: reads() ? undefined : toggleInbox,
           onChangeThings: (next) => store.model.setThings(next),
-          onOpenSettings: () => {
+          onOpenSettings: reads() ? undefined : () => {
+            if (settingsOpen) {
+              drawerOpen = false;
+              settings.close();
+              return;
+            }
             if (route.kind !== "settings") {
               focusBeforeSettings = activeFocus;
             }
@@ -1116,6 +1192,13 @@ export function mountCodingApp(
     } finally {
       drawing = false;
     }
+    // The sidebar stays beside a chat, files and terminals, which would hide what it just opened.
+    if (route !== shownRoute) {
+      shownRoute = route;
+      if (route.kind !== "main") tell("pig-roam:coding");
+      // The chat itself is the transcript's pane.
+      else if (shell.getState?.()?.activeDurableId || shell.getState?.()?.activeSessionId) tell("pig-roam:chat");
+    }
   };
 
   const draw = () => {
@@ -1151,7 +1234,11 @@ export function mountCodingApp(
           onClose: () => {
             if (activeDialog === dialog) setDialog(null);
           },
-          onCreate: (ws, kind, name) => store.model.createIn(ws, kind, name),
+          onCreate: async (ws, kind, name, folder, choices) => {
+            const project = await store.model.createIn(ws, kind, name, folder, choices);
+            // The project made opens: the start screen works on it.
+            if (project) route = { kind: "start", place: project };
+          },
           onMoveWorkspace: (ws, targetParent) => store.model.moveWorkspace(ws, targetParent),
           onMoveThing: (thing, fromWs, targetWs) =>
           store.model.moveThing
@@ -1165,11 +1252,12 @@ export function mountCodingApp(
     parts.finish();
   };
 
+  globalThis.window?.addEventListener?.("pig-roam:new-session", openNewStart);
   clearEl(container);
   container.appendChild(rootEl);
   render();
   void store.loadAsync();
-  if (typeof shell.apiFetch === "function") {
+  if (typeof shell.apiFetch === "function" && !reads()) {
     void inboxStore.load();
   }
 
@@ -1190,8 +1278,21 @@ export function mountCodingApp(
     getRoute() {
       return route;
     },
+    newProject() {
+      // Its form stands in this pane.
+      tell("pig-roam:coding");
+      newProject();
+    },
+    restoreProject,
+    get things() {
+      return store.model.things;
+    },
+    setThings: (next: RailThings) => store.model.setThings(next),
     dispose() {
       disposed = true;
+      closeRestore?.();
+      for (const { dispose } of plugged) dispose?.();
+      globalThis.window?.removeEventListener?.("pig-roam:new-session", openNewStart);
       parts.dispose();
       inboxStore.dispose();
       sessionSettingsStore?.dispose();

@@ -1,11 +1,11 @@
 // Port of apps/p4/plugins/coding/rail-sections.tsx.
 // Renders the Places tree section: sessions (with "N older" fold), child places, grouped things
-// ("N inherited", "N disabled"), and the root Archive fold (with Restore and Delete).
+// ("Inherited", "Disabled"), and the root Archive fold (with Restore and Delete).
 
-import { createIcon, el, iconButton, matchesWords } from "./dom.ts";
+import { createIcon, el, iconButton } from "./dom.ts";
 import { createParts, type Parts, syncChildren } from "./keep.ts";
 import { rowKeyOf } from "./rail-model.ts";
-import { railRowValues, renderRailRow, renderRowFold } from "./rail-row-view.ts";
+import { railRowValues, renderRailRow } from "./rail-row-view.ts";
 import {
   type ArchivedItemRow,
   type IconName,
@@ -23,7 +23,6 @@ export interface PlacesSectionOptions {
   root: WorkspaceId;
   model: RailModel;
   narrow?: boolean;
-  filterQuery?: string;
   onDialog: (dialog: RailDialog) => void;
   /** The rows kept from the last draw and which lists are unfolded; none: a section of its own. */
   parts?: Parts;
@@ -32,7 +31,8 @@ export interface PlacesSectionOptions {
 }
 
 /** Whether a row's actions menu is open: the row waits with its changes until it closes. */
-const menuOpen = (node: HTMLElement): boolean => node.querySelector("[role=menu]") !== null;
+/** Whether a row is in use: its menu is open, or its name is a field. */
+const inUse = (node: HTMLElement): boolean => node.querySelector("[role=menu], .pgc-rename") !== null;
 
 /**
  * The Places tree. Drawn again with the same `parts`, it answers the same nodes with only the changed rows built anew,
@@ -60,11 +60,13 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
     redraw();
   };
 
+  /** A line that folds the rows below it: its icon and title, then their count and a chevron. All of it is one button. */
   const renderFoldLine = (
     key: string,
     cfg: {
       title: string;
-      icon?: IconName;
+      icon: IconName;
+      count: number;
       open: boolean;
       greyed?: boolean;
       nameAttr: Record<string, string>;
@@ -72,38 +74,24 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
       onToggle: (next: boolean) => void;
     }
   ): HTMLElement =>
-    parts.keep(`line:${key}`, [cfg.title, cfg.icon, cfg.open, Boolean(cfg.greyed), Boolean(narrow)], () => {
-      const line = el("div", { className: "pgc-rail-line" });
+    parts.keep(`line:${key}`, [cfg.title, cfg.icon, cfg.count, cfg.open, Boolean(cfg.greyed)], () => {
       const btn = el("button", {
-        className: cfg.greyed ? "pgc-rail-link pgc-from-above pgc-group-name" : "pgc-rail-link pgc-group-name",
-        attrs: {
-          type: "button",
-          "aria-expanded": String(cfg.open),
-          ...cfg.nameAttr,
-        },
+        className: cfg.greyed ? "pgc-rail-line pgc-fold-line pgc-from-above" : "pgc-rail-line pgc-fold-line",
+        attrs: { type: "button", "aria-expanded": String(cfg.open), ...cfg.foldAttr },
         children: [
-          cfg.icon ? createIcon(cfg.icon) : el("span", { className: "pgc-icon-spacer" }),
-          el("span", { className: "pgc-rail-name", text: cfg.title }),
+          createIcon(cfg.icon),
+          el("span", { className: "pgc-rail-name", text: cfg.title, attrs: cfg.nameAttr }),
+          el("span", { className: "pgc-session-time", text: String(cfg.count) }),
+          el("span", { className: "pgc-chevron", children: [createIcon("expand")] }),
         ],
       });
       btn.addEventListener("click", () => cfg.onToggle(!cfg.open));
-      line.append(
-        btn,
-        renderRowFold({
-          name: cfg.title,
-          open: cfg.open,
-          narrow,
-          dataAttrs: cfg.foldAttr,
-          onToggle: cfg.onToggle,
-        }),
-        el("span", { className: "pgc-fill" })
-      );
-      return line;
+      return btn;
     });
 
   const rowLine = (key: string, row: RailRow): HTMLElement =>
     parts.keep(`row:${key}`, railRowValues(row, model, narrow), () =>
-      renderRailRow({ row, model, narrow, onDialog, onMenuClosed: redraw }), { hold: menuOpen });
+      renderRailRow({ row, model, narrow, onDialog, onMenuClosed: redraw }), { hold: inUse });
 
   /** One list item: its `li` stays while its key does, its line and nested list are brought up to date inside. */
   const item = (key: string, dataset: Record<string, string>, children: HTMLElement[]): HTMLElement => {
@@ -125,6 +113,7 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
       renderFoldLine(key, {
         title: group.title,
         icon: group.icon,
+        count: group.rows.length,
         open,
         greyed: Boolean(folded),
         nameAttr: { "data-coding-group-name": group.key },
@@ -147,6 +136,7 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
     which: "above" | "hidden",
     levelId: string,
     title: string,
+    count: number,
     rows: () => HTMLElement[]
   ): HTMLElement => {
     const key = `${levelId}:${which}`;
@@ -155,7 +145,10 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
     const head = item(`${key}:fold`, {}, [
       renderFoldLine(`${key}:fold`, {
         title,
+        icon: which === "above" ? "fromAbove" : "hide",
+        count,
         open,
+        greyed: true,
         nameAttr: { "data-coding-things-fold-name": which },
         foldAttr: { "data-coding-things-fold": which },
         onToggle: flip(foldOpenSet, key),
@@ -173,24 +166,20 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
     const out = things.here.map((g) => renderGroup(g, levelId));
     if (things.aboveCount > 0) {
       out.push(
-        renderFold("above", levelId, MSG.fromAboveCount(things.aboveCount), () =>
+        renderFold("above", levelId, MSG.fromAbove, things.aboveCount, () =>
           things.above.map((g) => renderGroup(g, levelId, "above"))
         )
       );
     }
     if (things.hidden.length > 0) {
       out.push(
-        renderFold("hidden", levelId, MSG.hiddenCount(things.hidden.length), () =>
+        renderFold("hidden", levelId, MSG.disabled, things.hidden.length, () =>
           things.hidden.map((r) => thingItem(r, levelId, "hidden"))
         )
       );
     }
     return out;
   };
-
-  const filterQuery = (opts.filterQuery || "").trim();
-  const matchesFilter = (name: string, extra?: string) =>
-    !filterQuery || matchesWords(extra ? `${name} ${extra}` : name, filterQuery);
 
   const renderLevel = (workspace: WorkspaceId): HTMLElement | null => {
     const level = model.level(workspace);
@@ -206,19 +195,16 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
     };
 
     const olderShown =
-      Boolean(filterQuery) ||
       olderOpenSet.has(workspace) ||
       level.older.some((r) => rowKeyOf(r) === model.selected);
-    const visibleSessions = (olderShown ? [...level.sessions, ...level.older] : level.sessions).filter((s) =>
-      matchesFilter(s.name, s.cwd)
-    );
+    const visibleSessions = olderShown ? [...level.sessions, ...level.older] : level.sessions;
 
     for (const sRow of visibleSessions) {
       const key = keyOf(sRow.workspace);
       children.push(item(key, { codingItem: sRow.workspace, codingItemOf: "session" }, [rowLine(key, sRow)]));
     }
 
-    if (!filterQuery && level.older.length > 0 && !olderShown) {
+    if (level.older.length > 0 && !olderShown) {
       const older = parts.keep(`older:${workspace}`, [level.older.length], () => {
         const olderBtn = el("button", {
           className: "pgc-btn pgc-btn-ghost pgc-fold-button",
@@ -233,11 +219,8 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
     }
 
     for (const pRow of level.places) {
-      const placeMatches = matchesFilter(pRow.name, pRow.cwd);
-      const isExpanded = Boolean(filterQuery) || model.expanded(pRow.workspace);
-      const nested = isExpanded ? renderLevel(pRow.workspace) : null;
+      const nested = model.expanded(pRow.workspace) ? renderLevel(pRow.workspace) : null;
       const shown = nested && nested.childElementCount > 0 ? nested : null;
-      if (filterQuery && !placeMatches && !shown) continue;
       shown?.classList.add("pgc-nested");
       const key = keyOf(pRow.workspace);
       const line = rowLine(key, pRow);
@@ -246,7 +229,8 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
       );
     }
 
-    if (!filterQuery && level.things) children.push(...renderThings(workspace, level.things));
+    // Global's own settings stand apart, below the Archive.
+    if (level.things && !(workspace === root && model.things === "all")) children.push(...renderThings(workspace, level.things));
 
     const list = parts.keep(`level:${workspace}`, [], () =>
       el("ul", { className: "pgc-rail-list", dataset: { codingLevel: workspace } })
@@ -272,7 +256,7 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
       children: [
         createIcon("archive"),
         el("span", { className: "pgc-rail-name", text: MSG.archive }),
-        createIcon(model.archiveOpen ? "collapse" : "expand"),
+        el("span", { className: "pgc-chevron", children: [createIcon("expand")] }),
       ],
     });
     btn.addEventListener("click", () => model.setArchiveOpen(!model.archiveOpen));
@@ -307,7 +291,20 @@ export function renderPlacesSection(opts: PlacesSectionOptions): HTMLElement {
     }
   }
   syncChildren(archiveWrap, archiveChildren);
-  syncChildren(nav, [tree, archiveWrap]);
+  const stack = [tree, archiveWrap];
+  const own = model.things === "all" ? model.level(root)?.things : undefined;
+  if (own) {
+    const label = `pgc-global-${root}`;
+    const group = parts.keep("global", [], () => el("div", { className: "pgc-global-things", attrs: { role: "group", "aria-labelledby": label } }));
+    const list = parts.keep("global:list", [], () => el("ul", { className: "pgc-rail-list", dataset: { codingGlobalThings: "" } }));
+    syncChildren(list, renderThings(root, own));
+    syncChildren(group, [
+      parts.keep("global:label", [model.rootName], () => el("div", { className: "pgc-group-label", text: model.rootName, attrs: { id: label } })),
+      list,
+    ]);
+    stack.push(group);
+  }
+  syncChildren(nav, stack);
   return nav;
 }
 

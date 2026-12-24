@@ -4,6 +4,7 @@
 
 import { createVcsGitApi, type VcsGitApi } from "./api_client.ts";
 import { activeCwdOf, type ShellLike } from "./types.ts";
+import { repositoryChanged } from "./watch_repository.ts";
 
 /** What a workspace's pane leaves for the next one of that workspace. */
 export interface PaneDraft {
@@ -44,6 +45,7 @@ export function followWorkspace(container: HTMLElement, shell: ShellLike, render
         return await change;
       } finally {
         draft.changing -= 1;
+        repositoryChanged();
         if (!disposed && pane !== shown && at === cwd) show();
       }
     };

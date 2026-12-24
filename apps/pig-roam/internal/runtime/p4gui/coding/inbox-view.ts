@@ -6,7 +6,7 @@
 // - POST /api/durable/conversations/{id}/pin      { pinned }
 // Strictly fail-closed on 401/403: clears cached rows, sets role="alert", disables all controls.
 
-import { createIcon, el, iconButton, timeAgo } from "./dom.ts";
+import { createIcon, el, iconButton, timeAgo, toIsoTime } from "./dom.ts";
 import { createParts, type Parts, syncChildren } from "./keep.ts";
 import { fetchActiveSessions } from "./rail-inbox.ts";
 import {
@@ -51,11 +51,6 @@ const PAGE_SIZE = 20;
 
 function jsonHeaders(): Record<string, string> {
   return { "Content-Type": "application/json" };
-}
-
-function toIsoTime(ms?: number): string | undefined {
-  if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return undefined;
-  return new Date(ms).toISOString();
 }
 
 export function createInboxStore(shell: CodingShellLike, onChange: () => void): InboxStore {

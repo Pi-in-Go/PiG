@@ -88,6 +88,13 @@ const ICON_GLYPHS: Readonly<Record<IconName, string>> = {
   layersAll: "▤",
 };
 
+/** Filled shapes on upstream's 960 grid (coding/rail-things-icons.tsx): one, two and three sheets. */
+const FILLED_PATHS: Partial<Record<IconName, string>> = {
+  layersNone: "M480 -216L144 -480L480 -744L816 -480ZM480 -308L698.9 -480L480 -652L261.1 -480Z",
+  layersContent: "M480 -312L144 -576L480 -840L816 -576ZM480 -404L698.9 -576L480 -748L261.1 -576ZM480 -120L144 -384L202 -430L480 -211.6L758 -430L816 -384Z",
+  layersAll: "M480 -394L180 -630L480 -866L780 -630ZM480 -486L663.1 -630L480 -774L296.9 -630ZM480 -244L180 -480L238 -526L480 -335.6L722 -526L780 -480ZM480 -94L180 -330L238 -376L480 -185.6L722 -376L780 -330Z",
+};
+
 const ICON_PATHS: Partial<Record<IconName, string>> = {
   add: "M12 5v14M5 12h14",
   more: "M6 12h.01M12 12h.01M18 12h.01",
@@ -111,9 +118,35 @@ const ICON_PATHS: Partial<Record<IconName, string>> = {
   link: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
   people: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm14 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   inbox: "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
-  layersNone: "M12 4 3 9l9 5 9-5-9-5Z",
-  layersContent: "M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5",
-  layersAll: "M12 2 3 7l9 5 9-5-9-5ZM3 12l9 5 9-5M3 17l9 5 9-5",
+  person: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1",
+  robot: "M5 9h14v11H5zM12 9V4M9 4h6M2 13v3M22 13v3M9 13v2M15 13v2",
+  document: "M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6",
+  cloud: "M7 19a5 5 0 0 1-.6-9.96 6 6 0 0 1 11.5 1.5A4.3 4.3 0 0 1 17.5 19z",
+  braces: "M8 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M16 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1",
+  brain: "M12 5a3 3 0 0 0-6 0 4 4 0 0 0-2 7 4 4 0 0 0 2 6 3 3 0 0 0 6 1zM12 5a3 3 0 0 1 6 0 4 4 0 0 1 2 7 4 4 0 0 1-2 6 3 3 0 0 1-6 1z",
+  globe: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z",
+  wrench: "M14.7 6.3a4 4 0 0 1 5-1.2L17 8l1 2 2 .5 1-2.2a4 4 0 0 1-6 4.6L7.5 20.5a2 2 0 0 1-3-3L12 10a4 4 0 0 1 2.7-3.7Z",
+  laptop: "M5 5h14v11H5zM2 19h20",
+  key: "M11 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM11 12h10v4M17 12v3",
+  plugin: "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3",
+  shield: "M12 3l8 3v6q0 6-8 9-8-3-8-9V6z",
+  chevron: "m9 6 6 6-6 6",
+  home: "M3 11 12 3l9 8M5 10v11h5v-6h4v6h5V10",
+  history: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
+  folderOpen: "M3 19V7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v2M3 19l3-8h16l-3 8z",
+  code: "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
+  unarchive: "M4 9h11a5 5 0 0 1 0 10h-3M8 5 4 9l4 4",
+  share: "M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M19 8v6M16 11h6",
+  move: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 13h6m-2-2 2 2-2 2",
+  fromAbove: "M5 4v11h13M14 11l4 4-4 4",
+  hide: "M3 3l18 18M10 5.2A9.6 9.6 0 0 1 12 5c6 0 10 7 10 7a18 18 0 0 1-3 3.6M6.6 6.6A17 17 0 0 0 2 12s4 7 10 7a9.5 9.5 0 0 0 5-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2",
+  show: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  thing: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
+  files: "M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  diff: "M12 3v12M6 9h12M6 21h12",
+  terminal: "m4 6 6 6-6 6m9 0h7",
+  mcp: "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3",
+  skills: "M14.7 6.3a4 4 0 0 1 5-1.2L17 8l1 2 2 .5 1-2.2a4 4 0 0 1-6 4.6L7.5 20.5a2 2 0 0 1-3-3L12 10a4 4 0 0 1 2.7-3.7Z",
 };
 
 export function createIcon(name: IconName, className?: string): HTMLElement {
@@ -122,17 +155,20 @@ export function createIcon(name: IconName, className?: string): HTMLElement {
     attrs: { "aria-hidden": "true" },
     dataset: { codingIcon: name },
   });
-  const pathData = ICON_PATHS[name];
+  const filled = FILLED_PATHS[name];
+  const pathData = filled ?? ICON_PATHS[name];
   if (pathData && typeof document.createElementNS === "function") {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "16");
-    svg.setAttribute("height", "16");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "1.75");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("viewBox", filled ? "0 -960 960 960" : "0 0 24 24");
+    svg.setAttribute("width", filled ? "20" : "16");
+    svg.setAttribute("height", filled ? "20" : "16");
+    svg.setAttribute("fill", filled ? "currentColor" : "none");
+    if (!filled) {
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.75");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+    }
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", pathData);
     svg.appendChild(path);
@@ -197,6 +233,13 @@ export function matchesWords(text: string, query: string): boolean {
   if (!q) return true;
   const hay = text.toLowerCase();
   return q.split(/\s+/).every((part) => hay.includes(part));
+}
+
+/** A saved conversation's time, which the server gives in milliseconds, as the ISO text a session's record has. */
+export function toIsoTime(time?: number | string): string | undefined {
+  if (typeof time === "string") return time || undefined;
+  if (typeof time !== "number" || !Number.isFinite(time) || time <= 0) return undefined;
+  return new Date(time).toISOString();
 }
 
 export function timeAgo(iso?: string, nowMs = Date.now()): string {

@@ -90,8 +90,7 @@ describe("incremental drawing", () => {
         onSelectTarget() {},
         onOpenSettings() {},
       });
-      const options = () => ({ root: "pi", model: store.model, onDialog() {}, filterQuery: world.filter, onRedraw: () => world.draw() });
-      world.filter = "";
+      const options = () => ({ root: "pi", model: store.model, onDialog() {}, onRedraw: () => world.draw() });
       world.draw = () => {
         world.nav = renderPlacesSection({ ...options(), parts });
         parts.finish();
@@ -130,13 +129,10 @@ describe("incremental drawing", () => {
       restore: (w) => w.set({ durableConversations: w.state().durableConversations.map((c) => ({ ...c, archived: false })) }),
       foldA: (w) => w.store.model.toggle("/p/a", !w.store.model.expanded("/p/a")),
       archive: (w) => w.store.model.setArchiveOpen(!w.store.model.archiveOpen),
+      things: (w) => w.store.model.setThings(w.store.model.things === "all" ? "content" : "all"),
       older: (w) => w.nav.querySelector("[data-coding-older]")?.click(),
       hidden: (w) => w.nav.querySelector("[data-coding-things-fold]")?.click(),
       menu: (w) => w.nav.querySelector('[data-coding-item="x"]')?.querySelector("[data-coding-more]")?.click(),
-      filter: (w) => {
-        w.filter = w.filter ? "" : "title";
-        w.draw();
-      },
     };
 
     const depth = 4;
@@ -147,7 +143,7 @@ describe("incremental drawing", () => {
       apply: (world, name) => moves[name](world),
       key: (world) =>
         serialize(world.nav) +
-        JSON.stringify([world.state(), world.filter]) +
+        JSON.stringify([world.state(), world.store.model.things]) +
         ["/p/a", "/p/b"].map((p) => world.store.model.expanded(p)).join() ,
       check(world) {
         const held = world.nav.querySelector("[role=menu]");

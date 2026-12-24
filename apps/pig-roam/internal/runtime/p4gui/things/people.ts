@@ -378,7 +378,7 @@ export function AllGroupsRow({
           })
         );
       }
-      openSheetFrame({ title: "All groups", onClose: () => {}, mount, children });
+      openSheetFrame({ title: "All groups", onClose: () => {}, mount, children: [el("div", { className: "pt-sheet-rows", data: { "data-things-groups-sheet": "" } }, ...children)] });
     },
   });
 }

@@ -59,12 +59,23 @@ export function openSmallSheet({ kind, title, data, onClose, mount, build }: Sma
   };
 
   backdrop.addEventListener("click", (ev) => {
-    if (ev.target === backdrop) close();
+    if (ev.target === backdrop && !dialog.hasAttribute("aria-busy")) close();
   });
   dialog.addEventListener("keydown", (ev) => {
-    if ((ev as KeyboardEvent).key === "Escape") {
+    if (ev.key === "Escape" && !ev.isComposing) {
       ev.stopPropagation();
-      close();
+      if (!dialog.hasAttribute("aria-busy")) close();
+    } else if (ev.key === "Tab") {
+      // Sheets are mounted outside their opener, so the parent panel cannot contain Tab here.
+      const controls = Array.from(dialog.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href], [tabindex]"))
+        .filter((node) => node.tabIndex >= 0 && !node.matches(":disabled") && node.getClientRects().length);
+      const first = controls[0];
+      const last = controls.at(-1);
+      const active = document.activeElement;
+      if (!first || (ev.shiftKey ? active === first || active === dialog : active === last)) {
+        ev.preventDefault();
+        (ev.shiftKey ? last : first)?.focus();
+      }
     }
   });
 
@@ -175,6 +186,7 @@ export function openRowSheet({
 
       const startRename = () => {
         if (inputEl) return;
+        const trigger = document.activeElement as HTMLElement | null;
         const input = el("input", {
           className: "pt-title-input",
           type: "text",
@@ -225,6 +237,7 @@ export function openRowSheet({
             ev.preventDefault();
             ev.stopPropagation();
             cancel();
+            if (rename !== "only") trigger?.focus({ preventScroll: true });
           }
         });
         onLeave(input, () => {
@@ -313,14 +326,19 @@ export function openConfirmSheet({
         data: { "data-things-confirm-go": "" },
       });
       goBtn.addEventListener("click", async () => {
-        goBtn.disabled = true;
+        const dialog = goBtn.closest<HTMLElement>('[role="dialog"]')!;
+        dialog.setAttribute("aria-busy", "true");
+        dialog.focus({ preventScroll: true });
+        cancelBtn.disabled = goBtn.disabled = true;
         setErrorLine(errLine);
         try {
           await onConfirm();
           close();
         } catch (err) {
-          goBtn.disabled = false;
+          dialog.removeAttribute("aria-busy");
+          cancelBtn.disabled = goBtn.disabled = false;
           setErrorLine(errLine, err instanceof Error ? err.message : String(err));
+          if (document.activeElement === dialog) goBtn.focus();
         }
       });
 

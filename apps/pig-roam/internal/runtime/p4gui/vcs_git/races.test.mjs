@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { createRequestLog, explore, instrumentDom, settle } from "../coding/test_support.mjs";
 import { createMockShell, createTestDOM } from "../dom_test_helper.mjs";
 import { createVcsGitApi } from "./api_client.ts";
-import { renderChangesPane } from "./changes_pane.ts";
+import { renderCommitPane } from "./commit_pane.ts";
 import { followWorkspace } from "./follow_workspace.ts";
 import { renderWorktreesPane } from "./worktrees_pane.ts";
 
@@ -57,7 +57,7 @@ describe("late answers in the git panes", () => {
   });
 
   const open = async (git, files, diff = "") => {
-    const dispose = renderChangesPane(host, createVcsGitApi(git.shell));
+    const dispose = renderCommitPane(host, createVcsGitApi(git.shell));
     git.take("status").resolve({ cwd: "/w/a", branch: "main", dirty: true, files });
     await settle();
     git.take("diff").resolve({ diff });
@@ -199,7 +199,7 @@ describe("late answers in the git panes", () => {
 
   test("a workspace left and shown again takes no second change while its first runs", async () => {
     const git = gitShell("/w/a");
-    const dispose = followWorkspace(host, git.shell, renderChangesPane);
+    const dispose = followWorkspace(host, git.shell, renderCommitPane);
     git.take("status").resolve({ branch: "main", dirty: true, files: [file("a.ts")] });
     await settle();
     host.querySelector('[data-gvg-stage="a.ts"]').click();
@@ -217,7 +217,7 @@ describe("late answers in the git panes", () => {
 
   test("the pane follows the workspace, and a kept control of the old one changes nothing in the new", async () => {
     const git = gitShell("/w/a");
-    const dispose = followWorkspace(host, git.shell, renderChangesPane);
+    const dispose = followWorkspace(host, git.shell, renderCommitPane);
     git.take("status").resolve({ branch: "main", dirty: true, files: [file("only-in-a.ts")] });
     await settle();
     git.take("diff").resolve({ diff: "" });
@@ -268,7 +268,7 @@ describe("git changes pane, every interleaving", () => {
         return ask(path, opts);
       };
       world.cwd = () => git.shell.getState().cwd;
-      world.dispose = followWorkspace(host, git.shell, renderChangesPane);
+      world.dispose = followWorkspace(host, git.shell, renderCommitPane);
       if (start === "loaded") {
         for (let i = 0; i < 2; i += 1) {
           stamp(world);

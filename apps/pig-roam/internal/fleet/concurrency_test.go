@@ -29,7 +29,7 @@ func TestDiscoverModelsSharesOneProbe(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		var probes atomic.Int32
-		runModelProbe = func(context.Context, string) ([]byte, error) {
+		runModelProbe = func(context.Context, string, []string) ([]byte, error) {
 			probes.Add(1)
 			time.Sleep(time.Second)
 			return []byte("provider model context max-out thinking images\nacme m1 200K 8K yes no\n"), nil

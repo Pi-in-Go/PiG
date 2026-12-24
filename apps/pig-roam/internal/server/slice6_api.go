@@ -148,6 +148,10 @@ func (s *Server) handlePreferencesViews(w http.ResponseWriter, r *http.Request) 
 		Options []string `json:"options,omitempty"`
 	}
 	defaults := preferences.DefaultPreferencesDoc()
+	languages := []string{"system"}
+	for _, language := range supportedTranslationLanguages {
+		languages = append(languages, language.Locale)
+	}
 	views := []viewMeta{
 		{
 			Name:    "theme",
@@ -168,7 +172,7 @@ func (s *Server) handlePreferencesViews(w http.ResponseWriter, r *http.Request) 
 			Version: preferences.CurrentPreferencesVersion,
 			ViewID:  preferences.PluginID("view.locale"),
 			Default: defaults.Locale,
-			Options: []string{"en", "de", "system"},
+			Options: languages,
 		},
 		{
 			Name:    "notifications",

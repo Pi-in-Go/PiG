@@ -46,6 +46,7 @@ function mountSuite() {
     fetchModels: async () => ({ models: [], count: 0, defaultModel: "" }),
     listSecrets: async () => ({ secrets: [], backend: "", count: 0 }),
     setSecret: async (key) => ({ ok: true, key, maskedValue: "*" }),
+    fetchProviderSetups: async () => ({ providers: [], apis: [] }),
     fetchOAuthFlows: async () => ({ providers: [flow("anthropic"), flow("openai-codex")] }),
     startOAuthAttempt: (provider) => {
       const attempt = { id: `s${attempts.length + 1}`, flow: provider, status: "working", answered: false };
@@ -261,7 +262,9 @@ test("a sign-in is revoked once, and a failed revoke keeps the list", async () =
     revokeMySignIn: (id) => { revoked.push(id); return new Promise((_, no) => { fail = no; }); },
   });
   await flush();
-  for (let i = 0; i < 2; i++) host.querySelector('[data-sign-in-revoke="a"]').click();
+  host.querySelector('[data-sign-in-revoke="a"]').click();
+  const confirm = document.querySelector('[data-sign-in-revoke-confirm="a"]').closest("form");
+  for (let i = 0; i < 2; i++) confirm.dispatchEvent(new Event("submit"));
   expect(revoked).toEqual(["a"]);
   fail(new Error("busy"));
   await flush();

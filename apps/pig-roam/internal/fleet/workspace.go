@@ -489,6 +489,8 @@ func runGitDiffCmd(ctx context.Context, dir string, args ...string) (string, err
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	cmd := exec.CommandContext(runCtx, "git", fullArgs...)
+	cleanup := configureFleetProcessGroup(cmd, defaultFleetKillGrace)
+	defer cleanup()
 	cmd.Dir = dir
 	stdout := &diffOutput{stop: stop}
 	var stderr bytes.Buffer

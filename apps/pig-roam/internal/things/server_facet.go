@@ -32,6 +32,13 @@ func ServerFacet(w *World, runner *JobRunner) host.Facet {
 		if err := serveMe(h, rc.Me, w); err != nil {
 			return err
 		}
+		piMe, err := contracts.Remote(PiContractMe, meDeclaration())
+		if err != nil {
+			return err
+		}
+		if err := serveMe(h, piMe, w); err != nil {
+			return err
+		}
 		if err := serveMyMarks(h, rc.MyMarks, w); err != nil {
 			return err
 		}
@@ -148,12 +155,17 @@ func toJSONValue(v any) delta.JsonValue {
 	return jv
 }
 
+// constantOf is a value that stays as it is, in the form the plugin host reads a state member in.
+func constantOf(value any) chord.Watchable[delta.JsonValue] {
+	return host.Expose(state.NewConstant(value))
+}
+
 func allowAll(granted ...string) chord.Watchable[delta.JsonValue] {
 	arr := make([]delta.JsonValue, len(granted))
 	for i, g := range granted {
 		arr[i] = g
 	}
-	return state.ConstantOf(host.Allow(delta.JsonObjectOf("granted", arr)))
+	return constantOf(host.Allow(delta.JsonObjectOf("granted", arr)))
 }
 
 func runJobsAsync(ctx context.Context, runner *JobRunner) {
@@ -178,7 +190,7 @@ func serveDefaultApp(h host.FacetHost, c *contracts.Contract, w *World) error {
 			}
 			return contracts.MembersImplementation{
 				State: map[string]chord.Watchable[delta.JsonValue]{
-					"app": state.ConstantOf(appVal),
+					"app": constantOf(appVal),
 				},
 				Methods: map[string]contracts.MethodFunction{
 					"setApp": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
@@ -195,7 +207,7 @@ func serveDefaultApp(h host.FacetHost, c *contracts.Contract, w *World) error {
 			Admit: func(_ *delta.JsonObject, principal data.Principal, _ host.AdmitSelf) (chord.Watchable[delta.JsonValue], error) {
 				caller := CallerFromPrincipal(principal, w)
 				if caller.Kind == "agent" {
-					return state.ConstantOf(host.Deny("things: default app is for persons only", Message(MsgNotGiven))), nil
+					return constantOf(host.Deny("things: default app is for persons only", Message(MsgNotGiven))), nil
 				}
 				return allowAll("set"), nil
 			},
@@ -207,19 +219,34 @@ func serveMe(h host.FacetHost, c *contracts.Contract, w *World) error {
 	return h.Serve(
 		c,
 		host.RemoteFactory(func(_ *delta.JsonObject, principal data.Principal, _ host.Self) (contracts.MembersImplementation, error) {
-			caller := CallerFromPrincipal(principal, w)
-			info, err := w.Me(caller)
+			me, err := meOf(w, principal)
 			if err != nil {
 				return contracts.MembersImplementation{}, err
 			}
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{
-					"me": state.ConstantOf(toJSONValue(info)),
-				},
+				State: map[string]chord.Watchable[delta.JsonValue]{"me": constantOf(me)},
 			}, nil
 		}),
 		host.ServeOptions{},
 	)
+}
+
+// meOf is who principal is now, every field of its kind named. A person whose row is gone has their sign-in's name and
+// is no owner; their sign-ins end with them.
+func meOf(w *World, principal data.Principal) (delta.JsonValue, error) {
+	caller := CallerFromPrincipal(principal, w)
+	info, err := w.Me(caller)
+	switch {
+	case caller.Kind == "person" && err != nil:
+		name, _ := principal.Value("name").(string)
+		return delta.JsonObjectOf("kind", "person", "person", caller.Person, "name", name, "owner", false), nil
+	case err != nil:
+		return nil, err
+	case info.Kind == "person":
+		return delta.JsonObjectOf("kind", "person", "person", info.Person, "name", info.Name, "owner", info.Owner), nil
+	default:
+		return delta.JsonObjectOf("kind", "agent", "session", info.Session), nil
+	}
 }
 
 func serveMyMarks(h host.FacetHost, c *contracts.Contract, w *World) error {
@@ -259,7 +286,7 @@ func servePerson(h host.FacetHost, c *contracts.Contract, w *World) error {
 			}
 			return contracts.MembersImplementation{
 				State: map[string]chord.Watchable[delta.JsonValue]{
-					"info": state.ConstantOf(toJSONValue(info)),
+					"info": constantOf(toJSONValue(info)),
 				},
 				Methods: map[string]contracts.MethodFunction{
 					"renamePerson": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
@@ -277,7 +304,7 @@ func servePerson(h host.FacetHost, c *contracts.Contract, w *World) error {
 				caller := CallerFromPrincipal(principal, w)
 				personID := jsonObjField(params, "person")
 				if _, err := w.PersonDetails(caller, personID); err != nil {
-					return state.ConstantOf(host.Deny(err.Error(), Message(MsgNotGiven))), nil
+					return constantOf(host.Deny(err.Error(), Message(MsgNotGiven))), nil
 				}
 				if caller.Kind == "person" && caller.Person == personID {
 					return allowAll("rename"), nil
@@ -306,7 +333,7 @@ func serveGroup(h host.FacetHost, c *contracts.Contract, w *World) error {
 			}
 			return contracts.MembersImplementation{
 				State: map[string]chord.Watchable[delta.JsonValue]{
-					"info": state.ConstantOf(toJSONValue(info)),
+					"info": constantOf(toJSONValue(info)),
 				},
 				Methods: map[string]contracts.MethodFunction{
 					"addMember": func(args delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
@@ -326,7 +353,7 @@ func serveGroup(h host.FacetHost, c *contracts.Contract, w *World) error {
 				groupID := jsonObjField(params, "group")
 				access := w.GroupAccess(groupID, caller)
 				if access == "none" {
-					return state.ConstantOf(host.Deny("things: group not accessible", Message(MsgNotGiven))), nil
+					return constantOf(host.Deny("things: group not accessible", Message(MsgNotGiven))), nil
 				}
 				if access == "change" {
 					return allowAll("change"), nil
@@ -359,8 +386,10 @@ func serveWorkspace(h host.FacetHost, c *contracts.Contract, w *World, runner *J
 			}
 			return contracts.MembersImplementation{
 				State: map[string]chord.Watchable[delta.JsonValue]{
-					"info":  state.ConstantOf(toJSONValue(info)),
-					"makes": state.ConstantOf(toJSONValue(makes)),
+					"info": constantOf(toJSONValue(info)),
+				},
+				StateBuild: map[string]contracts.StateBuilder{
+					"makes": func() chord.Watchable[delta.JsonValue] { return constantOf(toJSONValue(makes)) },
 				},
 				Methods: map[string]contracts.MethodFunction{
 					"makeThing": func(args delta.JsonValue, ctx context.Context) (delta.JsonValue, error) {
@@ -518,7 +547,7 @@ func serveWorkspace(h host.FacetHost, c *contracts.Contract, w *World, runner *J
 					wsID = w.Pi()
 				}
 				if !w.OnPath(wsID, caller) {
-					return state.ConstantOf(host.Deny("things: workspace not available", Message(MsgNotGiven))), nil
+					return constantOf(host.Deny("things: workspace not available", Message(MsgNotGiven))), nil
 				}
 				return allowAll(allTicks...), nil
 			},
@@ -546,9 +575,9 @@ func serveKindsView(h host.FacetHost, w *World) error {
 			snap := w.KindsView()
 			return contracts.MembersImplementation{
 				State: map[string]chord.Watchable[delta.JsonValue]{
-					"kinds":          state.ConstantOf(toJSONValue(snap.Kinds)),
-					"workspaceKinds": state.ConstantOf(toJSONValue(snap.WorkspaceKinds)),
-					"interfaces":     state.ConstantOf(toJSONValue(snap.Interfaces)),
+					"kinds":          constantOf(toJSONValue(snap.Kinds)),
+					"workspaceKinds": constantOf(toJSONValue(snap.WorkspaceKinds)),
+					"interfaces":     constantOf(toJSONValue(snap.Interfaces)),
 				},
 			}, nil
 		}),
@@ -583,7 +612,7 @@ func serveThingsList(h host.FacetHost, w *World) error {
 				return contracts.MembersImplementation{}, err
 			}
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{"list": state.ConstantOf(toJSONValue(rows))},
+				State: map[string]chord.Watchable[delta.JsonValue]{"list": constantOf(toJSONValue(rows))},
 			}, nil
 		}),
 		host.ServeOptions{},
@@ -617,7 +646,7 @@ func serveManagedThingsList(h host.FacetHost, w *World) error {
 				return contracts.MembersImplementation{}, err
 			}
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{"list": state.ConstantOf(toJSONValue(rows))},
+				State: map[string]chord.Watchable[delta.JsonValue]{"list": constantOf(toJSONValue(rows))},
 			}, nil
 		}),
 		host.ServeOptions{},
@@ -650,7 +679,7 @@ func serveLinkableList(h host.FacetHost, w *World) error {
 				return contracts.MembersImplementation{}, err
 			}
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{"list": state.ConstantOf(toJSONValue(rows))},
+				State: map[string]chord.Watchable[delta.JsonValue]{"list": constantOf(toJSONValue(rows))},
 			}, nil
 		}),
 		host.ServeOptions{},
@@ -683,7 +712,7 @@ func serveDescendantsList(h host.FacetHost, w *World) error {
 				return contracts.MembersImplementation{}, err
 			}
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{"list": state.ConstantOf(toJSONValue(rows))},
+				State: map[string]chord.Watchable[delta.JsonValue]{"list": constantOf(toJSONValue(rows))},
 			}, nil
 		}),
 		host.ServeOptions{},
@@ -713,7 +742,7 @@ func servePeopleList(h host.FacetHost, w *World) error {
 				return contracts.MembersImplementation{}, err
 			}
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{"list": state.ConstantOf(toJSONValue(rows))},
+				State: map[string]chord.Watchable[delta.JsonValue]{"list": constantOf(toJSONValue(rows))},
 			}, nil
 		}),
 		host.ServeOptions{},
@@ -746,7 +775,7 @@ func servePickerList(h host.FacetHost, w *World) error {
 				return contracts.MembersImplementation{}, err
 			}
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{"list": state.ConstantOf(toJSONValue(rows))},
+				State: map[string]chord.Watchable[delta.JsonValue]{"list": constantOf(toJSONValue(rows))},
 			}, nil
 		}),
 		host.ServeOptions{},
@@ -827,7 +856,7 @@ func serveArchivedList(h host.FacetHost, w *World) error {
 				return contracts.MembersImplementation{}, err
 			}
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{"list": state.ConstantOf(toJSONValue(rows))},
+				State: map[string]chord.Watchable[delta.JsonValue]{"list": constantOf(toJSONValue(rows))},
 				Methods: map[string]contracts.MethodFunction{
 					"more": func(_ delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
 						limit += DefaultPageSize
@@ -870,7 +899,7 @@ func serveSelectionList(h host.FacetHost, w *World) error {
 				return contracts.MembersImplementation{}, err
 			}
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{"list": state.ConstantOf(toJSONValue(rows))},
+				State: map[string]chord.Watchable[delta.JsonValue]{"list": constantOf(toJSONValue(rows))},
 				Methods: map[string]contracts.MethodFunction{
 					"more": func(_ delta.JsonValue, _ context.Context) (delta.JsonValue, error) {
 						limit += DefaultPageSize
@@ -909,7 +938,7 @@ func serveLocate(h host.FacetHost, w *World) error {
 			}
 			ans := w.Locate(caller, wsID, jsonObjField(params, "thing"), jsonObjField(params, "person"), jsonObjField(params, "group"), jsonObjField(params, "under"))
 			return contracts.MembersImplementation{
-				State: map[string]chord.Watchable[delta.JsonValue]{"located": state.ConstantOf(toJSONValue(ans))},
+				State: map[string]chord.Watchable[delta.JsonValue]{"located": constantOf(toJSONValue(ans))},
 			}, nil
 		}),
 		host.ServeOptions{},
@@ -950,8 +979,8 @@ func serveWhoMay(h host.FacetHost, w *World) error {
 			}
 			return contracts.MembersImplementation{
 				State: map[string]chord.Watchable[delta.JsonValue]{
-					"ticks": state.ConstantOf(toJSONValue(cols)),
-					"lines": state.ConstantOf(toJSONValue(lines)),
+					"ticks": constantOf(toJSONValue(cols)),
+					"lines": constantOf(toJSONValue(lines)),
 				},
 				Methods: map[string]contracts.MethodFunction{
 					"more": func(_ delta.JsonValue, _ context.Context) (delta.JsonValue, error) {

@@ -495,6 +495,7 @@ export function renderSkillsSettings(
             .filter((f) => state[f.source])
             .map((f) => ({ path: f.path, why: promptMessages.noDescription })),
           ...taken.map((f) => ({ path: f.path, why: promptMessages.nameTaken(f.by) })),
+          ...(state.project ? opts.context.untrusted?.skills ?? [] : []).map((path) => ({ path, why: promptMessages.notTrusted })),
         ];
         const out: Node[] = [];
         if (activeSkills.length === 0) {
@@ -661,13 +662,17 @@ export function renderTemplatesSettings(
           }
           out.push(list);
         }
-        if (taken.length > 0) {
+        const skipped = [
+          ...taken.map((f) => ({ path: f.path, why: promptMessages.nameTaken(f.by) })),
+          ...(state.project ? opts.context.untrusted?.templates ?? [] : []).map((path) => ({ path, why: promptMessages.notTrusted })),
+        ];
+        if (skipped.length > 0) {
           const hd = el("p", "pfp-row-note", promptMessages.templatesSkipped);
           hd.setAttribute("data-templates-skipped-heading", "");
           out.push(hd);
           const list = el("div", "pfp-row-list");
-          for (const s of taken) {
-            const row = el("div", "pfp-text-row pfp-muted", `${s.path}\n${promptMessages.nameTaken(s.by)}`);
+          for (const s of skipped) {
+            const row = el("div", "pfp-text-row pfp-muted", `${s.path}\n${s.why}`);
             row.setAttribute("data-templates-skipped", s.path);
             list.append(row);
           }

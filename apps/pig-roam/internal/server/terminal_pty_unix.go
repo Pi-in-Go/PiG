@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -111,8 +112,20 @@ func (p *ptyHandle) busy() bool {
 
 func (p *ptyHandle) Close() error {
 	if p.cmd != nil && p.cmd.Process != nil {
-		// Kill the process group created by Setsid so child processes exit too.
-		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
+		pid := p.cmd.Process.Pid
+		if pid > 0 {
+			// Send SIGTERM to the process group created by Setsid first, then escalate to SIGKILL.
+			if err := syscall.Kill(-pid, syscall.SIGTERM); err != syscall.ESRCH {
+				deadline := time.Now().Add(150 * time.Millisecond)
+				for time.Now().Before(deadline) {
+					if syscall.Kill(-pid, 0) == syscall.ESRCH {
+						break
+					}
+					time.Sleep(15 * time.Millisecond)
+				}
+				_ = syscall.Kill(-pid, syscall.SIGKILL)
+			}
+		}
 		_ = p.cmd.Process.Kill()
 	}
 	var err error

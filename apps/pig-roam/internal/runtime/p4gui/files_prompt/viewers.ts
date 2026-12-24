@@ -2,6 +2,10 @@
 // plus viewer registry selection logic (viewer-pick.ts) and image viewer support.
 
 import { createAnswerRunner } from "./answer.ts";
+import { colorCode } from "./code_colors.ts";
+import { parseMarkdownBlocks } from "./markdown_blocks.ts";
+import { copyFormulasAsTex } from "./markdown_math.ts";
+import { drawMarkdown } from "./markdown_nodes.ts";
 import { filesMessages } from "./messages.ts";
 import {
   AUDIO_EXTENSIONS,
@@ -44,7 +48,50 @@ export const TEXT_VIEWER: FileViewerSpec = {
         }
         const pre = el("pre", "pfp-text-view", ans.value);
         pre.setAttribute("data-files-text", "");
-        replaceAll(container, pre);
+        colorCode(pre, ans.value, { file: file.name });
+        const numbered = el("div", "pfp-numbered");
+        let count = 1;
+        for (let at = ans.value.indexOf("\n"); at !== -1; at = ans.value.indexOf("\n", at + 1)) count++;
+        const gutter = el("pre", "pfp-gutter", Array.from({ length: count }, (_, at) => at + 1).join("\n"));
+        gutter.setAttribute("aria-hidden", "true");
+        numbered.append(gutter, pre);
+        replaceAll(container, numbered);
+        onStatus({ kind: "shown" });
+      },
+    );
+  },
+};
+
+/** A link of a rendered file: only web and mail addresses are one, as upstream's. */
+function fileLink(href: string, children: readonly Node[]): Node {
+  const web = /^(?:https?:\/\/|mailto:)/i.test(href) && !/[\u0000-\u001f\u007f\\]/.test(href);
+  const node = el(web ? "a" : "span");
+  node.append(...children);
+  if (web) {
+    node.setAttribute("href", href);
+    node.setAttribute("target", "_blank");
+    node.setAttribute("rel", "noopener noreferrer");
+  }
+  return node;
+}
+
+export const MARKDOWN_VIEWER: FileViewerSpec = {
+  viewer: "pi.files.markdown",
+  title: filesMessages.viewerMarkdown,
+  extensions: ["md", "markdown", "mdown", "mkd"],
+  holds: "text",
+  render(container, file, _place, onStatus) {
+    return createAnswerRunner<string | undefined>().start(
+      (signal) => file.text(signal),
+      (ans) => {
+        if (ans.kind === "loading") return onStatus({ kind: "loading" });
+        if (ans.kind === "failed") return onStatus({ kind: "failed", text: errorTextOf(ans.error) || filesMessages.loadFailed });
+        if (ans.value === undefined) return onStatus({ kind: "failed", text: filesMessages.tooLarge });
+        const page = el("div", "pfp-markdown roam-prose");
+        page.setAttribute("data-files-markdown", "");
+        page.addEventListener("copy", copyFormulasAsTex);
+        page.append(...drawMarkdown(parseMarkdownBlocks(ans.value), { link: fileLink, copy: { label: filesMessages.copyCode, done: filesMessages.copiedCode } }));
+        replaceAll(container, page);
         onStatus({ kind: "shown" });
       },
     );
@@ -268,6 +315,7 @@ export const BUILTIN_VIEWERS: readonly FileViewerSpec[] = [
   VIDEO_VIEWER,
   PDF_VIEWER,
   PAGE_VIEWER,
+  MARKDOWN_VIEWER,
 ];
 
 export interface ViewerRegistry {

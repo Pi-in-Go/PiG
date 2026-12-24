@@ -215,7 +215,7 @@ func (s *Server) resolveTerminalCWD(requested string) (string, error) {
 		return "", errors.New("terminal cwd is not an existing directory")
 	}
 
-	if !pathWithinDir(resolvedTarget, resolvedBase) {
+	if !pathWithinDir(resolvedTarget, resolvedBase) && !s.cfg.Runtime.InScratch(resolvedTarget) {
 		return "", errors.New("terminal cwd escapes workspace root")
 	}
 
@@ -295,13 +295,9 @@ func (s *Server) buildTerminalEnv() []string {
 func (s *Server) requireTerminalLoopbackOrOptIn(w http.ResponseWriter, r *http.Request) bool {
 	// Terminals are strictly owner-only: refuse any authenticated non-owner principal even on loopback
 	// or when --allow-remote-terminal is enabled.
-	if s.cfg.Runtime != nil {
-		if ctrl := s.cfg.Runtime.SignInController(); ctrl != nil {
-			if _, p, err := ctrl.AuthenticateHTTP(r.Context(), r); err == nil && p != nil && !s.isOwnerPrincipal(p) {
-				writeJSONError(w, http.StatusForbidden, "owner access required")
-				return false
-			}
-		}
+	if p := s.principalOf(r); p != nil && !s.isOwnerPrincipal(p) {
+		writeJSONError(w, http.StatusForbidden, "owner access required")
+		return false
 	}
 	if r.RemoteAddr != "" && !isLoopbackRemoteAddr(r.RemoteAddr) && !s.cfg.AllowRemoteTerminal {
 		writeJSON(w, http.StatusForbidden, map[string]any{
@@ -327,6 +323,7 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 			"terminals": list,
 			"count":     len(list),
 			"max":       s.terminals.maxOpen,
+			"home":      resolvedFolder(s.cfg.HomeDir),
 		}
 		if !ptySupported {
 			resp["reason"] = "integrated PTY terminal is unsupported on this platform"
@@ -410,12 +407,8 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var signInID base.SignInId
-		if r.RemoteAddr != "" && !isLoopbackRemoteAddr(r.RemoteAddr) && s.cfg.Runtime != nil {
-			if ctrl := s.cfg.Runtime.SignInController(); ctrl != nil {
-				if _, p, err := ctrl.AuthenticateHTTP(r.Context(), r); err == nil && p != nil {
-					signInID = p.SignIn
-				}
-			}
+		if p := s.principalOf(r); p != nil {
+			signInID = p.SignIn
 		}
 
 		ts := &terminalSession{

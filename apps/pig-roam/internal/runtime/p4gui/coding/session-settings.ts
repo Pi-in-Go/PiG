@@ -92,6 +92,25 @@ export function createSessionSettingsStore(
     notify();
   };
 
+  // The agent connects to the servers when it works, so whether they answer is asked for apart from the list.
+  const checkMCPServers = async (): Promise<void> => {
+    if (!mcpServers.some((s) => s.enabled && s.status === "unchecked")) return;
+    const read = reading;
+    const before = changes;
+    try {
+      const res = await shell.apiFetch!<{ servers?: MCPServerInfo[] }>("/api/mcp/servers/check", {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify(cwd ? { cwd } : {}),
+      });
+      if (read !== reading || before !== changes || disposed || !Array.isArray(res?.servers)) return;
+      mcpServers = [...res.servers];
+      notify();
+    } catch {
+      // They stay as they are listed: not checked.
+    }
+  };
+
   const load = async (): Promise<void> => {
     if (typeof shell.apiFetch !== "function") {
       const st = shell.getState?.() || {};
@@ -128,6 +147,7 @@ export function createSessionSettingsStore(
       mcpServers = Array.isArray(mcpRes?.servers) ? [...mcpRes.servers] : [];
       loading = false;
       notify();
+      void checkMCPServers();
     } catch (err) {
       if (read !== reading || disposed) return;
       if (isAuthRefusal(err)) {
@@ -247,6 +267,7 @@ export function createSessionSettingsStore(
       busyServerId = null;
       changes += 1;
       notify();
+      void checkMCPServers();
     } catch (err) {
       if (isAuthRefusal(err)) {
         failClosed(err);
@@ -615,6 +636,7 @@ export function renderSessionSettings(opts: SessionSettingsViewOptions): HTMLEle
     mcpSection.appendChild(el("div", { className: "pgc-muted", text: MSG.sessionMCPNone }));
   } else {
     for (const srv of st.mcpServers) {
+      const known = srv.enabled && srv.status ? MSG.sessionMCPStatus[srv.status] : undefined;
       const row = el("div", {
         className: "pgc-settings-row pgc-settings-toggle",
         dataset: { codingMcpRow: srv.id },
@@ -628,10 +650,11 @@ export function renderSessionSettings(opts: SessionSettingsViewOptions): HTMLEle
               el("span", { className: "pgc-settings-label", text: srv.name || srv.id }),
               el("span", { className: "pgc-badge", text: srv.scope }),
               el("span", { className: "pgc-badge", text: srv.transport }),
-              srv.connected ? el("span", { className: "pgc-badge", text: MSG.sessionMCPConnected }) : null,
+              known ? el("span", { className: "pgc-badge", text: known, dataset: { codingMcpStatus: srv.status! } }) : null,
             ],
           }),
           srv.source ? el("div", { className: "pgc-muted", text: srv.source }) : null,
+          known && srv.problem ? el("div", { className: "pgc-muted", text: srv.problem }) : null,
         ],
       });
       const toggle = el("input", {

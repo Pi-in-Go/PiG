@@ -1,5 +1,5 @@
 // Ported from upstream v1.10.0 plugins/backup/restore-card.tsx.
-// Adds validated pig-roam-backup/v1 (and legacy piggy-backup/v1) JSON bundle preview + explicit confirmation for POST /api/backup/import.
+// Adds validated pig-roam-backup/v1 JSON bundle preview + explicit confirmation for POST /api/backup/import.
 
 import { backupMessages } from "./messages.ts";
 import { btn, el, errorMessageOf, formatTimestamp, replaceAll, textareaEl } from "./types.ts";
@@ -20,7 +20,7 @@ export type RestoreStep =
   | { readonly kind: "where" }
   | { readonly kind: "preview"; readonly preview: BackupBundlePreview }
   | { readonly kind: "whose"; readonly targetLabel: string; readonly backups: readonly { device: string; name?: string }[] }
-  | { readonly kind: "restored"; readonly importedKeys: readonly string[] };
+  | { readonly kind: "restored"; readonly importedKeys: readonly string[]; readonly result?: BackupImported };
 
 export function parseBackupBundlePreview(raw: string): { ok: true; preview: BackupBundlePreview } | { ok: false; error: string } {
   const trimmed = String(raw || "").trim();
@@ -36,7 +36,7 @@ export function parseBackupBundlePreview(raw: string): { ok: true; preview: Back
   }
   const doc = parsed as Record<string, unknown>;
   const format = typeof doc.format === "string" ? doc.format : "";
-  if (format !== "pig-roam-backup/v1" && format !== "piggy-backup/v1") {
+  if (format !== "pig-roam-backup/v1") {
     return { ok: false, error: backupMessages.badFormat(format) };
   }
   const durable = doc.durable && typeof doc.durable === "object" ? (doc.durable as Record<string, unknown>) : undefined;
@@ -57,10 +57,18 @@ export function parseBackupBundlePreview(raw: string): { ok: true; preview: Back
   };
 }
 
+export interface BackupImported {
+  readonly ok: boolean;
+  readonly importedKeys?: string[];
+  readonly conversations?: number;
+  readonly kept?: number;
+  readonly missing?: number;
+}
+
 export interface RestoreCardOptions {
   isOwner?: boolean;
   onExport?: () => Promise<string>;
-  onImport: (rawJson: string) => Promise<{ ok: boolean; importedKeys?: string[] }>;
+  onImport: (rawJson: string) => Promise<BackupImported>;
   onListBackups?: (target: { type: "folder" | "radius"; machine?: string; path?: string }) => Promise<
     readonly { device: string; name?: string }[]
   >;
@@ -109,7 +117,7 @@ export function renderRestoreCard(container: HTMLElement, opts: RestoreCardOptio
     paint();
     try {
       const res = await opts.onImport(rawJson);
-      step = { kind: "restored", importedKeys: res?.importedKeys ?? [] };
+      step = { kind: "restored", importedKeys: res?.importedKeys ?? [], result: res };
     } catch (err) {
       error = errorMessageOf(err, "Restore failed.");
     } finally {
@@ -276,7 +284,10 @@ export function renderRestoreCard(container: HTMLElement, opts: RestoreCardOptio
       const done = el("p", "pmsb-ok", backupMessages.restoreSuccess);
       done.setAttribute("data-backup-restored", "");
       items.push(done);
-      if (step.importedKeys.length > 0) {
+      const { result } = step;
+      if (typeof result?.conversations === "number") {
+        items.push(el("p", "pmsb-note", backupMessages.restoredConversations(result.conversations, result.kept ?? 0, result.missing ?? 0)));
+      } else if (step.importedKeys.length > 0) {
         items.push(el("p", "pmsb-muted", `Imported: ${step.importedKeys.join(", ")}`));
       }
       items.push(

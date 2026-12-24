@@ -401,6 +401,7 @@ describe("the prompt settings pane", () => {
     const { shell, log, views } = start();
     const dispose = views.get("files-pane").render(host, { shell });
     log.pending[0].resolve({ entries: [plain("only-in-a")] });
+    log.pending.find((p) => p.path.startsWith("/api/files/top")).resolve({ folder: "/w/a", top: "/w/a", home: "/h" });
     await settle();
     expect(host.textContent).toContain("only-in-a");
     shell.setState({ cwd: "/w/b" });
@@ -489,7 +490,7 @@ describe("files tree, every order of answers", () => {
           const open = t.getAttribute("aria-expanded") === "true";
           const has = t.closest("li").childNodes.some((n) => n.tagName === "UL");
           if (open !== has) throw new Error(`${t.getAttribute("data-files-toggle")} open ${open}, rows ${has}`);
-          if (t.textContent.startsWith("▾") !== open) throw new Error("arrow and state differ");
+          if (t.parentNode.classList.contains("open") !== open) throw new Error("arrow and state differ");
         }
         // With nothing out, no row still says it is loading.
         if (wanted.length === 0 && world.page.querySelector("[data-files-loading]")) throw new Error("loads forever");

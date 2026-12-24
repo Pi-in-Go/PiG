@@ -11,7 +11,7 @@ apps/p4/plugins/environments	plugin-harness-runner
 apps/p4/plugins/chrome	plugin-chrome-layout
 apps/p4/plugins/layout	plugin-chrome-layout
 apps/p4/plugins/home	plugin-chrome-layout
-apps/p4/plugins/admin	plugin-chrome-layout (removed upstream in 095138b8c; Piggy retains AdminTree pane)
+apps/p4/plugins/admin	plugin-chrome-layout (removed upstream in 095138b8c; PiG Roam retains AdminTree pane)
 apps/p4/plugins/coding	plugin-coding
 apps/p4/plugins/backup	plugin-backup-notes-signin
 apps/p4/plugins/notes	plugin-backup-notes-signin

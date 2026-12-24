@@ -85,7 +85,7 @@ func TestMCPConfigDiscoveryAndStrictSecretRedaction(t *testing.T) {
 
 	// Unauthenticated remote caller rejected (401).
 	remoteReq := httptest.NewRequest(http.MethodGet, "/api/mcp/config", nil)
-	remoteReq.Host = "piggy.example.com"
+	remoteReq.Host = "pig-roam.example.com"
 	remoteReq.RemoteAddr = "203.0.113.10:12345"
 	remoteRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(remoteRec, remoteReq)

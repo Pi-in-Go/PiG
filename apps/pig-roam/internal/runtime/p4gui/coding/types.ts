@@ -57,6 +57,8 @@ export interface ThingRailRow {
   readonly hidden?: boolean;
   readonly fixed?: boolean;
   readonly description?: string;
+  /** The view that holds a settings thing of Global; its row opens it, and shows only with all things. */
+  readonly view?: string;
 }
 
 export type RailRow = WorkspaceRailRow | ThingRailRow;
@@ -113,7 +115,7 @@ export type MenuIconName =
   | "open";
 
 export type RailDialog =
-  | { readonly kind: "new"; readonly workspace: WorkspaceId; readonly name: string }
+  | { readonly kind: "new"; readonly workspace: WorkspaceId; readonly name: string; readonly make?: "session" | "project" }
   | {
       readonly kind: "rename";
       readonly row: RailRow;
@@ -180,6 +182,8 @@ export interface PlaceOption {
   readonly name: string;
   readonly path: string;
   readonly text: string;
+  /** The folder PiG Roam runs in: a session can work there, but nobody made it a project. */
+  readonly unopened?: boolean;
 }
 
 export interface PresentPerson {
@@ -272,7 +276,24 @@ export type IconName =
   | "inbox"
   | "layersNone"
   | "layersContent"
-  | "layersAll";
+  | "layersAll"
+  | "person"
+  | "robot"
+  | "document"
+  | "cloud"
+  | "braces"
+  | "brain"
+  | "globe"
+  | "wrench"
+  | "laptop"
+  | "key"
+  | "plugin"
+  | "shield"
+  | "chevron"
+  | "fromAbove"
+  | "home"
+  | "history"
+  | "folderOpen";
 
 export interface CodingShellLike {
   getState(): any;
@@ -281,12 +302,13 @@ export interface CodingShellLike {
   apiFetch?<T = any>(path: string, opts?: RequestInit): Promise<T>;
   t?(key: string, ...args: any[]): string;
   pluginAssetUrl?(pluginName: string, assetPath: string): string;
-  listProjects?(): Promise<Array<{ path: string; name: string; lastUsed?: string }>>;
+  listProjects?(): Promise<Array<{ path: string; name: string; lastUsed?: string; unopened?: boolean }>>;
   selectProject?(path: string): Promise<string>;
   removeProject?(path: string): Promise<void>;
   selectSession?(session: any): Promise<void>;
   selectDurableConversation?(conv: any): Promise<void>;
-  createDurableConversation?(opts?: { title?: string; model?: string; cwd?: string }): Promise<any>;
+  createDurableConversation?(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string }): Promise<any>;
+  uploadAttachment?(file: File): Promise<{ id: string; name: string; path: string; mime: string; size: number }>;
   renameSession?(id: string, title: string): Promise<any>;
   archiveSession?(id: string, archived?: boolean): Promise<any>;
   pinSession?(id: string, pinned?: boolean): Promise<any>;
@@ -300,6 +322,7 @@ export interface CodingShellLike {
       model?: string;
       thinkingLevel?: string;
       durableConversationId?: string;
+      attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string }>;
     }
   ): Promise<void>;
   stopRun?(runId?: string): Promise<void>;
@@ -307,13 +330,20 @@ export interface CodingShellLike {
   openTerminal?(opts?: { cwd?: string; cols?: number; rows?: number }): Promise<any>;
   closeTerminal?(id: string): Promise<void>;
   listTerminals?(): Promise<{ supported: boolean; reason?: string; terminals: Array<{ id: string; cwd: string }>; max: number }>;
-  getViews?(slot?: string): Array<{ id: string; pluginName: string; render: (el: HTMLElement, ctx: any) => void | (() => void) }>;
+  getViews?(slot?: string): Array<{ id: string; pluginName: string; slot?: string; render: (el: HTMLElement, ctx: any) => void | (() => void) }>;
+  renderPluginViews?(container: HTMLElement, slot: string): () => void;
   setRoute?(route: string): void;
   setModel?(modelId: string): void;
   setThinkingLevel?(level: string): Promise<void>;
   listRemoteInvites?(workspace?: string): Promise<any[]>;
   createRemoteInvite?(opts?: { workspace?: string; role?: "member" | "guest"; uses?: "one" | "several" }): Promise<any>;
   cancelRemoteInvite?(id: string): Promise<void>;
+}
+
+/** What a project is made with besides its name and folder. */
+export interface ProjectChoices {
+  readonly model?: string;
+  readonly private?: boolean;
 }
 
 export interface RailModel {
@@ -338,7 +368,8 @@ export interface RailModel {
   openRow(row: RailRow): void;
   restoreArchived(item: ArchivedItemRow): Promise<void>;
   deleteArchived(item: ArchivedItemRow): Promise<void>;
-  createIn(workspace: WorkspaceId, kind: "session" | "project", name: string): Promise<void>;
+  /** Answers the project made. */
+  createIn(workspace: WorkspaceId, kind: "session" | "project", name: string, folder?: string, project?: ProjectChoices): Promise<WorkspaceId | undefined>;
   moveWorkspace(workspace: WorkspaceId, targetParent: WorkspaceId): Promise<void>;
   moveThing?(thing: ThingId, fromWorkspace: WorkspaceId, targetWorkspace: WorkspaceId): Promise<void>;
 }
@@ -349,9 +380,36 @@ export const MSG = {
   project: "Project",
   whatToDo: "What do you want to do?",
   whereTitle: "Where the session is made",
-  findPlace: "Find a place",
+  changeProject: "Change project",
+  searchHere: "Search…",
+  nothingFound: "Nothing found",
+  newProjectHere: "New project…",
+  restoreProject: "Restore project…",
+  restoreProjectTitle: "Restore project",
+  openSettings: "Open settings",
+  changeLocation: "Change location",
+  thisDevice: "This device",
+  folderOnDevice: "Folder on This device",
+  projectFolder: (name: string) => `${name}'s folder`,
+  current: "Current",
+  scratchFolder: "Scratch folder",
+  aScratchFolder: "a scratch folder",
+  scratchHint: "New per session",
+  browse: "Browse…",
+  openFolder: (folder: string) => `Folders in ${folder}`,
+  usePath: (path: string) => `Use ${path}`,
+  createPath: (path: string) => `Create ${path}`,
+  newFolders: (count: number) => `${count} new folders`,
+  model: "Model",
+  chooseModel: "Choose a model",
+  private: "Private",
+  privateHint: "Only you and people you add see it.",
+  chooseShort: "Choose",
   sessionName: "Session",
   cantStartHere: "A session can't be started here.",
+  cantStartTitle: "You can't start a session here",
+  cantStartWhy:
+    "Your role here doesn't let you start sessions. Open what's shared with you from the sidebar, or ask someone with access here to give you a role.",
   chooseModelFirst: "Choose a model first.",
   notAvailable: "Not available",
   new: "New",
@@ -359,13 +417,12 @@ export const MSG = {
   openRail: "Projects and sessions",
   collapseRail: "Collapse sidebar",
   expandRail: "Expand sidebar",
-  railMenu: "More for the rail",
+  home: "Home",
   showThings: "Show things",
   showContent: "Show content",
   showAllThings: "Show all things",
   hideThings: "Hide things",
   search: "Search",
-  searchPlaceholder: "Filter places and sessions…",
   newSession: "New session",
   newProject: "New project",
   newKind: (kindTitle: string) => `New ${kindTitle}`,
@@ -442,7 +499,8 @@ export const MSG = {
   sessionMCPNone: "No MCP servers configured.",
   sessionMCPEnabled: "Enabled",
   sessionMCPDisabled: "Disabled",
-  sessionMCPConnected: "Connected",
+  /** By MCPServerInfo.status; what is not listed here is not known, or said by the switch. */
+  sessionMCPStatus: { connected: "Connected", signIn: "Needs a sign-in", failed: "Can't connect", notLoaded: "Not loaded" } as Readonly<Record<string, string>>,
   archive: "Archive",
   nothingArchived: "Nothing archived.",
   moreArchived: "More",
@@ -452,8 +510,10 @@ export const MSG = {
   restore: (name: string) => `Restore ${name}`,
   archivedIn: (place: string) => `in ${place}`,
   deleteArchived: (name: string) => `Delete ${name}`,
-  hiddenCount: (count: number) => `${count} disabled`,
-  fromAboveCount: (count: number) => `${count} inherited`,
+  disabled: "Disabled",
+  fromAbove: "Inherited",
+  agentTools: "Agent tools",
+  kinds: { skill: "Skills", mcp: "MCP server", diff: "Changes" } as Readonly<Record<string, string>>,
   loadingThings: "Loading…",
   thingsFailed: "The things here couldn't be loaded.",
   opensIn: (app: string) => `Opens in ${app}`,
@@ -464,6 +524,7 @@ export const MSG = {
   open: "Open",
   newIn: (name: string) => `New in ${name}…`,
   rename: "Rename",
+  renameFailed: (why: string) => `That didn't work: ${why}`,
   copyLink: "Copy link",
   openSettings: "Open settings",
   hide: "Disable here",
@@ -495,7 +556,36 @@ export const MSG = {
   hereShare: "Share",
   opensWith: "Opens with",
   inheritThings: "Inherit things",
-  startPromptPlaceholder: "Ask to write code, explore files, or run commands…",
+  startPromptPlaceholder: "Message PiG…",
+  work: (where: string) => `Work ${where}`,
+  resetWhere: "Start over with no project",
+  noProject: "No project",
+  chooseAFolder: "Choose a folder…",
+  chooseItsFolder: "Choose its folder.",
+  kind: "Kind",
+  makeProject: "Make",
+  attach: "Attach files",
+  removeFile: (name: string) => `Remove ${name}`,
+  showAround: "Show me around",
+  thing: "Thing",
+  profile: "Profile",
+  preferences: "Preferences",
+  newHere: "New here",
+  agentTools: "Agent tools",
+  modelProvider: "Model provider",
+  globalSettings: "Global Settings",
+  inPlace: (place: string) => `in ${place}`,
+  shareHeading: "Share",
+  thisPig: "This PiG · owners only",
+  peopleWithAccess: "People with access",
+  shareByLink: "Share by link",
+  shareByLinkNote: "For people not in this PiG yet: anyone with the link joins with its role.",
+  createLink: "Create link",
+  manage: "Manage",
+  owner: "Owner",
+  addAccess: "Add access",
+  things: "Things",
+  topFixed: "The top of this PiG: it can't be moved or archived.",
   send: "Start",
   plugins: "Plugins",
   name: "Name",
@@ -538,6 +628,10 @@ export interface MCPServerInfo {
   readonly enabled: boolean;
   readonly connected: boolean;
   readonly source: string;
+  /** disabled, notLoaded, unchecked, connected, signIn or failed. */
+  readonly status?: string;
+  /** Why it is not connected. */
+  readonly problem?: string;
 }
 
 export interface ModelChoicePayload {

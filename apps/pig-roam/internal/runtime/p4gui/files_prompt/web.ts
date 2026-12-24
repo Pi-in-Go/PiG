@@ -12,6 +12,7 @@ import {
   savePromptSettings,
   type PromptSettingsDoc,
 } from "./api_client.ts";
+import { useCodeColors } from "./code_colors.ts";
 import { renderFilePane } from "./file_view.ts";
 import { renderFilesPane, renderPicker } from "./files_browser.ts";
 import {
@@ -22,7 +23,7 @@ import {
   PARTY_MENTION_SPEC,
   renderMentionsPanel,
 } from "./mentions.ts";
-import { filesMessages, promptMessages } from "./messages.ts";
+import { filesMessages, mentionsMessages, promptMessages } from "./messages.ts";
 import {
   completeSkillMentions,
   completeSlashTemplates,
@@ -52,6 +53,7 @@ function ensureStylesheet(shell: ShellLike): void {
 export default defineFacet((host) => {
   const { shell } = host;
   ensureStylesheet(shell as ShellLike);
+  useCodeColors(shell);
 
   const viewers = createViewerRegistry();
   const mentionRegistry = createMentionRegistry();
@@ -246,100 +248,32 @@ export default defineFacet((host) => {
     };
   };
 
-  const renderFilesAndViewer = (target: HTMLElement): (() => void) => {
-    const wrap = el("div", "pfp-workspace");
-    const tabs = el("div", "pfp-tabs");
-    const tree = el("div", "pfp-view-host");
-    const body = el("div", "pfp-view-host");
-    let activeTab: "files" | "file" | "mentions" | "prompt" = currentSelection() ? "file" : "files";
-    let treeDispose: (() => void) | undefined;
-    let bodyDispose: (() => void) | null = null;
-    let folder = ".";
-    let cwd = shell.getState().cwd;
-    let client = createShellFilesClient(shell as ShellLike, cwd);
+  const folderName = (cwd: string | undefined) => (cwd ?? "").split(/[\\/]/).filter(Boolean).at(-1);
 
-    const showTab = (next: typeof activeTab) => {
-      activeTab = next;
-      paint();
-    };
+  /** A file opens in a tab of its own, which the frame places: a preview until it is kept. */
+  const openFile = (path: string, pending = true) => {
+    selectFile(path);
+    window.dispatchEvent(new CustomEvent("pig-roam:open-file", { detail: { path, pending } }));
+  };
 
-    const openFile = (path: string) => {
-      selectFile(path);
-      showTab("file");
-    };
-    const openFolder = (path: string) => {
-      treeDispose?.();
-      treeDispose = undefined;
-      folder = path;
-      showTab("files");
-    };
-
-    const paint = () => {
-      bodyDispose?.();
-      bodyDispose = null;
-
-      const tFiles = btn(filesMessages.title, activeTab === "files" ? "pfp-seg-btn pfp-seg-active" : "pfp-seg-btn", () =>
-        showTab("files"),
-      );
-      const tFile = btn(filesMessages.fileTitle, activeTab === "file" ? "pfp-seg-btn pfp-seg-active" : "pfp-seg-btn", () =>
-        showTab("file"),
-      );
-      const tMentions = btn("Mentions", activeTab === "mentions" ? "pfp-seg-btn pfp-seg-active" : "pfp-seg-btn", () =>
-        showTab("mentions"),
-      );
-      const tPrompt = btn(promptMessages.plugin, activeTab === "prompt" ? "pfp-seg-btn pfp-seg-active" : "pfp-seg-btn", () =>
-        showTab("prompt"),
-      );
-      replaceAll(tabs, tFiles, tFile, tMentions, tPrompt);
-
-      tree.hidden = activeTab !== "files";
-      body.hidden = activeTab === "files";
-      if (activeTab === "files") {
-        replaceAll(body);
-        treeDispose ??= renderFilesPane(tree, {
-          held: { kind: "ready", files: client },
-          path: folder,
-          onOpenFile: openFile,
-        });
-      } else if (activeTab === "file") {
-        bodyDispose = renderFilePane(body, {
-          held: { kind: "ready", files: client },
-          path: currentSelection() ?? shell.getState()?.selectedFile,
-          registry: viewers,
-          onOpenFolder: openFolder,
-        });
-      } else if (activeTab === "mentions") {
-        bodyDispose = renderMentionsPanel(body, {
-          onLoad: (q, signal) => fetchMentionCompletions(shell as ShellLike, q, cwd, signal),
-          onExpand: async (text, placed) => {
-            const result = await expandMentionsText(shell as ShellLike, text, cwd, placed);
-            const blocks = result.mentions.flatMap((m) => m.content ?? []);
-            return { text: [result.text, ...blocks.filter((b) => b.type === "text").map((b) => b.text)].join("\n") };
-          },
-          onOpenFile: (path, isFolder) => isFolder ? openFolder(path) : openFile(path),
-        });
-      } else {
-        bodyDispose = renderPromptSuite(body);
-      }
-    };
-
-    wrap.append(tabs, tree, body);
-    replaceAll(target, wrap);
-    paint();
-    const unsub = shell.subscribe?.((state) => {
-      if (cwd === state.cwd) return;
-      cwd = state.cwd;
-      client = createShellFilesClient(shell as ShellLike, cwd);
-      selected = undefined;
-      openFolder(".");
+  /** The tree of the chat's folder; a double click on a file keeps its tab. */
+  const renderFiles = (target: HTMLElement): (() => void) => {
+    const tree = el("div", "pfp-files pfp-column-tree");
+    replaceAll(target, tree);
+    let last: string | undefined;
+    tree.addEventListener("dblclick", (ev) => {
+      if (last && (ev.target as Element).closest('[data-files-entry-kind="file"]')) openFile(last, false);
     });
-
-    return () => {
-      unsub?.();
-      treeDispose?.();
-      bodyDispose?.();
-      bodyDispose = null;
-    };
+    return perWorkspace((cwd) => renderFilesPane(tree, {
+      held: { kind: "ready", files: createShellFilesClient(shell as ShellLike, cwd) },
+      path: ".",
+      start: ".",
+      name: folderName(cwd),
+      onOpenFile: (path) => {
+        last = path;
+        openFile(path);
+      },
+    }));
   };
 
   const cleanups: Array<() => void> = [];
@@ -347,9 +281,9 @@ export default defineFacet((host) => {
   cleanups.push(
     host.registerCodingInspectorTab({
       id: FILES_TAB,
-      label: "Files & Prompt",
+      label: filesMessages.title,
       order: 25,
-      render: (container) => renderFilesAndViewer(container),
+      render: (container) => renderFiles(container),
     }),
   );
 
@@ -373,7 +307,9 @@ export default defineFacet((host) => {
           renderFilesPane(container, {
             held: { kind: "ready", files: createShellFilesClient(shell as ShellLike, cwd) },
             path: ".",
-            onOpenFile: selectFile,
+            start: ".",
+            name: folderName(cwd),
+            onOpenFile: (path) => openFile(path),
           }),
         ),
     }),
@@ -422,6 +358,27 @@ export default defineFacet((host) => {
 
   cleanups.push(
     host.registerView({
+      id: "mentions",
+      slot: "inspector",
+      title: mentionsMessages.plugin,
+      order: 46,
+      render: (container) =>
+        perWorkspace((cwd) =>
+          renderMentionsPanel(container, {
+            onLoad: (q, signal) => fetchMentionCompletions(shell as ShellLike, q, cwd, signal),
+            onExpand: async (text, placed) => {
+              const result = await expandMentionsText(shell as ShellLike, text, cwd, placed);
+              const blocks = result.mentions.flatMap((m) => m.content ?? []);
+              return { text: [result.text, ...blocks.filter((b) => b.type === "text").map((b) => b.text)].join("\n") };
+            },
+            onOpenFile: (path) => openFile(path),
+          }),
+        ),
+    }),
+  );
+
+  cleanups.push(
+    host.registerView({
       id: "prompt-settings",
       slot: "inspector",
       title: promptMessages.plugin,
@@ -434,9 +391,31 @@ export default defineFacet((host) => {
     host.registerView({
       id: "files-prompt-main",
       slot: "inspector",
-      title: "Files & Prompt",
+      title: filesMessages.title,
       order: 70,
-      render: (container) => renderFilesAndViewer(container),
+      render: (container) => renderFiles(container),
+    }),
+  );
+
+  // A file's own tab, whose name says which; the frame gives its path.
+  cleanups.push(
+    host.registerView({
+      id: "files-prompt-file",
+      slot: "inspector",
+      title: filesMessages.fileTitle,
+      order: 71,
+      render: (container, ctx) => {
+        const path = ctx?.piece?.[0] ?? currentSelection();
+        const pane = el("div", "pfp-files pfp-column-file");
+        replaceAll(container, pane);
+        return perWorkspace((cwd) => renderFilePane(pane, {
+          held: { kind: "ready", files: createShellFilesClient(shell as ShellLike, cwd) },
+          path,
+          registry: viewers,
+          bare: true,
+          onOpenFolder: () => window.dispatchEvent(new CustomEvent("pig-roam:panel", { detail: { viewId: "files-prompt-main" } })),
+        }));
+      },
     }),
   );
 
@@ -541,11 +520,7 @@ export default defineFacet((host) => {
           pick: "file",
           onPick: (path) => {
             closeOverlay();
-            selectFile(path);
-            shell.setRoute("coding");
-            window.dispatchEvent(new CustomEvent("pig-roam:open-inspector", {
-              detail: { viewId: "file-pane", tab: FILES_TAB },
-            }));
+            openFile(path, false);
           },
           onClose: closeOverlay,
         });

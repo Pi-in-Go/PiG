@@ -30,6 +30,7 @@ var SubagentToolsKind = mustSubagentToolsKind()
 
 func mustSubagentToolsKind() *things.ThingKind {
 	useLabel := Message("tickUse")
+	viewLabel := things.Message(things.MsgTickPresent)
 	inputSchema := contracts.Obj()
 	k, err := things.DefineThing(SubagentToolsKindName, things.ThingDeclaration{
 		Version:  1,
@@ -41,9 +42,11 @@ func mustSubagentToolsKind() *things.ThingKind {
 				Label: &useLabel,
 				For:   things.TickForAgents,
 			},
+			"view": {Label: &viewLabel, For: things.TickForPeople},
 		},
 		DefaultTicks: things.DefaultTicks{
-			Agents: []string{TickUse},
+			Everyone: []string{"view"},
+			Agents:   []string{TickUse},
 		},
 		Input: &inputSchema,
 		One: &things.OneThingDeclaration{

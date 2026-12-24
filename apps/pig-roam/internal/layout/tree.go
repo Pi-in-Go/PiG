@@ -651,9 +651,11 @@ func freshGroupID(tree PaneNode) PaneGroupID {
 	return PaneGroupID("g" + strconv.FormatFloat(largest+1, 'f', -1, 64))
 }
 
-// tidy is node tidied: empty groups removed, a split of one child replaced by
-// it, a child split of the same direction merged into its parent (its children
-// taking its share), shares renormalized; false when nothing is left.
+// tidy is node tidied: empty groups removed, each giving its share to its
+// neighbour before it (else after it), so the panes beyond keep their size; a
+// split of one child replaced by it, a child split of the same direction merged
+// into its parent (its children taking its share), shares renormalized; false
+// when nothing is left.
 // Upstream: tree.ts:285.
 func tidy(node PaneNode) (PaneNode, bool) {
 	if node.Kind == KindGroup {
@@ -662,30 +664,44 @@ func tidy(node PaneNode) (PaneNode, bool) {
 		}
 		return node, true
 	}
-	children := []PaneNode{}
-	sizes := []float64{}
+	type part struct {
+		node  PaneNode
+		share float64
+	}
+	parts := []part{}
+	orphaned := 0.0
 	for index, child := range node.Children {
-		kept, ok := tidy(child)
-		if !ok {
-			continue
-		}
 		share := 1 / float64(len(node.Children))
 		if index < len(node.Sizes) {
 			share = node.Sizes[index]
 		}
-		if kept.Kind == KindSplit && kept.Direction == node.Direction {
-			for at, grandchild := range kept.Children {
+		kept, ok := tidy(child)
+		switch {
+		case ok:
+			parts = append(parts, part{kept, share + orphaned})
+			orphaned = 0
+		case len(parts) > 0:
+			parts[len(parts)-1].share += share
+		default:
+			orphaned += share
+		}
+	}
+	children := []PaneNode{}
+	sizes := []float64{}
+	for _, each := range parts {
+		if each.node.Kind == KindSplit && each.node.Direction == node.Direction {
+			for at, grandchild := range each.node.Children {
 				children = append(children, grandchild)
-				inner := 1 / float64(len(kept.Children))
-				if at < len(kept.Sizes) {
-					inner = kept.Sizes[at]
+				inner := 1 / float64(len(each.node.Children))
+				if at < len(each.node.Sizes) {
+					inner = each.node.Sizes[at]
 				}
-				sizes = append(sizes, share*inner)
+				sizes = append(sizes, each.share*inner)
 			}
 			continue
 		}
-		children = append(children, kept)
-		sizes = append(sizes, share)
+		children = append(children, each.node)
+		sizes = append(sizes, each.share)
 	}
 	switch len(children) {
 	case 0:

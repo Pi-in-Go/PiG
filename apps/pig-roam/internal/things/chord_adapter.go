@@ -103,25 +103,7 @@ func DeclareRemoteContracts() (*RemoteContracts, error) {
 		return nil, err
 	}
 
-	me, err := contracts.Remote(ContractMe, contracts.RemoteDeclaration{
-		Version:     1,
-		Params:      contracts.Params{},
-		HostAddress: serverHostAddress,
-		State: []contracts.RemoteStateEntry{
-			contracts.StateEntry("me", contracts.Union([]contracts.Schema{
-				contracts.Obj(
-					contracts.Prop("kind", contracts.Lit("person")),
-					contracts.Prop("person", contracts.Str()),
-					contracts.Prop("name", contracts.Str()),
-					contracts.Prop("owner", contracts.Bool()),
-				),
-				contracts.Obj(
-					contracts.Prop("kind", contracts.Lit("agent")),
-					contracts.Prop("session", contracts.Str()),
-				),
-			})),
-		},
-	})
+	me, err := contracts.Remote(ContractMe, meDeclaration())
 	if err != nil {
 		return nil, err
 	}
@@ -253,4 +235,29 @@ func DeclareRemoteContracts() (*RemoteContracts, error) {
 		Group:      group,
 		Workspace:  ws,
 	}, nil
+}
+
+// PiContractMe is upstream's present name of `Me`: Pi Roam's own plugins ask for it by that.
+const PiContractMe = "pi.things.me"
+
+func meDeclaration() contracts.RemoteDeclaration {
+	return contracts.RemoteDeclaration{
+		Version:     1,
+		Params:      contracts.Params{},
+		HostAddress: serverHostAddress,
+		State: []contracts.RemoteStateEntry{
+			contracts.StateEntry("me", contracts.Union([]contracts.Schema{
+				contracts.Obj(
+					contracts.Prop("kind", contracts.Lit("person")),
+					contracts.Prop("person", contracts.Str()),
+					contracts.Prop("name", contracts.Str()),
+					contracts.Prop("owner", contracts.Bool()),
+				),
+				contracts.Obj(
+					contracts.Prop("kind", contracts.Lit("agent")),
+					contracts.Prop("session", contracts.Str()),
+				),
+			})),
+		},
+	}
 }

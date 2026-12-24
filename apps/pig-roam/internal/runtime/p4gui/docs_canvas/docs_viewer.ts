@@ -2,7 +2,8 @@
 // Discovers workspace .md docs via GET /api/files/index?dir=. and PiG Roam skills via GET /api/skills.
 // Loads document contents via GET /api/workspace/file?path=<rel> with path-traversal protection.
 
-import type { DocsCanvasApi } from "./api_client.ts";
+import { createDocsCanvasApi, type DocsCanvasApi } from "./api_client.ts";
+import { colorCode } from "./code_colors.ts";
 import { type DocHeading, renderMarkdownInto } from "./markdown.ts";
 import { docsCanvasMessages } from "./messages.ts";
 import {
@@ -19,11 +20,39 @@ import {
   type RecentWorkspace,
   replaceAll,
   resolveSkillRelPath,
+  type ShellLike,
   type SkillInfo,
 } from "./types.ts";
 
 export interface DocsViewerOptions {
   readonly api: DocsCanvasApi;
+}
+
+/** The index and any reads it starts belong to one chat folder, even while switching chats. */
+export function renderWorkspaceDocs(container: HTMLElement, shell: ShellLike): () => void {
+  const show = () => renderDocsViewer(container, { api: createDocsCanvasApi(shell) });
+  let cwd = shell.getState().cwd;
+  let dispose = show();
+  const unsubscribe = shell.subscribe?.((state) => {
+    if (cwd === state.cwd) return;
+    cwd = state.cwd;
+    dispose();
+    dispose = show();
+  });
+  return () => {
+    unsubscribe?.();
+    dispose();
+  };
+}
+
+/** The viewers on the page, and the document asked for before one was. */
+const viewers = new Set<(path: string) => void>();
+let wanted = "";
+
+/** Shows the document at `path` of the chat's folder: at once, or in the next viewer drawn. */
+export function openDocument(path: string): void {
+  if (!viewers.size) wanted = path;
+  for (const show of viewers) show(path);
 }
 
 export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions): () => void {
@@ -248,6 +277,9 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
     renderedBtn.className = viewMode === "rendered" ? "gdoc-btn gdoc-btn-active" : "gdoc-btn";
     sourceBtn.className = viewMode === "source" ? "gdoc-btn gdoc-btn-active" : "gdoc-btn";
     outlineBtn.className = showOutline ? "gdoc-btn gdoc-btn-active" : "gdoc-btn";
+    renderedBtn.setAttribute("aria-pressed", String(viewMode === "rendered"));
+    sourceBtn.setAttribute("aria-pressed", String(viewMode === "source"));
+    outlineBtn.setAttribute("aria-pressed", String(showOutline));
 
     if (authBlocked) {
       replaceAll(docWrap);
@@ -289,6 +321,7 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
 
     if (viewMode === "source") {
       const pre = el("pre", "gdoc-source-pre", activeDoc.content);
+      colorCode(pre, activeDoc.content, { language: "markdown" });
       bodyHost.appendChild(pre);
       activeOutline = [];
     } else {
@@ -309,7 +342,7 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
         const jumpBtn = btn(h.title, `gdoc-outline-btn gdoc-outline-l${h.level}`, () => {
           const target = bodyHost.querySelector(`#gdoc-heading-${h.key}`);
           if (target && typeof (target as HTMLElement).scrollIntoView === "function") {
-            (target as HTMLElement).scrollIntoView({ behavior: "smooth", block: "start" });
+            target.scrollIntoView({ block: "start" });
           }
         });
         li.appendChild(jumpBtn);
@@ -401,9 +434,14 @@ export function renderDocsViewer(container: HTMLElement, opts: DocsViewerOptions
   paintLists();
   paintDoc();
   void loadIndex();
+  const show = (path: string) => void openDoc(path);
+  viewers.add(show);
+  if (wanted) show(wanted);
+  wanted = "";
 
   return () => {
     disposed = true;
+    viewers.delete(show);
     listSeq++;
     docSeq++;
   };

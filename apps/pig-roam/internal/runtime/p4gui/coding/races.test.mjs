@@ -49,6 +49,33 @@ describe("late answers and double presses", () => {
     instrumentDom(createTestDOM());
   });
 
+  it("leaves what was opened beside the chat, and another chat, when a first run ends", async () => {
+    for (const moved of [false, true]) {
+      const { shell } = loggedShell();
+      let end;
+      shell.createDurableConversation = async () => {
+        shell.setState({ activeDurableId: "c9" });
+        return { id: "c9" };
+      };
+      shell.sendPrompt = () => new Promise((resolve) => { end = resolve; });
+      const mount = document.createElement("div");
+      document.body.appendChild(mount);
+      const app = mountCodingApp(mount, shell);
+      mount.querySelector("[data-coding-start-input]").value = "Go";
+      mount.querySelector("[data-coding-start-form]").dispatchEvent(new Event("submit", { cancelable: true }));
+      await settle();
+      const told = [];
+      globalThis.window = { dispatchEvent: (ev) => told.push(ev.type) };
+      if (moved) shell.setState({ activeDurableId: "other" });
+      end();
+      await settle();
+      delete globalThis.window;
+      assert.deepEqual(told, []);
+      (app?.dispose ?? app)?.();
+      mount.remove();
+    }
+  });
+
   it("shows the last inbox read when an earlier one answers after it", async () => {
     const { shell, log } = loggedShell();
     const store = createInboxStore(shell, () => {});

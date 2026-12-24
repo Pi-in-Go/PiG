@@ -43,12 +43,9 @@ func IsPiName(name string) bool {
 	return piNameRegex.MatchString(name)
 }
 
-// PisRoot returns $PIG_ROAM_HOME (falling back to legacy $PIGGY_HOME) or ~/.pig-roam.
+// PisRoot returns $PIG_ROAM_HOME or ~/.pig-roam.
 func PisRoot() (string, error) {
 	if env := strings.TrimSpace(os.Getenv("PIG_ROAM_HOME")); env != "" {
-		return filepath.Abs(env)
-	}
-	if env := strings.TrimSpace(os.Getenv("PIGGY_HOME")); env != "" {
 		return filepath.Abs(env)
 	}
 	home, err := userHomeDir()
@@ -90,7 +87,7 @@ func isReservedRootDir(name string) bool {
 	}
 }
 
-// Pis lists every valid named Pi directory under PisRoot ($PIG_ROAM_HOME, legacy $PIGGY_HOME, or ~/.pig-roam),
+// Pis lists every valid named Pi directory under PisRoot ($PIG_ROAM_HOME or ~/.pig-roam),
 // sorted by name (apps/p4/src/files.ts:35). Shared machine resource directories
 // (prompts, skills, uploads, imports, plugins, extensions, node_modules) are ignored.
 func Pis() ([]PiEntry, error) {
