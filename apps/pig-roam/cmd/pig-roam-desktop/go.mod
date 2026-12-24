@@ -5,15 +5,15 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Pi-in-Go/PiG/apps/pig-roam v0.0.0
+	github.com/Pi-in-Go/PiG/apps/pig-roam v0.9.6
 	github.com/egoist/mygo v1.0.0-beta.13
 )
 
 require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
-	github.com/Pi-in-Go/PiG v0.9.5 // indirect
-	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.5 // indirect
+	github.com/Pi-in-Go/PiG v0.9.6 // indirect
+	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.6 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/dlclark/regexp2 v1.12.0 // indirect

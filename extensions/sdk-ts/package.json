@@ -1,6 +1,6 @@
 {
   "name": "@michaelkinsy/pig-extension-types",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "private": true,
   "description": "TypeScript declarations for Pi-compatible extensions running on PiG",
   "type": "module",

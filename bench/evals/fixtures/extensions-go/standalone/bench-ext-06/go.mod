@@ -4,8 +4,8 @@ go 1.26
 
 // Pig resolves the SDK requirement to the version-matched staged SDK at build time.
 require (
-	example.com/benchext10 v0.9.5
-	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.5
+	example.com/benchext10 v0.9.6
+	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.6
 )
 
 replace example.com/benchext10 => ../..

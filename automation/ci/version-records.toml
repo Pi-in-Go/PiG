@@ -390,5 +390,4 @@ reason = "Historical 0.9.5 release notes, bug-ledger entries, and v1.9.1 pin-bum
 paths = [
   "docs/release/0.9.5-release-notes-draft.md",
   "docs/site/docs/bug-ledger.md",
-  "changelog.d/pi-v191-ec15592a11.md",
 ]

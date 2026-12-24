@@ -2712,7 +2712,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
       "origin": "release note",
       "commits": [
@@ -4350,7 +4350,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.",
       "origin": "release note",
       "commits": [
@@ -5441,7 +5441,7 @@
       "userImpact": "Wrong output or ordering",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`. A provider extension no longer leaves the session with `No API key found for \u003cprovider\u003e` after such a stall (D56).",
       "origin": "release note",
       "commits": [
@@ -6463,7 +6463,7 @@
       "userImpact": "Wrong output or ordering",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).",
       "origin": "release note",
       "commits": [
@@ -6940,7 +6940,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
       "origin": "release note",
       "commits": [
@@ -8838,7 +8838,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another call's Context.",
       "origin": "release note",
       "commits": [
@@ -10989,7 +10989,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts.",
       "origin": "release note",
       "commits": [
@@ -13883,7 +13883,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners sharing the worker thread run their synchronous prefix before the setter returns without deadlocking.",
       "origin": "release note",
       "commits": [
@@ -16791,7 +16791,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Fix selector UI prompt event delivery (`#664`).",
       "origin": "release note",
       "commits": [
@@ -22997,7 +22997,7 @@
       "userImpact": "Credential or permission exposure",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.",
       "origin": "release note",
       "commits": [
@@ -24988,7 +24988,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next message was typed into it, and no longer shows the error a third time under the chat.",
       "origin": "release note",
       "commits": [
@@ -28003,7 +28003,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).",
       "origin": "release note",
       "commits": [
@@ -28073,7 +28073,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.",
       "origin": "release note",
       "commits": [
@@ -37599,7 +37599,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction. Explicit history reads and registered compaction hooks still receive the complete payloads.",
       "origin": "release note",
       "commits": [
@@ -39400,7 +39400,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for good, for example when one extension streams from a model another extension provides.",
       "origin": "release note",
       "commits": [
@@ -42875,7 +42875,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Resume the terminal when a Node extension calls `tui.start()` while another extension uses the terminal handoff; the call no longer fails with \"terminal is busy\" and leaves the terminal suspended.",
       "origin": "release note",
       "commits": [
@@ -48049,7 +48049,7 @@
       "userImpact": "Extra allocation or slower run",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Recognize cross-volume Windows `pi.exe` copies as self-aliases in `--pi-shim=pi`, eliminate ~117 KB of Windows startup allocations before `--version`, and pin Windows locale syscall buffers.",
       "origin": "release note",
       "commits": [
@@ -48258,7 +48258,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.",
       "origin": "release note",
       "commits": [
@@ -50051,7 +50051,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.",
       "origin": "release note",
       "commits": [
@@ -53729,7 +53729,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Fix Codex device login flow (`#666`).",
       "origin": "release note",
       "commits": [
@@ -54591,7 +54591,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.",
       "origin": "release note",
       "commits": [
@@ -55720,7 +55720,7 @@
       "userImpact": "Wrong display",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility, and custom overlay handoff forward through the host UI bridge (`#680`).",
       "origin": "release note",
       "commits": [
@@ -57508,7 +57508,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
       "origin": "release note",
       "commits": [
@@ -57680,7 +57680,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.",
       "origin": "release note",
       "commits": [
@@ -64657,7 +64657,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "An extension that stops reading no longer delays replies to the other extensions in its process (D20).",
       "origin": "release note",
       "commits": [
@@ -68079,7 +68079,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "`pig update` now updates a standalone Windows installation in place: with an install receipt, the update resolves the standalone tier, downloads and verifies the new release (extracting the Windows `.zip` release archive as it does a `.tar.gz`), renames the running `pig.exe` aside as `pig.exe.old-\u003cpid\u003e`, installs the new image in its path, commits the receipt to the new release, and the next Windows start removes the renamed-aside image when nothing holds it; the update lock releases so the next update runs, and the release `update.json` now names the Windows archive so the manifest reaches `windows/amd64` (D39).",
       "origin": "release note",
       "commits": [
@@ -68573,7 +68573,7 @@
       "userImpact": "Wrong display",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.",
       "origin": "release note",
       "commits": [
@@ -70350,7 +70350,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).",
       "origin": "release note",
       "commits": [
@@ -71382,7 +71382,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there.",
       "origin": "release note",
       "commits": [
@@ -73482,7 +73482,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.",
       "origin": "release note",
       "commits": [

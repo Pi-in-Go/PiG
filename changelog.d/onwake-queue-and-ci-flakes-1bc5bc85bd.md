@@ -1,3 +1,0 @@
-### Fixed
-
-- `TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake). <!-- fix: 1bc5bc85bd --> <!-- cause: scheduleWakeLocked returned early when wakeScheduled was true, discarding intermediate wake snapshots produced while publishWake was still running --> <!-- tests: durable/harness/scheduler_onwake_queue_test.go, durable/examples/tool_polls_example_test.go -->
