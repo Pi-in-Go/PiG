@@ -809,13 +809,23 @@ test("Stop tells what comes back from the queue, and reopens a chat whose run ha
   assert.equal(w.open("/api/durable/conversations/7/entries").length, 1);
 });
 
-test("a run that fails still lets the message behind it follow", async () => {
+test("a message whose answer fails was sent: it does not come back, and the message behind it follows", async () => {
   const w = openSession();
-  const failed = assert.rejects(w.shell.sendPrompt("one", { rejectOnFailure: true }), /400 no/);
+  const sent = w.shell.sendPrompt("one", { rejectOnFailure: true });
   const run = await runWith(w, [{ type: "error", error: "400 no" }, { type: "done", error: "failed" }, { type: "next", runId: "r2", message: "two" }]);
   run.end();
-  await failed;
-  assert.deepEqual([w.state().activeRunId, w.state().streaming, w.state().messages.length], ["r2", true, 4]);
+  await sent;
+  const answers = w.state().messages.filter((m) => m.role === "assistant");
+  assert.deepEqual([w.state().activeRunId, w.state().streaming, w.state().messages.length, answers[0].error], ["r2", true, 4, "400 no"]);
+});
+
+test("a message the server refuses comes back to its sender", async () => {
+  const w = openSession();
+  const refused = assert.rejects(w.shell.sendPrompt("one", { rejectOnFailure: true }), /409/);
+  await settle();
+  w.open("/api/chat/stream")[0].json({ error: "could not save prompt to conversation" }, 409);
+  await refused;
+  assert.equal(w.state().streaming, false);
 });
 
 test("a broken connection to a session file's run is joined again, and what it said stays when the run is over", async () => {

@@ -934,6 +934,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-62271a3](#bf-62271a3) | chore(release): fix v1.8.0 CI regressions, cross-spawn 7.1.2 escaping, durable store allocs, and startup… | PiG's own defect | All platforms | Unreleased |
 | [BF-62339c4](#bf-62339c4) | `console.*` output and thrown non-Error values in Code Mode scripts print `NaN`, `Infinity` and `-Infinity`… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-6235532](#bf-6235532) | Filterable selector lists (theme, images, tree-filter-like pickers) check up/down before confirm/cancel like… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-62368aa](#bf-62368aa) | PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next… | PiG's own defect | All platforms | Unreleased |
 | [BF-6258d27](#bf-6258d27) | fix(rpc): a replacement aborts the compactions of its batch at its teardown only | PiG's own defect | All platforms | Unreleased |
 | [BF-625a32e](#bf-625a32e) | Display text that PiG cuts at a length (the `/tree` listing, the Piglet system-prompt preview, an extension… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-626dccc](#bf-626dccc) | OpenAI-compatible Chat Completions requests resolve `chat_template_args` (the `baseten` thinking format) and… | PiG's own defect | All platforms | 0.5.0 |
@@ -15290,6 +15291,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `d1f258f335` (2026-10-06), `082355f166` (2026-10-07), `0ae3fcf17c` (2026-10-07), `4058f34548` (2026-10-07), `623553262c` (2026-10-07), `a7be906e71` (2026-10-07), `c8e3d86378` (2026-10-07), `ccaade27af` (2026-10-07), `f2a2b3409b` (2026-10-07)
 - **Tests:** `internal/codingagent/extension_dialog_remapping_test.go::TestExtensionDialogRemappingThroughOwnerLoop`, `internal/codingagent/remote_overlay_production_review_test.go::TestRemoteOverlayProductionRejectsCachedTerminalWidth`, `internal/codingagent/session_selector_oracle_test.go::TestSessionSelectorInputMatchesPi`, `internal/codingagent/settings_submenu_oracle_test.go::TestSettingsSubmenusMatchPi`, `internal/codingagent/thinking_selector_oracle_test.go::TestThinkingSelectorInputMatchesPi`, `internal/codingagent/tree_row_format_test.go::TestFormatTreeRow_AllEntryTypes`, `internal/codingagent/tree_selector_oracle_test.go::TestTreeSelectorInputMatchesPi`, `internal/codingagent/trust_selector_oracle_test.go::TestTrustSelectorInputMatchesPi` and 16 more in docs/bug-ledger.json
 - **Release note:** Filterable selector lists (theme, images, tree-filter-like pickers) check up/down before confirm/cancel like Pi's SelectList when a key is bound to several of them.
+
+### BF-62368aa
+
+**PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next message was typed into it, and no longer shows the error a third time under the chat.
+- **Root cause:** the page treated a failed answer as a message the server had refused
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `62368aa465` (2026-12-24)
+- **Tests:** `apps/pig-roam/internal/runtime/testdata/webhost/host.test.mjs`
+- **Release note:** PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next message was typed into it, and no longer shows the error a third time under the chat.
 
 ### BF-6258d27
 

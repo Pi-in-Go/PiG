@@ -12867,7 +12867,6 @@ function createPiGRoamShell(): PiGRoamShell & {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
-      let streamError = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -13085,7 +13084,6 @@ function createPiGRoamShell(): PiGRoamShell & {
               continue;
             }
             const deltaText = ev.text ?? ev.delta ?? ev.content ?? ev.error ?? "";
-            if (ev.type === "error") streamError = String(deltaText || "Stream failed");
             if (deltaText) {
               update((prev) => ({
                 messages: prev.messages.map((m) =>
@@ -13105,7 +13103,6 @@ function createPiGRoamShell(): PiGRoamShell & {
           } catch (_) {}
         }
       }
-      if (streamError && opts?.rejectOnFailure) throw new Error(streamError);
     } catch (err: any) {
       if (err?.name === "AbortError") next = null;
       else if (runId && !over && canRejoin(mine, run, cuts)) cut = true;
@@ -13117,9 +13114,10 @@ function createPiGRoamShell(): PiGRoamShell & {
               : m
           ),
         }));
-        // The transcript owns its draft. Legacy fire-and-forget skins only
-        // consume the error row, so do not reject their promises.
-        if (opts?.rejectOnFailure) failure = err;
+        // The transcript owns its draft, and takes the message back only when no run has it: a run the server started
+        // keeps its message in the chat, however it ends. Legacy fire-and-forget skins only consume the error row, so do
+        // not reject their promises.
+        if (opts?.rejectOnFailure && !runId) failure = err;
       }
     } finally {
       if (abortController === controller) abortController = null;
