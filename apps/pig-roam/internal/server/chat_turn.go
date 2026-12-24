@@ -195,15 +195,15 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 // does: its answer is saved, and a page that opens the conversation follows it from the start. Any other run ends with
 // the last page that follows it, unless it was moved to the background.
 func (s *Server) streamRun(w http.ResponseWriter, r *http.Request, run *chatRun) {
+	ctx, cancel := context.WithCancel(r.Context())
+	ctx, cancel = s.whileSignedIn(r, ctx, cancel) // before the answer, which a sign-out may follow at once
+	defer cancel()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Pig-Roam-Run-ID", run.id)
 	w.WriteHeader(http.StatusOK)
 	_ = http.NewResponseController(w).Flush()
-	ctx, cancel := context.WithCancel(r.Context())
-	ctx, cancel = s.whileSignedIn(r, ctx, cancel)
-	defer cancel()
 	behind := s.follow(ctx, w, run.log)
 	select {
 	case <-run.done:

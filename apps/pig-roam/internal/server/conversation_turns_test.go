@@ -87,6 +87,7 @@ func startTurns(t *testing.T, change ...func(*runtime.Options)) *turns {
 	}
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
+	t.Cleanup(srv.cancelAllRuns) // a run that a failed test still holds would keep ts open for good
 	c := &turns{t: t, ts: ts, srv: srv, rt: rt, logs: logs}
 	c.dir = srv.conversationSessions().dir
 	var made struct{ Conversation struct{ ID string } }

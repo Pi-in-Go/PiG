@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -220,6 +221,52 @@ func TestAFollowerThatSignsOutGetsNoMore(t *testing.T) {
 	if raw := <-stream; !strings.Contains(raw, "re held") {
 		t.Fatalf("the run ended with its follower: %s", raw)
 	}
+}
+
+// signOutAsItAnswers ends a sign-in in the moment a stream starts to answer.
+type signOutAsItAnswers struct {
+	*httptest.ResponseRecorder
+	signOut func()
+}
+
+func (w signOutAsItAnswers) WriteHeader(code int) {
+	w.ResponseRecorder.WriteHeader(code)
+	w.signOut()
+}
+
+func TestAFollowerThatSignsOutAsItsStreamStartsGetsNoMore(t *testing.T) {
+	c := startTurns(t, func(o *runtime.Options) { o.DisableChord = false })
+	if err := c.rt.SetURL(c.ts.URL); err != nil {
+		t.Fatal(err)
+	}
+	link, err := c.rt.NewOwnerLink()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, secret, _ := strings.Cut(link, "#")
+	_, body := call(t, c.ts, http.MethodPost, "/_p4/sign-in/owner/", "", `{"token":"`+secret+`"}`)
+	bearer, _ := body["token"].(string)
+	id, stream := c.hold("held")
+	ch := c.srv.chats()
+	_, run := ch.findRun(id)
+	ch.mu.Unlock()
+	req := httptest.NewRequest(http.MethodGet, followPath(id), nil)
+	req.RemoteAddr = "127.0.0.1:1"
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		c.srv.streamRun(signOutAsItAnswers{httptest.NewRecorder(), func() {
+			call(t, c.ts, http.MethodPost, "/_p4/sign-out", bearer, `{}`)
+		}}, req, run)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("still open")
+	}
+	c.release("held")
+	<-stream
 }
 
 // What waited behind a stopped run goes to the page that stopped it. Another page that shows the chat is not offered it.
