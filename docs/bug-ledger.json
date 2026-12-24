@@ -20394,6 +20394,28 @@
       ]
     },
     {
+      "id": "BF-5241bb2",
+      "title": "PiG Roam's setup program for Windows replaces a PiG Roam that is open",
+      "symptom": "PiG Roam's setup program for Windows replaces a PiG Roam that is open.",
+      "rootCause": "Windows does not write over the file of a program that runs, and the setup program did not move it aside first",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam's setup program for Windows replaces a PiG Roam that is open. It stopped at the file of the running program.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "5241bb2e88",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/update/update_test.go::TestOnlyWhatTheInstallerPutThereReplacesItself"
+      ]
+    },
+    {
       "id": "BF-5260e5c",
       "title": "The Rust SDK's `get_model_info()` reads Pi's `maxTokens` and `cost` (it reported 0 for the output limit and…",
       "symptom": "The Rust SDK's `get_model_info()` reads Pi's `maxTokens` and `cost` (it reported 0 for the output limit and every price) and returns an error for a field of the wrong type, as the Go SDK's `ModelInfo` does.",
