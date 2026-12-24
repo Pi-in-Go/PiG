@@ -27618,7 +27618,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `942daa901e` (2026-12-24), `a93b13330e` (2026-12-24)
 - **Tests:** `apps/pig-roam/internal/runtime/testdata/webhost/host.test.mjs`, `apps/pig-roam/internal/server/people_whomay_signin_test.go::TestResolveInviteURL`
-- **Release note:** PiG Roam: an invite's link can be opened from another device. It named this computer only, and nothing said so. The window warns, takes the address others reach and remembers it; `PIG_ROAM_PUBLIC_URL` sets it for the server.
+- **Release note:** PiG Roam: an invite's link can be opened from another device. It named this computer only, and nothing said so. The window warns, takes the address others reach and remembers it.
 
 ### BF-a94455c
 

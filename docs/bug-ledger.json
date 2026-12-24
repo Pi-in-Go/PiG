@@ -48819,7 +48819,7 @@
       "platform": "All platforms",
       "class": "own",
       "fixedIn": "Unreleased",
-      "releaseNote": "PiG Roam: an invite's link can be opened from another device. It named this computer only, and nothing said so. The window warns, takes the address others reach and remembers it; `PIG_ROAM_PUBLIC_URL` sets it for the server.",
+      "releaseNote": "PiG Roam: an invite's link can be opened from another device. It named this computer only, and nothing said so. The window warns, takes the address others reach and remembers it.",
       "origin": "release note",
       "commits": [
         {
