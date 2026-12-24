@@ -301,15 +301,18 @@ func TestShellBatch27RoutesAndSecurityGuards(t *testing.T) {
 	if code != http.StatusAccepted || schRun["ok"] != true {
 		t.Fatalf("POST /api/schedules/%s/run = %d: %v", schedID, code, schRun)
 	}
-	// Wait briefly for the fake pig run to settle.
-	time.Sleep(150 * time.Millisecond)
-
-	code, runsOut := doSameOriginJSON(t, ts, http.MethodGet, "/api/runs", nil)
-	if code != http.StatusOK {
-		t.Fatalf("GET /api/runs = %d: %v", code, runsOut)
-	}
-	if runsList, _ := runsOut["runs"].([]any); len(runsList) == 0 {
-		t.Fatalf("expected recorded run in GET /api/runs, got %v", runsOut)
+	// The run is listed once its agent has started, which the answer does not wait for.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		code, runsOut := doSameOriginJSON(t, ts, http.MethodGet, "/api/runs", nil)
+		if code != http.StatusOK {
+			t.Fatalf("GET /api/runs = %d: %v", code, runsOut)
+		}
+		if runsList, _ := runsOut["runs"].([]any); len(runsList) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected recorded run in GET /api/runs, got %v", runsOut)
+		}
 	}
 
 	code, _ = doSameOriginJSON(t, ts, http.MethodDelete, "/api/schedules/"+schedID, nil)

@@ -25,7 +25,7 @@ func startM3TestServer(t *testing.T, name string, disableChord bool) (*httptest.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 
-	workDir := t.TempDir()
+	workDir := resolvedFolder(t.TempDir())
 	isolatedRoot := t.TempDir()
 	binDir := t.TempDir()
 
@@ -824,7 +824,7 @@ func TestM5WorkspaceSwitchAndRecentPersistence(t *testing.T) {
 	}
 
 	// 2. POST /api/workspace/select with non-existent path and regular file returns 400
-	missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+	missingDir := filepath.Join(resolvedFolder(t.TempDir()), "does-not-exist")
 	resp, raw = doJSONRequest(t, client, http.MethodPost, ts.URL+"/api/workspace/select", map[string]string{
 		"path": missingDir,
 	})
@@ -844,8 +844,8 @@ func TestM5WorkspaceSwitchAndRecentPersistence(t *testing.T) {
 	}
 
 	// 3. POST /api/workspace/select with valid directories updates active CWD & MRU persistence
-	wsA := filepath.Join(t.TempDir(), "alpha-repo")
-	wsB := filepath.Join(t.TempDir(), "beta-repo")
+	wsA := filepath.Join(resolvedFolder(t.TempDir()), "alpha-repo")
+	wsB := filepath.Join(resolvedFolder(t.TempDir()), "beta-repo")
 	if err := os.MkdirAll(wsA, 0o755); err != nil {
 		t.Fatal(err)
 	}

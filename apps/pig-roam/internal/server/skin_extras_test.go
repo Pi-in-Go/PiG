@@ -24,7 +24,7 @@ func setupSkinExtrasTestServer(t *testing.T, allowRemote bool) (*httptest.Server
 	t.Helper()
 	isolatedRoot := t.TempDir()
 	// Place workDir inside a dedicated parent so sibling worktree creation is isolated in TempDir.
-	repoParent := t.TempDir()
+	repoParent := resolvedFolder(t.TempDir())
 	workDir := filepath.Join(repoParent, "repo")
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
 		t.Fatalf("mkdir workDir: %v", err)
