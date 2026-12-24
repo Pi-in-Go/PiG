@@ -912,3 +912,22 @@ test("an open chat shows what somebody else does there", async () => {
   w.shell.setState({ activeDurableId: null, activeSessionId: null });
   assert.deepEqual([w.state().canSend, lines()[1].init.signal.aborted], [false, true]);
 });
+
+test("an invite's link says when only this computer opens it, and takes an address others reach", async () => {
+  const w = createWorld();
+  const parts = () => w.shell.inviteLink("/_p4/sign-in/invite/#id.secret");
+  const [, link, , warning, address] = parts();
+  assert.match(link.value, /^http:\/\/(localhost|127\.0\.0\.1)[^#]*\/_p4\/sign-in\/invite\/#id\.secret$/);
+  assert.equal(warning.hidden, false);
+  address.value = "http://studio.local:8799/";
+  address.oninput();
+  assert.equal(link.value, "http://studio.local:8799/_p4/sign-in/invite/#id.secret");
+  assert.equal(warning.hidden, true);
+  assert.equal(parts()[1].value, link.value, "the next invite remembers it");
+  for (const bad of ["javascript:alert(1)", "https://me:pw@host", "https://host/?a=1"]) {
+    address.value = bad;
+    address.oninput();
+    assert.match(link.value, /^http:\/\/(localhost|127\.0\.0\.1)/, bad);
+    assert.equal(warning.hidden, false);
+  }
+});

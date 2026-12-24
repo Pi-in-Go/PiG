@@ -390,7 +390,8 @@ export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
             status.textContent = "Remote invites are unavailable in this shell.";
             return;
           }
-          status.textContent = url ? `Invite created: ${url}` : "Invite created.";
+          if (url && opts.shell?.inviteLink) status.replaceChildren(...opts.shell.inviteLink(url));
+          else status.textContent = url ? `Invite created: ${url}` : "Invite created.";
         } catch (err) {
           setError(err);
         } finally {

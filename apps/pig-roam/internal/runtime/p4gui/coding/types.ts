@@ -336,6 +336,8 @@ export interface CodingShellLike {
   setModel?(modelId: string): void;
   setThinkingLevel?(level: string): Promise<void>;
   listRemoteInvites?(workspace?: string): Promise<any[]>;
+  /** A new invite's link as the page shows it, with what copies it. */
+  inviteLink?(url: string): HTMLElement[];
   createRemoteInvite?(opts?: { workspace?: string; role?: "member" | "guest"; uses?: "one" | "several" }): Promise<any>;
   cancelRemoteInvite?(id: string): Promise<void>;
 }

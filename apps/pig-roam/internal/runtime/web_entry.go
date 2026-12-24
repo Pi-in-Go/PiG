@@ -3399,6 +3399,7 @@ export interface PiGRoamShell {
   removeProject(path: string): Promise<void>;
   connectProvider(secretKey: string, apiKey: string): Promise<void>;
   reloadServer(): Promise<any>;
+  inviteLink(url: string, note?: string): HTMLElement[];
   createRemoteInvite(opts?: { workspace?: string; role?: "member" | "guest"; uses?: "one" | "several"; note?: string; expiresMs?: number; group?: string }): Promise<{ invite: any; url: string }>;
   cancelRemoteInvite(id: string): Promise<void>;
   listRemoteInvites(workspace?: string): Promise<any[]>;
@@ -8161,6 +8162,100 @@ export function openWhoMaySheet(workspace: string, thing: string, title: string,
 }
 
 // Upstream: apps/p4/plugins/things/invite-dialog.tsx:28-190 (Invite dialog + GroupField PartyPicker).
+/** A new invite's link as another device can open it, with what copies it, and where to say this computer's address. */
+export function inviteLink(url: string, note = ""): HTMLElement[] {
+  const INVITE_BASE_KEY = "pig-roam.invite.publicUrl";
+  const isLoopbackUrl = (raw: string): boolean => {
+    try {
+      const h = new URL(raw).hostname.toLowerCase();
+      return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]" || h.endsWith(".localhost");
+    } catch {
+      return false;
+    }
+  };
+  const parseValidPublicBase = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+      if (!parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+      const cleanPath = parsed.pathname.replace(/\/+$/, "");
+      return parsed.origin + cleanPath;
+    } catch {
+      return null;
+    }
+  };
+  const computeInviteUrl = (overrideBase: string): { url: string; invalidBase: boolean } => {
+    const validBase = parseValidPublicBase(overrideBase);
+    if (validBase === null) {
+      return { url: new URL(url, window.location.origin).href, invalidBase: true };
+    }
+    if (validBase) {
+      const resolved = new URL(url, window.location.origin);
+      return { url: validBase + resolved.pathname + resolved.hash, invalidBase: false };
+    }
+    return { url: new URL(url, window.location.origin).href, invalidBase: false };
+  };
+  let savedBase = "";
+  try { savedBase = localStorage.getItem(INVITE_BASE_KEY) || ""; } catch {}
+  let fullUrl = computeInviteUrl(savedBase).url;
+  const lbl = document.createElement("p");
+  lbl.dataset.thingsInviteFor = "";
+  lbl.textContent = note ? ("Invite link for " + note) : "Invite link";
+  const urlInput = document.createElement("input");
+  urlInput.type = "text";
+  urlInput.readOnly = true;
+  urlInput.className = "pg-form-input";
+  urlInput.dataset.thingsInviteUrl = "";
+  urlInput.value = fullUrl;
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "pg-btn-secondary";
+  copyBtn.dataset.thingsInviteCopy = "";
+  copyBtn.textContent = "Copy";
+  copyBtn.onclick = () => { void navigator.clipboard?.writeText(urlInput.value).catch(() => {}); };
+  const loopbackWarn = document.createElement("p");
+  loopbackWarn.className = "pg-muted";
+  loopbackWarn.dataset.thingsInviteLoopback = "";
+  const baseInput = document.createElement("input");
+  baseInput.type = "url";
+  baseInput.className = "pg-form-input";
+  baseInput.dataset.thingsInviteBase = "";
+  baseInput.placeholder = "https://your-host.tailnet.ts.net or http://192.168.x.x:port";
+  baseInput.value = savedBase;
+  const syncInviteDisplay = () => {
+    const computed = computeInviteUrl(baseInput.value);
+    fullUrl = computed.url;
+    urlInput.value = fullUrl;
+    const local = isLoopbackUrl(fullUrl);
+    if (computed.invalidBase) {
+      loopbackWarn.textContent = "Enter a valid http:// or https:// base URL without credentials, query, or #fragment.";
+      loopbackWarn.hidden = false;
+      baseInput.hidden = false;
+      return;
+    }
+    if (local) {
+      loopbackWarn.textContent = "This link points to localhost and won't work from another device. Enter a reachable URL below (and ensure PiG Roam is reachable there, e.g. via --allow-remote, Tailscale, or a reverse proxy) or set PIG_ROAM_PUBLIC_URL:";
+      loopbackWarn.hidden = false;
+      baseInput.hidden = false;
+      return;
+    }
+    loopbackWarn.hidden = true;
+    baseInput.hidden = !baseInput.value.trim();
+  };
+  baseInput.oninput = () => {
+    try {
+      const validBase = parseValidPublicBase(baseInput.value);
+      if (validBase) localStorage.setItem(INVITE_BASE_KEY, validBase);
+      else if (!baseInput.value.trim()) localStorage.removeItem(INVITE_BASE_KEY);
+    } catch {}
+    syncInviteDisplay();
+  };
+  syncInviteDisplay();
+  return [lbl, urlInput, copyBtn, loopbackWarn, baseInput];
+}
+
 export function openInviteSheet(workspace: string, workspaceName: string, triggerEl?: HTMLElement | null): void {
   const wrap = document.createElement("div");
   wrap.className = "pg-things-fields";
@@ -8271,97 +8366,7 @@ export function openInviteSheet(workspace: string, workspaceName: string, trigge
           group: chosenGroup ? chosenGroup.group : "",
         }),
       });
-      const INVITE_BASE_KEY = "pig-roam.invite.publicUrl";
-      const isLoopbackUrl = (raw: string): boolean => {
-        try {
-          const h = new URL(raw).hostname.toLowerCase();
-          return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]" || h.endsWith(".localhost");
-        } catch {
-          return false;
-        }
-      };
-      const parseValidPublicBase = (raw: string): string | null => {
-        const trimmed = raw.trim();
-        if (!trimmed) return "";
-        try {
-          const parsed = new URL(trimmed);
-          if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-          if (!parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) return null;
-          const cleanPath = parsed.pathname.replace(/\/+$/, "");
-          return parsed.origin + cleanPath;
-        } catch {
-          return null;
-        }
-      };
-      const computeInviteUrl = (overrideBase: string): { url: string; invalidBase: boolean } => {
-        const validBase = parseValidPublicBase(overrideBase);
-        if (validBase === null) {
-          return { url: new URL(res.url, window.location.origin).href, invalidBase: true };
-        }
-        if (validBase) {
-          const resolved = new URL(res.url, window.location.origin);
-          return { url: validBase + resolved.pathname + resolved.hash, invalidBase: false };
-        }
-        return { url: new URL(res.url, window.location.origin).href, invalidBase: false };
-      };
-      let savedBase = "";
-      try { savedBase = localStorage.getItem(INVITE_BASE_KEY) || ""; } catch {}
-      let fullUrl = computeInviteUrl(savedBase).url;
-      outBox.replaceChildren();
-      const lbl = document.createElement("p");
-      lbl.dataset.thingsInviteFor = "";
-      lbl.textContent = res.note ? ("Invite link for " + res.note) : "Invite link";
-      const urlInput = document.createElement("input");
-      urlInput.type = "text";
-      urlInput.readOnly = true;
-      urlInput.className = "pg-form-input";
-      urlInput.dataset.thingsInviteUrl = "";
-      urlInput.value = fullUrl;
-      const copyBtn = document.createElement("button");
-      copyBtn.type = "button";
-      copyBtn.className = "pg-btn-secondary";
-      copyBtn.dataset.thingsInviteCopy = "";
-      copyBtn.textContent = "Copy";
-      copyBtn.onclick = () => { void navigator.clipboard?.writeText(urlInput.value).catch(() => {}); };
-      const loopbackWarn = document.createElement("p");
-      loopbackWarn.className = "pg-muted";
-      loopbackWarn.dataset.thingsInviteLoopback = "";
-      const baseInput = document.createElement("input");
-      baseInput.type = "url";
-      baseInput.className = "pg-form-input";
-      baseInput.dataset.thingsInviteBase = "";
-      baseInput.placeholder = "https://your-host.tailnet.ts.net or http://192.168.x.x:port";
-      baseInput.value = savedBase;
-      const syncInviteDisplay = () => {
-        const computed = computeInviteUrl(baseInput.value);
-        fullUrl = computed.url;
-        urlInput.value = fullUrl;
-        const local = isLoopbackUrl(fullUrl);
-        if (computed.invalidBase) {
-          loopbackWarn.textContent = "Enter a valid http:// or https:// base URL without credentials, query, or #fragment.";
-          loopbackWarn.hidden = false;
-          baseInput.hidden = false;
-          return;
-        }
-        if (local) {
-          loopbackWarn.textContent = "This link points to localhost and won't work from another device. Enter a reachable URL below (and ensure PiG Roam is reachable there, e.g. via --allow-remote, Tailscale, or a reverse proxy) or set PIG_ROAM_PUBLIC_URL:";
-          loopbackWarn.hidden = false;
-          baseInput.hidden = false;
-          return;
-        }
-        loopbackWarn.hidden = true;
-        baseInput.hidden = !baseInput.value.trim();
-      };
-      baseInput.oninput = () => {
-        try {
-          const validBase = parseValidPublicBase(baseInput.value);
-          if (validBase) localStorage.setItem(INVITE_BASE_KEY, validBase);
-          else if (!baseInput.value.trim()) localStorage.removeItem(INVITE_BASE_KEY);
-        } catch {}
-        syncInviteDisplay();
-      };
-      syncInviteDisplay();
-      outBox.append(lbl, urlInput, copyBtn, loopbackWarn, baseInput);
+      outBox.replaceChildren(...inviteLink(res.url, res.note));
       outBox.hidden = false;
     } catch (e: any) {
       if (role === "guest" && String(e?.message || "").toLowerCase().includes("guests")) {
@@ -16357,6 +16362,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     connectProvider,
     reloadServer,
     createRemoteInvite,
+    inviteLink: roamWebAPI.inviteLink,
     cancelRemoteInvite,
     listRemoteInvites,
     getMcpServers,

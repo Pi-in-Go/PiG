@@ -91,7 +91,7 @@ Terminals stay closed to other devices, because a terminal can do everything you
 Invite somebody to a project, and you work in its chats together. No account and no other service is needed, only a way for them to reach your PiG Roam (see above).
 
 1. Open the project's **…** menu, press **Share…**, choose a role and press **Create invite link**.
-2. Send them the link. It works once, and for a week. When it starts with `/`, put your PiG Roam's address in front, for example `http://your-computer:8799`.
+2. Send them the link. It works once, and for a week. When PiG Roam says that the link only works on this computer, type your computer's address below it, for example `http://your-computer:8799`. It is remembered. `PIG_ROAM_PUBLIC_URL` sets it for the whole server.
 3. They open it and give their name.
 
 A **member** reads the project's chats, sends messages, stops the agent and answers what it asks. A **guest** only reads. Both see messages and answers as they appear, with the name of whoever wrote them. Only you make chats, choose the model and change settings.
