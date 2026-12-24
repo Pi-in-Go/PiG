@@ -41,6 +41,22 @@ func TestProviderMarksNameTheLogosServed(t *testing.T) {
 	}
 }
 
+// The transcript composer and provider dialogs each bundle the runtime thinking levels they offer.
+func TestThinkingLevelsCopiesAreEqual(t *testing.T) {
+	var first []byte
+	for _, dir := range []string{"auth_providers", "transcript"} {
+		raw, err := os.ReadFile("p4gui/" + dir + "/thinking-levels.ts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first == nil {
+			first = raw
+		} else if string(raw) != string(first) {
+			t.Errorf("thinking-levels.ts in %s differs from the one in auth_providers", dir)
+		}
+	}
+}
+
 // The chat, Files and the docs viewer each bundle the Markdown they draw with.
 func TestMarkdownCopiesAreEqual(t *testing.T) {
 	for name, dirs := range map[string][]string{

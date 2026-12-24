@@ -1,11 +1,12 @@
 // Shared pure types, strict-CSP DOM helpers, safe URL guards, and fail-closed auth error helpers
 // for @pig-roam/gui-auth-providers.
 
+import { THINKING_LEVELS, type ThinkingLevel } from "./thinking-levels.ts";
+
+export { THINKING_LEVELS, type ThinkingLevel };
+
 export const PLUGIN_ID = "gui-auth-providers";
 export const PLUGIN_PKG = "@pig-roam/gui-auth-providers";
-
-export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
-export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
 
 export interface ModelChoice {
   readonly provider: string;

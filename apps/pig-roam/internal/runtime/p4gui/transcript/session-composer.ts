@@ -2,7 +2,7 @@
 // Full interactive session composer with attachments, upload cleanup, upload notices, quote preview,
 // send mode menu (Steer / Queue), Stop button, live ShellState sync, extension buttons, model picker, and figures bar.
 
-import { THINKING_LEVELS as PROVIDER_THINKING_LEVELS } from "../auth_providers/types.ts";
+import { THINKING_LEVELS as PROVIDER_THINKING_LEVELS } from "./thinking-levels.ts";
 import { createComposerPlaces } from "./plugin-places.ts";
 import { conversationFigures } from "./conversation-figures.ts";
 import { setIcon } from "./icon.ts";

@@ -46,6 +46,7 @@ func TestP4TranscriptGUIFilesPresent(t *testing.T) {
 		"session-view.ts",
 		"stand-ins/timeline.ts",
 		"steps-view.ts",
+		"thinking-levels.ts",
 		"upload-notices.ts",
 		"written-in.ts",
 	}
