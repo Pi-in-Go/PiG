@@ -242,11 +242,14 @@ func TestNamedQueryProvidersRestartARemovedProvidersReadsLeaveTheIndexItsReaders
 	chordStore := memoryStore(t)
 	h := prHost(t, chordStore)
 	view := mustGet(t, h.Host, prView, jsonObject())
+	// Under ERNDL-1242 prScreen.items is a followed listOf member (0 reads until followed); follow it so both reads are registered.
+	_ = following(t, mustGet(t, h.Host, prScreen, jsonObject()), "items")
+	// The commits of prHost may still be on their way to the view's read, whose run then replaces its rows with equal ones:
+	// the rows compared below are those of a settled host.
+	flushed(h.Host)
+	deliveredOn(h.Host)
 	before, err := view.Member("items").Value()
 	must(t, err)
-	// Under ERNDL-1242 prScreen.items is a followed listOf member (0 reads until followed); follow it so both reads are registered.
-	screen := following(t, mustGet(t, h.Host, prScreen, jsonObject()), "items")
-	_ = screen
 	for _, table := range []string{"app.provider:texts", "app.gates:gate"} {
 		if reads := chordStore.Reads.On(table); len(reads) != 2 {
 			t.Fatalf("the view's and the screen's reads are registered over %s %d times before the reload, want twice", table, len(reads))
