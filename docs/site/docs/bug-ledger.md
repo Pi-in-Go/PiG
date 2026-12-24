@@ -1474,6 +1474,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-8f139a8](#bf-8f139a8) | fix(codingagent): clone skill name and description so SKILL.md buffer is not retained (Pi, #12781) | PiG's own defect | All platforms | Unreleased |
 | [BF-8f241ca](#bf-8f241ca) | A response stream dropped mid-run reports `terminated: other side closed (UND_ERR_SOCKET)` on… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-8f2ed99](#bf-8f2ed99) | Follows Pi c8c456c85c6e (#12234, same class as #12115): when the saved model of a session you resume, fork or… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-8f2f02c](#bf-8f2f02c) | In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for… | PiG's own defect | All platforms | Unreleased |
 | [BF-8f45099](#bf-8f45099) | Compaction summaries, branch summaries and bug reports omit thinking blocks (Pi 15e7bdc1, Pi #9602): replayed… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8f81668](#bf-8f81668) | The upstream mirror's provider data (`.upstream/current/packages/ai/src/providers/data`) is the snapshot the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-8f88d43](#bf-8f88d43) | On Windows, an extension's `exec` no longer returns no output for a command that printed, when the machine is… | PiG's own defect | Windows | 0.7.0 |
@@ -22786,6 +22787,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `8f2ed99753` (2026-11-16)
 - **Tests:** `coding/cli/model_fallback_diagnostic_upstream_test.go::TestNoModelsAvailableIsReportedOnceAsAWarning`, `coding/cli/model_fallback_diagnostic_upstream_test.go::TestPrintAndJSONReportTheModelFallbackOnStderr`, `coding/cli/model_fallback_diagnostic_upstream_test.go::TestRPCStartAndForkReportTheModelFallbackOnStderr`, `coding/cli/model_fallback_diagnostic_upstream_test.go::TestRPCSwitchSessionReportsTheModelFallbackOnStderr`
 - **Release note:** Follows Pi c8c456c85c6e (#12234, same class as #12115): when the saved model of a session you resume, fork or continue no longer exists or has no login, the model Pi falls back to is now reported in every mode and after every replacement. The warning `Could not restore model <provider>/<id>. Using <provider>/<id>` was shown only at interactive startup; `/resume` and `/fork` into such a session, and RPC `switch_session` and `fork`, changed models without a word, and print, JSON and RPC mode never showed it even at startup. Interactive mode now shows it in the chat, above `Resumed session` after `/resume`, and print, JSON and RPC mode write `Warning: <message>` to stderr (RPC never writes it to stdout); a message already reported is not repeated (a second `/resume` into the same session shows nothing, a fallback to a different model shows its own line). The fallback model rule is unchanged (the saved model if it has a login, else the default model, else the first available model of the shared provider order).
+
+### BF-8f2f02c
+
+**In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for…**
+
+- **Source:** PiG's own defect
+- **Symptom:** In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for good, for example when one extension streams from a model another extension provides.
+- **Root cause:** a report that one loop turn was taken was dropped when it arrived while the process waited for another turn, so the wait for it never ended
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `8f2f02c3be` (2026-12-24)
+- **Tests:** `coding/extension/host/subprocess/runtime_node_loop_turn_test.go::TestNodeTurnTakenDuringAnotherTurnsWaitIsNotLost`
+- **Release note:** In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for good, for example when one extension streams from a model another extension provides.
 
 ### BF-8f45099
 

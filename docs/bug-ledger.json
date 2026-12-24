@@ -39386,6 +39386,28 @@
       ]
     },
     {
+      "id": "BF-8f2f02c",
+      "title": "In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for…",
+      "symptom": "In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for good, for example when one extension streams from a model another extension provides.",
+      "rootCause": "a report that one loop turn was taken was dropped when it arrived while the process waited for another turn, so the wait for it never ended",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for good, for example when one extension streams from a model another extension provides.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8f2f02c3be",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/runtime_node_loop_turn_test.go::TestNodeTurnTakenDuringAnotherTurnsWaitIsNotLost"
+      ]
+    },
+    {
       "id": "BF-8f45099",
       "title": "Compaction summaries, branch summaries and bug reports omit thinking blocks (Pi 15e7bdc1, Pi #9602): replayed…",
       "symptom": "Compaction summaries, branch summaries and bug reports omit thinking blocks (Pi 15e7bdc1, Pi #9602): replayed thinking is often not in the live context, so including it could make the summarization request larger than the context it summarizes and compaction fail on every attempt.",
