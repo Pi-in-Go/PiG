@@ -44208,13 +44208,13 @@
       "id": "BF-9c0b4c4",
       "title": "Extension processes no longer keep running after PiG is force-killed or crashes",
       "symptom": "Extension processes no longer keep running after PiG is force-killed or crashes.",
-      "rootCause": "when the connection to PiG closed, the Node runtime aborted its requests but not the run's signal, which a running tool holds, and nothing ended a process that an extension's child, socket or timer kept alive; the Rust runner's failure line used eprintln!, which panics when stderr has no reader, before the runner counted the extension as ended",
+      "rootCause": "the Node runtime did not abort the run's signal on a lost connection and nothing ended its process; the Rust runner panicked writing to a closed stderr",
       "rootCauseSource": "release note",
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
       "fixedIn": "0.9.6",
-      "releaseNote": "Extension processes no longer keep running after PiG is force-killed or crashes. A running Node tool is told to stop, so the subagents and commands it started end with it as they do in Pi, and the Node process ends within about two seconds even when an extension ignores that. A Rust extension process also ends when one of its tools ignores the stop.",
+      "releaseNote": "Extension processes no longer keep running after PiG is force-killed or crashes. Subagents and commands that a running Node tool started stop with it, as in Pi, and a Node or Rust extension that ignores the stop ends too.",
       "origin": "release note",
       "commits": [
         {
