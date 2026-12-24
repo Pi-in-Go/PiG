@@ -309,6 +309,216 @@ describe("terminal view renderer", () => {
     ops.fillRect = ops.fillText = 0;
     page.view.drawFrame({ ...frame, Dirty: "partial", Changed: [line(7, "b")] });
     console.log(`one-row frame at 80x24: ${ops.fillText} fillText, ${ops.fillRect} fillRect`);
-    expect(ops).toEqual({ fillRect: 1, fillText: 80 });
+    expect(ops).toEqual({ fillRect: 1, fillText: 1 });
+  });
+
+  test("scales canvas backing store by devicePixelRatio while keeping CSS dimensions logical", () => {
+    const prevDpr = globalThis.devicePixelRatio;
+    globalThis.devicePixelRatio = 2;
+    try {
+      const page = openView();
+      const canvas = page.ctx.canvas;
+      canvas.style = {};
+      page.view.drawFrame({
+        Dirty: "full",
+        Cols: 10,
+        Rows: 4,
+        Foreground: 0xeeeeee,
+        Background: 0x101c1a,
+        Changed: [{ Y: 0, Wrapped: false, Cells: [{ Text: "x", Width: 1, Fg: -1, Bg: -1, Flags: 0 }] }],
+      });
+      expect(canvas.width).toBe(160);
+      expect(canvas.height).toBe(144);
+      expect(canvas.style.width).toBe("80px");
+      expect(canvas.style.height).toBe("72px");
+      page.view.stop();
+    } finally {
+      if (prevDpr === undefined) delete globalThis.devicePixelRatio;
+      else globalThis.devicePixelRatio = prevDpr;
+    }
+  });
+
+  test("keeps wide characters, combining marks, emoji, and mismatched-advance fonts aligned to the cell grid", () => {
+    const page = openView();
+    const drawn = [];
+    const origFillText = page.ctx.fillText.bind(page.ctx);
+    page.ctx.fillText = (text, x, y) => {
+      drawn.push({ text, x, y });
+      origFillText(text, x, y);
+    };
+    // Row with ASCII run + combining mark + CJK wide char (width 2 + continuation width 0) + emoji + trailing ASCII run.
+    const row = {
+      Y: 0,
+      Wrapped: false,
+      Cells: [
+        { Text: "a", Width: 1, Fg: -1, Bg: -1, Flags: 0 },
+        { Text: "b", Width: 1, Fg: -1, Bg: -1, Flags: 0 },
+        { Text: "e\u0301", Width: 1, Fg: -1, Bg: -1, Flags: 0 },
+        { Text: "漢", Width: 2, Fg: -1, Bg: -1, Flags: 0 },
+        { Text: "", Width: 0, Fg: -1, Bg: -1, Flags: 0 },
+        { Text: "👍", Width: 2, Fg: -1, Bg: -1, Flags: 0 },
+        { Text: "", Width: 0, Fg: -1, Bg: -1, Flags: 0 },
+        { Text: "z", Width: 1, Fg: -1, Bg: -1, Flags: 0 },
+        { Text: "!", Width: 1, Fg: -1, Bg: -1, Flags: 0 },
+      ],
+    };
+    page.view.drawFrame({
+      Dirty: "full",
+      Cols: 10,
+      Rows: 2,
+      Foreground: 0xeeeeee,
+      Background: 0x101c1a,
+      Changed: [row],
+    });
+    expect(drawn.map((d) => [d.text, d.x])).toEqual([
+      ["ab", 0],
+      ["e\u0301", 16],
+      ["漢", 24],
+      ["👍", 40],
+      ["z!", 56],
+    ]);
+
+    // When measureText reports a font advance that differs from CELL_WIDTH (8px), fall back to per-cell grid placement.
+    drawn.length = 0;
+    page.ctx.measureText = () => ({ width: 8.43 });
+    page.view.drawFrame({
+      Dirty: "full",
+      Cols: 10,
+      Rows: 2,
+      Foreground: 0xeeeeee,
+      Background: 0x101c1a,
+      Changed: [
+        {
+          Y: 0,
+          Wrapped: false,
+          Cells: [
+            { Text: "a", Width: 1, Fg: -1, Bg: -1, Flags: 0 },
+            { Text: "b", Width: 1, Fg: -1, Bg: -1, Flags: 0 },
+            { Text: "c", Width: 1, Fg: -1, Bg: -1, Flags: 0 },
+          ],
+        },
+      ],
+    });
+    expect(drawn.map((d) => [d.text, d.x])).toEqual([
+      ["a", 0],
+      ["b", 8],
+      ["c", 16],
+    ]);
+    page.view.stop();
+  });
+
+  test("repaints cleanly when moving between 1x and 2x screens while open", () => {
+    const prevDpr = globalThis.devicePixelRatio;
+    const prevMM = globalThis.matchMedia;
+    const listeners = new Set();
+    globalThis.devicePixelRatio = 1;
+    globalThis.matchMedia = () => ({
+      addEventListener(_ev, fn) { listeners.add(fn); },
+      removeEventListener(_ev, fn) { listeners.delete(fn); },
+    });
+    try {
+      const page = openView();
+      const canvas = page.ctx.canvas;
+      canvas.style = {};
+      const transforms = [];
+      page.ctx.setTransform = (a, b, c, d, e, f) => { transforms.push([a, d]); };
+      const frame = {
+        Dirty: "full",
+        Cols: 10,
+        Rows: 4,
+        Foreground: 0xeeeeee,
+        Background: 0x101c1a,
+        Changed: [{ Y: 0, Wrapped: false, Cells: [{ Text: "H", Width: 1, Fg: -1, Bg: -1, Flags: 0 }] }],
+      };
+      page.view.drawFrame(frame);
+      expect(canvas.width).toBe(80);
+      expect(canvas.height).toBe(72);
+      expect(transforms.at(-1)).toEqual([1, 1]);
+
+      // Move to 2x Retina screen: matchMedia fires change with no new VT frame.
+      globalThis.devicePixelRatio = 2;
+      for (const fn of [...listeners]) fn();
+      expect(canvas.width).toBe(160);
+      expect(canvas.height).toBe(144);
+      expect(canvas.style.width).toBe("80px");
+      expect(canvas.style.height).toBe("72px");
+      expect(transforms.at(-1)).toEqual([2, 2]);
+
+      // Move back to 1x screen.
+      globalThis.devicePixelRatio = 1;
+      for (const fn of [...listeners]) fn();
+      expect(canvas.width).toBe(80);
+      expect(canvas.height).toBe(72);
+      expect(transforms.at(-1)).toEqual([1, 1]);
+
+      page.view.stop();
+      expect(listeners.size).toBe(0);
+    } finally {
+      if (prevDpr === undefined) delete globalThis.devicePixelRatio;
+      else globalThis.devicePixelRatio = prevDpr;
+      if (prevMM === undefined) delete globalThis.matchMedia;
+      else globalThis.matchMedia = prevMM;
+    }
+  });
+
+  test("renders cursor, inverse, faint, underline, and strike styles consistently at 1x and 2x DPR", () => {
+    const prevDpr = globalThis.devicePixelRatio;
+    try {
+      const renderAt = (dpr) => {
+        globalThis.devicePixelRatio = dpr;
+        const page = openView();
+        const rects = [];
+        const texts = [];
+        const origRect = page.ctx.fillRect.bind(page.ctx);
+        const origText = page.ctx.fillText.bind(page.ctx);
+        page.ctx.fillRect = (x, y, w, h) => {
+          rects.push({ x, y, w, h, fill: page.ctx.fillStyle, alpha: page.ctx.globalAlpha ?? 1 });
+          origRect(x, y, w, h);
+        };
+        page.ctx.fillText = (text, x, y) => {
+          texts.push({ text, x, y, fill: page.ctx.fillStyle, alpha: page.ctx.globalAlpha ?? 1 });
+          origText(text, x, y);
+        };
+        page.view.drawFrame({
+          Dirty: "full",
+          Cols: 6,
+          Rows: 2,
+          Foreground: 0xeeeeee,
+          Background: 0x101c1a,
+          Cursor: { X: 0, Y: 0, Style: "block", Color: 0x00ff00 },
+          Changed: [
+            {
+              Y: 0,
+              Wrapped: false,
+              Cells: [
+                { Text: "C", Width: 1, Fg: -1, Bg: -1, Flags: 0 }, // block cursor
+                { Text: "I", Width: 1, Fg: 0x112233, Bg: 0x445566, Flags: 32 }, // inverse
+                { Text: "F", Width: 1, Fg: -1, Bg: -1, Flags: 4 }, // faint
+                { Text: "U", Width: 1, Fg: -1, Bg: -1, Flags: 8 }, // underline
+                { Text: "S", Width: 1, Fg: -1, Bg: -1, Flags: 16 }, // strike
+              ],
+            },
+          ],
+        });
+        page.view.stop();
+        return { rects, texts, w: page.ctx.canvas.width, h: page.ctx.canvas.height };
+      };
+      const r1 = renderAt(1);
+      const r2 = renderAt(2);
+      expect(r1.w).toBe(48);
+      expect(r2.w).toBe(96);
+      // Logical drawing operations (coordinates, colors, alpha) are identical at 1x and 2x.
+      expect(r2.rects).toEqual(r1.rects);
+      expect(r2.texts).toEqual(r1.texts);
+      // Faint text uses 0.6 alpha; inverse swaps fg/bg; underline & strike draw 1px rules.
+      expect(r1.texts.find((t) => t.text === "F")?.alpha).toBe(0.6);
+      expect(r1.texts.find((t) => t.text === "I")?.fill).toBe("#445566");
+      expect(r1.rects.some((r) => r.x === 0 && r.fill === "#00ff00")).toBe(true);
+      expect(r1.rects.some((r) => r.x === 24 && r.h === 1 && r.y === 16)).toBe(true); // underline
+      expect(r1.rects.some((r) => r.x === 32 && r.h === 1 && r.y === 9)).toBe(true); // strike
+    } finally {
+      if (prevDpr === undefined) delete globalThis.devicePixelRatio;
+      else globalThis.devicePixelRatio = prevDpr;
+    }
   });
 });
