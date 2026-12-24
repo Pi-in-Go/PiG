@@ -336,6 +336,37 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
   });
   const showReady = () => submitBtn.classList.toggle("pgc-start-ready", Boolean(textarea.value.trim()));
   textarea.addEventListener("input", showReady);
+  textarea.addEventListener("paste", (ev: Event) => {
+    if (typeof opts.shell.uploadAttachment !== "function") return;
+    const cev = ev as ClipboardEvent;
+    const dt = cev.clipboardData;
+    if (!dt) return;
+    const images: File[] = [];
+    const items = dt.items ? Array.from(dt.items) : [];
+    for (const item of items) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const raw = item.getAsFile();
+        if (raw) images.push(raw);
+      }
+    }
+    if (!images.length && dt.files) {
+      for (const f of Array.from(dt.files)) {
+        if (f.type.startsWith("image/")) images.push(f);
+      }
+    }
+    if (!images.length) return;
+    if (!dt.getData("text/plain")) cev.preventDefault();
+    const stamp = Date.now();
+    const normalized = images.map((f, idx) => {
+      if (f.name && f.name.trim()) return f;
+      const ext = (f.type.split("/")[1] || "png").replace(/[^a-z0-9]/gi, "") || "png";
+      return new File([f], `pasted-image-${stamp}${images.length > 1 ? `-${idx + 1}` : ""}.${ext}`, {
+        type: f.type || "image/png",
+      });
+    });
+    files = [...files, ...normalized];
+    showFiles();
+  });
   form.append(textarea, mentionPopover, chips, fileInput, el("div", { className: "pgc-composer-footer", children: [attachBtn, submitBtn] }));
 
   // What the session starts with, under the box.
