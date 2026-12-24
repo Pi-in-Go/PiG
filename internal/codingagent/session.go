@@ -194,6 +194,11 @@ type Session struct {
 	ctxEntriesGen uint64
 	// firstKept holds each compaction slot's firstKeptEntryId.
 	firstKept map[int]string
+	// customTypeTable interns customType strings per Session (avoiding process-global growth on untrusted files),
+	// and slotCustomTypes maps custom/custom_message slot indexes to their 1-based table index.
+	customTypeTable []string
+	customTypeIDs   map[string]uint32
+	slotCustomTypes map[int32]uint32
 	// virtualStateSlots indexes only the reserved router-state custom type. Ordinary extension names are not retained.
 	virtualStateSlots map[int32]struct{}
 	// labels is the label each entry carries, from the latest label entry that targets it (session-manager.ts labelsById,

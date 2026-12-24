@@ -279160,6 +279160,17 @@
       "shapeHash": "sha256:5bfb99dae16e9c815d2f7a526c5c088ec9920d680f434090e99cedf73f6c330e"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.customTypeAtLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "HandleReads.customTypeAtLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(idx int) string"
+      },
+      "shapeHash": "sha256:deb5941948372b84d023a91a14682d95098d5e0e64f3755bda1643c1955644ae"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.detectCacheMiss",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "HandleReads.detectCacheMiss",
@@ -279697,6 +279708,17 @@
         "type": "func(slot *entrySlot, cold *slotCold, size int64)"
       },
       "shapeHash": "sha256:dbd3515aeb2a54fe06821298f334c64be0dd2d400044f05371a1b78e514cb910"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.setCustomTypeLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "HandleReads.setCustomTypeLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(idx int, customType string)"
+      },
+      "shapeHash": "sha256:1b403155a6055cd66177980ab9a6adb1b4dcbd67e5fd9c45b6ecb7c7b69dbadd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#HandleReads.setLeafInPlace",
@@ -296342,6 +296364,17 @@
       "shapeHash": "sha256:5bfb99dae16e9c815d2f7a526c5c088ec9920d680f434090e99cedf73f6c330e"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.customTypeAtLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "Session.customTypeAtLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(idx int) string"
+      },
+      "shapeHash": "sha256:deb5941948372b84d023a91a14682d95098d5e0e64f3755bda1643c1955644ae"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.detectCacheMiss",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "Session.detectCacheMiss",
@@ -296879,6 +296912,17 @@
         "type": "func(slot *entrySlot, cold *slotCold, size int64)"
       },
       "shapeHash": "sha256:dbd3515aeb2a54fe06821298f334c64be0dd2d400044f05371a1b78e514cb910"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.setCustomTypeLocked",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "Session.setCustomTypeLocked",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(idx int, customType string)"
+      },
+      "shapeHash": "sha256:1b403155a6055cd66177980ab9a6adb1b4dcbd67e5fd9c45b6ecb7c7b69dbadd"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#Session.setLeafInPlace",
