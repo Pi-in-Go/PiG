@@ -431,34 +431,6 @@ test("what is written and not sent goes with the page when it loads again", asyn
 	expect(after.take("a")).toBe(undefined);
 });
 
-test("thinking-level picker passes selected thinkingLevel to sendPrompt", async () => {
-	const sent = [];
-	const shell = fakeShell(
-		{ activeSessionId: "s1", streaming: false, activeRunId: null, messages: [] },
-		{
-			sendPrompt: async (prompt, opts) => {
-				sent.push({ prompt, opts });
-			},
-		},
-	);
-	const composer = createSessionComposer({ shell });
-	const picker = composer.el.querySelector("[data-composer-thinking-picker]");
-	expect(picker).toBeTruthy();
-	picker.click();
-	const high = composer.el.querySelector('[data-thinking-level="high"]');
-	expect(high).toBeTruthy();
-	high.click();
-	expect(picker.textContent).toBe("Thinking: High");
-
-	composer.textarea.value = "check reasoning";
-	composer.textarea.dispatchEvent(new Event("input"));
-	composer.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-	await Promise.resolve();
-	expect(sent.length).toBe(1);
-	expect(sent[0].opts.thinkingLevel).toBe("high");
-	composer.dispose();
-});
-
 test("pasting a clipboard image attaches it through onUpload", async () => {
 	const uploaded = [];
 	const composer = createSessionComposer({
@@ -506,57 +478,5 @@ test("pasting plain text without images leaves native text paste untouched", asy
 	await new Promise((r) => setTimeout(r, 10));
 	expect(pasteEv.defaultPrevented).toBe(false);
 	expect(uploaded.length).toBe(0);
-	composer.dispose();
-});
-
-test("thinking-level picker hides for non-reasoning models and omits thinkingLevel on send", async () => {
-	const sent = [];
-	let listener = null;
-	let state = {
-		activeModel: "openai/gpt-4o-mini",
-		models: [
-			{ id: "openai/gpt-4o-mini", name: "GPT-4o mini", thinking: false },
-			{ id: "anthropic/claude-sonnet-4", name: "Claude Sonnet 4", reasoning: true },
-		],
-	};
-	const composer = createSessionComposer({
-		shell: {
-			getState: () => state,
-			subscribe: (fn) => {
-				listener = fn;
-				return () => { listener = null; };
-			},
-			sendPrompt: async (prompt, opts) => {
-				sent.push({ prompt, opts });
-			},
-		},
-	});
-	const picker = composer.el.querySelector("[data-composer-thinking-picker]");
-	const wrap = composer.el.querySelector("[data-composer-thinking-wrap]");
-	expect(wrap.hidden).toBe(true);
-
-	// Switch to a reasoning model: picker appears and sends selected thinking level.
-	state = { ...state, activeModel: "anthropic/claude-sonnet-4" };
-	listener?.(state);
-	expect(wrap.hidden).toBe(false);
-	picker.click();
-	const high = composer.el.querySelector('[data-thinking-level="high"]');
-	high.click();
-
-	composer.textarea.value = "reason deeply";
-	composer.textarea.dispatchEvent(new Event("input"));
-	composer.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-	await Promise.resolve();
-	expect(sent.at(-1)?.opts?.thinkingLevel).toBe("high");
-
-	// Switch back to non-reasoning model: picker hides and stale thinkingLevel is not sent.
-	state = { ...state, activeModel: "openai/gpt-4o-mini" };
-	listener?.(state);
-	expect(wrap.hidden).toBe(true);
-	composer.textarea.value = "quick reply";
-	composer.textarea.dispatchEvent(new Event("input"));
-	composer.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-	await Promise.resolve();
-	expect(sent.at(-1)?.opts?.thinkingLevel).toBeUndefined();
 	composer.dispose();
 });

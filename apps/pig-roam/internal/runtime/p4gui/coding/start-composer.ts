@@ -3,6 +3,7 @@
 // FirstLogin banner (when no model is available), model selector, composer form,
 // and real @ completion popover wired to POST /api/mentions/complete.
 
+import { pastedImages } from "./pasted-images.ts";
 import { openCommandPage } from "./command-page.ts";
 import { basenameOf, createIcon, el } from "./dom.ts";
 import { folderPage } from "./folder-page.ts";
@@ -336,35 +337,11 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
   });
   const showReady = () => submitBtn.classList.toggle("pgc-start-ready", Boolean(textarea.value.trim()));
   textarea.addEventListener("input", showReady);
-  textarea.addEventListener("paste", (ev: Event) => {
+  textarea.addEventListener("paste", (ev) => {
     if (typeof opts.shell.uploadAttachment !== "function") return;
-    const cev = ev as ClipboardEvent;
-    const dt = cev.clipboardData;
-    if (!dt) return;
-    const images: File[] = [];
-    const items = dt.items ? Array.from(dt.items) : [];
-    for (const item of items) {
-      if (item.kind === "file" && item.type.startsWith("image/")) {
-        const raw = item.getAsFile();
-        if (raw) images.push(raw);
-      }
-    }
-    if (!images.length && dt.files) {
-      for (const f of Array.from(dt.files)) {
-        if (f.type.startsWith("image/")) images.push(f);
-      }
-    }
+    const images = pastedImages(ev);
     if (!images.length) return;
-    if (!dt.getData("text/plain")) cev.preventDefault();
-    const stamp = Date.now();
-    const normalized = images.map((f, idx) => {
-      if (f.name && f.name.trim()) return f;
-      const ext = (f.type.split("/")[1] || "png").replace(/[^a-z0-9]/gi, "") || "png";
-      return new File([f], `pasted-image-${stamp}${images.length > 1 ? `-${idx + 1}` : ""}.${ext}`, {
-        type: f.type || "image/png",
-      });
-    });
-    files = [...files, ...normalized];
+    files = [...files, ...images];
     showFiles();
   });
   form.append(textarea, mentionPopover, chips, fileInput, el("div", { className: "pgc-composer-footer", children: [attachBtn, submitBtn] }));

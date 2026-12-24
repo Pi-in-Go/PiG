@@ -41,13 +41,14 @@ func TestProviderMarksNameTheLogosServed(t *testing.T) {
 	}
 }
 
-// The chat, Files and the docs viewer each bundle the Markdown they draw with.
-func TestMarkdownCopiesAreEqual(t *testing.T) {
+// The chat, Files and the docs viewer each bundle the Markdown they draw with, and both message fields what they paste.
+func TestSharedCopiesAreEqual(t *testing.T) {
 	for name, dirs := range map[string][]string{
 		"code_colors.ts":     {"transcript", "docs_canvas", "files_prompt"},
 		"markdown_blocks.ts": {"transcript", "docs_canvas", "files_prompt"},
 		"markdown_html.ts":   {"transcript", "docs_canvas", "files_prompt"},
 		"markdown_math.ts":   {"transcript", "docs_canvas", "files_prompt"},
+		"pasted-images.ts":   {"transcript", "coding"},
 		"markdown_nodes.ts":  {"docs_canvas", "files_prompt"},
 		"text-width.ts":      {"transcript", "docs_canvas", "files_prompt"},
 	} {

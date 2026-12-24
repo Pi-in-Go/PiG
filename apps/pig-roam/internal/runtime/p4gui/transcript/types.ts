@@ -380,17 +380,7 @@ export interface TranscriptShellStateLike {
 	readonly activeDurableId?: string | null;
 	readonly activeRunId?: string | null;
 	readonly activeModel?: string;
-	readonly thinkingLevel?: string;
-	readonly thinkingLevels?: readonly string[];
-	readonly models?: readonly {
-		readonly id: string;
-		readonly contextWindow?: number;
-		readonly name?: string;
-		readonly provider?: string;
-		readonly providerName?: string;
-		readonly thinking?: boolean;
-		readonly reasoning?: boolean;
-	}[];
+	readonly models?: readonly { readonly id: string; readonly contextWindow?: number; readonly name?: string; readonly provider?: string; readonly providerName?: string }[];
 	readonly cwd?: string;
 	readonly streaming?: boolean;
 	readonly canSend?: boolean;
@@ -419,7 +409,6 @@ export interface TranscriptShellLike {
 			rejectOnFailure?: boolean;
 			cwd?: string;
 			model?: string;
-			thinkingLevel?: string;
 			attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string }>;
 			quote?: QuotePayload;
 		},
@@ -429,11 +418,7 @@ export interface TranscriptShellLike {
 		runId: string,
 		text: string,
 		mode?: "steer" | "queue" | "interrupt",
-		opts?: {
-			thinkingLevel?: string;
-			attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string; size?: number }>;
-			quote?: QuotePayload;
-		},
+		opts?: { attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string; size?: number }>; quote?: QuotePayload },
 	): Promise<void>;
 	/** Takes a waiting message off the queue; empty when it was already gone. */
 	takeQueued?(id?: string): Promise<ShellQueuedMessage[]>;
