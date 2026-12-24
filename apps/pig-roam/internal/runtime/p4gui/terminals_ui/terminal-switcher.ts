@@ -42,8 +42,9 @@ export function createTerminalSwitcher(props: TerminalListProps): HTMLElement {
     trigger.setAttribute("aria-expanded", "false");
   };
 
-  menu.addEventListener("keydown", (ev) => {
-    if ((ev as KeyboardEvent).key === "Escape") {
+  // On the wrap: the focus stays on the trigger when it opens the menu.
+  wrap.addEventListener("keydown", (ev) => {
+    if ((ev as KeyboardEvent).key === "Escape" && !menu.hidden) {
       ev.stopPropagation();
       closeMenu();
       trigger.focus();
@@ -66,7 +67,7 @@ export function createTerminalSwitcher(props: TerminalListProps): HTMLElement {
     const isUnseen = unseen.has(row.terminal);
     const isEnded = row.run.kind === "ended";
     const machineName = controls.machines.find((m) => m.machine === row.location.machine)?.name;
-    const where = formatLocationWords(machineName, row.location.folder || row.cwd);
+    const where = formatLocationWords(machineName, row.location.folder || row.cwd, controls.home);
     const subText = isEnded
       ? row.run.exitCode === null
         ? MESSAGES.endedShort
@@ -120,6 +121,7 @@ export function createTerminalSwitcher(props: TerminalListProps): HTMLElement {
 
     item.addEventListener("click", () => {
       closeMenu();
+      trigger.focus();
       controls.show(row.terminal);
     });
     menu.append(item);
@@ -140,6 +142,7 @@ export function createTerminalSwitcher(props: TerminalListProps): HTMLElement {
   killItem.append(killLabel);
   killItem.addEventListener("click", () => {
     closeMenu();
+    trigger.focus();
     controls.kill(shown);
   });
   menu.append(killItem);

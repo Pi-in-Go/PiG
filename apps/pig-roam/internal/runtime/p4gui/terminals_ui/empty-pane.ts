@@ -1,16 +1,15 @@
 // Port of upstream apps/p4/plugins/terminals/empty-pane.tsx.
-// Renders empty, nowhere, and remote-disabled states with primary New terminal CTA
-// and optional "On another machine…" dropdown menu.
+// The pane without a terminal: the terminal icon over what the pane says, New terminal, and "On another machine…" with
+// another machine to open on. Where New opens is the footer's, as a terminal's place is.
 
-import { el, setBoolAttr } from "./dom-utils.ts";
+import { createIcon, el, setBoolAttr } from "./dom-utils.ts";
 import { MESSAGES } from "./messages.ts";
-import { createMachineMenuItems, hereWords, otherMachines } from "./new-terminal.ts";
+import { createMachineMenuItems, otherMachines } from "./new-terminal.ts";
 import type { PaneControls } from "./types.ts";
 
 export function createEmptyPane(controls: PaneControls): HTMLElement {
   const nowhere = controls.where.kind === "nowhere";
   const disabledRemote = controls.where.kind === "disabled";
-  const here = hereWords(controls);
   const others = otherMachines(controls);
 
   const root = el("div", "pgt-empty", {
@@ -19,6 +18,8 @@ export function createEmptyPane(controls: PaneControls): HTMLElement {
     "data-terminals-disabled": disabledRemote ? "" : undefined,
   });
 
+  const illustration = el("span", "pgt-empty-icon");
+  illustration.append(createIcon("terminal"));
   const copy = el("div", "pgt-empty-copy");
   const title = el("h3", "pgt-empty-title");
   if (disabledRemote && controls.where.kind === "disabled") {
@@ -30,20 +31,13 @@ export function createEmptyPane(controls: PaneControls): HTMLElement {
   }
   copy.append(title);
 
-  if (here && !disabledRemote) {
-    const sub = el("div", "pgt-faded", {
-      "data-terminals-opens-at": "",
-      title: here.full,
-    });
-    sub.textContent = MESSAGES.opensAt(here.text);
-    copy.append(sub);
-  } else if (disabledRemote) {
+  if (disabledRemote) {
     const sub = el("div", "pgt-faded", { "data-terminals-remote-reason": "" });
     sub.textContent = MESSAGES.remoteDisabled;
     copy.append(sub);
   }
 
-  root.append(copy);
+  root.append(illustration, copy);
 
   const actions = el("div", "pgt-empty-actions");
   if (!nowhere) {
@@ -53,7 +47,9 @@ export function createEmptyPane(controls: PaneControls): HTMLElement {
       disabled: controls.pending || controls.where.kind === "loading" || disabledRemote,
     });
     setBoolAttr(btn, "data-narrow", controls.narrow);
-    btn.textContent = `+ ${MESSAGES.newTerminal}`;
+    const label = el("span");
+    label.textContent = MESSAGES.newTerminal;
+    btn.append(createIcon("add"), label);
     btn.addEventListener("click", () => controls.open({ kind: "session" }));
     actions.append(btn);
   }
@@ -79,8 +75,8 @@ export function createEmptyPane(controls: PaneControls): HTMLElement {
       menu.hidden = !open;
       elsewhereBtn.setAttribute("aria-expanded", String(open));
     });
-    menu.addEventListener("keydown", (ev) => {
-      if ((ev as KeyboardEvent).key === "Escape") {
+    actions.addEventListener("keydown", (ev) => {
+      if ((ev as KeyboardEvent).key === "Escape" && !menu.hidden) {
         ev.stopPropagation();
         menu.hidden = true;
         elsewhereBtn.setAttribute("aria-expanded", "false");

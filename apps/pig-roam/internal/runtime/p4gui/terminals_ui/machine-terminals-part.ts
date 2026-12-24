@@ -36,6 +36,7 @@ export function createMachineTerminalsPart(
   let rows = [...initial.rows];
   let asking: MachineTerminalRow | null = null;
   let pending = false;
+  let failure: string | undefined;
 
   function renderConfirm(): HTMLElement | null {
     if (!asking) return null;
@@ -62,6 +63,7 @@ export function createMachineTerminalsPart(
     cancelBtn.textContent = MESSAGES.cancel;
     cancelBtn.addEventListener("click", () => {
       asking = null;
+      failure = undefined;
       render();
     });
 
@@ -72,12 +74,16 @@ export function createMachineTerminalsPart(
     });
     killBtn.textContent = MESSAGES.killAct;
     killBtn.addEventListener("click", async () => {
+      if (pending) return;
       pending = true;
+      failure = undefined;
       render();
       try {
         await initial.onKill(target.kept);
         rows = rows.filter((r) => r.kept !== target.kept);
         asking = null;
+      } catch (err) {
+        failure = err instanceof Error ? err.message : String(err);
       } finally {
         pending = false;
         render();
@@ -85,7 +91,13 @@ export function createMachineTerminalsPart(
     });
 
     actions.append(cancelBtn, killBtn);
-    sheet.append(title, text, actions);
+    sheet.append(title, text);
+    if (failure) {
+      const why = el("p", "pgt-confirm-text pgt-error", { role: "alert" });
+      why.textContent = failure;
+      sheet.append(why);
+    }
+    sheet.append(actions);
     return sheet;
   }
 
@@ -145,6 +157,7 @@ export function createMachineTerminalsPart(
       killBtn.textContent = MESSAGES.killAct;
       killBtn.addEventListener("click", () => {
         asking = row;
+        failure = undefined;
         render();
       });
       rowEl.append(killBtn);

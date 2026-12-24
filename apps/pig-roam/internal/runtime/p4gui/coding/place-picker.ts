@@ -1,7 +1,8 @@
 // Port of apps/p4/plugins/coding/place-picker.tsx.
-// Searchable place selector (trigger + popover/sheet) for choosing where a new session is created.
+// Where a new session is made: a trigger opening the page of places, "New project…" and "Choose a folder…".
 
-import { createIcon, el, matchesWords } from "./dom.ts";
+import { type CommandPage, openCommandPage, type PageRow } from "./command-page.ts";
+import { basenameOf, createIcon, el, matchesWords } from "./dom.ts";
 import { iconForKind } from "./rail-model.ts";
 import { MSG, type PlaceOption, type WorkspaceId } from "./types.ts";
 
@@ -9,160 +10,76 @@ export interface PlacePickerOptions {
   root: WorkspaceId;
   value: WorkspaceId;
   places: readonly PlaceOption[];
-  narrow?: boolean;
+  /** The trigger's words in the place's stead. */
+  label?: HTMLElement;
   onChange: (place: WorkspaceId) => void;
+  /** Opens the form a project is made with. */
+  onNewProject?: () => void;
+  /** The page a folder is chosen on instead of a project. */
+  folder?: () => CommandPage;
+  /** Called once the page closed: a holder that drew the trigger again puts the focus on the new one. */
+  onClosed?: () => void;
 }
 
 export function renderPlacePicker(opts: PlacePickerOptions): HTMLElement {
   const wrap = el("div", { className: "pgc-picker-wrap" });
-  const chosen = opts.places.find((p) => p.workspace === opts.value) || opts.places[0];
-
-  let openPopup: HTMLElement | null = null;
+  const chosen = opts.places.find((p) => p.workspace === opts.value);
+  let value = opts.value;
+  let close: (() => void) | undefined;
 
   const trigger = el("button", {
     className: "pgc-where-trigger",
-    attrs: {
-      type: "button",
-      "aria-expanded": "false",
-      "aria-haspopup": "listbox",
-      "aria-label": MSG.whereTitle,
-    },
-    dataset: { codingWhere: chosen?.workspace || opts.value },
+    attrs: { type: "button", "aria-expanded": "false", "aria-haspopup": "dialog" },
+    dataset: { codingWhere: opts.value },
     children: [
-      createIcon(iconForKind(chosen?.kind || "project")),
-      el("span", { className: "pgc-where-name", text: chosen?.name || opts.value }),
+      opts.label ? null : createIcon(iconForKind(chosen?.kind || "project")),
+      el("span", { className: "pgc-where-name", children: [opts.label ?? document.createTextNode(chosen?.name || basenameOf(opts.value))] }),
       createIcon("arrowDown"),
     ],
   });
 
-  const close = () => {
-    if (openPopup) {
-      openPopup.remove();
-      openPopup = null;
-      trigger.setAttribute("aria-expanded", "false");
-    }
-  };
-
-  const updateTrigger = (place: PlaceOption) => {
-    trigger.dataset.codingWhere = place.workspace;
-    const nameEl = trigger.querySelector(".pgc-where-name");
-    if (nameEl) nameEl.textContent = place.name;
-  };
-
-  const buildContent = (): HTMLElement => {
-    const box = el("div", {
-      className: "pgc-picker-box",
-      dataset: { codingWherePopup: "" },
-    });
-    const search = el("input", {
-      className: "pgc-input pgc-picker-search",
-      attrs: {
-        type: "search",
-        placeholder: MSG.findPlace,
-        "aria-label": MSG.findPlace,
-      },
-      dataset: { codingWhereQuery: "" },
-    });
-    const list = el("div", {
-      className: "pgc-choice-list",
-      attrs: { role: "listbox", "aria-label": MSG.whereTitle },
-    });
-
-    const renderRows = (query: string) => {
-      list.replaceChildren();
-      const sorted = [...opts.places].sort((a, b) => {
-        const ta = a.kind === "pi" ? 0 : 1;
-        const tb = b.kind === "pi" ? 0 : 1;
-        return ta - tb || a.text.localeCompare(b.text);
-      });
-      const shown = sorted.filter((p) => matchesWords(p.text || p.name, query));
-      if (shown.length === 0) {
-        list.appendChild(el("div", { className: "pgc-muted pgc-picker-empty", text: "No matching places." }));
-        return;
-      }
-      for (const place of shown) {
-        const isCurrent = place.workspace === (chosen?.workspace || opts.value);
-        const row = el("button", {
-          className: isCurrent ? "pgc-choice-row pgc-choice-current" : "pgc-choice-row",
-          attrs: {
-            type: "button",
-            role: "option",
-            "aria-selected": String(isCurrent),
-          },
+  const page = (): CommandPage => ({
+    title: MSG.changeProject,
+    dataset: { codingWherePopup: "" },
+    inputDataset: { codingWhereQuery: "" },
+    groups(query) {
+      const places = [...opts.places].sort(
+        (a, b) => Number(b.workspace === opts.root) - Number(a.workspace === opts.root) || a.text.localeCompare(b.text)
+      );
+      const rows = places
+        .filter((p) => matchesWords(p.kind === "pi" ? `${MSG.noProject} ${p.name}` : p.text || p.name, query))
+        .map((place): PageRow => ({
+          icon: iconForKind(place.kind),
+          // Global is where a session with no project is made.
+          title: place.kind === "pi" ? MSG.noProject : place.name,
+          // Two folders may have one name.
+          hint: place.kind === "pi" ? place.name : places.some((p) => p !== place && p.name === place.name) ? place.path : undefined,
+          current: place.workspace === value,
           dataset: { codingWherePlace: place.workspace },
-          children: [
-            createIcon(iconForKind(place.kind)),
-            el("span", { className: "pgc-choice-name", text: place.name }),
-            place.path ? el("span", { className: "pgc-choice-path", text: place.path }) : null,
-            isCurrent ? createIcon("check", "pgc-choice-check") : null,
-          ],
-        });
-        row.addEventListener("click", () => {
-          updateTrigger(place);
-          close();
-          opts.onChange(place.workspace);
-        });
-        list.appendChild(row);
-      }
-    };
-
-    search.addEventListener("input", () => renderRows(search.value));
-    search.addEventListener("keydown", (ev: Event) => {
-      if ((ev as KeyboardEvent).key === "Escape") {
-        ev.preventDefault();
-        close();
-      }
-    });
-
-    renderRows("");
-    box.append(search, list);
-    return box;
-  };
+          run() {
+            value = place.workspace;
+            trigger.dataset.codingWhere = value;
+            // A holder with words of its own draws the picker again.
+            if (!opts.label) trigger.querySelector(".pgc-where-name")!.textContent = place.name;
+            opts.onChange(place.workspace);
+          },
+        }));
+      if (opts.onNewProject && matchesWords(MSG.newProjectHere, query))
+        rows.push({ icon: "add", title: MSG.newProjectHere, dataset: { codingWhereNewProject: "" }, run: opts.onNewProject });
+      if (opts.folder && matchesWords(MSG.chooseAFolder, query))
+        rows.push({ icon: "folder", title: MSG.chooseAFolder, dataset: { codingWhereFolder: "" }, page: opts.folder });
+      return [{ title: MSG.whereTitle, rows }];
+    },
+  });
 
   trigger.addEventListener("click", () => {
-    if (openPopup) {
-      close();
-      return;
-    }
+    if (close) return;
     trigger.setAttribute("aria-expanded", "true");
-    const content = buildContent();
-    if (opts.narrow) {
-      const backdrop = el("div", { className: "pgc-dialog-backdrop" });
-      backdrop.addEventListener("click", (ev) => {
-        if (ev.target === backdrop) close();
-      });
-      const sheet = el("div", {
-        className: "pgc-dialog pgc-sheet",
-        attrs: { role: "dialog", "aria-modal": "true", "aria-label": MSG.whereTitle },
-        children: [
-          el("div", {
-            className: "pgc-dialog-head",
-            children: [
-              el("h3", { className: "pgc-dialog-title", text: MSG.whereTitle }),
-              el("button", {
-                className: "pgc-icon-btn",
-                attrs: { type: "button", "aria-label": MSG.close },
-                children: [createIcon("close")],
-              }),
-            ],
-          }),
-          content,
-        ],
-      });
-      sheet.querySelector("button")?.addEventListener("click", close);
-      backdrop.appendChild(sheet);
-      document.body.appendChild(backdrop);
-      openPopup = backdrop;
-    } else {
-      const pop = el("div", {
-        className: "pgc-popover pgc-picker-popover",
-        children: [content],
-      });
-      wrap.appendChild(pop);
-      openPopup = pop;
-    }
-    const q = content.querySelector("input");
-    if (q) q.focus();
+    close = openCommandPage(wrap, page(), () => {
+      close = undefined;
+      trigger.setAttribute("aria-expanded", "false");
+      opts.onClosed?.();
+    });
   });
 
   wrap.appendChild(trigger);

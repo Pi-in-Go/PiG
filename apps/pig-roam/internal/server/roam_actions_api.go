@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 package server
 
 import (
@@ -41,6 +40,8 @@ type RoamPromptSettingsDoc struct {
 	Skills       RoamTwoSwitches         `json:"skills"`
 	Templates    RoamTwoSwitches         `json:"templates"`
 	UpdatedAt    string                  `json:"updatedAt,omitempty"`
+	// Inherits says the folder has instructions and no switches of its own: the global ones apply.
+	Inherits bool `json:"inherits,omitempty"`
 }
 
 func defaultRoamPromptSettingsDoc(scope string) RoamPromptSettingsDoc {
@@ -100,7 +101,17 @@ func (s *Server) promptSettingsDataDir() string {
 }
 
 func (s *Server) loadRoamPromptSettings(scope string) RoamPromptSettingsDoc {
+	doc := s.storedRoamPromptSettings(scope)
+	if scope != "global" && doc.Inherits {
+		global := s.storedRoamPromptSettings("global")
+		doc.AgentsFiles, doc.Skills, doc.Templates = global.AgentsFiles, global.Skills, global.Templates
+	}
+	return doc
+}
+
+func (s *Server) storedRoamPromptSettings(scope string) RoamPromptSettingsDoc {
 	def := defaultRoamPromptSettingsDoc(scope)
+	def.Inherits = scope != "global"
 	dataDir := s.promptSettingsDataDir()
 	if dataDir == "" {
 		roamPromptMemMu.Lock()
@@ -208,6 +219,9 @@ func (s *Server) handleRoamPromptSettings(w http.ResponseWriter, r *http.Request
 			}
 			doc.Instructions = *req.Instructions
 		}
+		if req.AgentsFiles != nil || req.Skills != nil || req.Templates != nil {
+			doc.Inherits = false
+		}
 		if req.AgentsFiles != nil {
 			doc.AgentsFiles = *req.AgentsFiles
 		}
@@ -218,7 +232,7 @@ func (s *Server) handleRoamPromptSettings(w http.ResponseWriter, r *http.Request
 			doc.Templates = *req.Templates
 		}
 		if err := s.saveRoamPromptSettings(scope, doc); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		doc = s.loadRoamPromptSettings(scope)
@@ -285,7 +299,7 @@ func (s *Server) handleRoamEndPersonSignIns(w http.ResponseWriter, r *http.Reque
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if err := s.cfg.Runtime.RevokeAllSignInsOf(ctx, personID); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

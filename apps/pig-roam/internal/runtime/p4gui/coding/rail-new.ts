@@ -1,6 +1,7 @@
 // Expanded "+ New" row with "⋯" creation menu and compact icon-only trigger for collapsed rail.
 
 import { createIcon, el, iconButton } from "./dom.ts";
+import { dismissable } from "./popup.ts";
 import { MSG, type RailDialog, type RailModel } from "./types.ts";
 
 export interface RecommendedKindEntry {
@@ -55,8 +56,10 @@ export function renderRailNew(opts: RailNewOptions): HTMLElement | null {
   });
 
   let popup: HTMLElement | null = null;
+  let stopDismiss = () => {};
   const closeMenu = () => {
     if (popup) {
+      stopDismiss();
       popup.remove();
       popup = null;
       moreBtn.setAttribute("aria-expanded", "false");
@@ -103,7 +106,7 @@ export function renderRailNew(opts: RailNewOptions): HTMLElement | null {
       projectItem.addEventListener("click", () => {
         closeMenu();
         if (opts.onNewProject) opts.onNewProject();
-        else onDialog({ kind: "new", workspace: model.root, name: model.rootName });
+        else onDialog({ kind: "new", workspace: model.root, name: model.rootName, make: "project" });
       });
 
       const anyItem = el("button", {
@@ -135,6 +138,8 @@ export function renderRailNew(opts: RailNewOptions): HTMLElement | null {
       pop.appendChild(anyItem);
       wrap.appendChild(pop);
       popup = pop;
+      stopDismiss = dismissable(pop, moreBtn, moreBtn, closeMenu);
+      sessionItem.focus();
       moreBtn.setAttribute("aria-expanded", "true");
     },
   });

@@ -16,7 +16,14 @@ import {
   setErrorLine,
 } from "./types.ts";
 
+/** What the reader has written and not sent yet; the owner of the screen keeps it while the screen is drawn again. */
+export interface NotesDraft {
+  add: string;
+  edit?: { readonly note: NoteId; text: string };
+}
+
 export interface NotesScreenOptions {
+  readonly draft?: NotesDraft;
   readonly rows: readonly NoteRow[] | undefined;
   readonly loading?: boolean;
   readonly moreAfter?: boolean;
@@ -42,18 +49,19 @@ function authorLabel(author: NoteAuthor, agentNameResolver?: (session: SessionId
 export function NotesScreen(opts: NotesScreenOptions): HTMLElement {
   const section = el("section", "snt-notes-part", undefined, { "data-notes-screen": "" });
   const errorLine = makeErrorLine(opts.error ?? "");
-  let editingId: NoteId | undefined = undefined;
-  let editingDraft = "";
+  const draft: NotesDraft = opts.draft ?? { add: "" };
 
-  const runAction = (fn: () => Promise<void> | void): void => {
+  const runAction = (fn: () => Promise<void> | void, onFailure?: () => void): void => {
     setErrorLine(errorLine, "");
+    const fail = (err: unknown): void => {
+      onFailure?.();
+      setErrorLine(errorLine, err);
+    };
     try {
       const res = fn();
-      if (res && typeof (res as Promise<void>).catch === "function") {
-        (res as Promise<void>).catch((err) => setErrorLine(errorLine, err));
-      }
+      if (res && typeof (res as Promise<void>).catch === "function") (res as Promise<void>).catch(fail);
     } catch (err) {
-      setErrorLine(errorLine, err);
+      fail(err);
     }
   };
 
@@ -86,19 +94,24 @@ export function NotesScreen(opts: NotesScreenOptions): HTMLElement {
       disabled: true,
       "data-notes-add-btn": "",
     }) as HTMLButtonElement;
-    addBtn.disabled = true;
+    textarea.value = draft.add;
 
-    const syncAddDisabled = (): void => {
+    const syncAdd = (): void => {
+      draft.add = textarea.value;
       addBtn.disabled = textarea.value.trim() === "";
     };
-    textarea.addEventListener("input", syncAddDisabled);
+    syncAdd();
+    textarea.addEventListener("input", syncAdd);
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const text = textarea.value;
       if (text.trim() === "") return;
-      runAction(() => opts.onAdd?.(text));
       textarea.value = "";
-      syncAddDisabled();
+      syncAdd();
+      runAction(() => opts.onAdd?.(text), () => {
+        textarea.value = [text, draft.add].filter(Boolean).join("\n");
+        syncAdd();
+      });
     });
 
     form.append(textarea, addBtn);
@@ -121,7 +134,8 @@ export function NotesScreen(opts: NotesScreenOptions): HTMLElement {
 
     const ul = el("ul", "snt-notes-rows", undefined, { "data-notes-rows": "" });
     for (const note of opts.rows) {
-      if (editingId === note.note && opts.canWrite && opts.onEdit) {
+      const editing = draft.edit;
+      if (editing?.note === note.note && opts.canWrite && opts.onEdit) {
         const li = el("li", "snt-note-row snt-note-editing", undefined, {
           "data-note-id": note.note,
           "data-note-editing": "",
@@ -131,18 +145,20 @@ export function NotesScreen(opts: NotesScreenOptions): HTMLElement {
           rows: "2",
           "data-note-edit-input": note.note,
         });
-        area.value = editingDraft;
+        area.value = editing.text;
         area.addEventListener("input", () => {
-          editingDraft = area.value;
+          editing.text = area.value;
         });
         const saveBtn = btn(MSG.save, "snt-btn snt-btn-primary", () => {
-          const next = editingDraft;
-          editingId = undefined;
-          runAction(() => opts.onEdit?.(note.note, next));
+          draft.edit = undefined;
           renderList();
+          runAction(() => opts.onEdit?.(note.note, editing.text), () => {
+            draft.edit ??= editing;
+            renderList();
+          });
         }, { "data-note-save": note.note });
         const cancelBtn = btn(MSG.cancel, "snt-btn snt-btn-ghost", () => {
-          editingId = undefined;
+          draft.edit = undefined;
           renderList();
         }, { "data-note-cancel": note.note });
         li.append(area, saveBtn, cancelBtn);
@@ -168,8 +184,7 @@ export function NotesScreen(opts: NotesScreenOptions): HTMLElement {
         if (opts.onEdit) {
           controls.appendChild(
             btn(MSG.edit, "snt-btn snt-btn-ghost", () => {
-              editingId = note.note;
-              editingDraft = note.text;
+              draft.edit = { note: note.note, text: note.text };
               renderList();
             }, { "aria-label": MSG.edit, "data-note-edit": note.note }),
           );

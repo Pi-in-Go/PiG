@@ -24,6 +24,12 @@ import { bindPane } from './terminal-pane.js';
 
   const $ = (id) => document.getElementById(id);
 
+  // Every request here is to PiG Roam itself, and carries this browser's sign-in.
+  const fetch = (path, init = {}) => {
+    const token = localStorage.getItem('p4.sign-in')?.trim();
+    return window.fetch(path, { ...init, headers: { ...init.headers, ...(token && { Authorization: `Bearer ${token}` }) } });
+  };
+
   // Theme management (respects prefers-color-scheme unless overridden)
   const savedTheme = localStorage.getItem('pig-roam-theme');
   if (savedTheme === 'dark' || savedTheme === 'light') {
@@ -784,6 +790,11 @@ import { bindPane } from './terminal-pane.js';
   }
 
   async function bootstrap() {
+    const signedIn = await fetch('/_p4/signed-in').catch(() => undefined);
+    if (signedIn?.status === 401) {
+      window.location.replace('/_p4/sign-in/owner/');
+      return;
+    }
     const health = await fetch('/api/health').then((r) => r.json()).catch(() => ({}));
     if (health.cwd && !state.cwd) {
       state.cwd = health.cwd;

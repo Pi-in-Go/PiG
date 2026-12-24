@@ -1,6 +1,7 @@
 package signin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -52,6 +53,14 @@ func (r *ProviderRegistry) Register(pluginName string, p SignInProvider) bool {
 	r.owners[p.Name] = pluginName
 	r.providers[p.Name] = p
 	return true
+}
+
+// Replace puts p in the place of the provider of its name, in one step: a request in between finds one of them.
+func (r *ProviderRegistry) Replace(pluginName string, p SignInProvider) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.owners[p.Name] = pluginName
+	r.providers[p.Name] = p
 }
 
 // Unregister removes a provider by name (its existing sign-ins remain valid until revoked).
@@ -292,9 +301,30 @@ func (l *ownerAttemptLimiter) allow(remoteAddr string) bool {
 	return true
 }
 
+var errNoOwner = errors.New("this machine's owner cannot be signed in")
+
+// SignInOwner signs the machine's owner in, as they are now, under label.
+func SignInOwner(ctx context.Context, ownerFn MachineOwnerProvider, flow *FlowClient, label string, kind SignInKind) (IssuedSignIn, error) {
+	id, name, err := ownerFn(ctx)
+	if err != nil || id == "" {
+		return IssuedSignIn{}, errNoOwner
+	}
+	if err := flow.Identify(ctx, OwnerProvider, id, id); err != nil {
+		return IssuedSignIn{}, err
+	}
+	done, err := flow.Complete(ctx, CompleteArgs{Provider: OwnerProvider, Subject: id, Name: name, Makes: "none", Label: label, Kind: kind})
+	if err != nil {
+		return IssuedSignIn{}, err
+	}
+	if done.Kind != "signed-in" || done.Issued == nil {
+		return IssuedSignIn{}, errNoOwner
+	}
+	return *done.Issued, nil
+}
+
 // NewOwnerProvider constructs the built-in `owner` SignInProvider.
 // Upstream: apps/p4/plugins/sign-in/owner.ts:30-59.
-func NewOwnerProvider(ownerLink *OwnerLink, ownerFn MachineOwnerProvider, flow *FlowClient) SignInProvider {
+func NewOwnerProvider(ownerLink *OwnerLink, ownerFn MachineOwnerProvider, flow *FlowClient, signedIn SignedInName) SignInProvider {
 	var nowFn func() int64
 	if ownerLink != nil {
 		nowFn = ownerLink.now
@@ -327,30 +357,20 @@ func NewOwnerProvider(ownerLink *OwnerLink, ownerFn MachineOwnerProvider, flow *
 				body, _ := bodyVal.(map[string]any)
 				tok, ok := body["token"].(string)
 				if !ok || !ownerLink.Consume(tok) {
+					name := ""
+					if signedIn != nil {
+						name = signedIn(ctx, req)
+					}
+					return linkRefused(name, ""), nil
+				}
+				issued, err := SignInOwner(ctx, ownerFn, flow, BrowserLabel(req.Headers().Get("User-Agent")), KindBrowser)
+				if errors.Is(err, errNoOwner) {
 					return chordhttp.HttpResponse{Kind: chordhttp.KindError, Status: http.StatusForbidden}, nil
 				}
-				ownerID, ownerName, err := ownerFn(ctx)
-				if err != nil || ownerID == "" {
-					return chordhttp.HttpResponse{Kind: chordhttp.KindError, Status: http.StatusForbidden}, nil
-				}
-				if err := flow.Identify(ctx, OwnerProvider, ownerID, ownerID); err != nil {
-					return chordhttp.HttpResponse{}, err
-				}
-				done, err := flow.Complete(ctx, CompleteArgs{
-					Provider: OwnerProvider,
-					Subject:  ownerID,
-					Name:     ownerName,
-					Makes:    "none",
-					Label:    BrowserLabel(req.Headers().Get("User-Agent")),
-					Kind:     KindBrowser,
-				})
 				if err != nil {
 					return chordhttp.HttpResponse{}, err
 				}
-				if done.Kind != "signed-in" || done.Issued == nil {
-					return chordhttp.HttpResponse{Kind: chordhttp.KindError, Status: http.StatusForbidden}, nil
-				}
-				return LinkAnswer("/", done.Issued.Token), nil
+				return LinkAnswer("/", issued.Token), nil
 			},
 		},
 	}
@@ -409,7 +429,7 @@ const inviteNameMax = 200
 
 // NewInviteProvider constructs the built-in `invite` SignInProvider.
 // Upstream: apps/p4/plugins/sign-in/invite.ts:36-154.
-func NewInviteProvider(world InviteWorld, flow *FlowClient, signIns *SignInsClient, auth RequestPrincipalResolver) SignInProvider {
+func NewInviteProvider(world InviteWorld, flow *FlowClient, signIns *SignInsClient, auth RequestPrincipalResolver, signedIn SignedInName) SignInProvider {
 	limiter := newOwnerAttemptLimiter(nil)
 	return SignInProvider{
 		Name:  InviteProvider,
@@ -463,10 +483,11 @@ func NewInviteProvider(world InviteWorld, flow *FlowClient, signIns *SignInsClie
 					if joined.Kind == "joined" {
 						return LinkAnswer(workspaceOpenPath(joined.Path), ""), nil
 					}
-					if joined.Kind == "refused" && joined.Reason != "" {
-						return inviteRefused(joined.Reason), nil
+					name := ""
+					if signedIn != nil {
+						name = signedIn(ctx, req)
 					}
-					return inviteRefused("invalid"), nil
+					return linkRefused(name, cmp.Or(joined.Reason, "invalid")), nil
 				}
 
 				newcomerName := ""
@@ -523,13 +544,26 @@ func NewInviteProvider(world InviteWorld, flow *FlowClient, signIns *SignInsClie
 	}
 }
 
-func inviteRefused(reason string) chordhttp.HttpResponse {
-	return chordhttp.HttpResponse{
-		Kind:   chordhttp.KindJSON,
-		Status: http.StatusForbidden,
-		Value:  map[string]any{"refused": reason},
+// WorldSignedInName reads the name from the world: a rename since the sign-in shows, and a removed person has none.
+func WorldSignedInName(world *things.World, auth RequestPrincipalResolver) SignedInName {
+	return func(ctx context.Context, req chordhttp.HttpRequest) string {
+		p, err := auth(ctx, req)
+		if err != nil || p == nil || p.Kind != "person" {
+			return ""
+		}
+		person := string(p.Person)
+		if exists, err := (WorldInviteAdapter{World: world}).PersonExists(ctx, person); err != nil || !exists {
+			return ""
+		}
+		info, err := world.Me(things.PersonCaller(person))
+		if err != nil || info == nil {
+			return ""
+		}
+		return info.Name
 	}
 }
+
+func inviteRefused(reason string) chordhttp.HttpResponse { return linkRefused("", reason) }
 
 func parsePostedName(v any) (kind string, name string) {
 	if v == nil {

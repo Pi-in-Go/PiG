@@ -22,6 +22,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/server"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/setup"
 )
 
 const (
@@ -35,6 +36,7 @@ const (
 // runs `start` (background supervised server) when no server flags are passed or `server`
 // in foreground when invoked as `pig-roam server`.
 func Run(args []string, defaultDesktop func([]string) int) int {
+	setup.UseOwnNode()
 	if os.Getenv(runtime.WorkerEnvVar) == "1" {
 		return runtime.RunWorkerProcess(args)
 	}
@@ -76,6 +78,10 @@ func Run(args []string, defaultDesktop func([]string) int) int {
 		return RunHarnesses()
 	case "sessions":
 		return RunSessions(args[1:])
+	case "setup":
+		return RunSetup(args[1:])
+	case "update":
+		return RunUpdate(args[1:])
 	case "eat", "migrate":
 		return RunEat(args[1:])
 	case "version", "--version", "-v":
@@ -110,15 +116,17 @@ Usage:
   pig-roam status  [--pi default | --dir PATH] [--json]                       Show state, port, pid, supervisor, data dir
   pig-roam apply   [--pi default | --dir PATH]                                Build changed plugins and roll out
   pig-roam list                                                               List PiG Roam instances on this machine
-  pig-roam eat     <pi-roam|p4|piggy|PATH> [--dry-run] [--yes]                Import portable state from upstream ~/.pi/p4, ~/.piggy, or ~/.pig/piggy
+  pig-roam eat     <pi-roam|p4|PATH>       [--dry-run] [--yes]                Import portable state from upstream ~/.pi/p4 or a data folder
   pig-roam harnesses                                                          List discovered pig-* harness binaries
   pig-roam sessions [--limit 40]                                              List discovered multi-harness sessions
+  pig-roam setup                                                              Fetch what this computer lacks: Node.js, the pig agent
+  pig-roam update  [--check]                                                  Replace this PiG Roam with the newest release
   pig-roam --version                                                          Print pig-roam version
 
 Options (legacy aliases --name / --data-dir also accepted):
   --pi <name>             PiG Roam name ([a-z0-9][a-z0-9_-]{0,31}); default "default"
   --dir <path>            Explicit PiG Roam data directory
-  --isolated-root <path>  Root every lookup (data, home, sessions, harnesses, agent dir) under PATH (or PIG_ROAM_ISOLATED_ROOT; fallback PIGGY_ISOLATED_ROOT)
+  --isolated-root <path>  Root every lookup (data, home, sessions, harnesses, agent dir) under PATH (or PIG_ROAM_ISOLATED_ROOT)
   --port <n>              Listen port on 127.0.0.1 (0: ephemeral; kept in pi.json for named PiG Roam instances)
   --wait <s>              Graceful shutdown deadline in seconds before SIGKILL (min 1, default 10)`)
 		return
@@ -133,15 +141,17 @@ Usage:
   pig-roam status  [--pi default | --dir PATH] [--json]                       Show state, port, pid, supervisor, data dir
   pig-roam apply   [--pi default | --dir PATH]                                Build changed plugins and roll out
   pig-roam list                                                               List PiG Roam instances on this machine
-  pig-roam eat     <pi-roam|p4|piggy|PATH> [--dry-run] [--yes]                Import portable state from upstream ~/.pi/p4, ~/.piggy, or ~/.pig/piggy
+  pig-roam eat     <pi-roam|p4|PATH>       [--dry-run] [--yes]                Import portable state from upstream ~/.pi/p4 or a data folder
   pig-roam harnesses                                                          List discovered pig-* harness binaries
   pig-roam sessions [--limit 40]                                              List discovered multi-harness sessions
+  pig-roam setup                                                              Fetch what this computer lacks: Node.js, the pig agent
+  pig-roam update  [--check]                                                  Replace this PiG Roam with the newest release
   pig-roam --version                                                          Print pig-roam version
 
 Options (legacy aliases --name / --data-dir also accepted):
   --pi <name>             PiG Roam name ([a-z0-9][a-z0-9_-]{0,31}); default "default"
   --dir <path>            Explicit PiG Roam data directory
-  --isolated-root <path>  Root every lookup (data, home, sessions, harnesses, agent dir) under PATH (or PIG_ROAM_ISOLATED_ROOT; fallback PIGGY_ISOLATED_ROOT)
+  --isolated-root <path>  Root every lookup (data, home, sessions, harnesses, agent dir) under PATH (or PIG_ROAM_ISOLATED_ROOT)
   --port <n>              Listen port on 127.0.0.1 (0: ephemeral; kept in pi.json for named PiG Roam instances)
   --wait <s>              Graceful shutdown deadline in seconds before SIGKILL (min 1, default 10)`)
 }
@@ -242,7 +252,7 @@ func RunServer(args []string) int {
 	host := fs.String("host", "127.0.0.1", "bind host (loopback-only unless --allow-remote)")
 	portStr := fs.String("port", "", "bind port (0 for ephemeral; default kept in pi.json or 8799 for default PiG Roam)")
 	cwd := fs.String("cwd", ".", "workspace directory")
-	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup (sessions, harnesses, agent dir, data) under PATH (env: PIG_ROAM_ISOLATED_ROOT; fallback: PIGGY_ISOLATED_ROOT)")
+	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup (sessions, harnesses, agent dir, data) under PATH (env: PIG_ROAM_ISOLATED_ROOT)")
 	allowRemote := fs.Bool("allow-remote", false, "allow binding to non-loopback addresses")
 	allowRemoteTerminal := fs.Bool("allow-remote-terminal", false, "allow non-loopback clients to open integrated PTY terminals (default off; bypasses harness approvals)")
 	if err := fs.Parse(args); err != nil {
@@ -255,9 +265,6 @@ func RunServer(args []string) int {
 	isolatedRoot := strings.TrimSpace(*isolatedRootFlag)
 	if isolatedRoot == "" {
 		isolatedRoot = strings.TrimSpace(os.Getenv("PIG_ROAM_ISOLATED_ROOT"))
-		if isolatedRoot == "" {
-			isolatedRoot = strings.TrimSpace(os.Getenv("PIGGY_ISOLATED_ROOT"))
-		}
 	}
 	if isolatedRoot != "" {
 		if abs, err := filepath.Abs(isolatedRoot); err == nil {
@@ -375,8 +382,8 @@ func RunServer(args []string) int {
 	harnesses := fleet.DiscoverHarnesses(binDirsOverride...)
 	if !supervised {
 		ownerSuffix := ""
-		if st.OwnerLink != "" {
-			ownerSuffix = ". Open " + st.OwnerLink
+		if link, err := rt.NewOwnerLink(); err == nil {
+			ownerSuffix = ". Open " + link
 		}
 		fmt.Printf("pig-roam on %s, port %d%s\n", dataDir, actualPort, ownerSuffix)
 	}
@@ -387,6 +394,9 @@ func RunServer(args []string) int {
 		fmt.Printf("  Chord:       active (%s, %d plugins)\n", st.ChordURL, len(st.Plugins))
 	} else {
 		fmt.Printf("  Chord:       inactive (%s)\n", st.ChordError)
+	}
+	if rt.NeedsNode() {
+		fmt.Println("  Nobody can sign in until PiG Roam has Node.js: run `pig-roam setup`, then start it again.")
 	}
 	if st.DurableActive {
 		fmt.Printf("  Durable:     active (%s, %d conversations)\n", st.DurablePath, st.DurableSessions)
@@ -423,7 +433,7 @@ func RunStart(args []string) int {
 	bindTargetFlags(fs, &target)
 	portStr := fs.String("port", "", "listen port on 127.0.0.1 (0: ephemeral)")
 	cwd := fs.String("cwd", ".", "workspace directory")
-	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup under PATH (env: PIG_ROAM_ISOLATED_ROOT; fallback: PIGGY_ISOLATED_ROOT)")
+	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup under PATH (env: PIG_ROAM_ISOLATED_ROOT)")
 
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -435,9 +445,6 @@ func RunStart(args []string) int {
 	isolatedRoot := strings.TrimSpace(*isolatedRootFlag)
 	if isolatedRoot == "" {
 		isolatedRoot = strings.TrimSpace(os.Getenv("PIG_ROAM_ISOLATED_ROOT"))
-		if isolatedRoot == "" {
-			isolatedRoot = strings.TrimSpace(os.Getenv("PIGGY_ISOLATED_ROOT"))
-		}
 	}
 	if isolatedRoot != "" {
 		if abs, err := filepath.Abs(isolatedRoot); err == nil {
@@ -762,7 +769,7 @@ func RunStatus(args []string) int {
 	return 0
 }
 
-// RunList lists all named Pis under PisRoot ($PIG_ROAM_HOME, legacy $PIGGY_HOME, or ~/.pig-roam/) that have started at least once
+// RunList lists all named Pis under PisRoot ($PIG_ROAM_HOME or ~/.pig-roam/) that have started at least once
 // (apps/p4/src/bin.ts:349).
 func RunList(args []string) int {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
@@ -976,7 +983,7 @@ func RunOwnerLink(args []string) int {
 	fs := flag.NewFlagSet("owner-link", flag.ContinueOnError)
 	var target targetFlags
 	bindTargetFlags(fs, &target)
-	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup under PATH (env: PIG_ROAM_ISOLATED_ROOT; fallback: PIGGY_ISOLATED_ROOT)")
+	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup under PATH (env: PIG_ROAM_ISOLATED_ROOT)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -987,9 +994,6 @@ func RunOwnerLink(args []string) int {
 	isolatedRoot := strings.TrimSpace(*isolatedRootFlag)
 	if isolatedRoot == "" {
 		isolatedRoot = strings.TrimSpace(os.Getenv("PIG_ROAM_ISOLATED_ROOT"))
-		if isolatedRoot == "" {
-			isolatedRoot = strings.TrimSpace(os.Getenv("PIGGY_ISOLATED_ROOT"))
-		}
 	}
 	piName, rawDataDir, err := target.resolve()
 	if err != nil {

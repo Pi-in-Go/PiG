@@ -1,5 +1,5 @@
 // Port of upstream apps/p4/plugins/terminals/terminal-list.tsx.
-// Desktop right-edge terminal list with keyboard/pointer resizable splitter (using
+// Desktop right-edge terminal list, with none its New over "No terminals", so the pane keeps its layout; its keyboard/pointer resizable splitter (using
 // discrete CSS width classes rather than inline styles for strict CSP compliance).
 
 import { el, readStorage, setBoolAttr, writeStorage } from "./dom-utils.ts";
@@ -18,7 +18,8 @@ export type TerminalListProps = {
   readonly controls: PaneControls;
   readonly rows: readonly TerminalRow[];
   readonly screens: readonly TerminalScreenSnapshot[] | undefined;
-  readonly shown: TerminalRow;
+  /** The terminal shown, none while there are none. */
+  readonly shown: TerminalRow | undefined;
   readonly unseen: ReadonlySet<string>;
   readonly nameCache: TerminalNameCache;
 };
@@ -30,9 +31,8 @@ function readWidthStep(): number {
   return DEFAULT_STEP;
 }
 
-export function createTerminalList(props: TerminalListProps): DocumentFragment | HTMLElement[] {
-  const { controls, rows, screens, shown, unseen, nameCache } = props;
-  const names = nameCache.resolve(rows, screens);
+/** The splitter and the list; updateTerminalList shows other rows in them. */
+export function createTerminalList(props: TerminalListProps): [HTMLElement, HTMLElement] {
   let step = readWidthStep();
 
   const splitter = el("div", "pgt-splitter", {
@@ -100,18 +100,39 @@ export function createTerminalList(props: TerminalListProps): DocumentFragment |
     dragStartX = null;
   });
 
+  updateTerminalList(nav, props);
+  return [splitter, nav];
+}
+
+/** Fills the list `nav` of createTerminalList. The splitter stays: a drag of it goes on, and so does its width. */
+export function updateTerminalList(nav: HTMLElement, props: TerminalListProps): void {
+  const { controls, rows, screens, shown, unseen, nameCache } = props;
+  const names = nameCache.resolve(rows, screens);
   const head = el("div", "pgt-list-head");
   head.append(createNewButton(controls));
-  nav.append(head);
+
+  if (rows.length === 0) {
+    const none = el("span", "pgt-none", { "data-terminals-none": "" });
+    none.textContent = MESSAGES.noTerminals;
+    nav.replaceChildren(head, none);
+    return;
+  }
 
   const listEl = el("div", "pgt-rows", {
     role: "tree",
     "aria-label": MESSAGES.terminals,
   });
 
+  const items: HTMLElement[] = [];
+  const moveTo = (index: number): void => {
+    const target = items[Math.max(0, Math.min(items.length - 1, index))];
+    for (const item of items) item.setAttribute("tabindex", item === target ? "0" : "-1");
+    target?.focus();
+  };
+
   for (const row of rows) {
     const name = names.get(row.terminal) ?? MESSAGES.untitled(row.number);
-    const isCurrent = row.terminal === shown.terminal;
+    const isCurrent = row.terminal === shown?.terminal;
     const isUnseen = unseen.has(row.terminal);
     const isEnded = row.run.kind === "ended";
 
@@ -131,7 +152,14 @@ export function createTerminalList(props: TerminalListProps): DocumentFragment |
       if (kev.key === "Enter" || kev.key === " ") {
         kev.preventDefault();
         controls.show(row.terminal);
+        return;
       }
+      const at = items.indexOf(item);
+      const to = kev.key === "ArrowDown" ? at + 1 : kev.key === "ArrowUp" ? at - 1
+        : kev.key === "Home" ? 0 : kev.key === "End" ? items.length - 1 : undefined;
+      if (to === undefined) return;
+      kev.preventDefault();
+      moveTo(to);
     });
 
     const icon = el("span", "pgt-row-icon");
@@ -149,7 +177,7 @@ export function createTerminalList(props: TerminalListProps): DocumentFragment |
     const closeWrap = el("span", "pgt-row-close");
     const killBtn = createPaneButton({
       label: isEnded ? MESSAGES.remove(row.number) : MESSAGES.kill(row.number),
-      glyph: "×",
+      icon: "close",
       disabled: controls.pending,
       narrow: controls.narrow,
       data: { "data-terminals-kill": row.terminal },
@@ -164,9 +192,9 @@ export function createTerminalList(props: TerminalListProps): DocumentFragment |
     closeWrap.append(killBtn);
     item.append(closeWrap);
 
+    items.push(item);
     listEl.append(item);
   }
 
-  nav.append(listEl);
-  return [splitter, nav];
+  nav.replaceChildren(head, listEl);
 }

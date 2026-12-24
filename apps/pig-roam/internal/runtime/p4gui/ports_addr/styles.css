@@ -16,6 +16,53 @@
   font-size: 13px;
 }
 
+[data-roam-panel="gui-public-address"] .gpa-title {
+  display: none;
+}
+
+[data-gpa-panel="address"] .gpa-card {
+  border: 0;
+  padding: 1.5rem 0 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+
+[data-gpa-panel="address"] .gpa-kv-list {
+  gap: 0;
+  border-block: 1px solid var(--border);
+}
+
+[data-gpa-panel="address"] .gpa-kv-row {
+  align-items: center;
+  min-height: 2.5rem;
+  padding-inline: .375rem;
+}
+
+[data-gpa-panel="address"] .gpa-kv-key {
+  max-width: 60%;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+[data-gpa-panel="address"] :is(.gpa-muted, .gpa-kv-val, .gpa-subtitle, .gpa-btn) {
+  font-size: .875rem;
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  .gpa-btn, .gpa-link, .gpa-tab, .gpa-select, .gpa-input, .gpa-check-label {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .gpa-panel :is(.gpa-input, .gpa-select) {
+    font-size: max(16px, 1rem);
+  }
+
+  [data-gpa-panel="address"] .gpa-kv-row {
+    min-height: max(48px, 3rem);
+  }
+}
+
 .gpa-card,
 .gpa-forward-item,
 .gpa-confirm-box,
@@ -44,6 +91,17 @@
 .gpa-kv-row,
 .gpa-tool-head {
   justify-content: space-between;
+}
+
+.gpa-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gpa-messages:empty,
+.gpa-list-slot:empty {
+  display: none;
 }
 
 .gpa-tabs {

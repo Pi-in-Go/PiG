@@ -6,7 +6,7 @@
 // No fake/fallback screen: if xterm cannot load or cannot run cleanly under CSP `style-src 'self'`,
 // the terminal pane is not drawn.
 
-import type { PiggyShell } from "@pig-roam/app/v1/web";
+import type { PiGRoamShell } from "@pig-roam/app/v1/web";
 import { iconSvg } from "./icons";
 import type { OpenCodeStore } from "./state";
 
@@ -76,14 +76,14 @@ interface XtermModules {
 let xtermCache: Promise<XtermModules | null> | null = null;
 let xtermCssInjected = false;
 
-function assetUrl(shell: PiggyShell, relPath: string): string {
+function assetUrl(shell: PiGRoamShell, relPath: string): string {
   if (typeof shell.pluginAssetUrl === "function") {
     return shell.pluginAssetUrl(PLUGIN_NAME, relPath);
   }
   return `/plugins/${PLUGIN_NAME}/assets/${relPath}`;
 }
 
-function ensureXtermCss(shell: PiggyShell): void {
+function ensureXtermCss(shell: PiGRoamShell): void {
   if (xtermCssInjected || typeof document === "undefined") return;
   xtermCssInjected = true;
   if (document.querySelector('link[data-opencode-xterm-css="1"]')) return;
@@ -123,7 +123,7 @@ function loadScriptOnce(url: string, key: string): Promise<boolean> {
   return promise;
 }
 
-async function loadXterm(shell: PiggyShell): Promise<XtermModules | null> {
+async function loadXterm(shell: PiGRoamShell): Promise<XtermModules | null> {
   if (xtermCache) return xtermCache;
   xtermCache = (async () => {
     try {
@@ -183,10 +183,10 @@ function buildXtermTheme(theme: "dark" | "light"): Record<string, string> {
 }
 
 export interface TerminalController {
-  checkSupport(shell: PiggyShell): Promise<boolean>;
+  checkSupport(shell: PiGRoamShell): Promise<boolean>;
   isSupported(): boolean;
-  mount(host: HTMLElement, shell: PiggyShell, store: OpenCodeStore): void;
-  dispose(shell: PiggyShell): void;
+  mount(host: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void;
+  dispose(shell: PiGRoamShell): void;
 }
 
 export function createTerminalController(): TerminalController {
@@ -218,7 +218,7 @@ export function createTerminalController(): TerminalController {
     ws.send(new TextEncoder().encode(data));
   }
 
-  function sendResize(shell: PiggyShell, cols: number, rows: number): void {
+  function sendResize(shell: PiGRoamShell, cols: number, rows: number): void {
     if (cols < 2 || rows < 2) return;
     if (cols === lastCols && rows === lastRows) return;
     lastCols = cols;
@@ -230,7 +230,7 @@ export function createTerminalController(): TerminalController {
     }
   }
 
-  async function ensureConnected(shell: PiggyShell, store: OpenCodeStore, cols: number, rows: number): Promise<void> {
+  async function ensureConnected(shell: PiGRoamShell, store: OpenCodeStore, cols: number, rows: number): Promise<void> {
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
     if (typeof shell.openTerminal !== "function") return;
     setStatus("Connecting...");
@@ -284,7 +284,7 @@ export function createTerminalController(): TerminalController {
     }
   }
 
-  async function closeActive(shell: PiggyShell, store: OpenCodeStore): Promise<void> {
+  async function closeActive(shell: PiGRoamShell, store: OpenCodeStore): Promise<void> {
     if (resizeObs) {
       resizeObs.disconnect();
       resizeObs = null;
@@ -329,7 +329,7 @@ export function createTerminalController(): TerminalController {
   }
 
   return {
-    async checkSupport(shell: PiggyShell): Promise<boolean> {
+    async checkSupport(shell: PiGRoamShell): Promise<boolean> {
       if (checked) return supported;
       checked = true;
       if (typeof shell.listTerminals !== "function") {
@@ -349,7 +349,7 @@ export function createTerminalController(): TerminalController {
       return supported;
     },
 
-    mount(host: HTMLElement, shell: PiggyShell, store: OpenCodeStore): void {
+    mount(host: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void {
       host.innerHTML = "";
       host.className = "oc-bottom-panel";
       host.setAttribute("data-opencode-terminal", "1");
@@ -470,7 +470,7 @@ export function createTerminalController(): TerminalController {
       });
     },
 
-    dispose(shell: PiggyShell): void {
+    dispose(shell: PiGRoamShell): void {
       if (resizeObs) {
         resizeObs.disconnect();
         resizeObs = null;

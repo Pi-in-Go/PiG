@@ -4,6 +4,7 @@ package harness
 
 import (
 	"os/exec"
+	"strconv"
 	"sync"
 	"time"
 	"unsafe"
@@ -29,6 +30,7 @@ func configureHarnessProcessTree(cmd *exec.Cmd, grace time.Duration) *harnessPro
 			return windows.TerminateJobObject(job, 1)
 		}
 		if cmd.Process != nil {
+			_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
 			return cmd.Process.Kill()
 		}
 		return nil

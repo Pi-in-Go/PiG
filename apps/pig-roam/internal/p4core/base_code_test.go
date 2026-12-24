@@ -702,6 +702,19 @@ func TestBaseRecords(t *testing.T) {
 		}
 	})
 
+	t.Run("a_closed_server_wins_over_work_it_ended", func(t *testing.T) {
+		done := make(chan struct{})
+		close(done)
+		closed := errors.New("the server closed")
+		own, cancelOwn := context.WithCancelCause(ctx)
+		cancelOwn(closed)
+		for i := range 100 {
+			if err := waitChannelBounded(done, own, ctx); !errors.Is(err, closed) {
+				t.Fatalf("wait %d of a closed server = %v", i, err)
+			}
+		}
+	})
+
 	t.Run("server_close_during_page_build_reports_nothing", func(t *testing.T) {
 		dir := makeSyntheticBasesDir(t)
 		watcher := newFakeBaseWatcher()

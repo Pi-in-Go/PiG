@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -24,9 +23,28 @@ func (s *Server) handleCodingProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
-		tree, err := s.cfg.Runtime.ListCodingTree()
+		reader, all, ok := s.readerOf(w, r)
+		if !ok {
+			return
+		}
+		if all && r.URL.Query().Get("archived") == "true" {
+			projects, err := s.cfg.Runtime.ArchivedCodingProjects()
+			if err != nil {
+				s.writeError(w, http.StatusInternalServerError, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"projects": projects})
+			return
+		}
+		var tree runtime.CodingTree
+		var err error
+		if all {
+			tree, err = s.cfg.Runtime.ListCodingTree()
+		} else {
+			tree, err = s.cfg.Runtime.SharedProjects(reader)
+		}
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, tree)
@@ -36,9 +54,10 @@ func (s *Server) handleCodingProjects(w http.ResponseWriter, r *http.Request) {
 			Folder  string `json:"folder"`
 			Model   string `json:"model"`
 			Machine string `json:"machine"`
+			Private bool   `json:"private"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
+			writeDecodeError(w, err)
 			return
 		}
 		cleanFolder, err := runtime.ValidateAbsFolderPath(req.Folder)
@@ -60,37 +79,11 @@ func (s *Server) handleCodingProjects(w http.ResponseWriter, r *http.Request) {
 		// Non-loopback callers may only create projects inside already-known workspaces
 		// unless --allow-remote-terminal is enabled. Check and store the resolved path so
 		// a symlink retargeted later cannot move the project outside what was checked.
-		if r.RemoteAddr != "" && !isLoopbackRemoteAddr(r.RemoteAddr) && !s.cfg.AllowRemoteTerminal {
-			allowed := false
-			cur := s.currentCWD()
-			candidates := []string{cur}
-			for _, rec := range s.listRecentWorkspaces(cur) {
-				if rec.Path != "" {
-					candidates = append(candidates, rec.Path)
-				}
-			}
-			for _, c := range candidates {
-				if c == "" {
-					continue
-				}
-				cAbs, err := filepath.Abs(c)
-				if err != nil {
-					continue
-				}
-				if cEval, err := filepath.EvalSymlinks(cAbs); err == nil {
-					cAbs = cEval
-				}
-				if pathWithinDir(resolvedFolder, cAbs) {
-					allowed = true
-					break
-				}
-			}
-			if !allowed {
-				writeJSONError(w, http.StatusForbidden, "remote project folder outside opened workspaces requires --allow-remote-terminal")
-				return
-			}
+		if !s.mayUseFolder(r, resolvedFolder) {
+			writeJSONError(w, http.StatusForbidden, "remote project folder outside opened workspaces requires --allow-remote-terminal")
+			return
 		}
-		proj, err := s.cfg.Runtime.CreateCodingProject(req.Name, resolvedFolder, req.Model, req.Machine)
+		proj, err := s.cfg.Runtime.MakeCodingProject(runtime.CodingProjectInput{Name: req.Name, Folder: resolvedFolder, Model: req.Model, Machine: req.Machine, Private: req.Private})
 		if err != nil {
 			status := http.StatusBadRequest
 			if strings.Contains(err.Error(), "not accessible") {
@@ -98,7 +91,7 @@ func (s *Server) handleCodingProjects(w http.ResponseWriter, r *http.Request) {
 			} else if strings.Contains(err.Error(), "limit reached") {
 				status = http.StatusConflict
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"project": proj})
@@ -121,25 +114,44 @@ func (s *Server) handleCodingProjectItem(w http.ResponseWriter, r *http.Request)
 	}
 	switch r.Method {
 	case http.MethodGet:
-		proj, err := s.cfg.Runtime.GetCodingProject(id)
+		reader, all, ok := s.readerOf(w, r)
+		if !ok {
+			return
+		}
+		var proj runtime.CodingProject
+		var err error
+		if all {
+			proj, err = s.cfg.Runtime.GetCodingProject(id)
+		} else {
+			proj, err = s.cfg.Runtime.SharedProject(reader, id)
+		}
 		if err != nil {
 			if errors.Is(err, runtime.ErrCodingProjectNotFound) {
 				writeJSONError(w, http.StatusNotFound, "Not available")
 				return
 			}
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"project": proj})
 	case http.MethodPatch:
 		var req struct {
-			Name string `json:"name"`
+			Name     string `json:"name"`
+			Archived *bool  `json:"archived"` // false restores it
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
+			writeDecodeError(w, err)
 			return
 		}
-		proj, err := s.cfg.Runtime.RenameCodingProject(id, req.Name)
+		change := func() (runtime.CodingProject, error) { return s.cfg.Runtime.RenameCodingProject(id, req.Name) }
+		if req.Archived != nil {
+			if *req.Archived || req.Name != "" {
+				writeJSONError(w, http.StatusBadRequest, "a project is archived with DELETE, and restored alone")
+				return
+			}
+			change = func() (runtime.CodingProject, error) { return s.cfg.Runtime.RestoreCodingProject(id) }
+		}
+		proj, err := change()
 		if err != nil {
 			if errors.Is(err, runtime.ErrCodingProjectNotFound) {
 				writeJSONError(w, http.StatusNotFound, "Not available")
@@ -155,7 +167,7 @@ func (s *Server) handleCodingProjectItem(w http.ResponseWriter, r *http.Request)
 				writeJSONError(w, http.StatusNotFound, "Not available")
 				return
 			}
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})

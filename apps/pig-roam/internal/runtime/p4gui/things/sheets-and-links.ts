@@ -20,6 +20,8 @@ import { QrImage, validateQrLinkUrl } from "./qr-code.ts";
 export interface ThingRowSheetProps {
   readonly row: ManagedRow;
   readonly from: string;
+  /** The kind's title; without one its id is shown. */
+  readonly kindLabel?: string;
   readonly canRename?: boolean;
   readonly canMove?: boolean;
   readonly canHide?: boolean;
@@ -39,6 +41,7 @@ export interface ThingRowSheetProps {
 export function openThingRowSheet({
   row,
   from,
+  kindLabel = row.kind,
   canRename = false,
   canMove = false,
   canHide = false,
@@ -56,11 +59,14 @@ export function openThingRowSheet({
 }: ThingRowSheetProps): SheetHandle {
   const here = row.from === null;
   const override = !here && Boolean(row.override);
+  const remove = row.onlyHere === false;
+  const action = remove ? "Remove" : "Delete";
+  const effect = remove ? "Remove unlinks it from this place only." : "Delete removes it for everyone, everywhere.";
   const note = here
     ? row.fixed
       ? fixedLine
       : canMove
-        ? "Delete removes it for everyone, everywhere."
+        ? effect
         : undefined
     : canHide
       ? override
@@ -71,10 +77,10 @@ export function openThingRowSheet({
   const line = here
     ? row.name === row.kind
       ? `lives in ${from}`
-      : `${row.kind} · lives in ${from}`
+      : `${kindLabel} · lives in ${from}`
     : row.name === row.kind
       ? `from ${from}`
-      : `${row.kind} · from ${from}`;
+      : `${kindLabel} · from ${from}`;
 
   return openRowSheet({
     icon: here ? "◆" : "◇",
@@ -91,6 +97,7 @@ export function openThingRowSheet({
     body: ({ close, rename }) => {
       const errLine = makeErrorLine();
       const actions: HTMLLIElement[] = [];
+      let hiding = false;
 
       if (row.letIn && onOpen) {
         actions.push(
@@ -124,7 +131,10 @@ export function openThingRowSheet({
             icon: "↗",
             plain: true,
             data: { "data-things-row-move": row.thing },
-            onChoose: () => onMove(row),
+            onChoose: () => {
+              close();
+              onMove(row);
+            },
           })
         );
       }
@@ -145,15 +155,15 @@ export function openThingRowSheet({
       if (here && !row.fixed && canMove && onDelete) {
         actions.push(
           ActionRow({
-            label: "Delete",
+            label: action,
             icon: "⌫",
             danger: true,
             data: { "data-things-row-delete": row.thing },
             onChoose: () => {
               openConfirmSheet({
-                title: `Delete “${row.name}”?`,
-                text: "Delete removes it for everyone, everywhere.",
-                act: "Delete",
+                title: `${action} “${row.name}”?`,
+                text: effect,
+                act: action,
                 danger: true,
                 mount,
                 data: { "data-things-confirm-delete": row.thing },
@@ -175,12 +185,16 @@ export function openThingRowSheet({
             danger: !row.hidden,
             data: { "data-things-row-hide": row.thing },
             onChoose: async () => {
+              if (hiding) return;
+              hiding = true;
               setErrorLine(errLine);
               try {
                 await onHide(row, Boolean(row.hidden));
                 close();
               } catch (err) {
                 setErrorLine(errLine, err instanceof Error ? err.message : String(err));
+              } finally {
+                hiding = false;
               }
             },
           })
@@ -200,6 +214,17 @@ export function linkDisplayName(link: LinkRow): string {
   return link.note?.trim() || (link.target ? link.target.name : "Invite link");
 }
 
+function inviteRole(role: LinkRow["role"]): string {
+  if (role === "member") return "Member";
+  if (role === "guest") return "Guest";
+  return rungLabel(role);
+}
+
+function inviteUses(link: LinkRow): string {
+  if (link.used !== undefined) return `${link.used} of ${link.uses}`;
+  return link.uses === "unlimited" ? "Several uses" : link.uses === 1 ? "One use" : `${link.uses} uses`;
+}
+
 export function LinkRowView({
   link,
   onOpen,
@@ -207,8 +232,7 @@ export function LinkRowView({
   readonly link: LinkRow;
   readonly onOpen: () => void;
 }): HTMLLIElement {
-  const usesText = link.uses === "unlimited" ? `${link.used} of unlimited` : `${link.used} of ${link.uses}`;
-  const sub = [rungLabel(link.role), usesText, formatExpiry(link.expiresAt)].join(" · ");
+  const sub = [inviteRole(link.role), inviteUses(link), formatExpiry(link.expiresAt)].join(" · ");
   return ValueRow({
     icon: "🔗",
     label: renderLines(linkDisplayName(link), sub),
@@ -258,14 +282,11 @@ export function openLinkSheet({
       }
       const metaRows: HTMLLIElement[] = [
         ValueRow({ label: "Points to", value: targetLabel }),
-        ValueRow({ label: "Their role", value: rungLabel(link.role) }),
-        ValueRow({
-          label: "Uses",
-          value: link.uses === "unlimited" ? `${link.used} of unlimited` : `${link.used} of ${link.uses}`,
-        }),
+        ValueRow({ label: "Their role", value: inviteRole(link.role) }),
+        ValueRow({ label: "Uses", value: inviteUses(link) }),
         ValueRow({ label: "Expires", value: formatShortTime(link.expiresAt) }),
-        ValueRow({ label: "Made by", value: setterText(link.by) }),
       ];
+      if (link.by) metaRows.push(ValueRow({ label: "Made by", value: setterText(link.by) }));
       if (link.group) {
         metaRows.push(ValueRow({ icon: "👥", label: "Joins group", value: link.group.name }));
       }
@@ -396,7 +417,10 @@ export function openCreateInviteSheet({ placeName, onCreate, onClose, mount }: C
 
       const paint = () => {
         if (createdUrl) {
-          const validUrl = validateQrLinkUrl(createdUrl);
+          const safeUrl = validateQrLinkUrl(createdUrl);
+          const validUrl = safeUrl?.startsWith("/") && typeof location !== "undefined"
+            ? new URL(safeUrl, location.origin).href
+            : safeUrl;
           const nodes: Node[] = [];
           if (validUrl) {
             const qr = QrImage({ url: validUrl, label: `Invite link QR code for ${placeName}` });
@@ -409,6 +433,7 @@ export function openCreateInviteSheet({ placeName, onCreate, onClose, mount }: C
             className: "pt-btn",
             type: "button",
             text: "Copy link",
+            disabled: !validUrl,
             data: { "data-things-invite-copy": "" },
           });
           copyBtn.addEventListener("click", () => {

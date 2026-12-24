@@ -496,8 +496,12 @@ func parseToolArgs(raw any) (ToolArgs, error) {
 }
 
 func settingsOf(ctx context.Context, call *toolCallCtx) (*SettingsState, error) {
-	st, err := WaitUntil(ctx, call.sources.Settings, func(v *SettingsState) bool {
-		return v != nil && (v.Known || v.Ended)
+	return KnownSettings(ctx, call.sources)
+}
+
+func awaitSettings(ctx context.Context, sources SubagentSources, ready func(*SettingsState) bool) (*SettingsState, error) {
+	st, err := WaitUntil(ctx, sources.Settings, func(v *SettingsState) bool {
+		return v != nil && (v.Ended || (v.Known && ready(v)))
 	})
 	if err != nil {
 		return nil, err
@@ -768,12 +772,7 @@ func spawnAction(ctx context.Context, call *toolCallCtx) (resolvedAction, error)
 		return resolvedAction{value: val, conversation: key}, nil
 	}
 
-	if _, err := WaitUntil(ctx, call.sources.Settings, func(now *SettingsState) bool {
-		if now == nil || !now.Known {
-			return false
-		}
-		return now.Conversations[key].Name == args.Name
-	}); err != nil {
+	if _, err := awaitRegistration(ctx, call.sources, key, args.Name); err != nil {
 		return resolvedAction{}, err
 	}
 	if open := openHarness(call); open != nil {

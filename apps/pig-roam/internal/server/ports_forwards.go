@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,7 +89,7 @@ func forwardURL(localHost string, localPort int) string {
 	return fmt.Sprintf("http://%s", net.JoinHostPort(localHost, strconv.Itoa(localPort)))
 }
 
-func probeLoopbackPort(localHost string, localPort int) (bool, int64, string) {
+func probeLoopbackPort(ctx context.Context, localHost string, localPort int) (bool, int64, string) {
 	host, err := validateLoopbackBindHost(localHost)
 	if err != nil {
 		return false, 0, err.Error()
@@ -97,7 +98,8 @@ func probeLoopbackPort(localHost string, localPort int) (bool, int64, string) {
 		return false, 0, err.Error()
 	}
 	start := time.Now()
-	conn, dialErr := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(localPort)), portProbeTimeout)
+	dialer := net.Dialer{Timeout: portProbeTimeout}
+	conn, dialErr := dialer.DialContext(ctx, "tcp", forwardAddress(host, localPort))
 	latencyMs := time.Since(start).Milliseconds()
 	if conn != nil {
 		_ = conn.Close()
@@ -137,12 +139,12 @@ func (s *Server) loadPortForwardsLocked() (string, string, []PortForwardRecord, 
 	return dataDir, fileName, doc.Forwards, nil
 }
 
-func buildPortForwardViews(forwards []PortForwardRecord, doProbe bool) []PortForwardView {
+func (s *Server) portForwardViews(ctx context.Context, forwards []PortForwardRecord, doProbe bool) []PortForwardView {
 	out := make([]PortForwardView, 0, len(forwards))
 	for _, rec := range forwards {
 		v := PortForwardView{PortForwardRecord: rec}
 		if doProbe {
-			healthy, lat, errMsg := probeLoopbackPort(rec.LocalHost, rec.LocalPort)
+			healthy, lat, errMsg := s.probeForward(ctx, rec)
 			v.Probed = true
 			v.Healthy = healthy
 			v.LatencyMs = lat
@@ -172,14 +174,12 @@ func (s *Server) handlePortsForwards(w http.ResponseWriter, r *http.Request) {
 		}
 		probeQ := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("probe")))
 		doProbe := probeQ == "1" || probeQ == "true"
-		views := buildPortForwardViews(copied, doProbe)
+		views := s.portForwardViews(r.Context(), copied, doProbe)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"forwards": views,
 			"count":    len(views),
 		})
 	case http.MethodPost:
-		b.portsMu.Lock()
-		defer b.portsMu.Unlock()
 		if !s.requireStrictMutationHeaders(w, r, false) {
 			return
 		}
@@ -238,6 +238,8 @@ func (s *Server) handlePortsForwards(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		b.portsMu.Lock()
+		defer b.portsMu.Unlock()
 		dataDir, fileName, forwards, err := s.loadPortForwardsLocked()
 		if err != nil {
 			writeJSONError(w, http.StatusServiceUnavailable, err.Error())
@@ -288,14 +290,25 @@ func (s *Server) handlePortsForwards(w http.ResponseWriter, r *http.Request) {
 			}
 			forwards = append(forwards, rec)
 		}
-		if err := writeJSONViaTempAtomic(dataDir, fileName, portForwardsFile{Version: 1, Forwards: forwards}); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+		if err := s.tunnels.refuseLoop(rec, forwards); err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		keep, undo, err := s.tunnels.set(rec)
+		if err != nil {
+			writeJSONError(w, http.StatusConflict, "the port could not be opened: "+err.Error())
+			return
+		}
+		if err := writeJSONViaTempAtomic(dataDir, fileName, portForwardsFile{Version: 1, Forwards: forwards}); err != nil {
+			undo()
+			s.writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		keep()
 
 		view := PortForwardView{PortForwardRecord: rec}
 		if req.Probe {
-			healthy, lat, errMsg := probeLoopbackPort(rec.LocalHost, rec.LocalPort)
+			healthy, lat, errMsg := s.probeForward(r.Context(), rec)
 			view.Probed = true
 			view.Healthy = healthy
 			view.LatencyMs = lat
@@ -303,7 +316,7 @@ func (s *Server) handlePortsForwards(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, statusCode, map[string]any{
 			"forward":  view,
-			"forwards": buildPortForwardViews(forwards, false),
+			"forwards": s.portForwardViews(r.Context(), forwards, false),
 			"count":    len(forwards),
 		})
 	case http.MethodDelete:
@@ -319,6 +332,8 @@ func (s *Server) handlePortsForwards(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "valid forward id is required")
 			return
 		}
+		b.portsMu.Lock()
+		defer b.portsMu.Unlock()
 		dataDir, fileName, forwards, err := s.loadPortForwardsLocked()
 		if err != nil {
 			writeJSONError(w, http.StatusServiceUnavailable, err.Error())
@@ -338,12 +353,13 @@ func (s *Server) handlePortsForwards(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := writeJSONViaTempAtomic(dataDir, fileName, portForwardsFile{Version: 1, Forwards: next}); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
+		s.tunnels.remove(id)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"deleted":  id,
-			"forwards": buildPortForwardViews(next, false),
+			"forwards": s.portForwardViews(r.Context(), next, false),
 			"count":    len(next),
 		})
 	default:

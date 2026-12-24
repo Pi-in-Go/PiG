@@ -12,7 +12,9 @@ Scans:
 - Raw HTML content (outside <!-- ... --> comments) across .html files under cmd/ and internal/.
 - Specific exact root/author display literals (`MsgPi`, `MsgByPi`, `row.From`, root workspace name).
 
-Exits 0 cleanly if zero forbidden Piggy / piggy / Pi / Pis / p4 / Pi Roam / pi-roam / ~/.pi/p4 / ~/.piggy leaks exist.
+The retired name (OLD_NAME) may not appear in any file, tests, docs and file names included.
+
+Exits 0 cleanly if zero forbidden Pi / Pis / p4 / Pi Roam / pi-roam / ~/.pi/p4 leaks exist.
 Exits 1 with exact file:line diagnostics on any violation.
 """
 
@@ -26,24 +28,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCAN_DIRS = ("cmd", "internal")
 EXTENSIONS = (".go", ".ts", ".js", ".html", ".json")
 
+OLD_NAME = re.compile(rb"piggy", re.IGNORECASE)
+SKIP_DIRS = {".git", "node_modules", "dist"}
+
 # Match single-line quoted literals ("..." or '...') or inline backticks (`...`).
 STRING_LITERAL_RE = re.compile(r'(["`\'])(?:\\.|(?!\1).)*\1')
 
-# High-priority stale package/attribute/event prefixes checked BEFORE any path-prefix skip.
-ALWAYS_FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("stale '@piggy/' package scope", re.compile(r"@piggy/")),
-    ("stale 'data-piggy-' attribute", re.compile(r"\bdata-piggy-")),
-    ("stale 'piggy:' event/prefix", re.compile(r"\bpiggy:")),
-]
-
 # Forbidden patterns inside user-facing text / literals.
-# Note: uppercase PIGGY_* env-var fallback tokens (e.g. PIGGY_HOME, PIGGY_ISOLATED_ROOT,
-# PIGGY_SUPERVISOR_LISTEN_FD/FILE) are intentionally unaffected by case-sensitive lowercase \bpiggy\b.
 FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("stale ~/.pi/p4 user path", re.compile(r"~/.pi/p4\b")),
-    ("stale ~/.piggy user path", re.compile(r"~/.piggy\b")),
-    ("stale 'Piggy' display/brand name", re.compile(r"\bPiggy\b")),
-    ("stale 'piggy' CLI/product/domain leak", re.compile(r"(?<![/_])\bpiggy\b")),
     ("upstream 'Pi Roam' display name", re.compile(r"\bPi Roam\b")),
     ("upstream 'pi-roam' name in UI/message", re.compile(r"(?<![/_-])\bpi-roam\b(?![/_-])")),
     ("unrebranded 'p4 on ' message", re.compile(r"(?<![/_-])\bp4 on\s")),
@@ -70,14 +63,14 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("German possessive 'Pis'", re.compile(r"\bPis\b(?![-a-zA-Z0-9_])")),
 ]
 
-# Explicit inline backwards-compatibility phrases (migration subcommands and env fallbacks).
+# Explicit inline backwards-compatibility phrases (migration subcommands).
 COMPAT_SUBCOMMAND_RE = re.compile(
-    r"\beat (?:piggy|pi-roam|p4)\b|\bPIGGY_(?:HOME|ISOLATED_ROOT|SUPERVISOR_LISTEN_(?:FD|FILE))\b"
+    r"\beat (?:pi-roam|p4)\b"
 )
 
-# Exact standalone display-label literals like `MsgPi: staticMsg("Pi")` or `row.From = "Piggy"`.
+# Exact standalone display-label literals like `MsgPi: staticMsg("Pi")`.
 EXACT_PI_LABEL_RE = re.compile(
-    r'(?:MsgPi|MsgByPi|fromPi|row\.From|WorkspaceKindPi\s*,)\s*[:=]?\s*(?:staticMsg\()?\s*"(?:Pi|Piggy|Pi Roam)"'
+    r'(?:MsgPi|MsgByPi|fromPi|row\.From|WorkspaceKindPi\s*,)\s*[:=]?\s*(?:staticMsg\()?\s*"(?:Pi|Pi Roam)"'
 )
 
 # Strictly scoped allowlist: ONLY explicit upstream/legacy migration references,
@@ -85,41 +78,11 @@ EXACT_PI_LABEL_RE = re.compile(
 ALLOWLIST: dict[str, tuple[re.Pattern[str], ...]] = {
     "internal/cli/cli.go": (
         re.compile(r"Import portable state from upstream ~/\.pi/p4"),
-        re.compile(r"legacy ~/\.pig/piggy|~/\.piggy\b|<p4\|pi-roam\|piggy\|legacy\|PATH>|<p4\|legacy\|PATH>"),
+        re.compile(r"<pi-roam\|p4\|PATH>"),
     ),
     "internal/cli/eat.go": (
         re.compile(r"~/\.pi/p4"),
-        re.compile(r"~/\.pig/piggy|legacy ~/\.piggy\b|~/\.piggy\b|legacy \"piggy\"|\"piggy\"|\"pi-roam\"|<p4\|pi-roam\|piggy\|legacy\|PATH>|pi-roam\|p4\|piggy\|legacy|pi-roam, p4, piggy, legacy"),
-    ),
-    "internal/fleet/fleet.go": (
-        re.compile(r'\(and legacy piggy\)|id == "piggy"'),
-    ),
-    "internal/runtime/backup_ops.go": (
-        re.compile(r'"piggy-backup/v1"'),
-    ),
-    "internal/runtime/plugins_p4_workspace.go": (
-        re.compile(r'LEGACY_V1_KEY = "piggy\.notes\.v1"|LEGACY_SCRATCHPAD_KEY = "piggy\.notes\.scratchpad"|legacy piggy\.notes\.v1'),
-    ),
-    "internal/runtime/runtime.go": (
-        re.compile(r'"@piggy/app/v1(?:/web)?"'),
-    ),
-    "internal/runtime/workers.go": (
-        re.compile(r'"@piggy/app/v1(?:/web)?"'),
-    ),
-    "internal/runtime/web_entry.go": (
-        re.compile(r'specifier === "@piggy/app/v1(?:/web)?"'),
-    ),
-    "internal/runtime/p4gui/commands_search/keybindings.ts": (
-        re.compile(r'LEGACY_CACHE_KEY = "piggy\.commands\.keybindings\.v1"'),
-    ),
-    "internal/runtime/p4gui/commands_search/web.ts": (
-        re.compile(r'getElementById\("piggy-(?:cmdk|shortcuts)-overlay"\)'),
-    ),
-    "internal/runtime/p4gui/mcp_ssh_backup/backup-restore-card.ts": (
-        re.compile(r'format !== "piggy-backup/v1"'),
-    ),
-    "internal/base/files.go": (
-        re.compile(r"\.piggy\b"),
+        re.compile(r'"pi-roam"|pi-roam\|p4|pi-roam, p4'),
     ),
     "internal/loginimport/messages.go": (re.compile(r"Pi / PiG|existing Pi or PiG"),),
     "internal/runtime/p4gui/auth_providers/messages.ts": (re.compile(r"Pi / PiG|existing Pi or PiG"),),
@@ -211,11 +174,6 @@ def strip_backtick_toggle(line: str, in_backtick: bool) -> tuple[bool, list[str]
 def scan_text(rel: str, text: str, line: str, lineno: int, violations: list[str]) -> bool:
     if not text:
         return False
-    # Check stale @piggy/, data-piggy-, and piggy: tokens even inside /plugins/... paths.
-    for label, pat in ALWAYS_FORBIDDEN_PATTERNS:
-        if pat.search(text) and not is_allowed(rel, text, line):
-            violations.append(f"{rel}:{lineno}: [{label}] {text[:140]!r}")
-            return True
     if text.startswith(ALLOWED_PATH_PREFIXES):
         return False
     # Scrub explicitly allowed inline migration subcommands / env fallbacks before matching
@@ -258,20 +216,14 @@ def main() -> int:
                                 continue
                             # Scan visible HTML text & title/attribute strings across whole line
                             text_only = re.sub(r"<[^>]+>", " ", raw_line).strip()
-                            if re.fullmatch(r"Pi|P4|p4|Piggy|piggy|Pi Roam", text_only or "") and not is_allowed(
+                            if re.fullmatch(r"Pi|P4|p4|Pi Roam", text_only or "") and not is_allowed(
                                 rel, text_only, raw_line
                             ):
                                 violations.append(
                                     f"{rel}:{lineno}: [standalone HTML forbidden brand text] {stripped[:120]}"
                                 )
                                 continue
-                            # Also inspect raw line for data-piggy- / @piggy/ attributes on HTML tags.
-                            for label, pat in ALWAYS_FORBIDDEN_PATTERNS:
-                                if pat.search(raw_line) and not is_allowed(rel, raw_line, raw_line):
-                                    violations.append(f"{rel}:{lineno}: [{label}] {stripped[:120]}")
-                                    break
-                            else:
-                                scan_text(rel, text_only or raw_line.strip(), raw_line, lineno, violations)
+                            scan_text(rel, text_only or raw_line.strip(), raw_line, lineno, violations)
                             continue
 
                         if not in_backtick:
@@ -308,13 +260,30 @@ def main() -> int:
                             if scan_text(rel, lit[1:-1], raw_line, lineno, violations):
                                 break
 
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        for fn in sorted(filenames):
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, ROOT)
+            if rel == os.path.join("scripts", "check-branding.py") or os.path.islink(full):
+                continue
+            if OLD_NAME.search(fn.encode()):
+                violations.append(f"{rel}: [retired name in a file name]")
+            with open(full, "rb") as fh:
+                data = fh.read()
+            if b"\0" in data[:8192]:
+                continue
+            for lineno, raw in enumerate(data.splitlines(), 1):
+                if OLD_NAME.search(raw):
+                    violations.append(f"{rel}:{lineno}: [retired name] {raw.strip()[:120].decode('utf-8', 'replace')}")
+
     if violations:
         print(f"branding-check FAIL ({len(violations)} violation(s) across {scanned} files):", file=sys.stderr)
         for v in violations:
             print(f"  {v}", file=sys.stderr)
         return 1
 
-    print(f"branding-check PASS ({scanned} files scanned, 0 Piggy/Pi/p4/pi-roam branding leaks)")
+    print(f"branding-check PASS ({scanned} files scanned, 0 Pi/p4/pi-roam branding leaks)")
     return 0
 
 

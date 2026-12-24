@@ -26,8 +26,8 @@ const (
 
 // callerForRequest resolves the authenticated *things.World caller for r:
 //   - If a valid Bearer sign-in token is present, use that person's principal (and signInID).
-//   - Otherwise, for loopback peers, fall back to the local MachineOwner.
-//   - Non-loopback peers without a valid sign-in are refused by wrapAPIHostGuard before reaching handlers.
+//   - A call inside this process is the MachineOwner's.
+//   - Any other caller without a valid sign-in is refused by requireAudience before reaching handlers.
 func (s *Server) callerForRequest(r *http.Request) (things.Caller, string, bool) {
 	if s.cfg.Runtime == nil {
 		return things.Caller{}, "", false
@@ -36,17 +36,28 @@ func (s *Server) callerForRequest(r *http.Request) (things.Caller, string, bool)
 	if w == nil {
 		return things.Caller{}, "", false
 	}
-	if ctrl := s.cfg.Runtime.SignInController(); ctrl != nil {
-		if _, principal, err := ctrl.AuthenticateHTTP(r.Context(), r); err == nil && principal != nil && principal.Kind == "person" {
-			return things.PersonCaller(string(principal.Person)), string(principal.SignIn), true
-		}
+	if principal := s.principalOf(r); principal != nil && principal.Kind == "person" {
+		return things.PersonCaller(string(principal.Person)), string(principal.SignIn), true
 	}
-	if r.RemoteAddr == "" || isLoopbackRemoteAddr(r.RemoteAddr) {
+	if trustedCaller(r) {
 		if owner := w.MachineOwner(); owner != "" {
 			return things.PersonCaller(owner), "", true
 		}
 	}
 	return things.Caller{}, "", false
+}
+
+// meForRequest returns who is looking at the page (upstream web `useMe`), nil when nobody is known.
+func (s *Server) meForRequest(r *http.Request) *things.MeInfo {
+	caller, _, ok := s.callerForRequest(r)
+	if !ok {
+		return nil
+	}
+	me, err := s.cfg.Runtime.ThingsWorld().Me(caller)
+	if err != nil {
+		return nil
+	}
+	return me
 }
 
 func thingsErrorStatus(err error) int {
@@ -175,7 +186,7 @@ func (s *Server) handleMeSignIns(w http.ResponseWriter, r *http.Request) {
 	}
 	ended, err := s.cfg.Runtime.RevokeMySignIn(ctx, caller.Person, base.SignInId(id))
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "revoked": ended})

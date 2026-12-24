@@ -97,7 +97,7 @@ func relativeWorkspacePath(root, full string) string {
 }
 
 // handleP4MCPStatus serves GET /api/p4/mcp/status (AudienceOwner).
-// Parses project `.pi/mcp.json` (and HomeDir `.piggy/mcp.json` with read-only `.pi/p4/mcp.json` fallback when HomeDir is set)
+// Parses project `.pi/mcp.json` (and HomeDir `.pig-roam/mcp.json` with read-only `.pi/p4/mcp.json` fallback when HomeDir is set)
 // with internal/mcp, redacting all env values and credentials.
 func (s *Server) handleP4MCPStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -116,7 +116,7 @@ func (s *Server) handleP4MCPStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	resolvedRoot, _, _, status, err := resolveWorkspaceSubdir(rootDir, ".")
 	if err != nil {
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 
@@ -395,7 +395,7 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 	rawDir := strings.TrimSpace(r.URL.Query().Get("dir"))
 	resolvedRoot, targetDir, relDir, status, err := resolveWorkspaceSubdir(rootDir, rawDir)
 	if err != nil {
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 
@@ -415,7 +415,7 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 		AllowedRoots: []string{resolvedRoot},
 	})
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	skillsRes, err := prompt.FoundSkills(r.Context(), prompt.Where{
@@ -425,7 +425,7 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 		AllowedRoots: []string{resolvedRoot},
 	})
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	templatesRes, err := prompt.FoundTemplates(r.Context(), prompt.Where{
@@ -435,7 +435,7 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 		AllowedRoots: []string{resolvedRoot},
 	})
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -446,8 +446,15 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 			"source": f.Source,
 		})
 	}
+	// Everything here is the folder's own. Not trusted, the agent loads none of it.
+	trusted := projectTrusted(s.agentDir(), resolvedRoot)
+	held := UntrustedPrompts{Skills: []string{}, Templates: []string{}}
 	safeSkills := make([]map[string]any, 0, len(skillsRes.Skills))
 	for _, sk := range skillsRes.Skills {
+		if !trusted {
+			held.Skills = append(held.Skills, relativeWorkspacePath(resolvedRoot, sk.Path))
+			continue
+		}
 		safeSkills = append(safeSkills, map[string]any{
 			"name":        sk.Name,
 			"description": sk.Description,
@@ -457,6 +464,10 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 	}
 	safeTemplates := make([]map[string]any, 0, len(templatesRes.Templates))
 	for _, tmpl := range templatesRes.Templates {
+		if !trusted {
+			held.Templates = append(held.Templates, relativeWorkspacePath(resolvedRoot, tmpl.Path))
+			continue
+		}
 		safeTemplates = append(safeTemplates, map[string]any{
 			"name":         tmpl.Name,
 			"description":  tmpl.Description,
@@ -474,6 +485,7 @@ func (s *Server) handleP4PromptContext(w http.ResponseWriter, r *http.Request) {
 		"skills":        safeSkills,
 		"skippedSkills": len(skillsRes.Skipped),
 		"templates":     safeTemplates,
+		"untrusted":     held,
 	})
 }
 
@@ -808,6 +820,7 @@ func (s *Server) handleP4ChromeState(w http.ResponseWriter, r *http.Request) {
 	entries := chrome.SwitcherEntries(page, apps)
 
 	writeJSON(w, http.StatusOK, map[string]any{
+		"me":              s.meForRequest(r),
 		"plugin":          chrome.PluginName,
 		"homePlugin":      home.PluginName,
 		"homeApp":         home.HomeApp,

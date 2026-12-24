@@ -14,6 +14,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness/control"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness/environments"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/notes"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/pluginlib"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/providers"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runner"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/secrets"
@@ -35,6 +36,7 @@ import (
 	durablesqlite "github.com/Pi-in-Go/PiG/durable/storage/sqlite"
 	durablenode "github.com/Pi-in-Go/PiG/durable/storage/sqlite/node"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -49,7 +51,7 @@ import (
 )
 
 const (
-	// DefaultInstanceName is the default piggy instance name under ~/.pig-roam/<name>/.
+	// DefaultInstanceName is the default pig-roam instance name under ~/.pig-roam/<name>/.
 	DefaultInstanceName = "default"
 	// DefaultPluginDir is the seeded built-in plugin directory name.
 	DefaultPluginDir = "pig-roam-core"
@@ -57,9 +59,28 @@ const (
 	DefaultPluginName = "@pig-roam/core"
 )
 
-const piggyAPIv1MJS = `// PiG Roam Chord App API v1.
+const roamAPIv1MJS = `// PiG Roam Chord App API v1.
 export * from "@earendil-works/chord";
 import { local, str, unknown } from "@earendil-works/chord";
+import { writeSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+
+// A plugin that ends the process ends the others too: say which one it was (exitMark in plugin_host.go).
+if (!process[Symbol.for("pig-roam.exit")]) {
+	const exit = process.exit;
+	process[Symbol.for("pig-roam.exit")] = true;
+	process.exit = function (code) {
+		const at = {};
+		Error.captureStackTrace(at, process.exit);
+		const stack = String(at.stack).split("\n").slice(1);
+		// The host itself exits when it is told to close.
+		if (!/[\\/]host\.mjs/.test(stack[0] ?? "")) {
+			try { writeSync(2, "[pig-roam] a plugin called process.exit(" + (code ?? "") + ")\n" + stack.join("\n") + "\n"); } catch {}
+		}
+		return exit.call(process, code);
+	};
+	syncBuiltinESMExports();
+}
 
 export const AppInfo = local("chord.app.info", {
 	version: 2,
@@ -68,7 +89,7 @@ export const AppInfo = local("chord.app.info", {
 });
 `
 
-const defaultPiggyCorePackageJSON = `{
+const defaultRoamCorePackageJSON = `{
   "name": "@pig-roam/core",
   "version": "0.1.0",
   "private": true,
@@ -77,9 +98,9 @@ const defaultPiggyCorePackageJSON = `{
 }
 `
 
-const defaultPiggyCoreServerTS = `import { constant, defineFacet, local, str } from "@pig-roam/app/v1";
+const defaultRoamCoreServerTS = `import { constant, defineFacet, local, str } from "@pig-roam/app/v1";
 
-export const PiggyStatus = local("pig-roam.core.status", {
+export const RoamStatus = local("pig-roam.core.status", {
 	version: 1,
 	params: {},
 	members: {
@@ -89,7 +110,7 @@ export const PiggyStatus = local("pig-roam.core.status", {
 });
 
 export default defineFacet((host) => {
-	host.serve(PiggyStatus, () => ({
+	host.serve(RoamStatus, () => ({
 		greeting: constant("PiG Roam Chord runtime active"),
 		version: constant("0.1.0"),
 	}));
@@ -118,6 +139,8 @@ type Options struct {
 	Version string
 	// OnStop is invoked when the `stop` server command arrives over server.sock.
 	OnStop func()
+	// basesWithin shortens the wait for the pages, for tests. Zero waits as long as a start may take.
+	basesWithin time.Duration
 }
 
 // InstanceMetadata is persisted atomically to <dataDir>/instance.json while running.
@@ -146,6 +169,7 @@ type PluginInfo struct {
 	Status       string             `json:"status"` // "clean" | "dirty" | "error"
 	Harness      *fleet.HarnessDecl `json:"harness,omitempty"`
 	HarnessError string             `json:"harnessError,omitempty"`
+	Error        string             `json:"error,omitempty"`
 }
 
 // WebScriptEntry describes one compiled browser plugin script/stylesheet.
@@ -238,14 +262,21 @@ type Runtime struct {
 	instanceFile      string
 	startedAt         time.Time
 	chordApp          *chordapp.App
+	chordNode         *plugins.NodeHost // the plugins' process of chordApp, which an apply may take out of it
 	chordActive       bool
 	chordURL          string
 	ownerLink         string
 	chordError        string
 	chordErrors       []string
+	startPlugins      func(context.Context) // starts chordApp; nil when plugins are off
+	pluginHostError   string                // why the plugins' process ended by itself
+	leftOut           map[string]string     // the plugins that ended their process, and why; the plugin app runs without them
+	resuming          sync.WaitGroup        // the starts of the plugins without one that ended their process
 
 	durableStorage *durablesqlite.SqliteStorage
 	durableSession durableharness.Harness
+	factsMu        sync.Mutex
+	facts          map[durable.ConversationId]conversationFacts
 	durableActive  bool
 	durableError   string
 
@@ -268,6 +299,7 @@ type Runtime struct {
 	signInOwnerLink  *signin.OwnerLink
 	signInCtrl       *signin.SignInsController
 	signInsClient    *signin.SignInsClient
+	signInApp        func(ctx context.Context) (string, error)
 	notesService     *notes.Service
 	notesStoreRef    *chordhost.Reference
 	backupTargets    *backup.TargetRegistry
@@ -285,18 +317,12 @@ type Runtime struct {
 	defaultsMu       sync.Mutex
 
 	minimal bool
-	closed  bool
+	// basesWithin is Options.basesWithin.
+	basesWithin time.Duration
+	closed      bool
 }
 
-// envOrLegacy returns the first non-empty trimmed value from primary, falling back to legacy.
-func envOrLegacy(primary, legacy string) string {
-	if v := strings.TrimSpace(os.Getenv(primary)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(os.Getenv(legacy))
-}
-
-// BaseDir resolves the base pig-roam instances directory: $PIG_ROAM_HOME (fallback $PIGGY_HOME) or ~/.pig-roam.
+// BaseDir resolves the base pig-roam instances directory: $PIG_ROAM_HOME or ~/.pig-roam.
 func BaseDir(homeOverride string) (string, error) {
 	if home := strings.TrimSpace(homeOverride); home != "" {
 		return filepath.Join(home, ".pig-roam"), nil
@@ -332,7 +358,7 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	name := NormalizeName(opts.Name)
 	isolatedRoot := strings.TrimSpace(opts.IsolatedRoot)
 	if isolatedRoot == "" {
-		isolatedRoot = envOrLegacy("PIG_ROAM_ISOLATED_ROOT", "PIGGY_ISOLATED_ROOT")
+		isolatedRoot = strings.TrimSpace(os.Getenv("PIG_ROAM_ISOLATED_ROOT"))
 	}
 	if isolatedRoot != "" {
 		if abs, err := filepath.Abs(isolatedRoot); err == nil {
@@ -407,7 +433,7 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 	minimal := opts.Minimal
 	if !minimal {
-		if v := envOrLegacy("PIG_ROAM_MINIMAL", "PIGGY_MINIMAL"); v == "1" || strings.EqualFold(v, "true") {
+		if v := strings.TrimSpace(os.Getenv("PIG_ROAM_MINIMAL")); v == "1" || strings.EqualFold(v, "true") {
 			minimal = true
 		}
 	}
@@ -422,7 +448,7 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	}
 
 	apiModulePath := filepath.Join(apiDir, "v1.mjs")
-	if err := os.WriteFile(apiModulePath, []byte(piggyAPIv1MJS), 0o644); err != nil {
+	if err := os.WriteFile(apiModulePath, []byte(roamAPIv1MJS), 0o644); err != nil {
 		return nil, fmt.Errorf("write pig-roam api module: %w", err)
 	}
 
@@ -465,6 +491,7 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 		version:           ver,
 		onStop:            opts.OnStop,
 		minimal:           minimal,
+		basesWithin:       opts.basesWithin,
 	}
 
 	// Acquire server.sock when socket path fits platform limits (apps/p4/src/server.ts:171).
@@ -509,7 +536,10 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 
 	// 2. Boot real chord/nextnode/app server on 127.0.0.1:0.
 	if !opts.DisableChord {
-		rt.startChord(ctx, apiModulePath, webFiles)
+		rt.startPlugins = func(ctx context.Context) { rt.startChord(ctx, apiModulePath, webFiles) }
+		rt.applyMu.Lock() // a plugin may end the process before the start is over
+		rt.startPlugins(ctx)
+		rt.applyMu.Unlock()
 	} else {
 		rt.chordError = "chord disabled by configuration"
 	}
@@ -564,16 +594,26 @@ func seedBuiltinPluginIfEmpty(builtinDir string) error {
 	if err := os.MkdirAll(pluginDir, 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(pluginDir, "package.json"), []byte(defaultPiggyCorePackageJSON), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(pluginDir, "package.json"), []byte(defaultRoamCorePackageJSON), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(pluginDir, "server.ts"), []byte(defaultPiggyCoreServerTS), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(pluginDir, "server.ts"), []byte(defaultRoamCoreServerTS), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(pluginDir, "web.ts"), []byte(defaultPiggyCoreWebTS), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(pluginDir, "web.ts"), []byte(defaultRoamCoreWebTS), 0o644); err != nil {
 		return err
 	}
 	return nil
+}
+
+// webHostPackages are the names a plugin's page part imports from the page: PiG Roam's own API, and the names the page
+// library answers for Pi Roam's plugins. A page takes both by name, so the file only satisfies the option.
+func webHostPackages(apiPath string) plugins.HostPackages {
+	packages := plugins.HostPackages{"@pig-roam/app/v1": apiPath, "@pig-roam/app/v1/web": apiPath}
+	for _, name := range pluginlib.Imports() {
+		packages[name] = apiPath
+	}
+	return packages
 }
 
 // runUnlocked runs fn on a fresh unlocked goroutine so Go coroutines inside
@@ -593,9 +633,25 @@ func (r *Runtime) startChord(ctx context.Context, apiModulePath string, webFiles
 	})
 }
 
+// noteChordError keeps the newest of the plugin host's reports.
+func (r *Runtime) noteChordError(msg string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.chordErrors = append(r.chordErrors, msg)
+	if len(r.chordErrors) > 32 {
+		r.chordErrors = r.chordErrors[len(r.chordErrors)-32:]
+	}
+}
+
+// startLimit is how long the plugins' app may take to start with its pages, and then to serve what PiG Roam binds to it.
+const startLimit = 30 * time.Second
+
 func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, webFiles webBaseFiles) {
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	for _, problem := range adoptPiRoamPlugins(r.userPluginsDir) {
+		r.noteChordError("plugins: " + problem)
 	}
 	appOpts := chordapp.AppOptions{
 		Name:    "pig-roam-" + r.name,
@@ -610,9 +666,6 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 			Modules: plugins.HostPackages{
 				"@pig-roam/app/v1":     apiModulePath,
 				"@pig-roam/app/v1/web": webFiles.APIPath,
-				// Legacy compat aliases for pre-rebrand plugins.
-				"@piggy/app/v1":     apiModulePath,
-				"@piggy/app/v1/web": webFiles.APIPath,
 			},
 		},
 		Kinds: []chordapp.AppKindEntry{
@@ -620,13 +673,7 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 			{Name: "worker", Kind: chordapp.AppKind{Platform: model.PlatformNode}},
 			{Name: "web", Kind: chordapp.AppKind{
 				Platform: model.PlatformBrowser,
-				Packages: plugins.HostPackages{
-					"@pig-roam/app/v1":     webFiles.APIPath,
-					"@pig-roam/app/v1/web": webFiles.APIPath,
-					// Legacy compat aliases for pre-rebrand plugins.
-					"@piggy/app/v1":     webFiles.APIPath,
-					"@piggy/app/v1/web": webFiles.APIPath,
-				},
+				Packages: webHostPackages(webFiles.APIPath),
 			}},
 		},
 		Facets:  r.buildCoreFacets(),
@@ -636,7 +683,7 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 			Paths:  []string{"/", "/*"},
 			Public: true,
 			Page: func(req chordhttp.HttpRequest, assets nodesurfaces.PageAssets) (string, error) {
-				return renderPiggyWebPage(req.Nonce(), assets), nil
+				return renderRoamWebPage(req.Nonce(), assets), nil
 			},
 		},
 		Principal: chordapp.AppPrincipals{
@@ -648,19 +695,20 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 			},
 		},
 		OnError: func(appErr chordapp.AppError) {
-			r.mu.Lock()
-			defer r.mu.Unlock()
-			msg := fmt.Sprintf("%s: %v", appErr.Kind, appErr.Error)
-			r.chordErrors = append(r.chordErrors, msg)
-			if len(r.chordErrors) > 32 {
-				r.chordErrors = r.chordErrors[len(r.chordErrors)-32:]
-			}
+			r.noteChordError(fmt.Sprintf("%s: %v", appErr.Kind, appErr.Error))
 		},
 	}
-	startCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	startCtx, cancel := context.WithTimeout(ctx, startLimit)
 	defer cancel()
 
 	app, err := chordapp.StartServer(appOpts, startCtx)
+	for err != nil {
+		name, why := r.endedBy(err)
+		if name == "" || startCtx.Err() != nil || !r.leaveOut(name, why) {
+			break
+		}
+		app, err = chordapp.StartServer(appOpts, startCtx)
+	}
 	if err != nil {
 		if staleSock := extractStaleChordLockPath(err.Error()); staleSock != "" {
 			if rmErr := os.Remove(staleSock); rmErr == nil {
@@ -669,32 +717,54 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 		}
 	}
 	if err != nil {
+		r.mu.Lock()
 		r.chordActive = false
 		r.chordError = err.Error()
+		r.mu.Unlock()
 		return
 	}
 	// Wait for bases to finish building (or bounded timeout / cancellation).
+	basesCtx, waited := startCtx, context.CancelFunc(func() {})
+	if r.basesWithin > 0 {
+		basesCtx, waited = context.WithTimeout(startCtx, r.basesWithin)
+	}
+	defer waited()
 	select {
 	case <-app.BasesBuilt():
-	case <-startCtx.Done():
+	case <-basesCtx.Done():
 	}
+	// What follows has time of its own: pages a slow computer builds longer than that must not leave out the sign-in, without
+	// which nobody gets in until the next start.
+	bindCtx, bound := context.WithTimeout(ctx, startLimit)
+	defer bound()
 
-	r.chordApp = app
+	digests := snapshotPluginDiskDigests(r.builtinPluginsDir, r.userPluginsDir)
+	r.mu.Lock()
+	r.chordApp, r.chordNode = app, app.Node
 	r.chordActive = true
 	r.ownerLink = app.OwnerLink()
 	r.chordURL = originFromLink(r.ownerLink)
 	r.chordError = ""
-	r.pluginDigests = snapshotPluginDiskDigests(r.builtinPluginsDir, r.userPluginsDir)
+	r.pluginHostError = ""
+	if len(r.leftOut) > 0 {
+		r.lastApplyError = r.leftOutText()
+	}
+	r.pluginDigests = digests
+	r.mu.Unlock()
+	go r.watchPluginHost(app, app.Node)
+	r.noteBrokenPlugins(bindCtx, app)
 	if r.thingsWorld != nil && app.Host != nil {
 		sessions.BindWorldHooks(r.thingsWorld, app.Host)
-		r.bindNotesStore(startCtx, app.Host)
-		r.bindBackupService(startCtx, app.Host)
+		r.bindNotesStore(bindCtx, app.Host)
+		r.bindBackupService(bindCtx, app.Host)
 		things.NewOneSeeding(r.thingsWorld, nil).All()
 		if r.thingsRunner != nil {
-			_ = r.thingsRunner.RunPending(startCtx)
+			_ = r.thingsRunner.RunPending(bindCtx)
 		}
 		if r.signInProviders != nil && r.signInOwnerLink != nil {
-			if flowRef, err := app.Host.Get(startCtx, signin.SignInFlow, delta.NewJsonObject(0), chordhost.GetOptions{}); err == nil {
+			if flowRef, err := app.Host.Get(bindCtx, signin.SignInFlow, delta.NewJsonObject(0), chordhost.GetOptions{}); err != nil {
+				r.noteChordError("sign-in: " + err.Error())
+			} else {
 				flowClient := signin.NewFlowClient(flowRef)
 				ownerFn := func(_ context.Context) (string, string, error) {
 					id := r.thingsWorld.MachineOwner()
@@ -707,11 +777,16 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 					}
 					return info.Person, info.Name, nil
 				}
-				r.signInProviders.Register(signin.PluginName, signin.NewOwnerProvider(r.signInOwnerLink, ownerFn, flowClient))
-				if signInsRef, err := app.Host.Get(startCtx, signin.SignIns, delta.NewJsonObject(0), chordhost.GetOptions{}); err == nil {
+				var signedIn signin.SignedInName
+				if signInsRef, err := app.Host.Get(bindCtx, signin.SignIns, delta.NewJsonObject(0), chordhost.GetOptions{}); err != nil {
+					r.noteChordError("sign-in: " + err.Error())
+				} else {
 					signInsClient := signin.NewSignInsClient(signInsRef)
 					r.mu.Lock()
 					r.signInsClient = signInsClient
+					r.signInApp = func(ctx context.Context) (string, error) {
+						return signInApp(ctx, ownerFn, flowClient, signInsClient)
+					}
 					r.mu.Unlock()
 					authResolver := func(ctx context.Context, req chordhttp.HttpRequest) (*base.P4Principal, error) {
 						tok := signin.ExtractRequestToken(req.Headers())
@@ -720,19 +795,23 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 						}
 						return signInsClient.Verify(ctx, tok)
 					}
-					r.signInProviders.Register(signin.PluginName, signin.NewInviteProvider(
+					signedIn = signin.WorldSignedInName(r.thingsWorld, authResolver)
+
+					r.setSignInProvider(signin.NewInviteProvider(
 						signin.WorldInviteAdapter{World: r.thingsWorld},
 						flowClient,
 						signInsClient,
 						authResolver,
+						signedIn,
 					))
 				}
+				r.setSignInProvider(signin.NewOwnerProvider(r.signInOwnerLink, ownerFn, flowClient, signedIn))
 			}
 		}
 	}
 
 	if r.chordURL != "" {
-		waitChordHTTPReady(startCtx, r.chordURL)
+		waitChordHTTPReady(bindCtx, r.chordURL)
 	}
 }
 
@@ -958,11 +1037,22 @@ func (r *Runtime) SignInOwnerLink() *signin.OwnerLink {
 	return r.signInOwnerLink
 }
 
-func (r *Runtime) initServerRuntime() {
-	username := ""
-	if u, err := user.Current(); err == nil {
-		username = u.Username
+// machineUser returns the account the server runs as, without the domain Windows puts before it.
+func machineUser() string {
+	u, err := user.Current()
+	if err != nil {
+		return ""
 	}
+	return accountName(u.Username)
+}
+
+// accountName is the user's own name, without the domain Windows puts before it.
+func accountName(username string) string {
+	return username[strings.LastIndex(username, `\`)+1:]
+}
+
+func (r *Runtime) initServerRuntime() {
+	username := machineUser()
 	hostName, _ := os.Hostname()
 	home := strings.TrimSpace(r.homeDir)
 	if home == "" {
@@ -1155,26 +1245,16 @@ func (r *Runtime) buildCoreFacets() []chordhost.HostFacet {
 				r.mu.Lock()
 				r.signInCtrl = ctrl
 				r.mu.Unlock()
+				if err := signin.ContributeAuthenticator(self, ctrl); err != nil {
+					return err
+				}
 				if err := signin.ServeFlow(h, signin.WorldFlowStore{World: r.thingsWorld}); err != nil {
 					return err
 				}
 				if err := signin.ServeProvidersRegistry(h); err != nil {
 					return err
 				}
-				listeningOrigin := func() (string, bool) {
-					r.mu.Lock()
-					u := strings.TrimRight(strings.TrimSpace(r.url), "/")
-					p := r.port
-					r.mu.Unlock()
-					if u != "" {
-						return u, true
-					}
-					if p > 0 {
-						return fmt.Sprintf("http://127.0.0.1:%d", p), true
-					}
-					return "", false
-				}
-				return self.Contribute(base.EraseRegistry(base.ServerCommandsRegistry), signin.OwnerServerCommandWithOrigin(r.signInOwnerLink, listeningOrigin))
+				return self.Contribute(base.EraseRegistry(base.ServerCommandsRegistry), signin.OwnerServerCommandWithOrigin(r.signInOwnerLink, r.listeningOrigin))
 			}),
 		})
 	}
@@ -1332,18 +1412,12 @@ func (r *Runtime) ChordApp() *chordapp.App {
 	return r.chordApp
 }
 
-// Status returns a snapshot of the runtime's current Chord, Durable, and plugin status.
-func (r *Runtime) Status() RuntimeStatus {
+// Liveness returns the fields of Status held in memory. Status also scans the plugin folders and counts the stored
+// conversations, too much for a call made on every proxied request.
+func (r *Runtime) Liveness() RuntimeStatus {
 	r.mu.Lock()
-	chordApp := r.chordApp
-	chordActive := r.chordActive
-	durableStorage := r.durableStorage
-	durableActive := r.durableActive
-	failedCopy := make(map[string]string, len(r.failedPlugins))
-	for k, v := range r.failedPlugins {
-		failedCopy[k] = v
-	}
-	st := RuntimeStatus{
+	defer r.mu.Unlock()
+	return RuntimeStatus{
 		Name:              r.name,
 		PID:               r.pid,
 		URL:               r.url,
@@ -1351,11 +1425,11 @@ func (r *Runtime) Status() RuntimeStatus {
 		DataDir:           r.dataDir,
 		PluginsDir:        r.userPluginsDir,
 		BuiltinPluginsDir: r.builtinPluginsDir,
-		ChordActive:       chordActive,
+		ChordActive:       r.chordActive,
 		ChordURL:          r.chordURL,
 		OwnerLink:         r.ownerLink,
 		ChordError:        r.chordError,
-		DurableActive:     durableActive,
+		DurableActive:     r.durableActive,
 		DurablePath:       r.durablePath,
 		DurableError:      r.durableError,
 		ApplyCount:        r.applyCount,
@@ -1363,10 +1437,19 @@ func (r *Runtime) Status() RuntimeStatus {
 		LastApplyError:    r.lastApplyError,
 		StartedAt:         r.startedAt,
 	}
+}
+
+// Status returns a snapshot of the runtime's current Chord, Durable, and plugin status.
+func (r *Runtime) Status() RuntimeStatus {
+	st := r.Liveness()
+	r.mu.Lock()
+	chordApp := r.chordApp
+	durableStorage := r.durableStorage
+	failedCopy := maps.Clone(r.failedPlugins)
 	r.mu.Unlock()
 	dirtySet := map[string]bool{}
 	dirtyList := []string{}
-	if chordActive && chordApp != nil && chordApp.Plugins.Component != nil {
+	if st.ChordActive && chordApp != nil && chordApp.Plugins.Component != nil {
 		marks := chordApp.Plugins.Component.Marks()
 		for _, name := range marks.Dirty {
 			dirtySet[name] = true
@@ -1383,7 +1466,7 @@ func (r *Runtime) Status() RuntimeStatus {
 	st.DirtyPlugins = dirtyList
 	st.Plugins = discoverPluginsOnDisk(r.builtinPluginsDir, r.userPluginsDir, dirtySet, failedCopy)
 
-	if durableActive && durableStorage != nil {
+	if st.DurableActive && durableStorage != nil {
 		st.DurableSessions = countDurableConversations(durableStorage)
 	}
 	return st
@@ -1417,9 +1500,16 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	}
 	start := time.Now()
 
+	// Serialize Apply calls so on-disk digest snapshots and rollout updates do not race.
+	r.applyMu.Lock()
+	defer r.applyMu.Unlock()
+	adoptProblems := adoptPiRoamPlugins(r.userPluginsDir)
+	// A page that goes away does not leave the plugins half started.
+	restarted := r.restartPluginHost(context.WithoutCancel(ctx), r.takeBack())
+
 	r.mu.Lock()
 	chordApp := r.chordApp
-	chordActive := r.chordActive
+	chordActive := r.chordActive && !r.closed
 	r.mu.Unlock()
 
 	res := ApplyResult{
@@ -1428,19 +1518,24 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		ReloadedPlugins: []string{},
 		DirtyPlugins:    []string{},
 		Steps:           []string{},
-		Errors:          []string{},
+		Errors:          append([]string{}, adoptProblems...),
 	}
 
 	if !chordActive || chordApp == nil {
 		res.DurationMs = time.Since(start).Milliseconds()
 		res.Error = "chord plugin runtime is not active"
+		r.mu.Lock()
+		if r.chordError != "" {
+			res.Error += ": " + r.chordError
+		}
+		r.mu.Unlock()
 		res.Errors = []string{res.Error}
 		r.recordApplyOutcome(res, errors.New(res.Error))
 		return res, errors.New(res.Error)
 	}
-	// Serialize Apply calls so on-disk digest snapshots and rollout updates do not race.
-	r.applyMu.Lock()
-	defer r.applyMu.Unlock()
+	if restarted {
+		res.Steps = append(res.Steps, "restart")
+	}
 
 	// Scan plugins on disk against the last loaded snapshot so additions, edits, and removals
 	// on disk are never silently skipped if the OS filesystem watcher has not delivered events yet.
@@ -1452,7 +1547,7 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 
 	var rollout plugins.RolloutResult
 	var err error
-	runUnlocked(func() {
+	rollout, err = r.rolloutWithin(ctx, chordApp, func(ctx context.Context) (plugins.RolloutResult, error) {
 		if len(changedOnDisk) > 0 && chordApp.Plugins.Component != nil {
 			marks := chordApp.Plugins.Component.Marks()
 			dirtySet := make(map[string]bool, len(marks.Dirty)+len(changedOnDisk))
@@ -1467,15 +1562,11 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 				}
 			}
 			if len(allDirty) > len(marks.Dirty) {
-				rollout, err = applyExplicitPlugins(ctx, chordApp, allDirty)
-			} else {
-				applied, aerr := chordApp.ApplyChanges(ctx)
-				rollout, err = applied.RolloutResult, aerr
+				return applyExplicitPlugins(ctx, chordApp, allDirty)
 			}
-		} else {
-			applied, aerr := chordApp.ApplyChanges(ctx)
-			rollout, err = applied.RolloutResult, aerr
 		}
+		applied, err := chordApp.ApplyChanges(ctx)
+		return applied.RolloutResult, err
 	})
 	res.DurationMs = time.Since(start).Milliseconds()
 	failedMap := map[string]string{}
@@ -1509,6 +1600,19 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		}
 	}
 
+	// No host says so of a part it does not load, as when no worker runs.
+	if chordApp.Plugins.Component != nil {
+		runUnlocked(func() {
+			broken := notBuilt(ctx, chordApp)
+			for _, name := range changedOnDisk {
+				if msg, bad := broken[name]; bad && failedMap[name] == "" {
+					failedMap[name] = msg
+					errMsgs = append(errMsgs, msg)
+				}
+			}
+		})
+	}
+
 	if rollout.Stopped != nil {
 		res.RolledBack = true
 		msg := fmt.Sprintf("rollout stopped at %s: %v", rollout.Stopped.Step, rollout.Stopped.Error)
@@ -1521,6 +1625,11 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 	if len(failedMap) > 0 {
 		res.RolledBack = true
 	}
+	r.mu.Lock()
+	if len(r.leftOut) > 0 { // one ended the process while it started
+		errMsgs = append(errMsgs, r.leftOutText())
+	}
+	r.mu.Unlock()
 
 	for p := range reloadedSet {
 		res.ReloadedPlugins = append(res.ReloadedPlugins, p)
@@ -1590,6 +1699,7 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 			Comparison:    base.BaseComparison{Kind: "compared"},
 		})
 	}
+	r.keepFailures(failedMap, reloadedSet, changedOnDisk, chordApp)
 	r.recordApplyOutcomeWithFailures(res, failedMap, returnErr)
 	if returnErr == nil {
 		r.mu.Lock()
@@ -1639,7 +1749,7 @@ func (r *Runtime) Close(ctx context.Context) error {
 		return nil
 	}
 	r.closed = true
-	chordApp := r.chordApp
+	chordApp, chordNode := r.chordApp, r.chordNode
 	notesRef := r.notesStoreRef
 	r.notesStoreRef = nil
 	bStoreRef := r.backupStoreRef
@@ -1670,18 +1780,31 @@ func (r *Runtime) Close(ctx context.Context) error {
 		})
 	}
 	if chordApp != nil {
-		runUnlocked(func() {
-			if err := chordApp.Close(ctx); err != nil {
-				errs = append(errs, fmt.Errorf("close chord app: %w", err))
-			}
-			waitCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			if err := chordApp.Wait(waitCtx); err != nil {
-				errs = append(errs, fmt.Errorf("wait chord app: %w", err))
-			}
-			cancel()
-		})
+		if err := endPlugins(ctx, chordNode, chordApp); err != nil {
+			errs = append(errs, err)
+		}
+		r.dropEndedNodeAtClose(ctx, chordNode, chordApp)
+		if err := closePluginApp(ctx, chordApp); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	// A start of the plugins that is under way closes what it started.
+	resumed := make(chan struct{})
+	go func() {
+		r.resuming.Wait()
+		close(resumed)
+	}()
+	select {
+	case <-resumed:
+	case <-ctx.Done():
 	}
 
+	// The conversations are closed properly even when the plugins used up the time.
+	if ctx.Err() != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+	}
 	if durSess != nil {
 		if err := durSess.Close(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("close durable session: %w", err))
@@ -1842,6 +1965,7 @@ func discoverPluginsOnDisk(builtinDir, userDir string, dirtySet map[string]bool,
 				Dirty:   isDirty,
 				Status:  status,
 				Harness: decl,
+				Error:   pluginErrorText(failed[name]),
 			}
 			if hErr != nil {
 				info.HarnessError = hErr.Error()

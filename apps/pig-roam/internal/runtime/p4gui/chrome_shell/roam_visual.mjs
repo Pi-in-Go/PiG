@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: MIT
 // Node 24: CHROME_BIN=... PIG_ROAM_BIN=... SHOT_DIR=dist/shots node internal/runtime/p4gui/chrome_shell/roam_visual.mjs
 // Real server, browser and user input only. All page-side probes are read-only.
+import { signIn } from '../../../server/testdata/sign_in.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -87,6 +87,13 @@ function ready(url) {
   }, 30000);
 }
 
+function checkLeftReads() {
+  report.network.forEach((item, at) => {
+    if (item.left && !report.network.slice(at + 1).some(later => later.run === item.run && later.path === item.path &&
+      later.status === 200 && !later.error)) report.failures.push({ run: item.run, step: item.step, reason: 'Read cancelled and never repeated', detail: item });
+  });
+}
+
 let sequence = 0;
 const pending = new Map();
 function send(method, params = {}) {
@@ -107,6 +114,12 @@ function send(method, params = {}) {
 }
 
 let workspacePrompt = 'unopened';
+// Holds the answers Home waits for, so that its loading state is painted.
+let hold = 0;
+const canceled = new Set(); // the requests a page gave up by asking again
+let openPage; // the loader of the page that is open: leaving a page ends its requests without a word
+// Answers the model list with a model, as the disposable workspace has none.
+let withModel = false;
 const requests = new Map();
 function event(method, p) {
   switch (method) {
@@ -116,15 +129,27 @@ function event(method, p) {
       const denied = url.origin !== base || p.request.method === 'DELETE' ||
         (mutation && /\/(providers|secrets|sign-ins|oauth|login-import|terminals|sign-out)(\/|$)/.test(url.pathname));
       if (denied) fail('Blocked unexpected request', [p.request.method, url.origin, url.pathname]);
-      const resume = denied ? send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' })
+      const held = hold && ['/api/providers', '/api/models', '/api/sessions/defaults', '/api/p4/chrome/state'].includes(url.pathname);
+      const model = { id: 'demo/model', provider: 'demo', model: 'model', thinking: false };
+      const resume = withModel && url.pathname === '/api/models' ? delay(hold).then(() => send('Fetch.fulfillRequest', {
+        requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+        body: Buffer.from(JSON.stringify({ models: [model], count: 1, defaultModel: model.id })).toString('base64'),
+      })) : held ? delay(hold).then(() => send('Fetch.continueRequest', { requestId: p.requestId })) : denied ? send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' })
         : send('Fetch.continueRequest', { requestId: p.requestId });
-      resume.catch(error => fail('Request interception', error.message));
+      resume.catch(async error => {
+        const { loaderId } = requests.get(p.networkId) ?? {};
+        for (let tries = 0; tries < 20; tries++, await delay(50)) {
+          if (canceled.has(p.networkId) || loaderId !== openPage) return;
+        }
+        fail('Request interception', error.message);
+      });
       break;
     }
+    case 'Page.frameNavigated': if (!p.frame.parentId) openPage = p.frame.loaderId; break;
     case 'Network.requestWillBeSent': {
       const url = new URL(p.request.url);
       if (!['http:', 'https:'].includes(url.protocol)) break;
-      const item = { ...context(), method: p.request.method, path: url.pathname };
+      const item = { ...context(), method: p.request.method, path: url.pathname, loaderId: p.loaderId };
       report.network.push(item);
       requests.set(p.requestId, item);
       break;
@@ -145,7 +170,9 @@ function event(method, p) {
     case 'Network.loadingFailed': {
       const item = requests.get(p.requestId) ?? { ...context(), type: p.type };
       Object.assign(item, { error: p.errorText, blocked: p.blockedReason, cancelled: p.canceled });
-      fail('Network failure', item);
+      // A view that is left ends its own read. That is no failure if the page reads the same thing again later.
+      if (p.canceled && !p.blockedReason && item.method === 'GET') { item.left = true; canceled.add(p.requestId); }
+      else fail('Network failure', item);
       requests.delete(p.requestId);
       break;
     }
@@ -185,11 +212,14 @@ function event(method, p) {
 async function start() {
   const serverPort = await port();
   base = `http://${host}:${serverPort}`;
+  writeFileSync(join(work, 'main.go'), 'package main\n\nfunc main() {\n\tprintln("hello")\n}\n');
   launch(roamBin, ['server', '--host', host, '--port', String(serverPort), '--isolated-root', isolated, '--cwd', work]);
-  const health = await (await ready(`${base}/api/health`)).json();
+  await ready(`${base}/api/health`);
+  const { api, pageScript } = await signIn(roamBin, isolated, base);
+  const health = await (await api('/api/health')).json();
   if (health.chordActive === false) throw new Error("Chord inactive: check the Node runtime and plugin startup");
   // Create a real project through the API in this run's disposable workspace.
-  const project = await fetch(`${base}/api/coding/projects`, {
+  const project = await api('/api/coding/projects', {
     method: 'POST', headers: { Origin: base, 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'Workspace', folder: work }),
   });
@@ -216,6 +246,7 @@ async function start() {
   socket.onclose = () => { for (const finish of pending.values()) finish({ error: { message: 'Disconnected' } }); };
   await once(socket, 'open');
   for (const domain of ['Page', 'Runtime', 'Log', 'Network', 'Audits']) await send(`${domain}.enable`);
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: pageScript });
   await send('Network.setCacheDisabled', { cacheDisabled: true });
   await send('Fetch.enable', { patterns: [{ urlPattern: 'http://*' }, { urlPattern: 'https://*' }] });
 }
@@ -257,6 +288,8 @@ const expect = (selector, timeout) => until(selector, () => visible(selector), t
 const absent = selector => until(`closed ${selector}`, async () => !(await visible(selector)));
 const action = id => `[data-roam-action="${id}"]`;
 const view = id => `[data-roam-view="${id}"]`;
+// Each column has a "+" of its own: the last one's adds to the last column.
+const addView = `.roam-tabs .roam-band[data-last] ${action('add-view')}`;
 const panel = id => `[data-roam-panel="${id}"]`;
 const header = id => `.roam-header ${action(id)}`;
 const floor = id => `[data-roam-home] ${action(id)}`;
@@ -327,11 +360,15 @@ function audit() {
     if (el.scrollWidth > el.clientWidth + 1 || r.left < -1 || r.right > innerWidth + 1 ||
         (el.matches('html, body, .roam-frame, .roam-header, .roam-main, [data-roam-panel]') &&
         (r.top < -1 || r.bottom > innerHeight + 1 || el.scrollHeight > el.clientHeight + 1 && !/auto|scroll/.test(getComputedStyle(el).overflowY)))) {
-      overflow.push(rect(el));
+      // The bar's open menu hangs below it; `views` checks that the menu stays in the window.
+      if (!el.querySelector('.roam-tabs .roam-menu') && !el.matches('.roam-tabs:has(.roam-menu)')) overflow.push(rect(el));
     }
   }
+  // Controls of the shell's own views; a checkbox is reached through its label.
+  const small = innerWidth >= 768 ? [] : shown(':is(.gap-section, .gap-hub, .gcs-palette, .gcs-keys, .gcs-search, .onb-panel, .onb-tour, .pg-cs-splits-root) :is(button, select, input:not([type="checkbox"]), .gap-check-label, .gap-step-link)')
+    .filter(el => !el.disabled).map(rect).filter(r => r.height < 44 || r.width < 44);
   return {
-    viewport: [innerWidth, innerHeight], theme: document.documentElement.dataset.theme,
+    small, viewport: [innerWidth, innerHeight], theme: document.documentElement.dataset.theme,
     route: window.__pigRoamShell?.getState()?.activeRoute,
     background: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
     themeColor: all('meta[name="theme-color"]').find(meta => !meta.media || matchMedia(meta.media).matches)?.content,
@@ -345,7 +382,7 @@ function audit() {
     brokenSheets: all('link[rel="stylesheet"]').filter(el => !el.disabled && !el.sheet?.cssRules.length).map(el => new URL(el.href).pathname),
     errors: shown('[data-roam-view] > [role=alert], [data-files-failed], [data-auth-error], [data-auth-denied], .gap-error, [data-readiness-auth-alert], [data-plugins-phase="refresh_error"]')
       .map(el => el.innerText.trim()).filter(Boolean),
-    labels: document.body.innerText.match(/\b(?:piggy|pi roam|p4(?:__|\b))|\[object Object\]/gi) ?? [],
+    labels: document.body.innerText.match(/\b(?:pi roam|p4(?:__|\b))|\[object Object\]/gi) ?? [],
     renderError: /plugin render error|failed to render view/i.test(document.body.innerText),
   };
 }
@@ -356,7 +393,7 @@ async function shot(name) {
   writeFileSync(join(output, file), Buffer.from(data, 'base64'));
   const state = await observe(audit);
   report.shots.push({ ...context(), file, ...state });
-  for (const field of ['inline', 'overflow', 'brokenSheets', 'errors', 'labels']) if (state[field].length) fail(field, { file, evidence: state[field] });
+  for (const field of ['small', 'inline', 'overflow', 'brokenSheets', 'errors', 'labels']) if (state[field].length) fail(field, { file, evidence: state[field] });
   const canvas = theme === 'dark' ? '#101c1a' : '#ffffff';
   if (state.themeColor !== canvas) fail('Browser chrome does not match canvas', file);
   if (state.viewport[0] !== width || state.viewport[1] !== height || state.theme !== theme || state.background !== canvas ||
@@ -364,13 +401,42 @@ async function shot(name) {
   return state;
 }
 
+// What is on Home stays in place when its data arrives after the first paint.
+async function steadyHome(mode) {
+  hold = 400;
+  try {
+    const { errorText } = await send('Page.navigate', { url: `${base}/` });
+    if (errorText) throw new Error(errorText);
+    await expect(homeMode('loading'), 20000);
+    await expect(floor('tour'));
+    await expect(homeMode(mode), 20000);
+    await settle();
+    const shifts = await observe(async () => {
+      const found = [];
+      const observer = new PerformanceObserver(list => {
+        for (const { hadRecentInput, value, sources } of list.getEntries()) {
+          if (!hadRecentInput) found.push([value, ...sources.map(({ node, previousRect: a, currentRect: b }) => [node?.className, a.y, b.y])]);
+        }
+      });
+      observer.observe({ type: 'layout-shift', buffered: true });
+      await new Promise(resolve => setTimeout(resolve, 200));
+      observer.disconnect();
+      return found;
+    });
+    if (shifts.length) fail('Layout shift on Home', { mode, shifts });
+  } finally {
+    hold = 0;
+  }
+}
+
 async function load(mode = 'first') {
   const { errorText } = await send('Page.navigate', { url: `${base}/` });
   if (errorText) throw new Error(errorText);
   await expect(homeMode(mode), 20000);
-  await expect(header('theme'));
+  await expect(header('me'));
   const current = await observe(() => document.documentElement.dataset.theme);
-  if (current !== theme) await click(header('theme'), `html[data-theme="${theme}"]`);
+  if (current !== theme) await observe(() => window.__pigRoamShell.toggleTheme());
+  await expect(`html[data-theme="${theme}"]`);
 }
 async function scenario(name, perform) {
   step = name;
@@ -385,19 +451,36 @@ async function scenario(name, perform) {
 }
 
 async function corner() {
+  // Home is open already, so the logo has only its easter egg to play.
+  await click(header('home'), 'dialog.pig-egg');
+  await key('Escape');
+  await absent('dialog.pig-egg');
+  await expect(homeMode('first'));
   await click(header('me'), panel('me'));
   await shot('me');
   await close(true);
   await expect(`${header('me')}:focus`);
+  // The sections of the person's page. A phone lists them first, and a section goes back to the list.
+  await click(header('me'), panel('me'));
   for (const [id, target] of [
-    ['plugins', `${view('gui-chrome-shell.plugins')} [data-chrome-plugins]`],
-    ['keys', `${hub} [data-secret-key-input]`],
-    ['help', panel('help')], ['sign-ins', '[data-auth-sign-ins]'],
+    ['profile', '[data-me-profile] [data-me-name-field]'],
     ['preferences', `${view('gui-auth-preferences')} [data-pref-theme]`],
+    ['shortcuts', `${view('gui-commands-keys')}:not(:empty)`],
+    ['another-device', '[data-me-section-body="another-device"]'],
+    ['sign-ins', `${view('gui-auth-sign-ins')} [data-auth-sign-ins]`],
   ]) {
-    await click(header('me'), panel('me'));
-    await click(inside(id), target);
+    await click(`[data-me-nav="${id}"]`, target);
     await shot(`me-${id}`);
+    if (phone) await click('[data-me-back]', `[data-me-nav="${id}"]:focus`);
+  }
+  await click(inside('help'), panel('help'));
+  await shot('me-help');
+  await close();
+  for (const [id, title, target] of [
+    ['plugins', 'Plugins', `${view('gui-chrome-shell.plugins')} [data-chrome-plugins]`],
+  ]) {
+    await command(title, target);
+    await shot(id);
     if (id === 'plugins') {
       await click('[data-chrome-add-plugin]', '[data-chrome-add-plugin-panel]');
       await shot('add-plugin');
@@ -417,18 +500,20 @@ async function corner() {
   }
 }
 async function openSettings() {
-  await click(header('me'), panel('me'));
-  await click(inside('settings'), panel('settings'));
+  await command('Settings', panel('settings'));
 }
 async function settings() {
   await openSettings();
   await shot('settings');
-  await click(inside('keys'), `${hub} [data-secret-value-input][type=password]`);
+  await click(inside('keys'), `${hub} [data-oauth-providers]`);
   await shot('providers');
-  for (const [tab, content] of [['auth', '[data-auth-sign-ins]'], ['import', '[data-login-import]'], ['preferences', '[data-pref-theme]'], ['providers', '[data-secret-key-input]']]) {
-    await click(`${hub} [data-gap-tab="${tab}"]`, `${hub} ${content}`);
-    await shot(`auth-${tab}`);
-  }
+  await click(`${hub} [data-oauth-choose="anthropic"]`, `${hub} [data-oauth-start="anthropic"]`);
+  await absent(`${hub} [data-providers-advanced]`);
+  await shot('provider-step');
+  await click(`${hub} [data-oauth-provider="anthropic"] [data-providers-back]`, `${hub} [data-oauth-choose="anthropic"]:focus`);
+  await click(`${hub} [data-providers-advanced] > summary`, `${hub} [data-secret-value-input][type=password]`);
+  await expect(`${hub} [data-login-import]`);
+  await shot('providers-advanced');
   await close();
   for (const [id, target] of [
     ['oauth', `${view('gui-auth-providers-oauth')} [data-oauth-providers]`],
@@ -481,8 +566,31 @@ async function tour() {
   await click('[data-tour-status] button:not([data-tour-restart])', '[data-onboarding-checklist]');
   await close();
 }
+// On a phone the act is a drawer over Home.
+const drawer = '.rh-drawer[open]';
+const rail = `${coding} [data-coding-sidebar]`;
+// The projects and sessions stand beside the page, and in a drawer on a phone.
+async function openRail() {
+  if (!(await visible(rail))) await click(header('drawer'), rail);
+}
+async function goHome() {
+  await openRail();
+  await click(`${rail} [data-coding-mark]`, homeMode('first'));
+}
+// From the command menu, by the words a person types.
+async function command(title, target) {
+  await key('k', 2);
+  await expect(`${panel('palette')} input:focus`);
+  await send('Input.insertText', { text: title });
+  await click(`${inside('command')}[aria-label="${title}"]`, target);
+}
+async function openAct() {
+  if (phone) await click(floor('act'), drawer);
+}
 async function checklist() {
-  await click(floor('checklist'), `${view('gui-onboarding-checklist')} [data-onboarding-checklist]`);
+  await click(header('me'), panel('me'));
+  await click(inside('help'), panel('help'));
+  await click(inside('checklist'), `${view('gui-onboarding-checklist')} [data-onboarding-checklist]`);
   await click('[data-readiness-refresh]:enabled', '[data-readiness-status]:not([data-readiness-status="loading"])');
   await shot('checklist');
   await click('[data-show-around-trigger]', '[data-tour-stage]');
@@ -501,14 +609,14 @@ async function onboardingLinks() {
   // Exercise real tour/checklist destinations, including the handoff to
   // a pane instead of a sheet. Never activate the forms in those views.
   const targets = [
-    ['tour', '0', `${coding} [data-coding-sidebar]`],
-    ['tour', '1', `${hub} [data-secret-key-input]`],
+    ['tour', '0', rail],
+    ['tour', '1', `${hub} [data-oauth-providers]`],
     ['tour', '2', '[data-terminals-pane]'],
     ['tour', '3', '[data-files-rows]'],
     ['tour', '4', `${panel('gui-ops')} ${view('gui-ops')}:not(:empty)`],
     ['tour', '5', panel('settings')],
-    ['checklist', 'providers', `${hub} [data-secret-key-input]`],
-    ['checklist', 'workspace', `${coding} [data-coding-sidebar]`],
+    ['checklist', 'providers', `${hub} [data-oauth-providers]`],
+    ['checklist', 'workspace', rail],
     ['checklist', 'health', panel('settings')],
     ['checklist', 'things', '[data-things-row]'],
   ];
@@ -525,73 +633,90 @@ async function onboardingLinks() {
     }
     await shot(`${id}-link-${item}`);
     if (await visible('[data-roam-panel]')) await close();
-    if (!(await visible('[data-roam-home]'))) await click(header('home'), homeMode('first'));
+    if (!(await visible('[data-roam-home]'))) await goHome();
   }
 }
 async function palette() {
   await key('k', 2);
   const search = `${panel('palette')} input[type=search]`;
   await expect(`${search}:focus`);
-  await send('Input.insertText', { text: 'Transcript' });
-  const result = `${inside('command')}[aria-label="Transcript"]`;
+  await send('Input.insertText', { text: 'Chat' });
+  const result = `${inside('command')}[aria-label="Chat"]`;
   await expect(result);
   await key('ArrowDown');
   await key('ArrowUp');
   await expect(`${result}[aria-current=true]`);
   await shot('palette');
   await click(result, `${transcript} textarea`);
-  await click(header('home'), homeMode('first'));
-  if (phone) {
-    await click(header('drawer'), panel('drawer'));
-    await click(inside('palette'), `${search}:focus`);
-  } else {
-    await click(header('palette'), `${search}:focus`);
-  }
-  await close(true);
+  await openRail();
+  await click(`${rail} [data-coding-search]`, `${search}:focus`);
+  await close();
+  await goHome();
 }
-async function apps() {
-  await click(header('apps'), panel('apps'));
-  await expect(inside('workspace'));
-  await shot('apps');
-  // The phone apps sheet fills the screen. The drawer leaves an outside strip.
+// The "+" of a chat, its menu, and the tabs it adds.
+async function views() {
+  await command('Chat', `${transcript} textarea`);
+  const add = addView;
+  const menu = '.roam-menu[role=menu]';
+  await click(add, `${menu} button:focus`);
+  const fits = await observe(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }, menu);
+  if (!fits) fail('The menu leaves the window');
+  await shot('add-view');
+  await key('ArrowDown');
+  await expect(`${menu} button:nth-child(2):focus`);
+  await key('Escape');
+  await absent(menu);
+  await expect(`${add}:focus`);
+  await click(add, menu);
+  await click(transcript);
+  await absent(menu);
+  for (const [id, target] of [['files', '[data-files-rows]'], ['terminals', '[data-terminals-pane]']]) {
+    await click(add, menu);
+    await click(`${menu} ${action(`add-${id}`)}`, target);
+    await expect(`.roam-tabs ${action(id)}[aria-current=page]`);
+  }
+  await click(add, menu);
+  await absent(`${menu} ${action('add-files')}`);
+  await click(`${menu} ${action('add-changes')}`, `.roam-pane ${view('gui-vcs-changes')}`);
+  await expect(`.roam-tabs ${action('changes')}[aria-current=page]`);
   if (phone) {
-    await close();
-    await click(header('drawer'), panel('drawer'));
+    // A tap lands on the whole height of each, which is more than the row that is drawn.
+    const short = await observe(() => [...document.querySelectorAll('.roam-tabs button')].filter(el => {
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2;
+      return r.width && [r.top + 2, r.bottom - 2].some(y => !el.contains(document.elementFromPoint(x, y)));
+    }).map(el => el.ariaLabel || el.textContent));
+    if (short.length) fail('A tap misses a tab', short);
   }
-  const point = await observe(id => {
-    for (const x of [8, innerWidth - 8]) for (const y of [innerHeight - 8, 8]) {
-      const hit = document.elementFromPoint(x, y);
-      if (hit?.dataset.roamBackdrop === id) return { x, y, hit: hit.localName };
-    }
-  }, phone ? 'drawer' : 'apps');
-  if (!point) throw new Error('No safe outside hit target for navigation');
-  report.input.push({ ...context(), outside: point });
-  await press(point);
-  await absent('[data-roam-panel]');
-  await click(header('apps'), panel('apps'));
-  for (const [id, target] of [
-    ['coding', coding], ['transcript', `${transcript} textarea`], ['files', '[data-files-rows]'], ['terminals', '[data-terminals-pane]'],
-  ]) {
-    await click(inside(id), target);
-    await click(header('apps'), panel('apps'));
+  await shot('changes');
+  await click(`.roam-tabs ${action('transcript')}`, `.roam-tabs ${action('transcript')}[aria-current=page]`);
+  await click(`.roam-tabs ${action('changes')}`, `.roam-tabs ${action('changes')}[aria-current=page]`);
+  await click(`.roam-tabs ${action('close-changes')}`);
+  await absent(view('gui-vcs-changes'));
+  await click(`.roam-tabs ${action('transcript')}`, `.roam-tabs ${action('transcript')}[aria-current=page]`);
+  for (const id of ['terminals', 'files']) {
+    await click(`.roam-tabs ${action(id)}`, `.roam-tabs ${action(id)}[aria-current=page]`);
+    await click(`.roam-tabs ${action(`close-${id}`)}`);
+    await absent(`.roam-tabs ${action(id)}`);
+    // A closed tab leaves the last one seen in its column: a phone has one column, the chat's elsewhere is its own.
+    await expect(`.roam-tabs ${action(!phone && id === 'terminals' ? 'files' : 'transcript')}[aria-current=page]`);
   }
-  await click(inside('home'), homeMode('first'));
-  for (const [id, target] of [
-    ['notes', '[data-snt-section="notes"]'], ['things', '[data-things-row]'],
-    ['sessions', panel('sessions')], ['palette', panel('palette')],
-  ]) {
-    await click(header('apps'), panel('apps'));
-    await click(inside(id), target);
-    if (id === 'notes') await shot(id);
-    await close();
+  if (phone) {
+    await openRail();
+    await shot('rail');
+    const point = { x: width - 8, y: height / 2 };
+    report.input.push({ ...context(), outside: point });
+    await press(point);
+    await absent(rail);
   }
+  await goHome();
+  await command('Sessions', panel('sessions'));
+  await close();
 }
 async function workspace() {
   const folder = () => observe(() => window.__pigRoamShell.getState().cwd);
   const before = await folder();
-  await click(header('apps'), panel('apps'));
   workspacePrompt = 'requested';
-  await click(inside('workspace'));
+  await command('Switch Workspace...');
   await until('Switch Workspace prompt dismissed', () => workspacePrompt === 'dismissed');
   await absent('[data-roam-panel]');
   if (await folder() !== before) fail('Workspace changed after cancellation');
@@ -599,8 +724,7 @@ async function workspace() {
 async function sessions() {
   const active = () => observe(() => window.__pigRoamShell.getState().activeDurableId);
   const previous = await active();
-  await click(header('apps'), panel('apps'));
-  await click(inside('sessions'), panel('sessions'));
+  await command('Sessions', panel('sessions'));
   await shot('sessions');
   await click(inside('new-session'), `${transcript} textarea`);
   const created = await until('new durable conversation', async () => {
@@ -608,7 +732,20 @@ async function sessions() {
     return id !== previous && id;
   });
   await shot('new-session');
-  await click(`.roam-tabs ${action('sessions')}`, panel('sessions'));
+  if (!phone) {
+    // A row's menu floats over the sidebar; the row stays as tall as it was.
+    const [before, after, over] = await observe(() => {
+      const line = document.querySelector('[data-coding-sidebar] [data-coding-more]').closest('.pgc-rail-line');
+      const height = () => Math.round(line.getBoundingClientRect().height);
+      const was = height();
+      line.querySelector('[data-coding-more]').click();
+      const now = [was, height(), getComputedStyle(document.querySelector('[data-coding-menu]')).position];
+      line.querySelector('[data-coding-more]').click();
+      return now;
+    });
+    if (before !== after || over !== 'absolute') fail('A menu moved its sidebar row', { before, after, over });
+  }
+  await command('Sessions', panel('sessions'));
   const current = `${inside('resume-session')}[aria-current=page]`;
   await expect(current);
   const search = '[data-roam-session-search]';
@@ -625,13 +762,38 @@ async function sessions() {
   await expect(`${transcript} textarea`);
   if (await active() !== created) fail('Resumed the wrong conversation');
   await shot('resumed');
-  await click(header('home'), homeMode('first'));
+  // A chat has its own address: a reload, Back and Forward return to it.
+  const at = async (hash) => {
+    await until(`address ${hash || '/'}`, () => observe(want => location.hash === want, hash));
+    if (hash) await expect(`${transcript} textarea`);
+    else await expect(homeMode('first'));
+  };
+  const address = `#/durable/${created}`;
+  const name = () => observe(() => document.querySelector('.roam-title')?.textContent);
+  await at(address);
+  const folder = () => observe(() => window.__pigRoamShell.getState().cwd);
+  const [named, place] = [await name(), await folder()];
+  await send('Page.reload');
+  await until('the page to start again', () => observe(() => performance.getEntriesByType('navigation')[0]?.type === 'reload' && !!window.__pigRoamShell));
+  await at(address);
+  await until('the same chat after a reload', async () => await active() === created);
+  await until('its name after a reload', async () => await name() === named);
+  if (await folder() !== place) fail('A reload changed the folder', { place, now: await folder() });
+  await shot('reloaded');
+  await goHome();
+  await at('');
+  await observe(() => history.back());
+  await at(address);
+  await observe(() => history.forward());
+  await at('');
 }
 async function inspect() {
-  const toggle = action('inspector');
-  if (await visible(inspector)) await click(toggle);
+  await command('Chat', `${transcript} textarea`);
+  const toggle = addView;
+  if (await visible(inspector)) await key('i', 2);
   await absent(inspector);
-  await click(toggle, inspector);
+  await click(toggle, '.roam-menu');
+  await click(`.roam-menu ${action('inspector')}`, inspector);
   const picker = `${inspector} select[data-roam-inspector-picker]`;
   await expect(picker);
   await shot('inspector');
@@ -640,41 +802,74 @@ async function inspect() {
   await expect(`${picker}:focus`);
   // Type-ahead works with both native and emulated mobile pickers without
   // relying on a platform-specific popup or activating an arbitrary plugin.
-  report.input.push({ ...context(), selector: picker, text: 'auth' });
-  for (const text of 'auth') await send('Input.dispatchKeyEvent', { type: 'char', text, key: text });
-  await expect(`${inspector} ${hub} [data-secret-key-input]`);
+  report.input.push({ ...context(), selector: picker, text: 'model p' });
+  for (const text of 'model p') await send('Input.dispatchKeyEvent', { type: 'char', text, key: text });
+  await expect(`${inspector} ${hub} [data-oauth-providers]`);
   await shot('inspector-next');
+  const listed = `${inspector} ${view('mentions')} [data-mention-item]`;
+  // The first "m" passed through Mentions, whose list was left unread.
+  await delay(1100);
+  report.input.push({ ...context(), selector: picker, text: 'mentions' });
+  for (const text of 'mentions') await send('Input.dispatchKeyEvent', { type: 'char', text, key: text });
+  await expect(listed);
   await click(`${inspector} ${action('close-inspector')}`);
   await absent(inspector);
   await expect(`${toggle}:focus`);
   await key('i', 2);
-  await expect(inspector);
+  await expect(listed);
   await key('i', 2);
   await absent(inspector);
 }
 async function panes() {
-  await click(floor('coding'), `${coding} [data-coding-first-login-action]`);
+  const field = `${coding} [data-coding-start-input]`;
+  await click(floor('coding'), field);
   await shot('coding');
+  // The sentence's picker offers no project, and a folder by its path; Escape leaves it as it was.
+  const where = `${coding} [data-coding-where]`;
+  await click(where, `${coding} [data-coding-where-folder]`);
+  await shot('coding-where');
+  await click(`${coding} [data-coding-where-folder]`, `${coding} [data-coding-where-path]`);
+  await key('Escape');
+  await absent(`${coding} [data-coding-where-path]`);
+  await expect(`${where}[data-coding-where="pi"]`);
+  // Global's settings: a row opens its page beside the list, what has pages of its own over it, and the gear that
+  // opened them closes them.
+  const gear = `${phone ? rail : coding} [data-coding-pi-settings]`, page = `${coding} [data-coding-settings="pi"]`;
+  if (phone) await openRail();
+  await click(gear, page);
+  await shot('coding-settings');
+  const links = await observe(sel => [...document.querySelectorAll(`${sel} [data-coding-settings-open]`)].map(row => row.dataset.codingSettingsOpen), page);
+  if (links.length < 20) fail('Settings rows are missing', links);
+  await click(`${page} [data-coding-settings-open="backup"]`, `${coding} [data-coding-settings-pane="backup"]`);
+  await shot('coding-settings-pane');
+  await click(`${coding} [data-coding-settings-up]`, `${page} [data-coding-settings-open="backup"]:focus`);
+  for (const id of ['plugins', 'groups']) {
+    await click(`${page} [data-coding-settings-open="${id}"]`, '[data-roam-panel]');
+    if (id === 'groups') {
+      await expect('[data-things-groups-sheet]');
+      await key('Escape');
+      await absent('[data-things-groups-sheet]');
+    }
+    await close();
+  }
+  if (phone) await openRail();
+  await click(gear, field);
+  if (phone) await absent(rail);
+  // With no model the message stays, and the screen asks for a provider.
+  await click(field, `${field}:focus`);
+  await send('Input.insertText', { text: 'Hello' });
+  await click(`${coding} [data-coding-start-send]`, `${coding} [data-coding-first-login-action]`);
+  if (await observe(sel => document.querySelector(sel).value, field) !== 'Hello') fail('The first message was lost');
+  await shot('coding-no-model');
   await click(`${coding} [data-coding-first-login-action]`, panel('settings'));
-  await click(inside('keys'), `${hub} [data-secret-key-input]`);
+  await click(inside('keys'), `${hub} [data-oauth-providers]`);
   await close();
   if (phone) {
-    const railToggle = `.roam-tabs ${action('projects')}`;
-    await absent(`${coding} [data-coding-sidebar]`);
-    await click(railToggle, `${coding} [data-coding-sidebar]`);
+    await absent(rail);
+    await openRail();
     await shot('coding-rail');
-    await click(railToggle, `${coding} [data-coding-start-input]`);
-    await absent(`${coding} [data-coding-sidebar]`);
-    await click(header('drawer'), panel('drawer'));
-    await shot('drawer');
-    await click(inside('settings'), panel('settings'));
-    await close();
-    await click(header('drawer'), panel('drawer'));
-    await click(inside('help'), panel('help'));
-    await close();
-    await click(header('drawer'), panel('drawer'));
-    await click(inside('transcript'), `${transcript} textarea`);
-    await click(`.roam-tabs ${action('coding')}`, coding);
+    await click(`${rail} [data-coding-new]`, `${coding} [data-coding-start-input]`);
+    await absent(rail);
   } else {
     await click(`${coding} [data-coding-collapse]`, `${coding} [data-coding-sidebar][data-collapsed]`);
     await click(`${coding} [data-coding-collapse]`, `${coding} [data-coding-sidebar]:not([data-collapsed])`);
@@ -684,25 +879,44 @@ async function panes() {
     ['files', `${view('files-prompt-main')} [data-files-rows]`], ['terminals', `${view('pi.terminals.pane')} [data-terminals-pane]`],
   ];
   for (const [id, content] of tabs.slice(1)) {
-    await click(`.roam-tabs ${action(id)}`, content);
+    if (id === 'transcript') await command('Chat', content);
+    else {
+      await click(addView, '.roam-menu');
+      await click(`.roam-menu ${action(`add-${id}`)}`, content);
+    }
     await shot(id);
     if (id === 'files') {
+      // The chat stays beside the tree where there is room, and a file opens in a tab of its own.
       const files = view('files-prompt-main');
-      for (const index of [2, 3, 4, 1]) {
-        const tab = `${files} .pfp-tabs > button:nth-child(${index})`;
-        await click(tab, `${tab}.pfp-seg-active`);
-        await expect(`${files} .pfp-view-host:not(:empty)`);
+      const file = view('files-prompt-file');
+      if (!!(await visible(transcript)) !== (width >= 1024)) fail('The chat beside Files');
+      await click(`${files} [data-files-entry-kind="file"]`, `${file} [data-files-place="pane"] [data-files-download]`);
+      await expect(`.roam-tabs ${action('file')}[aria-current=page]`);
+      if (phone) await absent(`${files} [data-files-rows]`);
+      await click(`.roam-tabs ${action('file')}`, `${file} [data-files-download]`);
+      await shot('files-open');
+      // The "…" of a column lists its tabs, then what closes; a file alone in its column has only the latter.
+      const list = phone ? panel('tabs') : '.roam-menu';
+      await click(`.roam-tabs .roam-band[data-focused] ${action('tab-actions')}`, list);
+      if (phone) await click(`${list} ${action('pick-tab')}[aria-current=true]`);
+      else {
+        await click(`${list} ${action('close-tabs')}`);
+        await absent(file);
+        await click(`${files} [data-files-entry-kind="file"]`, `${file} [data-files-download]`);
       }
+      await absent(list);
+      await expect(`.roam-tabs ${action('file')}[aria-current=page]`);
+      await click(`.roam-tabs ${action('close-file')}`, `${files} [data-files-rows]`);
+      await absent(file);
     }
     if (id === 'transcript') {
-      await click(action('connect'), `${hub} [data-secret-key-input]`);
+      await click(action('connect'), `${hub} [data-oauth-providers]`);
       await close();
       await click(content, `${content}:focus`);
       await send('Input.insertText', { text: 'Unsent draft' });
       await until('editable transcript', () => observe(sel => document.querySelector(sel)?.value === 'Unsent draft', content));
     }
   }
-  await click(`.roam-tabs ${action('coding')}`, coding);
   for (const i of [1, 2, 3, 0]) {
     await key(String(i + 1), 2);
     await expect(tabs[i][1]);
@@ -711,7 +925,7 @@ async function panes() {
     }
   }
   await inspect();
-  await click(header('home'), homeMode('first'));
+  await goHome();
 }
 
 async function safeArea() {
@@ -724,11 +938,60 @@ async function safeArea() {
       return { headerTop: header.top, bottom: innerHeight - home.bottom };
     });
     if (geometry.headerTop < 47 || geometry.bottom < 34) fail('Unsafe content bounds', geometry);
-    await click(header('drawer'), panel('drawer'));
+    await click(floor('coding'), `${coding}:not(:empty)`);
+    await openRail();
     await shot('safe-drawer');
-    await close();
+    const foot = await observe(sel => innerHeight - document.querySelector(sel).getBoundingClientRect().bottom, `${rail} [data-coding-mark]`);
+    if (foot < 34) fail('Unsafe drawer bounds', { foot });
+    await goHome();
   } finally {
     await send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+    await settle();
+  }
+}
+
+// A macOS window's measurements, as cmd/pig-roam-desktop's host bridge sets them.
+async function nativeWindow() {
+  const measure = values => observe(all => {
+    for (const [name, value] of Object.entries(all)) document.documentElement.style.setProperty(name, value);
+  }, Object.fromEntries(Object.entries(values).map(([name, value]) => [`--${name}`, value])));
+  const area = (top, left) => measure({
+    'titlebar-area-x': `${left}px`, 'titlebar-area-y': '0px', 'titlebar-area-height': `${top}px`,
+    'titlebar-area-width': `calc(100vw - ${left}px - 0px)`,
+    'safe-area-inset-top': `${top}px`, 'safe-area-inset-right': '0px', 'safe-area-inset-bottom': '0px', 'safe-area-inset-left': '0px',
+  });
+  const at = selector => observe(sel => {
+    const box = document.querySelector(sel).getBoundingClientRect();
+    return { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+  }, selector);
+  await area(42, 78);
+  try {
+    await settle();
+    await shot('window-home');
+    const bar = await at('.roam-header');
+    const logo = await at('.roam-header [data-pig-roam-brand]');
+    if (bar.top !== 0 || logo.left < 78) fail('Home bar is not the window\'s title bar', { bar, logo });
+    await click(floor('coding'), `${coding}:not(:empty)`);
+    await openRail();
+    await shot('window-coding');
+    const side = await at(rail);
+    const fresh = await at(`${rail} [data-coding-new]`);
+    if (side.left !== 0 || fresh.top < 42) fail('Rail does not fill the window\'s side below its controls', { side, fresh });
+    const covered = await observe((sel, row) => {
+      const target = document.querySelector(row);
+      const box = target.getBoundingClientRect();
+      const drags = [];
+      for (let x = box.left + 2; x < box.right - 1; x += 8) for (const y of [box.top + 2, box.top + box.height / 2, box.bottom - 2]) {
+        if (!document.elementFromPoint(x, y)?.closest(sel)) drags.push([x, y]);
+      }
+      return drags.length;
+    }, rail, `${rail} [data-coding-new]`);
+    if (covered) fail('Something lies over New', { covered });
+    await goHome();
+  } finally {
+    // The page forgets a window's measurements when its host changes.
+    await observe(() => document.documentElement.toggleAttribute('data-host-shell'));
+    await observe(() => document.documentElement.toggleAttribute('data-host-shell'));
     await settle();
   }
 }
@@ -750,81 +1013,134 @@ async function exercise() {
   });
   if (!boot) return;
   const flows = [
+    ['steady-first', () => steadyHome('first')],
     ['theme', async () => {
       const other = theme === 'dark' ? 'light' : 'dark';
       const bg = () => observe(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
       const before = await bg();
-      await click(header('theme'), `html[data-theme="${other}"]`);
+      await command(`Toggle theme`, `html[data-theme="${other}"]`);
       if (await bg() === before) fail('Theme did not change canvas token');
-      await click(header('theme'), `html[data-theme="${theme}"]`);
+      await command(`Toggle theme`, `html[data-theme="${theme}"]`);
     }],
-    ...(phone ? [['safe-area', safeArea]] : []),
-    ['corner', corner], ['settings', settings], ['preferences', preferences], ['palette', palette], ['apps', apps],
+    phone ? ['safe-area', safeArea] : ['native-window', nativeWindow],
+    ['corner', corner], ['settings', settings], ['preferences', preferences], ['palette', palette], ['views', views],
     ...(workspacePrompt === 'unopened' ? [['workspace', workspace]] : []),
     ['things', async () => {
-      await click(floor('things'), '[data-roam-panel] [data-things-row]');
+      await command('Things Views', '[data-roam-panel] [data-things-row]');
       await shot('things');
       await close();
     }],
     ['tour', tour],
     ['checklist', checklist],
+    ...(phone ? [['drawer', async () => {
+      await openAct();
+      await shot('drawer-act');
+      await key('Escape');
+      await absent(drawer);
+      await openAct();
+      await click(floor('close-act'));
+      await absent(drawer);
+    }]] : []),
+    ['restore', async () => {
+      await click(floor('restore'), panel('gui-backup-restore'));
+      await shot('restore');
+      await close();
+    }],
     ['keys', async () => {
-      await click(floor('keys'), `${hub} [data-secret-key-input]`);
+      await openAct();
+      await click(floor('keys'), `${hub} [data-oauth-providers]`);
       await shot('keys');
       await close();
     }],
-    ...[['copilot', 'github-copilot'], ['claude', 'anthropic'], ['chatgpt', 'openai-codex']].map(([id, provider]) => [id, async () => {
-      const sheet = `[data-roam-panel] [data-roam-view][data-roam-provider="${provider}"]`;
-      await click(floor(id), sheet);
-      // Inspect rather than activating: starting OAuth would contact a real provider.
-      const target = await expect(`${sheet} [data-oauth-start="${provider}"][data-oauth-method="oauth"]:focus`);
-      if (target.count !== 1 || target.disabled || !target.hit || (phone && Math.min(target.width, target.height) < 44)) {
-        fail('Unusable provider sign-in', { provider, target });
+    ...['openrouter', 'anthropic', 'openai', 'github-copilot', 'google'].map(provider => [provider, async () => {
+      const row = `[data-home-sign-in="${provider}"]`;
+      await openAct();
+      let ways = [floor(provider)];
+      const several = provider !== 'google';
+      if (several) {
+        await click(floor(provider), `${floor(provider)}[aria-expanded="true"]`);
+        ways = ['oauth', 'apiKey'].map(method => `${row} [data-home-method="${method}"]`);
       }
-      await shot(id);
-      await click(inside('keys'), `${hub}:not([data-roam-provider]) [data-secret-key-input]`);
-      await close();
+      // Inspect rather than activating: the press starts a sign-in with the real provider.
+      for (const way of ways) {
+        const target = await expect(way);
+        if (target.count !== 1 || target.disabled || (phone && Math.min(target.width, target.height) < 44)) fail('Unusable provider sign-in', { provider, way, target });
+      }
+      await shot(provider);
+      if (several) await click(floor(provider), `${floor(provider)}[aria-expanded="false"]`);
+      if (phone) {
+        await click(floor('close-act'));
+        await absent(drawer);
+      }
     }]),
-    ['panes', panes], ['sessions', sessions], ['onboarding-links', onboardingLinks], ['returning', returning],
+    ['command-views', commandViews], ['panes', panes], ['sessions', sessions], ['onboarding-links', onboardingLinks], ['returning', returning],
   ];
   for (const [name, fn] of flows) {
     if (!await scenario(name, fn) && !await scenario(`recover-${name}`, () => load())) return;
   }
 }
 
-async function returning() {
-  await click(floor('dismiss'), homeMode('returning'));
-  await shot('returning');
-  await load('returning');
-  await shot('returning-reload');
-  const start = report.network.length;
-  await click(`${floor('refresh')}:enabled`);
-  await until('Home refresh request', () => report.network.slice(start).some(item => item.path === '/api/providers' && item.status === 200));
-  await expect(`${floor('refresh')}:enabled`);
-  await click(floor('setup'), homeMode('first'));
-  await shot('setup-reopened');
-  for (const kind of ['thing', 'project']) {
-    const rows = `[data-roam-${kind}]`;
-    const more = floor(`more-${kind}s`);
-    const expand = async () => {
-      await expect(`${floor('refresh')}:enabled`);
-      if (await visible(more)) await click(more, `${rows}:nth-child(4 of ${rows})`);
-    };
-    await expand();
-    const count = await observe(sel => document.querySelectorAll(sel).length, rows);
-    if (!count) throw new Error(`No ${kind} launcher`);
-    for (let i = 1; i <= count; i++) {
-      if (i > 1) await expand();
-      const selector = `${rows}:nth-child(${i} of ${rows})`;
-      const item = await observe(sel => document.querySelector(sel).getAttribute('data-roam-thing'), selector);
-      await click(selector, `${coding}, [data-roam-panel]`);
-      if (await visible(panel('p4-gui-things'))) await expect(`[data-things-row="${item}"][aria-current=true]`);
-      if (await visible(panel('gui-chrome-shell.plugins'))) await expect('[data-chrome-plugins-list]');
-      await shot(`${kind}-${i}`);
-      if (await visible('[data-roam-panel]')) await close();
-      else await click(header('home'), homeMode('first'));
-    }
+// The views that only the command palette opens, with the keys a real keyboard sends.
+async function commandViews() {
+  const open = command;
+  await open('Command Menu', '.gcs-palette [role=option]');
+  await shot('command-menu');
+  await close();
+  await open('Workspace & Session Search', '.gcs-search input');
+  await click('[data-gcs-scope="files"]', '[data-gcs-scope="files"]:focus');
+  await shot('search');
+  await close();
+  await open('Keyboard Shortcuts', '[data-gcs-rebind]');
+  await shot('shortcuts');
+  const row = '[data-gcs-key-action]:nth-child(2)';
+  await click(`${row} [data-gcs-rebind]`, '[data-gcs-recording]:focus');
+  // A chord starts with its modifier, and the frame's own Ctrl+K must not take it.
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 2 });
+  await key('k', 2);
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17 });
+  await expect(`${row} [data-gcs-rebind]:focus`);
+  const recorded = await observe(sel => [...document.querySelectorAll(sel)].map(cap => cap.textContent).join('+'), `${row} kbd`);
+  if (recorded !== 'Mod+K') fail('Shortcut not recorded', recorded);
+  await close();
+  await open('Pane Splits', '[data-pane-splits] [data-pane-tab]');
+  await shot('pane-splits');
+  const tab = '[data-pane-splits] [data-pane-tab][aria-selected="false"]';
+  if (await visible(tab)) {
+    const id = await observe(sel => document.querySelector(sel).dataset.paneTab, tab);
+    await click(`[data-pane-tab="${id}"]`, `[data-pane-tab="${id}"]:focus`);
   }
+  if (await visible('[data-pane-divider]')) {
+    const share = () => observe(() => Number(document.querySelector('[data-pane-divider]').getAttribute('aria-valuenow')));
+    for (let i = 0; i < 20 && !(await visible('[data-pane-divider]:focus')); i++) await key('Tab');
+    await expect('[data-pane-divider]:focus');
+    const before = await share();
+    const row = await visible('[data-pane-divider][data-direction="row"]:focus');
+    for (let i = 0; i < 2; i++) await key(row ? 'ArrowRight' : 'ArrowDown');
+    if (await share() !== before + 10) fail('Divider lost the arrow keys', [before, await share()]);
+    // The layout is saved: put the divider back for the next viewport.
+    for (let i = 0; i < 2; i++) await key(row ? 'ArrowLeft' : 'ArrowUp');
+    if (await share() !== before) fail('Divider did not move back', [before, await share()]);
+  }
+  await close();
+}
+
+async function returning() {
+  withModel = true;
+  try {
+    await steadyHome('returning');
+    await load('returning');
+    await shot('returning');
+    await openAct();
+    if (phone) await shot('returning-drawer');
+    await click(floor('defaults'), floor('back') + ':focus');
+    await shot('session-defaults');
+    await click(floor('back'), floor('defaults') + ':focus');
+    await click(floor('keys'), `${hub} [data-oauth-providers]`);
+    await close();
+  } finally {
+    withModel = false;
+  }
+  await load();
 }
 
 try {
@@ -838,10 +1154,12 @@ try {
   for (const id of new Set(report.shots.map(item => item.run))) {
     const clicked = new Set(report.input.filter(item => item.run === id && item.pressed).map(item => item.action));
     const exposed = new Set(report.shots.filter(item => item.run === id).flatMap(item => item.actions));
-    // The native workspace prompt is exercised once across the matrix.
-    const missing = [...exposed].filter(action => action !== 'workspace' && !clicked.has(action));
+    // The native workspace prompt is exercised once across the matrix. Signing out would end the sign-in every run
+    // shares; remote_browser_e2e.mjs presses it. Google has one way to sign in, which its row starts at once.
+    const missing = [...exposed].filter(action => !['workspace', 'sign-out', 'google'].includes(action) && !clicked.has(action));
     if (missing.length) fail('Unexercised actions', { run: id, missing });
   }
+  checkLeftReads();
   if (workspacePrompt !== 'dismissed') fail('Workspace cancellation not observed', workspacePrompt);
   if (!report.network.some(item => item.strictCSP)) fail('No document CSP observed');
 } catch (error) {

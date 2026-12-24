@@ -2,9 +2,9 @@
 // GET/PUT/DELETE /api/backup/settings, GET /api/backup/sessions,
 // GET /api/backup/export, POST /api/backup/import, GET /api/p4/backup/commands.
 
-import { renderRestoreCard } from "./backup-restore-card.ts";
+import { renderRestoreCard, type BackupImported } from "./backup-restore-card.ts";
 import { backupMessages } from "./messages.ts";
-import { btn, el, errorMessageOf, formatTimestamp, inputEl, isAuthDeniedError, replaceAll, selectEl, type ShellLike } from "./types.ts";
+import { btn, el, errorMessageOf, formatTimestamp, inputEl, isAuthDeniedError, keepFocus, replaceAll, selectEl, type ShellLike } from "./types.ts";
 
 interface BackupSettingsSnapshot {
   workspace?: string;
@@ -37,11 +37,16 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
   let sessionStateFilter = "synced";
   let machineInput = "";
   let folderInput = "";
+  let edited = false; // the target's fields hold what the person typed, not what is stored
   let loading = false;
+  let saving = false;
+  // Counts loads and changes: an answer from before the latest one is out of date.
+  let revision = 0;
   let error = "";
   let denied = false;
   let disposed = false;
   let restoreDispose: (() => void) | null = null;
+  let restoreOwner: boolean | undefined;
 
   const isOwner = () => shell.getState?.()?.isOwner !== false;
   const workspace = () => String(shell.getState?.()?.activeWorkspace || "").trim();
@@ -61,10 +66,11 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
   root.append(bar, restoreHost, settingsHost, sessionsHost, cmdHost);
   replaceAll(container, root);
 
-  const load = async () => {
+  const load = async (keepError = false) => {
     if (!shell.apiFetch) return;
+    const mine = ++revision;
     loading = true;
-    error = "";
+    if (!keepError) error = "";
     denied = false;
     paint();
     const ws = workspace();
@@ -88,16 +94,16 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
           return null;
         }),
       ]);
-      if (disposed) return;
+      if (disposed || mine !== revision) return;
       settings = sRes;
       sessions = sessRes?.rows ?? [];
       commands = cRes;
-      if (settings?.target?.settings) {
+      if (settings?.target?.settings && !edited) {
         machineInput = settings.target.settings.machine || machineInput;
         folderInput = settings.target.settings.path || folderInput;
       }
     } catch (err) {
-      if (disposed) return;
+      if (disposed || mine !== revision) return;
       denied = isAuthDeniedError(err);
       if (denied) {
         settings = null;
@@ -106,41 +112,60 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
       }
       error = denied ? backupMessages.denied : errorMessageOf(err, backupMessages.noBackupSettings);
     } finally {
-      if (!disposed) {
+      if (!disposed && mine === revision) {
         loading = false;
         paint();
       }
     }
   };
 
-  const updateEnabled = async (enabled: boolean) => {
-    if (!shell.apiFetch) return;
+  // Runs one change of the settings at a time. A load it overtook read them too early, so it runs again.
+  const change = async (fallback: string, request: () => Promise<BackupSettingsSnapshot>, done?: () => void) => {
+    if (saving) return;
+    saving = true;
+    revision++;
+    paint();
     try {
-      const res = await shell.apiFetch<BackupSettingsSnapshot>("/api/backup/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace: workspace(), enabled }),
-      });
+      const res = await request();
+      if (disposed) return;
       settings = res;
-      paint();
+      error = "";
+      done?.();
     } catch (err) {
-      if (isAuthDeniedError(err)) {
-        denied = true;
+      if (disposed) return;
+      denied = isAuthDeniedError(err);
+      if (denied) {
         settings = null;
         sessions = [];
         commands = null;
-        error = backupMessages.denied;
-      } else {
-        error = errorMessageOf(err, "Failed to update backup setting.");
       }
-      paint();
+      error = denied ? backupMessages.denied : errorMessageOf(err, fallback);
+    } finally {
+      saving = false;
+      if (!disposed) {
+        if (loading && !denied) void load(true);
+        else {
+          loading = false;
+          paint();
+        }
+      }
     }
+  };
+
+  const updateEnabled = async (enabled: boolean) => {
+    if (!shell.apiFetch) return;
+    await change("Failed to update backup setting.", () =>
+      shell.apiFetch!<BackupSettingsSnapshot>("/api/backup/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspace: workspace(), enabled }),
+      }));
   };
 
   const saveTarget = async () => {
     if (!shell.apiFetch || !machineInput.trim() || !folderInput.trim()) return;
-    try {
-      const res = await shell.apiFetch<BackupSettingsSnapshot>("/api/backup/settings", {
+    await change("Failed to save backup target.", () =>
+      shell.apiFetch!<BackupSettingsSnapshot>("/api/backup/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -148,48 +173,23 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
           machine: machineInput.trim(),
           folder: folderInput.trim(),
         }),
-      });
-      settings = res;
-      error = "";
-      paint();
-    } catch (err) {
-      if (isAuthDeniedError(err)) {
-        denied = true;
-        settings = null;
-        sessions = [];
-        commands = null;
-        error = backupMessages.denied;
-      } else {
-        error = errorMessageOf(err, "Failed to save backup target.");
-      }
-      paint();
-    }
+      }), () => {
+      edited = false;
+    });
   };
 
   const clearTarget = async () => {
     if (!shell.apiFetch) return;
     const ws = workspace();
-    try {
-      const res = await shell.apiFetch<BackupSettingsSnapshot>(
+    await change("Failed to clear backup target.", () =>
+      shell.apiFetch!<BackupSettingsSnapshot>(
         `/api/backup/settings${ws ? `?workspace=${encodeURIComponent(ws)}` : ""}`,
         { method: "DELETE" },
-      );
-      settings = res;
+      ), () => {
       machineInput = "";
       folderInput = "";
-      paint();
-    } catch (err) {
-      if (isAuthDeniedError(err)) {
-        denied = true;
-        settings = null;
-        sessions = [];
-        commands = null;
-        error = backupMessages.denied;
-      } else {
-        error = errorMessageOf(err, "Failed to clear backup target.");
-      }
-      paint();
-    }
+      edited = false;
+    });
   };
 
   const exportBundle = async (): Promise<string> => {
@@ -205,18 +205,20 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
 
   const importBundle = async (rawJson: string) => {
     if (!shell.apiFetch) throw new Error("Shell API unavailable.");
-    return await shell.apiFetch<{ ok: boolean; importedKeys?: string[] }>("/api/backup/import", {
+    return await shell.apiFetch<BackupImported>("/api/backup/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: rawJson,
     });
   };
 
-  const paint = () => {
-    restoreDispose?.();
-    restoreDispose = null;
-
+  const paint = keepFocus(root, [
+    "data-backup-machine", "data-backup-folder", "data-backup-enabled-toggle", "data-backup-save-target",
+    "data-backup-clear-target", "data-backup-state-filter",
+  ], () => {
     if (denied) {
+      restoreDispose?.();
+      restoreDispose = null;
       const deniedEl = el("p", "pmsb-error", error || backupMessages.denied);
       deniedEl.setAttribute("role", "alert");
       replaceAll(restoreHost, deniedEl);
@@ -226,23 +228,30 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
       return;
     }
 
-    restoreDispose = renderRestoreCard(restoreHost, {
-      isOwner: isOwner(),
-      onExport: exportBundle,
-      onImport: importBundle,
-    });
+    // The card holds a pasted bundle, its preview and a running import, so it stays through a refresh.
+    if (!restoreDispose || restoreOwner !== isOwner()) {
+      restoreDispose?.();
+      restoreOwner = isOwner();
+      restoreDispose = renderRestoreCard(restoreHost, {
+        isOwner: restoreOwner,
+        onExport: exportBundle,
+        onImport: importBundle,
+      });
+    }
 
-    if (error) {
-      replaceAll(settingsHost, el("p", "pmsb-error", error));
-    } else if (!settings) {
-      replaceAll(settingsHost, el("p", "pmsb-note", loading ? "Loading…" : backupMessages.noBackupSettings));
+    const errorEl = error ? el("p", "pmsb-error", error) : null;
+    errorEl?.setAttribute("role", "alert");
+    errorEl?.setAttribute("data-backup-error", "");
+    if (!settings) {
+      replaceAll(settingsHost, errorEl ?? el("p", "pmsb-note", loading ? "Loading…" : backupMessages.noBackupSettings));
     } else {
       const canManage = settings.canManage !== false;
       const toggleRow = el("label", "pmsb-switch-row");
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.checked = Boolean(settings.enabled);
-      cb.disabled = !canManage;
+      // Nothing uploads yet, so it can only be turned off, as upstream has it.
+      cb.disabled = !canManage || saving || !settings.enabled;
       cb.setAttribute("data-backup-enabled-toggle", "");
       cb.addEventListener("change", () => void updateEnabled(cb.checked));
       toggleRow.append(el("span", "pmsb-label", backupMessages.enabled), cb);
@@ -254,6 +263,7 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
       });
       mIn.addEventListener("input", () => {
         machineInput = mIn.value;
+        edited = true;
       });
       const fIn = inputEl("text", "pmsb-input", folderInput, {
         placeholder: "/path/to/backup",
@@ -262,21 +272,24 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
       });
       fIn.addEventListener("input", () => {
         folderInput = fIn.value;
+        edited = true;
       });
       const row = el("div", "pmsb-actions");
       row.append(
         btn(backupMessages.chooseTarget, "pmsb-btn pmsb-btn-primary", () => void saveTarget(), {
-          disabled: !canManage,
+          disabled: !canManage || saving,
           attrs: { "data-backup-save-target": "" },
         }),
         btn(backupMessages.clear, "pmsb-btn", () => void clearTarget(), {
-          disabled: !canManage,
+          disabled: !canManage || saving,
           attrs: { "data-backup-clear-target": "" },
         }),
       );
       const policyNote = el("p", "pmsb-muted", backupMessages.placedPathNote);
       policyNote.setAttribute("data-backup-policy-note", "");
       const placedNodes: Node[] = [el("h4", "pmsb-heading", backupMessages.where), toggleRow];
+      if (!settings.enabled) placedNodes.push(el("p", "pmsb-muted", backupMessages.enabledSoon));
+      if (errorEl) placedNodes.unshift(errorEl);
       if (settings.target?.settings?.path) {
         const placed = el(
           "p",
@@ -332,7 +345,7 @@ export function mountBackupPanel(container: HTMLElement, shell: ShellLike): () =
       replaceAll(cmdHost);
       cmdHost.hidden = true;
     }
-  };
+  });
 
   paint();
   void load();

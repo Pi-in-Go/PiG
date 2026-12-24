@@ -1689,8 +1689,6 @@ registerThingMakeStep("p4.notes.notes", (container, ctx) => {
 });
 
 const NOTES_STORAGE_KEY = "pig-roam.notes.v2";
-const LEGACY_V1_KEY = "piggy.notes.v1";
-const LEGACY_SCRATCHPAD_KEY = "piggy.notes.scratchpad";
 
 interface NoteDoc {
 	id: string;
@@ -1742,44 +1740,8 @@ function loadNotesState(): NotesState {
 		}
 	} catch {}
 
-	const migrated: NoteDoc[] = [];
-
-	// Auto-migrate legacy scratchpad string into a "Scratchpad" note.
-	try {
-		const legacyScratch = localStorage.getItem(LEGACY_SCRATCHPAD_KEY);
-		if (legacyScratch && legacyScratch.trim()) {
-			migrated.push(createDefaultNote("Scratchpad", legacyScratch));
-		}
-	} catch {}
-
-	// Auto-migrate legacy piggy.notes.v1 array entries.
-	try {
-		const legacyV1 = localStorage.getItem(LEGACY_V1_KEY);
-		if (legacyV1) {
-			const parsed = JSON.parse(legacyV1);
-			if (Array.isArray(parsed)) {
-				let idx = 1;
-				for (const item of parsed) {
-					if (!item || typeof item.text !== "string") continue;
-					const firstLine = item.text.split(/\r?\n/)[0]?.trim() || "";
-					const title = firstLine ? firstLine.slice(0, 32) : "Note " + idx;
-					migrated.push({
-						id: typeof item.id === "string" && item.id ? item.id : makeNoteId(),
-						title,
-						body: item.text,
-						updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : Date.now(),
-					});
-					idx++;
-				}
-			}
-		}
-	} catch {}
-
-	if (migrated.length === 0) {
-		migrated.push(createDefaultNote("Scratchpad", ""));
-	}
-
-	const state: NotesState = { activeId: migrated[0].id, notes: migrated };
+	const note = createDefaultNote("Scratchpad", "");
+	const state: NotesState = { activeId: note.id, notes: [note] };
 	saveNotesState(state);
 	return state;
 }
@@ -2284,6 +2246,7 @@ interface HostBridgeRegion {
 interface HostBridgeValues {
 	readonly insets: { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
 	readonly titlebarArea: Rect;
+	readonly titlebarAreaInsetRight?: number;
 	readonly regions: readonly HostBridgeRegion[];
 	readonly linkBase?: string;
 }
@@ -2366,10 +2329,11 @@ function isValuesObj(v: unknown): v is HostBridgeValues {
 	if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
 	const obj = v as Record<string, unknown>;
 	const keys = Object.keys(obj);
-	if (keys.length < 3 || keys.length > 4) return false;
+	if (keys.length < 3 || keys.length > 5) return false;
 	for (const k of keys) {
-		if (k !== "insets" && k !== "titlebarArea" && k !== "regions" && k !== "linkBase") return false;
+		if (k !== "insets" && k !== "titlebarArea" && k !== "titlebarAreaInsetRight" && k !== "regions" && k !== "linkBase") return false;
 	}
+	if (obj.titlebarAreaInsetRight !== undefined && !isLength(obj.titlebarAreaInsetRight)) return false;
 	if (typeof obj.insets !== "object" || obj.insets === null || Array.isArray(obj.insets)) return false;
 	const ins = obj.insets as Record<string, unknown>;
 	if (Object.keys(ins).length !== 4 || !isLength(ins.top) || !isLength(ins.right) || !isLength(ins.bottom) || !isLength(ins.left)) return false;
@@ -2682,9 +2646,8 @@ function readSafeAreaInsets(): SafeAreaInsets {
 	const insets: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 	const w = window as unknown as {
 		__PIG_ROAM_SAFE_AREA__?: Partial<SafeAreaInsets>;
-		__PIGGY_SAFE_AREA__?: Partial<SafeAreaInsets>;
 	};
-	const src = w.__PIG_ROAM_SAFE_AREA__ || w.__PIGGY_SAFE_AREA__;
+	const src = w.__PIG_ROAM_SAFE_AREA__;
 	if (src) {
 		insets.top = Number(src.top) || 0;
 		insets.right = Number(src.right) || 0;
@@ -2728,7 +2691,10 @@ export default defineFacet(() => {
 		root.style.setProperty("--safe-area-inset-left", values.insets.left + "px");
 		root.style.setProperty("--titlebar-area-x", values.titlebarArea.x + "px");
 		root.style.setProperty("--titlebar-area-y", values.titlebarArea.y + "px");
-		root.style.setProperty("--titlebar-area-width", values.titlebarArea.width + "px");
+		// From the window's own width where the host says what stands at its right: a resize needs no answer first.
+		root.style.setProperty("--titlebar-area-width", values.titlebarAreaInsetRight === undefined
+			? values.titlebarArea.width + "px"
+			: "calc(100vw - " + values.titlebarArea.x + "px - " + values.titlebarAreaInsetRight + "px)");
 		root.style.setProperty("--titlebar-area-height", values.titlebarArea.height + "px");
 		const base = values.linkBase !== undefined && origin !== undefined ? checkedLinkBase(values.linkBase, origin) : null;
 		root.dataset.hostLinkBase = base ?? "";
@@ -2769,10 +2735,12 @@ export default defineFacet(() => {
 	let rendered = false;
 	let bridgeCaps = new Set<string>();
 	let lastRouteKey: string | undefined;
-	let toldAppearance: Appearance = (() => {
-		const st = sh && typeof sh.getState === "function" ? sh.getState() : null;
-		return st?.theme === "light" || st?.theme === "dark" ? st.theme : "system";
-	})();
+	// What the person chose, not what the page shows: a host told "dark" for a dark system would stop following it.
+	const chosenAppearance = (): Appearance => {
+		const chosen = document.documentElement.dataset.colorScheme;
+		return chosen === "light" || chosen === "dark" ? chosen : "system";
+	};
+	let toldAppearance: Appearance = chosenAppearance();
 	let currentAppearance: Appearance = toldAppearance;
 	const controls = new TitlebarControls((ask, control) => {
 		transport?.send({ kind: "pointer", version: VERSION, sequence: bridgeSeq, ask, control });
@@ -2932,7 +2900,7 @@ export default defineFacet(() => {
 		unsub = sh.subscribe((nextState) => {
 			syncTitle();
 			reportRoute("push");
-			const nextApp: Appearance = nextState?.theme === "light" || nextState?.theme === "dark" ? nextState.theme : "system";
+			const nextApp = chosenAppearance();
 			if (nextApp !== currentAppearance) {
 				currentAppearance = nextApp;
 				if (transport && visitState !== "waiting" && currentAppearance !== toldAppearance) {
@@ -2948,7 +2916,7 @@ export default defineFacet(() => {
 		{ label: "Single-Instance Lock", detail: "Focus existing window & forward args", active: isDesktopHost },
 		{ label: "Native Menu Bar", detail: "File, Edit, View, Window shortcuts", active: isDesktopHost },
 		{ label: "System Tray", detail: "Quick switch & quit menu bar item", active: isDesktopHost },
-		{ label: "pig:// Deep Links", detail: "home, coding, admin, session, durable", active: isDesktopHost },
+		{ label: "pig-roam:// Deep Links", detail: "home, coding, admin, session, durable", active: isDesktopHost },
 	];
 
 	const unregView = registerView({
@@ -3016,7 +2984,7 @@ export default defineFacet(() => {
 
 			const testBtn = document.createElement("button");
 			testBtn.type = "button";
-			testBtn.textContent = "Test pig://admin/secrets";
+			testBtn.textContent = "Test pig-roam://admin/secrets";
 			testBtn.style.cssText =
 				"background:var(--bg);color:var(--text);border:1px solid var(--border);" +
 				"border-radius:7px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;text-align:left;";
@@ -3026,9 +2994,9 @@ export default defineFacet(() => {
 			statusEl.style.cssText = "font-size:11px;color:var(--text-muted);";
 
 			testBtn.onclick = () => {
-				const detail = { url: "pig://admin/secrets", route: "admin", tab: "secrets" };
+				const detail = { url: "pig-roam://admin/secrets", route: "admin", tab: "secrets" };
 				window.dispatchEvent(new CustomEvent("pig-roam:deeplink", { detail }));
-				statusEl.textContent = "Dispatched pig://admin/secrets";
+				statusEl.textContent = "Dispatched pig-roam://admin/secrets";
 			};
 
 			actions.append(testBtn, statusEl);

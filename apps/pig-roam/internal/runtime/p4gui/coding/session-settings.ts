@@ -69,6 +69,9 @@ export function createSessionSettingsStore(
   let models: DiscoveredModelOption[] = [];
   let mcpServers: MCPServerInfo[] = [];
   let busyServerId: string | null = null;
+  /** The read under way, and how many changes were saved here: a read asked before one is asked again. */
+  let reading = 0;
+  let changes = 0;
   let disposed = false;
 
   const notify = () => {
@@ -85,7 +88,27 @@ export function createSessionSettingsStore(
     loading = false;
     saving = false;
     busyServerId = null;
+    reading += 1;
     notify();
+  };
+
+  // The agent connects to the servers when it works, so whether they answer is asked for apart from the list.
+  const checkMCPServers = async (): Promise<void> => {
+    if (!mcpServers.some((s) => s.enabled && s.status === "unchecked")) return;
+    const read = reading;
+    const before = changes;
+    try {
+      const res = await shell.apiFetch!<{ servers?: MCPServerInfo[] }>("/api/mcp/servers/check", {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify(cwd ? { cwd } : {}),
+      });
+      if (read !== reading || before !== changes || disposed || !Array.isArray(res?.servers)) return;
+      mcpServers = [...res.servers];
+      notify();
+    } catch {
+      // They stay as they are listed: not checked.
+    }
   };
 
   const load = async (): Promise<void> => {
@@ -96,6 +119,8 @@ export function createSessionSettingsStore(
       return;
     }
 
+    const read = ++reading;
+    const before = changes;
     loading = true;
     error = null;
     statusMessage = null;
@@ -113,6 +138,8 @@ export function createSessionSettingsStore(
         shell.apiFetch<SessionDefaultsResponse>(defaultsPath),
         shell.apiFetch<{ servers?: MCPServerInfo[] }>(mcpPath),
       ]);
+      if (read !== reading || disposed) return;
+      if (before !== changes) return load();
 
       authDenied = false;
       defaultsSnap = defRes && typeof defRes === "object" ? defRes : null;
@@ -120,7 +147,9 @@ export function createSessionSettingsStore(
       mcpServers = Array.isArray(mcpRes?.servers) ? [...mcpRes.servers] : [];
       loading = false;
       notify();
+      void checkMCPServers();
     } catch (err) {
+      if (read !== reading || disposed) return;
       if (isAuthRefusal(err)) {
         failClosed(err);
         return;
@@ -132,7 +161,7 @@ export function createSessionSettingsStore(
   };
 
   const saveDefaults = async (patch: SessionDefaultsPatchPayload): Promise<void> => {
-    if (authDenied || !defaultsSnap?.thing || typeof shell.apiFetch !== "function") return;
+    if (authDenied || saving || !defaultsSnap?.thing || typeof shell.apiFetch !== "function") return;
     saving = true;
     error = null;
     statusMessage = null;
@@ -156,6 +185,7 @@ export function createSessionSettingsStore(
         defaultsSnap = { ...updated, models: updated.models ?? models };
       }
       saving = false;
+      changes += 1;
       statusMessage = MSG.sessionDefaultsSaved;
       notify();
     } catch (err) {
@@ -170,7 +200,7 @@ export function createSessionSettingsStore(
   };
 
   const createDefaults = async (name: string, defaults: SessionDefaultsValue): Promise<void> => {
-    if (authDenied || typeof shell.apiFetch !== "function") return;
+    if (authDenied || saving || typeof shell.apiFetch !== "function") return;
     saving = true;
     error = null;
     statusMessage = null;
@@ -195,6 +225,7 @@ export function createSessionSettingsStore(
         defaultsSnap = { ...created, models: created.models ?? models };
       }
       saving = false;
+      changes += 1;
       statusMessage = MSG.sessionDefaultsSaved;
       notify();
     } catch (err) {
@@ -209,7 +240,7 @@ export function createSessionSettingsStore(
   };
 
   const toggleMCPServer = async (server: MCPServerInfo, enabled: boolean): Promise<void> => {
-    if (authDenied || typeof shell.apiFetch !== "function") return;
+    if (authDenied || busyServerId !== null || typeof shell.apiFetch !== "function") return;
     busyServerId = server.id;
     error = null;
     statusMessage = null;
@@ -234,7 +265,9 @@ export function createSessionSettingsStore(
         mcpServers = mcpServers.map((s) => (s.id === server.id ? { ...s, enabled } : s));
       }
       busyServerId = null;
+      changes += 1;
       notify();
+      void checkMCPServers();
     } catch (err) {
       if (isAuthRefusal(err)) {
         failClosed(err);
@@ -289,6 +322,37 @@ export interface SessionSettingsViewOptions {
   onOpenThing?: (thing: SessionSettingsThingItem) => void;
   onShare?: () => void;
   onClose?: () => void;
+}
+
+const DEFAULTS_FIELDS = [
+  "provider",
+  "model",
+  "thinking",
+  "machine",
+  "folder",
+  "name",
+] as const;
+
+/** The defaults each drawn form was filled from. */
+const filledFrom = new WeakMap<HTMLElement, SessionDefaultsResponse | null>();
+
+/**
+ * Copies what was typed in form `prev` into `next`, both drawn from the same stored defaults: a save that failed, or a
+ * server switched below, leaves the typed values. New defaults from the server show as they are.
+ */
+export function carryDefaultsForm(prev: HTMLElement | undefined, next: HTMLElement, store: SessionSettingsStore): void {
+  const snap = store.getState().defaultsSnap;
+  filledFrom.set(next, snap);
+  if (!prev || !snap || filledFrom.get(prev) !== snap) return;
+  for (const field of DEFAULTS_FIELDS) {
+    const selector = `[data-coding-defaults-${field}]`;
+    const from = prev.querySelector<HTMLInputElement>(selector);
+    const to = next.querySelector<HTMLInputElement>(selector);
+    if (from && to) to.value = from.value;
+  }
+  const shared = prev.querySelector<HTMLInputElement>("[data-coding-defaults-shared]");
+  const sharedNow = next.querySelector<HTMLInputElement>("[data-coding-defaults-shared]");
+  if (shared && sharedNow) sharedNow.checked = shared.checked;
 }
 
 export function renderSessionSettings(opts: SessionSettingsViewOptions): HTMLElement {
@@ -572,7 +636,7 @@ export function renderSessionSettings(opts: SessionSettingsViewOptions): HTMLEle
     mcpSection.appendChild(el("div", { className: "pgc-muted", text: MSG.sessionMCPNone }));
   } else {
     for (const srv of st.mcpServers) {
-      const busy = st.busyServerId === srv.id;
+      const known = srv.enabled && srv.status ? MSG.sessionMCPStatus[srv.status] : undefined;
       const row = el("div", {
         className: "pgc-settings-row pgc-settings-toggle",
         dataset: { codingMcpRow: srv.id },
@@ -586,17 +650,18 @@ export function renderSessionSettings(opts: SessionSettingsViewOptions): HTMLEle
               el("span", { className: "pgc-settings-label", text: srv.name || srv.id }),
               el("span", { className: "pgc-badge", text: srv.scope }),
               el("span", { className: "pgc-badge", text: srv.transport }),
-              srv.connected ? el("span", { className: "pgc-badge", text: MSG.sessionMCPConnected }) : null,
+              known ? el("span", { className: "pgc-badge", text: known, dataset: { codingMcpStatus: srv.status! } }) : null,
             ],
           }),
           srv.source ? el("div", { className: "pgc-muted", text: srv.source }) : null,
+          known && srv.problem ? el("div", { className: "pgc-muted", text: srv.problem }) : null,
         ],
       });
       const toggle = el("input", {
         attrs: {
           type: "checkbox",
           "aria-label": `${srv.name || srv.id} ${srv.enabled ? MSG.sessionMCPEnabled : MSG.sessionMCPDisabled}`,
-          ...(st.authDenied || busy ? { disabled: true } : {}),
+          ...(st.authDenied || st.busyServerId !== null ? { disabled: true } : {}),
         },
         dataset: { codingMcpToggle: srv.id },
       });

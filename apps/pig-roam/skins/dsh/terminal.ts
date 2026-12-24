@@ -4,7 +4,7 @@
 // Redirects xterm's 3 internal <style> elements into constructable CSSStyleSheet via
 // document.adoptedStyleSheets so it runs with 0 CSP violations under strict style-src 'self'.
 
-import type { PiggyShell } from "@pig-roam/app/v1/web";
+import type { PiGRoamShell } from "@pig-roam/app/v1/web";
 
 interface XtermTerminal {
   loadAddon(addon: unknown): void;
@@ -48,13 +48,13 @@ const sessions = new Map<string, LiveTerminalSession>();
 let xtermModPromise: Promise<XtermModules> | null = null;
 let xtermCssLoaded = false;
 
-function assetUrl(shell: PiggyShell, rel: string): string {
+function assetUrl(shell: PiGRoamShell, rel: string): string {
   return typeof shell.pluginAssetUrl === "function"
     ? shell.pluginAssetUrl("@pig-roam/skin-dsh", rel)
     : `/plugins/@pig-roam/skin-dsh/assets/${rel}`;
 }
 
-function ensureXtermCss(shell: PiggyShell): void {
+function ensureXtermCss(shell: PiGRoamShell): void {
   if (xtermCssLoaded || typeof document === "undefined") return;
   xtermCssLoaded = true;
   const href = assetUrl(shell, "xterm.css");
@@ -92,7 +92,7 @@ function loadScriptOnce(src: string): Promise<void> {
   return promise;
 }
 
-function loadXtermModules(shell: PiggyShell): Promise<XtermModules> {
+function loadXtermModules(shell: PiGRoamShell): Promise<XtermModules> {
   if (!xtermModPromise) {
     ensureXtermCss(shell);
     const xtermUrl = assetUrl(shell, "xterm.js");
@@ -172,7 +172,7 @@ function buildXtermTheme(theme: "dark" | "light"): Record<string, string> {
 export function mountTerminalTab(
   hostEl: HTMLElement,
   tabId: string,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   theme: "dark" | "light",
   cwd?: string
 ): void {
@@ -342,7 +342,7 @@ export function mountTerminalTab(
   })();
 }
 
-export function disposeTerminalTab(tabId: string, shell: PiggyShell): void {
+export function disposeTerminalTab(tabId: string, shell: PiGRoamShell): void {
   const sess = sessions.get(tabId);
   if (!sess) return;
   sess.disposed = true;
@@ -368,7 +368,7 @@ export function disposeTerminalTab(tabId: string, shell: PiggyShell): void {
   }
 }
 
-export function disposeAllTerminals(shell: PiggyShell): void {
+export function disposeAllTerminals(shell: PiGRoamShell): void {
   for (const tabId of [...sessions.keys()]) {
     disposeTerminalTab(tabId, shell);
   }

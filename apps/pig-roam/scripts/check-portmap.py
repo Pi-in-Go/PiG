@@ -16,21 +16,35 @@ import sys
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT_MAP_PATH = os.path.join(REPO_ROOT, "docs", "parity", "PORT_MAP.md")
 BASELINE_PATH = os.path.join(REPO_ROOT, "docs", "parity", "ported-baseline.txt")
+UNPROVEN_BASELINE_PATH = os.path.join(REPO_ROOT, "docs", "parity", "portmap-unproven-baseline.txt")
 INVENTORY_DIR = os.path.join(REPO_ROOT, "docs", "parity", "inventory")
 PROOF_DIR = os.path.join(REPO_ROOT, "proof")
 
 UPSTREAM_URL = "https://github.com/earendil-works/pi"
 UPSTREAM_COMMIT = "23b38e60d3506a7fefc2b31db65e680f4d7a8350"
 UPSTREAM_VERSION = "1.10.0"
+MIN_ROWS = 1193
 
 P4_ROW_RE = re.compile(
     r"^\|\s*`(apps/p4/[^`]+)`\s*\|\s*([^|]+?)\s*\|\s*(✅|🟡|⬜|n/a)\s*\|$"
 )
+# Match declarations, not mentions, commented-out code or examples embedded
+# in strings. Go raw strings do not use JS template literal escaping.
+COMMENTS_AND_QUOTES = r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
+GO_LITERALS = re.compile(COMMENTS_AND_QUOTES + r"|`[^`]*`", re.S)
+JS_LITERALS = re.compile(COMMENTS_AND_QUOTES + r"|`(?:\\.|[^`\\])*`", re.S)
 GO_DECL_RE = re.compile(
-    r"^(?:func\s+(?:\([^)]+\)\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[[^\]]+\])?\s*\(|type\s+([A-Za-z_][A-Za-z0-9_]*)\b|const\s+([A-Za-z_][A-Za-z0-9_]*)\b|var\s+([A-Za-z_][A-Za-z0-9_]*)\b)",
+    r"^(?:func\s+(?:\([^)]+\)\s*)?(\w+)\s*(?:\[[^\]]+\])?\s*\(|(?:type|const|var)\s+(\w+)\b)",
     re.M,
 )
-GO_TEST_RE = re.compile(r"^func\s+(Test[A-Za-z0-9_]+)\s*\(", re.M)
+GO_TEST_RE = re.compile(
+    r"^func\s+(Test[A-Z0-9_]\w*)\s*\(\s*(?:\w+\s*)?\*\s*testing\s*\.\s*T\s*,?\s*\)\s*\{",
+    re.M,
+)
+JS_DECL_RE = re.compile(
+    r"^[ \t]*(?:export\s+)?(?:async\s+)?(function|class|const|let|var)\s+([\w$]+)",
+    re.M,
+)
 
 
 def check_inline_styles() -> list[str]:
@@ -51,7 +65,7 @@ def check_inventory_jsonl() -> list[str]:
     seen_ids: dict[str, str] = {}
     for path in sorted(glob.glob(os.path.join(INVENTORY_DIR, "*.jsonl"))):
         base = os.path.basename(path)
-        if base.startswith("port-Piggy"):
+        if base.startswith("port-"):
             errors.append(f"stale overlay file must not exist: docs/parity/inventory/{base}")
             continue
         with open(path, "r", encoding="utf-8") as fh:
@@ -70,14 +84,6 @@ def check_inventory_jsonl() -> list[str]:
     return errors
 
 
-# Legacy path aliases for renamed cmd/ directories referenced by the frozen
-# docs/parity/PORT_MAP.md ledger.
-TARGET_PATH_ALIASES: tuple[tuple[str, str], ...] = (
-    ("cmd/piggy-desktop/", "cmd/pig-roam-desktop/"),
-    ("cmd/piggy/", "cmd/pig-roam/"),
-)
-
-
 def parse_target_paths(raw_target: str) -> tuple[list[str], list[str]]:
     targets: list[str] = []
     errors: list[str] = []
@@ -90,15 +96,6 @@ def parse_target_paths(raw_target: str) -> tuple[list[str], list[str]]:
             continue
         resolved = token
         full = os.path.normpath(os.path.join(REPO_ROOT, resolved))
-        if not os.path.isfile(full):
-            for old_prefix, new_prefix in TARGET_PATH_ALIASES:
-                if token.startswith(old_prefix):
-                    candidate = new_prefix + token.removeprefix(old_prefix)
-                    cand_full = os.path.normpath(os.path.join(REPO_ROOT, candidate))
-                    if cand_full.startswith(REPO_ROOT + os.sep) and os.path.isfile(cand_full):
-                        resolved = candidate
-                        full = cand_full
-                        break
         if not full.startswith(REPO_ROOT + os.sep) or not os.path.isfile(full):
             errors.append(f"missing target file: {token}")
             continue
@@ -106,77 +103,180 @@ def parse_target_paths(raw_target: str) -> tuple[list[str], list[str]]:
     return targets, errors
 
 
-GO_GROUPED_DECL_RE = re.compile(
-    r"^(?:const|var)\s*\((.*?)\n\)",
-    re.M | re.S,
-)
-GO_GROUPED_IDENT_RE = re.compile(r"^\s+([A-Za-z_][A-Za-z0-9_]*)\b", re.M)
-
-
-def first_go_symbol(rel_path: str) -> str | None:
-    full = os.path.join(REPO_ROOT, rel_path)
-    with open(full, "r", encoding="utf-8") as fh:
-        src = fh.read()
-    for m in GO_DECL_RE.finditer(src):
-        sym = m.group(1) or m.group(2) or m.group(3) or m.group(4)
-        if sym and sym != "init":
-            return sym
-    for gm in GO_GROUPED_DECL_RE.finditer(src):
-        for im in GO_GROUPED_IDENT_RE.finditer(gm.group(1)):
-            sym = im.group(1)
-            if sym and sym != "_":
-                return sym
-    return None
-
-
-def find_package_tests(pkg_dir: str, cache: dict[str, list[tuple[str, str]]]) -> list[tuple[str, str]]:
-    if pkg_dir in cache:
-        return cache[pkg_dir]
-    tests: list[tuple[str, str]] = []
-    full_dir = os.path.join(REPO_ROOT, pkg_dir)
-    for tf in sorted(glob.glob(os.path.join(full_dir, "*_test.go"))):
-        rel_tf = os.path.relpath(tf, REPO_ROOT).replace(os.sep, "/")
-        with open(tf, "r", encoding="utf-8") as fh:
-            for m in GO_TEST_RE.finditer(fh.read()):
-                tests.append((rel_tf, m.group(1)))
-    cache[pkg_dir] = tests
-    return tests
-
-
-# Several upstream helpers share a browser module. Cite the implementation
-# token and its corresponding server boundary rather than an arbitrary test
-# in the server package. Browser behavior is exercised by the Chromium job.
-TERMINAL_PROOFS = {
-    "contract.web.ts": ("TerminalsPane", "handleClassicJS", "TestFallbackIndexSecurityHeaders"),
-    "keyboard-input.ts": ("typedChange", "encodeEdit", "TestTerminalCellEdits"),
-    "list-width.ts": ("bindListWidth", "resizeBoth", "TestTerminalCellStream"),
-    "pane-controls.ts": ("bindPane", "handleTerminalSubroute", "TestTerminalPTYLifecycle"),
-    "pointer-input.ts": ("function mouse", "EncodeMouse", "TestGhosttyMouseReports"),
-    "row-drawing.ts": ("drawRow", "cellFrame", "TestTerminalCellStream"),
-    "screen.ts": ("class Screen", "cellFrame", "TestTerminalCellStream"),
-    "selection-hold.ts": ("function selected", "cellInput", "TestTerminalCellStream"),
-    "session-location.ts": ("sessionWhere", "resolveTerminalCWD", "TestTerminalPTYLifecycle"),
+# Explicit implementation and regression references, keyed by the exact ledger
+# path. Browser helpers cite both the binding and the tested server boundary;
+# browser behavior itself is exercised by the Chromium job.
+PROOFS = {
+    "apps/p4/plugins/files/attachments.ts": (
+        ("internal/files/attachments.go", "AttachTarget"),
+        ("internal/files/attachments.go", "AttachedName"),
+        ("internal/files/expansion_folders_uploads_test.go", "TestAttachmentsAndTransfersAndUploads"),
+    ),
+    "apps/p4/plugins/files/folders.ts": (
+        ("internal/files/folders.go", "NewFoldersStore"),
+        ("internal/files/expansion_folders_uploads_test.go", "TestStartTransferAndFoldersAndUploadManager"),
+    ),
+    "apps/p4/plugins/files/uploads.ts": (
+        ("internal/files/uploads.go", "NewUploadManager"),
+        ("internal/files/expansion_folders_uploads_test.go", "TestStartTransferAndFoldersAndUploadManager"),
+    ),
+    "apps/p4/plugins/files/viewer-load.ts": (
+        ("internal/files/viewer_load.go", "NewViewerLoad"),
+        ("internal/files/viewer_load_test.go", "TestViewerLoadSwitchAndRelease"),
+        ("internal/files/viewer_load_test.go", "TestViewerLoadFailuresAndParentCancellation"),
+    ),
+    "apps/p4/plugins/providers/model-list.ts": (
+        ("internal/p4providers/model_list.go", "RankedModels"),
+        ("internal/runtime/web_entry.go", "roamWebAPITS"),
+        ("internal/p4providers/model_list_offer_test.go", "TestModelList"),
+        ("internal/runtime/plugins_p4_test.go", "TestSlice2WebEntryAndRuntimeHelpers"),
+    ),
+    "apps/p4/plugins/runner/local-runner.ts": (
+        ("internal/runner/local_runner.go", "LocalRunner"),
+        ("internal/runner/runner_test.go", "TestLocalRunnerCrashRecovery"),
+    ),
+    "apps/p4/plugins/runner/worker-process.ts": (
+        ("internal/runner/worker_process.go", "WorkerProcess"),
+        ("internal/runner/runner_test.go", "TestLocalRunnerCrashRecovery"),
+    ),
+    "apps/p4/plugins/shell-env/env-watch.ts": (
+        ("internal/shellenv/env_watch.go", "EnvWatch"),
+        ("internal/shellenv/env_watch.go", "WatchFolderOS"),
+        ("internal/shellenv/shellenv_test.go", "TestEnvWatchBehavior"),
+        ("internal/shellenv/shellenv_test.go", "TestWatchFolderOS"),
+        ("internal/shellenv/env_watch_lifecycle_test.go", "TestEnvWatchCloseTellsNothingOfAReadUnderWay"),
+        ("internal/shellenv/env_watch_lifecycle_test.go", "TestEnvWatchKeepsFollowingAfterALaterReadFails"),
+        ("internal/shellenv/env_watch_model_test.go", "TestEnvWatchModel"),
+    ),
+    "apps/p4/plugins/ssh/store.ts": (
+        ("internal/ssh/store.go", "OpenFileStore"),
+        ("internal/ssh/store.go", "MigrateHost"),
+        ("internal/ssh/store_test.go", "TestStoreV1MigrationToV2"),
+    ),
+    "apps/p4/plugins/terminals/machine-terminals.ts": (
+        ("internal/terminals/machine_terminals.go", "NewMachineListing"),
+        ("internal/terminals/host_test.go", "TestMachineTerminals"),
+    ),
+    "apps/p4/plugins/terminals/running.ts": (
+        ("internal/terminals/running.go", "NewRunningTerminal"),
+        ("internal/terminals/viewer_test.go", "TestRunningTerminal"),
+    ),
+    "apps/p4/plugins/terminals/terminal-session.ts": (
+        ("internal/terminals/terminal_session.go", "NewTerminalSession"),
+        ("internal/terminals/terminal_session_test.go", "TestTerminalSessionSnapshotFitAndInput"),
+        ("internal/terminals/terminal_session_test.go", "TestTerminalSessionReconnectAndFinalSnapshot"),
+    ),
+    "apps/p4/plugins/terminals/tools.ts": (
+        ("internal/terminals/tools.go", "BuildWorkerTools"),
+        ("internal/terminals/host_test.go", "TestTerminalToolsObjectAndWorker"),
+    ),
+    "apps/p4/plugins/terminals/contract.web.ts": (
+        ("internal/server/static/terminal-pane.js", "TerminalsPane"),
+        ("internal/server/server.go", "handleClassicJS"),
+        ("internal/server/server_test.go", "TestFallbackIndexSecurityHeaders"),
+    ),
+    "apps/p4/plugins/terminals/keyboard-input.ts": (
+        ("internal/server/static/terminal-input.js", "typedChange"),
+        ("internal/server/terminal_cells.go", "encodeEdit"),
+        ("internal/server/terminal_cells_test.go", "TestTerminalCellEdits"),
+    ),
+    "apps/p4/plugins/terminals/list-width.ts": (
+        ("internal/server/static/terminal-pane.js", "bindListWidth"),
+        ("internal/server/terminal_cells.go", "resizeBoth"),
+        ("internal/server/terminal_cells_test.go", "TestTerminalCellStream"),
+    ),
+    "apps/p4/plugins/terminals/pane-controls.ts": (
+        ("internal/server/static/terminal-pane.js", "bindPane"),
+        ("internal/server/terminal.go", "handleTerminalSubroute"),
+        ("internal/server/terminal_test.go", "TestTerminalPTYLifecycle"),
+    ),
+    "apps/p4/plugins/terminals/pointer-input.ts": (
+        ("internal/server/static/terminal-input.js", "function mouse"),
+        ("internal/terminals/terminal_mouse.go", "EncodeMouse"),
+        ("internal/terminals/terminal_mouse_test.go", "TestGhosttyMouseReports"),
+    ),
+    "apps/p4/plugins/terminals/row-drawing.ts": (
+        ("internal/server/static/terminal-screen.js", "drawRow"),
+        ("internal/server/terminal_cells.go", "cellFrame"),
+        ("internal/server/terminal_cells_test.go", "TestTerminalCellStream"),
+    ),
+    "apps/p4/plugins/terminals/screen.ts": (
+        ("internal/server/static/terminal-screen.js", "class Screen"),
+        ("internal/server/terminal_cells.go", "cellFrame"),
+        ("internal/server/terminal_cells_test.go", "TestTerminalCellStream"),
+    ),
+    "apps/p4/plugins/terminals/selection-hold.ts": (
+        ("internal/server/static/terminal-input.js", "function selected"),
+        ("internal/server/terminal_cells.go", "cellInput"),
+        ("internal/server/terminal_cells_test.go", "TestTerminalCellStream"),
+    ),
+    "apps/p4/plugins/terminals/session-location.ts": (
+        ("internal/server/static/terminal-pane.js", "sessionWhere"),
+        ("internal/server/terminal.go", "resolveTerminalCWD"),
+        ("internal/server/terminal_test.go", "TestTerminalPTYLifecycle"),
+    ),
+    "apps/p4/plugins/transcript/quote-text.ts": (
+        ("internal/transcript/quote_text.go", "PlainText"),
+        ("internal/runtime/plugins_p4.go", "p4TranscriptWebTS"),
+        ("internal/transcript/quote_text_test.go", "TestPlainTextLinearTimeCases"),
+        ("internal/runtime/plugins_p4_test.go", "TestSeedCoreP4Plugins"),
+    ),
 }
 
 
-# Prefer the implementation and regression that exercise each behavior over
-# the first declaration and first alphabetic test in the package.
-BEHAVIOR_PROOFS = {
-    "plugins/providers/model-list.ts": {
-        "model_list.go": ("RankedModels", "TestModelList"),
-        "web_entry.go": ("piggyWebAPITS", "TestSlice2WebEntryAndRuntimeHelpers"),
-    },
-    "plugins/runner/local-runner.ts": {
-        "local_runner.go": ("LocalRunner", "TestLocalRunnerCrashRecovery"),
-    },
-    "plugins/runner/worker-process.ts": {
-        "worker_process.go": ("WorkerProcess", "TestLocalRunnerCrashRecovery"),
-    },
-    "plugins/transcript/quote-text.ts": {
-        "quote_text.go": ("PlainText", "TestPlainTextLinearTimeCases"),
-        "plugins_p4.go": ("p4TranscriptWebTS", "TestSeedCoreP4Plugins"),
-    },
-}
+def declarations(path: str) -> set[str]:
+    full = os.path.join(REPO_ROOT, path)
+    if not os.path.isfile(full):
+        return set()
+    with open(full, encoding="utf-8") as fh:
+        source = fh.read()
+    if path.endswith(".go"):
+        source = GO_LITERALS.sub(" ", source)
+        if path.endswith("_test.go"):
+            return set(GO_TEST_RE.findall(source))
+        return {fn or name for fn, name in GO_DECL_RE.findall(source)}
+    if path.endswith(".js"):
+        bindings = JS_DECL_RE.findall(JS_LITERALS.sub(" ", source))
+        return {token for kind, name in bindings for token in (name, f"{kind} {name}")}
+    return set()
+
+
+def check_proofs(ported: dict[str, list[str]]) -> list[str]:
+    errors = []
+    with open(UNPROVEN_BASELINE_PATH, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    baseline = set(lines)
+    for i in range(1, len(lines)):
+        if lines[i] <= lines[i - 1]:
+            errors.append(f"portmap-unproven-baseline.txt:{i + 1}: duplicate or unsorted path: {lines[i]}")
+    unproven = ported.keys() - PROOFS.keys()
+    for path in sorted(unproven - baseline):
+        errors.append(f"new unproven port: {path}; supply explicit implementation and test evidence")
+    for path in sorted(baseline - unproven):
+        errors.append(f"stale portmap-unproven-baseline.txt entry: {path}")
+
+    symbols: dict[str, set[str]] = {}
+    for upstream, refs in PROOFS.items():
+        if upstream not in ported:
+            errors.append(f"stale proof for non-ported or missing row: {upstream}")
+            continue
+        code = {path for path, _ in refs if not path.endswith("_test.go")}
+        targets = set(ported[upstream])
+        if code != targets:
+            errors.append(f"{upstream}: proof and PORT_MAP targets differ: {sorted(code ^ targets)}")
+            continue
+        packages = {os.path.dirname(path) for path in code if path.endswith(".go")}
+        tested = {os.path.dirname(path) for path, _ in refs if path.endswith("_test.go")}
+        if not tested or tested != packages:
+            errors.append(f"{upstream}: require explicit unit test evidence for each Go package")
+            continue
+        for path, symbol in refs:
+            if path not in symbols:
+                symbols[path] = declarations(path)
+            if symbol not in symbols[path]:
+                kind = "unit test" if path.endswith("_test.go") else "symbol"
+                errors.append(f"{upstream}: missing {kind} declaration {symbol!r} in {path}")
+    return errors
 
 
 def category_of(upstream_path: str) -> str:
@@ -190,10 +290,10 @@ def category_of(upstream_path: str) -> str:
     return "root"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verify-only", action="store_true", help="Validate without rewriting proof/ artifacts")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     errors: list[str] = []
 
@@ -207,6 +307,8 @@ def main() -> int:
         errors.append("missing docs/parity/PORT_MAP.md")
     if not os.path.isfile(BASELINE_PATH):
         errors.append("missing docs/parity/ported-baseline.txt")
+    if not os.path.isfile(UNPROVEN_BASELINE_PATH):
+        errors.append("missing docs/parity/portmap-unproven-baseline.txt")
     if errors:
         for e in errors:
             print(f"ERROR: {e}", file=sys.stderr)
@@ -217,7 +319,7 @@ def main() -> int:
 
     seen_upstream: set[str] = set()
     rows: list[tuple[str, list[str], str]] = []
-    ported_count = 0
+    ported: dict[str, list[str]] = {}
 
     with open(PORT_MAP_PATH, "r", encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, 1):
@@ -235,14 +337,16 @@ def main() -> int:
             if status == "✅":
                 if not targets:
                     errors.append(f"PORT_MAP.md:{lineno} ({upstream}): ✅ row has no existing target file")
-                ported_count += 1
+                ported[upstream] = targets
             rows.append((upstream, targets, status))
 
-    if len(rows) < 1193:
-        errors.append(f"PORT_MAP.md has only {len(rows)} rows (expected at least 1193 v1.10.0 apps/p4 files)")
+    if len(rows) < MIN_ROWS:
+        errors.append(f"PORT_MAP.md has only {len(rows)} rows (expected at least {MIN_ROWS} v{UPSTREAM_VERSION} apps/p4 files)")
 
-    if ported_count < baseline:
-        errors.append(f"ported count {ported_count} regressed below baseline {baseline} (docs/parity/ported-baseline.txt)")
+    if len(ported) < baseline:
+        errors.append(f"ported count {len(ported)} regressed below baseline {baseline} (docs/parity/ported-baseline.txt)")
+
+    errors.extend(check_proofs(ported))
 
     if errors:
         for e in errors:
@@ -251,7 +355,6 @@ def main() -> int:
 
     if not args.verify_only:
         os.makedirs(PROOF_DIR, exist_ok=True)
-        test_cache: dict[str, list[tuple[str, str]]] = {}
 
         inv_items = []
         pm_entries = []
@@ -267,36 +370,12 @@ def main() -> int:
                 "upstreamRef": upstream,
             })
 
-            if status == "✅":
+            if upstream in PROOFS:
                 code_refs = []
                 unit_tests = []
-                seen_tests = set()
-                terminal = TERMINAL_PROOFS.get(name) if cat == "plugins/terminals" else None
-                behavior = BEHAVIOR_PROOFS.get(upstream.removeprefix("apps/p4/"), {})
-                for t in targets:
-                    if t.endswith(".go"):
-                        proof = behavior.get(os.path.basename(t))
-                        if terminal:
-                            proof = terminal[1:]
-                        if proof:
-                            sym, test_name = proof
-                        else:
-                            sym, test_name = first_go_symbol(t), None
-                        if sym:
-                            code_refs.append({"file": t, "symbol": sym})
-                        for tf, tfn in find_package_tests(os.path.dirname(t), test_cache):
-                            if test_name and tfn != test_name:
-                                continue
-                            if (tf, tfn) not in seen_tests:
-                                seen_tests.add((tf, tfn))
-                                unit_tests.append({"file": tf, "symbol": tfn})
-                                break
-                    else:
-                        code_refs.append({"file": t, "symbol": terminal[0] if terminal else os.path.splitext(name)[0]})
-                if not code_refs:
-                    errors.append(f"could not resolve Go symbol for PORTED row {upstream}: {targets}")
-                if not unit_tests:
-                    errors.append(f"could not resolve unit test for PORTED row {upstream}: {targets}")
+                for path, symbol in PROOFS[upstream]:
+                    refs = unit_tests if path.endswith("_test.go") else code_refs
+                    refs.append({"file": path, "symbol": symbol})
                 pm_entries.append({
                     "id": upstream,
                     "status": "PORTED",
@@ -308,11 +387,15 @@ def main() -> int:
                     "status": "ported",
                     "piglet": ", ".join(targets),
                 })
-            elif status == "🟡":
+            elif status in {"✅", "🟡"}:
+                if status == "✅":
+                    why = "Marked ported in PORT_MAP.md but lacks explicit implementation and unit test evidence."
+                else:
+                    why = f"Partially ported in {', '.join(targets) if targets else 'PiG Roam'}; see docs/parity/inventory/ for remaining scope."
                 pm_entries.append({
                     "id": upstream,
                     "status": "GAP",
-                    "why": f"Partially ported in {', '.join(targets) if targets else 'PiG Roam'}; see docs/parity/inventory/ for remaining scope.",
+                    "why": why,
                 })
                 status_lines.append({
                     "id": upstream,
@@ -354,11 +437,6 @@ def main() -> int:
                         "piglet": None,
                     })
 
-        if errors:
-            for e in errors:
-                print(f"ERROR: {e}", file=sys.stderr)
-            return 1
-
         inv_doc = {
             "schemaVersion": 1,
             "upstream": {
@@ -389,7 +467,8 @@ def main() -> int:
 
     print(
         f"portmap-check PASS: {len(rows)} rows "
-        f"(ported={ported_count} >= baseline={baseline}), 0 duplicates, 0 inline styles"
+        f"(ledger ported={len(ported)} >= baseline={baseline}, proven={len(PROOFS)}, "
+        f"unproven={len(ported) - len(PROOFS)}), 0 duplicates, 0 inline styles"
     )
     return 0
 

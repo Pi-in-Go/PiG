@@ -16,6 +16,7 @@ import {
   formatTimestamp,
   inputEl,
   isAuthDeniedError,
+  keepFocus,
   replaceAll,
   type ShellLike,
 } from "./types.ts";
@@ -49,6 +50,8 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
   let notice = "";
   let disposed = false;
   let recoveryDispose: (() => void) | null = null;
+  let recoveryFor = "";
+  let latestLoad = 0;
 
   const isOwner = () => shell.getState?.()?.isOwner !== false;
 
@@ -70,6 +73,7 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
 
   const load = async () => {
     if (!shell.apiFetch) return;
+    const mine = ++latestLoad;
     loading = true;
     error = "";
     denied = false;
@@ -82,19 +86,19 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
           return null;
         }),
       ]);
-      if (disposed) return;
+      if (disposed || mine !== latestLoad) return;
       secrets = Array.isArray(secRes?.secrets) ? secRes.secrets : [];
       backend = String(secRes?.backend ?? "");
       selection = selRes;
     } catch (err) {
-      if (disposed) return;
+      if (disposed || mine !== latestLoad) return;
       denied = isAuthDeniedError(err);
       secrets = [];
       backend = "";
       selection = null;
       error = denied ? vaultMessages.denied : errorMessageOf(err, vaultMessages.inventoryFailed);
     } finally {
-      if (!disposed) {
+      if (!disposed && mine === latestLoad) {
         loading = false;
         paint();
       }
@@ -183,12 +187,15 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
     }
   };
 
-  const paint = () => {
-    recoveryDispose?.();
-    recoveryDispose = null;
+  const paint = keepFocus(root, [
+    "data-secrets-key-input", "data-secrets-value-input", "data-secrets-save-btn", "data-secrets-delete",
+    "data-secrets-delete-confirm",
+  ], () => {
     refreshBtn.disabled = loading || saving;
 
     if (denied) {
+      recoveryDispose?.();
+      recoveryDispose = null;
       const deniedEl = el("p", "pmsb-error", error || vaultMessages.denied);
       deniedEl.setAttribute("role", "alert");
       deniedEl.setAttribute("data-secrets-denied", "");
@@ -321,11 +328,13 @@ export function mountVaultPanel(container: HTMLElement, shell: ShellLike): () =>
     }
     replaceAll(listHost, ...listNodes);
 
-    recoveryDispose = renderRecoveryKeyRow(recoveryHost, {
-      isOwner: isOwner(),
-      backend,
-    });
-  };
+    const recovery = `${isOwner()} ${backend}`;
+    if (!recoveryDispose || recovery !== recoveryFor) {
+      recoveryDispose?.();
+      recoveryFor = recovery;
+      recoveryDispose = renderRecoveryKeyRow(recoveryHost, { isOwner: isOwner(), backend });
+    }
+  });
 
   paint();
   void load();

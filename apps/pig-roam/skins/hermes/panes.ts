@@ -3,7 +3,7 @@
 // sidebar footer with PiG brand mark and profile/cloud/more/connect icon row)
 // and Right workspace panes (Files fixing FileEntry object rendering, Review, Preview) + Terminal.
 
-import { escapeHtml, renderBrandMark, type PiggyShell, type SessionInfo, type ShellState } from "@pig-roam/app/v1/web";
+import { escapeHtml, renderBrandMark, type PiGRoamShell, type SessionInfo, type ShellState } from "@pig-roam/app/v1/web";
 import { ICONS } from "./icons";
 import type { HermesStore, RightPaneTab } from "./state";
 
@@ -21,7 +21,7 @@ function isDirEntry(entry: unknown): boolean {
 }
 export function renderLeftSidebar(
   el: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: HermesStore
 ): void {
@@ -513,7 +513,7 @@ function renderCollapsibleSection(
 
 export function renderRightRail(
   el: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: HermesStore
 ): void {

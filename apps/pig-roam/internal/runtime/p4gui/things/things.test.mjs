@@ -8,6 +8,7 @@ import { AppCannotShowView, HostedViewPart, PageViewPart, SettingsUp } from "./b
 import { TitleInPlace, TitleRow } from "./title-row.ts";
 import { openThingRowSheet, openLinkSheet, OffersHold } from "./sheets-and-links.ts";
 import { openPickSheet } from "./picker-shell.ts";
+import { openConfirmSheet } from "./row-sheet.ts";
 import { PrivateSwitch, WhyDisclosure } from "./privacy-share.ts";
 import { PersonManageRows, AllPeopleRow } from "./people.ts";
 import { ensureStylesheet, formatKindLabel, mountThingsPanel } from "./panel.ts";
@@ -81,6 +82,97 @@ test("page/hosted view denial renders Not available and app-cannot-show offers f
   assert.ok(up);
   up.click();
   assert.equal(wentUp, "ws-parent");
+});
+
+test("hosted settings are an implicit fallback only and cannot be drawn for a person", () => {
+  resetBody();
+  const settings = {
+    target: { kind: "workspace", workspace: "team" },
+    offeredViews: [],
+    status: "settings",
+    renderSettings: () => doc.createTextNode("Team settings"),
+  };
+  assert.match(HostedViewPart(settings).textContent, /Team settings/);
+  const refused = HostedViewPart({ ...settings, view: "not-offered" });
+  assert.match(refused.textContent, /Not available/);
+  assert.doesNotMatch(refused.textContent, /Team settings|not-offered/);
+  const person = { kind: "person", workspace: "team", person: "p" };
+  assert.ok(HostedViewPart({ ...settings, target: person }).querySelector("[data-things-not-available]"));
+  assert.equal(PageViewPart({
+    kind: "target", target: person, content: { kind: "settings", render: settings.renderSettings },
+  }), null);
+});
+
+test("inert ancestors lead to invited descendants without opening restricted APIs or reverting a newer selection", async () => {
+  resetBody();
+  const requests = [];
+  let resolveOld;
+  const old = new Promise((resolve) => { resolveOld = resolve; });
+  const shell = createMockShell({
+    apiFetch: async (path) => {
+      requests.push(path);
+      const [api, query] = path.split("?");
+      const workspace = new URLSearchParams(query).get("workspace") || "root";
+      if (api === "/api/things/workspaces") {
+        if (workspace === "old") return old;
+        if (workspace === "root") return {
+          info: { workspace, name: "Parent", present: false },
+          children: [
+            { workspace: "old", name: "Older", kind: "place", present: true },
+            { workspace: "new", name: "Newer", kind: "place", present: true },
+          ],
+        };
+        return { info: { workspace, name: "Newer", parent: "root", present: true }, children: [] };
+      }
+      if (api === "/api/things/managed") return {
+        workspace, name: "Newer", canManage: true, here: [{ id: "note", name: "My notes", letIn: true }], above: [],
+      };
+      if (api === "/api/things/who-may") throw Object.assign(new Error("Forbidden"), { status: 403 });
+      if (api === "/api/things/people") return { workspace, canManage: false, showsPeople: true, people: null };
+      throw new Error(`Unexpected API: ${path}`);
+    },
+  });
+  const root = doc.createElement("div");
+  doc.body.appendChild(root);
+  const dispose = mountThingsPanel(root, shell);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(requests, ["/api/things/workspaces"]);
+  assert.equal(root.querySelector("[data-things-settings-toggle]"), null);
+  root.querySelector('[data-things-child="old"]').click();
+  root.querySelector('[data-things-child="new"]').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(root.textContent, /My notes/);
+  assert.ok(root.querySelector('[data-things-page-kind="settings"]'));
+  assert.equal(root.querySelector("[data-things-private]"), null);
+  assert.equal(root.querySelector("[data-things-invite-new]"), null);
+  assert.equal(requests.some((req) => req.startsWith("/api/things/invites")), false);
+  resolveOld({ info: { workspace: "old", name: "Older", present: false }, children: [] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(root.textContent, /My notes/);
+  assert.doesNotMatch(root.textContent, /Older/);
+  dispose();
+});
+
+test("a failed place load announces the failure and retries instead of reporting access denial", async () => {
+  resetBody();
+  let retry = false;
+  const root = doc.createElement("div");
+  doc.body.appendChild(root);
+  const dispose = mountThingsPanel(root, createMockShell({
+    apiFetch: async () => {
+      if (!retry) throw new Error("Network offline");
+      return { info: { present: false, workspace: "root", name: "Shared places" }, children: [] };
+    },
+  }));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(root.textContent, /Network offline/);
+  assert.equal(root.querySelector("[data-things-not-available]"), null);
+  retry = true;
+  root.querySelector("button").click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(root.textContent, /Shared places/);
+  assert.doesNotMatch(root.textContent, /Network offline/);
+  dispose();
 });
 
 test("TitleInPlace commits rename on Enter and cancels on Escape", async () => {
@@ -168,6 +260,34 @@ test("row sheet and thing row sheet open, rename, delete confirm, and close", as
   assert.equal(doc.body.querySelector("[data-things-thing-sheet]"), null);
 });
 
+test("a pending confirmation cannot be dismissed and a refusal leaves it available to retry", async () => {
+  resetBody();
+  let reject;
+  let closed = 0;
+  const sheet = openConfirmSheet({
+    title: "Archive project?",
+    text: "Move the project to the archive.",
+    act: "Archive",
+    onClose: () => closed++,
+    onConfirm: () => new Promise((_, fail) => { reject = fail; }),
+  });
+  const cancel = sheet.element.querySelector("[data-things-confirm-cancel]");
+  const go = sheet.element.querySelector("[data-things-confirm-go]");
+  go.focus();
+  go.click();
+  assert.equal(cancel.disabled, true);
+  go.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  sheet.element.click();
+  assert.equal(closed, 0);
+  reject(new Error("Not permitted"));
+  await Promise.resolve();
+  assert.match(sheet.element.textContent, /Not permitted/);
+  assert.equal(cancel.disabled, false);
+  assert.equal(go.disabled, false);
+  cancel.click();
+  assert.equal(closed, 1);
+});
+
 test("pick-sheet shows search past threshold, filters words, and selects choice", () => {
   resetBody();
   let picked = "";
@@ -204,27 +324,8 @@ test("private-switch confirms leaving parties before enabling and share-why disc
     isRoot: false,
     isPrivate: false,
     mount: doc.body,
-    rows: [
-      {
-        partyKey: "u-ann",
-        party: { kind: "person", person: "u-ann" },
-        name: "Ann",
-        role: "participant",
-        set: "editor",
-        from: "ws-team",
-        by: { kind: "person", name: "Bob" },
-        inherited: true,
-      },
-      {
-        partyKey: "u-admin",
-        party: { kind: "person", person: "u-admin" },
-        name: "Cara",
-        role: "admin",
-        set: "admin",
-        from: "ws-team",
-        by: { kind: "system", reason: "owner" },
-        inherited: true,
-      },
+    loadPreview: async () => [
+      { partyKey: "u-ann", party: { kind: "person", person: "u-ann" }, name: "Ann" },
     ],
     onSetPrivate: async (next) => {
       calls.push(next);
@@ -235,11 +336,12 @@ test("private-switch confirms leaving parties before enabling and share-why disc
   sw.checked = true;
   sw.dispatchEvent(new Event("change"));
 
-  // Confirm sheet lists Ann (leaving) and NOT Cara (inherited Admin)
+  assert.equal(doc.body.querySelector("[data-things-private-confirm]"), null);
+  await Promise.resolve();
   const confirm = doc.body.querySelector("[data-things-private-confirm]");
   assert.ok(confirm);
   assert.match(confirm.textContent, /Ann/);
-  assert.ok(!confirm.querySelector('[data-things-private-leaving="u-admin"]'));
+  assert.deepEqual(calls, []);
   confirm.querySelector("[data-things-confirm-go]").click();
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls, [true]);
@@ -265,6 +367,70 @@ test("private-switch confirms leaving parties before enabling and share-why disc
   toggle.click();
   assert.equal(box.hidden, false);
   assert.match(box.textContent, /Editor, set at Team by Bob, limited to Participant here/);
+});
+
+test("workspace privacy previews current party rows, rejects missing or changed previews and writes both directions", async () => {
+  resetBody();
+  let showsPeople = true;
+  let rows = [{ partyKey: "person/a", party: { kind: "person", person: "a" }, name: "Ari" }];
+  const writes = [];
+  const root = doc.createElement("div");
+  doc.body.appendChild(root);
+  const dispose = mountThingsPanel(root, createMockShell({
+    apiFetch: async (path, init) => {
+      const api = path.split("?")[0];
+      const info = { workspace: "team", name: "Team", parent: "root", present: true };
+      if (api === "/api/things/workspaces") return { info, children: [] };
+      if (api === "/api/things/managed") return { ...info, canManage: false, here: [], above: [] };
+      if (api === "/api/things/who-may") return { canManage: false, lines: [] };
+      if (api === "/api/things/invites") return { invites: [] };
+      if (api === "/api/things/people") {
+        if (init?.method === "PATCH") {
+          const data = JSON.parse(init.body);
+          writes.push(data);
+          showsPeople = data.showsPeople;
+        }
+        return { workspace: "team", canManage: true, showsPeople, people: rows };
+      }
+      throw new Error(`Unexpected API: ${path}`);
+    },
+  }));
+  const change = async (checked) => {
+    const input = root.querySelector("[data-things-private]");
+    input.checked = checked;
+    input.dispatchEvent(new Event("change"));
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  await new Promise((resolve) => setImmediate(resolve));
+  await change(true);
+  assert.match(root.textContent, /Cannot preview/);
+  assert.equal(doc.body.querySelector("[data-things-private-confirm]"), null);
+  assert.equal(root.querySelector("[data-things-private]").checked, false);
+  rows = [
+    { ...rows[0], leavingIfPrivate: true },
+    { partyKey: "person/b", party: { kind: "person", person: "b" }, name: "Bea", leavingIfPrivate: false },
+  ];
+  await change(true);
+  const confirm = doc.body.querySelector("[data-things-private-confirm]");
+  assert.match(confirm.textContent, /Ari/);
+  assert.doesNotMatch(confirm.textContent, /Bea/);
+  rows = [...rows, { partyKey: "group/g", party: { kind: "group", group: "g" }, name: "Editors", leavingIfPrivate: true }];
+  confirm.querySelector("[data-things-confirm-go]").click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(writes, []);
+  assert.match(root.textContent, /Access changed/);
+  await change(true);
+  const latest = doc.body.querySelector("[data-things-private-confirm]");
+  assert.match(latest.textContent, /Editors/);
+  latest.querySelector("[data-things-confirm-go]").click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(root.querySelector("[data-things-private]").checked, true);
+  await change(false);
+  assert.deepEqual(writes, [
+    { workspace: "team", showsPeople: false }, { workspace: "team", showsPeople: true },
+  ]);
+  assert.equal(root.querySelector("[data-things-private]").checked, false);
+  dispose();
 });
 
 test("person-manage supports role removal, end sign-ins, remove from Pi, and overviews open", async () => {
@@ -360,12 +526,13 @@ test("offers-hold, link-sheet revoke, private-choice, picker-shell, and web face
           parentName: "Pi",
           canManage: true,
           canHide: true,
-          here: [{ thing: "t-1", kind: "note", name: "Welcome", from: null, letIn: true }],
+          here: [{ id: "t-1", kind: "note", name: "Welcome", here: true, onlyHere: false, letIn: true }],
           above: [],
         };
       }
       if (path.startsWith("/api/things/who-may")) return { rows: [] };
-      if (path.startsWith("/api/things/people")) return { people: [{ person: "p-1", name: "Ann", owner: true, roles: [], groups: [] }], groups: [] };
+      if (path.startsWith("/api/things/workspaces")) return { link: true };
+      if (path.startsWith("/api/things/people")) return { people: [{ party: { kind: "person", person: "p-1" }, name: "Ann", owner: true }] };
       if (path.startsWith("/api/things/groups")) throw new Error("unexpected GET /api/things/groups (server only allows POST)");
       if (path.startsWith("/api/things/invites")) return { invites: [] };
       return { ok: true };
@@ -385,12 +552,14 @@ test("offers-hold, link-sheet revoke, private-choice, picker-shell, and web face
 
   // Delete uses POST /api/things/workspaces/unlink-thing (not DELETE /thing)
   root.querySelector('[data-things-row="t-1"]').click();
+  assert.match(doc.body.querySelector("[data-things-row-delete]").textContent, /Remove/);
   doc.body.querySelector("[data-things-row-delete]").click();
   doc.body.querySelector("[data-things-confirm-go]").click();
   await new Promise((r) => setTimeout(r, 15));
   const unlinkReq = requests.find((r) => r.path === "/api/things/workspaces/unlink-thing");
   assert.ok(unlinkReq, "expected POST /api/things/workspaces/unlink-thing call");
   assert.equal(unlinkReq.method, "POST");
+  assert.equal(JSON.parse(unlinkReq.body).expect, "remove");
   assert.equal(requests.some((r) => r.path === "/api/things/workspaces/thing" && r.method === "DELETE"), false);
   dispose();
 
@@ -598,6 +767,7 @@ test("panel wires Share role ticks, hide/show party, invite link creation with Q
       }
       if (path.startsWith("/api/things/who-may")) {
         return {
+          canManage: true,
           columns: [{ tick: "read" }, { tick: "edit" }],
           lines: [
             {
@@ -613,7 +783,10 @@ test("panel wires Share role ticks, hide/show party, invite link creation with Q
         };
       }
       if (path.startsWith("/api/things/people")) {
-        return { showsPeople: true, people: [], groups: [] };
+        return {
+          canManage: true, showsPeople: true,
+          people: [{ partyKey: "person:p-2", party: { kind: "person", person: "p-2" }, name: "Bea" }],
+        };
       }
       if (path.startsWith("/api/things/invites") && method === "POST") {
         return { ok: true, url: "/_p4/sign-in/invite/#inv-new.secret", note: body?.note || "" };
@@ -849,31 +1022,31 @@ test("panel wires + New offer creation, person management actions, and workspace
       if (path.startsWith("/api/things/workspaces") && method === "GET") {
         return {
           info: { workspace: "ws-team", name: "Team Space", parent: "ws-root" },
+          parentLink: true,
           children: [],
-          makes: ["p4.note"],
+          makes: ["p4.note", "p4.things.plain"],
           kinds: { "p4.note": { title: "Note" } },
-          workspaceKinds: {},
+          workspaceKinds: { "p4.things.plain": { name: "p4.things.plain" } },
         };
       }
       if (path.startsWith("/api/things/people")) {
         return {
+          canManage: true,
           showsPeople: true,
           people: [
-            {
-              person: "p-ada",
-              name: "Ada",
-              owner: false,
-              roles: [{ workspace: "ws-team", place: "Team Space", role: "editor", thing: null }],
-              groups: [],
-            },
+            { partyKey: "person/p-ada", party: { kind: "person", person: "p-ada" }, name: "Ada", local: true },
+            { partyKey: "person/p-bea", party: { kind: "person", person: "p-bea" }, name: "Bea" },
+            { partyKey: "group/g-1", party: { kind: "group", group: "g-1" }, name: "Core Team" },
           ],
-          groups: [{ group: "g-1", name: "Core Team", workspace: "ws-team" }],
         };
       }
       if (path.startsWith("/api/things/groups/")) {
         return {
-          group: { group: "g-1", name: "Core Team" },
-          members: [{ person: "p-ada", name: "Ada" }],
+          group: {
+            group: "g-1", name: "Core Team",
+            managedBy: { kind: "workspace", workspace: "ws-root" },
+            members: [{ person: "p-ada", name: "Ada" }],
+          },
         };
       }
       if (path.startsWith("/api/things/who-may")) return { columns: [], lines: [] };
@@ -919,9 +1092,24 @@ test("panel wires + New offer creation, person management actions, and workspace
   assert.ok(makeReq);
   assert.equal(makeReq.body.name, "Sprint Notes");
 
-  // 2. Click PersonRow -> opens PersonManageRows and executes Remove from PiG Roam
+  // Even a kind with no default ticks must receive the privacy decision at creation.
+  root.querySelector("[data-things-picker-trigger]").click();
+  root.querySelector('[data-things-offer="p4.things.plain"]').click();
+  const place = doc.body.querySelector('[data-things-create-sheet="p4.things.plain"]');
+  const privateChoice = place.querySelector("[data-things-private-choice]");
+  privateChoice.checked = true;
+  privateChoice.dispatchEvent(new Event("change"));
+  place.querySelector("[data-things-create-submit]").click();
+  await new Promise((resolve) => setImmediate(resolve));
+  const created = requests.find((r) => r.path === "/api/things/workspaces" && r.method === "POST");
+  assert.equal(created.body.parent, "ws-team");
+  assert.equal(created.body.private, true);
+  assert.equal(requests.some((r) => r.method === "PATCH"), false);
+
+  // A direct membership is removable here, not across PiG Roam.
   root.querySelector('[data-things-person="p-ada"]').click();
   assert.ok(doc.body.querySelector('[data-things-person-manage="p-ada"]'));
+  assert.match(doc.body.querySelector('[data-things-person-remove="p-ada"]').textContent, /this place/);
   doc.body.querySelector('[data-things-person-remove="p-ada"]').click();
   doc.body.querySelector("[data-things-confirm-go]").click();
   await new Promise((r) => setTimeout(r, 15));
@@ -939,42 +1127,45 @@ test("panel wires + New offer creation, person management actions, and workspace
   assert.ok(archReq);
   assert.equal(archReq.body.workspace, "ws-team");
 
-  // 4. Error in PersonManageRows PATCH /api/things/people surfaces in sheet without unhandled rejection
-  root.querySelector('[data-things-person="p-ada"]').click();
-  const adaHideBtn = doc.body.querySelector('[data-things-person-hide="p-ada"]');
-  if (adaHideBtn) {
-    const origFetch = shell.apiFetch;
-    shell.apiFetch = async (path, init) => {
-      if (path === "/api/things/people" && init?.method === "PATCH") {
-        throw Object.assign(new Error("403 Hide denied"), { status: 403 });
-      }
-      return origFetch(path, init);
-    };
-    adaHideBtn.click();
-    await new Promise((r) => setTimeout(r, 15));
-    const sheets = [...doc.body.querySelectorAll('[data-things-person-sheet="p-ada"]')];
-    const sheetErr = sheets.at(-1)?.querySelector("[data-things-error]");
-    assert.ok(sheetErr && /403 Hide denied/.test(sheetErr.textContent || ""));
-    shell.apiFetch = origFetch;
-  }
+  // A person inherited from above can be hidden but not removed.
+  root.querySelector('[data-things-person="p-bea"]').click();
+  assert.equal(doc.body.querySelector('[data-things-person-remove="p-bea"]'), null);
+  const origFetch = shell.apiFetch;
+  shell.apiFetch = async (path, init) => {
+    if (path === "/api/things/people" && init?.method === "PATCH") {
+      throw Object.assign(new Error("403 Hide denied"), { status: 403 });
+    }
+    return origFetch(path, init);
+  };
+  doc.body.querySelector('[data-things-person-hide="p-bea"]').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  const personSheet = doc.body.querySelector('[data-things-person-sheet="p-bea"]');
+  assert.match(personSheet.querySelector("[data-things-error]").textContent, /403 Hide denied/);
+  personSheet.querySelector("[data-sheet-close]").click();
 
-  // 5. Group lookup 403 fail-closed triggers paintDenied without ReferenceError
-  root.querySelector('[data-things-all-groups-open]').click();
-  const groupRow = doc.body.querySelector('[data-things-group-row="g-1"]') || doc.body.querySelector('[data-things-all-groups] button');
-  if (groupRow) {
-    const origFetch2 = shell.apiFetch;
-    shell.apiFetch = async (path, init) => {
-      if (path.startsWith("/api/things/groups/")) {
-        throw Object.assign(new Error("403 Group forbidden"), { status: 403 });
-      }
-      return origFetch2(path, init);
-    };
-    groupRow.click();
-    await new Promise((r) => setTimeout(r, 15));
-    assert.match(root.querySelector("[data-things-error]").textContent, /403 Group forbidden/);
-    assert.ok(root.querySelector("[data-things-hosted-view][data-status='denied'], [data-things-status='denied']") || root.textContent.includes("Not available") || root.querySelector("[data-things-error]").textContent.includes("403"));
-    shell.apiFetch = origFetch2;
-  }
+  // Group details and membership live under the group object.
+  root.querySelector("[data-things-all-groups-open]").click();
+  const groupRow = doc.body.querySelector('[data-things-all-group="g-1"]');
+  groupRow.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  const groupSheet = doc.body.querySelector('[data-things-group-sheet="g-1"]');
+  assert.match(groupSheet.textContent, /Ada/);
+  assert.match(groupSheet.textContent, /Open managing place/);
+  groupSheet.querySelector("[data-sheet-close]").click();
+
+  // A denied group must not erase or disclose the containing workspace.
+  shell.apiFetch = async (path, init) => {
+    if (path.startsWith("/api/things/groups/")) {
+      throw Object.assign(new Error("403 Group forbidden"), { status: 403 });
+    }
+    return origFetch(path, init);
+  };
+  groupRow.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  const denied = doc.body.querySelector('[data-things-group-sheet="g-1"]');
+  assert.ok(denied.querySelector("[data-things-not-available]"));
+  assert.doesNotMatch(denied.textContent, /Core Team|Ada|Group forbidden/);
+  assert.ok(root.querySelector('[data-things-person="p-ada"]'));
 
   dispose();
 });

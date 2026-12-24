@@ -1,7 +1,7 @@
 // Integrated PTY terminal deck backed by PiG Roam's /api/terminals WebSocket + @xterm/xterm 6.0.0.
 // Only mounted when shell.listTerminals().supported === true.
 
-import type { PiggyShell } from "@pig-roam/app/v1/web";
+import type { PiGRoamShell } from "@pig-roam/app/v1/web";
 import { ICONS } from "./icons";
 import type { HermesStore } from "./state";
 // @ts-ignore Vendored ESM builds of @xterm/xterm@6.0.0 and @xterm/addon-fit@0.11.0 (MIT; see NOTICE.md and assets/LICENSE-xterm.txt)
@@ -43,7 +43,7 @@ interface LiveTerminal {
 }
 let xtermCssLoaded = false;
 
-function ensureXtermCss(shell: PiggyShell): void {
+function ensureXtermCss(shell: PiGRoamShell): void {
   if (xtermCssLoaded || typeof document === "undefined") return;
   xtermCssLoaded = true;
   if (document.querySelector('link[data-hermes-xterm-css="1"]')) return;
@@ -114,7 +114,7 @@ export interface TerminalDeckController {
   dispose(): void;
 }
 
-export function createTerminalDeckController(shell: PiggyShell, store: HermesStore): TerminalDeckController {
+export function createTerminalDeckController(shell: PiGRoamShell, store: HermesStore): TerminalDeckController {
   let deckEl: HTMLElement | null = null;
   let tabsEl: HTMLElement | null = null;
   let hostEl: HTMLElement | null = null;

@@ -107,8 +107,12 @@ export interface PickerShellProps {
   readonly title: string;
   readonly align?: "start" | "end";
   readonly data?: DataAttrs;
+  /** The trigger's own marks: what opens the picker from elsewhere. */
+  readonly triggerData?: Record<string, string>;
   readonly mount?: HTMLElement;
   readonly content: (close: () => void) => Node;
+  /** Told when the popup closed. */
+  readonly onClosed?: () => void;
 }
 
 export function PickerShell({
@@ -116,15 +120,17 @@ export function PickerShell({
   title,
   align = "start",
   data,
+  triggerData,
   mount,
   content,
+  onClosed,
 }: PickerShellProps): HTMLElement {
   const wrap = el("div", { className: "pt-picker-wrap" });
   const trigger = el("button", {
     className: "pt-btn",
     type: "button",
     text: triggerLabel,
-    data: { "data-things-picker-trigger": "" },
+    data: { "data-things-picker-trigger": "", ...triggerData },
   });
   trigger.setAttribute("aria-haspopup", "dialog");
   trigger.setAttribute("aria-expanded", "false");
@@ -133,17 +139,19 @@ export function PickerShell({
   let popup: HTMLElement | null = null;
   let sheet: SheetHandle | null = null;
 
-  const close = () => {
-    if (popup) {
-      popup.remove();
-      popup = null;
-    }
-    if (sheet) {
-      const s = sheet;
-      sheet = null;
-      s.close();
-    }
+  const closed = () => {
+    sheet = null;
     trigger.setAttribute("aria-expanded", "false");
+    onClosed?.();
+  };
+  const close = () => {
+    if (sheet) return sheet.close();
+    if (!popup) return;
+    popup.remove();
+    popup = null;
+    // At large text sizes, reaching the last choice can scroll the trigger out of its panel.
+    trigger.focus();
+    closed();
   };
 
   trigger.addEventListener("click", () => {
@@ -157,15 +165,13 @@ export function PickerShell({
         title,
         data,
         mount,
-        onClose: () => {
-          sheet = null;
-          trigger.setAttribute("aria-expanded", "false");
-        },
+        onClose: closed,
         children: [content(close)],
       });
       return;
     }
-    popup = el(
+    // The shell scopes Escape and Tab to the innermost sheet, including this anchored one.
+    const choices = el(
       "div",
       {
         className: "pt-picker-popup",
@@ -175,6 +181,11 @@ export function PickerShell({
       },
       content(close)
     );
+    choices.setAttribute("tabindex", "-1");
+    popup = el("div", { className: "pt-sheet-backdrop pt-picker-backdrop" }, choices);
+    popup.addEventListener("click", (ev) => {
+      if (ev.target === popup) close();
+    });
     popup.addEventListener("keydown", (ev) => {
       if ((ev as KeyboardEvent).key === "Escape") {
         ev.stopPropagation();
@@ -183,6 +194,7 @@ export function PickerShell({
     });
     wrap.appendChild(popup);
     trigger.setAttribute("aria-expanded", "true");
+    (choices.querySelector<HTMLElement>("input, button") ?? choices).focus({ preventScroll: true });
   });
 
   return wrap;

@@ -137,6 +137,12 @@ const (
 	MsgRefusedGuestsOut = "refusedGuestsOut"
 	MsgRefusedGroupGone = "refusedGroupGone"
 	MsgLinkFailed       = "linkFailed"
+	MsgStillSignedIn    = "stillSignedIn"
+	MsgNextTime         = "nextTime"
+	MsgContinue         = "continueToPi"
+	MsgSignedOut        = "signedOut"
+	MsgSignInHere       = "signInHere"
+	MsgOwnerLinkHint    = "ownerLink"
 )
 
 // Message builds a contracts.MessageData in the p4.sign-in namespace.
@@ -167,6 +173,12 @@ var EnglishMessages = map[string]string{
 	MsgRefusedGuestsOut: "Guests have been taken out of this place, so guest links don't work right now. Ask whoever sent it to put Guests back.",
 	MsgRefusedGroupGone: "The group this link adds you to is gone. Ask whoever sent it for a new link.",
 	MsgLinkFailed:       "Something went wrong. Reload the page to try again.",
+	MsgStillSignedIn:    "You're already signed in as {0}.",
+	MsgNextTime:         "Next time, open PiG Roam at {0}: this browser stays signed in.",
+	MsgContinue:         "Continue to PiG Roam",
+	MsgSignedOut:        "Signed out",
+	MsgSignInHere:       "Open a sign-in link to use PiG Roam here.",
+	MsgOwnerLinkHint:    "On the computer PiG Roam runs on, the pig-roam owner-link command prints the owner's sign-in link.",
 }
 
 // Shared Chord schemas.

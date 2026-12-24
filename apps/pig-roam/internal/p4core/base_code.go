@@ -394,6 +394,10 @@ func firstCanceledErr(own, caller context.Context) error {
 func waitChannelBounded(ch <-chan struct{}, own, caller context.Context) error {
 	select {
 	case <-ch:
+		// Both can be ready at once: what ends because the server closed has no result to report.
+		if own.Err() != nil {
+			return context.Cause(own)
+		}
 		return nil
 	case <-own.Done():
 		return context.Cause(own)

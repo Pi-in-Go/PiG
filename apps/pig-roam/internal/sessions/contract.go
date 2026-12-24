@@ -498,7 +498,7 @@ type SessionDefaults struct {
 	OpensWith *ViewID      `json:"opensWith"`
 }
 
-// FirstDefaults is the initial defaults value for Pi's singleton "Defaults" thing.
+// FirstDefaults is the initial defaults value for Pi's singleton "Session defaults" thing.
 var FirstDefaults = SessionDefaults{
 	Model:     nil,
 	Location:  nil,
@@ -772,7 +772,7 @@ func mustSessionDefaultsKind() *things.ThingKind {
 		},
 		Input: &input,
 		One: &things.OneThingDeclaration{
-			Name:  "Defaults",
+			Name:  "Session defaults",
 			Input: delta.JsonObjectOf("defaults", FirstDefaults.toJSON()),
 		},
 	})

@@ -22,6 +22,12 @@ export interface DocsCanvasApi {
 }
 
 export function createDocsCanvasApi(shell: ShellLike): DocsCanvasApi {
+  const cwd = shell.getState().cwd;
+  // The folder of the open chat, which the server otherwise takes to be its own.
+  const scoped = (params = new URLSearchParams()) => {
+    if (cwd) params.set("cwd", cwd);
+    return params;
+  };
   const call = async <T>(path: string, opts?: RequestInit): Promise<T> => {
     if (!shell.apiFetch) {
       throw new Error("PiG Roam API client unavailable.");
@@ -37,7 +43,7 @@ export function createDocsCanvasApi(shell: ShellLike): DocsCanvasApi {
       if (q) {
         params.set("q", q.slice(0, 200));
       }
-      return call<FilesIndexResponse>(`/api/files/index?${params.toString()}`);
+      return call<FilesIndexResponse>(`/api/files/index?${scoped(params)}`);
     },
 
     readWorkspaceFile(relPath: string) {
@@ -47,11 +53,11 @@ export function createDocsCanvasApi(shell: ShellLike): DocsCanvasApi {
       }
       const params = new URLSearchParams();
       params.set("path", safeRel);
-      return call<FilePreviewResponse>(`/api/workspace/file?${params.toString()}`);
+      return call<FilePreviewResponse>(`/api/workspace/file?${scoped(params)}`);
     },
 
     listSkills() {
-      return call<SkillsResponse>("/api/skills");
+      return call<SkillsResponse>(cwd ? `/api/skills?${scoped()}` : "/api/skills");
     },
 
     listRecentWorkspaces() {

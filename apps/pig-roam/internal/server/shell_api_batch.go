@@ -52,8 +52,12 @@ type MCPServerInfo struct {
 	Command   string `json:"command,omitempty"`
 	URL       string `json:"url,omitempty"`
 	Enabled   bool   `json:"enabled"`
-	Connected bool   `json:"connected"`
+	Connected bool   `json:"connected"` // the last check found it so
 	Source    string `json:"source"`
+	// Status is one of the states in mcp_check.go, and Problem says why it is not connected.
+	Status  string   `json:"status"`
+	Problem string   `json:"problem,omitempty"`
+	Tools   []string `json:"tools"`
 }
 
 // SkillInfo describes one discovered SKILL.md skill entry.
@@ -115,23 +119,29 @@ type shellBatchState struct {
 	sshMu        sync.Mutex
 	portsMu      sync.Mutex
 	runCancelsMu sync.Mutex
-	runCancels   map[string]context.CancelFunc
+	runCancels   map[string]runCancel
+}
+
+// runCancel ends a run, started or still waiting, of a saved conversation (or of none).
+type runCancel struct {
+	conversation string
+	cancel       context.CancelFunc
 }
 
 func (s *Server) ensureBatchState() *shellBatchState {
 	s.batchOnce.Do(func() {
 		s.batch = &shellBatchState{
 			logSubs:    make(map[chan ServerLogEntry]struct{}),
-			runCancels: make(map[string]context.CancelFunc),
+			runCancels: make(map[string]runCancel),
 		}
 	})
 	return s.batch
 }
 
-func (s *Server) registerRunCancel(runID string, cancel context.CancelFunc) {
+func (s *Server) registerRunCancel(runID, conversation string, cancel context.CancelFunc) {
 	b := s.ensureBatchState()
 	b.runCancelsMu.Lock()
-	b.runCancels[runID] = cancel
+	b.runCancels[runID] = runCancel{conversation, cancel}
 	b.runCancelsMu.Unlock()
 }
 
@@ -142,14 +152,45 @@ func (s *Server) unregisterRunCancel(runID string) {
 	b.runCancelsMu.Unlock()
 }
 
+// runConversation names the saved conversation of a run that is under way or waiting.
+func (s *Server) runConversation(runID string) string {
+	b := s.ensureBatchState()
+	b.runCancelsMu.Lock()
+	defer b.runCancelsMu.Unlock()
+	return b.runCancels[runID].conversation
+}
+
+func (s *Server) cancelRun(runID string) bool {
+	b := s.ensureBatchState()
+	b.runCancelsMu.Lock()
+	cancel := b.runCancels[runID].cancel
+	b.runCancelsMu.Unlock()
+	if cancel == nil {
+		return false
+	}
+	cancel()
+	return true
+}
+
+func (s *Server) cancelConversationRuns(conversation string) {
+	b := s.ensureBatchState()
+	b.runCancelsMu.Lock()
+	defer b.runCancelsMu.Unlock()
+	for _, run := range b.runCancels {
+		if run.conversation == conversation {
+			run.cancel()
+		}
+	}
+}
+
 func (s *Server) cancelAllRuns() {
 	b := s.ensureBatchState()
 	b.runCancelsMu.Lock()
 	cancels := make([]context.CancelFunc, 0, len(b.runCancels))
-	for _, fn := range b.runCancels {
-		cancels = append(cancels, fn)
+	for _, run := range b.runCancels {
+		cancels = append(cancels, run.cancel)
 	}
-	b.runCancels = make(map[string]context.CancelFunc)
+	b.runCancels = make(map[string]runCancel)
 	b.runCancelsMu.Unlock()
 	for _, fn := range cancels {
 		fn()
@@ -284,6 +325,8 @@ func (s *Server) handleLogsStream(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
+	ctx, cancel := s.untilSignedOut(r)
+	defer cancel()
 	b := s.ensureBatchState()
 	ch := make(chan ServerLogEntry, 64)
 	b.mu.Lock()
@@ -315,7 +358,7 @@ func (s *Server) handleLogsStream(w http.ResponseWriter, r *http.Request) {
 	defer keepAlive.Stop()
 	for {
 		select {
-		case <-r.Context().Done():
+		case <-ctx.Done():
 			return
 		case entry := <-ch:
 			if raw, err := json.Marshal(entry); err == nil {
@@ -359,7 +402,7 @@ func (s *Server) handleChatBackground(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 	}
@@ -458,7 +501,6 @@ func readMCPServersFromFile(src mcpConfigSource) []MCPServerInfo {
 			Command:   filepath.Base(strings.TrimSpace(cmd)),
 			URL:       sanitizeMCPURL(rawURL),
 			Enabled:   enabled,
-			Connected: enabled,
 			Source:    src.path,
 		})
 	}
@@ -473,6 +515,7 @@ func (s *Server) listMCPServers(cwd string) []MCPServerInfo {
 	for _, src := range s.mcpConfigSources(cwd) {
 		out = append(out, readMCPServersFromFile(src)...)
 	}
+	s.stateMCP(cwd, out)
 	return out
 }
 
@@ -491,6 +534,10 @@ func (s *Server) handleMCPServers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rest := strings.TrimPrefix(r.URL.Path, "/api/mcp/servers/")
+	if rest == "check" {
+		s.handleMCPCheck(w, r)
+		return
+	}
 	parts := strings.Split(strings.Trim(rest, "/"), "/")
 	if len(parts) != 2 || parts[1] != "toggle" {
 		writeJSONError(w, http.StatusNotFound, "not found")
@@ -513,7 +560,7 @@ func (s *Server) handleMCPServers(w http.ResponseWriter, r *http.Request) {
 		CWD     string `json:"cwd"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	if req.CWD != "" {
@@ -571,7 +618,7 @@ func (s *Server) handleMCPServers(w http.ResponseWriter, r *http.Request) {
 		serversMap[wantName] = entry
 		doc["mcpServers"] = serversMap
 		if err := writeJSONFileAtomic(src.path, doc); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		updated = true
@@ -586,6 +633,7 @@ func (s *Server) handleMCPServers(w http.ResponseWriter, r *http.Request) {
 	for _, src := range s.mcpConfigSources(cwd) {
 		out = append(out, readMCPServersFromFile(src)...)
 	}
+	s.stateMCP(cwd, out)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,
 		"servers": out,
@@ -623,7 +671,7 @@ func (s *Server) skillRoots(cwd string) []skillRoot {
 		add("global", filepath.Join(home, ".pi", "skills"))
 		add("global", filepath.Join(home, ".agents", "skills"))
 	}
-	if cwd != "" {
+	if projectTrusted(s.agentDir(), cwd) { // else the agent loads none of them
 		add("project", filepath.Join(cwd, ".pig", "skills"))
 		add("project", filepath.Join(cwd, ".pi", "skills"))
 		add("project", filepath.Join(cwd, ".agents", "skills"))
@@ -725,8 +773,9 @@ func (s *Server) handleSkills(w http.ResponseWriter, r *http.Request) {
 	cwd := s.resolveRequestCWD(r.URL.Query().Get("cwd"))
 	skills := s.listSkills(cwd)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"skills": skills,
-		"count":  len(skills),
+		"skills":         skills,
+		"count":          len(skills),
+		"projectTrusted": projectTrusted(s.agentDir(), cwd),
 	})
 }
 
@@ -769,7 +818,7 @@ func (s *Server) handlePrefs(w http.ResponseWriter, r *http.Request) {
 			Locale     *string `json:"locale"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		cur := load()
@@ -797,7 +846,7 @@ func (s *Server) handlePrefs(w http.ResponseWriter, r *http.Request) {
 			cur.Locale = loc
 		}
 		if err := writeJSONFileAtomic(prefsPath, cur); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, cur)
@@ -852,7 +901,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 			Comment        string `json:"comment"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		msgID := strings.TrimSpace(req.MessageID)
@@ -881,13 +930,13 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 			CreatedAt:      time.Now().UTC().Format(time.RFC3339),
 		}
 		if err := os.MkdirAll(dataDir, 0o700); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		line, _ := json.Marshal(entry)
 		f, err := os.OpenFile(fbPath, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		_, werr := f.Write(append(line, '\n'))
@@ -948,7 +997,7 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 				Enabled *bool  `json:"enabled"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-				writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+				writeDecodeError(w, err)
 				return
 			}
 			name := strings.TrimSpace(req.Name)
@@ -1015,7 +1064,7 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 				list = append(list, saved)
 			}
 			if err := writeJSONFileAtomic(schedPath, list); err != nil {
-				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				s.writeError(w, http.StatusInternalServerError, err)
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "schedule": saved, "schedules": list})
@@ -1058,7 +1107,7 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := writeJSONFileAtomic(schedPath, next); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "schedules": next})
@@ -1121,22 +1170,29 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 		b.schedulesMu.Unlock()
 
 		runCtx, cancelRun := context.WithCancel(context.Background())
-		s.registerRunCancel(runID, cancelRun)
+		s.registerRunCancel(runID, "", cancelRun)
 		s.bgRunsWg.Add(1)
 		go func() {
 			defer s.bgRunsWg.Done()
 			defer s.unregisterRunCancel(runID)
 			defer cancelRun()
-			err := s.runner.Run(runCtx, harness.RunRequest{
-				RunID:       runID,
-				HarnessID:   chosen.ID,
-				BinaryPath:  chosen.BinaryPath,
-				Prompt:      task.Prompt,
-				CWD:         cwd,
-				Model:       task.Model,
-				ExtraArgs:   chosen.Args,
-				Interactive: false,
-			}, func(harness.StreamEvent) {})
+			promptArgs, promptDone, err := s.turnPrompt(runCtx, chosen.ID, chosen.BinaryPath, cwd)
+			defer promptDone()
+			if err == nil {
+				err = s.runner.Run(runCtx, harness.RunRequest{
+					RunID:       runID,
+					HarnessID:   chosen.ID,
+					BinaryPath:  chosen.BinaryPath,
+					Prompt:      task.Prompt,
+					CWD:         cwd,
+					Model:       task.Model,
+					ExtraArgs:   chosen.Args,
+					Env:         s.agentKeys(),
+					ToolsOff:    s.toolsOff(),
+					PromptArgs:  promptArgs,
+					Interactive: false,
+				}, func(harness.StreamEvent) {})
+			}
 			status := "done"
 			if err != nil {
 				status = "failed"
@@ -1217,17 +1273,17 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := os.Stat(cfgPath); errors.Is(err, os.ErrNotExist) {
 			if err := os.MkdirAll(ad, 0o700); err != nil {
-				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				s.writeError(w, http.StatusInternalServerError, err)
 				return
 			}
 			if err := os.WriteFile(cfgPath, []byte("{}\n"), 0o600); err != nil {
-				writeJSONError(w, http.StatusInternalServerError, err.Error())
+				s.writeError(w, http.StatusInternalServerError, err)
 				return
 			}
 		}
 		raw, err := os.ReadFile(cfgPath)
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1252,7 +1308,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		var parsed map[string]any
@@ -1272,7 +1328,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			Parsed  map[string]any `json:"parsed"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBatchBodyBytes)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		var obj map[string]any
@@ -1288,7 +1344,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := writeJSONFileAtomic(cfgPath, obj); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		raw, _ := os.ReadFile(cfgPath)
@@ -1321,7 +1377,7 @@ func (s *Server) handleDurableConversationRewind(w http.ResponseWriter, r *http.
 		Text    string `json:"text"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	if strings.TrimSpace(req.EntryID) == "" {
@@ -1338,7 +1394,7 @@ func (s *Server) handleDurableConversationRewind(w http.ResponseWriter, r *http.
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{

@@ -7,11 +7,13 @@
 // - POST /api/things/workspaces/move (MoveWorkspace)
 // - POST /api/things/workspaces/archive (ArchiveWorkspace)
 
-import { basenameOf, copyTextSafe } from "./dom.ts";
+import { basenameOf, copyTextSafe, toIsoTime } from "./dom.ts";
+import { globalThingRows, type ManagedRow } from "./global-things.ts";
 import { buildLevel, buildRowMenuItems } from "./rail-model.ts";
 import { loadRailSwitches, saveRailSwitches } from "./rail-switches.ts";
 import {
   type ArchivedItemRow,
+  type ProjectChoices,
   type CodingLayoutPayload,
   type CodingShellLike,
   type PlaceOption,
@@ -39,7 +41,11 @@ export interface RailStore {
   readonly model: RailModel;
   readonly layout: CodingLayoutPayload | null;
   placesList(): PlaceOption[];
+  /** The first place of somebody who can start no session, undefined while it is looked up and null for none. */
+  firstPlace(): PlaceOption | null | undefined;
   sessionThings(sessionId: string): SessionThingItem[];
+  /** The name a place or session has now; none when the shell doesn't list it. */
+  nameOf(workspace: WorkspaceId): string | undefined;
   syncFromShell(): void;
   loadAsync(): Promise<void>;
   getOpensWith(workspace: WorkspaceId): string;
@@ -47,6 +53,8 @@ export interface RailStore {
   getInheritThings(workspace: WorkspaceId): boolean;
   setInheritThings(workspace: WorkspaceId, next: boolean): Promise<void>;
   renameTarget(id: string, nextName: string, targetKind?: string): Promise<void>;
+  /** Brings an archived project back; answers its place, once it has a folder. */
+  restoreProject(id: string): Promise<WorkspaceId | undefined>;
   dispose(): void;
 }
 
@@ -69,19 +77,38 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
   const opensWithMap = new Map<string, string>();
   const inheritMap = new Map<string, boolean>();
   const parentMap = new Map<string, string>();
-  const localProjects = new Map<string, { path: string; name: string }>();
+  /** The projects by folder; `id` is that of one made with a name, which the server keeps. */
+  const localProjects = new Map<string, { path: string; name: string; id?: string; unopened?: boolean }>();
 
   let thingsMode: RailThings = loadRailSwitches().things;
   let archiveOpen = false;
   let layout: CodingLayoutPayload | null = null;
+  /** Global's settings things, as `/api/things/managed` lists them. */
+  let globalThings: readonly ManagedRow[] = [];
   let resolvedRootId = ROOT_ID;
   let disposed = false;
+
+  interface Rows {
+    readonly from: readonly unknown[];
+    readonly places: PlaceOption[];
+    readonly byParent: Map<WorkspaceId, WorkspaceRailRow[]>;
+    readonly archived: ArchivedItemRow[];
+  }
+  /** The rows made of the shell's state as it stands, made again when a value they come from is another one. */
+  let rows: Rows | undefined;
+
+  const changed = () => {
+    rows = undefined;
+    cb.onChange();
+  };
 
   const serverWsId = (id: WorkspaceId): WorkspaceId => (id === ROOT_ID ? resolvedRootId : id);
 
   const sections: readonly RailSectionSpec[] = [{ id: "pig-roam.coding.places", order: 50 }];
 
   const getShellState = () => shell.getState?.() || {};
+  /** Somebody who is not an owner makes and changes nothing here: they read what is shared with them. */
+  const reads = () => getShellState().isOwner === false;
 
   const parentOf = (workspace: WorkspaceId): WorkspaceId => {
     const known = parentMap.get(workspace);
@@ -106,7 +133,8 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       },
     ];
     const seen = new Set<string>([ROOT_ID]);
-    const addProject = (path: string, name?: string) => {
+    const scratch = new Set((st.durableConversations || []).filter((c: any) => c?.scratch).map((c: any) => c.cwd));
+    const addProject = (path: string, name?: string, unopened?: boolean) => {
       if (!path || seen.has(path)) return;
       seen.add(path);
       const label = name || basenameOf(path);
@@ -116,21 +144,28 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         name: label,
         path,
         text: label,
+        ...(unopened ? { unopened } : {}),
       });
     };
-    if (st.cwd) addProject(st.cwd);
-    for (const p of localProjects.values()) addProject(p.path, p.name);
+    for (const p of localProjects.values()) if (!p.unopened) addProject(p.path, p.name);
     for (const s of st.sessions || []) {
-      if (s?.cwd) addProject(s.cwd, s.project || undefined);
+      if (s?.cwd && !scratch.has(s.cwd)) addProject(s.cwd, s.project || undefined);
     }
+    for (const p of localProjects.values()) if (p.unopened) addProject(p.path, p.name, true);
     return out;
   };
 
-  const getWorkspaceRows = (): {
-    byParent: Map<WorkspaceId, WorkspaceRailRow[]>;
-    archived: ArchivedItemRow[];
-  } => {
+  const getWorkspaceRows = (): Rows => {
     const st = getShellState();
+    const from = [
+      st.cwd,
+      st.sessions,
+      st.durableConversations,
+      Boolean(st.streaming),
+      st.activeDurableId,
+      st.activeSessionId,
+    ];
+    if (rows && rows.from.every((value, i) => value === from[i])) return rows;
     const byParent = new Map<WorkspaceId, WorkspaceRailRow[]>();
     const archived: ArchivedItemRow[] = [];
     const push = (parent: WorkspaceId, row: WorkspaceRailRow) => {
@@ -138,11 +173,12 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       byParent.get(parent)!.push(row);
     };
 
-    const places = getPlaces();
+    const places = getPlaces().filter((p) => !p.unopened);
+    const placeNames = new Map(places.map((p) => [p.workspace, p.name]));
     for (const place of places) {
       if (place.workspace === ROOT_ID) continue;
       if (!expandedMap.has(place.workspace)) {
-        expandedMap.set(place.workspace, place.workspace === st.cwd);
+        expandedMap.set(place.workspace, place.workspace === st.cwd || reads());
       }
       parentMap.set(place.workspace, ROOT_ID);
       push(ROOT_ID, {
@@ -160,14 +196,14 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
     for (const conv of st.durableConversations || []) {
       if (!conv?.id) continue;
       seenSessions.add(conv.id);
-      const parent: WorkspaceId = conv.cwd && places.some((p) => p.workspace === conv.cwd) ? conv.cwd : ROOT_ID;
+      // Its project, also when it works in another folder.
+      const parent: WorkspaceId = [conv.project, conv.cwd].find((at) => at && placeNames.has(at)) ?? ROOT_ID;
       parentMap.set(conv.id, parent);
       if (conv.archived) {
-        const parentPlace = places.find((p) => p.workspace === parent);
         archived.push({
           workspace: conv.id,
           parent,
-          parentName: parentPlace?.name || "Global",
+          parentName: placeNames.get(parent) || "Global",
           name: conv.title || conv.id,
           workspaceKind: "session",
           archivedAt: conv.updatedAt,
@@ -185,7 +221,7 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         durableId: conv.id,
         presence: {
           kind: "present",
-          touchedAt: conv.updatedAt || conv.createdAt,
+          touchedAt: toIsoTime(conv.updatedAt || conv.createdAt),
           working: Boolean(st.streaming && st.activeDurableId === conv.id),
           mark: st.streaming && st.activeDurableId === conv.id ? "working" : "idle",
         },
@@ -194,7 +230,7 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
 
     for (const sess of st.sessions || []) {
       if (!sess?.id || seenSessions.has(sess.id)) continue;
-      const parent: WorkspaceId = sess.cwd && places.some((p) => p.workspace === sess.cwd) ? sess.cwd : ROOT_ID;
+      const parent: WorkspaceId = sess.cwd && placeNames.has(sess.cwd) ? sess.cwd : ROOT_ID;
       parentMap.set(sess.id, parent);
       push(parent, {
         kind: "workspace",
@@ -214,7 +250,8 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       });
     }
 
-    return { byParent, archived };
+    rows = { from, places, byParent, archived };
+    return rows;
   };
 
   const getThingsForLevel = (workspace: WorkspaceId): ThingRailRow[] => {
@@ -247,6 +284,7 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
           description: sk.description,
         });
       }
+      out.push(...globalThingRows(globalThings, ROOT_ID));
       return out;
     }
 
@@ -320,6 +358,14 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
     return items;
   };
 
+  const openTarget = (row: RailRow): void => {
+    if (row.kind === "thing" && row.view) {
+      globalThis.window?.dispatchEvent?.(new CustomEvent("pig-roam:panel", { detail: { viewId: row.view } }));
+      return;
+    }
+    cb.onSelectTarget(row);
+  };
+
   const renameRow = async (row: RailRow, nextName: string) => {
     if (row.kind === "workspace" && row.workspaceKind === "session") {
       if (shell.renameSession) {
@@ -336,7 +382,14 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         const existing = localProjects.get(row.workspace)!;
         localProjects.set(row.workspace, { ...existing, name: nextName });
       }
-      if (typeof shell.apiFetch === "function") {
+      const id = localProjects.get(row.workspace)?.id;
+      if (id && typeof shell.apiFetch === "function") {
+        await shell.apiFetch(`/api/coding/projects/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ name: nextName }),
+        });
+      } else if (typeof shell.apiFetch === "function") {
         await shell.apiFetch("/api/things/workspaces", {
           method: "PATCH",
           headers: jsonHeaders(),
@@ -361,15 +414,23 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         }),
       });
     }
-    cb.onChange();
+    changed();
+  };
+
+  const dropProject = async (workspace: WorkspaceId, path: string) => {
+    const id = localProjects.get(workspace)?.id;
+    if (id && typeof shell.apiFetch === "function") {
+      await shell.apiFetch(`/api/coding/projects/${encodeURIComponent(id)}`, { method: "DELETE" });
+    }
+    await shell.removeProject?.(path);
+    localProjects.delete(workspace);
   };
 
   const archiveRow = async (row: WorkspaceRailRow) => {
     if (row.workspaceKind === "session" && shell.archiveSession) {
       await shell.archiveSession(row.durableId || row.workspace, true);
     } else if (row.workspaceKind === "project" && shell.removeProject) {
-      await shell.removeProject(row.cwd || row.workspace);
-      localProjects.delete(row.workspace);
+      await dropProject(row.workspace, row.cwd || row.workspace);
     } else if (typeof shell.apiFetch === "function") {
       await shell.apiFetch("/api/things/workspaces/archive", {
         method: "POST",
@@ -381,15 +442,14 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         }),
       });
     }
-    cb.onChange();
+    changed();
   };
 
   const removeRow = async (row: RailRow) => {
     if (row.kind === "workspace" && row.workspaceKind === "session" && shell.deleteSession) {
       await shell.deleteSession(row.durableId || row.workspace);
     } else if (row.kind === "workspace" && row.workspaceKind === "project" && shell.removeProject) {
-      await shell.removeProject(row.cwd || row.workspace);
-      localProjects.delete(row.workspace);
+      await dropProject(row.workspace, row.cwd || row.workspace);
     } else if (row.kind === "thing") {
       const prev = hiddenThings.has(row.thing);
       hiddenThings.add(row.thing);
@@ -407,17 +467,19 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         } catch (err) {
           if (!prev) hiddenThings.delete(row.thing);
           cb.onError?.(err);
+          changed();
+          throw err;
         }
       }
     }
-    cb.onChange();
+    changed();
   };
 
   const setOpensWith = async (workspace: WorkspaceId, app: string): Promise<void> => {
     const hadPrev = opensWithMap.has(workspace);
     const prev = opensWithMap.get(workspace);
     opensWithMap.set(workspace, app);
-    cb.onChange();
+    changed();
     if (typeof shell.apiFetch !== "function") return;
     try {
       await shell.apiFetch("/api/things/workspaces", {
@@ -430,11 +492,13 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         }),
       });
     } catch (err) {
-      // Roll back optimistic change if server rejects.
-      if (hadPrev && prev !== undefined) opensWithMap.set(workspace, prev);
-      else opensWithMap.delete(workspace);
+      // Roll back the optimistic change if the server rejects it, unless a later choice stands by now.
+      if (opensWithMap.get(workspace) === app) {
+        if (hadPrev && prev !== undefined) opensWithMap.set(workspace, prev);
+        else opensWithMap.delete(workspace);
+      }
       cb.onError?.(err);
-      cb.onChange();
+      changed();
       throw err;
     }
   };
@@ -443,7 +507,7 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
     const hadPrev = inheritMap.has(workspace);
     const prev = inheritMap.get(workspace);
     inheritMap.set(workspace, next);
-    cb.onChange();
+    changed();
     if (typeof shell.apiFetch !== "function") return;
     try {
       await shell.apiFetch("/api/things/managed", {
@@ -455,13 +519,35 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         }),
       });
     } catch (err) {
-      if (hadPrev && prev !== undefined) inheritMap.set(workspace, prev);
-      else inheritMap.delete(workspace);
+      if (inheritMap.get(workspace) === next) {
+        if (hadPrev && prev !== undefined) inheritMap.set(workspace, prev);
+        else inheritMap.delete(workspace);
+      }
       cb.onError?.(err);
-      cb.onChange();
+      changed();
       throw err;
     }
   };
+
+  let projectsLoaded = false;
+  const loadProjects = async () => {
+    const [recent, made] = await Promise.all([
+      typeof shell.listProjects === "function" && !reads() ? shell.listProjects().catch(() => []) : [],
+      typeof shell.apiFetch === "function"
+        ? shell.apiFetch<{ projects?: Array<{ id: string; name: string; folder: string }> }>("/api/coding/projects").catch(() => null)
+        : null,
+    ]);
+    for (const r of recent || []) {
+      if (r?.path) localProjects.set(r.path, { path: r.path, name: r.name || basenameOf(r.path), unopened: r.unopened });
+    }
+    for (const p of made?.projects || []) {
+      if (p?.folder) localProjects.set(p.folder, { path: p.folder, name: p.name || basenameOf(p.folder), id: p.id });
+    }
+    projectsLoaded = true;
+  };
+  /** A folder chosen elsewhere (the command menu) is a project from then on. */
+  const onWorkspaceChanged = () => void loadProjects().then(() => { if (!disposed) changed(); });
+  globalThis.window?.addEventListener?.("pig-roam:workspace-changed", onWorkspaceChanged);
 
   const model: RailModel = {
     root: ROOT_ID,
@@ -484,9 +570,8 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       return archiveOpen;
     },
     level(workspace: WorkspaceId): RailLevel | undefined {
-      const { byParent } = getWorkspaceRows();
+      const { byParent, places } = getWorkspaceRows();
       const children = byParent.get(workspace) || [];
-      const places = getPlaces();
       const place = places.find((p) => p.workspace === workspace);
       return buildLevel({
         workspace,
@@ -508,32 +593,32 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       return true;
     },
     offersAny(): boolean {
-      return true;
+      return !reads();
     },
     newIn(row: WorkspaceRailRow): boolean {
-      return row.workspaceKind !== "session";
+      return row.workspaceKind !== "session" && !reads();
     },
     toggle(workspace: WorkspaceId, open: boolean): void {
       expandedMap.set(workspace, open);
-      cb.onChange();
+      changed();
     },
     setShowThings(next: boolean): void {
       thingsMode = next ? "all" : "none";
       saveRailSwitches({ things: thingsMode });
-      cb.onChange();
+      changed();
     },
     setThings(next: RailThings): void {
       thingsMode = next;
       saveRailSwitches({ things: thingsMode });
-      cb.onChange();
+      changed();
     },
     setArchiveOpen(open: boolean): void {
       archiveOpen = open;
-      cb.onChange();
+      changed();
     },
     menu(row: RailRow) {
       const items = buildRowMenuItems(row, {
-        openRow: (r) => cb.onSelectTarget(r),
+        openRow: openTarget,
         openSettings: (r) => cb.onOpenSettings(r),
         copyLink: async (r) => {
           const loc = (globalThis as any).location;
@@ -560,14 +645,16 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
               if (hidden) hiddenThings.delete(tRow.thing);
               else hiddenThings.add(tRow.thing);
               cb.onError?.(err);
+              changed();
+              throw err;
             }
           }
-          cb.onChange();
+          changed();
         },
         archiveRow,
         removeRow,
       });
-      return { kind: "ready", items };
+      return { kind: "ready", items: reads() ? items.filter(({ id }) => id === "open" || id === "copy-link") : items };
     },
     openRow(row: RailRow): void {
       if (row.kind === "workspace" && row.workspaceKind === "session") {
@@ -582,10 +669,10 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
             title: row.name,
           });
         }
-      } else if (row.kind === "workspace" && row.cwd && shell.selectProject) {
+      } else if (row.kind === "workspace" && row.cwd && shell.selectProject && !reads()) {
         void shell.selectProject(row.cwd);
       }
-      cb.onSelectTarget(row);
+      openTarget(row);
     },
     async restoreArchived(item: ArchivedItemRow): Promise<void> {
       if (shell.archiveSession) {
@@ -601,7 +688,7 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
           }),
         });
       }
-      cb.onChange();
+      changed();
     },
     async deleteArchived(item: ArchivedItemRow): Promise<void> {
       if (shell.deleteSession) {
@@ -613,24 +700,21 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       } else {
         throw new Error("Deleting sessions is unavailable in this shell.");
       }
-      cb.onChange();
+      changed();
     },
-    async createIn(workspace: WorkspaceId, kind: "session" | "project", name: string): Promise<void> {
+    async createIn(workspace: WorkspaceId, kind: "session" | "project", name: string, folder?: string, choices?: ProjectChoices): Promise<WorkspaceId | undefined> {
       if (kind === "project") {
-        if (shell.selectProject) {
-          const selectedPath = await shell.selectProject(name);
-          const resolved = selectedPath || name;
-          localProjects.set(resolved, { path: resolved, name: basenameOf(resolved) });
-        } else if (typeof shell.apiFetch === "function") {
-          await shell.apiFetch("/api/workspace/select", {
-            method: "POST",
-            headers: jsonHeaders(),
-            body: JSON.stringify({ path: name }),
-          });
-          localProjects.set(name, { path: name, name: basenameOf(name) });
-        } else {
-          localProjects.set(name, { path: name, name: basenameOf(name) });
-        }
+        if (!folder || typeof shell.apiFetch !== "function") throw new Error("Creating projects is unavailable in this shell.");
+        const made = await shell.apiFetch<{ project: { id: string; name: string; folder: string } }>("/api/coding/projects", {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ name, folder, ...choices }),
+        });
+        const project = made.project;
+        localProjects.set(project.folder, { path: project.folder, name: project.name, id: project.id });
+        if (shell.selectProject) await shell.selectProject(project.folder);
+        changed();
+        return project.folder;
       } else if (shell.createDurableConversation) {
         const cwd = workspace === ROOT_ID ? undefined : workspace;
         const conv = await shell.createDurableConversation({ title: name, cwd });
@@ -647,7 +731,8 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       } else {
         throw new Error("Creating items is unavailable in this shell.");
       }
-      cb.onChange();
+      changed();
+      return undefined;
     },
     async moveThing(thing: string, fromWorkspace: WorkspaceId, targetWorkspace: WorkspaceId): Promise<void> {
       if (typeof shell.apiFetch !== "function") {
@@ -669,7 +754,7 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
           thing,
         }),
       });
-      cb.onChange();
+      changed();
     },
     async moveWorkspace(workspace: WorkspaceId, targetParent: WorkspaceId): Promise<void> {
       const prevParent = parentOf(workspace);
@@ -689,39 +774,51 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         await shell.selectProject(targetParent).catch(() => "");
       }
       expandedMap.set(targetParent, true);
-      cb.onChange();
+      changed();
     },
   };
 
   const unsub =
     typeof shell.subscribe === "function"
       ? shell.subscribe(() => {
-          if (!disposed) cb.onChange();
+          if (!disposed) changed();
         })
       : () => {};
 
   return {
     model,
+    async restoreProject(id: string) {
+      const { project } = await shell.apiFetch!<{ project: { id: string; name: string; folder?: string } }>(
+        `/api/coding/projects/${encodeURIComponent(id)}`,
+        { method: "PATCH", headers: jsonHeaders(), body: JSON.stringify({ archived: false }) }
+      );
+      if (!project.folder) return undefined;
+      localProjects.set(project.folder, { path: project.folder, name: project.name, id: project.id });
+      changed();
+      // It is back, also when its folder is gone.
+      await shell.selectProject?.(project.folder).catch((err) => cb.onError?.(err));
+      return project.folder;
+    },
     get layout() {
       return layout;
     },
     placesList: getPlaces,
+    firstPlace: () => getPlaces().find((place) => place.workspace !== ROOT_ID) ?? (projectsLoaded ? null : undefined),
     sessionThings,
+    nameOf(workspace: WorkspaceId) {
+      const { byParent } = getWorkspaceRows();
+      for (const list of byParent.values()) {
+        const row = list.find((r) => r.workspace === workspace);
+        if (row) return row.name;
+      }
+      return undefined;
+    },
     syncFromShell() {
-      cb.onChange();
+      changed();
     },
     async loadAsync() {
-      if (typeof shell.listProjects === "function") {
-        try {
-          const rows = await shell.listProjects();
-          for (const r of rows || []) {
-            if (r?.path) localProjects.set(r.path, { path: r.path, name: r.name || basenameOf(r.path) });
-          }
-        } catch {
-          // Graceful fallback when project endpoint is unavailable.
-        }
-      }
-      if (typeof shell.apiFetch === "function") {
+      await loadProjects();
+      if (typeof shell.apiFetch === "function" && !reads()) {
         try {
           layout = await shell.apiFetch<CodingLayoutPayload>("/api/p4/coding/layout");
         } catch {
@@ -743,8 +840,13 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         } catch {
           // Workspace info optional in standalone mocks.
         }
+        try {
+          globalThings = (await shell.apiFetch<{ here?: ManagedRow[] }>("/api/things/managed"))?.here ?? [];
+        } catch {
+          // A reader without a place to manage has none to show.
+        }
       }
-      if (!disposed) cb.onChange();
+      if (!disposed) changed();
     },
     getOpensWith(workspace: WorkspaceId) {
       return opensWithMap.get(workspace) || "coding";
@@ -789,10 +891,11 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
           });
         }
       }
-      cb.onChange();
+      changed();
     },
     dispose() {
       disposed = true;
+      globalThis.window?.removeEventListener?.("pig-roam:workspace-changed", onWorkspaceChanged);
       unsub();
     },
   };

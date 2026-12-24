@@ -1,4 +1,4 @@
-// Zero-dependency DOM & Shell mock harness for Piggy GUI unit tests (strict #30 CSP).
+// Zero-dependency DOM & Shell mock harness for PiG Roam GUI unit tests (strict #30 CSP).
 // Runs cleanly under both `bun test` and `node --test`.
 
 class MockClassList {
@@ -56,6 +56,17 @@ class MockEvent {
 
 function camelToKebab(name) {
   return String(name).replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
+}
+
+// As in a browser, an element that leaves its parent, or sits in one that does, loses the focus.
+function dropFocus(node) {
+  const doc = node.ownerDocument;
+  for (let cur = doc?.activeElement; cur; cur = cur.parentNode) {
+    if (cur === node) {
+      doc.activeElement = null;
+      return;
+    }
+  }
 }
 
 class MockElement {
@@ -130,7 +141,10 @@ class MockElement {
     return this.childNodes.map((c) => c.textContent).join("");
   }
   set textContent(v) {
-    for (const c of this.childNodes) c.parentNode = null;
+    for (const c of this.childNodes) {
+      dropFocus(c);
+      c.parentNode = null;
+    }
     this.childNodes = [];
     this._text = v == null ? "" : String(v);
   }
@@ -146,10 +160,31 @@ class MockElement {
   hasAttribute(k) {
     return this._attrs.has(String(k));
   }
+  getAttributeNames() {
+    return [...this._attrs.keys()];
+  }
   removeAttribute(k) {
     this._attrs.delete(String(k));
     if (k === "disabled") this.disabled = false;
     if (k === "hidden") this.hidden = false;
+  }
+  contains(node) {
+    for (let cur = node; cur; cur = cur.parentNode) if (cur === this) return true;
+    return false;
+  }
+  get isConnected() {
+    return this.ownerDocument.documentElement.contains(this);
+  }
+  insertBefore(node, ref) {
+    this.ownerDocument?._onInsertBefore?.(this, node, ref);
+    if (!ref) return this.appendChild(node);
+    if (node === ref) return node;
+    if (node.parentNode) node.parentNode.removeChild(node);
+    const at = this.childNodes.indexOf(ref);
+    if (at < 0) throw new Error("insertBefore: the reference node is not a child");
+    this.childNodes.splice(at, 0, node);
+    node.parentNode = this;
+    return node;
   }
   appendChild(node) {
     if (node.parentNode) node.parentNode.removeChild(node);
@@ -170,13 +205,17 @@ class MockElement {
   removeChild(node) {
     const idx = this.childNodes.indexOf(node);
     if (idx >= 0) {
+      dropFocus(node);
       this.childNodes.splice(idx, 1);
       node.parentNode = null;
     }
     return node;
   }
   replaceChildren(...nodes) {
-    for (const c of this.childNodes) c.parentNode = null;
+    for (const c of this.childNodes) {
+      dropFocus(c);
+      c.parentNode = null;
+    }
     this.childNodes = [];
     this._text = "";
     this.append(...nodes);
@@ -185,7 +224,7 @@ class MockElement {
     if (this.parentNode) this.parentNode.removeChild(this);
   }
   focus() {
-    this.ownerDocument.activeElement = this;
+    if (!this.disabled) this.ownerDocument.activeElement = this;
   }
   click() {
     this.dispatchEvent(new MockEvent("click"));
@@ -244,6 +283,12 @@ class MockTextNode {
     this.textContent = String(text ?? "");
     this.parentNode = null;
   }
+  appendData(data) {
+    this.textContent += String(data ?? "");
+  }
+  remove() {
+    if (this.parentNode) this.parentNode.removeChild(this);
+  }
 }
 
 function compileSelector(sel) {
@@ -269,6 +314,9 @@ export function createTestDOM() {
     head: null,
     body: null,
     createElement(tag) {
+      return new MockElement(tag, doc);
+    },
+    createElementNS(_ns, tag) {
       return new MockElement(tag, doc);
     },
     createTextNode(txt) {

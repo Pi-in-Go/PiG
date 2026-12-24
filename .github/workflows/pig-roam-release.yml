@@ -129,7 +129,7 @@ jobs:
         shell: bash
         run: python automation/release/build.py build "$TARGET_OS" "$TARGET_ARCH" "$VERSION" "$GITHUB_SHA"
 
-      - name: Sign staged executables and package the Mac app (PiGRoam.app)
+      - name: Sign staged executables and package the Mac app (PiG Roam.app)
         if: matrix.os == 'darwin'
         uses: ./src/.github/actions/sign # zizmor: ignore[self-repository] archive extracts apps/pig-roam into ./src; check-compliance.py requires ./ local action syntax
         with:
@@ -401,4 +401,4 @@ jobs:
           [[ "$GITHUB_REF" == "refs/tags/$tag" ]]
           encoded_tag="$(jq -rn --arg t "$tag" '$t | @uri')"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$encoded_tag" --jq .sha)" = "$GITHUB_SHA"
-          gh release create "$tag" release/* -R "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes --title "PiG Roam v$VERSION"
+          gh release create "$tag" release/* -R "$GITHUB_REPOSITORY" --draft --latest=false --verify-tag --generate-notes --title "PiG Roam v$VERSION"

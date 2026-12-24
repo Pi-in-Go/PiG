@@ -70,6 +70,69 @@ export function renderPlaceList(
 // Shared SwitchRow / SwitchRows / SwitchesMake (`switches-form.tsx`)
 // ---------------------------------------------------------------------------
 
+/**
+ * What a person turned, saved one state at a time: a switch turned while a save is out is saved after it, so the last
+ * state is stored last. A state that couldn't be saved goes back to the stored one, with `error` saying why.
+ */
+interface SavedSwitches<T> {
+  readonly state: T;
+  readonly error: string;
+  turn(next: T): void;
+  fail(error: unknown): void;
+}
+
+function savedSwitches<T>(start: T, save: ((next: T) => void | Promise<void>) | undefined, changed: () => void): SavedSwitches<T> {
+  let stored = start;
+  let state = start;
+  let error = "";
+  let saving = false;
+
+  const run = async () => {
+    saving = true;
+    while (state !== stored) {
+      const sent = state;
+      try {
+        await save?.(sent);
+        stored = sent;
+      } catch (err) {
+        // Turned again meanwhile: that newer state is tried in its turn.
+        if (state !== sent) continue;
+        state = stored;
+        error = errorTextOf(err);
+        changed();
+      }
+    }
+    saving = false;
+  };
+
+  return {
+    get state() {
+      return state;
+    },
+    get error() {
+      return error;
+    },
+    turn(next) {
+      state = next;
+      error = "";
+      if (!saving) void run();
+      changed();
+    },
+    fail(err) {
+      error = errorTextOf(err);
+      changed();
+    },
+  };
+}
+
+/** Puts a form's new nodes on the page; the control that had the focus has it again, by its place in the form. */
+function redraw(root: HTMLElement, ...nodes: Node[]): void {
+  const controls = () => Array.from(root.querySelectorAll<HTMLElement>("input, button"));
+  const at = controls().indexOf(document.activeElement as HTMLElement);
+  replaceAll(root, ...nodes);
+  if (at >= 0) controls()[at]?.focus?.({ preventScroll: true });
+}
+
 export interface SwitchesLook {
   readonly prefix: "skills" | "templates";
   readonly note: "skillsNote" | "templatesNote";
@@ -185,7 +248,7 @@ export function renderSwitchesMake(
         paint();
       },
     });
-    replaceAll(root, note, switches);
+    redraw(root, note, switches);
   };
 
   opts.onChange(state);
@@ -231,7 +294,7 @@ export function renderAgentsFilesMake(
         }),
       );
     }
-    replaceAll(root, note, list);
+    redraw(root, note, list);
   };
 
   opts.onChange(state);
@@ -254,8 +317,7 @@ export function renderAgentsFilesSettings(
     readonly onSave?: (next: AgentsFilesSwitches) => void | Promise<void>;
   },
 ): () => void {
-  let state: AgentsFilesSwitches = opts.switches ?? { ...DEFAULT_AGENTS_SWITCHES };
-  let errorMsg = "";
+  const switches = savedSwitches(opts.switches ?? { ...DEFAULT_AGENTS_SWITCHES }, opts.onSave, () => paint());
   const heading = opts.heading ?? "session";
   const location = opts.location ?? { kind: "at", machine: "local", folder: "." };
 
@@ -277,6 +339,7 @@ export function renderAgentsFilesSettings(
   };
 
   const paint = () => {
+    const { state, error: errorMsg } = switches;
     const note = el("p", "pfp-row-note", promptMessages.agentsFilesNote);
     note.setAttribute("data-agents-files-note", "");
     const list = el("div", "pfp-row-list");
@@ -295,13 +358,7 @@ export function renderAgentsFilesSettings(
             opts.readOnly || rowLocked
               ? undefined
               : (on) => {
-                  state = { ...state, [key]: on };
-                  errorMsg = "";
-                  Promise.resolve(opts.onSave?.(state)).catch((err) => {
-                    errorMsg = errorTextOf(err);
-                    paint();
-                  });
-                  paint();
+                  switches.turn({ ...switches.state, [key]: on });
                 },
         }),
       );
@@ -342,7 +399,7 @@ export function renderAgentsFilesSettings(
       },
     });
     parts.push(placeHost);
-    replaceAll(root, ...parts);
+    redraw(root, ...parts);
   };
 
   paint();
@@ -375,8 +432,7 @@ export function renderSkillsSettings(
     readonly onSave?: (next: TwoSwitches) => void | Promise<void>;
   },
 ): () => void {
-  let state: TwoSwitches = opts.switches ?? { user: true, project: true };
-  let errorMsg = "";
+  const turned = savedSwitches<TwoSwitches>(opts.switches ?? { user: true, project: true }, opts.onSave, () => paint());
   const heading = opts.heading ?? "session";
   const location = opts.location ?? { kind: "at", machine: "local", folder: "." };
 
@@ -398,6 +454,7 @@ export function renderSkillsSettings(
   };
 
   const paint = () => {
+    const { state, error: errorMsg } = turned;
     const note = el("p", "pfp-row-note", promptMessages.skillsNote);
     note.setAttribute("data-skills-note", "");
     const switches = renderSwitchRows({
@@ -413,13 +470,7 @@ export function renderSkillsSettings(
       onTurn: opts.readOnly
         ? undefined
         : (name, on) => {
-            state = { ...state, [name]: on };
-            errorMsg = "";
-            Promise.resolve(opts.onSave?.(state)).catch((err) => {
-              errorMsg = errorTextOf(err);
-              paint();
-            });
-            paint();
+            turned.turn({ ...turned.state, [name]: on });
           },
     });
     const parts: Node[] = [note, switches];
@@ -444,6 +495,7 @@ export function renderSkillsSettings(
             .filter((f) => state[f.source])
             .map((f) => ({ path: f.path, why: promptMessages.noDescription })),
           ...taken.map((f) => ({ path: f.path, why: promptMessages.nameTaken(f.by) })),
+          ...(state.project ? opts.context.untrusted?.skills ?? [] : []).map((path) => ({ path, why: promptMessages.notTrusted })),
         ];
         const out: Node[] = [];
         if (activeSkills.length === 0) {
@@ -476,7 +528,7 @@ export function renderSkillsSettings(
       },
     });
     parts.push(placeHost);
-    replaceAll(root, ...parts);
+    redraw(root, ...parts);
   };
 
   paint();
@@ -510,9 +562,10 @@ export function renderTemplatesSettings(
     readonly onFillTemplate?: (templatePath: string, args: string) => Promise<{ text: string }>;
   },
 ): () => void {
-  let state: TwoSwitches = opts.switches ?? { user: true, project: true };
-  let errorMsg = "";
+  const turned = savedSwitches<TwoSwitches>(opts.switches ?? { user: true, project: true }, opts.onSave, () => paint());
   let fillPreview = "";
+  /** The preview asked last: an earlier one's answer is dropped. */
+  let fillAsked = 0;
   const heading = opts.heading ?? "session";
   const location = opts.location ?? { kind: "at", machine: "local", folder: "." };
 
@@ -534,6 +587,7 @@ export function renderTemplatesSettings(
   };
 
   const paint = () => {
+    const { state, error: errorMsg } = turned;
     const note = el("p", "pfp-row-note", promptMessages.templatesNote);
     note.setAttribute("data-templates-note", "");
     const switches = renderSwitchRows({
@@ -549,13 +603,7 @@ export function renderTemplatesSettings(
       onTurn: opts.readOnly
         ? undefined
         : (name, on) => {
-            state = { ...state, [name]: on };
-            errorMsg = "";
-            Promise.resolve(opts.onSave?.(state)).catch((err) => {
-              errorMsg = errorTextOf(err);
-              paint();
-            });
-            paint();
+            turned.turn({ ...turned.state, [name]: on });
           },
     });
     const parts: Node[] = [note, switches];
@@ -595,14 +643,15 @@ export function renderTemplatesSettings(
             row.append(el("pre", "pfp-text-row", lines.join("\n")));
             if (opts.onFillTemplate) {
               const fillBtn = btn(`Preview /${tmpl.name}`, "pfp-btn pfp-btn-ghost", () => {
+                const asked = ++fillAsked;
                 opts.onFillTemplate!(tmpl.path, "").then(
                   (res) => {
+                    if (asked !== fillAsked) return;
                     fillPreview = res.text || "";
                     paint();
                   },
                   (err) => {
-                    errorMsg = errorTextOf(err);
-                    paint();
+                    if (asked === fillAsked) turned.fail(err);
                   },
                 );
               });
@@ -613,13 +662,17 @@ export function renderTemplatesSettings(
           }
           out.push(list);
         }
-        if (taken.length > 0) {
+        const skipped = [
+          ...taken.map((f) => ({ path: f.path, why: promptMessages.nameTaken(f.by) })),
+          ...(state.project ? opts.context.untrusted?.templates ?? [] : []).map((path) => ({ path, why: promptMessages.notTrusted })),
+        ];
+        if (skipped.length > 0) {
           const hd = el("p", "pfp-row-note", promptMessages.templatesSkipped);
           hd.setAttribute("data-templates-skipped-heading", "");
           out.push(hd);
           const list = el("div", "pfp-row-list");
-          for (const s of taken) {
-            const row = el("div", "pfp-text-row pfp-muted", `${s.path}\n${promptMessages.nameTaken(s.by)}`);
+          for (const s of skipped) {
+            const row = el("div", "pfp-text-row pfp-muted", `${s.path}\n${s.why}`);
             row.setAttribute("data-templates-skipped", s.path);
             list.append(row);
           }
@@ -634,7 +687,7 @@ export function renderTemplatesSettings(
       },
     });
     parts.push(placeHost);
-    replaceAll(root, ...parts);
+    redraw(root, ...parts);
   };
 
   paint();
@@ -681,23 +734,29 @@ export function renderInstructionsSettings(
       clearTimeout(timer);
       timer = undefined;
     }
-    if (isReadOnly || draft === stored) return;
+    // One save at a time: what is typed during one is saved after it.
+    if (isReadOnly || saving || draft === stored) return;
     const next = draft;
     saving = true;
     errorMsg = "";
     syncStatus();
-    Promise.resolve(opts.onSave?.(next))
-      .then(() => {
+    const done = () => {
+      saving = false;
+      syncStatus();
+      if (draft !== next && timer === undefined) flushSave();
+    };
+    Promise.resolve(opts.onSave?.(next)).then(
+      () => {
         stored = next;
-        saving = false;
         saved = true;
-        syncStatus();
-      })
-      .catch((err) => {
-        saving = false;
+        if (summary) summary.textContent = stored === "" ? promptMessages.empty : stored;
+        done();
+      },
+      (err) => {
         errorMsg = errorTextOf(err);
-        syncStatus();
-      });
+        done();
+      },
+    );
   };
 
   const statusSpan = el("span", "pfp-saving");
@@ -709,6 +768,7 @@ export function renderInstructionsSettings(
   });
   retryBtn.setAttribute("data-instructions-retry", "");
   let activeArea: HTMLTextAreaElement | null = null;
+  let summary: HTMLElement | null = null;
 
   const syncStatus = () => {
     statusSpan.setAttribute("data-instructions-saving", saving ? "saving" : saved ? "saved" : "");
@@ -725,6 +785,7 @@ export function renderInstructionsSettings(
       paint();
     });
     summaryBtn.setAttribute("data-instructions-text", "");
+    summary = summaryBtn;
 
     const nodes: Node[] = [];
     if (isLocked) {

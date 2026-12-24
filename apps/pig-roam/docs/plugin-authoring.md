@@ -1,20 +1,20 @@
-# Authoring a Piggy Plugin
+# Authoring a PiG Roam Plugin
 
-A Piggy plugin is a directory inside your instance's `plugins/` folder (default `~/.pig/piggy/default/plugins/`, or `<isolatedRoot>/data/default/plugins/` when using `--isolated-root`).
+A PiG Roam plugin is a directory inside your instance's `plugins/` folder (default `~/.pig-roam/default/plugins/`, or `<isolatedRoot>/data/default/plugins/` when using `--isolated-root`).
 
 ## 1. File Layout
 
 ```text
 my-plugin/
   package.json   # Required: { "name": "@acme/my-plugin", "version": "0.1.0", "type": "module", "private": true }
-  web.ts         # Browser UI facet importing "@piggy/app/v1/web"
+  web.ts         # Browser UI facet importing "@pig-roam/app/v1/web"
   assets/        # Optional static files served at /plugins/@acme/my-plugin/assets/*
 ```
 
 ## 2. Example `web.ts`
 
 ```ts
-import { defineFacet, registerView, registerPaletteAction, getShell } from "@piggy/app/v1/web";
+import { defineFacet, registerView, registerPaletteAction, getShell } from "@pig-roam/app/v1/web";
 
 export default defineFacet(() => {
   const sh = getShell();
@@ -77,7 +77,7 @@ export default defineFacet(() => {
 
 ## 3. Apply, Hot Reload, Rollback & Remove
 
-- **Load without restart**: click **Plugins · Apply** in the top bar or run `POST /api/plugins/apply` (or `piggy apply`).
+- **Load without restart**: click **Plugins · Apply** in the top bar or run `POST /api/plugins/apply` (or `pig-roam apply`).
 - **Hot reload**: edit `web.ts` and run Apply again; Chord compiles a new content-hashed bundle and swaps it live.
 - **Fault isolation**: syntax or build errors fail the apply and report the error in `/api/plugins` without taking down the server; runtime render errors in a view are caught in a `role="alert"` error box with collapsible details.
 - **Remove**: delete the plugin directory and run Apply again to restore the stock UI.

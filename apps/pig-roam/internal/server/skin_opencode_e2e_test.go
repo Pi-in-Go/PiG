@@ -601,7 +601,7 @@ func TestSkinOpencodeRemotePeerLoadsSkinAndPerformsAction(t *testing.T) {
 		t.Fatalf("server.New: %v", err)
 	}
 	handler := srv.Handler()
-	const remoteHost = "piggy.remote.example:8799"
+	const remoteHost = "pig-roam.remote.example:8799"
 	const remoteOrigin = "http://" + remoteHost
 	const remotePeer = "203.0.113.42:54321"
 

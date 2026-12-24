@@ -26,7 +26,8 @@ export default defineFacet((host: FacetHost) => {
       title: "Things Views",
       order: 92,
       render(container, ctx) {
-        return mountThingsPanel(container, ctx.shell);
+        const { person, onChanged } = ctx as { person?: string; onChanged?: () => void };
+        return mountThingsPanel(container, ctx.shell, person ? { person, onChanged } : undefined);
       },
     }),
     host.registerCodingInspectorTab({

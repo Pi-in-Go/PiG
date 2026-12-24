@@ -42,10 +42,30 @@
 }
 
 .pmsb-card {
+  border-block-start: 1px solid var(--border);
+  padding: 1rem 0 0;
+}
+
+/* In a chat a tool's card is a box, as every other tool's. */
+[data-mcp-tool-card] {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--bg-elev);
   padding: 10px 12px;
+}
+
+[data-roam-panel="gui-backup-restore"] [data-backup-restore] > .pmsb-title,
+[data-roam-panel="gui-secrets-vault"] [data-secrets-vault-panel] > .pmsb-head > .pmsb-title {
+  display: none;
+}
+
+:is([data-backup-panel], [data-secrets-vault-panel]) > .pmsb-card,
+[data-backup-restore] {
+  overflow-wrap: anywhere;
+}
+
+:is([data-backup-panel], [data-secrets-vault-panel]) :is(.pmsb-heading, .pmsb-note, .pmsb-muted, .pmsb-label) {
+  font-size: .875rem;
 }
 
 .pmsb-section {
@@ -157,15 +177,94 @@
   resize: vertical;
 }
 
+.pmsb-list:has(> .pmsb-list-item) {
+  gap: 0;
+  border-block-start: 1px solid var(--border);
+}
+
 .pmsb-list-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  min-height: 2.5rem;
+  padding: 4px 6px;
+  border-block-end: 1px solid var(--border);
+}
+
+.pmsb-list-item .pmsb-btn {
+  white-space: nowrap;
+}
+
+[data-mcp-panel] {
+  overflow-wrap: anywhere;
+}
+
+[data-mcp-panel] :is(.pmsb-note, .pmsb-muted, .pmsb-btn) {
+  font-size: .875rem;
+  line-height: 1.25rem;
+}
+
+[data-mcp-files-switch] {
+  padding: .25rem .375rem;
+  cursor: pointer;
+}
+
+[data-mcp-files-switch] .pmsb-label {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+[data-mcp-files-switch] .pmsb-muted {
+  display: block;
+}
+
+[data-mcp-files-switch] input {
+  appearance: none;
+  flex: none;
+  width: 2rem;
+  height: 1rem;
+  margin: 0;
+  border-radius: 1rem;
+  background: var(--text-muted);
+  cursor: inherit;
+}
+
+[data-mcp-files-switch] input::before {
+  content: "";
+  display: block;
+  width: .75rem;
+  height: .75rem;
+  margin: .125rem;
+  border-radius: 50%;
   background: var(--bg);
+}
+
+[data-mcp-files-switch] input:checked {
+  background: var(--accent);
+}
+
+[data-mcp-files-switch] input:checked::before {
+  margin-inline-start: 1.125rem;
+}
+
+[data-mcp-files-switch]:has(:disabled) {
+  opacity: .6;
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  [data-mcp-files-switch] input { appearance: auto; }
+  [data-mcp-files-switch] input::before { display: none; }
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  .pmsb-btn, .pmsb-input, .pmsb-select, .pmsb-summary, .pmsb-switch-row, .pmsb-radio-row {
+    min-height: 44px;
+  }
+  .pmsb-input, .pmsb-select, .pmsb-textarea { font-size: max(1rem, 16px); }
 }
 
 .pmsb-list-item-main {
@@ -270,10 +369,7 @@
 }
 
 .pmsb-sheet {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-elev);
-  padding: 10px 12px;
+  padding: 10px 6px;
 }
 
 .pmsb-kv {
@@ -293,15 +389,12 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 
 .pmsb-tool-item {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+  padding: 5px 6px;
+  border-block-end: 1px solid var(--border);
 }

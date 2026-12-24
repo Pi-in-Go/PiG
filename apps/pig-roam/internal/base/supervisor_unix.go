@@ -17,9 +17,6 @@ func configureSupervisedChild(cmd *exec.Cmd, listenW *os.File) {
 func notifySupervisorListeningPlatform() bool {
 	raw := os.Getenv(SupervisorListenEnv)
 	if raw == "" {
-		raw = os.Getenv(LegacySupervisorListenEnv)
-	}
-	if raw == "" {
 		return false
 	}
 	fd, err := strconv.Atoi(raw)

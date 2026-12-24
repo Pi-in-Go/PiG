@@ -18,8 +18,7 @@
 .pfp-head,
 .pfp-picker-header,
 .pfp-row-bar,
-.pfp-file-card-head,
-.pfp-tabs {
+.pfp-file-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -27,13 +26,8 @@
   flex-wrap: wrap;
 }
 
-.pfp-tabs {
-  justify-content: flex-start;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 6px;
-}
-
 .pfp-crumbs {
+  flex: 1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -42,12 +36,16 @@
 }
 
 .pfp-crumb-step {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
 .pfp-crumb-here {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--text);
   padding: 2px 4px;
@@ -99,6 +97,8 @@
 }
 
 .pfp-crumb-btn {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 2px 5px;
 }
 
@@ -121,13 +121,31 @@
   cursor: pointer;
 }
 
+.pfp-seg-btn:focus-visible { outline-offset: -3px; }
+
 .pfp-seg-active {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
 }
 
-.pfp-file-card {
+[data-files-place="pane"] .pfp-file-card-head {
+  flex: none;
+  flex-wrap: nowrap;
+  min-height: 40px;
+  padding-inline: 16px 8px;
+  border-block-start: 1px solid var(--border);
+}
+
+[data-files-place="pane"] .pfp-file-media {
+  flex: 1;
+  min-height: 0;
+  padding-inline: 8px;
+}
+
+[data-files-place="pane"] .pfp-file-status { padding-inline: 16px; }
+
+[data-files-place="inline"] .pfp-file-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -153,6 +171,9 @@
 }
 
 .pfp-file-desc {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -163,19 +184,32 @@
   gap: 6px;
 }
 
-.pfp-file-media {
-  max-height: 280px;
-  overflow: auto;
-  border-radius: 8px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-}
+.pfp-file-media { overflow: auto; }
+
+[data-files-place="inline"] .pfp-file-media:not(.pfp-file-media-expanded) { max-height: 280px; }
 
 .pfp-file-media-expanded {
   max-height: none;
 }
 
 .pfp-text-view,
+.pfp-gutter {
+  font-family: var(--mono, var(--pg-font-mono));
+  font-size: 0.875rem;
+  line-height: 1.43;
+  white-space: pre;
+}
+
+.pfp-text-view {
+  flex: 1;
+  margin: 0;
+  padding: 6px 16px 6px 0;
+  user-select: text;
+  -webkit-user-select: text;
+  tab-size: 2;
+  color: var(--text);
+}
+
 .pfp-pre,
 .pfp-text-row {
   margin: 0;
@@ -206,28 +240,35 @@
   width: 100%;
 }
 
-.pfp-frame {
-  display: block;
-  width: 100%;
-  height: 360px;
-  border: 0;
-  background: var(--bg);
+.pfp-page {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
 }
 
-.pfp-frame-tall {
-  height: 620px;
+.pfp-page :is(td, th) {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+}
+
+.pfp-markdown { padding: 16px; }
+
+.pfp-pdf-link {
+  display: inline-block;
+  margin: 8px;
+  color: var(--accent);
 }
 
 .pfp-tree {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  padding: 6px;
+  flex: 1;
+  padding-block-end: 24px;
+  border-radius: 2px;
 }
 
 .pfp-tree[data-files-drop-over],
 .pfp-tree-folder[data-files-drop-over] {
-  border-color: var(--accent);
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
   background: var(--accent-soft);
 }
 
@@ -237,63 +278,163 @@
   padding: 0;
 }
 
-.pfp-tree-item[data-depth="1"] { padding-left: 14px; }
-.pfp-tree-item[data-depth="2"] { padding-left: 28px; }
-.pfp-tree-item[data-depth="3"] { padding-left: 42px; }
-.pfp-tree-item[data-depth="4"] { padding-left: 56px; }
-.pfp-tree-item[data-depth="5"] { padding-left: 70px; }
-.pfp-tree-item[data-depth="6"] { padding-left: 84px; }
+/* A folder's entries hang from a line under its chevron. */
+.pfp-tree-item > .pfp-tree-list {
+  margin-inline-start: 16px;
+  padding-inline-start: 4px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.pfp-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pfp-icon-more { stroke-width: 3; }
+
+.pfp-entry-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .pfp-tree-row,
 .pfp-choice-row,
 .pfp-menu-item {
   width: 100%;
+  min-height: 36px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  text-align: left;
+  gap: 8px;
+  text-align: start;
   border: 0;
   background: transparent;
   color: var(--text);
-  border-radius: 6px;
-  padding: 5px 8px;
+  border-radius: 2px;
+  padding: 0 8px;
   font: inherit;
+  font-size: 16px;
   cursor: pointer;
+  box-sizing: border-box;
 }
+
+/* A file's icon stands under its folder's, past the chevron. */
+.pfp-tree-file { padding-inline-start: 32px; }
+.pfp-tree-folder { padding-inline: 0 4px; }
 
 .pfp-tree-btn {
   flex: 1;
-  text-align: left;
+  min-width: 0;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: start;
   border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-  padding: 2px 4px;
+  padding: 0 0 0 8px;
   cursor: pointer;
 }
 
-.pfp-tree-row:hover,
-.pfp-choice-row:hover,
-.pfp-menu-item:hover {
-  background: var(--bg-hover);
+.pfp-tree-folder.open .pfp-icon-chevron { transform: rotate(90deg); }
+.pfp-tree-folder.open .pfp-icon-folder,
+.pfp-tree-folder:not(.open) .pfp-icon-folder-open { display: none; }
+
+@media (hover: hover) {
+  .pfp-tree-row:hover,
+  .pfp-choice-row:hover,
+  .pfp-menu-item:hover {
+    background: var(--bg-hover);
+  }
+
+  .pfp-tree-folder:not(:hover, :focus-within) .pfp-folder-menu { opacity: 0; }
 }
 
-.pfp-tree-file.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
+.pfp-tree-file.active { background: var(--bg-active); }
+
+/* The Files view, a tree, and a file in a tab of its own. */
+.pfp-files {
+  container-type: inline-size;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  font-family: var(--sans, var(--pg-font-sans));
+  color: var(--text);
+}
+
+.pfp-column-tree { padding: 4px 16px; }
+.pfp-column-tree :is(.pfp-browser, .pfp-browser-body, .pfp-pane, .pfp-view-host) { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.pfp-column-tree .pfp-head { flex-wrap: nowrap; min-height: 36px; }
+/* The pane's path: one line, a long name cut short, as upstream's `crumbs.module.css`. */
+.pfp-path-at { flex: 1; min-width: 0; }
+.pfp-path { container-type: inline-size; }
+.pfp-path-trail { display: flex; align-items: center; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--text); }
+.pfp-path :is(.pfp-path-lead, .pfp-path-parent) { display: flex; align-items: center; }
+.pfp-path .pfp-path-parent { flex: none; max-width: 40%; color: var(--text-muted); }
+.pfp-path .pfp-path-up { display: flex; align-items: center; min-width: 24px; min-height: 28px; padding: 0 4px; color: var(--text-muted); font-size: inherit; }
+.pfp-path-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pfp-parents-btn { display: flex; align-items: center; justify-content: center; width: 32px; min-height: 32px; padding: 0; }
+.pfp-path .pfp-icon { width: 20px; height: 20px; }
+.pfp-popup-menu.pfp-parents { min-width: min(20rem, calc(100vw - 32px)); max-width: min(20rem, calc(100vw - 32px)); max-height: 60vh; overflow-y: auto; }
+.pfp-parents .pfp-menu-item { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; }
+.pfp-full-path { margin: 0; padding: 4px 8px; font-size: 12px; color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Where the parent would crowd the folder's own name, the menu still reaches every folder above. */
+@container (inline-size < 15rem) {
+  .pfp-path .pfp-path-parent { display: none; }
+}
+
+.pfp-column-file { overflow: hidden; }
+.pfp-column-file :is(.pfp-pane, .pfp-file-body, .pfp-file, .pfp-file-card) { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; gap: 0; }
+
+.pfp-file-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-inline: 16px 8px;
+  border-block-end: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.pfp-numbered { display: flex; min-width: 0; }
+
+.pfp-gutter {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  flex: none;
+  margin: 0;
+  padding: 6px 12px 6px 8px;
+  background: var(--bg);
+  color: var(--text-muted);
+  text-align: end;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .pfp-choice-list,
 .pfp-row-list {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  overflow: hidden;
 }
+
+.pfp-choice-list > *,
+.pfp-row-list > * { border-block-end: 1px solid var(--border); }
 
 .pfp-choice-use {
   color: var(--accent);
@@ -340,15 +481,20 @@
 
 .pfp-popup-menu {
   position: absolute;
-  right: 0;
   top: 100%;
   min-width: 140px;
   z-index: 20;
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 2px;
   padding: 4px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
 }
+
+.pfp-popup-menu .pfp-menu-item { min-height: 28px; font-size: 14px; white-space: nowrap; }
+
+.pfp-popup-start { left: 0; }
+.pfp-popup-end { right: 0; }
 
 .pfp-upload-progress {
   width: 100%;
@@ -382,6 +528,9 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+
+/* What a folder without anything in it says, in the page's own size. */
+p.pfp-faded { font-size: 1rem; line-height: 1.5rem; }
 
 .pfp-error {
   margin: 0;
@@ -466,4 +615,39 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* Touch screens: every control is at least 44px high, and fields are 16px so a phone does not zoom into them. */
+@media (width < 48rem) {
+  .pfp-rows .pfp-choice-row { min-height: 48px; font-size: 1rem; }
+  .pfp-path-trail { font-size: 0.875rem; }
+  .pfp-path .pfp-path-up,
+  .pfp-path .pfp-parents-btn,
+  .pfp-parents .pfp-menu-item { min-width: 48px; min-height: 48px; }
+}
+
+@media (pointer: coarse), (width < 48rem) {
+  .pfp-btn,
+  .pfp-seg-btn,
+  .pfp-choice-row,
+  .pfp-menu-item,
+  .pfp-tree-row,
+  .pfp-tree-btn,
+  .pfp-input,
+  .pfp-crumb-btn,
+  .pfp-switch-row {
+    min-height: 44px;
+  }
+
+  .pfp-btn-icon,
+  .pfp-seg-btn,
+  .pfp-crumb-btn,
+  .pfp-folder-menu-btn {
+    min-width: 44px;
+  }
+
+  .pfp-input,
+  .pfp-textarea {
+    font-size: 16px;
+  }
 }

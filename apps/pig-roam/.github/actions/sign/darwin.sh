@@ -4,7 +4,7 @@
 set -euo pipefail
 
 sign=${1:?expected true or false}
-app=PiGRoam.app
+app="PiG Roam.app"
 dmg=PiGRoam.dmg
 [[ ! -L $app && ! -L $dmg ]]
 if [[ $sign == false && ! -d $app ]]; then exit 0; fi

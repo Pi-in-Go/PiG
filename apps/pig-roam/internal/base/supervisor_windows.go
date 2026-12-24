@@ -17,9 +17,6 @@ func configureSupervisedChild(cmd *exec.Cmd, _ *os.File) {
 func notifySupervisorListeningPlatform() bool {
 	path := os.Getenv(SupervisorListenFileEnv)
 	if path == "" {
-		path = os.Getenv(LegacySupervisorListenFileEnv)
-	}
-	if path == "" {
 		return false
 	}
 	return os.WriteFile(path, []byte("listening\n"), 0o600) == nil

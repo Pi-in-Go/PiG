@@ -8,10 +8,12 @@ import { renderSignInRow } from "./sign-in-row.ts";
 import { btn, copyTextSafe, el, makeCollapsible, replaceAll } from "./types.ts";
 
 export type McpStatus =
+  | { readonly kind: "configured" }
   | { readonly kind: "connected" }
   | { readonly kind: "connecting" }
   | { readonly kind: "signIn"; readonly details?: string }
   | { readonly kind: "failed"; readonly message?: string; readonly details?: string }
+  | { readonly kind: "notLoaded"; readonly message?: string; readonly details?: string }
   | { readonly kind: "disabled" };
 
 export interface McpTool {
@@ -25,7 +27,7 @@ export interface McpProblem {
   readonly details: string;
 }
 
-export function renderStatusDot(status: McpStatus["kind"] | "notLoaded"): HTMLElement {
+export function renderStatusDot(status: McpStatus["kind"]): HTMLElement {
   const dot = el("span", `pmsb-dot pmsb-dot-${status}`);
   dot.setAttribute("data-status", status);
   dot.setAttribute("aria-hidden", "true");
@@ -36,18 +38,39 @@ export function renderStatusLine(status: McpStatus, count: number): HTMLElement 
   const line = el("span", "pmsb-row");
   line.setAttribute("data-mcp-status", status.kind);
   line.appendChild(renderStatusDot(status.kind));
-  const label =
-    status.kind === "connected"
-      ? mcpMessages.connectedTools(count)
-      : status.kind === "connecting"
-        ? mcpMessages.connecting
-        : status.kind === "signIn"
-          ? mcpMessages.signIn
-          : status.kind === "disabled"
-            ? mcpMessages.disabled
-            : mcpMessages.failed;
-  line.appendChild(el("span", "", label));
+  line.appendChild(el("span", "", statusWords(status, count)));
   return line;
+}
+
+export function statusWords(status: McpStatus, count: number): string {
+  switch (status.kind) {
+    case "configured": return mcpMessages.notChecked;
+    case "connected": return mcpMessages.connectedTools(count);
+    case "connecting": return mcpMessages.connecting;
+    case "signIn": return mcpMessages.signIn;
+    case "notLoaded": return mcpMessages.notLoaded;
+    case "disabled": return mcpMessages.disabled;
+    case "failed": return mcpMessages.failed;
+  }
+}
+
+/** What is known of a listed server. checking: the server is being asked now. */
+export function statusOf(
+  entry: { readonly enabled: boolean; readonly status?: string; readonly problem?: string },
+  checking: boolean,
+): McpStatus {
+  if (!entry.enabled) return { kind: "disabled" };
+  switch (entry.status) {
+    case "connected":
+    case "disabled":
+      return { kind: entry.status };
+    case "signIn":
+      return { kind: "signIn", details: entry.problem };
+    case "failed":
+    case "notLoaded":
+      return { kind: entry.status, message: entry.problem };
+  }
+  return { kind: checking ? "connecting" : "configured" };
 }
 
 export function renderProblemLines(problem: McpProblem, retrying: boolean): HTMLElement {
@@ -131,6 +154,7 @@ export function renderMcpServerSettings(container: HTMLElement, opts: McpServerS
     { attrs: { "data-mcp-tools-open": "" } },
   );
   toolsRow.append(el("span", "pmsb-label", mcpMessages.tools), toolsOpenBtn);
+  toolsRow.hidden = Boolean(opts.readOnly && opts.tools.length === 0);
   const toolsSheet = el("div", "pmsb-sheet");
   toolsSheet.hidden = true;
   const signInHost = el("div", "");
@@ -196,7 +220,7 @@ export function renderMcpServerSettings(container: HTMLElement, opts: McpServerS
   };
 
   const paintProblem = () => {
-    if (opts.status.kind === "failed") {
+    if (opts.status.kind === "failed" || (opts.status.kind === "notLoaded" && opts.status.message)) {
       problemHost.hidden = false;
       replaceAll(
         problemHost,
@@ -205,7 +229,7 @@ export function renderMcpServerSettings(container: HTMLElement, opts: McpServerS
             message: opts.status.message || mcpMessages.failed,
             details: opts.status.details || "",
           },
-          true,
+          Boolean(opts.onReconnect),
         ),
       );
     } else if (opts.status.kind === "signIn" && opts.status.details) {
@@ -233,6 +257,9 @@ export function renderMcpServerSettings(container: HTMLElement, opts: McpServerS
       onChange: (next) => {
         const kindChanged = next.kind !== draft.kind;
         draft = next;
+        savedSnippet = "";
+        snippetEl.hidden = true;
+        snippetEl.textContent = "";
         if (kindChanged) paintTransport();
         paintActions();
       },

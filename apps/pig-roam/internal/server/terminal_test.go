@@ -89,7 +89,7 @@ func TestTerminalGuardsCrossPlatform(t *testing.T) {
 	} {
 		rec = httptest.NewRecorder()
 		r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
-		r.Host = "piggy.internal:8799"
+		r.Host = "pig-roam.internal:8799"
 		r.RemoteAddr = "203.0.113.55:54321"
 		remoteNoTerm.Handler().ServeHTTP(rec, r)
 		// Unauthenticated remote callers now receive 401 before reaching /api/terminals (P1 remote GET auth).
@@ -113,14 +113,14 @@ func TestTerminalGuardsCrossPlatform(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	rGet := httptest.NewRequest(http.MethodGet, "/api/terminals", nil)
-	rGet.Host = "piggy.internal:8799"
+	rGet.Host = "pig-roam.internal:8799"
 	rGet.RemoteAddr = "203.0.113.55:54321"
 	remoteWithTerm.Handler().ServeHTTP(rec, rGet)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("AllowRemoteTerminal unauthenticated GET /api/terminals = %d, want 401 body=%s", rec.Code, rec.Body.String())
 	}
 	rPost := httptest.NewRequest(http.MethodPost, "/api/terminals", strings.NewReader(`{}`))
-	rPost.Host = "piggy.internal:8799"
+	rPost.Host = "pig-roam.internal:8799"
 	rPost.RemoteAddr = "203.0.113.55:54321"
 	remoteWithTerm.Handler().ServeHTTP(rec, rPost)
 	if rec.Code != http.StatusUnauthorized {
@@ -248,12 +248,12 @@ func TestTerminalPTYLifecycle(t *testing.T) {
 	}
 
 	// 6. Echo round trip + resize (WS & HTTP).
-	if err := conn.WriteMessage(websocket.BinaryMessage, []byte("echo PIGGY_PTY_OK\n")); err != nil {
+	if err := conn.WriteMessage(websocket.BinaryMessage, []byte("echo PIG_ROAM_PTY_OK\n")); err != nil {
 		t.Fatalf("write to pty ws: %v", err)
 	}
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var out strings.Builder
-	for !strings.Contains(out.String(), "PIGGY_PTY_OK") {
+	for !strings.Contains(out.String(), "PIG_ROAM_PTY_OK") {
 		_, chunk, rerr := conn.ReadMessage()
 		if rerr != nil {
 			t.Fatalf("read from pty ws before marker: %v (got %q)", rerr, out.String())
@@ -427,7 +427,7 @@ func TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns(t *testing
 		t.Fatalf("server.New: %v", err)
 	}
 
-	remoteHost := "piggy.remote.example:8799"
+	remoteHost := "pig-roam.remote.example:8799"
 	remoteTS := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "203.0.113.77:54321"
 		r.Host = remoteHost

@@ -39,6 +39,10 @@ export function createForwardsPanel(
   let disposed = false;
   let loading = false;
   let submitting = false;
+  // Counts what can change the list. An answer from before the latest change is out of date.
+  let revision = 0;
+  let latestList = 0;
+  let listAgain = false;
   let deletingId: string | null = null;
   let pendingDeleteId: string | null = null;
   let probeEnabled = false;
@@ -57,9 +61,14 @@ export function createForwardsPanel(
   const root = el("section", "gpa-panel");
   root.setAttribute("data-gpa-panel", "forwards");
   replaceAll(container, root);
+  // The parts stay in the page, so that a list that arrives does not take the focus out of the form.
+  const headSlot = el("div", "gpa-head");
+  const messageSlot = el("div", "gpa-messages");
+  const listSlot = el("div", "gpa-list-slot");
 
   const lockAuthFailClosed = (err: unknown) => {
     authLocked = true;
+    revision++;
     forwards = [];
     pendingDeleteId = null;
     deletingId = null;
@@ -157,7 +166,7 @@ export function createForwardsPanel(
       paint();
     });
     stopBtn.setAttribute("data-gpa-stop", row.id);
-    stopBtn.disabled = authLocked || deletingId === row.id || submitting;
+    stopBtn.disabled = authLocked || deletingId !== null || submitting;
     actions.append(stopBtn);
 
     li.append(actions);
@@ -175,7 +184,7 @@ export function createForwardsPanel(
         void handleDelete(row.id);
       });
       confirmBtn.setAttribute("data-gpa-confirm-yes", row.id);
-      confirmBtn.disabled = authLocked || deletingId === row.id;
+      confirmBtn.disabled = authLocked || deletingId !== null || submitting;
 
       const cancelBtn = btn(msg.cancel, "gpa-btn gpa-btn-quiet", () => {
         pendingDeleteId = null;
@@ -193,15 +202,15 @@ export function createForwardsPanel(
   };
 
   const handleDelete = async (id: string) => {
-    if (authLocked || deletingId) return;
+    if (authLocked || deletingId || submitting) return;
     deletingId = id;
+    revision++;
     errorText = "";
     statusText = "";
     paint();
     try {
       const res = await api.deleteForward(id);
-      if (disposed) return;
-      authLocked = false;
+      if (disposed || authLocked) return;
       pendingDeleteId = null;
       forwards = Array.isArray(res?.forwards) ? [...res.forwards] : forwards.filter((f) => f.id !== id);
       statusText = msg.deletedStatus(id);
@@ -214,12 +223,12 @@ export function createForwardsPanel(
       }
     } finally {
       deletingId = null;
-      if (!disposed) paint();
+      settled();
     }
   };
 
   const handleCreate = async () => {
-    if (authLocked || submitting) return;
+    if (authLocked || submitting || deletingId) return;
     errorText = "";
     statusText = "";
 
@@ -263,6 +272,7 @@ export function createForwardsPanel(
     }
 
     submitting = true;
+    revision++;
     paint();
     try {
       const res = await api.createForward({
@@ -274,8 +284,7 @@ export function createForwardsPanel(
         openedBy: "person",
         probe: probeEnabled,
       });
-      if (disposed) return;
-      authLocked = false;
+      if (disposed || authLocked) return;
       if (Array.isArray(res?.forwards)) {
         forwards = [...res.forwards];
       } else if (res?.forward) {
@@ -285,6 +294,7 @@ export function createForwardsPanel(
       draftTargetPort = "";
       draftName = "";
       draftPublic = false;
+      showDraft();
       statusText = msg.addedStatus(localPortRes.port);
     } catch (err) {
       if (disposed) return;
@@ -295,34 +305,59 @@ export function createForwardsPanel(
       }
     } finally {
       submitting = false;
-      if (!disposed) paint();
+      settled();
     }
   };
 
-  const refresh = async () => {
+  const settled = () => {
     if (disposed) return;
-    loading = true;
-    errorText = "";
     paint();
+    if (listAgain) void load(true);
+  };
+
+  const refresh = () => load(false);
+
+  const load = async (keepError: boolean) => {
+    if (disposed) return;
+    listAgain = false;
+    const mine = ++revision;
+    latestList = mine;
+    loading = true;
+    if (!keepError) errorText = "";
+    paint();
+    let overtaken = false;
     try {
       const res = await api.listForwards(probeEnabled);
       if (disposed) return;
+      if (mine !== revision) {
+        overtaken = true;
+        return;
+      }
       authLocked = false;
       forwards = Array.isArray(res?.forwards) ? [...res.forwards] : [];
     } catch (err) {
       if (disposed) return;
-      if (isAuthRefusal(err)) {
+      if (isAuthRefusal(err) && mine === latestList) {
         lockAuthFailClosed(err);
+      } else if (mine !== revision) {
+        overtaken = true;
       } else {
         errorText = errorTextOf(err, msg.loadForwardsError);
       }
     } finally {
-      loading = false;
-      if (!disposed) paint();
+      if (!disposed && mine === latestList) {
+        loading = false;
+        // A change overtook this list. Ask again once no change is on its way.
+        if (overtaken && !authLocked) {
+          if (submitting || deletingId) listAgain = true;
+          else void load(true);
+        }
+        paint();
+      }
     }
   };
 
-  const buildAddForm = (): HTMLFormElement => {
+  const buildAddForm = () => {
     const form = el("form", "gpa-card gpa-form");
     form.setAttribute("data-gpa-create-form", "true");
     form.addEventListener("submit", (ev) => {
@@ -342,11 +377,8 @@ export function createForwardsPanel(
     for (const val of ["127.0.0.1", "::1"] as const) {
       const opt = el("option", "", val === "::1" ? "::1 (IPv6 loopback)" : "127.0.0.1 (IPv4 loopback)");
       opt.value = val;
-      if (draftHost === val) opt.selected = true;
       hostSelect.append(opt);
     }
-    hostSelect.value = draftHost;
-    hostSelect.disabled = authLocked || submitting;
     hostSelect.addEventListener("change", () => {
       draftHost = hostSelect.value === "::1" ? "::1" : "127.0.0.1";
     });
@@ -359,8 +391,6 @@ export function createForwardsPanel(
     portInput.type = "text";
     portInput.inputMode = "numeric";
     portInput.placeholder = "3000";
-    portInput.value = draftLocalPort;
-    portInput.disabled = authLocked || submitting;
     portInput.setAttribute("data-gpa-input", "localPort");
     portInput.setAttribute("aria-label", msg.localPortLabel);
     portInput.addEventListener("input", () => {
@@ -375,8 +405,6 @@ export function createForwardsPanel(
     targetInput.type = "text";
     targetInput.inputMode = "numeric";
     targetInput.placeholder = msg.targetPortPlaceholder;
-    targetInput.value = draftTargetPort;
-    targetInput.disabled = authLocked || submitting;
     targetInput.setAttribute("data-gpa-input", "targetPort");
     targetInput.setAttribute("aria-label", msg.targetPortLabel);
     targetInput.addEventListener("input", () => {
@@ -390,8 +418,6 @@ export function createForwardsPanel(
     const nameInput = el("input", "gpa-input");
     nameInput.type = "text";
     nameInput.placeholder = msg.namePlaceholder;
-    nameInput.value = draftName;
-    nameInput.disabled = authLocked || submitting;
     nameInput.setAttribute("data-gpa-input", "name");
     nameInput.setAttribute("aria-label", msg.nameLabel);
     nameInput.addEventListener("input", () => {
@@ -405,8 +431,6 @@ export function createForwardsPanel(
     const pubLabel = el("label", "gpa-check-label");
     const pubCheck = el("input", "");
     pubCheck.type = "checkbox";
-    pubCheck.checked = draftPublic;
-    pubCheck.disabled = authLocked || submitting;
     pubCheck.setAttribute("data-gpa-input", "public");
     pubCheck.addEventListener("change", () => {
       draftPublic = pubCheck.checked;
@@ -415,81 +439,108 @@ export function createForwardsPanel(
     form.append(pubLabel, el("p", "gpa-muted", msg.publicHint));
 
     const actions = el("div", "gpa-actions");
-    const submitBtn = btn(
-      submitting ? msg.addingAction : msg.addAction,
-      "gpa-btn gpa-btn-primary",
-      () => {},
-      "submit",
-    );
+    const submitBtn = btn(msg.addAction, "gpa-btn gpa-btn-primary", () => {}, "submit");
     submitBtn.setAttribute("data-gpa-create-submit", "true");
-    submitBtn.disabled = authLocked || submitting;
     actions.append(submitBtn);
     form.append(actions);
 
-    return form;
+    return { form, hostSelect, portInput, targetInput, nameInput, pubCheck, submitBtn };
+  };
+  const add = buildAddForm();
+  const showDraft = () => {
+    add.hostSelect.value = draftHost;
+    add.portInput.value = draftLocalPort;
+    add.targetInput.value = draftTargetPort;
+    add.nameInput.value = draftName;
+    add.pubCheck.checked = draftPublic;
+  };
+  showDraft();
+
+  // The list is built again on each paint; the control that had the focus gets it back, or its nearest neighbour.
+  const ROW_CONTROLS = ["data-gpa-stop", "data-gpa-copy", "data-gpa-open", "data-gpa-confirm-yes", "data-gpa-confirm-cancel"];
+  let lostFocus: { readonly attr: string; readonly id: string } | null = null;
+  const noteFocus = () => {
+    const active = document.activeElement;
+    if (!active || active === document.body) return;
+    const attr = ROW_CONTROLS.find((name) => active.hasAttribute(name));
+    lostFocus = attr ? { attr, id: active.getAttribute(attr) ?? "" } : null;
+  };
+  const restoreFocus = () => {
+    if (!lostFocus) return;
+    const { attr, id } = lostFocus;
+    const find = (name: string) => root.querySelector<HTMLButtonElement>(`[${name}="${id}"]`);
+    const target = attr === "data-gpa-stop" && find("data-gpa-confirm-cancel") || find(attr) ||
+      find("data-gpa-stop") || refreshBtn;
+    if (target.disabled) return; // It is back when the request ends.
+    lostFocus = null;
+    target.focus();
   };
 
-  const paint = () => {
-    const head = el("div", "gpa-head");
+  const countBadge = el("span", "gpa-badge");
+  const probeCheck = el("input", "");
+  probeCheck.type = "checkbox";
+  probeCheck.setAttribute("data-gpa-probe", "true");
+  probeCheck.addEventListener("change", () => {
+    probeEnabled = probeCheck.checked;
+    void refresh();
+  });
+  const refreshBtn = btn(msg.refresh, "gpa-btn", () => {
+    void refresh();
+  });
+  refreshBtn.setAttribute("data-gpa-refresh", "forwards");
+  {
     const titleWrap = el("div", "gpa-actions");
-    titleWrap.append(
-      el("h3", "gpa-title", msg.forwardsTitle),
-      el("span", "gpa-badge", String(forwards.length)),
-    );
-
+    titleWrap.append(el("h3", "gpa-title", msg.forwardsTitle), countBadge);
     const controls = el("div", "gpa-actions");
     const probeLabel = el("label", "gpa-check-label");
-    const probeCheck = el("input", "");
-    probeCheck.type = "checkbox";
+    probeLabel.append(probeCheck, el("span", "", msg.probeLabel));
+    controls.append(probeLabel, refreshBtn);
+    headSlot.append(titleWrap, controls);
+  }
+  root.append(headSlot, el("p", "gpa-muted", msg.forwardsNote), messageSlot, add.form, listSlot);
+
+  const paint = () => {
+    noteFocus();
+    countBadge.textContent = String(forwards.length);
     probeCheck.checked = probeEnabled;
     probeCheck.disabled = loading;
-    probeCheck.setAttribute("data-gpa-probe", "true");
-    probeCheck.addEventListener("change", () => {
-      probeEnabled = probeCheck.checked;
-      void refresh();
-    });
-    probeLabel.append(probeCheck, el("span", "", msg.probeLabel));
-
-    const refreshBtn = btn(loading ? msg.loading : msg.refresh, "gpa-btn", () => {
-      void refresh();
-    });
+    refreshBtn.textContent = loading ? msg.loading : msg.refresh;
     refreshBtn.disabled = loading;
-    refreshBtn.setAttribute("data-gpa-refresh", "forwards");
 
-    controls.append(probeLabel, refreshBtn);
-    head.append(titleWrap, controls);
-
-    const nodes: Node[] = [head, el("p", "gpa-muted", msg.forwardsNote)];
-
+    const messages: Node[] = [];
     if (errorText) {
       const errEl = el("p", "gpa-error", errorText);
       errEl.setAttribute("role", "alert");
       errEl.setAttribute("data-gpa-error", "forwards");
-      nodes.push(errEl);
+      messages.push(errEl);
     }
     if (statusText) {
       const statusEl = el("p", "gpa-status", statusText);
       statusEl.setAttribute("role", "status");
       statusEl.setAttribute("data-gpa-status", "forwards");
-      nodes.push(statusEl);
+      messages.push(statusEl);
     }
+    replaceAll(messageSlot, ...messages);
 
-    nodes.push(buildAddForm());
+    for (const input of [add.hostSelect, add.portInput, add.targetInput, add.nameInput, add.pubCheck]) {
+      input.disabled = authLocked || submitting;
+    }
+    add.submitBtn.textContent = submitting ? msg.addingAction : msg.addAction;
+    add.submitBtn.disabled = authLocked || submitting || deletingId !== null;
 
     if (loading && forwards.length === 0) {
-      nodes.push(el("p", "gpa-muted", msg.loading));
-    } else if (!authLocked && forwards.length === 0) {
-      nodes.push(el("p", "gpa-muted", msg.noForwards));
+      replaceAll(listSlot, el("p", "gpa-muted", msg.loading));
     } else if (forwards.length > 0) {
       const list = el("ul", "gpa-forward-list");
       list.setAttribute("data-gpa-forward-list", "true");
       for (const row of forwards) {
         list.append(renderForwardItem(row));
       }
-      nodes.push(list);
+      replaceAll(listSlot, list);
+    } else {
+      replaceAll(listSlot, ...(authLocked ? [] : [el("p", "gpa-muted", msg.noForwards)]));
     }
-
-    replaceAll(root, ...nodes);
+    restoreFocus();
   };
 
   paint();

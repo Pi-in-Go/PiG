@@ -16,9 +16,9 @@ import type {
 } from "./types.ts";
 
 export interface CommandsSearchApi {
-  searchWorkspace(query: string, opts?: { cwd?: string; limit?: number }): Promise<WorkspaceSearchResponse>;
-  listDurableConversations(): Promise<readonly DurableConversationSummary[]>;
-  listActiveSessions(limit?: number): Promise<readonly ActiveSessionRow[]>;
+  searchWorkspace(query: string, opts?: { cwd?: string; limit?: number; signal?: AbortSignal }): Promise<WorkspaceSearchResponse>;
+  listDurableConversations(signal?: AbortSignal): Promise<readonly DurableConversationSummary[]>;
+  listActiveSessions(limit?: number, signal?: AbortSignal): Promise<readonly ActiveSessionRow[]>;
   getPrefs(): Promise<NotificationPrefs>;
   getPreferences(): Promise<PreferencesDoc>;
 }
@@ -37,21 +37,30 @@ export function createCommandsSearchApi(shell: ShellLike): CommandsSearchApi {
       params.set("q", query.trim());
       if (opts?.cwd) params.set("cwd", opts.cwd);
       params.set("limit", String(opts?.limit ?? 50));
-      const res = await call<Partial<WorkspaceSearchResponse>>(`/api/workspace/search?${params.toString()}`);
+      const res = await call<Partial<WorkspaceSearchResponse>>(
+        `/api/workspace/search?${params.toString()}`,
+        { signal: opts?.signal },
+      );
       return {
         cwd: typeof res?.cwd === "string" ? res.cwd : "",
         query: typeof res?.query === "string" ? res.query : query.trim(),
         matches: Array.isArray(res?.matches) ? res.matches : [],
       };
     },
-    async listDurableConversations() {
-      const res = await call<{ conversations?: readonly DurableConversationSummary[] }>("/api/durable/conversations");
+    async listDurableConversations(signal) {
+      const res = await call<{ conversations?: readonly DurableConversationSummary[] }>(
+        "/api/durable/conversations",
+        { signal },
+      );
       return Array.isArray(res?.conversations) ? res.conversations : [];
     },
-    async listActiveSessions(limit = 40) {
+    async listActiveSessions(limit = 40, signal) {
       const params = new URLSearchParams();
       params.set("limit", String(Math.max(1, Math.min(100, limit))));
-      const res = await call<{ rows?: readonly ActiveSessionRow[] }>(`/api/coding/active-sessions?${params.toString()}`);
+      const res = await call<{ rows?: readonly ActiveSessionRow[] }>(
+        `/api/coding/active-sessions?${params.toString()}`,
+        { signal },
+      );
       return Array.isArray(res?.rows) ? res.rows : [];
     },
     async getPrefs() {

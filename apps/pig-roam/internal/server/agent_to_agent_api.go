@@ -92,6 +92,9 @@ type AgentToAgentMessage struct {
 	UpdatedAt  string `json:"updatedAt"`
 	StoppedAt  string `json:"stoppedAt,omitempty"`
 	StoppedBy  string `json:"stoppedBy,omitempty"`
+	// Delivery says how far the message got on its way into the receiving chat; none: there is no chat to put it in.
+	Delivery string `json:"delivery,omitempty"`
+	Error    string `json:"error,omitempty"` // why it could not be delivered
 }
 
 // AgentToAgentExchange summarizes one exchange thread grouped by ExchangeID.
@@ -286,6 +289,9 @@ func hasReplyGrant(messages []AgentToAgentMessage, from, to string) bool {
 	// A message sent by `to` to `from` with status "open" grants `from` one reply back.
 	grants := 0
 	for _, m := range messages {
+		if m.Delivery == a2aFailed {
+			continue // it reached nobody: it neither grants a reply nor spends one
+		}
 		if m.From == to && m.To == from && m.As == a2aAsMessage && m.Status != a2aStatusStopped {
 			grants++
 		} else if m.From == from && m.To == to && m.As == a2aAsReply {
@@ -495,8 +501,13 @@ func (s *Server) handleAgentToAgentSend(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	from, to = canonicalConversationID(from), canonicalConversationID(to)
 	if from == to {
 		writeJSONError(w, http.StatusBadRequest, "agent-to-agent: cannot send a message to the same session")
+		return
+	}
+	if status, msg := s.a2aUnreachable(r.Context(), from, to); status != 0 {
+		writeJSONError(w, status, msg)
 		return
 	}
 	exchangeID := strings.TrimSpace(req.ExchangeID)
@@ -525,7 +536,7 @@ func (s *Server) handleAgentToAgentSend(w http.ResponseWriter, r *http.Request) 
 		if hasReplyGrant(st.Messages, from, to) {
 			as = a2aAsReply
 		} else {
-			writeJSONError(w, http.StatusForbidden, "agent-to-agent: session "+to+" takes only replies: it may be written to once it wrote to you")
+			writeJSONError(w, http.StatusForbidden, a2aRepliesOnly(to))
 			return
 		}
 	}
@@ -552,12 +563,14 @@ func (s *Server) handleAgentToAgentSend(w http.ResponseWriter, r *http.Request) 
 		Status:     a2aStatusOpen,
 		CreatedAt:  now,
 		UpdatedAt:  now,
+		Delivery:   s.a2aDeliveryTo(to),
 	}
 	st.Messages = append(st.Messages, msg)
 	if err := s.saveA2AStoreLocked(dataDir, st); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.deliverA2A(msg)
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"message":    msg,
 		"exchangeId": msg.ExchangeID,
@@ -640,10 +653,21 @@ func (s *Server) handleAgentToAgentAnswer(w http.ResponseWriter, r *http.Request
 			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		from = canonicalConversationID(from)
 		if from == target.From {
 			writeJSONError(w, http.StatusBadRequest, "agent-to-agent: reply cannot share sender with target message")
 			return
 		}
+	}
+	if status, msg := s.a2aUnreachable(r.Context(), from, target.From); status != 0 {
+		writeJSONError(w, status, msg)
+		return
+	}
+	// A reply lets nobody answer it: only a message does, or an open inbox.
+	setting, exists := st.Inboxes[target.From]
+	if target.As == a2aAsReply && resolveA2AInboxView(target.From, setting, exists).Inbox == a2aInboxReplies && !hasReplyGrant(st.Messages, from, target.From) {
+		writeJSONError(w, http.StatusForbidden, a2aRepliesOnly(target.From))
+		return
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	st.Messages[targetIdx].Status = a2aStatusAnswered
@@ -659,12 +683,14 @@ func (s *Server) handleAgentToAgentAnswer(w http.ResponseWriter, r *http.Request
 		Status:     a2aStatusAnswered,
 		CreatedAt:  now,
 		UpdatedAt:  now,
+		Delivery:   s.a2aDeliveryTo(target.From),
 	}
 	st.Messages = append(st.Messages, reply)
 	if err := s.saveA2AStoreLocked(dataDir, st); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.deliverA2A(reply)
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"message":    reply,
 		"exchangeId": reply.ExchangeID,
@@ -730,28 +756,29 @@ func (s *Server) handleAgentToAgentStop(w http.ResponseWriter, r *http.Request) 
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
-	affected := 0
+	var stopped []string
 	for i := range st.Messages {
 		if st.Messages[i].ExchangeID == resolvedExchange {
 			st.Messages[i].Status = a2aStatusStopped
 			st.Messages[i].StoppedAt = now
 			st.Messages[i].StoppedBy = stoppedBy
 			st.Messages[i].UpdatedAt = now
-			affected++
+			stopped = append(stopped, st.Messages[i].ID)
 		}
 	}
-	if affected == 0 {
+	if len(stopped) == 0 {
 		writeJSONError(w, http.StatusNotFound, "agent-to-agent exchange not found")
 		return
 	}
 	if err := s.saveA2AStoreLocked(dataDir, st); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.a2aRuns.cancel(stopped...)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"stopped":    true,
 		"exchangeId": resolvedExchange,
-		"affected":   affected,
+		"affected":   len(stopped),
 		"status":     a2aStatusStopped,
 	})
 }
@@ -855,7 +882,7 @@ func (s *Server) handleAgentToAgentInbox(w http.ResponseWriter, r *http.Request)
 
 		st.Inboxes[session] = next
 		if err := s.saveA2AStoreLocked(dataDir, st); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		view := resolveA2AInboxView(session, next, true)

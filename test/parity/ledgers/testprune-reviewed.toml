@@ -216,3 +216,59 @@ commit = "7f236c8ba8"
 class = "NOBEHAVIOR"
 cite = ""
 reason = "PiG's subprocess transport has no Pi counterpart (Pi loads extensions in process, D19/D20), so no Pi line governs it. The oversize check now runs on the fused and the wire encoder and adds the exact limit and nesting-depth cases."
+
+[[entry]]
+path = "apps/pig-roam/cmd/pig-roam-desktop/host_bridge_test.go"
+commit = "bea240ad4a"
+class = "CITE"
+cite = "apps/p4/plugins/host-bridge/spec/conformance.ts:52"
+reason = "The desktop shell sent the width of the window's controls as the left and right safe-area insets. Pi's host sends 0 there and gives the controls' width in titlebarAreaInsetRight, so the tests now expect 0 in the insets and 138 in titlebarAreaInsetRight."
+
+[[entry]]
+path = "apps/pig-roam/internal/cli/eat_test.go"
+commit = "bea240ad4a"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "The import command is PiG Roam's own, so no Pi line governs it. The retired app's folder aliases are gone, so the test imports the same tree by its path and expects the same six files under the name it gives."
+
+[[entry]]
+path = "apps/pig-roam/internal/server/shell_api_test.go"
+commit = "bea240ad4a"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "Only the made-up host name in the requests changed, from the retired app's name to PiG Roam's. The expected status codes are the same."
+
+[[entry]]
+path = "apps/pig-roam/internal/server/terminal_test.go"
+commit = "bea240ad4a"
+class = "NOBEHAVIOR"
+cite = ""
+reason = "Only the made-up host names and the text the test echoes in the terminal changed, from the retired app's name to PiG Roam's. What is checked is the same."
+
+[[entry]]
+path = "apps/pig-roam/internal/runtime/durable_engine_test.go"
+commit = "bea240ad4a"
+class = "CITE"
+cite = "apps/p4/src/things/store.ts:467"
+reason = "Pi makes one thing per settings kind in Global when the kind registers and none exists. The port made two of them and now makes the eleven it has kinds for, so a fresh instance lists 16 things instead of 7. TestGlobalHoldsItsSeededThings names them."
+
+[[entry]]
+path = "apps/pig-roam/internal/runtime/things_world_cutover_test.go"
+commit = "bea240ad4a"
+class = "CITE"
+cite = "apps/p4/src/things/store.ts:467"
+reason = "Pi makes one thing per settings kind in Global when the kind registers and none exists. The port made two of them and now makes the eleven it has kinds for, so the two imported things are listed with 11 others instead of 2."
+
+[[entry]]
+path = "apps/pig-roam/internal/server/server_m3_test.go"
+commit = "bea240ad4a"
+class = "CITE"
+cite = "apps/p4/src/things/store.ts:467"
+reason = "Pi makes one thing per settings kind in Global when the kind registers and none exists. The port made two of them and now makes the eleven it has kinds for, so GET /api/things answers 16 instead of 7, and 17 after one is made."
+
+[[entry]]
+path = "apps/pig-roam/internal/signin/signin_test.go"
+commit = "bea240ad4a"
+class = "CITE"
+cite = "apps/p4/plugins/sign-in/owner.ts:40"
+reason = "Pi answers a used-up owner link with the name of the person the browser is still signed in as, and with an empty object for anybody else. The status stays 403; the test now also checks the body for both."

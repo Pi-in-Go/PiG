@@ -12,6 +12,7 @@ import {
   el,
   errorTextOf,
   isAuthRefusal,
+  keepFocus,
   replaceAll,
   validateSessionId,
 } from "./types.ts";
@@ -35,6 +36,8 @@ export function createInboxPanel(
   let loading = false;
   let updatingSession: string | null = null;
   let authLocked = false;
+  // Counts the starts and ends of changes: a list asked for before the latest one is out of date.
+  let changes = 0;
   let errorText = "";
   let statusText = "";
   let sessions: A2ASession[] = [];
@@ -60,7 +63,7 @@ export function createInboxPanel(
     const isPrivate = Boolean(view?.private ?? sess.private);
     const effectiveMode: A2AInboxMode = isPrivate ? "replies" : (view?.inbox ?? sess.inbox ?? "open");
     const isLocked = isPrivate || Boolean(view?.locked);
-    const isBusy = updatingSession === sess.id;
+    const isBusy = updatingSession !== null;
 
     const li = el("li", "ga2a-session-item");
     li.setAttribute("data-ga2a-session-id", sess.id);
@@ -120,7 +123,10 @@ export function createInboxPanel(
     return li;
   };
 
-  const paint = () => {
+  const paint = keepFocus(root, [
+    "data-ga2a-inbox-session-input", "data-ga2a-inbox-private-check", "data-ga2a-inbox-apply-open",
+    "data-ga2a-inbox-apply-replies", "data-ga2a-set-open", "data-ga2a-set-replies", "data-ga2a-inbox-refresh",
+  ], () => {
     if (disposed) return;
 
     const head = el("div", "ga2a-head");
@@ -215,7 +221,7 @@ export function createInboxPanel(
     }
 
     replaceAll(root, ...children);
-  };
+  });
 
   const applyDraft = async (mode: A2AInboxMode) => {
     if (authLocked) return;
@@ -230,8 +236,9 @@ export function createInboxPanel(
   };
 
   const updateInbox = async (session: string, mode: A2AInboxMode, isPrivate: boolean) => {
-    if (authLocked) return;
+    if (authLocked || updatingSession !== null) return;
     updatingSession = session;
+    changes++;
     errorText = "";
     statusText = "";
     paint();
@@ -266,6 +273,7 @@ export function createInboxPanel(
       }
     } finally {
       updatingSession = null;
+      changes++;
       paint();
     }
   };
@@ -276,8 +284,13 @@ export function createInboxPanel(
     errorText = "";
     paint();
     try {
-      const res = await api.list(opts.activeSessionId);
-      if (disposed) return;
+      let res;
+      let asked;
+      do {
+        asked = changes;
+        res = await api.list(opts.activeSessionId);
+        if (disposed || authLocked) return;
+      } while (asked !== changes);
       sessions = [...res.sessions];
       inboxes = { ...res.inboxes };
     } catch (err) {

@@ -218,7 +218,7 @@ jobs:
 
       - name: Test root module (Unix)
         if: runner.os != 'Windows'
-        run: go test -count=1 -race ./...
+        run: ./scripts/test-race.sh
 
       - name: Test root module (Windows)
         if: runner.os == 'Windows'
@@ -244,31 +244,27 @@ jobs:
           CGO_ENABLED: '0'
         run: go test -count=1 -gcflags=all=-d=checkptr .
 
-      - name: Test against root PiG go.work (Unix)
+      - name: Test against the PiG of this commit (Unix)
         if: runner.os != 'Windows' && needs.changes.outputs.full == 'true'
         working-directory: .
-        env:
-          GOWORK: 'auto'
         run: |
           set -euo pipefail
-          if [ -f go.work ]; then
-            go test -count=1 -race ./apps/pig-roam/...
-          else
-            echo "No root go.work present; skipping workspace test."
-          fi
+          # The app is no member of go.work, so this tests it in a workspace of its own with the PiG of this commit.
+          export GOWORK="$RUNNER_TEMP/pig-roam.work"
+          go work init . ./apps/pig-roam ./extensions/sdk
+          cp go.work.sum "$GOWORK.sum"
+          ./apps/pig-roam/scripts/test-race.sh
 
-      - name: Vet against root PiG go.work (Unix PR)
+      - name: Vet against the PiG of this commit (Unix PR)
         if: runner.os != 'Windows' && needs.changes.outputs.full != 'true'
         working-directory: .
-        env:
-          GOWORK: 'auto'
         run: |
           set -euo pipefail
-          if [ -f go.work ]; then
-            go vet ./apps/pig-roam/...
-          else
-            echo "No root go.work present; skipping workspace vet."
-          fi
+          # The app is no member of go.work, so this tests it in a workspace of its own with the PiG of this commit.
+          export GOWORK="$RUNNER_TEMP/pig-roam.work"
+          go work init . ./apps/pig-roam ./extensions/sdk
+          cp go.work.sum "$GOWORK.sum"
+          go vet ./apps/pig-roam/...
 
       - name: Save Go module cache (main/release dispatch only)
         if: env.CACHE_SAVE == 'true'
@@ -398,6 +394,12 @@ jobs:
       - name: Install pinned Bun runtime
         run: bash scripts/install-bun-ci.sh
 
+      - name: Check route and interface closure
+        run: |
+          set -euo pipefail
+          go run ./scripts/closure -routes
+          go run ./scripts/closure -interfaces
+
       - name: Check portmap and CSP inline-style hygiene
         run: python3 scripts/check-portmap.py --verify-only
 
@@ -418,6 +420,7 @@ jobs:
           node --check internal/server/testdata/things_views_e2e.mjs
           node --check internal/server/testdata/p4gui_plugins_e2e.mjs
           node --check internal/server/testdata/remote_browser_e2e.mjs
+          node --check internal/server/testdata/sign_in.mjs
 
       - name: Run headless Chromium E2E suite (when Chrome is present)
         run: |

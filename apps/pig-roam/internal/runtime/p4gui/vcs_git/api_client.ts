@@ -3,6 +3,7 @@
 // - GET    /api/workspace/status        (server.go:1087)
 // - GET    /api/workspace/diff          (server.go:1074)
 // - GET    /api/workspace/git/log       (git_ops.go:308)
+// - GET    /api/workspace/git/{stack,stamp,files,patch} (git_review.go)
 // - POST   /api/workspace/git/stage     (git_ops.go:121)
 // - POST   /api/workspace/git/unstage   (git_ops.go:158)
 // - POST   /api/workspace/git/commit    (git_ops.go:207)
@@ -13,18 +14,28 @@
 
 import {
   activeCwdOf,
+  type ChangedFiles,
   type DiffResult,
+  type FilePatch,
   type GitCommitResult,
   type GitLogResult,
   type GitMutationResult,
   type GitStatusResult,
+  type RepositoryRead,
   type ShellLike,
+  type VcsRange,
   type WorktreesResult,
 } from "./types.ts";
 
 export interface VcsGitApi {
   getStatus(cwd?: string): Promise<GitStatusResult>;
   getDiff(file?: string, cwd?: string): Promise<DiffResult>;
+  /** The stack of the repository holding the folder, with the stamp of what it shows. */
+  getStack(): Promise<RepositoryRead>;
+  /** The stamp alone: another one says the stack, the files or a patch read before are out of date. */
+  getStamp(): Promise<RepositoryRead>;
+  getFiles(range: VcsRange, folder?: string): Promise<ChangedFiles>;
+  getPatch(range: VcsRange, file: { path: string; previous?: string }, full: boolean): Promise<FilePatch>;
   getLog(limit?: number, cwd?: string): Promise<GitLogResult>;
   stage(path: string, cwd?: string): Promise<GitMutationResult>;
   unstage(path: string, cwd?: string): Promise<GitMutationResult>;
@@ -43,7 +54,8 @@ function jsonRequest(method: string, body: unknown): RequestInit {
   };
 }
 
-export function createVcsGitApi(shell: ShellLike): VcsGitApi {
+/** The git routes. `workspace` is the folder every request is of (none: the shell's as each request is made). */
+export function createVcsGitApi(shell: ShellLike, workspace?: string): VcsGitApi {
   const call = async <T>(path: string, opts?: RequestInit): Promise<T> => {
     if (!shell.apiFetch) {
       throw new Error("PiG Roam API client unavailable");
@@ -53,10 +65,22 @@ export function createVcsGitApi(shell: ShellLike): VcsGitApi {
 
   const resolveCwd = (cwd?: string): string => {
     if (typeof cwd === "string" && cwd.trim() !== "") return cwd.trim();
-    return activeCwdOf(shell);
+    return workspace ?? activeCwdOf(shell);
+  };
+
+  const query = (params: Record<string, string> = {}): string => {
+    const target = resolveCwd();
+    return String(new URLSearchParams({ ...(target ? { cwd: target } : {}), ...params }));
   };
 
   return {
+    getStack: () => call<RepositoryRead>(`/api/workspace/git/stack?${query()}`),
+    getStamp: () => call<RepositoryRead>(`/api/workspace/git/stamp?${query()}`),
+    getFiles: ({ from, to }, folder) =>
+      call<ChangedFiles>(`/api/workspace/git/files?${query({ from, to, ...(folder ? { folder } : {}) })}`),
+    getPatch: ({ from, to }, { path, previous }, full) =>
+      call<FilePatch>(`/api/workspace/git/patch?${query({ from, to, path, ...(previous ? { previous } : {}), ...(full ? { full: "true" } : {}) })}`),
+
     getStatus(cwd) {
       const params = new URLSearchParams();
       const target = resolveCwd(cwd);

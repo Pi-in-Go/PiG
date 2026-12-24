@@ -94,24 +94,25 @@ export function renderAddressFields(container: HTMLElement, opts: AddressFieldsO
   });
   userField.appendChild(userInput);
 
-  const pickHost = (raw: string) => {
-    const matched = aliases.find((a) => a.alias === raw);
-    if (!matched) {
-      opts.onChange({ ...opts.value, host: raw });
-      return;
-    }
-    opts.onChange({
-      host: matched.hostname || matched.alias,
-      port: matched.port === undefined || matched.port === 22 ? "" : String(matched.port),
-      user: matched.user ?? opts.value.user,
-    });
-  };
+  const notify = () => opts.onChange({
+    host: hostInput.value,
+    port: portInput.value,
+    user: userInput.value,
+  });
 
-  hostInput.addEventListener("input", () => pickHost(hostInput.value));
+  hostInput.addEventListener("input", () => {
+    const matched = aliases.find((a) => a.alias === hostInput.value);
+    if (matched) {
+      hostInput.value = matched.hostname || matched.alias;
+      portInput.value = !matched.port || matched.port === 22 ? "" : String(matched.port);
+      userInput.value = matched.user ?? userInput.value;
+    }
+    notify();
+  });
   hostInput.addEventListener("blur", () => opts.onSettled?.());
-  portInput.addEventListener("input", () => opts.onChange({ ...opts.value, port: portInput.value }));
+  portInput.addEventListener("input", notify);
   portInput.addEventListener("blur", () => opts.onSettled?.());
-  userInput.addEventListener("input", () => opts.onChange({ ...opts.value, user: userInput.value }));
+  userInput.addEventListener("input", notify);
 
   root.append(hostField, portField, userField);
   replaceAll(container, root);

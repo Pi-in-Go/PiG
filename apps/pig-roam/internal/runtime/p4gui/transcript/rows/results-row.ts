@@ -1,6 +1,7 @@
 // Port of apps/p4/plugins/transcript/rows/results-row.tsx
 // Renders tool result cards (inline after a call, or after an answer) outside collapsible run lines.
 
+import { cardOf } from "../own-cards.ts";
 import { renderCallResultBlock } from "../script-detail.ts";
 import type { CallRef, ToolCall, ToolCardSpec } from "../types.ts";
 
@@ -25,9 +26,10 @@ export function renderResultsRow(opts: {
 			status: ref.status ?? (ref.error ? "error" : "done"),
 			calls: ref.calls,
 			images: ref.images,
+			details: ref.details,
 			kind: ref.kind,
 		};
-		const card = opts.toolCards?.get(ref.name);
+		const card = cardOf(opts.toolCards, ref.name);
 		const wrap = document.createElement("div");
 		wrap.className = "pg-tr-card";
 		wrap.dataset.resultFor = ref.name;

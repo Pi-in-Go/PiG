@@ -14,18 +14,18 @@ import {
   registerShortcutHelp,
   registerSkin,
   renderBrandMark,
-  type PiggyShell,
+  type PiGRoamShell,
   type ViewContext,
 } from "@pig-roam/app/v1/web";
 import { renderChatPane } from "./chat";
 import { ICONS } from "./icons";
 import { attachKeybinds, renderOverlays, WEB_KEYBINDS } from "./overlays";
 import { renderLeftSidebar, renderRightRail } from "./panes";
-import { createHermesStore, type HermesStore } from "./state";
+import { createHermesStore, eachFrame, type HermesStore } from "./state";
 import { createTerminalDeckController } from "./terminal";
 import { HERMES_SKIN_CSS } from "./styles";
 import { HARNESS_ID, NOUS_DARK_TOKENS, NOUS_LIGHT_TOKENS, SKIN_ID, THEME_PRESETS } from "./tokens";
-function buildFontFaceCss(shell: PiggyShell): string {
+function buildFontFaceCss(shell: PiGRoamShell): string {
   if (typeof shell.pluginAssetUrl !== "function") return "";
   const reg = shell.pluginAssetUrl("@pig-roam/skin-hermes", "JetBrainsMono-Regular.woff2");
   const bold = shell.pluginAssetUrl("@pig-roam/skin-hermes", "JetBrainsMono-Bold.woff2");
@@ -63,6 +63,15 @@ function applyPresetTokens(presetId: string, theme: "dark" | "light") {
     rootStyle.setProperty(k, v);
   }
 }
+
+// Declarations on the root outrank every stylesheet, so they must not outlive the skin.
+function clearPresetTokens() {
+  const rootStyle = document.documentElement.style;
+  for (const preset of THEME_PRESETS) {
+    for (const k of [...Object.keys(preset.light), ...Object.keys(preset.dark)]) rootStyle.removeProperty(k);
+  }
+}
+
 function formatElapsedDuration(elapsedMs: number): string {
   const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
   const seconds = totalSeconds % 60;
@@ -83,7 +92,7 @@ let statusbarTimerHandle: number | null = null;
 
 function renderStatusbar(
   el: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: HermesStore
 ): void {
   const s = store.get();
@@ -311,7 +320,7 @@ function renderWorkspaceSubpage(
   title: string,
   subtitle: string,
   bodyHtml: string,
-  shell: PiggyShell
+  shell: PiGRoamShell
 ): void {
   el.innerHTML = "";
   const wrap = document.createElement("div");
@@ -383,6 +392,7 @@ export default defineFacet((host) => {
       chrome(el: HTMLElement, ctx: ViewContext) {
         const { shell } = ctx;
         const render = () => {
+          frame.cancel();
           const s = store.get();
           const st = shell.getState();
           applyPresetTokens(s.presetId, st.theme);
@@ -504,10 +514,13 @@ export default defineFacet((host) => {
           el.appendChild(bar);
         };
 
+        const frame = eachFrame(render);
         render();
-        const unsubShell = shell.subscribe(render);
+        const unsubShell = shell.subscribe(frame.request);
         const unsubStore = store.subscribe(render);
         return () => {
+          frame.cancel();
+          clearPresetTokens();
           unsubShell();
           unsubStore();
         };
@@ -576,6 +589,7 @@ export default defineFacet((host) => {
         };
 
         const render = () => {
+          frame.cancel();
           const s = store.get();
           const st = shell.getState();
           row.setAttribute("data-flipped", String(s.panesFlipped));
@@ -618,6 +632,7 @@ export default defineFacet((host) => {
           renderOverlays(overlayHost, shell, st, store, applyPresetTheme);
         };
 
+        const frame = eachFrame(render);
         render();
         if (typeof shell.listTerminals === "function") {
           shell
@@ -631,13 +646,16 @@ export default defineFacet((host) => {
               store.set({ terminalSupported: false });
             });
         }
-        const unsubShell = shell.subscribe(render);
+        const unsubShell = shell.subscribe(frame.request);
         const unsubStore = store.subscribe(render);
         const unsubKeys = attachKeybinds(shell, store);
         const onInteractive = () => render();
         window.addEventListener("pig-roam:interactive-request", onInteractive);
         window.addEventListener("pig-roam:interactive-resolved", onInteractive);
         return () => {
+          frame.cancel();
+          if (statusbarTimerHandle !== null) window.clearInterval(statusbarTimerHandle);
+          statusbarTimerHandle = null;
           termCtrl.dispose();
           unsubShell();
           unsubStore();

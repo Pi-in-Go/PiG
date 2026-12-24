@@ -34,6 +34,11 @@ func TestVCSGitGUIPluginCSPAndBuild(t *testing.T) {
 		"word_diff.ts",
 		"diff_viewer.ts",
 		"changes_pane.ts",
+		"commit_pane.ts",
+		"diff_lines.ts",
+		"file_section.ts",
+		"tree_model.ts",
+		"watch_repository.ts",
 		"log_pane.ts",
 		"worktrees_pane.ts",
 	}

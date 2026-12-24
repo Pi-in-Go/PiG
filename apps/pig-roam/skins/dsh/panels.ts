@@ -2,13 +2,13 @@
 // Plugins full-page panel, Settings modal (General, Models, Plugins — only live controls),
 // and Keyboard Shortcuts reference modal.
 
-import { escapeHtml, type PiggyShell, type ShellState } from "@pig-roam/app/v1/web";
+import { escapeHtml, type PiGRoamShell, type ShellState } from "@pig-roam/app/v1/web";
 import { svgIcon } from "./icons";
 import type { DshStore, SettingsSectionId } from "./state";
 import { disposeTerminalTab, mountTerminalTab } from "./terminal";
 export function renderRightSidebar(
   el: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: DshStore,
   isNarrow: boolean
@@ -378,7 +378,7 @@ export function renderRightSidebar(
 
 export function renderPluginsPage(
   el: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: DshStore
 ): void {
@@ -445,7 +445,7 @@ export function renderPluginsPage(
 
 export function renderSettingsModal(
   parent: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: DshStore
 ): void {

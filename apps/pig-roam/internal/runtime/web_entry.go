@@ -33,9 +33,9 @@ func ensureWebBaseFiles(dataDir string) (webBaseFiles, error) {
 		path string
 		body string
 	}{
-		{files.CSSPath, piggyWebTokensCSS},
-		{files.APIPath, piggyWebAPITS},
-		{files.EntryPath, piggyWebEntryTS},
+		{files.CSSPath, roamWebTokensCSS},
+		{files.APIPath, roamWebAPITS},
+		{files.EntryPath, roamWebEntryTS},
 	}
 	for _, f := range toWrite {
 		if err := writeFileIfChanged(f.path, []byte(f.body), 0o644); err != nil {
@@ -52,7 +52,7 @@ func writeFileIfChanged(path string, data []byte, perm os.FileMode) error {
 	return os.WriteFile(path, data, perm)
 }
 
-func renderPiggyWebPage(nonce string, assets nodesurfaces.PageAssets) string {
+func renderRoamWebPage(nonce string, assets nodesurfaces.PageAssets) string {
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html lang="en"><head>`)
 	b.WriteString(`<meta charset="utf-8">`)
@@ -77,13 +77,16 @@ func renderPiggyWebPage(nonce string, assets nodesurfaces.PageAssets) string {
 })();</script>`)
 	b.WriteString(`<title>PiG Roam</title>`)
 	b.WriteString(`<link rel="icon" type="image/png" href="/logo.png">`)
+	// Beside the bundle: the bundler would take the font files in it for modules.
+	b.WriteString(`<link rel="preload" href="/fonts/NiphraSans-latin.woff2" as="font" type="font/woff2" crossorigin>`)
+	b.WriteString(`<link rel="stylesheet" href="/fonts/niphra.css">`)
 	b.WriteString(`<!-- PiG Brand Tokens: #101c1a / #25c99b -->`)
 	b.WriteString(nodesurfaces.PageScripts(assets, nonce))
 	b.WriteString(`</head><body><div id="pig-roam-root"></div></body></html>`)
 	return b.String()
 }
 
-const defaultPiggyCoreWebTS = `import { defineFacet } from "@pig-roam/app/v1/web";
+const defaultRoamCoreWebTS = `import { defineFacet } from "@pig-roam/app/v1/web";
 
 export default defineFacet(({ registerView }) => {
 	registerView({
@@ -110,7 +113,10 @@ export default defineFacet(({ registerView }) => {
 //go:embed roam_theme.css
 var roamThemeCSS string
 
-var piggyWebTokensCSS = roamThemeCSS + `
+// ThemeCSS is the page's colours, type and radii, for the pages that are shown before a sign-in, without the page's bundle.
+func ThemeCSS() string { return roamThemeCSS }
+
+var roamWebTokensCSS = roamThemeCSS + `
 @layer roam-legacy {
 .pg-shell {
   display: flex;
@@ -1003,7 +1009,7 @@ var piggyWebTokensCSS = roamThemeCSS + `
   .pg-body { grid-template-columns: 1fr; }
   .pg-sidebar, .pg-inspector { display: none; }
 }
-@media (max-width: 768px) {
+@media (width < 48rem) {
   .pg-shell .pig-roam-chrome-bar {
     min-height: 64px !important;
     height: 64px !important;
@@ -2804,7 +2810,7 @@ details[open] > .pg-things-fold-summary .pg-things-fold-chev {
 }
 `
 
-const piggyWebAPITS = `// @pig-roam/app/v1/web — Browser Plugin API for PiG Roam Chord AppWeb.
+const roamWebAPITS = `// @pig-roam/app/v1/web — Browser Plugin API for PiG Roam Chord AppWeb.
 export type SlotName =
   | "frame"
   | "floor"
@@ -2855,6 +2861,8 @@ export interface DurableConversation {
   parentId?: string;
   forkEntryId?: string;
   cwd?: string;
+  /** The folder of its project, when it works in another one. */
+  project?: string;
   entryCount: number;
   createdAt: number;
   updatedAt: number;
@@ -2862,6 +2870,8 @@ export interface DurableConversation {
   active?: boolean;
   archived?: boolean;
   pinned?: boolean;
+  /** The model its turns run on; missing for one that never named any. */
+  model?: string;
 }
 
 export interface TerminalInfo {
@@ -2884,6 +2894,7 @@ export interface TokenUsage {
   cacheWrite?: number;
   uncachedInput?: number;
   totalPromptTokens?: number;
+  cost?: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
 }
 
 export interface TodoItem {
@@ -2909,6 +2920,9 @@ export interface MCPServerInfo {
   enabled: boolean;
   connected: boolean;
   source?: string;
+  status?: string;
+  problem?: string;
+  tools?: string[];
 }
 
 export interface SkillCatalogItem {
@@ -2955,6 +2969,7 @@ export interface PersonalPreferences {
   theme: "system" | "light" | "dark";
   density: "comfortable" | "compact";
   locale?: "en" | "de" | "system";
+  detail?: 1 | 2 | 3 | 4;
   notifications: {
     desktop: boolean;
     sound: boolean;
@@ -3017,6 +3032,7 @@ export interface ToolCallItem {
   inputParts?: any[];
   output?: string;
   outputParts?: any[];
+  details?: { diff?: string };
   status?: string;
   metadata?: Record<string, any>;
   diffStats?: DiffStats;
@@ -3050,23 +3066,50 @@ export interface ContextUsage {
   window: number;
 }
 
+/** One stretch of an answer, in the order it happened. A tool names its place in the message's toolCalls. */
+export type ChatPart =
+  | { kind: "text" | "thinking"; text: string }
+  | { kind: "tool"; tool: number }
+  /** An attempt that failed and was tried again. */
+  | { kind: "failed"; text: string };
+
 export interface ChatMessage {
   id: string;
   entryId?: string;
   kind?: "user" | "assistant" | "shell" | "notice" | "compaction" | "error" | "retry";
+  stopped?: boolean;
+  /** Why the answer failed. */
+  error?: string;
+  /** The answer's stretches in order; content, thinking and toolCalls hold the same without it. */
+  parts?: ChatPart[];
   role: "user" | "assistant" | "system";
   content: string;
+  /** The session whose agent wrote a user message; none: a person. */
+  sender?: { session: string; name: string };
   harness?: string;
   timestamp: string;
   streaming?: boolean;
   thinking?: string;
+  /** What the turn's last request measured. */
   tokens?: TokenUsage;
+  /** The turn's requests together. */
+  spent?: TokenUsage;
   cost?: number;
   durationMs?: number;
   decodeMs?: number;
   tps?: number;
   retry?: RetryInfo;
   toolCalls?: ToolCallItem[];
+}
+
+/** A message that waits for the agent's run to end. */
+export interface QueuedMessage {
+  id: string;
+  text: string;
+  /** Its text with the quote and files it brings along, as it will be saved. */
+  prompt: string;
+  quote?: { messageId?: string; text: string };
+  attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string; size?: number }>;
 }
 
 export interface ShellState {
@@ -3096,6 +3139,10 @@ export interface ShellState {
   activeSessionPath: string | null;
   activeSessionTitle: string | null;
   messages: ChatMessage[];
+  /** What waits in the shown chat, in the order it will be sent. */
+  queued?: QueuedMessage[];
+  /** How many messages waited when their run was stopped. They are not sent; takeQueued() gives them back. */
+  returned?: number;
   streaming: boolean;
   loadingSession?: boolean;
   sessionStartedAt?: string;
@@ -3118,13 +3165,17 @@ export interface ShellState {
   promptSources?: PromptSourcesData;
   preferences?: PersonalPreferences;
   canSend?: boolean;
+  /** False for somebody who reads what is shared with them. The server decides; this only spares the page the asking. */
+  isOwner?: boolean;
 }
 export interface ViewContext {
-  shell: PiggyShell;
+  shell: PiGRoamShell;
   state: ShellState;
   slot: SlotName;
   pluginName: string;
   provider?: string;
+  /** What of the view its tab shows, as the path of a file. */
+  piece?: readonly string[];
 }
 
 export interface ViewSpec {
@@ -3149,6 +3200,10 @@ export interface PaletteActionSpec {
   category: string;
   shortcut?: string;
   keywords?: string;
+  /** One of the frame's icons, by name. */
+  glyph?: string;
+  /** Offered only while this answers true. */
+  when?: () => boolean;
   run: () => void;
 }
 
@@ -3161,14 +3216,14 @@ export interface ShortcutHelpSpec {
 export interface ChromeToolbarItemSpec {
   id: string;
   order?: number;
-  render: (el: HTMLElement, shell: PiggyShell) => void | (() => void);
+  render: (el: HTMLElement, shell: PiGRoamShell) => void | (() => void);
 }
 
 export interface CodingInspectorTabSpec {
   id: string;
   label: string;
   order?: number;
-  render: (el: HTMLElement, ctx: { shell: PiggyShell; cwd: string }) => void | (() => void);
+  render: (el: HTMLElement, ctx: { shell: PiGRoamShell; cwd: string }) => void | (() => void);
 }
 
 export interface SessionSidebarExtSpec {
@@ -3201,9 +3256,9 @@ export interface ComposerExtSpec {
   getSuggestions?: (
     val: string,
     cursor: number,
-    ctx: { shell: PiggyShell; refresh: () => void }
+    ctx: { shell: PiGRoamShell; refresh: () => void }
   ) => { header: string; items: ComposerSuggestionItem[] } | null;
-  onBeforeSubmit?: (text: string, ctx: { shell: PiggyShell }) => boolean | void;
+  onBeforeSubmit?: (text: string, ctx: { shell: PiGRoamShell }) => boolean | void;
   onSubmitted?: (text: string) => void;
   onKeyDown?: (ev: KeyboardEvent, textarea: HTMLTextAreaElement, resize: () => void) => boolean | void;
 }
@@ -3214,7 +3269,7 @@ export interface TranscriptHeaderExtSpec {
   mountHeader?: (
     rightContainer: HTMLElement,
     bannerContainer: HTMLElement,
-    ctx: { shell: PiggyShell; onFilterChange: (query: string) => void }
+    ctx: { shell: PiGRoamShell; onFilterChange: (query: string) => void }
   ) => {
     setActive?: (hasActive: boolean) => void;
     updateMatchCount?: (count: number, query: string) => void;
@@ -3222,7 +3277,7 @@ export interface TranscriptHeaderExtSpec {
   } | void;
   mountSettings?: (
     settingsContainer: HTMLElement,
-    ctx: { shell: PiggyShell; getDurableId: () => string; showMessage: (msg: string) => void }
+    ctx: { shell: PiGRoamShell; getDurableId: () => string; showMessage: (msg: string) => void }
   ) => void | (() => void);
 }
 export interface SkinRouteSpec {
@@ -3262,7 +3317,7 @@ export interface BrandMarkOptions {
 
 
 export interface FacetHost {
-  shell: PiggyShell;
+  shell: PiGRoamShell;
   registerView: (spec: ViewSpec) => () => void;
   registerTheme: (tokens: Record<string, string>) => () => void;
   registerToolCard: (spec: ToolCardSpec) => () => void;
@@ -3277,7 +3332,7 @@ export interface FacetHost {
   onDispose: (fn: () => void) => void;
 }
 
-export interface PiggyShell {
+export interface PiGRoamShell {
   hotReloadCount: number;
   registerView(spec: ViewSpec): () => void;
   registerTheme(tokens: Record<string, string>): () => void;
@@ -3305,6 +3360,8 @@ export interface PiggyShell {
   setActiveSkin(skinId: string | null): void;
   renderBrandMark(container?: HTMLElement, opts?: BrandMarkOptions): HTMLElement;
   getViews(slot?: SlotName): Array<ViewSpec & { pluginName: string }>;
+  /** Draws what plugins add to a slot of Home or Coding in container; answers what takes it out again. */
+  renderPluginViews(container: HTMLElement, slot: SlotName): () => void;
   getState(): ShellState;
   setState(patch: Partial<ShellState> | ((prev: ShellState) => Partial<ShellState>)): void;
   subscribe(fn: (state: ShellState) => void): () => void;
@@ -3312,12 +3369,14 @@ export interface PiggyShell {
   fetchResponse(path: string, opts?: RequestInit): Promise<Response>;
   t(key: string, ...args: any[]): string;
   getLocale(): string;
-  setLocale(locale: "en" | "de" | "system"): Promise<PersonalPreferences>;
+  setLocale(locale: string): Promise<PersonalPreferences>;
   applyPlugins(): Promise<any>;
   refreshData(): Promise<void>;
   refreshDurableConversations(): Promise<DurableConversation[]>;
   selectDurableConversation(conv: DurableConversation | string): Promise<void>;
-  createDurableConversation(opts?: { title?: string; model?: string; cwd?: string }): Promise<DurableConversation | null>;
+  createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string }): Promise<DurableConversation | null>;
+  /** Gives a blank session a saved conversation, so the agent remembers its first message. Null: a session is already open. */
+  ensureConversation(): Promise<void> | null;
   forkDurableConversation(conversationId: string, entryId: string): Promise<DurableConversation | null>;
   renameSession(id: string, title: string): Promise<DurableConversation | null>;
   archiveSession(id: string, archived?: boolean): Promise<DurableConversation | null>;
@@ -3327,7 +3386,7 @@ export interface PiggyShell {
   revertTurn(id: string, entryId: string): Promise<DurableConversation | null>;
   forkSession(sessionId: string, entryId?: string): Promise<DurableConversation | null>;
   exportSession(sessionId: string, format?: "markdown" | "json"): Promise<string>;
-  uploadAttachment(file: File, opts?: { onProgress?: (pct: number) => void }): Promise<{ id: string; name: string; path: string; mime: string; size: number; createdAt: string }>;
+  uploadAttachment(file: File, opts?: { onProgress?: (pct: number) => void; signal?: AbortSignal }): Promise<{ id: string; name: string; path: string; mime: string; size: number; createdAt: string }>;
   runShellCommand(cmd: string, opts?: { cwd?: string }): Promise<{ command: string; cwd: string; output: string; exitCode: number }>;
   createFile(relPath: string, content?: string, opts?: { overwrite?: boolean }): Promise<{ ok: boolean; path: string }>;
   renameFile(fromPath: string, toPath: string, opts?: { overwrite?: boolean }): Promise<{ ok: boolean; path: string }>;
@@ -3335,7 +3394,7 @@ export interface PiggyShell {
   listWorktrees(cwd?: string): Promise<Array<{ path: string; head?: string; branch?: string; bare?: boolean }>>;
   createWorktree(opts: { path: string; branch?: string; base?: string; cwd?: string }): Promise<{ path: string; worktrees: Array<{ path: string; head?: string; branch?: string; bare?: boolean }> }>;
   removeWorktree(path: string, opts?: { force?: boolean; cwd?: string }): Promise<void>;
-  listProjects(): Promise<Array<{ path: string; name: string; lastUsed?: string }>>;
+  listProjects(): Promise<Array<{ path: string; name: string; lastUsed?: string; unopened?: boolean }>>;
   selectProject(path: string): Promise<string>;
   removeProject(path: string): Promise<void>;
   connectProvider(secretKey: string, apiKey: string): Promise<void>;
@@ -3349,7 +3408,7 @@ export interface PiggyShell {
   getSkills(cwd?: string): Promise<SkillCatalogItem[]>;
   getPromptSources(cwd?: string): Promise<PromptSourcesData>;
   getPreferences(): Promise<PersonalPreferences>;
-  updatePreferences(patch: Partial<{ version: number; theme: "system" | "light" | "dark"; density: "comfortable" | "compact"; locale: "en" | "de" | "system"; notifications: Partial<PersonalPreferences["notifications"]> }>): Promise<PersonalPreferences>;
+  updatePreferences(patch: Partial<{ version: number; theme: "system" | "light" | "dark"; density: "comfortable" | "compact"; locale: "en" | "de" | "system"; detail: 1 | 2 | 3 | 4; notifications: Partial<PersonalPreferences["notifications"]> }>): Promise<PersonalPreferences>;
   listBackgroundJobs(): Promise<BackgroundJobInfo[]>;
   backgroundRun(runId?: string): Promise<BackgroundJobInfo>;
   getLogs(opts?: { limit?: number; level?: string }): Promise<Array<{ id: number; timestamp: string; level: string; source: string; message: string }>>;
@@ -3365,8 +3424,9 @@ export interface PiggyShell {
   getConfigFile(): Promise<{ path: string; exists: boolean; content: string; parsed?: Record<string, any> }>;
   openConfigFile(): Promise<{ path: string; exists: boolean; content: string }>;
   saveConfigFile(content: string | Record<string, any>): Promise<{ path: string; exists: boolean; content: string }>;
-  sendPrompt(prompt: string, opts?: { harness?: string; cwd?: string; sessionPath?: string; model?: string; thinkingLevel?: string; durableConversationId?: string; interactive?: boolean; attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string }>; contextSnippets?: Array<{ path: string; startLine?: number; endLine?: number; text: string }>; quote?: { messageId?: string; text: string } }): Promise<void>;
-  steerRun(runId: string, text: string, mode?: "steer" | "queue" | "interrupt"): Promise<void>;
+  sendPrompt(prompt: string, opts?: { harness?: string; cwd?: string; sessionPath?: string; model?: string; thinkingLevel?: string; durableConversationId?: string; interactive?: boolean; attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string }>; contextSnippets?: Array<{ path: string; startLine?: number; endLine?: number; text: string }>; quote?: { messageId?: string; text: string }; rejectOnFailure?: boolean }): Promise<void>;
+  steerRun(runId: string, text: string, mode?: "steer" | "queue" | "interrupt", opts?: { model?: string; thinkingLevel?: string; attachments?: QueuedMessage["attachments"]; quote?: { messageId?: string; text: string } }): Promise<void>;
+  takeQueued(id?: string): Promise<QueuedMessage[]>;
   stopRun(runId?: string): Promise<void>;
   getPendingRequests(): PendingRequest[];
   respondApproval(id: string, choice: "once" | "session" | "always" | "deny" | "reject", reason?: string): Promise<void>;
@@ -3380,7 +3440,7 @@ export interface PiggyShell {
   openTerminal(opts?: { cwd?: string; cols?: number; rows?: number }): Promise<OpenTerminalResult>;
   closeTerminal(id: string): Promise<void>;
   resizeTerminal(id: string, cols: number, rows: number): Promise<void>;
-  listTerminals(): Promise<{ supported: boolean; reason?: string; terminals: TerminalInfo[]; max: number }>;
+  listTerminals(): Promise<{ supported: boolean; reason?: string; terminals: TerminalInfo[]; max: number; home?: string }>;
   pluginAssetUrl(pluginName: string, assetPath: string): string;
   selectSession(session: SessionInfo): Promise<void>;
   selectFile(relPath: string): Promise<void>;
@@ -3391,8 +3451,8 @@ export interface PiggyShell {
   setThinkingLevel(level: string): Promise<void>;
 }
 
-export function getShell(): PiggyShell {
-  const shell = (globalThis as any).__piggyShell as PiggyShell | undefined;
+export function getShell(): PiGRoamShell {
+  const shell = (globalThis as any).__pigRoamShell as PiGRoamShell | undefined;
   if (!shell) {
     throw new Error("PiG Roam shell is not initialized");
   }
@@ -3400,7 +3460,7 @@ export function getShell(): PiggyShell {
 }
 
 export function defineFacet(fn: (host: FacetHost) => void | (() => void)) {
-  return { __piggyFacet: true, setup: fn };
+  return { __pigRoamFacet: true, setup: fn };
 }
 
 export function registerView(spec: ViewSpec): () => void {
@@ -9795,7 +9855,7 @@ export const TRANSCRIPT_MESSAGES = {
   script: "Script",
   output: "Output",
   message: "Message",
-  placeholder: "Message the agent…",
+  placeholder: "Message PiG…",
   send: "Send",
   stop: "Stop",
   close: "Close",
@@ -11028,7 +11088,7 @@ export function resolveLocale(preferred?: string): "en" | "de" {
 
 export function getLocale(): "en" | "de" {
   try {
-    const sh = (globalThis as any).__piggyShell;
+    const sh = (globalThis as any).__pigRoamShell;
     const pref = sh && typeof sh.getState === "function" ? sh.getState()?.preferences?.locale : undefined;
     if (pref) return resolveLocale(pref);
   } catch {}
@@ -11064,7 +11124,9 @@ export function translateCatalogMessage(locale: string, key: string, ...args: an
 }
 
 export function t(key: string, ...args: any[]): string {
-  return translateCatalogMessage(getLocale(), key, ...args);
+  const text = translateCatalogMessage(getLocale(), key, ...args);
+  const inPageLanguage = (globalThis as any).roamWord;
+  return typeof inPageLanguage === "function" ? inPageLanguage(text) : text;
 }
 
 // Upstream: apps/p4/plugins/files/{file-type.ts,file-link.tsx,file-preview.tsx}.
@@ -11112,7 +11174,7 @@ export function workspaceFileDownloadUrl(filePath: string, cwd?: string): string
 
 export async function downloadWorkspaceFile(filePath: string, cwd?: string): Promise<void> {
   const url = workspaceFileDownloadUrl(filePath, cwd);
-  const sh = (globalThis as any).__piggyShell;
+  const sh = (globalThis as any).__pigRoamShell;
   if (sh && typeof sh.fetchResponse === "function") {
     const res: Response = await sh.fetchResponse(url);
     if (!res.ok) throw new Error("Download failed (HTTP " + res.status + ")");
@@ -11158,7 +11220,7 @@ export function createFileLink(opts: {
       opts.onOpen(filePath);
       return;
     }
-    const sh = (globalThis as any).__piggyShell;
+    const sh = (globalThis as any).__pigRoamShell;
     if (sh && typeof sh.selectFile === "function") {
       void sh.selectFile(filePath);
     }
@@ -11223,7 +11285,7 @@ export function createFilePreview(opts: {
   body.append(loadingEl);
   card.append(head, body);
 
-  const sh = (globalThis as any).__piggyShell;
+  const sh = (globalThis as any).__pigRoamShell;
 
   const showError = (msg: string) => {
     if (disposed) return;
@@ -11423,14 +11485,14 @@ export function createFilePreview(opts: {
 }
 `
 
-const piggyWebEntryTS = `import "./tokens.css";
-import * as piggyWebAPI from "./pig-roam-web-api.ts";
+const roamWebEntryTS = `import "./tokens.css";
+import * as roamWebAPI from "./pig-roam-web-api.ts";
 import type {
   ChatMessage,
   DurableConversation,
   FacetHost,
   ModelInfo,
-  PiggyShell,
+  PiGRoamShell,
   PaletteActionSpec,
   ShortcutHelpSpec,
   ChromeToolbarItemSpec,
@@ -11480,6 +11542,18 @@ interface RegisteredTranscriptHeaderExt extends TranscriptHeaderExtSpec {
 interface RegisteredSkin extends SkinSpec {
   pluginName: string;
 }
+/** Where the plugin library may draw plugins' parts, and what a part can do there. */
+interface PluginPlace {
+  kind: "composer";
+  slot: "controls" | "footer" | "below";
+  workspace: string;
+  session?: string;
+  conversation?: string;
+  insert: (text: string) => void;
+  focus: () => void;
+  tabs?: unknown;
+}
+
 interface PluginRecord {
   name: string;
   digest: string;
@@ -11499,14 +11573,13 @@ interface WebScriptSet {
   plugins: WebScriptEntry[];
 }
 
-function createPiggyShell(): PiggyShell & {
+function createPiGRoamShell(): PiGRoamShell & {
   loadPluginFacet: (pluginName: string, digest: string, factory: any) => void;
   syncWebScripts: (set?: WebScriptSet | null) => Promise<void>;
+  checkWebScripts: () => Promise<void>;
+  lendPluginPlace: (el: HTMLElement, place: PluginPlace) => () => void;
   mount: (root: HTMLElement) => void;
 } {
-  const savedModel = (() => {
-    try { return localStorage.getItem("pig-roam.model") || ""; } catch { return ""; }
-  })();
   const SKIN_KEY = "pig-roam.skin";
   let desiredSkinId: string | null = (() => {
     try { return localStorage.getItem(SKIN_KEY) || null; } catch { return null; }
@@ -11523,7 +11596,7 @@ function createPiggyShell(): PiggyShell & {
     activeRoute: "home",
     activeHarness: "pig",
     models: [],
-    activeModel: savedModel,
+    activeModel: "",
     cwd: "",
     harnesses: [],
     sessions: [],
@@ -11569,6 +11642,8 @@ function createPiggyShell(): PiggyShell & {
   let disposeSkinStyles: (() => void) | undefined;
   let skinRouteCleanup: (() => void) | null = null;
   const renderCleanups = new Map<string, () => void>();
+  // The slot each mounted slot view's cleanup belongs to, so a slot that goes away takes its views with it.
+  const cleanupSlots = new Map<string, SlotName>();
   let currentPluginName = "core";
   let currentPluginDisposers: Array<() => void> | null = null;
   let rootEl: HTMLElement | null = null;
@@ -11576,7 +11651,23 @@ function createPiggyShell(): PiggyShell & {
   const slotVersions = new Map<SlotName, number>();
   let viewRevision = 0;
   let abortController: AbortController | null = null;
-  let knownStyles = new Map<string, HTMLLinkElement>();
+  let runs = 0;
+  // The newest run's messages, from the one sent. They are current while the page shows another chat.
+  let live: { id: string | null; first: string; answer: string; done: boolean; saved: boolean; joinable: boolean; messages: ChatMessage[] } | null = null;
+  // The newest account of what waits in the shown chat.
+  let queueRev = 0;
+  // Runs stopped before the server named them.
+  const stoppedEarly = new Set<number>();
+  let sessionOpens = 0;
+  const knownStyles = new Map<string, HTMLLinkElement[]>();
+  const scriptLoads = new Map<string, Promise<void>>();
+  // The newest script set, by plugin name and digest. Only it decides what loads.
+  let wantedScripts: Map<string, string> | null = null;
+  let localeRead = false;
+  let scriptSync: Promise<void> = Promise.resolve();
+  let scriptSyncs = 0;
+  let scriptAnswers = 0;
+  let scriptAnswerTaken = 0;
 
   function applyThemeAttr() {
     const root = document.documentElement;
@@ -11647,7 +11738,8 @@ function createPiggyShell(): PiggyShell & {
       for (const name of properties) {
         const value = inline.getPropertyValue(name).trim();
         if (!value) continue;
-        if (!value.endsWith("px") || value.length <= 2 || !Number.isFinite(Number(value.slice(0, -2)))) continue;
+        // A width that follows the viewport is calc(100vw - x - inset).
+        if (!/^(-?\d*\.?\d+px|calc\(100vw - \d*\.?\d+px - \d*\.?\d+px\))$/.test(value)) continue;
         rule.setProperty(name, value);
         if (name === "--titlebar-area-width") {
           if (parseFloat(value) === 0) rule.setProperty("--roam-titlebar-width", "100%");
@@ -11744,6 +11836,7 @@ function createPiggyShell(): PiggyShell & {
     };
     if (hRes.activeHarness) {
       patch.activeHarness = hRes.activeHarness;
+      Object.assign(patch, computeThinkingState(state.harnesses, state.models, hRes.activeHarness, state.activeModel, state.thinkingLevel));
     }
     // If current route belonged to a previous skin and is not built-in or in the new skin, fall back to coding.
     const builtinRoutes = ["home", "coding", "admin", "sessions", "plugins"];
@@ -11787,9 +11880,8 @@ function createPiggyShell(): PiggyShell & {
     }
     notifyRegistryChange("skins");
     const dispose = () => {
-      if (skins.get(id) === rec) {
-        skins.delete(id);
-      }
+      if (skins.get(id) !== rec) return;
+      skins.delete(id);
       if (state.activeSkin === id) {
         const builtinRoutes = ["home", "coding", "admin", "sessions", "plugins"];
         const nextRoute = builtinRoutes.includes(state.activeRoute) ? state.activeRoute : "coding";
@@ -11847,11 +11939,80 @@ function createPiggyShell(): PiggyShell & {
     }
   }
 
+  function showsLive(messages: readonly ChatMessage[]): boolean {
+    return live !== null && messages.some((m) => m.id === live!.answer);
+  }
+
+  // A message as the server saves it: what it quotes, points at and brings along stands before its text.
+  function sentText(text: string, opts?: { attachments?: Array<{ name?: string; path?: string }>; contextSnippets?: Array<{ path: string; startLine?: number; endLine?: number; text: string }>; quote?: { text: string } }): string {
+    let before = "";
+    const quoted = (opts?.quote?.text ?? "").trim();
+    if (quoted) before += quoted.split("\n").map((line) => "> " + line + "\n").join("") + "\n";
+    for (const part of opts?.contextSnippets ?? []) {
+      if (!part.text?.trim()) continue;
+      const from = part.startLine ?? 0;
+      const to = part.endLine ?? 0;
+      const place = (part.path || "").trim() + (from > 0 ? ":" + from + (to >= from ? "-" + to : "") : "");
+      const fence = String.fromCharCode(96).repeat(3);
+      before += "Context (" + place + "):\n" + fence + "\n" + part.text + "\n" + fence + "\n\n";
+    }
+    const files = (opts?.attachments ?? []).filter((file) => file.name && file.path);
+    if (files.length) before += files.map((file) => "[Attachment: " + file.name + " (" + file.path + ")]\n").join("") + "\n";
+    return before + text;
+  }
+
+  // An answer says "retry" only until its next attempt says something.
+  const triedAgain = (m: ChatMessage): ChatMessage => (m.kind === "retry" ? { ...m, kind: undefined, retry: undefined } : m);
+
+  // An answer cut short: nothing in it is still being written or run.
+  function stoppedAnswer(m: ChatMessage): ChatMessage {
+    return {
+      ...triedAgain(m),
+      stopped: true,
+      streaming: false,
+      toolCalls: m.toolCalls?.map((call) => call.status === "running" || call.status === "pending"
+        ? { ...call, status: "error" as const, output: call.output || "No result was received." }
+        : call),
+    };
+  }
+
+  // Changes the messages of the newest run, also while the page shows another chat.
+  function changeRun(mine: NonNullable<typeof live>, change: (prev: ShellState) => Partial<ShellState>) {
+    if (live !== mine || showsLive(state.messages)) return setState(change);
+    mine.messages = change({ ...state, messages: mine.messages }).messages ?? mine.messages;
+  }
+
+  function markStopped(mine: typeof live) {
+    if (!mine || mine.done) return;
+    changeRun(mine, (prev) => ({ messages: prev.messages.map((m) => (m.id === mine.answer ? stoppedAnswer(m) : m)) }));
+  }
+
+  // A chat's saved messages with those of its run, which are saved only when it ends.
+  function withLiveRun(id: string, saved: ChatMessage[]): ChatMessage[] {
+    if (!live || live.id !== id) return saved;
+    const run = showsLive(state.messages)
+      ? state.messages.slice(state.messages.findIndex((m) => m.id === live!.first))
+      : live.messages;
+    const [sent, ...rest] = run;
+    const at = saved.map((m) => m.role).lastIndexOf("user");
+    if (at < 0 || !sent || !saved[at].content.includes(sent.content)) return live.done ? saved : [...saved, ...run];
+    const answer = saved.slice(at + 1).find((m) => m.role === "assistant");
+    if (!answer) return [...saved, ...rest];
+    const mine = rest.find((m) => m.id === live!.answer);
+    return live.done || (mine?.content && mine.content === answer.content) ? saved : [...saved, ...run];
+  }
+
   function setState(patch: Partial<ShellState> | ((prev: ShellState) => Partial<ShellState>)) {
     const delta = typeof patch === "function" ? patch(state) : patch;
     if (!delta) return;
-    const prevRoute = state.activeRoute;
-    const prevTheme = state.theme;
+    const prev = state;
+    if (delta.activeSessionId !== undefined && delta.activeSessionId !== prev.activeSessionId) {
+      queueRev = 0;
+      state = { ...state, queued: [], returned: 0 };
+    }
+    if (live && delta.messages && showsLive(prev.messages) && !showsLive(delta.messages)) {
+      live.messages = prev.messages.slice(prev.messages.findIndex((m) => m.id === live!.first));
+    }
     const choice: string | undefined = delta.preferences?.theme ?? delta.theme;
     if (choice === "light" || choice === "dark" || choice === "system") {
       themeChoice = choice;
@@ -11861,16 +12022,32 @@ function createPiggyShell(): PiggyShell & {
     } else {
       state = { ...state, ...delta };
     }
-    if (state.theme !== prevTheme && state.activeSkin) {
+    if (state.theme !== prev.theme && state.activeSkin) {
       applyActiveSkinVisuals();
     }
-    const routeChanged = state.activeRoute !== prevRoute;
+    const routeChanged = state.activeRoute !== prev.activeRoute;
+    const harnessNoticeChanged = state.missingHarness !== prev.missingHarness ||
+      (state.missingHarness !== null && state.activeHarness !== prev.activeHarness);
     const fallbackActive = mountedShellMode === "fallback";
-    emit(routeChanged || fallbackActive);
+    emit(routeChanged || harnessNoticeChanged || fallbackActive);
   }
 
   function bumpSlotVersion(slot: SlotName) {
     slotVersions.set(slot, (slotVersions.get(slot) ?? 0) + 1);
+  }
+
+  function runRenderCleanup(key: string) {
+    const cleanup = renderCleanups.get(key);
+    cleanupSlots.delete(key);
+    if (!cleanup) return;
+    renderCleanups.delete(key);
+    try { cleanup(); } catch (err) { console.error("[pig-roam] view cleanup failed", key, err); }
+  }
+
+  function unmountSlot(slot: SlotName) {
+    for (const [key, mountedIn] of Array.from(cleanupSlots)) {
+      if (mountedIn === slot) runRenderCleanup(key);
+    }
   }
 
   function registerView(spec: ViewSpec): () => void {
@@ -11885,11 +12062,7 @@ function createPiggyShell(): PiggyShell & {
       views.delete(key);
       viewRevision++;
       bumpSlotVersion(spec.slot);
-      const cleanup = renderCleanups.get(key);
-      if (cleanup) {
-        renderCleanups.delete(key);
-        try { cleanup(); } catch (_) {}
-      }
+      runRenderCleanup(key);
       scheduleRender();
     };
     if (currentPluginDisposers) currentPluginDisposers.push(dispose);
@@ -11897,15 +12070,22 @@ function createPiggyShell(): PiggyShell & {
     return dispose;
   }
 
-  function registerToolCard(spec: ToolCardSpec): () => void {
-    const pluginName = currentPluginName;
-    const key = pluginName + "::" + spec.id;
-    toolCards.set(key, { ...spec, pluginName });
+  // Adds a registration of the current plugin. Its disposer leaves a later registration under the same key alone.
+  function addRegistration<T>(registry: Map<string, T>, key: string, entry: T, kind?: string): () => void {
+    registry.set(key, entry);
     const dispose = () => {
-      toolCards.delete(key);
+      if (registry.get(key) !== entry) return;
+      registry.delete(key);
+      if (kind) notifyRegistryChange(kind);
     };
     if (currentPluginDisposers) currentPluginDisposers.push(dispose);
+    if (kind) notifyRegistryChange(kind);
     return dispose;
+  }
+
+  function registerToolCard(spec: ToolCardSpec): () => void {
+    const pluginName = currentPluginName;
+    return addRegistration(toolCards, pluginName + "::" + spec.id, { ...spec, pluginName });
   }
 
   function getToolCard(toolName: string): ToolCardSpec | null {
@@ -11922,11 +12102,7 @@ function createPiggyShell(): PiggyShell & {
 
   function registerEntryRenderer(spec: { kind: string; render: (el: HTMLElement, entry: any) => void }): () => void {
     const pluginName = currentPluginName;
-    const key = pluginName + "::" + spec.kind;
-    entryRenderers.set(key, { kind: spec.kind, pluginName, render: spec.render });
-    const dispose = () => { entryRenderers.delete(key); };
-    if (currentPluginDisposers) currentPluginDisposers.push(dispose);
-    return dispose;
+    return addRegistration(entryRenderers, pluginName + "::" + spec.kind, { kind: spec.kind, pluginName, render: spec.render });
   }
 
   function getEntryRenderer(kind: string): ((el: HTMLElement, entry: any) => void) | null {
@@ -11938,28 +12114,17 @@ function createPiggyShell(): PiggyShell & {
 
   function registerPaletteAction(action: PaletteActionSpec): () => void {
     const pluginName = currentPluginName;
-    const key = pluginName + "::" + action.id;
-    paletteActions.set(key, { ...action, pluginName });
-    const dispose = () => {
-      paletteActions.delete(key);
-    };
-    if (currentPluginDisposers) currentPluginDisposers.push(dispose);
-    return dispose;
+    return addRegistration(paletteActions, pluginName + "::" + action.id, { ...action, pluginName });
   }
 
   function getPaletteActions(): RegisteredPaletteAction[] {
-    return Array.from(paletteActions.values());
+    return Array.from(paletteActions.values()).filter((action) => action.when?.() ?? true);
   }
 
   function registerShortcutHelp(group: string, keys: string, description: string): () => void {
     const pluginName = currentPluginName;
     const key = pluginName + "::" + group + "::" + keys + "::" + String(++shortcutHelpSeq);
-    shortcutHelps.set(key, { group, keys, description, pluginName });
-    const dispose = () => {
-      shortcutHelps.delete(key);
-    };
-    if (currentPluginDisposers) currentPluginDisposers.push(dispose);
-    return dispose;
+    return addRegistration(shortcutHelps, key, { group, keys, description, pluginName });
   }
 
   function getShortcutHelps(): RegisteredShortcutHelp[] {
@@ -11972,15 +12137,7 @@ function createPiggyShell(): PiggyShell & {
 
   function registerChromeToolbarItem(spec: ChromeToolbarItemSpec): () => void {
     const pluginName = currentPluginName;
-    const key = pluginName + "::" + spec.id;
-    chromeToolbarItems.set(key, { ...spec, pluginName });
-    const dispose = () => {
-      chromeToolbarItems.delete(key);
-      notifyRegistryChange("chromeToolbar");
-    };
-    if (currentPluginDisposers) currentPluginDisposers.push(dispose);
-    notifyRegistryChange("chromeToolbar");
-    return dispose;
+    return addRegistration(chromeToolbarItems, pluginName + "::" + spec.id, { ...spec, pluginName }, "chromeToolbar");
   }
 
   function getChromeToolbarItems(): RegisteredChromeToolbarItem[] {
@@ -11989,15 +12146,7 @@ function createPiggyShell(): PiggyShell & {
 
   function registerCodingInspectorTab(spec: CodingInspectorTabSpec): () => void {
     const pluginName = currentPluginName;
-    const key = pluginName + "::" + spec.id;
-    codingInspectorTabs.set(key, { ...spec, pluginName });
-    const dispose = () => {
-      codingInspectorTabs.delete(key);
-      notifyRegistryChange("codingInspectorTabs");
-    };
-    if (currentPluginDisposers) currentPluginDisposers.push(dispose);
-    notifyRegistryChange("codingInspectorTabs");
-    return dispose;
+    return addRegistration(codingInspectorTabs, pluginName + "::" + spec.id, { ...spec, pluginName }, "codingInspectorTabs");
   }
 
   function getCodingInspectorTabs(): RegisteredCodingInspectorTab[] {
@@ -12006,15 +12155,7 @@ function createPiggyShell(): PiggyShell & {
 
   function registerSessionSidebarExt(spec: SessionSidebarExtSpec): () => void {
     const pluginName = currentPluginName;
-    const key = pluginName + "::" + spec.id;
-    sessionSidebarExts.set(key, { ...spec, pluginName });
-    const dispose = () => {
-      sessionSidebarExts.delete(key);
-      notifyRegistryChange("sessionSidebar");
-    };
-    if (currentPluginDisposers) currentPluginDisposers.push(dispose);
-    notifyRegistryChange("sessionSidebar");
-    return dispose;
+    return addRegistration(sessionSidebarExts, pluginName + "::" + spec.id, { ...spec, pluginName }, "sessionSidebar");
   }
 
   function getSessionSidebarExts(): RegisteredSessionSidebarExt[] {
@@ -12023,15 +12164,7 @@ function createPiggyShell(): PiggyShell & {
 
   function registerComposerExt(spec: ComposerExtSpec): () => void {
     const pluginName = currentPluginName;
-    const key = pluginName + "::" + spec.id;
-    composerExts.set(key, { ...spec, pluginName });
-    const dispose = () => {
-      composerExts.delete(key);
-      notifyRegistryChange("composer");
-    };
-    if (currentPluginDisposers) currentPluginDisposers.push(dispose);
-    notifyRegistryChange("composer");
-    return dispose;
+    return addRegistration(composerExts, pluginName + "::" + spec.id, { ...spec, pluginName }, "composer");
   }
 
   function getComposerExts(): RegisteredComposerExt[] {
@@ -12040,15 +12173,7 @@ function createPiggyShell(): PiggyShell & {
 
   function registerTranscriptHeaderExt(spec: TranscriptHeaderExtSpec): () => void {
     const pluginName = currentPluginName;
-    const key = pluginName + "::" + spec.id;
-    transcriptHeaderExts.set(key, { ...spec, pluginName });
-    const dispose = () => {
-      transcriptHeaderExts.delete(key);
-      notifyRegistryChange("transcriptHeader");
-    };
-    if (currentPluginDisposers) currentPluginDisposers.push(dispose);
-    notifyRegistryChange("transcriptHeader");
-    return dispose;
+    return addRegistration(transcriptHeaderExts, pluginName + "::" + spec.id, { ...spec, pluginName }, "transcriptHeader");
   }
 
   function getTranscriptHeaderExts(): RegisteredTranscriptHeaderExt[] {
@@ -12083,58 +12208,12 @@ function createPiggyShell(): PiggyShell & {
     out.sort((a, b) => (a.order ?? 50) - (b.order ?? 50) || a.id.localeCompare(b.id));
     return out;
   }
-  const SIGN_IN_STORAGE_KEY = "p4.sign-in";
-  const SIGN_IN_RETURN_KEY = "p4.sign-in.return";
-
-  function isLoopbackPageHost(): boolean {
-    const h = (window.location.hostname || "").toLowerCase();
-    return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]";
-  }
-
-  function isSameOriginURL(input: string): boolean {
-    try {
-      const resolved = new URL(input, window.location.href);
-      return resolved.origin === window.location.origin;
-    } catch {
-      return false;
-    }
-  }
-
-  function readSignInToken(): string {
-    try {
-      return (localStorage.getItem(SIGN_IN_STORAGE_KEY) || "").trim();
-    } catch {
-      return "";
-    }
-  }
-
-  let signInRedirectPending = false;
-  function handleUnauthorized(status: number) {
-    if (status !== 401 || isLoopbackPageHost()) return;
-    try { localStorage.removeItem(SIGN_IN_STORAGE_KEY); } catch {}
-    if (signInRedirectPending) return;
-    if (window.location.pathname.startsWith("/_p4/sign-in/")) return;
-    signInRedirectPending = true;
-    try {
-      const back = window.location.pathname + window.location.search + window.location.hash;
-      if (back.startsWith("/") && !back.startsWith("//")) {
-        sessionStorage.setItem(SIGN_IN_RETURN_KEY, back);
-      }
-    } catch {}
-    window.location.replace("/_p4/sign-in/owner/");
-  }
-
-  function buildSameOriginHeaders(path: string, base?: HeadersInit, extra?: Record<string, string>): Headers {
+  function withHeaders(base?: HeadersInit, extra?: Record<string, string>): Headers {
     const h = new Headers(base || undefined);
     if (extra) {
       for (const [k, v] of Object.entries(extra)) {
         if (!h.has(k)) h.set(k, v);
       }
-    }
-    // Never send the bearer token to any other origin.
-    if (isSameOriginURL(path) && !h.has("Authorization")) {
-      const tok = readSignInToken();
-      if (tok) h.set("Authorization", "Bearer " + tok);
     }
     return h;
   }
@@ -12142,11 +12221,9 @@ function createPiggyShell(): PiggyShell & {
   async function authFetch(path: string, opts?: RequestInit, extraHeaders?: Record<string, string>): Promise<Response> {
     const res = await fetch(path, {
       ...opts,
-      headers: buildSameOriginHeaders(path, opts?.headers, extraHeaders),
+      headers: withHeaders(opts?.headers, extraHeaders),
     });
-    if (res.status === 401) {
-      handleUnauthorized(401);
-    }
+    if (res.status === 401) signInFirst();
     return res;
   }
 
@@ -12176,32 +12253,65 @@ function createPiggyShell(): PiggyShell & {
   function disposePlugin(pluginName: string) {
     const rec = plugins.get(pluginName);
     if (!rec) return;
+    // Gone first, so a cleanup that registers something adds nothing.
+    plugins.delete(pluginName);
     for (const d of rec.disposers.splice(0)) {
       try { d(); } catch (err) { console.error("[pig-roam] dispose error for", pluginName, err); }
     }
-    plugins.delete(pluginName);
   }
 
   function loadPluginFacet(pluginName: string, digest: string, factory: any) {
+    // A script asked for by an older set can still arrive after a newer set replaced or removed its plugin.
+    if (wantedScripts && wantedScripts.get(pluginName) !== digest) return;
     const existed = plugins.has(pluginName);
     const prevDigest = plugins.get(pluginName)?.digest;
     if (existed && prevDigest === digest) return;
+    const prevRoute = state.activeRoute;
     if (existed) disposePlugin(pluginName);
 
     const disposers: Array<() => void> = [];
     const rec: PluginRecord = { name: pluginName, digest, disposers };
     plugins.set(pluginName, rec);
 
+    // A facet may register after an await: it still owns what it adds, and once disposed it adds nothing.
+    const owned = <A extends unknown[]>(register: (...args: A) => () => void) => (...args: A): (() => void) => {
+      if (plugins.get(pluginName) !== rec) return () => {};
+      const outerName = currentPluginName;
+      const outerDisposers = currentPluginDisposers;
+      currentPluginName = pluginName;
+      currentPluginDisposers = disposers;
+      try {
+        return register(...args);
+      } finally {
+        currentPluginName = outerName;
+        currentPluginDisposers = outerDisposers;
+      }
+    };
+    const registrars = {
+      registerView: owned(registerView),
+      registerTheme: owned(registerTheme),
+      registerToolCard: owned(registerToolCard),
+      registerPaletteAction: owned(registerPaletteAction),
+      registerShortcutHelp: owned(registerShortcutHelp),
+      registerChromeToolbarItem: owned(registerChromeToolbarItem),
+      registerCodingInspectorTab: owned(registerCodingInspectorTab),
+      registerSessionSidebarExt: owned(registerSessionSidebarExt),
+      registerComposerExt: owned(registerComposerExt),
+      registerTranscriptHeaderExt: owned(registerTranscriptHeaderExt),
+      registerSkin: owned(registerSkin),
+    };
+
     const mod: { exports: any } = { exports: {} };
+    let forLibrary = false;
     const reqShim = (specifier: string) => {
       if (
         specifier === "@pig-roam/app/v1" ||
-        specifier === "@pig-roam/app/v1/web" ||
-        specifier === "@piggy/app/v1" ||
-        specifier === "@piggy/app/v1/web"
+        specifier === "@pig-roam/app/v1/web"
       ) {
-        return piggyWebAPI;
+        return { ...roamWebAPI, ...registrars };
       }
+      // A plugin written for upstream's page: the plugin library answers its imports and runs it.
+      forLibrary = true;
       throw new Error("Unsupported browser module: " + specifier);
     };
 
@@ -12216,18 +12326,11 @@ function createPiggyShell(): PiggyShell & {
       const exported = mod.exports?.default ?? mod.exports;
       const host: FacetHost = {
         shell,
-        registerView,
-        registerTheme,
-        registerToolCard,
-        registerPaletteAction,
-        registerShortcutHelp,
-        registerChromeToolbarItem,
-        registerCodingInspectorTab,
-        registerSessionSidebarExt,
-        registerComposerExt,
-        registerTranscriptHeaderExt,
-        registerSkin,
-        onDispose(fn: () => void) { disposers.push(fn); },
+        ...registrars,
+        onDispose(fn: () => void) {
+          if (plugins.get(pluginName) === rec) disposers.push(fn);
+          else fn();
+        },
       };
       let ret: unknown;
       if (exported && typeof exported.setup === "function") {
@@ -12237,7 +12340,14 @@ function createPiggyShell(): PiggyShell & {
       }
       if (typeof ret === "function") disposers.push(ret);
     } catch (err) {
-      console.error("[pig-roam] failed to load web plugin", pluginName, err);
+      if (forLibrary) {
+        for (const d of disposers.splice(0)) d();
+        libraryPlugins.set(pluginName, { plugin: pluginName, digest, run: factory });
+        disposers.push(() => { libraryPlugins.delete(pluginName); void syncPluginLibrary(); });
+        void syncPluginLibrary();
+      } else {
+        console.error("[pig-roam] failed to load web plugin", pluginName, err);
+      }
     } finally {
       currentPluginName = prevName;
       currentPluginDisposers = prevDisposers;
@@ -12245,48 +12355,142 @@ function createPiggyShell(): PiggyShell & {
 
     const nextCount = existed ? shell.hotReloadCount + 1 : shell.hotReloadCount;
     shell.hotReloadCount = nextCount;
+    // Reloading the active skin's plugin keeps the skin page that was open.
+    const skinRoutes = state.activeSkin ? skins.get(state.activeSkin)?.routes : undefined;
     setState({
       hotReloadCount: nextCount,
       loadedPlugins: Array.from(plugins.keys()).sort(),
+      ...(existed && skinRoutes?.some((r) => r.id === prevRoute) ? { activeRoute: prevRoute } : {}),
     });
   }
 
+  // Plugins written for upstream's page, by name, and the library that runs them: loaded with the first one, never without.
+  const libraryPlugins = new Map<string, { plugin: string; digest: string; run: any }>();
+  const lentPlaces = new Set<{ el: HTMLElement; place: PluginPlace; end?: () => void }>();
+  let library: Promise<any> | null = null;
+  let runningLibrary: any = null;
+  let librarySync: Promise<void> = Promise.resolve();
+
+  function startPluginLibrary(): Promise<any> {
+    const style = document.createElement("link");
+    style.rel = "stylesheet";
+    style.href = "/_p4/plugin-library/style.css";
+    document.head.prepend(style);
+    return loadScriptTag("/_p4/plugin-library/library.js").then(async () => {
+      const holder = document.createElement("div");
+      holder.id = "pig-roam-plugins";
+      document.body.append(holder);
+      let actions: Array<() => void> = [];
+      const token = () => readSignInToken();
+      runningLibrary = await (globalThis as any).pigRoamPluginLibrary.start(holder, {
+        connect: () => new WebSocket(location.origin.replace(/^http/, "ws") + "/chord", ["p4", "p4.token." + token()]),
+        signedIn: async () => (await fetch("/_p4/signed-in").catch(() => undefined))?.status !== 401,
+        failed: (plugin: string, message: string) => {
+          console.error("[pig-roam] plugin " + plugin + " failed in the page:", message);
+        },
+        commands: (ready: Array<{ id: string; title: string; keys: string[]; run: () => void }>) => {
+          for (const end of actions.splice(0)) end();
+          actions = ready.map((c) => registerPaletteAction({ id: c.id, label: c.title, category: "Plugins", shortcut: c.keys[0], run: c.run }));
+        },
+      });
+      for (const lent of lentPlaces) lent.end = runningLibrary.place(lent.el, lent.place);
+      return runningLibrary;
+    });
+  }
+
+  // One after another, each with the plugins on at its turn: a replaced plugin leaves and joins in one step.
+  function syncPluginLibrary(): Promise<void> {
+    librarySync = librarySync.then(async () => {
+      if (!library && libraryPlugins.size === 0) return;
+      library ??= startPluginLibrary();
+      try {
+        const running = await library;
+        await running.sync(Array.from(libraryPlugins.values()));
+      } catch (err) {
+        console.error("[pig-roam] the plugin library did not start:", err);
+        if (!runningLibrary) library = null;
+      }
+    });
+    return librarySync;
+  }
+
+  /** Lends an element of the page to those plugins until the returned end. */
+  function lendPluginPlace(el: HTMLElement, place: PluginPlace): () => void {
+    const lent: { el: HTMLElement; place: PluginPlace; end?: () => void } = { el, place };
+    lentPlaces.add(lent);
+    if (runningLibrary) lent.end = runningLibrary.place(el, place);
+    return () => {
+      if (!lentPlaces.delete(lent)) return;
+      lent.end?.();
+    };
+  }
+
+  // Overlapping syncs that want the same script share its one request.
   function loadScriptTag(url: string): Promise<void> {
-    return new Promise((resolve, reject) => {
+    const loading = scriptLoads.get(url);
+    if (loading) return loading;
+    const load = new Promise<void>((resolve, reject) => {
       const s = document.createElement("script");
       s.src = url;
       s.async = true;
       s.onload = () => { s.remove(); resolve(); };
       s.onerror = () => { s.remove(); reject(new Error("failed to load " + url)); };
       document.head.appendChild(s);
-    });
+    }).finally(() => { scriptLoads.delete(url); });
+    scriptLoads.set(url, load);
+    return load;
   }
 
   function syncPluginCSS(entry: WebScriptEntry) {
-    const existing = knownStyles.get(entry.name);
     if (!entry.css) {
-      if (existing) { existing.remove(); knownStyles.delete(entry.name); }
+      removePluginCSS(entry.name);
       return;
     }
+    const links = knownStyles.get(entry.name) ?? [];
+    const existing = links.at(-1);
     if (existing && existing.getAttribute("href") === entry.css) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = entry.css;
     link.setAttribute("data-pig-roam-plugin-css", entry.name);
-    document.head.appendChild(link);
-    if (existing) existing.remove();
-    knownStyles.set(entry.name, link);
+    // The sheets it replaces stay until it has loaded, so the plugin is never unstyled in between.
+    link.addEventListener("load", () => {
+      for (const old of links.splice(0, links.indexOf(link))) old.remove();
+    });
+    if (existing) existing.after(link);
+    else document.head.appendChild(link);
+    links.push(link);
+    knownStyles.set(entry.name, links);
   }
 
-  async function syncWebScripts(set?: WebScriptSet | null) {
-    if (!set || !Array.isArray(set.plugins)) return;
+  function removePluginCSS(name: string) {
+    for (const link of knownStyles.get(name)?.splice(0) ?? []) link.remove();
+    knownStyles.delete(name);
+  }
+
+  // Whether a runtime answer numbered (by ++scriptAnswers) when it was asked for is newer than the last one taken.
+  function takeScriptAnswer(asked: number): boolean {
+    if (asked <= scriptAnswerTaken) return false;
+    scriptAnswerTaken = asked;
+    return true;
+  }
+
+  function syncWebScripts(set?: WebScriptSet | null): Promise<void> {
+    if (!set || !Array.isArray(set.plugins)) return Promise.resolve();
+    scriptSync = runScriptSync(set, ++scriptSyncs);
+    return scriptSync;
+  }
+
+  async function runScriptSync(set: WebScriptSet, sync: number): Promise<void> {
     const activeNames = new Set(set.plugins.map((p) => p.name));
+    wantedScripts = new Map(set.plugins.map((p) => [p.name, p.digest]));
     let removedAny = false;
+    for (const name of Array.from(knownStyles.keys())) {
+      if (!activeNames.has(name)) removePluginCSS(name);
+    }
     for (const name of Array.from(plugins.keys())) {
       if (!activeNames.has(name)) {
         disposePlugin(name);
-        const css = knownStyles.get(name);
-        if (css) { css.remove(); knownStyles.delete(name); }
         removedAny = true;
       }
     }
@@ -12298,6 +12502,8 @@ function createPiggyShell(): PiggyShell & {
       });
     }
     for (const entry of set.plugins) {
+      // Superseded: whoever waits for this sync waits for the newest one.
+      if (sync !== scriptSyncs) return scriptSync;
       syncPluginCSS(entry);
       const loaded = plugins.get(entry.name);
       if (!loaded || loaded.digest !== entry.digest) {
@@ -12346,8 +12552,61 @@ function createPiggyShell(): PiggyShell & {
     };
   }
 
-  async function refreshData() {
+  // A chat runs on its own model. defaultModel is what a new one starts with; pickedModel is what the person chose for
+  // the one that is not made yet. modelPicks counts picks and their saving, so that an older answer undoes neither.
+  let defaultModel = "";
+  let pickedModel = "";
+  let modelPicks = 0;
+  let lastThinking: string | undefined;
+  function modelOf(conv?: { model?: string } | null) {
+    const activeModel = conv?.model || pickedModel || defaultModel;
+    // A model without thinking levels has none to show; the next chat gets the last one back.
+    lastThinking = state.thinkingLevel || lastThinking;
+    return { activeModel, ...computeThinkingState(state.harnesses, state.models, state.activeHarness, activeModel, lastThinking) };
+  }
+
+  let refreshes = 0;
+  let refreshing: Promise<void> = Promise.resolve();
+  function refreshData(): Promise<void> {
+    refreshing = runRefresh(++refreshes);
+    return refreshing;
+  }
+
+  // These two gate what the person may do and sees, so they do not wait for the slower lists.
+  async function refreshPersonal(refresh: number) {
+    // A slow refresh must not undo a preference changed since it started.
+    const writesAtRefresh = preferenceWrites;
+    const [prefsRes, permsRes] = await Promise.all([
+      writesAtRefresh.then(readPreferences).catch(() => null),
+      apiFetch<any>("/api/session/permissions").catch(() => null),
+    ]);
+    if (refresh !== refreshes) return;
+    const patch: Partial<ShellState> = {};
+    if (writesAtRefresh === preferenceWrites && prefsRes && typeof prefsRes.version === "number") {
+      patch.preferences = prefsRes;
+      if (prefsRes.density === "compact" || prefsRes.density === "comfortable") {
+        document.documentElement.setAttribute("data-density", prefsRes.density);
+      }
+      // Once: a change made elsewhere shows at the next load, not in the middle of work here.
+      if (!localeRead) followLocale(prefsRes.locale);
+      localeRead = true;
+    }
+    if (permsRes && typeof permsRes.canSend === "boolean") {
+      patch.canSend = permsRes.canSend;
+      if (typeof permsRes.isOwner === "boolean") patch.isOwner = permsRes.isOwner;
+    }
+    if (Object.keys(patch).length > 0) setState(patch);
+  }
+
+  async function runRefresh(refresh: number): Promise<void> {
     try {
+      const personal = refreshPersonal(refresh);
+      if (state.isOwner === false) {
+        await Promise.all([personal, refreshDurableConversations().catch(() => [])]);
+        return;
+      }
+      const scriptAnswer = ++scriptAnswers;
+      const picks = modelPicks;
       const [rt, fl, sess, mdl, dur, prov] = await Promise.all([
         apiFetch<any>("/api/runtime").catch(() => null),
         apiFetch<any>("/api/fleet").catch(() => null),
@@ -12356,6 +12615,8 @@ function createPiggyShell(): PiggyShell & {
         apiFetch<any>("/api/durable/conversations").catch(() => null),
         apiFetch<any>("/api/providers").catch(() => null),
       ]);
+      // Superseded: whoever waits for this refresh waits for the newest one.
+      if (refresh !== refreshes) return refreshing;
       const harnesses = Array.isArray(fl?.harnesses) ? fl.harnesses : state.harnesses;
       if (Array.isArray(fl?.harnesses)) {
         harnessesLoaded = true;
@@ -12375,12 +12636,12 @@ function createPiggyShell(): PiggyShell & {
         activeHarness = pig ? pig.id : harnesses[0].id;
       }
       const models: ModelInfo[] = Array.isArray(mdl?.models) ? mdl.models : state.models;
-      let activeModel = state.activeModel;
-      if (!activeModel && typeof mdl?.defaultModel === "string" && mdl.defaultModel) {
-        activeModel = mdl.defaultModel;
-      }
+      if (typeof mdl?.defaultModel === "string") defaultModel = mdl.defaultModel;
+      const open = Array.isArray(dur?.conversations) ? dur.conversations.find((c: any) => c.id === state.activeDurableId) : undefined;
+      const activeModel = picks === modelPicks ? open?.model || pickedModel || defaultModel : state.activeModel;
       const preferredThinking =
         state.thinkingLevel ||
+        lastThinking ||
         (typeof prov?.defaultThinking === "string" ? prov.defaultThinking : "");
       const thinkingState = computeThinkingState(harnesses, models, activeHarness, activeModel, preferredThinking);
       const cwd = state.cwd || rt?.cwd || "";
@@ -12406,7 +12667,7 @@ function createPiggyShell(): PiggyShell & {
         durableConversations,
       });
       if (rt?.webScripts) {
-        await syncWebScripts(rt.webScripts);
+        if (takeScriptAnswer(scriptAnswer)) await syncWebScripts(rt.webScripts);
         const postSkin = (state.activeSkin ? skins.get(state.activeSkin) : undefined) || (desiredSkinId ? skins.get(desiredSkinId) : undefined);
         if (postSkin && postSkin.harnessId && harnessesLoaded) {
           const hRes = resolveSkinHarness(postSkin, state.harnesses, true);
@@ -12420,7 +12681,7 @@ function createPiggyShell(): PiggyShell & {
           setState(patch);
         }
       }
-      const [filesRes, promptRes, diffRes, mcpRes, skillsRes, runsRes, sysRes, prefsRes, permsRes] = await Promise.all([
+      const [filesRes, promptRes, diffRes, mcpRes, skillsRes, runsRes, sysRes] = await Promise.all([
         apiFetch<any>("/api/workspace/files" + (cwd ? "?cwd=" + encodeURIComponent(cwd) : "")).catch(() => null),
         apiFetch<any>("/api/workspace/prompt-sources" + (cwd ? "?cwd=" + encodeURIComponent(cwd) : "")).catch(() => null),
         apiFetch<any>("/api/workspace/diff" + (cwd ? "?cwd=" + encodeURIComponent(cwd) : "")).catch(() => null),
@@ -12428,35 +12689,40 @@ function createPiggyShell(): PiggyShell & {
         apiFetch<any>("/api/skills" + (cwd ? "?cwd=" + encodeURIComponent(cwd) : "")).catch(() => null),
         apiFetch<any>("/api/runs").catch(() => null),
         apiFetch<any>("/api/system/resources").catch(() => null),
-        apiFetch<any>("/api/preferences").catch(() => null),
-        apiFetch<any>("/api/session/permissions").catch(() => null),
+        personal,
       ]);
-      const prefPatch: Partial<ShellState> = {};
-      if (prefsRes && typeof prefsRes === "object" && typeof prefsRes.version === "number") {
-        prefPatch.preferences = prefsRes;
-        if (prefsRes.density === "compact" || prefsRes.density === "comfortable") {
-          document.documentElement.setAttribute("data-density", prefsRes.density);
-        }
-        if (prefsRes.locale === "en" || prefsRes.locale === "de" || prefsRes.locale === "system") {
-          document.documentElement.lang = piggyWebAPI.resolveLocale(prefsRes.locale);
-        }
-      }
-      if (permsRes && typeof permsRes.canSend === "boolean") {
-        prefPatch.canSend = permsRes.canSend;
-      }
+      if (refresh !== refreshes) return refreshing;
       setState({
-        workspaceFiles: Array.isArray(filesRes?.files) ? filesRes.files : state.workspaceFiles,
-        cwd: filesRes?.cwd || state.cwd,
-        ...(promptRes && Array.isArray(promptRes.agentsFiles) ? { promptSources: promptRes } : {}),
-        gitDiff: typeof diffRes?.diff === "string" ? diffRes.diff : state.gitDiff,
-        ...(Array.isArray(mcpRes?.servers) ? { mcpServers: mcpRes.servers } : {}),
-        ...(Array.isArray(skillsRes?.skills) ? { skills: skillsRes.skills } : {}),
+        // The person may have moved to another folder since: these answers are about the one asked for.
+        ...(state.cwd === cwd ? {
+          workspaceFiles: Array.isArray(filesRes?.files) ? filesRes.files : state.workspaceFiles,
+          cwd: filesRes?.cwd || state.cwd,
+          ...(promptRes && Array.isArray(promptRes.agentsFiles) ? { promptSources: promptRes } : {}),
+          gitDiff: typeof diffRes?.diff === "string" ? diffRes.diff : state.gitDiff,
+          ...(Array.isArray(mcpRes?.servers) ? { mcpServers: mcpRes.servers } : {}),
+          ...(Array.isArray(skillsRes?.skills) ? { skills: skillsRes.skills } : {}),
+        } : {}),
         ...(Array.isArray(runsRes?.backgroundJobs) ? { backgroundJobs: runsRes.backgroundJobs } : {}),
         ...(sysRes && typeof sysRes.numCPU === "number" ? { systemResources: sysRes } : {}),
-        ...prefPatch,
       });
     } catch (err) {
       console.error("[pig-roam] refreshData failed:", err);
+    }
+  }
+
+  // Looks for plugins applied elsewhere (the "pig-roam apply" command), one question at a time and only in a shown tab.
+  let checkingScripts = false;
+  async function checkWebScripts() {
+    if (checkingScripts || document.hidden || state.isOwner === false) return;
+    checkingScripts = true;
+    const scriptAnswer = ++scriptAnswers;
+    try {
+      const rt = await apiFetch<any>("/api/runtime", { signal: AbortSignal.timeout(30_000) });
+      if (rt?.webScripts && takeScriptAnswer(scriptAnswer)) void syncWebScripts(rt.webScripts);
+    } catch {
+      // The next check asks again.
+    } finally {
+      checkingScripts = false;
     }
   }
 
@@ -12464,11 +12730,13 @@ function createPiggyShell(): PiggyShell & {
     setState({ applying: true, lastApplyMessage: "Applying plugins (server → session → web)..." });
     try {
       const res = await apiFetch<any>("/api/plugins/apply", { method: "POST" });
-      if (res?.webScripts) {
+      // Numbered as it arrives: the apply answers with the set it just published.
+      if (res?.webScripts && takeScriptAnswer(++scriptAnswers)) {
         await syncWebScripts(res.webScripts);
       }
+      const scriptAnswer = ++scriptAnswers;
       const rt = await apiFetch<any>("/api/runtime").catch(() => null);
-      if (rt?.webScripts) {
+      if (rt?.webScripts && takeScriptAnswer(scriptAnswer)) {
         await syncWebScripts(rt.webScripts);
       }
       const steps: string[] = Array.isArray(res?.steps) ? res.steps.map(String) : [];
@@ -12486,9 +12754,20 @@ function createPiggyShell(): PiggyShell & {
     }
   }
 
-  async function sendPrompt(prompt: string, opts?: { harness?: string; cwd?: string; sessionPath?: string; model?: string; thinkingLevel?: string; durableConversationId?: string; interactive?: boolean; attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string }>; contextSnippets?: Array<{ path: string; startLine?: number; endLine?: number; text: string }>; quote?: { messageId?: string; text: string } }) {
+  async function sendPrompt(prompt: string, opts?: { harness?: string; cwd?: string; sessionPath?: string; model?: string; thinkingLevel?: string; durableConversationId?: string; interactive?: boolean; attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string }>; contextSnippets?: Array<{ path: string; startLine?: number; endLine?: number; text: string }>; quote?: { messageId?: string; text: string }; rejectOnFailure?: boolean }) {
     const text = (prompt || "").trim();
-    if (!text || state.streaming || state.canSend === false) return;
+    if (!text || state.streaming || state.canSend === false) {
+      if (opts?.rejectOnFailure) throw new Error("Cannot send this prompt right now.");
+      return;
+    }
+    const saving = opts?.durableConversationId === undefined && !opts?.sessionPath ? ensureConversation() : null;
+    if (saving) {
+      await saving;
+      if (state.streaming) {
+        if (opts?.rejectOnFailure) throw new Error("Cannot send this prompt right now.");
+        return;
+      }
+    }
     const harness = opts?.harness || state.activeHarness || "pig";
     const model = opts?.model !== undefined ? opts.model : state.activeModel;
     const durableConversationId = opts?.durableConversationId !== undefined
@@ -12497,7 +12776,7 @@ function createPiggyShell(): PiggyShell & {
     const userMsg: ChatMessage = {
       id: "u-" + Date.now(),
       role: "user",
-      content: text,
+      content: sentText(text, opts),
       harness,
       timestamp: new Date().toISOString(),
     };
@@ -12516,34 +12795,79 @@ function createPiggyShell(): PiggyShell & {
       messages: [...state.messages, userMsg, asstMsg],
     });
 
-    abortController = new AbortController();
+    const sessionPath = opts?.sessionPath || state.activeSessionPath || "";
+    const mine = { id: state.activeSessionId, first: userMsg.id, answer: asstId, done: false, saved: Boolean(durableConversationId), joinable: Boolean(durableConversationId || sessionPath), messages: [userMsg, asstMsg] };
+    await followRun(mine, (signal) => authFetch("/api/chat/stream", {
+      method: "POST",
+      signal,
+      body: JSON.stringify({
+        harness,
+        prompt: text,
+        cwd: opts?.cwd || state.cwd,
+        sessionPath,
+        model: model || "",
+        thinkingLevel: opts?.thinkingLevel !== undefined ? opts.thinkingLevel : (state.thinkingLevel || ""),
+        durableConversationId: durableConversationId || "",
+        interactive: Boolean(opts?.interactive),
+        attachments: Array.isArray(opts?.attachments) ? opts!.attachments : undefined,
+        contextSnippets: Array.isArray(opts?.contextSnippets) ? opts!.contextSnippets : undefined,
+        quote: opts?.quote || undefined,
+      }),
+    }, { "Content-Type": "application/json" }), opts);
+  }
+
+  const askRun = (runId: string) => (signal: AbortSignal) =>
+    authFetch("/api/chat/stream?runId=" + encodeURIComponent(runId), { signal });
+
+  // Shows a run as it is streamed, and the one after it when a message waited for it.
+  async function followRun(mine: NonNullable<typeof live>, ask: (signal: AbortSignal) => Promise<Response>, opts: { rejectOnFailure?: boolean; joined?: boolean; before?: ChatMessage } = {}, cuts = 0): Promise<void> {
+    const run = ++runs;
+    const asstId = mine.answer;
+    const harness = mine.messages[mine.messages.length - 1].harness;
+    live = mine;
+    let runId = "";
+    // The run said how it ended. A stream that breaks before that was cut, and the run goes on.
+    let over = false;
+    let cut = false;
+    let missed = false;
+    let failure: unknown;
+    let next: { runId: string; entryId?: string; message: string; harness?: string } | null = null;
+    const update = (change: (prev: ShellState) => Partial<ShellState>) => changeRun(mine, change);
+    // The next text after a request's end is a stretch of its own.
+    let ended = false;
+    const written = (m: ChatMessage, kind: "text" | "thinking", text: string): ChatPart[] => {
+      const parts = m.parts ?? [];
+      const last = parts[parts.length - 1];
+      if (ended || last?.kind !== kind) return [...parts, { kind, text }];
+      return [...parts.slice(0, -1), { kind, text: last.text + text }];
+    };
+    const controller = new AbortController();
+    abortController = controller;
     try {
-      const res = await authFetch("/api/chat/stream", {
-        method: "POST",
-        signal: abortController.signal,
-        body: JSON.stringify({
-          harness,
-          prompt: text,
-          cwd: opts?.cwd || state.cwd,
-          sessionPath: opts?.sessionPath || state.activeSessionPath || "",
-          model: model || "",
-          thinkingLevel: opts?.thinkingLevel !== undefined ? opts.thinkingLevel : (state.thinkingLevel || ""),
-          durableConversationId: durableConversationId || "",
-          interactive: Boolean(opts?.interactive),
-          attachments: Array.isArray(opts?.attachments) ? opts!.attachments : undefined,
-          contextSnippets: Array.isArray(opts?.contextSnippets) ? opts!.contextSnippets : undefined,
-          quote: opts?.quote || undefined,
-        }),
-      }, { "Content-Type": "application/json" });
-      // (request sent via authFetch above)
-      const runId = res.headers.get("X-Pig-Roam-Run-ID");
-      if (runId) setState({ activeRunId: runId });
+      const res = await ask(controller.signal);
+      runId = res.headers.get("X-Pig-Roam-Run-ID") || "";
+      if (stoppedEarly.has(run)) {
+        // The server's run outlives its request, so ending the request is not enough.
+        controller.abort();
+        if (runId) await postStop(runId);
+        return;
+      }
+      if (runId && run === runs) setState({ activeRunId: runId });
       if (!res.ok || !res.body) {
+        // Nothing was sent, and the run asked for is over: its answer is saved.
+        missed = res.status === 404 && opts.joined === true && mine.saved;
+        // Only the page has what a run in a session file said before the connection broke.
+        const before = opts.before;
+        if (before && !mine.saved) {
+          update((prev) => ({ messages: prev.messages.map((m) => (m.id === asstId ? before : m)) }));
+          throw new Error("The connection to this run was lost.");
+        }
         throw new Error("Stream HTTP " + res.status);
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
+      let streamError = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -12572,11 +12896,12 @@ function createPiggyShell(): PiggyShell & {
               continue;
             }
             if (ev.type === "thinking_delta" && ev.text) {
-              setState((prev) => ({
+              update((prev) => ({
                 messages: prev.messages.map((m) =>
-                  m.id === asstId ? { ...m, thinking: (m.thinking || "") + String(ev.text) } : m
+                  m.id === asstId ? { ...triedAgain(m), thinking: (m.thinking || "") + String(ev.text), parts: written(m, "thinking", String(ev.text)) } : m
                 ),
               }));
+              ended = false;
               continue;
             }
             if (ev.type === "tool_start") {
@@ -12590,16 +12915,18 @@ function createPiggyShell(): PiggyShell & {
                 childSessionId: ev.childSessionId || undefined,
                 startedAt: typeof ev.startedAt === "string" && ev.startedAt ? ev.startedAt : undefined,
               };
-              setState((prev) => ({
+              update((prev) => ({
                 ...(Array.isArray(ev.todos) ? { todos: ev.todos } : {}),
                 messages: prev.messages.map((m) =>
-                  m.id === asstId ? { ...m, toolCalls: [...(m.toolCalls || []), tc] } : m
+                  m.id === asstId
+                    ? { ...triedAgain(m), toolCalls: [...(m.toolCalls || []), tc], parts: [...(m.parts || []), { kind: "tool", tool: m.toolCalls?.length ?? 0 }] }
+                    : m
                 ),
               }));
               continue;
             }
             if (ev.type === "tool_end") {
-              setState((prev) => ({
+              update((prev) => ({
                 ...(Array.isArray(ev.todos) ? { todos: ev.todos } : {}),
                 messages: prev.messages.map((m) => {
                   if (m.id !== asstId) return m;
@@ -12610,6 +12937,7 @@ function createPiggyShell(): PiggyShell & {
                     id: ev.toolId || (idx >= 0 ? list[idx].id : undefined),
                     output: ev.result ? String(ev.result) : "",
                     outputParts: Array.isArray(ev.outputParts) ? ev.outputParts : undefined,
+                    details: ev.details || undefined,
                     status: ev.isError ? "error" : "done",
                     metadata: ev.metadata || (idx >= 0 ? list[idx].metadata : undefined),
                     diffStats: ev.diffStats || undefined,
@@ -12619,21 +12947,22 @@ function createPiggyShell(): PiggyShell & {
                   };
                   if (idx >= 0) list[idx] = updated;
                   else list.push(updated);
-                  return { ...m, toolCalls: list };
+                  return { ...m, toolCalls: list, parts: idx >= 0 ? m.parts : [...(m.parts || []), { kind: "tool", tool: list.length - 1 }] };
                 }),
               }));
               continue;
             }
             if (ev.type === "todos_update" && Array.isArray(ev.todos)) {
-              setState({ todos: ev.todos });
+              update(() => ({ todos: ev.todos }));
               continue;
             }
             if (ev.type === "context_usage" && ev.contextUsage && typeof ev.contextUsage.window === "number" && ev.contextUsage.window > 0) {
-              setState({ contextUsage: { used: Number(ev.contextUsage.used || 0), window: Number(ev.contextUsage.window) } });
+              update(() => ({ contextUsage: { used: Number(ev.contextUsage.used || 0), window: Number(ev.contextUsage.window) } }));
               continue;
             }
             if (ev.type === "message_end") {
-              setState((prev) => {
+              ended = true;
+              update((prev) => {
                 let nextSessionTokens = prev.sessionTokens;
                 if (ev.tokens && typeof ev.tokens === "object") {
                   const cur = prev.sessionTokens || {};
@@ -12683,7 +13012,22 @@ function createPiggyShell(): PiggyShell & {
                           ...m,
                           kind: ev.entryKind || m.kind || "assistant",
                           tokens: ev.tokens || m.tokens,
-                          cost: typeof ev.cost === "number" ? ev.cost : m.cost,
+                          spent: ev.tokens
+                            ? {
+                                input: (m.spent?.input || 0) + (Number(ev.tokens.input) || 0),
+                                output: (m.spent?.output || 0) + (Number(ev.tokens.output) || 0),
+                                cacheRead: (m.spent?.cacheRead || 0) + (Number(ev.tokens.cacheRead) || 0),
+                                cacheWrite: (m.spent?.cacheWrite || 0) + (Number(ev.tokens.cacheWrite) || 0),
+                                ...(ev.tokens.cost || m.spent?.cost ? { cost: {
+                                      input: (m.spent?.cost?.input || 0) + (Number(ev.tokens.cost?.input) || 0),
+                                      output: (m.spent?.cost?.output || 0) + (Number(ev.tokens.cost?.output) || 0),
+                                      cacheRead: (m.spent?.cost?.cacheRead || 0) + (Number(ev.tokens.cost?.cacheRead) || 0),
+                                      cacheWrite: (m.spent?.cost?.cacheWrite || 0) + (Number(ev.tokens.cost?.cacheWrite) || 0),
+                                      total: (m.cost || 0) + (Number(ev.cost) || 0),
+                                    } } : {}),
+                              }
+                            : m.spent,
+                          cost: typeof ev.cost === "number" ? (m.cost || 0) + ev.cost : m.cost,
                           durationMs: typeof ev.durationMs === "number" ? ev.durationMs : m.durationMs,
                           decodeMs: dm !== undefined ? dm : m.decodeMs,
                           tps: tpsVal !== undefined ? tpsVal : m.tps,
@@ -12695,19 +13039,21 @@ function createPiggyShell(): PiggyShell & {
               continue;
             }
             if (ev.type === "retry" && ev.retry) {
-              setState((prev) => ({
+              update((prev) => ({
                 messages: prev.messages.map((m) =>
-                  m.id === asstId ? { ...m, kind: "retry", retry: ev.retry } : m
+                  m.id === asstId
+                    ? { ...m, kind: "retry", retry: ev.retry, parts: [...(m.parts || []), { kind: "failed", text: String(ev.retry.message || "") }] }
+                    : m
                 ),
               }));
               continue;
             }
             if (ev.type === "compaction_queued") {
-              setState({ compactionState: "queued" });
+              update(() => ({ compactionState: "queued" }));
               continue;
             }
             if (ev.type === "compaction_start") {
-              setState({ compactionState: "running" });
+              update(() => ({ compactionState: "running" }));
               continue;
             }
             if (ev.type === "compaction" || ev.type === "notice") {
@@ -12719,67 +13065,207 @@ function createPiggyShell(): PiggyShell & {
                 harness,
                 timestamp: new Date().toISOString(),
               };
-              setState((prev) => ({
+              update((prev) => ({
                 ...(ev.type === "compaction" ? { compactionState: "idle" as const } : {}),
                 messages: [...prev.messages, noticeMsg],
               }));
               continue;
             }
+            if (ev.type === "queue") {
+              showQueue(mine.id, ev);
+              continue;
+            }
+            if (ev.type === "next" && ev.runId) {
+              next = ev;
+              continue;
+            }
+            if (ev.type === "done") {
+              over = true;
+              if (ev.error === "cancelled") markStopped(mine);
+              continue;
+            }
             const deltaText = ev.text ?? ev.delta ?? ev.content ?? ev.error ?? "";
+            if (ev.type === "error") streamError = String(deltaText || "Stream failed");
             if (deltaText) {
-              setState((prev) => ({
+              update((prev) => ({
                 messages: prev.messages.map((m) =>
                   m.id === asstId
                     ? {
-                        ...m,
-                        kind: ev.type === "error" ? "error" : m.kind,
+                        ...triedAgain(m),
+                        ...(ev.type === "error"
+                          ? { kind: "error" as const, error: String(deltaText) }
+                          : { parts: written(m, "text", String(deltaText)) }),
                         content: m.content + String(deltaText),
                       }
                     : m
                 ),
               }));
+              ended = false;
             }
           } catch (_) {}
         }
       }
+      if (streamError && opts?.rejectOnFailure) throw new Error(streamError);
     } catch (err: any) {
-      if (err?.name !== "AbortError") {
-        setState((prev) => ({
+      if (err?.name === "AbortError") next = null;
+      else if (runId && !over && canRejoin(mine, run, cuts)) cut = true;
+      else if (!missed) {
+        update((prev) => ({
           messages: prev.messages.map((m) =>
-            m.id === asstId ? { ...m, kind: "error", content: m.content || ("Error: " + (err?.message || err)) } : m
+            m.id === asstId
+              ? { ...m, kind: "error", error: m.error || String(err?.message || err), content: m.content || ("Error: " + (err?.message || err)) }
+              : m
           ),
         }));
+        // The transcript owns its draft. Legacy fire-and-forget skins only
+        // consume the error row, so do not reject their promises.
+        if (opts?.rejectOnFailure) failure = err;
       }
     } finally {
-      abortController = null;
-      setState((prev) => ({
-        streaming: false,
-        activeRunId: null,
-        pendingRequests: [],
-        messages: prev.messages.map((m) => (m.id === asstId ? { ...m, streaming: false } : m)),
-      }));
+      if (abortController === controller) abortController = null;
+      stoppedEarly.delete(run);
+      if (!cut) {
+        update((prev) => ({ messages: prev.messages.map((m) => (m.id === asstId ? { ...m, streaming: false } : m)) }));
+        mine.done = true;
+        if (run === runs && !next) setState({ streaming: false, activeRunId: null, pendingRequests: [] });
+      }
     }
+    if (cut) {
+      // The stream begins at the run's start again.
+      const before = opts.before ?? [...state.messages, ...mine.messages].find((m) => m.id === asstId);
+      update((prev) => ({
+        messages: prev.messages.map((m) => (m.id === asstId
+          ? { id: m.id, role: m.role, content: "", harness: m.harness, timestamp: m.timestamp, streaming: true }
+          : m)),
+      }));
+      return followRun(mine, askRun(runId), { joined: true, before }, cuts + 1);
+    }
+    if (missed && mine.id && state.activeDurableId === mine.id) return selectDurableConversation(mine.id);
+    if (next && run === runs) followNext(mine, next);
+    if (failure !== undefined) throw failure;
   }
 
-  async function steerRun(runId: string, text: string, mode: "steer" | "queue" | "interrupt" = "steer") {
+  const canRejoin = (mine: NonNullable<typeof live>, run: number, cuts: number) => mine.joinable && run === runs && cuts < 5;
+
+  // The message that waited is sent: it and its answer take their place in the chat.
+  function followNext(ended: NonNullable<typeof live>, next: { runId: string; entryId?: string; message: string; harness?: string }) {
+    const about = { harness: next.harness || state.activeHarness, timestamp: new Date().toISOString() };
+    const sent: ChatMessage = { ...about, id: "u-" + next.runId, entryId: next.entryId, role: "user", content: next.message };
+    const answer: ChatMessage = { ...about, id: "a-" + next.runId, role: "assistant", content: "", streaming: true };
+    const mine = { id: ended.id, first: sent.id, answer: answer.id, done: false, saved: ended.saved, joinable: true, messages: [sent, answer] };
+    const shown = state.activeSessionId === mine.id && !state.loadingSession;
+    setState({ activeRunId: next.runId, pendingRequests: [], ...(shown ? { messages: [...state.messages, sent, answer] } : {}) });
+    void followRun(mine, askRun(next.runId), { joined: true });
+  }
+
+  // Joins a run that this page did not start, or no longer follows, in the chat it opens.
+  function joinRun(id: string, saved: ChatMessage[], about: { runId: string; entryId?: string }) {
+    const at = saved.findIndex((m) => m.role === "user" && m.entryId === about.entryId);
+    const sent = at < 0 ? saved.length - 1 : at;
+    const answer: ChatMessage = {
+      id: "a-" + about.runId, role: "assistant", content: "", streaming: true,
+      harness: saved[sent]?.harness || state.activeHarness, timestamp: new Date().toISOString(),
+    };
+    // An answer saved since it was asked for is the run's own.
+    const rest = saved.slice(sent + 1);
+    if (rest[0]?.role === "assistant") rest.shift();
+    const messages = [...saved.slice(0, sent + 1), answer, ...rest];
+    const mine = { id, first: saved[sent]?.id ?? answer.id, answer: answer.id, done: false, saved: true, joinable: true, messages: messages.slice(Math.max(sent, 0)) };
+    const left = abortController;
+    live = mine;
+    // Down and up again, so that whoever follows the flag knows whose run it is now.
+    setState({ streaming: false, activeRunId: null });
+    setState({ streaming: true, activeRunId: about.runId, pendingRequests: [], messages });
+    void followRun(mine, askRun(about.runId), { joined: true });
+    left?.abort();
+  }
+
+  // What waited behind a run that this page stopped, by chat. It is this page's, so another one that shows the chat
+  // does not get it. The server keeps the rest of what comes back, for the first page that asks: kept of them.
+  const stoppedHere = new Map<string, QueuedMessage[]>();
+  let kept = 0;
+  function showQueue(chat: string | null, from: { queued?: QueuedMessage[]; returned?: number; rev?: number } | undefined) {
+    if (!from || chat !== state.activeSessionId || (from.rev || 0) < queueRev) return;
+    queueRev = from.rev || 0;
+    kept = from.returned ?? 0;
+    const returned = kept + (stoppedHere.get(chat ?? "")?.length ?? 0);
+    if (!from.queued?.length && !returned && !state.queued?.length && !state.returned) return;
+    setState({ queued: from.queued ?? [], returned });
+  }
+
+  // A saved chat's queue is named by its id, a session file's by its path.
+  const chatName = () => (state.activeDurableId ? { conversationId: state.activeDurableId } : { sessionPath: state.activeSessionPath || "" });
+
+  /** Takes a waiting message off the queue, or without an id those a stopped run left. Empty when it was already gone. */
+  async function takeQueued(id?: string): Promise<QueuedMessage[]> {
+    const chat = state.activeSessionId;
+    const own = id ? undefined : stoppedHere.get(chat ?? "");
+    if (own) {
+      stoppedHere.delete(chat ?? "");
+      setState({ returned: kept });
+      return own;
+    }
+    const res = await apiFetch<any>("/api/chat/queue", {
+      method: "POST",
+      body: JSON.stringify({ ...chatName(), take: id || "returned" }),
+    });
+    showQueue(chat, res);
+    return Array.isArray(res?.taken) ? res.taken : [];
+  }
+
+  /** An agent that takes no message while it works gets it when its run ends; until then it is in state.queued. */
+  async function steerRun(runId: string, text: string, mode: "steer" | "queue" | "interrupt" = "steer", opts?: { model?: string; thinkingLevel?: string; attachments?: QueuedMessage["attachments"]; quote?: { messageId?: string; text: string } }) {
     const id = runId || state.activeRunId || "";
     if (!id) throw new Error("No active run to steer");
-    await apiFetch("/api/chat/steer", {
+    const chat = state.activeSessionId;
+    const res = await apiFetch<any>("/api/chat/steer", {
       method: "POST",
-      body: JSON.stringify({ runId: id, text, mode }),
+      body: JSON.stringify({ runId: id, text, mode, model: state.activeModel || "", thinkingLevel: state.thinkingLevel || "", ...opts }),
     });
+    showQueue(chat, res?.queue);
+  }
+
+  // How many runs were stopped, or null when the server did not say. What waited behind the run comes back to the chat.
+  async function postStop(runId: string, chat?: string | null): Promise<number | null> {
+    try {
+      const take = chat !== undefined;
+      const res = await apiFetch<any>("/api/chat/stop", { method: "POST", body: JSON.stringify({ runId, ...(take ? { take } : {}) }) });
+      if (take && res?.taken?.length) stoppedHere.set(chat ?? "", [...(stoppedHere.get(chat ?? "") ?? []), ...res.taken]);
+      return typeof res?.stopped === "number" ? res.stopped : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   async function stopRun(runId?: string) {
     const id = runId || state.activeRunId || "";
+    const stopped = runs;
+    if (!id) {
+      // The server takes an empty id as every run. The run just sent is stopped once it has one.
+      if (!abortController) return;
+      stoppedEarly.add(stopped);
+      markStopped(live);
+      abortController = null;
+      setState({ streaming: false, pendingRequests: [] });
+      return;
+    }
+    if (id !== state.activeRunId) return void (await postStop(id));
+    const chat = state.activeSessionId;
+    const saved = state.activeDurableId;
+    markStopped(live);
     if (abortController) {
       abortController.abort();
       abortController = null;
     }
-    try {
-      await apiFetch("/api/chat/stop", { method: "POST", body: JSON.stringify({ runId: id }) });
-    } catch (_) {}
-    setState({ streaming: false, activeRunId: null, pendingRequests: [] });
+    const ended = await postStop(id, chat);
+    if (stopped === runs) setState({ streaming: false, activeRunId: null, pendingRequests: [] });
+    if (stopped !== runs || chat !== state.activeSessionId) return;
+    // It had ended on its own: the chat shows what it said, and what followed it.
+    if (ended === 0 && saved) return selectDurableConversation(saved);
+    if (state.queued?.length || stoppedHere.has(chat ?? "")) {
+      const name = Object.entries(chatName())[0];
+      showQueue(chat, await apiFetch<any>("/api/chat/queue?" + name[0] + "=" + encodeURIComponent(name[1])).catch(() => undefined));
+    }
   }
 
   function getPendingRequests(): PendingRequest[] {
@@ -12888,7 +13374,7 @@ function createPiggyShell(): PiggyShell & {
     });
   }
 
-  async function listTerminals(): Promise<{ supported: boolean; reason?: string; terminals: TerminalInfo[]; max: number }> {
+  async function listTerminals(): Promise<{ supported: boolean; reason?: string; terminals: TerminalInfo[]; max: number; home?: string }> {
     try {
       const res = await apiFetch<any>("/api/terminals");
       return {
@@ -12896,6 +13382,7 @@ function createPiggyShell(): PiggyShell & {
         reason: typeof res?.reason === "string" ? res.reason : undefined,
         terminals: Array.isArray(res?.terminals) ? res.terminals : [],
         max: typeof res?.max === "number" ? res.max : 8,
+        home: typeof res?.home === "string" ? res.home : undefined,
       };
     } catch (err: any) {
       return {
@@ -12911,7 +13398,7 @@ function createPiggyShell(): PiggyShell & {
     if (!cleanId) throw new Error("Session id is required");
     await apiFetch("/api/durable/conversations/" + encodeURIComponent(cleanId), { method: "DELETE" });
     if (state.activeDurableId === cleanId) {
-      setState({ activeDurableId: null, activeSessionId: null, activeSessionTitle: null, messages: [] });
+      setState({ activeDurableId: null, activeSessionId: null, activeSessionTitle: null, messages: [], ...modelOf() });
     }
     await refreshDurableConversations();
   }
@@ -12936,7 +13423,7 @@ function createPiggyShell(): PiggyShell & {
     try {
       const cwd = state.cwd || "";
       const diffRes = await apiFetch<any>("/api/workspace/diff" + (cwd ? "?cwd=" + encodeURIComponent(cwd) : ""));
-      if (typeof diffRes?.diff === "string") {
+      if (typeof diffRes?.diff === "string" && (state.cwd || "") === cwd) {
         setState({ gitDiff: diffRes.diff });
       }
     } catch (_) {}
@@ -12944,11 +13431,12 @@ function createPiggyShell(): PiggyShell & {
 
   async function gitStage(paths: string | string[]) {
     const list = Array.isArray(paths) ? paths : [paths];
+    const cwd = state.cwd;
     let last: any = null;
     for (const p of list) {
       last = await apiFetch("/api/workspace/git/stage", {
         method: "POST",
-        body: JSON.stringify({ path: p, cwd: state.cwd }),
+        body: JSON.stringify({ path: p, cwd }),
       });
     }
     await refreshGitDiff();
@@ -12957,11 +13445,12 @@ function createPiggyShell(): PiggyShell & {
 
   async function gitUnstage(paths: string | string[]) {
     const list = Array.isArray(paths) ? paths : [paths];
+    const cwd = state.cwd;
     let last: any = null;
     for (const p of list) {
       last = await apiFetch("/api/workspace/git/unstage", {
         method: "POST",
-        body: JSON.stringify({ path: p, cwd: state.cwd }),
+        body: JSON.stringify({ path: p, cwd }),
       });
     }
     await refreshGitDiff();
@@ -12970,11 +13459,12 @@ function createPiggyShell(): PiggyShell & {
 
   async function gitDiscard(paths: string | string[]) {
     const list = Array.isArray(paths) ? paths : [paths];
+    const cwd = state.cwd;
     let last: any = null;
     for (const p of list) {
       last = await apiFetch("/api/workspace/git/discard", {
         method: "POST",
-        body: JSON.stringify({ path: p, cwd: state.cwd }),
+        body: JSON.stringify({ path: p, cwd }),
       });
     }
     await refreshGitDiff();
@@ -12996,33 +13486,48 @@ function createPiggyShell(): PiggyShell & {
     return "/plugins/" + cleanName + "/assets/" + cleanRel;
   }
 
+  // Whether the session opened as number open is still the one to show. One left for a blank session stops loading.
+  function isStillOpening(open: number, id: string): boolean {
+    if (open !== sessionOpens) return false;
+    if (state.activeSessionId === id) return true;
+    setState({ loadingSession: false });
+    return false;
+  }
+
   async function selectDurableConversation(convOrId: DurableConversation | string) {
     const id = typeof convOrId === "string" ? convOrId : convOrId.id;
     if (!id) return;
-    const existing = typeof convOrId === "string"
-      ? state.durableConversations.find((c) => c.id === id)
-      : convOrId;
-    const title = (existing?.title && existing.title.trim())
-      ? existing.title.trim()
-      : ("Durable " + id.slice(0, 8));
+    const listed = () => state.durableConversations.find((c) => c.id === id);
+    let existing = typeof convOrId === "string" ? listed() : convOrId;
+    const about = () => ({
+      activeSessionTitle: existing ? (existing.title || "").trim() || ("Durable " + id.slice(0, 8)) : null,
+      ...(existing?.cwd ? { cwd: existing.cwd } : {}),
+      ...(existing ? modelOf(listed() ?? existing) : {}),
+      sessionStartedAt: existing?.createdAt ? new Date(existing.createdAt).toISOString() : undefined,
+      parentSessionId: existing?.parentId ? String(existing.parentId) : undefined,
+    });
+    // A page opened at a chat's address has no list yet: the chat's name and folder come with its messages.
+    const listing = existing ? null : refreshDurableConversations();
+    const picks = modelPicks;
+    const open = ++sessionOpens;
+    pickedModel = "";
     setState({
       activeDurableId: id,
       activeSessionId: id,
       activeSessionPath: null,
-      activeSessionTitle: title,
-      ...(existing?.cwd ? { cwd: existing.cwd } : {}),
+      ...about(),
       loadingSession: true,
-      sessionStartedAt: existing?.createdAt ? new Date(existing.createdAt).toISOString() : undefined,
-      parentSessionId: existing?.parentId ? String(existing.parentId) : undefined,
       activeRoute: "coding",
     });
     window.dispatchEvent(new CustomEvent("pig-roam:session-loading", { detail: { id } }));
     let entries: any[] = [];
+    let line: any;
     let loadStatus: "ready" | "denied" | "missing" = "ready";
     try {
       const res = await apiFetch<any>("/api/durable/conversations/" + encodeURIComponent(id) + "/entries");
       if (Array.isArray(res?.entries)) {
         entries = res.entries;
+        line = res.live;
       }
     } catch (err: any) {
       const status = typeof err?.status === "number" ? err.status : 0;
@@ -13030,21 +13535,37 @@ function createPiggyShell(): PiggyShell & {
       else if (status === 404) loadStatus = "missing";
       console.error("[pig-roam] failed to load durable entries:", err);
     }
+    if (listing) {
+      existing = (await listing).find((c) => c.id === id) ?? listed();
+      existing ??= { id } as DurableConversation;
+    }
+    if (!isStillOpening(open, id)) return;
     const normalized: ChatMessage[] = entries.map((e: any, idx: number) => ({
       id: String(e.id || ("dur-" + idx)),
       entryId: e.id ? String(e.id) : undefined,
+      kind: e.kind === "compaction" ? "compaction" : undefined,
+      stopped: e.stopped === true,
+      parts: Array.isArray(e.parts) ? e.parts : undefined,
       role: (e.role === "user" || e.role === "system" ? e.role : "assistant"),
       content: String(e.text ?? e.content ?? ""),
+      sender: e.sender || undefined,
       thinking: e.thinking ? String(e.thinking) : undefined,
       toolCalls: Array.isArray(e.tools) ? e.tools : undefined,
+      tokens: e.usage,
+      spent: e.spent ?? e.usage,
+      cost: (e.spent ?? e.usage)?.cost?.total,
       error: e.error ? String(e.error) : undefined,
       harness: String(e.harness || state.activeHarness || "pig"),
       timestamp: e.timestamp ? String(e.timestamp) : "",
     }));
+    const details = listing ? about() : {};
+    const title = details.activeSessionTitle || state.activeSessionTitle || "";
     setState({
       activeDurableId: id,
+      ...details,
+      ...(listing && picks !== modelPicks ? { activeModel: state.activeModel } : {}),
       loadingSession: false,
-      messages: normalized,
+      messages: withLiveRun(id, normalized),
       sessionTokens: undefined,
       contextUsage: undefined,
       telemetry: undefined,
@@ -13052,6 +13573,8 @@ function createPiggyShell(): PiggyShell & {
       compactionState: undefined,
       activeRoute: "coding",
     });
+    showQueue(id, line);
+    if (line?.runId && (!live || live.done || (live.id !== id && live.saved))) joinRun(id, normalized, line);
     window.dispatchEvent(new CustomEvent("pig-roam:session-loaded", {
       detail: {
         session: { id, harness: state.activeHarness || "pig", title, durable: true },
@@ -13062,13 +13585,16 @@ function createPiggyShell(): PiggyShell & {
     }));
   }
 
-  async function createDurableConversation(opts?: { title?: string; model?: string; cwd?: string }): Promise<DurableConversation | null> {
+  // scratch asks for an empty folder of the chat's own, where it works without a project.
+  async function createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string }): Promise<DurableConversation | null> {
     const res = await apiFetch<any>("/api/durable/conversations", {
       method: "POST",
       body: JSON.stringify({
         title: opts?.title || "",
-        model: opts?.model || state.activeModel || "",
-        cwd: opts?.cwd || state.cwd || "",
+        // Without one the server takes what Session defaults say now, which this page may not have read.
+        model: opts?.model || pickedModel,
+        ...(opts?.scratch ? { scratch: true } : { cwd: opts?.cwd || state.cwd || "" }),
+        ...(opts?.project ? { project: opts.project } : {}),
       }),
     });
     const conv: DurableConversation | null = res?.conversation || (res?.id ? res : null);
@@ -13077,6 +13603,15 @@ function createPiggyShell(): PiggyShell & {
       await selectDurableConversation(conv);
     }
     return conv;
+  }
+
+  let ensuring: Promise<void> | null = null;
+  function ensureConversation(): Promise<void> | null {
+    if (state.activeDurableId || state.activeSessionId || state.activeSessionPath) return null;
+    ensuring ??= createDurableConversation()
+      .then(() => {}, (err) => { console.error("[pig-roam] could not save this session:", err); })
+      .finally(() => { ensuring = null; });
+    return ensuring;
   }
 
   async function forkDurableConversation(conversationId: string, entryId: string): Promise<DurableConversation | null> {
@@ -13122,12 +13657,12 @@ function createPiggyShell(): PiggyShell & {
     return resp.text();
   }
 
-  async function uploadAttachment(file: File, opts?: { onProgress?: (pct: number) => void }) {
+  async function uploadAttachment(file: File, opts?: { onProgress?: (pct: number) => void; signal?: AbortSignal }) {
     if (!file) throw new Error("File is required");
     const fd = new FormData();
     fd.append("file", file, file.name);
     if (typeof opts?.onProgress === "function") opts.onProgress(0);
-    const resp = await authFetch("/api/attachments", { method: "POST", body: fd });
+    const resp = await authFetch("/api/attachments", { method: "POST", body: fd, signal: opts?.signal });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data?.error || ("HTTP " + resp.status));
     if (typeof opts?.onProgress === "function") opts.onProgress(100);
@@ -13160,7 +13695,7 @@ function createPiggyShell(): PiggyShell & {
   async function refreshWorkspaceFiles(targetCwd?: string) {
     const c = targetCwd || state.cwd || "";
     const filesRes = await apiFetch<any>("/api/workspace/files" + (c ? "?cwd=" + encodeURIComponent(c) : "")).catch(() => null);
-    if (filesRes && Array.isArray(filesRes.files)) {
+    if (filesRes && Array.isArray(filesRes.files) && (targetCwd !== undefined || (state.cwd || "") === c)) {
       setState({ workspaceFiles: filesRes.files });
     }
   }
@@ -13216,6 +13751,8 @@ function createPiggyShell(): PiggyShell & {
     return Array.isArray(res?.recent) ? res.recent : [];
   }
 
+  // The folder whose file list selectProject has just read, while it announces that folder.
+  let filesReadFor = "";
   async function selectProject(path: string): Promise<string> {
     const res = await apiFetch<any>("/api/workspace/select", {
       method: "POST",
@@ -13228,13 +13765,17 @@ function createPiggyShell(): PiggyShell & {
       apiFetch<any>("/api/workspace/files" + qs).catch(() => null),
       apiFetch<any>("/api/workspace/prompt-sources" + qs).catch(() => null),
     ]);
+    // Another folder was chosen meanwhile: announcing this one would bring it back.
+    if (state.cwd !== nextCwd) return nextCwd;
     if (filesRes || promptRes) {
       setState({
         ...(Array.isArray(filesRes?.files) ? { workspaceFiles: filesRes.files } : {}),
         ...(promptRes && Array.isArray(promptRes.agentsFiles) ? { promptSources: promptRes } : {}),
       });
     }
+    filesReadFor = Array.isArray(filesRes?.files) ? nextCwd : "";
     window.dispatchEvent(new CustomEvent("pig-roam:workspace-changed", { detail: { cwd: nextCwd } }));
+    filesReadFor = "";
     return nextCwd;
   }
 
@@ -13358,29 +13899,43 @@ function createPiggyShell(): PiggyShell & {
     return res;
   }
 
+  // Serialize partial writes in click order. The tail also identifies stale reads
+  // and acknowledgements, even when a second write completes before a read.
+  let preferenceWrites = Promise.resolve();
+
+  function readPreferences() {
+    return apiFetch<PersonalPreferences>("/api/preferences");
+  }
+
   async function getPreferences() {
-    const res = await apiFetch<any>("/api/preferences");
-    setState({ preferences: res });
+    const writes = preferenceWrites;
+    await writes;
+    const res = await readPreferences();
+    if (writes === preferenceWrites) setState({ preferences: res });
     return res;
   }
 
   async function updatePreferences(patch: any) {
-    const res = await apiFetch<any>("/api/preferences", {
+    const body = JSON.stringify(patch || {});
+    const write = preferenceWrites.then(() => apiFetch<PersonalPreferences>("/api/preferences", {
       method: "PUT",
-      body: JSON.stringify(patch || {}),
-    });
+      body,
+    }));
+    // Keep the queue usable on failure, but propagate the error to this caller.
+    const settled = write.then(() => {}, () => {});
+    preferenceWrites = settled;
+    const res = await write;
+    if (settled !== preferenceWrites) return res;
     const nextPatch: Partial<ShellState> = { preferences: res };
     if (res?.density === "compact" || res?.density === "comfortable") {
       document.documentElement.setAttribute("data-density", res.density);
     }
-    if (res?.locale === "en" || res?.locale === "de" || res?.locale === "system") {
-      document.documentElement.lang = piggyWebAPI.resolveLocale(res.locale);
-    }
     setState(nextPatch);
+    if (patch?.locale) followLocale(res?.locale, "preferences");
     return res;
   }
 
-  async function setLocale(locale: "en" | "de" | "system") {
+  async function setLocale(locale: string) {
     return updatePreferences({ locale });
   }
 
@@ -13479,6 +14034,8 @@ function createPiggyShell(): PiggyShell & {
   async function selectSession(session: SessionInfo) {
     const sessPath = session.path || session.filePath || "";
     const sessTitle = session.title || session.id;
+    const open = ++sessionOpens;
+    pickedModel = "";
     setState({
       activeDurableId: null,
       activeSessionId: session.id,
@@ -13488,17 +14045,20 @@ function createPiggyShell(): PiggyShell & {
       sessionStartedAt: session.updatedAt || undefined,
       parentSessionId: undefined,
       activeHarness: session.harness || state.activeHarness,
+      ...modelOf(),
       cwd: session.cwd || state.cwd,
       activeRoute: "coding",
     });
     window.dispatchEvent(new CustomEvent("pig-roam:session-loading", { detail: { id: session.id } }));
     let loadedMsgs: any[] = [];
+    let line: any;
     let loadStatus: "ready" | "denied" | "missing" = "ready";
     if (sessPath) {
       try {
         const res = await apiFetch<any>("/api/sessions/messages?path=" + encodeURIComponent(sessPath));
         if (Array.isArray(res?.messages)) {
           loadedMsgs = res.messages;
+          line = res.live;
         }
       } catch (err: any) {
         const status = typeof err?.status === "number" ? err.status : 0;
@@ -13507,6 +14067,7 @@ function createPiggyShell(): PiggyShell & {
         console.error("[pig-roam] failed to load session messages:", err);
       }
     }
+    if (!isStillOpening(open, session.id)) return;
     const normalized: ChatMessage[] = loadedMsgs.map((m: any, idx: number) => ({
       id: String(m.id || ("m-" + idx)),
       kind: m.kind || undefined,
@@ -13525,13 +14086,22 @@ function createPiggyShell(): PiggyShell & {
             output: t.result ? String(t.result) : "",
             status: t.status ? String(t.status) : "done",
             metadata: t.metadata || undefined,
+            details: t.details || undefined,
             childSessionId: t.childSessionId || undefined,
           }))
         : [],
+      // An agent writes before it calls its tools, and its file keeps the two in one message.
+      parts: Array.isArray(m.tools) && m.tools.length && (m.text ?? m.content)
+        ? [
+            ...(m.thinking ? [{ kind: "thinking" as const, text: String(m.thinking) }] : []),
+            { kind: "text" as const, text: String(m.text ?? m.content) },
+            ...m.tools.map((_: any, tool: number) => ({ kind: "tool" as const, tool })),
+          ]
+        : undefined,
     }));
     setState({
       loadingSession: false,
-      messages: normalized,
+      messages: withLiveRun(session.id, normalized),
       sessionTokens: undefined,
       contextUsage: undefined,
       telemetry: undefined,
@@ -13539,20 +14109,27 @@ function createPiggyShell(): PiggyShell & {
       compactionState: undefined,
       activeRoute: "coding",
     });
+    showQueue(session.id, line);
     window.dispatchEvent(new CustomEvent("pig-roam:session-loaded", {
       detail: { session: { ...session, path: sessPath }, loadState: loadStatus, messages: loadedMsgs },
     }));
   }
 
   async function selectFile(relPath: string) {
+    const cwd = state.cwd;
     setState({ selectedFile: relPath, inspectorTab: "files" });
+    let content: string;
+    // A full path is of a file above the workspace's folder: it is asked about from its own folder.
+    const at = /^(?:[A-Za-z]:)?\//.test(relPath) ? relPath.lastIndexOf("/") : -1;
+    const from = at < 0 ? cwd : relPath.slice(0, at + 1);
     try {
-      const qs = "?path=" + encodeURIComponent(relPath) + (state.cwd ? "&cwd=" + encodeURIComponent(state.cwd) : "");
+      const qs = "?path=" + encodeURIComponent(relPath.slice(at + 1)) + (from ? "&cwd=" + encodeURIComponent(from) : "");
       const res = await apiFetch<any>("/api/workspace/file" + qs);
-      setState({ selectedFileContent: typeof res?.content === "string" ? res.content : "" });
+      content = typeof res?.content === "string" ? res.content : "";
     } catch (err: any) {
-      setState({ selectedFileContent: "Error: " + (err?.message || err) });
+      content = "Error: " + (err?.message || err);
     }
+    if (state.selectedFile === relPath && state.cwd === cwd) setState({ selectedFileContent: content });
   }
 
   function toggleTheme() {
@@ -13596,13 +14173,27 @@ function createPiggyShell(): PiggyShell & {
 
   function setModel(modelId: string) {
     const val = String(modelId || "");
-    try { localStorage.setItem("pig-roam.model", val); } catch {}
-    const thinkingState = computeThinkingState(state.harnesses, state.models, state.activeHarness, val, state.thinkingLevel);
+    const id = state.activeDurableId;
+    modelPicks++;
+    if (!id) pickedModel = val;
+    const conv = state.durableConversations.find((c) => c.id === id);
     setState({
-      activeModel: val,
-      thinkingLevels: thinkingState.thinkingLevels,
-      thinkingLevel: thinkingState.thinkingLevel,
+      ...modelOf({ model: val }),
+      ...(conv ? { durableConversations: state.durableConversations.map((c) => (c === conv ? { ...c, model: val } : c)) } : {}),
     });
+    // One at a time, so that the last pick is the one kept.
+    if (id && val && conv?.model !== val) savingModel = savingModel.then(() => saveModel(id, val));
+  }
+
+  let savingModel = Promise.resolve();
+  async function saveModel(id: string, model: string): Promise<void> {
+    try {
+      await apiFetch("/api/durable/conversations/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify({ model }) });
+    } catch (err) {
+      // The next message names the model again, and the chat keeps it then.
+      console.error("[pig-roam] could not save the chat's model:", err);
+    }
+    modelPicks++;
   }
 
   async function setThinkingLevel(level: string): Promise<void> {
@@ -13625,16 +14216,24 @@ function createPiggyShell(): PiggyShell & {
       // Best-effort persistence when runtime is attached; active shell state still holds the chosen level.
     }
   }
-  function renderSlotViews(container: HTMLElement, slot: SlotName): number {
-    const slotViews = getViews(slot);
+  // Their views of these slots are the older page, which Home and Coding stand in for.
+  const pageBefore = new Set(["core", "chrome", "layout", "home", "sessions", "transcript"].map((name) => "@pig-roam/" + name));
+
+  function renderPluginViews(container: HTMLElement, slot: SlotName): () => void {
+    if (state.activeSkin) return () => {};
+    renderSlotViews(container, slot, getViews(slot).filter((view) => !pageBefore.has(view.pluginName)));
+    return () => {
+      unmountSlot(slot);
+      container.replaceChildren();
+    };
+  }
+
+  function renderSlotViews(container: HTMLElement, slot: SlotName, slotViews = getViews(slot)): number {
+    unmountSlot(slot);
     container.replaceChildren();
     for (const v of slotViews) {
       const key = v.pluginName + "::" + v.id;
-      const oldCleanup = renderCleanups.get(key);
-      if (oldCleanup) {
-        renderCleanups.delete(key);
-        try { oldCleanup(); } catch (_) {}
-      }
+      runRenderCleanup(key);
       const hostEl = document.createElement("div");
       hostEl.className = "pg-slot-view";
       hostEl.dataset.viewId = v.id;
@@ -13642,7 +14241,10 @@ function createPiggyShell(): PiggyShell & {
       container.appendChild(hostEl);
       try {
         const cleanup = v.render(hostEl, { shell, state, slot, pluginName: v.pluginName });
-        if (typeof cleanup === "function") renderCleanups.set(key, cleanup);
+        if (typeof cleanup === "function") {
+          renderCleanups.set(key, cleanup);
+          cleanupSlots.set(key, slot);
+        }
       } catch (err) {
         const errBox = document.createElement("div");
         errBox.className = "pg-view-error";
@@ -13715,7 +14317,7 @@ function createPiggyShell(): PiggyShell & {
     return null;
   }
 
-  const gridStore = new piggyWebAPI.GridStore(typeof localStorage !== "undefined" ? localStorage : undefined);
+  const gridStore = new roamWebAPI.GridStore(typeof localStorage !== "undefined" ? localStorage : undefined);
   const GRID_PERSON = "owner";
   const GRID_ADMIN_KEY = "admin.layout";
 
@@ -13818,11 +14420,8 @@ function createPiggyShell(): PiggyShell & {
   }
 
   function disposeAdminPaneCleanups() {
-    for (const [k, fn] of Array.from(renderCleanups.entries())) {
-      if (k.startsWith("adminPane::")) {
-        renderCleanups.delete(k);
-        try { fn(); } catch (_) {}
-      }
+    for (const key of Array.from(renderCleanups.keys())) {
+      if (key.startsWith("adminPane::")) runRenderCleanup(key);
     }
   }
 
@@ -13870,7 +14469,7 @@ function createPiggyShell(): PiggyShell & {
       if (ADMIN_TAB_IDS.includes(tabStr)) {
         openAdminTab(tabStr);
       } else {
-        (globalThis as any).__piggyCodingTab = tabStr;
+        (globalThis as any).__pigRoamCodingTab = tabStr;
         window.dispatchEvent(new CustomEvent("pig-roam:coding-tab", { detail: { tab: tabStr } }));
       }
     }
@@ -13886,19 +14485,30 @@ function createPiggyShell(): PiggyShell & {
     }
     if (detail.session) {
       const sessKey = String(detail.session);
-      const match = state.sessions.find((s) => s.id === sessKey || s.path === sessKey || s.filePath === sessKey);
+      const known = () => state.sessions.find((s) => s.id === sessKey || s.path === sessKey || s.filePath === sessKey);
+      const match = known();
+      const byPath = () => selectSession({ id: sessKey, harness: state.activeHarness || "pig", cwd: state.cwd, path: sessKey });
       if (match) {
         void selectSession(match);
+      } else if (/[\\/]/.test(sessKey)) {
+        void byPath();
       } else {
-        void selectSession({ id: sessKey, harness: state.activeHarness || "pig", cwd: state.cwd, path: sessKey });
+        // An address names a session by its id, which the list gives the file of; on a reload the list is still to come.
+        const open = sessionOpens;
+        void Promise.resolve().then(() => refreshing).then(() => {
+          if (open !== sessionOpens) return;
+          const found = known();
+          void (found ? selectSession(found) : byPath());
+        });
       }
     }
   }
 
-  function handleDeepLink(rawUrl: string) {
+  // followed: the page's own address, which may name a view beside its chat.
+  function handleDeepLink(rawUrl: string, followed = false) {
     if (!rawUrl) return;
     try {
-      const normalized = rawUrl.startsWith("pig://") ? rawUrl.replace(/^pig:\/\//, "https://pig.local/") : rawUrl;
+      const normalized = rawUrl.replace(/^pig(-roam)?:\/\//, "https://pig.local/");
       const url = new URL(normalized, window.location.origin);
       const params = url.searchParams;
       const segments = url.pathname.replace(/^\/+/, "").split("/").filter(Boolean);
@@ -13924,7 +14534,10 @@ function createPiggyShell(): PiggyShell & {
         session = session || decodeURIComponent(seg1);
       } else if (seg0 === "durable" && seg1) {
         route = route || "coding";
-        void selectDurableConversation(decodeURIComponent(seg1));
+        const id = decodeURIComponent(seg1);
+        // The open one is only brought back: loading it again would drop an answer still being written.
+        if (state.activeDurableId === id) window.dispatchEvent(new CustomEvent("pig-roam:chat", { detail: { address: followed } }));
+        else void selectDurableConversation(id);
       }
       if (!route && (session || viewId || tab)) {
         route = tab && ADMIN_TAB_IDS.includes(tab === "~plugins" ? "plugins" : tab) ? "admin" : "coding";
@@ -13948,7 +14561,7 @@ function createPiggyShell(): PiggyShell & {
       activeInspectorId = String(detail.viewId);
     }
     if (detail.tab) {
-      (globalThis as any).__piggyCodingTab = String(detail.tab);
+      (globalThis as any).__pigRoamCodingTab = String(detail.tab);
       window.dispatchEvent(new CustomEvent("pig-roam:coding-tab", { detail: { tab: String(detail.tab) } }));
     }
     scheduleRender();
@@ -13979,8 +14592,11 @@ function createPiggyShell(): PiggyShell & {
     }
   });
   window.addEventListener("hashchange", () => {
+    // A browser reports a fragment change as popstate first; what that followed is not followed again.
+    const followed = window.location.hash === followedHash;
+    followedHash = "";
     const h = window.location.hash.replace(/^#\/?/, "");
-    if (h) handleDeepLink("https://pig.local/" + h);
+    if (h && !followed) handleDeepLink("https://pig.local/" + h, true);
   });
 
   window.addEventListener("pig-roam:workspace-changed", (ev: Event) => {
@@ -13989,16 +14605,18 @@ function createPiggyShell(): PiggyShell & {
     if (!nextCwd) return;
     setState({
       cwd: nextCwd,
-      selectedFilePath: null,
-      selectedFileContent: "",
+      selectedFile: null,
+      selectedFileContent: null,
     });
+    const filesRead = filesReadFor === nextCwd;
     void Promise.all([
-      apiFetch<any>("/api/workspace/files?cwd=" + encodeURIComponent(nextCwd)).catch(() => null),
+      filesRead ? null : apiFetch<any>("/api/workspace/files?cwd=" + encodeURIComponent(nextCwd)).catch(() => null),
       apiFetch<any>("/api/workspace/diff?cwd=" + encodeURIComponent(nextCwd)).catch(() => null),
     ]).then(([filesRes, diffRes]) => {
+      if (state.cwd !== nextCwd) return;
       setState({
         cwd: typeof filesRes?.cwd === "string" && filesRes.cwd ? filesRes.cwd : nextCwd,
-        workspaceFiles: Array.isArray(filesRes?.files) ? filesRes.files : [],
+        ...(filesRead ? {} : { workspaceFiles: Array.isArray(filesRes?.files) ? filesRes.files : [] }),
         gitDiff: typeof diffRes?.diff === "string" ? diffRes.diff : "",
       });
     });
@@ -14014,7 +14632,14 @@ function createPiggyShell(): PiggyShell & {
 
   function renderTabbedInspector(container: HTMLElement) {
     const insViews = getViews("inspector");
-    if (insViews.length === 0) return 0;
+    if (mountedInspectorId) {
+      runRenderCleanup("inspector:" + mountedInspectorId);
+      mountedInspectorId = "";
+    }
+    if (insViews.length === 0) {
+      container.replaceChildren();
+      return 0;
+    }
     if (!activeInspectorId || !insViews.some((v) => v.id === activeInspectorId)) {
       const primary = insViews.find((v) => v.id === "pig-roam.coding.inspector") || insViews[0];
       activeInspectorId = primary.id;
@@ -14043,19 +14668,6 @@ function createPiggyShell(): PiggyShell & {
     const bodyEl = document.createElement("div");
     bodyEl.classList.add("pg-scroll-column");
     const chosen = insViews.find((v) => v.id === activeInspectorId) || insViews[0];
-    if (mountedInspectorId) {
-      const prevCleanup = renderCleanups.get("inspector:" + mountedInspectorId);
-      if (prevCleanup) {
-        renderCleanups.delete("inspector:" + mountedInspectorId);
-        try { prevCleanup(); } catch (_) {}
-      }
-      mountedInspectorId = "";
-    }
-    const oldCleanup = renderCleanups.get("inspector:" + chosen.id);
-    if (oldCleanup) {
-      renderCleanups.delete("inspector:" + chosen.id);
-      try { oldCleanup(); } catch (_) {}
-    }
     const hostEl = document.createElement("div");
     hostEl.className = "pg-slot-view";
     hostEl.classList.add("pg-fill-column");
@@ -14183,12 +14795,12 @@ function createPiggyShell(): PiggyShell & {
         tabChip.classList.remove("is-dragging");
       });
       const labelBtn = document.createElement("span");
-      labelBtn.setAttribute(piggyWebAPI.PANE_OPENS, tabId);
+      labelBtn.setAttribute(roamWebAPI.PANE_OPENS, tabId);
       labelBtn.textContent = tabDef.label;
       labelBtn.onclick = () => {
         activeAdminTab = tabId;
         if (tabDef.codingTab) {
-          (globalThis as any).__piggyCodingTab = tabDef.codingTab;
+          (globalThis as any).__pigRoamCodingTab = tabDef.codingTab;
         }
         const updated = updatePaneNode(adminLayout, node.id, (leaf) => ({ ...leaf, activeTab: tabId }));
         if (updated) setAdminLayout(updated);
@@ -14199,7 +14811,7 @@ function createPiggyShell(): PiggyShell & {
         const closeTab = document.createElement("button");
         closeTab.type = "button";
         closeTab.textContent = "×";
-        closeTab.title = piggyWebAPI.t("closeTab");
+        closeTab.title = roamWebAPI.t("closeTab");
         closeTab.onclick = (e) => {
           e.stopPropagation();
           const updated = updatePaneNode(adminLayout, node.id, (leaf) => {
@@ -14222,7 +14834,7 @@ function createPiggyShell(): PiggyShell & {
       addSel.classList.add("pg-small-action", "pg-admin-add-tab");
       const placeholder = document.createElement("option");
       placeholder.value = "";
-      placeholder.textContent = piggyWebAPI.t("addTab");
+      placeholder.textContent = roamWebAPI.t("addTab");
       addSel.appendChild(placeholder);
       for (const mt of missingTabs) {
         const opt = document.createElement("option");
@@ -14270,23 +14882,23 @@ function createPiggyShell(): PiggyShell & {
       if (updated) setAdminLayout(updated);
     };
 
-    controls.appendChild(makeCtrlBtn(piggyWebAPI.t("splitRight"), "Split pane horizontally", () => splitLeaf("row")));
-    controls.appendChild(makeCtrlBtn(piggyWebAPI.t("splitDown"), "Split pane vertically", () => splitLeaf("column")));
+    controls.appendChild(makeCtrlBtn(roamWebAPI.t("splitRight"), "Split pane horizontally", () => splitLeaf("row")));
+    controls.appendChild(makeCtrlBtn(roamWebAPI.t("splitDown"), "Split pane vertically", () => splitLeaf("column")));
     if (totalLeaves > 1) {
-      controls.appendChild(makeCtrlBtn(piggyWebAPI.t("closePane"), "Close this pane", () => {
+      controls.appendChild(makeCtrlBtn(roamWebAPI.t("closePane"), "Close this pane", () => {
         const updated = updatePaneNode(adminLayout, node.id, () => null);
         setAdminLayout(updated || defaultAdminLayout(activeAdminTab));
       }));
     }
-    controls.appendChild(makeCtrlBtn(piggyWebAPI.t("resetLayout"), "Reset admin pane layout", () => {
+    controls.appendChild(makeCtrlBtn(roamWebAPI.t("resetLayout"), "Reset admin pane layout", () => {
       setAdminLayout(defaultAdminLayout(activeAdminTab));
     }));
-    const faceSettingsBtn = makeCtrlBtn(piggyWebAPI.t("settingsFace"), "Open workspace settings", () => {
-      piggyWebAPI.openSettingsSheet({ target: { kind: "workspace", workspace: "" }, triggerEl: faceSettingsBtn });
+    const faceSettingsBtn = makeCtrlBtn(roamWebAPI.t("settingsFace"), "Open workspace settings", () => {
+      roamWebAPI.openSettingsSheet({ target: { kind: "workspace", workspace: "" }, triggerEl: faceSettingsBtn });
     });
     faceSettingsBtn.dataset.adminTabFace = "settings";
     controls.appendChild(faceSettingsBtn);
-    const openCodingBtn = makeCtrlBtn(piggyWebAPI.t("openInCoding"), "Open in Coding", () => {
+    const openCodingBtn = makeCtrlBtn(roamWebAPI.t("openInCoding"), "Open in Coding", () => {
       setRoute("coding");
     });
     openCodingBtn.dataset.adminOpenApp = "coding";
@@ -14326,7 +14938,7 @@ function createPiggyShell(): PiggyShell & {
           activeAdminTab = draggedTabId;
           const movedDef = ADMIN_TABS.find((t) => t.id === draggedTabId);
           if (movedDef?.codingTab) {
-            (globalThis as any).__piggyCodingTab = movedDef.codingTab;
+            (globalThis as any).__pigRoamCodingTab = movedDef.codingTab;
           }
           setAdminLayout(moved);
         }
@@ -14341,16 +14953,12 @@ function createPiggyShell(): PiggyShell & {
 
     const activeTabDef = ADMIN_TABS.find((t) => t.id === node.activeTab) || ADMIN_TABS[0];
     if (activeTabDef.codingTab) {
-      (globalThis as any).__piggyCodingTab = activeTabDef.codingTab;
+      (globalThis as any).__pigRoamCodingTab = activeTabDef.codingTab;
     }
     const chosen = insViews.find((v) => v.id === activeTabDef.viewId) || insViews[0];
     if (activeTabDef.hostedView) {
       const cleanupKey = "adminPane::" + node.id + "::hosted::" + activeTabDef.hostedView;
-      const oldCleanup = renderCleanups.get(cleanupKey);
-      if (oldCleanup) {
-        renderCleanups.delete(cleanupKey);
-        try { oldCleanup(); } catch (_) {}
-      }
+      runRenderCleanup(cleanupKey);
       const hostEl = document.createElement("div");
       hostEl.className = "pg-slot-view";
       hostEl.classList.add("pg-fill-column", "pg-admin-hosted");
@@ -14359,21 +14967,21 @@ function createPiggyShell(): PiggyShell & {
       body.appendChild(hostEl);
       let hostedDisposed = false;
       let innerDispose: (() => void) | undefined;
-      void piggyWebAPI.apiFetch<any>("/api/things/workspaces").then((rootSnap) => {
+      void roamWebAPI.apiFetch<any>("/api/things/workspaces").then((rootSnap) => {
         if (hostedDisposed) return;
         const wsId = String(rootSnap?.info?.workspace || "");
         if (!wsId) {
-          hostEl.append(piggyWebAPI.createNotAvailable());
+          hostEl.append(roamWebAPI.createNotAvailable());
           return;
         }
-        innerDispose = piggyWebAPI.mountHostedView(hostEl, {
+        innerDispose = roamWebAPI.mountHostedView(hostEl, {
           target: { kind: "workspace", workspace: wsId },
           view: activeTabDef.hostedView!,
           piece: [],
           onPiece: () => {},
         });
       }).catch(() => {
-        if (!hostedDisposed) hostEl.append(piggyWebAPI.createNotAvailable());
+        if (!hostedDisposed) hostEl.append(roamWebAPI.createNotAvailable());
       });
       renderCleanups.set(cleanupKey, () => {
         hostedDisposed = true;
@@ -14381,11 +14989,7 @@ function createPiggyShell(): PiggyShell & {
       });
     } else if (chosen) {
       const cleanupKey = "adminPane::" + node.id + "::" + chosen.id;
-      const oldCleanup = renderCleanups.get(cleanupKey);
-      if (oldCleanup) {
-        renderCleanups.delete(cleanupKey);
-        try { oldCleanup(); } catch (_) {}
-      }
+      runRenderCleanup(cleanupKey);
       const hostEl = document.createElement("div");
       hostEl.className = "pg-slot-view";
       hostEl.classList.add("pg-fill-column");
@@ -14394,21 +14998,21 @@ function createPiggyShell(): PiggyShell & {
       hostEl.dataset.paneId = node.id;
       body.appendChild(hostEl);
       try {
-        const tabHost: piggyWebAPI.ViewHost = {
+        const tabHost: roamWebAPI.ViewHost = {
           openTarget(target, face) {
             if (face?.kind === "settings" && (target.kind === "workspace" || target.kind === "thing")) {
-              piggyWebAPI.openSettingsSheet({ target });
+              roamWebAPI.openSettingsSheet({ target });
             } else if (target.kind === "person") {
-              piggyWebAPI.openPersonViewSheet(target.workspace, target.person);
+              roamWebAPI.openPersonViewSheet(target.workspace, target.person);
             } else if (target.kind === "group") {
-              piggyWebAPI.openGroupViewSheet(target.workspace, target.group);
+              roamWebAPI.openGroupViewSheet(target.workspace, target.group);
             } else {
-              piggyWebAPI.pageViewHost.openTarget(target, face);
+              roamWebAPI.pageViewHost.openTarget(target, face);
             }
           },
         };
-        const cleanup = piggyWebAPI.runInHostedView(() =>
-          piggyWebAPI.withViewHost(tabHost, () =>
+        const cleanup = roamWebAPI.runInHostedView(() =>
+          roamWebAPI.withViewHost(tabHost, () =>
             chosen.render(hostEl, { shell, state, slot: "inspector", pluginName: chosen.pluginName })
           )
         );
@@ -14462,7 +15066,7 @@ function createPiggyShell(): PiggyShell & {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pg-pane-chip-btn";
-      btn.setAttribute(piggyWebAPI.PANE_OPENS, id);
+      btn.setAttribute(roamWebAPI.PANE_OPENS, id);
       btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", id === shownId ? "true" : "false");
       btn.textContent = def.label;
@@ -14532,7 +15136,7 @@ function createPiggyShell(): PiggyShell & {
 
     const activeTabDef = ADMIN_TABS.find((t) => t.id === shownId) || ADMIN_TABS[0];
     if (activeTabDef.codingTab) {
-      (globalThis as any).__piggyCodingTab = activeTabDef.codingTab;
+      (globalThis as any).__pigRoamCodingTab = activeTabDef.codingTab;
     }
     const chosen = insViews.find((v) => v.id === activeTabDef.viewId) || insViews[0];
     if (chosen) {
@@ -14549,7 +15153,7 @@ function createPiggyShell(): PiggyShell & {
         hostEl.textContent = "Plugin render error (" + chosen.id + "): " + String(err);
       }
     } else {
-      body.appendChild(piggyWebAPI.createNoView());
+      body.appendChild(roamWebAPI.createNoView());
     }
 
     form.append(chipsBar, body);
@@ -14578,7 +15182,7 @@ function createPiggyShell(): PiggyShell & {
       sum.textContent = tabDef.label;
       const openTabBtn = document.createElement("button");
       openTabBtn.type = "button";
-      openTabBtn.setAttribute(piggyWebAPI.PANE_OPENS, tabDef.id);
+      openTabBtn.setAttribute(roamWebAPI.PANE_OPENS, tabDef.id);
       openTabBtn.textContent = "Open tab";
       openTabBtn.classList.add("pg-small-action");
       openTabBtn.onclick = (ev: MouseEvent) => {
@@ -14594,7 +15198,7 @@ function createPiggyShell(): PiggyShell & {
       body.dataset.thingsSectionFields = tabDef.id;
       const mountBody = () => {
         if (body.childElementCount > 0) return;
-        if (tabDef.codingTab) (globalThis as any).__piggyCodingTab = tabDef.codingTab;
+        if (tabDef.codingTab) (globalThis as any).__pigRoamCodingTab = tabDef.codingTab;
         const chosen = insViews.find((v) => v.id === tabDef.viewId);
         if (chosen) {
           const hostEl = document.createElement("div");
@@ -14673,7 +15277,7 @@ function createPiggyShell(): PiggyShell & {
       treeNav.append(treeTitle, moveNoticeHost, moveErrEl, treeListHost);
 
       let treeDisposed = false;
-      let treeKinds: Record<string, piggyWebAPI.MoveWorkspaceKindView> = {};
+      let treeKinds: Record<string, roamWebAPI.MoveWorkspaceKindView> = {};
       const treeNodeCleanups: Array<() => void> = [];
       const clearTreeNodes = () => {
         for (const fn of treeNodeCleanups.splice(0)) {
@@ -14684,11 +15288,11 @@ function createPiggyShell(): PiggyShell & {
         moveErrEl.textContent = msg;
         moveErrEl.hidden = !msg;
       };
-      const drag = piggyWebAPI.createWorkspaceDrag(
+      const drag = roamWebAPI.createWorkspaceDrag(
         () => treeKinds,
         (item, target) => {
           setMoveErr("");
-          void piggyWebAPI.handleMoveDrop(
+          void roamWebAPI.handleMoveDrop(
             { ...item, to: target.workspace, toName: target.name },
             {
               noticeHost: moveNoticeHost,
@@ -14701,11 +15305,11 @@ function createPiggyShell(): PiggyShell & {
 
       const loadAdminTree = async () => {
         try {
-          const root = await piggyWebAPI.apiFetch("/api/things/workspaces");
+          const root = await roamWebAPI.apiFetch("/api/things/workspaces");
           if (treeDisposed) return;
           if (!root?.info?.workspace) {
             treeListHost.replaceChildren();
-            treeListHost.append(piggyWebAPI.createNotAvailable());
+            treeListHost.append(roamWebAPI.createNotAvailable());
             return;
           }
           treeKinds = root.workspaceKinds || {};
@@ -14726,7 +15330,7 @@ function createPiggyShell(): PiggyShell & {
             row.dataset.adminWorkspace = node.workspace;
             const labelSpan = document.createElement("span");
             labelSpan.textContent = node.name || node.workspace;
-            const gearBtn = piggyWebAPI.createSettingsButton(node.workspace, node.name || node.workspace, () => { void loadAdminTree(); });
+            const gearBtn = roamWebAPI.createSettingsButton(node.workspace, node.name || node.workspace, () => { void loadAdminTree(); });
             row.append(labelSpan, gearBtn);
             treeNodeCleanups.push(
               drag.registerTarget(row, {
@@ -14751,7 +15355,7 @@ function createPiggyShell(): PiggyShell & {
 
             if (depth < 2 && treeKinds[node.kind]?.leaf === false) {
               try {
-                const lvl = depth === 0 ? root : await piggyWebAPI.apiFetch("/api/things/workspaces?workspace=" + encodeURIComponent(node.workspace));
+                const lvl = depth === 0 ? root : await roamWebAPI.apiFetch("/api/things/workspaces?workspace=" + encodeURIComponent(node.workspace));
                 const kids: Array<{ workspace: string; kind: string; name: string; link: boolean }> = Array.isArray(lvl?.children) ? lvl.children : [];
                 if (!treeDisposed && kids.length > 0) {
                   const childUl = document.createElement("ul");
@@ -14780,7 +15384,7 @@ function createPiggyShell(): PiggyShell & {
         } catch (err: any) {
           if (!treeDisposed && (err?.status === 403 || err?.status === 404)) {
             treeListHost.replaceChildren();
-            treeListHost.append(piggyWebAPI.createNotAvailable());
+            treeListHost.append(roamWebAPI.createNotAvailable());
           } else {
             console.error("[pig-roam] loadAdminTree failed:", err);
           }
@@ -14805,15 +15409,15 @@ function createPiggyShell(): PiggyShell & {
     container.appendChild(wrap);
   }
 
-  const registeredApps = piggyWebAPI.composeApps([
+  const registeredApps = roamWebAPI.composeApps([
     { id: "coding", plugin: "p4.coding", title: "Coding", root: "p4.coding.coding" },
     { id: "home", plugin: "p4.home", title: "Home" },
     { id: "admin", plugin: "p4.chrome", title: "Admin" },
   ]);
 
   interface ParsedPageAddress {
-    readonly target: piggyWebAPI.LocateTarget;
-    readonly face: piggyWebAPI.RouteFace;
+    readonly target: roamWebAPI.LocateTarget;
+    readonly face: roamWebAPI.RouteFace;
     readonly piece: readonly string[];
     readonly pathHint: readonly string[];
     readonly screen: string;
@@ -14839,7 +15443,7 @@ function createPiggyShell(): PiggyShell & {
       }
       if (wsIds.length === 0) return null;
       const workspace = wsIds[wsIds.length - 1]!;
-      let target: piggyWebAPI.LocateTarget = { kind: "workspace", workspace };
+      let target: roamWebAPI.LocateTarget = { kind: "workspace", workspace };
       if (i + 1 < rawSegs.length && (rawSegs[i] === "t" || rawSegs[i] === "p" || rawSegs[i] === "g")) {
         const marker = rawSegs[i]!;
         const id = rawSegs[i + 1]!;
@@ -14848,7 +15452,7 @@ function createPiggyShell(): PiggyShell & {
         else if (marker === "p") target = { kind: "person", workspace, person: id };
         else target = { kind: "group", workspace, group: id };
       }
-      let face: piggyWebAPI.RouteFace = { kind: "none" };
+      let face: roamWebAPI.RouteFace = { kind: "none" };
       let piece: string[] = [];
       if (rawSegs[i] === "settings") {
         face = { kind: "settings" };
@@ -14868,14 +15472,14 @@ function createPiggyShell(): PiggyShell & {
       const pe = params.get("person") || "";
       const gr = params.get("group") || "";
       if (!ws && !th && !pe && !gr && !askedView) return null;
-      const target: piggyWebAPI.LocateTarget = th
+      const target: roamWebAPI.LocateTarget = th
         ? { kind: "thing", workspace: ws, thing: th }
         : pe
           ? { kind: "person", workspace: ws, person: pe }
           : gr
             ? { kind: "group", workspace: ws, group: gr }
             : { kind: "workspace", workspace: ws };
-      const face: piggyWebAPI.RouteFace = askedView
+      const face: roamWebAPI.RouteFace = askedView
         ? { kind: "view", view: askedView }
         : { kind: "app", app: askedApp };
       return { target, face, piece: [], pathHint: ws ? [ws] : [], screen };
@@ -14883,14 +15487,14 @@ function createPiggyShell(): PiggyShell & {
     return null;
   }
 
-  let activePageCtrl: piggyWebAPI.PageViewController | null = null;
+  let activePageCtrl: roamWebAPI.PageViewController | null = null;
   function mountPageAddress(hostEl: HTMLElement, addr: ParsedPageAddress | null): () => void {
     if (!addr) {
-      hostEl.append(piggyWebAPI.createNotAvailable());
+      hostEl.append(roamWebAPI.createNotAvailable());
       return () => {};
     }
     let disposed = false;
-    const ctrl = new piggyWebAPI.PageViewController(hostEl, (nextURL, how) => {
+    const ctrl = new roamWebAPI.PageViewController(hostEl, (nextURL, how) => {
       try {
         if (how === "push") window.history.pushState({}, "", nextURL);
         else window.history.replaceState({}, "", nextURL);
@@ -14910,12 +15514,12 @@ function createPiggyShell(): PiggyShell & {
           if (piWs) {
             target = target.kind === "workspace"
               ? { kind: "workspace", workspace: piWs }
-              : { ...target, workspace: piWs } as piggyWebAPI.LocateTarget;
+              : { ...target, workspace: piWs } as roamWebAPI.LocateTarget;
           }
         } catch {}
       }
       if (disposed) return;
-      const loc = await piggyWebAPI.locateTarget(target);
+      const loc = await roamWebAPI.locateTarget(target);
       if (disposed) return;
       if (loc.kind !== "ready" || !loc.path || loc.path.length === 0) {
         ctrl.render({
@@ -14929,14 +15533,14 @@ function createPiggyShell(): PiggyShell & {
       }
       const appPick = addr.face.kind === "settings"
         ? { kind: "none" as const }
-        : piggyWebAPI.pickApp(addr.face as Exclude<piggyWebAPI.RouteFace, { kind: "settings" }>, loc.path, registeredApps);
+        : roamWebAPI.pickApp(addr.face as Exclude<roamWebAPI.RouteFace, { kind: "settings" }>, loc.path, registeredApps);
       if (addr.piece[0] === "~plugins") {
         openAdminTab("plugins");
         renderAdminRoute(hostEl);
         return () => {};
       }
       if (appPick.kind === "app" && addr.face.kind === "app") {
-        piggyWebAPI.pageViewHost.bindShown(loc.path, appPick.app, addr.screen);
+        roamWebAPI.pageViewHost.bindShown(loc.path, appPick.app, addr.screen);
         ctrl.render({
           kind: "app",
           app: appPick.app,
@@ -14948,7 +15552,7 @@ function createPiggyShell(): PiggyShell & {
               renderAdminRoute(c);
               return;
             }
-            const parsedCoding = piggyWebAPI.codingRouteShape.parse(addr.piece);
+            const parsedCoding = roamWebAPI.codingRouteShape.parse(addr.piece);
             if (parsedCoding?.value === "plugins") {
               openAdminTab("plugins");
               renderAdminRoute(c);
@@ -14978,12 +15582,12 @@ function createPiggyShell(): PiggyShell & {
 
       const pick = addr.face.kind === "settings"
         ? ({ kind: "settings" as const })
-        : await piggyWebAPI.resolveViewOrder(target, {
+        : await roamWebAPI.resolveViewOrder(target, {
             where: "page",
             asked: addr.face.kind === "view" ? addr.face.view : undefined,
           });
       if (disposed) return;
-      piggyWebAPI.pageViewHost.bindShown(loc.path, undefined, addr.screen);
+      roamWebAPI.pageViewHost.bindShown(loc.path, undefined, addr.screen);
       ctrl.render({
         kind: "target",
         target,
@@ -15001,7 +15605,9 @@ function createPiggyShell(): PiggyShell & {
     };
   }
 
+  let followedHash = "";
   function navigateToLocation() {
+    followedHash = "";
     if (parsePageAddress()) {
       if (state.activeRoute !== "page") setState({ activeRoute: "page" });
       else scheduleRender();
@@ -15011,7 +15617,9 @@ function createPiggyShell(): PiggyShell & {
     const { href, hash, search } = window.location;
     const params = new URLSearchParams(search);
     const explicit = ["route", "tab", "session", "viewId", "inspector", "app"].some((key) => params.has(key));
-    handleDeepLink(hash.length > 1 && !explicit ? "/" + hash.replace(/^#\/?/, "") : href);
+    const followHash = hash.length > 1 && !explicit;
+    if (followHash) followedHash = hash;
+    handleDeepLink(followHash ? "/" + hash.replace(/^#\/?/, "") : href, true);
   }
   window.addEventListener("popstate", navigateToLocation);
 
@@ -15022,6 +15630,9 @@ function createPiggyShell(): PiggyShell & {
       skinRouteCleanup = null;
       try { fn(); } catch (_) {}
     }
+    unmountSlot("home");
+    unmountSlot("transcript");
+    unmountSlot("composer");
     mainEl.replaceChildren();
     const activeSkinObj = state.activeSkin ? skins.get(state.activeSkin) : undefined;
     const skinRoute = activeSkinObj?.routes?.find((r) => r.id === state.activeRoute);
@@ -15060,7 +15671,7 @@ function createPiggyShell(): PiggyShell & {
     if (state.activeRoute === "me") {
       const meScroll = document.createElement("div");
       meScroll.classList.add("pg-scroll-column", "pg-route-inset");
-      const cleanup = piggyWebAPI.renderMePage(meScroll);
+      const cleanup = roamWebAPI.renderMePage(meScroll);
       if (typeof cleanup === "function") skinRouteCleanup = cleanup;
       mainEl.appendChild(meScroll);
       return;
@@ -15116,10 +15727,7 @@ function createPiggyShell(): PiggyShell & {
       skinRouteCleanup = null;
       try { dispose(); } catch (err) { console.error("[pig-roam] route cleanup failed", err); }
     }
-    for (const [key, dispose] of renderCleanups) {
-      renderCleanups.delete(key);
-      try { dispose(); } catch (err) { console.error("[pig-roam] view cleanup failed", key, err); }
-    }
+    for (const key of Array.from(renderCleanups.keys())) runRenderCleanup(key);
     mountedInspectorId = "";
     mountedFrameRevision = -1;
     mountedShellMode = "none";
@@ -15135,7 +15743,9 @@ function createPiggyShell(): PiggyShell & {
 
   function ensureBrandMarkAndHarnessNotice(chromeHost: HTMLElement, outer: HTMLElement) {
     // Guarantee PiG branding stays visible when a skin replaces chrome without placing renderBrandMark().
-    const hasBrand = Boolean(outer.querySelector('[data-pig-roam-brand="1"]'));
+    // The fallback holds a mark too, so it does not count as the skin's own.
+    const hasBrand = Array.from(outer.querySelectorAll('[data-pig-roam-brand="1"]'))
+      .some((mark) => !mark.closest('[data-pig-roam-brand-fallback="1"]'));
     const existingFallback = chromeHost.querySelector<HTMLElement>('[data-pig-roam-brand-fallback="1"]');
     if (!hasBrand && state.activeSkin) {
       if (!existingFallback) {
@@ -15516,9 +16126,11 @@ function createPiggyShell(): PiggyShell & {
     });
   }
 
-  const shell: PiggyShell & {
+  const shell: PiGRoamShell & {
     loadPluginFacet: (pluginName: string, digest: string, factory: any) => void;
     syncWebScripts: (set?: WebScriptSet | null) => Promise<void>;
+    checkWebScripts: () => Promise<void>;
+    lendPluginPlace: (el: HTMLElement, place: PluginPlace) => () => void;
     mount: (root: HTMLElement) => void;
   } = {
     hotReloadCount: 0,
@@ -15548,6 +16160,7 @@ function createPiggyShell(): PiggyShell & {
     setActiveSkin,
     renderBrandMark,
     getViews,
+    renderPluginViews,
     getState: () => state,
     setState,
     subscribe(fn) {
@@ -15556,14 +16169,15 @@ function createPiggyShell(): PiggyShell & {
     },
     apiFetch,
     fetchResponse,
-    t: piggyWebAPI.t,
-    getLocale: piggyWebAPI.getLocale,
+    t: roamWebAPI.t,
+    getLocale: roamWebAPI.getLocale,
     setLocale,
     applyPlugins,
     refreshData,
     refreshDurableConversations,
     selectDurableConversation,
     createDurableConversation,
+    ensureConversation,
     forkDurableConversation,
     renameSession,
     archiveSession,
@@ -15613,6 +16227,7 @@ function createPiggyShell(): PiggyShell & {
     saveConfigFile,
     sendPrompt,
     steerRun,
+    takeQueued,
     stopRun,
     getPendingRequests,
     respondApproval,
@@ -15637,6 +16252,8 @@ function createPiggyShell(): PiggyShell & {
     setThinkingLevel,
     loadPluginFacet,
     syncWebScripts,
+    checkWebScripts,
+    lendPluginPlace,
     mount(root: HTMLElement) {
       if (!rootEl) followHostGeometry();
       else if (rootEl !== root) {
@@ -15652,13 +16269,60 @@ function createPiggyShell(): PiggyShell & {
   return shell;
 }
 
-const shell = createPiggyShell();
+// The page's words in the person's language, by their English. The bundler is given the plugins with each of their words
+// that the catalogs know passed to roamWord; one they have no translation for stays English. The language is read before
+// the plugins load and kept for the whole page: changing it loads the page anew.
+const LANGUAGE_KEY = "pig-roam.locale";
+const LANGUAGE_SECTION_KEY = "pig-roam.locale.me";
+let pageLocale = "en";
+let pageWords = new Map<string, string>();
+const wordsFilled = (text: string, values: unknown[]) =>
+  values.length ? text.replace(/\{(\d)\}/g, (_, at) => String(values[Number(at)])) : text;
+(globalThis as any).roamWord = (words: string, ...values: unknown[]): string =>
+  wordsFilled(pageWords.get(words) ?? words, values);
+// Words the catalogs translate in more than one way, with the entry their plugin means.
+(globalThis as any).roamWordOf = (entry: string, words: string, ...values: unknown[]): string =>
+  wordsFilled(pageWords.get(entry) ?? words, values);
+
+function chosenLocale(preference: unknown): string {
+  return roamWebAPI.resolveUILocale(!preference || preference === "system" ? navigator.language : String(preference));
+}
+
+async function loadPageWords(): Promise<void> {
+  let chosen: string | null = null;
+  try { chosen = localStorage.getItem(LANGUAGE_KEY); } catch {}
+  if (!chosen || chosen === "en") return;
+  const res = await fetch("/api/i18n/page?locale=" + encodeURIComponent(chosen)).catch(() => undefined);
+  const answer = res?.ok ? await res.json().catch(() => undefined) : undefined;
+  if (!answer?.words) return;
+  pageLocale = chosen;
+  pageWords = new Map(Object.entries(answer.words as Record<string, string>));
+  document.documentElement.lang = chosen;
+}
+
+// Keeps the language for the next load, and loads the page again when it is not the one shown. Where nothing is kept, the
+// page would load forever, so it stays as it is.
+function followLocale(preference: unknown, section?: string) {
+  const chosen = chosenLocale(preference);
+  if (chosen === pageLocale) return;
+  try {
+    const failed = localStorage.getItem(LANGUAGE_KEY) === chosen;
+    localStorage.setItem(LANGUAGE_KEY, chosen);
+    if (localStorage.getItem(LANGUAGE_KEY) !== chosen || (failed && !section)) return;
+    if (section) sessionStorage.setItem(LANGUAGE_SECTION_KEY, section);
+  } catch {
+    return;
+  }
+  window.dispatchEvent(new CustomEvent("pig-roam:reload"));
+  window.location.reload();
+}
+
+const shell = createPiGRoamShell();
 (globalThis as any).__pigRoamShell = shell;
-(globalThis as any).__piggyShell = shell;
-(globalThis as any).__piggyWebAPI = piggyWebAPI;
+(globalThis as any).__roamWebAPI = roamWebAPI;
 
 // Register built-in Things views into the Things view registries (upstream apps/p4/plugins/things/views.ts, page-registries.ts).
-piggyWebAPI.registerWorkspaceView({
+roamWebAPI.registerWorkspaceView({
   view: "things.what",
   title: "What is here",
   area: "main",
@@ -15670,11 +16334,11 @@ piggyWebAPI.registerWorkspaceView({
     btn.className = "pg-btn-secondary";
     btn.dataset.thingsHostedWhat = props.workspace;
     btn.textContent = "What is here";
-    btn.onclick = () => piggyWebAPI.openManageDialog({ workspace: props.workspace, part: "what", triggerEl: btn });
+    btn.onclick = () => roamWebAPI.openManageDialog({ workspace: props.workspace, part: "what", triggerEl: btn });
     container.append(btn);
   },
 });
-piggyWebAPI.registerPersonView({
+roamWebAPI.registerPersonView({
   view: "things.person",
   title: "Person",
   area: "main",
@@ -15687,12 +16351,12 @@ piggyWebAPI.registerPersonView({
     btn.type = "button";
     btn.className = "pg-btn-secondary";
     btn.textContent = "Open person";
-    btn.onclick = () => { if (props.person) piggyWebAPI.openPersonViewSheet(props.workspace, props.person, btn); };
+    btn.onclick = () => { if (props.person) roamWebAPI.openPersonViewSheet(props.workspace, props.person, btn); };
     wrap.append(btn);
     container.append(wrap);
   },
 });
-piggyWebAPI.registerGroupView({
+roamWebAPI.registerGroupView({
   view: "things.group",
   title: "Group",
   area: "main",
@@ -15705,7 +16369,7 @@ piggyWebAPI.registerGroupView({
     btn.type = "button";
     btn.className = "pg-btn-secondary";
     btn.textContent = "Open group";
-    btn.onclick = () => { if (props.group) piggyWebAPI.openGroupViewSheet(props.workspace, props.group, btn); };
+    btn.onclick = () => { if (props.group) roamWebAPI.openGroupViewSheet(props.workspace, props.group, btn); };
     wrap.append(btn);
     container.append(wrap);
   },
@@ -15739,10 +16403,78 @@ function drainQueuedFacets() {
   }
 }
 
+const SIGN_IN_STORAGE_KEY = "p4.sign-in";
+const SIGN_IN_RETURN_KEY = "p4.sign-in.return";
+
+function isSameOriginURL(input: string): boolean {
+  try {
+    const resolved = new URL(input, window.location.href);
+    return resolved.origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function readSignInToken(): string {
+  try {
+    return (localStorage.getItem(SIGN_IN_STORAGE_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+let signInRedirectPending = false;
+/** Someone is signing out here: where they were is no address for who signs in next. */
+let signingOut = false;
+function signInFirst() {
+  try { localStorage.removeItem(SIGN_IN_STORAGE_KEY); } catch {}
+  if (signInRedirectPending) return;
+  if (window.location.pathname.startsWith("/_p4/sign-in/")) return;
+  signInRedirectPending = true;
+  try {
+    const back = window.location.pathname + window.location.search + window.location.hash;
+    if (!signingOut && back.startsWith("/") && !back.startsWith("//")) {
+      sessionStorage.setItem(SIGN_IN_RETURN_KEY, back);
+    }
+  } catch {}
+  window.location.replace("/_p4/sign-in/owner/");
+}
+
+/**
+ * Sends the sign-in with every request to PiG Roam itself, a plugin's or a skin's plain fetch too, and to no other
+ * origin.
+ */
+function signRequests() {
+  const send = globalThis.fetch;
+  const fetchResponse = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = input instanceof Request ? input.url : String(input);
+    const token = readSignInToken();
+    if (!token || !isSameOriginURL(url)) return send(input, init);
+    if (new URL(url, window.location.href).pathname === "/_p4/sign-out") {
+      signingOut = true;
+      try {
+        const answer = await signed(token, input, init);
+        signingOut = answer.ok || answer.status === 401;
+        return answer;
+      } catch (err) {
+        signingOut = false;
+        throw err;
+      }
+    }
+    return signed(token, input, init);
+  };
+  const signed = (token: string, input: RequestInfo | URL, init?: RequestInit) => {
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (!headers.has("Authorization")) headers.set("Authorization", "Bearer " + token);
+    return send(input, { ...init, headers });
+  };
+  globalThis.fetch = fetchResponse as typeof fetch;
+}
+
 async function boot() {
-  if (!piggyWebAPI.isNavigationAPISupported()) {
+  if (!roamWebAPI.isNavigationAPISupported()) {
     const root = document.getElementById("pig-roam-root") || document.body;
-    piggyWebAPI.renderTooOldNotice(root);
+    roamWebAPI.renderTooOldNotice(root);
     return;
   }
   // If returning from /_p4/sign-in/owner/ after redeeming a link, restore the original same-origin path.
@@ -15756,42 +16488,31 @@ async function boot() {
     }
   } catch {}
 
-  // On non-loopback hosts, verify session before mounting/fetching /api/* so an unsigned
-  // browser lands cleanly on the sign-in page with zero failed 401 API requests.
-  const host = (window.location.hostname || "").toLowerCase();
-  const isLoopback = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
-  if (!isLoopback) {
-    const tok = (() => { try { return (localStorage.getItem("p4.sign-in") || "").trim(); } catch { return ""; } })();
-    if (!tok) {
-      try {
-        const back = window.location.pathname + window.location.search + window.location.hash;
-        if (back.startsWith("/") && !back.startsWith("//")) sessionStorage.setItem("p4.sign-in.return", back);
-      } catch {}
-      window.location.replace("/_p4/sign-in/owner/");
-      return;
-    }
-    try {
-      const probe = await fetch("/_p4/signed-in", { headers: { "Authorization": "Bearer " + tok } });
-      if (!probe.ok) {
-        try { localStorage.removeItem("p4.sign-in"); } catch {}
-        window.location.replace("/_p4/sign-in/owner/");
-        return;
-      }
-    } catch {}
+  // Asked before anything mounts, so a browser that is not signed in goes to the sign-in page without a failed request.
+  // Any other trouble is the page's to show.
+  signRequests();
+  const probe = await fetch("/_p4/signed-in").catch(() => undefined);
+  if (probe?.status === 401) {
+    signInFirst();
+    return;
   }
 
+  if (probe?.headers?.get("X-Pig-Roam-Access") === "shared") shell.setState({ isOwner: false, canSend: false });
+  await loadPageWords();
   drainQueuedFacets();
   const root = document.getElementById("pig-roam-root") || document.body;
   shell.mount(root);
-  void shell.refreshData();
+  void shell.refreshData().then(() => {
+    // The language was changed on the person's own page, which opens again in it.
+    try {
+      const section = sessionStorage.getItem(LANGUAGE_SECTION_KEY);
+      sessionStorage.removeItem(LANGUAGE_SECTION_KEY);
+      if (section) window.dispatchEvent(new CustomEvent("pig-roam:me", { detail: { section } }));
+    } catch {}
+  });
   // Poll runtime status lightly so CLI "pig-roam apply" hot-reloads open browser tabs.
-  setInterval(() => {
-    void shell.apiFetch<any>("/api/runtime").then((rt) => {
-      if (rt?.webScripts) {
-        void shell.syncWebScripts(rt.webScripts);
-      }
-    }).catch(() => {});
-  }, 3000);
+  setInterval(() => { void shell.checkWebScripts(); }, 3000);
+  document.addEventListener("visibilitychange", () => { void shell.checkWebScripts(); });
 }
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", boot, { once: true });

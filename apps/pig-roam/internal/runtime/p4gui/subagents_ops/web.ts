@@ -41,10 +41,18 @@ export default defineFacet((host) => {
 
   const disposers: Array<() => void> = [];
   let requestedTab: OpsTab = "subagents";
+  /** Switches the tab of each workspace on screen. */
+  const openWorkspaces = new Set<(tab: OpsTab) => void>();
 
   const openConversation = (conversationId: string) => {
-    shell.setState?.({ activeDurableId: conversationId, activeRoute: "coding" });
-    void shell.selectDurableConversation?.(conversationId);
+    // Selecting names the conversation and marks it loading in one step; naming it first would show the messages
+    // still on screen as its own.
+    if (shell.selectDurableConversation) {
+      shell.setState?.({ activeRoute: "coding" });
+      void shell.selectDurableConversation(conversationId);
+    } else {
+      shell.setState?.({ activeDurableId: conversationId, activeRoute: "coding" });
+    }
   };
 
   const openThing = (target: { thing: string; workspace?: string }) => {
@@ -127,7 +135,9 @@ export default defineFacet((host) => {
     };
 
     paint();
+    openWorkspaces.add(showTab);
     return () => {
+      openWorkspaces.delete(showTab);
       bodyDispose?.();
       bodyDispose = null;
     };
@@ -300,6 +310,7 @@ export default defineFacet((host) => {
         run: () => {
           requestedTab = entry.tab;
           shell.setState?.({ activeRoute: "coding" });
+          for (const showTab of [...openWorkspaces]) showTab(entry.tab);
         },
       }),
     );

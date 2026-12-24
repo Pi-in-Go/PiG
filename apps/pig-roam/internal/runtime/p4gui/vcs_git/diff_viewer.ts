@@ -2,6 +2,7 @@
 // Supports file selector, hunk headers, added/removed/context lines, unified/split layout,
 // and word-level diff highlighting using <span> elements + textContent only.
 
+import type { CodeCells, DiffColors } from "./diff_colors.ts";
 import { vcsMessages } from "./messages.ts";
 import { type DiffRow, type ParsedPatch, parseMultiPatch, type PatchNote } from "./patch.ts";
 import { btn, el, replaceAll } from "./types.ts";
@@ -10,18 +11,21 @@ import { type Marks, wordChanges } from "./word_diff.ts";
 export type DiffLayout = "unified" | "split";
 
 export interface DiffViewerOptions {
+  readonly colors?: DiffColors;
   readonly files?: readonly string[];
   readonly selectedFile?: string;
   readonly diffText: string;
   readonly wordHighlight?: boolean;
   readonly layout?: DiffLayout;
   readonly error?: string;
+  /** The diff of the picked file is on its way: `diffText` is of another one, and isn't shown. */
+  readonly loading?: boolean;
   readonly onSelectFile?: (file: string) => void;
   readonly onToggleWordHighlight?: (enabled: boolean) => void;
   readonly onChangeLayout?: (layout: DiffLayout) => void;
 }
 
-function appendHighlightedText(target: HTMLElement, text: string, marks: Marks | undefined, change: "add" | "remove" | "same"): void {
+export function appendHighlightedText(target: HTMLElement, text: string, marks: Marks | undefined, change: "add" | "remove" | "same"): void {
   if (!marks || marks.length === 0 || change === "same") {
     target.appendChild(document.createTextNode(text));
     return;
@@ -65,7 +69,7 @@ type SplitPair =
   | { readonly kind: "hunk"; readonly rowIndex: number }
   | { readonly kind: "pair"; readonly left?: number; readonly right?: number };
 
-function buildSplitRows(rows: readonly DiffRow[]): SplitPair[] {
+export function buildSplitRows(rows: readonly DiffRow[]): SplitPair[] {
   const out: SplitPair[] = [];
   for (let i = 0; i < rows.length; ) {
     const row = rows[i]!;
@@ -105,7 +109,13 @@ function buildSplitRows(rows: readonly DiffRow[]): SplitPair[] {
   return out;
 }
 
-function renderUnifiedSection(patch: ParsedPatch, showWordMarks: boolean): HTMLElement {
+function changeSign(change: "same" | "add" | "remove"): HTMLElement {
+  const sign = el("span", "gvg-diff-sign", change === "add" ? "+" : change === "remove" ? "-" : " ");
+  sign.setAttribute("aria-hidden", "true");
+  return sign;
+}
+
+function renderUnifiedSection(patch: ParsedPatch, showWordMarks: boolean, cells: CodeCells): HTMLElement {
   const body = el("div", "gvg-diff-body");
   body.setAttribute("data-gvg-diff-layout", "unified");
   const marks = showWordMarks ? wordChanges(patch.rows) : new Map<number, Marks>();
@@ -129,8 +139,10 @@ function renderUnifiedSection(patch: ParsedPatch, showWordMarks: boolean): HTMLE
 
     const oldNum = el("span", "gvg-diff-ln", row.old !== undefined ? String(row.old) : "");
     const newNum = el("span", "gvg-diff-ln", row.new !== undefined ? String(row.new) : "");
-    const sign = el("span", "gvg-diff-sign", row.change === "add" ? "+" : row.change === "remove" ? "-" : " ");
+    const sign = changeSign(row.change);
     const code = el("span", "gvg-diff-code");
+    if (row.change === "remove") cells.old[row.oldIndex!] = code;
+    else cells.new[row.newIndex!] = code;
     appendHighlightedText(code, row.text, marks.get(i), row.change);
     if (row.noNewline) {
       const eof = el("span", "gvg-diff-eof", ` (${vcsMessages.noNewline})`);
@@ -147,6 +159,7 @@ function renderSplitCell(
   rowIndex: number | undefined,
   side: "old" | "new",
   marks: ReadonlyMap<number, Marks>,
+  cells: CodeCells,
 ): HTMLElement {
   if (!row || row.kind !== "line" || rowIndex === undefined) {
     const empty = el("div", "gvg-split-cell gvg-diff-empty");
@@ -167,11 +180,12 @@ function renderSplitCell(
   if (row.noNewline) {
     code.appendChild(el("span", "gvg-diff-eof", ` (${vcsMessages.noNewline})`));
   }
-  cell.append(num, code);
+  cells[side][side === "old" ? row.oldIndex! : row.newIndex!] = code;
+  cell.append(num, changeSign(row.change), code);
   return cell;
 }
 
-function renderSplitSection(patch: ParsedPatch, showWordMarks: boolean): HTMLElement {
+function renderSplitSection(patch: ParsedPatch, showWordMarks: boolean, cells: CodeCells): HTMLElement {
   const body = el("div", "gvg-diff-body");
   body.setAttribute("data-gvg-diff-layout", "split");
   const marks = showWordMarks ? wordChanges(patch.rows) : new Map<number, Marks>();
@@ -191,8 +205,8 @@ function renderSplitSection(patch: ParsedPatch, showWordMarks: boolean): HTMLEle
     const leftRow = item.left !== undefined ? patch.rows[item.left] : undefined;
     const rightRow = item.right !== undefined ? patch.rows[item.right] : undefined;
     splitRow.append(
-      renderSplitCell(leftRow, item.left, "old", marks),
-      renderSplitCell(rightRow, item.right, "new", marks),
+      renderSplitCell(leftRow, item.left, "old", marks, cells),
+      renderSplitCell(rightRow, item.right, "new", marks, cells),
     );
     body.appendChild(splitRow);
   }
@@ -203,6 +217,16 @@ function renderSplitSection(patch: ParsedPatch, showWordMarks: boolean): HTMLEle
 export function renderDiffViewer(container: HTMLElement, opts: DiffViewerOptions): void {
   const showWordMarks = opts.wordHighlight !== false;
   const layout: DiffLayout = opts.layout === "split" ? "split" : "unified";
+  const active = document.activeElement;
+  const focus = active && container.contains(active) ? active : null;
+  const show = () => {
+    replaceAll(container, wrap);
+    if (!focus) return;
+    const button = focus.getAttribute("data-gvg-layout-btn");
+    const selector = button ? `[data-gvg-layout-btn="${button}"]`
+      : focus.hasAttribute("data-gvg-word-toggle") ? "[data-gvg-word-toggle]" : "[data-gvg-diff-select]";
+    wrap.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  };
   const wrap = el("div", "gvg-diff-viewer");
   wrap.setAttribute("data-gvg-diff-viewer", "true");
 
@@ -236,12 +260,14 @@ export function renderDiffViewer(container: HTMLElement, opts: DiffViewerOptions
       () => opts.onChangeLayout?.("unified"),
     );
     unifiedBtn.setAttribute("data-gvg-layout-btn", "unified");
+    unifiedBtn.setAttribute("aria-pressed", String(layout === "unified"));
     const splitBtn = btn(
       vcsMessages.split,
       layout === "split" ? "gvg-btn gvg-btn-active" : "gvg-btn",
       () => opts.onChangeLayout?.("split"),
     );
     splitBtn.setAttribute("data-gvg-layout-btn", "split");
+    splitBtn.setAttribute("aria-pressed", String(layout === "split"));
     toolbar.append(unifiedBtn, splitBtn);
   }
 
@@ -264,14 +290,22 @@ export function renderDiffViewer(container: HTMLElement, opts: DiffViewerOptions
     const alert = el("div", "gvg-error", opts.error);
     alert.setAttribute("role", "alert");
     wrap.appendChild(alert);
-    replaceAll(container, wrap);
+    show();
+    return;
+  }
+
+  if (opts.loading) {
+    const waiting = el("p", "gvg-muted", vcsMessages.loading);
+    waiting.setAttribute("role", "status");
+    wrap.appendChild(waiting);
+    show();
     return;
   }
 
   const patches = parseMultiPatch(opts.diffText);
   if (patches.length === 0) {
     wrap.appendChild(el("p", "gvg-muted", vcsMessages.noDiff));
-    replaceAll(container, wrap);
+    show();
     return;
   }
 
@@ -293,13 +327,15 @@ export function renderDiffViewer(container: HTMLElement, opts: DiffViewerOptions
       card.appendChild(el("p", "gvg-muted", vcsMessages.binaryFile));
     } else if (patch.rows.length === 0) {
       card.appendChild(el("p", "gvg-muted", vcsMessages.noTextChange));
-    } else if (layout === "split") {
-      card.appendChild(renderSplitSection(patch, showWordMarks));
     } else {
-      card.appendChild(renderUnifiedSection(patch, showWordMarks));
+      const cells: CodeCells = { old: [], new: [] };
+      const section = layout === "split" ? renderSplitSection : renderUnifiedSection;
+      const body = section(patch, showWordMarks, cells);
+      card.appendChild(body);
+      opts.colors?.show(body, patch.path || opts.selectedFile || "", patch, cells);
     }
     wrap.appendChild(card);
   }
 
-  replaceAll(container, wrap);
+  show();
 }

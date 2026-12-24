@@ -21,6 +21,12 @@ export function setBoolAttr(node: HTMLElement, name: string, present: boolean): 
   else node.removeAttribute(name);
 }
 
+/** Whether `node` is `root` or inside it. */
+export function isWithin(root: Node | null | undefined, node: Node | null | undefined): boolean {
+  for (let at = node; at; at = at.parentNode) if (at === root) return true;
+  return false;
+}
+
 export function clearEl(node: HTMLElement): void {
   if (typeof node.replaceChildren === "function") {
     node.replaceChildren();
@@ -29,21 +35,43 @@ export function clearEl(node: HTMLElement): void {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
 
+const ICONS = {
+  add: "M12 5v14M5 12h14",
+  close: "m6 6 12 12M18 6 6 18",
+  terminal: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM3 7.5h18M7 11l2.5 2.5L7 16m5 0h5",
+};
+
+export type Icon = keyof typeof ICONS;
+
+export function createIcon(name: Icon): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
 export function createGlyph(symbol: string, className?: string): HTMLSpanElement {
   const span = el("span", className, { "aria-hidden": "true" });
   span.textContent = symbol;
   return span;
 }
 
+/** Below 48rem of the window, as upstream's narrow viewport. */
+const NARROW = "(width < 48rem)";
+
 export function isNarrowViewport(): boolean {
-  if (typeof globalThis.matchMedia === "function") {
-    try {
-      return globalThis.matchMedia("(max-width: 640px)").matches;
-    } catch {
-      return false;
-    }
-  }
-  return false;
+  return globalThis.matchMedia?.(NARROW).matches ?? false;
+}
+
+/** Calls `changed` when the window crosses 48rem, until the function it returns is called. */
+export function followNarrowViewport(changed: () => void): () => void {
+  const list = globalThis.matchMedia?.(NARROW);
+  list?.addEventListener?.("change", changed);
+  return () => list?.removeEventListener?.("change", changed);
 }
 
 export function isTouchScreen(): boolean {

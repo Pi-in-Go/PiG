@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 // Share the isolated workspace and browser process with the workbench suite.
-export async function terminalE2E(cdp, baseUrl, workDir) {
+export async function terminalE2E(cdp, baseUrl, workDir, api) {
   const page = expression => cdp.evaluateInPage(expression);
   async function until(expression) {
     const result = await page(`(async () => {
@@ -76,7 +76,7 @@ export async function terminalE2E(cdp, baseUrl, workDir) {
   await until(`terminalList.childElementCount === 1 && location.hash === ${JSON.stringify(first)}`);
   await click('#terminalKill');
   await until(`terminalList.childElementCount === 0 && !terminalRows.childElementCount`);
-  const response = await fetch(baseUrl + '/api/terminals');
+  const response = await api('/api/terminals');
   assert.equal((await response.json()).count, 0);
   console.log('TERMINAL_E2E_OK', JSON.stringify(geometry));
 }

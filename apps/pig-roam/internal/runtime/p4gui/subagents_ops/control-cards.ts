@@ -7,6 +7,7 @@ import {
   clearEl,
   type ControlPluginsSnapshot,
   type ControlToolsMeta,
+  createFocusKeeper,
   el,
   isAuthDenied,
   replaceAll,
@@ -109,13 +110,19 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
   let snapshot: ControlPluginsSnapshot | null = null;
   let toolsMeta: ControlToolsMeta | null = null;
   let applying = false;
+  let restarting = false;
   let statusMsg = "";
   let errorMsg = "";
   let authDenied = false;
   let disposed = false;
+  let refreshVersion = 0;
+  const keepFocus = createFocusKeeper(root);
 
   const paint = () => {
-    if (disposed) return;
+    if (!disposed) keepFocus(draw);
+  };
+
+  const draw = () => {
 
     const heading = el("h3", "pso-heading");
     heading.textContent = CONTROL_MESSAGES.plugin;
@@ -130,7 +137,7 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
       CONTROL_MESSAGES.restartButton,
       "pso-btn pso-btn-ghost",
       () => void requestRestart(),
-      { disabled: authDenied, "data-control-restart": "" },
+      { disabled: restarting || authDenied, "data-control-restart": "" },
     );
     const refreshBtn = btn(CONTROL_MESSAGES.refresh, "pso-btn pso-btn-ghost", () => void refresh(), {
       "data-control-refresh": "",
@@ -148,7 +155,8 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
 
     const dirtyCount = snapshot?.marks?.dirty?.length ?? 0;
     const installCount = snapshot?.marks?.install?.length ?? 0;
-    const failCount = snapshot?.failures?.length ?? 0;
+    const failed = (snapshot?.failures ?? []).flatMap((host) => host.failed ?? []);
+    const failCount = failed.length;
     const probCount = snapshot?.problems?.length ?? 0;
 
     const makeStat = (label: string, val: number, attr: string) => {
@@ -186,11 +194,11 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
         }
         detailNodes.push(ul);
       }
-      if (snapshot.failures?.length) {
+      if (failed.length) {
         const ul = el("ul", "pso-rows pso-error-list");
-        for (const f of snapshot.failures) {
+        for (const f of failed) {
           const li = el("li", "pso-row");
-          li.textContent = `${f.plugin || "plugin"}: ${f.error || f.message || "failed"}`;
+          li.textContent = `${f.plugin}: ${f.lines?.[0] || "failed"}`;
           ul.appendChild(li);
         }
         detailNodes.push(ul);
@@ -216,13 +224,14 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
   };
 
   const refresh = async () => {
+    const version = ++refreshVersion;
     errorMsg = "";
     authDenied = false;
     const [snapRes, metaRes] = await Promise.allSettled([
       fetchControlPlugins(shell),
       fetchControlToolsMeta(shell),
     ]);
-    if (disposed) return;
+    if (disposed || version !== refreshVersion) return;
     if (snapRes.status === "fulfilled") {
       snapshot = snapRes.value;
     } else {
@@ -278,13 +287,14 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
   };
 
   const requestRestart = async () => {
-    if (authDenied) return;
+    if (restarting || authDenied) return;
+    restarting = true;
     errorMsg = "";
+    paint();
     try {
       await requestServerStop(shell);
       if (disposed) return;
       statusMsg = CONTROL_MESSAGES.restartRequested;
-      paint();
     } catch (err) {
       if (disposed) return;
       if (isAuthDenied(err)) {
@@ -294,6 +304,8 @@ export function createControlPanel(shell: ShellLike): ControlPanelHandle {
         statusMsg = "";
       }
       errorMsg = err instanceof Error ? err.message : String(err);
+    } finally {
+      restarting = false;
       paint();
     }
   };

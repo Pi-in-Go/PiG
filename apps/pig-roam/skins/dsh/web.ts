@@ -12,7 +12,7 @@ import {
   registerPaletteAction,
   registerShortcutHelp,
   registerSkin,
-  type PiggyShell,
+  type PiGRoamShell,
   type ViewContext,
 } from "@pig-roam/app/v1/web";
 import { renderConversation } from "./conversation";
@@ -23,11 +23,11 @@ import {
   renderShortcutsModal,
 } from "./panels";
 import { renderSidebar } from "./sidebar";
-import { DshStore } from "./state";
+import { DshStore, eachFrame } from "./state";
 import { DSH_CSS } from "./styles";
 import { disposeAllTerminals } from "./terminal";
 import { DSH_DARK_TOKENS, DSH_LIGHT_TOKENS, HARNESS_ID, SKIN_ID } from "./tokens";
-function buildFontFaceCss(shell: PiggyShell): string {
+function buildFontFaceCss(shell: PiGRoamShell): string {
   const url = (file: string) =>
     typeof shell.pluginAssetUrl === "function"
       ? shell.pluginAssetUrl("@pig-roam/skin-dsh", file)
@@ -84,7 +84,7 @@ function attachColumnResize(
 }
 
 function renderShell(el: HTMLElement, ctx: ViewContext, store: DshStore): () => void {
-  const shell: PiggyShell = ctx.shell;
+  const shell: PiGRoamShell = ctx.shell;
   let lastViewportBucket = "";
 
   const computeBucket = (vw: number): "drawer" | "rail" | "wide" => {
@@ -93,7 +93,9 @@ function renderShell(el: HTMLElement, ctx: ViewContext, store: DshStore): () => 
     return "wide";
   };
 
+  const titleBefore = document.title;
   const paint = () => {
+    frame.cancel();
     const shellState = shell.getState();
     const ui = store.get();
     syncBodyThemeAttr(shellState.theme);
@@ -200,7 +202,8 @@ function renderShell(el: HTMLElement, ctx: ViewContext, store: DshStore): () => 
     el.appendChild(root);
   };
 
-  const unsubShell = shell.subscribe(paint);
+  const frame = eachFrame(paint);
+  const unsubShell = shell.subscribe(frame.request);
   const unsubStore = store.subscribe(paint);
 
   if (typeof shell.listTerminals === "function") {
@@ -285,12 +288,14 @@ function renderShell(el: HTMLElement, ctx: ViewContext, store: DshStore): () => 
   return () => {
     unsubShell();
     unsubStore();
+    frame.cancel();
     disposeAllTerminals(shell);
     window.removeEventListener("resize", onResize);
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("pig-roam:interactive-request", onInteractiveEvent);
     window.removeEventListener("pig-roam:interactive-resolved", onInteractiveEvent);
     document.body.removeAttribute("data-ds-dark-theme");
+    document.title = titleBefore;
   };
 }
 

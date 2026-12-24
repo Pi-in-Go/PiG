@@ -247,7 +247,11 @@ func TestShellBatch27RoutesAndSecurityGuards(t *testing.T) {
 		t.Fatalf("expected github disabled after toggle, got %v", mcpAfter)
 	}
 
-	// 2. Skills list.
+	// 2. Skills list: the folder's own only when it is trusted, as the agent loads them.
+	if _, out := doSameOriginJSON(t, ts, http.MethodGet, "/api/skills", nil); out["count"] != 1.0 || out["projectTrusted"] != false {
+		t.Fatalf("a folder that is not trusted offers its skills: %v", out)
+	}
+	trustFolder(t, srv, workDir)
 	code, skillsOut := doSameOriginJSON(t, ts, http.MethodGet, "/api/skills", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/skills = %d: %v", code, skillsOut)
@@ -297,8 +301,10 @@ func TestShellBatch27RoutesAndSecurityGuards(t *testing.T) {
 	if code != http.StatusAccepted || schRun["ok"] != true {
 		t.Fatalf("POST /api/schedules/%s/run = %d: %v", schedID, code, schRun)
 	}
-	// Wait briefly for the fake pig run to settle.
-	time.Sleep(150 * time.Millisecond)
+	// The run is listed once its agent has started, which the answer does not wait for.
+	for deadline := time.Now().Add(10 * time.Second); len(srv.runner.ListRuns()) == 0 && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+	}
 
 	code, runsOut := doSameOriginJSON(t, ts, http.MethodGet, "/api/runs", nil)
 	if code != http.StatusOK {

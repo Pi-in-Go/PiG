@@ -131,15 +131,17 @@ export function PersonActs({
   const wrap = el("div", { className: "pt-sheet-rows" });
   const manage = !row.owner && canManage;
 
-  const actions: HTMLLIElement[] = [
-    ValueRow({
+  const actions: HTMLLIElement[] = [];
+  if (row.local !== undefined && !row.owner && canManage) {
+    actions.push(ValueRow({ label: "Membership", value: row.local ? "Added here" : "From above" }));
+  }
+  if (signIns) {
+    actions.push(ValueRow({
       label: "Sign-ins",
-      value: signIns
-        ? `${signIns.count === 1 ? "1 sign-in" : `${signIns.count} sign-ins`} · last used ${formatShortTime(signIns.lastUsedAt)}`
-        : "Not signed in",
-      data: { "data-things-person-sign-ins": String(signIns?.count ?? 0) },
-    }),
-  ];
+      value: `${signIns.count === 1 ? "1 sign-in" : `${signIns.count} sign-ins`} · last used ${formatShortTime(signIns.lastUsedAt)}`,
+      data: { "data-things-person-sign-ins": String(signIns.count) },
+    }));
+  }
 
   if (manage && signIns && onEndSignIns) {
     actions.push(
@@ -172,16 +174,18 @@ export function PersonActs({
     );
   }
 
-  if (manage && onRemovePerson) {
+  if (manage && onRemovePerson && row.local !== false) {
     actions.push(
       ActionRow({
-        label: "Remove from this PiG Roam…",
+        label: row.local ? "Remove from this place…" : "Remove from this PiG Roam…",
         danger: true,
         data: { "data-things-person-remove": row.person },
         onChoose: () => {
           openConfirmSheet({
-            title: `Remove ${row.name} from this PiG Roam?`,
-            text: `${row.name}'s roles and group memberships go, their open invite links are revoked and their sign-ins end.`,
+            title: `Remove ${row.name} from ${row.local ? "this place" : "this PiG Roam"}?`,
+            text: row.local
+              ? "Removes their direct membership here. They may still have access through a group or a parent place."
+              : `${row.name}'s roles and group memberships go, their open invite links are revoked and their sign-ins end.`,
             act: "Remove",
             danger: true,
             mount,
@@ -201,8 +205,10 @@ export function PersonActs({
 
 export function PersonManageRows(props: PersonManageProps & { piWorkspace?: WorkspaceId }): HTMLElement {
   const wrap = el("div", { className: "pt-sheet-rows", data: { "data-things-person-manage": props.row.person } });
-  wrap.appendChild(RowHeading("Roles"));
-  wrap.appendChild(PersonRoles(props));
+  if (props.row.local === undefined || props.row.roles.length) {
+    wrap.appendChild(RowHeading("Roles"));
+    wrap.appendChild(PersonRoles(props));
+  }
   const groups = PersonGroups({
     row: props.row,
     piWorkspace: props.piWorkspace,
@@ -282,9 +288,9 @@ export function openAllPeopleSheet({
   readonly onClose: () => void;
 }): SheetHandle {
   const sorted = [...rows].sort(compareNames);
-  const children: Node[] = [RowNote({ text: "Everyone in this PiG Roam, with where they have a role" })];
+  const children: Node[] = [RowNote({ text: "People visible in this place" })];
   if (sorted.length === 0) {
-    children.push(RowNote({ text: "Nobody but the owners yet." }));
+    children.push(RowNote({ text: "No people to show here." }));
   } else {
     children.push(
       RowList({
@@ -295,14 +301,14 @@ export function openAllPeopleSheet({
           const rolesSummary = each.owner
             ? "Owner"
             : !first
-              ? "No roles"
+              ? "Member"
               : each.roles.length === 1
                 ? `${rungLabel(first.role)} in ${first.place}`
                 : `${rungLabel(first.role)} in ${first.place} · +${each.roles.length - 1}`;
-          const signSummary = si ? (si.count === 1 ? "1 sign-in" : `${si.count} sign-ins`) : "Not signed in";
+          const signSummary = si ? (si.count === 1 ? "1 sign-in" : `${si.count} sign-ins`) : "";
           return ValueRow({
             icon: makeAvatar(each.name, "person"),
-            label: renderLines(each.name, `${rolesSummary} · ${signSummary}`),
+            label: renderLines(each.name, signSummary ? `${rolesSummary} · ${signSummary}` : rolesSummary),
             data: { "data-things-all-person": each.person },
             onChoose: () => {
               openRowSheet({
@@ -351,7 +357,7 @@ export function AllGroupsRow({
     data: { "data-things-all-groups-open": "" },
     onChoose: () => {
       const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name));
-      const children: Node[] = [RowNote({ text: "Every group in this PiG Roam, with the place that manages it" })];
+      const children: Node[] = [RowNote({ text: "Groups visible in this place" })];
       if (sorted.length === 0) {
         children.push(RowNote({ text: "No groups yet. A place's Share makes one." }));
       } else {
@@ -372,7 +378,7 @@ export function AllGroupsRow({
           })
         );
       }
-      openSheetFrame({ title: "All groups", onClose: () => {}, mount, children });
+      openSheetFrame({ title: "All groups", onClose: () => {}, mount, children: [el("div", { className: "pt-sheet-rows", data: { "data-things-groups-sheet": "" } }, ...children)] });
     },
   });
 }
@@ -408,7 +414,7 @@ export function AllLinksRow({
         }))
         .sort((a, b) => a.place.localeCompare(b.place));
 
-      const children: Node[] = [RowNote({ text: "Every open invite link in this PiG Roam, by place" })];
+      const children: Node[] = [RowNote({ text: "Open invite links by place" })];
       if (places.length === 0) {
         children.push(RowNote({ text: "No open invite links." }));
       } else {

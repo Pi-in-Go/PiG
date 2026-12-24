@@ -30,8 +30,10 @@ def extract(archive: Path, version: str, dest: Path) -> None:
     required = {*BINARIES, "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"}
     if GOOS == "windows":
         required.add("PiGRoamSetup.exe")
+    if GOOS == "linux":
+        required |= {"pig-roam.desktop", "pig-roam.png"}
     if GOOS == "darwin":
-        required.add("PiGRoam.app/Contents/Info.plist")
+        required.add("PiG Roam.app/Contents/Info.plist")
     files = set()
     app_executable = False
     # Never use an archive-supplied path as a destination. Copy only the two
@@ -62,7 +64,7 @@ def extract(archive: Path, version: str, dest: Path) -> None:
             files.add(relative)
             if relative in required and not size:
                 raise SystemExit(f"Empty archive file: {relative}")
-            if relative.startswith("PiGRoam.app/Contents/MacOS/") and size and mode & stat.S_IXUSR:
+            if relative.startswith("PiG Roam.app/Contents/MacOS/") and size and mode & stat.S_IXUSR:
                 app_executable = True
             if relative not in BINARIES:
                 continue
@@ -75,7 +77,7 @@ def extract(archive: Path, version: str, dest: Path) -> None:
     if missing := required - files:
         raise SystemExit(f"Missing archive files: {', '.join(sorted(missing))}")
     if GOOS == "darwin" and not app_executable:
-        raise SystemExit("Missing PiGRoam.app executable")
+        raise SystemExit("Missing PiG Roam.app executable")
 
 
 def wait_for_port(server: subprocess.Popen, metadata: Path) -> int:

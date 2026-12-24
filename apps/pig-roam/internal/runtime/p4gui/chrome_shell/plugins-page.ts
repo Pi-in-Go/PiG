@@ -43,8 +43,31 @@ function pluginIdOf(row: PluginRowInfo): string {
   return row.plugin || row.name || "";
 }
 
-function inWords(raw: string): string {
+/** The page's own parts, whose package names say which sources they hold and not what a person sees. */
+const PAGE_PARTS: Record<string, string> = {
+  "gui-agent-to-agent": "Agent to agent",
+  "gui-auth-providers": "Providers and sign-ins",
+  "gui-chrome-shell": "Window and menus",
+  "gui-coding": "Coding page",
+  "gui-commands-search": "Commands and search",
+  "gui-debug-context": "Context and debugging",
+  "gui-docs-canvas": "Docs and canvas",
+  "gui-files-prompt": "Files and prompt",
+  "gui-mcp-ssh-backup": "MCP, SSH and backup",
+  "gui-onboarding": "Onboarding",
+  "gui-ports-addr": "Ports and public address",
+  "gui-sessions-notes-tools": "Sessions, notes and tools",
+  "gui-subagents-ops": "Agents and machines",
+  "gui-terminals-ui": "Terminals",
+  "gui-things": "Things page",
+  "gui-transcript": "Chat page",
+  "gui-vcs-git": "Git changes",
+  "export-md": "Export Markdown",
+};
+
+export function inWords(raw: string): string {
   const seg = raw.split("/").filter(Boolean).pop() ?? raw;
+  if (Object.hasOwn(PAGE_PARTS, seg)) return PAGE_PARTS[seg]!;
   const words = seg.replaceAll("-", " ");
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : raw;
 }

@@ -64,6 +64,61 @@ export interface WorktreesResult {
   readonly worktrees: readonly WorktreeInfo[];
 }
 
+/** One entry of a stack: a commit, or the working copy. `at` is in epoch milliseconds. */
+export interface Revision {
+  readonly revision: string;
+  readonly kind: "commit" | "working";
+  readonly short: string;
+  readonly title: string;
+  readonly author: string;
+  readonly at: number;
+}
+
+/** A branch's revisions, newest first, back to where it left its base (`null`: none found). */
+export interface Stack {
+  readonly root: string;
+  readonly branch: string;
+  readonly base: { readonly name: string; readonly revision: string } | null;
+  readonly revisions: readonly Revision[];
+  readonly cut: boolean;
+}
+
+export interface RepositoryRead {
+  readonly kind: "none" | "repository";
+  readonly cwd: string;
+  readonly stamp: string;
+  readonly stack?: Stack;
+}
+
+/** The changes from `from` to `to`, both entries of a stack and both included. */
+export interface VcsRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+export type FileStatus = "added" | "modified" | "deleted" | "renamed" | "copied" | "typechange";
+
+export interface ChangedFile {
+  readonly path: string;
+  readonly previous?: string;
+  readonly status: FileStatus;
+  readonly additions: number;
+  readonly deletions: number;
+  readonly binary: boolean;
+}
+
+/** A range's files, and the new folders of many files standing for theirs. */
+export interface ChangedFiles {
+  readonly files: readonly ChangedFile[];
+  readonly folders: readonly { readonly path: string; readonly files: number }[];
+  readonly cut: boolean;
+}
+
+export interface FilePatch {
+  readonly text: string;
+  readonly cut: boolean;
+}
+
 export interface GroupedStatusFiles {
   readonly staged: readonly GitStatusFile[];
   readonly unstaged: readonly GitStatusFile[];
@@ -188,11 +243,24 @@ export function btn(
   return button;
 }
 
-/** Replaces all child nodes of parent without touching markup strings. */
+/**
+ * Makes `children` the child nodes of parent without touching markup strings. A node already in its place stays there,
+ * its focus and scroll with it.
+ */
 export function replaceAll(parent: HTMLElement, ...children: Array<Node | null | undefined | false>): void {
   const nodes: Node[] = [];
   for (const ch of children) {
     if (ch) nodes.push(ch);
+  }
+  const now = Array.from(parent.childNodes);
+  if (now.length === nodes.length && now.every((n, i) => n === nodes[i])) return;
+  const wanted = new Set(nodes);
+  if (typeof parent.insertBefore === "function" && now.some((n) => wanted.has(n))) {
+    for (const n of now) if (!wanted.has(n)) parent.removeChild(n);
+    nodes.forEach((n, i) => {
+      if (parent.childNodes[i] !== n) parent.insertBefore(n, parent.childNodes[i] ?? null);
+    });
+    return;
   }
   if (typeof parent.replaceChildren === "function") {
     parent.replaceChildren(...nodes);

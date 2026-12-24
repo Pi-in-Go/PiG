@@ -147,11 +147,15 @@ function renderHereShareSheet(
       text: MSG.createInvite,
     });
     inviteBtn.addEventListener("click", async () => {
+      if (inviteBtn.disabled) return;
+      inviteBtn.disabled = true;
       try {
         const res = await shell.createRemoteInvite?.({ workspace: session, role: "member" });
         status.textContent = res?.url ? `Invite created: ${res.url}` : "Invite created.";
       } catch (err: any) {
         status.textContent = String(err?.message || err || "Invite failed.");
+      } finally {
+        inviteBtn.disabled = false;
       }
     });
     panel.append(head, list, status);

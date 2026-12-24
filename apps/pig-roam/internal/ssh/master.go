@@ -217,9 +217,10 @@ func checkMaster(ctx context.Context, target PiEnvTarget, controlPath string) er
 	}
 	args := append([]string{"-O", "check"}, base...)
 	cmd := exec.CommandContext(ctx, sshBin, args...)
+	cmd.WaitDelay = pipeGrace
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		diag := strings.TrimSpace(stderr.String())
 		if diag == "" {
 			var ee *exec.ExitError

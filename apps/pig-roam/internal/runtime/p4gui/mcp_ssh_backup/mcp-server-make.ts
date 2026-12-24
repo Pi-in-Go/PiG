@@ -11,7 +11,7 @@ import {
   transportToConfigSnippet,
 } from "./mcp-transport.ts";
 import { renderTransportFields } from "./mcp-transport-fields.ts";
-import { btn, copyTextSafe, el, inputEl, replaceAll } from "./types.ts";
+import { btn, el, inputEl, replaceAll } from "./types.ts";
 
 export type McpMakeState =
   | { readonly kind: "ready"; readonly name: string; readonly transport: McpTransport }
@@ -92,10 +92,15 @@ export function renderMcpServerMake(container: HTMLElement, opts: McpServerMakeO
   const copyBtn = btn(
     mcpMessages.copyJson,
     "pmsb-btn",
-    () => {
-      if (!snippetText) return;
-      copyTextSafe(snippetText);
-      copyBtn.textContent = mcpMessages.copied;
+    async () => {
+      const text = snippetText;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        if (text === snippetText) copyBtn.textContent = mcpMessages.copied;
+      } catch {
+        if (text === snippetText) copyBtn.textContent = "Clipboard unavailable. Copy the snippet below.";
+      }
     },
     { attrs: { "data-mcp-copy-json": "" } },
   );
@@ -145,6 +150,13 @@ export function renderMcpServerMake(container: HTMLElement, opts: McpServerMakeO
     }
   };
 
+  const draftChanged = () => {
+    snippetText = "";
+    statusMsg = "";
+    statusIsError = false;
+    updateStatus();
+  };
+
   const paintFields = () => {
     renderTransportFields(fieldsHost, {
       value: draft,
@@ -152,10 +164,8 @@ export function renderMcpServerMake(container: HTMLElement, opts: McpServerMakeO
       onChange: (next) => {
         const kindChanged = next.kind !== draft.kind;
         draft = next;
-        statusMsg = "";
-        statusIsError = false;
         if (kindChanged) paintFields();
-        updateStatus();
+        draftChanged();
       },
     });
   };
@@ -163,7 +173,7 @@ export function renderMcpServerMake(container: HTMLElement, opts: McpServerMakeO
   nameInput.addEventListener("input", () => {
     nameEdited = true;
     customName = nameInput.value;
-    updateStatus();
+    draftChanged();
   });
 
   paintFields();

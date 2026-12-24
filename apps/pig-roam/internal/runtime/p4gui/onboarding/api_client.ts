@@ -54,65 +54,128 @@ function fromSettled<T>(settled: PromiseSettledResult<T>): EndpointResult<T> {
   return wrapFailure<T>(settled.reason);
 }
 
-export interface HomeProject {
-  id: string;
-  name: string;
-  folder: string;
+export interface HomePerson {
+  readonly kind: string;
+  readonly person?: string;
+  readonly owner?: boolean;
+  readonly name?: string;
 }
 
-export interface HomeThing {
-  id: string;
-  name: string;
-  kind: string;
-  route?: string;
+type Inaccessible = { kind: "refused" | "unavailable"; status?: number };
+type Visitor = { kind: "owner" | "guest"; me: HomePerson } | Inaccessible;
+
+function inaccessible(error: unknown): Inaccessible {
+  return isAuthRefusal(error)
+    ? { kind: "refused", status: httpStatusOf(error) }
+    : { kind: "unavailable" };
 }
 
-interface HomeMetadata {
-  homeApp?: string;
-  homePath?: string;
-  homeApi?: string;
+// MeInfo omits owner for non-owners. Do not probe an owner API to find out who is signed in.
+export async function visitor(shell: Pick<ShellLike, "apiFetch">, signal: AbortSignal): Promise<Visitor> {
+  if (!shell.apiFetch) return { kind: "unavailable" };
+  try {
+    const { me } = await shell.apiFetch<{ me?: HomePerson | null }>("/api/p4/chrome/state", { signal });
+    if (!me) return { kind: "refused", status: 401 };
+    return { kind: me.kind === "person" && me.owner ? "owner" : "guest", me };
+  } catch (error) {
+    return inaccessible(error);
+  }
+}
+
+export interface HomeModel {
+  readonly provider: string;
+  readonly model: string;
+  readonly thinking: string;
+}
+
+export interface HomeDefaults {
+  readonly workspace: string;
+  readonly thing: string;
+  readonly canEdit: boolean;
+  readonly defaults: { readonly model: HomeModel | null };
+}
+
+export interface HomeProviderName {
+  readonly id: string;
+  readonly name: string;
+  /** The ways to sign in to it. */
+  readonly signedIn?: boolean;
+  readonly methods?: readonly { readonly method: string; readonly label: string }[];
+}
+
+interface GlobalThing {
+  readonly name: string;
+  readonly kind: string;
+  readonly letIn: boolean;
+  readonly hidden: boolean;
+  /** An app's page, listed with the apps. */
+  readonly app?: boolean;
+}
+
+export interface HomeData {
+  readonly kind: "owner";
+  readonly me: HomePerson;
+  readonly config?: ProvidersConfigResponse;
+  readonly models?: ModelsResponse;
+  readonly defaults?: HomeDefaults;
+  readonly names: readonly HomeProviderName[];
+  readonly floor?: readonly GlobalThing[];
 }
 
 type HomeResult =
-  | { refused: true; status?: number }
-  | {
-      refused: false;
-      chrome?: HomeMetadata;
-      config?: ProvidersConfigResponse;
-      projects?: readonly HomeProject[];
-      things?: readonly HomeThing[];
-    };
+  | HomeData
+  | { kind: "guest"; me: HomePerson; reach: "places" | "none" }
+  | Inaccessible;
 
+/** What Home shows: the person, the models new sessions reach, and the model they start with. */
 export async function fetchHome(shell: Pick<ShellLike, "apiFetch">, signal: AbortSignal): Promise<HomeResult> {
   const get = async <T>(path: string): Promise<T> => {
     if (!shell.apiFetch) throw new Error("API client unavailable");
     return shell.apiFetch<T>(path, { signal });
   };
-  const metadata = async () => {
-    const chrome = await get<HomeMetadata>("/api/p4/chrome/state");
-    // The base server exposes Home through chrome only. Never follow arbitrary advertised URLs.
-    if (chrome.homeApi !== "/api/p4/home") return chrome;
-    const home = await get<HomeMetadata>("/api/p4/home");
-    return { homeApp: home.homeApp ?? chrome.homeApp, homePath: home.homePath ?? chrome.homePath };
-  };
-  const [chrome, providers, projects, things] = await Promise.allSettled([
-    metadata(),
+  const who = await visitor(shell, signal);
+  if (signal.aborted) return { kind: "unavailable" };
+  if (!("me" in who)) return who;
+  const { me } = who;
+  if (who.kind === "guest") {
+    // Both a readable Global and an inert Global on the path to shared places open the apps.
+    // Only a refused workspace read says nothing is shared; a failed request cannot tell us that.
+    try {
+      await get("/api/things/workspaces");
+      return { kind: "guest", me, reach: "places" };
+    } catch (error) {
+      if (httpStatusOf(error) === 403) return { kind: "guest", me, reach: "none" };
+      return inaccessible(error);
+    }
+  }
+  const [providers, models, defaults, names] = await Promise.allSettled([
     get<ProvidersConfigResponse>("/api/providers"),
-    get<{ projects: HomeProject[] }>("/api/coding/projects"),
-    get<{ things: HomeThing[] }>("/api/things"),
+    get<ModelsResponse>("/api/models"),
+    get<HomeDefaults>("/api/sessions/defaults"),
+    get<{ providers?: readonly HomeProviderName[] }>("/api/providers/oauth/flows"),
   ]);
-  // An owner-only refusal invalidates the entire snapshot, including fulfilled siblings.
-  for (const result of [chrome, providers, projects, things]) {
-    if (result.status === "rejected" && isAuthRefusal(result.reason)) {
-      return { refused: true, status: httpStatusOf(result.reason) };
+  // A refusal invalidates the entire snapshot, including fulfilled siblings.
+  for (const result of [providers, models, defaults, names]) {
+    if (result.status === "rejected" && isAuthRefusal(result.reason)) return inaccessible(result.reason);
+  }
+  let floor: readonly GlobalThing[] | undefined;
+  if (!signal.aborted && models.status === "fulfilled" && !models.value.models?.length) {
+    try {
+      const { here } = await get<{ here: GlobalThing[] }>("/api/things/managed");
+      floor = here.filter(row => row.letIn && !row.hidden && !row.app && !/^(pi|p4)\.providers\./.test(row.kind));
+    } catch (error) {
+      if (isAuthRefusal(error)) return inaccessible(error);
+      // The provider choice still works without the map.
     }
   }
   return {
-    refused: false,
-    chrome: chrome.status === "fulfilled" ? chrome.value : undefined,
+    kind: "owner",
+    me,
+    floor,
     config: providers.status === "fulfilled" ? providers.value : undefined,
-    projects: projects.status === "fulfilled" ? projects.value.projects : undefined,
-    things: things.status === "fulfilled" ? things.value.things : undefined,
+    models: models.status === "fulfilled" ? models.value : undefined,
+    defaults: defaults.status === "fulfilled" ? defaults.value : undefined,
+    names: names.status === "fulfilled" ? names.value.providers ?? [] : [],
   };
 }
 

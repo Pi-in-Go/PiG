@@ -78,6 +78,69 @@ export interface OAuthFlowsResponse {
   readonly providers: readonly OAuthProviderFlow[];
 }
 
+/** What `GET /api/providers/setup` says of one provider: how it is set up, never its key. */
+export interface ProviderSetup {
+  readonly id: string;
+  readonly name: string;
+  /** "Compatible endpoint", or the built-in provider's own name. */
+  readonly kind: string;
+  readonly compatible: boolean;
+  /** Set in the agent's models.json, which alone changes it. */
+  readonly kept: boolean;
+  readonly status: "signedIn" | "signInAgain";
+  readonly method: "apiKey" | "oauth";
+  readonly signIn: boolean;
+  readonly disconnect: boolean;
+  readonly key: ProviderKeySource;
+  readonly baseUrl: string;
+  readonly api: string;
+  readonly authHeader: boolean;
+  readonly headers: readonly ProviderHeader[];
+  readonly models: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly api?: string;
+    readonly contextWindow?: number;
+    readonly maxTokens?: number;
+    readonly reasoning: boolean;
+    readonly input: readonly string[];
+  }>;
+  readonly overrides: Readonly<Record<string, Readonly<Record<string, unknown>>>> | null;
+  readonly offered: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly contextWindow?: number;
+    readonly maxOut?: string;
+    readonly thinking: boolean;
+    readonly images: boolean;
+  }>;
+  readonly entry?: Readonly<Record<string, unknown>>;
+  readonly revision: string;
+}
+
+export interface ProviderKeySource {
+  readonly kind: "stored" | "none" | "config-value";
+  readonly where?: string;
+  readonly command?: boolean;
+  readonly variables?: readonly string[];
+}
+
+export interface ProviderHeader {
+  readonly name: string;
+  readonly kind: "plain" | "config-value" | "set";
+  readonly value?: string;
+  readonly command?: boolean;
+  readonly variables?: readonly string[];
+}
+
+export interface ProviderSetups {
+  readonly providers: readonly ProviderSetup[];
+  readonly apis: readonly string[];
+}
+
+export type ProviderChange =
+  | "make" | "sign-in" | "rename" | "key" | "header" | "connection" | "model" | "override" | "replace" | "disconnect";
+
 export interface SecretMeta {
   readonly key: string;
   readonly maskedValue: string;
@@ -175,7 +238,7 @@ export interface PreferencesDoc {
   readonly version: number;
   readonly theme: "system" | "light" | "dark";
   readonly density: "comfortable" | "compact";
-  readonly locale: "en" | "de" | "system";
+  readonly locale: string;
   readonly notifications: NotificationPrefs;
   readonly updatedAt?: string;
 }
@@ -203,6 +266,8 @@ export interface ShellLike {
   t?(key: string, ...args: any[]): string;
   pluginAssetUrl?(pkg: string, rel: string): string;
   apiFetch?<T = any>(path: string, opts?: RequestInit): Promise<T>;
+  /** Saves preferences, and has the page follow them. */
+  updatePreferences?(patch: Record<string, any>): Promise<any>;
 }
 
 /** Error with optional HTTP status for fail-closed 401/403 handling. */
@@ -216,6 +281,34 @@ export function httpStatusOf(err: unknown): number | undefined {
     if (m) return Number(m[1]);
   }
   return undefined;
+}
+
+/** The element that has the keyboard focus, when it is inside `root`. */
+export function focusWithin(root: HTMLElement): HTMLElement | null {
+  const active = document.activeElement as HTMLElement | null;
+  for (let node: Node | null = active; node; node = node.parentNode) if (node === root) return active;
+  return null;
+}
+
+/** Whether no control has the focus: a repaint removed the one that had it. */
+export function focusIsFree(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || !focusWithin(document.body);
+}
+
+/** Gives the focus back to the control that took the place of `was`, found by the first of `attrs` it has. */
+export function refocus(root: HTMLElement, was: HTMLElement | null, attrs: readonly string[]): boolean {
+  if (!was) return false;
+  if (focusWithin(root)) return true;
+  for (const attr of attrs) {
+    const value = was.getAttribute(attr);
+    if (value === null) continue;
+    const node = value ? root.querySelector(`[${attr}="${value}"]`) : root.querySelector(`[${attr}]`);
+    if (!node) continue;
+    (node as HTMLElement).focus();
+    return true;
+  }
+  return false;
 }
 
 /** True when an error represents an authentication (401) or authorization (403) refusal. */

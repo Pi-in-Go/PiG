@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -129,6 +130,23 @@ type WatchDeps struct {
 type watchedFolder struct {
 	names map[string]struct{} // nil means every entry in the folder counts
 	watch FolderWatch
+	// Set by an event that ended the watch, which may arrive before watchPaths installs it. Guarded by EnvWatch.mu.
+	gone   bool
+	failed *StopReason
+	// closed marks a watch dropped by EnvWatch; its later events are ignored. Guarded by EnvWatch.mu.
+	closed bool
+}
+
+// heldRegistry identifies one registry helper before WatchRegistry returns its handle, so an early line or end is not
+// mistaken for another helper's. Guarded by EnvWatch.mu.
+type heldRegistry struct {
+	watch RegistryWatch
+}
+
+func (h *heldRegistry) stop() {
+	if h != nil && h.watch != nil {
+		h.watch.Stop()
+	}
 }
 
 type tracedPaths struct {
@@ -149,7 +167,7 @@ type EnvWatch struct {
 	traced       *tracedPaths
 	stamps       map[string]string
 	folders      map[string]*watchedFolder
-	registry     RegistryWatch
+	registry     *heldRegistry
 	wantRead     bool
 	wantCompare  bool
 	retrace      bool
@@ -230,7 +248,8 @@ func (w *EnvWatch) Close() {
 	w.closeInternal(true)
 }
 
-func (w *EnvWatch) closeInternal(wait bool) {
+// closeInternal reports whether this call ended the watch.
+func (w *EnvWatch) closeInternal(wait bool) bool {
 	w.mu.Lock()
 	wasEnded := w.ended
 	w.ended = true
@@ -238,25 +257,34 @@ func (w *EnvWatch) closeInternal(wait bool) {
 		w.settle.Stop()
 		w.settle = nil
 	}
-	folders := w.folders
-	w.folders = make(map[string]*watchedFolder)
-	reg := w.registry
-	w.registry = nil
+	watches, reg := w.releaseLocked()
 	w.mu.Unlock()
 
 	if !wasEnded {
 		w.cancel()
-		for _, wf := range folders {
-			wf.watch.Close()
+		for _, watch := range watches {
+			watch.Close()
 		}
-		if reg != nil {
-			reg.Stop()
-		}
+		reg.stop()
 		w.signal()
 	}
 	if wait {
 		<-w.doneCh
 	}
+	return !wasEnded
+}
+
+// releaseLocked takes every folder watch and the registry helper out of w for the caller to close without w.mu held.
+func (w *EnvWatch) releaseLocked() ([]FolderWatch, *heldRegistry) {
+	watches := make([]FolderWatch, 0, len(w.folders))
+	for _, wf := range w.folders {
+		wf.closed = true
+		watches = append(watches, wf.watch)
+	}
+	w.folders = make(map[string]*watchedFolder)
+	reg := w.registry
+	w.registry = nil
+	return watches, reg
 }
 
 func (w *EnvWatch) signal() {
@@ -371,26 +399,7 @@ func (w *EnvWatch) readOnce() {
 		w.stop(StopReason{Kind: StopReasonSkipped, Shell: read.Shell})
 		return
 	case ShellReadRegistry:
-		w.mu.Lock()
-		needReg := !w.ended && w.registry == nil
-		w.mu.Unlock()
-		if needReg {
-			reg := w.watchRegistry()
-			w.mu.Lock()
-			if w.ended {
-				w.mu.Unlock()
-				reg.Stop()
-				return
-			}
-			if w.registry == nil {
-				w.registry = reg
-			} else {
-				w.mu.Unlock()
-				reg.Stop()
-				goto notify
-			}
-			w.mu.Unlock()
-		}
+		w.watchRegistry()
 	case ShellReadShell:
 		w.mu.Lock()
 		if w.ended {
@@ -428,7 +437,6 @@ func (w *EnvWatch) readOnce() {
 		w.mu.Unlock()
 	}
 
-notify:
 	// Emit in deterministic sorted order for reproducible behavior and tests.
 	sortedNames := make([]string, 0, len(names))
 	for name := range names {
@@ -562,13 +570,14 @@ func (w *EnvWatch) watchPaths(files, folders []string) (map[string]string, *Stop
 		w.mu.Unlock()
 		return map[string]string{}, nil
 	}
-	existing := make(map[string]*watchedFolder, len(w.folders))
-	for k, v := range w.folders {
-		existing[k] = v
-	}
+	existing := maps.Clone(w.folders)
 	w.mu.Unlock()
 
-	watching := make(map[string]*watchedFolder)
+	type wantedWatch struct {
+		entry *watchedFolder
+		names map[string]struct{}
+	}
+	watching := make(map[string]wantedWatch)
 	var failed *StopReason
 
 	for at := 0; at < len(queue) && failed == nil; at++ {
@@ -578,16 +587,17 @@ func (w *EnvWatch) watchPaths(files, folders []string) (map[string]string, *Stop
 			namesForFolder = wanted[folder]
 		}
 		if kept, ok := existing[folder]; ok {
-			watching[folder] = &watchedFolder{names: namesForFolder, watch: kept.watch}
+			watching[folder] = wantedWatch{kept, namesForFolder}
 			continue
 		}
-		f := folder
-		started := w.deps.WatchFolder(f, func(event FolderEvent) {
-			w.onEvent(f, event)
+		entry := &watchedFolder{names: namesForFolder}
+		started := w.deps.WatchFolder(folder, func(event FolderEvent) {
+			w.onEvent(folder, entry, event)
 		})
 		switch started.Kind {
 		case WatchStartWatching:
-			watching[folder] = &watchedFolder{names: namesForFolder, watch: started.Watch}
+			entry.watch = started.Watch
+			watching[folder] = wantedWatch{entry, namesForFolder}
 		case WatchStartFailed:
 			failed = &StopReason{Kind: StopReasonFolder, Folder: folder, Code: started.Code}
 		case WatchStartMissing:
@@ -599,25 +609,40 @@ func (w *EnvWatch) watchPaths(files, folders []string) (map[string]string, *Stop
 		}
 	}
 
-	// Update active folder watches and close any no longer wanted.
+	// Install what is still live. An entry that went, failed or was dropped while this ran stays out: a gone folder is
+	// watched again by the comparison its event scheduled.
 	var toClose []FolderWatch
 	w.mu.Lock()
 	if w.ended {
 		w.mu.Unlock()
-		for f, wf := range watching {
-			if _, wasExisting := existing[f]; !wasExisting {
-				wf.watch.Close()
+		for folder, want := range watching {
+			if existing[folder] != want.entry {
+				want.entry.watch.Close()
 			}
 		}
 		return map[string]string{}, nil
 	}
-	for f, old := range w.folders {
-		if nw, ok := watching[f]; !ok || nw.watch != old.watch {
+	next := make(map[string]*watchedFolder, len(watching))
+	for folder, want := range watching {
+		entry := want.entry
+		if entry.failed != nil && failed == nil {
+			failed = entry.failed
+		}
+		if entry.gone || entry.failed != nil || entry.closed {
+			entry.closed = true
+			toClose = append(toClose, entry.watch)
+			continue
+		}
+		entry.names = want.names
+		next[folder] = entry
+	}
+	for folder, old := range w.folders {
+		if next[folder] != old {
+			old.closed = true
 			toClose = append(toClose, old.watch)
 		}
 	}
-	// If any folder was newly started while WatchPaths ran, keep watching consistent.
-	w.folders = watching
+	w.folders = next
 	w.mu.Unlock()
 
 	for _, cw := range toClose {
@@ -637,85 +662,97 @@ func (w *EnvWatch) watchPaths(files, folders []string) (map[string]string, *Stop
 	return stamps, nil
 }
 
-func (w *EnvWatch) onEvent(folder string, event FolderEvent) {
+func (w *EnvWatch) onEvent(folder string, entry *watchedFolder, event FolderEvent) {
 	w.mu.Lock()
-	if w.ended {
+	if w.ended || entry.closed || entry.gone || entry.failed != nil {
 		w.mu.Unlock()
 		return
 	}
-	if event.Kind == FolderEventFailed {
+	installed := w.folders[folder] == entry
+	switch event.Kind {
+	case FolderEventFailed:
+		reason := StopReason{Kind: StopReasonFolder, Folder: folder, Code: event.Code}
+		entry.failed = &reason
 		w.mu.Unlock()
-		w.fail(StopReason{Kind: StopReasonFolder, Folder: folder, Code: event.Code})
-		return
-	}
-	if event.Kind == FolderEventGone {
-		var goneWatch FolderWatch
-		if wf, ok := w.folders[folder]; ok {
-			goneWatch = wf.watch
+		if installed {
+			w.fail(reason)
+		}
+	case FolderEventGone:
+		entry.gone = true
+		if installed {
 			delete(w.folders, folder)
 		}
 		w.retrace = true
-		if w.settle != nil {
-			w.settle.Stop()
-		}
-		w.settle = w.deps.Timers.SetTimeout(SettleDuration, func() {
-			w.schedule("compare")
-		})
+		w.settleLocked()
 		w.mu.Unlock()
-		if goneWatch != nil {
-			goneWatch.Close()
+		if installed {
+			entry.watch.Close()
 		}
-		return
+	default:
+		if entry.names != nil && event.Name != nil {
+			if _, wanted := entry.names[*event.Name]; !wanted {
+				w.mu.Unlock()
+				return
+			}
+		}
+		w.settleLocked()
+		w.mu.Unlock()
 	}
+}
 
-	// FolderEventChange: filter by watched entry names if restricted.
-	if wf, ok := w.folders[folder]; ok && wf.names != nil && event.Name != nil {
-		if _, wanted := wf.names[*event.Name]; !wanted {
-			w.mu.Unlock()
-			return
-		}
-	}
+// settleLocked compares once SettleDuration has passed since the last event.
+func (w *EnvWatch) settleLocked() {
 	if w.settle != nil {
 		w.settle.Stop()
 	}
 	w.settle = w.deps.Timers.SetTimeout(SettleDuration, func() {
 		w.schedule("compare")
 	})
-	w.mu.Unlock()
 }
 
-func (w *EnvWatch) watchRegistry() RegistryWatch {
-	var helper RegistryWatch
-	var holderMu sync.Mutex
-	helper = w.deps.WatchRegistry(RegistryHandlers{
+// watchRegistry starts the registry helper unless one runs. The held value is stored before the helper starts, so its
+// first line or its end counts even when it comes before WatchRegistry returns.
+func (w *EnvWatch) watchRegistry() {
+	held := &heldRegistry{}
+	w.mu.Lock()
+	if w.ended || w.registry != nil {
+		w.mu.Unlock()
+		return
+	}
+	w.registry = held
+	w.mu.Unlock()
+
+	helper := w.deps.WatchRegistry(RegistryHandlers{
 		Line: func() {
 			w.mu.Lock()
-			holderMu.Lock()
-			same := !w.ended && w.registry == helper
-			holderMu.Unlock()
+			current := w.registry == held
 			w.mu.Unlock()
-			if same {
+			if current {
 				w.schedule("read")
 			}
 		},
 		End: func(code string) {
 			w.mu.Lock()
-			holderMu.Lock()
-			same := !w.ended && w.registry == helper
-			holderMu.Unlock()
-			if !same {
-				w.mu.Unlock()
-				return
+			current := w.registry == held
+			if current {
+				w.registry = nil
 			}
-			w.registry = nil
 			w.mu.Unlock()
-			w.fail(StopReason{Kind: StopReasonRegistry, Code: code})
+			if current {
+				w.fail(StopReason{Kind: StopReasonRegistry, Code: code})
+			}
 		},
 	})
-	holderMu.Lock()
-	_ = helper
-	holderMu.Unlock()
-	return helper
+
+	w.mu.Lock()
+	current := w.registry == held
+	if current {
+		held.watch = helper
+	}
+	w.mu.Unlock()
+	if !current && helper != nil {
+		helper.Stop()
+	}
 }
 
 func (w *EnvWatch) fail(reason StopReason) {
@@ -724,10 +761,7 @@ func (w *EnvWatch) fail(reason StopReason) {
 		w.mu.Unlock()
 		return
 	}
-	folders := w.folders
-	w.folders = make(map[string]*watchedFolder)
-	reg := w.registry
-	w.registry = nil
+	watches, reg := w.releaseLocked()
 	retried := w.retried
 	if !retried {
 		w.retried = true
@@ -737,12 +771,10 @@ func (w *EnvWatch) fail(reason StopReason) {
 	}
 	w.mu.Unlock()
 
-	for _, wf := range folders {
-		wf.watch.Close()
+	for _, watch := range watches {
+		watch.Close()
 	}
-	if reg != nil {
-		reg.Stop()
-	}
+	reg.stop()
 
 	if retried {
 		w.stop(reason)
@@ -752,7 +784,9 @@ func (w *EnvWatch) fail(reason StopReason) {
 }
 
 func (w *EnvWatch) stop(reason StopReason) {
-	w.closeInternal(false)
+	if !w.closeInternal(false) {
+		return // Closed by its owner in the meantime: nothing is told after.
+	}
 	w.deps.Log(fmt.Sprintf(
 		"shell-env: %s; changes of the followed variables are not picked up until the server starts again",
 		whyStop(reason),

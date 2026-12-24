@@ -3,15 +3,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"image/color"
+	"net/http"
 	"net/url"
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/hostbridge"
@@ -551,10 +555,14 @@ func (s *hostBridgeSession) resizeAndSnapshot(fullScreen bool, cw float64) hostB
 	}
 	vals := cloneBridgeValues(s.nonFullscreenValues)
 	if cw > 0 {
-		vals.TitlebarArea.Width = clampBridgeLength(cw - vals.Insets.Left - vals.Insets.Right)
+		var right float64
+		if vals.TitlebarAreaInsetRight != nil {
+			right = *vals.TitlebarAreaInsetRight
+		}
+		vals.TitlebarArea.Width = clampBridgeLength(cw - vals.TitlebarArea.X - right)
 		for i := range vals.Regions {
-			if vals.Regions[i].ID == "window-controls-right" && vals.Insets.Right > 0 {
-				vals.Regions[i].X = clampBridgeLength(cw - vals.Insets.Right)
+			if vals.Regions[i].ID == "window-controls-right" && right > 0 {
+				vals.Regions[i].X = clampBridgeLength(cw - right)
 			}
 		}
 	}
@@ -626,6 +634,30 @@ func hostBridgeValuesFromTitleBar(tb titleBarPayload) hostBridgeValues {
 		ControlsRight: tb.ControlsRight,
 		ViewportWidth: tb.ViewportWidth,
 	}))
+}
+
+// setThemeSource leaves a source that is already set alone: macOS reports a change for each time it is set, at once and
+// from within the call, and the app sets the source when it hears of one.
+func setThemeSource(theme interface {
+	Source() mygo.ThemeSource
+	SetSource(mygo.ThemeSource)
+}, src mygo.ThemeSource) {
+	if theme.Source() != src {
+		theme.SetSource(src)
+	}
+}
+
+// postAsApp posts JSON to the app's own server under the app's sign-in.
+func postAsApp(url string, token *string, body []byte) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if token != nil {
+		req.Header.Set("Authorization", "Bearer "+*token)
+	}
+	return (&http.Client{Timeout: 5 * time.Second}).Do(req)
 }
 
 func themeSourceForAppearance(appearance string) mygo.ThemeSource {
@@ -713,6 +745,10 @@ func buildDesktopCoverHTML(kind, title, detail, reloadURL string) string {
 	if safeURL == "" {
 		safeURL = "/"
 	}
+	link := fmt.Sprintf(`<a class="reload" href="%s">Reload PiG Roam</a>`, safeURL)
+	if kind == setupCover {
+		link = ""
+	}
 	return fmt.Sprintf(`<!doctype html>
 <html lang="en" data-desktop-cover="%s">
 <head>
@@ -735,10 +771,10 @@ a.reload:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <main role="alert">
   <h1>%s</h1>
   <p>%s</p>
-  <a class="reload" href="%s">Reload PiG Roam</a>
+  %s
 </main>
 </body>
-</html>`, safeKind, safeTitle, safeTitle, safeDetail, safeURL)
+</html>`, safeKind, safeTitle, safeTitle, safeDetail, link)
 }
 
 // hostBridgePreloadScript installs the ERNDL-1474 / ERNDL-1209 host-bridge v1 transport shim
@@ -746,6 +782,19 @@ a.reload:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 // mygo.call("piHost.Message", ...), propagating `--titlebar-area-*` / `--safe-area-inset-*`,
 // handling `--app-region: drag` double-click zoom fallbacks, and dispatching host events as
 // CustomEvent("pi-host").
+// signInScript signs a window of the app in before its page asks for anything: once for each window, so that a person who
+// signs out there, or signs in with another link, is not signed in over.
+func signInScript(allowedOrigin, token string) string {
+	originJSON, _ := json.Marshal(allowedOrigin)
+	tokenJSON, _ := json.Marshal(token)
+	return fmt.Sprintf(`(() => {
+  if (window.location.origin !== %s || window.top !== window || sessionStorage.getItem("pig-roam.app")) return;
+  sessionStorage.setItem("pig-roam.app", "1");
+  localStorage.setItem("p4.sign-in", %s);
+})();
+`, originJSON, tokenJSON)
+}
+
 func hostBridgePreloadScript(allowedOrigin string) string {
 	originJSON, _ := json.Marshal(allowedOrigin)
 	interactiveJSON, _ := json.Marshal(hostbridge.InteractiveSelector)
@@ -798,6 +847,7 @@ func hostBridgePreloadScript(allowedOrigin string) string {
       }
     };
   }
+  window.pigRoamSignIn = () => window.mygo.call("piHost.SignIn");
   if (!window.__pigRoamHostBridgeBound) {
     window.__pigRoamHostBridgeBound = true;
     let mygoHandledDblClick = false;
@@ -827,7 +877,7 @@ func hostBridgePreloadScript(allowedOrigin string) string {
       const vw = Number(window.innerWidth) || 0;
       const vh = Number(window.innerHeight) || 0;
       applyHostValuesCSS({
-        insets: { top: height, left, right, bottom: 0 },
+        insets: { top: height, left: 0, right: 0, bottom: 0 },
         titlebarArea: { x: left, y: 0, width: Math.max(0, vw - left - right), height },
         titlebarAreaInsetRight: right,
       });
@@ -849,6 +899,7 @@ func hostBridgePreloadScript(allowedOrigin string) string {
 var piHostBridgeEvent = mygo.NewEvent[any](hostBridgeChannel)
 
 type piHostService struct {
+	onSignIn      func(ctx context.Context) (string, error)
 	onMessage     func(win *mygo.Window, raw any)
 	onTitleBar    func(win *mygo.Window, tb titleBarPayload)
 	onDoubleClick func(win *mygo.Window)
@@ -860,6 +911,14 @@ func (p *piHostService) Message(ctx context.Context, raw any) {
 	}
 	win := mygo.CallerWindow(ctx)
 	p.onMessage(win, raw)
+}
+
+// SignIn answers the signed-out page's button: whoever sits at the app is its owner, as at each start of it.
+func (p *piHostService) SignIn(ctx context.Context) (string, error) {
+	if p.onSignIn == nil {
+		return "", errors.New("this window can't sign in")
+	}
+	return p.onSignIn(ctx)
 }
 
 func (p *piHostService) TitleBar(ctx context.Context, tb titleBarPayload) {

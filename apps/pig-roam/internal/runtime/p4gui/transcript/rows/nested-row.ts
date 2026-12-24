@@ -1,6 +1,7 @@
 // Port of apps/p4/plugins/transcript/rows/nested-row.tsx
 // Renders a script's standalone nested tool call as a card row, settled or live.
 
+import { cardOf } from "../own-cards.ts";
 import { createCallIcon, createCallWords } from "../call-words.ts";
 import type { CallRef, NestedCall, ToolCardSpec } from "../types.ts";
 
@@ -11,14 +12,14 @@ export function renderNestedRow(
 ): HTMLElement | null {
 	const nested = call.calls?.find((each) => each.toolCall === toolCallId);
 	if (!nested) return null;
-	return renderNestedCard(nested, toolCards?.get(nested.name));
+	return renderNestedCard(nested, cardOf(toolCards, nested.name));
 }
 
 export function renderLiveNestedRow(
 	nested: NestedCall,
 	toolCards?: ReadonlyMap<string, ToolCardSpec>,
 ): HTMLElement {
-	return renderNestedCard(nested, toolCards?.get(nested.name));
+	return renderNestedCard(nested, cardOf(toolCards, nested.name));
 }
 
 function renderNestedCard(call: NestedCall, card?: ToolCardSpec): HTMLElement {

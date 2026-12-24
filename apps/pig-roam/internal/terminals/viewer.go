@@ -48,13 +48,7 @@ func NewViewer(socket WebSocketHandle, terminal *RunningTerminal) *Viewer {
 // Start sends the initial screen snapshot, attaches to terminal (or ends immediately
 // if already ended), and starts keepalive pings.
 func (v *Viewer) Start() {
-	v.Resync()
-	row := v.terminal.Row()
-	if row.Run.Kind == "ended" {
-		v.End(row.Run.ExitCode)
-		return
-	}
-	v.terminal.AddViewer(v)
+	v.terminal.attach(v)
 
 	v.mu.Lock()
 	if !v.stopped {
@@ -127,7 +121,7 @@ func (v *Viewer) Receive(data []byte, binary bool) {
 		}
 		v.mu.Unlock()
 		if resync {
-			v.Resync()
+			v.terminal.resync(v)
 		}
 	case "resize":
 		v.terminal.Resize(msg.Cols, msg.Rows)
@@ -154,7 +148,8 @@ func (v *Viewer) Output(data []byte) {
 	v.mu.Unlock()
 }
 
-// Resync resets flow control and sends a fresh snapshot message + binary snapshot frame.
+// Resync resets flow control and sends a fresh snapshot message + binary snapshot frame. The terminal calls it between
+// two outputs (RunningTerminal.attach, resync).
 func (v *Viewer) Resync() {
 	vt := v.terminal.VT()
 	cols, rows := vt.Cols(), vt.Rows()

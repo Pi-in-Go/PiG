@@ -71,7 +71,7 @@ const SAMPLE_FORWARD_2 = {
 
 const SAMPLE_HEALTH = {
   ok: true,
-  service: "piggy",
+  service: "pig-roam",
   version: "0.2.0",
   build: "dev",
   cwd: "/workspace/demo",
@@ -196,13 +196,13 @@ describe("validators & bind-host posture classification", () => {
     expect(classifyBindHost("::1").kind).toBe("loopback");
     expect(classifyBindHost("localhost").kind).toBe("loopback");
     expect(classifyBindHost("100.88.12.34").kind).toBe("tailscale");
-    expect(classifyBindHost("piggy.my-tailnet.ts.net").kind).toBe("tailscale");
+    expect(classifyBindHost("pig-roam.my-tailnet.ts.net").kind).toBe("tailscale");
     expect(classifyBindHost("192.168.1.42").kind).toBe("lan");
     expect(classifyBindHost("10.0.0.5").kind).toBe("lan");
     expect(classifyBindHost("172.20.1.9").kind).toBe("lan");
     expect(classifyBindHost("0.0.0.0").kind).toBe("wildcard");
     expect(classifyBindHost("::").kind).toBe("wildcard");
-    expect(classifyBindHost("piggy.example.com").kind).toBe("remote");
+    expect(classifyBindHost("pig-roam.example.com").kind).toBe("remote");
     expect(classifyBindHost("").kind).toBe("unknown");
   });
 
@@ -442,7 +442,7 @@ describe("Local & Public Address inspector", () => {
     await flush();
 
     expect(container.querySelector('[data-gpa-posture="tailscale"]')).not.toBeNull();
-    expect(container.textContent).toContain("piggy");
+    expect(container.textContent).toContain("pig-roam");
     expect(container.textContent).toContain("0.2.0 (dev)");
     expect(container.textContent).toContain("darwin/arm64");
     expect(container.textContent).toContain("No built-in cloud relay");
@@ -460,9 +460,9 @@ describe("Local & Public Address inspector", () => {
     const container = document.createElement("div");
     createAddressPanel(container, createPortsAddrApi(shell), {
       location: {
-        origin: "https://piggy.example.com",
-        hostname: "piggy.example.com",
-        host: "piggy.example.com",
+        origin: "https://pig-roam.example.com",
+        hostname: "pig-roam.example.com",
+        host: "pig-roam.example.com",
         protocol: "https:",
       },
     });
@@ -650,8 +650,6 @@ describe("port forward tool cards & web.ts invariants", () => {
       "new Function",
       "pi-roam",
       "Pi Roam",
-      "Piggy",
-      "~/.piggy",
       "~/.pi/p4",
       "Radius",
     ];

@@ -596,3 +596,19 @@ func TestParseNDJSONShellBatch27Events(t *testing.T) {
 		t.Fatal("unexpected SupportsFileArgs result")
 	}
 }
+
+func TestStockPiGNeverWaitsForMidTurnInput(t *testing.T) {
+	for _, tc := range []struct {
+		req  RunRequest
+		want bool
+	}{
+		{RunRequest{Interactive: true, HarnessID: "pig"}, false},
+		{RunRequest{Interactive: true, BinaryPath: "/x/pig.exe"}, false},
+		{RunRequest{Interactive: true, HarnessID: "pig-hermes", BinaryPath: "/x/pig"}, true},
+		{RunRequest{HarnessID: "pig-hermes"}, false},
+	} {
+		if got := takesMidTurnInput(tc.req); got != tc.want {
+			t.Errorf("%+v: got %v, want %v", tc.req, got, tc.want)
+		}
+	}
+}

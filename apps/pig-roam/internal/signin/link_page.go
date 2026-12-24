@@ -1,76 +1,96 @@
 package signin
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 	"github.com/Pi-in-Go/PiG/chord/next/host"
 	chordhttp "github.com/Pi-in-Go/PiG/chord/nextnode/http"
+	"net/http"
 	"strings"
 )
 
-const linkStylesheetCSS = `/* The page's UI font as the page sets it (src/web/page.css): Inter, served by the base, over the brand's serif. */
-:root { --semantic-font-family-ui: "Inter Variable", var(--primitive-font-family-sans-serif); }
-body {
-	margin: 0;
+// The colours, type and radii are the page's own (/tokens.css); the measures are upstream's tokens of the same use.
+const linkStylesheetCSS = `body {
 	min-block-size: 100dvh;
+	block-size: auto;
+	overflow: auto;
 	display: grid;
 	place-items: center;
-	background: var(--semantic-color-background-canvas);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-primary);
 }
+html { overflow: auto; }
 main {
 	box-sizing: border-box;
-	inline-size: min(100%, var(--semantic-dimension-size-max-width-modal));
-	padding: var(--semantic-dimension-space-gap-large);
+	inline-size: min(100%, 48rem);
+	padding: 1.5rem;
+	overflow-wrap: anywhere;
+	user-select: text;
+	-webkit-user-select: text;
 }
-form { display: flex; flex-direction: column; gap: var(--semantic-dimension-space-gap-small); }
+form, #app, #still { display: flex; flex-direction: column; gap: .5rem; }
 [hidden] { display: none !important; }
-label { font: var(--semantic-typography-ui-label); }
-.hint { margin: 0; font: var(--semantic-typography-ui-secondary); color: var(--semantic-color-text-secondary); }
-input, button {
+h1 { margin: 0 0 .5rem; font: var(--semantic-typography-heading-app-4); }
+form p, #still p { margin: 0; }
+label { margin-block-start: .5rem; font: var(--semantic-typography-ui-label); }
+.hint { font: var(--semantic-typography-ui-secondary); color: var(--semantic-color-text-secondary); }
+#address { font-weight: 600; }
+input, button, #open {
 	box-sizing: border-box;
 	min-block-size: var(--semantic-dimension-size-x-large);
 	border-radius: var(--semantic-dimension-radius-small);
 	font: var(--semantic-typography-ui-primary);
-	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	padding-inline: .5rem;
 }
 input {
 	inline-size: 100%;
-	background: var(--semantic-color-background-fill-secondary);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-edge);
+	background: var(--semantic-color-background-secondary);
+	border: 1px solid var(--semantic-color-border-secondary);
 	color: var(--semantic-color-text-primary);
 }
-button {
-	margin-block-start: var(--semantic-dimension-space-gap-small);
+button, #open {
+	margin-block-start: .5rem;
 	border: 0;
-	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-edge);
-	background: var(--semantic-color-background-fill-primary);
-	color: var(--semantic-color-text-on-primary-fill);
+	background: var(--accent);
+	color: var(--on-accent);
 	cursor: pointer;
 }
-button:hover:not(:disabled) { background: var(--semantic-color-background-fill-primary-hover); }
-button:disabled { cursor: not-allowed; opacity: var(--semantic-number-opacity-disabled); }
+#open { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+#open:hover, button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, #000); }
+button:disabled { cursor: not-allowed; opacity: .4; }
 `
 
-// LinkPage renders the owner link redemption HTML page with CSP nonce.
-// Upstream: apps/p4/plugins/sign-in/link-page.ts:21-29.
+func scriptText(text string) string {
+	quoted, _ := json.Marshal(text)
+	return string(quoted)
+}
+
+// LinkPage renders the owner link's page with the response's nonce: with a link it signs in, without one it says how to.
+// Upstream: apps/p4/plugins/sign-in/link-page.ts:21-29 and apps/p4/src/web/signed-out.tsx.
 func LinkPage(path, nonce string) string {
-	storageJSON, _ := json.Marshal(base.SignInStorage)
-	linkUsedJSON, _ := json.Marshal(EnglishMessages[MsgLinkUsed])
 	script := append(preludeScript(path),
-		"const done = (answer) => { if (answer?.token) localStorage.setItem("+string(storageJSON)+", answer.token);",
-		"  if (answer?.open) location.replace(answer.open);",
-		"  else status.textContent = "+string(linkUsedJSON)+"; };",
 		`const form = document.getElementById('owner');
 const input = document.getElementById('ownerLink');
-function offerLink() {
-  status.textContent = 'Verify this server before signing in: ' + location.origin;
-  form.hidden = false;
-}
+const app = document.getElementById('app');
+const offer = () => { status.hidden = true; form.hidden = typeof window.pigRoamSignIn === 'function'; app.hidden = !form.hidden; };
+app.querySelector('button').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try { done({ token: await window.pigRoamSignIn(), open: '/' }); }
+  catch { say(`+scriptText(EnglishMessages[MsgLinkFailed])+`); button.disabled = false; }
+});
+const say = (text) => { status.textContent = text; status.hidden = false; };
+const done = (answer) => {
+  if (answer?.token) localStorage.setItem(storage, answer.token);
+  if (answer?.open) { location.replace(answer.open); return; }
+  say(answer === undefined ? `+scriptText(EnglishMessages[MsgLinkFailed])+` : `+scriptText(EnglishMessages[MsgLinkUsed])+`);
+  still(answer);
+};
+// A link opened over this page changes only the address's fragment: nothing would load by itself.
+window.addEventListener('hashchange', () => location.reload());
 if (token) post({ token }).then(done);
-else if (window.top === window) offerLink();
-else status.textContent = 'Open PiG Roam directly to sign in.';
+else if (window.top !== window) say('Open PiG Roam directly to sign in.');
+else if (kept) post({ token: '' }).then((answer) => { if (answer?.signedIn) { status.hidden = true; still(answer); } else offer(); });
+else offer();
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   let link;
@@ -78,7 +98,7 @@ form.addEventListener('submit', async (event) => {
   input.value = '';
   if (!link || !['http:', 'https:'].includes(link.protocol) || link.pathname !== location.pathname ||
       link.username || link.password || link.search || !/^#[A-Za-z0-9_-]{43}$/.test(link.hash)) {
-    status.textContent = 'Paste the complete owner link for ' + location.origin;
+    say('Paste the complete owner link for ' + location.origin);
     return;
   }
   // The CLI may print a loopback address. Never visit it or forward
@@ -89,9 +109,15 @@ form.addEventListener('submit', async (event) => {
   if (!answer?.open) form.hidden = false;
 });`,
 	)
-	body := `<p id="status" role="status">` + EnglishMessages[MsgSigningIn] + `</p>
+	body := `<div id="app" hidden>
+  <h1>` + EnglishMessages[MsgSignedOut] + `</h1>
+  <button type="button">Sign in</button>
+</div>
 <form id="owner" hidden autocomplete="off">
-  <label for="ownerLink">One-time owner link from <code>pig-roam owner-link</code></label>
+  <h1>` + EnglishMessages[MsgSignedOut] + `</h1>
+  <p>` + EnglishMessages[MsgSignInHere] + `</p>
+  <p>` + strings.Replace(EnglishMessages[MsgOwnerLinkHint], "pig-roam owner-link", "<code>pig-roam owner-link</code>", 1) + `</p>
+  <label for="ownerLink">Owner link</label>
   <input id="ownerLink" type="password" required autocomplete="off" spellcheck="false" autocapitalize="none">
   <button type="submit">Sign in</button>
 </form>`
@@ -101,7 +127,6 @@ form.addEventListener('submit', async (event) => {
 // InviteLinkPage renders the invite link redemption HTML page with CSP nonce.
 // Upstream: apps/p4/plugins/sign-in/link-page.ts:37-65.
 func InviteLinkPage(path, nonce string) string {
-	storageJSON, _ := json.Marshal(base.SignInStorage)
 	refusalsJSON, _ := json.Marshal(map[string]string{
 		"invalid":   EnglishMessages[MsgRefusedInvalid],
 		"expired":   EnglishMessages[MsgRefusedExpired],
@@ -110,9 +135,7 @@ func InviteLinkPage(path, nonce string) string {
 		"guestsOut": EnglishMessages[MsgRefusedGuestsOut],
 		"groupGone": EnglishMessages[MsgRefusedGroupGone],
 	})
-	linkFailedJSON, _ := json.Marshal(EnglishMessages[MsgLinkFailed])
 	body := strings.Join([]string{
-		"<p id=status>" + EnglishMessages[MsgSigningIn] + "</p>",
 		"<form id=join hidden>",
 		"<label for=name>" + EnglishMessages[MsgYourName] + "</label>",
 		"<input id=name name=name required maxlength=200 autocomplete=name>",
@@ -121,17 +144,15 @@ func InviteLinkPage(path, nonce string) string {
 		"</form>",
 	}, "\n")
 	script := append(preludeScript(path),
-		"const kept = localStorage.getItem("+string(storageJSON)+");",
-		"if (kept) headers.authorization = 'Bearer ' + kept;",
 		"const form = document.getElementById('join');",
 		"const name = document.getElementById('name');",
-		"const done = (answer) => { if (answer?.token) localStorage.setItem("+string(storageJSON)+", answer.token);",
+		"const done = (answer) => { if (answer?.token) localStorage.setItem(storage, answer.token);",
 		"  if (answer?.open) { location.replace(answer.open); return; }",
 		"  if (answer?.ask) { status.hidden = true; form.hidden = false; name.value = answer.ask.note; name.focus();",
 		"    form.querySelector('button').disabled = false; return; }",
 		"  const refusals = "+string(refusalsJSON)+";",
 		"  form.hidden = true; status.hidden = false;",
-		"  status.textContent = refusals[answer?.refused] ?? "+string(linkFailedJSON)+"; };",
+		"  status.textContent = refusals[answer?.refused] ?? "+scriptText(EnglishMessages[MsgLinkFailed])+"; still(answer); };",
 		"form.addEventListener('submit', (event) => { event.preventDefault();",
 		"  const typed = name.value.trim(); if (typed === '') return;",
 		"  form.querySelector('button').disabled = true; post({ token, name: typed }).then(done); });",
@@ -141,14 +162,25 @@ func InviteLinkPage(path, nonce string) string {
 }
 
 func preludeScript(path string) []string {
-	pathJSON, _ := json.Marshal(path)
 	return []string{
 		"const token = location.hash.slice(1); history.replaceState(null, '', location.pathname);",
 		"const status = document.getElementById('status');",
 		"const headers = { 'content-type': 'application/json' };",
-		"const post = (body) => fetch(" + string(pathJSON) + ", { method: 'POST', headers, redirect: 'error', body: JSON.stringify(body) })",
+		"const storage = " + scriptText(base.SignInStorage) + ";",
+		"const kept = localStorage.getItem(storage);",
+		"if (kept) headers.authorization = 'Bearer ' + kept;",
+		"const still = (answer) => { if (typeof answer?.signedIn !== 'string' || answer.signedIn === '') return;",
+		"  document.getElementById('who').textContent = answer.signedIn;",
+		"  document.getElementById('address').textContent = location.host;",
+		"  document.getElementById('still').hidden = false; };",
+		"const post = (body) => fetch(" + scriptText(path) + ", { method: 'POST', headers, redirect: 'error', body: JSON.stringify(body) })",
 		"  .then((r) => r.ok || r.status === 403 ? r.json().catch(() => undefined) : undefined, () => undefined);",
 	}
+}
+
+// slotted is a message with element, which the page's script fills with text, in its slot.
+func slotted(key, element string) string {
+	return strings.Replace(EnglishMessages[key], "{0}", element, 1)
 }
 
 func renderLinkPage(nonce, body string, script []string) string {
@@ -177,7 +209,7 @@ func renderLinkPage(nonce, body string, script []string) string {
 		"  if (ch) window.addEventListener('pi-host', (e) => onMsg(e.detail));",
 		"  else window.addEventListener('message', (e) => { if (e.source === par && (!origin || e.origin === origin) && e.data?.channel === 'pi-host') onMsg(e.data.message, e.origin, e.ports); });",
 		"  window.addEventListener('pagehide', () => { hidden = true; owed = false; const bye = { kind: 'bye', version: 1 }; if (ch) ch.postMessage(bye); else port?.postMessage({ channel: 'pi-host', message: bye }); });",
-		"  send({ kind: 'hello', version: 1, appearance: 'system' });",
+		"  send({ kind: 'hello', version: 1, appearance: document.documentElement.dataset.colorScheme ?? 'system' });",
 		"  after2(() => { rendered = true; maybeReady(); });",
 		"})();",
 	}
@@ -187,10 +219,23 @@ func renderLinkPage(nonce, body string, script []string) string {
 		`<meta charset="utf-8">`,
 		`<meta name="viewport" content="width=device-width, initial-scale=1">`,
 		"<title>PiG Roam</title>",
-		`<link rel="stylesheet" href="/fonts/inter/index.css">`,
+		`<link rel="icon" type="image/png" href="/logo.png">`,
+		`<script nonce="` + nonce + `">(() => { let choice; try { choice = localStorage.getItem("pig-roam.theme"); } catch {}`,
+		`  const root = document.documentElement; if (choice === "light" || choice === "dark") root.dataset.colorScheme = choice;`,
+		`  const device = matchMedia("(prefers-color-scheme: dark)"), show = () => { root.dataset.theme = root.dataset.colorScheme ?? (device.matches ? "dark" : "light"); };`,
+		`  show(); device.addEventListener("change", show); })();</script>`,
+		`<link rel="stylesheet" href="/fonts/niphra.css">`,
 		`<link rel="stylesheet" href="/tokens.css">`,
 		`<link rel="stylesheet" href="link.css">`,
-		"<main>" + body + "</main>",
+		"<main>",
+		`<p id="status" role="status">` + EnglishMessages[MsgSigningIn] + `</p>`,
+		`<div id="still" hidden>`,
+		"<p>" + slotted(MsgStillSignedIn, `<strong id="who"></strong>`) + "</p>",
+		"<p>" + slotted(MsgNextTime, `<a id="address" href="/"></a>`) + "</p>",
+		`<a id="open" href="/">` + EnglishMessages[MsgContinue] + "</a>",
+		"</div>",
+		body,
+		"</main>",
 		`<script nonce="` + nonce + `">`,
 	}
 	lines = append(lines, signedOutBridge...)
@@ -234,4 +279,20 @@ func LinkAnswer(open, token string) chordhttp.HttpResponse {
 		Kind:  chordhttp.KindJSON,
 		Value: val,
 	}
+}
+
+// SignedInName names the person whom a link's request is signed in as, now; empty for nobody, or a removed person.
+type SignedInName func(ctx context.Context, req chordhttp.HttpRequest) string
+
+// linkRefused is a refused link's answer: its reason (an invite's) and, while the browser is still signed in, as whom.
+// Upstream: apps/p4/plugins/sign-in/link-page.ts linkRefused.
+func linkRefused(signedIn, reason string) chordhttp.HttpResponse {
+	value := map[string]any{}
+	if reason != "" {
+		value["refused"] = reason
+	}
+	if signedIn != "" {
+		value["signedIn"] = signedIn
+	}
+	return chordhttp.HttpResponse{Kind: chordhttp.KindJSON, Status: http.StatusForbidden, Value: value}
 }

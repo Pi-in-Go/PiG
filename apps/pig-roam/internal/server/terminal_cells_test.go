@@ -75,12 +75,15 @@ func TestTerminalCellStream(t *testing.T) {
 		break
 	}
 
-	send(cellInput{Type: "paste", Text: `printf '\033[?1049h\033[?1007h\033[?1000h\033[2J\033[H\033[1mhello\n'`})
+	send(cellInput{Type: "paste", Text: `printf '\033]2;build log\007\033[?1049h\033[?1007h\033[?1000h\033[2J\033[H\033[1mhello\n'`})
 	send(cellInput{Type: "key", Key: *terminals.TmuxKey("Enter")})
 	for {
 		f := read()
 		for _, row := range f.Changed {
 			if f.Cols == 50 && f.Rows == 10 && row.Y == 0 && len(row.Cells) == 50 && row.Cells[0].Text == "h" && row.Cells[4].Text == "o" && row.Cells[0].Flags&terminals.CellBold != 0 {
+				if f.Title != "build log" {
+					t.Fatalf("active program title: %q", f.Title)
+				}
 				if !f.MouseTracking || !f.AlternateScroll {
 					t.Fatalf("active program: alternate scroll %t, mouse %t", f.AlternateScroll, f.MouseTracking)
 				}

@@ -67,12 +67,15 @@ var (
 	langByLocale    map[string]LanguageTexts
 	catalogByKey    map[string]map[string]surfaces.Translation
 	canonicalNSList []string
+	// filledMessages holds the messages with values as they are written, by locale, namespace and key.
+	filledMessages map[string]map[string]map[string]funcMessage
 )
 
 func init() {
 	allLanguages = make([]LanguageTexts, 0, len(SupportedLocales))
 	langByLocale = make(map[string]LanguageTexts, len(SupportedLocales))
 	catalogByKey = make(map[string]map[string]surfaces.Translation, len(SupportedLocales))
+	filledMessages = make(map[string]map[string]map[string]funcMessage, len(SupportedLocales))
 
 	for i, loc := range SupportedLocales {
 		data, err := embeddedCatalogs.ReadFile("catalogs/" + loc + ".json")
@@ -86,7 +89,9 @@ func init() {
 
 		cats := make([]surfaces.Translation, 0, len(raw.Catalogs))
 		nsMap := make(map[string]surfaces.Translation, len(raw.Catalogs)*2)
+		filledMessages[loc] = make(map[string]map[string]funcMessage, len(raw.Catalogs))
 		for _, rc := range raw.Catalogs {
+			filledMessages[loc][rc.Namespace] = rc.Funcs
 			msgs := make(surfaces.Catalog, len(rc.Static)+len(rc.Funcs))
 			for k, v := range rc.Static {
 				msgs[k] = v

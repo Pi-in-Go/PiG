@@ -1,6 +1,7 @@
 // Port of apps/p4/plugins/transcript/send-menu.tsx
 // Send button paired with a Steer/Queue context menu (right-click, menu button, or keyboard).
 
+import { setIcon } from "./icon.ts";
 import { msg, type WhenBusy } from "./types.ts";
 
 export interface SendMenuHandle {
@@ -30,7 +31,6 @@ export function createSendMenu(opts: {
 	sendBtn.type = "button";
 	sendBtn.className = "pg-tr-btn pg-tr-btn-primary";
 	sendBtn.dataset.composerSend = "";
-	sendBtn.setAttribute("aria-label", msg.send);
 	sendBtn.disabled = disabled;
 
 	const toggleBtn = document.createElement("button");
@@ -75,7 +75,9 @@ export function createSendMenu(opts: {
 	popup.append(steerItem, queueItem);
 
 	const syncUI = () => {
-		sendBtn.textContent = mode === "followUp" ? msg.queue : msg.send;
+		if (sendBtn.dataset.sendMode !== mode) {
+			setIcon(sendBtn, mode === "followUp" ? "queue" : "send", mode === "followUp" ? msg.queue : msg.send);
+		}
 		sendBtn.dataset.sendMode = mode;
 		sendBtn.disabled = disabled;
 		toggleBtn.disabled = disabled;
@@ -111,8 +113,10 @@ export function createSendMenu(opts: {
 		syncUI();
 	});
 
-	popup.addEventListener("keydown", (ev) => {
-		if (ev.key === "Escape") {
+	wrap.addEventListener("keydown", (ev) => {
+		if (ev.key === "Escape" && menuOpen) {
+			ev.preventDefault();
+			ev.stopPropagation();
 			closeMenu();
 			sendBtn.focus();
 		}

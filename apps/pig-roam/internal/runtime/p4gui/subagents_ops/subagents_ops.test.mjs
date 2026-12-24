@@ -56,25 +56,11 @@ describe("gui-subagents-ops", () => {
             ],
           };
         }
-        if (path.startsWith("/api/p4/subagents/tasks")) {
-          return {
-            plugin: "pi.subagents",
-            toolName: "subagent",
-            mainSender: "main",
-            toolsKindName: "pi.subagents.tools",
-            messageCount: 10,
-            agentCount: 2,
-            namedCount: 2,
-            cardWordsVerbKey: "spawned",
-            cardWordsSpawn: true,
-            legacyMigration: { ok: true },
-          };
-        }
         if (path === "/api/workers") {
           return { enabled: true, kinds: ["session"], activeWorkers: 2, idleMs: 60000 };
         }
         if (path === "/api/chat/stop") {
-          return { ok: true, stopped: true };
+          return { ok: true, stopped: 1 };
         }
         if (path.includes("/archive")) {
           return { ok: true };
@@ -114,6 +100,40 @@ describe("gui-subagents-ops", () => {
     panel.element.querySelector("[data-subagents-toggle]").click();
     expect(panel.element.querySelector("[data-subagents-list]").hidden).toBe(false);
 
+    panel.dispose();
+  });
+
+  it("keeps run-only rows distinct from durable conversations and handles a missed stop", async () => {
+    createTestDOM();
+    let stopCount = 0;
+    let focused = false;
+    const shell = createMockShell({
+      async apiFetch(path) {
+        if (path === "/api/runs") return { runs: [
+          { id: "run-9", label: "Review changes", harness: "agent", status: "running" },
+          { id: " ", label: "Missing ID", status: "running" },
+        ] };
+        if (path === "/api/chat/stop") {
+          stopCount++;
+          return { ok: true, stopped: 0 };
+        }
+        return {};
+      },
+    });
+    const panel = createSubagentsPanel({ shell, onFocusAgent: () => { focused = true; } });
+    await panel.refresh();
+    const root = panel.element;
+    expect(root.textContent).toContain("Review changes");
+    root.querySelector("[data-subagents-focus='run-9']").click();
+    expect(focused).toBe(false);
+    expect(root.querySelector("[data-subagents-archive-row]")).toBeNull();
+    root.querySelector("[data-subagents-stop='run-9']").click();
+    await flush();
+    expect(root.querySelector('[role="alert"]').textContent).toContain("not stopped");
+    expect(root.querySelector("[data-subagents-stop='run-9']")).not.toBeNull();
+    root.querySelectorAll("[data-subagents-stop]")[1].click();
+    await flush();
+    expect(stopCount).toBe(1);
     panel.dispose();
   });
 
@@ -222,6 +242,34 @@ describe("gui-subagents-ops", () => {
     );
     expect(cardHost.textContent).toContain("Apply failed");
     expect(cardHost.textContent).toContain("bad syntax");
+    panel.dispose();
+  });
+
+  it("control panel counts and names the failing plugins of every host", async () => {
+    createTestDOM();
+    const shell = createMockShell({
+      async apiFetch(path) {
+        if (path !== "/api/control/plugins") return {};
+        return {
+          owner: true,
+          plugins: [],
+          marks: { dirty: [], install: [], base: [] },
+          failures: [{ host: { kind: "server" }, failed: [
+            { plugin: "@t/bad", lines: ["It called process.exit(3)", "    at server.ts:2"] },
+            { plugin: "@t/typo", lines: ["worker.ts:1: error"] },
+          ] }],
+          problems: [],
+          lastApply: null,
+        };
+      },
+    });
+    const panel = createControlPanel(shell);
+    document.body.appendChild(panel.element);
+    await panel.refresh();
+    await flush();
+    expect(panel.element.querySelector("[data-control-failures='2']")).not.toBeNull();
+    const lines = [...panel.element.querySelector(".pso-error-list").children].map((li) => li.textContent);
+    expect(lines).toEqual(["@t/bad: It called process.exit(3)", "@t/typo: worker.ts:1: error"]);
     panel.dispose();
   });
 

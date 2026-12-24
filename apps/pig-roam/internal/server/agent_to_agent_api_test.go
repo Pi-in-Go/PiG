@@ -48,11 +48,11 @@ func TestAgentToAgentAuthAndCSRFGuards(t *testing.T) {
 		{http.MethodPut, "/api/agent-to-agent/inbox", `{"session":"sess-b","inbox":"replies"}`},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
-		req.Host = "piggy.example.com"
+		req.Host = "pig-roam.example.com"
 		req.RemoteAddr = "203.0.113.10:12345"
 		if tc.body != "" {
 			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Origin", "https://piggy.example.com")
+			req.Header.Set("Origin", "https://pig-roam.example.com")
 		}
 		rec := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(rec, req)

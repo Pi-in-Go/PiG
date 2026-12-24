@@ -61,6 +61,27 @@ type WorkspacePromptSources struct {
 	Skills      []PromptSkillEntry    `json:"skills"`
 	Templates   []PromptTemplateEntry `json:"templates"`
 	Counts      map[string]int        `json:"counts"`
+	Untrusted   *UntrustedPrompts     `json:"untrusted,omitempty"`
+}
+
+// UntrustedPrompts names the skill and template files of a folder that is not trusted. The agent does not load them, so
+// they are not offered. AGENTS.md files are read in any folder.
+type UntrustedPrompts struct {
+	Skills    []string `json:"skills"`
+	Templates []string `json:"templates"`
+}
+
+// holdUntrusted takes the skills and templates of a folder that is not trusted out of what is offered.
+func (p *WorkspacePromptSources) holdUntrusted() {
+	held := &UntrustedPrompts{Skills: []string{}, Templates: []string{}}
+	for _, skill := range p.Skills {
+		held.Skills = append(held.Skills, skill.Path)
+	}
+	for _, template := range p.Templates {
+		held.Templates = append(held.Templates, template.Path)
+	}
+	p.Untrusted, p.Skills, p.Templates = held, []PromptSkillEntry{}, []PromptTemplateEntry{}
+	p.Counts["skills"], p.Counts["templates"] = 0, 0
 }
 
 type parsedFrontmatter struct {
@@ -347,8 +368,11 @@ func (s *Server) handleWorkspacePromptSources(w http.ResponseWriter, r *http.Req
 	}
 	sources, err := DiscoverWorkspacePromptSources(rootDir)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
+	}
+	if !projectTrusted(s.agentDir(), rootDir) {
+		sources.holdUntrusted()
 	}
 	writeJSON(w, http.StatusOK, sources)
 }
@@ -369,13 +393,20 @@ type NotificationPreferences struct {
 
 // PreferencesDoc is the versioned personal preferences document persisted per signed-in person.
 type PreferencesDoc struct {
-	Version       int                     `json:"version"`
-	Theme         string                  `json:"theme"`
-	Density       string                  `json:"density"`
-	Locale        string                  `json:"locale"`
+	Version int    `json:"version"`
+	Theme   string `json:"theme"`
+	Density string `json:"density"`
+	Locale  string `json:"locale"`
+	// Detail is how much of a turn the transcript shows, 1 (answers only) to 4 (every step).
+	Detail        int                     `json:"detail"`
 	Notifications NotificationPreferences `json:"notifications"`
 	UpdatedAt     string                  `json:"updatedAt,omitempty"`
 }
+
+const (
+	defaultDetail = 2
+	mostDetail    = 4
+)
 
 func defaultPreferencesDoc() PreferencesDoc {
 	return PreferencesDoc{
@@ -383,6 +414,7 @@ func defaultPreferencesDoc() PreferencesDoc {
 		Theme:   "system",
 		Density: "comfortable",
 		Locale:  "en",
+		Detail:  defaultDetail,
 		Notifications: NotificationPreferences{
 			Desktop:    false,
 			Sound:      false,
@@ -492,6 +524,9 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 		if canonLoc, ok := normalizePreferenceLocale(stored.Locale); ok {
 			doc.Locale = canonLoc
 		}
+		if stored.Detail >= 1 && stored.Detail <= mostDetail {
+			doc.Detail = stored.Detail
+		}
 		doc.Notifications = stored.Notifications
 		doc.UpdatedAt = stored.UpdatedAt
 		return doc
@@ -509,6 +544,7 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 			Theme         *string `json:"theme"`
 			Density       *string `json:"density"`
 			Locale        *string `json:"locale"`
+			Detail        *int    `json:"detail"`
 			Notifications *struct {
 				Desktop    *bool `json:"desktop"`
 				Sound      *bool `json:"sound"`
@@ -551,6 +587,13 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 			}
 			cur.Locale = canonLoc
 		}
+		if req.Detail != nil {
+			if *req.Detail < 1 || *req.Detail > mostDetail {
+				writeJSONError(w, http.StatusBadRequest, "invalid detail preference")
+				return
+			}
+			cur.Detail = *req.Detail
+		}
 		if req.Notifications != nil {
 			if req.Notifications.Desktop != nil {
 				cur.Notifications.Desktop = *req.Notifications.Desktop
@@ -570,7 +613,7 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 		}
 		cur.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 		if err := writeJSONViaTempAtomic(prefsDir, fileName, cur); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, cur)

@@ -1,4 +1,6 @@
 import { describe, expect, test, beforeEach } from "bun:test";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { createTestDOM, createMockShell } from "../dom_test_helper.mjs";
 import { createAddPluginHelper, validatePluginSource } from "./add-plugin.ts";
 import { createAppSwitcher } from "./app-switcher.ts";
@@ -28,6 +30,7 @@ import {
   computeChipState,
   createPluginsPage,
   createPluginsSettingRow,
+  inWords,
 } from "./plugins-page.ts";
 import { computePolicyStatus, createPolicyPage } from "./policy-page.ts";
 import { createSignedOutView } from "./signed-out.ts";
@@ -569,6 +572,8 @@ describe("@pig-roam/gui-chrome-shell", () => {
     const sheetHost = document.createElement("div");
     document.body.appendChild(sheetHost);
     const phases = [];
+    // The page polls on timers of its own, which a busy computer delays.
+    const settles = async (done) => { for (let i = 0; i < 400 && !done(); i++) await new Promise((r) => setTimeout(r, 5)); };
     let controlCalls = 0;
     let applyMode = "structured-fail";
 
@@ -644,7 +649,7 @@ describe("@pig-roam/gui-chrome-shell", () => {
     page.element.querySelector("[data-chrome-plugins-restart-go]").click();
     sheetHost.querySelector("[data-restart-confirm-go]").click();
     expect(page.getPhase().kind).toBe("restarting");
-    await new Promise((r) => setTimeout(r, 40));
+    await settles(() => page.getPhase().kind !== "restarting");
     expect(page.getPhase().kind).toBe("idle");
     expect(controlCalls).toBeGreaterThanOrEqual(2);
     expect(page.element.querySelector("[data-chrome-plugins-status]").textContent).toContain("All plugins running");
@@ -664,7 +669,7 @@ describe("@pig-roam/gui-chrome-shell", () => {
     });
     failPage.element.querySelector("[data-chrome-plugins-restart-go]").click();
     sheetHost.querySelector("[data-restart-confirm-go]").click();
-    await new Promise((r) => setTimeout(r, 40));
+    await settles(() => failPage.getPhase().kind !== "restarting");
     expect(failPage.getPhase().kind).toBe("restart_error");
     failPage.element.querySelector("[data-chrome-plugins-dismiss-error]").click();
     expect(failPage.getPhase().kind).toBe("idle");
@@ -901,6 +906,27 @@ describe("@pig-roam/gui-chrome-shell", () => {
     view.dispose();
   });
 
+  test("AnotherDevice revokes a link once, and the answer does not remove a newer link", async () => {
+    const deletes = [];
+    let created = 0;
+    const shell = {
+      fetchResponse(path, opts) {
+        if (opts?.method === "DELETE") return new Promise((resolve) => deletes.push(resolve));
+        return Promise.resolve({ ok: true, status: 201, json: async () => ({ ok: true, url: `/_p4/sign-in/invite/#inv${++created}.secret` }) });
+      },
+    };
+    const view = createAnotherDeviceView({ shell, autoLoad: false });
+    await view.createInvite();
+    const first = view.revoke();
+    void view.revoke();
+    expect(deletes).toHaveLength(1);
+    await view.createInvite();
+    deletes[0]({ ok: true, status: 200, json: async () => ({ ok: true }) });
+    await first;
+    expect(view.getState()).toMatchObject({ kind: "ready", inviteId: "inv2" });
+    view.dispose();
+  });
+
   test("MeModalRoute navigates sections, lists/revokes sign-ins, fails closed on 403, and handles sign-out error", async () => {
     let signInsStatus = 200;
     let deletedId = "";
@@ -964,6 +990,86 @@ describe("@pig-roam/gui-chrome-shell", () => {
     // Escape closes.
     modal.element.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
     expect(closed).toBe(true);
+  });
+
+  test("the person's page in the frame: their name is changed in place, views are its sections, and a phone goes back to the list", async () => {
+    const calls = [];
+    let refuse = true;
+    const renamed = [];
+    const mounted = [];
+    const page = createMeModalRoute({
+      embedded: true,
+      shell: createMockShell({
+        async apiFetch(path, init) {
+          calls.push([init?.method ?? "GET", path, init?.body]);
+          if (init?.method === "PATCH") {
+            if (refuse) throw new Error("That name is taken.");
+            return {};
+          }
+          if (path.startsWith("/api/me/sign-ins")) return { me: { kind: "person", person: "p1", name: "Ada", owner: true } };
+          return { groups: [{ name: "Crew" }, { name: "Crew" }], canRename: true };
+        },
+      }),
+      mountView: (id, host) => {
+        mounted.push(["open", id]);
+        host.textContent = id;
+        return () => mounted.push(["close", id]);
+      },
+      onHelp: () => mounted.push(["help"]),
+      onRename: (name) => renamed.push(name),
+    });
+    const at = (selector) => page.element.querySelector(selector);
+    document.body.append(page.element);
+    at('[data-me-nav="profile"]').focus();
+    const help = at('[data-roam-action="help"]');
+    await new Promise((r) => setTimeout(r));
+    // A row under a press as the name comes in is still the row that was pressed.
+    expect(at('[data-roam-action="help"]')).toBe(help);
+    // Their name came in, and the focus stayed.
+    expect(document.activeElement).toBe(at('[data-me-nav="profile"]'));
+    expect(at("[data-me-modal-close]")).toBeNull();
+    expect(at("[data-me-sign-out]")).toBeNull();
+    expect(at(".pg-cs-me-name").textContent).toBe("Ada");
+    expect(at("[data-me-role]").textContent).toContain("Owner");
+    expect(at("[data-me-groups]").textContent).toBe("GroupsCrew");
+
+    const leaveWith = async (text) => {
+      const field = at("[data-me-name-field]");
+      field.value = text;
+      field.dispatchEvent(new Event("input"));
+      field.dispatchEvent(new Event("blur"));
+      await new Promise((r) => setTimeout(r));
+    };
+    await leaveWith("  ");
+    expect(at("[data-me-name-field]").value).toBe("Ada");
+    await leaveWith("Grace");
+    expect(at("[data-me-name-error]").textContent).toBe("That name is taken.");
+    expect(at("[data-me-name-field]").value).toBe("Grace");
+    // The same name isn't sent again as it stands.
+    at("[data-me-name-field]").dispatchEvent(new Event("blur"));
+    await new Promise((r) => setTimeout(r));
+    refuse = false;
+    await leaveWith("Grace H");
+    expect(calls.filter(([method]) => method === "PATCH").map(([, path, body]) => [path, JSON.parse(body).name])).toEqual([
+      ["/api/things/persons/p1", "Grace"], ["/api/things/persons/p1", "Grace H"],
+    ]);
+    expect(renamed).toEqual(["Grace H"]);
+    expect(at(".pg-cs-me-name").textContent).toBe("Grace H");
+
+    expect(page.element.hasAttribute("data-me-open")).toBe(false);
+    at('[data-me-nav="shortcuts"]').click();
+    expect(page.element.hasAttribute("data-me-open")).toBe(true);
+    at("[data-me-back]").click();
+    expect(page.element.hasAttribute("data-me-open")).toBe(false);
+    at('[data-me-nav="sign-ins"]').click();
+    page.close();
+    expect(mounted).toEqual([["open", "gui-commands-keys"], ["close", "gui-commands-keys"], ["open", "gui-auth-sign-ins"], ["close", "gui-auth-sign-ins"]]);
+  });
+
+  test("the page's own parts are listed by a name a person reads", () => {
+    expect(["@pig-roam/gui-auth-providers", "@pig-roam/gui-coding", "@you/word-count"].map(inWords)).toEqual(["Providers and sign-ins", "Coding page", "Word count"]);
+    const parts = readdirSync(join(import.meta.dir, ".."), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    expect(parts.filter((part) => inWords(`gui-${part.replaceAll("_", "-")}`).startsWith("Gui "))).toEqual([]);
   });
 
   test("MeModalRoute respects ownSignIn fallback and fails closed when DELETE sign-in returns 403", async () => {

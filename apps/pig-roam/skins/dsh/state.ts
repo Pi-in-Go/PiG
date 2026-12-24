@@ -120,7 +120,7 @@ export interface DshUIState {
 
 type Listener = (s: DshUIState) => void;
 
-const STORAGE_KEY = "piggy.skin.dsh.v2";
+const STORAGE_KEY = "pig-roam.skin.dsh.v2";
 
 function loadPersisted(): Partial<DshUIState> {
   try {
@@ -277,4 +277,22 @@ export class DshStore {
       // ignore storage quota errors
     }
   }
+}
+
+/** Runs paint at most once per frame, however often the shell's state changes while an answer streams. */
+export function eachFrame(paint: () => void): { request(): void; cancel(): void } {
+  let frame = 0;
+  return {
+    request() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        paint();
+      });
+    },
+    cancel() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    },
+  };
 }

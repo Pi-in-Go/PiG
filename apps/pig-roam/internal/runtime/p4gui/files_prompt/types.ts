@@ -30,13 +30,29 @@ export type HeldFiles =
   | { readonly kind: "refused"; readonly error: unknown }
   | { readonly kind: "ready"; readonly files: FilesClient };
 
+export interface PagePart {
+  readonly tag?: string;
+  readonly text?: string;
+  readonly children?: readonly PagePart[];
+}
+
+/** Where a workspace's folder is, and the outermost folder holding it that opens: full paths, the links followed. */
+export interface FilesTop {
+  readonly folder: string;
+  readonly top: string;
+  readonly home: string;
+}
+
 export interface FilesClient {
+  /** None where the folders above the workspace's are not to be opened. */
+  top?(signal?: AbortSignal): Promise<FilesTop>;
   home(signal?: AbortSignal): Promise<string>;
   info(path: string, signal?: AbortSignal): Promise<FileEntry>;
   entries(path: string, after?: FilesCursor, signal?: AbortSignal): Promise<FilesPage>;
   read(path: string, signal?: AbortSignal): Promise<{ readonly kind: "text"; readonly text: string } | { readonly kind: "binary" }>;
   downloadUrl(path: string, lasts?: "once" | "day", signal?: AbortSignal): Promise<string>;
-  pageUrl(path: string, signal?: AbortSignal): Promise<string>;
+  page(path: string, signal?: AbortSignal): Promise<PagePart>;
+  blob?(path: string, signal?: AbortSignal): Promise<Blob>;
   search?(query: string, dir?: string, signal?: AbortSignal): Promise<readonly FileEntry[]>;
   complete?(prefix: string, dir?: string, signal?: AbortSignal): Promise<readonly FileEntry[]>;
   upload?(file: File, folder: string, onProgress: (sent: number, total: number) => void, signal?: AbortSignal): Promise<{ readonly path: string }>;
@@ -56,8 +72,8 @@ export interface ViewedFile {
   readonly size: number;
   text(signal?: AbortSignal): Promise<string | undefined>;
   url(lasts: "once" | "day", signal?: AbortSignal): Promise<string>;
-  page(signal?: AbortSignal): Promise<string>;
-  bytes?(signal?: AbortSignal): Promise<ArrayBuffer | undefined>;
+  page(signal?: AbortSignal): Promise<PagePart>;
+  blob?(signal?: AbortSignal): Promise<Blob>;
 }
 
 export interface FileViewerSpec {
@@ -178,6 +194,8 @@ export interface PromptContextData {
   readonly skippedSkills?: readonly SkippedSkillEntry[];
   readonly skippedSkillCount?: number;
   readonly templates: readonly TemplateEntry[];
+  /** Files of a folder that is not trusted, which the agent does not load. */
+  readonly untrusted?: { readonly skills: readonly string[]; readonly templates: readonly string[] };
   readonly lockedSwitches?: Partial<Record<AgentsSourceKind | PromptSourceKind, boolean>>;
   readonly lockReason?: string;
 }
@@ -264,6 +282,16 @@ export function folderOf(path: string): string {
   const slash = path.lastIndexOf("/");
   if (slash <= 0) return path.startsWith("/") ? "/" : ".";
   return path.slice(0, slash);
+}
+
+/** Whether `path` is a full one (`/a`, `C:/a`), not one below a workspace's folder. */
+export const isFullPath = (path: string): boolean => /^(?:[A-Za-z]:)?\//.test(path);
+
+/** `path` as named below `folder` (`.` for the folder itself), unchanged when it isn't in it. */
+export function pathWithin(folder: string, path: string): string {
+  if (!folder || path === folder) return folder ? "." : path;
+  const lead = folder.endsWith("/") ? folder : `${folder}/`;
+  return path.startsWith(lead) ? path.slice(lead.length) : path;
 }
 
 export function baseNameOf(path: string): string {
@@ -468,6 +496,26 @@ export function btn(label: string, className: string, onClick: (ev: Event) => vo
   return b;
 }
 
+/** Makes `children` the children of `parent`; a node already in its place stays there, its focus and scroll with it. */
 export function replaceAll(parent: HTMLElement, ...children: Array<Node | null | undefined | false>): void {
-  parent.replaceChildren(...(children.filter(Boolean) as Node[]));
+  const nodes = children.filter(Boolean) as Node[];
+  const wanted = new Set(nodes);
+  const now = Array.from(parent.childNodes);
+  if (typeof parent.insertBefore !== "function" || !now.some((n) => wanted.has(n))) {
+    parent.replaceChildren(...nodes);
+    return;
+  }
+  for (const n of now) if (!wanted.has(n)) parent.removeChild(n);
+  // `left` are the nodes still in the page's order; a node wanted here that stands further down moves up.
+  const left = now.filter((n) => wanted.has(n));
+  const placed = new Set<Node>();
+  let at = 0;
+  for (const node of nodes) {
+    while (at < left.length && placed.has(left[at]!)) at += 1;
+    if (left[at] === node) at += 1;
+    else {
+      parent.insertBefore(node, left[at] ?? null);
+      placed.add(node);
+    }
+  }
 }

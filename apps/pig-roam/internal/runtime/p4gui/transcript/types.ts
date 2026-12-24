@@ -1,6 +1,8 @@
 // Shared types, formatters, and English message catalog for @pig-roam/gui-transcript.
 // Pure TypeScript with zero external UI framework dependencies and strict #30 CSP compliance.
 
+import type { ComposerPlace } from "./plugin-places.ts";
+
 export type DetailLevel = 1 | 2 | 3 | 4;
 
 export type WhenBusy = "steer" | "followUp";
@@ -67,6 +69,10 @@ export interface NestedCall {
 	readonly error?: string;
 	readonly status: CallStatus;
 	readonly images?: readonly TranscriptImage[];
+	/** How long it took, once it ran. */
+	readonly durationMs?: number;
+	/** What the tool said beside its result: an edit's `diff`. */
+	readonly details?: Readonly<Record<string, unknown>>;
 }
 
 export interface TranscriptImage {
@@ -85,6 +91,10 @@ export interface ToolCall {
 	readonly calls?: readonly NestedCall[];
 	readonly images?: readonly TranscriptImage[];
 	readonly kind?: "call" | "result";
+	/** How long it took, once it ran. */
+	readonly durationMs?: number;
+	/** What the tool said beside its result: an edit's `diff`. */
+	readonly details?: Readonly<Record<string, unknown>>;
 }
 
 export interface CallRef {
@@ -97,7 +107,13 @@ export interface CallRef {
 	readonly status?: CallStatus;
 	readonly calls?: readonly NestedCall[];
 	readonly images?: readonly TranscriptImage[];
+	/** How long it took, once it ran. */
+	readonly durationMs?: number;
+	/** What the tool said beside its result: an edit's `diff`. */
+	readonly details?: Readonly<Record<string, unknown>>;
 }
+
+export type SummaryPlace = "first" | "later";
 
 export interface ToolCardSpec {
 	readonly tool: string;
@@ -106,6 +122,8 @@ export interface ToolCardSpec {
 		readonly description?: string;
 	};
 	readonly failure?: (call: ToolCall | NestedCall) => string | undefined;
+	/** What `count` calls did, in a finished run's line: "Ran 3 commands", "read a file" after another tool's words. */
+	readonly summary?: (count: number, place: SummaryPlace) => string;
 	readonly renderInput?: (el: HTMLElement, call: ToolCall | NestedCall) => void | (() => void);
 	readonly renderDetail?: (el: HTMLElement, call: ToolCall | NestedCall) => void | (() => void);
 	readonly renderResult?: (el: HTMLElement, call: ToolCall | NestedCall, inline: boolean) => void | (() => void);
@@ -200,6 +218,28 @@ export interface QueuedItem {
 	readonly id: string;
 	readonly text: string;
 	readonly mode: WhenBusy;
+	/** The text with the quote and files it brings along, as it will be saved. */
+	readonly prompt?: string;
+	readonly quote?: QuotePayload;
+	readonly files?: readonly AttachmentItem[];
+}
+
+/** A waiting message as the shell knows it. It is sent when the agent's run ends, so it is a follow-up. */
+export interface ShellQueuedMessage {
+	readonly id: string;
+	readonly text: string;
+	readonly prompt?: string;
+	readonly quote?: QuotePayload;
+	readonly attachments?: ReadonlyArray<{ readonly id?: string; readonly name?: string; readonly path?: string; readonly mime?: string; readonly size?: number }>;
+}
+
+export function queuedItem({ id, text, prompt, quote, attachments }: ShellQueuedMessage): QueuedItem {
+	return {
+		id, text, prompt, quote, mode: "followUp",
+		files: (attachments ?? []).map((file): AttachmentItem => ({
+			id: file.id ?? "", name: file.name ?? "", size: file.size ?? 0, mime: file.mime, path: file.path, status: "ready",
+		})),
+	};
 }
 
 export type AnyRow =
@@ -207,7 +247,7 @@ export type AnyRow =
 	| { readonly kind: "gap"; readonly key: string; readonly count: number; readonly onLoad?: () => void }
 	| { readonly kind: "user"; readonly key: string; readonly entry: TranscriptEntry }
 	| { readonly kind: "answer"; readonly key: string; readonly entry: TranscriptEntry; readonly final: boolean; readonly alone: boolean }
-	| { readonly kind: "activity"; readonly key: string; readonly steps: readonly StepItem[]; readonly state: "running" | "done" | "error"; readonly elapsedSec?: number; readonly answeredAt?: number }
+	| { readonly kind: "activity"; readonly key: string; readonly steps: readonly StepItem[]; readonly state: "running" | "done" | "error"; readonly startedAt?: number; readonly endedAt?: number; readonly answeredAt?: number }
 	| { readonly kind: "working"; readonly key: string; readonly state: "running" | "thinking"; readonly after?: boolean }
 	| { readonly kind: "call"; readonly key: string; readonly call: CallRef }
 	| { readonly kind: "step"; readonly key: string; readonly call: CallRef }
@@ -232,7 +272,8 @@ export type AnyRow =
 	  }
 	| { readonly kind: "failed"; readonly key: string; readonly entry: TranscriptEntry }
 	| { readonly kind: "streaming"; readonly key: string; readonly text: string; readonly alone: boolean }
-	| { readonly kind: "queued"; readonly key: string; readonly item: QueuedItem; readonly onEdit?: (item: QueuedItem) => void; readonly onCancel?: (item: QueuedItem) => void; readonly disabled?: boolean }
+	/** `noted` is false where the next message waits the same way and says so for both. */
+	| { readonly kind: "queued"; readonly key: string; readonly item: QueuedItem; readonly noted?: boolean; readonly onEdit?: (item: QueuedItem) => void; readonly onCancel?: (item: QueuedItem) => void; readonly disabled?: boolean }
 	| { readonly kind: "compacting"; readonly key: string }
 	| { readonly kind: "run-failed"; readonly key: string; readonly message?: string };
 
@@ -284,15 +325,24 @@ export interface TranscriptContextValue {
 	readonly onCopy?: (text: string) => void;
 }
 
+/** `tool` is a place in the message's `toolCalls`; `failed` is an attempt that was tried again. */
+export type TranscriptChatPart =
+	| { readonly kind: "text" | "thinking" | "failed"; readonly text: string }
+	| { readonly kind: "tool"; readonly tool: number };
+
 export interface TranscriptChatMessage {
 	readonly id: string;
 	readonly entryId?: string;
 	readonly kind?: "user" | "assistant" | "shell" | "notice" | "compaction" | "error" | "retry";
 	readonly role: "user" | "assistant" | "system";
 	readonly content: string;
+	/** The session whose agent wrote a user message; none: a person. */
+	readonly sender?: { readonly session: string; readonly name: string };
 	readonly harness?: string;
-	readonly timestamp?: string;
+	readonly timestamp?: string | number;
 	readonly streaming?: boolean;
+	readonly stopped?: boolean;
+	readonly error?: string;
 	readonly thinking?: string;
 	readonly tokens?: {
 		readonly input?: number;
@@ -300,7 +350,11 @@ export interface TranscriptChatMessage {
 		readonly cacheRead?: number;
 		readonly cacheWrite?: number;
 	};
+	/** The turn's requests together; `tokens` is what its last one measured. */
+	readonly spent?: TranscriptChatMessage["tokens"];
 	readonly cost?: number;
+	/** The answer's stretches in the order they happened; the fields above hold the same without it. */
+	readonly parts?: readonly TranscriptChatPart[];
 	readonly retry?: {
 		readonly attempt: number;
 		readonly nextAt?: string;
@@ -311,7 +365,13 @@ export interface TranscriptChatMessage {
 		readonly name: string;
 		readonly input?: string;
 		readonly output?: string;
+		readonly args?: string;
+		readonly result?: string;
 		readonly status?: string;
+		readonly startedAt?: string;
+		readonly endedAt?: string;
+		readonly durationMs?: number;
+		readonly details?: Readonly<Record<string, unknown>>;
 	}[];
 }
 
@@ -320,10 +380,12 @@ export interface TranscriptShellStateLike {
 	readonly activeDurableId?: string | null;
 	readonly activeRunId?: string | null;
 	readonly activeModel?: string;
-	readonly models?: readonly { readonly id: string; readonly name?: string }[];
+	readonly models?: readonly { readonly id: string; readonly contextWindow?: number; readonly name?: string; readonly provider?: string; readonly providerName?: string }[];
 	readonly cwd?: string;
 	readonly streaming?: boolean;
 	readonly canSend?: boolean;
+	readonly isOwner?: boolean;
+	readonly loadingSession?: boolean;
 	readonly compactionState?: "queued" | "running" | "idle";
 	readonly contextUsage?: { readonly used: number; readonly window: number };
 	readonly sessionTokens?: {
@@ -333,6 +395,9 @@ export interface TranscriptShellStateLike {
 		readonly cacheWrite?: number;
 	};
 	readonly messages?: readonly TranscriptChatMessage[];
+	readonly queued?: readonly ShellQueuedMessage[];
+	/** How many messages waited when their run was stopped; `takeQueued()` gives them back. */
+	readonly returned?: number;
 }
 
 export interface TranscriptShellLike {
@@ -341,20 +406,29 @@ export interface TranscriptShellLike {
 	sendPrompt?(
 		prompt: string,
 		opts?: {
+			rejectOnFailure?: boolean;
 			cwd?: string;
 			model?: string;
 			attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string }>;
 			quote?: QuotePayload;
 		},
 	): Promise<void>;
-	steerRun?(runId: string, text: string, mode?: "steer" | "queue" | "interrupt"): Promise<void>;
+	lendPluginPlace?(el: HTMLElement, place: ComposerPlace): () => void;
+	steerRun?(
+		runId: string,
+		text: string,
+		mode?: "steer" | "queue" | "interrupt",
+		opts?: { attachments?: Array<{ id?: string; name?: string; path?: string; mime?: string; size?: number }>; quote?: QuotePayload },
+	): Promise<void>;
+	/** Takes a waiting message off the queue; empty when it was already gone. */
+	takeQueued?(id?: string): Promise<ShellQueuedMessage[]>;
 	stopRun?(runId?: string): Promise<void>;
 	setModel?(modelId: string): void;
 	apiFetch?<T = any>(path: string, opts?: RequestInit): Promise<T>;
 	selectFile?(relPath: string): Promise<void>;
 	uploadAttachment?(
 		file: File,
-		opts?: { onProgress?: (pct: number) => void },
+		opts?: { onProgress?: (pct: number) => void; signal?: AbortSignal },
 	): Promise<{ id: string; name: string; path: string; mime: string; size: number; createdAt?: string }>;
 }
 
@@ -408,10 +482,12 @@ export function formatCostFigure(amount: number): string {
 	return `$${k.toFixed(1).replace(/\.0$/, "")}K`;
 }
 
+const EXACT_DOLLARS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumSignificantDigits: 2 });
+
 export function formatExactDollars(amount: number): string {
 	if (amount === 0) return "$0.00";
 	if (amount >= 1) return `$${amount.toFixed(2)}`;
-	return `$${amount.toPrecision(2)}`;
+	return EXACT_DOLLARS.format(amount);
 }
 
 /** Returns true if an error represents an HTTP 401/403 authentication or authorization refusal. */
@@ -424,10 +500,16 @@ export function isAuthDeniedError(err: unknown): boolean {
 	return /\b(401|403|unauthorized|forbidden)\b/i.test(text);
 }
 
-export function formatElapsed(seconds: number): string {
-	const s = Math.max(0, Math.round(seconds));
-	if (s < 60) return `${s}s`;
-	return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+/** A run's time, in whole seconds passed. */
+export function formatElapsed(ms: number): string {
+	const s = Math.max(0, Math.floor(ms / 1000));
+	return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+}
+
+/** A step's time: milliseconds, then tenths of a second, then seconds. */
+export function formatStepTime(ms: number): string {
+	if (ms < 1000) return `${Math.round(ms)}ms`;
+	return ms < 10_000 ? `${(Math.floor(ms / 100) / 10).toFixed(1)}s` : formatElapsed(ms);
 }
 
 export function formatClock(ts: number): string {
@@ -519,7 +601,7 @@ export const msg = {
 	runningNow: "Running…",
 	detail: "Transcript detail",
 	message: "Message",
-	placeholder: "Message the agent…",
+	placeholder: "Message PiG…",
 	placeholderTo: (name: string) => `Message ${name}…`,
 	restoresSubagent: "Sending restores this subagent",
 	send: "Send",
@@ -543,6 +625,8 @@ export const msg = {
 	queuedGone: "That message was no longer queued.",
 	showMore: "Show more",
 	showLess: "Show less",
+	showAllLines: (count: number) => `Show all ${count} lines`,
+	showEnd: (keep: "start" | "end", count: number) => `Show the ${keep === "end" ? "last" : "first"} ${count} lines`,
 	pickModel: "Pick a model",
 	stepsCount: (count: number) => (count === 1 ? "1 step" : `${count} steps`),
 	failures: (count: number) => (count === 1 ? "1 failed" : `${count} failed`),
@@ -551,6 +635,8 @@ export const msg = {
 	images: (count: number) => (count === 1 ? "Image" : "Images"),
 	uploading: (name: string) => `Uploading ${name}`,
 	uploadFailedTip: (why: string) => `Upload failed: ${why}`,
+	uploadInterrupted: "the upload stopped when you left the conversation",
+	otherRunBusy: "Another conversation is still running. Send this once it finishes, or stop it there.",
 	uploadGone: (name: string) => `${name} can't be retried here anymore.`,
 	uploadsFailed: (items: readonly string[]) => formatConjunction(items),
 	didntUpload: (failed: readonly UploadFailure[]) =>

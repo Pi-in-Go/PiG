@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 mock.module("@pig-roam/app/v1/web", () => ({
 	defineFacet: (setup) => ({ setup }),
 }));
-import { createTestDOM } from "../dom_test_helper.mjs";
 import { createAnswerMarkdown } from "./answer-markdown.ts";
 import { createAttachDropZone } from "./attach-drop.ts";
 import { createAttacherRegistry } from "./attachers.ts";
@@ -23,11 +22,12 @@ import { createSessionView, chatMessagesToRows, formatSessionRoute, parseSession
 import { createTimelineRoot } from "./stand-ins/timeline.ts";
 import { createStepsView } from "./steps-view.ts";
 import { ATTACH_MAX, formatCostFigure, safeUrl } from "./types.ts";
+import { installDOM } from "./test_support.mjs";
 import { createUploadNotices } from "./upload-notices.ts";
 import { createRevealsTracker, mountWrittenIn } from "./written-in.ts";
 
 beforeEach(() => {
-	createTestDOM();
+	installDOM();
 });
 
 describe("answer-markdown & answer-chips", () => {
@@ -79,7 +79,7 @@ describe("answer-markdown & answer-chips", () => {
 		expect(copyBtn).not.toBeNull();
 		copyBtn.click();
 		expect(copied).toEqual(["const x = 1;"]);
-		expect(copyBtn.textContent).toBe("Copied");
+		expect(copyBtn.getAttribute("aria-label")).toBe("Copied");
 
 		// Path chip upgrades live when resolved
 		resolvedPath = { id: "f1", label: "app.ts", type: "file", subject: "file:src/app.ts" };
@@ -116,32 +116,24 @@ describe("transcript rows", () => {
 		expect(panel.textContent).toBe("Checking files first");
 	});
 
-	test("step row toggles detail, displays failure extra, and fires onOpenSteps", () => {
+	test("step row displays its failure and opens beside the chat, or under itself where nothing can", () => {
 		const opened = [];
-		const el = renderStepRow(
-			{
-				toolCall: "tc-1",
-				name: "bash",
-				kind: "call",
-				args: { command: "go test ./..." },
-				error: "exit status 1",
-				status: "error",
-			},
-			{
-				session: "s1",
-				conversation: "c1",
-				detail: 2,
-				busy: false,
-				onOpenSteps: (spot) => opened.push(spot),
-			},
-		);
+		const call = {
+			toolCall: "tc-1", name: "bash", kind: "call", args: { command: "go test ./..." }, error: "exit status 1", status: "error",
+		};
+		const ctx = { session: "s1", conversation: "c1", detail: 2, busy: false };
+		const el = renderStepRow(call, { ...ctx, onOpenSteps: (spot) => opened.push(spot) });
 		const btn = el.querySelector("[data-transcript-step-row]");
 		expect(btn.dataset.status).toBe("error");
 		expect(btn.textContent).toContain("Failed");
 		btn.click();
-		expect(opened).toEqual([{ conversation: "c1", run: "tc-1", step: "tc-1" }]);
-		expect(btn.getAttribute("aria-expanded")).toBe("true");
-		expect(el.querySelector("[data-step-detail]").textContent).toContain("exit status 1");
+		expect(opened[0]).toMatchObject({ conversation: "c1", run: "tc-1", step: "tc-1" });
+		expect(opened[0].steps[0].call.error).toBe("exit status 1");
+		expect(el.querySelector("[data-step-detail]")).toBeNull();
+		const alone = renderStepRow(call, ctx);
+		alone.querySelector("[data-transcript-step-row]").click();
+		expect(alone.querySelector("[data-transcript-step-row]").getAttribute("aria-expanded")).toBe("true");
+		expect(alone.querySelector("[data-step-detail]").textContent).toContain("exit status 1");
 	});
 
 	test("marker, nested, results, and generic row-view render expected states", () => {
@@ -242,6 +234,32 @@ describe("transcript rows", () => {
 });
 
 describe("timeline & steps-view", () => {
+	test("timeline keeps expanded steps and keyboard focus when a live call settles", () => {
+		const spot = { conversation: "conv", run: "run", step: "tool id" };
+		const steps = [
+			{ kind: "note", id: "first", text: "Preparing" },
+			{ kind: "call", id: "tool id", call: { name: "read", toolCall: "tool id", status: "running" } },
+		];
+		const view = createStepsView({ spot, steps });
+		const second = createStepsView({ spot, steps });
+		const triggers = view.el.querySelectorAll(".pg-tr-tl-trigger");
+		expect(triggers[1].getAttribute("aria-controls")).not.toBe(
+			second.el.querySelectorAll(".pg-tr-tl-trigger")[1].getAttribute("aria-controls"),
+		);
+		triggers[0].click();
+		const end = new Event("keydown", { cancelable: true });
+		end.key = "End";
+		triggers[0].dispatchEvent(end);
+		expect(document.activeElement).toBe(triggers[1]);
+		view.setRun(spot, [steps[0], { ...steps[1], call: { ...steps[1].call, status: "done", output: "Complete" } }]);
+		const updated = view.el.querySelectorAll(".pg-tr-tl-trigger");
+		expect(document.activeElement).toBe(updated[1]);
+		expect(updated[0].getAttribute("aria-expanded")).toBe("true");
+		expect(view.el.querySelectorAll(".pg-tr-tl-panel")[1].textContent).toContain("Complete");
+		view.setRun({ ...spot, conversation: "other" }, steps);
+		expect(view.el.querySelector(".pg-tr-tl-trigger").getAttribute("aria-expanded")).toBe("false");
+	});
+
 	test("steps-view renders empty state and switches to multi-open accordion timeline", () => {
 		const sv = createStepsView();
 		expect(sv.el.textContent).toContain("Press a run");
@@ -445,6 +463,87 @@ describe("composer, send-menu, attachments, upload-notices, attach-drop", () => 
 		expect(popup.textContent).toContain("three");
 	});
 
+	test("a rejected send returns the complete draft to its conversation without clobbering newer input", async () => {
+		let emit;
+		let rejectSend;
+		let state = { activeSessionId: "one", canSend: true };
+		const comp = createSessionComposer({
+			shell: {
+				getState: () => state,
+				subscribe: (fn) => { emit = (patch) => fn(state = { ...state, ...patch }); return () => {}; },
+				sendPrompt: () => new Promise((_, reject) => { rejectSend = reject; }),
+			},
+			onUpload: async (file) => ({ ...file, id: "upload", status: "ready" }),
+		});
+		const send = comp.el.querySelector("[data-composer-send]");
+		comp.textarea.value = "first";
+		comp.setQuote({ text: "quoted" });
+		await comp.attachFiles([{ name: "one.txt", size: 1 }]);
+		send.click();
+		comp.textarea.value = "newer";
+		emit({ activeSessionId: "two" });
+		expect(comp.getValue()).toBe("");
+		expect(comp.getAttachments()).toEqual([]);
+		comp.textarea.value = "second";
+		rejectSend(new Error("offline"));
+		await Promise.resolve();
+		expect(comp.getValue()).toBe("second");
+		expect(comp.el.querySelector("[data-composer-quote]").hidden).toBe(true);
+		emit({ activeSessionId: "one", canSend: false });
+		expect(comp.getValue()).toBe("first\nnewer");
+		expect(comp.getAttachments()[0].id).toBe("upload");
+		expect(comp.el.querySelector("[data-composer-quote]").textContent).toContain("quoted");
+		expect(send.disabled).toBe(true);
+		emit({ canSend: true, loadingSession: true });
+		expect(send.disabled).toBe(true);
+		emit({ loadingSession: false });
+		expect(send.disabled).toBe(false);
+		comp.dispose();
+	});
+
+	test("retry replaces failed chips; a pending upload, startup, or text-only steer cannot discard files", async () => {
+		let fail = true;
+		let finish;
+		const state = { streaming: true, activeRunId: null };
+		const sent = [];
+		const comp = createSessionComposer({
+			shell: {
+				getState: () => state,
+				sendPrompt: async (text, opts) => sent.push({ text, opts }),
+				steerRun: async () => sent.push("steered"),
+			},
+			onUpload: (file) => {
+				if (fail) throw new Error("offline");
+				return new Promise((resolve) => { finish = () => resolve({ ...file, id: "file1", status: "ready" }); });
+			},
+		});
+		const send = comp.el.querySelector("[data-composer-send]");
+		comp.textarea.value = "review";
+		comp.textarea.dispatchEvent(new Event("input"));
+		send.click();
+		expect(comp.getValue()).toBe("review");
+		await comp.attachFiles([{ name: "task.txt", size: 9 }]);
+		expect(send.disabled).toBe(true);
+		fail = false;
+		comp.el.querySelector("[data-upload-retry]").click();
+		expect(comp.getAttachments().map((a) => a.status)).toEqual(["uploading"]);
+		const enter = new Event("keydown", { cancelable: true });
+		enter.key = "Enter";
+		comp.textarea.dispatchEvent(enter);
+		finish();
+		await Promise.resolve();
+		expect(comp.getAttachments().map((a) => a.status)).toEqual(["ready"]);
+		state.activeRunId = "run";
+		send.click();
+		expect(sent).toEqual([]);
+		expect(comp.getValue()).toBe("review");
+		state.streaming = false;
+		send.click();
+		expect(sent[0].opts.attachments[0].id).toBe("file1");
+		expect(comp.getValue()).toBe("");
+		comp.dispose();
+	});
+
 	test("session-composer flags oversized files, handles quote, and submits", async () => {
 		const sent = [];
 		const comp = createSessionComposer({
@@ -468,6 +567,76 @@ describe("composer, send-menu, attachments, upload-notices, attach-drop", () => 
 });
 
 describe("session-view & written-in", () => {
+	test("detail changes project durable notes, thoughts and call results without hiding the final answer", () => {
+		const messages = [
+			{ id: "plan", role: "assistant", thinking: "Investigate", content: "Checking now" },
+			{ id: "result", role: "assistant", content: "Final answer", toolCalls: [
+				{ id: "tool", name: "read", args: "input.txt", result: "permission denied", status: "err" },
+			] },
+		];
+		const opened = [];
+		const view = createSessionView({
+			session: "s", conversation: "s", detail: 1, shell: { getState: () => ({ messages }) },
+			onOpenSteps: (spot) => opened.push(spot),
+		});
+		expect(view.listEl.textContent).not.toContain("Checking now");
+		expect(view.listEl.textContent).toContain("Final answer");
+		view.listEl.querySelector("[data-transcript-activity]").click();
+		expect(opened[0].steps.map((step) => step.kind)).toEqual(["thought", "note", "call"]);
+		expect(opened[0].steps[2].call).toMatchObject({ args: "input.txt", error: "permission denied" });
+		view.setDetail(2);
+		expect(view.listEl.textContent).toContain("Checking now");
+		expect(view.listEl.querySelector("[data-transcript-thought-row]")).toBeNull();
+		view.setDetail(3);
+		expect(view.listEl.querySelector("[data-transcript-thought-row]").getAttribute("aria-expanded")).toBe("false");
+		view.setDetail(4);
+		expect(view.listEl.querySelector("[data-transcript-thought-row]").getAttribute("aria-expanded")).toBe("true");
+		expect(view.listEl.querySelector("[data-transcript-activity]")).toBeNull();
+		view.listEl.querySelector("[data-transcript-step-row]").click();
+		expect(opened[1]).toMatchObject({ run: "tool", step: "tool" });
+		view.dispose();
+	});
+
+	test("read marks wait at scrollback and never advance from the previous session's loading snapshot", async () => {
+		let state = { activeSessionId: "one", messages: [
+			{ id: "a", role: "assistant", content: "old", timestamp: "1760000000000" },
+			{ id: "b", role: "assistant", content: "new", timestamp: "1760000000001" },
+		] };
+		const seen = [];
+		const listeners = new Set();
+		const emit = (patch) => {
+			state = { ...state, ...patch };
+			for (const fn of listeners) fn(state);
+		};
+		let finish;
+		const view = createSessionView({
+			session: "one", conversation: "one",
+			shell: { getState: () => state, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); } },
+			onShown: (ts) => seen.push([state.activeSessionId, ts]),
+			queued: [{ id: "q", mode: "steer", text: "old draft" }],
+			onEditQueued: () => new Promise((resolve) => { finish = resolve; }),
+		});
+		expect(seen).toEqual([["one", 1760000000001]]);
+		Object.assign(view.listEl, { scrollHeight: 500, clientHeight: 100, scrollTop: 0 });
+		view.listEl.dispatchEvent(new Event("scroll"));
+		emit({ messages: [...state.messages, { id: "c", role: "assistant", content: "latest", timestamp: "1760000000002" }] });
+		expect(seen.length).toBe(1);
+		view.scrollToEnd();
+		expect(seen[1]).toEqual(["one", 1760000000002]);
+		view.listEl.querySelector('[data-transcript-action="edit"]').click();
+		await view.openMarker({ kind: "compaction", text: "old summary" });
+		emit({ activeSessionId: "two", loadingSession: true });
+		expect(view.markerSheet.isOpen()).toBe(false);
+		expect(view.listEl.textContent).not.toContain("latest");
+		expect(view.getQueued()).toEqual([]);
+		finish();
+		await Promise.resolve();
+		expect(view.composer.getValue()).toBe("");
+		emit({ loadingSession: false, messages: [{ id: "d", role: "assistant", content: "other", timestamp: "1750000000000" }] });
+		expect(seen.slice(2)).toEqual([["two", 1750000000000]]);
+		view.dispose();
+	});
+
 	test("session-view parses routes, renders empty/populated rows, quotes into composer, and marks read", () => {
 		expect(parseSessionRoute(["~c", "sub-1", "extra"])).toEqual({ conversation: "sub-1", inner: ["extra"] });
 		expect(formatSessionRoute("sub-1")).toEqual(["~c", "sub-1"]);
@@ -608,6 +777,13 @@ describe("session-view & written-in", () => {
 			},
 		};
 
+		const [fromAgent] = chatMessagesToRows([
+			{ id: "m0", role: "user", content: "Is main green?", sender: { session: "7", name: "Builder" } },
+		]);
+		expect(fromAgent.entry.senderName).toBe("Builder");
+		const fromAgentRow = renderRow(fromAgent);
+		expect(fromAgentRow.getAttribute("aria-label")).toBe("Builder");
+		expect(fromAgentRow.textContent).toContain("Is main green?");
 		const rowsPreview = chatMessagesToRows(
 			[
 				{ id: "c1", kind: "compaction", role: "system", content: "saved tokens" },
@@ -847,8 +1023,8 @@ describe("post-v1.10.0 UX upgrades", () => {
 		expect(firstRow.querySelector("[data-transcript-note]").textContent).toBe("Queued (steer)");
 		const actions = firstRow.querySelector("[data-transcript-actions]");
 		expect(actions).not.toBeNull();
-		expect(actions.querySelector('[data-transcript-action="edit"]').textContent).toBe("Edit");
-		expect(actions.querySelector('[data-transcript-action="cancel"]').textContent).toBe("Cancel");
+		expect(actions.querySelector('[data-transcript-action="edit"]').getAttribute("aria-label")).toBe("Edit");
+		expect(actions.querySelector('[data-transcript-action="cancel"]').getAttribute("aria-label")).toBe("Cancel");
 
 		// Edit puts text back in composer before any existing draft
 		sv.composer.textarea.value = "existing draft";
@@ -1122,31 +1298,43 @@ describe("post-v1.10.0 UX upgrades", () => {
 		const facet = facetMod.default;
 		const views = new Map();
 		const requests = [];
+		const subscribers = new Set();
+		let state = {
+			activeDurableId: "conv-42",
+			activeModel: "m1",
+			messages: [
+				{
+					id: "msg-1",
+					role: "assistant",
+					content: "Done.",
+					timestamp: "1760000000001",
+					toolCalls: [{ id: "tc-1", name: "bash", input: "ls", status: "running" }],
+				},
+				{
+					id: "msg-2",
+					entryId: "e1",
+					kind: "compaction",
+					role: "system",
+					content: "",
+				},
+			],
+		};
+		const emit = (patch) => {
+			state = { ...state, ...patch };
+			for (const fn of subscribers) fn(state);
+		};
 		const shell = {
 			pluginAssetUrl: (pkg, asset) => `/plugins/${pkg}/assets/${asset}`,
-			getState: () => ({
-				activeDurableId: "conv-42",
-				activeModel: "m1",
-				messages: [
-					{
-						id: "msg-1",
-						role: "assistant",
-						content: "Done.",
-						toolCalls: [{ id: "tc-1", name: "bash", input: "ls", output: "ok", status: "done" }],
-					},
-					{
-						id: "msg-2",
-						kind: "compaction",
-						role: "system",
-						content: "",
-					},
-				],
-			}),
-			subscribe: () => () => {},
+			getState: () => state,
+			subscribe: (fn) => { subscribers.add(fn); return () => subscribers.delete(fn); },
 			apiFetch: async (path, opts) => {
 				requests.push({ path, opts });
 				if (path === "/api/durable/conversations/conv-42/entries") {
-					return { entries: [{ id: "e1", summary: "Compacted summary text" }] };
+					return { entries: [
+						{ id: "e0", kind: "message", text: "Not a summary" },
+						{ id: "e1", kind: "compaction", text: "Compacted summary text" },
+						{ id: "e2", kind: "compaction", text: "Different summary" },
+					] };
 				}
 				return { ok: true };
 			},
@@ -1168,13 +1356,27 @@ describe("post-v1.10.0 UX upgrades", () => {
 		const sessEl = document.createElement("div");
 		const stepsEl = document.createElement("div");
 		const dSess = views.get("gui-transcript-session").render(sessEl, { shell, state: shell.getState() });
+		expect(JSON.parse(requests.find((r) => r.path === "/api/coding/read-at").opts.body))
+			.toEqual({ conversationId: "conv-42", answeredAt: 1760000000001 });
+		// With only the session inspector mounted, steps open in place and track live results.
+		sessEl.querySelector("textarea").value = "unfinished";
+		sessEl.querySelector("[data-transcript-activity]").click();
+		expect(sessEl.querySelector("[data-timeline-item]").dataset.status).toBe("running");
+		emit({ messages: [
+			{ ...state.messages[0], toolCalls: [{ id: "tc-1", name: "bash", input: "ls", output: "listing", status: "done" }] },
+			state.messages[1],
+		] });
+		expect(sessEl.querySelector("[data-timeline-item]").textContent).toContain("listing");
+		sessEl.querySelector("[data-transcript-steps-back]").click();
+		expect(sessEl.querySelector("textarea").value).toBe("unfinished");
 		const dSteps = views.get("gui-transcript-steps").render(stepsEl, { shell, state: shell.getState() });
 
 		// Clicking activity row populates StepsView with real steps
 		const actBtn = sessEl.querySelector("[data-transcript-activity]");
 		expect(actBtn).not.toBeNull();
 		actBtn.click();
-		expect(stepsEl.querySelector("[data-transcript-steps]").textContent).toContain("bash");
+		expect(stepsEl.querySelector("[data-transcript-steps]").textContent).toContain("Ran a commandlisting");
+		expect(actBtn.getAttribute("aria-expanded")).toBe("true");
 
 		// Clicking compaction marker fetches entries and renders summary in MarkerSheet
 		const markerBtn = sessEl.querySelector('[data-marker-open="compaction"]');
@@ -1183,6 +1385,10 @@ describe("post-v1.10.0 UX upgrades", () => {
 		await new Promise((r) => setTimeout(r, 15));
 		expect(requests.some((r) => r.path === "/api/durable/conversations/conv-42/entries")).toBe(true);
 		expect(sessEl.querySelector("[data-transcript-context-sheet]").textContent).toContain("Compacted summary text");
+		emit({ activeDurableId: "conv-43", loadingSession: true });
+		expect(stepsEl.querySelector("[data-timeline-item]")).toBeNull();
+		expect(sessEl.querySelector("[data-transcript-context-sheet]").textContent).not.toContain("Compacted summary text");
+		expect(requests.filter((r) => r.path === "/api/coding/read-at")).toHaveLength(1);
 
 		dSess?.();
 		dSteps?.();

@@ -57,6 +57,7 @@ func (s *Server) handleThingsWorkspaces(w http.ResponseWriter, r *http.Request) 
 				Parent  string            `json:"parent"`
 				Kind    string            `json:"kind"`
 				Name    string            `json:"name"`
+				Private bool              `json:"private,omitempty"`
 				Input   any               `json:"input,omitempty"`
 				Without map[string]string `json:"without,omitempty"`
 			}
@@ -79,6 +80,7 @@ func (s *Server) handleThingsWorkspaces(w http.ResponseWriter, r *http.Request) 
 			}
 			kv := world.KindsView()
 			without := resolveWithoutDefaults(req.Without, kv.WorkspaceKinds[req.Kind].DefaultTicks)
+			without.InheritedPeople = req.Private
 			wsID, err := world.MakeWorkspace(caller, req.Parent, req.Kind, req.Name, req.Input, without)
 			if err != nil {
 				writeThingsError(w, err)

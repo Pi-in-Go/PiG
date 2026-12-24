@@ -139,6 +139,13 @@ func openTestSignInEnv(t *testing.T, startNow int64) *testSignInEnv {
 		return env.signIns.RevokeOf(context.Background(), []string{personID})
 	})
 
+	auth := func(ctx context.Context, req chordhttp.HttpRequest) (*base.P4Principal, error) {
+		tok := ExtractRequestToken(req.Headers())
+		if tok == "" {
+			return nil, nil
+		}
+		return env.signIns.Verify(ctx, tok)
+	}
 	// Register built-in owner and invite providers.
 	env.providers.Register(PluginName, NewOwnerProvider(
 		env.ownerLink,
@@ -151,18 +158,14 @@ func openTestSignInEnv(t *testing.T, startNow int64) *testSignInEnv {
 			return info.Person, info.Name, nil
 		},
 		env.flow,
+		WorldSignedInName(world, auth),
 	))
 	env.providers.Register(PluginName, NewInviteProvider(
 		WorldInviteAdapter{World: world},
 		env.flow,
 		env.signIns,
-		func(ctx context.Context, req chordhttp.HttpRequest) (*base.P4Principal, error) {
-			tok := ExtractRequestToken(req.Headers())
-			if tok == "" {
-				return nil, nil
-			}
-			return env.signIns.Verify(ctx, tok)
-		},
+		auth,
+		WorldSignedInName(world, auth),
 	))
 
 	env.cleanup = func() {
@@ -420,9 +423,20 @@ func TestOwnerInviteSignOutAndMySignIns(t *testing.T) {
 	if err := json.Unmarshal(rec1.Body.Bytes(), &ans); err != nil || ans.Open != "/" || ans.Token == "" {
 		t.Fatalf("owner POST answer = %+v, err=%v", ans, err)
 	}
-	// Replay is rejected with 403.
-	if rec2 := postOwner(tok); rec2.Code != http.StatusForbidden {
-		t.Fatalf("owner replay = %d, want 403", rec2.Code)
+	// Replay is rejected with 403, and names nobody to a browser that isn't signed in.
+	if rec2 := postOwner(tok); rec2.Code != http.StatusForbidden || strings.TrimSpace(rec2.Body.String()) != "{}" {
+		t.Fatalf("owner replay = %d %s, want 403 {}", rec2.Code, rec2.Body.String())
+	}
+	// A browser still signed in learns as whom, so nobody asks for a link they don't need; a made-up sign-in learns nothing.
+	for kept, want := range map[string]string{ans.Token: `"signedIn":"`, ans.Token + "x": "{}"} {
+		req := httptest.NewRequest(http.MethodPost, OwnerPath, strings.NewReader(`{"token":""}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+kept)
+		rec := httptest.NewRecorder()
+		env.providers.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("a used-up link in a signed-in browser = %d %s, want 403 with %s", rec.Code, rec.Body.String(), want)
+		}
 	}
 
 	// MySignIns lists the owner's sign-in with live "Owner link" via title; refuses non-person.

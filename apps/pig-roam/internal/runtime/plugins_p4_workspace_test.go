@@ -59,7 +59,7 @@ func TestSeedWorkspaceP4Plugins(t *testing.T) {
 			id:         "notes",
 			pkg:        "@pig-roam/notes",
 			serverNeed: []string{`@pig-roam/app/v1`, `pig-roam.notes.store`, `localStorage`, `status`},
-			webNeed:    []string{`@pig-roam/app/v1/web`, `slot: "inspector"`, `order: 100`, `title: "Notes"`, `piggy.notes.v1`},
+			webNeed:    []string{`@pig-roam/app/v1/web`, `slot: "inspector"`, `order: 100`, `title: "Notes"`, `pig-roam.notes.v2`},
 		},
 		{
 			id:         "host-bridge",

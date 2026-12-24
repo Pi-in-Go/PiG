@@ -47,6 +47,7 @@ export function renderKeysEditor(container: HTMLElement, opts: KeysEditorOptions
   const resetAllBtn = btn(messages.keysResetAll, "gcs-btn gcs-btn-ghost", () => {
     if (denied || saving) return;
     draft = {};
+    dirty = true;
     recordingId = null;
     notice = "";
     noticeKind = "info";
@@ -74,9 +75,15 @@ export function renderKeysEditor(container: HTMLElement, opts: KeysEditorOptions
   let loading = true;
   let saving = false;
   let recordingId: string | null = null;
+  // The user changed a shortcut here: a load that ends later must not undo it.
+  let dirty = false;
   let draft: Record<string, string> = store.getOverrides();
   let notice = "";
   let noticeKind: "info" | "error" | "ok" = "info";
+
+  const focusIn = (attr: string, id: string) => {
+    (listWrap.querySelector(`[${attr}="${id}"]`) as HTMLElement | null)?.focus?.();
+  };
 
   const clearOnAuthRefusal = (err: unknown) => {
     denied = true;
@@ -210,15 +217,20 @@ export function renderKeysEditor(container: HTMLElement, opts: KeysEditorOptions
             recordingId = null;
             notice = "";
             paint();
+            focusIn("data-gcs-rebind", row.id);
             return;
           }
+          // A combination starts with its modifiers, each a keydown of its own.
+          if (["Control", "Shift", "Alt", "AltGraph", "Meta", "OS"].includes(kev.key)) return;
           const combo = comboFromKeyboardEvent(kev);
           if (!combo) {
             notice = messages.keysInvalidCombo;
             noticeKind = "error";
             paint();
+            focusIn("data-gcs-recording", row.id);
             return;
           }
+          dirty = true;
           if (combo === row.defaultKey) {
             delete draft[row.id];
           } else {
@@ -227,11 +239,13 @@ export function renderKeysEditor(container: HTMLElement, opts: KeysEditorOptions
           recordingId = null;
           notice = "";
           paint();
+          focusIn("data-gcs-rebind", row.id);
         });
         const cancelBtn = btn(messages.keysCancel, "gcs-btn gcs-btn-ghost", () => {
           recordingId = null;
           notice = "";
           paint();
+          focusIn("data-gcs-rebind", row.id);
         });
         right.append(capture, cancelBtn);
       } else {
@@ -241,8 +255,7 @@ export function renderKeysEditor(container: HTMLElement, opts: KeysEditorOptions
           recordingId = row.id;
           notice = "";
           paint();
-          const cap = listWrap.querySelector(`[data-gcs-recording="${row.id}"]`) as HTMLElement | null;
-          cap?.focus?.();
+          focusIn("data-gcs-recording", row.id);
         });
         rebindBtn.disabled = denied || saving;
         rebindBtn.setAttribute("data-gcs-rebind", row.id);
@@ -252,8 +265,10 @@ export function renderKeysEditor(container: HTMLElement, opts: KeysEditorOptions
           const resetBtn = btn(messages.keysResetOne, "gcs-btn gcs-btn-ghost", () => {
             if (denied || saving) return;
             delete draft[row.id];
+            dirty = true;
             notice = "";
             paint();
+            focusIn("data-gcs-rebind", row.id);
           });
           resetBtn.disabled = denied || saving;
           resetBtn.setAttribute("data-gcs-reset", row.id);
@@ -289,9 +304,10 @@ export function renderKeysEditor(container: HTMLElement, opts: KeysEditorOptions
       if (disposed) return;
       loading = false;
       denied = false;
-      draft = store.getOverrides();
+      if (!dirty) draft = store.getOverrides();
       notice = "";
       paint();
+      if (recordingId) focusIn("data-gcs-recording", recordingId);
     })
     .catch((err) => {
       if (disposed) return;

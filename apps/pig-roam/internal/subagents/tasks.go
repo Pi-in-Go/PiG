@@ -290,13 +290,7 @@ func NewCarrierTask(sources SubagentSources, host Runner) CarrierTask {
 				to := task.Input.To
 				name := task.Input.Name
 				key := harness.ConversationKeyOf(to)
-				settings, err := WaitUntil(ctx, sources.Settings, func(now *SettingsState) bool {
-					if now == nil || !now.Known {
-						return false
-					}
-					own, ok := now.Conversations[key]
-					return ok && own.Name == name
-				})
+				settings, err := awaitRegistration(ctx, sources, key, name)
 				if err != nil {
 					return err
 				}
@@ -463,10 +457,15 @@ func NewCarrierTask(sources SubagentSources, host Runner) CarrierTask {
 	})
 }
 
-// KnownSettings waits until sources.Settings resolves with Known == true.
+// KnownSettings waits for settings or returns an error if the session ended.
 func KnownSettings(ctx context.Context, sources SubagentSources) (*SettingsState, error) {
-	return WaitUntil(ctx, sources.Settings, func(now *SettingsState) bool {
-		return now != nil && now.Known
+	return awaitSettings(ctx, sources, func(*SettingsState) bool { return true })
+}
+
+func awaitRegistration(ctx context.Context, sources SubagentSources, key harness.ConversationKey, name string) (*SettingsState, error) {
+	return awaitSettings(ctx, sources, func(now *SettingsState) bool {
+		own, ok := now.Conversations[key]
+		return ok && own.Name == name
 	})
 }
 

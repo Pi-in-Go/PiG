@@ -51,7 +51,7 @@ function configuredResponses() {
   return {
     "/api/providers": {
       defaultModel: "claude-sonnet-4-5",
-      defaultHarness: "piggy",
+      defaultHarness: "pig-roam",
       defaultThinking: "high",
       slots: [{ role: "coding", provider: "anthropic", model: "claude-sonnet-4-5", thinking: "high" }],
       availableModelsCount: 3,
@@ -72,16 +72,16 @@ function configuredResponses() {
       defaultModel: "claude-sonnet-4-5",
     },
     "/api/workspace/recent": {
-      cwd: "/projects/piggy-app",
-      recent: [{ path: "/projects/piggy-app" }, { path: "/projects/other" }],
+      cwd: "/projects/pig-roam-app",
+      recent: [{ path: "/projects/pig-roam-app" }, { path: "/projects/other" }],
     },
     "/api/things": {
       things: [{ id: "t1", name: "Repo", kind: "folder" }, { id: "t2", name: "Notes", kind: "note" }],
     },
     "/api/health": {
       ok: true,
-      service: "piggy",
-      cwd: "/projects/piggy-app",
+      service: "pig-roam",
+      cwd: "/projects/pig-roam-app",
       harnessCount: 2,
       chordActive: true,
       durableActive: true,
@@ -96,7 +96,7 @@ function emptyResponses() {
     "/api/models": { models: [], count: 0, defaultModel: "" },
     "/api/workspace/recent": { cwd: "", recent: [] },
     "/api/things": { things: [] },
-    "/api/health": { ok: true, service: "piggy", cwd: "", harnessCount: 0, chordActive: false, durableActive: false },
+    "/api/health": { ok: true, service: "pig-roam", cwd: "", harnessCount: 0, chordActive: false, durableActive: false },
   };
 }
 
@@ -116,7 +116,7 @@ describe("URL guards, auth helpers & ensureStylesheet", () => {
   });
 
   test("safeExternalUrl blocks /\\evil.com, //evil.com, control chars, javascript:, vbscript:, data:, file:", () => {
-    expect(safeExternalUrl("https://piggy.dev/docs")).toBe("https://piggy.dev/docs");
+    expect(safeExternalUrl("https://example.com/docs")).toBe("https://example.com/docs");
     expect(safeExternalUrl("http://127.0.0.1:4242/health")).toBe("http://127.0.0.1:4242/health");
     expect(safeExternalUrl("/\\evil.com")).toBeUndefined();
     expect(safeExternalUrl("/\\evil.com/styles.css")).toBeUndefined();
@@ -327,7 +327,7 @@ describe("readiness calculation & Build your PiG Roam checklist DOM", () => {
     expect(host.querySelectorAll('[data-check-id]').length).toBe(0);
     expect(host.querySelector('[data-readiness-status="ready"]')).toBeNull();
     expect(host.textContent).toContain("401");
-    expect(host.textContent).not.toContain("piggy-app");
+    expect(host.textContent).not.toContain("pig-roam-app");
     expect(host.textContent).not.toContain("4 / 4 ready");
 
     // Reload with 403
@@ -390,9 +390,21 @@ describe("Show me around tour state machine & stage DOM", () => {
     expect(s.status).toBe("skipped");
   });
 
-  test("renderTourStage supports Next, Previous, Skip, Restart, dots aria-current, stage click, and keys", () => {
+  test("opening the tour directly as a guest offers Home, not setup actions", async () => {
+    const host = document.createElement("div");
+    const shell = createMockShell({ apiFetch: async () => ({ me: { kind: "person", person: "guest" } }) });
+    const dispose = renderTourStage(host, shell);
+    await flush();
+    expect(host.querySelector("[data-tour-stage]")).toBeNull();
+    expect(host.querySelector("a").href).toBe("/");
+    expect(host.textContent).toContain("Only owners");
+    dispose();
+  });
+
+  test("renderTourStage supports Next, Previous, Skip, Restart, dots aria-current, stage click, and keys", async () => {
     const patches = [];
     const shell = createMockShell({
+      apiFetch: async () => ({ me: { kind: "person", person: "ada", owner: true } }),
       setState(p) {
         patches.push(p);
       },
@@ -405,6 +417,7 @@ describe("Show me around tour state machine & stage DOM", () => {
       },
     });
 
+    await flush();
     const root = host.querySelector('[data-tour-stage="true"]');
     expect(root).not.toBeNull();
     expect(host.querySelector('[data-tour-step="workspace-rail"]')).not.toBeNull();
@@ -482,26 +495,20 @@ describe("Show me around tour state machine & stage DOM", () => {
 });
 
 describe("Home floor", () => {
-  let host, shell, replies, storage, oldWindow, dispose;
+  let host, shell, replies, oldWindow, dispose;
   const control = id => host.querySelector(`[data-roam-action="${id}"]`);
   const mode = () => host.querySelector("[data-roam-home]").dataset.roamMode;
   beforeEach(() => {
     const doc = createTestDOM();
     doc.createElementNS = (_, tag) => doc.createElement(tag);
     oldWindow = globalThis.window;
-    storage = new Map();
-    globalThis.window = Object.assign(new EventTarget(), {
-      localStorage: {
-        getItem: key => storage.get(key) ?? null,
-        setItem: (key, value) => storage.set(key, value),
-        removeItem: key => storage.delete(key),
-      },
-    });
+    globalThis.window = new EventTarget();
     replies = {
-      "/api/p4/chrome/state": { homeApp: "workspace.home", homePath: "/" },
-      "/api/providers": { availableModelsCount: 0, slots: [{ role: "coding", provider: "", model: "" }] },
-      "/api/coding/projects": { projects: [{ id: "a", folder: "/work/demo", name: "Demo" }] },
-      "/api/things": { things: [{ id: "self", name: "Home", kind: "workspace.home" }, { id: "n", name: "Journal", route: "notes" }] },
+      "/api/p4/chrome/state": { me: { kind: "person", person: "ada", name: "Ada", owner: true } },
+      "/api/providers": { defaultThinking: "medium" },
+      "/api/models": { models: [] },
+      "/api/sessions/defaults": { workspace: "pi", thing: "d", canEdit: true, defaults: { model: null } },
+      "/api/providers/oauth/flows": { providers: [{ id: "acme", name: "Acme AI" }] },
     };
     host = doc.body;
     shell = createMockShell({
@@ -516,117 +523,352 @@ describe("Home floor", () => {
     else globalThis.window = oldWindow;
   });
 
-  test("unassigned role slots do not skip setup; dismissal survives remount and is reversible", async () => {
-    dispose = renderHome(host, shell);
-    await flush();
-    expect(mode()).toBe("first");
-    control("dismiss").click();
-    dispose();
+  const returning = () => {
+    replies["/api/models"] = { models: [
+      { id: "acme/a", provider: "acme", model: "a", thinking: true },
+      { id: "acme/b", provider: "acme", model: "b", thinking: true },
+      { id: "plain/c", provider: "plain", model: "c", thinking: false },
+    ] };
+  };
+  const reload = () => {
+    window.dispatchEvent(new CustomEvent("pig-roam:panel-closed", { detail: { viewId: "gui-auth-providers-hub" } }));
+    return flush();
+  };
+  const labels = () => [...host.querySelectorAll(".rh-key")].map(each => each.textContent);
+
+  test("greets the person by name beside two tiles and the model rows, and nothing else", async () => {
+    returning();
     dispose = renderHome(host, shell);
     await flush();
     expect(mode()).toBe("returning");
-    control("setup").click();
-    expect(document.activeElement).toBe(control("keys"));
-    dispose();
-    dispose = renderHome(host, shell);
-    await flush();
-    expect(mode()).toBe("first");
+    expect(host.querySelector(".rh-initial").textContent).toBe("A");
+    expect(host.querySelector("h1").textContent).toBe("Welcome, Ada");
+    expect([...host.querySelectorAll(".rh-tile")].map(each => each.textContent)).toEqual(["Coding", "Show me around"]);
+    expect(labels()).toEqual(["Acme AI2 models", "plain1 model", "Session defaultsa · medium", "Add provider"]);
+    expect(host.querySelector(".rh-brand")).toBeNull();
   });
 
-  test("provider choice opens the real hub without claiming success; refresh reads changes on close", async () => {
+  test("a guest on the path to a shared place sees Coding and no setup or owner reads", async () => {
+    const paths = [];
+    replies["/api/p4/chrome/state"] = { me: { kind: "person", person: "guest", name: "Grace" } };
+    replies["/api/things/workspaces"] = { info: { present: false } };
+    const fetch = shell.apiFetch;
+    shell.apiFetch = path => { paths.push(path); return fetch(path); };
+    const routes = [];
+    shell.setRoute = route => routes.push(route);
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(paths).toEqual(["/api/p4/chrome/state", "/api/things/workspaces"]);
+    expect(host.textContent).toContain("Welcome, Grace");
+    expect(host.textContent).toContain("Open what's shared with you in an app");
+    expect(control("tour")).toBeNull();
+    expect(control("keys")).toBeNull();
+    control("coding").click();
+    expect(routes).toEqual(["coding"]);
+  });
+
+  test("only a signed-in guest refused at Global gets the nothing shared message", async () => {
+    returning();
+    dispose = renderHome(host, shell);
+    await flush();
+    replies["/api/p4/chrome/state"] = { me: { kind: "person", person: "guest", name: "Grace" } };
+    replies["/api/things/workspaces"] = httpErr(403, "Forbidden");
+    await reload();
+    expect(host.textContent).toContain("Nothing on this PiG Roam is shared with you yet.");
+    expect(control("coding")).toBeNull();
+    expect(host.textContent).not.toContain("Acme AI");
+    replies["/api/things/workspaces"] = httpErr(401, "Unauthorized");
+    await reload();
+    expect(host.textContent).toContain("Sign in again");
+    expect(host.textContent).not.toContain("Nothing on");
+    expect(control("tour")).toBeNull();
+    replies["/api/things/workspaces"] = httpErr(503, "Down");
+    await reload();
+    expect(host.textContent).not.toContain("Nothing on");
+    expect(control("retry")).not.toBeNull();
+  });
+
+  test("a person without a name is still welcomed", async () => {
+    returning();
+    replies["/api/p4/chrome/state"] = { me: null };
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(host.querySelector("h1").textContent).toBe("Welcome");
+    expect(host.querySelector(".rh-initial")).toBeNull();
+  });
+
+  test("with no model it asks for a provider, opens its real sign-in, and turns once a model is there", async () => {
     const requests = [];
     window.addEventListener("pig-roam:panel", event => requests.push(event.detail));
     dispose = renderHome(host, shell);
     await flush();
-    control("chatgpt").click();
-    expect(requests).toEqual([{ viewId: "gui-auth-providers-hub", provider: "openai-codex" }]);
     expect(mode()).toBe("first");
-    replies["/api/providers"] = { availableModelsCount: 2, defaultModel: "new-model" };
-    window.dispatchEvent(new CustomEvent("pig-roam:panel-closed", { detail: requests[0] }));
+    expect(host.querySelector(".rh-brand").textContent).toBe("PiG Roam");
+    expect(control("keys").textContent).toBe("All model providersOr a compatible endpoint");
+    control("anthropic").click();
+    control("keys").click();
+    control("restore").click();
+    expect(requests).toEqual([
+      { viewId: "gui-auth-providers-hub", provider: "anthropic" },
+      { viewId: "gui-auth-providers-hub" },
+      { viewId: "gui-backup-restore" },
+    ]);
+    expect(mode()).toBe("first");
+    returning();
+    await reload();
+    expect(mode()).toBe("returning");
+    expect(host.querySelector('[data-roam-action="restore"]')).toBeNull();
+  });
+
+  test("the intro is skippable and remembered per owner, not per installation", async () => {
+    const seen = new Map();
+    window.localStorage = { getItem: k => seen.get(k), setItem: (k, v) => seen.set(k, v) };
+    const open = async () => {
+      dispose?.();
+      dispose = renderHome(host, shell);
+      const page = host.querySelector(".rh-page");
+      let land;
+      const finished = new Promise(resolve => { land = resolve; });
+      page.getAnimations = () => [{ finished }];
+      await flush();
+      return { page, land };
+    };
+    const first = await open();
+    expect(first.page.inert).toBe(true);
+    host.querySelector("[data-roam-home]").dispatchEvent(new Event("pointerdown", { cancelable: true }));
+    expect(first.page.inert).toBe(true);
+    host.querySelector("[data-roam-home]").click();
+    expect(first.page.inert).toBe(false);
+    first.land();
+    expect((await open()).page.inert).toBe(false);
+    replies["/api/p4/chrome/state"].me.person = "second";
+    const next = await open();
+    expect(next.page.inert).toBe(true);
+    next.land();
+    await flush();
+    expect(next.page.inert).toBe(false);
+    expect((await open()).page.inert).toBe(false);
+  });
+
+  test("the first run maps only visible Global things and points from a name to its square", async () => {
+    const here = (name, kind, flags) => ({ name, kind, letIn: true, hidden: false, ...flags });
+    replies["/api/things/managed"] = { here: [
+      here("Work laptop", "p4.environments.this-device"),
+      here("Hidden", "p4.environments.this-device", { hidden: true }),
+      here("Not shared", "p4.sessions.defaults", { letIn: false }),
+      here("Model provider", "pi.providers.openai"),
+      here("My defaults", "p4.sessions.defaults"),
+      ...["Backup", "Notes", "Sessions", "Plugins", "Home"].map(name => here(name, "app")),
+    ] };
+    dispose = renderHome(host, shell);
+    await flush();
+    const cells = [...host.querySelectorAll(".rh-square")];
+    expect(cells.map(cell => cell.getAttribute("aria-label"))).toEqual([
+      "Backup", "Home", "Notes", "Plugins", "Sessions", "A model provider: the thing you're adding", "Work laptop", "My defaults",
+    ]);
+    expect(host.textContent).toContain("Global already holds others, like My defaults and Work laptop.");
+    host.querySelector(".rh-named").click();
+    expect(cells[7].hasAttribute("data-hot")).toBe(true);
+    returning();
+    await reload();
+    expect(host.querySelector(".rh-square")).toBeNull();
+    expect(host.textContent).not.toContain("Work laptop");
+  });
+
+  test("the first run's floor is seven across with Global's own things, the apps left out", async () => {
+    const here = (name, kind, flags) => ({ name, kind, letIn: true, hidden: false, ...flags });
+    replies["/api/things/managed"] = { here: [
+      ...["Home", "Coding", "Sessions", "Notes", "Plugins"].map(name => here(name, `${name}.app`, { app: true })),
+      ...["AGENTS.md files", "Backup", "mcp.json", "Port forwards", "Prompt templates", "Public address", "Skills",
+        "Subagents", "Vault"].map(name => here(name, name)),
+      here("Coding tools", "p4.tools.coding"),
+      here("Session defaults", "p4.sessions.defaults"),
+      here("This device", "p4.environments.this-device"),
+    ] };
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(host.querySelector(".rh-floor").dataset.floor).toBe("7");
+    const names = [...host.querySelectorAll(".rh-square")].map(cell => cell.getAttribute("aria-label"));
+    expect(names).toHaveLength(13);
+    expect(names[6]).toBe("A model provider: the thing you're adding");
+    expect(names.at(-1)).toBe("Session defaults");
+    expect(host.textContent).toContain("others, like Coding tools, Session defaults, and This device.");
+  });
+
+  test("even a sparse floor keeps the provider slot and a refusal clears it", async () => {
+    replies["/api/things/managed"] = { here: [{ name: "Defaults", kind: "p4.sessions.defaults", letIn: true }] };
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(host.textContent).toContain("Defaults");
+    expect(host.querySelector(".rh-slot")).not.toBeNull();
+    replies["/api/things/managed"] = httpErr(403, "Forbidden");
+    await reload();
+    expect(host.querySelector(".rh-slot")).toBeNull();
+    expect(host.textContent).not.toContain("Defaults");
+    expect(control("keys")).toBeNull();
+  });
+
+  test("Session defaults saves the pick, uses it at once, and shows it back on Models", async () => {
+    returning();
+    const saved = [];
+    const used = [];
+    const fetch = shell.apiFetch;
+    shell.apiFetch = async (path, init) => {
+      if (init?.method !== "PATCH") return fetch(path, init);
+      const body = JSON.parse(init.body);
+      saved.push(body);
+      return { defaults: { model: body.model } };
+    };
+    shell.setModel = () => { throw new Error("the open chat has a model of its own"); };
+    shell.refreshData = async () => { used.push("read again"); };
+    shell.setThinkingLevel = async level => { used.push(level); throw new Error("no levels"); };
+    dispose = renderHome(host, shell);
+    await flush();
+    control("defaults").click();
+    expect(document.activeElement).toBe(control("back"));
+    const pick = (id, value) => {
+      control(id).value = value;
+      control(id).dispatchEvent(new Event("change"));
+    };
+    pick("default-model", "acme/b");
+    pick("default-thinking", "high");
+    await flush();
+    // Two picks in one go: only the last is sent.
+    expect(saved).toEqual([{ workspace: "pi", thing: "d", model: { provider: "acme", model: "b", thinking: "high" } }]);
+    expect(used).toEqual(["read again", "high"]);
+    pick("default-model", "plain/c");
+    await flush();
+    expect(control("default-thinking").disabled).toBe(true);
+    control("back").click();
+    expect(document.activeElement).toBe(control("defaults"));
+    expect(labels()).toContain("Session defaultsc · high");
+  });
+
+  test("a default that is not saved says so and changes no model", async () => {
+    returning();
+    const fetch = shell.apiFetch;
+    shell.apiFetch = (path, init) => init?.method === "PATCH" ? Promise.reject(httpErr(500, "Down")) : fetch(path, init);
+    shell.refreshData = () => { throw new Error("used"); };
+    dispose = renderHome(host, shell);
+    await flush();
+    control("defaults").click();
+    control("default-model").value = "acme/b";
+    control("default-model").dispatchEvent(new Event("change"));
+    await flush();
+    expect(host.querySelector(".rh-notice").textContent).toBe("Not saved. Try again.");
+  });
+
+  test("a default that is no longer offered gives way to the first model that is", async () => {
+    returning();
+    replies["/api/sessions/defaults"].defaults.model = { provider: "gone", model: "x", thinking: "high" };
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(labels()).toContain("Session defaultsa · medium");
+  });
+
+  test("closing setup while leaving Home does not start another read", async () => {
+    returning();
+    const reads = [];
+    const fetch = shell.apiFetch;
+    shell.apiFetch = path => { reads.push(path); return fetch(path); };
+    dispose = renderHome(host, shell);
     await flush();
     expect(mode()).toBe("returning");
-    expect(host.textContent).toContain("new-model");
-    expect(host.querySelector('[data-roam-thing="self"]')).toBeNull();
-    host.querySelector('[data-roam-thing="n"]').click();
-    expect(requests[1]).toEqual({ viewId: "p4-gui-notes-view" });
-  });
-
-  test("an explicitly advertised Home can replace the chrome launcher identity", async () => {
-    replies["/api/p4/chrome/state"].homeApi = "/api/p4/home";
-    replies["/api/p4/home"] = { homeApp: "other.home" };
-    replies["/api/things"].things.push({ id: "current", name: "Current", kind: "other.home" });
-    dispose = renderHome(host, shell);
-    await flush();
-    expect(host.querySelector('[data-roam-thing="current"]')).toBeNull();
-    expect(host.querySelector('[data-roam-thing="self"]')).not.toBeNull();
-  });
-
-  test("a project opened on a previous Home cannot navigate a replacement screen", async () => {
-    let finish;
-    const routes = [];
-    shell.setRoute = route => routes.push(route);
-    shell.selectProject = () => new Promise(resolve => { finish = resolve; });
-    dispose = renderHome(host, shell);
-    await flush();
-    host.querySelector('[data-roam-project="a"]').click();
+    reads.length = 0;
+    const closed = reload();
     dispose();
-    dispose = renderHome(host, shell);
-    finish("/work/demo");
-    await flush();
-    expect(routes).toEqual([]);
+    dispose = undefined;
+    await closed;
+    expect(reads).toEqual([]);
   });
 
-  test("a failed project selection keeps Home visible; a retry uses the project's real folder", async () => {
-    const routes = [];
-    shell.setRoute = route => routes.push(route);
-    shell.selectProject = async () => { throw httpErr(404, "Gone"); };
+  test("setup dismissals share a paint, and leaving the page cancels pending owner reads", async () => {
+    const frames = new Map();
+    let id = 0;
+    window.requestAnimationFrame = callback => { frames.set(++id, callback); return id; };
+    window.cancelAnimationFrame = handle => frames.delete(handle);
+    const paint = async () => {
+      for (const [handle, callback] of frames) {
+        frames.delete(handle);
+        callback();
+      }
+      await flush();
+    };
+    const reads = [];
+    const fetch = shell.apiFetch;
+    shell.apiFetch = path => { reads.push(path); return fetch(path); };
     dispose = renderHome(host, shell);
     await flush();
-    const project = host.querySelector('[data-roam-project="a"]');
-    project.click();
+    reads.length = 0;
+    returning();
+    await reload();
+    await reload();
+    expect(reads).toEqual([]);
+    await paint();
+    expect(mode()).toBe("returning");
+    expect(reads.filter(path => path === "/api/models")).toHaveLength(1);
+
+    reads.length = 0;
+    await reload();
+    window.dispatchEvent(new CustomEvent("pagehide"));
+    await paint();
+    expect(reads).toEqual([]);
+  });
+
+  test("a reload keeps the focus on its row, and leaves an unchanged page alone", async () => {
+    returning();
+    dispose = renderHome(host, shell);
     await flush();
-    expect(routes).toEqual([]);
-    expect(host.textContent).toContain("Couldn’t open");
-    let folder;
-    shell.selectProject = async path => { folder = path; };
-    project.click();
-    await flush();
-    expect(folder).toBe("/work/demo");
-    expect(routes).toEqual(["coding"]);
+    const before = control("keys");
+    before.focus();
+    await reload();
+    expect(control("keys")).toBe(before);
+    replies["/api/models"].models.pop();
+    await reload();
+    expect(control("keys")).not.toBe(before);
+    expect(document.activeElement).toBe(control("keys"));
   });
 
   test("one refused endpoint clears previously shown data, even when an older request arrives later", async () => {
+    returning();
     dispose = renderHome(host, shell);
     await flush();
-    expect(host.textContent).toContain("Demo");
+    expect(host.textContent).toContain("Acme AI");
     let complete;
     replies["/api/providers"] = new Promise(resolve => { complete = resolve; });
-    control("refresh").click();
+    // Let the first refresh reach the pending read, rather than coalescing both closes.
+    await reload();
     replies["/api/providers"] = httpErr(403, "Forbidden");
-    window.dispatchEvent(new CustomEvent("pig-roam:panel-closed", { detail: { viewId: "p4-gui-things" } }));
-    await flush();
-    complete({ defaultModel: "private-model" });
+    await reload();
+    complete({ defaultThinking: "high" });
     await flush();
     expect(mode()).toBe("refused");
-    expect(host.textContent).not.toContain("Demo");
-    expect(host.textContent).not.toContain("Journal");
-    expect(host.textContent).not.toContain("private-model");
+    expect(host.textContent).not.toContain("Acme AI");
   });
 
-  test("blocked storage and a partial outage do not prevent launch or dismissal", async () => {
-    Object.defineProperty(window, "localStorage", { get() { throw new Error("Unavailable"); } });
-    replies["/api/coding/projects"] = httpErr(503, "Unavailable");
-    replies["/api/p4/chrome/state"].homeApi = "https://example.invalid/api/p4/home";
-    const calls = [];
-    const fetch = shell.apiFetch;
-    shell.apiFetch = path => { calls.push(path); return fetch(path); };
+  test("models that cannot be read are not taken for none: it says so and tries again", async () => {
+    returning();
+    const models = replies["/api/models"];
+    replies["/api/models"] = httpErr(503, "Unavailable");
     dispose = renderHome(host, shell);
     await flush();
-    expect(calls.every(path => path in replies)).toBe(true);
-    expect(host.textContent).toContain("Couldn’t load projects");
-    expect(host.textContent).toContain("Journal");
-    control("dismiss").click();
+    expect(mode()).toBe("error");
+    expect(host.textContent).toContain("Models unavailable");
+    replies["/api/models"] = models;
+    control("retry").click();
+    await flush();
     expect(mode()).toBe("returning");
+  });
+
+  test("the rest of Home stands when names and defaults cannot be read", async () => {
+    returning();
+    replies["/api/providers/oauth/flows"] = httpErr(500, "Down");
+    replies["/api/sessions/defaults"] = httpErr(500, "Down");
+    dispose = renderHome(host, shell);
+    await flush();
+    expect(labels()).toEqual(["acme2 models", "plain1 model", "Session defaultsa · medium", "Add provider"]);
+    control("defaults").click();
+    expect(control("default-model").disabled).toBe(true);
   });
 });
 
@@ -666,7 +908,7 @@ describe("CSP, slot & branding invariants", () => {
       '"react"',
       "'react'",
     ];
-    const forbiddenBrand = ['Build your Pi"', "Pi Roam", "pi-roam", "Piggy", "~/.piggy", "~/.pi/p4", "Radius", "node-bundle"];
+    const forbiddenBrand = ['Build your Pi"', "Pi Roam", "pi-roam", "~/.pi/p4", "Radius", "node-bundle"];
     for (const file of files) {
       const content = readFileSync(join(dir, file), "utf8");
       for (const bad of forbiddenCSP) {

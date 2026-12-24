@@ -13,6 +13,10 @@ func init() {
 	if err != nil {
 		panic(fmt.Sprintf("p4_gui_auth_providers: %v", err))
 	}
+	logos, err := p4GUIAuthProvidersFS.ReadFile("p4gui/auth_providers/provider-logos.svg")
+	if err != nil {
+		panic(fmt.Sprintf("p4_gui_auth_providers: %v", err))
+	}
 	RegisterP4GUIPlugin(P4GUIPluginSpec{
 		ID:          "gui-auth-providers",
 		PackageName: "@pig-roam/gui-auth-providers",
@@ -20,5 +24,6 @@ func init() {
 		EntryTS:     entryTS,
 		Files:       files,
 		CSS:         css,
+		Assets:      map[string][]byte{"provider-logos.svg": logos},
 	})
 }

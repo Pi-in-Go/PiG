@@ -23,6 +23,8 @@ export interface RowMenuOptions {
   row: RailRow;
   menu: { readonly kind: "ready"; readonly items: readonly RailMenuItem[] } | { readonly kind: "loading" };
   narrow?: boolean;
+  /** Rename makes the row's name a field, in place of a dialog. */
+  renameInRow?: boolean;
   onDialog: (dialog: RailDialog) => void;
   onClose: () => void;
 }
@@ -86,17 +88,27 @@ export function renderRowMenu(opts: RowMenuOptions): HTMLElement {
       });
       btn.addEventListener("click", async (ev) => {
         ev.stopPropagation();
+        if (item.kind === "dialog" && item.dialog.kind === "rename" && opts.renameInRow) {
+          // The row's name becomes a field before the menu goes, which would let the row be drawn anew.
+          opts.onDialog(item.dialog);
+          opts.onClose();
+          return;
+        }
         if (item.kind === "dialog") {
           opts.onClose();
           opts.onDialog(item.dialog);
           return;
         }
+        if (btn.disabled) return;
+        btn.disabled = true;
+        errorLine.hidden = true;
         try {
           await item.run();
           opts.onClose();
         } catch (err: any) {
           errorLine.textContent = String(err?.message || err || "Action failed.");
           errorLine.hidden = false;
+          btn.disabled = false;
         }
       });
       popup.appendChild(btn);

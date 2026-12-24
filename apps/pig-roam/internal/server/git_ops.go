@@ -42,8 +42,8 @@ func workspaceStatus(ctx context.Context, root string) fleet.GitStatusResult {
 }
 
 func runGitCmd(ctx context.Context, root string, args ...string) (string, error) {
-	fullArgs := make([]string, 0, len(args)+6)
-	fullArgs = append(fullArgs, "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false", "-C", root)
+	fullArgs := make([]string, 0, len(args)+8)
+	fullArgs = append(fullArgs, "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "-C", root)
 	fullArgs = append(fullArgs, args...)
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
 	configureShellProcessGroup(cmd)
@@ -57,6 +57,9 @@ func runGitCmd(ctx context.Context, root string, args ...string) (string, error)
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	killShellProcessGroup(cmd)
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // git succeeded; a hook left a process holding its output.
+	}
 	if err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
@@ -87,7 +90,7 @@ func decodeJSONBody(r *http.Request, dst any, allowEmpty bool) error {
 		}
 		return errors.New("request body is required")
 	}
-	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
 	if err := dec.Decode(dst); err != nil {
 		if allowEmpty && errors.Is(err, io.EOF) {
 			return nil
@@ -125,7 +128,7 @@ func (s *Server) handleWorkspaceGitStage(w http.ResponseWriter, r *http.Request)
 	}
 	var req gitPathRequest
 	if err := decodeJSONBody(r, &req, true); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
+		writeDecodeError(w, err)
 		return
 	}
 	root := s.resolveRequestCWD(req.CWD)
@@ -162,7 +165,7 @@ func (s *Server) handleWorkspaceGitUnstage(w http.ResponseWriter, r *http.Reques
 	}
 	var req gitPathRequest
 	if err := decodeJSONBody(r, &req, true); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
+		writeDecodeError(w, err)
 		return
 	}
 	root := s.resolveRequestCWD(req.CWD)
@@ -211,7 +214,7 @@ func (s *Server) handleWorkspaceGitCommit(w http.ResponseWriter, r *http.Request
 	}
 	var req gitCommitRequest
 	if err := decodeJSONBody(r, &req, false); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
+		writeDecodeError(w, err)
 		return
 	}
 	msg := strings.TrimSpace(req.Message)
@@ -259,7 +262,7 @@ func (s *Server) handleWorkspaceGitDiscard(w http.ResponseWriter, r *http.Reques
 	}
 	var req gitPathRequest
 	if err := decodeJSONBody(r, &req, false); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
+		writeDecodeError(w, err)
 		return
 	}
 	root := s.resolveRequestCWD(req.CWD)

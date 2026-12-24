@@ -99,6 +99,32 @@ func (w *World) WorkspaceChildren(caller Caller, workspace string) ([]ChildRow, 
 	return out, nil
 }
 
+// PlaceOfKind is one live workspace of a kind, and whether a caller is present there.
+type PlaceOfKind struct {
+	Workspace string
+	Name      string
+	Parent    string
+	Summary   any
+	Present   bool
+}
+
+// PlacesOfKind lists every live workspace of kind, all read at one moment. It also names places caller is not present
+// in: for server code that decides what a caller may read, never an answer to that caller.
+func (w *World) PlacesOfKind(caller Caller, kind string) []PlaceOfKind {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []PlaceOfKind
+	for _, ws := range w.workspaces {
+		if ws.Kind == kind {
+			out = append(out, PlaceOfKind{ws.Workspace, ws.Name, ws.Parent, ws.Summary, w.isPresentLocked(ws.Workspace, caller)})
+		}
+	}
+	slices.SortFunc(out, func(a, b PlaceOfKind) int {
+		return CompareNames(a.Name, a.Workspace, b.Name, b.Workspace)
+	})
+	return out
+}
+
 // ThingListRow is one row of ThingsList.list and LinkableList.list.
 type ThingListRow struct {
 	Thing      string    `json:"thing"`
@@ -220,6 +246,9 @@ type PartyRow struct {
 	Name     string `json:"name"`
 	Owner    bool   `json:"owner,omitempty"`
 	Guests   bool   `json:"guests,omitempty"`
+	// Only a manager with the full list can preview the effect of turning off ShowsPeople.
+	Local            bool  `json:"local,omitempty"`
+	LeavingIfPrivate *bool `json:"leavingIfPrivate,omitempty"`
 }
 
 // PeopleList returns PeopleList.list for caller in workspace.
@@ -278,10 +307,49 @@ func (w *World) PeopleList(caller Caller, workspace string) ([]PartyRow, error) 
 			out = append(out, PartyRow{PartyKey: pk, Party: p, Name: name})
 		}
 	}
+	if canSeeAll && (caller.Kind == "server" || w.hasWorkspaceTickLocked(workspace, caller, TickManagePeople)) {
+		// An empty complete preview is different from unavailable membership data.
+		if out == nil {
+			out = []PartyRow{}
+		}
+		w.previewPrivateLocked(workspace, out)
+	}
 	slices.SortFunc(out, func(a, b PartyRow) int {
 		return CompareNames(a.Name, a.PartyKey, b.Name, b.PartyKey)
 	})
 	return out, nil
+}
+
+// The rows are already present. With inheritance off, local memberships and
+// explicit Show switches survive (partiesHere). Owners remain present even
+// without a membership, and a person can still enter through a surviving group.
+func (w *World) previewPrivateLocked(workspace string, rows []PartyRow) {
+	var retained map[string]bool
+	for i := range rows {
+		row := &rows[i]
+		row.Local = w.workspaceMembers[workspace][row.PartyKey] != nil
+		sw := w.switches[workspace][PartyItemKey(row.PartyKey)]
+		leaves := !row.Local && !row.Owner && (sw == nil || !sw.Shown)
+		row.LeavingIfPrivate = &leaves
+		if row.Party.Kind != "group" || leaves {
+			continue
+		}
+		for id, sources := range w.groupMembers[row.Party.Group] {
+			if len(sources) > 0 {
+				if retained == nil {
+					retained = make(map[string]bool)
+				}
+				retained[id] = true
+			}
+		}
+	}
+	if retained != nil {
+		for i := range rows {
+			if retained[rows[i].Party.Person] {
+				*rows[i].LeavingIfPrivate = false
+			}
+		}
+	}
 }
 
 // WhoMayColumn describes one tick column in WhoMay.ticks.

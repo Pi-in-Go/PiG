@@ -7,7 +7,7 @@
 // - Unified Context Menu & Toast stack
 // - Web-honorable keybind dispatcher (`keybinds.jsonl`)
 
-import { escapeHtml, type PiggyShell, type ShellState } from "@pig-roam/app/v1/web";
+import { escapeHtml, type PiGRoamShell, type ShellState } from "@pig-roam/app/v1/web";
 import { ICONS } from "./icons";
 import type { HermesStore, LayoutPreset, SettingsTab } from "./state";
 import { THEME_PRESETS } from "./tokens";
@@ -59,7 +59,7 @@ const SETTINGS_NAV: Array<{ id: SettingsTab; label: string; group: string; icon:
 ];
 export function renderOverlays(
   host: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: HermesStore,
   applyPresetTheme: (presetId: string) => void
@@ -138,7 +138,7 @@ export function renderOverlays(
 }
 
 function renderCommandPalette(
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: HermesStore,
   applyPresetTheme: (presetId: string) => void
@@ -416,7 +416,7 @@ function renderCommandPalette(
   return card;
 }
 
-function renderSessionSwitcher(shell: PiggyShell, shellState: ShellState, store: HermesStore): HTMLElement {
+function renderSessionSwitcher(shell: PiGRoamShell, shellState: ShellState, store: HermesStore): HTMLElement {
   const s = store.get();
   const card = document.createElement("div");
   card.className = "hd-switcher-card";
@@ -468,7 +468,7 @@ function renderSessionSwitcher(shell: PiggyShell, shellState: ShellState, store:
   return card;
 }
 
-function renderModelPickerOverlay(shell: PiggyShell, shellState: ShellState, store: HermesStore): HTMLElement {
+function renderModelPickerOverlay(shell: PiGRoamShell, shellState: ShellState, store: HermesStore): HTMLElement {
   const card = document.createElement("div");
   card.className = "hd-palette-card";
   card.setAttribute("data-hermes-model-picker", "1");
@@ -498,7 +498,7 @@ function renderModelPickerOverlay(shell: PiggyShell, shellState: ShellState, sto
 }
 
 function renderSettingsOverlay(
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: HermesStore,
   applyPresetTheme: (presetId: string) => void
@@ -1551,7 +1551,7 @@ function renderSettingsOverlay(
   return wrap;
 }
 
-function renderCommandCenterOverlay(shell: PiggyShell, shellState: ShellState, store: HermesStore): HTMLElement {
+function renderCommandCenterOverlay(shell: PiGRoamShell, shellState: ShellState, store: HermesStore): HTMLElement {
   const card = document.createElement("div");
   card.className = "hd-overlay-card";
   card.setAttribute("data-hermes-command-center", "1");
@@ -1695,7 +1695,7 @@ function renderCommandCenterOverlay(shell: PiggyShell, shellState: ShellState, s
   return card;
 }
 
-export function attachKeybinds(shell: PiggyShell, store: HermesStore): () => void {
+export function attachKeybinds(shell: PiGRoamShell, store: HermesStore): () => void {
   const onKeyDown = (e: KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey;
     const target = e.target as HTMLElement | null;

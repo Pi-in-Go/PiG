@@ -14,12 +14,12 @@ import { createTerminalFooter } from "./terminal-footer.ts";
 import { createTerminalList } from "./terminal-list.ts";
 import { computeUnseenSet, TerminalNameCache } from "./terminal-mark.ts";
 import { createTerminalSwitcher } from "./terminal-switcher.ts";
-import { MESSAGES } from "./messages.ts";
+import { MESSAGES, shortFolder } from "./messages.ts";
 import { createTerminalView } from "./terminal-view.ts";
 import { createTerminalsPane, parseTerminalRoute } from "./terminals-pane.ts";
 import { registerTerminalToolCards, renderTerminalToolCard } from "./tool-cards.ts";
 
-function makeSampleFrame(text = "piggy vt ready", cursorX = 14) {
+function makeSampleFrame(text = "pig-roam vt ready", cursorX = 14) {
   return {
     Dirty: "full",
     Cols: 40,
@@ -91,8 +91,7 @@ describe("@pig-roam/gui-terminals-ui", () => {
       where: { kind: "somewhere", cwd: "/workspace/demo", machine: "local" },
     });
     expect(emptyEl.hasAttribute("data-terminals-empty")).toBe(true);
-    expect(emptyEl.textContent).toContain("No terminal is open in this session.");
-    expect(emptyEl.querySelector("[data-terminals-opens-at]").textContent).toContain("Opens on");
+    expect(emptyEl.textContent).toContain("No terminals in this session");
     emptyEl.querySelector("[data-terminals-new]").click();
     expect(opened[0]).toEqual({ kind: "session" });
 
@@ -115,6 +114,18 @@ describe("@pig-roam/gui-terminals-ui", () => {
     expect(disabledEl.hasAttribute("data-terminals-disabled")).toBe(true);
     expect(disabledEl.textContent).toContain("Remote terminals disabled");
     expect(disabledEl.querySelector("[data-terminals-new]").disabled).toBe(true);
+  });
+
+  test("a folder reads from the home folder, and a deep one by its last two names", () => {
+    for (const [folder, home, words] of [
+      ["/Users/me", "/Users/me", "~"],
+      ["/Users/me/web", "/Users/me", "~/web"],
+      ["/Users/me/code/apps/web", "/Users/me", "~/…/apps/web"],
+      ["/Users/meter/a", "/Users/me", "…/meter/a"],
+      ["/var/www", undefined, "/var/www"],
+      ["/srv/a/b/c", "/Users/me", "…/b/c"],
+      ["C:\\Users\\me\\code\\apps\\web", "C:\\Users\\me", "~\\…\\apps\\web"],
+    ]) expect(shortFolder(folder, home)).toBe(words);
   });
 
   test("new-terminal split button and pane-button accessibility", () => {
@@ -316,6 +327,120 @@ describe("@pig-roam/gui-terminals-ui", () => {
     view.stop();
   });
 
+  test("composition commits once, corrections delete code points and wheel follows VT mode", () => {
+    createTestDOM();
+    const sent = [];
+    const frame = makeSampleFrame("prompt");
+    const view = createTerminalView({
+      terminal: "term-1", run: { kind: "running" }, initialFrame: frame,
+      onSend: (msg) => sent.push(msg),
+    });
+    const screen = view.element.querySelector("[data-terminal-screen]");
+    screen.clientWidth = 480;
+    screen.clientHeight = 360;
+    view.setConnectionState("connected");
+    expect(sent.shift()).toEqual({ type: "resize", cols: 60, rows: 20 });
+    const field = view.field;
+    field.dispatchEvent(new Event("compositionstart"));
+    field.value = "ka";
+    field.dispatchEvent(new Event("input"));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true }));
+    field.value = "界𠮷";
+    field.dispatchEvent(new Event("compositionend"));
+    field.dispatchEvent(new Event("input"));
+    field.value = "界面";
+    field.dispatchEvent(new Event("input"));
+    expect(sent.splice(0)).toEqual([
+      { type: "text", text: "界𠮷", deleted: 0 },
+      { type: "text", text: "面", deleted: 1 },
+    ]);
+    const paste = new KeyboardEvent("keydown", { key: "v", code: "KeyV", ctrlKey: true });
+    field.dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(false);
+    field.dispatchEvent(new Event("paste", { clipboardData: { getData: () => "paste\n" } }));
+    expect(sent.shift()).toEqual({ type: "paste", text: "paste\n" });
+    field.dispatchEvent(new Event("beforeinput", { inputType: "deleteContentBackward" }));
+    expect(sent.shift().key.code).toBe("Backspace");
+    screen.dispatchEvent(new Event("wheel", { deltaMode: 1, deltaY: -3 }));
+    expect(sent.shift()).toEqual({ type: "scroll", delta: -3 });
+    view.drawFrame({ ...frame, AlternateScroll: true, Dirty: "none", Cursor: null, Changed: null });
+    expect(view.element.hasAttribute("data-cursor-x")).toBe(false);
+    screen.dispatchEvent(new Event("wheel", { deltaMode: 0, deltaY: 18 }));
+    expect(sent.shift().key.code).toBe("ArrowDown");
+    view.stop();
+  });
+
+  test("ticketed terminals keep deltas and input ownership across tab changes and failed closes", async () => {
+    createTestDOM();
+    const previous = globalThis.WebSocket;
+    const sockets = [];
+    globalThis.WebSocket = class {
+      readyState = 0;
+      sent = [];
+      constructor(url) {
+        this.url = new URL(url);
+        sockets.push(this);
+      }
+      open() { this.readyState = 1; this.onopen(); }
+      send(text) { this.sent.push(JSON.parse(text)); }
+      frame(frame) { this.onmessage({ data: JSON.stringify(frame) }); }
+      close() { this.readyState = 3; this.onclose(); }
+    };
+    let forced = false;
+    const shell = createMockShell({
+      state: { theme: "light" },
+      listTerminals: async () => ({ supported: true, terminals: [], max: 8 }),
+      openTerminal: async () => {
+        const id = `term-${sockets.length + 1}`;
+        return { id, wsUrl: `/api/terminals/${id}/ws?ticket=once` };
+      },
+      apiFetch: async () => { throw Object.assign(new Error("service unavailable"), { status: 503 }); },
+      closeTerminal: async () => { forced = true; },
+    });
+    const pane = createTerminalsPane({ shell, narrow: false });
+    try {
+      await pane.refresh();
+      await pane.openNew();
+      const first = sockets[0];
+      expect(first.url.searchParams.get("format")).toBe("cells");
+      expect(first.url.searchParams.get("ticket")).toBe("once");
+      first.open();
+      expect(first.sent.shift()).toEqual({ type: "theme", scheme: "light" });
+      const initial = { ...makeSampleFrame("first line"), Title: "Build" };
+      first.frame(initial);
+      await pane.openNew();
+      const second = sockets[1];
+      second.open();
+      second.frame(makeSampleFrame("other shell"));
+      first.frame({ ...initial, Dirty: "partial", Changed: [{ ...makeSampleFrame("second line").Changed[0], Y: 1 }] });
+      first.frame({ ...initial, Dirty: "none", Changed: null, Cursor: null });
+      const item = pane.element.querySelector('[data-terminals-item="term-1"]');
+      expect(item.textContent).toContain("Build");
+      expect(item.hasAttribute("data-terminals-unseen")).toBe(true);
+      item.click();
+      const screen = pane.element.querySelector("[data-terminal-screen]");
+      expect(screen.textContent).toContain("first line");
+      expect(screen.textContent).toContain("second line");
+      expect(screen.textContent).not.toContain("other shell");
+      expect(pane.element.querySelector("[data-terminals-state]").textContent).toBe("Running");
+      pane.element.querySelector('[data-terminals-kill="term-1"]').click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(pane.element.querySelector("[data-terminals-error]").textContent).toContain("service unavailable");
+      expect(forced).toBe(false);
+      const field = pane.element.querySelector("[data-terminal-input]");
+      field.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyC", key: "c", ctrlKey: true }));
+      expect(first.sent.at(-1).key.ctrl).toBe(true);
+      expect(second.sent.some((msg) => msg.type === "key")).toBe(false);
+      second.close();
+      pane.selectTerminal("term-2");
+      expect(pane.element.querySelector("[data-terminal-input]").disabled).toBe(true);
+      expect(pane.element.querySelector("[data-terminals-again]")).not.toBeNull();
+    } finally {
+      pane.dispose();
+      globalThis.WebSocket = previous;
+    }
+  });
+
   test("terminals-pane handles creation, switching, busy close confirmation, and remote-disabled", async () => {
     createTestDOM();
     const prevWS = globalThis.WebSocket;
@@ -324,7 +449,6 @@ describe("@pig-roam/gui-terminals-ui", () => {
     expect(parseTerminalRoute("#~side/pi.terminals.pane/term-3")).toBe("term-3");
     expect(parseTerminalRoute("#~side/pi.terminals.pane/bad")).toBeNull();
 
-    const apiCalls = [];
     const closed = [];
     let seq = 0;
     const shell = createMockShell({
@@ -339,13 +463,6 @@ describe("@pig-roam/gui-terminals-ui", () => {
       },
       closeTerminal: async (id) => { closed.push(id); },
       resizeTerminal: async () => {},
-      apiFetch: async (path, opts) => {
-        apiCalls.push({ path, opts });
-        if (path.startsWith("/api/p4/terminals/state")) {
-          return { engine: "libghostty-vt", frame: makeSampleFrame("ready>") };
-        }
-        return { ok: true };
-      },
     });
 
     const pane = createTerminalsPane({
@@ -356,6 +473,10 @@ describe("@pig-roam/gui-terminals-ui", () => {
     });
     await pane.refresh();
     expect(pane.element.querySelector("[data-terminals-empty]")).not.toBeNull();
+    // Without a terminal the list and the footer stay, so the pane keeps its layout.
+    expect(pane.element.querySelector("[data-terminals-list]").querySelector("[data-terminals-new]")).not.toBeNull();
+    expect(pane.element.querySelector("[data-terminals-none]").textContent).toBe("No terminals");
+    expect(pane.element.querySelector("[data-terminals-opens-footer]").textContent).toContain("Opens on");
 
     // Create two terminals.
     await pane.openNew();
@@ -384,11 +505,9 @@ describe("@pig-roam/gui-terminals-ui", () => {
     pane.element.querySelector('[data-terminals-busy-confirm="term-1"]').click();
     await new Promise((r) => setTimeout(r, 15));
     expect(closed).toEqual(["term-1"]);
-    expect(apiCalls.some((c) => c.path.startsWith("/api/p4/terminals/state"))).toBe(true);
     pane.dispose();
 
-    // Default checkIfIdle must detect HTTP 409 busy without a custom stub,
-    // and key-encode must skip HTTP POST while WS is live and decode hex when offline.
+    // A listed terminal owned by a different viewer cannot accept input here.
     const api409Shell = createMockShell({
       listTerminals: async () => ({
         supported: true,
@@ -402,13 +521,7 @@ describe("@pig-roam/gui-terminals-ui", () => {
           err.body = { kind: "busy" };
           throw err;
         }
-        if (path === "/api/p4/terminals/keys") {
-          return {
-            keys: [{ name: "C-c", matched: true, hex: "03" }],
-            pasteHex: "1b5b3230307e",
-          };
-        }
-        return { engine: "libghostty-vt", frame: makeSampleFrame("busy>") };
+        throw new Error(`Unexpected request: ${path}`);
       },
       closeTerminal: async () => {
         throw new Error("should not force-close on HTTP 409 busy");
@@ -419,13 +532,8 @@ describe("@pig-roam/gui-terminals-ui", () => {
     busyPane.element.querySelector('[data-terminals-kill="term-9"]').click();
     await new Promise((r) => setTimeout(r, 15));
     expect(busyPane.element.querySelector('[data-terminals-busy="term-9"]')).not.toBeNull();
-    // Offline key-encode button triggers /api/p4/terminals/keys and stores decoded bytes.
-    const ctrlC = busyPane.element.querySelector('[data-terminal-key="Ctrl+C"]');
-    if (ctrlC) {
-      ctrlC.click();
-      await new Promise((r) => setTimeout(r, 15));
-      expect(busyPane.getEncodedPayloads().some((b) => b.length === 1 && b[0] === 0x03)).toBe(true);
-    }
+    expect(busyPane.element.querySelector("[data-terminal-input]").disabled).toBe(true);
+    expect(busyPane.element.querySelector("[data-terminal-key]")).toBeNull();
     busyPane.dispose();
 
     // Remote-disabled state.
@@ -586,7 +694,9 @@ describe("@pig-roam/gui-terminals-ui", () => {
             err.status = 401;
             throw err;
           }
-          return { supported: true, terminals: [{ id: "term-7", cwd: "/repo", cols: 80, rows: 24 }], max: 4 };
+          const terminals = [{ id: "term-7", cwd: "/repo", cols: 80, rows: 24 }];
+          if (openedCount) terminals.push({ id: "term-8", cwd: "/repo", cols: 80, rows: 24 });
+          return { supported: true, terminals, max: 4 };
         },
         openTerminal: async () => {
           openedCount += 1;
@@ -612,6 +722,12 @@ describe("@pig-roam/gui-terminals-ui", () => {
     const dPane = views.get("pi.terminals.pane").render(paneHost, { shell: host.shell });
     await new Promise((r) => setTimeout(r, 25));
     expect(openedCount).toBe(1);
+    const original = paneHost.querySelector('[data-terminal="term-8"]');
+    expect(original).not.toBeNull();
+    dPane();
+    const unmount = views.get("pi.terminals.pane").render(paneHost, { shell: host.shell });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(paneHost.querySelector('[data-terminal="term-8"]')).toBe(original);
 
     // Machine terminals: 401 shows alert; Refresh recovers and displays row
     listFail = true;
@@ -625,7 +741,7 @@ describe("@pig-roam/gui-terminals-ui", () => {
     await new Promise((r) => setTimeout(r, 15));
     expect(machHost.querySelector('[data-terminals-kept="term-7"]')).not.toBeNull();
 
-    dPane?.();
+    unmount();
     dMach?.();
     disposeFacet?.();
   });

@@ -10,7 +10,7 @@
 // - Composer dock: collapsible status stack, prompt queue, attachment chips, model & reasoning pills,
 //   @ / trigger completions, Up/Down prompt history, Esc cancel, send/stop/queue morphing.
 
-import { escapeHtml, type ChatMessage, type PiggyShell, type ShellState } from "@pig-roam/app/v1/web";
+import { escapeHtml, type ChatMessage, type PiGRoamShell, type ShellState } from "@pig-roam/app/v1/web";
 import { EMOJI_TRIGGER_RE, getCachedEmojiIndex, loadEmojiIndex, searchEmojiIndex } from "./emoji";
 import { ICONS } from "./icons";
 import type { HermesStore } from "./state";
@@ -172,7 +172,7 @@ function renderToolOutputBody(
 }
 
 function sendToCurrentSession(
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: HermesStore,
   text: string,
@@ -197,7 +197,7 @@ function sendToCurrentSession(
 }
 export function renderChatPane(
   container: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: HermesStore
 ): void {
@@ -404,7 +404,7 @@ export function renderChatPane(
     }
   };
 
-  // Pending Approval / Clarify / Form Stack wired strictly to live PiggyShell interactive API
+  // Pending Approval / Clarify / Form Stack wired strictly to live PiGRoamShell interactive API
   const shellPending =
     typeof shell.getPendingRequests === "function"
       ? shell.getPendingRequests()
@@ -563,7 +563,7 @@ export function renderChatPane(
 function renderMessageItem(
   msg: ChatMessage,
   idx: number,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: HermesStore
 ): HTMLElement {
@@ -996,7 +996,7 @@ function renderSingleToolCard(
   return card;
 }
 
-function renderComposerDock(shell: PiggyShell, shellState: ShellState, store: HermesStore): HTMLElement {
+function renderComposerDock(shell: PiGRoamShell, shellState: ShellState, store: HermesStore): HTMLElement {
   const s = store.get();
   const dock = document.createElement("div");
   dock.className = "hd-composer-dock";

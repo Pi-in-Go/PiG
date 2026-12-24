@@ -34,6 +34,9 @@
   justify-content: space-between;
 }
 
+/* The controls go under the name before they squeeze it. */
+.gcs-key-row > .gcs-key-info { flex: 1 1 11rem; }
+
 .gcs-tabs {
   border-bottom: 1px solid var(--border);
   padding-bottom: 6px;
@@ -155,6 +158,11 @@
   text-overflow: ellipsis;
 }
 
+/* A path has no spaces to wrap at. */
+.gcs-result-title {
+  overflow-wrap: anywhere;
+}
+
 .gcs-item-sub,
 .gcs-result-snippet {
   font-size: 12px;
@@ -195,15 +203,22 @@
   background: var(--surface, transparent);
 }
 
+.gcs-keys-list {
+  gap: 0;
+}
+
 .gcs-key-row {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 7px 10px;
-  background: var(--surface, var(--bg-elevated, transparent));
+  min-height: 2.5rem;
+  border-block-end: 1px solid var(--border);
+  padding: 4px 6px;
+}
+
+.gcs-group-header + .gcs-key-row {
+  border-block-start: 1px solid var(--border);
 }
 
 .gcs-key-row-conflict {
-  border-color: var(--danger, #e5534b);
+  box-shadow: inset 3px 0 0 var(--danger, #e5534b);
 }
 
 .gcs-badge {

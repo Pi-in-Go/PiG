@@ -24,7 +24,7 @@ func setupSkinExtrasTestServer(t *testing.T, allowRemote bool) (*httptest.Server
 	t.Helper()
 	isolatedRoot := t.TempDir()
 	// Place workDir inside a dedicated parent so sibling worktree creation is isolated in TempDir.
-	repoParent := t.TempDir()
+	repoParent := resolvedFolder(t.TempDir())
 	workDir := filepath.Join(repoParent, "repo")
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
 		t.Fatalf("mkdir workDir: %v", err)
@@ -472,12 +472,12 @@ func TestChatShellBackgroundChildAndEnvIsolation(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		t.Skip("POSIX background child and env isolation test")
 	}
-	t.Setenv("PIGGY_SECRET_MARKER_TEST", "DO_NOT_LEAK_ENV")
+	t.Setenv("PIG_ROAM_SECRET_MARKER_TEST", "DO_NOT_LEAK_ENV")
 	ts, _, _, _ := setupSkinExtrasTestServer(t, false)
 
 	// Env isolation: buildTerminalEnv must strip server-only env vars.
 	code, res := doSameOriginJSON(t, ts, http.MethodPost, "/api/chat/shell", map[string]any{
-		"command": "printf '%s' \"$PIGGY_SECRET_MARKER_TEST\"",
+		"command": "printf '%s' \"$PIG_ROAM_SECRET_MARKER_TEST\"",
 	})
 	if code != http.StatusOK || strings.Contains(res["output"].(string), "DO_NOT_LEAK_ENV") {
 		t.Fatalf("Attack 5 env leak: status=%d out=%q", code, res["output"])
@@ -541,7 +541,7 @@ func TestRemoteAuthOnGETAndRemoteSelectRefused(t *testing.T) {
 	for _, p := range []string{"/api/backup/export", "/api/secrets", "/api/workspace/file?path=README.md"} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, p, nil)
-		req.Host = "piggy.remote.example:8799"
+		req.Host = "pig-roam.remote.example:8799"
 		req.RemoteAddr = "203.0.113.10:54321"
 		srv.Handler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
@@ -553,7 +553,7 @@ func TestRemoteAuthOnGETAndRemoteSelectRefused(t *testing.T) {
 	if ol == nil {
 		t.Fatalf("SignInOwnerLink() is nil")
 	}
-	ownerLink, err := ol.Renew("http://piggy.remote.example:8799")
+	ownerLink, err := ol.Renew("http://pig-roam.remote.example:8799")
 	if err != nil {
 		t.Fatalf("OwnerLink.Renew: %v", err)
 	}
@@ -562,11 +562,11 @@ func TestRemoteAuthOnGETAndRemoteSelectRefused(t *testing.T) {
 		t.Fatalf("expected #token in ownerLink, got %q", ownerLink)
 	}
 	linkTok := ownerLink[hashIdx+1:]
-	redeemPath := strings.TrimPrefix(ownerLink[:hashIdx], "http://piggy.remote.example:8799")
+	redeemPath := strings.TrimPrefix(ownerLink[:hashIdx], "http://pig-roam.remote.example:8799")
 	redeemBody, _ := json.Marshal(map[string]string{"token": linkTok})
 	redeemRec := httptest.NewRecorder()
 	redeemReq := httptest.NewRequest(http.MethodPost, redeemPath, bytes.NewReader(redeemBody))
-	redeemReq.Host = "piggy.remote.example:8799"
+	redeemReq.Host = "pig-roam.remote.example:8799"
 	redeemReq.RemoteAddr = "203.0.113.10:54321"
 	redeemReq.Header.Set("Content-Type", "application/json")
 	srv.Handler().ServeHTTP(redeemRec, redeemReq)
@@ -582,7 +582,7 @@ func TestRemoteAuthOnGETAndRemoteSelectRefused(t *testing.T) {
 	for _, p := range []string{"/api/backup/export", "/api/secrets", "/api/workspace/file?path=README.md"} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, p, nil)
-		req.Host = "piggy.remote.example:8799"
+		req.Host = "pig-roam.remote.example:8799"
 		req.RemoteAddr = "203.0.113.10:54321"
 		req.Header.Set("Authorization", "Bearer "+redeemResp.Token)
 		srv.Handler().ServeHTTP(rec, req)
@@ -594,10 +594,10 @@ func TestRemoteAuthOnGETAndRemoteSelectRefused(t *testing.T) {
 	// 4. Signed-in remote user selecting "/" and calling file/create without --allow-remote-terminal -> both 403.
 	selRec := httptest.NewRecorder()
 	selReq := httptest.NewRequest(http.MethodPost, "/api/workspace/select", strings.NewReader(`{"path":"/"}`))
-	selReq.Host = "piggy.remote.example:8799"
+	selReq.Host = "pig-roam.remote.example:8799"
 	selReq.RemoteAddr = "203.0.113.10:54321"
 	selReq.Header.Set("Content-Type", "application/json")
-	selReq.Header.Set("Origin", "http://piggy.remote.example:8799")
+	selReq.Header.Set("Origin", "http://pig-roam.remote.example:8799")
 	selReq.Header.Set("Authorization", "Bearer "+redeemResp.Token)
 	srv.Handler().ServeHTTP(selRec, selReq)
 	if selRec.Code != http.StatusForbidden {
@@ -608,10 +608,10 @@ func TestRemoteAuthOnGETAndRemoteSelectRefused(t *testing.T) {
 	}
 	fcRec := httptest.NewRecorder()
 	fcReq := httptest.NewRequest(http.MethodPost, "/api/workspace/file/create", strings.NewReader(`{"path":"evil.txt","content":"x"}`))
-	fcReq.Host = "piggy.remote.example:8799"
+	fcReq.Host = "pig-roam.remote.example:8799"
 	fcReq.RemoteAddr = "203.0.113.10:54321"
 	fcReq.Header.Set("Content-Type", "application/json")
-	fcReq.Header.Set("Origin", "http://piggy.remote.example:8799")
+	fcReq.Header.Set("Origin", "http://pig-roam.remote.example:8799")
 	fcReq.Header.Set("Authorization", "Bearer "+redeemResp.Token)
 	srv.Handler().ServeHTTP(fcRec, fcReq)
 	if fcRec.Code != http.StatusForbidden {
@@ -664,12 +664,12 @@ func TestChordProxyHostAuthAndWebSocketGuard(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(tc.method, tc.path, nil)
-		req.Host = "piggy.remote.example:8799"
+		req.Host = "pig-roam.remote.example:8799"
 		req.RemoteAddr = "203.0.113.10:54321"
 		if tc.path == "/chord" {
 			req.Header.Set("Connection", "Upgrade")
 			req.Header.Set("Upgrade", "websocket")
-			req.Header.Set("Origin", "http://piggy.remote.example:8799")
+			req.Header.Set("Origin", "http://pig-roam.remote.example:8799")
 		}
 		srv.Handler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
@@ -681,7 +681,7 @@ func TestChordProxyHostAuthAndWebSocketGuard(t *testing.T) {
 	for _, p := range []string{"/_p4/sign-in/owner/", "/_p4/sign-in/owner/link.css", "/logo.png", "/", "/_chord/web/base"} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, p, nil)
-		req.Host = "piggy.remote.example:8799"
+		req.Host = "pig-roam.remote.example:8799"
 		req.RemoteAddr = "203.0.113.10:54321"
 		srv.Handler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -719,7 +719,7 @@ func TestRemoteBrowserFlowEndToEnd(t *testing.T) {
 	}
 
 	// Wrap srv.Handler() to simulate requests arriving from a non-loopback peer with a non-loopback Host.
-	remoteHost := "piggy.remote.example:8799"
+	remoteHost := "pig-roam.remote.example:8799"
 	remoteHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "203.0.113.42:54321"
 		r.Host = remoteHost
@@ -834,6 +834,40 @@ func TestRemoteBrowserFlowEndToEnd(t *testing.T) {
 	if wsResp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anon remote WS /chord: status=%d, want 401", wsResp.StatusCode)
 	}
+
+	// 6. The same WebSocket with the sign-in's token opens, names only the link's protocol, and ends with the sign-in.
+	open := wsReq.Clone(context.Background())
+	open.Header.Set("Sec-WebSocket-Version", "13")
+	open.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+	open.Header.Set("Sec-WebSocket-Protocol", "p4, p4.token."+ans.Token)
+	link, err := http.DefaultClient.Do(open)
+	if err != nil {
+		t.Fatalf("signed-in WS /chord: %v", err)
+	}
+	defer func() { _ = link.Body.Close() }()
+	if got := link.Header.Get("Sec-WebSocket-Protocol"); link.StatusCode != http.StatusSwitchingProtocols || got != "p4" {
+		t.Fatalf("signed-in WS /chord: status=%d protocol=%q, want 101 and p4", link.StatusCode, got)
+	}
+	out, err := http.NewRequest(http.MethodPost, remoteTS.URL+"/_p4/sign-out", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.Header.Set("Authorization", "Bearer "+ans.Token)
+	outResp, err := http.DefaultClient.Do(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = outResp.Body.Close()
+	ended := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, link.Body)
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the link outlived its sign-in (sign-out answered %d)", outResp.StatusCode)
+	}
 }
 
 func TestRemoteHealthLivenessOnlyAndRuntimeRedactsOwnerLink(t *testing.T) {
@@ -842,7 +876,7 @@ func TestRemoteHealthLivenessOnlyAndRuntimeRedactsOwnerLink(t *testing.T) {
 	// 1. Remote GET /api/health returns only {"ok":true}, no cwd or runtime metadata.
 	hRec := httptest.NewRecorder()
 	hReq := httptest.NewRequest(http.MethodGet, "/api/health", nil)
-	hReq.Host = "piggy.remote.example:8799"
+	hReq.Host = "pig-roam.remote.example:8799"
 	hReq.RemoteAddr = "203.0.113.10:54321"
 	srv.Handler().ServeHTTP(hRec, hReq)
 	if hRec.Code != http.StatusOK {
@@ -881,15 +915,15 @@ func TestRemoteHealthLivenessOnlyAndRuntimeRedactsOwnerLink(t *testing.T) {
 	}
 
 	ol := srv.cfg.Runtime.SignInOwnerLink()
-	ownerLink, err := ol.Renew("http://piggy.remote.example:8799")
+	ownerLink, err := ol.Renew("http://pig-roam.remote.example:8799")
 	if err != nil {
 		t.Fatalf("OwnerLink.Renew: %v", err)
 	}
 	hashIdx := strings.IndexByte(ownerLink, '#')
 	redeemBody, _ := json.Marshal(map[string]string{"token": ownerLink[hashIdx+1:]})
 	redeemRec := httptest.NewRecorder()
-	redeemReq := httptest.NewRequest(http.MethodPost, strings.TrimPrefix(ownerLink[:hashIdx], "http://piggy.remote.example:8799"), bytes.NewReader(redeemBody))
-	redeemReq.Host = "piggy.remote.example:8799"
+	redeemReq := httptest.NewRequest(http.MethodPost, strings.TrimPrefix(ownerLink[:hashIdx], "http://pig-roam.remote.example:8799"), bytes.NewReader(redeemBody))
+	redeemReq.Host = "pig-roam.remote.example:8799"
 	redeemReq.RemoteAddr = "203.0.113.10:54321"
 	redeemReq.Header.Set("Content-Type", "application/json")
 	srv.Handler().ServeHTTP(redeemRec, redeemReq)
@@ -900,7 +934,7 @@ func TestRemoteHealthLivenessOnlyAndRuntimeRedactsOwnerLink(t *testing.T) {
 
 	rRec := httptest.NewRecorder()
 	rReq := httptest.NewRequest(http.MethodGet, "/api/runtime", nil)
-	rReq.Host = "piggy.remote.example:8799"
+	rReq.Host = "pig-roam.remote.example:8799"
 	rReq.RemoteAddr = "203.0.113.10:54321"
 	rReq.Header.Set("Authorization", "Bearer "+redeemResp.Token)
 	srv.Handler().ServeHTTP(rRec, rReq)

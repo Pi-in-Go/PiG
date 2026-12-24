@@ -1,11 +1,12 @@
 // Port of upstream apps/p4/plugins/subagents/{agent-list,card,subagent-title,subagents-bar,web}.tsx
 // in strict-CSP pure TypeScript DOM.
 
-import { archiveDurableConversation, fetchRuns, fetchSubagentsTasks, fetchWorkers, stopRun } from "./api.ts";
+import { archiveDurableConversation, fetchRuns, fetchWorkers, stopRun } from "./api.ts";
 import { SUBAGENTS_MESSAGES } from "./messages.ts";
 import {
   btn,
   clearEl,
+  createFocusKeeper,
   el,
   formatRelativeTime,
   isAuthDenied,
@@ -14,7 +15,6 @@ import {
   type RunRecord,
   type ShellLike,
   type SubagentRow,
-  type SubagentsTasksResponse,
   type ToolCallInput,
   type WorkersStatus,
 } from "./types.ts";
@@ -202,15 +202,12 @@ function mapRunToSubagent(run: RunRecord): SubagentRow {
         : rawStatus === "stopped" || rawStatus === "cancelled" || rawStatus === "aborted"
           ? "stopped"
           : "idle";
-  const parsedTime = run.updatedAt
-    ? Date.parse(run.updatedAt)
-    : run.startedAt
-      ? Date.parse(run.startedAt)
-      : undefined;
+  const activity = run.endedAt || run.updatedAt || run.startedAt;
+  const parsedTime = activity ? Date.parse(activity) : undefined;
   return {
     id: run.id,
-    conversation: run.conversationId || run.sessionId || run.id,
-    name: run.title || run.harness || run.id,
+    conversation: run.conversationId || "",
+    name: run.title || run.label || run.harness || run.id,
     model: run.model,
     folder: run.cwd,
     runKind,
@@ -244,7 +241,6 @@ export function createSubagentsPanel(opts: SubagentsPanelOptions): SubagentsPane
   root.append(bar, crumbHost, metaBar, listWrap, errorLine);
 
   let agents: SubagentRow[] = opts.initialAgents ? [...opts.initialAgents] : [];
-  let tasksMeta: SubagentsTasksResponse | null = null;
   let workersMeta: WorkersStatus | null = null;
   let collapsed = Boolean(opts.initialCollapsed);
   let archivedOpen = false;
@@ -253,6 +249,14 @@ export function createSubagentsPanel(opts: SubagentsPanelOptions): SubagentsPane
   let errorText = "";
   let authDenied = false;
   let disposed = false;
+  let refreshVersion = 0;
+  /** Counts the changes made here, so that a list read before one of them is not shown after it. */
+  let changes = 0;
+  /** The runs and conversations a request is under way for. */
+  const pending = new Set<string>();
+  /** The archive marks set here; the run list does not report them. */
+  const archivedHere = new Map<string, boolean>();
+  const keepFocus = createFocusKeeper(root);
 
   const sortAgents = (rows: SubagentRow[]): SubagentRow[] =>
     [...rows].sort((a, b) => {
@@ -262,21 +266,31 @@ export function createSubagentsPanel(opts: SubagentsPanelOptions): SubagentsPane
     });
 
   const handleFocus = (agent: SubagentRow) => {
-    focusedAgent = agent;
-    opts.onFocusAgent?.(agent);
-    if (opts.shell.setState) {
-      opts.shell.setState({ activeDurableId: agent.conversation, activeRunId: agent.runId || null });
+    focusedAgent = agent.conversation ? agent : null;
+    if (agent.conversation) {
+      if (opts.onFocusAgent) opts.onFocusAgent(agent);
+      else opts.shell.setState?.({ activeDurableId: agent.conversation });
+      opts.shell.setState?.({ activeRunId: agent.runId || null });
+    } else {
+      opts.shell.setState?.({ activeRunId: agent.runId || null });
     }
     paint();
   };
 
   const handleStop = async (agent: SubagentRow) => {
     const targetId = agent.runId || agent.id;
+    if (pending.has(targetId)) return;
+    pending.add(targetId);
     errorText = "";
+    paint();
     try {
-      await stopRun(opts.shell, targetId);
+      const result = await stopRun(opts.shell, targetId);
+      if (disposed) return;
+      if (!result.ok || result.stopped !== 1) {
+        throw new Error("Run was not stopped. Refresh to see its latest status.");
+      }
+      changes++;
       agents = agents.map((a) => (a.id === agent.id ? { ...a, runKind: "stopped" } : a));
-      paint();
     } catch (err) {
       if (disposed) return;
       if (isAuthDenied(err)) {
@@ -285,16 +299,23 @@ export function createSubagentsPanel(opts: SubagentsPanelOptions): SubagentsPane
         focusedAgent = null;
       }
       errorText = err instanceof Error ? err.message : String(err);
+    } finally {
+      pending.delete(targetId);
       paint();
     }
   };
 
   const handleArchiveToggle = async (agent: SubagentRow, archived: boolean) => {
+    if (pending.has(agent.conversation)) return;
+    pending.add(agent.conversation);
     errorText = "";
+    paint();
     try {
       await archiveDurableConversation(opts.shell, agent.conversation, archived);
-      agents = agents.map((a) => (a.id === agent.id ? { ...a, archived } : a));
-      paint();
+      if (disposed) return;
+      changes++;
+      archivedHere.set(agent.conversation, archived);
+      agents = agents.map((a) => (a.conversation === agent.conversation ? { ...a, archived } : a));
     } catch (err) {
       if (disposed) return;
       if (isAuthDenied(err)) {
@@ -303,12 +324,17 @@ export function createSubagentsPanel(opts: SubagentsPanelOptions): SubagentsPane
         focusedAgent = null;
       }
       errorText = err instanceof Error ? err.message : String(err);
+    } finally {
+      pending.delete(agent.conversation);
       paint();
     }
   };
 
   const paint = () => {
-    if (disposed) return;
+    if (!disposed) keepFocus(draw);
+  };
+
+  const draw = () => {
     if (authDenied) {
       clearEl(bar);
       clearEl(crumbHost);
@@ -384,7 +410,7 @@ export function createSubagentsPanel(opts: SubagentsPanelOptions): SubagentsPane
     if (focusedAgent) {
       const current = agents.find((a) => a.id === focusedAgent?.id) || focusedAgent;
       renderSubagentTitleBreadcrumb(crumbHost, {
-        sessionName: opts.shell.getState?.()?.activeSessionId || SUBAGENTS_MESSAGES.main,
+        sessionName: opts.shell.getState?.()?.activeSessionTitle || SUBAGENTS_MESSAGES.main,
         conversation: current.conversation,
         agentName: current.name,
         archived: current.archived,
@@ -398,12 +424,7 @@ export function createSubagentsPanel(opts: SubagentsPanelOptions): SubagentsPane
       clearEl(crumbHost);
     }
 
-    // Metadata line from /api/p4/subagents/tasks and /api/workers
-    const metaParts: string[] = [];
-    if (tasksMeta) {
-      metaParts.push(`${tasksMeta.plugin}: ${tasksMeta.agentCount} agents`);
-      if (tasksMeta.legacyMigration?.ok) metaParts.push("v3 migration ok");
-    }
+    const metaParts = [`${agents.length} runs`];
     if (workersMeta) {
       metaParts.push(`workers: ${workersMeta.activeWorkers}`);
     }
@@ -462,14 +483,18 @@ export function createSubagentsPanel(opts: SubagentsPanelOptions): SubagentsPane
           actions.appendChild(
             btn(SUBAGENTS_MESSAGES.stop, "pso-btn pso-btn-danger", () => void handleStop(ag), {
               "data-subagents-stop": ag.id,
+              disabled: pending.has(ag.runId || ag.id),
             }),
           );
         }
-        actions.appendChild(
-          btn(SUBAGENTS_MESSAGES.archive, "pso-btn pso-btn-ghost", () => void handleArchiveToggle(ag, true), {
-            "data-subagents-archive-row": ag.id,
-          }),
-        );
+        if (ag.conversation) {
+          actions.appendChild(
+            btn(SUBAGENTS_MESSAGES.archive, "pso-btn pso-btn-ghost", () => void handleArchiveToggle(ag, true), {
+              "data-subagents-archive-row": ag.id,
+              disabled: pending.has(ag.conversation),
+            }),
+          );
+        }
         li.appendChild(actions);
         ul.appendChild(li);
       }
@@ -518,41 +543,38 @@ export function createSubagentsPanel(opts: SubagentsPanelOptions): SubagentsPane
   };
 
   const refresh = async () => {
-    errorText = "";
-    authDenied = false;
+    const version = ++refreshVersion;
+    const changesBefore = changes;
     const results = await Promise.allSettled([
       fetchRuns(opts.shell),
-      fetchSubagentsTasks(opts.shell),
       fetchWorkers(opts.shell),
     ]);
-    if (disposed) return;
+    if (disposed || version !== refreshVersion) return;
+    if (changesBefore !== changes) return refresh();
+    errorText = "";
+    authDenied = false;
 
     const runsRes = results[0];
     if (runsRes.status === "fulfilled") {
-      const incoming = (runsRes.value.runs || []).map(mapRunToSubagent);
-      if (incoming.length > 0 || !opts.initialAgents) {
-        agents = incoming;
+      agents = (runsRes.value.runs || []).map(mapRunToSubagent).map((a) => {
+        const archived = archivedHere.get(a.conversation);
+        return archived === undefined ? a : { ...a, archived };
+      });
+      if (focusedAgent) {
+        focusedAgent = agents.find((a) => a.id === focusedAgent?.id && a.conversation === focusedAgent?.conversation) || null;
       }
     } else {
       if (isAuthDenied(runsRes.reason)) authDenied = true;
       errorText = runsRes.reason instanceof Error ? runsRes.reason.message : String(runsRes.reason);
     }
 
-    if (results[1].status === "fulfilled") {
-      tasksMeta = results[1].value;
-    } else if (isAuthDenied(results[1].reason)) {
+    workersMeta = results[1].status === "fulfilled" ? results[1].value : null;
+    if (results[1].status === "rejected" && isAuthDenied(results[1].reason)) {
       authDenied = true;
       if (!errorText) errorText = results[1].reason instanceof Error ? results[1].reason.message : String(results[1].reason);
     }
-    if (results[2].status === "fulfilled") {
-      workersMeta = results[2].value;
-    } else if (isAuthDenied(results[2].reason)) {
-      authDenied = true;
-      if (!errorText) errorText = results[2].reason instanceof Error ? results[2].reason.message : String(results[2].reason);
-    }
     if (authDenied) {
       agents = [];
-      tasksMeta = null;
       workersMeta = null;
       focusedAgent = null;
     }

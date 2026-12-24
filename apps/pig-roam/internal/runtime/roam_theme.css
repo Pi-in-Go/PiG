@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: MIT */
 @layer roam-reset, roam-tokens, roam-legacy, roam-frame;
 
 @layer roam-tokens {
@@ -20,6 +19,14 @@
     --ok: #0b6b50;
     --warn: #8a5a00;
     --err: #b3261e;
+    --code-comment: oklch(48.15% 0 0);
+    --code-keyword: oklch(48.15% 0.075 231.49);
+    --code-function: oklch(48.15% 0.0971 82.36);
+    --code-type: oklch(48.15% 0.1519 295);
+    --code-variable: oklch(48.15% 0.0664 202.43);
+    --code-string: oklch(48.15% 0.1571 25);
+    --code-number: oklch(48.15% 0.0826 158.68);
+    --code-punctuation: oklch(48.15% 0 0);
     --diff-add-bg: #e1f4ec;
     --diff-del-bg: #fde7e6;
     --diff-hunk-fg: #1f55b3;
@@ -44,6 +51,14 @@
     --ok: #7fe0bf;
     --warn: #f0c674;
     --err: #f4948c;
+    --code-comment: oklch(74.2% 0 0);
+    --code-keyword: oklch(74.2% 0.077 231.49);
+    --code-function: oklch(74.2% 0.1384 82.36);
+    --code-type: oklch(74.2% 0.0875 295);
+    --code-variable: oklch(74.2% 0.0778 202.43);
+    --code-string: oklch(74.2% 0.1087 25);
+    --code-number: oklch(74.2% 0.0946 158.68);
+    --code-punctuation: oklch(74.2% 0 0);
     --diff-add-bg: #12342a;
     --diff-del-bg: #3a2220;
     --diff-hunk-fg: #8fbaff;
@@ -57,21 +72,24 @@
     --semantic-font-family-code: "Niphra Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --sans: var(--semantic-font-family-ui);
     --mono: var(--semantic-font-family-code);
-    --semantic-typography-ui-primary-font-size: .9375rem;
-    --semantic-typography-ui-primary-line-height: 1.4;
+    --semantic-typography-ui-primary-font-size: 1rem;
+    --semantic-typography-ui-primary-line-height: 1.5;
     --semantic-typography-ui-primary-font-weight: 400;
-    --semantic-typography-ui-primary-letter-spacing: -.01em;
+    --semantic-typography-ui-primary-letter-spacing: normal;
     --semantic-typography-ui-primary: var(--semantic-typography-ui-primary-font-weight) var(--semantic-typography-ui-primary-font-size)/var(--semantic-typography-ui-primary-line-height) var(--sans);
-    --semantic-typography-ui-secondary-font-size: .8125rem;
-    --semantic-typography-ui-secondary-line-height: 1.4;
+    --semantic-typography-ui-secondary-font-size: .875rem;
+    --semantic-typography-ui-secondary-line-height: 1.428571;
     --semantic-typography-ui-secondary: 400 var(--semantic-typography-ui-secondary-font-size)/var(--semantic-typography-ui-secondary-line-height) var(--sans);
     --semantic-typography-ui-tertiary: 400 .75rem/1.35 var(--sans);
-    --semantic-typography-ui-label: 500 .8125rem/1.4 var(--sans);
+    --semantic-typography-ui-label: 500 .875rem/1.428571 var(--sans);
     --semantic-typography-heading-app-4: 600 1.5rem/1.2 var(--sans);
-    --semantic-typography-heading-app-5: 600 1.125rem/1.3 var(--sans);
+    --semantic-typography-heading-app-5: 550 1.125rem/1.333333 var(--sans);
     --semantic-typography-heading-app-6: 600 1rem/1.35 var(--sans);
-    --semantic-typography-code-primary: 400 .875rem/1.55 var(--mono);
-    --semantic-typography-code-secondary: 400 .8125rem/1.5 var(--mono);
+    --semantic-typography-code-primary: 400 1rem/1.5 var(--mono);
+    --semantic-typography-code-secondary: 400 .875rem/1.428571 var(--mono);
+    --semantic-dimension-radius-small: .1875rem;
+    --semantic-dimension-radius-medium: .375rem;
+    --semantic-dimension-radius-large: .75rem;
     --semantic-dimension-border-width-default: 1px;
     --semantic-dimension-space-padding-x-large: 1.5rem;
     --semantic-dimension-space-padding-x-small: .375rem;
@@ -109,7 +127,7 @@
     --pg-accent-fg: var(--on-accent);
     --pg-danger: var(--err);
     --pg-warn: var(--warn);
-    --pg-radius: 8px;
+    --pg-radius: var(--semantic-dimension-radius-medium);
     --pg-font-ui: var(--sans);
     --pg-font-sans: var(--sans);
     --pg-font-mono: var(--mono);
@@ -164,6 +182,8 @@
     --safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
     --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
     --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+    /* Where the bar starts: at a native window's titlebar area, whose height the top inset includes, else below a phone's notch. */
+    --bar-top: max(var(--titlebar-area-y, env(titlebar-area-y, 0px)), calc(var(--safe-top) - var(--titlebar-area-height, env(titlebar-area-height, 0px))));
   }
   .roam-header {
     --bar-padding: var(--semantic-dimension-space-padding-x-large);
@@ -178,9 +198,9 @@
     flex: none;
     z-index: 1;
     min-width: 0;
-    min-height: var(--bar-height);
-    height: max(var(--bar-height), var(--titlebar-area-height, env(titlebar-area-height, 0px)));
-    margin-top: max(var(--safe-top), var(--titlebar-area-y, env(titlebar-area-y, 0px)));
+    /* A native window gives its title bar's height, in full screen 0: at least a touch target's then. */
+    height: max(44px, var(--titlebar-area-height, env(titlebar-area-height, var(--bar-height))));
+    margin-top: var(--bar-top);
     /* Native window controls stay on the same physical side in both writing directions. */
     padding-left: max(var(--bar-padding), var(--safe-left), var(--bar-x));
     padding-right: max(var(--bar-padding), var(--safe-right), calc(100% - var(--bar-x) - var(--bar-width)));
@@ -206,7 +226,7 @@
     overflow: hidden;
     overscroll-behavior-y: contain;
   }
-  @media (max-width: 48rem) {
+  @media (width < 48rem) {
     .roam-header {
       --bar-padding: var(--semantic-dimension-space-padding-x-small);
       --bar-height: 52px;
@@ -227,7 +247,7 @@
     color: var(--text);
     font-weight: 600;
   }
-  .pig-roam-brand-mark img { image-rendering: pixelated; border-radius: 5px; display: block; }
+  .pig-roam-brand-mark img { image-rendering: pixelated; display: block; }
   .pg-brand-compact { font: var(--semantic-typography-ui-label); }
   .pg-fill-column, .pg-scroll-column, .pg-clip-column, .pg-admin-split, .pg-admin-split > div:not([role]), .pg-admin-leaf {
     flex: 1;

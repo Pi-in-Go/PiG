@@ -99,19 +99,13 @@ func (s *Server) handleWorkspaceFileDownload(w http.ResponseWriter, r *http.Requ
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	rawCWD := strings.TrimSpace(r.URL.Query().Get("cwd"))
-	rootDir := s.currentCWD()
-	if rawCWD != "" {
-		strictDir, ok := s.resolveStrictRequestCWD(rawCWD)
-		if !ok {
-			writeJSONError(w, http.StatusForbidden, "workspace is not accessible")
-			return
-		}
-		rootDir = strictDir
+	rootDir, ok := s.workspaceFilesRoot(w, r)
+	if !ok {
+		return
 	}
 	resolvedRoot, cleaned, status, err := resolveJailedWorkspaceDownload(rootDir, r.URL.Query().Get("path"))
 	if err != nil {
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	root, err := os.OpenRoot(resolvedRoot)

@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -14,21 +13,29 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/cli"
 	pigroamrt "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/server"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/setup"
 	"github.com/egoist/mygo"
 	"image/color"
 	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
+// logo.png is the size the windows and the tray use at most; icon.png, which mygo.json names, is the package's and the
+// Dock's.
+//
 //go:embed logo.png
 var appIconPNG []byte
+
+//go:embed icon.png
+var dockIconPNG []byte
 
 const windowTitle = "PiG Roam"
 
@@ -53,7 +60,7 @@ func parseDesktopConfig(args []string) (desktopConfig, error) {
 	name := fs.String("name", "", "PiG Roam instance name (legacy alias for --pi)")
 	dir := fs.String("dir", "", "explicit PiG Roam data directory")
 	dataDir := fs.String("data-dir", "", "explicit data directory override (legacy alias for --dir)")
-	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup under PATH (env: PIG_ROAM_ISOLATED_ROOT; fallback: PIGGY_ISOLATED_ROOT)")
+	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup under PATH (env: PIG_ROAM_ISOLATED_ROOT)")
 	cwd := fs.String("cwd", ".", "workspace directory")
 	devTools := fs.Bool("devtools", false, "enable browser DevTools in desktop WebView")
 	if err := fs.Parse(args); err != nil {
@@ -99,9 +106,6 @@ func parseDesktopConfig(args []string) (desktopConfig, error) {
 	isolatedRoot := strings.TrimSpace(*isolatedRootFlag)
 	if isolatedRoot == "" {
 		isolatedRoot = strings.TrimSpace(os.Getenv("PIG_ROAM_ISOLATED_ROOT"))
-	}
-	if isolatedRoot == "" {
-		isolatedRoot = strings.TrimSpace(os.Getenv("PIGGY_ISOLATED_ROOT"))
 	}
 	var homeDirOverride string
 	var binDirsOverride []string
@@ -173,6 +177,7 @@ func runDesktop(args []string) int {
 		OnStop: func() {
 			mygo.App.Quit()
 		},
+		Relaunch: func() { mygo.App.Relaunch() },
 	})
 	if err != nil {
 		_ = rt.Close(context.Background())
@@ -192,6 +197,20 @@ func runDesktop(args []string) int {
 		_ = srv.Serve(ln)
 	}()
 	allowedOrigin := originOf(baseURL)
+	signIn := ""
+	var appToken atomic.Pointer[string] // the app's sign-in, for its own requests; signing out ends it
+	signInApp := func(ctx context.Context) (string, error) {
+		token, err := rt.SignInApp(ctx)
+		if err == nil {
+			appToken.Store(&token)
+		}
+		return token, err
+	}
+	if token, err := signInApp(context.Background()); err == nil {
+		signIn = signInScript(allowedOrigin, token)
+	} else {
+		fmt.Fprintf(os.Stderr, "pig-roam: %v\n", err) // the page says so too
+	}
 	dt := mygo.DevToolsDisabled
 	if cfg.DevTools || mygo.IsDev() {
 		dt = mygo.DevToolsEnabled
@@ -250,7 +269,7 @@ func runDesktop(args []string) int {
 			return
 		}
 		src := themeSourceForAppearance(sess.currentAppearance())
-		mygo.Theme.SetSource(src)
+		setThemeSource(mygo.Theme, src)
 		if src == mygo.ThemeSystem {
 			if c, ok := win.Page().ThemeColor(); ok {
 				win.SetWindowButtonsTheme(themeSourceForColor(c, true))
@@ -261,6 +280,7 @@ func runDesktop(args []string) int {
 	}
 
 	mygo.BindAs(hostBridgeHandler, &piHostService{
+		onSignIn: signInApp,
 		onMessage: func(win *mygo.Window, raw any) {
 			if win == nil || win.IsDestroyed() {
 				return
@@ -357,12 +377,13 @@ func runDesktop(args []string) int {
 
 	openMainWindow := func() *mygo.Window {
 		w := mygo.NewWindow(mygo.WindowOptions{
-			Title:                windowTitle,
-			URL:                  baseURL,
-			Width:                1360,
-			Height:               860,
-			MinWidth:             760,
-			MinHeight:            540,
+			Title:  windowTitle,
+			URL:    baseURL,
+			Width:  1360,
+			Height: 860,
+			// As upstream's window (p4-mac PiWindow.swift): below 768 the page takes its phone layout.
+			MinWidth:             480,
+			MinHeight:            360,
 			StateKey:             "pig-roam-main-window",
 			BackgroundColor:      "light-dark(#f8f8f8, #101c1a)",
 			TitleBarStyle:        mygo.TitleBarHiddenInset,
@@ -370,7 +391,7 @@ func runDesktop(args []string) int {
 			TrafficLightPosition: &mygo.Point{X: 14, Y: 14},
 			Page: mygo.PageOptions{
 				TrustedOrigins: []string{allowedOrigin},
-				PreloadScript:  hostBridgePreloadScript(allowedOrigin),
+				PreloadScript:  signIn + hostBridgePreloadScript(allowedOrigin),
 				DevTools:       dt,
 				Session:        pageSession,
 			},
@@ -527,8 +548,7 @@ func runDesktop(args []string) int {
 			}
 			detail := map[string]any{"cwd": chosen}
 			if payload, err := json.Marshal(map[string]string{"path": chosen}); err == nil {
-				client := &http.Client{Timeout: 5 * time.Second}
-				resp, err := client.Post(baseURL+"/api/workspace/select", "application/json", bytes.NewReader(payload))
+				resp, err := postAsApp(baseURL+"/api/workspace/select", appToken.Load(), payload)
 				if err == nil {
 					defer resp.Body.Close()
 					if body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20)); err == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -574,7 +594,9 @@ func runDesktop(args []string) int {
 		dispatchCustomEvent(win, "pig-roam:deeplink", link)
 	}
 
-	_ = mygo.App.RegisterURLScheme("pig")
+	for _, scheme := range deepLinkSchemes {
+		_ = mygo.App.RegisterURLScheme(scheme)
+	}
 	mygo.App.OnOpenURL(func(rawURL string) {
 		handleDeepLink(rawURL)
 	})
@@ -585,13 +607,14 @@ func runDesktop(args []string) int {
 		}
 	})
 
+	var settingUp atomic.Bool
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
-		if !hasVisibleWindows {
+		if !hasVisibleWindows && !settingUp.Load() {
 			openMainWindow()
 		}
 	})
 	mygo.App.WhenReady(func() {
-		_ = mygo.App.Dock.SetIcon(appIconPNG)
+		_ = mygo.App.Dock.SetIcon(dockIconPNG)
 
 		hasWorkspacesPlugin := false
 		for _, p := range rt.Plugins().Plugins {
@@ -751,7 +774,16 @@ func runDesktop(args []string) int {
 			mygo.App.OnQuit(func() { tray.Destroy() })
 		}
 
-		openMainWindow()
+		// A PiG Roam rooted elsewhere, as a trial is, leaves this computer as it is.
+		if missing := missingParts(rt.NeedsNode(), !setup.HasAgent(cfg.BinDirs...)); len(missing) > 0 && cfg.IsolatedRoot == "" {
+			settingUp.Store(true)
+			go offerSetup(missing, func() {
+				settingUp.Store(false)
+				openMainWindow()
+			})
+		} else {
+			openMainWindow()
+		}
 
 		mu.Lock()
 		appReady = true
@@ -801,15 +833,19 @@ type pigDeepLink struct {
 	ID    string `json:"id,omitempty"`
 }
 
+// deepLinkSchemes open the app. mygo.json declares the first; the other is the one older versions registered.
+var deepLinkSchemes = []string{"pig-roam", "pig"}
+
 func parsePigDeepLink(raw string) (pigDeepLink, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return pigDeepLink{}, false
 	}
 	u, err := url.Parse(trimmed)
-	if err != nil || !strings.EqualFold(u.Scheme, "pig") {
+	if err != nil || !slices.Contains(deepLinkSchemes, u.Scheme) {
 		return pigDeepLink{}, false
 	}
+	base := u.Scheme + "://"
 	route := strings.ToLower(strings.TrimSpace(u.Host))
 	if route == "" {
 		return pigDeepLink{}, false
@@ -832,7 +868,7 @@ func parsePigDeepLink(raw string) (pigDeepLink, bool) {
 			return pigDeepLink{}, false
 		}
 		return pigDeepLink{
-			Raw:   "pig://" + route,
+			Raw:   base + route,
 			Route: route,
 		}, true
 	case "admin":
@@ -840,12 +876,12 @@ func parsePigDeepLink(raw string) (pigDeepLink, bool) {
 			return pigDeepLink{}, false
 		}
 		link := pigDeepLink{
-			Raw:   "pig://admin",
+			Raw:   base + "admin",
 			Route: "admin",
 		}
 		if len(parts) == 1 {
 			link.Tab = parts[0]
-			link.Raw = "pig://admin/" + parts[0]
+			link.Raw = base + "admin/" + parts[0]
 		}
 		return link, true
 	case "session", "durable":
@@ -853,7 +889,7 @@ func parsePigDeepLink(raw string) (pigDeepLink, bool) {
 			return pigDeepLink{}, false
 		}
 		return pigDeepLink{
-			Raw:   "pig://" + route + "/" + parts[0],
+			Raw:   base + route + "/" + parts[0],
 			Route: route,
 			ID:    parts[0],
 		}, true

@@ -6,7 +6,7 @@ import { defineFacet } from "@pig-roam/app/v1/web";
 import { clearEl, ensureStylesheet } from "./dom-utils.ts";
 import { createMachineTerminalsPart } from "./machine-terminals-part.ts";
 import { MESSAGES } from "./messages.ts";
-import { createTerminalsPane, TERMINALS_PANE_ID, type TerminalsPaneHandle } from "./terminals-pane.ts";
+import { closeIfLive, createTerminalsPane, TERMINALS_PANE_ID, type TerminalsPaneHandle } from "./terminals-pane.ts";
 import { registerTerminalToolCards } from "./tool-cards.ts";
 import type { MachineTerminalRow } from "./types.ts";
 
@@ -15,6 +15,10 @@ export const PACKAGE_NAME = "@pig-roam/gui-terminals-ui";
 export default defineFacet((host) => {
   const disposers: Array<() => void> = [];
   let activePane: TerminalsPaneHandle | null = null;
+  // The server owns one PTY per socket. Inspector unmount is navigation,
+  // not an instruction to hang up every running shell.
+  let retainedPane: TerminalsPaneHandle | null = null;
+  let mount = 0;
   let pendingTerminalId: string | undefined;
   let pendingNewOnMount = false;
 
@@ -35,20 +39,20 @@ export default defineFacet((host) => {
     pendingTerminalId = undefined;
     const shouldOpenNew = pendingNewOnMount;
     pendingNewOnMount = false;
-    const pane = createTerminalsPane({
-      shell: host.shell,
-      initialTerminalId: initialId,
-    });
+    const generation = ++mount;
+    const pane = retainedPane ??= createTerminalsPane({ shell: host.shell });
+    if (initialId) pane.selectTerminal(initialId);
     activePane = pane;
     container.append(pane.element);
     void pane.refresh().then(() => {
-      if (shouldOpenNew) {
+      if (shouldOpenNew && retainedPane === pane) {
         void pane.openNew({ kind: "session" });
       }
     });
     return () => {
-      if (activePane === pane) activePane = null;
-      pane.dispose();
+      if (mount !== generation) return;
+      activePane = null;
+      pane.element.remove();
     };
   };
 
@@ -94,15 +98,17 @@ export default defineFacet((host) => {
             host.shell.setState?.({ activeRoute: "coding" });
           },
           onKill: async (keptId) => {
-            await host.shell.closeTerminal(keptId);
+            await closeIfLive(host.shell, keptId);
           },
         });
+        let request = 0;
         const refreshList = () => {
+          const mine = ++request;
           errBox.hidden = true;
           errBox.textContent = "";
           void host.shell.listTerminals().then(
             (listed) => {
-              if (disposed) return;
+              if (disposed || mine !== request) return;
               const rows: MachineTerminalRow[] = listed.terminals.map((t) => {
                 const numMatch = t.id.match(/(\d+)$/);
                 return {
@@ -121,7 +127,7 @@ export default defineFacet((host) => {
               part.update(rows);
             },
             (err) => {
-              if (disposed) return;
+              if (disposed || mine !== request) return;
               errBox.textContent = String((err as any)?.message || err || "Failed to load terminals.");
               errBox.hidden = false;
             },
@@ -166,8 +172,9 @@ export default defineFacet((host) => {
       keywords: "new terminal shell spawn",
       run: () => {
         if (activePane) {
+          const pane = activePane;
           openTerminalInPane();
-          void activePane.openNew({ kind: "session" });
+          void pane.openNew({ kind: "session" });
         } else {
           pendingNewOnMount = true;
           openTerminalInPane();
@@ -183,6 +190,8 @@ export default defineFacet((host) => {
   );
 
   return () => {
+    retainedPane?.dispose();
+    retainedPane = activePane = null;
     for (const d of disposers) d();
     disposers.length = 0;
   };

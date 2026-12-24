@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // DefaultMaxPreviewBytes caps workspace file previews at 128 KiB.
@@ -91,7 +92,7 @@ var skippedDirs = map[string]bool{
 }
 
 // ListFiles walks root safely and returns up to maxEntries workspace entries.
-func ListFiles(root string, maxEntries int) ([]FileEntry, error) {
+func ListFiles(ctx context.Context, root string, maxEntries int) ([]FileEntry, error) {
 	if maxEntries <= 0 {
 		maxEntries = 400
 	}
@@ -102,6 +103,9 @@ func ListFiles(root string, maxEntries int) ([]FileEntry, error) {
 
 	var entries []FileEntry
 	err = filepath.WalkDir(absRoot, func(path string, d fs.DirEntry, walkErr error) error {
+		if err := ctx.Err(); err != nil {
+			return err // The browser left or asked again: stop reading the disk for it.
+		}
 		if walkErr != nil {
 			return nil
 		}
@@ -242,7 +246,7 @@ func SafeContainPath(root, relPath string) (string, string, error) {
 
 // SearchFiles performs a bounded case-insensitive filename and text search under root,
 // skipping ignored directories and binary/oversized files.
-func SearchFiles(root, query string, limit int) ([]SearchMatch, error) {
+func SearchFiles(ctx context.Context, root, query string, limit int) ([]SearchMatch, error) {
 	if limit <= 0 || limit > DefaultMaxSearchMatches {
 		limit = DefaultMaxSearchMatches
 	}
@@ -257,6 +261,9 @@ func SearchFiles(root, query string, limit int) ([]SearchMatch, error) {
 
 	matches := make([]SearchMatch, 0, min(limit, 32))
 	err = filepath.WalkDir(absRoot, func(path string, d fs.DirEntry, walkErr error) error {
+		if err := ctx.Err(); err != nil {
+			return err // The browser left or asked again: stop reading the disk for it.
+		}
 		if walkErr != nil {
 			return nil
 		}
@@ -321,7 +328,7 @@ func SearchFiles(root, query string, limit int) ([]SearchMatch, error) {
 			if strings.Contains(strings.ToLower(line), needle) {
 				text := strings.TrimSpace(line)
 				if len(text) > 240 {
-					text = text[:240] + "…"
+					text = strings.ToValidUTF8(text[:240], "") + "…"
 				}
 				matches = append(matches, SearchMatch{
 					Path: slashRel,
@@ -440,9 +447,12 @@ func GitDiffFile(ctx context.Context, root, file string) DiffResult {
 		out = fallback
 	}
 
-	const maxDiffBytes = 256 * 1024
 	if len(out) > maxDiffBytes {
-		out = out[:maxDiffBytes] + "\n... (diff truncated at 256 KiB)\n"
+		cut := maxDiffBytes
+		for cut > 0 && !utf8.RuneStart(out[cut]) {
+			cut--
+		}
+		out = out[:cut] + "\n... (diff truncated at 256 KiB)\n"
 	}
 	trimmed := strings.TrimSpace(out)
 	return DiffResult{
@@ -452,16 +462,41 @@ func GitDiffFile(ctx context.Context, root, file string) DiffResult {
 	}
 }
 
+const maxDiffBytes = 256 * 1024
+
+// diffOutput keeps one byte more than is shown, then ends git: the rest of a huge diff is neither made nor held.
+type diffOutput struct {
+	bytes.Buffer
+	stop context.CancelFunc
+}
+
+func (d *diffOutput) full() bool { return d.Len() > maxDiffBytes }
+
+func (d *diffOutput) Write(p []byte) (int, error) {
+	if room := maxDiffBytes + 1 - d.Len(); room > 0 {
+		d.Buffer.Write(p[:min(room, len(p))])
+	}
+	if d.full() {
+		d.stop()
+	}
+	return len(p), nil
+}
+
 func runGitDiffCmd(ctx context.Context, dir string, args ...string) (string, error) {
 	fullArgs := make([]string, 0, len(args)+4)
 	fullArgs = append(fullArgs, "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false")
 	fullArgs = append(fullArgs, args...)
-	cmd := exec.CommandContext(ctx, "git", fullArgs...)
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	cmd := exec.CommandContext(runCtx, "git", fullArgs...)
+	cleanup := configureFleetProcessGroup(cmd, defaultFleetKillGrace)
+	defer cleanup()
 	cmd.Dir = dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
+	stdout := &diffOutput{stop: stop}
+	var stderr bytes.Buffer
+	cmd.Stdout = stdout
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Run(); err != nil && (ctx.Err() != nil || !stdout.full()) {
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()

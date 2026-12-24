@@ -10,9 +10,9 @@ import { createDesktopCorner, createPhoneCorner } from "./corner-button.ts";
 import { mountFrame } from "./frame.ts";
 import { createHoldBoundary } from "./hold-boundary.ts";
 import { createLanguagePicker } from "./language.ts";
-import { createMeModalRoute } from "./me-modal-route.ts";
+import { createMeModalRoute, type MeSectionId } from "./me-modal-route.ts";
 import { createWebPageShell } from "./page.ts";
-import { createPaneSplits, loadStoredPaneTree, type PaneNode } from "./pane-splits.ts";
+import { createPaneSplits, loadStoredPaneTree, panesOf, type PaneNode } from "./pane-splits.ts";
 import { createPhoneBar } from "./phone-bar.ts";
 import { createPlaceMakeForm } from "./places.ts";
 import { createPluginsPage, type PluginsPageHandle } from "./plugins-page.ts";
@@ -34,6 +34,7 @@ import {
   el,
   ensureChromeShellStyles,
   makeTranslator,
+  safeStorageRemove,
 } from "./types.ts";
 
 function defaultEntries(): SwitcherEntry[] {
@@ -115,7 +116,11 @@ export function setupChromeShell(host: FacetHost): () => void {
 
   const signOutFn = async () => {
     const res = await shell.fetchResponse("/_p4/sign-out", { method: "POST" });
-    if (!res.ok) throw new Error(t("signOutFailed"));
+    if (!res.ok && res.status !== 401) {
+      throw new Error(res.status === 403 ? t("signOutRefused", "This browser can't be signed out here: another sign-in provider signed it in.") : t("signOutFailed"));
+    }
+    safeStorageRemove("p4.sign-in");
+    window.location.replace("/_p4/sign-in/owner/");
   };
 
   let activeMeModal: ReturnType<typeof createMeModalRoute> | null = null;
@@ -166,7 +171,27 @@ export function setupChromeShell(host: FacetHost): () => void {
           prefs.append(language.element, textControls.element);
           body.append(prefs);
           return () => textControls.dispose();
+        }, (body, { section, ...opts }) => {
+          const me = createMeModalRoute({ ...opts, embedded: true, initialSection: section as MeSectionId | undefined, shell, t, onSignOut: signOutFn });
+          body.append(me.element);
+          me.element.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
+          return me.close;
         });
+      },
+    })
+  );
+
+  // The text size, a row of the preferences.
+  disposers.push(
+    host.registerView({
+      id: "gui-chrome-shell.text-size",
+      slot: "inspector",
+      title: t("textSize"),
+      order: 83,
+      render(container) {
+        const controls = createTextSizeControls(textSizeHold, t);
+        container.replaceChildren(controls.element);
+        return () => controls.dispose();
       },
     })
   );
@@ -381,7 +406,9 @@ export function setupChromeShell(host: FacetHost): () => void {
       title: "Pane Splits",
       order: 84,
       render(container) {
-        const initialTree = loadStoredPaneTree(PANE_SPLITS_KEY) ?? defaultPaneTree();
+        // With every pane closed there is no control to open one again: start over.
+        const stored = loadStoredPaneTree(PANE_SPLITS_KEY);
+        const initialTree = stored && panesOf(stored).length > 0 ? stored : defaultPaneTree();
         const splits = createPaneSplits({
           tree: initialTree,
           persistKey: PANE_SPLITS_KEY,
@@ -393,6 +420,7 @@ export function setupChromeShell(host: FacetHost): () => void {
           ],
         });
         container.replaceChildren(splits.element);
+        return () => splits.dispose();
       },
     })
   );

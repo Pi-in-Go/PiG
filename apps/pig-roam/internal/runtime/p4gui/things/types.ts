@@ -13,8 +13,8 @@ export type Rung = "viewer" | "participant" | "editor" | "admin";
 export type Party =
   | { readonly kind: "person"; readonly person: PersonId }
   | { readonly kind: "group"; readonly group: GroupId }
-  | { readonly kind: "agent"; readonly agent: string }
-  | { readonly kind: "everyone" };
+  | { readonly kind: "agent"; readonly session: string }
+  | { readonly kind: "everyone" | "agents" };
 
 export type ShareSetter =
   | { readonly kind: "person"; readonly name: string }
@@ -38,12 +38,12 @@ export interface ShareRow {
   readonly from: WorkspaceId | null;
   readonly by: ShareSetter;
   readonly inherited?: boolean;
-  readonly leavingIfPrivate?: boolean;
   readonly isOwner?: boolean;
   readonly hereNow?: boolean;
 }
 
 export interface ManagedRow {
+  readonly onlyHere?: boolean;
   readonly thing: ThingId;
   readonly kind: KindName;
   readonly name: string;
@@ -65,11 +65,11 @@ export interface LinkRow {
   readonly invite: string;
   readonly note?: string;
   readonly target: { readonly name: string } | null;
-  readonly role: Rung;
+  readonly role: Rung | "member" | "guest";
   readonly uses: number | "unlimited";
-  readonly used: number;
+  readonly used?: number;
   readonly expiresAt: number;
-  readonly by: ShareSetter;
+  readonly by?: ShareSetter;
   readonly group: { readonly group?: GroupId; readonly name: string } | null;
   readonly people: readonly LinkPerson[];
 }
@@ -97,6 +97,7 @@ export interface PersonGroupRef {
 }
 
 export interface PiPersonRow {
+  readonly local?: boolean;
   readonly person: PersonId;
   readonly name: string;
   readonly owner: boolean;
@@ -195,13 +196,6 @@ export function partyInitial(name: string): string {
   return trimmed ? trimmed.slice(0, 1).toUpperCase() : "?";
 }
 
-export function leavingOnPrivate(rows: readonly ShareRow[]): ShareRow[] {
-  return rows.filter((row) => {
-    if (typeof row.leavingIfPrivate === "boolean") return row.leavingIfPrivate;
-    return Boolean(row.inherited) && row.role !== "admin" && !row.isOwner;
-  });
-}
-
 export function compareNames(a: { name: string }, b: { name: string }): number {
   return a.name.localeCompare(b.name);
 }
@@ -216,7 +210,7 @@ export function applyData(el: HTMLElement, data?: DataAttrs): void {
 export function isNarrowViewport(): boolean {
   try {
     if (typeof globalThis.matchMedia === "function") {
-      return globalThis.matchMedia("(max-width: 767px)").matches;
+      return globalThis.matchMedia("(width < 48rem)").matches;
     }
     if (typeof globalThis.innerWidth === "number") {
       return globalThis.innerWidth < 768;
@@ -279,6 +273,24 @@ export function makeAvatar(name: string, kind: Party["kind"] = "person"): HTMLEl
   });
   mark.setAttribute("aria-hidden", "true");
   return mark;
+}
+
+/** Whether `node` is `root` or inside it. */
+export function holds(root: Node, node: Node | null): boolean {
+  for (let cur = node; cur; cur = cur.parentNode) if (cur === root) return true;
+  return false;
+}
+
+/**
+ * Calls `save` when the focus leaves `input` for elsewhere on the page. A field taken off the page blurs too: that saves
+ * nothing, what is in it was not finished.
+ */
+export function onLeave(input: HTMLElement, save: () => void): void {
+  input.addEventListener("blur", () => {
+    queueMicrotask(() => {
+      if (holds(document.documentElement, input)) save();
+    });
+  });
 }
 
 export function makeErrorLine(message?: string): HTMLElement {

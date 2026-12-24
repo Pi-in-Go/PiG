@@ -2,7 +2,7 @@
 // Renders mcp.json switches (make + settings), discovered redacted servers grouped by source, and problems/refused rows.
 
 import { mcpMessages } from "./messages.ts";
-import { renderStatusDot } from "./mcp-server-settings.ts";
+import { renderStatusDot, statusOf, statusWords } from "./mcp-server-settings.ts";
 import { btn, el, replaceAll } from "./types.ts";
 
 export interface McpFilesSwitches {
@@ -24,7 +24,9 @@ export interface McpConfigServerEntry {
   readonly envKeys?: readonly string[];
   readonly configuredHeaders?: readonly string[];
   readonly enabled: boolean;
-  readonly connected?: boolean;
+  readonly status?: string;
+  readonly problem?: string;
+  readonly tools?: readonly string[];
 }
 
 export interface McpConfigProblem {
@@ -45,21 +47,13 @@ export function renderMcpFilesMake(
   root.appendChild(listHost);
   replaceAll(container, root);
 
-  const paint = () => {
-    opts.onState?.(values);
-    replaceAll(
-      listHost,
-      makeSwitchRow("machineFile", mcpMessages.machineFile, values.machineFile, false, (on) => {
-        values = { ...values, machineFile: on };
-        paint();
-      }),
-      makeSwitchRow("projectFile", mcpMessages.projectFile, values.projectFile, false, (on) => {
-        values = { ...values, projectFile: on };
-        paint();
-      }),
-    );
-  };
-  paint();
+  for (const name of ["machineFile", "projectFile"] as const) {
+    listHost.appendChild(makeSwitchRow(name, mcpMessages[name], values[name], false, (on) => {
+      values = { ...values, [name]: on };
+      opts.onState?.(values);
+    }));
+  }
+  opts.onState?.(values);
   return () => root.remove();
 }
 
@@ -73,8 +67,10 @@ function makeSwitchRow(
   const row = el("label", "pmsb-list-item");
   row.setAttribute("data-mcp-files-switch", name);
   const text = el("span", "pmsb-label", label);
+  text.appendChild(el("span", "pmsb-muted", name === "machineFile" ? "~/.pig-roam/mcp.json" : ".pi/mcp.json"));
   const cb = document.createElement("input");
   cb.type = "checkbox";
+  cb.setAttribute("role", "switch");
   cb.checked = checked;
   cb.disabled = disabled || !onChange;
   if (onChange) {
@@ -89,6 +85,8 @@ export interface McpFilesSettingsOptions {
   servers: readonly McpConfigServerEntry[];
   problems: readonly McpConfigProblem[];
   readOnly?: boolean;
+  /** The servers are being asked for their state. */
+  checking?: boolean;
   pending?: boolean;
   error?: string;
   onTurn?: (name: keyof McpFilesSwitches, on: boolean) => void;
@@ -114,22 +112,18 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
   root.appendChild(policyBox);
 
   const switchesBox = el("div", "pmsb-list");
-  switchesBox.append(
-    makeSwitchRow(
-      "machineFile",
-      mcpMessages.machineFile,
-      opts.switches.machineFile,
-      Boolean(opts.pending || opts.readOnly),
-      opts.readOnly || !opts.onTurn ? undefined : (on) => opts.onTurn!("machineFile", on),
-    ),
-    makeSwitchRow(
-      "projectFile",
-      mcpMessages.projectFile,
-      opts.switches.projectFile,
-      Boolean(opts.pending || opts.readOnly),
-      opts.readOnly || !opts.onTurn ? undefined : (on) => opts.onTurn!("projectFile", on),
-    ),
-  );
+  const results = el("div", "pmsb-list");
+  let switches = opts.switches;
+  for (const name of ["machineFile", "projectFile"] as const) {
+    switchesBox.appendChild(makeSwitchRow(
+      name, mcpMessages[name], switches[name], Boolean(opts.pending || opts.readOnly),
+      opts.readOnly || !opts.onTurn ? undefined : (on) => {
+        switches = { ...switches, [name]: on };
+        renderSources(results, opts, switches);
+        opts.onTurn!(name, on);
+      },
+    ));
+  }
   root.appendChild(switchesBox);
 
   if (opts.error) {
@@ -138,6 +132,15 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
     root.appendChild(errEl);
   }
 
+  renderSources(results, opts, switches);
+  root.appendChild(results);
+  replaceAll(container, root);
+  return () => root.remove();
+}
+
+// Filtering changes only the results, not the focused switch or the surrounding tabs.
+function renderSources(root: HTMLElement, opts: McpFilesSettingsOptions, switches: McpFilesSwitches): void {
+  root.replaceChildren();
   const bySource = new Map<string, McpConfigServerEntry[]>();
   for (const s of opts.servers) {
     const list = bySource.get(s.source) ?? [];
@@ -145,10 +148,7 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
     bySource.set(s.source, list);
   }
 
-  const visibleServers = opts.servers.filter((s) => {
-    const isProject = s.scope === "project" || s.source.startsWith("workspace:");
-    return isProject ? opts.switches.projectFile : opts.switches.machineFile;
-  });
+  let anyVisible = false;
 
   if (opts.servers.length === 0 && opts.problems.length === 0) {
     const none = el("p", "pmsb-note", mcpMessages.filesNone);
@@ -163,32 +163,40 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
       place.appendChild(heading);
 
       const isProject = source.startsWith("workspace:") || list.some((s) => s.scope === "project");
-      if (isProject && !opts.switches.projectFile) {
+      if (isProject && !switches.projectFile) {
         const off = el("p", "pmsb-note", mcpMessages.projectFileOff(source));
         off.setAttribute("data-mcp-file-off", "project");
         place.appendChild(off);
-      } else if (!isProject && !opts.switches.machineFile) {
+      } else if (!isProject && !switches.machineFile) {
         const off = el("p", "pmsb-note", mcpMessages.fileOff(source));
         off.setAttribute("data-mcp-file-off", "machine");
         place.appendChild(off);
       }
 
+      if (isProject ? !switches.projectFile : !switches.machineFile) {
+        root.appendChild(place);
+        continue;
+      }
+      anyVisible = true;
       for (const srv of list) {
         const row = el("div", "pmsb-list-item");
         row.setAttribute("data-mcp-file-server", srv.name);
         const main = el("div", "pmsb-list-item-main");
+        const status = statusOf(srv, Boolean(opts.checking));
         const nameRow = el("div", "pmsb-row");
         nameRow.append(
-          renderStatusDot(srv.enabled ? (srv.connected === false ? "failed" : "connected") : "disabled"),
+          renderStatusDot(status.kind),
           el("span", "pmsb-list-item-name", srv.name),
           el("span", "pmsb-badge", srv.transport || "stdio"),
         );
         const target = srv.commandOrUrl || srv.url || srv.command || "";
         if (target) main.append(nameRow, el("span", "pmsb-muted", target));
         else main.append(nameRow);
+        main.append(el("span", "pmsb-muted", statusWords(status, srv.tools?.length ?? 0)));
+        if (status.kind !== "disabled" && srv.problem) main.append(el("span", "pmsb-muted", srv.problem));
 
         const controls = el("div", "pmsb-actions");
-        if (opts.onToggleServer && srv.id) {
+        if (opts.onToggleServer && srv.id && !opts.readOnly) {
           controls.appendChild(
             btn(
               srv.enabled ? mcpMessages.disable : mcpMessages.enable,
@@ -211,7 +219,7 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
       root.appendChild(place);
     }
 
-    if (opts.servers.length > 0 && visibleServers.length === 0) {
+    if (opts.servers.length > 0 && !anyVisible) {
       root.appendChild(el("p", "pmsb-note", "All discovered servers are hidden by the switches above."));
     }
   }
@@ -232,7 +240,4 @@ export function renderMcpFilesSettings(container: HTMLElement, opts: McpFilesSet
       root.appendChild(noteRow);
     }
   }
-
-  replaceAll(container, root);
-  return () => root.remove();
 }

@@ -1,5 +1,5 @@
 // Pure DOM port of apps/p4/plugins/things/app-cannot-show.tsx, hosted-view.tsx, page-view.tsx, and settings-up.tsx.
-import { type PathRow, type Target, type ViewId, type WorkspaceId, el } from "./types.ts";
+import { type PathRow, type Target, type ViewId, type WorkspaceId, el, makeErrorLine } from "./types.ts";
 
 export const SETTINGS = { kind: "settings" } as const;
 
@@ -90,11 +90,13 @@ export function AppCannotShowView({
 
 export interface HostedViewProps {
   readonly target: Target;
-  readonly view: ViewId;
+  readonly view?: ViewId;
   readonly offeredViews: readonly ViewId[];
-  readonly status?: "ready" | "loading" | "denied" | "none";
+  readonly status?: "ready" | "loading" | "denied" | "none" | "settings" | "failed";
+  readonly error?: string;
+  readonly renderSettings?: (target: Target) => Node;
   readonly piece?: readonly string[];
-  readonly renderView?: (target: Target, piece: readonly string[]) => Node;
+  readonly renderView?: (target: Target, piece: readonly string[], view: ViewId) => Node;
 }
 
 export function HostedViewPart({
@@ -102,26 +104,34 @@ export function HostedViewPart({
   view,
   offeredViews,
   status = "ready",
+  error,
+  renderSettings,
   piece = [],
   renderView,
 }: HostedViewProps): HTMLElement | null {
-  const frame = el("div", { className: "pt-hosted-view", data: { "data-things-hosted-view": view } });
   if (status === "loading") return null;
-  if (status === "none") {
+  const frame = el("div", { className: "pt-hosted-view", data: { "data-things-hosted-view": "" } });
+  const picked = view ?? offeredViews[0];
+  if (status === "failed") {
+    frame.appendChild(makeErrorLine(error || "Could not load this view."));
+  } else if (status === "none") {
     frame.appendChild(NoView());
-    return frame;
+  } else if (status === "settings" && view === undefined && renderSettings &&
+             (target.kind === "workspace" || target.kind === "thing")) {
+    frame.appendChild(renderSettings(target));
+  } else if (status === "ready" && picked && offeredViews.includes(picked) && renderView) {
+    frame.setAttribute("data-things-hosted-view", picked);
+    frame.appendChild(renderView(target, piece, picked));
+  } else {
+    frame.appendChild(NotAvailableView());
   }
-  if (status === "denied" || !offeredViews.includes(view) || !renderView) {
-    frame.appendChild(NotAvailableView("Not available"));
-    return frame;
-  }
-  frame.appendChild(renderView(target, piece));
   return frame;
 }
 
 export type PageDecision =
   | { readonly kind: "loading" }
   | { readonly kind: "denied"; readonly refused?: boolean }
+  | { readonly kind: "failed"; readonly error: string }
   | { readonly kind: "unknown" | "nothing" | "me" }
   | {
       readonly kind: "app";
@@ -146,10 +156,14 @@ export function PageViewPart(decision: PageDecision): HTMLElement | null {
       return null;
     case "denied":
       return NotAvailableView("Not available");
+    case "failed":
+      return makeErrorLine(decision.error);
     case "app":
       return el("div", { className: "pt-page-view", data: { "data-things-page-app": decision.appId } }, decision.render());
     case "target": {
       if (decision.content.kind === "none") return NoView();
+      if (decision.content.kind === "settings" && decision.target.kind !== "workspace" &&
+          decision.target.kind !== "thing") return null;
       return el(
         "div",
         { className: "pt-page-view", data: { "data-things-page-kind": decision.content.kind } },

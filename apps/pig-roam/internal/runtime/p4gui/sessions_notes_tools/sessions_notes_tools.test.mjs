@@ -441,9 +441,14 @@ describe("gui-sessions-notes-tools", () => {
     expect(make.textContent).toContain(MSG.toolBashLine);
 
     const editSwitch = make.querySelector('[data-tools-switch-input="edit"]');
+    editSwitch.focus();
     editSwitch.checked = false;
     editSwitch.dispatchEvent(new Event("change"));
     expect(states[1]).toEqual({ kind: "ready", input: { disabled: ["bash", "edit"] } });
+    expect(doc.activeElement === editSwitch).toBe(true);
+    editSwitch.checked = true;
+    editSwitch.dispatchEvent(new Event("change"));
+    expect(states[2]).toEqual({ kind: "ready", input: { disabled: ["bash"] } });
 
     const ro = CodingToolsSettings({ off: ["write"], readOnly: true });
     expect(ro.querySelector('[data-tools-switch-input="read"]').disabled).toBe(true);

@@ -18,7 +18,6 @@
   font-size: 13px;
 }
 
-.gap-card,
 .gap-sheet,
 .gap-shell-status {
   border: 1px solid var(--border);
@@ -27,7 +26,6 @@
   background: var(--surface, var(--bg-elevated, transparent));
 }
 
-.gap-tabs,
 .gap-head,
 .gap-actions,
 .gap-row,
@@ -44,28 +42,6 @@
 .gap-row,
 .gap-pref-row {
   justify-content: space-between;
-}
-
-.gap-tabs {
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 6px;
-}
-
-.gap-tab {
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 4px 10px;
-  background: transparent;
-  color: var(--text-dim, var(--text-muted));
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.gap-tab-active {
-  color: var(--text);
-  border-color: var(--border);
-  background: var(--surface-hover, var(--bg-hover, transparent));
-  font-weight: 600;
 }
 
 .gap-title {
@@ -167,7 +143,7 @@
 
 .gap-btn-primary {
   background: var(--accent, #2f81f7);
-  color: #ffffff;
+  color: var(--on-accent, #ffffff);
   border-color: transparent;
 }
 
@@ -207,7 +183,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--accent, #2f81f7);
+  color: color-mix(in srgb, var(--accent, #2f81f7) 75%, var(--text));
   text-decoration: none;
 }
 
@@ -268,23 +244,6 @@
 .gap-badge-ok {
   color: var(--success, #2da44e);
   border-color: var(--success, #2da44e);
-}
-
-.gap-oauth-toolbar,
-.gap-oauth-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.gap-oauth-row {
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.gap-oauth-row:last-child {
-  border-bottom: none;
 }
 
 .gap-oauth-sheet {
@@ -357,9 +316,686 @@
   color: transparent;
 }
 
-.gap-oauth-row[data-gap-oauth-focused="true"] {
-  border: 1px solid var(--accent, #2f81f7);
+/* Upstream things/rows.module.css: rows with a line under each, never a box. */
+.gap-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--border);
+}
+
+.gap-provider[hidden],
+.gap-line[hidden],
+.gap-step[hidden],
+.gap-advanced[hidden],
+.gap-subtitle[hidden] {
+  display: none;
+}
+
+.gap-line {
+  display: flex;
+  align-items: center;
+  gap: min(1rem, 4vw);
+  width: 100%;
+  min-height: calc(2.5rem + 1px);
+  padding: 0 .5rem;
+  border: 0;
+  border-block-end: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-align: start;
+  box-sizing: border-box;
+}
+
+button.gap-line,
+summary.gap-line {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.gap-line:hover {
+    background: var(--bg-hover, transparent);
+  }
+}
+
+.gap-line-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gap-line-value {
+  max-width: 40%;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: .875rem;
+  line-height: 1.4;
+  text-align: end;
+}
+
+.gap-line-value:empty {
+  display: none;
+}
+
+/* The list stays scannable; the step wraps the full name. */
+.gap-line-open .gap-line-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-oauth-list] {
+  container-type: inline-size;
+}
+
+/* When text is enlarged, let the count sit under the name instead of squeezing it out. */
+@container (width < 18rem) {
+  .gap-line-open:not([hidden]):has(.gap-line-value:not(:empty)) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+
+  .gap-line-open :is(.provider-mark, .gap-icon) {
+    grid-row: 1 / 3;
+  }
+
+  .gap-line-open .gap-icon {
+    grid-column: 3;
+  }
+
+  .gap-line-open .gap-line-value {
+    grid-column: 2;
+    text-align: start;
+    max-width: none;
+  }
+}
+
+.gap-icon {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--text-muted);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gap-line-action {
+  color: color-mix(in srgb, var(--accent) 75%, var(--text));
+  list-style-position: inside;
+  display: list-item;
+  padding-block: 8px;
+}
+
+.gap-card > .gap-subtitle,
+.gap-card h4.gap-subtitle,
+.gap-step > .gap-subtitle {
+  padding: 1.5rem .5rem .5rem;
+  font-size: .875rem;
+  line-height: 1.25rem;
+}
+
+.gap-step-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 4px 16px;
+}
+
+.gap-step-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: .5rem;
+}
+
+.gap-step-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gap-step-words .gap-muted {
+  font-size: .875rem;
+  line-height: 1.4;
+}
+
+[data-oauth-providers] > :empty {
+  display: none;
+}
+
+.gap-provider-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2rem;
+  margin-block: 3px;
+  padding: .25rem .5rem;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.25;
+  background: var(--bg-hover, var(--bg));
+}
+
+.gap-provider-empty {
+  margin-top: 1rem;
+  font-size: 1rem;
+}
+
+.gap-provider-search:focus-visible,
+.gap-step-back:focus-visible,
+.gap-line:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -3px;
+}
+
+.gap-provider-search:focus-visible {
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+
+.gap-provider:has(> .gap-step:not([hidden])) {
+  margin-block-start: -1px;
+}
+
+.gap-provider-list:has(.gap-step:not([hidden])) {
+  border-block-start: 0;
+}
+
+.gap-step-head .gap-title {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+
+.gap-advanced {
+  margin-block-start: 24px;
+}
+
+.provider-mark {
+  flex: none;
+  display: inline-flex;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--text-muted);
+}
+
+.provider-mark svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.provider-mark-letter {
+  display: grid;
+  place-items: center;
+  font: 600 0.65rem/1 var(--sans);
+}
+
+/* One provider's page and its dialogs: upstream providers/config-sheets.tsx in things/rows.module.css's rows. */
+.gap-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gap-page .gap-step-head {
+  align-items: flex-start;
+  gap: 16px;
+  padding: 4px 6px 16px;
+}
+
+.gap-page .gap-step-back {
+  margin-block-start: 2px;
+}
+
+.gap-page .gap-step-words {
+  flex: 1;
+}
+
+.gap-page-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
   border-radius: 6px;
-  padding: 6px 8px;
-  background: var(--surface-hover, var(--bg-hover, transparent));
+  background: var(--bg-hover);
+}
+
+.gap-page-title {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+}
+
+.gap-page-title:hover,
+.gap-page-title:focus {
+  border-block-end-color: var(--text-muted);
+  outline: none;
+}
+
+.gap-page .gap-status-line {
+  font-size: .875rem;
+  line-height: 1.4;
+}
+
+.provider-mark-endpoint svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gap-lines + .gap-lines,
+.gap-line-group + .gap-line,
+.gap-line-form > .gap-lines + .gap-line-form > .gap-lines:first-child {
+  border-block-start: 0;
+}
+
+.gap-line-group:not(:has(> .gap-line)) {
+  border-block-end: 1px solid var(--border);
+}
+
+.gap-line-heading {
+  margin: 0;
+  padding: 40px .5rem .5rem;
+  color: var(--text-muted);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+.gap-dialog .gap-line-heading {
+  padding-block-start: 24px;
+}
+
+.gap-line-note {
+  margin: 0;
+  padding: 8px .5rem;
+  color: var(--text-muted);
+  font-size: .875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.gap-line-note[hidden],
+.gap-error[hidden] {
+  display: none;
+}
+
+.gap-line-lock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gap-line-description {
+  display: block;
+  color: var(--text-muted);
+  font-size: .875rem;
+  line-height: 1.25rem;
+}
+
+.gap-line:has(.gap-line-description) {
+  padding-block: 6px;
+}
+
+.gap-line-link {
+  color: color-mix(in srgb, var(--accent) 75%, var(--text));
+}
+
+.gap-line-link .gap-icon {
+  color: inherit;
+}
+
+.gap-line-danger {
+  color: var(--danger, #e5534b);
+}
+
+.gap-line-disclosure {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 .5rem;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--accent) 75%, var(--text));
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.gap-line-disclosure .gap-icon {
+  color: inherit;
+}
+
+.gap-line-field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.gap-line-name {
+  flex: none;
+}
+
+.gap-line-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  border-block-end: 1px dashed var(--text-muted);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: end;
+}
+
+.gap-line-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.gap-line-input:focus {
+  outline: none;
+  border-block-end: 1px solid var(--accent);
+}
+
+.gap-line-select {
+  max-width: 65%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align-last: right;
+  cursor: pointer;
+}
+
+.gap-line-end:empty {
+  display: none;
+}
+
+.gap-icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.gap-icon-btn:hover {
+  background: var(--bg-hover, transparent);
+  color: var(--text);
+}
+
+.gap-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.gap-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.gap-switch {
+  flex: none;
+  appearance: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--text-muted);
+  cursor: pointer;
+}
+
+.gap-switch::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.gap-switch:checked {
+  background: var(--accent);
+}
+
+.gap-switch:checked::after {
+  inset-inline-start: 16px;
+}
+
+.gap-switch:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.gap-line-disclosure:focus-visible,
+.gap-line-select:focus-visible,
+.gap-switch:focus-visible,
+.gap-check:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 0;
+}
+
+.gap-line-form {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gap-line-form[aria-busy="true"] {
+  opacity: .7;
+}
+
+.gap-page .gap-error,
+.gap-dialog .gap-error {
+  padding: 4px .5rem;
+  font-size: .875rem;
+}
+
+.gap-line-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-block: 8px;
+}
+
+.gap-line-actions .gap-btn,
+.gap-line-end .gap-btn {
+  min-height: 32px;
+  font-size: 1rem;
+}
+
+.gap-btn-negative {
+  color: var(--danger, #e5534b);
+}
+
+.gap-btn-danger {
+  border-color: transparent;
+  background: var(--danger, #e5534b);
+  color: var(--bg);
+}
+
+.gap-btn[hidden] {
+  display: none;
+}
+
+.gap-line-json {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-inline: .5rem;
+}
+
+.gap-json {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: .875rem;
+}
+
+.gap-dialog {
+  width: min(28rem, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 64px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans, var(--pg-font-sans));
+  font-size: 1rem;
+}
+
+.gap-dialog::backdrop {
+  background: color-mix(in srgb, var(--bg) 45%, rgb(0 0 0 / 45%));
+}
+
+.gap-dialog-panel {
+  padding: 32px;
+}
+
+.gap-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 16px;
+}
+
+.gap-dialog-head > .provider-mark {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+}
+
+.gap-dialog-names {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gap-dialog-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
+
+.gap-dialog-names .gap-muted {
+  font-size: .875rem;
+}
+
+.gap-dialog-close {
+  display: inline-flex;
+  padding: 6px;
+}
+
+.gap-dialog-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-block-end: 12px;
+  color: color-mix(in srgb, var(--accent) 75%, var(--text));
+  font-size: 1rem;
+}
+
+.gap-dialog-back .gap-icon {
+  color: inherit;
+}
+
+@media (width < 48rem) {
+  .gap-dialog {
+    width: 100vw;
+    max-height: calc(100dvh - 24px);
+    margin: auto 0 0;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .gap-dialog-panel {
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  .gap-page .gap-line,
+  .gap-dialog .gap-line,
+  .gap-line-disclosure {
+    min-height: max(45px, calc(3rem + 1px));
+  }
+
+  .gap-line-actions .gap-btn,
+  .gap-dialog-close,
+  .gap-dialog-back {
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  [data-providers-suite] summary.gap-line,
+  [data-providers-suite] [data-oauth-list] .gap-lines .gap-line {
+    min-height: max(45px, calc(3rem + 1px));
+  }
+
+  .gap-step-back {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .gap-line-action {
+    padding-block: 10px;
+    min-height: 44px;
+  }
+
+  [data-providers-suite] [data-oauth-list] .gap-input.gap-provider-search {
+    min-height: max(44px, 3rem);
+    font-size: max(16px, 1rem);
+  }
 }

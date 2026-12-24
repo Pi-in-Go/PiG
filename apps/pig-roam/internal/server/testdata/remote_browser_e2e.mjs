@@ -138,8 +138,8 @@ printf '{"type":"message_end","message":{"role":"assistant","content":[{"type":"
 fs.cpSync(path.join(repoRoot, "skins", "opencode"), path.join(pluginsDir, "skin-opencode"), { recursive: true });
 
 // Build pig-roam binary into isoRoot so we don't pollute repo root.
-const piggyBin = path.join(isoRoot, "pig-roam");
-const buildRes = spawnSync("go", ["build", "-o", piggyBin, "./cmd/pig-roam"], {
+const roamBin = path.join(isoRoot, "pig-roam");
+const buildRes = spawnSync("go", ["build", "-o", roamBin, "./cmd/pig-roam"], {
   cwd: repoRoot,
   env: { ...process.env, GOWORK: "off", GOFLAGS: "-p=2" },
   encoding: "utf8",
@@ -155,7 +155,7 @@ const debugPort = await getFreePort("127.0.0.1");
 const baseURL = `http://${lanIP}:${port}`;
 
 const serverProc = spawn(
-  piggyBin,
+  roamBin,
   ["server", "--isolated-root", isoRoot, "--cwd", workDir, "--host", lanIP, "--port", String(port), "--allow-remote"],
   { stdio: ["ignore", "pipe", "pipe"] },
 );
@@ -207,6 +207,7 @@ try {
   const consoleErrors = [];
   const failedRequests = [];
   let recordErrors = true;
+  let signedIn = false;
   const reqMap = new Map();
 
   cdp.ws.addEventListener("message", (ev) => {
@@ -225,6 +226,8 @@ try {
       if (st === 403 && new URL(url).pathname === "/api/terminals") {
         return;
       }
+      // The page asks whether it is signed in; before the first sign-in, it is not.
+      if (st === 401 && !signedIn && new URL(url).pathname === "/_p4/signed-in") return;
       if (st >= 400 && !url.endsWith("/favicon.ico")) {
         failedRequests.push(`${st} ${url}`);
       }
@@ -245,7 +248,7 @@ try {
   console.log("STEP1_SIGNIN_REDIRECT:", signInURL);
 
   // Step 2: Mint owner link via local CLI command.
-  const mintRes = spawnSync(piggyBin, ["owner-link", "--isolated-root", isoRoot], { encoding: "utf8" });
+  const mintRes = spawnSync(roamBin, ["owner-link", "--isolated-root", isoRoot], { encoding: "utf8" });
   if (mintRes.status !== 0) {
     throw new Error(`pig-roam owner-link failed: ${mintRes.stderr}`);
   }
@@ -253,24 +256,22 @@ try {
   console.log("STEP2_MINTED_LINK_PREFIX:", ownerLink.split("#")[0]);
 
   // Step 3: Redeem owner link in the browser -> lands on app with token stored.
-  // Reset via about:blank first so the browser loads the new URL with its #token fragment
-  // (navigating from /_p4/sign-in/owner/ to /_p4/sign-in/owner/#<tok> is a same-document hash change).
-  await cdp.send("Page.navigate", { url: "about:blank" });
-  await new Promise((r) => setTimeout(r, 150));
+  // Opened over the sign-in page, as in its tab: only the address's fragment changes, and the page has to notice.
   await cdp.send("Page.navigate", { url: ownerLink });
   await waitUntil(async () => {
     return await cdp.evalJS(`(async () => {
       const p = window.location.pathname;
-      const sh = window.__piggyShell;
+      const sh = window.__pigRoamShell;
       const tok = localStorage.getItem("p4.sign-in");
       return p === "/" && sh && tok && sh.getState().harnesses.length > 0;
     })()`);
   }, "signed-in app load with harnesses");
+  signedIn = true;
   console.log("STEP3_SIGNED_IN_LOADED: ok");
 
   // Step 4: Send a prompt and observe fake harness reply.
   const replyText = await cdp.evalJS(`(async () => {
-    const sh = window.__piggyShell;
+    const sh = window.__pigRoamShell;
     await sh.sendPrompt("hello remote", { harness: "pig" });
     const msgs = sh.getState().messages || [];
     const asst = msgs.find((m) => m.role === "assistant" && (m.content || "").includes("REMOTE_HARNESS_REPLY_OK"));
@@ -283,7 +284,7 @@ try {
 
   // Step 5: Switch to opencode.app skin and verify it renders and loads its font.
   const skinResult = await cdp.evalJS(`(async () => {
-    const sh = window.__piggyShell;
+    const sh = window.__pigRoamShell;
     const skins = sh.listSkins().map((s) => s.id);
     sh.setActiveSkin("opencode.app");
     await new Promise((r) => setTimeout(r, 800));
@@ -304,7 +305,7 @@ try {
   // Step 6: Reload and confirm session persists.
   await cdp.send("Page.reload", { ignoreCache: false });
   await waitUntil(async () => {
-    return await cdp.evalJS(`Boolean(window.__piggyShell && window.location.pathname === "/" && localStorage.getItem("p4.sign-in") && window.__piggyShell.getState().harnesses.length > 0)`);
+    return await cdp.evalJS(`Boolean(window.__pigRoamShell && window.location.pathname === "/" && localStorage.getItem("p4.sign-in") && window.__pigRoamShell.getState().harnesses.length > 0)`);
   }, "reload stays signed in");
   console.log("STEP6_RELOAD_PERSISTED: ok");
 
@@ -312,7 +313,7 @@ try {
   // and file creation are refused with explicit reasons (pause error recorder for expected 403s).
   recordErrors = false;
   const remoteGates = await cdp.evalJS(`(async () => {
-    const sh = window.__piggyShell;
+    const sh = window.__pigRoamShell;
     const termList = await sh.listTerminals();
     let shellErr = "";
     try { await sh.runShellCommand("echo hi"); } catch (e) { shellErr = String(e?.message || e); }
@@ -330,10 +331,24 @@ try {
 
   // Step 8: Switch back to built-in UI, click the Sign out button (directly or via Me menu in roam-frame), and confirm redirect + 401 with old token.
   const oldToken = await cdp.evalJS(`localStorage.getItem("p4.sign-in")`);
-  await cdp.evalJS(`window.__piggyShell.setActiveSkin(null)`);
+  await cdp.evalJS(`window.__pigRoamShell.setActiveSkin(null)`);
   await waitUntil(async () => {
     return await cdp.evalJS(`Boolean(document.querySelector('[data-pig-roam-sign-out-btn]') || document.querySelector('[data-roam-action="me"]'))`);
   }, "Sign out button or Me menu trigger rendered");
+  // A request refused between the server's sign-out and the page's leaving takes the page away first. That is no address
+  // to come back to: whoever signs in next starts at the front.
+  await cdp.evalJS(`(() => {
+    const send = window.fetch;
+    history.replaceState(null, '', location.pathname + '#/coding');
+    window.fetch = async (input, init) => {
+      const answer = await send(input, init);
+      if (String(input?.url ?? input).includes('/_p4/sign-out')) {
+        await window.__pigRoamShell.fetchResponse('/api/fleet').catch(() => {});
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return answer;
+    };
+  })()`);
   const hasDirectSignOut = await cdp.evalJS(`Boolean(document.querySelector('[data-pig-roam-sign-out-btn]'))`);
   if (hasDirectSignOut) {
     await cdp.evalJS(`document.querySelector('[data-pig-roam-sign-out-btn]').click()`);
@@ -358,7 +373,7 @@ try {
   }
   // Step 9: Companion mode stays on the selected server. A CLI link's
   // loopback origin is not a navigation destination on a phone.
-  const fresh = spawnSync(piggyBin, ["owner-link", "--isolated-root", isoRoot], { encoding: "utf8" });
+  const fresh = spawnSync(roamBin, ["owner-link", "--isolated-root", isoRoot], { encoding: "utf8" });
   if (fresh.status !== 0) throw new Error("Could not mint companion link");
   const pasted = new URL(fresh.stdout.trim());
   pasted.host = "127.0.0.1:1";
@@ -367,7 +382,7 @@ try {
   await cdp.send("Input.insertText", { text: pasted.href });
   await cdp.evalJS(`document.querySelector('#owner button').click()`);
   await waitUntil(() => cdp.evalJS(`location.origin === ${JSON.stringify(baseURL)} && location.pathname === '/' &&
-    !location.hash && Boolean(window.__piggyShell && localStorage.getItem('p4.sign-in'))`), "companion sign in");
+    !location.hash && Boolean(window.__pigRoamShell && localStorage.getItem('p4.sign-in'))`), "companion sign in").catch(async (err) => { throw new Error(err.message + " at " + await cdp.evalJS("location.href.replace(/#[A-Za-z0-9_-]{20,}/, '#<code>') + ' ' + document.body.innerText.slice(0, 200)")); });
   console.log("STEP9_COMPANION_SIGNIN: ok");
   console.log("CONSOLE_ERRORS:", JSON.stringify(consoleErrors));
   console.log("FAILED_REQUESTS:", JSON.stringify(failedRequests));

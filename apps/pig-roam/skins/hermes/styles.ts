@@ -1300,7 +1300,7 @@ export const HERMES_SKIN_CSS = `
   justify-content: center;
   padding: calc(var(--titlebar-height, 34px) + 14px);
 }
-[data-skin="hermes.desktop"] #piggy-cmdk-overlay {
+[data-skin="hermes.desktop"] #pig-roam-cmdk-overlay {
   display: none !important;
 }
 [data-skin="hermes.desktop"] .hd-overlay-backdrop[data-hud="true"] {

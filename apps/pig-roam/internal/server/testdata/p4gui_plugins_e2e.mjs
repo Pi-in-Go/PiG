@@ -5,6 +5,7 @@
 // - Inspector Panel <select> cycles through @pig-roam/gui-* views and coding inspector tabs cleanly
 // - Desktop (1440x900) and narrow/mobile (390x844) viewports + light/dark theme toggle
 // Run via: bun internal/server/testdata/p4gui_plugins_e2e.mjs
+import { signIn } from "./sign_in.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -112,10 +113,10 @@ fs.mkdirSync(isolatedRoot, { recursive: true });
 fs.mkdirSync(chromeProfile, { recursive: true });
 fs.writeFileSync(path.join(workDir, "README.md"), "# P4 GUI Live E2E\n\nWorkspace sample file.\n");
 
-let piggyBin = process.env.PIG_ROAM_BIN ? path.resolve(process.env.PIG_ROAM_BIN) : (process.env.PIGGY_BIN ? path.resolve(process.env.PIGGY_BIN) : "");
-if (!piggyBin || !fs.existsSync(piggyBin)) {
-  piggyBin = path.join(tmpDir, "pig-roam");
-  const build = spawnSync("go", ["build", "-o", piggyBin, "./cmd/pig-roam"], {
+let roamBin = process.env.PIG_ROAM_BIN ? path.resolve(process.env.PIG_ROAM_BIN) : "";
+if (!roamBin || !fs.existsSync(roamBin)) {
+  roamBin = path.join(tmpDir, "pig-roam");
+  const build = spawnSync("go", ["build", "-o", roamBin, "./cmd/pig-roam"], {
     cwd: repoRoot,
     env: { ...process.env, CGO_ENABLED: "0", GOWORK: "off", GOFLAGS: "-p=2" },
     stdio: "inherit",
@@ -131,7 +132,7 @@ const cdpPort = await getFreePort("127.0.0.1");
 const baseUrl = `http://127.0.0.1:${port}`;
 
 const server = spawn(
-  piggyBin,
+  roamBin,
   ["server", "--host", "127.0.0.1", "--port", String(port), "--isolated-root", isolatedRoot, "--cwd", workDir],
   {
     cwd: workDir,
@@ -155,16 +156,17 @@ let cdp = null;
 
 try {
   await waitForHTTP(`${baseUrl}/api/health`, 25000);
+  const { api, pageScript } = await signIn(roamBin, isolatedRoot, baseUrl);
 
   // Seed a child workspace so Things & Coding GUI plugins have real hierarchy data.
-  const rootWsRes = await fetch(`${baseUrl}/api/things/workspaces`);
+  const rootWsRes = await api(`/api/things/workspaces`);
   if (!rootWsRes.ok) {
     throw new Error(`GET /api/things/workspaces failed: ${rootWsRes.status}`);
   }
   const rootWs = await rootWsRes.json();
   const piId = rootWs?.info?.workspace || "";
   if (piId) {
-    const childRes = await fetch(`${baseUrl}/api/things/workspaces`, {
+    const childRes = await api(`/api/things/workspaces`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: baseUrl },
       body: JSON.stringify({ parent: piId, kind: "p4.things.plain", name: "GUI E2E Child" }),
@@ -209,6 +211,7 @@ try {
   await cdp.send("Log.enable");
   await cdp.send("Network.enable");
   await cdp.send("Page.enable");
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: pageScript });
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
     height: 900,
@@ -220,7 +223,7 @@ try {
   await cdp.send("Page.navigate", { url: `${baseUrl}/` });
   await waitFor(
     cdp,
-    `Boolean((window.__pigRoamShell || window.__piggyShell) && document.querySelector('[data-slot="main"]'))`,
+    `Boolean(window.__pigRoamShell && document.querySelector('[data-slot="main"]'))`,
     "PiG Roam shell boot on /",
     20000,
   );
@@ -308,7 +311,7 @@ try {
   const bootSlots = await checkSlots("initial boot", "roam-home", "@pig-roam/gui-onboarding");
 
   // Switch to coding route so workspace pane tabs + Inspector toggle are visible.
-  await cdp.evaluateInPage(`window.__piggyShell.setRoute("coding")`);
+  await cdp.evaluateInPage(`window.__pigRoamShell.setRoute("coding")`);
   await waitFor(
     cdp,
     `Boolean(document.querySelector('.roam-pane:not([hidden]) .roam-view[data-view-id="gui-coding-app"]'))`,
@@ -320,9 +323,15 @@ try {
   const visitedPanes = [];
   for (const action of ["coding", "transcript", "files", "terminals"]) {
     const paneRes = await cdp.evaluateInPage(`(async () => {
-      const btn = document.querySelector('[data-roam-action=' + JSON.stringify(${JSON.stringify(action)}) + ']');
-      if (!btn) throw new Error('missing workspace pane button: ' + ${JSON.stringify(action)});
-      btn.click();
+      const at = (id) => document.querySelector('[data-roam-action=' + JSON.stringify(id) + ']');
+      const open = {
+        coding: () => window.dispatchEvent(new CustomEvent('pig-roam:coding')),
+        transcript: () => window.dispatchEvent(new CustomEvent('pig-roam:chat')),
+      }[${JSON.stringify(action)}] ?? (() => {
+        at('add-view').click();
+        at('add-' + ${JSON.stringify(action)}).click();
+      });
+      open();
       for (let i = 0; i < 40; i++) {
         const view = document.querySelector('.roam-pane:not([hidden]) .roam-view[data-plugin^="@pig-roam/gui-"]');
         if (view) {
@@ -343,7 +352,7 @@ try {
     }
     visitedPanes.push(paneRes);
   }
-  await cdp.evaluateInPage(`document.querySelector('[data-roam-action="coding"]')?.click()`);
+  await cdp.evaluateInPage(`window.dispatchEvent(new CustomEvent('pig-roam:coding'))`);
   await waitFor(
     cdp,
     `Boolean(document.querySelector('.roam-pane:not([hidden]) .roam-view[data-view-id="gui-coding-app"]'))`,
@@ -441,7 +450,7 @@ try {
   }
 
   // 5. Switch back to Coding and cycle through key workspace inspector views.
-  await cdp.evaluateInPage(`document.querySelector('[data-roam-action="coding"]')?.click()`);
+  await cdp.evaluateInPage(`window.dispatchEvent(new CustomEvent('pig-roam:coding'))`);
   const codingTabsResult = await cdp.evaluateInPage(`(async () => {
     const picker = document.querySelector('[data-roam-inspector] select[data-roam-inspector-picker]');
     if (!picker) {
@@ -454,7 +463,7 @@ try {
       await new Promise((r) => setTimeout(r, 60));
     }
     if (!sel) throw new Error('roam-inspector picker missing in step 5');
-    const targets = ['files-pane', 'gui-vcs-changes', 'gui-search-panel', 'p4-gui-things'];
+    const targets = ['files-pane', 'gui-vcs-log', 'gui-search-panel', 'p4-gui-things'];
     const visited = [];
     for (const tabId of targets) {
       if (!Array.from(sel.options).some((o) => o.value === tabId)) {
@@ -486,29 +495,38 @@ try {
     throw new Error("expected >= 4 non-empty coding inspector tabs, got: " + JSON.stringify(codingTabsResult));
   }
 
-  // 6. Test light/dark theme toggle (verify both dark and light states toggle cleanly via topbar control).
+  // 6. The theme picked in the person's preferences is the page's at once.
   const themeCheck = await cdp.evaluateInPage(`(async () => {
-    const btn = document.querySelector('button[data-roam-action="theme"]') ||
-      Array.from(document.querySelectorAll('button')).find((b) => /switch to (pig\.)?(light|dark)/i.test(b.title || ''));
-    const toggleOnce = async () => {
-      if (btn) btn.click();
-      else if (window.__piggyShell?.toggleTheme) window.__piggyShell.toggleTheme();
-      else throw new Error('theme toggle control not found');
-      await new Promise((r) => setTimeout(r, 100));
+    const find = async (sel) => {
+      for (let i = 0; i < 50; i++) {
+        const node = document.querySelector(sel);
+        if (node) return node;
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      throw new Error('theme control not found: ' + sel);
+    };
+    (await find('[data-roam-action="me"]')).click();
+    (await find('[data-me-nav="preferences"]')).click();
+    const row = await find('[data-pref-theme]');
+    const select = row.matches('select') ? row : row.querySelector('select');
+    const pick = async (theme) => {
+      select.value = theme;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      for (let i = 0; i < 30 && document.documentElement.getAttribute('data-theme') !== theme; i++) await new Promise((r) => setTimeout(r, 60));
       return {
         attr: document.documentElement.getAttribute('data-theme') || '',
-        stateTheme: window.__piggyShell?.getState?.()?.theme || '',
+        stateTheme: window.__pigRoamShell?.getState?.()?.theme || '',
       };
     };
     const initial = document.documentElement.getAttribute('data-theme') || '';
-    const first = await toggleOnce();
-    const second = await toggleOnce();
-    const third = await toggleOnce();
-    return { initial, first, second, third, usedButton: Boolean(btn) };
+    const first = await pick('dark');
+    const second = await pick('light');
+    const third = await pick('dark');
+    document.querySelector('[data-roam-panel="me"] [data-roam-action="close"]')?.click();
+    return { initial, first, second, third };
   })()`);
   const seenThemes = new Set([themeCheck.first.attr, themeCheck.second.attr]);
   if (
-    !themeCheck.usedButton ||
     !seenThemes.has("dark") ||
     !seenThemes.has("light") ||
     themeCheck.first.attr === themeCheck.second.attr ||
@@ -605,7 +623,7 @@ try {
     try {
       const diag = await cdp.evaluateInPage(`(() => ({
         url: location.href,
-        route: window.__piggyShell?.getState?.()?.activeRoute,
+        route: window.__pigRoamShell?.getState?.()?.activeRoute,
         links: Array.from(document.head.querySelectorAll('link[rel="stylesheet"]')).map((l) => l.getAttribute('href')),
         inspectorVisible: Boolean(document.querySelector('[data-slot="inspector"]')),
       }))()`);

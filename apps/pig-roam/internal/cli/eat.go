@@ -21,10 +21,10 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 )
 
-const eatUsage = `Usage: pig-roam eat pi-roam|p4|piggy|legacy|<source-dir> [--dry-run] [--to <new-directory>] [--name <import-name>]
-       pig-roam migrate pi-roam|p4|piggy|legacy|<source-dir> [same options]
+const eatUsage = `Usage: pig-roam eat pi-roam|p4|<source-dir> [--dry-run] [--to <new-directory>] [--name <import-name>]
+       pig-roam migrate pi-roam|p4|<source-dir> [same options]
 
-Read upstream ~/.pi/p4 ("pi-roam" / "p4"), legacy ~/.piggy ("piggy"), ~/.pig/piggy ("legacy"), or an explicit PiG Roam directory without running code.
+Read upstream ~/.pi/p4 ("pi-roam" / "p4") or an explicit PiG Roam directory without running code.
 Create an isolated copy under ~/.pig-roam/imports/<name> (or --to). Source stays untouched.
   --name <name>   Subdirectory name under ~/.pig-roam/imports/ (default matches source alias)
   --to <dir>      Explicit destination directory (must be new or match snapshot)
@@ -81,7 +81,7 @@ type eatPlan struct {
 }
 
 // RunEat implements `pig-roam eat` / `pig-roam migrate`, importing portable state from
-// upstream ~/.pi/p4, legacy ~/.piggy, ~/.pig/piggy, or an explicit directory into an isolated copy.
+// upstream ~/.pi/p4 or an explicit directory into an isolated copy.
 func RunEat(args []string) int {
 	interactive := false
 	if info, err := os.Stdin.Stat(); err == nil && (info.Mode()&os.ModeCharDevice) != 0 {
@@ -203,13 +203,13 @@ func parseEat(args []string) (eatOptions, error) {
 			args = args[1:]
 		default:
 			if o.rawSource != "" || arg == "" || strings.HasPrefix(arg, "-") {
-				return o, errors.New("expected one source (pi-roam, p4, piggy, legacy, or path) and supported options; see pig-roam eat --help")
+				return o, errors.New("expected one source (pi-roam, p4, or path) and supported options; see pig-roam eat --help")
 			}
 			o.rawSource = arg
 		}
 	}
 	if o.rawSource == "" {
-		return o, errors.New("specify pi-roam, p4, piggy, legacy, or a source directory")
+		return o, errors.New("specify pi-roam, p4, or a source directory")
 	}
 	if o.name != "" && o.target != "" {
 		return o, errors.New("cannot specify both --name and --to")
@@ -218,10 +218,6 @@ func parseEat(args []string) (eatOptions, error) {
 	switch o.rawSource {
 	case "p4", "pi-roam":
 		o.source = "~/.pi/p4"
-	case "piggy":
-		o.source = "~/.piggy"
-	case "legacy":
-		o.source = "~/.pig/piggy"
 	default:
 		o.source = o.rawSource
 	}
@@ -241,10 +237,6 @@ func parseEat(args []string) (eatOptions, error) {
 			switch o.rawSource {
 			case "pi-roam":
 				name = "pi-roam"
-			case "piggy":
-				name = "piggy"
-			case "legacy":
-				name = "legacy"
 			default:
 				name = "p4"
 			}

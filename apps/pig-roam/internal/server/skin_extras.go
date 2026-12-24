@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	maxAttachmentBytes  = 10 << 20 // 10 MiB
+	maxAttachmentBytes  = 25 << 20 // ATTACH_MAX of upstream transcript/uploads.ts
 	maxAttachmentFiles  = 128
 	maxShellOutputBytes = 64 * 1024 // 64 KiB cap
 	maxConcurrentShells = 4
@@ -75,7 +75,7 @@ func (s *Server) ensureSkinExtras() *skinExtrasState {
 
 func (s *Server) skinDataDir() (string, error) {
 	if s.cfg.Runtime != nil {
-		if d := strings.TrimSpace(s.cfg.Runtime.Status().DataDir); d != "" {
+		if d := strings.TrimSpace(s.cfg.Runtime.Liveness().DataDir); d != "" {
 			return d, nil
 		}
 	}
@@ -311,7 +311,7 @@ func (s *Server) handleWorkspaceFileCreate(w http.ResponseWriter, r *http.Reques
 		Overwrite bool   `json:"overwrite"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	cleaned, err := cleanRelWorkspacePath(req.Path)
@@ -389,7 +389,7 @@ func (s *Server) handleWorkspaceFileRename(w http.ResponseWriter, r *http.Reques
 		Overwrite bool   `json:"overwrite"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	cleanFrom, err := cleanRelWorkspacePath(req.From)
@@ -436,7 +436,7 @@ func (s *Server) handleWorkspaceFileRename(w http.ResponseWriter, r *http.Reques
 		if errors.Is(err, os.ErrNotExist) {
 			status = http.StatusNotFound
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": cleanTo})
@@ -458,7 +458,9 @@ func (s *Server) handleWorkspaceFileDelete(w http.ResponseWriter, r *http.Reques
 		Path string `json:"path"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req)
+		if !decodeOptional(w, r, 64*1024, &req) {
+			return
+		}
 	}
 	cleaned, err := cleanRelWorkspacePath(req.Path)
 	if err != nil {
@@ -481,7 +483,7 @@ func (s *Server) handleWorkspaceFileDelete(w http.ResponseWriter, r *http.Reques
 		if errors.Is(err, os.ErrNotExist) {
 			status = http.StatusNotFound
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -584,7 +586,7 @@ func (s *Server) handleWorkspaceWorktrees(w http.ResponseWriter, r *http.Request
 			Base   string `json:"base"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		root, err := s.resolveTerminalCWD(req.CWD)
@@ -638,7 +640,7 @@ func (s *Server) handleWorkspaceWorktrees(w http.ResponseWriter, r *http.Request
 			Force bool   `json:"force"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		root, err := s.resolveTerminalCWD(req.CWD)
@@ -734,8 +736,13 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusUnsupportedMediaType, "multipart/form-data upload required")
 			return
 		}
-		if err := r.ParseMultipartForm(maxAttachmentBytes); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid multipart upload: "+err.Error())
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				writeJSONError(w, http.StatusRequestEntityTooLarge, "the file is larger than 25 MB")
+				return
+			}
+			writeJSONError(w, http.StatusBadRequest, "invalid multipart upload")
 			return
 		}
 		f, hdr, err := r.FormFile("file")
@@ -756,7 +763,7 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(data) > maxAttachmentBytes {
-			writeJSONError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("attachment exceeds %d bytes", maxAttachmentBytes))
+			writeJSONError(w, http.StatusRequestEntityTooLarge, "the file is larger than 25 MB")
 			return
 		}
 		if filename == "" || filename == "." || filename == "/" {
@@ -774,7 +781,7 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 		id := "att-" + hex.EncodeToString(randBuf[:])
 		dir := filepath.Join(dataDir, "attachments")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		safeName := strings.Map(func(r rune) rune {
@@ -785,7 +792,7 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 		}, filename)
 		fullPath := filepath.Join(dir, id+"-"+safeName)
 		if err := os.WriteFile(fullPath, data, 0o600); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		rec := AttachmentReceipt{
@@ -869,7 +876,7 @@ func (s *Server) handleChatShell(w http.ResponseWriter, r *http.Request) {
 		TimeoutMs             int    `json:"timeoutMs"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	cmdStr := strings.TrimSpace(req.Command)
@@ -895,7 +902,13 @@ func (s *Server) handleChatShell(w http.ResponseWriter, r *http.Request) {
 	if req.TimeoutMs > 0 && time.Duration(req.TimeoutMs)*time.Millisecond < timeout {
 		timeout = time.Duration(req.TimeoutMs) * time.Millisecond
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	open, closeOpen := s.untilSignedOut(r)
+	defer closeOpen()
+	if s.life.Err() != nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
+		return
+	}
+	ctx, cancel := context.WithTimeout(open, timeout)
 	defer cancel()
 
 	var cmd *exec.Cmd
@@ -911,7 +924,7 @@ func (s *Server) handleChatShell(w http.ResponseWriter, r *http.Request) {
 	outBuf := &cappedBuffer{limit: maxShellOutputBytes}
 	pr, pw, err := os.Pipe()
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	cmd.Stdout = pw
@@ -920,7 +933,7 @@ func (s *Server) handleChatShell(w http.ResponseWriter, r *http.Request) {
 	if err := cmd.Start(); err != nil {
 		_ = pr.Close()
 		_ = pw.Close()
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	_ = pw.Close()

@@ -1,6 +1,6 @@
 // Home and New-Session Draft screens for `@pig-roam/skin-opencode`.
 
-import { escapeHtml, type PiggyShell, type SessionInfo } from "@pig-roam/app/v1/web";
+import { escapeHtml, type PiGRoamShell, type SessionInfo } from "@pig-roam/app/v1/web";
 import { iconSvg } from "./icons";
 import type { OpenCodeStore } from "./state";
 import { uploadFilesToComposer } from "./session";
@@ -35,7 +35,7 @@ function dateBucket(iso?: string): string {
 
 export function renderHomeScreen(
   host: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore,
   onOpenSession: (session: SessionInfo) => void,
   onNewSession: () => void
@@ -303,7 +303,7 @@ export function renderHomeScreen(
 
 export function renderDraftScreen(
   host: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore,
   renderComposerInto: (el: HTMLElement) => void
 ): void {

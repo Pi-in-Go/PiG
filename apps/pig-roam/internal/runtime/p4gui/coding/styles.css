@@ -15,18 +15,18 @@
 .pgc-sidebar {
   display: flex;
   flex-direction: column;
-  width: 268px;
+  width: 304px;
   min-width: 220px;
   max-width: 420px;
   flex-shrink: 0;
-  background: var(--bg-panel, #172824);
+  background: var(--bg, #101c1a);
   border-right: 1px solid var(--border, #30463e);
   min-height: 0;
 }
 
 .pgc-sidebar[data-collapsed] {
-  width: 56px;
-  min-width: 56px;
+  width: 55px;
+  min-width: 55px;
   align-items: center;
 }
 
@@ -47,28 +47,20 @@
   border-right: 1px solid var(--border, #30463e);
 }
 
-.pgc-rail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 48px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border, #30463e);
-}
-
-.pgc-app-brand {
-  font-weight: 700;
-  font-size: 14px;
-  letter-spacing: -0.01em;
-  color: var(--text, #e8f4f0);
+/* The rail, as upstream's rail.module.css: rows of 32px whose fill reaches 8px from the sidebar's edges, their content
+ * one icon and its gap further in at each level. */
+.pgc-sidebar, .pgc-drawer {
+  --rail-icon: 16px;
+  --rail-gap: 10px;
+  --rail-start: 16px;
+  --rail-end: 8px;
 }
 
 .pgc-rail-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px;
+  padding: 4px 8px 8px;
 }
 
 .pgc-rail {
@@ -77,26 +69,19 @@
   gap: 8px;
 }
 
-.pgc-rail-top {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  position: relative;
-}
-
-.pgc-rail-section {
+.pgc-rail-actions,
+.pgc-rail-section,
+.pgc-rail-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  min-width: 0;
 }
 
 .pgc-rail-section-title {
   margin: 8px 8px 2px;
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-dim, #7f958c);
+  color: var(--text-muted, #a0b5ac);
 }
 
 .pgc-rail-list {
@@ -105,62 +90,90 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
 }
 
-.pgc-nested {
-  padding-left: 14px;
-}
+.pgc-rail { --rail-depth: 0; }
+.pgc-rail .pgc-nested { --rail-depth: 1; }
+.pgc-rail .pgc-nested .pgc-nested { --rail-depth: 2; }
+.pgc-rail .pgc-nested .pgc-nested .pgc-nested { --rail-depth: 3; }
 
-.pgc-rail-item {
-  display: flex;
-  flex-direction: column;
-}
-
-.pgc-rail-line {
+.pgc-rail-line,
+.pgc-rail-new-wrap,
+.pgc-plain-row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 2px;
-  border-radius: 7px;
-  min-height: 30px;
-  padding-right: 2px;
+  min-width: 0;
+  min-height: 32px;
+  border-radius: 3px;
 }
 
-.pgc-rail-line:hover {
-  background: var(--bg-hover, #1d342b);
+.pgc-rail-line {
+  padding-inline: calc(var(--rail-start) + var(--rail-depth, 0) * (var(--rail-icon) + var(--rail-gap))) var(--rail-end);
 }
 
-.pgc-rail-line-active {
-  background: var(--accent-soft, rgba(37, 201, 155, 0.16));
-}
+/* Global's own things, below the Archive (upstream rail.module.css .things, .groupLabel). */
+.pgc-global-things { margin-top: 12px; }
+.pgc-group-label { display: flex; align-items: center; min-height: 32px; padding-inline: var(--rail-start) var(--rail-end); color: var(--text-muted, #a0b5ac); font-size: 16px; line-height: 24px; font-weight: 500; }
+
+.pgc-fold-line { width: 100%; gap: var(--rail-gap); border: 0; background: transparent; color: var(--text, #e8f4f0); font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; text-align: start; }
+.pgc-fold-line.pgc-from-above { color: var(--text-muted, #a0b5ac); }
+.pgc-fold-line > .pgc-session-time { margin-inline-end: -4px; }
+.pgc-fold-line > .pgc-icon { color: var(--text-muted, #a0b5ac); }
+.pgc-rail-line:hover,
+.pgc-rail-new-wrap:hover,
+.pgc-search-row:hover,
+.pgc-archive-wrap > .pgc-plain-row:hover { background: var(--bg-hover, #1d342b); }
+.pgc-rail-line-active,
+.pgc-rail-line-active:hover { background: var(--bg-active, #2a4138); }
+.pgc-rail-line-active .pgc-rail-link { font-weight: 600; }
 
 .pgc-rail-link,
 .pgc-plain-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   border: 0;
   background: transparent;
   color: var(--text, #e8f4f0);
   font: inherit;
-  font-size: 13px;
-  padding: 5px 8px;
-  border-radius: 7px;
+  font-size: 14px;
+  line-height: 20px;
   cursor: pointer;
-  min-width: 0;
   text-align: left;
 }
 
-.pgc-plain-row {
+.pgc-rail-link {
+  display: flex;
+  align-items: center;
+  gap: var(--rail-gap);
   flex: 1;
-  color: var(--text-muted, #a0b5ac);
+  min-width: 0;
+  padding: 0;
 }
 
-.pgc-plain-row:hover {
-  background: var(--bg-hover, #1d342b);
-  color: var(--text, #e8f4f0);
+/* The whole line opens its row; the line's own controls stand above that. */
+.pgc-rail-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.pgc-rail-link:focus-visible { outline: none; }
+.pgc-rail-link:focus-visible::after { outline: 2px solid var(--accent, #25c99b); outline-offset: -2px; }
+.pgc-rail-line > :is(button:not(.pgc-rail-link), .pgc-row-end) { position: relative; z-index: 1; }
+.pgc-rail-line > .pgc-menu { position: absolute; z-index: 40; }
+/* A desktop rename: the link stays for the focus and gives its place to the field (upstream rail.module.css .rename). */
+.pgc-rail-link[hidden] { display: none; }
+.pgc-rail-line > .pgc-icon:has(+ .pgc-rename) { flex: none; margin-inline-end: var(--rail-gap); color: var(--text-muted, #a0b5ac); }
+.pgc-rename { position: relative; z-index: 1; flex: 1; min-width: 0; margin-inline-start: -4px; }
+.pgc-rename-field { width: 100%; min-width: 0; box-sizing: border-box; min-height: 24px; padding: 0 4px; border: 1px solid var(--border, #2a4138); border-radius: 3px; background: var(--bg, #0f1f19); color: var(--text, #e8f4f0); font: inherit; font-size: 14px; line-height: 20px; }
+.pgc-rename-field:focus-visible { outline: 2px solid var(--accent, #25c99b); outline-offset: -1px; }
+.pgc-rename-field[aria-invalid] { border-color: var(--err, #f4948c); }
+.pgc-rename > .pgc-error-line { padding: 2px 4px; background: none; }
+
+.pgc-plain-row {
+  gap: var(--rail-gap);
+  width: 100%;
+  padding: 0 var(--rail-end) 0 var(--rail-start);
 }
+
+.pgc-rail-actions .pgc-plain-row { font-size: 16px; line-height: 24px; }
+.pgc-archive-wrap > .pgc-plain-row { color: var(--text-muted, #a0b5ac); }
+.pgc-plain-row > svg,
+.pgc-rail-link > svg { width: var(--rail-icon); height: var(--rail-icon); flex: none; color: var(--text-muted, #a0b5ac); }
 
 .pgc-rail-name {
   flex: 1;
@@ -170,61 +183,89 @@
   white-space: nowrap;
 }
 
-.pgc-from-above {
-  color: var(--text-muted, #a0b5ac);
-}
-
-.pgc-group-name {
-  font-weight: 500;
-}
+.pgc-from-above { color: var(--text-muted, #a0b5ac); }
 
 .pgc-rail-inert {
   display: flex;
   align-items: center;
-  min-height: 28px;
-  padding: 4px 8px;
-  color: var(--text-dim, #7f958c);
-  font-size: 13px;
+  min-height: 32px;
+  padding: 0 var(--rail-end) 0 var(--rail-start);
+  color: var(--text-muted, #a0b5ac);
+  font-size: 14px;
 }
 
-.pgc-fill {
-  flex: 1;
+.pgc-fill { flex: 1; }
+.pgc-opens-in { display: inline-flex; color: var(--text-muted, #a0b5ac); }
+
+/* A place's icon is its fold: the chevron takes the icon's place under the pointer or the keyboard. */
+.pgc-rail-line > .pgc-fold-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-inline: -4px calc(var(--rail-gap) - 4px);
+  padding: 4px;
 }
 
-.pgc-opens-in {
-  display: inline-flex;
-  color: var(--text-dim, #7f958c);
+.pgc-chevron, .pgc-lead-icon { display: inline-flex; width: var(--rail-icon); height: var(--rail-icon); }
+.pgc-chevron > svg, .pgc-lead-icon > svg { width: 100%; height: 100%; }
+.pgc-chevron { transition: rotate 150ms; }
+[aria-expanded="false"] > .pgc-chevron { rotate: -90deg; }
+.pgc-lead-icon + .pgc-chevron { display: none; }
+.pgc-fold-btn:focus-visible > .pgc-lead-icon { display: none; }
+.pgc-fold-btn:focus-visible > .pgc-lead-icon + .pgc-chevron { display: inline-flex; }
+
+@media (hover: hover) {
+  .pgc-rail-line:hover .pgc-lead-icon { display: none; }
+  .pgc-rail-line:hover .pgc-lead-icon + .pgc-chevron { display: inline-flex; }
+}
+
+@media (hover: none) {
+  .pgc-lead-icon { display: none; }
+  .pgc-lead-icon + .pgc-chevron { display: inline-flex; }
+}
+
+/* A row's end: its time or mark, and in the same place its actions. */
+.pgc-row-end { display: grid; flex: none; align-items: center; justify-items: end; margin-inline-start: 8px; }
+.pgc-row-end > * { grid-area: 1 / 1; }
+.pgc-row-actions { display: flex; align-items: center; margin-inline-end: -4px; }
+.pgc-row-actions > .pgc-icon-btn, .pgc-rail-new-wrap > .pgc-icon-btn { width: 24px; height: 24px; padding: 4px; }
+.pgc-rail-new-wrap > .pgc-icon-btn { margin-inline-end: 4px; }
+
+@media (hover: hover) {
+  .pgc-row-actions, .pgc-rail-new-wrap > .pgc-icon-btn { opacity: 0; }
+  :is(.pgc-rail-line, .pgc-rail-new-wrap):is(:hover, :has(:focus-visible), :has([role="menu"])) :is(.pgc-row-actions, .pgc-icon-btn) { opacity: 1; }
+  .pgc-rail-line:is(:hover, :has(:focus-visible), :has([role="menu"])) .pgc-row-end > :not(.pgc-row-actions) { opacity: 0; }
+}
+
+@media (hover: none) {
+  .pgc-row-end { display: flex; gap: 4px; }
 }
 
 .pgc-session-time {
-  font-size: 11px;
-  color: var(--text-dim, #7f958c);
-  padding-right: 4px;
-  flex-shrink: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted, #a0b5ac);
 }
 
+/* One row: the mark and Collapse at its start, Inbox, the things switch and Settings at its end. */
 .pgc-rail-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
+  flex: none;
+  padding: 16px 15px 16px 20px;
   border-top: 1px solid var(--border, #30463e);
 }
 
-.pgc-rail-foot-compact {
-  flex-direction: column;
-  padding: 8px;
-}
+.pgc-rail-foot > .pgc-icon-btn { flex: none; width: 24px; height: 24px; padding: 2px; border-radius: 3px; }
+.pgc-rail-foot > .pgc-icon-btn > :is(svg, img) { width: 20px; height: 20px; }
+.pgc-rail-foot > .pgc-foot-mark { width: 28px; height: 28px; padding: 0; }
+.pgc-rail-foot > .pgc-foot-mark > img { width: 28px; height: 28px; image-rendering: pixelated; }
+.pgc-foot-collapse { margin-inline: 8px auto; }
+.pgc-rail-foot-compact { flex-direction: column; padding-inline: 15px; }
+.pgc-rail-foot-compact > .pgc-foot-collapse { margin: 0; }
+.pgc-rail-foot-compact > .pgc-foot-mark { margin-top: 8px; }
 
-.pgc-account {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.pgc-account-initial,
 .pgc-here-initial {
   display: inline-flex;
   align-items: center;
@@ -237,14 +278,6 @@
   font-size: 11px;
   font-weight: 700;
   flex-shrink: 0;
-}
-
-.pgc-account-name {
-  font-size: 13px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pgc-main {
@@ -261,10 +294,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 48px;
-  padding: 8px 16px;
-  background: var(--bg-panel, #172824);
-  border-bottom: 1px solid var(--border, #30463e);
+  min-height: 40px;
+  padding: 4px 16px;
+  background: var(--bg, #101c1a);
   flex-shrink: 0;
 }
 
@@ -336,20 +368,34 @@
   flex-direction: column;
 }
 
+/* Upstream coding.module.css `.startScreen` and `.startPlace`: the field's middle stands about 40% down the screen,
+ * placed from its height so that nothing moves as the block grows. */
+.pgc-inset-start {
+  container-type: size;
+}
+
 .pgc-start-composer {
   width: 100%;
-  max-width: 620px;
-  margin: auto;
+  max-width: 800px;
+  margin: 0 auto;
+  padding-top: max(24px, 40cqb - 192px);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
+}
+
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+  .pgc-start-composer {
+    padding-top: 12px;
+  }
 }
 
 .pgc-start-head {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  margin-bottom: 6px;
   text-align: center;
 }
 
@@ -357,8 +403,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   border-radius: 14px;
   background: var(--accent-soft, rgba(37, 201, 155, 0.16));
   color: var(--accent, #25c99b);
@@ -368,21 +414,186 @@
 
 .pgc-start-heading {
   margin: 0;
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font: 550 18px/24px var(--sans, sans-serif);
+}
+
+.pgc-start-why {
+  margin: 0;
+  max-width: 32rem;
+  color: var(--text-muted, #a0b5ac);
 }
 
 .pgc-start-places {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  width: 100%;
+  margin-top: 24px;
+  color: var(--text-muted, #a0b5ac);
+  font-size: 14px;
+  line-height: 20px;
 }
 
-.pgc-start-location {
-  font-size: 12px;
+.pgc-start-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pgc-start-words {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* In the sentence the picker reads as its emphasised words. */
+.pgc-start-places .pgc-where-trigger {
+  min-width: 0;
+  max-width: min(16rem, 100%);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+}
+
+.pgc-start-places .pgc-where-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pgc-start-part > .pgc-picker-wrap {
+  min-width: 0;
+}
+
+.pgc-start-places .pgc-where-trigger[data-coding-start-location] {
+  max-width: 100%;
+}
+
+/* Upstream `.startChangeFolder`: quiet beside the sentence. */
+.pgc-start-change-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pgc-start-change-folder:hover {
+  color: var(--text);
+}
+
+.pgc-start-reset {
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0;
+}
+
+.pgc-start-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.pgc-start-files[hidden] {
+  display: none;
+}
+
+.pgc-start-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding-inline-start: 8px;
+  border: 1px solid var(--border, #30463e);
+  border-radius: 3px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* The model stands under the box, level with what is typed in it. */
+.pgc-start-model {
+  position: relative;
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: -4px;
+  padding-inline: 16px;
+}
+
+.pgc-start-model-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text, #e8f4f0);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pgc-start-model-button .pgc-muted {
+  font-size: inherit;
+}
+
+.pgc-start-model-button:disabled {
   color: var(--text-muted, #a0b5ac);
+  cursor: default;
+}
+
+.pgc-start-model .pgc-popover {
+  left: 8px;
+}
+
+.pgc-start-below {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+/* Upstream onboarding/show-around.module.css `.chip`, its outline in the pig's greens. */
+.pgc-show-around {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  background:
+    linear-gradient(var(--bg, #101c1a), var(--bg, #101c1a)) padding-box,
+    conic-gradient(from 200deg, #0b6b50, #25c99b, #008567, #7fe0bf, #0b6b50) border-box;
+  color: var(--text, #e8f4f0);
+  font: 600 16px/24px var(--sans, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pgc-show-around:hover {
+  background:
+    linear-gradient(var(--bg-hover, #1d342b), var(--bg-hover, #1d342b)) padding-box,
+    conic-gradient(from 200deg, #0b6b50, #25c99b, #008567, #7fe0bf, #0b6b50) border-box;
+}
+
+.pgc-show-around img {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+}
+
+@media (width < 48rem) {
+  .pgc-show-around {
+    height: 44px;
+  }
 }
 
 .pgc-picker-wrap {
@@ -407,7 +618,6 @@
   background: var(--bg-hover, #1d342b);
 }
 
-.pgc-picker-popover,
 .pgc-popover {
   position: absolute;
   top: calc(100% + 6px);
@@ -437,12 +647,6 @@
   color: var(--text-muted, #a0b5ac);
   margin-bottom: 6px;
   padding: 0 4px;
-}
-
-.pgc-picker-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 
 .pgc-choice-list,
@@ -483,21 +687,15 @@
   background: var(--accent-soft, rgba(37, 201, 155, 0.16));
 }
 
-.pgc-choice-path {
-  font-size: 11px;
-  color: var(--text-dim, #7f958c);
-  margin-left: auto;
-}
-
 .pgc-composer-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  background: var(--bg-panel, #172824);
+  gap: 4px;
+  padding: 12px 8px 6px;
   border: 1px solid var(--border, #30463e);
-  border-radius: 12px;
-  padding: 12px;
+  border-radius: 3px;
+  background: var(--bg-elev, #172824);
 }
 
 .pgc-first-login {
@@ -556,16 +754,36 @@
 }
 
 .pgc-composer-input {
-  width: 100%;
-  min-height: 84px;
+  field-sizing: content;
+  min-height: 28px;
+  max-height: 240px;
+  padding: 0 8px;
   border: 0;
   outline: none;
-  resize: vertical;
+  resize: none;
   background: transparent;
   color: var(--text, #e8f4f0);
   font: inherit;
-  font-size: 14px;
+  line-height: 24px;
 }
+
+.pgc-composer-card .pgc-start-attach,
+.pgc-composer-card .pgc-start-send {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text, #e8f4f0);
+}
+
+.pgc-composer-card .pgc-start-send {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--accent, #25c99b);
+  opacity: 0.45;
+}
+
+.pgc-composer-card:focus-within { border-color: var(--border-strong, #3f574e); }
+.pgc-composer-card .pgc-start-send.pgc-start-ready { opacity: 1; }
 
 .pgc-composer-footer {
   display: flex;
@@ -858,27 +1076,236 @@
   color: var(--err, #f4948c);
 }
 
+/* The look of upstream things/sheet-frame.module.css, as the frame's own panels have it. */
 .pgc-dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
-  background: rgba(0, 0, 0, 0.55);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  color: var(--text);
+  background: rgb(0 0 0 / 15%);
+  backdrop-filter: blur(4px);
+}
+
+/* Upstream commands/command-menu.module.css: a page of the command menu, near the top of the window. */
+.pgc-page-backdrop {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 3rem 1rem 1rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  color: var(--text);
+  background: rgb(0 0 0 / 15%);
+  text-align: start;
+}
+
+.pgc-page-backdrop::backdrop {
+  background: none;
+}
+
+.pgc-page {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(48rem, 100%);
+  max-height: min(30rem, 100%);
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 12%);
+}
+
+.pgc-page-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.pgc-page-crumbs {
+  display: flex;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.pgc-page-crumb {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 0.125rem 0 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.375rem;
+}
+
+.pgc-page-crumb > span:first-child {
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pgc-page-crumb .pgc-icon {
+  color: var(--text-muted);
+}
+
+.pgc-page-input {
+  flex: 1;
+  min-width: 4rem;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+
+.pgc-page-list {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.pgc-page-list h3 {
+  margin: 0;
+  padding: 0.25rem 0.75rem 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+}
+
+.pgc-page-list > p {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+}
+
+.pgc-page-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  box-sizing: border-box;
+  padding: 0 0.75rem;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.pgc-page-active {
+  background: var(--bg-active);
+}
+
+.pgc-page-row > .pgc-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.pgc-page-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pgc-page-hint {
+  flex: 1 0 4rem;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pgc-page-into {
+  margin-inline-start: auto;
+}
+
+@media (width < 48rem) {
+  .pgc-page-backdrop {
+    align-items: flex-end;
+    padding: var(--safe-top) 0 0;
+    background: rgb(0 0 0 / 30%);
+  }
+
+  .pgc-page {
+    width: 100%;
+    height: 90dvh;
+    max-height: 100%;
+    border: 0;
+    border-radius: 0.75rem 0.75rem 0 0;
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  }
+
+  /* A grip above, then the way here on a line of its own. */
+  .pgc-page-head {
+    position: relative;
+    flex-wrap: wrap;
+    padding-block: 1.25rem 0.5rem;
+  }
+
+  .pgc-page-head::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0.375rem;
+    inset-inline-start: calc(50% - 1.25rem);
+    width: 2.5rem;
+    height: 0.25rem;
+    border-radius: 0.125rem;
+    background: var(--border-strong);
+  }
+
+  .pgc-page-crumbs {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .pgc-page-row {
+    min-height: 3rem;
+  }
+}
+
+.pgc-dialog-backdrop::backdrop {
+  background: none;
 }
 
 .pgc-dialog {
-  width: min(440px, 95vw);
-  background: var(--bg-panel, #172824);
-  border: 1px solid var(--border, #30463e);
-  border-radius: 12px;
-  padding: 16px;
+  box-sizing: border-box;
+  width: min(40rem, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 1.75rem 1.9375rem;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  gap: 1rem;
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 12%);
 }
 
 .pgc-dialog-head {
@@ -890,20 +1317,107 @@
 
 .pgc-dialog-title {
   margin: 0;
-  font-size: 15px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.5rem;
+  line-height: 2rem;
   font-weight: 600;
 }
 
 .pgc-dialog-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+}
+
+.pgc-dialog-body > p {
+  margin: 0;
+}
+
+.pgc-dialog-line {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.375rem;
+}
+
+.pgc-dialog-line[hidden] {
+  display: none;
+}
+
+.pgc-dialog-line > span {
+  flex: none;
+  width: 5rem;
+}
+
+.pgc-dialog-line > :is(input, select) {
+  flex: 1;
+  min-width: 0;
+}
+
+.pgc-dialog-name {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.pgc-dialog .pgc-dialog-name > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.pgc-dialog-name > input::placeholder {
+  color: var(--text);
+  opacity: 1;
+}
+
+.pgc-dialog .pgc-dialog-line > :is(input:not([type="checkbox"]), select) {
+  border: 0;
+  background: none;
+  text-align: end;
+  text-align-last: end;
+  text-overflow: ellipsis;
+}
+
+.pgc-dialog-line > input[type="checkbox"] {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--accent);
+}
+
+.pgc-dialog-line.pgc-dialog-private > span {
+  flex: 1;
+  width: auto;
+}
+
+.pgc-dialog-private small {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.pgc-dialog-line > .pgc-dialog-choose {
+  width: auto;
+  margin-inline-end: -0.3125rem;
+  margin-inline-start: -0.75rem;
 }
 
 .pgc-dialog-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.pgc-dialog-missing {
+  margin-inline-end: auto;
 }
 
 .pgc-btn {
@@ -918,6 +1432,11 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+}
+
+.pgc-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .pgc-btn-primary {
@@ -980,44 +1499,382 @@
   font-size: 13px;
 }
 
+/* Upstream things/rows.module.css: one list of rows with a line under each, never a box. */
 .pgc-settings {
+  width: 100%;
   max-width: 640px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  margin: 0 auto;
 }
 
-.pgc-settings-head {
+/* The line under upstream's title bar; the rows scroll under it. */
+.pgc-inset-settings {
+  border-block-start: 1px solid var(--border, #30463e);
+}
+
+/* A row's page stands beside the list where both fit, and takes its place where they don't. */
+.pgc-inset-settings {
+  container-type: inline-size;
+}
+
+.pgc-set-split {
+  width: 100%;
+}
+
+.pgc-set-pane {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.pgc-set-pane[hidden],
+.pgc-set-open > .pgc-settings {
+  display: none;
+}
+
+.pgc-inset-settings:has(> .pgc-set-open) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pgc-set-open {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.pgc-set-open > .pgc-set-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  overflow-y: auto;
+  padding: 16px 16px 24px 12px;
+}
+
+@container (min-width: 40rem) {
+  .pgc-set-open > .pgc-settings {
+    display: block;
+    flex: 1.04 1 0;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    overflow-y: auto;
+    padding: 24px 24px 24px 16px;
+    border-inline-end: 1px solid var(--border, #30463e);
+  }
+}
+
+.pgc-set-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin-block-end: 12px;
+  padding: 0 6px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, #a0b5ac);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.pgc-set-crumb > .pgc-icon {
+  transform: rotate(180deg);
+}
+
+.pgc-set-crumb:hover {
+  color: var(--text, #e8f4f0);
+}
+
+.pgc-set-pane-body > .pgc-set-title {
+  padding-block-end: 16px;
+}
+
+.pgc-set-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 16px;
+  padding: 0 6px 4px;
 }
 
-.pgc-settings-title {
+.pgc-set-title > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.pgc-set-title h2,
+.pgc-set-title p {
   margin: 0;
-  font-size: 18px;
+  overflow-wrap: anywhere;
 }
 
+.pgc-set-title h2 {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.pgc-set-title p {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.pgc-set-title-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: var(--bg-hover, #1d342b);
+}
+
+.pgc-set-heading {
+  margin: 0;
+  padding: 40px 6px 8px;
+  color: var(--text-muted, #a0b5ac);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.pgc-set-list,
 .pgc-settings-list {
+  border-block-start: 1px solid var(--border, #30463e);
+}
+
+.pgc-set-row,
+.pgc-settings-row {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 41px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-block-end: 1px solid var(--border, #30463e);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text, #e8f4f0);
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  text-align: start;
+  box-sizing: border-box;
+}
+
+button.pgc-set-row {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.pgc-set-row:hover {
+    background: var(--bg-hover, #1d342b);
+  }
+}
+
+.pgc-set-row[aria-current],
+.pgc-set-unfolded {
+  background: var(--bg-hover, #1d342b);
+}
+
+.pgc-set-unfolded .pgc-set-end > .pgc-icon {
+  transform: rotate(180deg);
+}
+
+.pgc-set-inner {
+  padding-inline-start: 20px;
+}
+
+.pgc-set-line {
+  position: relative;
+  display: flex;
+}
+
+.pgc-set-line > .pgc-set-row {
+  padding-inline-end: 48px;
+}
+
+.pgc-set-line > .pgc-set-more {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block-start: 4px;
+  width: 32px;
+  height: 32px;
+  color: var(--text, #e8f4f0);
+}
+
+.pgc-set-more svg {
+  stroke-width: 3;
+}
+
+.pgc-set-switch {
+  flex: none;
+  appearance: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--text-muted, #a0b5ac);
+  cursor: pointer;
+}
+
+.pgc-set-switch::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bg, #101b18);
+}
+
+.pgc-set-switch:checked {
+  background: var(--accent, #25c99b);
+}
+
+.pgc-set-switch:checked::after {
+  inset-inline-start: 16px;
+}
+
+.pgc-set-switch:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent, #25c99b) 55%, transparent);
+}
+
+.pgc-set-share {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 24px 8px;
+}
+
+.pgc-set-share > h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.pgc-set-share > .pgc-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 2px;
+  font-size: 16px;
+}
+
+.pgc-set-share > .pgc-btn[hidden] {
+  display: none;
+}
+
+.pgc-set-share > .pgc-btn:not(.pgc-btn-primary) {
+  border: 1px solid var(--accent, #25c99b);
+  background: transparent;
+  color: var(--accent, #25c99b);
+}
+
+.pgc-set-share + .pgc-set-list {
+  border-block-start: 0;
+}
+
+.pgc-set-row > .pgc-icon {
+  flex: none;
+  color: var(--text-muted, #a0b5ac);
+}
+
+.pgc-set-action,
+.pgc-set-action > .pgc-icon {
+  color: var(--accent, #25c99b);
+}
+
+.pgc-set-label {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pgc-set-end {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--text-muted, #a0b5ac);
+  font-size: 14px;
+}
+
+.pgc-set-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pgc-set-initial {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-inline: -4px;
+  border-radius: 50%;
+  background: var(--bg-hover, #1d342b);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pgc-set-note {
+  margin: 0;
+  padding: 8px 6px;
+  color: var(--text-muted, #a0b5ac);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
 }
 
 .pgc-settings-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  background: var(--bg-panel, #172824);
-  border: 1px solid var(--border, #30463e);
-  border-radius: 10px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding-block: 4px;
 }
 
-.pgc-settings-toggle {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
+.pgc-settings-row .pgc-settings-label {
+  flex: 1;
+}
+
+.pgc-settings-row .pgc-select {
+  width: auto;
+  max-width: 60%;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, #a0b5ac);
+  font-size: 14px;
+  text-align-last: right;
+}
+
+.pgc-set-title + .pgc-settings-row {
+  margin-block-start: 16px;
+  border-block-start: 1px solid var(--border, #30463e);
+}
+
+.pgc-settings-status:empty {
+  display: none;
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  .pgc-set-row,
+  .pgc-settings-row {
+    min-height: 49px;
+  }
 }
 
 .pgc-settings-controls {
@@ -1025,10 +1882,6 @@
   gap: 8px;
 }
 
-.pgc-settings-label {
-  font-size: 13px;
-  font-weight: 500;
-}
 
 .pgc-badge {
   font-size: 11px;
@@ -1117,49 +1970,9 @@
   padding: 10px;
 }
 
-/* Rail foot upgrades, compact top triggers, and search filter */
-.pgc-rail-foot {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.pgc-rail-foot-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.pgc-rail-foot-row-compact {
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pgc-rail-foot-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.pgc-rail-foot-actions-compact {
-  flex-direction: column;
-}
-
-.pgc-rail-new-wrap {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-  position: relative;
-}
-
+/* The rail's New row, the collapsed rail's top and the Archive. */
 .pgc-new-action {
   flex: 1;
-  min-width: 0;
 }
 
 .pgc-new-menu {
@@ -1171,23 +1984,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  flex: none;
   padding: 8px 0;
 }
 
 .pgc-compact-action {
-  width: 34px;
-  height: 34px;
-}
-
-.pgc-rail-filter {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.pgc-search-row[aria-pressed="true"] {
-  background: var(--accent-soft, rgba(37, 201, 155, 0.16));
-  color: var(--text, #e8f4f0);
+  width: 24px;
+  height: 24px;
 }
 
 /* Archived row click-to-restore */
@@ -1212,17 +2016,6 @@
 }
 
 /* Inbox rail trigger and badge */
-.pgc-inbox-row {
-  width: 100%;
-  justify-content: flex-start;
-}
-
-.pgc-inbox-row[aria-pressed="true"],
-.pgc-inbox-btn-compact[aria-pressed="true"] {
-  background: var(--accent-soft, rgba(37, 201, 155, 0.16));
-  color: var(--accent, #25c99b);
-}
-
 .pgc-inbox-glyph {
   position: relative;
   display: inline-flex;
@@ -1238,20 +2031,6 @@
   height: 7px;
   border-radius: 999px;
   background: var(--accent, #25c99b);
-}
-
-.pgc-inbox-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--accent-soft, rgba(37, 201, 155, 0.16));
-  color: var(--accent, #25c99b);
-  font-size: 11px;
-  font-weight: 600;
 }
 
 /* Inbox split / drawer view */
@@ -1514,4 +2293,70 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* Touch screens: every control is at least 44px high, and fields are 16px so a phone does not zoom into them. */
+@media (pointer: coarse) {
+  .pgc-btn,
+  .pgc-set-crumb,
+  .pgc-icon-btn,
+  .pgc-menu-item,
+  .pgc-input,
+  .pgc-select,
+  .pgc-fold-button,
+  .pgc-pane-tab-btn,
+  .pgc-chip-tab,
+  .pgc-chip-remove,
+  .pgc-pane-tab-close {
+    min-height: 44px;
+  }
+
+  .pgc-icon-btn,
+  .pgc-chip-remove,
+  .pgc-pane-tab-close {
+    min-width: 44px;
+  }
+
+  .pgc-input,
+  .pgc-select,
+  .pgc-model-select,
+  .pgc-inline-title,
+  .pgc-composer-input {
+    font-size: 16px;
+  }
+}
+
+/* A finger's target around upstream's rows: the box and the sentence stay as tall as theirs. */
+@media (width < 48rem), (pointer: coarse) {
+  .pgc-composer-card .pgc-start-send,
+  .pgc-composer-card .pgc-start-attach {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pgc-start-composer .pgc-composer-input {
+    margin-block: -10px;
+    padding-block: 10px;
+  }
+
+  .pgc-composer-footer {
+    margin: -2px -9px -6px;
+  }
+
+  .pgc-start-places .pgc-where-trigger,
+  .pgc-start-model-button {
+    margin-block: -12px;
+  }
+
+  .roam-view .pgc-inset-start {
+    padding-inline: 12px;
+  }
+
+  .pgc-start-model {
+    padding-inline: 2px;
+  }
+
+  .pgc-start-model-button .pgc-muted {
+    display: none;
+  }
 }

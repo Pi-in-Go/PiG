@@ -72,7 +72,7 @@ var extrasPlugins = []CoreP4PluginSpec{
 	},
 }
 
-// ExtrasPlugins returns the additive Piggy UX Chord plugin specifications in stable order.
+// ExtrasPlugins returns the additive PiG Roam UX Chord plugin specifications in stable order.
 func ExtrasPlugins() []CoreP4PluginSpec {
 	out := make([]CoreP4PluginSpec, len(extrasPlugins))
 	copy(out, extrasPlugins)
@@ -88,7 +88,7 @@ func ExtrasPluginNames() []string {
 	return names
 }
 
-// SeedExtrasPlugins writes the additive Piggy Chord plugins under root/<id>/.
+// SeedExtrasPlugins writes the additive PiG Roam Chord plugins under root/<id>/.
 // Built-in plugin source files are updated in place via writeFileIfChanged while
 // preserving any extra files in the directory.
 func SeedExtrasPlugins(root string) error {
@@ -146,9 +146,9 @@ export default defineFacet((host) => {
 `
 
 const extraGitWorkbenchWebTS = `import { defineFacet, getShell } from "@pig-roam/app/v1/web";
-import type { PiggyShell } from "@pig-roam/app/v1/web";
+import type { PiGRoamShell } from "@pig-roam/app/v1/web";
 
-function mountGitDiffTab(body: HTMLElement, sh: PiggyShell, cwd: string): () => void {
+function mountGitDiffTab(body: HTMLElement, sh: PiGRoamShell, cwd: string): () => void {
 	let disposed = false;
 	const fetchJSON = async (path: string, opts?: RequestInit) => {
 		if (sh && typeof sh.apiFetch === "function") return sh.apiFetch(path, opts);
@@ -1401,6 +1401,8 @@ export default defineFacet(() => {
 		}
 	};
 	const onOpenPalette = () => {
+		// The frame opens its own menu. It can't stop this listener: one on the window runs in the order it was added.
+		if (document.querySelector(".roam-frame")) return;
 		openCmdKOverlay();
 	};
 	window.addEventListener("keydown", onKeyDown);
@@ -1624,6 +1626,8 @@ export default defineFacet(() => {
 		},
 	});
 	const onOpenShortcuts = () => {
+		// As for the menu: the frame opens its own list.
+		if (document.querySelector(".roam-frame")) return;
 		openShortcutsModal();
 	};
 	const onKeyDown = (ev: KeyboardEvent) => {

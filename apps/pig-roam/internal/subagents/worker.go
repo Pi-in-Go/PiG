@@ -95,33 +95,45 @@ func (w *SubagentWorker) FollowSettings(ctx context.Context, open OpenHarness, n
 	if open == nil || open.Closing() || now == nil || !now.Known {
 		return nil
 	}
-	var toStop []harness.ConversationKey
-
 	w.mu.Lock()
-	for key, own := range now.Conversations {
-		if !own.Archived {
+	for key := range w.stopped {
+		if !now.Conversations[key].Archived {
 			delete(w.stopped, key)
-			continue
 		}
-		if w.stopped[key] {
-			continue
-		}
-		w.stopped[key] = true
-		toStop = append(toStop, key)
 	}
 	w.mu.Unlock()
 
-	for _, key := range toStop {
+	for key, own := range now.Conversations {
+		if !own.Archived || open.Closing() {
+			continue
+		}
 		id, err := harness.ConversationIDOf(key)
 		if err != nil {
 			continue
 		}
-		live, err := durable.Snapshot(ctx, open.Durable(), durableharness.LiveDoc, id)
-		if err != nil {
-			return err
+		w.mu.Lock()
+		if w.stopped[key] {
+			w.mu.Unlock()
+			continue
 		}
-		if live != nil && live.Run != nil {
-			if err := w.stopConversation(ctx, open, key); err != nil {
+		w.stopped[key] = true
+		w.mu.Unlock()
+
+		live, err := durable.Snapshot(ctx, open.Durable(), durableharness.LiveDoc, id)
+		// A restore may have arrived during this snapshot or a preceding stop.
+		archived := true
+		if w.sources.Settings != nil {
+			latest := w.sources.Settings.Value()
+			archived = latest != nil && latest.Known && latest.Conversations[key].Archived
+		}
+		if err == nil && archived && !open.Closing() && live != nil && live.Run != nil {
+			err = w.stopConversation(ctx, open, key)
+		}
+		if err != nil || !archived {
+			w.mu.Lock()
+			delete(w.stopped, key)
+			w.mu.Unlock()
+			if err != nil && !open.Closing() {
 				return err
 			}
 		}
@@ -141,17 +153,19 @@ func (w *SubagentWorker) OnHarnessOpen(ctx context.Context, open OpenHarness) er
 	w.mu.Unlock()
 
 	if w.sources.Settings != nil {
-		if err := w.FollowSettings(ctx, open, w.sources.Settings.Value()); err != nil {
-			return err
-		}
 		known, err := WaitUntil(ctx, w.sources.Settings, func(now *SettingsState) bool {
 			return now != nil && (now.Known || now.Ended)
 		})
 		if err != nil {
 			return err
 		}
-		if known != nil && known.Known {
-			return EndOrphans(ctx, open.Durable(), known)
+		if known != nil && known.Known && !open.Closing() {
+			if err := w.FollowSettings(ctx, open, known); err != nil {
+				return err
+			}
+			if !open.Closing() {
+				return EndOrphans(ctx, open.Durable(), known)
+			}
 		}
 	}
 	return nil

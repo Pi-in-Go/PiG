@@ -9,59 +9,31 @@ import { authMessages, loginImportMessages, preferencesMessages, providerMessage
 import { createPreferenceViewsRegistry, renderPreferencesPanel } from "./preferences.ts";
 import { renderProvidersSuitePanel } from "./provider_settings.ts";
 import { renderMySignInsPanel } from "./sign_in_form.ts";
-import { btn, el, ensureStylesheet, PLUGIN_ID, replaceAll, type ShellLike } from "./types.ts";
+import { el, ensureStylesheet, PLUGIN_ID, replaceAll, type ShellLike } from "./types.ts";
 
 export { LOGIN_IMPORT_CONTRACT };
 
-function renderHub(container: HTMLElement, shell: ShellLike, registry: ReturnType<typeof createPreferenceViewsRegistry>): () => void {
-  const api = createAuthProvidersApi(shell);
+/** What a page that shows the providers asks for: one of them alone, what can be done to it, or what can be added. */
+interface HubContext {
+  readonly provider?: string;
+  readonly alone?: boolean;
+  readonly add?: boolean;
+  readonly act?: "rename" | "delete";
+  readonly onChanged?: () => void;
+  readonly onMade?: (made: { readonly id: string; readonly name: string }) => void;
+}
+
+function renderHub(container: HTMLElement, shell: ShellLike, ctx: HubContext = {}): () => void {
   const wrap = el("div", "gap-hub");
-  const tabs = el("div", "gap-tabs");
-  const body = el("div", "gap-hub-body");
-
-  let active: "providers" | "auth" | "import" | "preferences" = "providers";
-  let bodyDispose: (() => void) | null = null;
-
-  const paint = () => {
-    bodyDispose?.();
-    bodyDispose = null;
-
-    const makeTab = (id: typeof active, label: string) => {
-      const b = btn(label, active === id ? "gap-tab gap-tab-active" : "gap-tab", () => {
-        active = id;
-        paint();
-      });
-      b.setAttribute("data-gap-tab", id);
-      return b;
-    };
-
-    replaceAll(
-      tabs,
-      makeTab("providers", providerMessages.plugin),
-      makeTab("auth", authMessages.signInsTitle),
-      makeTab("import", loginImportMessages.plugin),
-      makeTab("preferences", preferencesMessages.plugin),
-    );
-
-    if (active === "providers") {
-      bodyDispose = renderProvidersSuitePanel(body, api);
-    } else if (active === "auth") {
-      bodyDispose = renderMySignInsPanel(body, api);
-    } else if (active === "import") {
-      bodyDispose = renderImportLoginsCard(body, { api });
-    } else {
-      bodyDispose = renderPreferencesPanel(body, api, registry);
-    }
-  };
-
-  wrap.append(tabs, body);
   replaceAll(container, wrap);
-  paint();
-
-  return () => {
-    bodyDispose?.();
-    bodyDispose = null;
-  };
+  return renderProvidersSuitePanel(wrap, createAuthProvidersApi(shell), {
+    initialProvider: ctx.provider,
+    alone: ctx.alone,
+    add: ctx.add,
+    act: ctx.act,
+    onChanged: ctx.onChanged,
+    onMade: ctx.onMade,
+  });
 }
 
 export default defineFacet((host: FacetHost) => {
@@ -77,7 +49,7 @@ export default defineFacet((host: FacetHost) => {
       label: "Auth & Providers",
       order: 52,
       render(container, ctx) {
-        return renderHub(container, (ctx?.shell ?? shell) as ShellLike, preferenceViews);
+        return renderHub(container, (ctx?.shell ?? shell) as ShellLike);
       },
     }),
   );
@@ -86,10 +58,10 @@ export default defineFacet((host: FacetHost) => {
     host.registerView({
       id: "gui-auth-providers-hub",
       slot: "inspector",
-      title: "Auth & Providers",
+      title: providerMessages.plugin,
       order: 52,
       render(container, ctx) {
-        return renderHub(container, (ctx?.shell ?? shell) as ShellLike, preferenceViews);
+        return renderHub(container, (ctx?.shell ?? shell) as ShellLike, ctx as HubContext | undefined);
       },
     }),
   );
@@ -160,7 +132,12 @@ export default defineFacet((host: FacetHost) => {
       title: preferencesMessages.plugin,
       order: 56,
       render(container, ctx) {
-        return renderPreferencesPanel(container, createAuthProvidersApi((ctx?.shell ?? shell) as ShellLike), preferenceViews);
+        return renderPreferencesPanel(container, createAuthProvidersApi((ctx?.shell ?? shell) as ShellLike), preferenceViews, (id, el) => {
+          const view = host.shell.getViews().find((each) => each.id === id);
+          if (!view) return undefined;
+          const dispose = view.render(el, { shell: host.shell, state: host.shell.getState(), slot: view.slot, pluginName: view.pluginName });
+          return () => dispose?.();
+        });
       },
     }),
   );

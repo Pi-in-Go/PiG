@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/sessions"
 )
@@ -36,7 +35,7 @@ func (s *Server) handleSessionsDefaults(w http.ResponseWriter, r *http.Request) 
 			writeThingsError(w, err)
 			return
 		}
-		models := fleet.DiscoverModels(s.cfg.BinDirs...)
+		models := s.discoverModels()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":        true,
 			"workspace": snap.Workspace,

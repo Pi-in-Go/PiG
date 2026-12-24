@@ -1,16 +1,15 @@
 // Port of upstream apps/p4/plugins/terminals/terminals-pane.tsx.
 // Multi-tab Terminals pane wired onto PiG Roam's server-side terminal APIs:
 // - GET/POST/DELETE /api/terminals (via shell.listTerminals / openTerminal / closeTerminal)
-// - GET /api/p4/terminals/state (libghostty-vt JSON cell stream snapshot + engine metadata)
-// - POST /api/p4/terminals/keys (server-side Ghostty key encoding)
+// - The ticketed format=cells socket owns the live VT, including key and paste encoding.
 // Supports route fragments (#~side/pi.terminals.pane/<id>), desktop list vs narrow switcher,
 // unseen markers, remote-disabled states, and busy-process kill confirmation.
 
-import { clearEl, el, isNarrowViewport, setBoolAttr } from "./dom-utils.ts";
+import { clearEl, el, followNarrowViewport, isNarrowViewport, isWithin, setBoolAttr } from "./dom-utils.ts";
 import { createEmptyPane } from "./empty-pane.ts";
 import { MESSAGES } from "./messages.ts";
-import { createTerminalFooter } from "./terminal-footer.ts";
-import { createTerminalList } from "./terminal-list.ts";
+import { createOpensFooter, createTerminalFooter } from "./terminal-footer.ts";
+import { createTerminalList, updateTerminalList } from "./terminal-list.ts";
 import { computeUnseenSet, TerminalNameCache } from "./terminal-mark.ts";
 import { createTerminalSwitcher } from "./terminal-switcher.ts";
 import { createTerminalView, type TerminalViewHandle } from "./terminal-view.ts";
@@ -23,24 +22,12 @@ import type {
   TerminalFrame,
   TerminalRow,
   TerminalScreenSnapshot,
-  TerminalStateAPIResponse,
+  TerminalFrameRow,
   WhereState,
 } from "./types.ts";
 
 export const TERMINALS_PANE_ID = "pi.terminals.pane";
 const ROUTE_PREFIX = `#~side/${TERMINALS_PANE_ID}`;
-
-export function decodeHexBytes(hexStr: string): Uint8Array {
-  const clean = String(hexStr || "").trim();
-  if (!clean || clean.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(clean)) {
-    return new Uint8Array(0);
-  }
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < clean.length; i += 2) {
-    out[i / 2] = parseInt(clean.slice(i, i + 2), 16);
-  }
-  return out;
-}
 
 export function parseTerminalRoute(hash: string): string | null {
   if (hash === ROUTE_PREFIX) return "";
@@ -53,6 +40,8 @@ export type TerminalsShellAdapter = {
   getState: () => { cwd?: string; theme?: string; activeSession?: { cwd?: string } };
   listTerminals: () => Promise<{
     supported: boolean;
+    /** The home folder of the computer the app runs on. */
+    home?: string;
     reason?: string;
     terminals: Array<{
       id: string;
@@ -78,8 +67,36 @@ export type TerminalsShellAdapter = {
   }>;
   closeTerminal: (id: string) => Promise<void>;
   resizeTerminal: (id: string, cols: number, rows: number) => Promise<void>;
-  apiFetch: <T = any>(path: string, opts?: RequestInit) => Promise<T>;
+  apiFetch: <T = unknown>(path: string, opts?: RequestInit) => Promise<T>;
 };
+
+/** Closes terminal `id`; one that is gone already is closed. */
+export async function closeIfLive(shell: Pick<TerminalsShellAdapter, "closeTerminal">, id: string): Promise<void> {
+  try {
+    await shell.closeTerminal(id);
+  } catch (err) {
+    if (!(err && typeof err === "object" && "status" in err && err.status === 404)) throw err;
+  }
+}
+
+// What a render builds again, and so must find its focus and its open menu again.
+const MENU_TRIGGERS = ["data-terminals-switcher", "data-terminals-new-on", "data-terminals-elsewhere"];
+const SINGLE = [...MENU_TRIGGERS, "data-terminals-new", "data-terminals-retry", "data-terminals-again"];
+const KEYED = ["data-terminals-kill", "data-terminals-new-at", "data-terminals-item"];
+
+function selectorOf(node: Element): string | undefined {
+  const single = SINGLE.find((name) => node.hasAttribute(name));
+  if (single) return `[${single}]`;
+  const keyed = KEYED.find((name) => node.hasAttribute(name));
+  return keyed && `[${keyed}="${node.getAttribute(keyed)}"]`;
+}
+
+function inHidden(root: HTMLElement, node: HTMLElement): boolean {
+  for (let at: HTMLElement | null = node; at && at !== root; at = at.parentNode as HTMLElement | null) {
+    if (at.hidden) return true;
+  }
+  return false;
+}
 
 export type TerminalsPaneOptions = {
   readonly shell: TerminalsShellAdapter;
@@ -114,22 +131,41 @@ function shownOf(rows: readonly TerminalRow[], wanted: string | undefined): Term
 export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHandle {
   const { shell } = opts;
   const root = el("section", "pgt-pane", { "data-terminals-pane": "" });
+  // Keep the screen mounted while the list, connection state or title changes.
+  // Detaching the textarea cancels IME composition and text selection.
+  const switcher = el("div", "pgt-slot");
+  const work = el("div", "pgt-work");
+  const main = el("div", "pgt-main");
+  const errors = el("div", "pgt-slot");
+  const body = el("div", "pgt-body");
+  const list = el("div", "pgt-slot");
+  const footer = el("div", "pgt-slot");
+  const modal = el("div", "pgt-slot");
+  main.append(errors, body);
+  work.append(main, list);
+  root.append(switcher, work, footer, modal);
   const nameCache = new TerminalNameCache();
   const seenSeq = new Map<string, number>();
   const seenEnded = new Set<string>();
   const screenMeta = new Map<string, TerminalScreenSnapshot>();
-  const frames = new Map<string, TerminalFrame>();
+  const frames = new Map<string, { latest: TerminalFrame; lines: Map<number, TerminalFrameRow> }>();
   const sockets = new Map<string, WebSocket>();
 
   let rows: TerminalRow[] = [];
   let seqCounter = 0;
   let wantedId: string | undefined = opts.initialTerminalId;
   let where: WhereState = { kind: "loading" };
-  let engine = "libghostty-vt";
+  let home: string | undefined;
+  const engine = "libghostty-vt";
   let pending = false;
   let errorText: string | undefined;
   let busy: BusyPrompt | null = null;
-  let connection: ConnectionState = "connecting";
+  let askedBusy: BusyPrompt | null = null; // the question on the page
+  let listNav: HTMLElement | null = null;
+  let lostFocus: string | undefined; // what had the focus before a render took it away
+  let refreshAgain = false; // an action overtook a refresh: its list is still to be loaded
+  let revision = 0;
+  let loading = 0; // the revision of the latest list asked for
   let activeView: TerminalViewHandle | null = null;
   let activeViewId: string | undefined;
   let disposed = false;
@@ -169,39 +205,20 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
     };
   }
 
-  const encodedPayloads: Uint8Array[] = [];
-
-  async function sendKeyEncode(keys: readonly string[], paste?: string): Promise<Uint8Array[]> {
-    const activeWS = activeViewId ? sockets.get(activeViewId) : undefined;
-    // Live cellStream WebSockets already encode {type:"key"} / {type:"paste"} directly via onSend.
-    if (activeWS && activeWS.readyState === 1) {
-      return [];
-    }
-    try {
-      const res = await shell.apiFetch<{ keys?: Array<{ hex?: string }>; pasteHex?: string }>("/api/p4/terminals/keys", {
-        method: "POST",
-        body: JSON.stringify({ keys, paste, cols: 80, rows: 24 }),
-      });
-      const out: Uint8Array[] = [];
-      if (Array.isArray(res?.keys)) {
-        for (const item of res.keys) {
-          const bytes = decodeHexBytes(item?.hex || "");
-          if (bytes.length > 0) out.push(bytes);
-        }
-      }
-      if (res?.pasteHex) {
-        const bytes = decodeHexBytes(res.pasteHex);
-        if (bytes.length > 0) out.push(bytes);
-      }
-      encodedPayloads.push(...out);
-      if (encodedPayloads.length > 64) {
-        encodedPayloads.splice(0, encodedPayloads.length - 64);
-      }
-      return out;
-    } catch {
-      return [];
-    }
+  const systemLight = globalThis.matchMedia?.("(prefers-color-scheme: light)");
+  function theme() {
+    const choice = document.documentElement.dataset.theme || shell.getState().theme;
+    const scheme = choice === "light" || choice === "dark" ? choice : systemLight?.matches ? "light" : "dark";
+    return { type: "theme", scheme };
   }
+  function syncTheme(): void {
+    const message = theme();
+    for (const id of sockets.keys()) sendToSocket(id, message);
+  }
+  const observer = typeof MutationObserver === "function" ? new MutationObserver(syncTheme) : null;
+  observer?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  systemLight?.addEventListener?.("change", syncTheme);
+  const stopFollowing = followNarrowViewport(() => { if (!disposed) render(); });
 
   function sendToSocket(terminalId: string, msg: Record<string, unknown>): void {
     const ws = sockets.get(terminalId);
@@ -214,32 +231,30 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
     if (typeof globalThis.WebSocket !== "function" || !wsUrl) return;
     try {
       const url = new URL(wsUrl, typeof location !== "undefined" ? location.href : "http://localhost");
+      if (url.protocol === "http:") url.protocol = "ws:";
+      if (url.protocol === "https:") url.protocol = "wss:";
       url.searchParams.set("format", "cells");
       const ws = new WebSocket(url.toString());
       sockets.set(terminalId, ws);
       ws.onopen = () => {
-        if (activeViewId === terminalId) {
-          connection = "connected";
-          activeView?.setConnectionState("connected");
-          render();
-        }
+        if (sockets.get(terminalId) !== ws) return;
+        sendToSocket(terminalId, theme());
+        if (activeViewId === terminalId) render();
       };
       ws.onmessage = (ev) => {
+        if (sockets.get(terminalId) !== ws) return;
+        let frame: TerminalFrame;
         try {
-          const frame = JSON.parse(String(ev.data)) as TerminalFrame;
-          ingestFrame(terminalId, frame);
+          frame = JSON.parse(String(ev.data));
         } catch {
-          // Ignore malformed frame payloads.
+          return;
         }
-      };
-      ws.onerror = () => {
-        if (activeViewId === terminalId) {
-          connection = "disconnected";
-          activeView?.setConnectionState("disconnected");
-        }
+        ingestFrame(terminalId, frame);
       };
       ws.onclose = () => {
+        if (sockets.get(terminalId) !== ws) return;
         sockets.delete(terminalId);
+        revision++;
         rows = rows.map((r) =>
           r.terminal === terminalId ? { ...r, run: { kind: "ended", exitCode: null } } : r,
         );
@@ -251,32 +266,11 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
           seq: (meta?.seq ?? 0) + 1,
           ended: true,
         });
-        if (activeViewId === terminalId) {
-          connection = "disconnected";
-          activeView?.setRun({ kind: "ended", exitCode: null });
-        }
+        if (activeViewId === terminalId) activeView?.setRun({ kind: "ended", exitCode: null });
         render();
       };
-    } catch {
-      // Headless or restricted environments may not permit WebSocket construction.
-    }
-  }
-
-  async function fetchSnapshot(sample?: string): Promise<void> {
-    try {
-      const state = shell.getState();
-      const scheme = state.theme === "light" ? "light" : "dark";
-      const qs = sample
-        ? `?cols=80&rows=24&scheme=${scheme}&sample=${encodeURIComponent(sample)}`
-        : `?cols=80&rows=24&scheme=${scheme}`;
-      const res = await shell.apiFetch<TerminalStateAPIResponse>(`/api/p4/terminals/state${qs}`);
-      if (res?.engine) engine = res.engine;
-      const shown = shownOf(rows, wantedId);
-      if (shown && res?.frame && !frames.has(shown.terminal)) {
-        frames.set(shown.terminal, res.frame);
-      }
-    } catch {
-      // Fallback gracefully when VT state probe is unavailable.
+    } catch (err) {
+      errorText = String(err);
     }
   }
 
@@ -290,42 +284,48 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
       );
       if (res?.kind === "busy") return { kind: "busy", program: res.program };
       return { kind: "ended" };
-    } catch (err: any) {
-      const msg = String(err?.message || err || "");
-      const status = typeof err?.status === "number" ? err.status : 0;
-      if (status === 409 || /409|busy/i.test(msg)) {
-        const program = err?.body?.program ?? err?.data?.program;
-        return { kind: "busy", program: typeof program === "string" ? program : undefined };
+    } catch (err) {
+      if (err && typeof err === "object" && "status" in err) {
+        if (err.status === 409) return { kind: "busy" };
+        if (err.status === 404) return { kind: "ended" };
       }
-      if (status === 404 || /404|not found/i.test(msg)) return { kind: "ended" };
-      return { kind: "idle" };
+      throw err;
     }
   }
 
   async function runAction(fn: () => Promise<void>): Promise<void> {
     if (pending || disposed) return;
     pending = true;
+    revision++;
     errorText = undefined;
     render();
     try {
       await fn();
-    } catch (err: any) {
-      errorText = String(err?.message || err || "Terminal unavailable");
+    } catch (err) {
+      errorText = err instanceof Error ? err.message : String(err || "Terminal unavailable");
     } finally {
       pending = false;
       render();
+      if (refreshAgain) void load(true);
     }
   }
 
   async function openNew(at: OpenAt = { kind: "session" }): Promise<void> {
-    const cwd = where.kind === "somewhere" ? where.cwd : shell.getState().cwd || "";
-    if (!cwd && at.kind === "session") {
+    if (at.kind === "machine" || where.kind === "disabled") {
+      errorText = where.kind === "disabled" ? where.reason : MESSAGES.remoteDisabled;
+      render();
+      return;
+    }
+    const state = shell.getState();
+    const cwd = state.activeSession?.cwd || state.cwd || "";
+    if (!cwd) {
       errorText = MESSAGES.nowhere;
       render();
       return;
     }
     await runAction(async () => {
       const opened = await shell.openTerminal({ cwd, cols: 80, rows: 24 });
+      if (disposed) return shell.closeTerminal(opened.id);
       const row = toRow(
         opened.terminal ?? {
           id: opened.id,
@@ -336,25 +336,26 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
       );
       rows = [...rows.filter((r) => r.terminal !== row.terminal), row];
       wantedId = row.terminal;
-      connection = "connecting";
       attachSocket(row.terminal, opened.wsUrl);
-      await fetchSnapshot();
       opts.onRouteChange?.(row.terminal);
     });
   }
 
-  async function closeTerminalConfirmed(row: TerminalRow): Promise<void> {
-    const ws = sockets.get(row.terminal);
-    if (ws) {
-      ws.close();
-      sockets.delete(row.terminal);
-    }
-    if (row.run.kind === "running") {
-      await shell.closeTerminal(row.terminal);
-    }
+  function forget(id: string): void {
+    const ws = sockets.get(id);
+    sockets.delete(id);
+    ws?.close();
+    frames.delete(id);
+    screenMeta.delete(id);
+    seenSeq.delete(id);
+    seenEnded.delete(id);
+  }
+
+  async function closeTerminalConfirmed(row: TerminalRow, alreadyClosed = false): Promise<void> {
+    // Closing the socket also kills its PTY. Never do that before DELETE succeeds.
+    if (!alreadyClosed && row.run.kind === "running") await closeIfLive(shell, row.terminal);
+    forget(row.terminal);
     rows = rows.filter((r) => r.terminal !== row.terminal);
-    frames.delete(row.terminal);
-    screenMeta.delete(row.terminal);
     if (wantedId === row.terminal) {
       const next = shownOf(rows, undefined);
       wantedId = next?.terminal;
@@ -374,27 +375,21 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
         busy = { row, program: result.program ?? "" };
         return;
       }
-      if (result.kind === "ended") {
-        rows = rows.filter((r) => r.terminal !== row.terminal);
-        if (wantedId === row.terminal) wantedId = shownOf(rows, undefined)?.terminal;
-        return;
-      }
-      await closeTerminalConfirmed(row);
+      await closeTerminalConfirmed(row, result.kind === "ended");
     });
   }
 
   function startAgain(row: TerminalRow): void {
     void runAction(async () => {
       const opened = await shell.openTerminal({ cwd: row.cwd, cols: row.cols, rows: row.rows });
+      if (disposed) return shell.closeTerminal(opened.id);
       const next = toRow(
         opened.terminal ?? { id: opened.id, cwd: row.cwd, cols: row.cols, rows: row.rows },
       );
       rows = rows.map((r) => (r.terminal === row.terminal ? next : r));
-      frames.delete(row.terminal);
+      forget(row.terminal);
       wantedId = next.terminal;
-      connection = "connecting";
       attachSocket(next.terminal, opened.wsUrl);
-      await fetchSnapshot();
       opts.onRouteChange?.(next.terminal);
     });
   }
@@ -407,55 +402,92 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
   }
 
   function ingestFrame(terminalId: string, frame: TerminalFrame): void {
-    frames.set(terminalId, frame);
+    if (disposed) return;
+    // A delta can contain no rows at all. Keep the latest version of each
+    // row so returning to a background terminal restores the whole viewport.
+    let cache = frames.get(terminalId);
+    if (!cache) {
+      cache = { latest: frame, lines: new Map() };
+      frames.set(terminalId, cache);
+    } else if (frame.Dirty === "full" || cache.latest.Rows !== frame.Rows || cache.latest.Cols !== frame.Cols) {
+      cache.lines.clear();
+    }
+    cache.latest = frame;
+    for (const row of frame.Changed ?? []) cache.lines.set(row.Y, row);
     const meta = screenMeta.get(terminalId);
-    screenMeta.set(terminalId, {
-      terminal: terminalId,
-      title: meta?.title ?? "",
-      reachable: true,
-      seq: (meta?.seq ?? 0) + 1,
-    });
+    const title = frame.Title || meta?.title || "";
+    const seq = (meta?.seq ?? 0) + 1;
+    screenMeta.set(terminalId, { terminal: terminalId, title, reachable: true, seq });
     if (activeViewId === terminalId && activeView) {
       activeView.drawFrame(frame);
-    } else {
+      seenSeq.set(terminalId, seq);
+    } else if ((meta?.seq ?? 0) === (seenSeq.get(terminalId) ?? 0)) {
       render();
+      return;
     }
+    if (title !== (meta?.title ?? "")) render();
   }
 
   async function refresh(): Promise<void> {
+    await load(false);
+  }
+
+  async function load(keepError: boolean): Promise<void> {
     if (disposed) return;
+    if (pending) {
+      refreshAgain = true;
+      return;
+    }
+    refreshAgain = false;
+    const request = ++revision;
+    loading = request;
     const state = shell.getState();
     const cwd = state.activeSession?.cwd || state.cwd || "";
     try {
       const listed = await shell.listTerminals();
-      if (disposed) return;
-      errorText = undefined;
+      if (overtaken(request)) return;
+      if (!keepError) errorText = undefined;
+      home = listed.home;
       if (!listed.supported) {
         where = {
           kind: "disabled",
           reason: listed.reason || MESSAGES.remoteDisabled,
         };
-        rows = [];
+        if (sockets.size) errorText = where.reason;
+        rows = rows.filter((row) => sockets.has(row.terminal));
         render();
         return;
       }
       where = cwd ? { kind: "somewhere", cwd } : { kind: "nowhere" };
-      rows = listed.terminals.map(toRow);
-      if (!wantedId && rows.length > 0) {
-        wantedId = shownOf(rows, undefined)?.terminal;
+      const live = listed.terminals.map(toRow);
+      for (const row of rows) {
+        if (live.some((other) => other.terminal === row.terminal)) continue;
+        if (row.run.kind === "ended" || sockets.has(row.terminal)) live.push(row);
+        else forget(row.terminal);
       }
-      await fetchSnapshot();
+      rows = live;
+      wantedId = shownOf(rows, wantedId)?.terminal;
       render();
-    } catch (err: any) {
-      if (disposed) return;
-      errorText = String(err?.message || err || MESSAGES.remoteDisabled);
+    } catch (err) {
+      if (overtaken(request)) return;
+      errorText = err instanceof Error ? err.message : String(err || MESSAGES.remoteDisabled);
       where = {
         kind: "disabled",
         reason: errorText,
       };
-      rows = [];
       render();
     }
+  }
+
+  // Whether something newer than list `request` changed the rows. Unless that is another list, load one again.
+  function overtaken(request: number): boolean {
+    if (disposed) return true;
+    if (request === revision) return false;
+    if (loading === request) {
+      if (pending) refreshAgain = true;
+      else void load(true);
+    }
+    return true;
   }
 
   function renderBusySheet(): HTMLElement | null {
@@ -479,9 +511,17 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
       "data-terminals-busy-cancel": prompt.row.terminal,
     });
     cancelBtn.textContent = MESSAGES.cancel;
-    cancelBtn.addEventListener("click", () => {
+    const cancel = () => {
       busy = null;
+      lostFocus = `[data-terminals-kill="${prompt.row.terminal}"]`;
       render();
+    };
+    cancelBtn.addEventListener("click", cancel);
+    sheet.addEventListener("keydown", (ev) => {
+      if ((ev as KeyboardEvent).key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancel();
     });
 
     const killBtn = el("button", "pgt-btn pgt-btn-danger", {
@@ -490,8 +530,10 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
     });
     killBtn.textContent = MESSAGES.killAct;
     killBtn.addEventListener("click", () => {
+      if (pending) return; // The question stays until it can be answered.
       const target = prompt.row;
       busy = null;
+      lostFocus = `[data-terminals-kill="${target.terminal}"]`;
       void runAction(() => closeTerminalConfirmed(target));
     });
 
@@ -500,18 +542,61 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
     return sheet;
   }
 
+  function restoreFocus(): void {
+    if (!lostFocus) return;
+    let target = root.querySelector<HTMLElement>(lostFocus);
+    if (target && inHidden(root, target)) target = root.querySelector<HTMLElement>("[data-terminals-switcher]");
+    if (!target || (target as HTMLButtonElement).disabled) {
+      if (pending) return; // It is back when the action is done.
+      const field = activeView?.field;
+      target = field && !field.disabled ? field : root.querySelector<HTMLElement>("[data-terminals-new]");
+    }
+    lostFocus = undefined;
+    target?.focus({ preventScroll: true });
+  }
+
   function render(): void {
     if (disposed) return;
+    const active = document.activeElement;
+    if (active && isWithin(root, active)) lostFocus = selectorOf(active) ?? lostFocus;
+    else if (active && active !== document.body && isWithin(document.documentElement, active)) lostFocus = undefined;
+    const open = MENU_TRIGGERS.filter((name) =>
+      root.querySelector(`[${name}]`)?.getAttribute("aria-expanded") === "true");
+
+    renderParts();
+    const asks = busy !== askedBusy;
+    if (asks) {
+      askedBusy = busy;
+      const sheet = renderBusySheet();
+      modal.replaceChildren(...(sheet ? [sheet] : []));
+    }
+
+    for (const name of open) {
+      const trigger = root.querySelector<HTMLButtonElement>(`[${name}]`);
+      if (trigger && !trigger.disabled && trigger.getAttribute("aria-expanded") === "false") trigger.click();
+    }
+    if (active && isWithin(root, active)) lostFocus = undefined;
+    else restoreFocus();
+    if (asks) modal.querySelector<HTMLElement>("[data-terminals-busy-cancel]")?.focus();
+  }
+
+  function renderParts(): void {
     const narrow = isNarrow();
     setBoolAttr(root, "data-narrow", narrow);
-    clearEl(root);
+    clearEl(switcher);
+    clearEl(errors);
+    clearEl(footer);
 
     const shown = shownOf(rows, wantedId);
+    const socket = shown && sockets.get(shown.terminal);
+    const connection: ConnectionState = socket?.readyState === 1 ? "connected"
+      : socket?.readyState === 0 ? "connecting" : "disconnected";
     const screens = Array.from(screenMeta.values());
     const unseen = computeUnseenSet(rows, screens, shown?.terminal, seenSeq, seenEnded);
 
     const controls: PaneControls = {
       where,
+      home,
       machines: machines(),
       pending,
       narrow,
@@ -523,7 +608,7 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
     };
 
     if (narrow && shown) {
-      root.append(
+      switcher.append(
         createTerminalSwitcher({
           controls,
           rows,
@@ -534,9 +619,6 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
         }),
       );
     }
-
-    const work = el("div", "pgt-work");
-    const main = el("div", "pgt-main");
 
     if (errorText) {
       const errEl = el("div", "pgt-error", {
@@ -552,69 +634,59 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
       retryBtn.textContent = "Retry";
       retryBtn.addEventListener("click", () => void refresh());
       errEl.append(errSpan, retryBtn);
-      main.append(errEl);
+      errors.append(errEl);
     }
 
-    const body = el("div", "pgt-body");
     if (!shown) {
       activeView?.stop();
       activeView = null;
       activeViewId = undefined;
-      body.append(createEmptyPane(controls));
+      body.replaceChildren(createEmptyPane(controls));
     } else {
       if (activeViewId !== shown.terminal || !activeView) {
         activeView?.stop();
         activeViewId = shown.terminal;
+        const cache = frames.get(shown.terminal);
         activeView = createTerminalView({
           terminal: shown.terminal,
           run: shown.run,
-          initialFrame: frames.get(shown.terminal),
+          initialFrame: cache && { ...cache.latest, Dirty: "full", Changed: Array.from(cache.lines.values()) },
           showKeyRow: opts.showKeyRow,
-          onState: (next) => {
-            connection = next;
-          },
           onSend: (msg) => sendToSocket(shown.terminal, msg),
-          onKeyEncode: sendKeyEncode,
         });
+        body.replaceChildren(activeView.element);
       }
-      body.append(activeView.element);
+      activeView.setConnectionState(connection);
     }
 
-    main.append(body);
-    work.append(main);
-
-    if (!narrow && shown) {
-      const listNodes = createTerminalList({
-        controls,
-        rows,
-        screens,
-        shown,
-        unseen,
-        nameCache,
-      });
-      if (Array.isArray(listNodes)) {
-        for (const node of listNodes) work.append(node);
+    if (!narrow) {
+      const props = { controls, rows, screens, shown, unseen, nameCache };
+      if (listNav) {
+        updateTerminalList(listNav, props);
       } else {
-        work.append(listNodes);
+        const [splitter, nav] = createTerminalList(props);
+        listNav = nav;
+        list.append(splitter, nav);
       }
+    } else {
+      clearEl(list);
+      listNav = null;
     }
-
-    root.append(work);
 
     if (shown) {
       const meta = screenMeta.get(shown.terminal);
-      root.append(
+      footer.append(
         createTerminalFooter({
           controls,
           row: shown,
           connection,
-          reachable: meta?.reachable ?? true,
+          reachable: connection !== "disconnected" && (meta?.reachable ?? true),
         }),
       );
+    } else {
+      const opens = createOpensFooter(controls);
+      if (opens) footer.append(opens);
     }
-
-    const confirm = renderBusySheet();
-    if (confirm) root.append(confirm);
   }
 
   render();
@@ -625,9 +697,11 @@ export function createTerminalsPane(opts: TerminalsPaneOptions): TerminalsPaneHa
     selectTerminal,
     openNew,
     ingestFrame,
-    getEncodedPayloads: () => [...encodedPayloads],
     dispose: () => {
       disposed = true;
+      observer?.disconnect();
+      systemLight?.removeEventListener?.("change", syncTheme);
+      stopFollowing();
       activeView?.stop();
       activeView = null;
       activeViewId = undefined;

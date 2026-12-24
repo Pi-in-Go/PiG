@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/i18n"
 )
 
 // P4GUIPluginSpec defines a self-contained web GUI plugin embedded from internal/runtime/p4gui/<domain>/.
@@ -21,6 +23,7 @@ type P4GUIPluginSpec struct {
 	EntryTS     string
 	Files       map[string]string // relative slash path (e.g. "card.ts") -> contents
 	CSS         string            // optional stylesheet written to assets/styles.css
+	Assets      map[string][]byte // other files written to assets/, by name
 }
 
 var (
@@ -61,7 +64,8 @@ func P4GUIPlugins() []P4GUIPluginSpec {
 	return out
 }
 
-// EmbedTSDir reads web.ts, optional styles.css, and companion non-test .ts/.json files from fsys under subdir.
+// EmbedTSDir reads web.ts, optional styles.css, and companion non-test .ts/.json files from fsys under subdir. The words
+// in the code that the catalogs translate go through the page's roamWord.
 func EmbedTSDir(fsys embed.FS, subdir string) (entryTS string, files map[string]string, css string, err error) {
 	files = make(map[string]string)
 	subdir = strings.Trim(filepath.ToSlash(subdir), "/")
@@ -83,10 +87,12 @@ func EmbedTSDir(fsys embed.FS, subdir string) (entryTS string, files map[string]
 		}
 		switch {
 		case rel == "web.ts":
-			entryTS = string(raw)
+			entryTS = i18n.MarkWords(filepath.Base(subdir), string(raw))
 		case rel == "styles.css":
 			css = string(raw)
-		case strings.HasSuffix(base, ".ts") || strings.HasSuffix(base, ".json"):
+		case strings.HasSuffix(base, ".ts"):
+			files[rel] = i18n.MarkWords(filepath.Base(subdir), string(raw))
+		case strings.HasSuffix(base, ".json"):
 			files[rel] = string(raw)
 		}
 		return nil
@@ -128,6 +134,15 @@ func SeedP4GUIPlugins(root string) error {
 			}
 			if err := writeFileIfChanged(dest, []byte(content), 0o644); err != nil {
 				return fmt.Errorf("write %s/%s: %w", spec.ID, rel, err)
+			}
+		}
+		for name, content := range spec.Assets {
+			dest := filepath.Join(pluginDir, "assets", name)
+			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+				return fmt.Errorf("mkdir %s/assets: %w", spec.ID, err)
+			}
+			if err := writeFileIfChanged(dest, content, 0o644); err != nil {
+				return fmt.Errorf("write %s/assets/%s: %w", spec.ID, name, err)
 			}
 		}
 		if strings.TrimSpace(spec.CSS) != "" {

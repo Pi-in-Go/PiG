@@ -279,8 +279,8 @@ func TestWebEntryCoreHasNoMovedExtrasUI(t *testing.T) {
 		"Export Current Durable (.md)",
 	}
 	for _, marker := range forbidden {
-		if strings.Contains(piggyWebEntryTS, marker) {
-			t.Errorf("core piggyWebEntryTS must not contain moved extras marker %q", marker)
+		if strings.Contains(roamWebEntryTS, marker) {
+			t.Errorf("core roamWebEntryTS must not contain moved extras marker %q", marker)
 		}
 	}
 

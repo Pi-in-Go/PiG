@@ -188,7 +188,7 @@ export default defineFacet((host: FacetHost) => {
       category: "Ops",
       keywords: "mcp server tools config toggle",
       run: () => {
-        host.shell.setState?.({ activeRoute: "coding", activeInspectorTab: "gui-ops" });
+        host.shell.setState?.({ activeRoute: "coding", activeInspectorTab: "gui-mcp-files" });
       },
     }),
   );
@@ -200,7 +200,7 @@ export default defineFacet((host: FacetHost) => {
       category: "Ops",
       keywords: "ssh host key probe connect",
       run: () => {
-        host.shell.setState?.({ activeRoute: "coding", activeInspectorTab: "gui-ops" });
+        host.shell.setState?.({ activeRoute: "coding", activeInspectorTab: "gui-ssh-hosts" });
       },
     }),
   );

@@ -5,6 +5,7 @@ import {
   el,
   makeErrorLine,
   makeGlyph,
+  onLeave,
   setErrorLine,
 } from "./types.ts";
 
@@ -12,9 +13,11 @@ export interface TitleInPlaceProps {
   readonly name: string;
   readonly onRename?: (nextName: string) => Promise<unknown> | void;
   readonly inline?: boolean;
+  /** Told when an edit ended, saved or given up. */
+  readonly onEditEnd?: () => void;
 }
 
-export function TitleInPlace({ name, onRename, inline = false }: TitleInPlaceProps): HTMLElement {
+export function TitleInPlace({ name, onRename, inline = false, onEditEnd }: TitleInPlaceProps): HTMLElement {
   let currentName = name;
   let editing = false;
   let pending = false;
@@ -66,6 +69,7 @@ export function TitleInPlace({ name, onRename, inline = false }: TitleInPlacePro
       editing = false;
       setErrorLine(errLine);
       renderRead();
+      onEditEnd?.();
     };
 
     const commit = async () => {
@@ -83,6 +87,7 @@ export function TitleInPlace({ name, onRename, inline = false }: TitleInPlacePro
         currentName = next;
         editing = false;
         renderRead();
+        onEditEnd?.();
       } catch (err) {
         input.disabled = false;
         setErrorLine(errLine, `Rename failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -102,7 +107,7 @@ export function TitleInPlace({ name, onRename, inline = false }: TitleInPlacePro
         cancel();
       }
     });
-    input.addEventListener("blur", () => {
+    onLeave(input, () => {
       if (editing && !pending) void commit();
     });
 
@@ -135,6 +140,7 @@ export interface WorkspaceTitleProps {
   readonly canRename: boolean;
   readonly onRename?: (nextName: string) => Promise<unknown> | void;
   readonly inline?: boolean;
+  readonly onEditEnd?: () => void;
 }
 
 export function WorkspaceTitle({
@@ -143,10 +149,12 @@ export function WorkspaceTitle({
   canRename,
   onRename,
   inline = true,
+  onEditEnd,
 }: WorkspaceTitleProps): HTMLElement {
   return TitleInPlace({
     name,
     inline,
+    onEditEnd,
     onRename: !isRoot && canRename ? onRename : undefined,
   });
 }

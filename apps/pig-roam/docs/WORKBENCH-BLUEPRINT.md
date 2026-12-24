@@ -1,6 +1,6 @@
 # PiG Native Go Desktop Workbench Blueprint (`Chord v2` + `apps/p3 v1.7.0` + `mygo v0.10.0`)
 
-> **Status Update (`cmd/piggy-desktop`, `apps/p4`):** `cmd/piggy-desktop` now builds and tests directly against official upstream `github.com/egoist/mygo v1.0.0-beta.13` (bringing `golang.org/x/net v0.64.0` via root/module resolution while keeping auto-updates disabled/omitted). `Pi-in-Go/mygo-pig` has `0` commits ahead of upstream (`1,588` behind) and is unused (`#31`).
+> **Status Update (`cmd/pig-roam-desktop`, `apps/p4`):** `cmd/pig-roam-desktop` now builds and tests directly against official upstream `github.com/egoist/mygo v1.0.0-beta.13` (bringing `golang.org/x/net v0.64.0` via root/module resolution while keeping auto-updates disabled/omitted). `Pi-in-Go/mygo-pig` has `0` commits ahead of upstream (`1,588` behind) and is unused (`#31`).
 
 ## Summary
 

@@ -14,7 +14,7 @@ import {
   registerPaletteAction,
   registerShortcutHelp,
   registerSkin,
-  type PiggyShell,
+  type PiGRoamShell,
   type SessionInfo,
   type ViewContext,
 } from "@pig-roam/app/v1/web";
@@ -22,11 +22,11 @@ import { renderDraftScreen, renderHomeScreen } from "./home";
 import { iconSvg } from "./icons";
 import { attachKeybinds, renderCommandPalette, renderConnectProviderDialog, renderModelDialog, renderProjectPickerDialog, renderSettingsScreen, renderToasts, renderUploadToasts } from "./overlays";
 import { renderComposer, renderSessionScreen } from "./session";
-import { createOpenCodeStore, type OpenCodeStore, type OpenTab } from "./state";
+import { createOpenCodeStore, eachFrame, type OpenCodeStore, type OpenTab } from "./state";
 import { OPENCODE_SKIN_CSS } from "./styles";
 import { createTerminalController, type TerminalController } from "./terminal";
 import { HARNESS_ID, OPENCODE_DARK_TOKENS, OPENCODE_LIGHT_TOKENS, SKIN_ID } from "./tokens";
-function buildFontFaceCss(shell: PiggyShell): string {
+function buildFontFaceCss(shell: PiGRoamShell): string {
   if (typeof shell.pluginAssetUrl !== "function") return "";
   const inter = shell.pluginAssetUrl("@pig-roam/skin-opencode", "Inter.ttf");
   const monoReg = shell.pluginAssetUrl("@pig-roam/skin-opencode", "OpenMono-Regular-latin.woff2");
@@ -73,11 +73,7 @@ function buildFontFaceCss(shell: PiggyShell): string {
 `;
 }
 
-function syncColorSchemeAttr(theme: "dark" | "light"): void {
-  document.documentElement.dataset.colorScheme = theme;
-}
-
-function openSession(shell: PiggyShell, store: OpenCodeStore, session: SessionInfo): void {
+function openSession(shell: PiGRoamShell, store: OpenCodeStore, session: SessionInfo): void {
   const ui = store.get();
   const exists = ui.tabs.find((t) => t.sessionId === session.id);
   const tab: OpenTab = exists || {
@@ -122,10 +118,9 @@ function closeTab(store: OpenCodeStore, tabId: string): void {
   });
 }
 
-function renderChrome(el: HTMLElement, shell: PiggyShell, store: OpenCodeStore): void {
+function renderChrome(el: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void {
   const st = shell.getState();
   const ui = store.get();
-  syncColorSchemeAttr(st.theme);
   const vertical = ui.tabLayout !== "horizontal";
   el.innerHTML = "";
   el.className = "oc-chrome-root";
@@ -271,7 +266,7 @@ function renderChrome(el: HTMLElement, shell: PiggyShell, store: OpenCodeStore):
 
 function renderVerticalSidebar(
   parent: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   store: OpenCodeStore
 ): void {
   const st = shell.getState();
@@ -437,10 +432,9 @@ function renderVerticalSidebar(
   parent.appendChild(aside);
 }
 
-function renderLayout(el: HTMLElement, shell: PiggyShell, store: OpenCodeStore, termCtrl: TerminalController): void {
+function renderLayout(el: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore, termCtrl: TerminalController): void {
   const st = shell.getState();
   const ui = store.get();
-  syncColorSchemeAttr(st.theme);
   const vertical = ui.tabLayout !== "horizontal";
   el.innerHTML = "";
   el.className = "oc-shell";
@@ -526,23 +520,34 @@ export default defineFacet((host) => {
       css: fullCss,
       slots: {
         chrome(el: HTMLElement, ctx: ViewContext) {
-          renderChrome(el, ctx.shell, store);
-          const unsubStore = store.subscribe(() => renderChrome(el, ctx.shell, store));
-          const unsubShell = ctx.shell.subscribe(() => renderChrome(el, ctx.shell, store));
+          const frame = eachFrame(() => renderChrome(el, ctx.shell, store));
+          const paint = () => {
+            frame.cancel();
+            renderChrome(el, ctx.shell, store);
+          };
+          paint();
+          const unsubStore = store.subscribe(paint);
+          const unsubShell = ctx.shell.subscribe(frame.request);
           return () => {
+            frame.cancel();
             unsubStore();
             unsubShell();
           };
         },
         layout(el: HTMLElement, ctx: ViewContext) {
-          renderLayout(el, ctx.shell, store, termCtrl);
-          const unsubStore = store.subscribe(() => renderLayout(el, ctx.shell, store, termCtrl));
-          const unsubShell = ctx.shell.subscribe(() => renderLayout(el, ctx.shell, store, termCtrl));
-          const onInteractive = () => renderLayout(el, ctx.shell, store, termCtrl);
+          const frame = eachFrame(() => renderLayout(el, ctx.shell, store, termCtrl));
+          const onInteractive = () => {
+            frame.cancel();
+            renderLayout(el, ctx.shell, store, termCtrl);
+          };
+          onInteractive();
+          const unsubStore = store.subscribe(onInteractive);
+          const unsubShell = ctx.shell.subscribe(frame.request);
           window.addEventListener("pig-roam:interactive-request", onInteractive);
           window.addEventListener("pig-roam:interactive-resolved", onInteractive);
           const unbindKeys = attachKeybinds(ctx.shell, store, () => openNewDraft(store));
           return () => {
+            frame.cancel();
             unsubStore();
             unsubShell();
             window.removeEventListener("pig-roam:interactive-request", onInteractive);

@@ -113,6 +113,7 @@ export function createAnotherDeviceView(opts: AnotherDeviceOptions = {}): Anothe
   let statusInfo: SignInStatusResponse | null = null;
   let copyMessage = "";
   let disposed = false;
+  let revoking = "";
 
   const root = el("div", {
     className: "pg-cs-another-device",
@@ -232,13 +233,17 @@ export function createAnotherDeviceView(opts: AnotherDeviceOptions = {}): Anothe
   async function revoke() {
     if (disposed || !opts.shell || state.kind !== "ready" || state.source !== "invite" || !state.inviteId) return;
     const id = state.inviteId;
+    if (revoking === id) return;
+    revoking = id;
+    // The answer is about this link: a newer one, or its creation, stays.
+    const shown = () => !disposed && state.kind === "ready" && state.inviteId === id;
     try {
       const res = await requestJson<{ ok?: boolean }>(
         opts.shell,
         `/api/things/invites/${encodeURIComponent(id)}`,
         { method: "DELETE" }
       );
-      if (disposed) return;
+      if (!shown()) return;
       if (!res.ok) {
         handleFailure(res.status);
         return;
@@ -246,8 +251,9 @@ export function createAnotherDeviceView(opts: AnotherDeviceOptions = {}): Anothe
       copyMessage = "";
       setState({ kind: "idle" });
     } catch (err) {
-      if (disposed) return;
-      handleFailure(0, err);
+      if (shown()) handleFailure(0, err);
+    } finally {
+      if (revoking === id) revoking = "";
     }
   }
 

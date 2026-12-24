@@ -74,8 +74,8 @@ function makeMockFilesClient(overrides = {}) {
     async downloadUrl(path) {
       return `/api/workspace/file/download?path=${encodeURIComponent(path)}`;
     },
-    async pageUrl(path) {
-      return `/api/workspace/file/download?path=${encodeURIComponent(path)}`;
+    async page(path) {
+      return { children: [{ tag: "h1", children: [{ text: `Page ${path}` }] }] };
     },
     async attach(file, onProgress) {
       onProgress(file.size, file.size);
@@ -208,6 +208,53 @@ describe("files_prompt GUI components", () => {
     expect(pickedFile).toBe("/home/user/README.md");
   });
 
+  test("switching a Markdown file keeps keyboard focus and lets the reader arrow back to rendered text", async () => {
+    const host = document.createElement("div");
+    const files = makeMockFilesClient({ read: async () => ({ kind: "text", text: "# A\n\nB\n" }) });
+    const stop = renderFileView(host, { files, entry: await files.info("/home/user/README.md"), place: "pane" });
+    const source = host.querySelector('[data-files-viewer="pi.files.text"]');
+    source.focus();
+    source.click();
+    await flush();
+    expect(document.activeElement === source).toBe(true);
+    expect(host.querySelector("[data-files-text]").textContent).toBe("# A\n\nB\n");
+    expect(host.querySelector(".pfp-gutter").textContent).toBe("1\n2\n3\n4");
+    source.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    await flush();
+    expect(document.activeElement?.getAttribute("data-files-viewer")).toBe("pi.files.markdown");
+    expect(document.activeElement?.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector("[data-files-markdown]")?.querySelector("h1")?.textContent).toBe("A");
+    stop();
+  });
+
+  test("a phone steps into folders, keeps the opened file current, and returns to the workspace via crumbs", async () => {
+    const host = document.createElement("div");
+    const files = makeMockFilesClient();
+    const view = { matches: true, addEventListener(_, fn) { this.change = fn; }, removeEventListener() { this.change = undefined; } };
+    const original = globalThis.matchMedia;
+    globalThis.matchMedia = () => view;
+    let stop;
+    try {
+      stop = renderFilesPane(host, { held: { kind: "ready", files }, path: "/home/user", home: "/home/user" });
+      await flush();
+      host.querySelector('[data-files-entry="src"]').click();
+      await flush();
+      expect(host.querySelector("[data-files-path]").getAttribute("data-files-path")).toBe("/home/user/src");
+      host.querySelector('[data-files-entry="app.ts"]').click();
+      expect(host.querySelector('[data-files-entry="app.ts"]').getAttribute("aria-current")).toBe("true");
+      view.matches = false;
+      view.change();
+      expect(host.querySelector('[role="tree"]')?.getAttribute("aria-label")).toBe("/home/user/src");
+      host.querySelector('[data-files-crumb="/home/user"]').click();
+      expect(host.querySelector('[data-files-entry="README.md"]')).not.toBeNull();
+    } finally {
+      stop?.();
+      if (original === undefined) delete globalThis.matchMedia;
+      else globalThis.matchMedia = original;
+    }
+    expect(view.change).toBeUndefined();
+  });
+
   test("file viewer switches between page and text viewers, supports media & pdf", async () => {
     const files = makeMockFilesClient();
     const registry = createViewerRegistry();
@@ -220,7 +267,7 @@ describe("files_prompt GUI components", () => {
       registry,
     });
     await flush();
-    expect(htmlHost.querySelector("[data-files-page]")?.getAttribute("sandbox")).toBe("");
+    expect(htmlHost.querySelector("[data-files-page]")?.textContent).toBe("Page /home/user/index.html");
     const textTab = htmlHost.querySelector('[data-files-viewer="pi.files.text"]');
     expect(textTab).not.toBeNull();
     textTab.click();
@@ -248,8 +295,13 @@ describe("files_prompt GUI components", () => {
     expect(videoHost.querySelector("[data-files-video]")?.getAttribute("src")).toContain("clip.mp4");
 
     const previewHost = document.createElement("div");
-    renderFilePreview(previewHost, { files, path: "/home/user/README.md", registry });
+    renderFilePreview(previewHost, { files, path: "/home/user/notes.txt", registry });
     expect(previewHost.children.length).toBe(0);
+    // Upstream's Markdown viewer draws a README, and shows its source on request.
+    renderFilePreview(previewHost, { files, path: "/home/user/README.md", registry });
+    await flush();
+    expect(previewHost.querySelector("[data-files-markdown]")?.textContent).toBe("content of /home/user/README.md");
+    expect(previewHost.querySelectorAll("[data-files-viewer]").map((tab) => tab.textContent)).toEqual(["Rendered", "Text"]);
 
     const pdfHost = document.createElement("div");
     const prevNav = globalThis.navigator;
@@ -360,6 +412,167 @@ describe("files_prompt GUI components", () => {
     expect(panelHost.querySelector("[data-mentions-expanded]")?.textContent).toBe("expanded:@src/app.ts");
   });
 
+  test("a file opens in a tab of its own, beside the tree as it was, and a double click keeps it", async () => {
+    const facet = (await import("./web.ts")).default;
+    const state = { cwd: "/first" };
+    let tab, file;
+    const followers = new Set();
+    const onState = (next) => { for (const fn of [...followers]) fn(next); };
+    const asked = [];
+    const custom = globalThis.CustomEvent;
+    globalThis.window = document.createElement("window");
+    globalThis.CustomEvent = Event;
+    window.addEventListener("pig-roam:open-file", (ev) => asked.push(ev.detail));
+    const shell = {
+      getState: () => state,
+      subscribe: (fn) => { followers.add(fn); return () => followers.delete(fn); },
+      async apiFetch(url) {
+        const { pathname, searchParams } = new URL(url, "https://local");
+        if (pathname === "/api/files/entries") {
+          if (searchParams.get("cwd") === "/second") return { entries: [] };
+          if (searchParams.get("dir") === "src") {
+            return { entries: [{ name: "a.html", kind: "file", path: "src/a.html", size: 20 }] };
+          }
+          return { entries: [{ name: "src", kind: "directory", path: "src", size: 0 }] };
+        }
+        if (pathname === "/api/files/info" && searchParams.get("path") === "src/a.html") {
+          return { name: "a.html", kind: "file", path: "src/a.html", size: 20 };
+        }
+        if (pathname === "/api/files/page") return { children: [{ text: "First workspace" }] };
+        throw new Error("unexpected request");
+      },
+    };
+    facet.setup({
+      shell,
+      registerView: (spec) => {
+        if (spec.id === "files-prompt-file") file = spec;
+        return () => {};
+      },
+      registerCodingInspectorTab: (spec) => {
+        if (spec.id === "gui-files-prompt-files") tab = spec;
+        return () => {};
+      },
+      registerComposerExt: () => () => {},
+      registerPaletteAction: () => () => {},
+      onDispose: () => {},
+    });
+    const host = document.createElement("div");
+    const stop = tab.render(host);
+    await flush();
+    host.querySelector('[data-files-toggle="src"]').click();
+    await flush();
+    host.querySelector('[data-files-entry="a.html"]').click();
+    await flush();
+    expect(asked).toEqual([{ path: "src/a.html", pending: true }]);
+    expect(host.querySelector("[data-files-page]")).toBeNull();
+    expect(host.querySelector('[data-files-toggle="src"]').getAttribute("aria-expanded")).toBe("true");
+    host.querySelector('[data-files-entry="a.html"]').dispatchEvent(new Event("dblclick"));
+    expect(asked.at(-1)).toEqual({ path: "src/a.html", pending: false });
+    const tabHost = document.createElement("div");
+    const close = file.render(tabHost, { piece: ["src/a.html"] });
+    await flush();
+    expect(tabHost.querySelector("[data-files-page]").textContent).toBe("First workspace");
+    expect(tabHost.querySelector(".pfp-file-top")).toBeNull();
+    close();
+    state.cwd = "/second";
+    onState(state);
+    await flush();
+    expect(host.querySelector('[data-files-entry="a.html"]')).toBeNull();
+    stop();
+    delete globalThis.window;
+    globalThis.CustomEvent = custom;
+  });
+
+  test("file suggestions refresh the current query, cancel stale searches, and descend one folder at a time", async () => {
+    const facet = (await import("./web.ts")).default;
+    let mentions, dispose, firstSignal, finishFirst, firstStarted;
+    const started = new Promise((resolve) => { firstStarted = resolve; });
+    const state = { cwd: "/repo" };
+    const shell = {
+      getState: () => state,
+      async apiFetch(url, opts) {
+        const { pathname, searchParams } = new URL(url, "https://local");
+        if (pathname === "/api/p4/prompt/context") return { agentsFiles: [], skills: [], templates: [] };
+        if (pathname === "/api/files/index" && searchParams.get("q") === "old") {
+          firstSignal = opts.signal;
+          firstStarted();
+          return new Promise((resolve) => { finishFirst = resolve; });
+        }
+        if (pathname === "/api/files/index" && searchParams.get("q") === "src") {
+          return { files: [{ path: "src", kind: "directory" }] };
+        }
+        if (pathname === "/api/files/complete" && searchParams.get("dir") === "src" && searchParams.get("prefix") === "ma") {
+          return { dir: "src", entries: [{ name: "main.go", kind: "file" }] };
+        }
+        throw new Error("unexpected request");
+      },
+    };
+    facet.setup({
+      shell,
+      registerView: () => () => {},
+      registerCodingInspectorTab: () => () => {},
+      registerComposerExt: (ext) => {
+        if (ext.id === "gui-files-prompt-mentions") mentions = ext;
+        return () => {};
+      },
+      registerPaletteAction: () => () => {},
+      onDispose: (fn) => { dispose = fn; },
+    });
+    const ask = (text, refresh) => mentions.getSuggestions(text, text.length, { shell, refresh });
+    const next = (text) => new Promise((resolve) => {
+      const refresh = () => resolve(ask(text, refresh));
+      ask(text, refresh);
+    });
+    let lateRefreshes = 0;
+    try {
+      ask("@old", () => { lateRefreshes++; });
+      await started;
+      const folder = await next("see @src");
+      expect(firstSignal.aborted).toBe(true);
+      expect(folder.items[0].insertText).toBe("@src/");
+      finishFirst({ files: [{ path: "old.log", kind: "file" }] });
+      const file = await next("see @src/ma");
+      expect(lateRefreshes).toBe(0);
+      expect(file.items[0]).toMatchObject({ insertText: "@src/main.go ", replaceStart: 4, replaceEnd: 11 });
+      state.cwd = "/other";
+      expect(ask("see @src/ma", () => {})).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
+  test("a stale mention response cannot replace a selection or expand edited-away file chips", async () => {
+    const host = document.createElement("div");
+    const requests = [];
+    const sent = [];
+    const opened = [];
+    const stop = renderMentionsPanel(host, {
+      onLoad: (query, signal) => new Promise((resolve) => { requests.push({ query, signal, resolve }); }),
+      onOpenFile: (path, folder) => opened.push({ path, folder }),
+      onExpand: async (text, placed) => { sent.push(placed); return { text }; },
+    });
+    const input = host.querySelector("[data-mentions-query]");
+    input.value = "look @a";
+    input.dispatchEvent(new Event("input"));
+    requests[1].resolve(matchFileMentions("a", ["src/a.ts"]));
+    await flush();
+    requests[0].resolve(matchFileMentions("", ["stale.md"]));
+    await flush();
+    host.querySelector('[data-mention-item="file:local:src/a.ts"]').click();
+    host.querySelector("[data-chip-kind=mention]").click();
+    expect(opened).toEqual([{ path: "src/a.ts", folder: false }]);
+    host.querySelector("[data-mentions-expand-btn]").click();
+    await flush();
+    expect(sent[0]).toEqual([{ type: "file", label: "src/a.ts", subject: { machine: "local", path: "src/a.ts" }, at: 5, end: 14 }]);
+    input.value = "look @other";
+    input.dispatchEvent(new Event("input"));
+    host.querySelector("[data-mentions-expand-btn]").click();
+    await flush();
+    expect(sent[1]).toEqual([]);
+    stop();
+    expect(requests[2].signal.aborted).toBe(true);
+  });
+
   test("prompt forms toggle switches, filter offered skills/templates, and autosave instructions", async () => {
     const promptCtx = {
       agentsFiles: [
@@ -408,6 +621,15 @@ describe("files_prompt GUI components", () => {
     renderSkillsSettings(skillsHost, { context: promptCtx });
     expect(skillsHost.querySelectorAll("[data-skills-skill]").length).toBe(1);
     expect(skillsHost.querySelectorAll("[data-skills-skipped]").length).toBe(2);
+
+    const untrusted = document.createElement("div");
+    renderSkillsSettings(untrusted, { context: { agentsFiles: [], skills: [], templates: [], untrusted: { skills: [".pig/skills/a/SKILL.md"], templates: [] } } });
+    expect(untrusted.querySelector("[data-skills-skipped]")?.textContent).toBe(
+      ".pig/skills/a/SKILL.md\nThis folder is not trusted, so the agent does not load it. To trust it, run pig there and enter /trust.",
+    );
+    const untrustedTemplates = document.createElement("div");
+    renderTemplatesSettings(untrustedTemplates, { context: { agentsFiles: [], skills: [], templates: [], untrusted: { skills: [], templates: [".pig/prompts/a.md"] } } });
+    expect(untrustedTemplates.querySelector("[data-templates-skipped]")?.textContent).toContain("This folder is not trusted");
 
     const tmplHost = document.createElement("div");
     renderTemplatesSettings(tmplHost, {
@@ -466,23 +688,26 @@ describe("files_prompt GUI components", () => {
       getState: () => ({ cwd: "/work/repo" }),
       async apiFetch(url, opts) {
         requests.push({ url, opts });
-        if (url.startsWith("/api/files/index?")) {
-          if (url.includes("dir=..%2Fetc")) {
-            const err = new Error("path escapes workspace root");
-            err.status = 403;
-            throw err;
+        if (url.startsWith("/api/files/entries?")) {
+          const params = new URL(url, "https://local").searchParams;
+          if (params.get("dir") === "../etc") throw Object.assign(new Error("path escapes workspace root"), { status: 403 });
+          if (!params.has("dir")) return { entries: [{ name: "src", path: "src", kind: "directory", size: 0 }] };
+          if (params.get("dir") === "src") {
+            if (params.get("after") === "a b" && params.get("folder") === "false") {
+              return { entries: [{ name: "main.go", path: "src/main.go", kind: "file", size: 17 }] };
+            }
+            return {
+              entries: [{ name: "a b", path: "src/a b", kind: "file", size: 4 }],
+              next: { name: "a b", folder: false },
+            };
           }
-          if (url.includes("q=miss")) return { cwd: "/work/repo", dir: ".", query: "miss", files: [], partial: false };
-          return {
-            cwd: "/work/repo",
-            dir: ".",
-            query: "",
-            files: [
-              { path: "src/main.go", kind: "file", score: 100 },
-              { path: "src", kind: "directory", score: 80 },
-            ],
-            partial: false,
-          };
+        }
+        if (url.startsWith("/api/files/info?")) {
+          if (url.includes("missing")) throw Object.assign(new Error("file not found"), { status: 404 });
+          return { name: "src", path: "src", kind: "directory", size: 0 };
+        }
+        if (url.startsWith("/api/files/index?")) {
+          return { dir: "src", files: [{ path: "main.go", kind: "file", score: 100 }] };
         }
         if (url.startsWith("/api/files/complete?")) {
           return {
@@ -522,6 +747,7 @@ describe("files_prompt GUI components", () => {
             err.status = 403;
             throw err;
           }
+          if (url.includes("long.txt")) return { path: "long.txt", content: "only its start", size: 9_000_000, truncated: true, binary: false };
           if (url.includes("bin.dat")) {
             return { path: "bin.dat", content: "", size: 128, truncated: false, binary: true };
           }
@@ -558,12 +784,15 @@ describe("files_prompt GUI components", () => {
 
     const client = createShellFilesClient(shell);
     const listed = await client.entries(".");
-    expect(listed.entries).toEqual([
-      { name: "main.go", path: "src/main.go", kind: "file", size: 0 },
-      { name: "src", path: "src", kind: "directory", size: 0 },
-    ]);
+    expect(listed.entries).toEqual([{ name: "src", path: "src", kind: "directory", size: 0 }]);
+    const first = await client.entries("/work/repo/src");
+    const more = await client.entries("src", first.next);
+    expect(more.entries[0]).toEqual({ name: "main.go", path: "src/main.go", kind: "file", size: 17 });
+    expect((await client.search("main", "src"))[0].path).toBe("src/main.go");
+    expect((await client.info("src")).kind).toBe("directory");
+    await expect(client.info("missing.pdf")).rejects.toThrow("file not found");
 
-    // 403 on /api/files/index must NOT be swallowed by /api/workspace/files fallback
+    // A forbidden listing must not fall back to another workspace.
     let listErr = null;
     try {
       await client.entries("../etc");
@@ -583,6 +812,8 @@ describe("files_prompt GUI components", () => {
     // /api/workspace/file text, binary, 404, 403
     expect(await client.read("README.md")).toEqual({ kind: "text", text: "# Hello\n" });
     expect(await client.read("bin.dat")).toEqual({ kind: "binary" });
+    // A file longer than the server gives can't be shown: its start alone would pass for all of it.
+    expect(await client.read("long.txt")).toEqual({ kind: "binary" });
     await expect(client.read("missing.txt")).rejects.toThrow("file not found");
     await expect(client.read("secret.txt")).rejects.toThrow("path escapes workspace root");
 
@@ -613,7 +844,7 @@ describe("files_prompt GUI components", () => {
     expect(expanded.tokens.length).toBe(1);
   });
 
-  test("viewers enforce URL safety, sandboxed page viewer, PDF revocation, and 404/403 failure states", async () => {
+  test("viewers enforce URL safety, inert page rendering, PDF revocation, and 404/403 failure states", async () => {
     const host = document.createElement("div");
 
     // Text viewer error (404)
@@ -653,29 +884,31 @@ describe("files_prompt GUI components", () => {
       expect(mediaStatus?.kind).toBe("failed");
     }
 
-    // Page viewer rejects blob: and enforces sandbox="" + referrerpolicy="no-referrer"
-    let pageStatus = null;
-    PAGE_VIEWER.render(
-      host,
-      { name: "p.html", path: "p.html", size: 10, text: async () => "", url: async () => "", page: async () => "blob:https://local/1" },
-      "pane",
-      (s) => { pageStatus = s; },
-    );
+    // Even a malformed preview response cannot supply live tags or attributes.
+    const pageClient = createShellFilesClient({
+      getState: () => ({ cwd: "/repo" }),
+      apiFetch: async (url) => {
+        if (url.startsWith("/api/files/page?")) {
+          return { children: [
+            { tag: "h2", onclick: "skip", children: [{ text: "<img src=x>" }] },
+            { tag: "script", children: [{ text: "skip" }] },
+            { tag: "iframe", src: "/skip" },
+          ] };
+        }
+        throw new Error("not a page response");
+      },
+    });
+    const stopPage = renderFileView(host, {
+      files: pageClient, entry: { name: "p.html", path: "p.html", size: 10, kind: "file" }, place: "pane",
+    });
     await flush();
-    expect(pageStatus?.kind).toBe("failed");
+    const article = host.querySelector("[data-files-page]");
+    expect(article?.textContent).toBe("<img src=x>");
+    expect(article.querySelector("h2").hasAttribute("onclick")).toBe(false);
+    for (const tag of ["img", "iframe", "script"]) expect(article.querySelector(tag)).toBeNull();
+    stopPage();
 
-    PAGE_VIEWER.render(
-      host,
-      { name: "p.html", path: "p.html", size: 10, text: async () => "", url: async () => "", page: async () => "/api/workspace/file/download?path=p.html" },
-      "pane",
-      (s) => { pageStatus = s; },
-    );
-    await flush();
-    const pageFrame = host.querySelector("[data-files-page]");
-    expect(pageFrame?.getAttribute("sandbox")).toBe("");
-    expect(pageFrame?.getAttribute("referrerpolicy")).toBe("no-referrer");
-
-    // PDF viewer creates and revokes blob URL when bytes() is provided
+    // PDF bytes are retrieved through the shell. No navigation until the user opts in.
     const prevURL = globalThis.URL;
     const prevNav = globalThis.navigator;
     let created = 0;
@@ -695,7 +928,7 @@ describe("files_prompt GUI components", () => {
         text: async () => undefined,
         url: async () => "/api/workspace/file/download?path=doc.pdf",
         page: async () => "",
-        bytes: async () => new ArrayBuffer(8),
+        blob: async () => new Blob(["%PDF-1.7\n"]),
       },
       "pane",
       (s) => { pdfStatus = s; },
@@ -703,9 +936,24 @@ describe("files_prompt GUI components", () => {
     await flush();
     expect(pdfStatus?.kind).toBe("shown");
     expect(created).toBe(1);
-    expect(host.querySelector("[data-files-pdf]")?.getAttribute("src")).toBe("blob:https://local/pdf-1");
+    const link = host.querySelector("[data-files-pdf]");
+    expect(link?.href).toBe("blob:https://local/pdf-1");
+    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
     disposePdf();
     expect(revoked).toBe(1);
+    const malformed = document.createElement("div");
+    PDF_VIEWER.render(malformed, { blob: async () => new Blob(["<html>not a PDF"]) }, "pane", (s) => { pdfStatus = s; });
+    await flush();
+    expect(pdfStatus.kind).toBe("failed");
+    expect(malformed.querySelector("[data-files-pdf]")).toBeNull();
+    let deliver;
+    const stopSlow = PDF_VIEWER.render(malformed, {
+      blob: () => new Promise((resolve) => { deliver = resolve; }),
+    }, "pane", (s) => { pdfStatus = s; });
+    stopSlow();
+    deliver(new Blob(["%PDF-1.6\n"]));
+    await flush();
+    expect(created).toBe(1);
     globalThis.URL = prevURL;
     globalThis.navigator = prevNav;
 
@@ -722,6 +970,32 @@ describe("files_prompt GUI components", () => {
     badDlHost.querySelector("[data-files-download]").click();
     await flush();
     expect(badDlHost.querySelector("[role=alert]")?.hidden).toBe(false);
+  });
+
+  test("a rejected native media source retries via the shell and releases playback on close", async () => {
+    const host = document.createElement("div");
+    const requests = [];
+    const files = createShellFilesClient({
+      getState: () => ({ cwd: "/repo" }),
+      fetchResponse: async (url) => {
+        requests.push(url);
+        return new Response("clip", { headers: { "Content-Type": "video/mp4" } });
+      },
+    });
+    const stop = renderFileView(host, {
+      files, entry: { name: "clip.mp4", path: "src/clip.mp4", kind: "file", size: 4 }, place: "pane",
+    });
+    await flush();
+    const video = host.querySelector("[data-files-video]");
+    expect(requests).toEqual([]);
+    video.dispatchEvent(new Event("error"));
+    await flush();
+    expect(requests).toEqual(["/api/workspace/file/download?path=src%2Fclip.mp4&cwd=%2Frepo"]);
+    expect(video.src.startsWith("blob:")).toBe(true);
+    stop();
+    expect(video.hasAttribute("src")).toBe(false);
+    video.dispatchEvent(new Event("error"));
+    expect(host.querySelector("[data-files-status]").getAttribute("data-files-status")).toBe("loaded");
   });
 
   test("lazy path pills issue zero eager stat calls, fall back to suffix search, and fail closed on 401/403", async () => {
@@ -1144,5 +1418,163 @@ describe("files_prompt GUI components", () => {
     expect(promptHost.querySelector("[data-skills-settings]").querySelector('[role="alert"]').textContent).toContain("Save refused");
 
     dPrompt?.();
+  });
+});
+
+describe("the path of the Files pane", () => {
+  beforeEach(() => {
+    createTestDOM();
+  });
+
+  const listings = {
+    "/home/u/code": [["project", "directory"], ["notes.md", "file"]],
+    "/home/u/code/project": [["apps", "directory"]],
+    "/home/u/code/project/apps": [["web", "directory"], ["go.mod", "file"]],
+    "/home/u/code/project/apps/web": [["src", "directory"], ["index.ts", "file"]],
+    "/home/u/code/project/apps/web/src": [["a.ts", "file"]],
+  };
+  const cwd = "/home/u/code/project/apps/web";
+
+  /** The server as `files_browser.go` answers: a listing's paths are relative to the `cwd` asked about. */
+  function openPane(more = {}) {
+    const asked = [];
+    const opened = [];
+    const shell = {
+      getState: () => ({ cwd }),
+      async apiFetch(url) {
+        asked.push(url);
+        const { pathname, searchParams: q } = new URL(url, "http://x");
+        if (pathname === "/api/files/top") return { folder: cwd, top: "/home/u/code", home: "/home/u", ...more };
+        const dir = q.get("dir");
+        const at = listings[dir ? `${q.get("cwd")}/${dir}` : q.get("cwd")];
+        if (pathname !== "/api/files/entries" || !at) throw new Error(`refused: ${url}`);
+        return { entries: at.map(([name, kind]) => ({ name, kind, path: dir ? `${dir}/${name}` : name, size: 1 })) };
+      },
+    };
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const stop = renderFilesPane(host, {
+      held: { kind: "ready", files: createShellFilesClient(shell, cwd) },
+      path: ".",
+      name: "web",
+      start: ".",
+      narrow: false,
+      onOpenFile: (path) => opened.push(path),
+    });
+    const names = () => [...host.querySelectorAll("[data-files-entry]")].map((row) => row.getAttribute("data-files-entry"));
+    const ancestors = () => [...host.querySelectorAll("[data-files-ancestor]")].map((item) => [item.textContent, item.getAttribute("data-files-ancestor")]);
+    const here = () => host.querySelector("[data-files-crumbs]").querySelector('[aria-current="location"]').textContent;
+    return { host, asked, opened, stop, names, ancestors, here };
+  }
+
+  test("is one line, led by the parent, with a menu of the folders above that open", async () => {
+    const pane = openPane();
+    await flush();
+    expect(pane.here()).toBe("web");
+    const crumbs = pane.host.querySelector("[data-files-crumbs]");
+    expect(crumbs.getAttribute("aria-label")).toBe(cwd);
+    expect([...crumbs.querySelectorAll("[data-files-crumb]")].map((b) => b.textContent)).toEqual(["apps"]);
+    const trigger = crumbs.querySelector("[data-files-parents]");
+    expect(trigger.getAttribute("aria-label")).toBe("Parent folders");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    trigger.click();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    // Nearest first, to the outermost folder the server opens: neither `~` nor `/`.
+    expect(pane.ancestors()).toEqual([
+      ["apps", "/home/u/code/project/apps"],
+      ["project", "/home/u/code/project"],
+      ["code", "/home/u/code"],
+    ]);
+    expect(crumbs.querySelector("[data-files-full-path]").textContent).toBe(cwd);
+    pane.stop();
+  });
+
+  test("a folder above lists, its files open by their full path, and the way back is the chat's own folder", async () => {
+    const pane = openPane();
+    await flush();
+    pane.host.querySelector('[data-files-ancestor="/home/u/code"]').click();
+    await flush();
+    expect(pane.here()).toBe("code");
+    expect(pane.names()).toEqual(["project", "notes.md"]);
+    expect(pane.host.querySelector("[data-files-crumb]")).toBeNull();
+    pane.host.querySelector('[data-files-entry="notes.md"]').click();
+    pane.host.querySelector('[data-files-working-folder]').click();
+    await flush();
+    expect(pane.here()).toBe("web");
+    pane.host.querySelector('[data-files-crumb="/home/u/code/project/apps"]').click();
+    await flush();
+    // Down again through the tree: the same folder and the same files as from the start, named alike.
+    pane.host.querySelector('[data-files-toggle="/home/u/code/project/apps/web"]').click();
+    await flush();
+    pane.host.querySelector('[data-files-entry="index.ts"]').click();
+    expect(pane.opened).toEqual(["/home/u/code/notes.md", "index.ts"]);
+    pane.stop();
+  });
+
+  test("below the home it reads ~, and a server that opens nothing above offers nothing above", async () => {
+    const all = openPane({ top: "/" });
+    await flush();
+    expect(all.ancestors().map(([name]) => name)).toEqual(["apps", "project", "code", "~", "home", "/"]);
+    all.stop();
+    const none = openPane({ top: cwd });
+    await flush();
+    expect(none.ancestors()).toEqual([]);
+    expect(none.host.querySelector("[data-files-crumb]")).toBeNull();
+    expect(none.here()).toBe("web");
+    none.host.querySelector('[data-files-toggle="src"]').click();
+    none.stop();
+  });
+
+  test("a file above the chat's folder is read from its own folder", async () => {
+    const asked = [];
+    const files = createShellFilesClient({
+      getState: () => ({ cwd }),
+      apiFetch: async (url) => {
+        asked.push(new URL(url, "http://x"));
+        return { name: "x", path: "notes.md", kind: "file", content: "hi", children: [] };
+      },
+    });
+    const at = "/home/u/code/notes.md";
+    expect((await files.info(at)).path).toBe(at);
+    await files.read(at);
+    await files.page(at);
+    asked.push(new URL(await files.downloadUrl(at), "http://x"));
+    for (const { searchParams } of asked) expect([searchParams.get("cwd"), searchParams.get("path")]).toEqual(["/home/u/code", "notes.md"]);
+    expect(asked).toHaveLength(4);
+    asked.length = 0;
+    await files.info(`${cwd}/src/a.ts`);
+    expect([asked[0].searchParams.get("cwd"), asked[0].searchParams.get("path")]).toEqual([cwd, "src/a.ts"]);
+  });
+
+  test("its menu takes the arrow keys, and Escape and a press elsewhere close it", async () => {
+    const heard = new Map();
+    document.addEventListener = (type, fn) => heard.set(type, fn);
+    document.removeEventListener = (type) => heard.delete(type);
+    const pane = openPane();
+    await flush();
+    const trigger = pane.host.querySelector("[data-files-parents]");
+    const items = [...pane.host.querySelectorAll("[data-files-ancestor]")];
+    const key = (name) => {
+      const ev = new Event("keydown", { bubbles: true });
+      ev.key = name;
+      document.activeElement.dispatchEvent(ev);
+    };
+    trigger.click();
+    expect(document.activeElement === items[0]).toBe(true);
+    key("ArrowDown");
+    expect(document.activeElement === items[1]).toBe(true);
+    key("ArrowUp");
+    key("ArrowUp");
+    expect(document.activeElement === items[2]).toBe(true);
+    key("Escape");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement === trigger).toBe(true);
+    trigger.click();
+    heard.get("pointerdown")({ target: items[1] });
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    heard.get("pointerdown")({ target: document.body });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(heard.size).toBe(0);
+    pane.stop();
   });
 });

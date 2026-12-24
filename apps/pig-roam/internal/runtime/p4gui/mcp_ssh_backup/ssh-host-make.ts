@@ -1,9 +1,8 @@
 // Ported from upstream v1.10.0 plugins/ssh/ssh-host-make.tsx.
-// Address + Sign-in + Test connection (POST /api/ssh/test) with overlap-safe sequence ticketing and Save anyway.
+// The registry stores addresses only. Test connection is a TCP reachability check.
 
 import { sshMessages } from "./messages.ts";
 import { type AddressDraft, addressOf, NO_ADDRESS, renderAddressFields, type SshConfigAlias } from "./ssh-address-fields.ts";
-import { freshSignIn, renderSignInFields, type SignInDraft } from "./ssh-sign-in-fields.ts";
 import { renderTestPanel, type StepName, type TestRun } from "./ssh-test-panel.ts";
 import { btn, el, errorMessageOf, inputEl, replaceAll } from "./types.ts";
 
@@ -31,7 +30,6 @@ export function renderSshHostMake(container: HTMLElement, opts: SshHostMakeOptio
   let address: AddressDraft = { ...NO_ADDRESS };
   let alias = "";
   let aliasEdited = false;
-  let signIn: SignInDraft = freshSignIn("system");
   let currentRun: TestRun | null = null;
   let saveAnyway = false;
   let pending = false;
@@ -50,7 +48,6 @@ export function renderSshHostMake(container: HTMLElement, opts: SshHostMakeOptio
   aliasField.appendChild(aliasInput);
 
   const addrHost = el("div", "");
-  const signInHost = el("div", "");
   const actions = el("div", "pmsb-actions");
   const probeHost = el("div", "");
   const anywayHost = el("div", "pmsb-list");
@@ -83,6 +80,8 @@ export function renderSshHostMake(container: HTMLElement, opts: SshHostMakeOptio
     const checked = addressOf(address);
     if (!checked) return;
     const myTicket = ++ticket;
+    currentRun = null;
+    saveAnyway = false;
     pending = true;
     error = "";
     paintControls();
@@ -109,6 +108,8 @@ export function renderSshHostMake(container: HTMLElement, opts: SshHostMakeOptio
       return;
     }
     pending = true;
+    aliasInput.disabled = true;
+    paintAddress();
     error = "";
     paintControls();
     try {
@@ -122,12 +123,16 @@ export function renderSshHostMake(container: HTMLElement, opts: SshHostMakeOptio
       error = errorMessageOf(err, "Failed to save SSH host.");
     } finally {
       pending = false;
+      aliasInput.disabled = false;
+      paintAddress();
       paintControls();
     }
   };
 
   const invalidateRun = () => {
     ticket++;
+    pending = false;
+    error = "";
     currentRun = null;
     saveAnyway = false;
   };
@@ -148,33 +153,18 @@ export function renderSshHostMake(container: HTMLElement, opts: SshHostMakeOptio
     });
   };
 
-  const paintSignIn = () => {
-    renderSignInFields(signInHost, {
-      value: signIn,
-      isOwner: opts.isOwner,
-      disabled: pending,
-      onChange: (next) => {
-        signIn = next;
-        paintSignIn();
-        paintControls();
-      },
-    });
-  };
 
   const paintControls = () => {
     const checked = addressOf(address);
     const passed = currentRun !== null && currentRun.status === "passed";
     const failed = currentRun !== null && currentRun.status === "failed";
     testBtn.disabled = !checked || pending;
-    testBtn.textContent = pending ? sshMessages.testing : sshMessages.test;
+    testBtn.textContent = pending && !aliasInput.disabled ? sshMessages.testing : sshMessages.test;
     saveBtn.disabled = !checked || pending || (!passed && !saveAnyway);
 
     if (currentRun) {
       probeHost.hidden = false;
-      renderTestPanel(probeHost, {
-        run: currentRun,
-        onTrust: () => void runProbe(),
-      });
+      renderTestPanel(probeHost, { run: currentRun });
     } else {
       probeHost.hidden = true;
       replaceAll(probeHost);
@@ -212,11 +202,10 @@ export function renderSshHostMake(container: HTMLElement, opts: SshHostMakeOptio
   actions.append(testBtn, saveBtn);
   if (opts.onCancel) actions.appendChild(btn(sshMessages.cancel, "pmsb-btn", opts.onCancel));
 
-  root.append(aliasField, addrHost, signInHost, actions, probeHost, anywayHost, errEl);
+  root.append(aliasField, addrHost, el("p", "pmsb-note", sshMessages.tcpOnlyNote), actions, probeHost, anywayHost, errEl);
   replaceAll(container, root);
 
   paintAddress();
-  paintSignIn();
   paintControls();
 
   return () => {

@@ -2,7 +2,7 @@
 // Renders the start screen's translated pill sentence with slotted widgets so each
 // language controls word order while keeping interactive pickers mounted.
 
-import { el } from "./dom.ts";
+import { createIcon, el } from "./dom.ts";
 import { MSG } from "./types.ts";
 
 /** A piece of a sentence cut at its slots: its own words, or the slot standing for part `index`. */
@@ -85,6 +85,19 @@ export function renderWithoutProject(machineName?: string): HTMLElement {
   return span;
 }
 
+/** The quiet "Change folder" beside a project at its own folder `folder`, its tooltip; `onPress` gets what holds it. */
+export function renderChangeFolder(folder: string | undefined, onPress: (holder: HTMLElement) => void): HTMLElement {
+  const button = el("button", {
+    className: "pgc-start-change-folder",
+    attrs: { type: "button", "aria-haspopup": "dialog", ...(folder ? { title: folder } : {}) },
+    dataset: { codingStartChangeFolder: "" },
+    children: [createIcon("folder"), el("span", { text: MSG.changeFolder })],
+  });
+  const holder = el("div", { className: "pgc-picker-wrap", children: [button] });
+  button.addEventListener("click", () => onPress(holder));
+  return holder;
+}
+
 export interface StartWhereOptions {
   readonly placeNode: Node;
   readonly locationNode?: Node;
@@ -103,21 +116,7 @@ export function renderStartWhere(opts: StartWhereOptions): HTMLElement {
     dataset: { codingStartWhere: "" },
   });
 
-  const endNode = opts.onChangeFolder
-    ? (() => {
-        const btn = el("button", {
-          className: "pgc-btn pgc-btn-ghost pgc-start-change-folder",
-          attrs: {
-            type: "button",
-            ...(opts.changeFolderTip ? { title: opts.changeFolderTip } : {}),
-          },
-          dataset: { codingStartChangeFolder: "" },
-          text: MSG.changeFolder,
-        });
-        btn.addEventListener("click", () => opts.onChangeFolder?.());
-        return btn;
-      })()
-    : null;
+  const endNode = opts.onChangeFolder ? renderChangeFolder(opts.changeFolderTip, opts.onChangeFolder) : null;
 
   const text =
     opts.templateText ??

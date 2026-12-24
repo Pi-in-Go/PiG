@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createMockShell, createTestDOM } from "../dom_test_helper.mjs";
 import { createVcsGitApi } from "./api_client.ts";
-import { renderChangesPane } from "./changes_pane.ts";
+import { renderCommitPane } from "./commit_pane.ts";
 import { renderDiffViewer } from "./diff_viewer.ts";
 import { renderLogPane } from "./log_pane.ts";
 import { parseMultiPatch, parsePatch } from "./patch.ts";
@@ -34,7 +34,7 @@ const SAMPLE_DIFF = [
   "@@ -1,3 +1,3 @@ function greet",
   " const greeting = 'hello';",
   "-console.log(greeting, 'world');",
-  "+console.log(greeting, 'piggy');",
+  "+console.log(greeting, 'pig-roam');",
   " export default greeting;",
 ].join("\n");
 
@@ -165,7 +165,7 @@ describe("status grouping, patch parser, and word-level diff", () => {
     const delMarks = marks.get(2);
     const addMarks = marks.get(3);
     expect(delRow.text.slice(delMarks[0][0], delMarks[0][1])).toBe("world");
-    expect(addRow.text.slice(addMarks[0][0], addMarks[0][1])).toBe("piggy");
+    expect(addRow.text.slice(addMarks[0][0], addMarks[0][1])).toBe("pig-roam");
   });
 });
 
@@ -228,6 +228,45 @@ describe("pure-DOM diff viewer", () => {
 });
 
 describe("changes pane flows", () => {
+  test("color runs span context, changed words and UTF-16 text without changing the copied diff", async () => {
+    const host = document.createElement("div");
+    const before = 'const name = "old";';
+    const after = 'const name = "new";';
+    const context = '// 𐐀';
+    const diff = ["diff --git a/a.ts b/a.ts", "@@ -7,2 +7,2 @@", ` ${context}`, `-${before}`, `+${after}`].join("\n");
+    const requests = [];
+    const shell = createMockShell({
+      async apiFetch(url, opts) {
+        if (url.startsWith("/api/workspace/status")) return { files: [{ path: "a.ts", status: "M" }] };
+        if (url.startsWith("/api/workspace/diff")) return { diff };
+        if (url !== "/api/code/colors") throw new Error(url);
+        const { code, file } = JSON.parse(opts.body);
+        requests.push([file, code]);
+        return { runs: [context.length + 1, 1, 5, 2, 8, 0, 5, 6, 1, 0] };
+      },
+    });
+    const stop = renderCommitPane(host, createVcsGitApi(shell), {}, shell);
+    await flush();
+    const code = () => host.querySelectorAll(".gvg-diff-code");
+    expect(code().map(c => c.textContent)).toEqual([context, before, after]);
+    expect(code()[0].querySelector(".code-comment")?.textContent).toBe(context);
+    expect(code()[1].querySelector(".code-keyword")?.textContent).toBe("const");
+    expect(code()[2].querySelector('[data-gvg-word-mark="add"]')?.textContent).toBe("new");
+    expect(code()[2].querySelectorAll(".code-string").map(e => e.textContent).join("")).toBe('"new"');
+    const split = host.querySelector('[data-gvg-layout-btn="split"]');
+    split.focus();
+    split.click();
+    await flush();
+    expect(document.activeElement?.getAttribute("data-gvg-layout-btn")).toBe("split");
+    expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+    expect(code().map(c => c.textContent)).toEqual([context, context, before, after]);
+    expect(host.querySelectorAll(".gvg-diff-sign").map(s => s.textContent)).toEqual([" ", " ", "-", "+"]);
+    expect(code()[2].querySelector('[data-gvg-word-mark="remove"]')?.textContent).toBe("old");
+    expect(code()[2].querySelectorAll(".code-string").map(e => e.textContent).join("")).toBe('"old"');
+    expect(requests).toEqual([["a.ts", `${context}\n${before}`], ["a.ts", `${context}\n${after}`]]);
+    stop();
+  });
+
   test("groups files, shows branch/ahead/behind, stages/unstages/commits, and confirms discard", async () => {
     const calls = [];
     let status = {
@@ -282,7 +321,7 @@ describe("changes pane flows", () => {
     });
 
     const host = document.createElement("div");
-    const dispose = renderChangesPane(host, createVcsGitApi(shell));
+    const dispose = renderCommitPane(host, createVcsGitApi(shell));
     await flush();
 
     // Branch + ahead/behind + groups.
@@ -349,7 +388,7 @@ describe("log pane and worktrees pane", () => {
         requested.push(path);
         return {
           commits: [
-            { hash: "1a2b3c4", subject: "Initial commit", author: "Piggy", date: "2 hours ago" },
+            { hash: "1a2b3c4", subject: "Initial commit", author: "PiG Roam", date: "2 hours ago" },
           ],
         };
       },
@@ -444,7 +483,7 @@ describe("fail-closed 401/403 handling", () => {
       });
 
       const host = document.createElement("div");
-      const dispose = renderChangesPane(host, createVcsGitApi(shell));
+      const dispose = renderCommitPane(host, createVcsGitApi(shell));
       await flush();
       expect(host.textContent).toContain("secret-branch");
       expect(host.textContent).toContain("secret.txt");
@@ -507,6 +546,23 @@ describe("fail-closed 401/403 handling", () => {
     expect(host.textContent).not.toContain("secret-wt");
     expect(host.querySelector("[data-gvg-wt-create]").disabled).toBe(true);
     expect(host.querySelector("[data-gvg-wt-path]").disabled).toBe(true);
+    dispose();
+  });
+
+  test("a folder in no repository says so in place of the commit form and git's own words", async () => {
+    let status = { cwd: "/tmp/plain", branch: "", dirty: false, files: [], error: "fatal: not a git repository (or any of the parent directories): .git" };
+    const shell = createMockShell({ async apiFetch(path) { return path.startsWith("/api/workspace/status") ? status : { cwd: "/tmp/plain", diff: "" }; } });
+    const host = document.createElement("div");
+    let dispose = renderCommitPane(host, createVcsGitApi(shell));
+    await flush();
+    expect(host.textContent).toBe("/tmp/plain is in no repository this PiG Roam can read.");
+    expect(host.querySelector("form")).toBeNull();
+    dispose();
+    // Any other failure keeps its own words.
+    status = { ...status, error: "fatal: detected dubious ownership" };
+    dispose = renderCommitPane(host, createVcsGitApi(shell));
+    await flush();
+    expect(host.textContent).toContain("dubious ownership");
     dispose();
   });
 

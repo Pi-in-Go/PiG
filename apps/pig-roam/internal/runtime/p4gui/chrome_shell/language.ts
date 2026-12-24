@@ -134,7 +134,7 @@ export function createLanguagePicker(opts: LanguagePickerOptions = {}): Language
   const errLine = el("span", { className: "pg-cs-error-line pg-cs-hidden", attrs: { role: "alert" } });
 
   async function fetchLocaleCatalog(locale: string): Promise<Record<string, string> | undefined> {
-    if (!opts.shell?.apiFetch || locale === "system" || locale === "en") return undefined;
+    if (!opts.shell?.apiFetch || !SERVER_LOCALES.has(locale) || locale === "system" || locale === "en") return undefined;
     try {
       const res = await opts.shell.apiFetch<{ messages?: Record<string, string> }>(
         `/api/i18n/${encodeURIComponent(locale)}?namespace=${encodeURIComponent(namespace)}`

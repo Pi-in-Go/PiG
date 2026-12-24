@@ -7,11 +7,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/backup"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/notes"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/sessions"
@@ -197,6 +200,37 @@ func TestSlice5DefaultsNotesBackupFollowFolderAndSignInPages(t *testing.T) {
 	if defSnap.Defaults.Shared || defSnap.Defaults.Model == nil || defSnap.Defaults.Model.Model != "claude-sonnet-4" ||
 		defSnap.Defaults.Location == nil || string(defSnap.Defaults.Location.Folder) != workDir {
 		t.Fatalf("setFields clobbered untouched fields: %+v", defSnap.Defaults)
+	}
+
+	// A new session starts with the saved model while it is offered, else with the first one offered.
+	offered := []fleet.ModelOption{{ID: "acme/one", Provider: "acme", Model: "one"}, {ID: "anthropic/claude-sonnet-4", Provider: "anthropic", Model: "claude-sonnet-4"}}
+	local := httptest.NewRequest(http.MethodGet, "/api/models", nil)
+	local.RemoteAddr = "127.0.0.1:54321"
+	if got := srv.defaultModelOf(local, offered); got != "anthropic/claude-sonnet-4" {
+		t.Fatalf("default model = %q, want the saved one", got)
+	}
+	if got := srv.defaultModelOf(local, offered[:1]); got != "acme/one" {
+		t.Fatalf("default model = %q, want the first offered", got)
+	}
+	// With no saved model on offer, it is the one pig is set to start with.
+	agentDir := srv.agentDir()
+	if err := os.MkdirAll(agentDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"defaultProvider":"acme","defaultModel":"two"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pigs := []fleet.ModelOption{offered[0], {ID: "other/two", Provider: "other", Model: "two"}, {ID: "acme/two", Provider: "acme", Model: "two"}}
+	if got := srv.defaultModelOf(local, pigs); got != "acme/two" {
+		t.Fatalf("default model = %q, want pig's own", got)
+	}
+	if got := srv.defaultModelOf(local, append(pigs, offered[1])); got != "anthropic/claude-sonnet-4" {
+		t.Fatalf("default model = %q, want the saved one before pig's", got)
+	}
+
+	resp, raw = doReq(http.MethodGet, "/api/p4/chrome/state", "", nil)
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(raw, []byte(`"me":{"kind":"person"`)) {
+		t.Fatalf("chrome state = %d, want the person: %s", resp.StatusCode, raw)
 	}
 
 	// Create child workspace inheriting Pi's defaults, then override with POST.

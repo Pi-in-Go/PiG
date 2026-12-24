@@ -60,6 +60,7 @@ type terminalManager struct {
 	maxOpen   int
 	ticketTTL time.Duration
 	sessions  map[string]*terminalSession
+	closed    bool // closeAll ran: nothing opens after
 	seq       uint64
 }
 
@@ -90,6 +91,7 @@ func (m *terminalManager) list() []TerminalInfo {
 
 func (m *terminalManager) closeAll() {
 	m.mu.Lock()
+	m.closed = true
 	all := make([]*terminalSession, 0, len(m.sessions))
 	for id, ts := range m.sessions {
 		all = append(all, ts)
@@ -213,7 +215,7 @@ func (s *Server) resolveTerminalCWD(requested string) (string, error) {
 		return "", errors.New("terminal cwd is not an existing directory")
 	}
 
-	if !pathWithinDir(resolvedTarget, resolvedBase) {
+	if !pathWithinDir(resolvedTarget, resolvedBase) && !s.cfg.Runtime.InScratch(resolvedTarget) {
 		return "", errors.New("terminal cwd escapes workspace root")
 	}
 
@@ -293,13 +295,9 @@ func (s *Server) buildTerminalEnv() []string {
 func (s *Server) requireTerminalLoopbackOrOptIn(w http.ResponseWriter, r *http.Request) bool {
 	// Terminals are strictly owner-only: refuse any authenticated non-owner principal even on loopback
 	// or when --allow-remote-terminal is enabled.
-	if s.cfg.Runtime != nil {
-		if ctrl := s.cfg.Runtime.SignInController(); ctrl != nil {
-			if _, p, err := ctrl.AuthenticateHTTP(r.Context(), r); err == nil && p != nil && !s.isOwnerPrincipal(p) {
-				writeJSONError(w, http.StatusForbidden, "owner access required")
-				return false
-			}
-		}
+	if p := s.principalOf(r); p != nil && !s.isOwnerPrincipal(p) {
+		writeJSONError(w, http.StatusForbidden, "owner access required")
+		return false
 	}
 	if r.RemoteAddr != "" && !isLoopbackRemoteAddr(r.RemoteAddr) && !s.cfg.AllowRemoteTerminal {
 		writeJSON(w, http.StatusForbidden, map[string]any{
@@ -325,6 +323,7 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 			"terminals": list,
 			"count":     len(list),
 			"max":       s.terminals.maxOpen,
+			"home":      resolvedFolder(s.cfg.HomeDir),
 		}
 		if !ptySupported {
 			resp["reason"] = "integrated PTY terminal is unsupported on this platform"
@@ -332,6 +331,13 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, resp)
 	case http.MethodPost:
 		if !s.requireMutationGuard(w, r) {
+			return
+		}
+		s.terminals.mu.Lock()
+		closed := s.terminals.closed
+		s.terminals.mu.Unlock()
+		if closed {
+			writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
 			return
 		}
 		if !ptySupported {
@@ -345,7 +351,7 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Body != nil {
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-				writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+				writeDecodeError(w, err)
 				return
 			}
 		}
@@ -366,11 +372,16 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 			if strings.Contains(err.Error(), "escapes") {
 				status = http.StatusForbidden
 			}
-			writeJSONError(w, status, err.Error())
+			s.writeError(w, status, err)
 			return
 		}
 
 		s.terminals.mu.Lock()
+		if s.terminals.closed {
+			s.terminals.mu.Unlock()
+			writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
+			return
+		}
 		if len(s.terminals.sessions) >= s.terminals.maxOpen {
 			s.terminals.mu.Unlock()
 			writeJSONError(w, http.StatusTooManyRequests, fmt.Sprintf("maximum concurrent terminals (%d) reached", s.terminals.maxOpen))
@@ -392,16 +403,12 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 
 		pty, err := startPTY(cwd, s.buildTerminalEnv(), req.Cols, req.Rows)
 		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		var signInID base.SignInId
-		if r.RemoteAddr != "" && !isLoopbackRemoteAddr(r.RemoteAddr) && s.cfg.Runtime != nil {
-			if ctrl := s.cfg.Runtime.SignInController(); ctrl != nil {
-				if _, p, err := ctrl.AuthenticateHTTP(r.Context(), r); err == nil && p != nil {
-					signInID = p.SignIn
-				}
-			}
+		if p := s.principalOf(r); p != nil {
+			signInID = p.SignIn
 		}
 
 		ts := &terminalSession{
@@ -422,6 +429,12 @@ func (s *Server) handleTerminals(w http.ResponseWriter, r *http.Request) {
 		}
 
 		s.terminals.mu.Lock()
+		if s.terminals.closed {
+			s.terminals.mu.Unlock()
+			_ = pty.Close()
+			writeJSONError(w, http.StatusServiceUnavailable, "server is stopping")
+			return
+		}
 		if len(s.terminals.sessions) >= s.terminals.maxOpen {
 			s.terminals.mu.Unlock()
 			_ = pty.Close()
@@ -518,7 +531,7 @@ func (s *Server) handleTerminalSubroute(w http.ResponseWriter, r *http.Request) 
 			Rows int `json:"rows"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+			writeDecodeError(w, err)
 			return
 		}
 		ts, ok := s.terminals.get(id)

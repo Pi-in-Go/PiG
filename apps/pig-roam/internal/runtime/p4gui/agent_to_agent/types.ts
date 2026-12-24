@@ -50,6 +50,9 @@ export interface A2AMessage {
   readonly updatedAt: string;
   readonly stoppedAt?: string;
   readonly stoppedBy?: string;
+  /** How far it got on its way into the receiving chat; none: no chat takes it. */
+  readonly delivery?: "queued" | "delivered" | "failed";
+  readonly error?: string;
 }
 
 export interface A2AExchange {
@@ -270,6 +273,39 @@ export function btn(
   button.type = type;
   button.addEventListener("click", onClick);
   return button;
+}
+
+/**
+ * Wraps a paint that builds controls again: the one that had the focus, found by the first of `attrs` it carries, gets
+ * it back with its caret. One that is disabled meanwhile gets it once it is enabled, unless the person moved on.
+ */
+export function keepFocus(root: HTMLElement, attrs: readonly string[], paint: () => void): () => void {
+  let lost: { selector: string; start: number | null; end: number | null } | null = null;
+  const isIn = (node: Node | null): boolean => {
+    for (let at = node; at; at = at.parentNode) if (at === root) return true;
+    return false;
+  };
+  return () => {
+    const active = document.activeElement as HTMLInputElement | null;
+    if (active && isIn(active)) {
+      const attr = attrs.find((name) => active.hasAttribute(name));
+      const value = attr && active.getAttribute(attr);
+      lost = attr
+        ? { selector: value ? `[${attr}="${value}"]` : `[${attr}]`, start: active.selectionStart ?? null, end: active.selectionEnd ?? null }
+        : null;
+    } else if (active && active !== document.body && active.isConnected) {
+      lost = null;
+    }
+    paint();
+    if (!lost || (active && isIn(active))) return;
+    const next = root.querySelector<HTMLInputElement>(lost.selector);
+    if (!next) lost = null;
+    if (!next || next.disabled) return;
+    const { start, end } = lost;
+    lost = null;
+    next.focus({ preventScroll: true });
+    if (start !== null) next.setSelectionRange?.(start, end);
+  };
 }
 
 export function replaceAll(parent: HTMLElement, ...children: Array<Node | null | undefined | false>): void {

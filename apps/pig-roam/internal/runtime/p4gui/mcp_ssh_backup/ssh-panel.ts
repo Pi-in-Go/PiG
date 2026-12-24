@@ -17,13 +17,16 @@ export function mountSshPanel(
   let hosts: SshHostRecord[] = [];
   let aliases: SshConfigAlias[] = [];
   let selected: SshHostRecord | null = null;
-  let lastRunByHost = new Map<string, TestRun>();
+  const lastRunByHost = new Map<string, { host: string; port: number; run: TestRun }>();
+  const latestProbe = new Map<string, number>();
   let loading = false;
   let error = "";
   let denied = false;
   let disposed = false;
   let probeSeq = 0;
   let bodyDispose: (() => void) | null = null;
+  let loaded = false;
+  let makeShown = false; // the form of a new host is on the page, with what the person typed
 
   const isOwner = () => shell.getState?.()?.isOwner !== false;
 
@@ -43,6 +46,8 @@ export function mountSshPanel(
 
   const probe = async (addr: { id?: string; host: string; port?: number }): Promise<TestRun> => {
     if (!shell.apiFetch) throw new Error("Shell API unavailable.");
+    const seq = ++probeSeq;
+    if (addr.id) latestProbe.set(addr.id, seq);
     const res = await shell.apiFetch<SshProbeResponse>("/api/ssh/test", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -52,8 +57,10 @@ export function mountSshPanel(
         ...(addr.port ? { port: addr.port } : {}),
       }),
     });
-    const run = testRunFromTcpProbe(`probe-${++probeSeq}`, res);
-    if (addr.id) lastRunByHost.set(addr.id, run);
+    const run = testRunFromTcpProbe(`probe-${seq}`, res);
+    if (addr.id && latestProbe.get(addr.id) === seq) {
+      lastRunByHost.set(addr.id, { host: res.host, port: res.port, run });
+    }
     return run;
   };
 
@@ -74,6 +81,7 @@ export function mountSshPanel(
       if (disposed) return;
       hosts = hRes?.hosts ?? [];
       aliases = cRes?.hosts ?? [];
+      loaded = true;
       if (selected) {
         selected = hosts.find((h) => h.id === selected!.id) ?? null;
         if (!selected && mode === "detail") mode = "list";
@@ -116,14 +124,20 @@ export function mountSshPanel(
       { method: "DELETE" },
     );
     hosts = res?.hosts ?? hosts.filter((h) => h.id !== id);
+    latestProbe.delete(id);
+    lastRunByHost.delete(id);
     selected = null;
     mode = "list";
     paint();
   };
 
   const paint = () => {
-    bodyDispose?.();
-    bodyDispose = null;
+    const keepMake = makeShown && mode === "make" && !denied;
+    if (!keepMake) {
+      bodyDispose?.();
+      bodyDispose = null;
+      makeShown = false;
+    }
 
     replaceAll(
       tabs,
@@ -164,7 +178,15 @@ export function mountSshPanel(
       return;
     }
 
+    if (keepMake) return;
+
+    if (loading) {
+      replaceAll(body, el("p", "pmsb-note", "Loading SSH hosts…"));
+      return;
+    }
+
     if (mode === "make") {
+      makeShown = loaded; // Before that it lacks the aliases.
       bodyDispose = renderSshHostMake(body, {
         aliases,
         isOwner: isOwner(),
@@ -180,11 +202,12 @@ export function mountSshPanel(
 
     if (mode === "detail" && selected) {
       const host = selected;
+      const last = lastRunByHost.get(host.id);
       bodyDispose = renderSshHostSettings(body, {
         host,
         aliases,
         isOwner: isOwner(),
-        lastRun: lastRunByHost.get(host.id) ?? null,
+        lastRun: last?.host === host.hostname && last.port === host.port ? last.run : null,
         onProbe: (addr) => probe(addr),
         onSaveAddress: (payload) => saveHost(payload),
         onDelete: (id) => deleteHost(id),
@@ -201,6 +224,7 @@ export function mountSshPanel(
       probeCard.appendChild(el("p", "pmsb-note", sshMessages.tcpOnlyNote));
       const hostSel = el("div", "pmsb-list");
       const outHost = el("div", "");
+      let ticket = 0;
       if (hosts.length === 0) {
         hostSel.appendChild(el("p", "pmsb-muted", sshMessages.noHosts));
       } else {
@@ -212,10 +236,12 @@ export function mountSshPanel(
               sshMessages.test,
               "pmsb-btn",
               () => {
+                const current = ++ticket;
+                replaceAll(outHost, el("p", "pmsb-note", `${sshMessages.testing} ${h.hostname}:${h.port}`));
                 void probe({ id: h.id, host: h.hostname, port: h.port }).then((run) => {
-                  renderTestPanel(outHost, { run, onTrust: () => {} });
+                  if (current === ticket) renderTestPanel(outHost, { run });
                 }).catch((err) => {
-                  replaceAll(outHost, el("p", "pmsb-error", errorMessageOf(err)));
+                  if (current === ticket) replaceAll(outHost, el("p", "pmsb-error", errorMessageOf(err)));
                 });
               },
               { attrs: { "data-ssh-probe-host": h.id } },

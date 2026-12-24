@@ -9,6 +9,51 @@ export interface UploadActions {
   readonly onCancel: (id: number) => void;
 }
 
+/** The cards of the uploads into `folder` in a list: one card an upload, its meter moved in place as it sends. */
+export interface UploadCards {
+  of(folder: string): HTMLElement[];
+}
+
+export function createUploadCards(uploads: UploadsManager): UploadCards {
+  let cards = new Map<number, { readonly card: HTMLElement; readonly state: UploadState; sent: number }>();
+  const actions: UploadActions = {
+    onCancel: (id) => uploads.cancel(id),
+    onReplace: (id) => uploads.replace(id),
+    onRetry: (id) => uploads.retry(id),
+  };
+  return {
+    of(folder) {
+      const shown = new Map<number, { readonly card: HTMLElement; readonly state: UploadState; sent: number }>();
+      for (const upload of uploads.items) {
+        if (upload.folder !== folder) continue;
+        const { id, size, state } = upload;
+        let kept = cards.get(id);
+        if (kept && kept.state.kind === "sending" && state.kind === "sending") {
+          if (kept.sent !== state.sent) {
+            kept.sent = state.sent;
+            showSent(kept.card, state.sent, size);
+          }
+        } else if (kept?.state !== state) {
+          kept = { card: renderUploadCard(upload, actions), state, sent: state.kind === "sending" ? state.sent : 0 };
+        }
+        shown.set(id, kept!);
+      }
+      cards = shown;
+      return [...shown.values()].map((kept) => kept.card);
+    },
+  };
+}
+
+function showSent(card: HTMLElement, sent: number, size: number): void {
+  const at = Math.min(sent, size);
+  const desc = card.querySelector<HTMLElement>(".pfp-file-desc");
+  if (desc) desc.textContent = filesMessages.sentOf(formatSize(at), formatSize(size));
+  const meter = card.querySelector<HTMLProgressElement>(".pfp-upload-progress");
+  if (!meter) return;
+  meter.setAttribute("value", String(at));
+  meter.value = at;
+}
+
 export function renderUploadCard(upload: UploadItem, actions: UploadActions): HTMLElement {
   const { id, name, size, state } = upload;
   const sent = state.kind === "sending" ? Math.min(state.sent, size) : 0;

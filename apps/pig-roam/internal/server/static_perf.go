@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 package server
 
 import (
@@ -45,6 +44,7 @@ func (s *Server) wrapStaticPerf(next http.Handler) http.Handler {
 		}
 
 		spw := newStaticPerfResponseWriter(w, r)
+		spw.gzipped = &s.gzipped
 		next.ServeHTTP(spw, r)
 		spw.finish()
 	})
@@ -258,7 +258,48 @@ func gzipBytes(src []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// gzipCache keeps compressed static bodies by the hash of their content, so a rebuilt bundle never matches an old one.
+type gzipCache struct {
+	mu     sync.Mutex
+	bodies map[string][]byte
+	order  []string // oldest first
+	size   int
+}
+
+const maxGzipCacheBytes = 16 << 20
+
+func (c *gzipCache) get(etag string, body []byte) ([]byte, error) {
+	c.mu.Lock()
+	gz, ok := c.bodies[etag]
+	c.mu.Unlock()
+	if ok {
+		return gz, nil
+	}
+	gz, err := gzipBytes(body)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.bodies[etag]; ok || len(gz) > maxGzipCacheBytes {
+		return gz, nil
+	}
+	if c.bodies == nil {
+		c.bodies = make(map[string][]byte)
+	}
+	c.bodies[etag] = gz
+	c.order = append(c.order, etag)
+	c.size += len(gz)
+	for c.size > maxGzipCacheBytes {
+		c.size -= len(c.bodies[c.order[0]])
+		delete(c.bodies, c.order[0])
+		c.order = c.order[1:]
+	}
+	return gz, nil
+}
+
 type staticPerfResponseWriter struct {
+	gzipped   *gzipCache
 	w         http.ResponseWriter
 	r         *http.Request
 	header    http.Header
@@ -383,6 +424,7 @@ func (spw *staticPerfResponseWriter) finish() {
 	raw := spw.buf.Bytes()
 	compressible := isCompressibleStaticResponse(spw.r.URL.Path, spw.header.Get("Content-Type"))
 	identityETag, gzipETag := computeStaticETags(raw)
+	content := gzipETag
 	wantGzip := compressible && acceptsGzip(spw.r.Header.Get("Accept-Encoding"))
 
 	spw.copyHeadersToUnderlying()
@@ -410,7 +452,7 @@ func (spw *staticPerfResponseWriter) finish() {
 	}
 
 	if wantGzip {
-		if gz, err := gzipBytes(raw); err == nil {
+		if gz, err := spw.gzipped.get(content, raw); err == nil {
 			if existingETag == "" {
 				dst.Set("ETag", gzipETag)
 			} else {

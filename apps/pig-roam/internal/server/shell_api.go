@@ -17,6 +17,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 )
 
 // requireHostGuard prevents DNS rebinding attacks:
@@ -50,14 +51,17 @@ func (s *Server) requireHostGuard(w http.ResponseWriter, r *http.Request) bool {
 type RouteAudience int
 
 const (
-	// AudienceOwner is the default: requires loopback (no Bearer) or a verified owner Bearer session.
+	// AudienceOwner is the default: requires a verified owner Bearer session.
 	AudienceOwner RouteAudience = iota
-	// AudienceSignedIn allows any verified signed-in person (owner, member, or guest) and loopback;
+	// AudienceSignedIn allows any verified signed-in person (owner, member, or guest);
 	// each handler enforces its own per-principal World checks.
 	AudienceSignedIn
 	// AudiencePublic allows unauthenticated GET/HEAD (or POST for sign-in/sign-out) so browsers
 	// can load the HTML shell, static bundles/assets, health, and sign-in/sign-out flows.
 	AudiencePublic
+	// AudienceShared lets any verified signed-in person read (GET/HEAD): the handler must limit the answer to what is
+	// shared with them (readerOf). Every other method is the owner's.
+	AudienceShared
 )
 
 func (a RouteAudience) String() string {
@@ -68,6 +72,8 @@ func (a RouteAudience) String() string {
 		return "signed-in"
 	case AudiencePublic:
 		return "public"
+	case AudienceShared:
+		return "shared"
 	default:
 		return "owner"
 	}
@@ -111,8 +117,6 @@ func isUnsafeRequestPath(r *http.Request) bool {
 
 // requireAudience enforces the route's declared RouteAudience directly inside the selected handler.
 func (s *Server) requireAudience(w http.ResponseWriter, r *http.Request, audience RouteAudience) bool {
-	isLoopback := r.RemoteAddr == "" || isLoopbackRemoteAddr(r.RemoteAddr)
-
 	if audience == AudiencePublic {
 		// Public routes are only public for GET/HEAD, except sign-in/sign-out POSTs.
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -123,6 +127,13 @@ func (s *Server) requireAudience(w http.ResponseWriter, r *http.Request, audienc
 		}
 		// Non-GET/HEAD on any other public route falls through to owner check (or 405 from handler).
 		audience = AudienceOwner
+	}
+
+	if audience == AudienceShared {
+		audience = AudienceOwner
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			audience = AudienceSignedIn
+		}
 	}
 
 	// Terminal WebSocket upgrades carry a single-use, 60s ticket minted by an already-authenticated
@@ -136,24 +147,74 @@ func (s *Server) requireAudience(w http.ResponseWriter, r *http.Request, audienc
 		return true
 	}
 
-	// Authenticate Bearer / WS / URL token if present (on remote OR loopback).
-	if s.cfg.Runtime != nil {
-		if ctrl := s.cfg.Runtime.SignInController(); ctrl != nil {
-			if _, principal, err := ctrl.AuthenticateHTTP(r.Context(), r); err == nil && principal != nil {
-				if audience == AudienceOwner && !s.isOwnerPrincipal(principal) {
-					writeJSONError(w, http.StatusForbidden, "owner access required")
-					return false
-				}
-				return true
-			}
+	if principal := s.principalOf(r); principal != nil {
+		if audience == AudienceOwner && !s.isOwnerPrincipal(principal) {
+			writeJSONError(w, http.StatusForbidden, "owner access required")
+			return false
 		}
-	}
-	// Loopback caller with no session token stays the local machine owner.
-	if isLoopback {
 		return true
 	}
-	writeJSONError(w, http.StatusUnauthorized, "authentication required for remote access")
+	if trustedCaller(r) {
+		return true
+	}
+	if !s.signInWorks() {
+		writeJSONError(w, http.StatusUnauthorized, s.signInOff())
+		return false
+	}
+	writeJSONError(w, http.StatusUnauthorized, signInFirstMsg)
 	return false
+}
+
+const (
+	signInFirstMsg = "sign in first: open the link that `pig-roam owner-link` prints"
+	signInOffMsg   = "signing in is not possible, because PiG Roam did not start fully; its log says why"
+)
+
+// trustedCaller says whether r needs no sign-in: only a call made inside this process does not, which names no address.
+// Another program on this computer is not the owner. A variable, for the tests of what lies behind the sign-in.
+var trustedCaller = func(r *http.Request) bool { return r.RemoteAddr == "" }
+
+func (s *Server) signInWorks() bool {
+	return s.cfg.Runtime != nil && s.cfg.Runtime.SignInController() != nil && !s.cfg.Runtime.NeedsNode()
+}
+
+// signInOff says why nobody can sign in. Anyone may read it, so it names no folder of this computer.
+func (s *Server) signInOff() string {
+	if s.cfg.Runtime != nil && s.cfg.Runtime.NeedsNode() {
+		return "this computer has no Node.js that PiG Roam can use. On it, run `pig-roam setup`, then start PiG Roam again"
+	}
+	return signInOffMsg
+}
+
+// principalOf returns who r is signed in as, nil for nobody.
+func (s *Server) principalOf(r *http.Request) *base.P4Principal {
+	if !s.signInWorks() {
+		return nil
+	}
+	if _, principal, err := s.cfg.Runtime.SignInController().AuthenticateHTTP(r.Context(), r); err == nil {
+		return principal
+	}
+	return nil
+}
+
+// isOwner says whether r comes from the owner.
+func (s *Server) isOwner(r *http.Request) bool {
+	if principal := s.principalOf(r); principal != nil {
+		return s.isOwnerPrincipal(principal)
+	}
+	return trustedCaller(r)
+}
+
+// readerOf says who reads, on a route of AudienceShared: all is true for an owner, and anybody else gets only what is
+// shared with them. It answers the request itself, and returns ok false, for a sign-in that ended since the route let
+// the request in.
+func (s *Server) readerOf(w http.ResponseWriter, r *http.Request) (reader things.Caller, all, ok bool) {
+	reader, _, ok = s.callerForRequest(r)
+	if !ok {
+		writeJSONError(w, http.StatusUnauthorized, signInFirstMsg)
+		return things.Caller{}, false, false
+	}
+	return reader, s.cfg.Runtime.ThingsWorld().IsOwner(reader.Person), true
 }
 
 // requireRemoteAuth checks owner audience for legacy callers (e.g. direct handler calls in tests).
@@ -173,20 +234,16 @@ func (s *Server) isOwnerPrincipal(p *base.P4Principal) bool {
 }
 
 func (s *Server) callerCanSend(r *http.Request) (canSend bool, person string, status int, errMsg string) {
-	if s.cfg.Runtime != nil {
-		if ctrl := s.cfg.Runtime.SignInController(); ctrl != nil {
-			if _, principal, err := ctrl.AuthenticateHTTP(r.Context(), r); err == nil && principal != nil {
-				if s.isOwnerPrincipal(principal) {
-					return true, string(principal.Person), 0, ""
-				}
-				return false, string(principal.Person), http.StatusForbidden, "read-only callers cannot send prompts"
-			}
+	if principal := s.principalOf(r); principal != nil {
+		if s.isOwnerPrincipal(principal) {
+			return true, string(principal.Person), 0, ""
 		}
+		return false, string(principal.Person), http.StatusForbidden, "read-only callers cannot send prompts"
 	}
-	if r.RemoteAddr == "" || isLoopbackRemoteAddr(r.RemoteAddr) {
+	if trustedCaller(r) {
 		return true, "", 0, ""
 	}
-	return false, "", http.StatusUnauthorized, "authentication required"
+	return false, "", http.StatusUnauthorized, signInFirstMsg
 }
 
 func (s *Server) handleSessionPermissions(w http.ResponseWriter, r *http.Request) {
@@ -365,7 +422,7 @@ func (s *Server) handleChatRespond(w http.ResponseWriter, r *http.Request) {
 		Cancel bool           `json:"cancel"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		writeDecodeError(w, err)
 		return
 	}
 	if strings.TrimSpace(req.ID) == "" {
@@ -384,53 +441,12 @@ func (s *Server) handleChatRespond(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(err.Error(), "not found") {
 			status = http.StatusNotFound
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true,
 		"id": strings.TrimSpace(req.ID),
-	})
-}
-
-func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	if !s.requireMutationGuard(w, r) {
-		return
-	}
-	if canSend, _, status, msg := s.callerCanSend(r); !canSend {
-		writeJSONError(w, status, msg)
-		return
-	}
-	var req struct {
-		RunID string `json:"runId"`
-		Text  string `json:"text"`
-		Mode  string `json:"mode"` // steer, queue, interrupt
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
-		return
-	}
-	runID := strings.TrimSpace(req.RunID)
-	if runID == "" {
-		writeJSONError(w, http.StatusBadRequest, "runId is required")
-		return
-	}
-	if err := s.runner.Steer(runID, req.Text, req.Mode); err != nil {
-		status := http.StatusBadRequest
-		if strings.Contains(err.Error(), "not found") {
-			status = http.StatusNotFound
-		}
-		writeJSONError(w, status, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":    true,
-		"runId": runID,
-		"mode":  req.Mode,
 	})
 }
 
@@ -446,7 +462,9 @@ func (s *Server) handleDurableConversationArchive(w http.ResponseWriter, r *http
 		Archived *bool `json:"archived"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req)
+		if !decodeOptional(w, r, 16*1024, &req) {
+			return
+		}
 	}
 	archived := true
 	if req.Archived != nil {
@@ -462,7 +480,7 @@ func (s *Server) handleDurableConversationArchive(w http.ResponseWriter, r *http
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -482,7 +500,9 @@ func (s *Server) handleDurableConversationPin(w http.ResponseWriter, r *http.Req
 		Pinned *bool `json:"pinned"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req)
+		if !decodeOptional(w, r, 16*1024, &req) {
+			return
+		}
 	}
 	pinned := true
 	if req.Pinned != nil {
@@ -498,7 +518,7 @@ func (s *Server) handleDurableConversationPin(w http.ResponseWriter, r *http.Req
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -518,7 +538,9 @@ func (s *Server) handleDurableConversationCompact(w http.ResponseWriter, r *http
 		Summary string `json:"summary"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req)
+		if !decodeOptional(w, r, 64*1024, &req) {
+			return
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
@@ -530,7 +552,7 @@ func (s *Server) handleDurableConversationCompact(w http.ResponseWriter, r *http
 		} else if strings.Contains(err.Error(), "invalid") {
 			status = http.StatusBadRequest
 		}
-		writeJSONError(w, status, err.Error())
+		s.writeError(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -632,6 +654,8 @@ func pluginAssetContentType(path string) string {
 		return "font/ttf"
 	case ".otf":
 		return "font/otf"
+	case ".js":
+		return "text/javascript; charset=utf-8"
 	case ".svg":
 		return "image/svg+xml"
 	case ".png":

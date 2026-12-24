@@ -13,6 +13,10 @@ func init() {
 	if err != nil {
 		panic(fmt.Sprintf("p4_gui_chrome_shell: %v", err))
 	}
+	egg, err := p4GUIChromeShellFS.ReadFile("p4gui/chrome_shell/pig-egg.js")
+	if err != nil {
+		panic(fmt.Sprintf("p4_gui_chrome_shell: %v", err))
+	}
 	RegisterP4GUIPlugin(P4GUIPluginSpec{
 		ID:          "gui-chrome-shell",
 		PackageName: "@pig-roam/gui-chrome-shell",
@@ -20,5 +24,6 @@ func init() {
 		EntryTS:     entryTS,
 		Files:       files,
 		CSS:         css,
+		Assets:      map[string][]byte{"pig-egg.js": egg},
 	})
 }

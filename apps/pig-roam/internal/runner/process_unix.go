@@ -6,7 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 )
+
+const processTreeKillGrace = 200 * time.Millisecond
 
 type osProcessTree struct {
 	pid int
@@ -26,6 +29,19 @@ func captureProcessTree(cmd *exec.Cmd) (*osProcessTree, error) {
 func (t *osProcessTree) kill() {
 	if t == nil || t.pid <= 0 {
 		return
+	}
+	err := syscall.Kill(-t.pid, syscall.SIGTERM)
+	if err == syscall.ESRCH {
+		if err2 := syscall.Kill(t.pid, syscall.SIGTERM); err2 == syscall.ESRCH {
+			return
+		}
+	}
+	deadline := time.Now().Add(processTreeKillGrace)
+	for time.Now().Before(deadline) {
+		if syscall.Kill(-t.pid, 0) == syscall.ESRCH && syscall.Kill(t.pid, 0) == syscall.ESRCH {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if err := syscall.Kill(-t.pid, syscall.SIGKILL); err != nil {
 		_ = syscall.Kill(t.pid, syscall.SIGKILL)

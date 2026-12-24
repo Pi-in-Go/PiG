@@ -6,8 +6,9 @@
   gap: 12px;
   color: var(--text);
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 1rem;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pt-card {
@@ -24,10 +25,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-elev);
-  overflow: hidden;
+  border-block: 1px solid var(--border);
 }
 
 .pt-item {
@@ -46,13 +44,16 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: 1rem;
+  min-height: 2.5rem;
+  padding: 0 .5rem;
   border: 0;
+  border-radius: 3px;
   background: transparent;
   color: var(--text);
   font: inherit;
-  text-align: left;
+  line-height: 1.5;
+  text-align: start;
   text-decoration: none;
 }
 
@@ -72,8 +73,9 @@ button.pt-row:disabled,
   cursor: default;
 }
 
-.pt-row[data-narrow=""] {
-  min-height: 48px;
+.pt-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .pt-row[data-tone="action"] .pt-label {
@@ -145,11 +147,11 @@ button.pt-row:disabled,
 }
 
 .pt-heading {
-  margin: 6px 2px 2px;
-  font-size: 11px;
+  margin: 0;
+  padding: 2rem .375rem 0;
+  font-size: .875rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  line-height: 1.25rem;
   color: var(--text-muted);
 }
 
@@ -157,7 +159,7 @@ button.pt-row:disabled,
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: .875rem;
   color: var(--text-muted);
   padding: 2px 4px;
 }
@@ -174,6 +176,12 @@ button.pt-row:disabled,
   text-overflow: ellipsis;
 }
 
+.pt-row > .pt-label {
+  flex: 0 1 auto;
+  max-width: 70%;
+  white-space: nowrap;
+}
+
 .pt-label-lines {
   flex: 1 1 auto;
   display: flex;
@@ -184,7 +192,7 @@ button.pt-row:disabled,
 
 .pt-description,
 .pt-hint {
-  font-size: 12px;
+  font-size: .875rem;
   color: var(--text-muted);
 }
 
@@ -205,13 +213,18 @@ button.pt-row:disabled,
 .pt-end {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: .5rem;
+  flex: 1 1 0;
+  min-width: 0;
   color: var(--text-muted);
 }
 
 .pt-value {
-  font-size: 12px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: .875rem;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -307,6 +320,7 @@ button.pt-row:disabled,
 }
 
 .pt-title-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -331,7 +345,7 @@ button.pt-row:disabled,
 
 .pt-title-heading {
   margin: 0;
-  font-size: 15px;
+  font-size: 1.125rem;
   font-weight: 600;
   min-width: 0;
   overflow: hidden;
@@ -453,10 +467,12 @@ button.pt-row:disabled,
 
 .pt-sheet-dialog {
   width: 100%;
-  max-width: 440px;
-  max-height: 85vh;
+  max-width: 28rem;
+  max-height: 85dvh;
   overflow: auto;
-  background: var(--bg-panel);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 14px;
@@ -473,6 +489,7 @@ button.pt-row:disabled,
 .pt-sheet-drawer {
   max-width: 100%;
   border-radius: 16px 16px 0 0;
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 0px));
 }
 
 .pt-sheet-handle {
@@ -499,12 +516,12 @@ button.pt-row:disabled,
 
 .pt-sheet-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
 .pt-sheet-line {
-  font-size: 12px;
+  font-size: .875rem;
   color: var(--text-muted);
 }
 
@@ -516,6 +533,7 @@ button.pt-row:disabled,
 
 .pt-sheet-buttons {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 6px;
@@ -524,6 +542,25 @@ button.pt-row:disabled,
 .pt-picker-wrap {
   position: relative;
   display: inline-block;
+  flex: none;
+}
+
+/* Anchor New to the full title row, not the narrow button at its far end. */
+.pt-title-row > .pt-picker-wrap {
+  position: static;
+}
+
+.pt-picker-backdrop {
+  position: absolute;
+  display: block;
+  padding: 0;
+  background: transparent;
+}
+
+.pt-picker-backdrop::before {
+  content: "";
+  position: fixed;
+  inset: 0;
 }
 
 .pt-picker-popup {
@@ -531,7 +568,12 @@ button.pt-row:disabled,
   left: 0;
   top: calc(100% + 4px);
   z-index: 60;
-  min-width: 240px;
+  box-sizing: border-box;
+  width: min(24rem, 90vw);
+  max-width: 100%;
+  max-height: min(32rem, 80dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -683,4 +725,32 @@ button.pt-row:disabled,
   border-radius: 6px;
   padding: 6px 8px;
   margin: 0;
+}
+
+/* Touch screens: every control is at least 44px high, and fields are 16px so a phone does not zoom into them. */
+@media (width < 48rem), (pointer: coarse) {
+  .pt-row {
+    min-height: max(48px, 3rem);
+  }
+
+  .pt-btn,
+  .pt-gear,
+  .pt-more,
+  .pt-pick-option,
+  .pt-input,
+  .pt-switch-label {
+    min-height: 44px;
+  }
+
+  .pt-gear,
+  .pt-btn[data-sheet-close],
+  .pt-more {
+    min-width: 44px;
+  }
+
+  .pt-input,
+  .pt-title-input,
+  .pt-search-input {
+    font-size: max(1rem, 16px);
+  }
 }

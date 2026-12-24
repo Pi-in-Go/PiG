@@ -15,7 +15,7 @@ export function otherMachines(controls: PaneControls): readonly MachineRow[] {
 export function hereWords(controls: PaneControls): { text: string; full: string } | undefined {
   if (controls.where.kind !== "somewhere") return undefined;
   const machine = controls.machines.find((m) => m.machine === controls.where.machine)?.name;
-  return formatLocationWords(controls.where.label || machine, controls.where.cwd);
+  return formatLocationWords(controls.where.label || machine, controls.where.cwd, controls.home);
 }
 
 export function createMachineMenuItems(
@@ -95,7 +95,7 @@ export function createNewButton(controls: PaneControls): HTMLElement {
         : MESSAGES.newTerminal;
     const addBtn = createPaneButton({
       label,
-      glyph: "+",
+      icon: "add",
       disabled,
       narrow: controls.narrow,
       data: { "data-terminals-new": "" },
@@ -130,8 +130,8 @@ export function createNewButton(controls: PaneControls): HTMLElement {
         toggle();
       },
     });
-    menu.addEventListener("keydown", (ev) => {
-      if ((ev as KeyboardEvent).key === "Escape") {
+    wrap.addEventListener("keydown", (ev) => {
+      if ((ev as KeyboardEvent).key === "Escape" && !menu.hidden) {
         ev.stopPropagation();
         menu.hidden = true;
         chevron.setAttribute("aria-expanded", "false");

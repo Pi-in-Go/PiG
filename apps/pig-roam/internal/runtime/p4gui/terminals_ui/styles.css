@@ -13,22 +13,26 @@
   min-height: 220px;
   height: 100%;
   color: var(--text, #e8f4f0);
-  background: var(--bg-panel, #172824);
+  background: var(--bg, #101c1a);
   font-family: var(--sans, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif);
   font-size: 13px;
   box-sizing: border-box;
-  padding: 8px;
+  padding: 8px 16px;
   position: relative;
 }
 
 .pgt-pane[data-narrow] {
   gap: 8px;
-  padding: 6px;
+  padding: 6px 8px;
 }
 
 .pgt-pane[hidden],
 .pgt-hidden {
   display: none;
+}
+
+.pgt-slot {
+  display: contents;
 }
 
 .pgt-work {
@@ -84,28 +88,67 @@
   flex: 1;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   text-align: center;
-  gap: 12px;
-  padding: 24px 16px;
-  border: 1px dashed var(--border, #30463e);
-  border-radius: 8px;
-  background: var(--bg, #101c1a);
+  gap: 16px;
+  padding: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: size;
+}
+
+.pgt-empty-icon {
+  display: inline-flex;
+  color: var(--text-muted, #a0b5ac);
+}
+
+.pgt-empty-icon svg { width: 40px; height: 40px; }
+.pgt-btn svg, .pgt-btn-icon svg { width: 16px; height: 16px; }
+
+.pgt-empty-icon svg,
+.pgt-btn svg,
+.pgt-btn-icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A short pane keeps its words and button. */
+@container (max-height: 10rem) {
+  .pgt-empty-icon { display: none; }
+}
+
+.pgt-none {
+  padding: 0 6px;
+  color: var(--text-muted, #a0b5ac);
+  font-size: 13px;
 }
 
 .pgt-empty-copy {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-width: 340px;
+  max-width: 100%;
 }
 
 .pgt-empty-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 24px;
+  line-height: 32px;
   font-weight: 600;
   color: var(--text, #e8f4f0);
 }
+
+.pgt-empty-actions .pgt-btn {
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 2px;
+  font-size: 16px;
+}
+
+.pgt-empty-actions .pgt-btn[data-narrow] { min-height: 48px; }
 
 .pgt-empty-actions {
   display: flex;
@@ -329,13 +372,20 @@
 .pgt-splitter {
   position: relative;
   flex: none;
-  width: 6px;
-  margin: 0 4px;
-  border-radius: 3px;
+  z-index: 1;
+  width: 1px;
+  margin-left: 8px;
   background: var(--border, #30463e);
   cursor: col-resize;
   outline: none;
   touch-action: none;
+}
+
+/* The hairline takes the pointer wider than it is. */
+.pgt-splitter::before {
+  position: absolute;
+  inset: 0 -6px;
+  content: "";
 }
 
 .pgt-splitter:hover,
@@ -357,8 +407,8 @@
 
 .pgt-list-w-1 { width: 112px; }
 .pgt-list-w-2 { width: 144px; }
-.pgt-list-w-3 { width: 176px; }
-.pgt-list-w-4 { width: 208px; }
+.pgt-list-w-3 { width: 192px; }
+.pgt-list-w-4 { width: 216px; }
 .pgt-list-w-5 { width: 240px; }
 .pgt-list-w-6 { width: 272px; }
 .pgt-list-w-7 { width: 304px; }
@@ -533,9 +583,8 @@
 
 .pgt-canvas {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  top: 6px;
+  left: 8px;
   pointer-events: none;
 }
 
@@ -549,7 +598,14 @@
 }
 
 .pgt-content-overlay {
+  overflow: hidden;
   color: transparent;
+}
+
+.pgt-content-overlay .pgt-cell {
+  color: transparent;
+  background: transparent;
+  outline: none;
 }
 
 .pgt-screen-rows {
@@ -661,7 +717,7 @@
   padding-top: 6px;
   border-top: 1px solid var(--border, #30463e);
   color: var(--text-muted, #a0b5ac);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .pgt-where {

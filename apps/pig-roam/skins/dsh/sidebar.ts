@@ -2,7 +2,7 @@
 // Plugins global panel row, grouped Workspaces & Sessions tree with live search,
 // pin/rename/archive/delete context actions, and footer More menu (Settings, Shortcuts, Theme).
 
-import { escapeHtml, type PiggyShell, type SessionInfo, type ShellState } from "@pig-roam/app/v1/web";
+import { escapeHtml, type PiGRoamShell, type SessionInfo, type ShellState } from "@pig-roam/app/v1/web";
 import { svgIcon } from "./icons";
 import type { DshStore } from "./state";
 
@@ -27,7 +27,7 @@ function relativeTimeLabel(iso?: string): string {
 
 export function renderSidebar(
   el: HTMLElement,
-  shell: PiggyShell,
+  shell: PiGRoamShell,
   shellState: ShellState,
   store: DshStore,
   isDrawer: boolean

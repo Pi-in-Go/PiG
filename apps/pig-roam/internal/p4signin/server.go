@@ -61,7 +61,7 @@ func ServeServerFacet(h host.FacetHost, _ host.FacetSelf, opts ServerFacetOption
 			}
 			return id, info.Name, nil
 		}
-		reg.Register(PluginName, signin.NewOwnerProvider(ownerLink, ownerFn, nil))
+		reg.Register(PluginName, signin.NewOwnerProvider(ownerLink, ownerFn, nil, nil))
 	}
 	if err := ServeMine(h, opts.MineOptions); err != nil {
 		return nil, err

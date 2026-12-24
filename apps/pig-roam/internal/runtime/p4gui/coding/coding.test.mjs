@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { createMockShell, createTestDOM } from "../dom_test_helper.mjs";
 import { hasAddChoices, hasUnopenedThings, renderAddViewButton } from "./add-view.ts";
 import { mountCodingApp } from "./coding-app.ts";
@@ -188,7 +188,15 @@ function makeRichShell(initialState, extra = {}) {
 }
 
 describe("@pig-roam/gui-coding DOM components", () => {
+  // Every test file shares one global object, so a test's window is put back.
+  const { window: ownWindow } = globalThis;
+  afterEach(() => {
+    globalThis.window = ownWindow;
+  });
+
   beforeEach(() => {
+    // What another test saved on this device is not this test's choice.
+    delete globalThis.localStorage;
     createTestDOM();
   });
 
@@ -201,7 +209,21 @@ describe("@pig-roam/gui-coding DOM components", () => {
     assert.equal(links[0].getAttribute("href"), "/plugins/@pig-roam/gui-coding/assets/styles.css");
   });
 
-  it("supports rail section expansion, selection, things toggle, and older sessions fold", () => {
+  it("shows and sorts saved conversations by the milliseconds the server gives them", () => {
+    const now = Date.now();
+    const { shell } = makeRichShell({
+      durableConversations: [
+        { id: "old", title: "A first", cwd: "/workspace/alpha", entryCount: 1, updatedAt: now - 3 * 3600_000 },
+        { id: "new", title: "B second", cwd: "/workspace/alpha", entryCount: 1, updatedAt: now - 5 * 60_000 },
+      ],
+    });
+    const store = createRailStore(shell, { onChange() {}, onSelectTarget() {}, onOpenSettings() {} });
+    store.model.toggle("/workspace/alpha", true);
+    const nav = renderRailView({ model: store.model, onDialog() {} });
+    assert.deepEqual(nav.querySelectorAll("[data-coding-session-time]").map((time) => time.textContent), ["5m", "3h"]);
+  });
+
+  it("supports rail section expansion, selection, things toggle, and older sessions fold", async () => {
     const now = Date.now();
     const many = Array.from({ length: 7 }, (_, i) => ({
       id: `s-${i}`,
@@ -221,6 +243,8 @@ describe("@pig-roam/gui-coding DOM components", () => {
       onOpenSettings: () => {},
     });
 
+    await store.loadAsync();
+
     // Collapsed project shows no nested level; expanding shows sessions + "2 older"
     store.model.toggle("/workspace/alpha", true);
     const nav = renderRailView({
@@ -235,12 +259,19 @@ describe("@pig-roam/gui-coding DOM components", () => {
     olderBtn.click();
     assert.ok(nav.querySelector('[data-coding-row="s-6"]'), "clicking older reveals remaining sessions");
 
-    // Toggle things switch via rail top menu
-    nav.querySelector("[data-coding-rail-menu]").click();
-    const sw = nav.querySelector("[data-coding-things-switch]");
-    assert.equal(sw.getAttribute("data-coding-things-switch"), "off");
+    // The foot has the one things switch.
+    const foot = renderRailFoot({
+      root: "pi",
+      rootName: "Global",
+      settingsOpen: false,
+      things: store.model.things,
+      onChangeThings: (next) => store.model.setThings(next),
+      onOpenSettings() {},
+    });
+    const sw = foot.querySelector("[data-coding-things-switch]");
+    assert.equal(sw.getAttribute("data-coding-things-switch"), "content");
     sw.click();
-    assert.equal(store.model.showThings, true);
+    assert.equal(store.model.things, "all");
 
     // Select a session row
     nav.querySelector('[data-coding-row="s-0"]').click();
@@ -252,7 +283,14 @@ describe("@pig-roam/gui-coding DOM components", () => {
       model: store.model,
       onDialog: (d) => dialogs.push(d),
     });
-    assert.ok(sec.querySelector('[data-coding-things-fold="above"]'), "expected inherited things fold");
+    const fold = sec.querySelector('[data-coding-things-fold="above"]');
+    assert.ok(fold, "expected inherited things fold");
+    // The whole line is the button, its count and chevron at its end, as upstream's FoldLine.
+    assert.equal(fold.tagName, "BUTTON");
+    assert.equal(fold.getAttribute("aria-expanded"), "false");
+    assert.equal(fold.querySelector("[data-coding-things-fold-name]").textContent, "Inherited");
+    assert.match(fold.querySelector(".pgc-session-time").textContent, /^[1-9]\d*$/);
+    assert.ok([...fold.children].at(-1).classList.contains("pgc-chevron"));
     assert.ok(rerenders > 0);
   });
 
@@ -563,13 +601,21 @@ describe("@pig-roam/gui-coding DOM components", () => {
     assert.ok(mount.querySelector("[data-coding-app]"));
     assert.ok(mount.querySelector("[data-coding-start-composer]"));
 
-    // Open root Settings via RailFoot gear
+    // New and the RailFoot gear open here. The frame is told, as it may be showing a chat instead of this pane.
+    let shown = 0;
+    const savedWindow = globalThis.window;
+    globalThis.window = { ...savedWindow, dispatchEvent: (ev) => { if (ev.type === "pig-roam:coding") shown++; return true; } };
+    mount.querySelector("[data-coding-new]").click();
+    assert.equal(handle.getRoute().kind, "start");
     mount.querySelector("[data-coding-pi-settings]").click();
+    globalThis.window = savedWindow;
+    assert.equal(shown, 2);
     assert.equal(handle.getRoute().kind, "settings");
     assert.ok(mount.querySelector("[data-coding-settings]"));
 
-    // Close Settings via Back button
-    mount.querySelector("[data-coding-settings-back]").click();
+    // The gear that opened Settings closes it, as upstream's.
+    assert.equal(mount.querySelector("[data-coding-settings-back]"), null);
+    mount.querySelector("[data-coding-pi-settings]").click();
     assert.equal(handle.getRoute().kind, "main");
     assert.ok(mount.querySelector("[data-coding-start-composer]"));
 
@@ -703,8 +749,14 @@ describe("@pig-roam/gui-coding DOM components", () => {
       shell,
       onAddProvider: () => { added = true; },
     });
+    // Typing comes first: a send that finds no model keeps the message and asks.
     const banner = emptyEl.querySelector("[data-coding-first-login]");
-    assert.ok(banner);
+    assert.equal(banner.hidden, true);
+    emptyEl.querySelector("[data-coding-start-input]").value = "hello";
+    emptyEl.querySelector("[data-coding-start-form]").dispatchEvent(new Event("submit", { cancelable: true }));
+    assert.equal(banner.hidden, false);
+    assert.equal(emptyEl.querySelector("[data-coding-start-input]").value, "hello");
+    assert.equal(prompts.length, 0);
     emptyEl.querySelector("[data-coding-first-login-action]").click();
     assert.equal(added, true);
   });
@@ -935,7 +987,7 @@ describe("@pig-roam/gui-coding DOM components", () => {
     assert.equal(formatInboxLabel(1), "Inbox, 1 waiting");
 
     const inboxBtn = renderRailInboxButton({ count: 120, open: false, onClick: () => {} });
-    assert.equal(inboxBtn.querySelector("[data-coding-inbox-badge]").textContent, "99+");
+    assert.equal(inboxBtn.querySelector("[data-coding-inbox-badge]").getAttribute("data-coding-inbox-badge"), "120");
     assert.equal(inboxBtn.getAttribute("aria-label"), "Inbox, 120 waiting");
 
     const requests = [];
@@ -1024,7 +1076,8 @@ describe("@pig-roam/gui-coding DOM components", () => {
     deniedStore.dispose();
   });
 
-  it("supports rail-new, rail-search compact triggers, session-tabs, and add-view sheet", () => {
+  it("supports rail-new, rail-search compact triggers, session-tabs, and add-view sheet", async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
     const { shell } = makeRichShell();
     const store = createRailStore(shell, {
       onChange: () => {},
@@ -1048,6 +1101,34 @@ describe("@pig-roam/gui-coding DOM components", () => {
     newRow.querySelector("[data-coding-new-more]").click();
     newRow.querySelector('[data-coding-new-entry="any"]').click();
     assert.equal(dialogs.length, 1);
+    newRow.querySelector("[data-coding-new-more]").click();
+    newRow.querySelector('[data-coding-new-entry="project"]').click();
+    assert.equal(dialogs[1].make, "project");
+
+    // New project asks for a folder, and is named after it until another name is typed.
+    const made = [];
+    const projectSheet = renderRailDialog({
+      dialog: dialogs[1],
+      onClose: () => {},
+      onCreate: async (...args) => { made.push(args); },
+    });
+    document.body.appendChild(projectSheet);
+    await tick();
+    const folder = projectSheet.querySelector("[data-coding-new-folder]");
+    const make = projectSheet.querySelector("[data-coding-new-submit]");
+    assert.equal(projectSheet.querySelector("[data-coding-new-kind]").value, "project");
+    assert.equal(document.activeElement, folder);
+    assert.equal(make.textContent, "Make");
+    const type = (text) => { folder.value = text; folder.dispatchEvent(new Event("input")); };
+    for (const partial of ["", "demo", "~/demo"]) {
+      type(partial);
+      assert.equal(make.disabled, true, partial);
+    }
+    type("/work/demo");
+    assert.equal(make.disabled, false);
+    make.click();
+    await tick();
+    assert.deepEqual(made, [[dialogs[1].workspace, "project", "demo", "/work/demo"]]);
 
     const newIcon = renderRailNewIcon({ model: store.model, onPress: () => { newSessionClicks++; } });
     newIcon.click();
@@ -1096,6 +1177,33 @@ describe("@pig-roam/gui-coding DOM components", () => {
     assert.ok(tabs.openPanes.includes("side:metrics"));
     assert.equal(tabs.getCustomTitle("side:metrics"), "Metrics");
     store.dispose();
+  });
+
+  it("shows the state each MCP server is in, once they were asked", async () => {
+    const list = (states) => [["docs", true], ["mail", true], ["off", false], ["local", true]].map(([name, enabled]) => ({ id: `global:${name}`, name, scope: "global", transport: "stdio", enabled, source: "", connected: false, status: enabled ? "unchecked" : "disabled", ...states[name] }));
+    const checks = [];
+    const store = createSessionSettingsStore({
+      getState: () => ({}),
+      apiFetch: async (path, init) => {
+        if (path === "/api/mcp/servers/check") {
+          checks.push(JSON.parse(init.body));
+          return { servers: list({ docs: { connected: true, status: "connected" }, mail: { status: "signIn" }, local: { status: "notLoaded", problem: "Not trusted." } }) };
+        }
+        if (path.endsWith("/toggle")) return { servers: list({ off: { enabled: true, status: "unchecked" } }) };
+        return path.startsWith("/api/mcp/servers") ? { servers: list({}) } : null;
+      },
+    }, { workspace: "/w", cwd: "/w" }, () => {});
+    await store.load();
+    const words = () => {
+      const node = renderSessionSettings({ store });
+      return Object.fromEntries([...node.querySelectorAll("[data-coding-mcp-row]")].map((row) => [row.dataset.codingMcpRow.slice(7), row.querySelector("[data-coding-mcp-status]")?.textContent ?? ""]));
+    };
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.deepEqual(checks, [{ cwd: "/w" }]);
+    assert.deepEqual(words(), { docs: "Connected", mail: "Needs a sign-in", off: "", local: "Not loaded" });
+    await store.toggleMCPServer(store.getState().mcpServers[2], true);
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(checks.length, 2, "what was found is about the servers as they were");
   });
 
   it("wires session-settings strictly to /api/sessions/defaults and /api/mcp/servers with fail-closed 401/403", async () => {
@@ -1247,7 +1355,7 @@ describe("@pig-roam/gui-coding DOM components", () => {
   });
 
   it("Wave 19C session-elevated, start-where, session-settings project face, route, and rail-new", async () => {
-    const { givenLine, renderSessionElevated, fetchSessionElevations, NO_TIME } = await import("./session-elevated.ts");
+    const { givenLine, renderSessionElevated, NO_TIME } = await import("./session-elevated.ts");
     const { renderStartWhere, renderWithoutProject, slot } = await import("./start-where.ts");
     const { sessionSettingsRoute } = await import("./settings-route.ts");
     const { createSessionSettingsStore, renderSessionSettings } = await import("./session-settings.ts");
@@ -1266,8 +1374,6 @@ describe("@pig-roam/gui-coding DOM components", () => {
       elevations: [{ at: "root", place: "Root", by: "Ada", until: NO_TIME }],
     });
     assert.equal(activeEl.querySelector('[data-coding-elevated-desc="root"]').textContent, "Given by Ada");
-    const fallbackElev = await fetchSessionElevations({ apiFetch: async () => { throw new Error("404"); } }, "s1");
-    assert.deepEqual(fallbackElev, []);
 
     // start-where slotted sentence + withoutProject
     const placeBtn = el("button", { text: "PiG Roam", dataset: { slotPlace: "" } });

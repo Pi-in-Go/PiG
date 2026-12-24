@@ -1,14 +1,18 @@
 // Port of apps/p4/plugins/coding/rail-row-view.tsx.
 // Renders one workspace/place/session/thing row with icon, link, fold toggle, time line, +, and ⋯ actions menu.
 
-import { createIcon, el, iconButton } from "./dom.ts";
+import { createIcon, el, iconButton, timeAgo } from "./dom.ts";
 import { iconForKind, rowKeyOf } from "./rail-model.ts";
+import { dismissable } from "./popup.ts";
 import { renderRowMenu } from "./rail-menu.ts";
-import { renderSessionMarkIcon, renderSessionTime } from "./session-rows.ts";
-import { MSG, type RailDialog, type RailModel, type RailRow } from "./types.ts";
+import { onRenameLink, renderRenameField } from "./rail-rename.ts";
+import { markOfRow, renderSessionMarkIcon, renderSessionTime } from "./session-rows.ts";
+import { type IconName, MSG, type RailDialog, type RailModel, type RailRow } from "./types.ts";
 
 export interface RowFoldOptions {
   name: string;
+  /** What stands at the row's start while it is not hovered; none: only an open fold shows there. */
+  icon?: IconName;
   open: boolean;
   narrow?: boolean;
   dataAttrs?: Record<string, string>;
@@ -16,8 +20,8 @@ export interface RowFoldOptions {
 }
 
 export function renderRowFold(opts: RowFoldOptions): HTMLButtonElement {
-  return iconButton({
-    icon: opts.open ? "collapse" : "expand",
+  const fold = iconButton({
+    icon: "expand",
     label: opts.open ? MSG.collapse(opts.name) : MSG.expand(opts.name),
     expanded: opts.open,
     className: opts.narrow ? "pgc-fold-btn pgc-touch" : "pgc-fold-btn",
@@ -27,6 +31,9 @@ export function renderRowFold(opts: RowFoldOptions): HTMLButtonElement {
       opts.onToggle(!opts.open);
     },
   });
+  const chevron = el("span", { className: "pgc-chevron", children: Array.from(fold.childNodes) });
+  fold.replaceChildren(...(opts.icon ? [el("span", { className: "pgc-lead-icon", children: [createIcon(opts.icon)] })] : []), chevron);
+  return fold;
 }
 
 export interface RailRowViewOptions {
@@ -34,6 +41,22 @@ export interface RailRowViewOptions {
   model: RailModel;
   narrow?: boolean;
   onDialog: (dialog: RailDialog) => void;
+  /** Called when the row's menu or its name's field closes: a row in use takes its changes only then. */
+  onMenuClosed?: () => void;
+}
+
+/** Everything `renderRailRow` draws of `row`: the row is built again when one of them changes. */
+export function railRowValues(row: RailRow, model: RailModel, narrow: boolean | undefined): readonly unknown[] {
+  const place = row.kind === "workspace" ? row : undefined;
+  const folds = place !== undefined && model.folds(row);
+  return [
+    JSON.stringify(row),
+    Boolean(narrow),
+    model.selected === rowKeyOf(row),
+    folds,
+    folds && model.expanded(place!.workspace),
+    place?.workspaceKind === "session" && place.presence.kind === "present" ? timeAgo(place.presence.touchedAt) : "",
+  ];
 }
 
 export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
@@ -53,10 +76,23 @@ export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
     className: selected ? "pgc-rail-line pgc-rail-line-active" : "pgc-rail-line",
   });
 
-  const iconNode =
-    row.kind === "workspace" && row.workspaceKind === "session"
-      ? renderSessionMarkIcon(row)
-      : createIcon(iconForKind(row.kind === "workspace" ? row.workspaceKind : row.thingKind));
+  // A session's row starts with its name; its mark, or its time, stands at the end.
+  const session = row.kind === "workspace" && row.workspaceKind === "session";
+  const folds = row.kind === "workspace" && model.folds(row);
+  const icon = iconForKind(row.kind === "workspace" ? row.workspaceKind : row.thingKind);
+  if (folds) {
+    line.classList.add("pgc-rail-line-folds");
+    line.appendChild(
+      renderRowFold({
+        name: row.name,
+        icon: session ? undefined : icon,
+        open: model.expanded(row.workspace),
+        narrow,
+        dataAttrs: { "data-coding-fold": row.workspace },
+        onToggle: (next) => model.toggle(row.workspace, next),
+      })
+    );
+  }
 
   const linkBtn = el("button", {
     className: row.kind === "thing" && row.from !== null ? "pgc-rail-link pgc-from-above" : "pgc-rail-link",
@@ -70,7 +106,7 @@ export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
       ...(selected ? { active: "" } : {}),
     },
     children: [
-      iconNode,
+      session || folds ? null : createIcon(icon),
       el("span", { className: "pgc-rail-name", text: row.name, dataset: { codingRowName: "" } }),
       row.kind === "workspace" && row.opensIn
         ? el("span", {
@@ -82,31 +118,49 @@ export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
         : null,
     ],
   });
-  linkBtn.addEventListener("click", () => model.openRow(row));
+  /** Makes the name a field in the link's place; the link stays, to take the focus back. */
+  const startRename = (dialog: Extract<RailDialog, { kind: "rename" }>) => {
+    if (linkBtn.hidden) return;
+    const lead = session || folds ? null : createIcon(icon);
+    const field = renderRenameField({
+      dialog,
+      onEnd(focus) {
+        // Its blur, as it goes, is no second end.
+        field.element.remove();
+        lead?.remove();
+        linkBtn.hidden = false;
+        if (focus === "row") linkBtn.focus();
+        opts.onMenuClosed?.();
+      },
+    });
+    linkBtn.hidden = true;
+    if (lead) line.insertBefore(lead, linkBtn);
+    line.insertBefore(field.element, linkBtn);
+    field.focus();
+  };
+  const onPhone = () => Boolean(narrow) || Boolean(globalThis.window?.matchMedia?.("(max-width: 767px)")?.matches);
+  const askRename = (): boolean => {
+    if (onPhone()) return false;
+    const menu = model.menu(row);
+    const item = menu.kind === "ready" ? menu.items.find((each) => each.kind === "dialog" && each.dialog.kind === "rename") : undefined;
+    if (item?.kind !== "dialog" || item.dialog.kind !== "rename") return false;
+    startRename(item.dialog);
+    return true;
+  };
+  onRenameLink(linkBtn, key, () => model.openRow(row), askRename);
   line.appendChild(linkBtn);
 
-  if (row.kind === "workspace" && model.folds(row)) {
-    const isOpen = model.expanded(row.workspace);
-    line.appendChild(
-      renderRowFold({
-        name: row.name,
-        open: isOpen,
-        narrow,
-        dataAttrs: { "data-coding-fold": row.workspace },
-        onToggle: (next) => model.toggle(row.workspace, next),
-      })
-    );
+  const end = el("span", { className: "pgc-row-end" });
+  const actions = el("span", { className: "pgc-row-actions" });
+  if (session) {
+    const state = markOfRow(row) === "idle" ? renderSessionTime(row) : renderSessionMarkIcon(row);
+    if (state) end.appendChild(state);
   }
-
-  line.appendChild(el("span", { className: "pgc-fill" }));
-
-  if (row.kind === "workspace" && row.workspaceKind === "session") {
-    const timeEl = renderSessionTime(row);
-    if (timeEl) line.appendChild(timeEl);
-  }
+  end.appendChild(actions);
+  line.appendChild(end);
 
   if (row.kind === "workspace" && row.workspaceKind !== "session" && model.newIn(row)) {
-    line.appendChild(
+    actions.appendChild(
       iconButton({
         icon: "add",
         label: MSG.newInPlace(row.name),
@@ -121,10 +175,13 @@ export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
   }
 
   let activeMenu: HTMLElement | null = null;
+  let stopDismiss = () => {};
   const closeMenu = () => {
     if (activeMenu) {
+      stopDismiss();
       activeMenu.remove();
       activeMenu = null;
+      opts.onMenuClosed?.();
     }
   };
 
@@ -137,11 +194,14 @@ export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
       row,
       menu: model.menu(row),
       narrow,
-      onDialog,
+      renameInRow: !onPhone(),
+      onDialog: (dialog) => (dialog.kind === "rename" && !onPhone() ? startRename(dialog) : onDialog(dialog)),
       onClose: closeMenu,
     });
     line.appendChild(menuEl);
     activeMenu = menuEl;
+    stopDismiss = dismissable(menuEl, moreBtn, moreBtn, closeMenu);
+    menuEl.querySelector<HTMLElement>("[data-coding-action]")?.focus();
   };
 
   const moreBtn = iconButton({
@@ -154,7 +214,7 @@ export function renderRailRow(opts: RailRowViewOptions): HTMLElement {
       openMenu();
     },
   });
-  line.appendChild(moreBtn);
+  actions.appendChild(moreBtn);
 
   line.addEventListener("contextmenu", (ev) => {
     if (narrow) return;

@@ -2,6 +2,7 @@
 // Strict CSP pure DOM with explicit remove confirmation and fail-closed 401/403 handling.
 
 import type { VcsGitApi } from "./api_client.ts";
+import type { PaneDraft } from "./follow_workspace.ts";
 import { vcsMessages } from "./messages.ts";
 import {
   btn,
@@ -12,10 +13,10 @@ import {
   type WorktreeInfo,
 } from "./types.ts";
 
-export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () => void {
+export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi, draft: PaneDraft = {}): () => void {
   let disposed = false;
   let loading = false;
-  let busy = false;
+  let busy = (draft.changing ?? 0) > 0;
   let noRepo = false;
   let authFailed = false;
   let worktrees: readonly WorktreeInfo[] = [];
@@ -26,10 +27,54 @@ export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () 
   let draftBase = "";
   let confirmingPath: string | null = null;
   let forceRemove = false;
+  /** How many changes were made here: a list asked before one is out of date. */
+  let changes = 0;
 
   const root = el("section", "gvg-section");
   root.setAttribute("data-gvg-pane", "worktrees");
   replaceAll(container, root);
+
+  // One form for the pane's life: a refresh leaves what is typed in it and its focus alone.
+  const form = el("form", "gvg-card gvg-wt-form");
+  const field = (attr: string, placeholder: string, store: (text: string) => void): HTMLInputElement => {
+    const input = el("input", "gvg-input");
+    input.type = "text";
+    input.placeholder = placeholder;
+    input.setAttribute("aria-label", placeholder);
+    input.setAttribute(attr, "true");
+    input.addEventListener("input", () => store(input.value));
+    return input;
+  };
+  const pathInput = field("data-gvg-wt-path", vcsMessages.worktreePathPlaceholder, (text) => {
+    draftPath = text;
+  });
+  const branchInput = field("data-gvg-wt-branch", vcsMessages.worktreeBranchPlaceholder, (text) => {
+    draftBranch = text;
+  });
+  const baseInput = field("data-gvg-wt-base", vcsMessages.worktreeBasePlaceholder, (text) => {
+    draftBase = text;
+  });
+  const createBtn = btn(vcsMessages.worktreeCreate, "gvg-btn gvg-btn-primary", () => {}, "submit");
+  createBtn.setAttribute("data-gvg-wt-create", "true");
+  form.append(
+    el("div", "gvg-subtitle", vcsMessages.worktreeAddTitle),
+    pathInput,
+    branchInput,
+    baseInput,
+    createBtn,
+  );
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    void handleCreate();
+  });
+  const syncForm = () => {
+    const values = [draftPath, draftBranch, draftBase];
+    [pathInput, branchInput, baseInput].forEach((input, i) => {
+      if (input.value !== values[i]) input.value = values[i]!;
+      input.disabled = busy || authFailed;
+    });
+    createBtn.disabled = busy || authFailed;
+  };
 
   const paint = () => {
     if (disposed) return;
@@ -61,58 +106,11 @@ export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () 
       return;
     }
 
-    const form = el("form", "gvg-card gvg-wt-form");
-    form.appendChild(el("div", "gvg-subtitle", vcsMessages.worktreeAddTitle));
-
-    const pathInput = el("input", "gvg-input");
-    pathInput.type = "text";
-    pathInput.value = draftPath;
-    pathInput.placeholder = vcsMessages.worktreePathPlaceholder;
-    pathInput.disabled = busy || authFailed;
-    pathInput.setAttribute("data-gvg-wt-path", "true");
-    pathInput.addEventListener("input", () => {
-      draftPath = pathInput.value;
-    });
-
-    const branchInput = el("input", "gvg-input");
-    branchInput.type = "text";
-    branchInput.value = draftBranch;
-    branchInput.placeholder = vcsMessages.worktreeBranchPlaceholder;
-    branchInput.disabled = busy || authFailed;
-    branchInput.setAttribute("data-gvg-wt-branch", "true");
-    branchInput.addEventListener("input", () => {
-      draftBranch = branchInput.value;
-    });
-
-    const baseInput = el("input", "gvg-input");
-    baseInput.type = "text";
-    baseInput.value = draftBase;
-    baseInput.placeholder = vcsMessages.worktreeBasePlaceholder;
-    baseInput.disabled = busy || authFailed;
-    baseInput.setAttribute("data-gvg-wt-base", "true");
-    baseInput.addEventListener("input", () => {
-      draftBase = baseInput.value;
-    });
-
-    const createBtn = btn(
-      vcsMessages.worktreeCreate,
-      "gvg-btn gvg-btn-primary",
-      () => {},
-      "submit",
-    );
-    createBtn.disabled = busy || authFailed;
-    createBtn.setAttribute("data-gvg-wt-create", "true");
-
-    form.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      void handleCreate();
-    });
-
-    form.append(pathInput, branchInput, baseInput, createBtn);
+    syncForm();
     children.push(form);
 
     // Worktrees list.
-    if (loading && worktrees.length === 0) {
+    if ((loading || busy) && worktrees.length === 0) {
       children.push(el("p", "gvg-muted", vcsMessages.loading));
     } else if (!authFailed && worktrees.length === 0 && !errorText) {
       children.push(el("p", "gvg-muted", vcsMessages.worktreesEmpty));
@@ -202,6 +200,8 @@ export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () 
   };
 
   const load = async () => {
+    if (loading) return;
+    const before = changes;
     loading = true;
     errorText = "";
     paint();
@@ -217,7 +217,8 @@ export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () 
       noRepo = false;
       const res = await api.listWorktrees();
       if (disposed) return;
-      worktrees = res.worktrees;
+      // A change made since answered the list as it is after it.
+      if (before === changes) worktrees = res.worktrees;
       authFailed = false;
     } catch (err) {
       if (disposed) return;
@@ -231,7 +232,7 @@ export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () 
   };
 
   const handleCreate = async () => {
-    if (authFailed) return;
+    if (authFailed || busy || disposed) return;
     const cleanPath = draftPath.trim();
     if (!cleanPath) {
       errorText = vcsMessages.worktreePathRequired;
@@ -262,6 +263,7 @@ export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () 
         base: draftBase.trim() || undefined,
       });
       if (disposed) return;
+      changes += 1;
       worktrees = res.worktrees;
       statusText = vcsMessages.worktreeCreated(res.path || cleanPath);
       draftPath = "";
@@ -279,7 +281,7 @@ export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () 
   };
 
   const handleRemove = async (path: string, force: boolean) => {
-    if (authFailed) return;
+    if (authFailed || busy || disposed) return;
     busy = true;
     errorText = "";
     statusText = "";
@@ -287,6 +289,7 @@ export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () 
     try {
       const res = await api.removeWorktree({ path, force });
       if (disposed) return;
+      changes += 1;
       worktrees = res.worktrees;
       confirmingPath = null;
       forceRemove = false;
@@ -302,7 +305,8 @@ export function renderWorktreesPane(container: HTMLElement, api: VcsGitApi): () 
     }
   };
 
-  void load();
+  if (busy) paint();
+  else void load();
 
   return () => {
     disposed = true;

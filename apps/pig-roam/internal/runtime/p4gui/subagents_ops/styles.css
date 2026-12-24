@@ -43,10 +43,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  border: 1px solid var(--border, #30463e);
-  border-radius: 0.5rem;
-  padding: 0.75rem;
-  background: var(--bg-panel, #172824);
 }
 
 .pso-panel-head {
@@ -196,7 +192,7 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  border-block-start: 1px solid var(--border, #30463e);
 }
 
 .pso-row {
@@ -204,13 +200,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.35rem 0.45rem;
-  border-radius: 0.35rem;
-  background: var(--bg, #101c18);
+  min-height: 2.5rem;
+  padding: 0.25rem 0.375rem;
+  border-block-end: 1px solid var(--border, #30463e);
+}
+
+.pso-rows:empty {
+  display: none;
 }
 
 .pso-row-selected {
-  border: 1px solid var(--accent, #58b893);
+  background: var(--bg-active, #1d342b);
 }
 
 .pso-row-open {
@@ -224,13 +224,15 @@
   color: var(--text, #e6eee9);
   text-align: start;
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 1rem;
   cursor: pointer;
   min-inline-size: 0;
 }
 
 .pso-row-name {
-  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -266,9 +268,7 @@
 .pso-stat {
   display: flex;
   flex-direction: column;
-  padding: 0.3rem 0.55rem;
-  border-radius: 0.35rem;
-  background: var(--bg, #101c18);
+  padding: 0.3rem 0.375rem;
   min-inline-size: 4.5rem;
 }
 
@@ -400,4 +400,19 @@
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+}
+
+/* A finger needs a larger target than a mouse pointer. */
+@media (pointer: coarse) {
+  .pso-btn,
+  .pso-tab-btn,
+  .pso-link-btn,
+  .pso-icon-btn,
+  .pso-fold-btn,
+  .pso-chip,
+  .pso-row-open,
+  .pso-input {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }

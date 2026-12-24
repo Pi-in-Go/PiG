@@ -32,22 +32,25 @@ function renderHub(
     paint();
   };
 
+  // Built once: a replaced button would drop the keyboard focus.
+  const tabButtons = (
+    [
+      ["palette", messages.tabPalette],
+      ["keys", messages.tabKeys],
+      ["search", messages.tabSearch],
+    ] as const
+  ).map(([id, label]) => {
+    const b = btn(label, "gcs-tab", () => switchTab(id));
+    b.setAttribute("data-gcs-tab", id);
+    return { id, b };
+  });
+  tabs.append(...tabButtons.map(({ b }) => b));
+
   const paint = () => {
     bodyDispose?.();
     bodyDispose = null;
 
-    const makeTab = (id: HubTab, label: string) => {
-      const b = btn(label, active === id ? "gcs-tab gcs-tab-active" : "gcs-tab", () => switchTab(id));
-      b.setAttribute("data-gcs-tab", id);
-      return b;
-    };
-
-    replaceAll(
-      tabs,
-      makeTab("palette", messages.tabPalette),
-      makeTab("keys", messages.tabKeys),
-      makeTab("search", messages.tabSearch),
-    );
+    for (const { id, b } of tabButtons) b.classList.toggle("gcs-tab-active", active === id);
 
     if (active === "palette") {
       bodyDispose = renderCommandPalette(body, {
@@ -96,8 +99,6 @@ export default defineFacet((host: FacetHost) => {
     if (typeof document === "undefined" || !document.body) return;
     document.getElementById("pig-roam-cmdk-overlay")?.remove();
     document.getElementById("pig-roam-shortcuts-overlay")?.remove();
-    document.getElementById("piggy-cmdk-overlay")?.remove();
-    document.getElementById("piggy-shortcuts-overlay")?.remove();
     if (overlayBackdrop) {
       closeOverlay();
       return;

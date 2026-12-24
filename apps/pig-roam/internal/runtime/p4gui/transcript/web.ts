@@ -2,14 +2,35 @@
 // Registers @pig-roam/gui-transcript views, tool card, composer & header extensions, and styles.css.
 
 import { defineFacet } from "@pig-roam/app/v1/web";
-import { createDetailPicker } from "./detail-picker.ts";
+import { createComposerDrafts } from "./composer-drafts.ts";
+import { useCodeColors } from "./code_colors.ts";
+import { createDetailPicker, type DetailPickerHandle } from "./detail-picker.ts";
+import { createRunOwner } from "./live.ts";
 import { renderScriptDetail } from "./script-detail.ts";
 import { createSessionComposer } from "./session-composer.ts";
-import { createSessionView } from "./session-view.ts";
-import { createStepsView } from "./steps-view.ts";
-import { CODEMODE_TOOL, type DetailLevel, msg, type StepItem, type StepsSpot } from "./types.ts";
+import { chatMessagesToRows, createSessionView, type SessionViewHandle } from "./session-view.ts";
+import { createStepsView, type StepsViewHandle } from "./steps-view.ts";
+import {
+	CODEMODE_TOOL,
+	type DetailLevel,
+	msg,
+	type StepItem,
+	type StepsSpot,
+	type TranscriptChatMessage,
+	type TranscriptShellStateLike,
+} from "./types.ts";
 
 const PKG_NAME = "@pig-roam/gui-transcript";
+const DRAFTS_KEY = "pig-roam.drafts";
+
+/** The tab's own store, where the browser gives one. */
+function safeSession<T>(use: (store: Storage) => T): T | undefined {
+	try {
+		return use(window.sessionStorage);
+	} catch {
+		return undefined;
+	}
+}
 
 function ensureStylesheet(shell: { pluginAssetUrl(pkg: string, asset: string): string }): void {
 	const href = shell.pluginAssetUrl(PKG_NAME, "styles.css");
@@ -30,50 +51,101 @@ function ensureStylesheet(shell: { pluginAssetUrl(pkg: string, asset: string): s
 export default defineFacet((host) => {
 	const { shell } = host;
 	ensureStylesheet(shell);
+	useCodeColors(shell);
 
-	let detail: DetailLevel = 2;
+	const storedDetail = () => {
+		const { detail: level } = (shell.getState?.()?.preferences ?? {}) as { detail?: number };
+		return level === 1 || level === 2 || level === 3 || level === 4 ? level : undefined;
+	};
+	let detail: DetailLevel = storedDetail() ?? 2;
+	let seenDetail = storedDetail();
 	let currentSpot: StepsSpot | undefined;
-	let currentSteps: StepItem[] = [];
-	const stepsViews = new Set<ReturnType<typeof createStepsView>>();
-	const sessionViews = new Set<ReturnType<typeof createSessionView>>();
+	let currentSteps: readonly StepItem[] = [];
+	let closeInlineSteps: (() => void) | undefined;
+	const drafts = createComposerDrafts();
+	const kept = safeSession((store) => {
+		const packed = store.getItem(DRAFTS_KEY);
+		store.removeItem(DRAFTS_KEY);
+		return packed;
+	});
+	if (kept) drafts.restore(kept);
+	// A language chosen loads the page again: what was written and not sent goes with it.
+	const keepDrafts = () => { safeSession((store) => store.setItem(DRAFTS_KEY, drafts.pack())); };
+	globalThis.window?.addEventListener("pig-roam:reload", keepDrafts);
+	const ownsRun = createRunOwner();
+	const pickers = new Set<DetailPickerHandle>();
+	const stepsViews = new Set<StepsViewHandle>();
+	const sessionViews = new Set<SessionViewHandle>();
 
-	const setDetail = (next: DetailLevel) => {
+	const showDetail = (next: DetailLevel) => {
 		detail = next;
+		for (const picker of pickers) picker.setValue(next);
 		for (const v of sessionViews) v.setDetail(next);
+		if (currentSpot && stepsViews.size) {
+			lastMessages = undefined;
+			refreshSteps(shell.getState());
+		}
 	};
 
-	const openSteps = (spot: StepsSpot) => {
-		currentSpot = spot;
-		if (spot.steps && spot.steps.length > 0) {
-			currentSteps = [...spot.steps];
-		} else {
-			const messages = shell.getState?.()?.messages;
-			if (Array.isArray(messages)) {
-				const derived: StepItem[] = [];
-				for (const m of messages) {
-					for (const tc of m.toolCalls ?? []) {
-						const status = tc.status === "running" ? "running" : tc.status === "error" ? "error" : "done";
-						derived.push({
-							kind: "call",
-							id: tc.id || `${m.id}-${tc.name}`,
-							call: {
-								toolCall: tc.id || `${m.id}-${tc.name}`,
-								name: tc.name,
-								args: tc.input,
-								output: status === "error" ? undefined : tc.output,
-								error: status === "error" ? tc.output : undefined,
-								status,
-							},
-						});
-					}
-				}
-				currentSteps = derived;
-			}
-		}
-		for (const sv of stepsViews) sv.setRun(currentSpot, currentSteps);
+	/** The person's choice, for all of their pages; where it can't be stored, what is stored shows again. */
+	const setDetail = (next: DetailLevel) => {
+		showDetail(next);
+		void Promise.resolve(shell.updatePreferences?.({ detail: next })).catch(() => showDetail(storedDetail() ?? 2));
+	};
+	const followDetail = () => {
+		const stored = storedDetail();
+		if (stored === seenDetail) return;
+		seenDetail = stored;
+		if (stored && stored !== detail) showDetail(stored);
 	};
 
 	const disposers: Array<() => void> = [];
+	const unfollowDetail = shell.subscribe?.(followDetail);
+	if (unfollowDetail) disposers.push(unfollowDetail);
+	// A view may open while a run is live, so whose run it is has to be followed from here.
+	const followRun = () => void ownsRun(shell.getState?.());
+	followRun();
+	const unfollow = shell.subscribe?.(followRun);
+	if (unfollow) disposers.push(unfollow);
+
+	const STEPS = "gui-transcript-steps";
+	const markRun = () => {
+		const run = stepsViews.size ? currentSpot?.run : undefined;
+		for (const view of sessionViews) view.setShowingRun(run);
+	};
+	let lastMessages: readonly TranscriptChatMessage[] | undefined;
+	const forgetSteps = () => {
+		closeInlineSteps?.();
+		currentSpot = undefined;
+		currentSteps = [];
+		lastMessages = undefined;
+	};
+	/** Finds the open run in the conversation as it is now: whole runs, whatever the chat's detail shows of them. */
+	const findSteps = (state: TranscriptShellStateLike) => {
+		if (!currentSpot) return;
+		const { run } = currentSpot;
+		const known = currentSteps.find((step) => step.kind === "call")?.id;
+		lastMessages = state.messages;
+		const rows = chatMessagesToRows(state.messages ?? [], { detail: detail === 1 ? 1 : 2 });
+		// A saved run's thoughts are named anew; its calls keep their names.
+		const row = rows.find((r) => r.kind === "activity" && r.steps.some((step) => step.id === run)) ??
+			rows.find((r) => r.kind === "activity" && r.steps.some((step) => step.id === known));
+		if (row?.kind !== "activity") return forgetSteps();
+		currentSteps = row.steps;
+		if (!row.steps.some((step) => step.id === run)) currentSpot = { ...currentSpot, run: row.steps[0]!.id };
+	};
+	const refreshSteps = (state: TranscriptShellStateLike) => {
+		if (!currentSpot) return;
+		const session = state.activeSessionId ?? state.activeDurableId ?? "default";
+		if (state.loadingSession || session !== currentSpot.conversation) forgetSteps();
+		else {
+			if (state.messages === lastMessages || !stepsViews.size) return;
+			findSteps(state);
+		}
+		for (const sv of stepsViews) sv.setRun(currentSpot, currentSteps);
+		markRun();
+	};
+	disposers.push(shell.subscribe(refreshSteps));
 
 	disposers.push(
 		host.registerView({
@@ -83,6 +155,39 @@ export default defineFacet((host) => {
 			order: 74,
 			render(el, { state }) {
 				const sessionId = state.activeSessionId ?? state.activeDurableId ?? "default";
+				let inline: StepsViewHandle | undefined;
+				let pendingMark: { conversationId: string; answeredAt: number } | undefined;
+				const markRead = (answeredAt: number) => {
+					const state = shell.getState();
+					const conversationId = state.activeDurableId;
+					if (!conversationId || state.loadingSession || state.isOwner === false) return;
+					if (inline) {
+						pendingMark = { conversationId, answeredAt };
+						return;
+					}
+					void shell.apiFetch("/api/coding/read-at", {
+						method: "POST",
+						body: JSON.stringify({ conversationId, answeredAt }),
+					}).catch((err) => {
+						console.warn?.("[gui-transcript] failed to update read-at marker:", err);
+					});
+				};
+				const closeSteps = () => {
+					if (!inline) return;
+					stepsViews.delete(inline);
+					inline = undefined;
+					closeInlineSteps = undefined;
+					el.replaceChildren(view.el);
+					view.restoreScroll();
+					for (const button of view.listEl.querySelectorAll<HTMLElement>("[data-transcript-activity]")) {
+						if (button.getAttribute("aria-expanded") === "true") button.focus();
+					}
+					if (pendingMark && pendingMark.conversationId === shell.getState().activeDurableId) {
+						markRead(pendingMark.answeredAt);
+					}
+					pendingMark = undefined;
+					markRun();
+				};
 				const view = createSessionView({
 					session: sessionId,
 					conversation: sessionId,
@@ -91,35 +196,63 @@ export default defineFacet((host) => {
 					canSend: state.canSend !== false,
 					modelLabel: state.activeModel || msg.pickModel,
 					shell,
-					onOpenSteps: openSteps,
-					onShown: (answeredAt) => {
-						const liveId = shell.getState?.()?.activeDurableId ?? shell.getState?.()?.activeSessionId ?? sessionId;
-						if (!liveId || liveId === "default" || typeof shell.apiFetch !== "function") return;
-						void shell.apiFetch("/api/coding/read-at", {
-							method: "POST",
-							body: JSON.stringify({ conversationId: liveId, answeredAt }),
-						}).catch((err) => {
-							console.warn?.("[gui-transcript] failed to update read-at marker:", err);
-						});
+					drafts,
+					ownsRun,
+					onOpenSteps: (spot) => {
+						currentSpot = spot;
+						currentSteps = spot.steps ?? [];
+						findSteps(shell.getState());
+						// The workspace shows the steps beside the chat; where nothing does, they take its place.
+						if (!stepsViews.size && typeof window !== "undefined") {
+							window.dispatchEvent?.(new CustomEvent("pig-roam:panel", { detail: { viewId: STEPS } }));
+						}
+						for (const sv of stepsViews) sv.setRun(currentSpot, currentSteps);
+						markRun();
+						if (stepsViews.size) return;
+						inline = createStepsView({ spot: currentSpot, steps: currentSteps });
+						stepsViews.add(inline);
+						closeInlineSteps = closeSteps;
+						const back = document.createElement("button");
+						back.type = "button";
+						back.className = "pg-tr-btn";
+						back.dataset.transcriptStepsBack = "";
+						back.textContent = msg.sessionView;
+						back.addEventListener("click", closeSteps);
+						const escape = (ev: KeyboardEvent) => {
+							if (ev.key === "Escape") {
+								ev.preventDefault();
+								closeSteps();
+							}
+						};
+						back.addEventListener("keydown", escape);
+						inline.el.addEventListener("keydown", escape);
+						el.replaceChildren(back, inline.el);
+						back.focus();
 					},
+					onShown: markRead,
 					loadMarkerText: async (target) => {
-						const liveId = shell.getState?.()?.activeDurableId ?? shell.getState?.()?.activeSessionId ?? sessionId;
+						const liveId = shell.getState().activeDurableId;
 						if (!liveId || liveId === "default" || typeof shell.apiFetch !== "function") return undefined;
-						const res = await shell.apiFetch<{ entries?: Array<{ id?: string; summary?: string; content?: string; text?: string }> }>(
+						const res = await shell.apiFetch<{ entries?: Array<{ id: string; kind: string; text: string }> }>(
 							`/api/durable/conversations/${encodeURIComponent(liveId)}/entries`,
 						);
-						const entries = Array.isArray(res?.entries) ? res.entries : [];
-						if (target.entryId !== undefined) {
-							const found = entries.find((e) => String(e.id ?? "") === String(target.entryId));
-							if (found) return found.summary || found.content || found.text;
+						const entries = res?.entries ?? [];
+						for (let i = entries.length - 1; i >= 0; i--) {
+							const entry = entries[i]!;
+							if (entry.kind !== target.kind) continue;
+							if (target.entryId === undefined || String(target.entryId) === entry.id) return entry.text;
 						}
-						const fallback = entries.find((e) => e.summary || e.content || e.text);
-						return fallback ? (fallback.summary || fallback.content || fallback.text) : undefined;
+						return undefined;
 					},
 				});
 				sessionViews.add(view);
+				markRun();
 				el.replaceChildren(view.el);
 				return () => {
+					if (inline) {
+						stepsViews.delete(inline);
+						closeInlineSteps = undefined;
+					}
 					sessionViews.delete(view);
 					view.dispose();
 				};
@@ -139,6 +272,8 @@ export default defineFacet((host) => {
 					streaming: Boolean(state.streaming),
 					modelLabel: state.activeModel || msg.pickModel,
 					shell,
+					drafts,
+					ownsRun,
 				});
 				el.replaceChildren(comp.el);
 				return () => {
@@ -150,16 +285,21 @@ export default defineFacet((host) => {
 
 	disposers.push(
 		host.registerView({
-			id: "gui-transcript-steps",
+			id: STEPS,
 			slot: "inspector",
 			title: msg.stepsTitle,
 			order: 25,
 			render(el) {
-				const sv = createStepsView({ spot: currentSpot, steps: currentSteps });
+				const sv = createStepsView();
 				stepsViews.add(sv);
 				el.replaceChildren(sv.el);
+				refreshSteps(shell.getState());
+				// On the page first: a view opens where its run is scrolled to.
+				sv.setRun(currentSpot, currentSteps);
+				markRun();
 				return () => {
 					stepsViews.delete(sv);
+					markRun();
 				};
 			},
 		}),
@@ -176,7 +316,9 @@ export default defineFacet((host) => {
 					value: detail,
 					onChange: (next) => setDetail(next),
 				});
+				pickers.add(picker);
 				el.replaceChildren(picker.el);
+				return () => { pickers.delete(picker); };
 			},
 		}),
 	);
@@ -211,9 +353,13 @@ export default defineFacet((host) => {
 					value: detail,
 					onChange: (next) => setDetail(next),
 				});
+				pickers.add(picker);
 				rightContainer.appendChild(picker.el);
 				return {
-					dispose: () => picker.el.remove(),
+					dispose: () => {
+						pickers.delete(picker);
+						picker.el.remove();
+					},
 				};
 			},
 		}),
@@ -224,7 +370,8 @@ export default defineFacet((host) => {
 			id: "gui-transcript-quick-ext",
 			order: 40,
 			onKeyDown(ev) {
-				if (ev.altKey && ev.key === "d") {
+				// On a Mac, Option+D types another character, so the key's place counts too.
+				if (ev.altKey && (ev.key === "d" || ev.code === "KeyD")) {
 					setDetail(((detail % 4) + 1) as DetailLevel);
 					return true;
 				}
@@ -249,6 +396,7 @@ export default defineFacet((host) => {
 	);
 
 	return () => {
+		globalThis.window?.removeEventListener("pig-roam:reload", keepDrafts);
 		for (const fn of disposers) fn();
 	};
 });

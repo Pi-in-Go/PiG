@@ -614,6 +614,45 @@ func TestThingsManagedNonOwnerRemoteAuthorization(t *testing.T) {
 		t.Fatalf("PATCH showsThings with TickHide = %d %s", codeShowsOk, showsRaw)
 	}
 
+	// Withholding the kind's default ticks is independent of inheritance.
+	// A private child must keep its non-owner maker, not every parent member.
+	other, err := world.CreatePerson("Other member", things.ThingsPluginSource(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := world.PutIn(ownerCaller, wsHideOnly, things.PersonParty(other), things.ManualSource()); err != nil {
+		t.Fatal(err)
+	}
+	makeBody := map[string]any{
+		"parent": wsHideOnly, "kind": things.WorkspaceKindPlain, "name": "Private child",
+		"private": true, "without": map[string]string{"everyone": "all", "agents": "all"},
+	}
+	if code, _, _ := doRemote(http.MethodPost, "/api/things/workspaces", aliceToken, makeBody); code != http.StatusForbidden {
+		t.Fatalf("private creation without make permission = %d, want 403", code)
+	}
+	if err := world.SetTick(ownerCaller, things.TickInput{
+		Workspace: wsHideOnly, Thing: wsHideOnly, Party: things.PersonParty(aliceID),
+		Tick: things.MakeTick(things.WorkspaceKindPlain), Gives: &givesTrue,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, private := range []bool{true, false} {
+		makeBody["private"] = private
+		makeBody["name"] = "Child private=" + strconv.FormatBool(private)
+		code, created, raw := doRemote(http.MethodPost, "/api/things/workspaces", aliceToken, makeBody)
+		if code != http.StatusCreated {
+			t.Fatalf("create private=%t: %d %s", private, code, raw)
+		}
+		child := created["workspace"].(string)
+		code, snapshot, raw := doRemote(http.MethodGet, "/api/things/people?workspace="+child, aliceToken, nil)
+		if code != http.StatusOK || snapshot["canManage"] != true || snapshot["showsPeople"] != !private {
+			t.Fatalf("maker access after create private=%t: %d %s", private, code, raw)
+		}
+		if info, err := world.WorkspaceInfo(things.PersonCaller(other), child); (err == nil && info.Present) == private {
+			t.Fatalf("other member access after create private=%t: info=%v err=%v", private, info, err)
+		}
+	}
+
 	// Verify empty caller is refused directly on Runtime methods (no machine-owner fallback).
 	if _, err := rt.ListManagedThings(things.Caller{}, piID); err == nil {
 		t.Fatalf("ListManagedThings with empty caller succeeded, want error")

@@ -213,31 +213,31 @@ func TestSeedCoreP4Plugins(t *testing.T) {
 }
 
 // TestResolveSkinHarnessBootRace executes the real resolveSkinHarness implementation from
-// piggyWebEntryTS in Node (when available) to prove missingHarness stays null until the
+// roamWebEntryTS in Node (when available) to prove missingHarness stays null until the
 // harness list has loaded once, then resolves to null when installed or wanted when absent.
 func TestResolveSkinHarnessBootRace(t *testing.T) {
 	if _, err := os.Stat(filepath.Join("web_entry.go")); err != nil {
 		t.Fatalf("web_entry.go not readable: %v", err)
 	}
-	// Extract resolveSkinHarness function directly from piggyWebEntryTS so the test exercises the real code.
-	start := strings.Index(piggyWebEntryTS, "function resolveSkinHarness(")
+	// Extract resolveSkinHarness function directly from roamWebEntryTS so the test exercises the real code.
+	start := strings.Index(roamWebEntryTS, "function resolveSkinHarness(")
 	if start < 0 {
-		t.Fatal("resolveSkinHarness not found in piggyWebEntryTS")
+		t.Fatal("resolveSkinHarness not found in roamWebEntryTS")
 	}
-	end := strings.Index(piggyWebEntryTS[start:], "\n  }\n")
+	end := strings.Index(roamWebEntryTS[start:], "\n  }\n")
 	if end < 0 {
-		t.Fatal("could not find end of resolveSkinHarness in piggyWebEntryTS")
+		t.Fatal("could not find end of resolveSkinHarness in roamWebEntryTS")
 	}
-	fnSrc := piggyWebEntryTS[start : start+end+4]
-	if !strings.Contains(fnSrc, "loaded") || !strings.Contains(piggyWebEntryTS, "harnessesLoaded = true") {
+	fnSrc := roamWebEntryTS[start : start+end+4]
+	if !strings.Contains(fnSrc, "loaded") || !strings.Contains(roamWebEntryTS, "harnessesLoaded = true") {
 		t.Fatalf("expected harnessesLoaded guard in resolveSkinHarness and refreshData; got:\n%s", fnSrc)
 	}
 	// Verify refreshData re-resolves active skin harness after syncWebScripts.
-	syncIdx := strings.Index(piggyWebEntryTS, "await syncWebScripts(rt.webScripts)")
+	syncIdx := strings.Index(roamWebEntryTS, "await syncWebScripts(rt.webScripts)")
 	if syncIdx < 0 {
-		t.Fatal("await syncWebScripts(rt.webScripts) not found in piggyWebEntryTS")
+		t.Fatal("await syncWebScripts(rt.webScripts) not found in roamWebEntryTS")
 	}
-	afterSync := piggyWebEntryTS[syncIdx : syncIdx+650]
+	afterSync := roamWebEntryTS[syncIdx : syncIdx+650]
 	if !strings.Contains(afterSync, "desiredSkinId") || !strings.Contains(afterSync, "resolveSkinHarness(postSkin, state.harnesses, true)") || !strings.Contains(afterSync, "computeThinkingState") {
 		t.Fatalf("expected post-syncWebScripts desiredSkinId + resolveSkinHarness + computeThinkingState, got:\n%s", afterSync)
 	}
@@ -295,12 +295,12 @@ func TestSlice1WebEntryAndTranscriptPrimitives(t *testing.T) {
 		".pg-step-note",
 		".pg-nested-list",
 	} {
-		if !strings.Contains(piggyWebTokensCSS, needle) {
-			t.Errorf("piggyWebTokensCSS missing Slice 1 CSS marker %q", needle)
+		if !strings.Contains(roamWebTokensCSS, needle) {
+			t.Errorf("roamWebTokensCSS missing Slice 1 CSS marker %q", needle)
 		}
 	}
-	if !strings.Contains(piggyWebAPITS, "openPictureViewer") {
-		t.Errorf("piggyWebAPITS missing Slice 1 marker %q", "openPictureViewer")
+	if !strings.Contains(roamWebAPITS, "openPictureViewer") {
+		t.Errorf("roamWebAPITS missing Slice 1 marker %q", "openPictureViewer")
 	}
 
 	for _, needle := range []string{
@@ -310,8 +310,8 @@ func TestSlice1WebEntryAndTranscriptPrimitives(t *testing.T) {
 		`viewId: "things.what"`,
 		`window.location.pathname.startsWith("/w/")`,
 	} {
-		if !strings.Contains(piggyWebEntryTS, needle) {
-			t.Errorf("piggyWebEntryTS missing Slice 1 marker %q", needle)
+		if !strings.Contains(roamWebEntryTS, needle) {
+			t.Errorf("roamWebEntryTS missing Slice 1 marker %q", needle)
 		}
 	}
 
@@ -376,8 +376,8 @@ func TestSlice2WebEntryAndRuntimeHelpers(t *testing.T) {
 		".pg-session-mark-working",
 		".pg-session-mark-pulse",
 	} {
-		if !strings.Contains(piggyWebTokensCSS, needle) {
-			t.Errorf("piggyWebTokensCSS missing Slice 2 CSS marker %q", needle)
+		if !strings.Contains(roamWebTokensCSS, needle) {
+			t.Errorf("roamWebTokensCSS missing Slice 2 CSS marker %q", needle)
 		}
 	}
 	for _, needle := range []string{
@@ -391,7 +391,7 @@ func TestSlice2WebEntryAndRuntimeHelpers(t *testing.T) {
 		"/api/session/permissions",
 		"state.canSend === false",
 	} {
-		if !strings.Contains(piggyWebAPITS, needle) && !strings.Contains(piggyWebEntryTS, needle) {
+		if !strings.Contains(roamWebAPITS, needle) && !strings.Contains(roamWebEntryTS, needle) {
 			t.Errorf("web_entry missing Slice 2 marker %q", needle)
 		}
 	}
@@ -574,8 +574,8 @@ func TestSlice3WebEntryAndRuntimeHelpers(t *testing.T) {
 		".pg-detected-card",
 		".pg-me-pref-select",
 	} {
-		if !strings.Contains(piggyWebTokensCSS, needle) {
-			t.Errorf("piggyWebTokensCSS missing Slice 3 CSS marker %q", needle)
+		if !strings.Contains(roamWebTokensCSS, needle) {
+			t.Errorf("roamWebTokensCSS missing Slice 3 CSS marker %q", needle)
 		}
 	}
 	for _, needle := range []string{
@@ -590,8 +590,8 @@ func TestSlice3WebEntryAndRuntimeHelpers(t *testing.T) {
 		"createFilePreview",
 		"workspaceFileDownloadUrl",
 	} {
-		if !strings.Contains(piggyWebAPITS, needle) {
-			t.Errorf("piggyWebAPITS missing Slice 3 marker %q", needle)
+		if !strings.Contains(roamWebAPITS, needle) {
+			t.Errorf("roamWebAPITS missing Slice 3 marker %q", needle)
 		}
 	}
 	for _, needle := range []string{
@@ -600,8 +600,8 @@ func TestSlice3WebEntryAndRuntimeHelpers(t *testing.T) {
 		`~plugins`,
 		`AdminTree`,
 	} {
-		if !strings.Contains(piggyWebEntryTS, needle) {
-			t.Errorf("piggyWebEntryTS missing Slice 3 marker %q", needle)
+		if !strings.Contains(roamWebEntryTS, needle) {
+			t.Errorf("roamWebEntryTS missing Slice 3 marker %q", needle)
 		}
 	}
 	if !strings.Contains(p4CodingWebTS, "createFilePreview") {
@@ -767,12 +767,12 @@ func TestSlice4WebEntryAndRuntimeHelpers(t *testing.T) {
 		".pg-signin-card",
 		".pg-file-preview-card",
 	} {
-		if !strings.Contains(piggyWebTokensCSS, needle) {
-			t.Errorf("piggyWebTokensCSS missing Slice 4 CSS marker %q", needle)
+		if !strings.Contains(roamWebTokensCSS, needle) {
+			t.Errorf("roamWebTokensCSS missing Slice 4 CSS marker %q", needle)
 		}
 	}
-	if !strings.Contains(piggyWebAPITS, `export const PANE_OPENS = "data-pane-opens"`) {
-		t.Errorf("piggyWebAPITS missing PANE_OPENS export")
+	if !strings.Contains(roamWebAPITS, `export const PANE_OPENS = "data-pane-opens"`) {
+		t.Errorf("roamWebAPITS missing PANE_OPENS export")
 	}
 	for _, needle := range []string{
 		"pi__ports__forwards__open",
@@ -843,7 +843,7 @@ func TestSlice4WebEntryAndRuntimeHelpers(t *testing.T) {
     return el;
   },
 };
-(globalThis as any).__piggyShell = {
+(globalThis as any).__pigRoamShell = {
   fetchResponse: async () => ({
     ok: true,
     headers: { get: (k: string) => (k.toLowerCase() === "content-length" ? "4096" : null) },
@@ -916,8 +916,8 @@ func TestSlice5WebEntryAndRuntimeHelpers(t *testing.T) {
 		".pg-model-picker-read",
 		".pg-account-menu",
 	} {
-		if !strings.Contains(piggyWebTokensCSS, needle) {
-			t.Errorf("piggyWebTokensCSS missing Slice 5 CSS marker %q", needle)
+		if !strings.Contains(roamWebTokensCSS, needle) {
+			t.Errorf("roamWebTokensCSS missing Slice 5 CSS marker %q", needle)
 		}
 	}
 	for _, needle := range []string{
@@ -934,8 +934,8 @@ func TestSlice5WebEntryAndRuntimeHelpers(t *testing.T) {
 		"shouldShowThinkingLevel",
 		"isFullFolderPath",
 	} {
-		if !strings.Contains(piggyWebAPITS, needle) {
-			t.Errorf("piggyWebAPITS missing Slice 5 export %q", needle)
+		if !strings.Contains(roamWebAPITS, needle) {
+			t.Errorf("roamWebAPITS missing Slice 5 export %q", needle)
 		}
 	}
 	for _, check := range []struct {

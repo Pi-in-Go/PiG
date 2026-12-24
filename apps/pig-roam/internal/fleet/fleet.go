@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -178,17 +179,30 @@ var knownHarnesses = map[string]harnessMeta{
 var versionedBinaryRe = regexp.MustCompile(`^pig-\d+\.\d+`)
 var validHarnessIDRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
 
-// DefaultBinDirs returns the default binary search directories for pig* harnesses.
+// DefaultBinDirs returns the default binary search directories for pig* harnesses: ~/.local/bin, then, where another
+// installer put pig, that folder. An app started from a desktop has not the shell's PATH, so the folders are named.
 func DefaultBinDirs() []string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return nil
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
 	}
-	return []string{filepath.Join(home, ".local", "bin")}
+	pig, more := "pig", []string{"/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin", "/usr/local/bin"}
+	if runtime.GOOS == "windows" {
+		pig, more = "pig.exe", nil
+		if local := os.Getenv("LOCALAPPDATA"); local != "" {
+			more = []string{filepath.Join(local, "Programs", "pig")} // install.ps1's
+		}
+	}
+	for _, dir := range more {
+		if info, err := os.Stat(filepath.Join(dir, pig)); err == nil && !info.IsDir() && !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
 }
 
-// DiscoverHarnesses scans binDirs (or ~/.local/bin when empty) for installed pig* binaries.
-// Versioned backups (e.g. pig-0.9.0), .bak/.prev files, and pig-roam/pig-roam-cli/piggy itself are excluded.
+// DiscoverHarnesses scans binDirs (or DefaultBinDirs when empty) for installed pig* binaries.
+// Versioned backups (e.g. pig-0.9.0), .bak/.prev files, and pig-roam/pig-roam-cli itself are excluded.
 func DiscoverHarnesses(binDirs ...string) []Harness {
 	if len(binDirs) == 0 {
 		binDirs = DefaultBinDirs()
@@ -391,8 +405,8 @@ func isHarnessBinaryName(rawName, id string) bool {
 			return false
 		}
 	}
-	// Exclude PiG Roam's own binaries (and legacy piggy) and daemons like pigstyd-green.
-	if id == "pig-roam" || id == "pig-roam-cli" || id == "piggy" {
+	// Exclude PiG Roam's own binaries and daemons like pigstyd-green.
+	if id == "pig-roam" || id == "pig-roam-cli" {
 		return false
 	}
 	// Include pig, pig-*, and oh-my-*-pig harnesses.

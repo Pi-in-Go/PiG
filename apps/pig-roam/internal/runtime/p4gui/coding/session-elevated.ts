@@ -3,7 +3,7 @@
 // Gracefully handles empty/absent elevation data so the dock hold never waits unbound.
 
 import { createIcon, el, iconButton } from "./dom.ts";
-import { type CodingShellLike, errorTextOf, isAuthRefusal, MSG } from "./types.ts";
+import { errorTextOf, isAuthRefusal, MSG } from "./types.ts";
 
 /** Sentinel value matching upstream NO_TIME (0) for open-ended elevations. */
 export const NO_TIME = 0;
@@ -18,7 +18,6 @@ export interface AgentElevation {
 export interface SessionElevatedOptions {
   readonly session: string;
   readonly elevations?: readonly AgentElevation[];
-  readonly shell?: CodingShellLike;
   readonly canEnd?: boolean;
   readonly onEnd?: (elevation: AgentElevation) => Promise<void> | void;
 }
@@ -125,24 +124,4 @@ export function renderSessionElevated(opts: SessionElevatedOptions): HTMLElement
   }
   root.appendChild(list);
   return root;
-}
-
-/**
- * Fetches elevations for the session dock; returns `[]` cleanly when the endpoint
- * is absent/404 so the dock hold never waits unbound (ERNDL-1551).
- */
-export async function fetchSessionElevations(
-  shell: CodingShellLike,
-  session: string
-): Promise<readonly AgentElevation[]> {
-  if (typeof shell.apiFetch !== "function" || !session) return [];
-  try {
-    const res = await shell.apiFetch<{ elevations?: AgentElevation[] }>(
-      `/api/coding/sessions/${encodeURIComponent(session)}/elevations`
-    );
-    return Array.isArray(res?.elevations) ? res.elevations : [];
-  } catch (err) {
-    if (isAuthRefusal(err)) throw err;
-    return [];
-  }
 }

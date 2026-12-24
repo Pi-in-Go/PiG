@@ -1,11 +1,13 @@
 // Port of upstream apps/p4/plugins/terminals/pane-button.tsx.
 // Accessible icon button with label tooltip, narrow touch target sizing, and data-* hooks.
 
-import { el, setBoolAttr } from "./dom-utils.ts";
+import { createIcon, el, type Icon, setBoolAttr } from "./dom-utils.ts";
 
 export type PaneButtonProps = {
   readonly label: string;
-  readonly glyph: string;
+  readonly glyph?: string;
+  /** Drawn in place of a glyph. */
+  readonly icon?: Icon;
   readonly onClick?: (event: MouseEvent) => void;
   readonly onKeyDown?: (event: KeyboardEvent) => void;
   readonly disabled?: boolean;
@@ -27,7 +29,8 @@ export function createPaneButton(props: PaneButtonProps): HTMLButtonElement {
       if (v !== undefined) btn.setAttribute(k, v);
     }
   }
-  btn.textContent = props.glyph;
+  if (props.icon) btn.append(createIcon(props.icon));
+  else btn.textContent = props.glyph ?? "";
   if (props.onClick) {
     btn.addEventListener("click", (ev) => props.onClick?.(ev as MouseEvent));
   }

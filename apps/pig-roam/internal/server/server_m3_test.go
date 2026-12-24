@@ -25,7 +25,7 @@ func startM3TestServer(t *testing.T, name string, disableChord bool) (*httptest.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 
-	workDir := t.TempDir()
+	workDir := resolvedFolder(t.TempDir())
 	isolatedRoot := t.TempDir()
 	binDir := t.TempDir()
 
@@ -714,9 +714,9 @@ func TestM3ThingsAndToolsPolicyAPI(t *testing.T) {
 	if err := json.Unmarshal(raw, &listResp); err != nil {
 		t.Fatalf("decode things: %v", err)
 	}
-	// 5 default workspace surfaces + 2 OneThing singletons ("This device", "Backup").
-	if len(listResp.Things) != 7 {
-		t.Fatalf("expected 7 default things (5 defaults + This device + Backup), got %d", len(listResp.Things))
+	// 5 default workspace surfaces + the 11 things seeded in Global.
+	if len(listResp.Things) != 16 {
+		t.Fatalf("expected 16 default things (5 defaults + 11 in Global), got %d", len(listResp.Things))
 	}
 
 	// POST /api/things
@@ -737,7 +737,7 @@ func TestM3ThingsAndToolsPolicyAPI(t *testing.T) {
 	if err := json.Unmarshal(raw, &createResp); err != nil {
 		t.Fatalf("decode create thing: %v", err)
 	}
-	if createResp.Thing.ID == "" || len(createResp.Things) != 8 {
+	if createResp.Thing.ID == "" || len(createResp.Things) != 17 {
 		t.Fatalf("unexpected create thing response: %+v", createResp)
 	}
 
@@ -824,7 +824,7 @@ func TestM5WorkspaceSwitchAndRecentPersistence(t *testing.T) {
 	}
 
 	// 2. POST /api/workspace/select with non-existent path and regular file returns 400
-	missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+	missingDir := filepath.Join(resolvedFolder(t.TempDir()), "does-not-exist")
 	resp, raw = doJSONRequest(t, client, http.MethodPost, ts.URL+"/api/workspace/select", map[string]string{
 		"path": missingDir,
 	})
@@ -844,8 +844,8 @@ func TestM5WorkspaceSwitchAndRecentPersistence(t *testing.T) {
 	}
 
 	// 3. POST /api/workspace/select with valid directories updates active CWD & MRU persistence
-	wsA := filepath.Join(t.TempDir(), "alpha-repo")
-	wsB := filepath.Join(t.TempDir(), "beta-repo")
+	wsA := filepath.Join(resolvedFolder(t.TempDir()), "alpha-repo")
+	wsB := filepath.Join(resolvedFolder(t.TempDir()), "beta-repo")
 	if err := os.MkdirAll(wsA, 0o755); err != nil {
 		t.Fatal(err)
 	}

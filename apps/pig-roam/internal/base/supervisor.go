@@ -23,12 +23,8 @@ const (
 	// SupervisorListenEnv is the env var passed to supervised child servers so they
 	// can notify the supervisor once they are listening.
 	SupervisorListenEnv = "PIG_ROAM_SUPERVISOR_LISTEN_FD"
-	// LegacySupervisorListenEnv is accepted for backwards compatibility.
-	LegacySupervisorListenEnv = "PIGGY_SUPERVISOR_LISTEN_FD"
 	// SupervisorListenFileEnv passes a temp path or marker when FD passing isn't used.
 	SupervisorListenFileEnv = "PIG_ROAM_SUPERVISOR_LISTEN_FILE"
-	// LegacySupervisorListenFileEnv is accepted for backwards compatibility.
-	LegacySupervisorListenFileEnv = "PIGGY_SUPERVISOR_LISTEN_FILE"
 )
 
 // SupervisorOptions configures a Supervisor run (customizable for tests).
@@ -277,9 +273,7 @@ func NotifySupervisorListening() bool {
 // IsSupervised reports whether this process was launched by a PiG Roam supervisor.
 func IsSupervised() bool {
 	return os.Getenv(SupervisorListenEnv) != "" ||
-		os.Getenv(LegacySupervisorListenEnv) != "" ||
-		os.Getenv(SupervisorListenFileEnv) != "" ||
-		os.Getenv(LegacySupervisorListenFileEnv) != ""
+		os.Getenv(SupervisorListenFileEnv) != ""
 }
 
 func openSupervisorLog(dataDir string) (*os.File, func(string), error) {

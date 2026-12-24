@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -90,8 +89,8 @@ func (s *Server) handleThingsManaged(w http.ResponseWriter, r *http.Request) {
 			ThingID     string `json:"thingId"`
 			Shown       *bool  `json:"shown"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&req); err != nil {
-			writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&req); err != nil {
+			writeDecodeError(w, err)
 			return
 		}
 		if req.ShowsThings != nil {
@@ -160,7 +159,7 @@ func (s *Server) handleCodingActiveSessions(w http.ResponseWriter, r *http.Reque
 	defer cancel()
 	rows, moreAfter, err := s.cfg.Runtime.ListActiveSessions(ctx, limit, offset)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		s.writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -181,8 +180,8 @@ func (s *Server) handleCodingReadAt(w http.ResponseWriter, r *http.Request) {
 		ConversationID string `json:"conversationId"`
 		AnsweredAt     int64  `json:"answeredAt"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid json request body")
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
+		writeDecodeError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

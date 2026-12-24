@@ -2,6 +2,7 @@
 // Displays context meter, cache hit rate (CH), and conversation cost with accessible detail popovers.
 // Uses native <meter> and CSS data-pct flex-grow buckets (zero inline style attributes).
 
+import { sameData } from "./live.ts";
 import {
 	formatCostFigure,
 	formatExactDollars,
@@ -17,7 +18,10 @@ export interface FiguresSnapshot {
 	readonly context: number | undefined;
 	readonly contextWindow: number | null;
 	readonly last?: Usage;
+	readonly lastCostUnavailable?: boolean;
 	readonly spent?: Usage;
+	/** Part of the cost is known only as a total, so the kinds of token would not add up to it. */
+	readonly costUnpriced?: boolean;
 	readonly loading?: boolean;
 	readonly narrow?: boolean;
 }
@@ -160,10 +164,8 @@ export function createConversationFigures(initial: FiguresSnapshot): Conversatio
 				},
 			],
 			footLabel: msg.contextFree,
-			footValue:
-				contextWindow !== null && context !== undefined
-					? `${formatTokens(Math.max(contextWindow - context, 0))} ${msg.contextOf(contextWindow)}`
-					: msg.noFigure,
+			footValue: contextWindow !== null && context !== undefined ? formatTokens(Math.max(contextWindow - context, 0)) : msg.noFigure,
+			footNote: contextWindow === null ? undefined : msg.contextOf(contextWindow),
 		});
 
 		const buildCacheDetail = (heading: "title" | "part") => {
@@ -247,29 +249,22 @@ export function createConversationFigures(initial: FiguresSnapshot): Conversatio
 			costText.dataset.figureValue = "";
 			costText.textContent = formatCostFigure(cost);
 		}
-		const costObj = spent?.cost;
+		const prices = spent?.cost;
+		const part = (key: BarPart["key"], label: string, value = 0): BarPart => ({
+			key, label, value: snap.costUnpriced ? 0 : value, shown: snap.costUnpriced ? msg.noFigure : formatExactDollars(value),
+		});
 		const costDetail = buildSection({
 			title: msg.costTitle,
-			headline: formatExactDollars(costObj?.total ?? 0),
-			whole: costObj?.total ?? 0,
+			headline: formatExactDollars(cost),
+			whole: cost,
 			parts: [
-				{ key: "input", label: msg.costInput, value: costObj?.input ?? 0, shown: formatExactDollars(costObj?.input ?? 0) },
-				{ key: "output", label: msg.costOutput, value: costObj?.output ?? 0, shown: formatExactDollars(costObj?.output ?? 0) },
-				{
-					key: "read",
-					label: msg.costCacheRead,
-					value: costObj?.cacheRead ?? 0,
-					shown: formatExactDollars(costObj?.cacheRead ?? 0),
-				},
-				{
-					key: "written",
-					label: msg.costCacheWrite,
-					value: costObj?.cacheWrite ?? 0,
-					shown: formatExactDollars(costObj?.cacheWrite ?? 0),
-				},
+				part("input", msg.costInput, prices?.input),
+				part("output", msg.costOutput, prices?.output),
+				part("read", msg.costCacheRead, prices?.cacheRead),
+				part("written", msg.costCacheWrite, prices?.cacheWrite),
 			],
 			footLabel: msg.costLast,
-			footValue: last ? formatExactDollars(last.cost.total) : msg.noFigure,
+			footValue: last && !snap.lastCostUnavailable ? formatExactDollars(last.cost.total) : msg.noFigure,
 		});
 
 		const costFig = createFigureItem(
@@ -285,10 +280,22 @@ export function createConversationFigures(initial: FiguresSnapshot): Conversatio
 	};
 
 	render(initial);
+	let shown = initial;
 
 	return {
 		el: root,
-		update: render,
+		update(snap) {
+			if (sameData(snap, shown)) return;
+			shown = snap;
+			// The figure whose detail is open, or that has the focus, stays so with the new numbers.
+			const kindOf = (el: Element | undefined | null) => el?.closest("[data-figure-wrap]")?.getAttribute("data-figure-wrap");
+			const open = kindOf(Array.from(root.querySelectorAll<HTMLElement>("[data-figure-detail]")).find((el) => !el.hidden));
+			const focused = root.contains(document.activeElement) ? kindOf(document.activeElement) : undefined;
+			render(snap);
+			const button = (kind: string) => root.querySelector<HTMLElement>(`[data-figure="${kind}"]`);
+			if (open) button(open)?.click();
+			if (focused) button(focused)?.focus();
+		},
 		closeAll: () => closeAll(),
 	};
 }
@@ -356,13 +363,14 @@ function buildSection(opts: {
 	readonly parts: readonly BarPart[];
 	readonly footLabel: string;
 	readonly footValue: string;
+	readonly footNote?: string;
 }): HTMLElement {
 	const sec = document.createElement("section");
 	sec.className = "pg-tr-figure-section";
 	const head = document.createElement("header");
 	head.className = "pg-tr-figure-head";
 	const title = document.createElement(opts.headingTag ?? "strong");
-	if (opts.headingTag === "h3") title.className = "pg-tr-figure-heading";
+	title.className = opts.headingTag === "h3" ? "pg-tr-figure-heading" : "pg-tr-figure-title";
 	title.textContent = opts.title;
 	const headline = document.createElement("span");
 	headline.className = "pg-tr-figure-headline";
@@ -403,6 +411,12 @@ function buildSection(opts: {
 	fdt.textContent = opts.footLabel;
 	const fdd = document.createElement("dd");
 	fdd.textContent = opts.footValue;
+	if (opts.footNote) {
+		const note = document.createElement("span");
+		note.className = "pg-tr-figure-of";
+		note.textContent = ` ${opts.footNote}`;
+		fdd.append(note);
+	}
 	foot.append(fdt, fdd);
 	dl.appendChild(foot);
 

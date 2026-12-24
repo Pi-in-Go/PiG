@@ -330,54 +330,50 @@ export default defineFacet(() => {
 			inspectorBtn.onclick = () => {
 				window.dispatchEvent(new CustomEvent("pig-roam:toggle-inspector"));
 			};
-			const hostName = (window.location.hostname || "").toLowerCase();
-			const isLoopbackHost = hostName === "localhost" || hostName === "127.0.0.1" || hostName === "::1" || hostName === "[::1]";
 			let signOutBtn: HTMLButtonElement | null = null;
 			let signOutErrEl: HTMLParagraphElement | null = null;
-			if (!isLoopbackHost) {
-				// Upstream apps/p4/plugins/chrome/sign-out.ts:11-18 & messages.ts:35-37:
-				// map 403 -> signOutRefused, other failures -> signOutFailed, keep page signed in on error.
-				signOutBtn = document.createElement("button");
-				signOutBtn.type = "button";
-				signOutBtn.dataset.pigRoamSignOutBtn = "";
-				signOutBtn.dataset.accountSignOut = "";
-				signOutBtn.textContent = "Sign out";
-				signOutBtn.title = "Revoke this remote session and sign out";
-				signOutBtn.classList.add("roam-legacy-button");
-				signOutErrEl = document.createElement("p");
-				signOutErrEl.className = "pg-sign-out-error";
-				signOutErrEl.setAttribute("role", "alert");
-				signOutErrEl.hidden = true;
-				signOutBtn.onclick = async () => {
-					if (signOutBtn) signOutBtn.disabled = true;
-					if (signOutErrEl) { signOutErrEl.textContent = ""; signOutErrEl.hidden = true; }
-					try {
-						const tok = (() => { try { return (localStorage.getItem("p4.sign-in") || "").trim(); } catch { return ""; } })();
-						if (tok) {
-							const resp = await fetch("/_p4/sign-out", {
-								method: "POST",
-								headers: { "Authorization": "Bearer " + tok },
-							});
-							if (!resp.ok && resp.status !== 401) {
-								const msg = resp.status === 403
-									? "This sign-in can't be ended here: another sign-in provider made it."
-									: "Signing out didn't work. Check the connection and try again.";
-								if (signOutErrEl) { signOutErrEl.textContent = msg; signOutErrEl.hidden = false; }
-								if (signOutBtn) signOutBtn.disabled = false;
-								return;
-							}
+			// Upstream apps/p4/plugins/chrome/sign-out.ts:11-18 & messages.ts:35-37:
+			// map 403 -> signOutRefused, other failures -> signOutFailed, keep page signed in on error.
+			signOutBtn = document.createElement("button");
+			signOutBtn.type = "button";
+			signOutBtn.dataset.pigRoamSignOutBtn = "";
+			signOutBtn.dataset.accountSignOut = "";
+			signOutBtn.textContent = "Sign out";
+			signOutBtn.title = "End this sign-in";
+			signOutBtn.classList.add("roam-legacy-button");
+			signOutErrEl = document.createElement("p");
+			signOutErrEl.className = "pg-sign-out-error";
+			signOutErrEl.setAttribute("role", "alert");
+			signOutErrEl.hidden = true;
+			signOutBtn.onclick = async () => {
+				if (signOutBtn) signOutBtn.disabled = true;
+				if (signOutErrEl) { signOutErrEl.textContent = ""; signOutErrEl.hidden = true; }
+				try {
+					const tok = (() => { try { return (localStorage.getItem("p4.sign-in") || "").trim(); } catch { return ""; } })();
+					if (tok) {
+						const resp = await fetch("/_p4/sign-out", {
+							method: "POST",
+							headers: { "Authorization": "Bearer " + tok },
+						});
+						if (!resp.ok && resp.status !== 401) {
+							const msg = resp.status === 403
+								? "This sign-in can't be ended here: another sign-in provider made it."
+								: "Signing out didn't work. Check the connection and try again.";
+							if (signOutErrEl) { signOutErrEl.textContent = msg; signOutErrEl.hidden = false; }
+							if (signOutBtn) signOutBtn.disabled = false;
+							return;
 						}
-						try { localStorage.removeItem("p4.sign-in"); } catch {}
-						window.location.replace("/_p4/sign-in/owner/");
-					} catch {
-						if (signOutErrEl) {
-							signOutErrEl.textContent = "Signing out didn't work. Check the connection and try again.";
-							signOutErrEl.hidden = false;
-						}
-						if (signOutBtn) signOutBtn.disabled = false;
 					}
-				};
-			}
+					try { localStorage.removeItem("p4.sign-in"); } catch {}
+					window.location.replace("/_p4/sign-in/owner/");
+				} catch {
+					if (signOutErrEl) {
+						signOutErrEl.textContent = "Signing out didn't work. Check the connection and try again.";
+						signOutErrEl.hidden = false;
+					}
+					if (signOutBtn) signOutBtn.disabled = false;
+				}
+			};
 			const meBtn = document.createElement("button");
 			meBtn.type = "button";
 			meBtn.dataset.accountMe = "";
@@ -856,7 +852,7 @@ export default defineFacet(() => {
 			logo.alt = "PiG Roam";
 			logo.width = 44;
 			logo.height = 44;
-			logo.style.cssText = "image-rendering:pixelated;border-radius:10px;display:block;flex-shrink:0;";
+			logo.style.cssText = "image-rendering:pixelated;display:block;flex-shrink:0;";
 
 			const headText = document.createElement("div");
 			headText.style.cssText = "display:flex;flex-direction:column;gap:3px;min-width:0;";
@@ -2666,7 +2662,7 @@ export default defineFacet(() => {
 				];
 			};
 
-			const initialTab = (globalThis as any).__piggyCodingTab as TabID | undefined;
+			const initialTab = (globalThis as any).__pigRoamCodingTab as TabID | undefined;
 			const initTabs = getAllTabs();
 			let activeTab: TabID = (initialTab && initTabs.some((t) => t.id === initialTab))
 				? initialTab
@@ -2717,14 +2713,6 @@ export default defineFacet(() => {
 					throw new Error((data && data.error) ? String(data.error) : ("HTTP " + res.status));
 				}
 				return data;
-			};
-
-			const postJSON = async (path: string, payload: Record<string, any>) => {
-				return fetchJSON(path, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(payload),
-				});
 			};
 
 			const currentCWD = (): string => {
@@ -3530,8 +3518,14 @@ async function forkFromEntry(conversationId: string, entryId: string): Promise<v
 async function sendPromptSSE(prompt: string): Promise<void> {
 	const trimmed = prompt.trim();
 	const sh = getShell();
-	const st = sh && typeof sh.getState === "function" ? sh.getState() : ({} as any);
+	let st = sh && typeof sh.getState === "function" ? sh.getState() : ({} as any);
 	if (!trimmed || transcriptState.streaming || (st && st.canSend === false)) return;
+	const saving = sh && typeof sh.ensureConversation === "function" ? sh.ensureConversation() : null;
+	if (saving) {
+		await saving;
+		if (transcriptState.streaming) return;
+		st = sh.getState();
+	}
 	const durableConversationId = (st && st.activeDurableId) ? String(st.activeDurableId) : "";
 	const trackSessionId = durableConversationId || ((st && st.activeSessionId) ? String(st.activeSessionId) : "");
 
@@ -3713,7 +3707,9 @@ async function sendPromptSSE(prompt: string): Promise<void> {
 			}));
 		}
 		notifyTranscript();
-		if (!assistantTurn.error && durableConversationId && sh && typeof sh.selectDurableConversation === "function") {
+		// Reload the finished run's session only while it is still the one shown.
+		if (!assistantTurn.error && durableConversationId && sh && typeof sh.selectDurableConversation === "function" &&
+			sh.getState().activeDurableId === durableConversationId) {
 			void sh.selectDurableConversation(durableConversationId);
 		}
 	}
@@ -5422,7 +5418,7 @@ export default defineFacet(() => {
 					logo.alt = "PiG Roam";
 					logo.width = 40;
 					logo.height = 40;
-					logo.style.cssText = "image-rendering:pixelated;border-radius:9px;opacity:0.95;";
+					logo.style.cssText = "image-rendering:pixelated;";
 
 					const heading = document.createElement("h2");
 					heading.textContent = "Pick a session or start a new one";
@@ -5918,7 +5914,7 @@ export default defineFacet(() => {
 				"background:var(--bg-elev);border:1px solid var(--border);border-radius:14px;padding:12px 14px;";
 			const textarea = document.createElement("textarea");
 			textarea.rows = 1;
-			textarea.placeholder = "Message the agent…";
+			textarea.placeholder = "Message PiG…";
 			textarea.setAttribute("aria-label", "Message");
 			textarea.style.cssText =
 				"flex:1;align-self:flex-start;border:0;background:transparent;color:var(--text);font-family:var(--pg-font-sans, sans-serif);" +
@@ -6189,7 +6185,6 @@ export default defineFacet(() => {
 					if (sh && typeof sh.setModel === "function") {
 						sh.setModel(val);
 					} else {
-						try { localStorage.setItem("pig-roam.model", val); } catch {}
 						if (sh && typeof sh.setState === "function") {
 							sh.setState({ activeModel: val });
 						}
@@ -6320,6 +6315,12 @@ export default defineFacet(() => {
 					const qId = "q-" + Date.now();
 					transcriptState.queued.push({ id: qId, text: val, mode: "steer" });
 					notifyTranscript();
+					const typed = textarea.value;
+					const giveBack = () => {
+						if (textarea.value) return;
+						textarea.value = typed;
+						textarea.dispatchEvent(new Event("input", { bubbles: true }));
+					};
 					textarea.value = "";
 					textarea.style.height = "28px";
 					syncControls();
@@ -6331,12 +6332,14 @@ export default defineFacet(() => {
 						if (!resp.ok) {
 							transcriptState.queued = transcriptState.queued.filter((x) => x.id !== qId);
 							notifyTranscript();
+							giveBack();
 							const errData = await resp.json().catch(() => ({}));
 							showComposerNotice(errData?.error || ("HTTP " + resp.status));
 						}
 					}).catch((err: any) => {
 						transcriptState.queued = transcriptState.queued.filter((x) => x.id !== qId);
 						notifyTranscript();
+						giveBack();
 						showComposerNotice(err?.message ? String(err.message) : String(err));
 					});
 					return;

@@ -6,6 +6,7 @@ export const PACKAGE_NAME = "@pig-roam/gui-subagents-ops";
 export type ShellStateLike = {
   activeRoute?: string;
   activeSessionId?: string | null;
+  activeSessionTitle?: string | null;
   activeDurableId?: string | null;
   activeRunId?: string | null;
   activeModel?: string | null;
@@ -55,6 +56,8 @@ export type SubagentRow = {
 
 export type RunRecord = {
   id: string;
+  label?: string;
+  endedAt?: string;
   sessionId?: string;
   conversationId?: string;
   harness?: string;
@@ -66,25 +69,6 @@ export type RunRecord = {
   updatedAt?: string;
   error?: string;
   title?: string;
-};
-
-export type SubagentsTasksResponse = {
-  plugin: string;
-  toolName: string;
-  mainSender: string;
-  toolsKindName: string;
-  messageCount: number;
-  hostTopLevel?: unknown;
-  agentCount: number;
-  namedCount: number;
-  cardWordsVerbKey: string;
-  cardWordsName?: string;
-  cardWordsSpawn: boolean;
-  legacyMigration?: {
-    ok: boolean;
-    name?: string;
-    phase?: string;
-  };
 };
 
 export type WorkersStatus = {
@@ -111,7 +95,7 @@ export type ControlPluginsSnapshot = {
     install: string[];
     base: string[];
   };
-  failures: Array<{ plugin?: string; error?: string; message?: string; phase?: string }>;
+  failures: Array<{ failed?: Array<{ plugin: string; lines?: string[] }> }>;
   problems: Array<{ plugin?: string; message?: string; path?: string; severity?: string }>;
   lastApply: {
     ok?: boolean;
@@ -293,6 +277,40 @@ export function btn(
   b.textContent = label;
   b.addEventListener("click", onClick);
   return b;
+}
+
+/**
+ * Runs a paint that rebuilds the controls in `root` and focuses the same control again: the one with the same first
+ * data attribute and value. A control that is disabled meanwhile gets the focus back at the first paint that enables it.
+ */
+export function createFocusKeeper(root: HTMLElement): (paint: () => void) => void {
+  let wanted: { name: string; value: string; caret?: readonly [number, number] } | undefined;
+  const inRoot = (node: Element | null): boolean => {
+    for (let cur: Node | null = node; cur; cur = cur.parentNode) if (cur === root) return true;
+    return false;
+  };
+  return (paint) => {
+    const active = document.activeElement as HTMLInputElement | null;
+    if (active && inRoot(active)) {
+      const [name] = active.getAttributeNames().filter((each) => each.startsWith("data-"));
+      const { selectionStart: start, selectionEnd: end } = active;
+      wanted = name === undefined ? undefined : {
+        name,
+        value: active.getAttribute(name) ?? "",
+        caret: typeof start === "number" ? [start, end ?? start] : undefined,
+      };
+    } else if (active && active !== document.body) {
+      wanted = undefined;
+    }
+    paint();
+    if (!wanted || inRoot(document.activeElement)) return;
+    const { name, value, caret } = wanted;
+    const next = Array.from(root.querySelectorAll<HTMLInputElement>(`[${name}]`)).find((each) => each.getAttribute(name) === value);
+    if (!next || next.disabled) return;
+    next.focus();
+    if (caret && typeof next.setSelectionRange === "function") next.setSelectionRange(caret[0], caret[1]);
+    wanted = undefined;
+  };
 }
 
 /** Strict URL guard: allow only same-origin relative paths or http/https URLs. */

@@ -216,6 +216,40 @@ export function formatTimeMs(ms: number): string {
   }
 }
 
+/**
+ * Runs a paint that rebuilds the controls in `root` and focuses the same control again: the one with the same first
+ * data attribute and value. A control that is disabled meanwhile gets the focus back at the first paint that enables it.
+ */
+export function createFocusKeeper(root: HTMLElement): (paint: () => void) => void {
+  let wanted: { name: string; value: string; caret?: readonly [number, number] } | undefined;
+  const inRoot = (node: Element | null): boolean => {
+    for (let cur: Node | null = node; cur; cur = cur.parentNode) if (cur === root) return true;
+    return false;
+  };
+  return (paint) => {
+    const active = document.activeElement as HTMLInputElement | null;
+    if (active && inRoot(active)) {
+      const [name] = active.getAttributeNames().filter((each) => each.startsWith("data-"));
+      const { selectionStart: start, selectionEnd: end } = active;
+      wanted = name === undefined ? undefined : {
+        name,
+        value: active.getAttribute(name) ?? "",
+        caret: typeof start === "number" ? [start, end ?? start] : undefined,
+      };
+    } else if (active && active !== document.body) {
+      wanted = undefined;
+    }
+    paint();
+    if (!wanted || inRoot(document.activeElement)) return;
+    const { name, value, caret } = wanted;
+    const next = Array.from(root.querySelectorAll<HTMLInputElement>(`[${name}]`)).find((each) => each.getAttribute(name) === value);
+    if (!next || next.disabled) return;
+    next.focus();
+    if (caret && typeof next.setSelectionRange === "function") next.setSelectionRange(caret[0], caret[1]);
+    wanted = undefined;
+  };
+}
+
 /** Strict URL guard: allows relative /... paths and http(s):// URLs only. */
 export function guardUrl(raw: string): string | null {
   const trimmed = String(raw ?? "").trim();

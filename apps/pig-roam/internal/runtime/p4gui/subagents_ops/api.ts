@@ -14,7 +14,6 @@ import type {
   ShellLike,
   SSHHostRecord,
   SSHTarget,
-  SubagentsTasksResponse,
   WorkersStatus,
   WorkspaceThingSummary,
 } from "./types.ts";
@@ -47,17 +46,6 @@ async function reqJSON<T>(shell: ShellLike, path: string, opts?: RequestInit): P
 
 // --- Subagents & Runs ---
 
-export function fetchSubagentsTasks(
-  shell: ShellLike,
-  opts?: { action?: string; name?: string },
-): Promise<SubagentsTasksResponse> {
-  const qs = new URLSearchParams();
-  if (opts?.action) qs.set("action", opts.action);
-  if (opts?.name) qs.set("name", opts.name);
-  const suffix = qs.toString() ? `?${qs.toString()}` : "";
-  return reqJSON<SubagentsTasksResponse>(shell, `/api/p4/subagents/tasks${suffix}`);
-}
-
 export function fetchRuns(shell: ShellLike): Promise<{
   runs: RunRecord[];
   backgroundJobs?: RunRecord[];
@@ -66,7 +54,9 @@ export function fetchRuns(shell: ShellLike): Promise<{
   return reqJSON(shell, "/api/runs");
 }
 
-export function stopRun(shell: ShellLike, runId: string): Promise<{ ok: boolean; stopped: boolean }> {
+export async function stopRun(shell: ShellLike, runId: string): Promise<{ ok: boolean; stopped: number }> {
+  // An empty ID is the server's stop-all operation.
+  if (!runId.trim()) throw new Error("Select a run to stop.");
   return reqJSON(shell, "/api/chat/stop", {
     method: "POST",
     body: JSON.stringify({ runId }),

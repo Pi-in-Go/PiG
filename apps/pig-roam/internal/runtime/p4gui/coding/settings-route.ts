@@ -1,7 +1,8 @@
 // Port of apps/p4/plugins/coding/settings-route.tsx.
 // Manages the CODING_MANAGE rows and the Settings route controller for the Coding App main area.
 
-import { createIcon, el } from "./dom.ts";
+import { el, iconButton } from "./dom.ts";
+import { renderGlobalSettings, settingsHeading, settingsPageTitle } from "./global-settings.ts";
 import { type CodingFocusTarget, type CodingShellLike, MSG } from "./types.ts";
 
 export type SettingsManage = "opensWith" | "inheritThings";
@@ -68,37 +69,40 @@ export interface SettingsViewOptions {
   onChangeOpensWith?: (next: string) => Promise<void> | void;
   onChangeInheritThings?: (next: boolean) => Promise<void> | void;
   onRename?: (nextName: string) => Promise<void> | void;
+  /** Where the page leaves what ends it. */
+  onDrop?: (dispose: () => void) => void;
+}
+
+/** Shows the choices as they stand now in a view already drawn. */
+export function syncSettingsChoices(view: HTMLElement, opensWith: string, inheritThings: boolean): void {
+  const sel = view.querySelector<HTMLSelectElement>("[data-coding-opens-with]");
+  if (sel && sel.value !== opensWith) sel.value = opensWith;
+  const chk = view.querySelector<HTMLInputElement>("[data-coding-inherit-things]");
+  if (chk) chk.checked = inheritThings;
 }
 
 export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
-  const manage = opts.manage || CODING_MANAGE;
+  // Nothing stands above Global for it to inherit from.
+  const manage = opts.manage || (opts.target.targetKind === "pi" ? CODING_MANAGE.filter((row) => row !== "inheritThings") : CODING_MANAGE);
   const root = el("section", {
     className: "pgc-settings",
     attrs: { "aria-label": MSG.settingsOf(opts.target.name) },
     dataset: { codingSettings: opts.target.id, codingSettingsKind: opts.target.kind },
   });
 
-  if (opts.onBack) {
-    const backBtn = el("button", {
-      className: "pgc-btn pgc-btn-ghost pgc-settings-back",
-      attrs: { type: "button" },
-      dataset: { codingSettingsBack: "" },
-      children: [createIcon("back"), el("span", { text: MSG.back })],
-    });
-    backBtn.addEventListener("click", () => opts.onBack?.());
-    root.appendChild(backBtn);
+  const isRoot = opts.target.targetKind === "pi";
+  const title = settingsPageTitle(
+    opts.target.name,
+    opts.target.kind === "thing" ? MSG.thing : opts.target.targetKind === "session" ? MSG.sessionName : MSG.project,
+    opts.target.kind === "thing" ? "thing" : opts.target.targetKind === "session" ? "chat" : "folder"
+  );
+  if (!isRoot) root.appendChild(title);
+  if (opts.onBack && !isRoot) {
+    const backBtn = iconButton({ icon: "back", label: MSG.back, attrs: { "data-coding-settings-back": "" }, onClick: () => opts.onBack?.() });
+    title.appendChild(backBtn);
   }
 
-  const head = el("div", {
-    className: "pgc-settings-head",
-    children: [
-      el("h3", { className: "pgc-settings-title", text: MSG.settingsOf(opts.target.name) }),
-      el("span", { className: "pgc-badge", text: opts.target.targetKind || opts.target.kind }),
-    ],
-  });
-  root.appendChild(head);
-
-  if (opts.onRename) {
+  if (opts.onRename && !isRoot) {
     const renameRow = el("div", { className: "pgc-settings-row" });
     const label = el("label", { className: "pgc-settings-label", text: MSG.name });
     const input = el("input", {
@@ -115,12 +119,15 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
     const status = el("div", { className: "pgc-muted pgc-settings-status" });
     const commit = async () => {
       const next = input.value.trim();
-      if (!next || next === opts.target.name) return;
+      if (!next || next === opts.target.name || saveBtn.disabled) return;
+      saveBtn.disabled = true;
       try {
         await opts.onRename?.(next);
         status.textContent = "Saved.";
       } catch (err: any) {
         status.textContent = String(err?.message || err || "Failed to rename.");
+      } finally {
+        saveBtn.disabled = false;
       }
     };
     saveBtn.addEventListener("click", () => {
@@ -159,10 +166,18 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
     }
     sel.value = opts.opensWith || "coding";
     const owStatus = el("span", { className: "pgc-muted pgc-settings-status" });
+    let stored = sel.value;
     sel.addEventListener("change", () => {
       if (!opts.onChangeOpensWith) return;
       owStatus.textContent = "";
-      Promise.resolve(opts.onChangeOpensWith(sel.value)).catch((err: any) => {
+      const before = stored;
+      const next = sel.value;
+      stored = next;
+      Promise.resolve(opts.onChangeOpensWith(next)).catch((err: any) => {
+        if (stored === next) {
+          stored = before;
+          sel.value = before;
+        }
         owStatus.textContent = String(err?.message || err || "Failed to update.");
       });
     });
@@ -185,8 +200,9 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
     chk.addEventListener("change", () => {
       if (!opts.onChangeInheritThings) return;
       inhStatus.textContent = "";
-      Promise.resolve(opts.onChangeInheritThings(chk.checked)).catch((err: any) => {
-        chk.checked = !chk.checked;
+      const next = chk.checked;
+      Promise.resolve(opts.onChangeInheritThings(next)).catch((err: any) => {
+        chk.checked = !next;
         inhStatus.textContent = String(err?.message || err || "Failed to update.");
       });
     });
@@ -194,6 +210,13 @@ export function renderSettingsView(opts: SettingsViewOptions): HTMLElement {
     list.appendChild(row);
   }
 
-  root.appendChild(list);
+  if (isRoot) {
+    return renderGlobalSettings({
+      shell: opts.shell,
+      manage: [list, el("p", { className: "pgc-set-note", text: MSG.topFixed })],
+      onDrop: opts.onDrop,
+    });
+  }
+  root.append(settingsHeading(MSG.manage), list);
   return root;
 }

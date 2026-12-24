@@ -27,6 +27,8 @@ export const a2aMessages = {
   sendButton: "Send message",
   sendingButton: "Sending...",
   sentStatus: (as: string, to: string) => `Sent ${as} to ${to}.`,
+  deliveryQueued: "Waits for the session's agent to finish",
+  deliveryFailed: (why: string) => `Not delivered: ${why}`,
   answerLabel: "Reply",
   answerPlaceholder: "Write a reply to this exchange...",
   answerButton: "Post reply",

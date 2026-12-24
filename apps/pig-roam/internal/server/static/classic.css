@@ -125,7 +125,7 @@
       --border-strong: #b4c5be;
       --text: #18302c;
       --text-muted: #52645e;
-      --text-dim: #6f827b;
+      --text-dim: #596b64;
       --accent: #008567;
       --on-accent: #ffffff;
       --accent-soft: rgba(0, 133, 103, 0.12);
@@ -151,7 +151,7 @@
     --border-strong: #b4c5be;
     --text: #18302c;
     --text-muted: #52645e;
-    --text-dim: #6f827b;
+    --text-dim: #596b64;
     --accent: #008567;
     --on-accent: #ffffff;
     --accent-soft: rgba(0, 133, 103, 0.12);
@@ -247,14 +247,12 @@
   .brand-logo {
     width: 24px;
     height: 24px;
-    border-radius: 6px;
     image-rendering: pixelated;
     display: block;
   }
   .empty-logo {
     width: 56px;
     height: 56px;
-    border-radius: 12px;
     image-rendering: pixelated;
     margin: 0 auto 12px;
     display: block;

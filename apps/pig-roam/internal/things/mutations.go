@@ -23,10 +23,11 @@ import (
 // - SecretRecords: Fenced two-phase secret reservation/commit/recovery
 // - Facts: SetFacts
 
-// Without specifies default ticks to omit when creating or linking a thing/workspace.
+// Without specifies what to omit when creating or linking a thing/workspace.
 type Without struct {
-	Everyone []string
-	Agents   []string
+	Everyone        []string
+	Agents          []string
+	InheritedPeople bool // workspace creation only; independent of the kind's default ticks
 }
 
 func (w Without) omits(party string, tick string) bool {
@@ -269,7 +270,7 @@ func (w *World) MakeWorkspace(caller Caller, parent, kindName, name string, inpu
 		if err := tx.Run(
 			`INSERT INTO "p4.things.workspaces" ("workspace","kind","name","sort","view","madeBy","madeByKey","madeAt","parent","showsThings","showsPeople","pathText","touchedAt","attention","summary","summaryVersion","archivedAt","archived") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'null',0,0,0)`,
 			wsID, kindName, name, FoldName(name), NoView, string(srcJSON), srcKey, now, parent,
-			boolToInt(wsKind.ShowsThingsDefault()), boolToInt(wsKind.ShowsPeopleDefault()), pathText, now, string(AttentionNone),
+			boolToInt(wsKind.ShowsThingsDefault()), boolToInt(!without.InheritedPeople && wsKind.ShowsPeopleDefault()), pathText, now, string(AttentionNone),
 		); err != nil {
 			return err
 		}
@@ -286,6 +287,13 @@ func (w *World) MakeWorkspace(caller Caller, parent, kindName, name string, inpu
 		}
 		// Maker ticks: person gets all stored workspace ticks + @make:*; agent gets link, hide, rename + @make:*.
 		if makerP, ok := makerPartyOf(madeBy); ok {
+			// Ticks alone do not give presence. Put the maker in before
+			// committing so a private place is never shared or inaccessible.
+			if without.InheritedPeople {
+				if err := putMemberTx(tx, wsID, makerP, ManualSource()); err != nil {
+					return err
+				}
+			}
 			if makerP.Kind == "person" {
 				for _, t := range StoredWorkspaceTicks() {
 					if err := putTickTx(tx, wsID, wsID, WorkspaceKindName, makerP, t, true, 2, madeBy); err != nil {

@@ -59,6 +59,7 @@ export type TerminalScrollbar = {
 };
 
 export type TerminalFrame = {
+  readonly Title?: string;
   readonly Dirty: string;
   readonly Cols: number;
   readonly Rows: number;
@@ -117,6 +118,8 @@ export type BusyPrompt = {
 
 export type PaneControls = {
   readonly where: WhereState;
+  /** The home folder of the computer the app runs on, once known. */
+  readonly home?: string;
   readonly machines: readonly MachineRow[];
   readonly sessionMachine?: string;
   readonly pending: boolean;
@@ -148,17 +151,4 @@ export type ToolCallInput = {
   readonly args: string;
   readonly result: string;
   readonly status: "running" | "ok" | "err";
-};
-
-export type TerminalStateAPIResponse = {
-  readonly plugin?: string;
-  readonly engine?: string;
-  readonly wasmUsed?: boolean;
-  readonly frame?: TerminalFrame;
-  readonly cols?: number;
-  readonly rows?: number;
-  readonly alternateScreen?: boolean;
-  readonly text?: string;
-  readonly scrollbar?: TerminalScrollbar;
-  readonly dirty?: string;
 };

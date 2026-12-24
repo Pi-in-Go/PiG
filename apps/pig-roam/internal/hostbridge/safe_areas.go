@@ -158,6 +158,8 @@ func clampSafeAreaLength(v float64) float64 {
 
 // ValuesFromTitlebarMetrics converts native MyGo titlebar metrics into ERNDL-1209 Values
 // with `--titlebar-area-*`, `titlebarAreaInsetRight`, safe-area insets, and host control regions.
+// The window's controls narrow only the titlebar area: content below it reaches both side edges, so
+// the left and right insets stay zero.
 func ValuesFromTitlebarMetrics(m TitlebarMetrics) Values {
 	vw := clampSafeAreaLength(m.ViewportWidth)
 	if m.FullScreen {
@@ -170,6 +172,7 @@ func ValuesFromTitlebarMetrics(m TitlebarMetrics) Values {
 				Height: 0,
 			},
 			TitlebarAreaInsetRight: &zero,
+			Regions:                []Region{}, // never null, which a page refuses
 		}
 	}
 	h := clampSafeAreaLength(m.Height)
@@ -218,9 +221,7 @@ func ValuesFromTitlebarMetrics(m TitlebarMetrics) Values {
 	rightInset := right
 	return Values{
 		Insets: Insets{
-			Top:   h,
-			Left:  left,
-			Right: right,
+			Top: h,
 		},
 		TitlebarArea: Rect{
 			X:      left,
@@ -250,8 +251,7 @@ func DefaultTitlebarValues(platform string, titlebarHeight, viewportWidth float6
 		zero := 0.0
 		return Values{
 			Insets: Insets{
-				Top:  h,
-				Left: DefaultMacOSTitlebarLeft,
+				Top: h,
 			},
 			TitlebarArea: Rect{
 				X:      DefaultMacOSTitlebarLeft,
@@ -284,8 +284,7 @@ func DefaultTitlebarValues(platform string, titlebarHeight, viewportWidth float6
 		rightInset := DefaultWindowsCaptionWidth
 		return Values{
 			Insets: Insets{
-				Top:   h,
-				Right: DefaultWindowsCaptionWidth,
+				Top: h,
 			},
 			TitlebarArea: Rect{
 				X:      0,
@@ -319,6 +318,7 @@ func DefaultTitlebarValues(platform string, titlebarHeight, viewportWidth float6
 				Height: h,
 			},
 			TitlebarAreaInsetRight: &zero,
+			Regions:                []Region{}, // never null, which a page refuses
 		}
 	default:
 		// Browser / fallback defaults: no host-reserved controls, full viewport width.
@@ -329,6 +329,7 @@ func DefaultTitlebarValues(platform string, titlebarHeight, viewportWidth float6
 				Width:  vw,
 				Height: clampSafeAreaLength(titlebarHeight),
 			},
+			Regions: []Region{}, // never null, which a page refuses
 		}
 	}
 }

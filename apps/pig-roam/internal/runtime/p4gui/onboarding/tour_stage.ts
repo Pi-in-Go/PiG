@@ -1,5 +1,6 @@
 // "Show me around" interactive guided tour stage renderer (CSP-strict pure DOM).
 
+import { visitor } from "./api_client.ts";
 import { onboardingMessages } from "./messages.ts";
 import {
   TOUR_STEPS,
@@ -53,6 +54,30 @@ export function renderTourStage(
   shell: ShellLike,
   opts: TourStageOptions = {},
 ): () => void {
+  const request = new AbortController();
+  let dispose: (() => void) | undefined;
+  replaceAll(container);
+  void visitor(shell, request.signal).then(who => {
+    if (request.signal.aborted) return;
+    if (who.kind === "owner") {
+      dispose = renderOwnerTour(container, shell, opts);
+      return;
+    }
+    const words = who.kind === "guest" ? onboardingMessages.onlyOwners
+      : who.kind === "refused" ? onboardingMessages.home.signInAgain : onboardingMessages.tourUnavailable;
+    const back = el("a", "onb-btn", onboardingMessages.backHome);
+    back.href = "/";
+    const away = el("div", "onb-panel onb-away");
+    away.append(el("p", "", words), back);
+    replaceAll(container, away);
+  });
+  return () => {
+    request.abort();
+    dispose?.();
+  };
+}
+
+function renderOwnerTour(container: HTMLElement, shell: ShellLike, opts: TourStageOptions): () => void {
   let state = createTourState(opts.initialStep ?? 0, TOUR_STEPS.length);
   let disposed = false;
 
