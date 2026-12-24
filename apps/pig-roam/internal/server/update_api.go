@@ -55,6 +55,7 @@ func newUpdates(cfg Config) *updates {
 	if Build == "dev" || cfg.IsolatedRoot != "" || update.Quiet() {
 		return nil
 	}
+	update.Tidy()
 	u := &updates{newest: func(ctx context.Context) (string, error) { return update.Newest(ctx, Version) }}
 	here := sync.OnceValues(func() (update.Copy, error) { return update.This(Build) })
 	u.able = func() error { _, err := here(); return err }

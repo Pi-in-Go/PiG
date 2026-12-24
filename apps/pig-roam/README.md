@@ -27,7 +27,13 @@ It is the Go version of [Pi Roam](https://github.com/earendil-works/pi) and work
 curl -fsSL https://raw.githubusercontent.com/Pi-in-Go/PiG/main/apps/pig-roam/install.sh | sh
 ```
 
-**Windows:** download `pig-roam-<version>-windows-amd64-setup.exe` (or `arm64`) from the [releases page](https://github.com/Pi-in-Go/PiG/releases?q=apps%2Fpig-roam) and run it.
+**Windows**, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Pi-in-Go/PiG/main/apps/pig-roam/install.ps1 | iex
+```
+
+Or download `pig-roam-<version>-windows-amd64-setup.exe` (or `arm64`) from the [releases page](https://github.com/Pi-in-Go/PiG/releases?q=apps%2Fpig-roam) and run it.
 
 You need nothing else first. PiG Roam runs on Node.js and the `pig` agent. The installer fetches each one only when your computer does not have it. Every download is checked before it is used, and nothing needs administrator rights.
 

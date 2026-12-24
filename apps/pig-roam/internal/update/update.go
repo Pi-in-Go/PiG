@@ -13,15 +13,12 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
 	"golang.org/x/mod/semver"
-
-	pigroam "github.com/Pi-in-Go/PiG/apps/pig-roam"
 )
 
 const (
@@ -36,6 +33,8 @@ const (
 	installLimit = 30 * time.Minute
 
 	macProgram = "/PiG Roam.app/Contents/MacOS/PiG Roam"
+	// uninstaller is the program the setup program for Windows puts beside PiG Roam.
+	uninstaller = "Uninstall.exe"
 )
 
 // Page is where a version's downloads and notes are.
@@ -122,7 +121,10 @@ func at(exe, system, build string) (Copy, error) {
 	var here Copy
 	switch system {
 	case "windows":
-		return Copy{}, errors.New("on Windows, quit PiG Roam, then download the newer setup program and run it")
+		if _, err := os.Stat(filepath.Join(filepath.Dir(exe), uninstaller)); err != nil {
+			return Copy{}, errors.New("this PiG Roam was unpacked by hand: install PiG Roam with its setup program")
+		}
+		here = Copy{"PIG_ROAM_INSTALL_DIR", filepath.Dir(exe)}
 	case "darwin":
 		apps, isApp := strings.CutSuffix(exe, macProgram)
 		if !isApp {
@@ -159,12 +161,14 @@ func (c Copy) Install(ctx context.Context, version string, out io.Writer) error 
 	ctx, cancel := context.WithTimeout(ctx, installLimit)
 	defer cancel()
 	var said bytes.Buffer
-	cmd := exec.CommandContext(ctx, "sh")
-	cmd.Stdin = strings.NewReader(pigroam.Installer)
+	cmd, done, err := installer(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
 	cmd.Stdout = out
 	cmd.Stderr = io.MultiWriter(out, &said)
-	cmd.Env = append(os.Environ(), c.setting+"="+c.folder, "PIG_ROAM_VERSION="+version, "PIG_ROAM_UPDATE=1")
-	asGroup(cmd)
+	cmd.Env = append(cmd.Env, c.setting+"="+c.folder, "PIG_ROAM_VERSION="+version, "PIG_ROAM_UPDATE=1")
 	cmd.WaitDelay = 10 * time.Second
 	if err := cmd.Run(); err != nil {
 		if _, why, found := strings.Cut(said.String(), "pig-roam-install: error: "); found {
