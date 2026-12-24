@@ -226,7 +226,9 @@ func (p *plan) updateModules() error {
 		return err
 	}
 	for _, path := range paths {
-		if filepath.Base(path) != "go.mod" {
+		// A module under apps/ has a version and releases of its own, and requires published modules of PiG: this release is not
+		// published when it is prepared.
+		if filepath.Base(path) != "go.mod" || strings.HasPrefix(path, "apps/") {
 			continue
 		}
 		data, err := p.read(path)
