@@ -6,9 +6,10 @@ toolchain go1.27.5
 // Workspace builds ignore go.mod godebug lines. Keep this equal to the root go.mod: Windows directory junctions are symbolic links, as in Node.
 godebug winsymlink=0
 
+// apps/pig-roam is not a member: a workspace resolves one version of each library for all its members, so the app's own would
+// go into the pig binary. Its Makefile and workflows build it with GOWORK=off.
 use (
 	.
-	./apps/pig-roam
 	./extensions/sdk
 	./piglets/pig-bolt
 	./piglets/porter/extensions/pig-porter
