@@ -182,27 +182,37 @@ func (l *runLog) next(reader *logReader) (events []runEvent, wait <-chan struct{
 	return nil, l.wake
 }
 
-// follow streams the log to a page until the run ends, the page leaves or it is too far behind. It reports whether the
-// page was too far behind.
-func (s *Server) follow(ctx context.Context, w http.ResponseWriter, l *runLog) (behind bool) {
+// join counts a page among those that read the log, until it leaves.
+func (l *runLog) join() *logReader {
+	reader := &logReader{cut: func() {}}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.readers[reader] = struct{}{}
+	return reader
+}
+
+func (l *runLog) leave(reader *logReader) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.readers, reader)
+}
+
+// follow streams the log to a page that joined it until the run ends, the page leaves or it is too far behind. It
+// reports whether the page was too far behind.
+func (s *Server) follow(ctx context.Context, w http.ResponseWriter, l *runLog, reader *logReader) (behind bool) {
+	defer l.leave(reader)
 	conn := http.NewResponseController(w)
 	ctx, leave := context.WithCancel(ctx)
 	defer leave()
 	var cut atomic.Bool
 	defer func() { behind = cut.Load() }()
-	reader := &logReader{cut: func() {
+	l.mu.Lock()
+	reader.cut = func() {
 		cut.Store(true)
 		leave()
 		_ = conn.SetWriteDeadline(time.Now())
-	}}
-	l.mu.Lock()
-	l.readers[reader] = struct{}{}
+	}
 	l.mu.Unlock()
-	defer func() {
-		l.mu.Lock()
-		delete(l.readers, reader)
-		l.mu.Unlock()
-	}()
 	lastWrites := func() { _ = conn.SetWriteDeadline(time.Now().Add(lastWriteGrace)) }
 	defer context.AfterFunc(s.life, lastWrites)()
 	for {
