@@ -59,16 +59,18 @@ func snapshotAndRenderPass(b *testing.B, s pickerScenario) {
 
 // scopedReopenSetup returns the pass of a scoped reopen over s, closed by Escape; release must run when the benchmark ends.
 //
-// Every reopen starts the selector's own catalog refresh (StartModelSelectorTask), which the caller's Background context never cancels and which runs
-// as a model task of the registry (RefreshModelCatalogs), so closing the selector ends the caller's wait but not the refresh. Whether that refresh
-// ran, dialed the network, or was still unwinding when the next reopen began decided the count (5764 to 6538 allocs/op alone, 5613 or 5865 whole), so
-// the benchmarks run offline and the pass joins both the mode's background tasks and the registry's model tasks: each reopen pays its own refresh,
-// whole, every time. The snapshot-and-render benchmarks never open the selector and start no refresh, so they join nothing.
+// The selector starts its own catalog refresh, and a reopen does very different work depending on how far that refresh gets before Escape closes
+// the selector: 53472 allocs/op when it has not begun, 102753 when it is applied to the open selector, about 299800 when it completes every time and
+// the next reopen composes the providers again. The scheduler decided which one the benchmark measured, so the count followed the number of
+// processors and the load of the machine. The benchmarks measure the reopen alone: the mode's background work is over, so the mode admits no
+// selector task (StartModelSelectorTask) and no refresh runs. The cost of a reopen that follows a completed refresh is not measured here.
 func scopedReopenSetup(s pickerScenario) (pass func(b *testing.B), release func()) {
 	m := s.m
-	registry := m.opts.ModelRegistry
 	m.tuiInst = tui.NewWithOutput(io.Discard, 100, 35)
 	m.installRenderDispatcher()
+	ended, end := context.WithCancel(context.Background())
+	end()
+	m.backgroundCtx = ended
 	m.setModalInputChannel(make(chan []byte, 1))
 	input, release := m.acquireModalInputChannel()
 	sc := m.buildSlashContext(context.Background())
@@ -77,8 +79,6 @@ func scopedReopenSetup(s pickerScenario) (pass func(b *testing.B), release func(
 		if _, accepted := sc.PickModel(""); accepted {
 			b.Fatal("Escape accepted a model")
 		}
-		m.backgroundTasks.Wait()
-		registry.modelTasks.work.Wait()
 	}, release
 }
 
