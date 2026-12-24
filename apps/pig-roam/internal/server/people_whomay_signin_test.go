@@ -1238,3 +1238,83 @@ func TestGuestRemovalByGroupTakeOutAndMemberDeleteRevokesSignInsAndOrdinaryGroup
 		t.Fatalf("expected g2 revoked (401) after Guests group takeOut, got %d", p2Resp.StatusCode)
 	}
 }
+
+func TestResolveInviteURL(t *testing.T) {
+	rel := "/_p4/sign-in/invite/#abc.def"
+
+	t.Run("loopback default returns relative and loopback=true", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+		var s *Server
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:58546/api/things/invites", nil)
+		u, loop := s.resolveInviteURL(req, rel)
+		if u != rel || !loop {
+			t.Fatalf("got (%q, %v), want (%q, true)", u, loop, rel)
+		}
+	})
+
+	t.Run("Config.PublicURL takes precedence over env and keeps secret in fragment", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "https://env.example.com")
+		s := &Server{cfg: Config{PublicURL: "https://cfg.tail1234.ts.net/roam/"}}
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:58546/api/things/invites", nil)
+		u, loop := s.resolveInviteURL(req, rel)
+		want := "https://cfg.tail1234.ts.net/roam" + rel
+		if u != want || loop {
+			t.Fatalf("got (%q, %v), want (%q, false)", u, loop, want)
+		}
+	})
+
+	t.Run("PIG_ROAM_PUBLIC_URL overrides origin", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "https://my-mac.tail1234.ts.net/")
+		var s *Server
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:58546/api/things/invites", nil)
+		u, loop := s.resolveInviteURL(req, rel)
+		want := "https://my-mac.tail1234.ts.net" + rel
+		if u != want || loop {
+			t.Fatalf("got (%q, %v), want (%q, false)", u, loop, want)
+		}
+	})
+
+	t.Run("spoofable forwarded headers are ignored", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+		var s *Server
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:58546/api/things/invites", nil)
+		req.Header.Set("X-Forwarded-Host", "evil.example.com")
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("Forwarded", "proto=https;host=evil.example.com")
+		u, loop := s.resolveInviteURL(req, rel)
+		if u != rel || !loop {
+			t.Fatalf("forwarded headers must be ignored: got (%q, %v), want (%q, true)", u, loop, rel)
+		}
+	})
+
+	t.Run("invalid public URLs are rejected safely", func(t *testing.T) {
+		bad := []string{
+			"javascript:alert(1)",
+			"file:///etc/passwd",
+			"https://user:pass@roam.example.com",
+			"https://roam.example.com?token=leak",
+			"https://roam.example.com#frag",
+			"not-a-url",
+		}
+		var s *Server
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:58546/api/things/invites", nil)
+		for _, raw := range bad {
+			t.Setenv("PIG_ROAM_PUBLIC_URL", raw)
+			u, loop := s.resolveInviteURL(req, rel)
+			if u != rel || !loop {
+				t.Fatalf("bad URL %q: got (%q, %v), want (%q, true)", raw, u, loop, rel)
+			}
+		}
+	})
+
+	t.Run("loopback public URL still reports loopback=true", func(t *testing.T) {
+		t.Setenv("PIG_ROAM_PUBLIC_URL", "http://localhost:8080")
+		var s *Server
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:58546/api/things/invites", nil)
+		u, loop := s.resolveInviteURL(req, rel)
+		want := "http://localhost:8080" + rel
+		if u != want || !loop {
+			t.Fatalf("got (%q, %v), want (%q, true)", u, loop, want)
+		}
+	})
+}

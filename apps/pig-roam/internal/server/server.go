@@ -42,6 +42,7 @@ var staticFS embed.FS
 type Config struct {
 	Host                string
 	Port                int
+	PublicURL           string
 	AllowRemote         bool
 	AllowRemoteTerminal bool
 	CWD                 string
