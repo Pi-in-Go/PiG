@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Runs every Go test of the module with the race detector: ./scripts/test-race.sh
+# internal/server's tests each start a whole server and mostly wait, one after another. They run in three parts at the
+# same time, after the other packages; every test is in exactly one part.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+parts=3
+
+go list ./... | grep -v '/internal/server$' | xargs go test -count=1 -race
+
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+go test -c -race -o "$out/server.test" ./internal/server
+cd internal/server
+"$out/server.test" -test.list '.*' | grep -E '^(Test|Fuzz|Example)' >"$out/all"
+pids=()
+for ((k = 0; k < parts; k++)); do
+	awk -v k="$k" -v n="$parts" 'NR % n == k' "$out/all" >"$out/part$k"
+	[ -s "$out/part$k" ] || { echo "part $k of internal/server has no tests" >&2; exit 1; }
+	"$out/server.test" -test.count=1 -test.timeout 10m -test.run "^($(paste -sd'|' - <"$out/part$k"))\$" >"$out/log$k" 2>&1 &
+	pids+=("$!")
+done
+failed=0
+for ((k = 0; k < parts; k++)); do
+	if wait "${pids[k]}"; then
+		echo "ok   internal/server, part $((k + 1)) of $parts: $(wc -l <"$out/part$k" | tr -d ' ') tests"
+	else
+		failed=1
+		echo "FAIL internal/server, part $((k + 1)) of $parts"
+		cat "$out/log$k"
+	fi
+done
+exit "$failed"

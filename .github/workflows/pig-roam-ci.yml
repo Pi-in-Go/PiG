@@ -218,7 +218,7 @@ jobs:
 
       - name: Test root module (Unix)
         if: runner.os != 'Windows'
-        run: go test -count=1 -race ./...
+        run: ./scripts/test-race.sh
 
       - name: Test root module (Windows)
         if: runner.os == 'Windows'
@@ -252,7 +252,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -f go.work ]; then
-            go test -count=1 -race ./apps/pig-roam/...
+            ./apps/pig-roam/scripts/test-race.sh
           else
             echo "No root go.work present; skipping workspace test."
           fi
