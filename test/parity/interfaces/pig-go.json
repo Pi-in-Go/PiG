@@ -109793,6 +109793,17 @@
       "shapeHash": "sha256:7d508d280c61decf247115e90b8749e71ea5dfc4d0ae712cc664fb5de63b74fe"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#sameExecutableFile",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "sameExecutableFile",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(aPath string, aInfo os.FileInfo, bPath string, bInfo os.FileInfo, bHash *string) bool"
+      },
+      "shapeHash": "sha256:bd61c546bb375fac291d9520f374d8be39769c153f9b72cff0c49a356b338660"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#sameGoModule",
       "package": "github.com/Pi-in-Go/PiG/coding/cli",
       "name": "sameGoModule",
@@ -308462,6 +308473,17 @@
         "type": "func(dir string, clean bool) string"
       },
       "shapeHash": "sha256:a44705eca8f9e5a3fb73c40b71d4f02bd53b85cc2265c0d3b7b320b1b134ad6b"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#cleanupStandaloneUpdateBackupsForExe",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "cleanupStandaloneUpdateBackupsForExe",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(exe string)"
+      },
+      "shapeHash": "sha256:7be6842c416a8b219bda5ea5bd6176e98a1064628888b1db15eecccb31864be4"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#clearOnShrinkEnv",
