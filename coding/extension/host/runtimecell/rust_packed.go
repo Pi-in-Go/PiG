@@ -439,8 +439,9 @@ fn start(item: Item, sock: String, shared: Shared) -> std::sync::mpsc::Receiver<
     thread::spawn(move || {
         let built: Box<dyn FnOnce() + Send> = Box::new(move || { let _ = built_sender.send(()); });
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (item.run)(sock.clone(), built)));
+        // eprintln! panics when stderr has no reader left, which is what a host that was killed leaves: this thread must still count its member as ended.
         let result = match result { Ok(result) => result, Err(_) => Err(std::io::Error::other(take_panic_report())) };
-        if let Err(err) = &result { eprintln!("extension \"{}\" load failed: {}", item.name, err); let _ = pig_sdk::report_load_failure(&sock); }
+        if let Err(err) = &result { let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("extension \"{}\" load failed: {}\n", item.name, err)); let _ = pig_sdk::report_load_failure(&sock); }
         drop(reported);
         let (state, cond) = &*shared;
         let mut state = state.lock().unwrap();
