@@ -196,6 +196,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-1364791](#bf-1364791) | Stopping a codemode script or reaching its deadline no longer waits up to half a second for a built-in that… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-136dab0](#bf-136dab0) | fix(chord/next/host): a route's Resolve calls carry their place in the order of the calls | PiG's own defect | All platforms | Unreleased |
 | [BF-1390c9d](#bf-1390c9d) | fix(ai): the Anthropic event reader matches the type member exactly | PiG's own defect | All platforms | Unreleased |
+| [BF-13daf34](#bf-13daf34) | fix(pig-roam): pasted pictures share one rule, and thinking waits for the model picker | PiG's own defect | All platforms | Unreleased |
 | [BF-13f7697](#bf-13f7697) | The model catalog no longer offers models.dev's realtime and image models as chat models: `gpt-realtime-2.1`… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
 | [BF-1407bdf](#bf-1407bdf) | A Mermaid class named `__proto__` (`classDef __proto__ fill:#f00` with `class A __proto__` or… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-142baa3](#bf-142baa3) | Every strict and packed Go cell of the extension conformance suite (the theme, child-session, markdown… | PiG's own defect | All platforms | 0.8.0 |
@@ -827,6 +828,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-56fcfdc](#bf-56fcfdc) | fix(coding): one rule decides the TLS opt-in of a models.json entry and a registration on every request route | PiG's own defect | All platforms | Unreleased |
 | [BF-570c037](#bf-570c037) | `pig install <path> --validate-only` called a `.mjs` file, or a directory with only `index.mjs`, a valid… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-570f857](#bf-570f857) | Fixed interactive sessions leaving extension prompt sections, such as the MCP `mcp_servers` list, out of the… | A fix Pi shipped that PiG ported | All platforms | 0.5.0 |
+| [BF-57271db](#bf-57271db) | PiG Roam: **Share…** in the sidebar makes a working invite to the project | PiG's own defect | All platforms | Unreleased |
 | [BF-5732479](#bf-5732479) | `auth.json` keeps each credential's properties in the order they were read or returned by an extension's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-57347b2](#bf-57347b2) | A Chord HTTP upgrade whose router check read a router that was composed but not yet delivered when the… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-576065f](#bf-576065f) | A stream of appends to one text costs the appended bytes instead of the whole text so far | PiG's own defect | All platforms | 0.7.0 |
@@ -1816,6 +1818,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a901509](#bf-a901509) | OpenRouter turns (the built-in provider and custom providers on OpenRouter's endpoint) now take OpenRouter's… | PiG's own defect | All platforms | 0.5.3 |
 | [BF-a91bfc0](#bf-a91bfc0) | A tool call whose run had already aborted when it reached an extension, a direct call of the tool or an abort… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-a9264aa](#bf-a9264aa) | A tool running under the Durable core's Cloudflare host and `pi-durable` facade now has `api.now()`, the… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-a93b133](#bf-a93b133) | PiG Roam: an invite's link can be opened from another device | PiG's own defect | All platforms | Unreleased |
 | [BF-a94455c](#bf-a94455c) | The durable code mode joins the text items of a script's output in linear time (Pi f11e50f7… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-a94c58f](#bf-a94c58f) | RPC mode: a Go, Rust, Python or Lisp extension's `agent_settled` or `agent_before_settle` handler, command or… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-a966fc9](#bf-a966fc9) | Encoding every built-in model, as an extension host does when it attaches, no longer leaves 1.2 MB of… | PiG's own defect | All platforms | 0.8.0 |
@@ -2542,6 +2545,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-f32ec14](#bf-f32ec14) | fix(chord): a link end keeps nothing of the queue it handed over | PiG's own defect | All platforms | Unreleased |
 | [BF-f34b545](#bf-f34b545) | Durable: resolving harness settings no longer shares the default retry policy's max agent delay between… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f36632c](#bf-f36632c) | After an external `kill -TSTP <pid>` (from a supervisor, `pkill -TSTP`, or another pane), pig stops without… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
+| [BF-f394b30](#bf-f394b30) | PiG Roam: terminals are sharp on high-resolution screens | PiG's own defect | All platforms | Unreleased |
 | [BF-f3b4045](#bf-f3b4045) | `.gitignore`, `.ignore` and `.fdignore` rules that skills, packages and extension entry discovery read now… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f3ea39b](#bf-f3ea39b) | fix(chord/nextnode/plugins): the driver ends its socket after the frames it wrote are out | PiG's own defect | All platforms | Unreleased |
 | [BF-f40cd6b](#bf-f40cd6b) | LaTeX math treats two surrogate halves that end up side by side in a fraction, a root or next to a named… | PiG's own defect | All platforms | 0.8.0 |
@@ -5116,6 +5120,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `1390c9d6a0` (2026-10-10)
 - **Tests:** None recorded.
+
+### BF-13daf34
+
+**fix(pig-roam): pasted pictures share one rule, and thinking waits for the model picker**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(pig-roam): pasted pictures share one rule, and thinking waits for the model picker
+- **Root cause:** Both message fields take pasted pictures by the same file. The separate Thinking button is left out: upstream has the level inside its model picker, and the button's import from another plugin did not build.
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `13daf3428b` (2026-12-24)
+- **Tests:** `apps/pig-roam/internal/runtime/p4_gui_shared_files_test.go::TestSharedCopiesAreEqual`
 
 ### BF-13f7697
 
@@ -13823,6 +13840,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `47c300724d` (2026-10-07), `570f85770f` (2026-10-07), `b3543f848c` (2026-10-07)
 - **Tests:** `coding/mcp_oauth_session_upstream_test.go::TestAgentSessionMCPOAuthCancelsASignInWaitingOnTheAuthorizationServerWhenTheSessionShutsDown`, `coding/mcp_oauth_session_upstream_test.go::TestAgentSessionMCPOAuthClosesTheSessionWithoutRefreshingAnExpiringToken`, `coding/mcp_oauth_session_upstream_test.go::TestAgentSessionMCPOAuthGivesUpOnPigMcpLoginAfterTimeoutAlsoWhileTheAuthorizationServerHangs`, `coding/mcpext/manager_test.go::TestMcpManagerReconnectRunsInTheBackgroundWithoutAStatusScreen`, `coding/mcpext/manager_test.go::TestMcpManagerServerMenuAndDisable`, `coding/mcpext/manager_test.go::TestMcpManagerStatusScreenCancelsTheRunningOperationWithTheCancelKey`, `coding/mcpext/manager_test.go::TestMcpManagerStatusScreenIgnoresTheCancelKeyForOperationsThatCannotBeCancelled`, `coding/mcpext/manager_test.go::TestMcpManagerViewCutsRowsToTheWidth` and 22 more in docs/bug-ledger.json
 - **Release note:** Fixed interactive sessions leaving extension prompt sections, such as the MCP `mcp_servers` list, out of the transcript's system message. Print mode and Pi record them; interactive mode now publishes its prompt run to the session, which appends the sections before the first request.
+
+### BF-57271db
+
+**PiG Roam: **Share…** in the sidebar makes a working invite to the project**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: **Share…** in the sidebar makes a working invite to the project.
+- **Root cause:** the sidebar knows a project by its folder and the server by its id, and the Share window passed the one for the other
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `57271db305` (2026-12-24)
+- **Tests:** `apps/pig-roam/internal/runtime/p4gui/coding/folders.test.mjs`
+- **Release note:** PiG Roam: **Share…** in the sidebar makes a working invite to the project. It failed for everybody with "needs managePeople tick".
 
 ### BF-5732479
 
@@ -27575,6 +27606,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** None recorded.
 - **Release note:** A tool running under the Durable core's Cloudflare host and `pi-durable` facade now has `api.now()`, the Harness clock (`HarnessOptions.now`, the wall clock when none is given), which throws once the tool call's invocation has ended, as Pi 1.4's `ToolExecutionApi.now` does. Code mode reads its start time, journaled clock and deadline through it, so every code mode call, and every `models.*` call from a script, failed with `api.now is not a function` before.
 
+### BF-a93b133
+
+**PiG Roam: an invite's link can be opened from another device**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: an invite's link can be opened from another device.
+- **Root cause:** the link was made from the address the owner's own page was open at, which is 127.0.0.1 unless told otherwise
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `942daa901e` (2026-12-24), `a93b13330e` (2026-12-24)
+- **Tests:** `apps/pig-roam/internal/runtime/testdata/webhost/host.test.mjs`, `apps/pig-roam/internal/server/people_whomay_signin_test.go::TestResolveInviteURL`
+- **Release note:** PiG Roam: an invite's link can be opened from another device. It named this computer only, and nothing said so. The window warns, takes the address others reach and remembers it; `PIG_ROAM_PUBLIC_URL` sets it for the server.
+
 ### BF-a94455c
 
 **The durable code mode joins the text items of a script's output in linear time (Pi f11e50f7…**
@@ -37613,6 +37658,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `a8421da26b` (2026-11-23), `f36632c6ee` (2026-11-23), `d1b6dce383` (2026-11-24)
 - **Tests:** `internal/codingagent/interactive_continue_unix_test.go::TestContinueHandlerRearmsOnTheOwnerLoopWhileTheTerminalIsOwned`, `internal/codingagent/interactive_continue_unix_test.go::TestContinueHandlerStopDoesNotHangWhenUITaskChannelIsFull`, `internal/codingagent/interactive_continue_unix_test.go::TestRearmTerminalDoesNotRestoreCookedOrDeadlockOnBlockedReader`, `internal/codingagent/interactive_continue_unix_test.go::TestRearmWithOpsRunsStopStartRenderOnlyWhenForeground`, `internal/codingagent/startup_continue_pty_linux_test.go::TestFrontendSurfaceRearmBalancesKittyStack`, `internal/codingagent/startup_continue_pty_linux_test.go::TestFrontendSurfaceRearmBalancesKittyStackChild`, `internal/codingagent/startup_continue_pty_linux_test.go::TestInitInstallsContinueHandlerBeforeTerminalStart`, `internal/codingagent/startup_continue_pty_linux_test.go::TestInitInstallsContinueHandlerBeforeTerminalStartChild` and 27 more in docs/bug-ledger.json
 - **Release note:** After an external `kill -TSTP <pid>` (from a supervisor, `pkill -TSTP`, or another pane), pig stops without resetting the terminal, so mouse tracking, hidden cursor, Kitty keyboard flags, bracketed paste, the fullscreen alternate screen, and under `dash` raw terminal settings stay active at the shell prompt until `fg`; previously, `fg` also left the terminal in the shell's state without re-entering or redrawing the TUI. Interactive mode now re-arms raw mode, paste, keyboard, mouse, and screen modes on `fg` (forcing a full redraw on fullscreen and regular ANSI renderers and resuming the session on frontend surfaces, which draws what changed), including during startup once the terminal is armed, after a background `bg` (which re-stops pig until `fg`), and under shells that restore saved raw terminal settings on `fg`, while leaving external-editor handoffs and `Ctrl+Z` unchanged (follows Pi `e4f50d76`, `3107a58d`; record D661).
+
+### BF-f394b30
+
+**PiG Roam: terminals are sharp on high-resolution screens**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: terminals are sharp on high-resolution screens.
+- **Root cause:** the terminal's canvas had one pixel for each CSS pixel, which such a screen stretches
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `4e6819d493` (2026-12-24), `f394b30055` (2026-12-24)
+- **Tests:** `apps/pig-roam/internal/runtime/p4gui/terminals_ui/terminal-view.model.test.mjs`
+- **Release note:** PiG Roam: terminals are sharp on high-resolution screens.
 
 ### BF-f3b4045
 

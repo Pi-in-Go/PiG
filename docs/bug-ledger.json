@@ -4517,6 +4517,27 @@
       "tests": []
     },
     {
+      "id": "BF-13daf34",
+      "title": "fix(pig-roam): pasted pictures share one rule, and thinking waits for the model picker",
+      "symptom": "fix(pig-roam): pasted pictures share one rule, and thinking waits for the model picker",
+      "rootCause": "Both message fields take pasted pictures by the same file. The separate Thinking button is left out: upstream has the level inside its model picker, and the button's import from another plugin did not build.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "13daf3428b",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/p4_gui_shared_files_test.go::TestSharedCopiesAreEqual"
+      ]
+    },
+    {
       "id": "BF-13f7697",
       "title": "The model catalog no longer offers models.dev's realtime and image models as chat models: `gpt-realtime-2.1`…",
       "symptom": "The model catalog no longer offers models.dev's realtime and image models as chat models: `gpt-realtime-2.1` (Azure and OpenAI), `gemini-3.1-flash-live-preview` and `gemini-3.1-flash-lite-image` (Google and Google Vertex).",
@@ -22043,6 +22064,28 @@
         "test/parity/scenarios/slash-commands/20-mcp-signin-paste-redirect-url.toml",
         "test/parity/scenarios/slash-commands/21-mcp-signin-redirect-screen-cancel.toml",
         "test/parity/scenarios/slash-commands/22-mcp-servers-section-in-transcript.toml"
+      ]
+    },
+    {
+      "id": "BF-57271db",
+      "title": "PiG Roam: **Share…** in the sidebar makes a working invite to the project",
+      "symptom": "PiG Roam: **Share…** in the sidebar makes a working invite to the project.",
+      "rootCause": "the sidebar knows a project by its folder and the server by its id, and the Share window passed the one for the other",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: **Share…** in the sidebar makes a working invite to the project. It failed for everybody with \"needs managePeople tick\".",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "57271db305",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/p4gui/coding/folders.test.mjs"
       ]
     },
     {
@@ -48767,6 +48810,33 @@
       "tests": []
     },
     {
+      "id": "BF-a93b133",
+      "title": "PiG Roam: an invite's link can be opened from another device",
+      "symptom": "PiG Roam: an invite's link can be opened from another device.",
+      "rootCause": "the link was made from the address the owner's own page was open at, which is 127.0.0.1 unless told otherwise",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: an invite's link can be opened from another device. It named this computer only, and nothing said so. The window warns, takes the address others reach and remembers it; `PIG_ROAM_PUBLIC_URL` sets it for the server.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "942daa901e",
+          "date": "2026-12-24"
+        },
+        {
+          "hash": "a93b13330e",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/testdata/webhost/host.test.mjs",
+        "apps/pig-roam/internal/server/people_whomay_signin_test.go::TestResolveInviteURL"
+      ]
+    },
+    {
       "id": "BF-a94455c",
       "title": "The durable code mode joins the text items of a script's output in linear time (Pi f11e50f7…",
       "symptom": "The durable code mode joins the text items of a script's output in linear time (Pi f11e50f7, [#10678](https://github.com/earendil-works/pi/issues/10678)): 100,000 items took about 3 s because every item read the end of the growing joined text.",
@@ -70038,6 +70108,32 @@
         "tui/continue_signal_unix_test.go::TestContinueSignalStartStopDoesNotLeakGoroutines",
         "tui/continue_signal_unix_test.go::TestContinueSignalTuiSurfaceSuspendAndResume",
         "tui/continue_signal_unix_test.go::TestRearmRawModeBalancesKittyKeyboardStack"
+      ]
+    },
+    {
+      "id": "BF-f394b30",
+      "title": "PiG Roam: terminals are sharp on high-resolution screens",
+      "symptom": "PiG Roam: terminals are sharp on high-resolution screens.",
+      "rootCause": "the terminal's canvas had one pixel for each CSS pixel, which such a screen stretches",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: terminals are sharp on high-resolution screens.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "4e6819d493",
+          "date": "2026-12-24"
+        },
+        {
+          "hash": "f394b30055",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/p4gui/terminals_ui/terminal-view.model.test.mjs"
       ]
     },
     {
