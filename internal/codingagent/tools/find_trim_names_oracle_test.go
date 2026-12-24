@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -23,7 +22,7 @@ func TestFindTrimsOutputLinesLikeJavaScript(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("file names with these characters are only portable on Linux")
 	}
-	if _, err := exec.LookPath("fd"); err != nil {
+	if lookupSystemToolPath("fd") == "" {
 		t.Skip("fd is not installed")
 	}
 	cases := []findTrimCase{
