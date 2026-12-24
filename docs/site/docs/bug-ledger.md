@@ -430,7 +430,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-2e95347](#bf-2e95347) | Chord's active-language and active-theme followers could miss the user's pick for good: the pick's watch was… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-2ea8ad2](#bf-2ea8ad2) | The openai-completions, openai-responses and openrouter-images requests build their URL as the openai SDK… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-2ed0813](#bf-2ed0813) | A tool that requires strict JSON-schema sampling and has a schema node without a type (such as `items: {}`… | PiG's own defect | All platforms | 0.8.0 |
-| [BF-2ef49d8](#bf-2ef49d8) | PiG Roam no longer leaves a stream open when its sign-in ends just after the request was let in | PiG's own defect | All platforms | Unreleased |
+| [BF-2ef49d8](#bf-2ef49d8) | PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts | PiG's own defect | All platforms | Unreleased |
 | [BF-2f12a5a](#bf-2f12a5a) | An extension handler that called `waitForIdle` outside a command no longer hangs its run | PiG's own defect | All platforms | 0.8.0 |
 | [BF-2f7f692](#bf-2f7f692) | Chord's surfaces: a language or theme follower stopped before its pick watch bound no longer crashes the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-2f7f692-2](#bf-2f7f692-2) | Chord's `TuiScope`: a holder that releases its own `Hold`en reference before the scope's watch of its state… | PiG's own defect | All platforms | 0.8.0 |
@@ -8340,17 +8340,17 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 
 ### BF-2ef49d8
 
-**PiG Roam no longer leaves a stream open when its sign-in ends just after the request was let in**
+**PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts**
 
 - **Source:** PiG's own defect
-- **Symptom:** PiG Roam no longer leaves a stream open when its sign-in ends just after the request was let in.
-- **Root cause:** the check that ties a stream to its sign-in took "no sign-in any more" for "needs no sign-in"
+- **Symptom:** PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts.
+- **Root cause:** a stream was tied to its sign-in only after it had begun to answer, and the check took "no sign-in any more" for "needs no sign-in"
 - **User impact:** Behavior differed from Pi
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
-- **Fix commits:** `2ef49d84e7` (2026-12-23)
-- **Tests:** `apps/pig-roam/internal/server/signed_out_stream_test.go::TestNothingOpensUnderASignInThatJustEnded`
-- **Release note:** PiG Roam no longer leaves a stream open when its sign-in ends just after the request was let in.
+- **Fix commits:** `2905b18abd` (2026-12-23), `2ef49d84e7` (2026-12-23)
+- **Tests:** `apps/pig-roam/internal/server/chat_findings_test.go::TestAFollowerThatSignsOutAsItsStreamStartsGetsNoMore`, `apps/pig-roam/internal/server/signed_out_stream_test.go::TestNothingOpensUnderASignInThatJustEnded`
+- **Release note:** PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts.
 
 ### BF-2f12a5a
 
