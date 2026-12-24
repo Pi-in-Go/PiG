@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { createMockShell, createTestDOM } from "../dom_test_helper.mjs";
 import { hasAddChoices, hasUnopenedThings, renderAddViewButton } from "./add-view.ts";
 import { mountCodingApp } from "./coding-app.ts";
@@ -188,7 +188,15 @@ function makeRichShell(initialState, extra = {}) {
 }
 
 describe("@pig-roam/gui-coding DOM components", () => {
+  // Every test file shares one global object, so a test's window is put back.
+  const { window: ownWindow } = globalThis;
+  afterEach(() => {
+    globalThis.window = ownWindow;
+  });
+
   beforeEach(() => {
+    // What another test saved on this device is not this test's choice.
+    delete globalThis.localStorage;
     createTestDOM();
   });
 
@@ -225,8 +233,6 @@ describe("@pig-roam/gui-coding DOM components", () => {
       updatedAt: new Date(now - i * 60000).toISOString(),
     }));
     const { shell, calls } = makeRichShell({ durableConversations: many });
-    // What another test saved on this device is not this rail's choice.
-    globalThis.localStorage?.clear?.();
     let rerenders = 0;
     const dialogs = [];
     const store = createRailStore(shell, {

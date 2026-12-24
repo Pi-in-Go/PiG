@@ -46,6 +46,8 @@ function loggedShell(state = {}) {
 
 describe("late answers and double presses", () => {
   beforeEach(() => {
+    // What another test saved on this device is not this test's choice.
+    delete globalThis.localStorage;
     instrumentDom(createTestDOM());
   });
 
