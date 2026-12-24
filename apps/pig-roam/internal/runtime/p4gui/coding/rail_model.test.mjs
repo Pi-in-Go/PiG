@@ -60,7 +60,7 @@ describe("incremental drawing", () => {
     assert.equal(pairs, 326 * 326);
   });
 
-  it("the rail after any four events is the rail drawn from scratch", async () => {
+  it("the rail after any four events is the rail drawn from scratch", { timeout: 60_000 }, async () => {
     const at = (min) => new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString();
     const session = (id, cwd, min) => ({ id, title: `Title ${id}`, cwd, updatedAt: at(min) });
     // Five sessions fill a level; the sixth folds under "older".
@@ -168,5 +168,5 @@ describe("incremental drawing", () => {
     });
     console.log(`rail merge: ${result.states} states, ${result.transitions} transitions, depth ${depth}`);
     assert.ok(result.states > 800, `explored only ${result.states} states`);
-  }, 60_000);
+  });
 });
