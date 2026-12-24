@@ -44205,6 +44205,29 @@
       ]
     },
     {
+      "id": "BF-9c0b4c4",
+      "title": "Extension processes no longer keep running after PiG is force-killed or crashes",
+      "symptom": "Extension processes no longer keep running after PiG is force-killed or crashes.",
+      "rootCause": "when the connection to PiG closed, the Node runtime aborted its requests but not the run's signal, which a running tool holds, and nothing ended a process that an extension's child, socket or timer kept alive; the Rust runner's failure line used eprintln!, which panics when stderr has no reader, before the runner counted the extension as ended",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Extension processes no longer keep running after PiG is force-killed or crashes. A running Node tool is told to stop, so the subagents and commands it started end with it as they do in Pi, and the Node process ends within about two seconds even when an extension ignores that. A Rust extension process also ends when one of its tools ignores the stop.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9c0b4c4a9f",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/runtimecell/rust_runner_test.go::TestRustPackedRunnerEndsWhenItsHostDiedAndAMemberFails",
+        "coding/extension/host/subprocess/node_host_lost_test.go::TestNodeProcessEndsWithAHostThatDied"
+      ]
+    },
+    {
       "id": "BF-9c1a0e9",
       "title": "An OpenAI Responses stream event or output item with a member of an unexpected type is read as Pi's…",
       "symptom": "An OpenAI Responses stream event or output item with a member of an unexpected type is read as Pi's JavaScript reads it instead of ending the turn with `openai-responses: invalid SSE JSON` or silently skipping the item: a delta appends its string form (`null` and a missing delta append `null` and `undefined`), a finished message or reasoning item joins its parts' string forms and ends the turn with `item.content?.map is not a function` (or `item.summary?...`) when they are not an array, a function call's id interpolates a non-string `call_id`, non-string function-call arguments end the turn with Pi's `partialJson.trim is not a function` or `startsWith` error, a usage that is not an object reads as zeros, a status that is not a string ends the turn with `Unhandled stop reason: \u003cits string form\u003e`, and a failed response's non-string error code and message are written in their string form.",

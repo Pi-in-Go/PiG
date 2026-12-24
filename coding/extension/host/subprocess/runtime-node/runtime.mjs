@@ -4186,6 +4186,7 @@ export class Runtime {
   }
 
   async serve() {
+    let stopped = false;
     try {
       this.connecting = this.connect();
       await this.connecting;
@@ -4237,7 +4238,10 @@ export class Runtime {
           this.handleNotify(env.notify);
           continue;
         }
-        if (env.type === "shutdown") return;
+        if (env.type === "shutdown") {
+          stopped = true;
+          return;
+        }
         if (env.type === "cancel") {
           const requestId = env.cancel?.request_id || env.id || "";
           const controller = this.activeRequests.get(requestId) ?? this.retainedController(requestId);
@@ -4254,6 +4258,7 @@ export class Runtime {
         if (env.type === "request") this.startRequest(env);
       }
     } finally {
+      if (!stopped) this.onConnectionLost?.();
       drainFor(this.group).runtimes.delete(this);
       // The connection is gone, so its shared-bus listeners leave the Host registry before invalidation unsubscribes them.
       busFor(this.group).disposeRuntime(this);
@@ -4276,6 +4281,8 @@ export class Runtime {
       this.providerObjectCallbacks.clear();
       this.providerUpdates.clear();
       this.removeDrainListener?.();
+      // A running tool holds the run's signal, not its request's (toolSignal), and no run_signal frame can follow. Pi's dispose aborts the run too.
+      this.runSignal?.controller.abort();
       for (const [requestId, controller] of this.activeRequests) {
         controller.abort("shutdown");
         this.conn.cancelParent(requestId);
