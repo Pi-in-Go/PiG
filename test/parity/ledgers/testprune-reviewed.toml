@@ -272,10 +272,3 @@ commit = "bea240ad4a"
 class = "CITE"
 cite = "apps/p4/plugins/sign-in/owner.ts:40"
 reason = "Pi answers a used-up owner link with the name of the person the browser is still signed in as, and with an empty object for anybody else. The status stays 403; the test now also checks the body for both."
-
-[[entry]]
-path = "apps/pig-roam/internal/server/shell_api_batch_test.go"
-commit = "021459c507"
-class = "NOBEHAVIOR"
-cite = ""
-reason = "The list of runs is PiG Roam's own route. The test still wants the started run listed; it now asks again for up to 10 s instead of once after 150 ms, which was too soon on Windows."
