@@ -163,8 +163,9 @@ func TestPigletHidingEveryMCPToolLeavesNoneForCodemodeAndToolSearch(t *testing.T
 		if len(requests) != 2 {
 			t.Fatalf("requests = %d, want 2\n%s", len(requests), result.output)
 		}
-		if !resultsMention(requests[1].Results, "mcp__docs__a does not exist") {
-			t.Errorf("script result = %q, want %q", requests[1].Results, "mcp__docs__a does not exist")
+		// The server settles before the script starts, or connects during the call and registers nothing (packages/coding-agent/src/extensions/codemode/execute.ts:789).
+		if !resultsMention(requests[1].Results, "mcp__docs__a does not exist") && !resultsMention(requests[1].Results, `Tool "mcp__docs__a" is not available: mcp__docs has no tools`) {
+			t.Errorf("script result = %q, want missing tool error for mcp__docs__a", requests[1].Results)
 		}
 		if len(result.log) != 0 {
 			t.Errorf("server calls = %q, want none", result.log)
