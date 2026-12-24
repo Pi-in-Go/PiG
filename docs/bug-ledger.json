@@ -44213,7 +44213,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Extension processes no longer keep running after PiG is force-killed or crashes. A running Node tool is told to stop, so the subagents and commands it started end with it as they do in Pi, and the Node process ends within about two seconds even when an extension ignores that. A Rust extension process also ends when one of its tools ignores the stop.",
       "origin": "release note",
       "commits": [
