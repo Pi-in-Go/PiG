@@ -2650,6 +2650,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-fce99d3](#bf-fce99d3) | The "Your first ten minutes" and Quickstart pages now describe the first-time setup screen (theme, sprite and… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-fce99d4](#bf-fce99d4) | An npm or git `-e` source that fails to install stops startup and `/reload` before any extension factory… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-fcf8259](#bf-fcf8259) | fix(chord/nextnode/app): links wait for the bases, the stalled-build tests, summary restarted after the merge | PiG's own defect | All platforms | Unreleased |
+| [BF-fd46404](#bf-fd46404) | PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start… | PiG's own defect | All platforms | Unreleased |
 | [BF-fd4be86](#bf-fd4be86) | OpenAI-compatible Chat Completions keeps the `"text":""` member of a user text part whose text is only a lone… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-fd64f62](#bf-fd64f62) | Stored `auth.json` credentials whose `!command` fails now report `AuthStatus{Configured: false, Source… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-fd7f660](#bf-fd7f660) | A resumed session keeps the tools that were active when it was saved (an optional or deferred tool a command… | PiG's own defect | All platforms | 0.5.0 |
@@ -39112,6 +39113,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `fcf8259b5d` (2026-11-08)
 - **Tests:** `chord/nextnode/plugins/plugins_examples_test.go::TestExample36PluginFailures`
+
+### BF-fd46404
+
+**PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.
+- **Root cause:** closing the plugin app stops at the first error, so a plugins' process that ended with an error at that moment left the app's store and folder lock open
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `fd4640448e` (2026-12-23)
+- **Tests:** `apps/pig-roam/internal/runtime/plugin_host_test.go::TestAProcessThatFailsAsItClosesLeavesNothingOpen`, `apps/pig-roam/internal/runtime/plugin_host_test.go::TestApplyAndCloseAtOnce`
+- **Release note:** PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.
 
 ### BF-fd4be86
 

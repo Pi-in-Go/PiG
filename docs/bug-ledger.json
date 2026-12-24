@@ -73395,6 +73395,29 @@
       ]
     },
     {
+      "id": "BF-fd46404",
+      "title": "PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start…",
+      "symptom": "PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.",
+      "rootCause": "closing the plugin app stops at the first error, so a plugins' process that ended with an error at that moment left the app's store and folder lock open",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "fd4640448e",
+          "date": "2026-12-23"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_host_test.go::TestAProcessThatFailsAsItClosesLeavesNothingOpen",
+        "apps/pig-roam/internal/runtime/plugin_host_test.go::TestApplyAndCloseAtOnce"
+      ]
+    },
+    {
       "id": "BF-fd4be86",
       "title": "OpenAI-compatible Chat Completions keeps the `\"text\":\"\"` member of a user text part whose text is only a lone…",
       "symptom": "OpenAI-compatible Chat Completions keeps the `\"text\":\"\"` member of a user text part whose text is only a lone UTF-16 surrogate, as Pi writes it after sanitizing (a part that is empty to begin with is still dropped).",
