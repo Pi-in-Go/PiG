@@ -1231,6 +1231,7 @@ export function mountCodingApp(
           dialog,
           shell,
           places: store.placesList(),
+          share: store,
           onClose: () => {
             if (activeDialog === dialog) setDialog(null);
           },

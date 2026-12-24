@@ -246,3 +246,34 @@ describe("the form a project is made with", () => {
     assert.deepEqual(made, [["pi", "project", "b", "/w/b"]]);
   });
 });
+
+it("sharing names the project by its id at the server, also for one of its chats", async () => {
+  const calls = log({ conversations: [
+    { id: "in", title: "In a project", cwd: "/w/a", project: "/w/tiles" }, { id: "folder", title: "In a folder", cwd: "/w/b" }, { id: "alone", title: "Alone", cwd: "/scratch/1", scratch: true },
+  ] });
+  const invited = [];
+  const shell = Object.assign(shellOf(calls), { createRemoteInvite: async (what) => { invited.push(what.workspace); return { url: "/link" }; } });
+  const ask = shell.apiFetch;
+  shell.apiFetch = async (path, init) => (path === "/api/coding/projects" && !init?.method ? { projects: [{ id: "id-tiles", name: "Tiles", folder: "/w/tiles" }] } : ask(path, init));
+  shell.getState = ((was) => () => ({ ...was(), sessions: [{ id: "s", cwd: "/w/b", title: "b" }] }))(shell.getState);
+  const store = createRailStore(shell, { onChange() {}, onSelectTarget() {}, onOpenSettings() {} });
+  await store.loadAsync();
+  const share = async (workspace, name, thing) => {
+    const dialog = renderRailDialog({ dialog: { kind: "share", workspace, name, thing }, shell, share: store, onClose() {} });
+    [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Create invite link")?.click();
+    for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done));
+    return dialog.textContent;
+  };
+  store.model.children?.("pi");
+  assert.match(await share("/w/tiles", "Tiles"), /Share access to “Tiles”/);
+  assert.match(await share("in", "In a project"), /This is shared with everything in “Tiles”/);
+  assert.match(await share("/w/tiles", "Notes", "notes"), /This is shared with everything in “Tiles”/);
+  assert.match(await share("alone", "Alone"), /This chat is in no project/);
+  assert.match(await share("pi", "Global"), /Share access to “Global”/);
+  assert.deepEqual(invited, ["id-tiles", "id-tiles", "id-tiles", ""]);
+  // A folder that only has chats becomes a project first.
+  await share("/w/b", "b");
+  assert.deepEqual(calls.posted.at(-1), ["/api/coding/projects", { name: "b", folder: "/w/b" }]);
+  assert.equal(invited.at(-1), "p1");
+  store.dispose();
+});

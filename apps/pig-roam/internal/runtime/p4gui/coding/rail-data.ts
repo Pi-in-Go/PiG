@@ -38,6 +38,10 @@ export interface RailStoreCallbacks {
 }
 
 export interface RailStore {
+  /** What sharing `workspace` shares: a chat is shared with its project. None for a chat in no project. */
+  shares(workspace: WorkspaceId): { readonly place: WorkspaceId; readonly name: string } | null;
+  /** The server's id of a place to share. A folder that only has chats is made a project. */
+  shareId(place: WorkspaceId): Promise<string>;
   readonly model: RailModel;
   readonly layout: CodingLayoutPayload | null;
   placesList(): PlaceOption[];
@@ -102,7 +106,8 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
     cb.onChange();
   };
 
-  const serverWsId = (id: WorkspaceId): WorkspaceId => (id === ROOT_ID ? resolvedRootId : id);
+  /** The server knows a project by its id, not by its folder. */
+  const serverWsId = (id: WorkspaceId): WorkspaceId => (id === ROOT_ID ? resolvedRootId : localProjects.get(id)?.id ?? id);
 
   const sections: readonly RailSectionSpec[] = [{ id: "pig-roam.coding.places", order: 50 }];
 
@@ -787,6 +792,26 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
 
   return {
     model,
+    shares(workspace: WorkspaceId) {
+      getWorkspaceRows(); // the rows say which project a chat is in
+      const place = [workspace, parentOf(workspace)].map((at) => getPlaces().find((p) => p.workspace === at)).find(Boolean);
+      return place && (place.workspace !== ROOT_ID || workspace === ROOT_ID) ? { place: place.workspace, name: place.name } : null;
+    },
+    async shareId(place: WorkspaceId) {
+      if (place === ROOT_ID) return ""; // PiG Roam itself
+      if (!localProjects.get(place)?.id) await loadProjects();
+      if (!localProjects.get(place)?.id) {
+        const name = getPlaces().find((p) => p.workspace === place)?.name ?? basenameOf(place);
+        const { project } = await shell.apiFetch!<{ project: { id: string; name: string; folder: string } }>("/api/coding/projects", {
+          method: "POST",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ name, folder: place }),
+        });
+        localProjects.set(place, { path: place, name: project.name, id: project.id });
+        changed();
+      }
+      return localProjects.get(place)!.id!;
+    },
     async restoreProject(id: string) {
       const { project } = await shell.apiFetch!<{ project: { id: string; name: string; folder?: string } }>(
         `/api/coding/projects/${encodeURIComponent(id)}`,
