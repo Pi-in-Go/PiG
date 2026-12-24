@@ -106,6 +106,9 @@ type PlaceOfKind struct {
 	Parent    string
 	Summary   any
 	Present   bool
+	// Member is whether caller is present as more than a guest: by a row of their own, or through a group that is not the
+	// place's guests.
+	Member bool
 }
 
 // PlacesOfKind lists every live workspace of kind, all read at one moment. It also names places caller is not present
@@ -116,7 +119,7 @@ func (w *World) PlacesOfKind(caller Caller, kind string) []PlaceOfKind {
 	var out []PlaceOfKind
 	for _, ws := range w.workspaces {
 		if ws.Kind == kind {
-			out = append(out, PlaceOfKind{ws.Workspace, ws.Name, ws.Parent, ws.Summary, w.isPresentLocked(ws.Workspace, caller)})
+			out = append(out, PlaceOfKind{ws.Workspace, ws.Name, ws.Parent, ws.Summary, w.isPresentLocked(ws.Workspace, caller), w.isMemberLocked(ws.Workspace, caller)})
 		}
 	}
 	slices.SortFunc(out, func(a, b PlaceOfKind) int {

@@ -100,18 +100,20 @@ type DurableEntryView struct {
 	ParentID  string                `json:"parentId,omitempty"`
 	Usage     *ai.Usage             `json:"usage,omitempty"`
 	Spent     *ai.Usage             `json:"spent,omitempty"`
-	Sender    *DurableSender        `json:"sender,omitempty"` // whose agent wrote a user entry; none: a person
+	Sender    *DurableSender        `json:"sender,omitempty"` // who else wrote a user entry; none: an owner
 }
 
-// DurableSender is the session whose agent sent a message to another session's.
+// DurableSender is who else than the reader wrote a user entry: a person, or the session whose agent sent a message to
+// another session's.
 type DurableSender struct {
-	Session string `json:"session"`
+	Session string `json:"session,omitempty"`
+	Person  string `json:"person,omitempty"`
 	Name    string `json:"name"`
 }
 
 // Tagged gives text as the receiving agent reads it: under the block that says which agent wrote it.
 func (d *DurableSender) Tagged(text string) string {
-	if d == nil {
+	if d == nil || d.Person != "" {
 		return text
 	}
 	return harness.SenderText(harness.InputAuthor{Kind: harness.InputAuthorAgent, Session: base.SessionId(d.Session), Name: d.Name}) + "\n" + text
@@ -339,6 +341,11 @@ func (r *Runtime) AppendDurableAgentMessage(ctx context.Context, convID string, 
 	return r.appendDurableMessage(ctx, convID, "user", text, &sender)
 }
 
+// AppendDurablePersonMessage commits a message a person sent, under their name.
+func (r *Runtime) AppendDurablePersonMessage(ctx context.Context, convID, person, name, text string) (DurableEntryView, error) {
+	return r.appendDurableMessage(ctx, convID, "user", text, &DurableSender{Person: person, Name: name})
+}
+
 func (r *Runtime) appendDurableMessage(ctx context.Context, convID, role, text string, sender *DurableSender) (DurableEntryView, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -393,7 +400,13 @@ func (r *Runtime) appendDurableMessage(ctx context.Context, convID, role, text s
 
 	var data any
 	if sender != nil {
-		data = map[string]any{"sender": map[string]any{"session": sender.Session, "name": sender.Name}}
+		from := map[string]any{"name": sender.Name}
+		if sender.Person != "" {
+			from["person"] = sender.Person
+		} else {
+			from["session"] = sender.Session
+		}
+		data = map[string]any{"sender": from}
 	}
 	rec, err := durable.Commit(ctx, conv, func(tx durable.Tx) (durable.EntryRecord, error) {
 		return tx.AppendEntry(conv.Id(), durable.EntryDraft{
@@ -1250,7 +1263,7 @@ func entryRecordToView(rec durable.EntryRecord, parentID string) DurableEntryVie
 	return view
 }
 
-// durableSenderOf returns the agent that sent a message entry, as Data records it; what the text claims does not count.
+// durableSenderOf returns who else sent a message entry, as Data records it; what the text claims does not count.
 func durableSenderOf(rec durable.EntryRecord) *DurableSender {
 	if rec.Kind != durableMessageEntryKind || rec.Data == nil {
 		return nil

@@ -107,10 +107,12 @@ fixed, not decided.
 
 - `pig-roam setup`, and a question the desktop app asks when Node.js or `pig` is missing, have no counterpart upstream.
   They wait for the owner's approval as a divergence.
-- An invited person, member or guest, reads the projects they are present in and those projects' chats, and changes
-  nothing there. Upstream's roles let a participant send and stop, and an editor or admin make, configure and share
-  sessions; here only an owner can. A chat cannot be shared or made private by itself, a chat in no project is only the
-  owner's, and an open chat does not update by itself for a reader. `/chord` takes only the owner.
+- An invited person reads the projects they are present in and those projects' chats, and an open chat updates by itself.
+  A guest does no more, as upstream's viewer. A member also sends, stops and answers what the agent asks, as upstream's
+  participant. The sheets that make an invite say so under the role, which upstream's does not. Upstream's editor or admin also
+  makes, configures and shares sessions; here only an owner can. A chat cannot be shared or made private by itself, and
+  a chat in no project is only the owner's. What waits behind a run that somebody stops goes to the first page that
+  asks, which can be another person's. `/chord` takes only the owner.
 - The server parts of all plugins share one process, where upstream runs them in the server. When one ends the process,
   it is named and the others start again without it until the next apply. When no user plugin can be named, as after a
   kill or when memory runs out, all stay stopped until the next apply.

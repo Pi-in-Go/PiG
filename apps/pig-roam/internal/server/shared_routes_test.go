@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,7 +20,7 @@ import (
 )
 
 // sharing is a PiG Roam with two projects and people in different places. The roles an invite gives here are "member"
-// and "guest"; both read what is shared with them, and change nothing over these routes.
+// and "guest"; both read what is shared with them, and a member also sends to its agents (shared_chats_test.go).
 type sharing struct {
 	t                    *testing.T
 	ts                   *httptest.Server
@@ -115,7 +116,7 @@ func (s *sharing) ask(method, path, token, body string) (int, map[string]any) {
 	return rec.Code, out
 }
 
-func (s *sharing) record(method, path, token, body string) *httptest.ResponseRecorder {
+func (s *sharing) record(method, path, token, body string, contentType ...string) *httptest.ResponseRecorder {
 	s.t.Helper()
 	ctx, cancel := context.WithTimeout(s.t.Context(), 10*time.Second)
 	defer cancel()
@@ -124,7 +125,7 @@ func (s *sharing) record(method, path, token, body string) *httptest.ResponseRec
 	req.RemoteAddr = "10.9.8.7:54321"
 	req.Host = host
 	req.Header.Set("Origin", s.ts.URL)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", cmp.Or(strings.Join(contentType, ""), "application/json"))
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -255,6 +256,14 @@ var openToPeople = map[string]string{
 	"/api/coding/projects/":                "shared: one of them",
 	"/api/durable/conversations":           "shared: the chats of those projects",
 	"/api/durable/conversations/{id}/entries": "shared: the transcript of one of them",
+	"/api/durable/conversations/{id}/live":    "shared: what runs and waits in one of them",
+	"/api/chat/stream":                        "chat: a member sends to its agent, and a reader follows it",
+	"/api/chat/stop":                          "chat: a member stops its agent",
+	"/api/chat/queue":                         "chat: what waits there",
+	"/api/chat/steer":                         "chat: a member adds a message to its agent's work",
+	"/api/chat/pending":                       "chat: what its agent asks",
+	"/api/chat/respond":                       "chat: a member answers it",
+	"/api/attachments":                        "chat: the files of a member's message",
 }
 
 func TestEveryRouteIsTheOwnersUnlessListed(t *testing.T) {
@@ -274,6 +283,8 @@ func TestEveryRouteIsTheOwnersUnlessListed(t *testing.T) {
 			want = AudiencePublic
 		case "shared":
 			want = AudienceShared
+		case "chat":
+			want = AudienceChat
 		}
 		if route.Audience != want {
 			t.Errorf("%s is open to %s: %s", route.Pattern, route.Audience, openToPeople[route.Pattern])
@@ -303,6 +314,7 @@ func TestEachRoleOnEveryRoute(t *testing.T) {
 		"/api/coding/projects/":                   {s.private.ID, "nothing"},
 		"/api/durable/conversations/":             {s.inShared, s.inShared + "/export", s.inShared + "/fork", s.inPrivate + "/export", s.inPrivate + "/archive"},
 		"/api/durable/conversations/{id}/entries": {s.inPrivate, s.inScratch, "999", "0", "x"},
+		"/api/durable/conversations/{id}/live":    {s.inPrivate, s.inScratch, "999", "0", "x"},
 	}
 	for _, role := range []struct {
 		name, token string
@@ -347,6 +359,10 @@ func TestEachRoleOnEveryRoute(t *testing.T) {
 					case route.Audience == AudienceOwner, route.Audience == AudienceShared && !reading:
 						if code != http.StatusForbidden {
 							t.Errorf("%s: %s %s = %d, want 403", role.name, method, path, code)
+						}
+					case route.Audience == AudienceChat: // none of these names a chat
+						if code < 400 {
+							t.Errorf("%s: %s %s = %d, want a refusal", role.name, method, path, code)
 						}
 					case route.Audience == AudienceShared && path != route.Pattern && role.name != "member of Pi":
 						if code < 400 {
@@ -534,12 +550,13 @@ func TestAMessageFromAChatThatIsNotSharedDoesNotNameIt(t *testing.T) {
 	}
 }
 
-func TestOnlyWhoSeesEveryChatIsToldWhatWaitsInIt(t *testing.T) {
+// Upstream's reader sees the queued messages too: the tick `read` gives the agent's view, which holds its `pi.inbox`
+// (apps/p4/plugins/sessions/contract.ts, AgentConversation).
+func TestWhoReadsAChatIsToldWhatWaitsInIt(t *testing.T) {
 	s := newSharing(t)
-	token, _ := s.invited(s.shared.ID, "member", "Ada")
-	code, shown := s.ask(http.MethodGet, entriesOf(s.inShared), token, "")
-	if _, told := shown["live"]; code != http.StatusOK || told {
-		t.Errorf("somebody invited is told of messages not sent yet: %d %v", code, shown["live"])
+	token, _ := s.invited(s.shared.ID, "guest", "Ada")
+	if code, shown := s.ask(http.MethodGet, entriesOf(s.inShared), token, ""); code != http.StatusOK || shown["live"] == nil {
+		t.Errorf("somebody invited is told: %d %v", code, shown)
 	}
 	if code, shown := call(t, s.ts, http.MethodGet, entriesOf(s.inShared), "", ""); code != http.StatusOK || shown["live"] == nil {
 		t.Errorf("the owner is told: %d %v", code, shown)

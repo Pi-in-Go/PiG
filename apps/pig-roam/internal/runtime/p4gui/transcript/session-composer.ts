@@ -113,6 +113,8 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	let manuallyDisabled = false;
 	let denied = false;
 	let unavailable = false;
+	/** Somebody invited: the model is the chat's. */
+	let invited = false;
 	let disposed = false;
 
 	// Status notices (archived subagent restore / model refusal)
@@ -425,7 +427,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		disabled = manuallyDisabled || unavailable || denied;
 		textarea.disabled = disabled;
 		attachBtn.disabled = disabled;
-		modelBtn.disabled = disabled || !canPickModel;
+		modelBtn.disabled = disabled || !canPickModel || invited;
 		syncStop();
 		if (disabled) closeModelMenu();
 		syncSendDisabled();
@@ -816,8 +818,9 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 			(state.activeSessionId === null || state.activeDurableId === null ? null : opts.where ?? null);
 		if (nextSession !== activeSessionId) switchSession(nextSession);
 		const blocked = state.canSend === false || Boolean(state.loadingSession);
-		if (unavailable !== blocked) {
+		if (unavailable !== blocked || invited !== (state.isOwner === false)) {
 			unavailable = blocked;
+			invited = state.isOwner === false;
 			syncDisabled();
 		}
 		streaming = ownsRun(state);

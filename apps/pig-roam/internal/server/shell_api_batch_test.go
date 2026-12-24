@@ -126,7 +126,8 @@ printf '{"type":"message_end","usage":{"input":120,"output":30,"cacheRead":480}}
 
 	// 3. Test POST /api/chat/background keeps slow run alive after client SSE disconnect.
 	slowBin := t.TempDir()
-	slowPig := "#!/bin/sh\nsleep 0.2\nprintf '{\"type\":\"text_delta\",\"delta\":\"bg-done\"}\\n'\n"
+	goOn := filepath.Join(t.TempDir(), "go")
+	slowPig := "#!/bin/sh\nuntil [ -f '" + goOn + "' ]; do sleep 0.05; done\nprintf '{\"type\":\"text_delta\",\"delta\":\"bg-done\"}\\n'\n"
 	if err := os.WriteFile(filepath.Join(slowBin, "pig"), []byte(slowPig), 0o755); err != nil {
 		t.Fatalf("write slow pig: %v", err)
 	}
@@ -164,6 +165,9 @@ printf '{"type":"message_end","usage":{"input":120,"output":30,"cacheRead":480}}
 	// Disconnect foreground SSE client; background run must continue and finish cleanly!
 	bgCancel()
 	_ = bgResp.Body.Close()
+	if err := os.WriteFile(goOn, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	deadline := time.Now().Add(3 * time.Second)
 	finishedDone := false

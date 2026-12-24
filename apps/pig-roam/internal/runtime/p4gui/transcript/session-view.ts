@@ -567,8 +567,9 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 		onAuthDenied: failAuthClosed,
 	});
 
-	const canSend = opts.canSend ?? initialState?.canSend !== false;
-	const composer = canSend
+	// Whether the reader may send is the chat's: it can change with the next one, or while this one is open.
+	let canSend = opts.canSend ?? initialState?.canSend !== false;
+	const composer = opts.canSend !== false
 		? createSessionComposer({
 				where: activeSessionId,
 				streaming: busy,
@@ -643,7 +644,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 								key: `q-${item.id}`,
 								item,
 								noted: queuedItems[i + 1]?.mode !== item.mode,
-								disabled: pendingQueueIds.has(item.id),
+								disabled: !canSend || pendingQueueIds.has(item.id),
 							}),
 						),
 					]
@@ -684,7 +685,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			onCancelQueued: (item) => {
 				void withdrawQueued(item, "cancel");
 			},
-			onQuote: composer ? (q) => {
+			onQuote: composer && canSend ? (q) => {
 				composer.setQuote(q);
 				composer.focus();
 			} : undefined,
@@ -722,6 +723,10 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			errorBanner.dataset.semantic = "warning";
 			shellEl.dataset.transcriptSession = activeSessionId;
 		}
+		const mayNow = opts.canSend ?? state.canSend !== false;
+		const mayChanged = mayNow !== canSend;
+		canSend = mayNow;
+		if (composer) composer.el.hidden = !canSend;
 		const queueMoved = state.queued !== undefined && state.queued !== shellQueue;
 		if (queueMoved) queuedItems = (shellQueue = state.queued!).map(queuedItem);
 		activeRunId = state.streaming && !nextBusy ? null : state.activeRunId ?? null;
@@ -738,7 +743,7 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 			compactionState = nextCompaction;
 			currentRows = liveRows();
 			renderRows();
-		} else if (changed || queueMoved) {
+		} else if (changed || queueMoved || mayChanged) {
 			renderRows();
 		}
 	};
@@ -746,12 +751,15 @@ export function createSessionView(opts: SessionViewOptions): SessionViewHandle {
 	renderRows();
 
 	shellEl.append(errorBanner, subagentBar, listWrap);
-	if (composer) shellEl.appendChild(composer.el);
+	if (composer) {
+		composer.el.hidden = !canSend;
+		shellEl.appendChild(composer.el);
+	}
 	shellEl.appendChild(markerSheet.el);
 
 	const dropZone = createAttachDropZone({
 		content: shellEl,
-		getAttach: () => (composer ? (files) => { void composer.attachFiles(files); } : undefined),
+		getAttach: () => (composer && canSend ? (files) => { void composer.attachFiles(files); } : undefined),
 	});
 
 	const unsub = opts.shell?.subscribe ? opts.shell.subscribe(syncFromState) : undefined;

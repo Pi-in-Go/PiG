@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 )
 
 // maxQueued is how many messages can wait in one chat.
@@ -44,7 +45,9 @@ type chatLine struct {
 type chatLines struct {
 	mu    sync.Mutex
 	lines map[string]*chatLine
-	file  string // empty when nothing can be kept
+	ended map[string]string // the last run that ended in each chat
+	moved chan struct{}     // closed with the next change, for watchChat
+	file  string            // empty when nothing can be kept
 }
 
 // chatState is a chat's line as pages get it.
@@ -53,7 +56,9 @@ type chatState struct {
 	EntryID  string          `json:"entryId,omitempty"` // the saved message the run answers
 	Queued   []queuedMessage `json:"queued"`
 	Returned int             `json:"returned"`
-	Rev      int64           `json:"rev"`
+	// LastRunID is the run that ended last here since the server started: what it saved is in the chat.
+	LastRunID string `json:"lastRunId,omitempty"`
+	Rev       int64  `json:"rev"`
 }
 
 func conversationKey(id string) string {
@@ -85,7 +90,7 @@ func (s *Server) chats() *chatLines {
 	if c.lines != nil {
 		return c
 	}
-	c.lines = map[string]*chatLine{}
+	c.lines, c.ended = map[string]*chatLine{}, map[string]string{}
 	dir, err := s.skinDataDir()
 	if err != nil {
 		return c
@@ -137,6 +142,7 @@ func (l *chatLine) giveBack() {
 // changed keeps a line's messages and tells the pages that follow its runs.
 func (s *Server) changed(c *chatLines, line *chatLine) {
 	line.rev = max(line.rev+1, time.Now().UnixMilli())
+	c.tell()
 	for _, run := range line.runs {
 		run.log.addPayload("queue", struct {
 			Type string `json:"type"`
@@ -161,10 +167,7 @@ func (s *Server) changed(c *chatLines, line *chatLine) {
 func (s *Server) chatStateOf(key string) chatState {
 	c := s.chats()
 	defer c.mu.Unlock()
-	if line := c.lines[key]; line != nil {
-		return line.state()
-	}
-	return (&chatLine{}).state()
+	return c.state(key)
 }
 
 // joinChat puts a run in its chat's line.
@@ -176,6 +179,7 @@ func (s *Server) joinChat(run *chatRun) {
 	defer c.mu.Unlock()
 	line := c.line(run.chat)
 	line.runs = append(line.runs, run)
+	c.tell()
 }
 
 // findRun returns the run with an id, or the one that followed it.
@@ -208,6 +212,8 @@ func (s *Server) followUp(run *chatRun) {
 		if len(line.runs)+len(line.queued)+len(line.returned) == 0 && c.lines[run.chat] == line {
 			delete(c.lines, run.chat)
 		}
+		c.ended[run.chat] = run.id
+		c.tell()
 		c.mu.Unlock()
 	}
 	stopped := func() bool { return run.stopped || run.ctx.Err() != nil || s.life.Err() != nil }
@@ -320,10 +326,6 @@ func (s *Server) dropChat(key string) {
 // handleChatQueue tells what waits in a chat (GET), and takes a waiting message or the returned ones off its line
 // (POST). Whoever takes one has it: it does not run any more, and nobody else gets it.
 func (s *Server) handleChatQueue(w http.ResponseWriter, r *http.Request) {
-	if canSend, _, status, msg := s.callerCanSend(r); !canSend {
-		writeJSONError(w, status, msg)
-		return
-	}
 	var req struct {
 		ConversationID string `json:"conversationId"`
 		SessionPath    string `json:"sessionPath"`
@@ -339,6 +341,13 @@ func (s *Server) handleChatQueue(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	access := runtime.MayRead
+	if r.Method == http.MethodPost {
+		access = runtime.MaySend
+	}
+	if _, ok := s.mayIn(w, r, strings.TrimSpace(req.ConversationID), access); !ok {
 		return
 	}
 	key := chatTurn{conversation: strings.TrimSpace(req.ConversationID), sessionPath: req.SessionPath}.chat()
@@ -379,10 +388,6 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 	if !s.requireMutationGuard(w, r) {
 		return
 	}
-	if canSend, _, status, msg := s.callerCanSend(r); !canSend {
-		writeJSONError(w, status, msg)
-		return
-	}
 	var req struct {
 		RunID         string           `json:"runId"`
 		Text          string           `json:"text"`
@@ -400,6 +405,12 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 	if runID == "" {
 		writeJSONError(w, http.StatusBadRequest, "runId is required")
 		return
+	}
+	if !s.mayInRun(w, r, runID, runtime.MaySend) {
+		return
+	}
+	if canSend, _, _, _ := s.callerCanSend(r); !canSend {
+		req.Model, req.ThinkingLevel = nil, nil // the chat's own
 	}
 	if req.Mode == "interrupt" && strings.TrimSpace(req.Text) == "" {
 		if stopped, _ := s.stopRun(runID, false); stopped == 0 {
@@ -419,7 +430,7 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 	if (over || errors.Is(err, harness.ErrNoMidTurnInput)) && req.Mode != "interrupt" && strings.TrimSpace(req.Text) != "" {
 		item := queuedMessage{Text: req.Text, Prompt: prompt, Quote: req.Quote, Attachments: req.Attachments}
 		state, qerr := s.queueBehind(runID, item, func(turn *chatTurn) {
-			turn.images, turn.signIn = images, ""
+			turn.images, turn.signIn, turn.by = images, "", s.writerOf(r)
 			if p := s.principalOf(r); p != nil {
 				turn.signIn = p.SignIn
 			}

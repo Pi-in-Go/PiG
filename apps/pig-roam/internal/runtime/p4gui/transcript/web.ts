@@ -193,7 +193,6 @@ export default defineFacet((host) => {
 					conversation: sessionId,
 					detail,
 					busy: Boolean(state.streaming),
-					canSend: state.canSend !== false,
 					modelLabel: state.activeModel || msg.pickModel,
 					shell,
 					drafts,

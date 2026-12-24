@@ -65,7 +65,7 @@ Stop ends the answer and puts what waited back in your message field. A saved ch
 
 ## Phones and other computers
 
-PiG Roam answers only your own computer unless you say otherwise. To reach it from other devices, run it like this:
+PiG Roam answers only your own computer unless you say otherwise. To reach it from other devices, or to let other people in, run it like this:
 
 ```sh
 pig-roam stop
@@ -85,6 +85,20 @@ ssh -L 8799:127.0.0.1:8799 you@your-computer
 Leave that open, and use the link from `pig-roam owner-link` as it is.
 
 Terminals stay closed to other devices, because a terminal can do everything you can. `--allow-remote-terminal` opens them.
+
+## Work with other people
+
+Invite somebody to a project, and you work in its chats together. No account and no other service is needed, only a way for them to reach your PiG Roam (see above).
+
+1. Open the project's **…** menu, press **Share…**, choose a role and press **Create invite link**.
+2. Send them the link. It works once, and for a week. When it starts with `/`, put your PiG Roam's address in front, for example `http://your-computer:8799`.
+3. They open it and give their name.
+
+A **member** reads the project's chats, sends messages, stops the agent and answers what it asks. A **guest** only reads. Both see messages and answers as they appear, with the name of whoever wrote them. Only you make chats, choose the model and change settings.
+
+**Make members only of people you trust with your computer.** The agent works there as you, with your files and your providers, whoever asks it.
+
+To end it, take the person out of the project: what they have open closes within seconds, and their waiting messages do not run.
 
 ## Update
 

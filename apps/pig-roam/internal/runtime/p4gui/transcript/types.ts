@@ -337,7 +337,7 @@ export interface TranscriptChatMessage {
 	readonly role: "user" | "assistant" | "system";
 	readonly content: string;
 	/** The session whose agent wrote a user message; none: a person. */
-	readonly sender?: { readonly session: string; readonly name: string };
+	readonly sender?: { readonly session?: string; readonly person?: string; readonly name: string };
 	readonly harness?: string;
 	readonly timestamp?: string | number;
 	readonly streaming?: boolean;
