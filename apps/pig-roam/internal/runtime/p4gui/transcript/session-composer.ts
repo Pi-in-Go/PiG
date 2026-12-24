@@ -2,6 +2,7 @@
 // Full interactive session composer with attachments, upload cleanup, upload notices, quote preview,
 // send mode menu (Steer / Queue), Stop button, live ShellState sync, extension buttons, model picker, and figures bar.
 
+import { THINKING_LEVELS as PROVIDER_THINKING_LEVELS } from "../auth_providers/types.ts";
 import { createComposerPlaces } from "./plugin-places.ts";
 import { conversationFigures } from "./conversation-figures.ts";
 import { setIcon } from "./icon.ts";
@@ -46,6 +47,7 @@ export interface SessionComposerOptions {
 		mode: WhenBusy;
 		attachments: readonly AttachmentItem[];
 		quote?: QuotePayload;
+		thinkingLevel?: string;
 	}) => void | Promise<void>;
 	readonly onStop?: () => void | Promise<void>;
 	readonly onUpload?: (file: File, signal?: AbortSignal) => Promise<AttachmentItem>;
@@ -268,6 +270,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		activeSessionId = next;
 		denied = false;
 		closeModelMenu();
+		closeThinkingMenu();
 		setNotice(null);
 		showDraft();
 		places.show(next);
@@ -525,12 +528,23 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		renderFileChips();
 		syncSendDisabled();
 		try {
+			const thinkingLevel = supportsThinking() && activeThinkingLevel ? activeThinkingLevel : undefined;
 			if (opts.onSend) {
-				await opts.onSend({ text, mode, attachments: ready, quote: sentQuote });
+				await opts.onSend({
+					text,
+					mode,
+					attachments: ready,
+					quote: sentQuote,
+					...(thinkingLevel ? { thinkingLevel } : {}),
+				});
 				return;
 			}
-			const brings = ready.length || sentQuote
-				? { attachments: ready.map(({ id, name, path, mime, size }) => ({ id, name, path, mime, size })), quote: sentQuote } : undefined;
+			const brings = ready.length || sentQuote || thinkingLevel
+				? {
+					...(ready.length ? { attachments: ready.map(({ id, name, path, mime, size }) => ({ id, name, path, mime, size })) } : {}),
+					...(sentQuote ? { quote: sentQuote } : {}),
+					...(thinkingLevel ? { thinkingLevel } : {}),
+				} : undefined;
 			for (let run = isBusy ? runId : null; run;) {
 				try {
 					await shell!.steerRun!(run, text, mode === "followUp" ? "queue" : "steer", brings);
@@ -547,6 +561,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 				rejectOnFailure: true,
 				cwd: live?.cwd ?? activeCwd,
 				model: live?.activeModel ?? (activeModel || undefined),
+				...(thinkingLevel ? { thinkingLevel } : {}),
 				attachments: ready.map(({ id, name, path, mime }) => ({ id, name, path, mime })),
 				quote: sentQuote,
 			});
@@ -598,6 +613,35 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 			const mode: WhenBusy = ev.altKey ? "followUp" : sendMenu.getMode();
 			void submit(mode);
 		}
+	});
+	textarea.addEventListener("paste", (ev) => {
+		const dt = ev.clipboardData;
+		if (!dt) return;
+		const images: File[] = [];
+		const items = dt.items ? Array.from(dt.items) : [];
+		for (const item of items) {
+			if (item.kind === "file" && item.type.startsWith("image/")) {
+				const raw = item.getAsFile();
+				if (raw) images.push(raw);
+			}
+		}
+		if (!images.length && dt.files) {
+			for (const file of Array.from(dt.files)) {
+				if (file.type.startsWith("image/")) images.push(file);
+			}
+		}
+		if (!images.length) return;
+		const hasText = Boolean(dt.getData("text/plain"));
+		if (!hasText) ev.preventDefault();
+		const stamp = Date.now();
+		const normalized = images.map((file, idx) => {
+			if (file.name && file.name.trim()) return file;
+			const ext = (file.type.split("/")[1] || "png").replace(/[^a-z0-9]/gi, "") || "png";
+			return new File([file], `pasted-image-${stamp}${images.length > 1 ? `-${idx + 1}` : ""}.${ext}`, {
+				type: file.type || "image/png",
+			});
+		});
+		void attachFiles(normalized);
 	});
 
 	// Hidden file input triggered by Attach button
@@ -723,6 +767,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 				item.addEventListener("click", () => {
 					activeModel = m.id;
 					showModel(m);
+					syncThinkingVisibility();
 					opts.shell?.setModel?.(m.id);
 					closeModelMenu();
 				});
@@ -773,6 +818,120 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	});
 	modelWrap.append(modelBtn, modelMenu);
 
+	const THINKING_STORAGE_KEY = "pig-roam.composer.thinkingLevel";
+	const THINKING_LABELS: Record<string, string> = {
+		"": "Default",
+		off: "Off",
+		minimal: "Minimal",
+		low: "Low",
+		medium: "Medium",
+		high: "High",
+		xhigh: "X-High",
+		max: "Max",
+	};
+	const thinkingOptions = (): ReadonlyArray<{ value: string; label: string }> => {
+		const raw = opts.shell?.getState()?.thinkingLevels;
+		const levels = Array.isArray(raw) && raw.length > 0 ? raw : PROVIDER_THINKING_LEVELS;
+		return [
+			{ value: "", label: THINKING_LABELS[""]! },
+			...levels.map((v) => ({ value: v, label: THINKING_LABELS[v] ?? v })),
+		];
+	};
+	// Matches p4gui/auth_providers/model_picker.ts levelsShown(chosen): hide when the active model explicitly disables reasoning.
+	const supportsThinking = (): boolean => {
+		if (!activeModel) return true;
+		const known = opts.shell?.getState()?.models?.find((m) => m.id === activeModel);
+		if (!known) return true;
+		if (known.thinking === false || known.reasoning === false) return false;
+		return true;
+	};
+	let activeThinkingLevel = "";
+	try {
+		const saved = typeof localStorage !== "undefined" ? localStorage.getItem(THINKING_STORAGE_KEY) : null;
+		if (saved && thinkingOptions().some((l) => l.value === saved)) activeThinkingLevel = saved;
+	} catch {
+		// ignore storage errors in restricted contexts
+	}
+
+	const thinkingWrap = document.createElement("div");
+	thinkingWrap.className = "pg-tr-menu-wrap";
+	thinkingWrap.dataset.composerThinkingWrap = "";
+	const thinkingBtn = document.createElement("button");
+	thinkingBtn.type = "button";
+	thinkingBtn.className = "pg-tr-btn";
+	thinkingBtn.dataset.composerThinkingPicker = "";
+	thinkingBtn.setAttribute("aria-haspopup", "listbox");
+	thinkingBtn.setAttribute("aria-expanded", "false");
+	const showThinking = () => {
+		const options = thinkingOptions();
+		const found = options.find((l) => l.value === activeThinkingLevel) ?? options[0]!;
+		thinkingBtn.textContent = `Thinking: ${found.label}`;
+	};
+	showThinking();
+
+	const thinkingMenu = document.createElement("div");
+	thinkingMenu.className = "pg-tr-menu-popup";
+	thinkingMenu.dataset.composerThinkingMenu = "";
+	thinkingMenu.setAttribute("role", "listbox");
+	thinkingMenu.hidden = true;
+	let thinkingMenuOpen = false;
+	const closeThinkingMenu = () => {
+		thinkingMenuOpen = false;
+		thinkingMenu.hidden = true;
+		thinkingBtn.setAttribute("aria-expanded", "false");
+	};
+	const syncThinkingVisibility = () => {
+		const shown = supportsThinking();
+		thinkingWrap.hidden = !shown;
+		if (!shown && thinkingMenuOpen) closeThinkingMenu();
+		showThinking();
+	};
+	syncThinkingVisibility();
+	thinkingWrap.addEventListener("keydown", (ev) => {
+		if (ev.key === "Escape" && thinkingMenuOpen) {
+			ev.preventDefault();
+			closeThinkingMenu();
+			thinkingBtn.focus();
+		}
+	});
+	thinkingBtn.addEventListener("click", () => {
+		if (thinkingMenuOpen) {
+			closeThinkingMenu();
+			return;
+		}
+		closeModelMenu();
+		thinkingMenuOpen = true;
+		thinkingMenu.hidden = false;
+		thinkingBtn.setAttribute("aria-expanded", "true");
+		thinkingMenu.replaceChildren(
+			...thinkingOptions().map((lvl) => {
+				const item = document.createElement("button");
+				item.type = "button";
+				item.className = "pg-tr-menu-item";
+				item.setAttribute("role", "option");
+				item.setAttribute("aria-selected", lvl.value === activeThinkingLevel ? "true" : "false");
+				item.dataset.thinkingLevel = lvl.value;
+				item.textContent = lvl.label;
+				item.addEventListener("click", () => {
+					activeThinkingLevel = lvl.value;
+					try {
+						if (typeof localStorage !== "undefined") {
+							if (activeThinkingLevel) localStorage.setItem(THINKING_STORAGE_KEY, activeThinkingLevel);
+							else localStorage.removeItem(THINKING_STORAGE_KEY);
+						}
+					} catch {
+						// ignore
+					}
+					showThinking();
+					closeThinkingMenu();
+					focusComposer();
+				});
+				return item;
+			}),
+		);
+	});
+	thinkingWrap.append(thinkingBtn, thinkingMenu);
+
 	const footerExt = createComposerButtons({
 		slot: "footer",
 		buttons: opts.partButtons ?? [],
@@ -782,7 +941,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		focus: focusComposer,
 	});
 
-	footerLeft.append(fileInput, modelWrap, footerExt, places.el.footer);
+	footerLeft.append(fileInput, modelWrap, thinkingWrap, footerExt, places.el.footer);
 
 	const initialFigures: FiguresSnapshot =
 		opts.figures ??
@@ -833,6 +992,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 			activeModel = state.activeModel;
 			showModel();
 		}
+		syncThinkingVisibility();
 		figures.update(conversationFigures(state, opts.narrow));
 		takeReturned(state);
 	};
