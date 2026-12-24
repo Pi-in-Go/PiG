@@ -5,11 +5,16 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Pi-in-Go/PiG/chord/next/data"
+	chordhost "github.com/Pi-in-Go/PiG/chord/next/host"
+	chordapp "github.com/Pi-in-Go/PiG/chord/nextnode/app"
 )
 
 type pluginLab struct {
@@ -369,5 +374,19 @@ func TestAProcessThatFailsAsItClosesLeavesNothingOpen(t *testing.T) {
 	defer func() { _ = again.Close(ctx) }()
 	if again.ChordApp() == nil {
 		t.Fatalf("the plugins do not start again: %s", again.chordError)
+	}
+}
+
+// A host's report that sets no failure is told without a fault inside fmt, which would leave "PANIC" in the text.
+func TestChordErrorTextNamesWhatTheReportSets(t *testing.T) {
+	for want, report := range map[string]any{
+		"host: unbound_long: notes: not served here": chordhost.HostError{Kind: chordhost.ErrUnboundLong, WaitingFor: "notes", Error: errors.New("not served here")},
+		"host: object_failed: a: broken":             chordhost.HostError{Kind: "object_failed", Object: "a", Failure: data.FailureCause{Error: &data.ChordError{Message: "broken"}}},
+		"host: unbound_long: notes":                  chordhost.HostError{Kind: chordhost.ErrUnboundLong, WaitingFor: "notes"},
+		"host: plain":                                errors.New("plain"),
+	} {
+		if got := chordErrorText(chordapp.AppError{Kind: chordapp.AppErrorHost, Error: report}); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
 	}
 }

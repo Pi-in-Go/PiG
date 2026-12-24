@@ -71313,6 +71313,28 @@
       ]
     },
     {
+      "id": "BF-f7d9549",
+      "title": "PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there",
+      "symptom": "PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there.",
+      "rootCause": "the report was printed whole, which called the methods of errors that were not set; on some processors Go 1.27.5 ends a Windows program that recovers from such a fault",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f7d954912c",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_host_test.go::TestChordErrorTextNamesWhatTheReportSets"
+      ]
+    },
+    {
       "id": "BF-f7dbf54",
       "title": "Go SDK: the stack of a panic the SDK recovered in a settings storage's `WithLock`, an MCP credential store's…",
       "symptom": "Go SDK: the stack of a panic the SDK recovered in a settings storage's `WithLock`, an MCP credential store's `WithRefreshLock` or a custom editor component (a queued task, a guarded call such as `HandleInput`) was written to the extension process's stderr, which the host forwards to the terminal, so it painted over the interactive screen.",
