@@ -198,13 +198,14 @@ func (s *Server) streamRun(w http.ResponseWriter, r *http.Request, run *chatRun)
 	ctx, cancel := context.WithCancel(r.Context())
 	ctx, cancel = s.whileSignedIn(r, ctx, cancel) // before the answer, which a sign-out may follow at once
 	defer cancel()
+	reader := run.log.join() // before the answer, which another page of the run may leave at once
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Pig-Roam-Run-ID", run.id)
 	w.WriteHeader(http.StatusOK)
 	_ = http.NewResponseController(w).Flush()
-	behind := s.follow(ctx, w, run.log)
+	behind := s.follow(ctx, w, run.log, reader)
 	select {
 	case <-run.done:
 	default:
