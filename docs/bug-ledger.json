@@ -3857,11 +3857,11 @@
       "origin": "release note",
       "commits": [
         {
-          "hash": "09636a039b",
+          "hash": "105a93fed1",
           "date": "2026-11-11"
         },
         {
-          "hash": "105a93fed1",
+          "hash": "b1e177314f",
           "date": "2026-11-11"
         },
         {
@@ -12095,7 +12095,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -12994,10 +12994,6 @@
         {
           "hash": "a87afdafc9",
           "date": "2026-11-07"
-        },
-        {
-          "hash": "1dc0e091e8",
-          "date": "2026-11-08"
         }
       ],
       "tests": [
@@ -17003,10 +16999,6 @@
         {
           "hash": "e7e37b38ad",
           "date": "2026-11-06"
-        },
-        {
-          "hash": "1dc0e091e8",
-          "date": "2026-11-08"
         }
       ],
       "tests": [
@@ -20020,6 +20012,10 @@
       "origin": "release note",
       "commits": [
         {
+          "hash": "3467950fd9",
+          "date": "2026-11-09"
+        },
+        {
           "hash": "5043738f10",
           "date": "2026-11-09"
         },
@@ -20033,10 +20029,6 @@
         },
         {
           "hash": "4812c0127b",
-          "date": "2026-11-10"
-        },
-        {
-          "hash": "679ce1ccdb",
           "date": "2026-11-10"
         }
       ],
@@ -29131,10 +29123,6 @@
         {
           "hash": "6cab7f05fc",
           "date": "2026-11-13"
-        },
-        {
-          "hash": "df8bf3ed04",
-          "date": "2026-11-13"
         }
       ],
       "tests": [
@@ -30935,10 +30923,6 @@
         },
         {
           "hash": "6da170c870",
-          "date": "2026-11-12"
-        },
-        {
-          "hash": "6ddd922ddd",
           "date": "2026-11-12"
         },
         {
@@ -45131,7 +45115,7 @@
           "date": "2026-11-01"
         },
         {
-          "hash": "a77f9109b6",
+          "hash": "bbb5a57a3f",
           "date": "2026-11-01"
         },
         {
@@ -45347,7 +45331,7 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "2146a62c7e",
+          "hash": "8ece4ea7e5",
           "date": "2026-11-06"
         },
         {
@@ -45390,8 +45374,8 @@
           "date": "2026-11-06"
         },
         {
-          "hash": "1dc0e091e8",
-          "date": "2026-11-08"
+          "hash": "d54a4ece3c",
+          "date": "2026-11-06"
         },
         {
           "hash": "e6d2c34401",
@@ -45470,7 +45454,7 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -45523,7 +45507,7 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -45605,7 +45589,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -45642,7 +45626,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -45709,7 +45693,7 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "1dc0e091e8",
+          "hash": "046bae5681",
           "date": "2026-11-08"
         },
         {
@@ -45798,10 +45782,6 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "8b2e009f72",
-          "date": "2026-11-08"
-        },
-        {
           "hash": "981a62878f",
           "date": "2026-11-08"
         },
@@ -45841,6 +45821,10 @@
       "origin": "divergence",
       "commits": [
         {
+          "hash": "1488c993df",
+          "date": "2026-11-11"
+        },
+        {
           "hash": "5042dd06e8",
           "date": "2026-11-11"
         },
@@ -45851,10 +45835,6 @@
         {
           "hash": "e3373144bb",
           "date": "2026-11-11"
-        },
-        {
-          "hash": "2444dfd084",
-          "date": "2026-11-12"
         },
         {
           "hash": "2a91f78e42",
@@ -45922,6 +45902,10 @@
           "date": "2026-11-12"
         },
         {
+          "hash": "8c698d0e45",
+          "date": "2026-11-12"
+        },
+        {
           "hash": "a191c2884c",
           "date": "2026-11-12"
         },
@@ -45932,10 +45916,6 @@
         {
           "hash": "ce81455f7f",
           "date": "2026-11-12"
-        },
-        {
-          "hash": "cc8cf7931c",
-          "date": "2026-11-13"
         },
         {
           "hash": "de0ec395b2",
@@ -46020,8 +46000,8 @@
           "date": "2026-11-12"
         },
         {
-          "hash": "cc8cf7931c",
-          "date": "2026-11-13"
+          "hash": "e707cbe86b",
+          "date": "2026-11-12"
         },
         {
           "hash": "50c06c75eb",
@@ -46091,10 +46071,6 @@
         {
           "hash": "adc7e2e688",
           "date": "2026-11-13"
-        },
-        {
-          "hash": "b648318c81",
-          "date": "2026-11-13"
         }
       ],
       "tests": [
@@ -46122,11 +46098,11 @@
           "date": "2026-11-13"
         },
         {
-          "hash": "93283ae4c9",
+          "hash": "c3634bf629",
           "date": "2026-11-13"
         },
         {
-          "hash": "c3634bf629",
+          "hash": "e2eaee47a0",
           "date": "2026-11-13"
         }
       ],
@@ -46155,10 +46131,6 @@
         },
         {
           "hash": "6cab7f05fc",
-          "date": "2026-11-13"
-        },
-        {
-          "hash": "df8bf3ed04",
           "date": "2026-11-13"
         }
       ],
@@ -46196,10 +46168,6 @@
       "commits": [
         {
           "hash": "29b020152d",
-          "date": "2026-11-13"
-        },
-        {
-          "hash": "93283ae4c9",
           "date": "2026-11-13"
         },
         {
@@ -46377,10 +46345,6 @@
         {
           "hash": "c693784140",
           "date": "2026-11-14"
-        },
-        {
-          "hash": "eb027a1225",
-          "date": "2026-11-15"
         }
       ],
       "tests": [
@@ -48006,6 +47970,38 @@
       ]
     },
     {
+      "id": "BF-a58fe72",
+      "title": "Recognize cross-volume Windows `pi.exe` copies as self-aliases in `--pi-shim=pi`, eliminate ~117 KB of…",
+      "symptom": "Recognize cross-volume Windows `pi.exe` copies as self-aliases in `--pi-shim=pi`, eliminate ~117 KB of Windows startup allocations before `--version`, and pin Windows locale syscall buffers.",
+      "rootCause": "upstreamPiPath checked only os.SameFile for Windows cross-volume shim copies, CleanupWindowsStandaloneUpdateBackups ran noderealpath.Eval and os.ReadDir before --version, and GetLocaleInfoEx lacked buffer pinning",
+      "rootCauseSource": "release note",
+      "userImpact": "Extra allocation or slower run",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Recognize cross-volume Windows `pi.exe` copies as self-aliases in `--pi-shim=pi`, eliminate ~117 KB of Windows startup allocations before `--version`, and pin Windows locale syscall buffers.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a58fe72c28",
+          "date": "2026-12-22",
+          "pr": "689"
+        }
+      ],
+      "tests": [
+        "chord/next/surfaces/intl_platform_windows_test.go::TestReadWindowsLocaleNameIsBounded",
+        "coding/cli/pi_shim_test.go::TestPiShimRefusesProjectAndSelf",
+        "coding/cli/pi_shim_windows_test.go::TestPiShimWindowsAliasGuard",
+        "coding/cli/pi_shim_windows_test.go::TestPiShimWindowsCmd",
+        "coding/cli/pi_shim_windows_test.go::TestPiShimWindowsCopyAliasExcludedFromUpstreamPath",
+        "coding/cli/piglet_registry_scope_test.go::TestPigletPartialMCPAllowlistRemovesTheOtherToolsFromTheRegistry",
+        "coding/cli/piglet_registry_scope_test.go::TestPigletScopeComposesWithToolsFlag",
+        "coding/cli/startup_alloc_budget_test.go::TestStartupAllocationBudget",
+        "coding/extension/host/subprocess/node_worker_exit_test.go::TestNodeProviderSocketReleasesFirstGeneration",
+        "internal/codingagent/windows_self_update_windows_test.go::TestCleanupStandaloneUpdateBackupsAvoidsDirectoryReadBuffer"
+      ]
+    },
+    {
       "id": "BF-a690122",
       "title": "`PIG_PROFILE=heap` and the `heap_live_bytes` of `PIG_PROFILE=metrics` count only memory PiG retains",
       "symptom": "`PIG_PROFILE=heap` and the `heap_live_bytes` of `PIG_PROFILE=metrics` count only memory PiG retains.",
@@ -49553,7 +49549,6 @@
         "chord/next/surfaces/surfaces_connection_test.go::TestAsksCanRetryOneQuestionAtATimeClosesWhileItIsOpenAskNothingMoreTheNextCloseAsksAgain",
         "chord/next/surfaces/surfaces_connection_test.go::TestDoesNotWaitForCanRetryTheNextAttemptGoesAheadALateNoAfterItOpenedClosesItReportedWaiting",
         "chord/next/surfaces/surfaces_connection_test.go::TestOneWakeWithASlowCheckTheNextAttemptGoesAtOnceBesideTheOneCheck",
-        "chord/next/surfaces/surfaces_connection_test.go::TestReconnectsAfterAGrowingPauseAndReportsItsStates",
         "chord/next/surfaces/surfaces_connection_test.go::TestRetriesAtOnceADropSoonAfterAWakeTheSocketThatWasAwayOncePerWake",
         "chord/next/surfaces/surfaces_connection_test.go::TestStopReportsTheAttemptItEndedAsWaitingOnceAndNothingBetweenAttempts"
       ]
@@ -59123,8 +59118,7 @@
         }
       ],
       "tests": [
-        "durable/core/driver/harness_blocked_core_test.go::TestBlockedTasks",
-        "durable/harness/harness_restart_failure_test.go::TestTheRestartLimitOnTheNormalPath"
+        "durable/core/driver/harness_blocked_core_test.go::TestBlockedTasks"
       ]
     },
     {
@@ -66362,10 +66356,6 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "532d7923e5",
-          "date": "2026-11-08"
-        },
-        {
           "hash": "55afdd2772",
           "date": "2026-11-08"
         },
@@ -68007,6 +67997,11 @@
         {
           "hash": "35a729c248",
           "date": "2026-12-20"
+        },
+        {
+          "hash": "d80b79c909",
+          "date": "2026-12-21",
+          "pr": "611"
         }
       ],
       "tests": [
@@ -72940,10 +72935,6 @@
         },
         {
           "hash": "d5b70c4804",
-          "date": "2026-11-14"
-        },
-        {
-          "hash": "dcc8b30545",
           "date": "2026-11-14"
         },
         {
