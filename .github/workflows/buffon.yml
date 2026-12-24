@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+name: Buffon extension benchmark (advisory)
+
+# Runs Buffon's ten-TypeScript-extension workloads (github.com/Pi-in-Go/buffon, at the commit in automation/perf/buffon/commit.txt) on
+# PiG main, the last PiG release and the Pi that Buffon pins. It reports CPU, memory and instructions with Buffon's own noise floor and
+# never judges a pull request: the job fails only when the benchmark itself cannot run. The gates that block are the deterministic counts
+# of the same workload in automation/perf/ratchet.toml. A pull request runs it only when it changes the lane.
+on:
+  schedule:
+    - cron: '11 5 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/buffon.yml'
+      - 'automation/perf/buffon/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: buffon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  extensions:
+    name: Ten TypeScript extensions / main, last release, Pi
+    if: github.repository == 'Pi-in-Go/PiG'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the Buffon pin and the last release
+        id: pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "buffon=$(cat automation/perf/buffon/commit.txt)" >>"$GITHUB_OUTPUT"
+          echo "release=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Pi-in-Go/buffon
+          ref: ${{ steps.pins.outputs.buffon }}
+          path: _buffon
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test the lane and add both PiG builds to Buffon
+        env:
+          RELEASE: ${{ steps.pins.outputs.release }}
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s automation/perf/buffon
+          python3 automation/perf/buffon/prepare_arms.py --buffon _buffon --repo . --main HEAD --release "$RELEASE"
+          cd _buffon && python3 -m buffon lock
+      - name: Measure
+        working-directory: _buffon
+        env:
+          BUFFON_SOURCE_REPO_PIG: ${{ github.workspace }}
+        # The user scope gives Buffon its cgroup meter, as in Buffon's own CI. A shared runner is never quiet, so the quiet-host wait is off
+        # and Buffon labels the run provisional.
+        run: |
+          systemd-run --user --scope --quiet --collect -p MemoryAccounting=yes -p CPUAccounting=yes -- \
+            python3 -m buffon run overhead/rpc-ext10 overhead/print-ext10 \
+            --arms pig-release-ts pig-main-ts pi-node --reference pig-release-ts \
+            --apis openai-completions --no-quiet-gate --out "$GITHUB_WORKSPACE/_results"
+      - name: Report
+        env:
+          RELEASE: ${{ steps.pins.outputs.release }}
+        run: |
+          set -euo pipefail
+          (cd _buffon && python3 -m buffon report "$GITHUB_WORKSPACE/_results")
+          python3 automation/perf/buffon/summary.py _results "$RELEASE" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: buffon-${{ github.sha }}
+          path: _results
+          if-no-files-found: warn
+          retention-days: 90

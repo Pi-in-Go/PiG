@@ -59,6 +59,14 @@ The relative budgets are 1.05 times the same-run 0.2.0 no-extension control and 
 
 Pi loads the faux-provider extension to avoid network credentials; PiG uses its built-in faux provider. All other fixture inputs are the same. Request-size, memory, long-session and steady-state budgets remain owned by `make evals` and `make perf-check`; this startup job does not replace them.
 
+## Buffon extension benchmark (advisory)
+
+`.github/workflows/buffon.yml` runs [Buffon](https://github.com/Pi-in-Go/buffon) every night on Linux. It compares PiG main, the last PiG release and the Pi version that Buffon pins, each with ten TypeScript extensions, in an RPC session and in print mode. The job summary has one table per workload. The full Buffon report is the job's artifact.
+
+The runner is shared, so the numbers are provisional. Use them to find a change, and do not publish them. The job fails only when the benchmark cannot run. The count gates of the same workload in `ratchet.toml` are the blocking checks.
+
+`buffon/commit.txt` pins Buffon. `buffon/prepare_arms.py` adds the two PiG builds to that checkout and stops when Buffon's manifests change shape. After you move the pin, run `python3 -B -m unittest discover -s automation/perf/buffon`. A pull request that changes the lane runs it.
+
 ## Harness tests
 
 ```bash
