@@ -98,7 +98,7 @@ function drawCanvasRow(
 
   let lastFont = "";
   let lastFill = "";
-  const batchableFont = new Map<string, boolean>();
+  const longestRun = new Map<string, number>();
   const setFill = (color: string) => {
     if (color !== lastFill) {
       ctx.fillStyle = color;
@@ -111,18 +111,15 @@ function drawCanvasRow(
       lastFont = font;
     }
   };
-  const canBatchFont = (font: string): boolean => {
-    const cached = batchableFont.get(font);
+  /** How many letters a run may have before its last is half a pixel off its cell: the font's advance adds up. */
+  const runLimit = (font: string): number => {
+    const cached = longestRun.get(font);
     if (cached !== undefined) return cached;
-    if (typeof ctx.measureText !== "function") {
-      batchableFont.set(font, true);
-      return true;
-    }
     setFont(font);
-    const w = ctx.measureText("M")?.width;
-    const ok = typeof w === "number" && Number.isFinite(w) && Math.abs(w - cellW) <= 0.05;
-    batchableFont.set(font, ok);
-    return ok;
+    const off = Math.abs(ctx.measureText("M").width - cellW);
+    const limit = off > 0 ? Math.max(1, Math.floor(0.5 / off)) : Infinity;
+    longestRun.set(font, limit);
+    return limit;
   };
 
   // Pass 1: batch contiguous non-default background fills.
@@ -216,8 +213,8 @@ function drawCanvasRow(
         (styleKey & CELL_ITALIC ? "italic " : "") +
         (styleKey & CELL_BOLD ? "bold " : "");
       const cellFont = stylePrefix + baseFont;
-      if (cell.Width === 1 && isBatchableAscii(text) && canBatchFont(cellFont)) {
-        if (runText && runNextX === x && runFg === fg && runStyle === styleKey) {
+      if (cell.Width === 1 && isBatchableAscii(text) && runLimit(cellFont) > 1) {
+        if (runText && runText.length < runLimit(cellFont) && runNextX === x && runFg === fg && runStyle === styleKey) {
           runText += text;
           runNextX = x + 1;
         } else {
@@ -234,7 +231,7 @@ function drawCanvasRow(
         setFont(cellFont);
         setFill(rgbHex(fg));
         if (faint) ctx.globalAlpha = 0.6;
-        ctx.fillText(text, left, textY);
+        ctx.fillText(text, left, textY, w); // a glyph of another font may be wider than its cells
         if (faint) ctx.globalAlpha = 1;
       }
     } else {

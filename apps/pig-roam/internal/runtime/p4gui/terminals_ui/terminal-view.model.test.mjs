@@ -42,10 +42,11 @@ function fakeCanvas() {
     },
     fillText(text, x, _y, w) {
       ops.fillText++;
-      const ink = text + this.fillStyle;
       const top = Math.floor(_y / 18) * 18;
-      paint(x, top - 2, w, 22, (under) => (under.length > 40 ? ink : `${under}+${ink}`));
+      const letters = w === undefined ? [...text] : [text]; // a run stands a letter to a cell
+      letters.forEach((letter, i) => paint(x + i * 8, top - 2, w ?? 8, 22, (under) => (under.length > 40 ? letter + this.fillStyle : `${under}+${letter}${this.fillStyle}`)));
     },
+    measureText: () => ({ width: 8 }),
     pixels: () => `${width}x${height}:${pixels.join()}`,
   };
   return ctx;
@@ -336,6 +337,24 @@ describe("terminal view renderer", () => {
       if (prevDpr === undefined) delete globalThis.devicePixelRatio;
       else globalThis.devicePixelRatio = prevDpr;
     }
+  });
+
+  test("a long run starts anew before its letters are half a pixel off their cells", () => {
+    const page = openView();
+    const drawn = [];
+    const draw = page.ctx.fillText.bind(page.ctx);
+    page.ctx.fillText = (text, x, y, w) => { drawn.push({ text, x, w }); draw(text, x, y, w); };
+    page.ctx.measureText = () => ({ width: 7.96 });
+    const cell = (Text, Width = 1) => ({ Text, Width, Fg: -1, Bg: -1, Flags: 0 });
+    page.view.drawFrame({ Dirty: "full", Cols: 42, Rows: 1, Foreground: 0xeeeeee, Background: 0x101c1a,
+      Changed: [{ Y: 0, Wrapped: false, Cells: [...Array.from({ length: 40 }, () => cell("m")), cell("漢", 2), cell("", 0)] }] });
+    const runs = drawn.filter((d) => d.text.startsWith("m"));
+    expect(runs.map((d) => d.text).join("")).toBe("m".repeat(40));
+    for (const run of runs) expect(0.04 * run.text.length).toBeLessThanOrEqual(0.5);
+    let at = 0;
+    for (const run of runs) { expect(run.x).toBe(at * 8); at += run.text.length; }
+    expect(drawn.at(-1)).toEqual({ text: "漢", x: 320, w: 16 }); // no wider than its cells
+    page.view.stop();
   });
 
   test("keeps wide characters, combining marks, emoji, and mismatched-advance fonts aligned to the cell grid", () => {
