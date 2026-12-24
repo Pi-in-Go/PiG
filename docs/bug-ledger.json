@@ -24988,6 +24988,28 @@
       ]
     },
     {
+      "id": "BF-62368aa",
+      "title": "PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next…",
+      "symptom": "PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next message was typed into it, and no longer shows the error a third time under the chat.",
+      "rootCause": "the page treated a failed answer as a message the server had refused",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next message was typed into it, and no longer shows the error a third time under the chat.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "62368aa465",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/testdata/webhost/host.test.mjs"
+      ]
+    },
+    {
       "id": "BF-6258d27",
       "title": "fix(rpc): a replacement aborts the compactions of its batch at its teardown only",
       "symptom": "fix(rpc): a replacement aborts the compactions of its batch at its teardown only",
