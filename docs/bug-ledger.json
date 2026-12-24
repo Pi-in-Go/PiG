@@ -10981,6 +10981,28 @@
       ]
     },
     {
+      "id": "BF-2ef49d8",
+      "title": "PiG Roam no longer leaves a stream open when its sign-in ends just after the request was let in",
+      "symptom": "PiG Roam no longer leaves a stream open when its sign-in ends just after the request was let in.",
+      "rootCause": "the check that ties a stream to its sign-in took \"no sign-in any more\" for \"needs no sign-in\"",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam no longer leaves a stream open when its sign-in ends just after the request was let in.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "2ef49d84e7",
+          "date": "2026-12-23"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/signed_out_stream_test.go::TestNothingOpensUnderASignInThatJustEnded"
+      ]
+    },
+    {
       "id": "BF-2f12a5a",
       "title": "An extension handler that called `waitForIdle` outside a command no longer hangs its run",
       "symptom": "An extension handler that called `waitForIdle` outside a command no longer hangs its run.",
