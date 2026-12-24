@@ -4,7 +4,9 @@ package harness
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,11 +16,35 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// treeRole tells TestProcessTreeHelper which program of the tree it is.
+const treeRole = "PIG_ROAM_TEST_PROCESS_TREE"
+
+// TestProcessTreeHelper is the parent and the grandchild of the test below, not a test of its own.
+func TestProcessTreeHelper(t *testing.T) {
+	switch os.Getenv(treeRole) {
+	case "parent":
+		child := exec.Command(os.Args[0], "-test.run=^TestProcessTreeHelper$")
+		child.Env = append(os.Environ(), treeRole+"=child")
+		if err := child.Start(); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Println(child.Process.Pid)
+	case "child":
+	default:
+		t.Skip("run by TestRunnerCancelKillsGrandchildProcessTreeWindows")
+	}
+	time.Sleep(time.Minute)
+}
+
 func TestRunnerCancelKillsGrandchildProcessTreeWindows(t *testing.T) {
 	dir := t.TempDir()
-	// Batch script starts a child powershell sleeping 300s, prints its PID, and waits.
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The batch script runs this test program, which starts itself again as the grandchild, prints its PID, and waits.
 	script := filepath.Join(dir, "fake-win.cmd")
-	body := "@echo off\r\npowershell -NoProfile -Command \"$p = Start-Process -PassThru -WindowStyle Hidden powershell -ArgumentList '-NoProfile','-Command','Start-Sleep 300'; Write-Output $p.Id; Start-Sleep 300\"\r\n"
+	body := "@echo off\r\nset " + treeRole + "=parent\r\n\"" + exe + "\" \"-test.run=^TestProcessTreeHelper$\"\r\n"
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
