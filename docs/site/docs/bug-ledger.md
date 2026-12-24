@@ -1665,6 +1665,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9badad6](#bf-9badad6) | fix(chord): MapShared's cleanup no longer closes over a tiny allocation of its element | PiG's own defect | All platforms | Unreleased |
 | [BF-9be5765](#bf-9be5765) | Pressing Escape while an extension tool runs now lets the tool finish: a tool that stops on its abort signal… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-9be7181](#bf-9be7181) | Pasting in the shell no longer hangs after copying text in pig and suspending it with Ctrl+Z on Linux: the… | PiG's own defect | Linux | 0.5.2 |
+| [BF-9c0b4c4](#bf-9c0b4c4) | Extension processes no longer keep running after PiG is force-killed or crashes | PiG's own defect | All platforms | Unreleased |
 | [BF-9c1a0e9](#bf-9c1a0e9) | An OpenAI Responses stream event or output item with a member of an unexpected type is read as Pi's… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-9c2edf7](#bf-9c2edf7) | fix(extension-host): tool_call, tool_result and context handlers are awaited through an abort and a quit; the… | PiG's own defect | All platforms | Unreleased |
 | [BF-9c98038](#bf-9c98038) | An unclosed `$$` or `\[` display-math block no longer swallows or corrupts every Markdown table after it | A fix Pi shipped that PiG ported | All platforms | 0.5.2 |
@@ -25445,6 +25446,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `9be7181948` (2026-10-20)
 - **Tests:** `internal/codingagent/clipboard_command_pi_test.go::TestRunClipboardCommandRunsOutsideOwnProcessGroup`
 - **Release note:** Pasting in the shell no longer hangs after copying text in pig and suspending it with Ctrl+Z on Linux: the `wl-copy`, `xclip` or `xsel` process that keeps serving the clipboard now runs in its own session and is not stopped with pig (Pi f8ab362c, #11179).
+
+### BF-9c0b4c4
+
+**Extension processes no longer keep running after PiG is force-killed or crashes**
+
+- **Source:** PiG's own defect
+- **Symptom:** Extension processes no longer keep running after PiG is force-killed or crashes.
+- **Root cause:** when the connection to PiG closed, the Node runtime aborted its requests but not the run's signal, which a running tool holds, and nothing ended a process that an extension's child, socket or timer kept alive; the Rust runner's failure line used eprintln!, which panics when stderr has no reader, before the runner counted the extension as ended
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `9c0b4c4a9f` (2026-12-24)
+- **Tests:** `coding/extension/host/runtimecell/rust_runner_test.go::TestRustPackedRunnerEndsWhenItsHostDiedAndAMemberFails`, `coding/extension/host/subprocess/node_host_lost_test.go::TestNodeProcessEndsWithAHostThatDied`
+- **Release note:** Extension processes no longer keep running after PiG is force-killed or crashes. A running Node tool is told to stop, so the subagents and commands it started end with it as they do in Pi, and the Node process ends within about two seconds even when an extension ignores that. A Rust extension process also ends when one of its tools ignores the stop.
 
 ### BF-9c1a0e9
 
