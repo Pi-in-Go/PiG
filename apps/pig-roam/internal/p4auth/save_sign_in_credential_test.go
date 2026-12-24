@@ -69,7 +69,7 @@ func newAuthTestEnv(t *testing.T, extraFacets []host.HostFacet, signInOpts ...Si
 		Store:        cs,
 		OnError: func(e host.HostError) {
 			env.errorsMu.Lock()
-			env.errors = append(env.errors, fmt.Sprintf("%s: %+v", e.Kind, e))
+			env.errors = append(env.errors, fmt.Sprintf("%s: %s: %v", e.Kind, e.Object, e.Error))
 			env.errorsMu.Unlock()
 		},
 	})

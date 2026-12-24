@@ -633,6 +633,29 @@ func (r *Runtime) startChord(ctx context.Context, apiModulePath string, webFiles
 	})
 }
 
+// chordErrorText is one line for a report of the plugin app. A host's report sets only the fields of its kind: printing it
+// whole would call the methods of errors that are not there, and the fault that causes, although fmt recovers it, can end a
+// Go program on Windows (go.dev/issue/81238).
+func chordErrorText(report chordapp.AppError) string {
+	parts := []string{string(report.Kind)}
+	switch err := report.Error.(type) {
+	case chordhost.HostError:
+		for _, part := range []string{string(err.Kind), err.Object, err.Member, err.WaitingFor} {
+			if part != "" {
+				parts = append(parts, part)
+			}
+		}
+		if err.Error != nil {
+			parts = append(parts, err.Error.Error())
+		} else if err.Failure.Error != nil {
+			parts = append(parts, err.Failure.Error.Error())
+		}
+	default:
+		parts = append(parts, fmt.Sprint(err))
+	}
+	return strings.Join(parts, ": ")
+}
+
 // noteChordError keeps the newest of the plugin host's reports.
 func (r *Runtime) noteChordError(msg string) {
 	r.mu.Lock()
@@ -695,7 +718,7 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 			},
 		},
 		OnError: func(appErr chordapp.AppError) {
-			r.noteChordError(fmt.Sprintf("%s: %v", appErr.Kind, appErr.Error))
+			r.noteChordError(chordErrorText(appErr))
 		},
 	}
 	startCtx, cancel := context.WithTimeout(ctx, startLimit)
