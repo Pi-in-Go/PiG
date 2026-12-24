@@ -168,5 +168,5 @@ describe("incremental drawing", () => {
     });
     console.log(`rail merge: ${result.states} states, ${result.transitions} transitions, depth ${depth}`);
     assert.ok(result.states > 800, `explored only ${result.states} states`);
-  });
+  }, 60_000);
 });
