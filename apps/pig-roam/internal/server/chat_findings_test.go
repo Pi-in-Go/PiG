@@ -115,6 +115,63 @@ func TestAnotherPageLeavingDoesNotEndASessionFilesRun(t *testing.T) {
 	c.until("end of a run nobody follows", func() bool { return c.srv.chatStateOf(sessionKey(path)).RunID == "" })
 }
 
+// atAnswer does something in the moment a stream starts to answer.
+type atAnswer struct {
+	http.ResponseWriter
+	do func()
+}
+
+func (w atAnswer) WriteHeader(code int) {
+	w.ResponseWriter.WriteHeader(code)
+	w.do()
+}
+
+func (w atAnswer) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// The page a run answers counts from before it is answered: another page may leave right then.
+func TestAPageLeavingAsAnotherIsAnsweredDoesNotEndTheRun(t *testing.T) {
+	c := startTurns(t)
+	first, _ := c.open(http.MethodPost, "/api/chat/stream", "", `{"harness":"pig","prompt":"held","sessionPath":"`+filepath.Join(c.logs, "own")+`"}`)
+	c.until("run", func() bool { return c.started("held") })
+	id := first.Header.Get("X-Pig-Roam-Run-ID")
+	ch := c.srv.chats()
+	_, run := ch.findRun(id)
+	ch.mu.Unlock()
+	var leaver *logReader
+	c.until("the first page to follow", func() bool {
+		run.log.mu.Lock()
+		defer run.log.mu.Unlock()
+		for leaver = range run.log.readers {
+		}
+		return leaver != nil
+	})
+	page := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, followPath(id), nil)
+	req.RemoteAddr = "127.0.0.1:1"
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		c.srv.streamRun(atAnswer{page, func() {
+			_ = first.Body.Close()
+			c.until("the first page to leave", func() bool {
+				run.log.mu.Lock()
+				defer run.log.mu.Unlock()
+				_, there := run.log.readers[leaver]
+				return !there && (len(run.log.readers) > 0 || run.ctx.Err() != nil)
+			})
+			c.release("held")
+		}}, req, run)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("still open")
+	}
+	if got := page.Body.String(); !strings.Contains(got, "re held") || strings.Contains(got, "cancelled") {
+		t.Fatal(got)
+	}
+}
+
 // An interrupt without words is a Stop: what waits behind the run does not start.
 func TestAnInterruptStopsWhatWaits(t *testing.T) {
 	c := startTurns(t)

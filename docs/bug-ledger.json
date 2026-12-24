@@ -48232,6 +48232,28 @@
       ]
     },
     {
+      "id": "BF-a753dd7",
+      "title": "PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this…",
+      "symptom": "PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.",
+      "rootCause": "a page counted as following a run only after it was answered, so another page that left in between was taken for the last one",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a753dd7cc8",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/chat_findings_test.go::TestAPageLeavingAsAnotherIsAnsweredDoesNotEndTheRun"
+      ]
+    },
+    {
       "id": "BF-a79074e",
       "title": "Chord: a reload whose new factory pins a keyed member of another object (`ref.keyed.at(key)`) no longer fails…",
       "symptom": "Chord: a reload whose new factory pins a keyed member of another object (`ref.keyed.at(key)`) no longer fails the whole plugin with \"is valid only in the factory\".",

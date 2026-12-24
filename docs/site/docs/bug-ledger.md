@@ -1795,6 +1795,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a6e0ce8](#bf-a6e0ce8) | fix(codingagent): session selector page keys keep the index valid (Pi #7680) | PiG's own defect | All platforms | Unreleased |
 | [BF-a719838](#bf-a719838) | fix(cli): resolve auth print --model for env and models.json keys (Pi, #12783) | PiG's own defect | All platforms | Unreleased |
 | [BF-a739b6d](#bf-a739b6d) | The Bedrock endpoint region is read from the WHATWG hostname of the base URL, as Pi's `new URL` does… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-a753dd7](#bf-a753dd7) | PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this… | PiG's own defect | All platforms | Unreleased |
 | [BF-a79074e](#bf-a79074e) | Chord: a reload whose new factory pins a keyed member of another object (`ref.keyed.at(key)`) no longer fails… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-a7be906](#bf-a7be906) | Pressing Enter in the model picker's search box selects the highlighted model even when `tui.select.confirm`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-a7d2ef5](#bf-a7d2ef5) | Path autocomplete after resuming a session created in another directory now lists files from that session's… | PiG's own defect | All platforms | 0.5.0 |
@@ -27279,6 +27280,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `7c4d874438` (2026-10-09), `90882933f6` (2026-10-09), `a739b6dcf2` (2026-10-09), `d80c1cd150` (2026-10-09)
 - **Tests:** `ai/azure_config_oracle_test.go::TestAzureBaseURLNormalizationMatchesPi`, `ai/githubcopilot_oracle_test.go::TestGitHubCopilotHelpersMatchPi`, `internal/nodeurl/genericurl_oracle_test.go::TestParseURLMatchesNode`, `internal/nodeurl/url_oracle_test.go::TestParseMatchesNodeURL`
 - **Release note:** The Bedrock endpoint region is read from the WHATWG hostname of the base URL, as Pi's `new URL` does: full-width and mixed-case hosts, tabs and newlines inside the URL, and other schemes are handled as in Pi, and a URL without a scheme no longer yields a region.
+
+### BF-a753dd7
+
+**PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.
+- **Root cause:** a page counted as following a run only after it was answered, so another page that left in between was taken for the last one
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `a753dd7cc8` (2026-12-24)
+- **Tests:** `apps/pig-roam/internal/server/chat_findings_test.go::TestAPageLeavingAsAnotherIsAnsweredDoesNotEndTheRun`
+- **Release note:** PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.
 
 ### BF-a79074e
 
