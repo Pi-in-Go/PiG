@@ -511,3 +511,27 @@ func TestFallbackIndexSecurityHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestChordProxyStripsInternalWebSocketOriginFromCSP(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' http://127.0.0.1:43210/_chord/web/ 'nonce-abc'; connect-src 'self' ws://127.0.0.1:43210; base-uri 'none'")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+
+	// Point a test proxy at upstream via the same ModifyResponse logic by simulating a ChordURL.
+	wsUpstream := strings.Replace(upstream.URL, "http", "ws", 1)
+	upstreamCSP := "default-src 'none'; script-src 'self' " + upstream.URL + "/_chord/web/ 'nonce-abc'; connect-src 'self' " + wsUpstream + "; base-uri 'none'"
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Security-Policy": []string{upstreamCSP}},
+	}
+	// Exercise the exact rewrite logic on getChordProxy via a helper or direct check.
+	csp := rewriteChordProxyCSP(resp.Header.Get("Content-Security-Policy"), upstream.URL)
+	if strings.Contains(csp, wsUpstream) || strings.Contains(csp, upstream.URL) {
+		t.Fatalf("CSP leaked internal chord origin: %q", csp)
+	}
+	if !strings.Contains(csp, "connect-src 'self';") || !strings.Contains(csp, "script-src 'self' 'self' 'nonce-abc'") {
+		t.Fatalf("unexpected rewritten CSP: %q", csp)
+	}
+}

@@ -650,6 +650,23 @@ func chordErrorText(report chordapp.AppError) string {
 		} else if err.Failure.Error != nil {
 			parts = append(parts, err.Failure.Error.Error())
 		}
+	case *chordhost.HostError:
+		if err != nil {
+			for _, part := range []string{string(err.Kind), err.Object, err.Member, err.WaitingFor} {
+				if part != "" {
+					parts = append(parts, part)
+				}
+			}
+			if err.Error != nil {
+				parts = append(parts, err.Error.Error())
+			} else if err.Failure.Error != nil {
+				parts = append(parts, err.Failure.Error.Error())
+			}
+		}
+	case *data.ChordError:
+		if err != nil {
+			parts = append(parts, err.Error())
+		}
 	default:
 		parts = append(parts, fmt.Sprint(err))
 	}
@@ -1670,10 +1687,10 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		sort.Strings(res.DirtyPlugins)
 	}
 	res.WebScripts = readWebScriptsSnapshot(chordApp)
-	res.Errors = errMsgs
-	if len(errMsgs) > 0 {
+	res.Errors = append(adoptProblems, errMsgs...)
+	if len(res.Errors) > 0 {
 		res.OK = false
-		res.Error = strings.Join(errMsgs, "; ")
+		res.Error = strings.Join(res.Errors, "; ")
 	} else {
 		res.OK = true
 	}
@@ -1807,7 +1824,13 @@ func (r *Runtime) Close(ctx context.Context) error {
 			errs = append(errs, err)
 		}
 		r.dropEndedNodeAtClose(ctx, chordNode, chordApp)
-		if err := closePluginApp(ctx, chordApp); err != nil {
+		appCloseCtx := ctx
+		if appCloseCtx.Err() != nil {
+			var cancel context.CancelFunc
+			appCloseCtx, cancel = context.WithTimeout(context.WithoutCancel(appCloseCtx), 5*time.Second)
+			defer cancel()
+		}
+		if err := closePluginApp(appCloseCtx, chordApp); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -1851,7 +1874,7 @@ func (r *Runtime) Close(ctx context.Context) error {
 		errs = append(errs, fmt.Errorf("close secrets vault: %w", err))
 	}
 	if applyRecs != nil {
-		applyRecs.Written()
+		applyRecs.Close()
 	}
 
 	if instanceFile != "" {

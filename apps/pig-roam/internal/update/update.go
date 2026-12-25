@@ -5,13 +5,14 @@
 package update
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -29,6 +30,10 @@ const (
 	pagePrefix  = "https://github.com/Pi-in-Go/PiG/releases/tag/"
 	// maxList bounds the answer: a hundred releases with their notes and files.
 	maxList = 32 << 20
+	// maxReleasePages caps GitHub Link pagination so a broken or adversarial server cannot loop forever.
+	maxReleasePages = 10
+	// maxInstallerStderr caps how much installer stderr we buffer (keeping trailing output).
+	maxInstallerStderr = 64 << 10
 	// installLimit is how long a download on a slow line may take.
 	installLimit = 30 * time.Minute
 
@@ -54,46 +59,135 @@ func Quiet() bool {
 
 // Newest returns the newest release to go to from current: a pre-release only for who has one.
 func Newest(ctx context.Context, current string) (string, error) {
-	url := os.Getenv(releasesEnv)
-	if url == "" {
-		url = releasesURL
+	rawURL := strings.TrimSpace(os.Getenv(releasesEnv))
+	if rawURL == "" {
+		rawURL = releasesURL
+	}
+	initialURL, err := validateReleasesURL(rawURL)
+	if err != nil {
+		return "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("User-Agent", "pig-roam")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("the list of releases answered %s", res.Status)
-	}
-	var list []struct {
-		Tag   string `json:"tag_name"`
-		Draft bool   `json:"draft"`
-	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, maxList)).Decode(&list); err != nil {
-		return "", fmt.Errorf("the list of releases cannot be read: %w", err)
-	}
+
 	newest := ""
-	for _, release := range list {
-		version, ours := strings.CutPrefix(release.Tag, tagPrefix)
-		if !ours || release.Draft || !semver.IsValid("v"+version) || semver.Prerelease("v"+version) != "" && semver.Prerelease("v"+current) == "" {
-			continue
+	visited := make(map[string]struct{}, maxReleasePages)
+	nextURL := initialURL.String()
+	for page := 0; page < maxReleasePages && nextURL != ""; page++ {
+		if _, seen := visited[nextURL]; seen {
+			break
 		}
-		if newest == "" || Newer(version, newest) {
-			newest = version
+		visited[nextURL] = struct{}{}
+		list, linkNext, err := fetchReleasesPage(ctx, nextURL)
+		if err != nil {
+			return "", err
 		}
+		for _, release := range list {
+			version, ours := strings.CutPrefix(release.Tag, tagPrefix)
+			if !ours || release.Draft || !semver.IsValid("v"+version) || semver.Prerelease("v"+version) != "" && semver.Prerelease("v"+current) == "" {
+				continue
+			}
+			if newest == "" || Newer(version, newest) {
+				newest = version
+			}
+		}
+		if linkNext == "" {
+			break
+		}
+		parsedNext, err := initialURL.Parse(linkNext)
+		if err != nil {
+			break
+		}
+		validatedNext, err := validateReleasesURL(parsedNext.String())
+		if err != nil || !strings.EqualFold(validatedNext.Scheme, initialURL.Scheme) || !strings.EqualFold(validatedNext.Hostname(), initialURL.Hostname()) {
+			break
+		}
+		nextURL = validatedNext.String()
 	}
 	if newest == "" {
 		return "", errors.New("no PiG Roam release is published yet")
 	}
 	return newest, nil
+}
+
+type releaseItem struct {
+	Tag   string `json:"tag_name"`
+	Draft bool   `json:"draft"`
+}
+
+func validateReleasesURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return nil, fmt.Errorf("invalid releases URL %q", raw)
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return u, nil
+	case "http":
+		host := u.Hostname()
+		if strings.EqualFold(host, "localhost") {
+			return u, nil
+		}
+		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+			return u, nil
+		}
+		return nil, fmt.Errorf("releases URL %q must use https", raw)
+	default:
+		return nil, fmt.Errorf("releases URL %q must use https", raw)
+	}
+}
+
+func fetchReleasesPage(ctx context.Context, pageURL string) ([]releaseItem, string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("User-Agent", "pig-roam")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("the list of releases answered %s", res.Status)
+	}
+	var list []releaseItem
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxList)).Decode(&list); err != nil {
+		return nil, "", fmt.Errorf("the list of releases cannot be read: %w", err)
+	}
+	return list, nextReleasesLink(res.Header.Values("Link")), nil
+}
+
+func nextReleasesLink(headers []string) string {
+	for _, header := range headers {
+		for _, part := range strings.Split(header, ",") {
+			segs := strings.Split(strings.TrimSpace(part), ";")
+			if len(segs) < 2 {
+				continue
+			}
+			target := strings.TrimSpace(segs[0])
+			if !strings.HasPrefix(target, "<") || !strings.HasSuffix(target, ">") {
+				continue
+			}
+			target = strings.TrimSpace(target[1 : len(target)-1])
+			if target == "" {
+				continue
+			}
+			for _, param := range segs[1:] {
+				k, v, ok := strings.Cut(strings.TrimSpace(param), "=")
+				if !ok || !strings.EqualFold(strings.TrimSpace(k), "rel") {
+					continue
+				}
+				v = strings.Trim(strings.TrimSpace(v), `"`)
+				for _, rel := range strings.Fields(v) {
+					if strings.EqualFold(rel, "next") {
+						return target
+					}
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // Newer reports whether version comes after current.
@@ -160,21 +254,65 @@ func (c Copy) Install(ctx context.Context, version string, out io.Writer) error 
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, installLimit)
 	defer cancel()
-	var said bytes.Buffer
+	said := &tailBuffer{limit: maxInstallerStderr}
 	cmd, done, err := installer(ctx)
 	if err != nil {
 		return err
 	}
 	defer done()
 	cmd.Stdout = out
-	cmd.Stderr = io.MultiWriter(out, &said)
+	cmd.Stderr = io.MultiWriter(out, said)
 	cmd.Env = append(cmd.Env, c.setting+"="+c.folder, "PIG_ROAM_VERSION="+version, "PIG_ROAM_UPDATE=1")
 	cmd.WaitDelay = 10 * time.Second
 	if err := cmd.Run(); err != nil {
-		if _, why, found := strings.Cut(said.String(), "pig-roam-install: error: "); found {
+		text := said.String()
+		if _, why, found := strings.Cut(text, "pig-roam-install: error: "); found {
 			return errors.New(strings.TrimSpace(why))
+		}
+		if tail := trailingLines(text, 5); tail != "" {
+			return fmt.Errorf("the installer did not finish: %w (%s)", err, tail)
 		}
 		return fmt.Errorf("the installer did not finish: %w", err)
 	}
 	return nil
+}
+
+// tailBuffer keeps at most the last limit bytes written to it.
+type tailBuffer struct {
+	limit int
+	buf   []byte
+}
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	if t.limit <= 0 {
+		return len(p), nil
+	}
+	if len(p) >= t.limit {
+		t.buf = append(t.buf[:0], p[len(p)-t.limit:]...)
+		return len(p), nil
+	}
+	if over := len(t.buf) + len(p) - t.limit; over > 0 {
+		copy(t.buf, t.buf[over:])
+		t.buf = t.buf[:len(t.buf)-over]
+	}
+	t.buf = append(t.buf, p...)
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string { return string(t.buf) }
+
+func trailingLines(text string, maxLines int) string {
+	var lines []string
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			lines = append(lines, trimmed)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	if len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
+	}
+	return strings.Join(lines, " | ")
 }

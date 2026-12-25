@@ -240,3 +240,34 @@ func TestBackupOfAForkOfARestoredConversation(t *testing.T) {
 		}
 	}
 }
+
+func TestImportBackupFailsOnInactiveChordAndRestoresProvidersOnFailure(t *testing.T) {
+	ctx := context.Background()
+	rt := startForBackup(t) // DisableChord: true
+
+	// Seed initial providers config.
+	if _, err := rt.UpdateProvidersConfig(ProvidersConfig{DefaultModel: "keep-me"}); err != nil {
+		t.Fatalf("seed providers: %v", err)
+	}
+
+	// Bundle with ChordArchives must error clearly when Chord is inactive (not silently succeed).
+	withChord := `{"format":"pig-roam-backup/v1","providers":{"defaultModel":"clobber"},"chordArchives":[{"kind":"session","key":"s1","archiveBase64":"dGVzdA=="}]}`
+	if res, err := rt.ImportBackup(ctx, []byte(withChord)); err == nil || res.OK || !strings.Contains(err.Error(), "chord") {
+		t.Fatalf("expected chord inactive error, got res=%+v err=%v", res, err)
+	}
+	if got := rt.GetProvidersConfig().DefaultModel; got != "keep-me" {
+		t.Fatalf("providers.json was overwritten on inactive chord error: got %q", got)
+	}
+
+	// Mid-import failure (e.g. durable inactive) must restore providers.json to pre-import snapshot.
+	rt.mu.Lock()
+	rt.durableActive = false
+	rt.mu.Unlock()
+	midFail := `{"format":"pig-roam-backup/v1","providers":{"defaultModel":"clobber"},"conversations":[{"origin":"1@1","title":"t","entries":[]}]}`
+	if _, err := rt.ImportBackup(ctx, []byte(midFail)); err == nil {
+		t.Fatal("expected error when durable storage inactive during conversation import")
+	}
+	if got := rt.GetProvidersConfig().DefaultModel; got != "keep-me" {
+		t.Fatalf("providers.json was not restored after mid-import failure: got %q", got)
+	}
+}

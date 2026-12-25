@@ -15,6 +15,7 @@ import (
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 	chordhost "github.com/Pi-in-Go/PiG/chord/next/host"
 	chordapp "github.com/Pi-in-Go/PiG/chord/nextnode/app"
+	"github.com/Pi-in-Go/PiG/chord/nextnode/plugins"
 )
 
 type pluginLab struct {
@@ -388,5 +389,58 @@ func TestChordErrorTextNamesWhatTheReportSets(t *testing.T) {
 		if got := chordErrorText(chordapp.AppError{Kind: chordapp.AppErrorHost, Error: report}); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
+	}
+}
+
+func TestPluginOfIgnoresLine1AndPrioritizesUserPlugins(t *testing.T) {
+	builtinDir := t.TempDir()
+	userDir := t.TempDir()
+	for _, name := range []string{"files", "docs", "git", "auth", "home"} {
+		writePlugin(t, builtinDir, name, goodPlugin)
+	}
+	writePlugin(t, userDir, "custom", goodPlugin)
+
+	rt := &Runtime{
+		builtinPluginsDir: builtinDir,
+		userPluginsDir:    userDir,
+	}
+
+	// Line 1 error message naming built-ins (/files/, /home/, /docs/) must not poison blame.
+	stack1 := "Error: ENOENT: no such file /home/alice/files/docs/test.txt\n    at file://" + filepath.ToSlash(filepath.Join(userDir, "custom", "server.ts")) + ":3:9\n"
+	if got := rt.pluginOf(stack1); got != "@t/custom" {
+		t.Fatalf("pluginOf(stack1) = %q, want @t/custom", got)
+	}
+
+	// Even if a user plugin calls into a path mentioning a built-in name earlier in line 2, user plugin wins.
+	stack2 := "process.exit(1)\n    at helper (/tmp/docs/helper.js:1:1)\n    at file://" + filepath.ToSlash(filepath.Join(userDir, "custom", "server.ts")) + ":4:1\n"
+	if got := rt.pluginOf(stack2); got != "@t/custom" {
+		t.Fatalf("pluginOf(stack2) = %q, want @t/custom", got)
+	}
+
+	// Single-line error message with no stack frames returns empty string.
+	if got := rt.pluginOf("Error: failed reading /files/foo"); got != "" {
+		t.Fatalf("pluginOf(single line) = %q, want empty", got)
+	}
+}
+
+func TestKeepFailuresAndRolloutWithinHandleNilNode(t *testing.T) {
+	rt := &Runtime{failedPlugins: map[string]string{}}
+	app := &chordapp.App{}
+	failed := map[string]string{}
+	rt.keepFailures(failed, map[string]bool{}, nil, app)
+
+	// rolloutWithin drains <-done and does not panic when app.Node is nil.
+	was := applyLimit
+	applyLimit = 20 * time.Millisecond
+	defer func() { applyLimit = was }()
+
+	unblock := make(chan struct{})
+	defer close(unblock)
+	_, err := rt.rolloutWithin(context.Background(), app, func(ctx context.Context) (plugins.RolloutResult, error) {
+		<-ctx.Done()
+		return plugins.RolloutResult{}, ctx.Err()
+	})
+	if err == nil || !strings.Contains(err.Error(), "did not finish loading") {
+		t.Fatalf("unexpected rolloutWithin err: %v", err)
 	}
 }

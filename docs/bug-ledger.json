@@ -15030,6 +15030,28 @@
       "tests": []
     },
     {
+      "id": "BF-3e3f684",
+      "title": "PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend`…",
+      "symptom": "PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops internal `chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.",
+      "rootCause": "changeRun short-circuited on live !== mine, refreshPersonal ignored activeDurableId changes, watchChat checked line.runId without followed and leaked backoff timers, followRun kept rejected messages on failure, pluginlib opened internal chord WebSockets for non-owners, and watchDpr watched clamped DPR",
+      "rootCauseSource": "release note",
+      "userImpact": "Credential or permission exposure",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops internal `chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "3e3f684475",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost"
+      ]
+    },
+    {
       "id": "BF-3e50072",
       "title": "A handler of `message_start`, `message_update`, `turn_start`, `agent_start` or `agent_end` that assigns…",
       "symptom": "A handler of `message_start`, `message_update`, `turn_start`, `agent_start` or `agent_end` that assigns, reassigns or deletes a member of the event itself (for example `event.note = 1`, `event.type = \"x\"` or `delete event.turnIndex`) now changes the event that the later handlers of that dispatch receive, of the same extension and of other extensions, as it does in Pi, where every handler is handed the one event object.",
@@ -28091,6 +28113,28 @@
       ]
     },
     {
+      "id": "BF-658cac2",
+      "title": "PiG Roam prompt context loading (`AGENTS.md`, `CLAUDE.md`, `.agents/skills`) no longer traverses above the…",
+      "symptom": "PiG Roam prompt context loading (`AGENTS.md`, `CLAUDE.md`, `.agents/skills`) no longer traverses above the workspace root, follows escaping symlinks, or runs in untrusted folders, and now honors `agentsFiles.machineGlobal`.",
+      "rootCause": "walkContextFolders traversed all the way to filesystem root without symlink containment or trust checks and turnPrompt ignored MachineGlobal",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam prompt context loading (`AGENTS.md`, `CLAUDE.md`, `.agents/skills`) no longer traverses above the workspace root, follows escaping symlinks, or runs in untrusted folders, and now honors `agentsFiles.machineGlobal`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "658cac216b",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/turn_prompt_test.go::TestTurnPromptConfinesAgentsFilesAndSkillsToWorkspaceRoot"
+      ]
+    },
+    {
       "id": "BF-65932e6",
       "title": "fix(extensions): run a tick call after the tool_execution_end of the tool call that queued its callback…",
       "symptom": "fix(extensions): run a tick call after the tool_execution_end of the tool call that queued its callback, whichever reaches the host first",
@@ -35983,6 +36027,29 @@
       ],
       "tests": [
         "third_party/awssdk/internal/v4a/redact_signing_log_test.go::TestRedactSigningLogHidesTheCredentialHeaderValues"
+      ]
+    },
+    {
+      "id": "BF-8113378",
+      "title": "Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate…",
+      "symptom": "Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate `server/last-apply.json` after `Runtime.Close` returns.",
+      "rootCause": "Runtime.Close called applyRecs.Written before stopping future Record calls, letting an in-flight Apply spawn drainWrites after Close returned",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate `server/last-apply.json` after `Runtime.Close` returns.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "811337864f",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/base/apply_records_files_test.go::TestApplyRecords",
+        "apps/pig-roam/internal/runtime/plugin_host_test.go::TestApplyAndCloseAtOnce"
       ]
     },
     {
@@ -63703,6 +63770,29 @@
       "tests": []
     },
     {
+      "id": "BF-ddb3e61",
+      "title": "PiG Roam worker error logging, plugin host shutdown/quarantine, backup import rollback, and desktop sign-in…",
+      "symptom": "PiG Roam worker error logging, plugin host shutdown/quarantine, backup import rollback, and desktop sign-in preloads no longer panic on nil Chord errors, leak locks on close timeout, overwrite `providers.json` on mid-import failure, or clobber fresh sign-ins with revoked startup tokens.",
+      "rootCause": "workers.go formatted HostError via %v, plugin_host raced rolloutWithin/dropEndedNodeAtClose and matched line-1 errors against built-in names, ImportBackup skipped inactive Chord stores without snapshot rollback, and main.go froze the startup token into PreloadScript",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam worker error logging, plugin host shutdown/quarantine, backup import rollback, and desktop sign-in preloads no longer panic on nil Chord errors, leak locks on close timeout, overwrite `providers.json` on mid-import failure, or clobber fresh sign-ins with revoked startup tokens.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "ddb3e61a4a",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/cmd/pig-roam-desktop/host_bridge_test.go::TestDynamicSignInScriptAndWorkspaceSelectionGuard",
+        "apps/pig-roam/internal/runtime/backup_conversations_test.go::TestImportBackupFailsOnInactiveChordAndRestoresProvidersOnFailure"
+      ]
+    },
+    {
       "id": "BF-ddd4772",
       "title": "fix(ai): a lone surrogate in a content block stays one code unit, as in JSON.parse",
       "symptom": "fix(ai): a lone surrogate in a content block stays one code unit, as in JSON.parse",
@@ -64615,6 +64705,29 @@
       ],
       "tests": [
         "ai/openai_responses_empty_input_test.go::TestConvertAnchoredMessagesEncodesAnEmptyInputAsAnArray"
+      ]
+    },
+    {
+      "id": "BF-dfde1d1",
+      "title": "PiG Roam proxy CSP now strips internal loopback WebSocket ports from `connect-src`, `/plugins/*/assets/*`…",
+      "symptom": "PiG Roam proxy CSP now strips internal loopback WebSocket ports from `connect-src`, `/plugins/*/assets/*` serves under `default-src 'none'; sandbox` with `nosniff`, `POST /api/code/colors` isolates non-owner concurrency and size limits, and `GET /api/sessions/defaults` omits owner model catalogs for unpermitted readers.",
+      "rootCause": "proxy.ModifyResponse left internal ws://127.0.0.1 ports in connect-src, handlePluginAsset lacked sandbox CSP, /api/code/colors shared owner slots, and defaults exposed owner models",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam proxy CSP now strips internal loopback WebSocket ports from `connect-src`, `/plugins/*/assets/*` serves under `default-src 'none'; sandbox` with `nosniff`, `POST /api/code/colors` isolates non-owner concurrency and size limits, and `GET /api/sessions/defaults` omits owner model catalogs for unpermitted readers.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "dfde1d1896",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/code_colors_test.go::TestCodeColorsNonOwnerPayloadCapAndIsolation",
+        "apps/pig-roam/internal/server/plugin_asset_test.go::TestHandlePluginAssetSetsSandboxCSPAndNosniff"
       ]
     },
     {
@@ -66495,6 +66608,28 @@
       ],
       "tests": [
         "chord/next/store/reads_test.go::TestReadsLoadIsOvertakenByACommitThatAdoptsWhileItWaitsForItsSection"
+      ]
+    },
+    {
+      "id": "BF-e8dfc29",
+      "title": "PiG Roam self-updater and `install.sh` now paginate GitHub releases, ignore drafts and body matches while…",
+      "symptom": "PiG Roam self-updater and `install.sh` now paginate GitHub releases, ignore drafts and body matches while picking highest semver, retry transient `ENOSPC` writability probes, escape Linux `.desktop` `Exec=` lines per XDG rules, and package installers in `pig-roam-release.yml`.",
+      "rootCause": "update.go fetched only page 1 and cached writability failures permanently, install.sh used awk -v and scraped body tag_name strings, and candidate.py omitted install scripts",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Linux",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam self-updater and `install.sh` now paginate GitHub releases, ignore drafts and body matches while picking highest semver, retry transient `ENOSPC` writability probes, escape Linux `.desktop` `Exec=` lines per XDG rules, and package installers in `pig-roam-release.yml`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e8dfc2974d",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/update_api_test.go::TestCachedCopyRetriesAfterTransientErrorAndCachesSuccess"
       ]
     },
     {
