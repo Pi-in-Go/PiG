@@ -12060,9 +12060,9 @@ function createPiGRoamShell(): PiGRoamShell & {
     };
   }
 
-  // Changes the messages of the newest run, also while the page shows another chat.
+  // Changes the messages of a run, updating live shell state only while it is the active run shown on screen.
   function changeRun(mine: NonNullable<typeof live>, change: (prev: ShellState) => Partial<ShellState>) {
-    if (live !== mine || showsLive(state.messages)) return setState(change);
+    if (live === mine && showsLive(state.messages)) return setState(change);
     mine.messages = change({ ...state, messages: mine.messages }).messages ?? mine.messages;
   }
 
@@ -12109,7 +12109,10 @@ function createPiGRoamShell(): PiGRoamShell & {
     if (state.theme !== prev.theme && state.activeSkin) {
       applyActiveSkinVisuals();
     }
-    if (state.activeDurableId !== prev.activeDurableId) watchChat();
+    if (state.activeDurableId !== prev.activeDurableId) {
+      if (state.activeDurableId !== loadedDurableId) loadedDurableId = null;
+      watchChat();
+    }
     const routeChanged = state.activeRoute !== prev.activeRoute;
     const harnessNoticeChanged = state.missingHarness !== prev.missingHarness ||
       (state.missingHarness !== null && state.activeHarness !== prev.activeHarness);
@@ -12455,21 +12458,58 @@ function createPiGRoamShell(): PiGRoamShell & {
   let library: Promise<any> | null = null;
   let runningLibrary: any = null;
   let librarySync: Promise<void> = Promise.resolve();
+  let libraryStyle: HTMLLinkElement | null = null;
+  let libraryHolder: HTMLElement | null = null;
+  let clearLibraryActions: (() => void) | null = null;
+
+  function removePluginLibraryDOM() {
+    clearLibraryActions?.();
+    clearLibraryActions = null;
+    for (const lent of lentPlaces) lent.end = undefined;
+    libraryStyle?.remove();
+    libraryStyle = null;
+    libraryHolder?.remove();
+    libraryHolder = null;
+    document.getElementById("pig-roam-plugins")?.remove();
+  }
 
   function startPluginLibrary(): Promise<any> {
-    const style = document.createElement("link");
-    style.rel = "stylesheet";
-    style.href = "/_p4/plugin-library/style.css";
-    document.head.prepend(style);
+    if (!libraryStyle || !libraryStyle.isConnected) {
+      const style = document.createElement("link");
+      style.rel = "stylesheet";
+      style.href = "/_p4/plugin-library/style.css";
+      document.head.prepend(style);
+      libraryStyle = style;
+    }
     return loadScriptTag("/_p4/plugin-library/library.js").then(async () => {
-      const holder = document.createElement("div");
-      holder.id = "pig-roam-plugins";
-      document.body.append(holder);
+      let holder = libraryHolder && libraryHolder.isConnected ? libraryHolder : document.getElementById("pig-roam-plugins");
+      if (!holder) {
+        holder = document.createElement("div");
+        holder.id = "pig-roam-plugins";
+        document.body.append(holder);
+      }
+      libraryHolder = holder;
       let actions: Array<() => void> = [];
+      clearLibraryActions = () => {
+        for (const end of actions.splice(0)) end();
+      };
       const token = () => readSignInToken();
+      const closedSocket = () => ({
+        readyState: 3,
+        addEventListener() {},
+        removeEventListener() {},
+        send() {},
+        close() {},
+      });
       runningLibrary = await (globalThis as any).pigRoamPluginLibrary.start(holder, {
-        connect: () => new WebSocket(location.origin.replace(/^http/, "ws") + "/chord", ["p4", "p4.token." + token()]),
-        signedIn: async () => (await fetch("/_p4/signed-in").catch(() => undefined))?.status !== 401,
+        connect: () => state.isOwner === false
+          ? closedSocket()
+          : new WebSocket(location.origin.replace(/^http/, "ws") + "/chord", ["p4", "p4.token." + token()]),
+        signedIn: async () => {
+          if (state.isOwner === false) return false;
+          const probe = await fetch("/_p4/signed-in").catch(() => undefined);
+          return Boolean(probe && probe.status !== 401 && probe.headers?.get("X-Pig-Roam-Access") !== "shared") && state.isOwner !== false;
+        },
         failed: (plugin: string, message: string) => {
           console.error("[pig-roam] plugin " + plugin + " failed in the page:", message);
         },
@@ -12486,14 +12526,30 @@ function createPiGRoamShell(): PiGRoamShell & {
   // One after another, each with the plugins on at its turn: a replaced plugin leaves and joins in one step.
   function syncPluginLibrary(): Promise<void> {
     librarySync = librarySync.then(async () => {
-      if (!library && libraryPlugins.size === 0) return;
+      if (!library && libraryPlugins.size === 0) {
+        removePluginLibraryDOM();
+        return;
+      }
       library ??= startPluginLibrary();
       try {
         const running = await library;
+        if (libraryPlugins.size === 0) {
+          try {
+            await running?.stop?.();
+          } finally {
+            runningLibrary = null;
+            library = null;
+            removePluginLibraryDOM();
+          }
+          return;
+        }
         await running.sync(Array.from(libraryPlugins.values()));
       } catch (err) {
         console.error("[pig-roam] the plugin library did not start:", err);
-        if (!runningLibrary) library = null;
+        if (!runningLibrary) {
+          library = null;
+          if (libraryPlugins.size === 0) removePluginLibraryDOM();
+        }
       }
     });
     return librarySync;
@@ -12659,11 +12715,12 @@ function createPiGRoamShell(): PiGRoamShell & {
 
   // These two gate what the person may do and sees, so they do not wait for the slower lists.
   async function refreshPersonal(refresh: number) {
-    // A slow refresh must not undo a preference changed since it started.
+    // A slow refresh must not undo a preference changed since it started, nor apply another chat's permissions.
     const writesAtRefresh = preferenceWrites;
+    const requestedConversation = state.activeDurableId;
     const [prefsRes, permsRes] = await Promise.all([
       writesAtRefresh.then(readPreferences).catch(() => null),
-      apiFetch<any>("/api/session/permissions" + (state.activeDurableId ? "?conversationId=" + encodeURIComponent(state.activeDurableId) : "")).catch(() => null),
+      apiFetch<any>("/api/session/permissions" + (requestedConversation ? "?conversationId=" + encodeURIComponent(requestedConversation) : "")).catch(() => null),
     ]);
     if (refresh !== refreshes) return;
     const patch: Partial<ShellState> = {};
@@ -12676,7 +12733,7 @@ function createPiGRoamShell(): PiGRoamShell & {
       if (!localeRead) followLocale(prefsRes.locale);
       localeRead = true;
     }
-    if (permsRes && typeof permsRes.canSend === "boolean") {
+    if (state.activeDurableId === requestedConversation && permsRes && typeof permsRes.canSend === "boolean") {
       patch.canSend = permsRes.canSend;
       if (typeof permsRes.isOwner === "boolean") patch.isOwner = permsRes.isOwner;
     }
@@ -13194,17 +13251,23 @@ function createPiGRoamShell(): PiGRoamShell & {
       if (err?.name === "AbortError") next = null;
       else if (runId && !over && canRejoin(mine, run, cuts)) cut = true;
       else if (!missed) {
-        update((prev) => ({
-          messages: prev.messages.map((m) =>
-            m.id === asstId
-              ? { ...m, kind: "error", error: m.error || String(err?.message || err), content: m.content || ("Error: " + (err?.message || err)) }
-              : m
-          ),
-        }));
         // The transcript owns its draft, and takes the message back only when no run has it: a run the server started
         // keeps its message in the chat, however it ends. Legacy fire-and-forget skins only consume the error row, so do
         // not reject their promises.
-        if (opts?.rejectOnFailure && !runId) failure = err;
+        if (opts?.rejectOnFailure && !runId) {
+          update((prev) => ({
+            messages: prev.messages.filter((m) => m.id !== mine.first && m.id !== asstId),
+          }));
+          failure = err;
+        } else {
+          update((prev) => ({
+            messages: prev.messages.map((m) =>
+              m.id === asstId
+                ? { ...m, kind: "error", error: m.error || String(err?.message || err), content: m.content || ("Error: " + (err?.message || err)) }
+                : m
+            ),
+          }));
+        }
       }
     } finally {
       if (abortController === controller) abortController = null;
@@ -13581,9 +13644,9 @@ function createPiGRoamShell(): PiGRoamShell & {
 
   // The runs this page showed, so that one that ends is not news to it.
   const followed = new Set<string>();
-  let watched: { id: string; stop: AbortController } | null = null;
-  // What runs in the open chat, and the last run that ended there, as this page shows it.
-  let known = "";
+  let watched: { id: string; stop: AbortController; known: string; ready: boolean } | null = null;
+  // Durable conversation most recently loaded cleanly, so tab-hide/show keeps knowing it was shown.
+  let loadedDurableId: string | null = null;
   const nameRuns = (line: any) => (line?.runId || "") + " " + (line?.lastRunId || "");
 
   // Whoever may read a chat sees what others do in it: the server tells of every run there, and one that this page does
@@ -13597,7 +13660,7 @@ function createPiGRoamShell(): PiGRoamShell & {
       if (state.isOwner === false && !state.activeDurableId && state.canSend) setState({ canSend: false });
       return;
     }
-    const mine = (watched = { id, stop: new AbortController() });
+    const mine = (watched = { id, stop: new AbortController(), known: "", ready: loadedDurableId === id });
     void (async () => {
       let line: any;
       let queueShown = false;
@@ -13607,41 +13670,60 @@ function createPiGRoamShell(): PiGRoamShell & {
           queueShown = true; // before it is: this runs with every change of the page
           showQueue(id, { ...line, rev: line.rev || queueRev });
         }
-        if (nameRuns(line) === known) return;
-        known = nameRuns(line);
-        if (line.runId || !followed.has(line.lastRunId)) void selectDurableConversation(id, true);
+        if (nameRuns(line) === mine.known) return;
+        mine.known = nameRuns(line);
+        if (line.runId ? !followed.has(line.runId) : Boolean(line.lastRunId && !followed.has(line.lastRunId))) {
+          void selectDurableConversation(id, true);
+        }
       };
+      const onStop = () => listeners.delete(show);
+      mine.stop.signal.addEventListener("abort", onStop, { once: true });
       listeners.add(show);
-      for (let wait = 1000; watched === mine; wait = Math.min(wait * 2, 30000)) {
-        try {
-          const res = await authFetch("/api/durable/conversations/" + encodeURIComponent(id) + "/live", { signal: mine.stop.signal });
-          if (res.status === 401 || res.status === 403 || res.status === 404) {
-            // No longer shared: the chat says so itself.
-            if (watched === mine && known) void selectDurableConversation(id);
-            break;
-          }
-          if (res.ok && res.body) {
-            const reader = res.body.getReader();
-            const decoder = new TextDecoder();
-            let buf = "";
-            for (let part = await reader.read(); !part.done; part = await reader.read()) {
-              buf += decoder.decode(part.value, { stream: true });
-              const frames = buf.split("\n\n");
-              buf = frames.pop() || "";
-              for (const frame of frames) {
-                const data = frame.split("\n").find((l) => l.startsWith("data:"));
-                if (!data) continue;
-                line = JSON.parse(data.slice(5));
-                queueShown = false;
-                wait = 1000;
-                show();
+      try {
+        for (let wait = 1000; watched === mine && !mine.stop.signal.aborted; wait = Math.min(wait * 2, 30000)) {
+          try {
+            const res = await authFetch("/api/durable/conversations/" + encodeURIComponent(id) + "/live", { signal: mine.stop.signal });
+            if (res.status === 401 || res.status === 403 || res.status === 404) {
+              // No longer shared: the chat says so itself.
+              if (watched === mine && (mine.ready || mine.known)) void selectDurableConversation(id);
+              break;
+            }
+            if (res.ok && res.body) {
+              const reader = res.body.getReader();
+              const decoder = new TextDecoder();
+              let buf = "";
+              for (let part = await reader.read(); !part.done; part = await reader.read()) {
+                buf += decoder.decode(part.value, { stream: true });
+                const frames = buf.split("\n\n");
+                buf = frames.pop() || "";
+                for (const frame of frames) {
+                  const data = frame.split("\n").find((l) => l.startsWith("data:"));
+                  if (!data) continue;
+                  line = JSON.parse(data.slice(5));
+                  queueShown = false;
+                  wait = 1000;
+                  show();
+                }
               }
             }
-          }
-        } catch {}
-        if (watched === mine) await new Promise((done) => setTimeout(done, wait));
+          } catch {}
+          if (watched !== mine || mine.stop.signal.aborted) break;
+          await new Promise<void>((done) => {
+            const onAbort = () => {
+              clearTimeout(timer);
+              done();
+            };
+            const timer = setTimeout(() => {
+              mine.stop.signal.removeEventListener("abort", onAbort);
+              done();
+            }, wait);
+            mine.stop.signal.addEventListener("abort", onAbort, { once: true });
+          });
+        }
+      } finally {
+        mine.stop.signal.removeEventListener("abort", onStop);
+        listeners.delete(show);
       }
-      listeners.delete(show);
     })();
   }
 
@@ -13689,7 +13771,7 @@ function createPiGRoamShell(): PiGRoamShell & {
       if (status === 401 || status === 403) loadStatus = "denied";
       else if (status === 404) loadStatus = "missing";
       else if (quiet) {
-        known = ""; // what is shown stays, until the next change
+        if (watched?.id === id) watched.known = ""; // what is shown stays, until the next change
         return;
       }
       console.error("[pig-roam] failed to load durable entries:", err);
@@ -13717,7 +13799,19 @@ function createPiGRoamShell(): PiGRoamShell & {
       harness: String(e.harness || state.activeHarness || "pig"),
       timestamp: e.timestamp ? String(e.timestamp) : "",
     }));
-    known = nameRuns(line);
+    if (loadStatus === "ready") {
+      loadedDurableId = id;
+      if (watched?.id === id) {
+        watched.ready = true;
+        watched.known = nameRuns(line);
+      }
+    } else {
+      if (loadedDurableId === id) loadedDurableId = null;
+      if (watched?.id === id) {
+        watched.ready = false;
+        watched.known = "";
+      }
+    }
     const details = listing ? about() : {};
     const title = details.activeSessionTitle || state.activeSessionTitle || "";
     setState({

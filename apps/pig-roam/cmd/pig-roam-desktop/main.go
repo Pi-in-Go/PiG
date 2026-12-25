@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo"
 	"image/color"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -197,7 +198,6 @@ func runDesktop(args []string) int {
 		_ = srv.Serve(ln)
 	}()
 	allowedOrigin := originOf(baseURL)
-	signIn := ""
 	var appToken atomic.Pointer[string] // the app's sign-in, for its own requests; signing out ends it
 	signInApp := func(ctx context.Context) (string, error) {
 		token, err := rt.SignInApp(ctx)
@@ -206,9 +206,7 @@ func runDesktop(args []string) int {
 		}
 		return token, err
 	}
-	if token, err := signInApp(context.Background()); err == nil {
-		signIn = signInScript(allowedOrigin, token)
-	} else {
+	if _, err := signInApp(context.Background()); err != nil {
 		fmt.Fprintf(os.Stderr, "pig-roam: %v\n", err) // the page says so too
 	}
 	dt := mygo.DevToolsDisabled
@@ -293,6 +291,9 @@ func runDesktop(args []string) int {
 			}
 			if reading.Kind == readingTake && (reading.Message.Kind == "hello" || reading.Message.Kind == "appearance") {
 				syncWindowTheme(win, sess)
+			}
+			if reading.Kind == readingTake && reading.Message.Kind == "signedOut" {
+				appToken.Store(nil)
 			}
 			if reply != nil {
 				_ = piHostBridgeEvent.Emit(win, reply)
@@ -391,7 +392,7 @@ func runDesktop(args []string) int {
 			TrafficLightPosition: &mygo.Point{X: 14, Y: 14},
 			Page: mygo.PageOptions{
 				TrustedOrigins: []string{allowedOrigin},
-				PreloadScript:  signIn + hostBridgePreloadScript(allowedOrigin),
+				PreloadScript:  dynamicSignInScript(allowedOrigin, &appToken) + hostBridgePreloadScript(allowedOrigin),
 				DevTools:       dt,
 				Session:        pageSession,
 			},
@@ -546,23 +547,9 @@ func runDesktop(args []string) int {
 			if chosen == "" {
 				return
 			}
-			detail := map[string]any{"cwd": chosen}
-			if payload, err := json.Marshal(map[string]string{"path": chosen}); err == nil {
-				resp, err := postAsApp(baseURL+"/api/workspace/select", appToken.Load(), payload)
-				if err == nil {
-					defer resp.Body.Close()
-					if body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20)); err == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
-						var parsed map[string]any
-						if json.Unmarshal(body, &parsed) == nil {
-							if c, ok := parsed["cwd"].(string); ok && strings.TrimSpace(c) != "" {
-								detail["cwd"] = c
-							}
-							if recent, ok := parsed["recent"]; ok {
-								detail["recent"] = recent
-							}
-						}
-					}
-				}
+			detail, ok := selectDesktopWorkspace(baseURL, &appToken, chosen)
+			if !ok {
+				return
 			}
 			mygo.RunOnMain(func() {
 				dispatchCustomEvent(ensureMainWindow(target), "pig-roam:workspace-changed", detail)
@@ -801,6 +788,59 @@ func runDesktop(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// dynamicSignInScript builds the window preload sign-in script from the current active app token.
+func dynamicSignInScript(allowedOrigin string, appToken *atomic.Pointer[string]) string {
+	if appToken == nil {
+		return ""
+	}
+	tok := appToken.Load()
+	if tok == nil || strings.TrimSpace(*tok) == "" {
+		return ""
+	}
+	return signInScript(allowedOrigin, *tok)
+}
+
+// selectDesktopWorkspace posts /api/workspace/select using the active app token,
+// returning the validated event detail only when the server accepts the selection.
+func selectDesktopWorkspace(baseURL string, appToken *atomic.Pointer[string], chosen string) (map[string]any, bool) {
+	if appToken == nil {
+		return nil, false
+	}
+	tok := appToken.Load()
+	if tok == nil || strings.TrimSpace(*tok) == "" {
+		return nil, false
+	}
+	payload, err := json.Marshal(map[string]string{"path": chosen})
+	if err != nil {
+		return nil, false
+	}
+	resp, err := postAsApp(baseURL+"/api/workspace/select", tok, payload)
+	if err != nil {
+		return nil, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		appToken.CompareAndSwap(tok, nil)
+		return nil, false
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, false
+	}
+	detail := map[string]any{"cwd": chosen}
+	if body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20)); err == nil {
+		var parsed map[string]any
+		if json.Unmarshal(body, &parsed) == nil {
+			if c, ok := parsed["cwd"].(string); ok && strings.TrimSpace(c) != "" {
+				detail["cwd"] = c
+			}
+			if recent, ok := parsed["recent"]; ok {
+				detail["recent"] = recent
+			}
+		}
+	}
+	return detail, true
 }
 
 func originOf(raw string) string {

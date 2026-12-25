@@ -1,12 +1,15 @@
 package server
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 )
 
 // A plugin's files must be removable while one of its assets is still being
@@ -75,5 +78,59 @@ func TestPluginAssetRangeAndDirectory(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("directory = %d, want 404", resp.StatusCode)
+	}
+}
+
+func TestHandlePluginAssetSetsSandboxCSPAndNosniff(t *testing.T) {
+	iso := t.TempDir()
+	rt, err := runtime.Start(context.Background(), runtime.Options{
+		Name:         "plugin-asset-csp",
+		IsolatedRoot: iso,
+		CWD:          t.TempDir(),
+		DisableChord: true,
+	})
+	if err != nil {
+		t.Fatalf("runtime.Start: %v", err)
+	}
+	defer func() { _ = rt.Close(context.Background()) }()
+
+	pluginDir := filepath.Join(rt.Status().PluginsDir, "widget")
+	assetsDir := filepath.Join(pluginDir, "assets")
+	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "package.json"), []byte(`{"name":"@t/widget","version":"0.1.0"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"page.html":   "<!doctype html><script>alert(1)</script>",
+		"page.htm":    "<script>alert(2)</script>",
+		"page.xhtml":  `<html xmlns="http://www.w3.org/1999/xhtml"><script>alert(3)</script></html>`,
+		"vector.svg":  `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(4)"></svg>`,
+		"styles.css":  `body { color: red; }`,
+	} {
+		if err := os.WriteFile(filepath.Join(assetsDir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	srv, err := New(Config{Host: "127.0.0.1", CWD: t.TempDir(), IsolatedRoot: iso, Runtime: rt})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	h := srv.Handler()
+
+	for _, name := range []string{"page.html", "page.htm", "page.xhtml", "vector.svg", "styles.css"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, newLoopbackRequest(http.MethodGet, "/plugins/@t/widget/assets/"+name, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", name, rec.Code)
+		}
+		if got := rec.Header().Get("Content-Security-Policy"); got != "default-src 'none'; sandbox" {
+			t.Fatalf("GET %s CSP = %q, want %q", name, got, "default-src 'none'; sandbox")
+		}
+		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Fatalf("GET %s X-Content-Type-Options = %q, want nosniff", name, got)
+		}
 	}
 }
