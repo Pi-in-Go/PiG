@@ -258,17 +258,6 @@ jobs:
           CGO_ENABLED: '0'
         run: go test -count=1 -gcflags=all=-d=checkptr .
 
-      - name: Test against the PiG of this commit (Unix)
-        if: runner.os != 'Windows' && needs.changes.outputs.full == 'true'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          # The app is no member of go.work, so this tests it in a workspace of its own with the PiG of this commit.
-          export GOWORK="$RUNNER_TEMP/pig-roam.work"
-          go work init . ./apps/pig-roam ./extensions/sdk
-          cp go.work.sum "$GOWORK.sum"
-          ./apps/pig-roam/scripts/test-race.sh
-
       - name: Vet against the PiG of this commit (Unix PR)
         if: runner.os != 'Windows' && needs.changes.outputs.full != 'true'
         working-directory: .
@@ -288,6 +277,54 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           key: pig-roam-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/pig-roam/go.sum', 'apps/pig-roam/cmd/pig-roam-desktop/go.sum') }}
+
+  # Beside `test`, not after it: the two runs of every test took a macOS runner to its time limit.
+  test-with-this-pig:
+    name: Test with this commit's PiG (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/pig-roam
+    env:
+      GOWORK: 'off'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - name: Restore Go module cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: pig-roam-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/pig-roam/go.sum', 'apps/pig-roam/cmd/pig-roam-desktop/go.sum') }}
+          restore-keys: |
+            pig-roam-go-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Test against the PiG of this commit
+        working-directory: .
+        run: |
+          set -euo pipefail
+          # The app is no member of go.work, so this tests it in a workspace of its own with the PiG of this commit.
+          export GOWORK="$RUNNER_TEMP/pig-roam.work"
+          go work init . ./apps/pig-roam ./extensions/sdk
+          cp go.work.sum "$GOWORK.sum"
+          ./apps/pig-roam/scripts/test-race.sh
 
   cross-build:
     name: Cross-build (${{ matrix.goos }}/${{ matrix.goarch }})
