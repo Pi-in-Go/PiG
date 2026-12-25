@@ -334,6 +334,26 @@
       ]
     },
     {
+      "id": "BF-01c6f8a",
+      "title": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving…",
+      "symptom": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.",
+      "rootCause": "BackupBinary deleted GetTempFileName $0 before renaming to $0.old, so consecutive calls for pig-roam-cli.exe and pig-roam.exe in the same Windows clock tick got the same $0 and the second Rename failed with exit code 3 against the still-running locked $0.old",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: the Windows setup program uses distinct per-binary backup names (`$0.${name}.old`) when moving running `pig-roam-cli.exe` and `pig-roam.exe` aside during an update, instead of colliding on the same `GetTempFileName` path inside one Windows clock tick.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "01c6f8a796",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-01c9e0b",
       "title": "The frame that the exit key itself asks for is painted inside the exit's drain now, as Pi paints it, not…",
       "symptom": "The frame that the exit key itself asks for is painted inside the exit's drain now, as Pi paints it, not before the exit starts.",
