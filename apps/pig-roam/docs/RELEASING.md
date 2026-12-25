@@ -50,7 +50,7 @@ An unsigned Mac build works when `install.sh` installs it. macOS warns about a d
 
 ## Mobile apps
 
-Use Go 1.27.5, Python 3 and the pinned MyGo host. The Swift and Android bridges require native SDKs and cgo; this does not change the desktop or CLI builds. Set `MOBILE_VERSION` (default `0.2.0`) and an increasing integer `MOBILE_BUILD` (default `1`).
+Use Go 1.27.5, Python 3 and the pinned MyGo host. The Swift and Android bridges require native SDKs and cgo; this does not change the desktop or CLI builds. Set `MOBILE_VERSION` (default `0.3.0`) and an increasing integer `MOBILE_BUILD` (default `1`).
 
 - `make ios-sim`: full Xcode, selected with `xcode-select`, with the iOS Simulator SDK. Install the resulting app on a booted simulator with `xcrun simctl install booted "dist/ios-simulator/PiG Roam.app"`.
 - `make ios-ipa`: also install an Apple Distribution identity with its private key and an App Store provisioning profile covering `dev.piingo.pigroam`. Set `IOS_PROFILE` to select a profile file. A Developer ID Application identity is not an iOS distribution identity.

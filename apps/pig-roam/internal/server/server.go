@@ -31,7 +31,7 @@ import (
 
 // Version and Build are stamped into release binaries with Go's -X flag.
 var (
-	Version = "0.2.0"
+	Version = "0.3.0"
 	Build   = "dev"
 )
 
