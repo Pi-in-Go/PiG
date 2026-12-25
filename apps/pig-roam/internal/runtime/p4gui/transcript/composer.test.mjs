@@ -434,7 +434,14 @@ test("what is written and not sent goes with the page when it loads again", asyn
 test("thinking-level picker passes selected thinkingLevel to sendPrompt", async () => {
 	const sent = [];
 	const shell = fakeShell(
-		{ activeSessionId: "s1", streaming: false, activeRunId: null, messages: [] },
+		{
+			activeSessionId: "s1",
+			streaming: false,
+			activeRunId: null,
+			messages: [],
+			activeModel: "anthropic/claude-sonnet-4",
+			models: [{ id: "anthropic/claude-sonnet-4", name: "Claude Sonnet 4", reasoning: true }],
+		},
 		{
 			sendPrompt: async (prompt, opts) => {
 				sent.push({ prompt, opts });
@@ -442,13 +449,16 @@ test("thinking-level picker passes selected thinkingLevel to sendPrompt", async 
 		},
 	);
 	const composer = createSessionComposer({ shell });
-	const picker = composer.el.querySelector("[data-composer-thinking-picker]");
-	expect(picker).toBeTruthy();
-	picker.click();
-	const high = composer.el.querySelector('[data-thinking-level="high"]');
+	// Thinking level lives inside the model picker, not as a separate footer control.
+	expect(composer.el.querySelector("[data-composer-thinking-picker]")).toBeNull();
+	const modelPicker = composer.el.querySelector("[data-composer-model-picker]");
+	expect(modelPicker).toBeTruthy();
+	modelPicker.click();
+	const menu = composer.el.querySelector("[data-composer-model-menu]");
+	const high = menu.querySelector('[data-thinking-level="high"]');
 	expect(high).toBeTruthy();
 	high.click();
-	expect(picker.textContent).toBe("Thinking: High");
+	expect(modelPicker.querySelector('[data-composer-thinking-badge="high"]')?.textContent).toContain("High");
 
 	composer.textarea.value = "check reasoning";
 	composer.textarea.dispatchEvent(new Event("input"));
@@ -531,16 +541,19 @@ test("thinking-level picker hides for non-reasoning models and omits thinkingLev
 			},
 		},
 	});
-	const picker = composer.el.querySelector("[data-composer-thinking-picker]");
-	const wrap = composer.el.querySelector("[data-composer-thinking-wrap]");
-	expect(wrap.hidden).toBe(true);
+	const modelPicker = composer.el.querySelector("[data-composer-model-picker]");
+	const menu = composer.el.querySelector("[data-composer-model-menu]");
+	expect(composer.el.querySelector("[data-composer-thinking-picker]")).toBeNull();
+	modelPicker.click();
+	expect(menu.querySelector("[data-composer-thinking-section]")).toBeNull();
+	modelPicker.click();
 
-	// Switch to a reasoning model: picker appears and sends selected thinking level.
+	// Switch to a reasoning model: thinking section appears inside model picker and sends selected level.
 	state = { ...state, activeModel: "anthropic/claude-sonnet-4" };
 	listener?.(state);
-	expect(wrap.hidden).toBe(false);
-	picker.click();
-	const high = composer.el.querySelector('[data-thinking-level="high"]');
+	modelPicker.click();
+	expect(menu.querySelector("[data-composer-thinking-section]")).toBeTruthy();
+	const high = menu.querySelector('[data-thinking-level="high"]');
 	high.click();
 
 	composer.textarea.value = "reason deeply";
@@ -549,10 +562,12 @@ test("thinking-level picker hides for non-reasoning models and omits thinkingLev
 	await Promise.resolve();
 	expect(sent.at(-1)?.opts?.thinkingLevel).toBe("high");
 
-	// Switch back to non-reasoning model: picker hides and stale thinkingLevel is not sent.
+	// Switch back to non-reasoning model: thinking section disappears and stale thinkingLevel is not sent.
 	state = { ...state, activeModel: "openai/gpt-4o-mini" };
 	listener?.(state);
-	expect(wrap.hidden).toBe(true);
+	modelPicker.click();
+	expect(menu.querySelector("[data-composer-thinking-section]")).toBeNull();
+	modelPicker.click();
 	composer.textarea.value = "quick reply";
 	composer.textarea.dispatchEvent(new Event("input"));
 	composer.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));

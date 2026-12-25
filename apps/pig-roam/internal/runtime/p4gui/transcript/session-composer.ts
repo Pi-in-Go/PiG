@@ -270,7 +270,6 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		activeSessionId = next;
 		denied = false;
 		closeModelMenu();
-		closeThinkingMenu();
 		setNotice(null);
 		showDraft();
 		places.show(next);
@@ -693,6 +692,41 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	box.setAttribute("data-composer-field", "");
 	box.append(quoteWrap, fileChipsWrap, textarea, inputRow);
 
+	const THINKING_STORAGE_KEY = "pig-roam.composer.thinkingLevel";
+	const THINKING_LABELS: Record<string, string> = {
+		"": "Default",
+		off: "Off",
+		minimal: "Minimal",
+		low: "Low",
+		medium: "Medium",
+		high: "High",
+		xhigh: "X-High",
+		max: "Max",
+	};
+	const thinkingOptions = (): ReadonlyArray<{ value: string; label: string }> => {
+		const raw = opts.shell?.getState()?.thinkingLevels;
+		const levels = Array.isArray(raw) && raw.length > 0 ? raw : PROVIDER_THINKING_LEVELS;
+		return [
+			{ value: "", label: THINKING_LABELS[""]! },
+			...levels.map((v) => ({ value: v, label: THINKING_LABELS[v] ?? v })),
+		];
+	};
+	// Matches p4gui/auth_providers/model_picker.ts levelsShown(chosen): hide when the active model explicitly disables reasoning.
+	const supportsThinking = (): boolean => {
+		if (!activeModel) return true;
+		const known = opts.shell?.getState()?.models?.find((m) => m.id === activeModel);
+		if (!known) return true;
+		if (known.thinking === false || known.reasoning === false) return false;
+		return true;
+	};
+	let activeThinkingLevel = "";
+	try {
+		const saved = typeof localStorage !== "undefined" ? localStorage.getItem(THINKING_STORAGE_KEY) : null;
+		if (saved && thinkingOptions().some((l) => l.value === saved)) activeThinkingLevel = saved;
+	} catch {
+		// ignore storage errors in restricted contexts
+	}
+
 	// Footer (ComposerFooterView layout): pickers at start, location + figures at end
 	const footerLeft = document.createElement("div");
 	footerLeft.className = "pg-tr-composer-controls pg-tr-composer-pickers";
@@ -702,9 +736,18 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	modelBtn.type = "button";
 	modelBtn.className = "pg-tr-btn";
 	modelBtn.dataset.composerModelPicker = "";
-	// A model as upstream's picker words it: its name, and quietly whose it is.
+	// A model as upstream's picker words it: its name, and quietly whose it is (plus thinking level when set).
 	const showModel = (picked?: { id: string; name?: string }) => {
-		if (!activeModel) return modelBtn.replaceChildren(document.createTextNode(msg.pickModel));
+		const thinkingBadge = (): HTMLElement[] => {
+			if (!supportsThinking() || !activeThinkingLevel) return [];
+			const found = thinkingOptions().find((l) => l.value === activeThinkingLevel);
+			const badge = document.createElement("span");
+			badge.className = "pg-tr-model-provider";
+			badge.dataset.composerThinkingBadge = activeThinkingLevel;
+			badge.textContent = ` · ${found?.label ?? activeThinkingLevel}`;
+			return [badge];
+		};
+		if (!activeModel) return modelBtn.replaceChildren(document.createTextNode(msg.pickModel), ...thinkingBadge());
 		const known: { name?: string; provider?: string; providerName?: string } | undefined = opts.shell?.getState()?.models?.find((m) => m.id === activeModel) ?? picked;
 		const cut = activeModel.indexOf("/");
 		const provider = known?.provider || (cut > 0 ? activeModel.slice(0, cut) : "");
@@ -714,7 +757,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		const whose = document.createElement("span");
 		whose.className = "pg-tr-model-provider";
 		whose.textContent = ` (${known?.providerName || provider})`;
-		modelBtn.replaceChildren(name, ...(provider ? [whose] : []));
+		modelBtn.replaceChildren(name, ...(provider ? [whose] : []), ...thinkingBadge());
 	};
 	if (opts.modelLabel !== undefined && opts.modelLabel !== activeModel) modelBtn.textContent = opts.modelLabel;
 	else showModel();
@@ -748,15 +791,14 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		}
 	});
 	const renderModelOptions = (models: ReadonlyArray<{ id: string; name?: string }>) => {
+		const nodes: HTMLElement[] = [];
 		if (models.length === 0) {
 			const empty = document.createElement("div");
 			empty.className = "pg-tr-menu-item";
 			empty.textContent = "No models available";
-			modelMenu.replaceChildren(empty);
-			return;
-		}
-		modelMenu.replaceChildren(
-			...models.map((m) => {
+			nodes.push(empty);
+		} else {
+			for (const m of models) {
 				const item = document.createElement("button");
 				item.type = "button";
 				item.className = "pg-tr-menu-item";
@@ -767,13 +809,46 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 				item.addEventListener("click", () => {
 					activeModel = m.id;
 					showModel(m);
-					syncThinkingVisibility();
 					opts.shell?.setModel?.(m.id);
 					closeModelMenu();
 				});
-				return item;
-			}),
-		);
+				nodes.push(item);
+			}
+		}
+		if (supportsThinking()) {
+			const section = document.createElement("div");
+			section.dataset.composerThinkingSection = "";
+			const heading = document.createElement("div");
+			heading.className = "pg-tr-menu-item";
+			heading.textContent = "Thinking";
+			section.append(heading);
+			for (const lvl of thinkingOptions()) {
+				const item = document.createElement("button");
+				item.type = "button";
+				item.className = "pg-tr-menu-item";
+				item.setAttribute("role", "option");
+				item.setAttribute("aria-selected", lvl.value === activeThinkingLevel ? "true" : "false");
+				item.dataset.thinkingLevel = lvl.value;
+				item.textContent = lvl.label;
+				item.addEventListener("click", () => {
+					activeThinkingLevel = lvl.value;
+					try {
+						if (typeof localStorage !== "undefined") {
+							if (activeThinkingLevel) localStorage.setItem(THINKING_STORAGE_KEY, activeThinkingLevel);
+							else localStorage.removeItem(THINKING_STORAGE_KEY);
+						}
+					} catch {
+						// ignore
+					}
+					showModel();
+					closeModelMenu();
+					focusComposer();
+				});
+				section.append(item);
+			}
+			nodes.push(section);
+		}
+		modelMenu.replaceChildren(...nodes);
 	};
 	modelBtn.addEventListener("click", () => {
 		if (disabled || !canPickModel) return;
@@ -818,120 +893,6 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 	});
 	modelWrap.append(modelBtn, modelMenu);
 
-	const THINKING_STORAGE_KEY = "pig-roam.composer.thinkingLevel";
-	const THINKING_LABELS: Record<string, string> = {
-		"": "Default",
-		off: "Off",
-		minimal: "Minimal",
-		low: "Low",
-		medium: "Medium",
-		high: "High",
-		xhigh: "X-High",
-		max: "Max",
-	};
-	const thinkingOptions = (): ReadonlyArray<{ value: string; label: string }> => {
-		const raw = opts.shell?.getState()?.thinkingLevels;
-		const levels = Array.isArray(raw) && raw.length > 0 ? raw : PROVIDER_THINKING_LEVELS;
-		return [
-			{ value: "", label: THINKING_LABELS[""]! },
-			...levels.map((v) => ({ value: v, label: THINKING_LABELS[v] ?? v })),
-		];
-	};
-	// Matches p4gui/auth_providers/model_picker.ts levelsShown(chosen): hide when the active model explicitly disables reasoning.
-	const supportsThinking = (): boolean => {
-		if (!activeModel) return true;
-		const known = opts.shell?.getState()?.models?.find((m) => m.id === activeModel);
-		if (!known) return true;
-		if (known.thinking === false || known.reasoning === false) return false;
-		return true;
-	};
-	let activeThinkingLevel = "";
-	try {
-		const saved = typeof localStorage !== "undefined" ? localStorage.getItem(THINKING_STORAGE_KEY) : null;
-		if (saved && thinkingOptions().some((l) => l.value === saved)) activeThinkingLevel = saved;
-	} catch {
-		// ignore storage errors in restricted contexts
-	}
-
-	const thinkingWrap = document.createElement("div");
-	thinkingWrap.className = "pg-tr-menu-wrap";
-	thinkingWrap.dataset.composerThinkingWrap = "";
-	const thinkingBtn = document.createElement("button");
-	thinkingBtn.type = "button";
-	thinkingBtn.className = "pg-tr-btn";
-	thinkingBtn.dataset.composerThinkingPicker = "";
-	thinkingBtn.setAttribute("aria-haspopup", "listbox");
-	thinkingBtn.setAttribute("aria-expanded", "false");
-	const showThinking = () => {
-		const options = thinkingOptions();
-		const found = options.find((l) => l.value === activeThinkingLevel) ?? options[0]!;
-		thinkingBtn.textContent = `Thinking: ${found.label}`;
-	};
-	showThinking();
-
-	const thinkingMenu = document.createElement("div");
-	thinkingMenu.className = "pg-tr-menu-popup";
-	thinkingMenu.dataset.composerThinkingMenu = "";
-	thinkingMenu.setAttribute("role", "listbox");
-	thinkingMenu.hidden = true;
-	let thinkingMenuOpen = false;
-	const closeThinkingMenu = () => {
-		thinkingMenuOpen = false;
-		thinkingMenu.hidden = true;
-		thinkingBtn.setAttribute("aria-expanded", "false");
-	};
-	const syncThinkingVisibility = () => {
-		const shown = supportsThinking();
-		thinkingWrap.hidden = !shown;
-		if (!shown && thinkingMenuOpen) closeThinkingMenu();
-		showThinking();
-	};
-	syncThinkingVisibility();
-	thinkingWrap.addEventListener("keydown", (ev) => {
-		if (ev.key === "Escape" && thinkingMenuOpen) {
-			ev.preventDefault();
-			closeThinkingMenu();
-			thinkingBtn.focus();
-		}
-	});
-	thinkingBtn.addEventListener("click", () => {
-		if (thinkingMenuOpen) {
-			closeThinkingMenu();
-			return;
-		}
-		closeModelMenu();
-		thinkingMenuOpen = true;
-		thinkingMenu.hidden = false;
-		thinkingBtn.setAttribute("aria-expanded", "true");
-		thinkingMenu.replaceChildren(
-			...thinkingOptions().map((lvl) => {
-				const item = document.createElement("button");
-				item.type = "button";
-				item.className = "pg-tr-menu-item";
-				item.setAttribute("role", "option");
-				item.setAttribute("aria-selected", lvl.value === activeThinkingLevel ? "true" : "false");
-				item.dataset.thinkingLevel = lvl.value;
-				item.textContent = lvl.label;
-				item.addEventListener("click", () => {
-					activeThinkingLevel = lvl.value;
-					try {
-						if (typeof localStorage !== "undefined") {
-							if (activeThinkingLevel) localStorage.setItem(THINKING_STORAGE_KEY, activeThinkingLevel);
-							else localStorage.removeItem(THINKING_STORAGE_KEY);
-						}
-					} catch {
-						// ignore
-					}
-					showThinking();
-					closeThinkingMenu();
-					focusComposer();
-				});
-				return item;
-			}),
-		);
-	});
-	thinkingWrap.append(thinkingBtn, thinkingMenu);
-
 	const footerExt = createComposerButtons({
 		slot: "footer",
 		buttons: opts.partButtons ?? [],
@@ -941,7 +902,7 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		focus: focusComposer,
 	});
 
-	footerLeft.append(fileInput, modelWrap, thinkingWrap, footerExt, places.el.footer);
+	footerLeft.append(fileInput, modelWrap, footerExt, places.el.footer);
 
 	const initialFigures: FiguresSnapshot =
 		opts.figures ??
@@ -990,9 +951,8 @@ export function createSessionComposer(opts: SessionComposerOptions): SessionComp
 		else delete root.dataset.activeRunId;
 		if (state.activeModel !== undefined && state.activeModel !== activeModel) {
 			activeModel = state.activeModel;
-			showModel();
 		}
-		syncThinkingVisibility();
+		showModel();
 		figures.update(conversationFigures(state, opts.narrow));
 		takeReturned(state);
 	};
