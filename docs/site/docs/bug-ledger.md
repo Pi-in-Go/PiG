@@ -2435,6 +2435,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-e90cd5f](#bf-e90cd5f) | Importing an archive that Pi made now keeps the file index: a worker's files of an archive Pi exported arrive… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-e90f6c8](#bf-e90f6c8) | Windows paths are compared case-insensitively | A fix Pi shipped that PiG ported | Windows | 0.7.0 |
 | [BF-e90f6c8-2](#bf-e90f6c8-2) | Paths under a directory whose name merely starts with the home directory's (`/users/bob2/x` with home… | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
+| [BF-e914a6e](#bf-e914a6e) | Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error… | PiG's own defect | All platforms | Unreleased |
 | [BF-e9332c8](#bf-e9332c8) | fix(codingagent): session search re: reads patterns as V8 does | PiG's own defect | All platforms | Unreleased |
 | [BF-e9392fd](#bf-e9392fd) | A Google Generative AI or Vertex request with no `contents` (a history of system messages only, or one user… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-e9902cb](#bf-e9902cb) | chord: a list could show the older of two reads' rows, or a tiling installed on a list that had detached… | PiG's own defect | All platforms | 0.8.0 |
@@ -36137,6 +36138,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `e90f6c8f9c` (2026-10-30, #10488)
 - **Tests:** `internal/codingagent/home_shorten_test.go::TestHomeShorteningAnchorsAtAPathSegment`, `internal/codingagent/loaded_resources_oracle_test.go::TestLoadedResourcesFormattingMatchesPi`, `internal/resolvepath/shorten_home_test.go::TestShortenHomePathIgnoresCaseOnWindows`, `internal/resolvepath/shorten_home_test.go::TestShortenHomePathReplacesOnlyALeadingHomeDirectory`, `tui/tool_path_render_pi_test.go::TestRenderToolPathHonorsPiGeneratedExpectations`
 - **Release note:** Paths under a directory whose name merely starts with the home directory's (`/users/bob2/x` with home `/users/bob`) are no longer shown as `~2/x` in tool calls, the loaded-resource listing, the session selector and the tree selector; only a leading home directory, on a path-segment boundary, shortens to `~`. Carried forward from Pi 1be312b4 (earendil-works/pi#10488), past the 1.4.0+b3a29f11 pin.
+
+### BF-e914a6e
+
+**Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.
+- **Root cause:** SocketTransport.routed indexed pages and destructured member entries outside the try block without verifying array or object types
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `e914a6e57d` (2026-12-25)
+- **Tests:** `coding/extension/host/subprocess/runtime_node_archive_test.go::TestNodeRuntimeArchiveMatchesSources`
+- **Release note:** Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.
 
 ### BF-e9332c8
 

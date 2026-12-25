@@ -66676,6 +66676,28 @@
       ]
     },
     {
+      "id": "BF-e914a6e",
+      "title": "Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error…",
+      "symptom": "Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.",
+      "rootCause": "SocketTransport.routed indexed pages and destructured member entries outside the try block without verifying array or object types",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Packed Node cell `state_update` routing now validates `pages` and `members` shapes inside its group error boundary instead of throwing an uncaught `TypeError` that crashes the entire Node cell.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "e914a6e57d",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/runtime_node_archive_test.go::TestNodeRuntimeArchiveMatchesSources"
+      ]
+    },
+    {
       "id": "BF-e9332c8",
       "title": "fix(codingagent): session search re: reads patterns as V8 does",
       "symptom": "fix(codingagent): session search re: reads patterns as V8 does",
