@@ -47521,6 +47521,28 @@
       ]
     },
     {
+      "id": "BF-a39012c",
+      "title": "PiG Roam: an automatic backup that cannot be written is reported and tried again",
+      "symptom": "PiG Roam: an automatic backup that cannot be written is reported and tried again.",
+      "rootCause": "the backup's scheduler was given no function to call for a failed upload",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: an automatic backup that cannot be written is reported and tried again. It ended PiG Roam.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a39012c530",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/backup/backup_test.go::TestAFailedScheduledUploadIsReportedAndTriedAgain"
+      ]
+    },
+    {
       "id": "BF-a397ee9",
       "title": "Stopping and continuing `pig` (Ctrl+Z, then `fg`) while it asks for an API key at the login prompt no longer…",
       "symptom": "Stopping and continuing `pig` (Ctrl+Z, then `fg`) while it asks for an API key at the login prompt no longer ends the prompt with `interrupted system call` on macOS: the prompt enters and leaves raw mode through the same retrying calls as the main screen, as Node's `setRawMode` retries the call.",
