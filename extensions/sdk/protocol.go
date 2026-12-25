@@ -496,11 +496,6 @@ func (c *conn) receiveFrame(data, args []byte) error {
 	return c.enqueueSized(env, len(data))
 }
 
-// The physical reader counts and queues every state recipient before dispatching a subsequent segment, even when its lead is a different member.
-func (c *conn) enqueue(env envelope) {
-	_ = c.enqueueSized(env, 0)
-}
-
 func (c *conn) enqueueSized(env envelope, size int) error {
 	if env.Type == msgNotify {
 		c.notifications.Add(1)
