@@ -1554,6 +1554,25 @@ func (w *World) RedeemInvite(link string, signedInPerson, newcomerName string) (
 	return RedeemResult{Kind: "joined", Workspace: wsID, Path: path}, nil
 }
 
+// IsMultiUseInvite reports whether link names an active multi-use invite.
+func (w *World) IsMultiUseInvite(link string) bool {
+	if w == nil {
+		return false
+	}
+	inviteID, _, ok := strings.Cut(link, ".")
+	if !ok || inviteID == "" {
+		return false
+	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	row, err := w.db.Get(`SELECT "several" FROM "p4.things.invites" WHERE "invite" = ?`, inviteID)
+	if err != nil || row == nil {
+		return false
+	}
+	sev, _ := row["several"].(int64)
+	return sev != 0
+}
+
 // SpendInvite completes the two-phase spend for a one-use newcomer invite link.
 // Returns "spent" or "lost".
 func (w *World) SpendInvite(link, personID string) (string, error) {

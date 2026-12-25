@@ -11,6 +11,8 @@ mod windows_stream {
     const SOCK_STREAM: i32 = 1;
     const INVALID_SOCKET: usize = usize::MAX;
     const SOCKET_ERROR: i32 = -1;
+    const SOL_SOCKET: i32 = 0xffff;
+    const SO_SNDTIMEO: i32 = 0x1005;
     const UNIX_PATH_MAX: usize = 108;
 
     #[repr(C)]
@@ -27,6 +29,13 @@ mod windows_stream {
         fn connect(socket: usize, address: *const SockAddrUnix, address_length: i32) -> i32;
         fn recv(socket: usize, buffer: *mut u8, length: i32, flags: i32) -> i32;
         fn send(socket: usize, buffer: *const u8, length: i32, flags: i32) -> i32;
+        fn setsockopt(
+            socket: usize,
+            level: i32,
+            optname: i32,
+            optval: *const c_void,
+            optlen: i32,
+        ) -> i32;
         fn closesocket(socket: usize) -> i32;
         #[link_name = "shutdown"]
         fn shutdown_socket(socket: usize, how: i32) -> i32;
@@ -95,6 +104,38 @@ mod windows_stream {
             Ok(Self {
                 socket: self.socket.clone(),
             })
+        }
+
+        pub(crate) fn set_write_timeout(
+            &self,
+            timeout: Option<std::time::Duration>,
+        ) -> io::Result<()> {
+            let millis: u32 = match timeout {
+                Some(duration) => {
+                    if duration.is_zero() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "cannot set a 0 duration timeout",
+                        ));
+                    }
+                    duration.as_millis().clamp(1, u32::MAX as u128) as u32
+                }
+                None => 0,
+            };
+            if unsafe {
+                setsockopt(
+                    self.socket.0,
+                    SOL_SOCKET,
+                    SO_SNDTIMEO,
+                    (&raw const millis).cast(),
+                    std::mem::size_of::<u32>() as i32,
+                )
+            } == SOCKET_ERROR
+            {
+                Err(last_socket_error())
+            } else {
+                Ok(())
+            }
         }
 
         /// Ends the socket for every clone, as std's UnixStream::shutdown does on unix.

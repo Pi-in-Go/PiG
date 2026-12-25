@@ -1950,7 +1950,10 @@ export class Connection {
       return;
     }
     // The host needs this process's event loop for any other request, and for shutdown: a wait for its own turn ends (awaitTurnTaken).
-    if (env.type === "request" || env.type === "shutdown") turnWait.turn = 0;
+    if (env.type === "request" || env.type === "shutdown") {
+      turnWait.turn = 0;
+      turnWait.open.clear();
+    }
     if (env.type === "cancel") {
       const requestId = env.cancel?.request_id || env.id || "";
       // A signal-only cancel (session_before_compact, session_before_tree: Pi's abort fires event.signal and nothing else) cancels no host call, and its signal aborts here, where the frame is read: a synchronous call of the handler settles in this reader at once, and the handler must find event.signal aborted when that call returns, as the cancel frame precedes the result on the wire.

@@ -951,8 +951,9 @@ func BenchmarkSlice14Subagents(b *testing.B) {
 // TestBenchSlice14Exact checks what the script checks with `expectExactly` and with the page bound: numbers of the counters and of
 // the store's index of reads, which do not depend on the machine (Pi: :565-567, :588, :683, :701, :712). The times of the script
 // are Pi's budgets on Pi's machine and are not asserted.
+// Not t.Parallel(): this scale test seeds 10,000 sessions and runs 12,400+ sequential transactions; running concurrently with the
+// 1,200+ parallel unit tests under -race on low-CPU macOS runners causes >2s GC/scheduler stalls that trip parking.Watch.
 func TestBenchSlice14Exact(t *testing.T) {
-	t.Parallel()
 	t.Run("a touch of a club session at the mix", func(t *testing.T) {
 		mix := b14Mixed(t, 1)
 		defer mix.close()

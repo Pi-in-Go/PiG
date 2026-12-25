@@ -409,7 +409,8 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 	if !s.mayInRun(w, r, runID, runtime.MaySend) {
 		return
 	}
-	if canSend, _, _, _ := s.callerCanSend(r); !canSend {
+	canSend, person, _, _ := s.callerCanSend(r)
+	if !canSend {
 		req.Model, req.ThinkingLevel = nil, nil // the chat's own
 	}
 	if req.Mode == "interrupt" && strings.TrimSpace(req.Text) == "" {
@@ -420,7 +421,7 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "runId": runID, "mode": req.Mode})
 		return
 	}
-	prompt, images := s.composePrompt(req.Text, req.Quote, nil, req.Attachments)
+	prompt, images := s.composePrompt(req.Text, req.Quote, nil, req.Attachments, canSend, person)
 	err := s.runner.Steer(runID, prompt, req.Mode)
 	if err == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "runId": runID, "mode": req.Mode})
@@ -430,7 +431,10 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 	if (over || errors.Is(err, harness.ErrNoMidTurnInput)) && req.Mode != "interrupt" && strings.TrimSpace(req.Text) != "" {
 		item := queuedMessage{Text: req.Text, Prompt: prompt, Quote: req.Quote, Attachments: req.Attachments}
 		state, qerr := s.queueBehind(runID, item, func(turn *chatTurn) {
-			turn.images, turn.signIn, turn.by = images, "", s.writerOf(r)
+			turn.images, turn.signIn, turn.by, turn.nonOwner = images, "", s.writerOf(r), !canSend
+			if turn.nonOwner {
+				turn.cwd = ""
+			}
 			if p := s.principalOf(r); p != nil {
 				turn.signIn = p.SignIn
 			}

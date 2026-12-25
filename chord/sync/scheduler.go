@@ -148,7 +148,7 @@ func (scheduler *FlushScheduler) run() {
 	scheduler.mu.Unlock()
 
 	err := scheduler.options.Flush()
-	if err != nil {
+	if err != nil && scheduler.options.OnError != nil {
 		scheduler.options.OnError(err)
 	}
 

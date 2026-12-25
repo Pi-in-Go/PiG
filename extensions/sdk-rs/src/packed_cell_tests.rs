@@ -370,3 +370,67 @@ fn promoted_tail_calls_and_cancellation_use_its_parent_and_preserve_input_prefix
     host.finish(3, tail);
     host.finish(2, lead);
 }
+
+#[test]
+fn stalled_member_does_not_block_sibling_or_ping() {
+    let mut host = Host::parked();
+    let stalled = super::Member::connect(&format!("2:1:{}", host.path)).unwrap();
+    let sibling = super::Member::connect(&format!("3:1:{}", host.path)).unwrap();
+
+    let burst = 64; // exceeds the old 32-frame wait point
+    for i in 0..burst {
+        host.send(
+            2,
+            json!({"type":"notify","notify":{"method":"burst","args":{"i":i}}}),
+        );
+    }
+
+    host.send(
+        3 | (2 << 30),
+        json!({"type":"ping","ping":{"nonce":"alive"}}),
+    );
+    assert_eq!(host.expect(3, "pong")["pong"]["nonce"], "alive");
+
+    host.send(3, json!({"type":"notify","notify":{"method":"sibling"}}));
+    let sibling_env = sibling.receive().unwrap();
+    assert_eq!(sibling_env.notify.unwrap().method, "sibling");
+
+    for i in 0..burst {
+        let env = stalled.receive().unwrap();
+        assert_eq!(env.notify.unwrap().args.unwrap()["i"], i);
+    }
+
+    stalled.close();
+    host.expect(EOF | 2, "eof");
+    sibling.close();
+    host.expect(EOF | 3, "eof");
+}
+
+#[test]
+fn backlog_overflow_closes_only_stalled_member() {
+    let mut host = Host::parked();
+    let stalled = super::Member::connect(&format!("2:1:{}", host.path)).unwrap();
+    let sibling = super::Member::connect(&format!("3:1:{}", host.path)).unwrap();
+
+    for i in 0..=super::MAX_MEMBER_BACKLOG_FRAMES {
+        host.send(
+            2,
+            json!({"type":"notify","notify":{"method":"flood","args":{"i":i}}}),
+        );
+    }
+
+    host.expect(EOF | 2, "eof");
+    assert!(stalled.receive().is_err());
+
+    host.send(
+        3 | (2 << 30),
+        json!({"type":"ping","ping":{"nonce":"healthy"}}),
+    );
+    assert_eq!(host.expect(3, "pong")["pong"]["nonce"], "healthy");
+
+    host.send(3, json!({"type":"notify","notify":{"method":"after"}}));
+    assert_eq!(sibling.receive().unwrap().notify.unwrap().method, "after");
+
+    sibling.close();
+    host.expect(EOF | 3, "eof");
+}

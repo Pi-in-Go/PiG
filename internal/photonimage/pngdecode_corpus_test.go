@@ -1053,8 +1053,9 @@ func pngLimitCorpus(b *formatCorpusBuilder) {
 				for _, typ := range typs {
 					out = binary.BigEndian.AppendUint32(out, uint32(n))
 					out = append(out, typ...)
-					out = append(out, make([]byte, n)...)
-					crc := crc32.Update(crc32.ChecksumIEEE([]byte(typ)), crc32.IEEETable, make([]byte, n))
+					start := len(out)
+					out = out[:start+n]
+					crc := crc32.Update(crc32.ChecksumIEEE([]byte(typ)), crc32.IEEETable, out[start:start+n])
 					out = binary.BigEndian.AppendUint32(out, crc)
 				}
 				return append(out, tail...)

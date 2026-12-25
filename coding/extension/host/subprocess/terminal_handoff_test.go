@@ -74,6 +74,11 @@ func TestUICustomTerminalHandoffBridge(t *testing.T) {
 			t.Fatalf("got cursor=%+v err=%v; want true", cursor, err)
 		}
 
+		// write before stop is rejected because caller does not own the terminal.
+		if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"write","data":"nope"}`)); err == nil {
+			t.Fatal("expected error when writing before stop")
+		}
+
 		// stop suspends the UI for owner.
 		if _, err := h.handle(t.Context(), ui, owner, json.RawMessage(`{"action":"stop"}`)); err != nil {
 			t.Fatalf("stop: %v", err)
@@ -90,6 +95,14 @@ func TestUICustomTerminalHandoffBridge(t *testing.T) {
 		// Non-owner cannot start/release the terminal.
 		if _, err := h.handle(t.Context(), ui, other, json.RawMessage(`{"action":"start"}`)); err == nil {
 			t.Fatal("expected error when non-owner calls start")
+		}
+
+		// Non-owner (and nil owner) cannot write raw escape sequences to the terminal.
+		if _, err := h.handle(t.Context(), ui, other, json.RawMessage(`{"action":"write","data":"\u001b]0;pwned\u0007"}`)); err == nil {
+			t.Fatal("expected error when non-owner calls write")
+		}
+		if _, err := h.handle(t.Context(), ui, nil, json.RawMessage(`{"action":"write","data":"\u001b]0;pwned\u0007"}`)); err == nil {
+			t.Fatal("expected error when nil owner calls write")
 		}
 
 		// write forwards to WriteExtensionTerminal.

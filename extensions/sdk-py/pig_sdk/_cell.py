@@ -15,6 +15,8 @@ import pig_sdk as sdk
 _BROADCAST = 1 << 30
 _EOF = 3 << 30
 _MASK = _BROADCAST - 1
+_MAX_MEMBER_BACKLOG_FRAMES = 4096
+_MAX_MEMBER_BACKLOG_BYTES = 16 << 20
 _cells: dict[str, _Cell] = {}
 _registry = threading.Lock()
 
@@ -44,6 +46,8 @@ class Member:
         self.extension: sdk.Extension | None = None
         self.condition = threading.Condition()
         self.inbox: deque[dict] = deque()
+        self._inbox_sizes: deque[int] = deque()
+        self._inbox_bytes = 0
         self.closed = False
         self.serving = False  # its consumer is in the serve loop, past the ready handshake
         self.failure = ""
@@ -51,12 +55,17 @@ class Member:
         self.applied = 0
         self.borrowed = 0
 
-    def enqueue(self, env: dict) -> None:
+    def enqueue(self, env: dict, size: int = 0) -> bool:
         with self.condition:
-            self.condition.wait_for(lambda: self.closed or len(self.inbox) < 32)
-            if not self.closed:
-                self.inbox.append(env)
-                self.condition.notify_all()
+            if self.closed:
+                return True
+            if len(self.inbox) >= _MAX_MEMBER_BACKLOG_FRAMES or self._inbox_bytes + size > _MAX_MEMBER_BACKLOG_BYTES:
+                return False
+            self.inbox.append(env)
+            self._inbox_sizes.append(size)
+            self._inbox_bytes += size
+            self.condition.notify_all()
+            return True
 
     def receive(self) -> dict:
         with self.condition:
@@ -68,6 +77,7 @@ class Member:
             if not self.inbox:
                 raise EOFError(self.failure)
             self.delivered += 1
+            self._inbox_bytes -= self._inbox_sizes.popleft()
             self.condition.notify_all()
             return self.inbox.popleft()
 
@@ -88,6 +98,7 @@ class Member:
         with self.condition:
             if self.serving and not self.closed and not self.inbox and not self.extension._finalizer_frames.empty():
                 self.inbox.append({"type": "flush"})
+                self._inbox_sizes.append(0)
                 self.condition.notify_all()
 
     def borrow(self, cancelled: sdk.ProviderSignal) -> sdk.Extension | None:
@@ -131,20 +142,27 @@ class Member:
     def send(self, data: bytes, *, reply: bool = False) -> None:
         self.cell.write(self, data, reply)
 
-    def finish(self, failure: str = "") -> None:
+    def finish(self, failure: str = "", *, discard: bool = False) -> None:
         with self.condition:
             self.failure = failure
             self.closed = True
             self.extension = None
+            if discard:
+                self.inbox.clear()
+                self._inbox_sizes.clear()
+                self._inbox_bytes = 0
             self.condition.notify_all()
 
-    def close(self, remote: bool = False) -> None:
+    def close(self, remote: bool = False, failure: str = "") -> None:
         with _registry:
             if self.cell.members.pop(self.stream, None) is None:
                 return
-        self.finish()
+        self.finish(failure, discard=not remote)
         if not remote:
-            self.cell.write(self, None)
+            try:
+                self.cell.write(self, None)
+            except OSError:
+                pass
 
 
 class _Cell:
@@ -246,7 +264,7 @@ class _Cell:
             if not isinstance(env, dict):
                 raise ValueError("expected a packed cell envelope")
             if kind == _BROADCAST:
-                self.publish(stream, env)
+                self.publish(stream, env, len(body))
             elif env.get("type") == "ping":
                 # A helper can have finished while its factory is still running.
                 # The physical reader owns heartbeats even between consumers.
@@ -256,7 +274,8 @@ class _Cell:
                 member.send(sdk._encode_frame({"type": "pong", "pong": {"nonce": ping.get("nonce", "")}}), reply=True)
                 member.heartbeat()
             else:
-                member.enqueue(env)
+                if not member.enqueue(env, len(body)):
+                    member.close(failure="packed cell member backlog overflow")
         except (ValueError, TypeError, KeyError):
             # A bad body does not destroy framing for unrelated members.
             if kind == _BROADCAST:
@@ -267,7 +286,7 @@ class _Cell:
             else:
                 member.close()
 
-    def publish(self, group: int, env: dict[str, Any]) -> None:
+    def publish(self, group: int, env: dict[str, Any], wire_size: int = 0) -> None:
         notify = env["notify"]
         args = notify["args"]
         revision, recipients = args["state_revision"], args["members"]
@@ -283,6 +302,7 @@ class _Cell:
                 raise ValueError("invalid cell state recipient")
             if page:
                 uses[page - 1] += 1
+        per_member = wire_size // max(1, len(recipients))
         for recipient in recipients:
             with _registry:
                 member = self.members.get(recipient["stream"])
@@ -301,4 +321,5 @@ class _Cell:
                     update["page"] = session
                 else:
                     update["state"] = {**state, "session": session}
-            member.enqueue({"type": "notify", "notify": {"method": "state_update", "args": update}})
+            if not member.enqueue({"type": "notify", "notify": {"method": "state_update", "args": update}}, per_member):
+                member.close(failure="packed cell member backlog overflow")

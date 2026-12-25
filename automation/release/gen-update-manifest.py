@@ -36,7 +36,6 @@ from urllib.parse import urlparse
 
 import pig_package
 
-# GOOS/GOARCH releases produced for stock Pig.
 PLATFORMS = [
     ("android", "arm64"),
     ("linux", "amd64"),
@@ -44,6 +43,7 @@ PLATFORMS = [
     ("darwin", "amd64"),
     ("darwin", "arm64"),
     ("windows", "amd64"),
+    ("windows", "arm64"),
 ]
 
 _VERSION_RE = re.compile(
@@ -83,7 +83,6 @@ def _valid_base_url(raw: str, *, allow_loopback_http: bool) -> bool:
         return False
 
 
-# Release archives a standalone pig can update itself from.
 ARCHIVE_PLATFORMS = [
     ("android", "arm64"),
     ("linux", "amd64"),
@@ -91,6 +90,7 @@ ARCHIVE_PLATFORMS = [
     ("darwin", "amd64"),
     ("darwin", "arm64"),
     ("windows", "amd64"),
+    ("windows", "arm64"),
 ]
 
 _SUM_RE = re.compile(r"^([0-9a-f]{64})  (?:\./)?([^/\s]+)$")

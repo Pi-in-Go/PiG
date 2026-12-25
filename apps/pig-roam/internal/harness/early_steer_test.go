@@ -56,3 +56,35 @@ func (r *Runner) isActive(id string) bool {
 	defer r.mu.Unlock()
 	return r.active[id] != nil
 }
+
+func TestPendingRunBackgroundedBeforeStart(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("the fake agent is a shell script")
+	}
+	bin := filepath.Join(t.TempDir(), "pig")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '{\"type\":\"text_delta\",\"delta\":\"ok\"}\\n'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRunner()
+	id := r.NextRunID()
+	r.RegisterPending(RunInfo{ID: id, Harness: "pig"})
+
+	info, err := r.Background(id)
+	if err != nil || !info.Backgrounded || !r.IsBackgrounded(id) {
+		t.Fatalf("Background pending run = %+v, err=%v, IsBackgrounded=%v", info, err, r.IsBackgrounded(id))
+	}
+	if got := r.ActiveCount(); got != 1 {
+		t.Fatalf("ActiveCount = %d, want 1", got)
+	}
+
+	if err := r.Run(context.Background(), RunRequest{RunID: id, HarnessID: "pig", BinaryPath: bin, Prompt: "hi"}, func(StreamEvent) {}); err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+	if got := r.ActiveCount(); got != 0 {
+		t.Fatalf("ActiveCount after finish = %d, want 0", got)
+	}
+	runs := r.ListRuns()
+	if len(runs) == 0 || runs[0].ID != id || !runs[0].Backgrounded || runs[0].Status != "done" {
+		t.Fatalf("ListRuns after finish = %+v", runs)
+	}
+}

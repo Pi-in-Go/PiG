@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -993,4 +994,58 @@ func TestOwnerSignInBodyCapAndRateLimit(t *testing.T) {
 func stringFromAny(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+func TestAttachmentsMimeSniffAndPrincipalFIFOIsolation(t *testing.T) {
+	ts, srv, workDir, _ := setupSkinExtrasTestServer(t, true)
+	rt := srv.cfg.Runtime
+	s := &sharing{t: t, ts: ts, srv: srv, rt: rt}
+	proj := s.project("Proj", workDir)
+	memberToken, _ := s.invited(proj.ID, "member", "Sam")
+
+	// 1. Spoofed Content-Type: text/plain payload claiming image/png must be sniffed, not trusted.
+	var spoof bytes.Buffer
+	mw := multipart.NewWriter(&spoof)
+	h := make(map[string][]string)
+	h["Content-Disposition"] = []string{`form-data; name="file"; filename="spoof.png"`}
+	h["Content-Type"] = []string{"image/png"}
+	part, err := mw.CreatePart(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = part.Write([]byte("<html>not a png</html>"))
+	_ = mw.Close()
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/attachments", &spoof)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Origin", ts.URL)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spoofRec AttachmentReceipt
+	_ = json.NewDecoder(resp.Body).Decode(&spoofRec)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("spoof upload = %d", resp.StatusCode)
+	}
+	if strings.HasPrefix(strings.ToLower(spoofRec.Mime), "image/") {
+		t.Fatalf("trusted spoofed Content-Type image/png, got %q", spoofRec.Mime)
+	}
+
+	// 2. Non-owner uploading > maxAttachmentFiles must NOT evict the owner's attachment.
+	for i := range maxAttachmentFiles + 3 {
+		body := fmt.Sprintf("--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"m-%d.txt\"\r\n\r\nhi-%d\r\n--b--\r\n", i, i)
+		rec := s.record(http.MethodPost, "/api/attachments", memberToken, body, "multipart/form-data; boundary=b")
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("member upload %d = %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+	ex := srv.ensureSkinExtras()
+	ex.mu.Lock()
+	_, ownerStillPresent := ex.attachments[spoofRec.ID]
+	ownerCount := len(ex.attachBuckets["owner"])
+	ex.mu.Unlock()
+	if !ownerStillPresent || ownerCount != 1 {
+		t.Fatalf("non-owner uploads evicted owner attachment: present=%v ownerCount=%d", ownerStillPresent, ownerCount)
+	}
 }
