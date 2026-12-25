@@ -21,6 +21,8 @@ function Install-PiGRoam {
   $releases = if ($env:PIG_ROAM_RELEASES_URL) { $env:PIG_ROAM_RELEASES_URL } else { 'https://api.github.com/repos/Pi-in-Go/PiG/releases?per_page=100' }
   $base = if ($env:PIG_ROAM_DOWNLOAD_BASE) { $env:PIG_ROAM_DOWNLOAD_BASE.TrimEnd('/') } else { 'https://github.com/Pi-in-Go/PiG/releases/download' }
   $dir = if ($env:PIG_ROAM_INSTALL_DIR) { $env:PIG_ROAM_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\PiG Roam' }
+  $dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dir)
+  if ($dir.Length -gt 3) { $dir = $dir.TrimEnd('\', '/') }
 
   # A 32-bit PowerShell names the machine's own architecture in the second variable.
   $machine = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
@@ -40,7 +42,31 @@ function Install-PiGRoam {
   $name = "pig-roam-$version-windows-$arch-setup.exe"
   $url = "$base/apps/pig-roam/v$version"
   $work = Join-Path ([IO.Path]::GetTempPath()) ('pig-roam-install-' + [Guid]::NewGuid().ToString('N'))
+  $backup = Join-Path $work 'backup'
   [void](New-Item -ItemType Directory -Path $work)
+  [void](New-Item -ItemType Directory -Path $backup)
+  $restoreBackups = {
+    foreach ($binName in @('pig-roam-cli.exe', 'pig-roam.exe')) {
+      $bak = Join-Path $backup $binName
+      if (Test-Path -LiteralPath $bak -PathType Leaf) {
+        $dst = Join-Path $dir $binName
+        if (Test-Path -LiteralPath $dst -PathType Leaf) {
+          $stale = "$dst.failed.$([Guid]::NewGuid().ToString('N'))"
+          try {
+            Move-Item -LiteralPath $dst -Destination $stale -Force
+            Copy-Item -LiteralPath $bak -Destination $dst -Force
+            Remove-Item -LiteralPath $stale -Force -ErrorAction SilentlyContinue
+          } catch {
+            Copy-Item -LiteralPath $bak -Destination $dst -Force
+          }
+        } else {
+          Copy-Item -LiteralPath $bak -Destination $dst -Force
+        }
+      }
+    }
+  }
+  $program = Join-Path $dir 'pig-roam-cli.exe'
+  $says = $null
   try {
     Write-Host "pig-roam-install: Downloading PiG Roam $version for windows-$arch"
     $sums = Join-Path $work 'SHA256SUMS'
@@ -56,15 +82,32 @@ function Install-PiGRoam {
     if ($actual -ne $expected) { throw "checksum mismatch for ${name}: expected $expected, got $actual" }
     Write-Host "pig-roam-install: Verified SHA-256 $actual"
 
+    foreach ($binName in @('pig-roam-cli.exe', 'pig-roam.exe')) {
+      $existing = Join-Path $dir $binName
+      if (Test-Path -LiteralPath $existing -PathType Leaf) {
+        Copy-Item -LiteralPath $existing -Destination (Join-Path $backup $binName) -Force
+      }
+    }
+
     # /D is the setup program's last argument and takes the rest of the line, unquoted.
     $run = Start-Process -FilePath $setup -ArgumentList "/S /D=$dir" -Wait -PassThru
-    if ($run.ExitCode -ne 0) { throw "the setup program could not write to $dir (exit code $($run.ExitCode))" }
+    if ($run.ExitCode -ne 0) {
+      & $restoreBackups
+      throw "the setup program could not write to $dir (exit code $($run.ExitCode))"
+    }
+    try {
+      $says = & $program --version
+    } catch {
+      & $restoreBackups
+      throw 'the downloaded PiG Roam does not run on this machine'
+    }
+    if ($LASTEXITCODE -ne 0 -or $says -ne "pig-roam $version") {
+      & $restoreBackups
+      throw 'the downloaded PiG Roam does not run on this machine'
+    }
   } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
   }
-  $program = Join-Path $dir 'pig-roam-cli.exe'
-  $says = & $program --version
-  if ($LASTEXITCODE -ne 0 -or $says -ne "pig-roam $version") { throw 'the downloaded PiG Roam does not run on this machine' }
   if ($env:PIG_ROAM_UPDATE -eq '1') {
     Write-Host "pig-roam-install: Updated to PiG Roam $version"
     return

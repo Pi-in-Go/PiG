@@ -604,7 +604,13 @@ export const MSG = {
   memberMay: "A member reads the chats here and sends to their agents, which work on this computer as you.",
   guestMay: "A guest reads the chats here.",
   you: "You",
+  attachTooLarge: (names: readonly string[], limitMb: number) =>
+    `${names.length === 1 ? "1 file wasn't" : `${names.length} files weren't`} attached: ${names
+      .map((name) => `${name} is larger than ${limitMb} MB`)
+      .join(", and ")}.`,
 };
+
+export const ATTACH_MAX = 25 * 1024 * 1024;
 
 export interface ActiveSessionRow {
   readonly id: string;

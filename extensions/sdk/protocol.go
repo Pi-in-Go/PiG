@@ -493,12 +493,10 @@ func (c *conn) receiveFrame(data, args []byte) error {
 			return nil
 		}
 	}
-	c.enqueue(env)
-	return nil
+	return c.enqueueSized(env, len(data))
 }
 
-// The physical reader counts and queues every state recipient before dispatching a subsequent segment, even when its lead is a different member.
-func (c *conn) enqueue(env envelope) {
+func (c *conn) enqueueSized(env envelope, size int) error {
 	if env.Type == msgNotify {
 		c.notifications.Add(1)
 	}
@@ -506,14 +504,10 @@ func (c *conn) enqueue(env envelope) {
 		c.queueRequest(env.ID)
 	}
 	if member, ok := c.nc.(*packedMember); ok {
-		select {
-		case c.incoming <- env:
-		case <-member.stop:
-		case <-c.stopped:
-		}
-		return
+		return member.enqueue(env, size)
 	}
 	c.incoming <- env
+	return nil
 }
 
 // errTooDeep is V8's RangeError, which Pi's JavaScript parser and stringify throw for a value nested past the stack: a request nested past the reader's bound fails with it.

@@ -164,6 +164,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-0f8866c](#bf-0f8866c) | fix(ai): default Anthropic message threads by endpoint, not provider id (Pi, #11987); ledger v1.5.2+ | PiG's own defect | All platforms | Unreleased |
 | [BF-0f8bc0f](#bf-0f8bc0f) | `ctx.reload()` in print and RPC mode, and `Session.Reload` for SDK callers, now fail with `Wait for the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-0fde943](#bf-0fde943) | fix(view): the bytes of an image of a mount are transmitted once, a further size is a placement | PiG's own defect | All platforms | Unreleased |
+| [BF-0fe3a7a](#bf-0fe3a7a) | Release & Nightly checks: `update.json` generation includes `windows/arm64` release artifacts… | PiG's own defect | Windows | Unreleased |
 | [BF-0ff9f4a](#bf-0ff9f4a) | A Provider object registered from an extension process ignored `refreshModelsAuth`: its network refresh… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-0ffb06a](#bf-0ffb06a) | fix(tui): diff rows with a CR are wrapped like Pi's Text | PiG's own defect | All platforms | Unreleased |
 | [BF-1003d2e](#bf-1003d2e) | fix(cli): the login secret prompt enters and leaves raw mode through tui.MakeRaw and tui.RestoreCooked (Pi) | PiG's own defect | All platforms | Unreleased |
@@ -287,6 +288,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-1e2fa7e](#bf-1e2fa7e) | A Go, Rust, Python or Lisp extension can now set the Kitty image id of an image node of a view, as a Node… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1e64d3f](#bf-1e64d3f) | A Durable core's warm turn waits exactly the microtask passes Pi's does | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1e8d260](#bf-1e8d260) | Replaced retired Mistral models `devstral-medium-latest` (default Mistral model in… | PiG's own defect | All platforms | 0.9.0 |
+| [BF-1e9cbc0](#bf-1e9cbc0) | PiG Roam: shared chats no longer fall back to the owner's active project folder when a non-owner sends a turn… | PiG's own defect | Windows | Unreleased |
 | [BF-1ea5c18](#bf-1ea5c18) | A `usage` object that an extension supplies is written to the session file as the extension wrote it, as in… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-1ed43b3](#bf-1ed43b3) | fix(train): load pig_sdk.tui with the package, run the TS queue check with no runtime, pin three fixture… | PiG's own defect | All platforms | Unreleased |
 | [BF-1ed918](#bf-1ed918) | fix(sdk-rs): give the request-start wire test's RequestMsg the batch, child_session, tool_call_index and… | PiG's own defect | All platforms | Unreleased |
@@ -451,6 +453,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-308d280](#bf-308d280) | `chord/next/surfaces`: a locale tag whose `-u-` extension is only `true` or `yes` keeps it as Node's… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-308d280-2](#bf-308d280-2) | `chord/nextnode/plugins`: a Go facet that reloads twice in a row no longer leaves the copy of its keyed… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-30a10ed](#bf-30a10ed) | chord: a message sent to a worker that had just ended no longer discards what the worker wrote before it ended | PiG's own defect | All platforms | 0.8.0 |
+| [BF-30a6334](#bf-30a6334) | Native extension SDKs: Go, Python, Rust, and Lisp packed cells use bounded non-blocking per-member backlogs… | PiG's own defect | Windows | Unreleased |
 | [BF-30bc09c](#bf-30bc09c) | A model with no api (an empty api name) and a GitHub Copilot model whose api is not one the Copilot catalog… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-30cdab4](#bf-30cdab4) | Windows: the environment daemon's `taskkill /F /T` runs with the `SystemRoot` it resolved for its path… | PiG's own defect | Windows | 0.8.0 |
 | [BF-30d4a6d](#bf-30d4a6d) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
@@ -2303,6 +2306,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-dc003a9](#bf-dc003a9) | Automatic retry no longer treats digits inside a request id or another number (for example `req_011CU503xyz`… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-dc003a9-2](#bf-dc003a9-2) | Automatic retry now triggers for `stream disconnected before completion` errors that a proxy wrapping the… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-dc003a9-3](#bf-dc003a9-3) | Sign in with ChatGPT: a ChatGPT Business workspace usage-limit error… | PiG's own defect | All platforms | 0.5.2 |
+| [BF-dc4d998](#bf-dc4d998) | Extension runtime: Node extension workers no longer orphan when a dead host closes the Unix socket before… | PiG's own defect | All platforms | Unreleased |
 | [BF-dc53412](#bf-dc53412) | A `pig_strip_bedrock_converse_stream` Piglet Binary no longer links the AWS SDK through the Bedrock retry… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-dc7d547](#bf-dc7d547) | An interactive shell run by the bash tool or by a `!` command no longer suspends PiG with `suspended (tty… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-dc99069](#bf-dc99069) | For a provider built with `CreateProvider` (an SDK or natively registered provider, or a direct user of… | A fix Pi shipped that PiG ported | All platforms | 0.8.0 |
@@ -4689,6 +4693,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `0fde943c25` (2026-11-14)
 - **Tests:** `coding/extension/host/subprocess/view_mount_image_placement_test.go::TestMountImageInAnHStackIsTransmittedOncePerRef`, `coding/extension/host/subprocess/view_mount_image_test.go::TestMountImageUpdateSecondMountAndEnd`
 
+### BF-0fe3a7a
+
+**Release & Nightly checks: `update.json` generation includes `windows/arm64` release artifacts…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Release & Nightly checks: `update.json` generation includes `windows/arm64` release artifacts, `OrderedSections` differential fuzzing aligns lone UTF-16 surrogate decoding with Pi parity, `TestBenchSlice14Exact` avoids `-race` parallel scheduler stalls, and `internal/photonimage` runs corpus formats sequentially under `-race` to prevent runner OOM kills.
+- **Root cause:** gen-update-manifest.py omitted windows/arm64, jsonv1_ref_test used encoding/json instead of jsstring for OrderedSections, and parallel corpus execution exhausted runner memory and 2s stall budgets under -race
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `0fe3a7afcb` (2026-12-25)
+- **Tests:** `ai/ordered_sections_order_test.go::TestOrderedSectionsPreservesLoneSurrogateValueAndMatchesV1`, `internal/codingagent/selfupdate_test.go::TestUpdateManifestScriptNamesTheWindowsArchive`
+- **Release note:** Release & Nightly checks: `update.json` generation includes `windows/arm64` release artifacts, `OrderedSections` differential fuzzing aligns lone UTF-16 surrogate decoding with Pi parity, `TestBenchSlice14Exact` avoids `-race` parallel scheduler stalls, and `internal/photonimage` runs corpus formats sequentially under `-race` to prevent runner OOM kills.
+
 ### BF-0ff9f4a
 
 **A Provider object registered from an extension process ignored `refreshModelsAuth`: its network refresh…**
@@ -6377,6 +6395,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `1e8d260e95` (2026-11-25)
 - **Tests:** None recorded.
 - **Release note:** Replaced retired Mistral models `devstral-medium-latest` (default Mistral model in `DefaultModelPerProviderOrder`) and `pixtral-12b` in upstream tests with `mistral-medium-latest` and `ministral-14b-latest`.
+
+### BF-1e9cbc0
+
+**PiG Roam: shared chats no longer fall back to the owner's active project folder when a non-owner sends a turn…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: shared chats no longer fall back to the owner's active project folder when a non-owner sends a turn whose folder is missing or outside recent workspaces, and backgrounding a new run immediately after stream headers arrive no longer returns 404.
+- **Root cause:** non-owner shared turns fell through to resolveRequestCWD's currentCWD fallback, Runner.active registered asynchronously inside finishTurn, attachments trusted Content-Type and shared one FIFO cap, and install.ps1 overwrote binaries before verification
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `1e9cbc085b` (2026-12-25)
+- **Tests:** `apps/pig-roam/internal/server/shared_chats_test.go::TestNonOwnerAttachmentOmitsHostPathAndRevokeCancelsActiveRun`, `apps/pig-roam/internal/server/shared_chats_test.go::TestSharedMemberCWDOutsideRecentNeverFallsBackToOwnerCWD`, `apps/pig-roam/internal/server/shell_api_batch_test.go::TestShellBatch27BackgroundStartupRaceDeterministic`, `apps/pig-roam/internal/server/skin_extras_test.go::TestAttachmentsMimeSniffAndPrincipalFIFOIsolation`
+- **Release note:** PiG Roam: shared chats no longer fall back to the owner's active project folder when a non-owner sends a turn whose folder is missing or outside recent workspaces, and backgrounding a new run immediately after stream headers arrive no longer returns 404. Non-owner prompt text omits host paths, attachments sniff content bytes and isolate FIFO eviction, Windows installers back up both executables atomically and invoke System32 PowerShell, and revoking a member cancels their active runs.
 
 ### BF-1ea5c18
 
@@ -8645,6 +8677,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `30a10edfb2` (2026-11-13)
 - **Tests:** `chord/nextnode/workers/workers_channel_write_unix_test.go::TestAChannelTellsWhatTheOtherEndWroteBeforeItClosedWhenASendFailedMeanwhile`
 - **Release note:** chord: a message sent to a worker that had just ended no longer discards what the worker wrote before it ended. The failed write closed the connection under its reader, so messages not yet told (a `fatal` report with the worker's reason) were dropped. As Node's `send`, a failed write now only tells its sender; the reader ends the channel after it told what the worker wrote.
+
+### BF-30a6334
+
+**Native extension SDKs: Go, Python, Rust, and Lisp packed cells use bounded non-blocking per-member backlogs…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Native extension SDKs: Go, Python, Rust, and Lisp packed cells use bounded non-blocking per-member backlogs so one stalled extension no longer blocks the shared reader thread or starves sibling `ping` heartbeats, Lisp handles `ping` directly on the reader thread and guards `EPIPE` on stderr, Rust enables write timeouts on Windows, and the Python packed runner exits with `os._exit(1)` on error.
+- **Root cause:** fixed 32-frame per-member channels/queues blocked the single shared packed-cell reader thread when one member stalled, and Lisp queued ping into the stalled member inbox
+- **User impact:** An operation failed or was rejected
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `30a6334743` (2026-12-25)
+- **Tests:** `extensions/sdk-py/tests/test_packed_cell_backlog.py`, `extensions/sdk/packed_cell_test.go::TestPackedCellStalledMemberDoesNotBlockSiblingOrPing`
+- **Release note:** Native extension SDKs: Go, Python, Rust, and Lisp packed cells use bounded non-blocking per-member backlogs so one stalled extension no longer blocks the shared reader thread or starves sibling `ping` heartbeats, Lisp handles `ping` directly on the reader thread and guards `EPIPE` on stderr, Rust enables write timeouts on Windows, and the Python packed runner exits with `os._exit(1)` on error.
 
 ### BF-30bc09c
 
@@ -34316,6 +34362,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `dc003a9b7f` (2026-10-21)
 - **Tests:** `ai/assistant_retry_test.go::TestIsRetryableAssistantErrorClassification`, `ai/openai_responses_chatgpt_upstream_test.go::TestOpenAIResponsesChatGPTUsageLimitUpstream`, `coding/cli/model_fallback_test.go::TestBuildModelParsesMaxThinkingSuffix`, `coding/cli/model_fallback_test.go::TestResolveModel_ExactCatalog_NoWarning`, `internal/codingagent/interactive_post_login_discovery_test.go::TestPostLoginModelSelectionRules`
 - **Release note:** Sign in with ChatGPT: a ChatGPT Business workspace usage-limit error (`subscription_sharing_workplace_individual_usage_limit_exceeded`) is not retried, and its message tells the user to ask their workspace admin to increase the limit. Carried forward from Pi cedefc53.
+
+### BF-dc4d998
+
+**Extension runtime: Node extension workers no longer orphan when a dead host closes the Unix socket before…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Extension runtime: Node extension workers no longer orphan when a dead host closes the Unix socket before `stdin` closes while idle, queued `request` or `shutdown` frames clear `turnWait.open` so later turns do not deadlock in `Atomics.wait`, deferred timer callback exceptions no longer drop remaining callbacks, and terminal `write` handoff checks active ownership.
+- **Root cause:** Generations.settle() destroyed stdin via this.close() before EOF on lost-host idle settlement, onEnvelope cleared turnWait.turn without clearing turnWait.open, timer-origin lacked per-callback isolation, and terminal_handoff write skipped h.isOwner
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `dc4d998842` (2026-12-25)
+- **Tests:** `chord/sync/sync_test.go::TestFlushScheduler`, `coding/extension/host/subprocess/node_host_lost_test.go::TestNodeProcessEndsWithAHostThatDiedWhenIdle`, `coding/extension/host/subprocess/runtime_node_loop_turn_test.go::TestNodeTurnWaitOpenClearedOnRequestOrShutdown`, `coding/extension/host/subprocess/terminal_handoff_test.go::TestUICustomTerminalHandoffBridge`, `coding/extension/host/subprocess/timer_defer_test.go::TestTimerDeferExceptionDoesNotDropSubsequentCallbacks`
+- **Release note:** Extension runtime: Node extension workers no longer orphan when a dead host closes the Unix socket before `stdin` closes while idle, queued `request` or `shutdown` frames clear `turnWait.open` so later turns do not deadlock in `Atomics.wait`, deferred timer callback exceptions no longer drop remaining callbacks, and terminal `write` handoff checks active ownership.
 
 ### BF-dc53412
 

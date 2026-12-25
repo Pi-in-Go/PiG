@@ -11,6 +11,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"testing"
@@ -62,7 +63,6 @@ func tiffSHA256(b []byte) string {
 // testdata/photon-tiffdecode-corpus.tsv is what testdata/tiffdecode_oracle.mjs printed for the files under both Photon 0.3.3 and
 // photon-node 0.3.4 (image 0.24.9 over tiff 0.9.1); PHOTON_TIFF_CORPUS_DIR=dir writes the files of the corpus to dir for the script.
 func TestDecodeTIFFMatchesPhoton(t *testing.T) {
-	t.Parallel()
 	corpus := tiffCorpus()
 
 	if dir := os.Getenv("PHOTON_TIFF_CORPUS_DIR"); dir != "" {
@@ -86,44 +86,55 @@ func TestDecodeTIFFMatchesPhoton(t *testing.T) {
 		}
 	}
 	names := map[string]bool{}
-	for _, c := range corpus {
+	for i := range corpus {
+		c := corpus[i]
+		corpus[i] = tiffCase{}
 		names[c.name] = true
 		row, ok := rows[c.name]
 		if !ok {
 			report("%s: not in the table of Photon's results", c.name)
 			continue
 		}
-		data := c.bytes()
-		if row.length != len(data) || row.inputHash != tiffSHA256(data) {
-			report("%s: the generated input is not the one the table was made from (length %d, table %d)", c.name, len(data), row.length)
-			continue
-		}
-
-		decodedImage, err := Decode(data)
-		if row.width == "error" {
-			failed++
-			if err == nil {
-				report("%s: Photon throws, Decode gives a %v image", c.name, decodedImage.Bounds().Size())
+		func() {
+			if c.build != nil {
+				lazyCorpusMu.Lock()
+				defer lazyCorpusMu.Unlock()
 			}
-			continue
-		}
-		decoded++
-		if err != nil {
-			report("%s: Photon decodes %sx%s, Decode fails: %v", c.name, row.width, row.height, err)
-			continue
-		}
-		nrgba, isNRGBA := decodedImage.(*image.NRGBA)
-		if !isNRGBA {
-			report("%s: Decode gives a %T, not the NRGBA of DecodeTIFF", c.name, decodedImage)
-			continue
-		}
-		size := nrgba.Rect.Size()
-		if got := fmt.Sprintf("%dx%d", size.X, size.Y); got != row.width+"x"+row.height {
-			report("%s: size %s, Photon %sx%s", c.name, got, row.width, row.height)
-			continue
-		}
-		if got := tiffSHA256(nrgba.Pix); got != row.pixels {
-			report("%s: %dx%d pixels differ from Photon's", c.name, size.X, size.Y)
+			data := c.bytes()
+			if row.length != len(data) || row.inputHash != tiffSHA256(data) {
+				report("%s: the generated input is not the one the table was made from (length %d, table %d)", c.name, len(data), row.length)
+				return
+			}
+
+			decodedImage, err := Decode(data)
+			if row.width == "error" {
+				failed++
+				if err == nil {
+					report("%s: Photon throws, Decode gives a %v image", c.name, decodedImage.Bounds().Size())
+				}
+				return
+			}
+			decoded++
+			if err != nil {
+				report("%s: Photon decodes %sx%s, Decode fails: %v", c.name, row.width, row.height, err)
+				return
+			}
+			nrgba, isNRGBA := decodedImage.(*image.NRGBA)
+			if !isNRGBA {
+				report("%s: Decode gives a %T, not the NRGBA of DecodeTIFF", c.name, decodedImage)
+				return
+			}
+			size := nrgba.Rect.Size()
+			if got := fmt.Sprintf("%dx%d", size.X, size.Y); got != row.width+"x"+row.height {
+				report("%s: size %s, Photon %sx%s", c.name, got, row.width, row.height)
+				return
+			}
+			if got := tiffSHA256(nrgba.Pix); got != row.pixels {
+				report("%s: %dx%d pixels differ from Photon's", c.name, size.X, size.Y)
+			}
+		}()
+		if c.build != nil {
+			debug.FreeOSMemory()
 		}
 	}
 	for name := range rows {

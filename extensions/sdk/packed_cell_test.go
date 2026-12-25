@@ -288,3 +288,79 @@ func TestPackedCellMemberAndTransportFailure(t *testing.T) {
 	}
 	expectEOF(t, host)
 }
+
+func TestPackedCellStalledMemberDoesNotBlockSiblingOrPing(t *testing.T) {
+	path, accepted := listenForReport(t)
+	stalled := packedTestMember(t, "pig-cell:1:1:"+path)
+	host := <-accepted
+	defer func() { _ = host.Close() }()
+	sibling := packedTestMember(t, "pig-cell:2:1:"+path)
+
+	const burst = 64 // exceeds the 16-slot incoming channel and old 32-frame stall point
+	for i := range burst {
+		writePackedFrame(t, host, 1, fmt.Sprintf(`{"type":"notify","notify":{"method":"burst","args":{"i":%d}}}`, i))
+	}
+
+	writePackedFrame(t, host, cellPing|2, `{"type":"ping","ping":{"nonce":"alive"}}`)
+	if route, env := readPackedFrame(t, host); route != 2 || env.Pong == nil || env.Pong.Nonce != "alive" {
+		t.Fatalf("stalled member starved sibling pong: route=%d env=%+v", route, env)
+	}
+
+	writePackedFrame(t, host, 2, `{"type":"notify","notify":{"method":"sibling","args":{"ok":true}}}`)
+	select {
+	case env := <-sibling.conn.incoming:
+		if env.Notify == nil || env.Notify.Method != "sibling" {
+			t.Fatalf("unexpected sibling frame: %+v", env)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("stalled member blocked sibling frame delivery")
+	}
+
+	for i := range burst {
+		select {
+		case env := <-stalled.conn.incoming:
+			if env.Notify == nil || env.Notify.Method != "burst" {
+				t.Fatalf("frame %d = %+v", i, env)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out draining stalled member frame %d", i)
+		}
+	}
+}
+
+func TestPackedCellBacklogOverflowClosesOnlyStalledMember(t *testing.T) {
+	path, accepted := listenForReport(t)
+	stalled := packedTestMember(t, "pig-cell:1:1:"+path)
+	host := <-accepted
+	defer func() { _ = host.Close() }()
+	sibling := packedTestMember(t, "pig-cell:2:1:"+path)
+
+	go func() {
+		for i := range cap(stalled.conn.incoming) + maxCellBacklogFrames + 1 {
+			writePackedFrame(t, host, 1, fmt.Sprintf(`{"type":"notify","notify":{"method":"flood","args":{"i":%d}}}`, i))
+		}
+	}()
+
+	if route, _ := readPackedFrame(t, host); route != cellEOF|1 {
+		t.Fatalf("overflow closed route %d, want %d", route, cellEOF|1)
+	}
+	select {
+	case <-stalled.conn.done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stalled member did not close after backlog overflow")
+	}
+
+	writePackedFrame(t, host, cellPing|2, `{"type":"ping","ping":{"nonce":"healthy"}}`)
+	if route, env := readPackedFrame(t, host); route != 2 || env.Pong == nil || env.Pong.Nonce != "healthy" {
+		t.Fatalf("sibling ping failed after peer overflow: route=%d env=%+v", route, env)
+	}
+	writePackedFrame(t, host, 2, `{"type":"notify","notify":{"method":"after"}}`)
+	select {
+	case env := <-sibling.conn.incoming:
+		if env.Notify == nil || env.Notify.Method != "after" {
+			t.Fatalf("unexpected sibling frame: %+v", env)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("sibling did not receive frame after peer overflow")
+	}
+}

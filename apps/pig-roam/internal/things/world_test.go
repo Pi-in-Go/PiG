@@ -2,6 +2,7 @@ package things
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -231,6 +232,25 @@ func TestWorldEndToEnd(t *testing.T) {
 	}
 	if spent2, err := w.SpendInvite(guestLink, made.Person); err != nil || spent2 != "lost" {
 		t.Fatalf("second spend = %q, %v", spent2, err)
+	}
+
+	// IsMultiUseInvite is safe concurrently with RedeemInvite.
+	multiLink, err := w.CreateInvite(owner, InviteArgs{Workspace: other, Role: "member", Several: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			_ = w.IsMultiUseInvite(multiLink)
+			_, _ = w.RedeemInvite(multiLink, "", fmt.Sprintf("Guest%d", idx))
+		}(i)
+	}
+	wg.Wait()
+	if !w.IsMultiUseInvite(multiLink) {
+		t.Fatal("expected multi-use invite to report true")
 	}
 
 	// Cleanup: automated source retirement removes source rows, managed groups, and orphan persons.

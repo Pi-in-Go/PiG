@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -351,4 +352,148 @@ func TestAChatOfTwoProjectsIsSentToByMembersOfBoth(t *testing.T) {
 	if code, _ := b.as(b.member, http.MethodPost, "/api/chat/stream", b.message("two")); code != http.StatusOK {
 		t.Errorf("a member of both sends: %d", code)
 	}
+}
+
+func TestSharedMemberCWDOutsideRecentNeverFallsBackToOwnerCWD(t *testing.T) {
+	b := startTogether(t)
+	ownerActiveDir, err := filepath.EvalSymlinks(b.srv.currentCWD())
+	if err != nil {
+		t.Fatal(err)
+	}
+	convCWD, err := filepath.EvalSymlinks(b.rt.DurableConversationCWD(t.Context(), b.id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if convCWD == ownerActiveDir {
+		t.Fatalf("expected distinct conversation CWD and owner active CWD, both %q", convCWD)
+	}
+	// Ensure conversation CWD is not in listRecentWorkspaces.
+	_, _ = b.rt.RemoveRecentWorkspace(convCWD)
+	for _, rec := range b.srv.listRecentWorkspaces(ownerActiveDir) {
+		if rec.Path == convCWD {
+			t.Fatalf("expected %q to be outside listRecentWorkspaces", convCWD)
+		}
+	}
+
+	code, body := b.as(b.member, http.MethodPost, "/api/chat/stream", map[string]any{
+		"prompt":                "outside-recent",
+		"durableConversationId": b.id,
+		"cwd":                   ownerActiveDir,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("member send = %d %v", code, body)
+	}
+	rawPWD, err := os.ReadFile(filepath.Join(b.logs, "outside-recent.pwd"))
+	if err != nil {
+		t.Fatalf("read pwd: %v", err)
+	}
+	gotPWD, err := filepath.EvalSymlinks(strings.TrimSpace(string(rawPWD)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPWD == ownerActiveDir {
+		t.Fatalf("member run fell back to owner active CWD %q", ownerActiveDir)
+	}
+	if gotPWD != convCWD {
+		t.Fatalf("member run CWD = %q, want %q", gotPWD, convCWD)
+	}
+}
+
+func TestSharedMemberMissingOrInvalidCWDRejected(t *testing.T) {
+	b := startTogether(t)
+	// Case 1: conversation's CWD directory no longer exists on disk.
+	goneDir := b.people.folder("gone-project")
+	goneConv, err := b.rt.CreateDurableConversation(t.Context(), "Gone", goneDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj := b.people.project("Gone", goneDir)
+	invite := fmt.Sprintf(`{"workspace":%q,"action":"putIn","party":{"kind":"person","person":%q}}`, proj.ID, b.mia)
+	b.people.mustChange(http.MethodPost, "/api/things/people", invite)
+	if err := os.RemoveAll(goneDir); err != nil {
+		t.Fatal(err)
+	}
+
+	code, body := b.as(b.member, http.MethodPost, "/api/chat/stream", map[string]any{
+		"prompt":                "missing-cwd",
+		"durableConversationId": goneConv.ID,
+	})
+	if code != http.StatusConflict && code != http.StatusForbidden {
+		t.Fatalf("expected 409/403 when shared conversation CWD is missing, got %d %v", code, body)
+	}
+	if b.started("missing-cwd") {
+		t.Fatalf("agent ran despite missing shared conversation CWD")
+	}
+
+	// Case 2: validateSharedTurnCWD rejects empty, relative, traversal, and missing paths.
+	for _, bad := range []string{"", "relative/dir", filepath.Join(t.TempDir(), "..", "escape"), filepath.Join(t.TempDir(), "nonexistent")} {
+		if _, err := validateSharedTurnCWD(bad); err == nil {
+			t.Errorf("validateSharedTurnCWD(%q) succeeded, want error", bad)
+		}
+	}
+}
+
+func TestNonOwnerAttachmentOmitsHostPathAndRevokeCancelsActiveRun(t *testing.T) {
+	b := startTogether(t)
+	// Member stays in another project so takeOut does not revoke their sign-in, only this project.
+	other := b.people.project("Elsewhere", b.people.folder("elsewhere"))
+	b.people.mustChange(http.MethodPost, "/api/things/people", fmt.Sprintf(`{"workspace":%q,"action":"putIn","party":{"kind":"person","person":%q}}`, other.ID, b.mia))
+
+	// Upload a real PNG as member (with spoofed non-image header to also verify sniffing).
+	pngPayload := "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+	upload := "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"../../secret/snap.png\"\r\nContent-Type: text/plain\r\n\r\n" + pngPayload + "\r\n--x--\r\n"
+	rec := b.people.record(http.MethodPost, "/api/attachments", b.member, upload, "multipart/form-data; boundary=x")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("member upload = %d %s", rec.Code, rec.Body.String())
+	}
+	var att AttachmentReceipt
+	if err := json.Unmarshal(rec.Body.Bytes(), &att); err != nil {
+		t.Fatal(err)
+	}
+	if att.Path != "" || att.Mime != "image/png" {
+		t.Fatalf("member receipt leaked path or failed sniff: %+v", att)
+	}
+
+	code, body := b.as(b.member, http.MethodPost, "/api/chat/stream", map[string]any{
+		"prompt":                "look-at-snap",
+		"durableConversationId": b.id,
+		"attachments":           []map[string]any{{"id": att.ID, "name": att.Name, "mime": att.Mime}},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("member send with attachment = %d %v", code, body)
+	}
+	entries := b.entries()
+	if len(entries) == 0 || !strings.Contains(entries[0].Text, "[Attachment: snap.png]") || strings.Contains(entries[0].Text, "attachments/") {
+		t.Fatalf("saved prompt leaked host path or omitted safe display name: %+v", entries)
+	}
+	argsFiles, err := filepath.Glob(filepath.Join(b.logs, "*.args"))
+	if err != nil || len(argsFiles) == 0 {
+		t.Fatalf("expected harness args log, err=%v files=%v", err, argsFiles)
+	}
+	foundImageArg := false
+	var allArgs []string
+	for _, f := range argsFiles {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		allArgs = append(allArgs, string(raw))
+		if strings.Contains(string(raw), "@") && strings.Contains(string(raw), "snap.png") {
+			foundImageArg = true
+			break
+		}
+	}
+	if !foundImageArg {
+		t.Fatalf("harness did not receive internal image FileArg: %v", allArgs)
+	}
+
+	// Start a held run as the member, then take them out of this project: their active run must cancel immediately.
+	resp, cancel := b.open(http.MethodPost, "/api/chat/stream", b.member, `{"prompt":"held-member","durableConversationId":`+fmt.Sprintf("%q", b.id)+`}`)
+	defer func() { cancel(); _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("member held stream = %d", resp.StatusCode)
+	}
+	b.until("member held run started", func() bool { return b.started("held-member") })
+	b.people.takeOut(b.project.ID, b.mia)
+	b.until("revoked member active run cancelled", func() bool { return b.live().RunID == "" })
 }

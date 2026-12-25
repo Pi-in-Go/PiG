@@ -16,7 +16,6 @@ import (
 // TestDecodeBMPMatchesPhoton compares Decode with Photon on the corpus of bmpdecode_corpus_test.go (image 0.24.9's BMP decoder; see
 // comparePhotonCorpus).
 func TestDecodeBMPMatchesPhoton(t *testing.T) {
-	t.Parallel()
 	comparePhotonCorpus(t, "bmp", ".bmp", bmpCorpus())
 }
 
@@ -43,7 +42,6 @@ func bmpClaimedPixels(data []byte) uint64 {
 // given to Go's decoder (it allocates its image from the header before it reads a pixel, which takes gigabytes), and Photon refuses all of
 // them.
 func TestGoBMPDecoderDiffersFromPhoton(t *testing.T) {
-	t.Parallel()
 	exhaustive := !testing.Short() && os.Getenv("PIG_PHOTON_EXHAUSTIVE") == "1"
 	rows := readPhotonTable(t, "bmp")
 	var total, skipped, accepts, refuses, pixels int

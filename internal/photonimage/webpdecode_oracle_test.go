@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"testing"
@@ -61,7 +62,6 @@ func webpSHA256(b []byte) string {
 // testdata/photon-webpdecode-corpus.tsv is what testdata/webpdecode_oracle.mjs printed for the files under both Photon 0.3.3 and
 // photon-node 0.3.4 (image 0.24.9); PHOTON_WEBP_CORPUS_DIR=dir writes the files of the corpus to dir for the script.
 func TestDecodeWebPMatchesPhoton(t *testing.T) {
-	t.Parallel()
 	corpus := webpCorpus()
 
 	if dir := os.Getenv("PHOTON_WEBP_CORPUS_DIR"); dir != "" {
@@ -84,7 +84,11 @@ func TestDecodeWebPMatchesPhoton(t *testing.T) {
 			t.Errorf(format, args...)
 		}
 	}
-	for _, c := range corpus {
+	names := make(map[string]bool, len(corpus))
+	for i := range corpus {
+		c := corpus[i]
+		corpus[i] = webpCase{}
+		names[c.name] = true
 		row, ok := rows[c.name]
 		if !ok {
 			report("%s: not in the table of Photon's results", c.name)
@@ -95,37 +99,39 @@ func TestDecodeWebPMatchesPhoton(t *testing.T) {
 			continue
 		}
 
-		img, err := DecodeWebP(c.data)
-		if row.width == "error" {
-			failed++
-			if err == nil {
-				report("%s: Photon throws, DecodeWebP gives a %v image", c.name, img.Rect.Size())
+		func() {
+			if c.name == "vp8l-constant-16384x16384" {
+				lazyCorpusMu.Lock()
+				defer lazyCorpusMu.Unlock()
 			}
-			continue
-		}
-		decoded++
-		if err != nil {
-			report("%s: Photon decodes %sx%s, DecodeWebP fails: %v", c.name, row.width, row.height, err)
-			continue
-		}
-		size := img.Rect.Size()
-		if got := fmt.Sprintf("%dx%d", size.X, size.Y); got != row.width+"x"+row.height {
-			report("%s: size %s, Photon %sx%s", c.name, got, row.width, row.height)
-			continue
-		}
-		if got := webpSHA256(img.Pix); got != row.pixels {
-			report("%s: %dx%d pixels differ from Photon's", c.name, size.X, size.Y)
+			img, err := DecodeWebP(c.data)
+			if row.width == "error" {
+				failed++
+				if err == nil {
+					report("%s: Photon throws, DecodeWebP gives a %v image", c.name, img.Rect.Size())
+				}
+				return
+			}
+			decoded++
+			if err != nil {
+				report("%s: Photon decodes %sx%s, DecodeWebP fails: %v", c.name, row.width, row.height, err)
+				return
+			}
+			size := img.Rect.Size()
+			if got := fmt.Sprintf("%dx%d", size.X, size.Y); got != row.width+"x"+row.height {
+				report("%s: size %s, Photon %sx%s", c.name, got, row.width, row.height)
+				return
+			}
+			if got := webpSHA256(img.Pix); got != row.pixels {
+				report("%s: %dx%d pixels differ from Photon's", c.name, size.X, size.Y)
+			}
+		}()
+		if c.name == "vp8l-constant-16384x16384" {
+			debug.FreeOSMemory()
 		}
 	}
 	for name := range rows {
-		found := false
-		for _, c := range corpus {
-			if c.name == name {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if !names[name] {
 			report("%s: in the table but not in the corpus", name)
 		}
 	}

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"os"
 	"os/exec"
@@ -17,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,10 +51,12 @@ type WorktreeInfo struct {
 }
 
 type skinExtrasState struct {
-	mu          sync.Mutex
-	attachments map[string]AttachmentReceipt
-	attachOrder []string
-	shellSem    chan struct{}
+	mu            sync.Mutex
+	attachments   map[string]AttachmentReceipt
+	attachOwners  map[string]string
+	attachOrder   []string
+	attachBuckets map[string][]string
+	shellSem      chan struct{}
 }
 
 func (s *Server) cleanAttachmentsAtStart() {
@@ -66,8 +68,10 @@ func (s *Server) cleanAttachmentsAtStart() {
 func (s *Server) ensureSkinExtras() *skinExtrasState {
 	s.extrasOnce.Do(func() {
 		s.extras = &skinExtrasState{
-			attachments: make(map[string]AttachmentReceipt),
-			shellSem:    make(chan struct{}, maxConcurrentShells),
+			attachments:   make(map[string]AttachmentReceipt),
+			attachOwners:  make(map[string]string),
+			attachBuckets: make(map[string][]string),
+			shellSem:      make(chan struct{}, maxConcurrentShells),
 		}
 	})
 	return s.extras
@@ -713,6 +717,7 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 	// An owner lists them all. Whoever else may send somewhere adds files to what they send, and is not told where on
 	// this computer they are.
 	owner, _, status, msg := s.callerCanSend(r)
+	bucketKey := "owner"
 	if !owner {
 		caller, _, known := s.callerForRequest(r)
 		if status == http.StatusUnauthorized || !known {
@@ -723,6 +728,7 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusForbidden, msg)
 			return
 		}
+		bucketKey = "person:" + caller.Person
 	}
 	ex := s.ensureSkinExtras()
 	switch r.Method {
@@ -766,7 +772,6 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 		}
 		defer func() { _ = f.Close() }()
 		filename := filepath.Base(strings.TrimSpace(hdr.Filename))
-		mimeType := strings.TrimSpace(hdr.Header.Get("Content-Type"))
 		data, err := io.ReadAll(io.LimitReader(f, maxAttachmentBytes+1))
 		if err != nil {
 			writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -783,13 +788,7 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 		if filename == "" || filename == "." || filename == "/" {
 			filename = "attachment.bin"
 		}
-		if mimeType == "" || mimeType == "application/octet-stream" {
-			if extType := mime.TypeByExtension(filepath.Ext(filename)); extType != "" {
-				mimeType = extType
-			} else {
-				mimeType = http.DetectContentType(data)
-			}
-		}
+		mimeType := http.DetectContentType(data)
 		var randBuf [8]byte
 		_, _ = rand.Read(randBuf[:])
 		id := "att-" + hex.EncodeToString(randBuf[:])
@@ -819,14 +818,18 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 		}
 		ex.mu.Lock()
 		ex.attachments[id] = rec
+		ex.attachOwners[id] = bucketKey
 		ex.attachOrder = append(ex.attachOrder, id)
-		for len(ex.attachOrder) > maxAttachmentFiles {
-			oldID := ex.attachOrder[0]
-			ex.attachOrder = ex.attachOrder[1:]
+		ex.attachBuckets[bucketKey] = append(ex.attachBuckets[bucketKey], id)
+		for len(ex.attachBuckets[bucketKey]) > maxAttachmentFiles {
+			oldID := ex.attachBuckets[bucketKey][0]
+			ex.attachBuckets[bucketKey] = ex.attachBuckets[bucketKey][1:]
 			if oldRec, ok := ex.attachments[oldID]; ok {
 				_ = os.Remove(oldRec.Path)
 				delete(ex.attachments, oldID)
 			}
+			delete(ex.attachOwners, oldID)
+			ex.attachOrder = slices.DeleteFunc(ex.attachOrder, func(each string) bool { return each == oldID })
 		}
 		ex.mu.Unlock()
 		if !owner {
