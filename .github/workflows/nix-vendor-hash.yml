@@ -18,6 +18,7 @@ on:
       - 'go.work.sum'
       - '.go-version'
       - '**/*.go'
+      - '!apps/**'
       - '!automation/**'
       - '!test/**'
       - '!**/*_test.go'

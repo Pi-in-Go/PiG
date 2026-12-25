@@ -53,9 +53,17 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]]
           tag="refs/tags/${TAG_PREFIX}${VERSION}"
           [[ "$GITHUB_REF" == "$tag" || ( "$GITHUB_REF" == refs/heads/main && "$DRAFT" == false ) ]]
+          server_ver=$(sed -nE 's/^[[:space:]]*Version = "([^"]+)"$/\1/p' apps/pig-roam/internal/server/server.go)
+          runtime_ver=$(sed -nE 's/^[[:space:]]*ver = "([^"]+)"$/\1/p' apps/pig-roam/internal/runtime/runtime.go)
+          makefile_ver=$(sed -nE 's/^MOBILE_VERSION \?= ([^[:space:]]+)$/\1/p' apps/pig-roam/Makefile)
+          test -n "$server_ver" && test "$server_ver" = "$VERSION"
+          test -n "$runtime_ver" && test "$runtime_ver" = "$VERSION"
+          test -n "$makefile_ver" && test "$makefile_ver" = "$VERSION"
           mkdir out
           archive="out/pig-roam-$VERSION-source.tar.gz"
           git archive --format=tar.gz --prefix="pig-roam-$VERSION-source/" -o "$archive" "$GITHUB_SHA:apps/pig-roam"
+          git show "$GITHUB_SHA:apps/pig-roam/install.sh" > out/install.sh
+          git show "$GITHUB_SHA:apps/pig-roam/install.ps1" > out/install.ps1
           python3 apps/pig-roam/automation/release/candidate.py package "$VERSION" source
           echo "digest=$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
