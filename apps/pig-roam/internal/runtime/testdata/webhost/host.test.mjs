@@ -819,13 +819,20 @@ test("a message whose answer fails was sent: it does not come back, and the mess
   assert.deepEqual([w.state().activeRunId, w.state().streaming, w.state().messages.length, answers[0].error], ["r2", true, 4, "400 no"]);
 });
 
-test("a message the server refuses comes back to its sender", async () => {
+test("a message the server refuses comes back to its sender without leaving a phantom turn", async () => {
   const w = openSession();
   const refused = assert.rejects(w.shell.sendPrompt("one", { rejectOnFailure: true }), /409/);
   await settle();
   w.open("/api/chat/stream")[0].json({ error: "could not save prompt to conversation" }, 409);
   await refused;
   assert.equal(w.state().streaming, false);
+  assert.deepEqual(w.state().messages, []);
+  // Retrying after refusal produces a single turn, never a duplicate.
+  void w.shell.sendPrompt("one", { rejectOnFailure: true });
+  const run = await runWith(w, [{ type: "text_delta", text: "ok" }, { type: "done" }]);
+  run.end();
+  await settle(2);
+  assert.deepEqual(w.state().messages.map((m) => [m.role, m.content]), [["user", "one"], ["assistant", "ok"]]);
 });
 
 test("a broken connection to a session file's run is joined again, and what it said stays when the run is over", async () => {
@@ -929,5 +936,260 @@ test("an invite's link says when only this computer opens it, and takes an addre
     address.oninput();
     assert.match(link.value, /^http:\/\/(localhost|127\.0\.0\.1)/, bad);
     assert.equal(warning.hidden, false);
+  }
+});
+
+test("a superseded run draining after switching to another live chat never bleeds into active state", async () => {
+  const w = createWorld({
+    routes: {
+      "/api/durable/conversations": { conversations: [{ id: "a", title: "A" }, { id: "b", title: "B" }] },
+      "/api/durable/conversations/b/entries": {
+        entries: [{ id: "mb", role: "user", text: "from b" }],
+        live: { runId: "rB", entryId: "mb", queued: [], returned: 0, rev: 1 },
+      },
+    },
+  });
+  w.shell.setState({ activeSessionId: "a", activeDurableId: "a" });
+  void w.shell.sendPrompt("from a");
+  const reqA = w.open("/api/chat/stream")[0];
+  let ctrlA;
+  reqA.respond(new Response(new ReadableStream({ start(c) { ctrlA = c; } }), { status: 200, headers: { "X-Pig-Roam-Run-ID": "rA" } }));
+  await settle();
+
+  // Switch to chat B which joins its own live run rB (so live !== mineA).
+  await w.shell.selectDurableConversation("b");
+  await settle(2);
+  assert.equal(w.state().activeRunId, "rB");
+
+  // Late frames / completion draining from superseded runA must not mutate chat B's state or messages.
+  ctrlA.enqueue(encoder.encode('data: {"type":"notice","text":"bleed from a"}\n\n'));
+  ctrlA.enqueue(encoder.encode('data: {"type":"todos_update","todos":[{"id":"t-a"}]}\n\n'));
+  ctrlA.enqueue(encoder.encode('data: {"type":"context_usage","contextUsage":{"used":9,"window":10}}\n\n'));
+  ctrlA.enqueue(encoder.encode('data: {"type":"message_end","tokens":{"input":99},"contextUsage":{"used":9,"window":10}}\n\n'));
+  ctrlA.close();
+  await settle(3);
+
+  const s = w.state();
+  assert.deepEqual(s.messages.map((m) => m.content), ["from b", ""]);
+  assert.deepEqual([s.todos, s.contextUsage, s.sessionTokens, s.telemetry], [undefined, undefined, undefined, undefined]);
+  assert.deepEqual([s.activeRunId, s.streaming], ["rB", true]);
+  const runB = answerRun(w);
+  runB.end();
+  await settle(2);
+  w.shell.setState({ activeDurableId: null, activeSessionId: null });
+});
+
+test("refreshPersonal ignores stale canSend and isOwner when the active conversation changed", async () => {
+  const w = createWorld({
+    routes: {
+      "/api/preferences": { version: 1 },
+      "/api/durable/conversations": { conversations: [{ id: "a", title: "A" }, { id: "b", title: "B" }] },
+      "/api/durable/conversations/b/entries": { entries: [], canSend: true },
+      "/api/fleet": {}, "/api/sessions": {}, "/api/models": {}, "/api/providers": {}, "/api/runtime": {},
+      "/api/workspace/files": {}, "/api/workspace/prompt-sources": {}, "/api/workspace/diff": {},
+      "/api/mcp/servers": {}, "/api/skills": {}, "/api/runs": {}, "/api/system/resources": {},
+    },
+  });
+  w.shell.setState({ activeDurableId: "a", activeSessionId: "a", isOwner: true, canSend: true });
+  const refreshing = w.shell.refreshData();
+  await settle();
+  const [stalePerms] = w.open("/api/session/permissions?conversationId=a");
+  assert.ok(stalePerms, "expected permissions request for conversation a");
+
+  await w.shell.selectDurableConversation("b");
+  await settle(2);
+  assert.equal(w.state().activeDurableId, "b");
+  assert.equal(w.state().canSend, true);
+
+  stalePerms.json({ canSend: false, isOwner: false });
+  await refreshing;
+  await settle(2);
+  assert.equal(w.state().canSend, true);
+  assert.equal(w.state().isOwner, true);
+});
+
+test("watchChat suppresses own-run reload before /live clears runId", async () => {
+  let liveStreamController = null;
+  const w = createWorld({
+    routes: {
+      "/api/durable/conversations": { conversations: [{ id: "7", title: "Seven" }] },
+      "/api/durable/conversations/7/entries": { entries: [{ id: "1", role: "user", text: "init" }], canSend: true },
+    },
+  });
+  const reads = () => w.requests.filter((r) => r.path.endsWith("/7/entries")).length;
+  await w.shell.selectDurableConversation("7");
+  await settle(3);
+  assert.equal(reads(), 1);
+
+  const req = w.open("/7/live")[0];
+  req.respond(new Response(new ReadableStream({ start(c) { liveStreamController = c; } }), { status: 200 }));
+  const push = (payload) => liveStreamController.enqueue(encoder.encode("event: chat\ndata: " + JSON.stringify(payload) + "\n\n"));
+
+  // Own run finishes via /api/chat/stream EOF before /live clears runId: must NOT reload or wipe telemetry/tokens/todos.
+  void w.shell.sendPrompt("own");
+  const ownRun = answerRun(w);
+  await settle();
+  push({ runId: "r", queued: [], returned: 0, rev: 1 });
+  ownRun.send({ type: "todos_update", todos: [{ id: "t1" }] });
+  ownRun.send({ type: "context_usage", contextUsage: { used: 4, window: 10 } });
+  ownRun.send({ type: "message_end", tokens: { input: 10, output: 2 }, decodeMs: 15, contextUsage: { used: 4, window: 10 } });
+  ownRun.send({ type: "done" });
+  ownRun.end();
+  await settle(4);
+  assert.equal(reads(), 1, "own run ending before /live clears runId must not reload entries");
+  assert.deepEqual(w.state().todos, [{ id: "t1" }]);
+  assert.deepEqual(w.state().contextUsage, { used: 4, window: 10 });
+  assert.equal(w.state().sessionTokens?.input, 10);
+  assert.equal(w.state().telemetry?.decodeMs, 15);
+
+  liveStreamController.close();
+  w.shell.setState({ activeDurableId: null, activeSessionId: null });
+});
+
+test("watchChat transient quiet error does not suppress 403 revocation reload, and abort cancels backoff timer and listener immediately", async () => {
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  const timers = new Map();
+  let nextId = 1;
+  globalThis.setTimeout = (fn, ms) => {
+    const id = nextId++;
+    timers.set(id, { fn: () => { timers.delete(id); fn(); }, ms });
+    return id;
+  };
+  globalThis.clearTimeout = (id) => {
+    timers.delete(id);
+  };
+  try {
+    const w = createWorld({
+      routes: {
+        "/api/durable/conversations": { conversations: [{ id: "7", title: "Seven" }] },
+      },
+    });
+    const reads = () => w.requests.filter((r) => r.path.endsWith("/7/entries")).length;
+    void w.shell.selectDurableConversation("7");
+    await settle(2);
+    w.open("/7/entries")[0].json({ entries: [{ id: "1", role: "user", text: "init" }], canSend: true });
+    await settle(3);
+    assert.equal(reads(), 1);
+
+    let ctrl;
+    w.open("/7/live")[0].respond(new Response(new ReadableStream({ start(c) { ctrl = c; } }), { status: 200 }));
+    ctrl.enqueue(encoder.encode('data: {"runId":"r-other","queued":[],"returned":0,"rev":1}\n\n'));
+    await settle(3);
+    assert.equal(reads(), 2);
+    // Transient 500 on quiet /entries refresh.
+    w.open("/7/entries")[0].json({ error: "transient" }, 500);
+    await settle(3);
+
+    // Stream ends and enters backoff; fire the backoff timer -> reconnect gets 403 -> must reload!
+    ctrl.close();
+    await settle(3);
+    const backoffTimers = [...timers.values()].filter((t) => t.ms === 1000);
+    assert.equal(backoffTimers.length, 1, "got timers: " + JSON.stringify([...timers.values()].map((t) => t.ms)));
+    backoffTimers[0].fn();
+    await settle(2);
+    w.open("/7/live")[0].json({ error: "forbidden" }, 403);
+    await settle(3);
+    assert.equal(reads(), 3, "403 after transient quiet error still triggers access-revocation reload");
+    w.open("/7/entries")[0].json({ error: "forbidden" }, 403);
+    await settle(3);
+
+    // Now test aborting during backoff: open a fresh durable chat, fail /live with 500, then switch away.
+    void w.shell.selectDurableConversation("8");
+    await settle(2);
+    w.open("/8/entries")[0].json({ entries: [] });
+    await settle(3);
+    w.open("/8/live")[0].json({ error: "unavailable" }, 500);
+    await settle(3);
+    const beforeAbortTimers = [...timers.values()].filter((t) => t.ms >= 1000);
+    assert.equal(beforeAbortTimers.length, 1);
+
+    const listenerCountBefore = w.shell.subscribe(() => {});
+    // Switch away -> aborts watchChat immediately: timer is cleared!
+    w.shell.setState({ activeDurableId: null, activeSessionId: null });
+    listenerCountBefore();
+    const afterAbortTimers = [...timers.values()].filter((t) => t.ms >= 1000);
+    assert.equal(afterAbortTimers.length, 0, "backoff timer must be cleared immediately on abort");
+    assert.equal(w.requests.filter((r) => r.path.endsWith("/8/live")).length, 1);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.clearTimeout = realClearTimeout;
+  }
+});
+
+test("pluginlib tears down DOM and running instance when emptied, avoids duplicate elements on retry, and blocks non-owner /chord WS", async () => {
+  const prevLib = globalThis.pigRoamPluginLibrary;
+  const prevWS = globalThis.WebSocket;
+  const wsCalls = [];
+  globalThis.WebSocket = class MockWS {
+    constructor(url, protocols) { wsCalls.push({ url, protocols }); }
+  };
+  try {
+    const w = createWorld();
+    const libEvents = [];
+    let startOpts = null;
+    globalThis.pigRoamPluginLibrary = {
+      async start(holder, opts) {
+        startOpts = opts;
+        libEvents.push("start:" + holder.id);
+        return {
+          async sync(list) { libEvents.push("sync:" + list.map((p) => p.plugin).join(",")); },
+          place() { return () => {}; },
+          async stop() { libEvents.push("stop"); },
+        };
+      },
+    };
+
+    const libFacet = (req) => { req("react"); };
+    // 1. Fail first library.js script load, retry, and verify no duplicate <link> or <div id="pig-roam-plugins">.
+    const origConsoleError = console.error;
+    console.error = () => {};
+    try {
+      w.shell.loadPluginFacet("ext-a", "1", libFacet);
+      await settle(2);
+      const firstScript = w.document.head.querySelectorAll("script").find((s) => s.src === "/_p4/plugin-library/library.js");
+      assert.ok(firstScript);
+      firstScript.onerror();
+      await settle(3);
+      assert.equal(w.document.head.querySelectorAll("link").filter((l) => l.href === "/_p4/plugin-library/style.css").length, 1);
+
+      w.shell.loadPluginFacet("ext-a", "2", libFacet);
+      await settle(2);
+      assert.equal(w.document.head.querySelectorAll("link").filter((l) => l.href === "/_p4/plugin-library/style.css").length, 1);
+      const retryScript = w.document.head.querySelectorAll("script").find((s) => s.src === "/_p4/plugin-library/library.js");
+      retryScript.onload();
+      await settle(4);
+    } finally {
+      console.error = origConsoleError;
+    }
+
+    assert.equal(w.document.body.querySelectorAll("#pig-roam-plugins").length, 1);
+    assert.equal(libEvents[0], "start:pig-roam-plugins");
+    assert.ok(libEvents.slice(1).every((e) => e === "sync:ext-a"));
+
+    // 2. Non-owner must never open a /chord WebSocket or return true from signedIn().
+    w.shell.setState({ isOwner: false });
+    const sock = startOpts.connect();
+    assert.equal(wsCalls.length, 0);
+    assert.equal(sock.readyState, 3);
+    assert.equal(await startOpts.signedIn(), false);
+
+    // Also when isOwner is undefined, X-Pig-Roam-Access: shared makes signedIn() return false.
+    w.shell.setState({ isOwner: undefined });
+    const signedInCheck = startOpts.signedIn();
+    await settle();
+    w.open("/_p4/signed-in")[0].json({}, 200, { "X-Pig-Roam-Access": "shared" });
+    assert.equal(await signedInCheck, false);
+
+    // 3. Removing last library plugin tears down running.stop(), <link>, and <div id="pig-roam-plugins">.
+    const syncCountBeforeStop = libEvents.length;
+    await w.shell.syncWebScripts({ plugins: [] });
+    await settle(4);
+    assert.deepEqual(libEvents.slice(syncCountBeforeStop), ["stop"]);
+    assert.equal(w.document.head.querySelectorAll("link").filter((l) => l.href === "/_p4/plugin-library/style.css").length, 0);
+    assert.equal(w.document.getElementById("pig-roam-plugins"), null);
+  } finally {
+    globalThis.pigRoamPluginLibrary = prevLib;
+    globalThis.WebSocket = prevWS;
   }
 });
