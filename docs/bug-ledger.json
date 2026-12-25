@@ -3733,6 +3733,29 @@
       ]
     },
     {
+      "id": "BF-0fe3a7a",
+      "title": "Release \u0026 Nightly checks: `update.json` generation includes `windows/arm64` release artifacts…",
+      "symptom": "Release \u0026 Nightly checks: `update.json` generation includes `windows/arm64` release artifacts, `OrderedSections` differential fuzzing aligns lone UTF-16 surrogate decoding with Pi parity, `TestBenchSlice14Exact` avoids `-race` parallel scheduler stalls, and `internal/photonimage` runs corpus formats sequentially under `-race` to prevent runner OOM kills.",
+      "rootCause": "gen-update-manifest.py omitted windows/arm64, jsonv1_ref_test used encoding/json instead of jsstring for OrderedSections, and parallel corpus execution exhausted runner memory and 2s stall budgets under -race",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Release \u0026 Nightly checks: `update.json` generation includes `windows/arm64` release artifacts, `OrderedSections` differential fuzzing aligns lone UTF-16 surrogate decoding with Pi parity, `TestBenchSlice14Exact` avoids `-race` parallel scheduler stalls, and `internal/photonimage` runs corpus formats sequentially under `-race` to prevent runner OOM kills.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "0fe3a7afcb",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "ai/ordered_sections_order_test.go::TestOrderedSectionsPreservesLoneSurrogateValueAndMatchesV1",
+        "internal/codingagent/selfupdate_test.go::TestUpdateManifestScriptNamesTheWindowsArchive"
+      ]
+    },
+    {
       "id": "BF-0ff9f4a",
       "title": "A Provider object registered from an extension process ignored `refreshModelsAuth`: its network refresh…",
       "symptom": "A Provider object registered from an extension process ignored `refreshModelsAuth`: its network refresh always resolved (and so refreshed) the stored credential.",
@@ -7102,6 +7125,31 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-1e9cbc0",
+      "title": "PiG Roam: shared chats no longer fall back to the owner's active project folder when a non-owner sends a turn…",
+      "symptom": "PiG Roam: shared chats no longer fall back to the owner's active project folder when a non-owner sends a turn whose folder is missing or outside recent workspaces, and backgrounding a new run immediately after stream headers arrive no longer returns 404.",
+      "rootCause": "non-owner shared turns fell through to resolveRequestCWD's currentCWD fallback, Runner.active registered asynchronously inside finishTurn, attachments trusted Content-Type and shared one FIFO cap, and install.ps1 overwrote binaries before verification",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam: shared chats no longer fall back to the owner's active project folder when a non-owner sends a turn whose folder is missing or outside recent workspaces, and backgrounding a new run immediately after stream headers arrive no longer returns 404. Non-owner prompt text omits host paths, attachments sniff content bytes and isolate FIFO eviction, Windows installers back up both executables atomically and invoke System32 PowerShell, and revoking a member cancels their active runs.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "1e9cbc085b",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/shared_chats_test.go::TestNonOwnerAttachmentOmitsHostPathAndRevokeCancelsActiveRun",
+        "apps/pig-roam/internal/server/shared_chats_test.go::TestSharedMemberCWDOutsideRecentNeverFallsBackToOwnerCWD",
+        "apps/pig-roam/internal/server/shell_api_batch_test.go::TestShellBatch27BackgroundStartupRaceDeterministic",
+        "apps/pig-roam/internal/server/skin_extras_test.go::TestAttachmentsMimeSniffAndPrincipalFIFOIsolation"
+      ]
     },
     {
       "id": "BF-1ea5c18",
@@ -11522,6 +11570,29 @@
       ],
       "tests": [
         "chord/nextnode/workers/workers_channel_write_unix_test.go::TestAChannelTellsWhatTheOtherEndWroteBeforeItClosedWhenASendFailedMeanwhile"
+      ]
+    },
+    {
+      "id": "BF-30a6334",
+      "title": "Native extension SDKs: Go, Python, Rust, and Lisp packed cells use bounded non-blocking per-member backlogs…",
+      "symptom": "Native extension SDKs: Go, Python, Rust, and Lisp packed cells use bounded non-blocking per-member backlogs so one stalled extension no longer blocks the shared reader thread or starves sibling `ping` heartbeats, Lisp handles `ping` directly on the reader thread and guards `EPIPE` on stderr, Rust enables write timeouts on Windows, and the Python packed runner exits with `os._exit(1)` on error.",
+      "rootCause": "fixed 32-frame per-member channels/queues blocked the single shared packed-cell reader thread when one member stalled, and Lisp queued ping into the stalled member inbox",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Native extension SDKs: Go, Python, Rust, and Lisp packed cells use bounded non-blocking per-member backlogs so one stalled extension no longer blocks the shared reader thread or starves sibling `ping` heartbeats, Lisp handles `ping` directly on the reader thread and guards `EPIPE` on stderr, Rust enables write timeouts on Windows, and the Python packed runner exits with `os._exit(1)` on error.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "30a6334743",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "extensions/sdk-py/tests/test_packed_cell_backlog.py",
+        "extensions/sdk/packed_cell_test.go::TestPackedCellStalledMemberDoesNotBlockSiblingOrPing"
       ]
     },
     {
@@ -63268,6 +63339,32 @@
         "coding/cli/model_fallback_test.go::TestBuildModelParsesMaxThinkingSuffix",
         "coding/cli/model_fallback_test.go::TestResolveModel_ExactCatalog_NoWarning",
         "internal/codingagent/interactive_post_login_discovery_test.go::TestPostLoginModelSelectionRules"
+      ]
+    },
+    {
+      "id": "BF-dc4d998",
+      "title": "Extension runtime: Node extension workers no longer orphan when a dead host closes the Unix socket before…",
+      "symptom": "Extension runtime: Node extension workers no longer orphan when a dead host closes the Unix socket before `stdin` closes while idle, queued `request` or `shutdown` frames clear `turnWait.open` so later turns do not deadlock in `Atomics.wait`, deferred timer callback exceptions no longer drop remaining callbacks, and terminal `write` handoff checks active ownership.",
+      "rootCause": "Generations.settle() destroyed stdin via this.close() before EOF on lost-host idle settlement, onEnvelope cleared turnWait.turn without clearing turnWait.open, timer-origin lacked per-callback isolation, and terminal_handoff write skipped h.isOwner",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Extension runtime: Node extension workers no longer orphan when a dead host closes the Unix socket before `stdin` closes while idle, queued `request` or `shutdown` frames clear `turnWait.open` so later turns do not deadlock in `Atomics.wait`, deferred timer callback exceptions no longer drop remaining callbacks, and terminal `write` handoff checks active ownership.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "dc4d998842",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "chord/sync/sync_test.go::TestFlushScheduler",
+        "coding/extension/host/subprocess/node_host_lost_test.go::TestNodeProcessEndsWithAHostThatDiedWhenIdle",
+        "coding/extension/host/subprocess/runtime_node_loop_turn_test.go::TestNodeTurnWaitOpenClearedOnRequestOrShutdown",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestUICustomTerminalHandoffBridge",
+        "coding/extension/host/subprocess/timer_defer_test.go::TestTimerDeferExceptionDoesNotDropSubsequentCallbacks"
       ]
     },
     {
