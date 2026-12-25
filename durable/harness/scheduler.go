@@ -373,6 +373,7 @@ type TaskScheduler struct {
 	// captured while a recomputation is in flight so transient states (e.g. a parked deadline followed immediately by
 	// Resume) are not lost. Both are guarded by mu. wakeMu serializes the recomputations.
 	wakeScheduled bool
+	wakeAsOf      float64
 	pendingWakes  []Wake
 	wakeMu        sync.Mutex
 	// blockedListeners are told when blocked reasons may have changed without a commit.
@@ -4100,6 +4101,9 @@ func (s *TaskScheduler) scheduleWakeLocked() {
 	// for it and no pass would pick it up. The recomputation therefore reads the clock taken now, the earliest of the
 	// changes that share it, which no such pass reads before.
 	asOf := s.options.Now()
+	if !s.wakeScheduled || asOf > s.wakeAsOf {
+		s.wakeAsOf = asOf
+	}
 	// With OnWake every distinct wake value at a change is queued first, so a transient state while publishWake is in
 	// flight (such as a parked deadline followed immediately by Resume) is not lost either.
 	if s.options.OnWake != nil {
@@ -4124,6 +4128,7 @@ func (s *TaskScheduler) publishWake(asOf float64) {
 	s.wakeScheduled = false
 	pending := s.pendingWakes
 	s.pendingWakes = nil
+	latestAsOf := s.wakeAsOf
 	if s.sealing.Load() {
 		s.mu.Unlock()
 		// Upstream's microtask ran right after the change, before any later commit could fail the Session; the values
@@ -4153,6 +4158,9 @@ func (s *TaskScheduler) publishWake(asOf float64) {
 			s.kick()
 		}
 		return
+	}
+	if latestAsOf > asOf {
+		asOf = latestAsOf
 	}
 	wake := s.wakeAtLocked(asOf)
 	s.mu.Unlock()
