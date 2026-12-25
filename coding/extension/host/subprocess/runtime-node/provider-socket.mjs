@@ -334,8 +334,13 @@ class SocketTransport {
       envelope = parseJSON(message.frame ? Buffer.from(message.frame, 4).toString("utf8") : message.json);
       if (envelope === null) throw new Error("null cell envelope");
       if (broadcast && envelope.type === "notify" && envelope.notify?.method === "state_update") {
-        const { state_revision, members } = envelope.notify.args;
-        if (!Number.isSafeInteger(state_revision) || state_revision <= 0 || !Array.isArray(members)) throw new Error("invalid cell state publication");
+        const { state_revision, members, pages } = envelope.notify.args;
+        const pageCount = pages == null ? 0 : Array.isArray(pages) ? pages.length : -1;
+        if (!Number.isSafeInteger(state_revision) || state_revision <= 0 || !Array.isArray(members) || pageCount < 0) throw new Error("invalid cell state publication");
+        for (const m of members) {
+          const page = m?.page ?? 0;
+          if (!m || typeof m !== "object" || Array.isArray(m) || !Number.isSafeInteger(page) || page < 0 || page > pageCount) throw new Error("invalid cell state publication");
+        }
       } else if (broadcast && !shareable(envelope)) throw new Error("invalid cell broadcast");
     } catch (error) {
       // The stream has a known boundary. Reject it before another queued frame can run, without discarding a healthy sibling's replies.
