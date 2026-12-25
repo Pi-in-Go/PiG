@@ -275,6 +275,35 @@ class ImpactPlanTest(unittest.TestCase):
         )
         self.assertTrue(code_edit["run_conformance"])
 
+    def test_heavy_sharded_packages_escalate_only_non_draft_prs(self):
+        for pkg, want in [
+            ("github.com/Pi-in-Go/PiG/coding/cli", "heavy package=./coding/cli"),
+            ("./coding/cli", "heavy package=./coding/cli"),
+            ("coding/cli", "heavy package=./coding/cli"),
+            ("github.com/Pi-in-Go/PiG/test/extension-conformance", "heavy package=./test/extension-conformance"),
+            ("./test/extension-conformance", "heavy package=./test/extension-conformance"),
+            ("test/extension-conformance", "heavy package=./test/extension-conformance"),
+        ]:
+            plan = impact_plan.compute_plan(
+                event="pull_request", branch="feat/heavy", changed_files=["ai/models.go"],
+                affected_packages=["github.com/Pi-in-Go/PiG/ai", pkg],
+            )
+            self.assertTrue(plan["full"], pkg)
+            self.assertEqual(plan["full_reason"], want)
+            draft = impact_plan.compute_plan(
+                event="pull_request", branch="feat/heavy", changed_files=["ai/models.go"],
+                affected_packages=["github.com/Pi-in-Go/PiG/ai", pkg], draft=True,
+            )
+            self.assertFalse(draft["full"], pkg)
+            self.assertEqual(draft["full_reason"], "")
+
+        sub = impact_plan.compute_plan(
+            event="pull_request", branch="feat/sub", changed_files=["test/extension-conformance/sdkscenarios/h.go"],
+            affected_packages=["github.com/Pi-in-Go/PiG/test/extension-conformance/sdkscenarios"],
+        )
+        self.assertFalse(sub["full"])
+        self.assertEqual(sub["full_reason"], "")
+
 
 if __name__ == "__main__":
     unittest.main()
