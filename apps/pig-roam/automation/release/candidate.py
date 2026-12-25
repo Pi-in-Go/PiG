@@ -30,6 +30,8 @@ def sums(root, names):
 
 def assets(version, target):
     base = f'pig-roam-{version}-{target}'
+    if target == 'source':
+        return [base + '.tar.gz', 'install.sh', 'install.ps1']
     if target.startswith('windows-'):
         return [base + '.zip', base + '-setup.exe']
     names = [base + '.tar.gz']
@@ -43,6 +45,17 @@ def package(version, target):
     root.mkdir(exist_ok=True)
     names = assets(version, target)
     archive = root / names[0]
+    if target == 'source':
+        missing = [name for name in names[1:] if not (root / name).exists()]
+        if missing:
+            prefix = f'pig-roam-{version}-source/'
+            with tarfile.open(archive) as tar:
+                for name in missing:
+                    member = tar.getmember(prefix + name)
+                    data = tar.extractfile(member)
+                    if data is None:
+                        raise ValueError(f'missing {name} in {archive}')
+                    (root / name).write_bytes(data.read())
     stage = Path('stage')
     if target != 'source':
         win = target.startswith('windows-')

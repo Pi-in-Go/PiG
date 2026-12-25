@@ -84,8 +84,9 @@ type Server struct {
 	life          context.Context // done once Shutdown begins
 	endLife       context.CancelFunc
 	tunnels       portTunnels
-	updates       *updates      // nil where newer versions are not looked for
-	codeColors    chan struct{} // one place for each request coloring code
+	updates          *updates      // nil where newer versions are not looked for
+	codeColors       chan struct{} // owner places for coloring code
+	codeColorsShared chan struct{} // non-owner place for coloring code
 	startMu       sync.Mutex    // orders startRun against Shutdown
 	unusedMu      sync.Mutex
 	unused        map[net.Conn]struct{} // connected, nothing sent yet
@@ -159,8 +160,9 @@ func New(cfg Config) (*Server, error) {
 		runner:     harness.NewRunner(),
 		terminals:  newTerminalManager(defaultMaxTerminals),
 		mux:        http.NewServeMux(),
-		startedAt:  time.Now(),
-		codeColors: make(chan struct{}, 4),
+		startedAt:        time.Now(),
+		codeColors:       make(chan struct{}, 4),
+		codeColorsShared: make(chan struct{}, 1),
 	}
 	s.updates = newUpdates(cfg)
 	s.life, s.endLife = context.WithCancel(context.Background())
@@ -610,10 +612,9 @@ func (s *Server) getChordProxy() (*httputil.ReverseProxy, string) {
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		// Rewrite Chord's CSP script-src origin from the internal Chord port to the unified PiG Roam origin ('self')
-		// so browsers loading /_chord/web/* via the PiG Roam server pass CSP cleanly.
+		// and strip the internal ws://127.0.0.1:<port> from connect-src so browsers use 'self' cleanly.
 		if csp := resp.Header.Get("Content-Security-Policy"); csp != "" {
-			csp = strings.ReplaceAll(csp, targetStr+"/_chord/web/", "'self'")
-			resp.Header.Set("Content-Security-Policy", csp)
+			resp.Header.Set("Content-Security-Policy", rewriteChordProxyCSP(csp, targetStr))
 		}
 		// A browser closes a socket that accepts none of the protocols it offered. Upstream's WebSocket server accepts the
 		// first offered; the plugin host names none. Only the link's own name is ever repeated: the other one is a sign-in.
@@ -635,6 +636,14 @@ func (s *Server) getChordProxy() (*httputil.ReverseProxy, string) {
 	s.proxyURL = targetStr
 	s.chordProxy = proxy
 	return proxy, targetStr
+}
+
+func rewriteChordProxyCSP(csp, targetStr string) string {
+	csp = strings.ReplaceAll(csp, targetStr+"/_chord/web/", "'self'")
+	wsTarget := strings.Replace(targetStr, "http", "ws", 1)
+	csp = strings.ReplaceAll(csp, " "+wsTarget, "")
+	csp = strings.ReplaceAll(csp, wsTarget, "")
+	return csp
 }
 
 func (s *Server) serveProxy(proxy *httputil.ReverseProxy, w http.ResponseWriter, r *http.Request) {

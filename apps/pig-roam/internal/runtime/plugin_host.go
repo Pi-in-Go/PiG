@@ -166,19 +166,33 @@ func (r *Runtime) endedBy(err error) (name, why string) {
 	return r.pluginOf(stack), "It called " + strings.TrimSpace(stack)
 }
 
-// pluginOf finds the user's plugin whose file a stack names first.
+// pluginOf finds the user's plugin whose file a stack names first, ignoring line 1 error text.
 func (r *Runtime) pluginOf(stack string) string {
-	found, at := "", -1
-	for _, p := range discoverPluginsOnDisk(r.builtinPluginsDir, r.userPluginsDir, nil, nil) {
-		for _, name := range []string{p.Name, p.Dir} {
-			for _, before := range []string{" ", "(", "/"} {
-				if i := strings.Index(stack, before+name+"/"); i >= 0 && (at < 0 || i < at) {
-					found, at = p.Name, i
+	if _, frames, hasNL := strings.Cut(stack, "\n"); hasNL {
+		stack = frames
+	} else if !strings.HasPrefix(strings.TrimSpace(stack), "at ") {
+		return ""
+	}
+	scan := func(builtinDir, userDir string) string {
+		found, at := "", -1
+		for _, p := range discoverPluginsOnDisk(builtinDir, userDir, nil, nil) {
+			for _, name := range []string{p.Name, p.Dir} {
+				if name == "" {
+					continue
+				}
+				for _, before := range []string{" ", "(", "/"} {
+					if i := strings.Index(stack, before+name+"/"); i >= 0 && (at < 0 || i < at) {
+						found, at = p.Name, i
+					}
 				}
 			}
 		}
+		return found
 	}
-	return found
+	if found := scan("", r.userPluginsDir); found != "" {
+		return found
+	}
+	return scan(r.builtinPluginsDir, "")
 }
 
 // restartPluginHost starts the plugin app again when its process ended or it never started, or when it must. The caller
@@ -241,11 +255,13 @@ func (r *Runtime) rolloutWithin(ctx context.Context, app *chordapp.App, run func
 		res, err := run(ctx)
 		done <- outcome{res, err}
 	}()
+	drained := false
 	select {
 	case o := <-done:
 		if ctx.Err() == nil {
 			return o.res, o.err
 		}
+		drained = true
 	case <-ctx.Done():
 	}
 	why := fmt.Errorf("a plugin did not finish loading within %s; the plugins' process was stopped. Remove or fix it and apply again", applyLimit)
@@ -254,7 +270,15 @@ func (r *Runtime) rolloutWithin(ctx context.Context, app *chordapp.App, run func
 	r.mu.Unlock()
 	killCtx, kill := context.WithCancel(context.Background())
 	kill()
-	_ = app.Node.Close(killCtx)
+	if app != nil && app.Node != nil {
+		_ = app.Node.Close(killCtx)
+	}
+	if !drained {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+		}
+	}
 	return plugins.RolloutResult{}, why
 }
 
@@ -306,6 +330,19 @@ func (r *Runtime) dropEndedNodeAtClose(ctx context.Context, node *plugins.NodeHo
 	for !r.applyMu.TryLock() {
 		select {
 		case <-ctx.Done():
+			// Give a winding-down Apply a brief grace window to release applyMu so
+			// dropEndedNode still clears app.Node and closePluginApp releases stores and locks.
+			grace := time.NewTimer(2 * time.Second)
+			defer grace.Stop()
+			for !r.applyMu.TryLock() {
+				select {
+				case <-grace.C:
+					return
+				case <-time.After(20 * time.Millisecond):
+				}
+			}
+			defer r.applyMu.Unlock()
+			dropEndedNode(app)
 			return
 		case <-time.After(20 * time.Millisecond):
 		}
@@ -348,14 +385,16 @@ func (r *Runtime) keepFailures(failed map[string]string, reloaded map[string]boo
 			failed[name] = msg
 		}
 	}
-	select {
-	case <-app.Node.Exited():
-		if err := app.Node.Err(); err != nil {
-			if name, why := r.endedBy(err); name != "" {
-				failed[name] = why
+	if app != nil && app.Node != nil {
+		select {
+		case <-app.Node.Exited():
+			if err := app.Node.Err(); err != nil {
+				if name, why := r.endedBy(err); name != "" {
+					failed[name] = why
+				}
 			}
+		default:
 		}
-	default:
 	}
 }
 

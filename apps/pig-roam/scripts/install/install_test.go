@@ -239,3 +239,58 @@ func TestTakesAPreReleaseWhenThereIsNoOther(t *testing.T) {
 		t.Errorf("installed %q", got)
 	}
 }
+
+func TestIgnoresDraftsAndBodyTagsAndPicksHighestSemver(t *testing.T) {
+	m := newMachine(t, "Linux", "x86_64")
+	m.release("0.10.0", "linux-amd64", "", map[string]string{
+		"pig-roam":         program("0.10.0"),
+		"pig-roam.desktop": "[Desktop Entry]\nExec=pig-roam %u\nIcon=pig-roam\n",
+		"pig-roam.png":     "png",
+	})
+	payload := `[
+  {"tag_name":"apps/pig-roam/v0.99.0","draft":true,"body":"draft release"},
+  {"tag_name":"v1.0.0","draft":false,"body":"mentions \"tag_name\":\"apps/pig-roam/v99.9.9\" in notes"},
+  {"tag_name":"apps/pig-roam/v0.2.9","draft":false},
+  {"tag_name":"apps/pig-roam/v0.10.0","draft":false,"assets":[{"tag_name":"apps/pig-roam/v88.0.0"}]},
+  {"tag_name":"apps/pig-roam/v0.3.0","draft":false}
+]`
+	m.serve("https://api.github.com/repos/Pi-in-Go/PiG/releases?per_page=100", []byte(payload))
+	if out, err := m.install(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := m.run("--version"); got != "pig-roam 0.10.0" {
+		t.Fatalf("installed %q, want pig-roam 0.10.0", got)
+	}
+}
+
+func TestDesktopEntryEscapesSpecialCharactersWithoutAwkV(t *testing.T) {
+	m := newMachine(t, "Linux", "x86_64")
+	// Include backslash, dollar sign, and percent sign in HOME to verify awk -v backslash/env pitfalls are gone.
+	specialHome := filepath.Join(t.TempDir(), `home\with$and%dir`)
+	if err := os.MkdirAll(specialHome, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m.home = specialHome
+	m.release("0.3.0", "linux-amd64", "", map[string]string{
+		"pig-roam":         program("0.3.0"),
+		"pig-roam.desktop": "[Desktop Entry]\nExec=pig-roam %u\nTryExec=pig-roam\nIcon=pig-roam\n",
+		"pig-roam.png":     "png",
+	})
+	m.releases("apps/pig-roam/v0.3.0")
+	if out, err := m.install(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	entry, err := os.ReadFile(filepath.Join(specialHome, ".local/share/applications/pig-roam.desktop"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantExec := `Exec="` + filepath.Join(specialHome, ".local/bin/pig-roam") + `" %u`
+	wantExec = strings.NewReplacer(`\`, `\\`, `$`, `\$`, `%`, `%%`).Replace(specialHome)
+	wantLine := `Exec="` + wantExec + `/.local/bin/pig-roam" %u`
+	if !strings.Contains(string(entry), wantLine) {
+		t.Fatalf("desktop entry %q does not contain %q", entry, wantLine)
+	}
+	if strings.Contains(string(entry), "TryExec=") {
+		t.Fatalf("desktop entry kept TryExec: %q", entry)
+	}
+}
