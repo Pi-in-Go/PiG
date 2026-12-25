@@ -1874,7 +1874,7 @@ func (r *Runtime) Close(ctx context.Context) error {
 		errs = append(errs, fmt.Errorf("close secrets vault: %w", err))
 	}
 	if applyRecs != nil {
-		applyRecs.Written()
+		applyRecs.Close()
 	}
 
 	if instanceFile != "" {
