@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -440,5 +441,51 @@ func TestSignInScriptKeepsTheSignInToTheAppsOwnPage(t *testing.T) {
 	}
 	if strings.Index(script, "sessionStorage.getItem") > strings.Index(script, "localStorage.setItem") {
 		t.Error("the window is signed in before it is asked whether it was")
+	}
+}
+
+func TestDynamicSignInScriptAndWorkspaceSelectionGuard(t *testing.T) {
+	var appToken atomic.Pointer[string]
+	if got := dynamicSignInScript("http://127.0.0.1:4242", &appToken); got != "" {
+		t.Fatalf("empty token produced script: %q", got)
+	}
+	tok1 := "first.token"
+	appToken.Store(&tok1)
+	if got := dynamicSignInScript("http://127.0.0.1:4242", &appToken); !strings.Contains(got, "first.token") {
+		t.Fatalf("missing initial token: %q", got)
+	}
+	tok2 := "second.token"
+	appToken.Store(&tok2)
+	got2 := dynamicSignInScript("http://127.0.0.1:4242", &appToken)
+	if !strings.Contains(got2, "second.token") || strings.Contains(got2, "first.token") {
+		t.Fatalf("dynamicSignInScript did not reflect refreshed token: %q", got2)
+	}
+
+	var calls int
+	status := http.StatusOK
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(status)
+		if status == http.StatusOK {
+			_, _ = io.WriteString(w, `{"cwd":"/tmp/validated","recent":["/tmp/validated"]}`)
+		}
+	}))
+	defer ts.Close()
+
+	detail, ok := selectDesktopWorkspace(ts.URL, &appToken, "/tmp/chosen")
+	if !ok || detail["cwd"] != "/tmp/validated" || calls != 1 {
+		t.Fatalf("valid workspace select: ok=%v detail=%v calls=%d", ok, detail, calls)
+	}
+
+	// Revoked token (401) refuses workspace event and clears stored token.
+	status = http.StatusUnauthorized
+	if _, ok := selectDesktopWorkspace(ts.URL, &appToken, "/tmp/chosen"); ok {
+		t.Fatal("expected 401 workspace select to be refused")
+	}
+	if appToken.Load() != nil {
+		t.Fatal("expected 401 workspace select to clear revoked appToken")
+	}
+	if _, ok := selectDesktopWorkspace(ts.URL, &appToken, "/tmp/chosen"); ok || calls != 2 {
+		t.Fatalf("missing token should not hit server: ok=%v calls=%d", ok, calls)
 	}
 }

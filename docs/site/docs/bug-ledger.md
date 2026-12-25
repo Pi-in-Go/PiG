@@ -578,6 +578,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-3def2a7](#bf-3def2a7) | MCP servers whose names are numbers (`"9"`, `"42"`) load and report their errors in the order Pi does: a JSON… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-3e00494](#bf-3e00494) | fix(session): a custom message entry whose content is null projects an empty list | PiG's own defect | All platforms | Unreleased |
 | [BF-3e06d84](#bf-3e06d84) | A write whose directory entry could not be flushed (an I/O error) now fails instead of reporting success; a… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-3e3f684](#bf-3e3f684) | PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend`… | PiG's own defect | All platforms | Unreleased |
 | [BF-3e50072](#bf-3e50072) | A handler of `message_start`, `message_update`, `turn_start`, `agent_start` or `agent_end` that assigns… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3e66246](#bf-3e66246) | Chord: a worker's exit is published after its link closed and after the commits its calls queued in the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3e66fd5](#bf-3e66fd5) | A failed interactive login now behaves as in Pi: the login dialog closes, the editor has focus again, and the… | PiG's own defect | All platforms | 0.8.0 |
@@ -1073,6 +1074,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-649bef3](#bf-649bef3) | Closing a `coding.Session` that built its own `DefaultResourceLoader` now shuts down its Extension Host (D19)… | PiG's own defect | Windows | 0.8.0 |
 | [BF-65411f7](#bf-65411f7) | fix(chord/next/documents): a transaction releases the line and tells its staged changes in one section, as… | PiG's own defect | All platforms | Unreleased |
 | [BF-65426f3](#bf-65426f3) | fix(rpc): pipelined set_models apply in input order, after the batch's synchronous responses | PiG's own defect | All platforms | Unreleased |
+| [BF-658cac2](#bf-658cac2) | PiG Roam prompt context loading (`AGENTS.md`, `CLAUDE.md`, `.agents/skills`) no longer traverses above the… | PiG's own defect | All platforms | Unreleased |
 | [BF-65932e6](#bf-65932e6) | fix(extensions): run a tick call after the tool_execution_end of the tool call that queued its callback… | PiG's own defect | All platforms | Unreleased |
 | [BF-65932e6-2](#bf-65932e6-2) | A notification, status or message that an extension queued with `setImmediate` or `setTimeout` from a tool… | PiG's own defect | All platforms | 0.5.2 |
 | [BF-659bbe2](#bf-659bbe2) | Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx`… | PiG's own defect | All platforms | 0.9.6 |
@@ -1356,6 +1358,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-80bb522-3](#bf-80bb522-3) | Amazon Bedrock Converse requests merge adjacent messages that have the same role | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-80c797d](#bf-80c797d) | Text that holds ill-formed UTF-8 is written with one U+FFFD for each ill-formed sequence, as Node decodes it… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8101d67](#bf-8101d67) | With the AWS client log mode for request signing on, the Bedrock signing debug log printed the signed… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-8113378](#bf-8113378) | Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate… | PiG's own defect | All platforms | Unreleased |
 | [BF-8153bc7](#bf-8153bc7) | A tool round whose results request `Handoff` no longer ends the run on the tool-calling answer: the handoff's… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-818ba64](#bf-818ba64) | fix(codingagent): mark the hangup grace as D102's | PiG's own defect | All platforms | Unreleased |
 | [BF-81e1a45](#bf-81e1a45) | Streaming a tool call's arguments allocates less per delta | PiG's own defect | All platforms | 0.7.0 |
@@ -2314,6 +2317,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-dd2727b](#bf-dd2727b) | fix(tui): the read and write cards draw Pi's fallback for a path whose extension is constructor or __proto__ | PiG's own defect | All platforms | Unreleased |
 | [BF-dd2f4cb](#bf-dd2f4cb) | The Go SDK's `EstimateTokens` counts an unpaired surrogate as one UTF-16 unit, as Pi's `estimateTokens` does… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-dd7613e](#bf-dd7613e) | Loading a packed Python cell no longer hangs when its second extension's factory makes a host call before the… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-ddb3e61](#bf-ddb3e61) | PiG Roam worker error logging, plugin host shutdown/quarantine, backup import rollback, and desktop sign-in… | PiG's own defect | All platforms | Unreleased |
 | [BF-ddd4772](#bf-ddd4772) | fix(ai): a lone surrogate in a content block stays one code unit, as in JSON.parse | PiG's own defect | All platforms | Unreleased |
 | [BF-dddc106](#bf-dddc106) | Extensions: a refused `sendUserMessage` or `sendMessage` is now reported as the extension error… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-dde6aa6](#bf-dde6aa6) | Cache warming no longer refreshes at once when a model's promptCache lifetime is far larger than the one-hour… | PiG's own defect | All platforms | 0.5.0 |
@@ -2351,6 +2355,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-df8ff62](#bf-df8ff62) | Google Generative AI and Google Vertex streams now parse `promptFeedback` (`blockReason`… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-df96b6a](#bf-df96b6a) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-dfa57b3](#bf-dfa57b3) | An OpenAI Responses request for a conversation with no messages sends `"input": []` instead of `"input": null` | PiG's own defect | All platforms | 0.5.0 |
+| [BF-dfde1d1](#bf-dfde1d1) | PiG Roam proxy CSP now strips internal loopback WebSocket ports from `connect-src`, `/plugins/*/assets/*`… | PiG's own defect | All platforms | Unreleased |
 | [BF-e045fa5](#bf-e045fa5) | fix(durable/codemode): count image blocks in a generateImages result as Pi does, and compare the code mode… | PiG's own defect | All platforms | Unreleased |
 | [BF-e046dd9](#bf-e046dd9) | fix(rust): resolve every clippy warning in the Rust crates | PiG's own defect | All platforms | Unreleased |
 | [BF-e061002](#bf-e061002) | A credential read from read-only auth storage (`ReadOnlyAuthStorage`, used by `pig auth check --no-refresh`)… | PiG's own defect | All platforms | 0.8.0 |
@@ -2427,6 +2432,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-e88f858](#bf-e88f858) | Windows: a connection reset before the response headers, or a response body reset, is reported as Pi reports… | PiG's own defect | Windows | 0.8.0 |
 | [BF-e8a5d2e](#bf-e8a5d2e) | The model catalog generator gives OpenCode Zen and Go Claude 5.5 models, Opus 5 and Fable 5.1 per-message… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-e8c1e17](#bf-e8c1e17) | Chord: a list over another owner's set could lose the rows of a page for good when the first read of its… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-e8dfc29](#bf-e8dfc29) | PiG Roam self-updater and `install.sh` now paginate GitHub releases, ignore drafts and body matches while… | PiG's own defect | Linux | Unreleased |
 | [BF-e90ac19](#bf-e90ac19) | Very long streamed answers no longer slow down with their length: each streamed frame renders only the last… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-e90cd5f](#bf-e90cd5f) | Importing an archive that Pi made now keeps the file index: a worker's files of an archive Pi exported arrive… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-e90f6c8](#bf-e90f6c8) | Windows paths are compared case-insensitively | A fix Pi shipped that PiG ported | Windows | 0.7.0 |
@@ -10401,6 +10407,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** None recorded.
 - **Release note:** A write whose directory entry could not be flushed (an I/O error) now fails instead of reporting success; a file system that has no directory flush is still accepted. A symbolic link to a file that does not exist is followed and the file is created, as Pi does, where the link used to be replaced by a regular file; a link that goes round in a circle or names a missing directory fails as Pi's write does.
 
+### BF-3e3f684
+
+**PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend`…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops internal `chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.
+- **Root cause:** changeRun short-circuited on live !== mine, refreshPersonal ignored activeDurableId changes, watchChat checked line.runId without followed and leaked backoff timers, followRun kept rejected messages on failure, pluginlib opened internal chord WebSockets for non-owners, and watchDpr watched clamped DPR
+- **User impact:** Credential or permission exposure
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `3e3f684475` (2026-12-25)
+- **Tests:** `apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost`
+- **Release note:** PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops internal `chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.
+
 ### BF-3e50072
 
 **A handler of `message_start`, `message_update`, `turn_start`, `agent_start` or `agent_end` that assigns…**
@@ -17245,6 +17265,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `65426f3ab3` (2026-10-10)
 - **Tests:** `coding/cli/rpc_model_type_binary_test.go::TestRPCModelObjectsCarryTheRegistryModelType`, `coding/cli/rpc_resume_integration_test.go::TestRPCModeSessionReplacementAndExport`, `coding/cli/rpc_set_model_await_test.go::TestRPCSetModelAppliesAfterTheBatchesLaterCommands`, `coding/cli/rpc_set_model_pipeline_test.go::TestRPCPipelinedSetModelsApplyInInputOrder`
 
+### BF-658cac2
+
+**PiG Roam prompt context loading (`AGENTS.md`, `CLAUDE.md`, `.agents/skills`) no longer traverses above the…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam prompt context loading (`AGENTS.md`, `CLAUDE.md`, `.agents/skills`) no longer traverses above the workspace root, follows escaping symlinks, or runs in untrusted folders, and now honors `agentsFiles.machineGlobal`.
+- **Root cause:** walkContextFolders traversed all the way to filesystem root without symlink containment or trust checks and turnPrompt ignored MachineGlobal
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `658cac216b` (2026-12-25)
+- **Tests:** `apps/pig-roam/internal/server/turn_prompt_test.go::TestTurnPromptConfinesAgentsFilesAndSkillsToWorkspaceRoot`
+- **Release note:** PiG Roam prompt context loading (`AGENTS.md`, `CLAUDE.md`, `.agents/skills`) no longer traverses above the workspace root, follows escaping symlinks, or runs in untrusted folders, and now honors `agentsFiles.machineGlobal`.
+
 ### BF-65932e6
 
 **fix(extensions): run a tick call after the tool_execution_end of the tool call that queued its callback…**
@@ -21164,6 +21198,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `8101d67c40` (2026-11-04)
 - **Tests:** `third_party/awssdk/internal/v4a/redact_signing_log_test.go::TestRedactSigningLogHidesTheCredentialHeaderValues`
 - **Release note:** With the AWS client log mode for request signing on, the Bedrock signing debug log printed the signed `x-amz-security-token` header, the session token, in clear text. The log now shows `<redacted>` for the `x-amz-security-token` and `authorization` header lines.
+
+### BF-8113378
+
+**Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate `server/last-apply.json` after `Runtime.Close` returns.
+- **Root cause:** Runtime.Close called applyRecs.Written before stopping future Record calls, letting an in-flight Apply spawn drainWrites after Close returned
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `811337864f` (2026-12-25)
+- **Tests:** `apps/pig-roam/internal/base/apply_records_files_test.go::TestApplyRecords`, `apps/pig-roam/internal/runtime/plugin_host_test.go::TestApplyAndCloseAtOnce`
+- **Release note:** Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate `server/last-apply.json` after `Runtime.Close` returns.
 
 ### BF-8153bc7
 
@@ -34470,6 +34518,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** None recorded.
 - **Release note:** Loading a packed Python cell no longer hangs when its second extension's factory makes a host call before the first extension's run has taken its connection. The Python SDK had the same lock order as the Lisp SDK: a factory-time host call held the lock `run` takes while it waited for the host, so neither could continue. A factory-time call now holds only the lock of its own connection.
 
+### BF-ddb3e61
+
+**PiG Roam worker error logging, plugin host shutdown/quarantine, backup import rollback, and desktop sign-in…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam worker error logging, plugin host shutdown/quarantine, backup import rollback, and desktop sign-in preloads no longer panic on nil Chord errors, leak locks on close timeout, overwrite `providers.json` on mid-import failure, or clobber fresh sign-ins with revoked startup tokens.
+- **Root cause:** workers.go formatted HostError via %v, plugin_host raced rolloutWithin/dropEndedNodeAtClose and matched line-1 errors against built-in names, ImportBackup skipped inactive Chord stores without snapshot rollback, and main.go froze the startup token into PreloadScript
+- **User impact:** Crash, hang or runaway process
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `ddb3e61a4a` (2026-12-25)
+- **Tests:** `apps/pig-roam/cmd/pig-roam-desktop/host_bridge_test.go::TestDynamicSignInScriptAndWorkspaceSelectionGuard`, `apps/pig-roam/internal/runtime/backup_conversations_test.go::TestImportBackupFailsOnInactiveChordAndRestoresProvidersOnFailure`
+- **Release note:** PiG Roam worker error logging, plugin host shutdown/quarantine, backup import rollback, and desktop sign-in preloads no longer panic on nil Chord errors, leak locks on close timeout, overwrite `providers.json` on mid-import failure, or clobber fresh sign-ins with revoked startup tokens.
+
 ### BF-ddd4772
 
 **fix(ai): a lone surrogate in a content block stays one code unit, as in JSON.parse**
@@ -34984,6 +35046,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `dfa57b3253` (2026-10-06)
 - **Tests:** `ai/openai_responses_empty_input_test.go::TestConvertAnchoredMessagesEncodesAnEmptyInputAsAnArray`
 - **Release note:** An OpenAI Responses request for a conversation with no messages sends `"input": []` instead of `"input": null`.
+
+### BF-dfde1d1
+
+**PiG Roam proxy CSP now strips internal loopback WebSocket ports from `connect-src`, `/plugins/*/assets/*`…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam proxy CSP now strips internal loopback WebSocket ports from `connect-src`, `/plugins/*/assets/*` serves under `default-src 'none'; sandbox` with `nosniff`, `POST /api/code/colors` isolates non-owner concurrency and size limits, and `GET /api/sessions/defaults` omits owner model catalogs for unpermitted readers.
+- **Root cause:** proxy.ModifyResponse left internal ws://127.0.0.1 ports in connect-src, handlePluginAsset lacked sandbox CSP, /api/code/colors shared owner slots, and defaults exposed owner models
+- **User impact:** Wrong display
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `dfde1d1896` (2026-12-25)
+- **Tests:** `apps/pig-roam/internal/server/code_colors_test.go::TestCodeColorsNonOwnerPayloadCapAndIsolation`, `apps/pig-roam/internal/server/plugin_asset_test.go::TestHandlePluginAssetSetsSandboxCSPAndNosniff`
+- **Release note:** PiG Roam proxy CSP now strips internal loopback WebSocket ports from `connect-src`, `/plugins/*/assets/*` serves under `default-src 'none'; sandbox` with `nosniff`, `POST /api/code/colors` isolates non-owner concurrency and size limits, and `GET /api/sessions/defaults` omits owner model catalogs for unpermitted readers.
 
 ### BF-e045fa5
 
@@ -36021,6 +36097,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `e8c1e17c8f` (2026-11-15)
 - **Tests:** `chord/next/store/reads_test.go::TestReadsLoadIsOvertakenByACommitThatAdoptsWhileItWaitsForItsSection`
 - **Release note:** Chord: a list over another owner's set could lose the rows of a page for good when the first read of its query was slow: the read of the first load was made before a commit, the commit's run was adopted, and the load's older run was then adopted over it, so a page that held 10 and 20 showed neither (a list of 10, 20, 30, 40 showed 30, 40; seen as 9 failures in 42,000 runs of one test under load, and none in 36,000 after the fix). The load now checks that no commit's run overtook it in the same section it adopts in, as Pi's `load` does in one turn.
+
+### BF-e8dfc29
+
+**PiG Roam self-updater and `install.sh` now paginate GitHub releases, ignore drafts and body matches while…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam self-updater and `install.sh` now paginate GitHub releases, ignore drafts and body matches while picking highest semver, retry transient `ENOSPC` writability probes, escape Linux `.desktop` `Exec=` lines per XDG rules, and package installers in `pig-roam-release.yml`.
+- **Root cause:** update.go fetched only page 1 and cached writability failures permanently, install.sh used awk -v and scraped body tag_name strings, and candidate.py omitted install scripts
+- **User impact:** Behavior differed from Pi
+- **Platform:** Linux
+- **Fixed in:** Unreleased
+- **Fix commits:** `e8dfc2974d` (2026-12-25)
+- **Tests:** `apps/pig-roam/internal/server/update_api_test.go::TestCachedCopyRetriesAfterTransientErrorAndCachesSuccess`
+- **Release note:** PiG Roam self-updater and `install.sh` now paginate GitHub releases, ignore drafts and body matches while picking highest semver, retry transient `ENOSPC` writability probes, escape Linux `.desktop` `Exec=` lines per XDG rules, and package installers in `pig-roam-release.yml`.
 
 ### BF-e90ac19
 

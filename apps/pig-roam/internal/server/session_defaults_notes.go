@@ -35,8 +35,7 @@ func (s *Server) handleSessionsDefaults(w http.ResponseWriter, r *http.Request) 
 			writeThingsError(w, err)
 			return
 		}
-		models := s.discoverModels()
-		writeJSON(w, http.StatusOK, map[string]any{
+		resp := map[string]any{
 			"ok":        true,
 			"workspace": snap.Workspace,
 			"thing":     snap.Thing,
@@ -48,8 +47,12 @@ func (s *Server) handleSessionsDefaults(w http.ResponseWriter, r *http.Request) 
 			"canEdit":   snap.CanEdit,
 			"mayMake":   snap.MayMake,
 			"machines":  snap.Machines,
-			"models":    models,
-		})
+		}
+		canSend, _, _, _ := s.callerCanSend(r)
+		if s.isOwner(r) || canSend || snap.CanEdit || snap.MayMake {
+			resp["models"] = s.discoverModels()
+		}
+		writeJSON(w, http.StatusOK, resp)
 
 	case http.MethodPost:
 		var req struct {

@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -51,8 +52,9 @@ type agentsFile struct {
 }
 
 type contextFolder struct {
-	fs   env.ExecutionEnv
-	path string
+	fs       env.ExecutionEnv
+	path     string
+	workRoot string
 }
 
 // ProjectContextSections builds the durable PromptSections for the nearest held AgentsFilesKind thing:
@@ -215,18 +217,39 @@ func walkContextFolders(ctx context.Context, fs env.ExecutionEnv) []contextFolde
 		return nil
 	}
 	ancestors := fromRootLenient(ctx, fs, cwdFolders[0].path)
+	if len(ancestors) == 0 {
+		return nil
+	}
+	workRoot := ancestors[0]
+	if realRoot, err := fs.CanonicalPath(ctx, workRoot); err == nil {
+		workRoot = realRoot
+	}
 	out := make([]contextFolder, len(ancestors))
 	for i, p := range ancestors {
-		out[i] = contextFolder{fs: fs, path: p}
+		out[i] = contextFolder{fs: fs, path: p, workRoot: workRoot}
 	}
 	return out
 }
 
 func fromRootLenient(ctx context.Context, fs env.ExecutionEnv, folder string) []string {
+	if _, err := fs.CanonicalPath(ctx, folder); err != nil {
+		var fe *env.FileError
+		if errors.As(err, &fe) && fe.Code == env.FileErrorPermissionDenied {
+			return nil
+		}
+	}
 	folders := []string{folder}
 	for {
+		if gitPath, err := fs.JoinPath(ctx, []string{folders[0], ".git"}); err == nil {
+			if _, exists, err := Present(fs.FileInfo(ctx, gitPath)); err == nil && exists {
+				return folders
+			}
+		}
 		parent, err := fs.JoinPath(ctx, []string{folders[0], ".."})
 		if err != nil || parent == folders[0] {
+			return folders
+		}
+		if _, err := fs.CanonicalPath(ctx, parent); err != nil {
 			return folders
 		}
 		folders = append([]string{parent}, folders...)
@@ -261,6 +284,12 @@ func readFileInContextFolder(ctx context.Context, folder contextFolder) (agentsF
 		p, err := folder.fs.JoinPath(ctx, []string{folder.path, name})
 		if err != nil {
 			continue
+		}
+		if folder.workRoot != "" {
+			realPath, err := folder.fs.CanonicalPath(ctx, p)
+			if err != nil || !PathWithinDir(realPath, folder.workRoot) {
+				continue
+			}
 		}
 		text, err := folder.fs.ReadTextFile(ctx, p)
 		if err != nil {

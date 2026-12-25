@@ -425,7 +425,7 @@ func TestSlice5DefaultsNotesBackupFollowFolderAndSignInPages(t *testing.T) {
 		t.Fatalf("guest POST /api/notes = %d, want 403: %s", resp.StatusCode, raw)
 	}
 
-	// Guest lacks Edit on child defaults -> canEdit=false on GET, 403 on PATCH.
+	// Guest lacks Edit on child defaults -> canEdit=false on GET, 403 on PATCH, and owner models omitted.
 	resp, raw = doReq(http.MethodGet, "/api/sessions/defaults?workspace="+childWS, inviteAns.Token, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("guest GET /api/sessions/defaults = %d: %s", resp.StatusCode, raw)
@@ -437,6 +437,13 @@ func TestSlice5DefaultsNotesBackupFollowFolderAndSignInPages(t *testing.T) {
 	_ = json.Unmarshal(raw, &guestDef)
 	if guestDef.CanEdit {
 		t.Fatalf("expected guest canEdit=false on child defaults, got %+v", guestDef)
+	}
+	var guestRawMap map[string]any
+	if err := json.Unmarshal(raw, &guestRawMap); err != nil {
+		t.Fatalf("decode guest defaults map: %v", err)
+	}
+	if _, leakedModels := guestRawMap["models"]; leakedModels {
+		t.Fatalf("expected owner models omitted for read-only guest, got %v", guestRawMap["models"])
 	}
 	resp, _ = doReq(http.MethodPatch, "/api/sessions/defaults", inviteAns.Token, map[string]any{
 		"workspace": childWS,

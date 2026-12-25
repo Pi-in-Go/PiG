@@ -216,3 +216,97 @@ func TestQuietWhereThePersonAskedForIt(t *testing.T) {
 		t.Setenv(name, "")
 	}
 }
+
+func TestNewestEnforcesHTTPSAndFollowsPagination(t *testing.T) {
+	// Reject non-loopback http:// and unsupported schemes.
+	for _, bad := range []string{"http://example.com/releases", "file:///etc/passwd", "ftp://127.0.0.1/x"} {
+		t.Setenv(releasesEnv, bad)
+		if _, err := Newest(t.Context(), "0.2.0"); err == nil {
+			t.Errorf("expected error for releases URL %q", bad)
+		}
+	}
+	for _, goodLoopback := range []string{"http://127.0.0.1:8080/r", "http://localhost:8080/r", "http://[::1]:8080/r", "https://example.com/r"} {
+		if _, err := validateReleasesURL(goodLoopback); err != nil {
+			t.Errorf("validateReleasesURL(%q) = %v", goodLoopback, err)
+		}
+	}
+
+	// Follow Link rel="next" across pages, bounded at maxReleasePages.
+	var pageCalls int
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pageCalls++
+		switch r.URL.Query().Get("page") {
+		case "":
+			w.Header().Set("Link", `<`+srv.URL+`?page=2>; rel="next", <`+srv.URL+`?page=99>; rel="last"`)
+			_, _ = io.WriteString(w, `[{"tag_name":"apps/pig-roam/v0.3.0"}]`)
+		case "2":
+			_, _ = io.WriteString(w, `[{"tag_name":"apps/pig-roam/v0.4.0"}]`)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv(releasesEnv, srv.URL)
+	got, err := Newest(t.Context(), "0.2.0")
+	if err != nil || got != "0.4.0" || pageCalls != 2 {
+		t.Fatalf("paginated Newest = %q (%v) calls=%d", got, err, pageCalls)
+	}
+
+	// Infinite pagination stops at maxReleasePages.
+	var loopCalls int
+	var loopSrv *httptest.Server
+	loopSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		loopCalls++
+		w.Header().Set("Link", fmt.Sprintf(`<%s?page=%d>; rel="next"`, loopSrv.URL, loopCalls+1))
+		_, _ = io.WriteString(w, `[{"tag_name":"apps/pig-roam/v0.3.0"}]`)
+	}))
+	defer loopSrv.Close()
+	t.Setenv(releasesEnv, loopSrv.URL)
+	got, err = Newest(t.Context(), "0.2.0")
+	if err != nil || got != "0.3.0" || loopCalls != maxReleasePages {
+		t.Fatalf("bounded pagination = %q (%v) calls=%d want %d", got, err, loopCalls, maxReleasePages)
+	}
+}
+
+func TestInstallCapsStderrAndSurfacesTrailingLines(t *testing.T) {
+	// Direct tailBuffer cap test.
+	tb := &tailBuffer{limit: 16}
+	_, _ = tb.Write([]byte("0123456789"))
+	_, _ = tb.Write([]byte("abcdefghijklmnop"))
+	if got := tb.String(); got != "abcdefghijklmnop" {
+		t.Fatalf("tailBuffer = %q", got)
+	}
+	_, _ = tb.Write([]byte("XYZ"))
+	if got := tb.String(); got != "defghijklmnopXYZ" {
+		t.Fatalf("tailBuffer after small append = %q", got)
+	}
+
+	// When installer fails without "pig-roam-install: error: ", trailing stderr lines are surfaced.
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "pig-roam")
+	if runtime.GOOS == "darwin" {
+		exe = filepath.Join(dir, "PiG Roam.app/Contents/MacOS/PiG Roam")
+		if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\necho 0.2.0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c, err := at(exe, runtime.GOOS, "abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := filepath.Join(dir, "tools")
+	if err := os.MkdirAll(tools, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Make mktemp fail after writing stderr; install.sh runs mktemp directly under `set -e`
+	// without `fail()`, exercising non-zero exit without "pig-roam-install: error: ".
+	if err := os.WriteFile(filepath.Join(tools, "mktemp"), []byte("#!/bin/sh\necho noisy-line-1 >&2\necho fatal-tail-reason >&2\nexit 2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools+":/usr/bin:/bin")
+	if err := c.Install(t.Context(), "0.3.0", io.Discard); err == nil || !strings.Contains(err.Error(), "fatal-tail-reason") {
+		t.Fatalf("expected trailing stderr in error, got %v", err)
+	}
+}
