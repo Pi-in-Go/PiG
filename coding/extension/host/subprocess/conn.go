@@ -1127,9 +1127,10 @@ func (c *Conn) awaitRequest(ctx context.Context, env *Envelope, inactivity time.
 				inactivityC = inactivityTimer.C()
 			}
 		case <-inactivityC:
+			settled := c.abandon(env.ID)
 			_ = c.Send(&Envelope{Type: MsgCancel, ID: env.ID, Cancel: &CancelPayload{RequestID: env.ID, Reason: "handler inactivity"}})
 			c.cancelHostCalls(env.ID)
-			return nil, &HandlerStalledError{Extension: c.name, Operation: operationName(), HeartbeatHealthy: !c.closed.Load(), Settled: c.abandon(env.ID)}
+			return nil, &HandlerStalledError{Extension: c.name, Operation: operationName(), HeartbeatHealthy: !c.closed.Load(), Settled: settled}
 		case <-cancelled:
 			if c.beforeCancel != nil {
 				c.beforeCancel()
@@ -2517,6 +2518,21 @@ func (c *Conn) abandon(id string) <-chan struct{} {
 		close(done)
 		return done
 	}
+	ch := c.pending[id]
+	delete(c.pending, id)
+	if fence := c.effects[id]; fence != nil && fence.reply != nil {
+		close(done)
+		return done
+	}
+	if ch != nil {
+		select {
+		case late := <-ch:
+			releaseResponse(late)
+			close(done)
+			return done
+		default:
+		}
+	}
 	setLazy(&c.abandoned, id, done)
 	return done
 }
@@ -2548,6 +2564,7 @@ func (c *Conn) deliverResponse(id string, env *Envelope) {
 		arrived()
 	}
 	if !c.sendResponse(id, ch, env) {
+		c.settleAbandoned(id)
 		releaseResponse(env)
 	}
 	// The frames after this response, such as a drain notification, are read after answered ran.
