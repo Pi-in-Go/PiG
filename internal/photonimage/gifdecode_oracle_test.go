@@ -16,7 +16,6 @@ import (
 // TestDecodeGIFMatchesPhoton compares Decode with Photon on the corpus of gifdecode_corpus_test.go (image 0.24.9's GIF decoder over the gif
 // crate 0.13.1 and weezl 0.1.8; see comparePhotonCorpus).
 func TestDecodeGIFMatchesPhoton(t *testing.T) {
-	t.Parallel()
 	comparePhotonCorpus(t, "gif", ".gif", gifCorpus())
 }
 
@@ -45,7 +44,6 @@ func goGIFFirstFrame(data []byte) (*image.NRGBA, bool) {
 // Photon decodes and gives other pixels for files both decode. The counts are logged; the test fails when the decoder turns out to be the same on
 // the whole corpus. Files whose screen has more than 2^28 pixels are not given to Go's decoder, which allocates the screen's image.
 func TestGoGIFDecoderDiffersFromPhoton(t *testing.T) {
-	t.Parallel()
 	exhaustive := !testing.Short() && os.Getenv("PIG_PHOTON_EXHAUSTIVE") == "1"
 	rows := readPhotonTable(t, "gif")
 	var total, skipped, accepts, refuses, pixels int

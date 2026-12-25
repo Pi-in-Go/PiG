@@ -27,3 +27,27 @@ func TestOrderedSectionsEnumerateIntegerKeysFirst(t *testing.T) {
 		t.Fatalf("encoded %s, want %s", encoded, want)
 	}
 }
+
+func TestOrderedSectionsPreservesLoneSurrogateValueAndMatchesV1(t *testing.T) {
+	data := []byte(`{"":"\ud800"}`)
+	var got, want OrderedSections
+	if err := got.UnmarshalJSON(data); err != nil {
+		t.Fatalf("UnmarshalJSON: %v", err)
+	}
+	if err := want.UnmarshalJSONV1(data); err != nil {
+		t.Fatalf("UnmarshalJSONV1: %v", err)
+	}
+	if len(got) != 1 || got[0].Name != "" || got[0].Value == nil || *got[0].Value != "\xed\xa0\x80" {
+		t.Fatalf("got = %#v, want single empty-named section holding lone surrogate WTF-8", got)
+	}
+	if len(want) != 1 || want[0].Name != got[0].Name || want[0].Value == nil || *want[0].Value != *got[0].Value {
+		t.Fatalf("got = %#v, wantV1 = %#v", got, want)
+	}
+	encoded, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if string(encoded) != `{"":"\ud800"}` {
+		t.Fatalf("encoded = %s, want %s", encoded, `{"":"\ud800"}`)
+	}
+}

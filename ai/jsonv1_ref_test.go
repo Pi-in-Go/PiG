@@ -125,7 +125,8 @@ func (s *OrderedSections) UnmarshalJSONV1(data []byte) error {
 		var value *string
 		if string(raw) != "null" {
 			var text string
-			if err := json.Unmarshal(raw, &text); err != nil {
+			// Commit 391cb468d9 switched OrderedSections.UnmarshalJSON to UnmarshalKeepingSurrogates so lone UTF-16 surrogates in section values stay intact until sanitizeSurrogates strips them.
+			if err := jsstring.UnmarshalKeepingSurrogates(raw, &text); err != nil {
 				return fmt.Errorf("system message section %q: %w", name, err)
 			}
 			value = &text
