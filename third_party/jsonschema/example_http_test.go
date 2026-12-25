@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"time"
 
@@ -41,13 +42,19 @@ func newHTTPURLLoader(insecure bool) *HTTPURLLoader {
 }
 
 func Example_fromHTTPS() {
-	schemaURL := "https://raw.githubusercontent.com/santhosh-tekuri/boon/main/tests/examples/schema.json"
+	srv := httptest.NewTLSServer(http.FileServer(http.Dir("./testdata/examples")))
+	defer srv.Close()
+
+	schemaURL := srv.URL + "/schema.json"
 	instanceFile := "./testdata/examples/instance.json"
+
+	httpClient := srv.Client()
+	httpClient.Timeout = 15 * time.Second
 
 	loader := jsonschema.SchemeURLLoader{
 		"file":  jsonschema.FileLoader{},
 		"http":  newHTTPURLLoader(false),
-		"https": newHTTPURLLoader(false),
+		"https": (*HTTPURLLoader)(httpClient),
 	}
 
 	c := jsonschema.NewCompiler()
