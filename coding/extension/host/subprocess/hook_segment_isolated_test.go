@@ -416,6 +416,7 @@ func hookWorldSetThinking(level string) func(*hookWorld) {
 func hookWorldStates() []hookCase {
 	see := `(e, ctx, pi) => { log(pi.getThinkingLevel(), pi.getActiveTools()); }`
 	wait := `async (e, ctx, pi) => { log('waiting'); await sleep(80); log(pi.getThinkingLevel()); }`
+	waitAbort := `async (e, ctx) => { log('waiting'); await new Promise(r => { if (!ctx.signal || ctx.signal.aborted) { r(); return; } let t; const done = () => { clearTimeout(t); ctx.signal.removeEventListener('abort', done); r(); }; t = setTimeout(done, 5000); ctx.signal.addEventListener('abort', done, { once: true }); }); log('done', !!ctx.signal?.aborted); }`
 	var cs []hookCase
 	for _, ev := range []string{"before_agent_start", "tool_call", "turn_end"} {
 		add := func(name, a, b, c string, set func(*hookCase)) {
@@ -439,10 +440,10 @@ func hookWorldStates() []hookCase {
 		add("on during dispatch", `(e, ctx, pi) => { const k = key(e); pi.on(e.type, x => { if (key(x) === k) log('new a'); }); }`, see, `(e, ctx, pi) => { const k = key(e); pi.on(e.type, x => { if (key(x) === k) log('new c'); }); }`, nil)
 		add("events listener async sets thinking", `(e, ctx, pi) => { pi.events.on(e.type + 'y', async () => { await sleep(5); pi.setThinkingLevel('high'); }); }`, `async (e, ctx, pi) => { pi.events.emit(e.type + 'y', 1); await sleep(80); }`, see, nil)
 		add("cancel before", see, see, see, func(tc *hookCase) { tc.aborted = true })
-		add("cancel during lead", `async (e, ctx) => { log('waiting'); await sleep(60); log('done', !!ctx.signal?.aborted); }`, see, see, func(tc *hookCase) {
+		add("cancel during lead", waitAbort, see, see, func(tc *hookCase) {
 			tc.at = map[string]func(*hookWorld){"waiting": func(w *hookWorld) { w.cancel() }}
 		})
-		add("cancel during tail", see, `async (e, ctx) => { log('waiting'); await sleep(60); log('done', !!ctx.signal?.aborted); }`, see, func(tc *hookCase) {
+		add("cancel during tail", see, waitAbort, see, func(tc *hookCase) {
 			tc.at = map[string]func(*hookWorld){"waiting": func(w *hookWorld) { w.cancel() }}
 		})
 		add("cancel tail dialog", see, `async (e, ctx) => { try { log(await ctx.ui.input('q2')); } catch (x) { log('threw', x.message); } }`, see, func(tc *hookCase) {
