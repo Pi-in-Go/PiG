@@ -1671,6 +1671,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-9b63b2b-2](#bf-9b63b2b-2) | A running `!` command or bash tool command no longer outlives `pig` when the session ends because its… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-9ba2589](#bf-9ba2589) | fix(agent): write a decoded message as the object it was decoded from | PiG's own defect | All platforms | Unreleased |
 | [BF-9badad6](#bf-9badad6) | fix(chord): MapShared's cleanup no longer closes over a tiny allocation of its element | PiG's own defect | All platforms | Unreleased |
+| [BF-9bae9b1](#bf-9bae9b1) | Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the… | PiG's own defect | All platforms | Unreleased |
 | [BF-9be5765](#bf-9be5765) | Pressing Escape while an extension tool runs now lets the tool finish: a tool that stops on its abort signal… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-9be7181](#bf-9be7181) | Pasting in the shell no longer hangs after copying text in pig and suspending it with Ctrl+Z on Linux: the… | PiG's own defect | Linux | 0.5.2 |
 | [BF-9c0b4c4](#bf-9c0b4c4) | Extension processes no longer keep running after PiG is force-killed or crashes | PiG's own defect | All platforms | 0.9.6 |
@@ -1901,6 +1902,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-b214a4c](#bf-b214a4c) | After `/new`, `/resume`, `/clone` or `/fork` in the interactive mode, the model selector, an extension's… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-b22120f](#bf-b22120f) | A Piglet Binary's Node extension archive can no longer write outside the directory it is extracted into | PiG's own defect | All platforms | 0.7.0 |
 | [BF-b290bc0](#bf-b290bc0) | A session-graph client's extension (an `ExtensionRunner` an extension builds, in the Go, Python, Rust or Lisp… | A Pi defect that PiG fixed first | All platforms | 0.8.0 |
+| [BF-b29db51](#bf-b29db51) | PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and… | PiG's own defect | macOS | Unreleased |
 | [BF-b2aac7a](#bf-b2aac7a) | The plugins watcher's directory identity (record D540, now retired) is inode and ctime where Node gives the… | PiG's own defect | Linux, Android and Termux | 0.8.0 |
 | [BF-b2b0c63](#bf-b2b0c63) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-b2c219f](#bf-b2c219f) | fix(runtimecell): satisfy the divergence, port and perf gates for the usage-lease and fingerprint changes | PiG's own defect | All platforms | Unreleased |
@@ -25541,6 +25543,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `9badad67ea` (2026-10-29)
 - **Tests:** None recorded.
 
+### BF-9bae9b1
+
+**Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.
+- **Root cause:** Example_fromHTTPS requested schema.json from raw.githubusercontent.com over HTTPS during go test, flaking with HTTP 503 on upstream errors
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `9bae9b1fe6` (2026-12-25)
+- **Tests:** `third_party/jsonschema/example_http_test.go`
+- **Release note:** Tests: `third_party/jsonschema` `Example_fromHTTPS` no longer fetches `raw.githubusercontent.com` over the network during `go test`, serving `./testdata/examples/schema.json` over an in-process `httptest.NewTLSServer` instead.
+
 ### BF-9be5765
 
 **Pressing Escape while an extension tool runs now lets the tool finish: a tool that stops on its abort signal…**
@@ -28762,6 +28778,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `81095f5f95` (2026-11-05), `650d390c1d` (2026-11-17), `7b5888ce5e` (2026-11-17), `a8e7420fe9` (2026-11-17), `ae821f41fc` (2026-11-17), `b1ed275cb9` (2026-11-17), `b290bc068c` (2026-11-17), `e01a57f90c` (2026-11-17), `ff1812064c` (2026-11-17)
 - **Tests:** `coding/session_graph_signal_test.go::TestGraphGetSignalAppliesTokenedAnswersInReadOrder`, `coding/session_graph_signal_test.go::TestGraphGetSignalEndedAbortedCancelsTheOldRun`, `coding/session_graph_signal_test.go::TestGraphGetSignalErrorBetweenTokenedRuns`, `coding/session_graph_signal_test.go::TestGraphGetSignalIsOneObjectForARunAndItsAbort`, `coding/session_graph_signal_test.go::TestGraphGetSignalMalformedRunIsAReadError`, `coding/session_graph_signal_test.go::TestGraphGetSignalTokenedRuns`, `coding/session_graph_signal_test.go::TestGraphGetSignalZeroRunIsNoToken`, `coding/session_graph_signal_test.go::TestGraphSignalAnswerWithRunDecodesInAReleasedHost` and 9 more in docs/bug-ledger.json
 - **Release note:** A session-graph client's extension (an `ExtensionRunner` an extension builds, in the Go, Python, Rust or Lisp SDK) no longer lets a handler that kept a run's `ctx.signal` see the next run's abort, and the handler still sees its own run's abort when the next run began before the host read it. The SDK's `getSignal` answer now carries a run token (`run`, new for each signal object the client returns) and `endedAborted` (the previous run's signal had aborted), and the host makes a context for each token; an abort of a client that returns a new signal object on every call costs at most four reads of its `getSignal`. A client built before this change, or one that sends no token, behaves as before (D235).
+
+### BF-b29db51
+
+**PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.
+- **Root cause:** the sign-out cancellation tests timed out after 3s on a 30s sleep harness, shorter than runner defaultStopGrace (4s plus 250ms pipe drain) under macOS -race CPU contention
+- **User impact:** Wrong output or ordering
+- **Platform:** macOS
+- **Fixed in:** Unreleased
+- **Fix commits:** `b29db51044` (2026-12-25)
+- **Tests:** `apps/pig-roam/internal/server/people_whomay_signin_test.go::TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns`, `apps/pig-roam/internal/server/terminal_test.go::TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns`
+- **Release note:** PiG Roam: `TestRemoteSignOutClosesTerminalsInvalidatesTicketsAndCancelsRuns` and `TestMySignInsListAndRevokeClosesTerminalsTicketsAndRuns` allow 10 s for remote agent run cancellation after sign-out or session revocation instead of timing out at 3 s under macOS `-race` load.
 
 ### BF-b2aac7a
 
