@@ -63,11 +63,11 @@ This document records intentional architectural and security divergences between
     - The download is trusted as the installer's is: HTTPS and the release's `SHA256SUMS`. The signature of `update.json` is not read.
     - The owner approved the command and the notice on 2026-12-23.
 
-14. **Configured public base URL and loopback warning for invites (`#226`, `internal/server/people_whomay_signin.go`, `internal/runtime/web_entry.go`)**
+14. **Configured public base URL and loopback warning for invites (`internal/server/people_whomay_signin.go`, `internal/runtime/web_entry.go`)**
     - Upstream relies on the optional hosted Radius relay plugin to supply a reachable public invite URL when the server binds to loopback. Because PiG Roam omits hosted Radius (section 6), invite links generated on a loopback desktop instance default to `127.0.0.1`.
     - PiG Roam adds an explicit public base URL (`Config.PublicURL` / `PIG_ROAM_PUBLIC_URL`, plus a validated override field in the Invite sheet when the resolved link is loopback) and warns when an invite link points to localhost.
     - Only `http://` and `https://` base URLs with a non-empty host and no userinfo, query, or fragment are accepted; spoofable `X-Forwarded-*` / `Forwarded` headers are never trusted; invite secrets remain strictly in the `#` fragment. Designed to align with upstream's `PublicAddresses` (`kind: "host"`) seam.
-    - Approved as an additive divergence on `Pi-in-Go/pig-staging#226` (2026-12-24).
+    - The owner approved it on 2026-12-24.
 
 ## Look and layout
 
