@@ -1720,7 +1720,9 @@ function armTurnWindow(owner, span = undefined) {
   closeInCloseCallbacks(() => {
     const turn = owner.turnSent;
     owner.turnSent = undefined;
-    if (turn !== undefined && !owner.settled) awaitTurnTaken(owner.connection, turn);
+    if (turn === undefined) return;
+    if (owner.settled) turnWait.open.delete(turn);
+    else awaitTurnTaken(owner.connection, turn);
   });
   setImmediate(() => {
     if (span) owner = span.member;
@@ -1751,8 +1753,8 @@ function segmentWindow(member, span) {
   return span;
 }
 
-// turnWait.turn is the turn this process waits to hear taken, 0 for none; turnWait.sent numbers the turns it sends.
-const turnWait = { sent: 0, turn: 0 };
+// turnWait.turn is the turn this process waits to hear taken, 0 for none; turnWait.sent numbers the turns it sends; turnWait.open holds the turns not reported taken: a turn can be taken during the wait for another one, before its own wait begins.
+const turnWait = { sent: 0, turn: 0, open: new Set() };
 
 // sendTurn sends loop_turned and returns its number, or undefined when the connection closed meanwhile: the host forwards nothing for it.
 function sendTurn(conn) {
@@ -1762,6 +1764,7 @@ function sendTurn(conn) {
   } catch {
     return undefined;
   }
+  turnWait.open.add(turn);
   return turn;
 }
 
@@ -1769,11 +1772,12 @@ function sendTurn(conn) {
 function awaitTurnTaken(conn, turn) {
   turnWait.turn = turn;
   try {
-    conn.socket.waitUntil(() => turnWait.turn !== turn || conn.closed);
+    conn.socket.waitUntil(() => turnWait.turn !== turn || !turnWait.open.has(turn) || conn.closed);
   } catch {
     // The connection closed while waiting; nothing waits for the turn.
   } finally {
     turnWait.turn = 0;
+    turnWait.open.delete(turn);
   }
 }
 
@@ -1912,7 +1916,7 @@ export class Connection {
       return;
     }
     if (env.type === "notify" && env.notify?.method === "loop_turn_taken") {
-      if (env.notify.args?.turn === turnWait.turn) turnWait.turn = 0;
+      turnWait.open.delete(env.notify.args?.turn);
       return;
     }
     if (env.type === "notify" && env.notify?.method === "loop_turned") {
@@ -4182,6 +4186,7 @@ export class Runtime {
   }
 
   async serve() {
+    let stopped = false;
     try {
       this.connecting = this.connect();
       await this.connecting;
@@ -4233,7 +4238,10 @@ export class Runtime {
           this.handleNotify(env.notify);
           continue;
         }
-        if (env.type === "shutdown") return;
+        if (env.type === "shutdown") {
+          stopped = true;
+          return;
+        }
         if (env.type === "cancel") {
           const requestId = env.cancel?.request_id || env.id || "";
           const controller = this.activeRequests.get(requestId) ?? this.retainedController(requestId);
@@ -4250,6 +4258,7 @@ export class Runtime {
         if (env.type === "request") this.startRequest(env);
       }
     } finally {
+      if (!stopped) this.onConnectionLost?.();
       drainFor(this.group).runtimes.delete(this);
       // The connection is gone, so its shared-bus listeners leave the Host registry before invalidation unsubscribes them.
       busFor(this.group).disposeRuntime(this);
@@ -4272,6 +4281,8 @@ export class Runtime {
       this.providerObjectCallbacks.clear();
       this.providerUpdates.clear();
       this.removeDrainListener?.();
+      // A running tool holds the run's signal, not its request's (toolSignal), and no run_signal frame can follow. Pi's dispose aborts the run too.
+      this.runSignal?.controller.abort();
       for (const [requestId, controller] of this.activeRequests) {
         controller.abort("shutdown");
         this.conn.cancelParent(requestId);

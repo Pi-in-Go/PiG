@@ -45,6 +45,21 @@ func TestNodeLoopTurnRunsQueuedImmediatesBeforeLaterFrames(t *testing.T) {
 // startLoopTurnShutdown starts a print-mode runtime for loopTurnHoldSource on a fake host, sends it the run_signal frames before, then its session_shutdown request, and reads up to the response, after which the runtime waits for the host's next step.
 func startLoopTurnShutdown(t *testing.T, before []Envelope) (net.Conn, string) {
 	t.Helper()
+	peer, log, handlers := startLoopTurnRuntime(t, loopTurnHoldSource)
+	for _, env := range before {
+		writeLivenessEnvelope(t, peer, env)
+	}
+	writeLivenessEnvelope(t, peer, Envelope{Type: MsgRequest, ID: "shutdown", Request: &RequestPayload{Method: "event", Event: "session_shutdown", HandlerID: handlers[0].HandlerID, Args: json.RawMessage(`{"type":"session_shutdown","reason":"quit"}`)}})
+	for {
+		if env := readLivenessEnvelope(t, peer); env.Type == MsgResponse && env.ID == "shutdown" {
+			return peer, log
+		}
+	}
+}
+
+// startLoopTurnRuntime starts a print-mode runtime on a fake host for source, an extension with one handler that writes to the log named by its %s.
+func startLoopTurnRuntime(t *testing.T, source string) (peer net.Conn, log string, handlers []HandlerDecl) {
+	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skipf("node unavailable: %v", err)
@@ -58,9 +73,9 @@ func startLoopTurnShutdown(t *testing.T, before []Envelope) (net.Conn, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	log := filepath.Join(root, "loop-turn.log")
+	log = filepath.Join(root, "loop-turn.log")
 	entry := filepath.Join(root, "loop-turn.mjs")
-	if err := os.WriteFile(entry, []byte(strings.Replace(loopTurnHoldSource, "%s", strconv.Quote(log), 1)), 0o600); err != nil {
+	if err := os.WriteFile(entry, []byte(strings.Replace(source, "%s", strconv.Quote(log), 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	listener, address, err := ListenExtension(filepath.Join(root, "runtime.sock"), true)
@@ -70,21 +85,49 @@ func startLoopTurnShutdown(t *testing.T, before []Envelope) (net.Conn, string) {
 	t.Cleanup(func() { _ = listener.Close() })
 	cmd := exec.CommandContext(t.Context(), node, filepath.Join("runtime-node", "cli.mjs"), entry)
 	cmd.Env = append(os.Environ(), "PIG_EXT_SOCKET="+address, "PIG_EXT_NAME=loop-turn")
-	peer := startAndAccept(t, cmd, listener)
+	peer = startAndAccept(t, cmd, listener)
 	t.Cleanup(func() { _ = peer.Close() })
 	register := readLivenessEnvelope(t, peer)
 	if register.Type != MsgRegister || register.Register == nil || len(register.Register.Handlers) != 1 {
 		t.Fatalf("register = %+v", register)
 	}
 	writeLivenessEnvelope(t, peer, Envelope{Type: MsgReady, Ready: &ReadyPayload{Cwd: root, Mode: "print", Width: 80}})
-	for _, env := range before {
-		writeLivenessEnvelope(t, peer, env)
-	}
-	writeLivenessEnvelope(t, peer, Envelope{Type: MsgRequest, ID: "shutdown", Request: &RequestPayload{Method: "event", Event: "session_shutdown", HandlerID: register.Register.Handlers[0].HandlerID, Args: json.RawMessage(`{"type":"session_shutdown","reason":"quit"}`)}})
-	for {
-		if env := readLivenessEnvelope(t, peer); env.Type == MsgResponse && env.ID == "shutdown" {
-			return peer, log
-		}
+	return peer, log, register.Register.Handlers
+}
+
+// loopTurnAwaitSource awaits a timer in its handler, so that each request's turn window closes unanswered.
+const loopTurnAwaitSource = `import { appendFileSync } from "node:fs";
+export default function (pi) {
+  pi.on("session_start", async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    appendFileSync(%s, "done\n");
+  });
+}
+`
+
+// Two requests of one process can close their turn windows in one iteration of its event loop. The process then waits for the first turn and afterwards for the second, and the host may report both taken during the first wait. The report of the second was lost, so the process never left the second wait and answered nothing more: a provider's stream stopped after a few events (providers-faux-streaming/22-extension-provider-stream timed out in about one run of eighty).
+func TestNodeTurnTakenDuringAnotherTurnsWaitIsNotLost(t *testing.T) {
+	t.Parallel()
+	for _, order := range []string{"first turn first", "second turn first"} {
+		t.Run(order, func(t *testing.T) {
+			t.Parallel()
+			peer, log, handlers := startLoopTurnRuntime(t, loopTurnAwaitSource)
+			request := func(id string) Envelope {
+				return Envelope{Type: MsgRequest, ID: id, Request: &RequestPayload{Method: "event", Event: "session_start", HandlerID: handlers[0].HandlerID, Args: json.RawMessage(`{"type":"session_start","reason":"startup"}`)}}
+			}
+			writeLoopTurnFrames(t, peer, request("one"), request("two"))
+			var taken []Envelope
+			for len(taken) < 2 {
+				if env := readLivenessEnvelope(t, peer); env.Type == MsgNotify && env.Notify.Method == NotifyLoopTurned {
+					taken = append(taken, Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: NotifyLoopTurnTaken, Args: env.Notify.Args}})
+				}
+			}
+			if order == "second turn first" {
+				slices.Reverse(taken)
+			}
+			writeLoopTurnFrames(t, peer, taken...)
+			waitLoopTurnLog(t, log, "done\ndone\n")
+		})
 	}
 }
 

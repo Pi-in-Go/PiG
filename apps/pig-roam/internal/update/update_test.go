@@ -10,6 +10,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -54,8 +55,8 @@ func TestNewestIsTheHighestVersionFitForWhoAsks(t *testing.T) {
 func TestOnlyWhatTheInstallerPutThereReplacesItself(t *testing.T) {
 	dir := t.TempDir()
 	app := filepath.Join(dir, "PiG Roam.app/Contents/MacOS/PiG Roam")
-	locked := filepath.Join(dir, "locked")
-	if err := os.Mkdir(locked, 0o500); err != nil {
+	locked, set := filepath.Join(dir, "locked"), filepath.Join(dir, "set up")
+	if err := errors.Join(os.Mkdir(locked, 0o500), os.Mkdir(set, 0o700), os.WriteFile(filepath.Join(set, uninstaller), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ exe, system, build, wrong string }{
@@ -67,7 +68,9 @@ func TestOnlyWhatTheInstallerPutThereReplacesItself(t *testing.T) {
 		{"/private/var/folders/x/AppTranslocation/1/d" + macProgram, "darwin", "abc", "Applications folder"},
 		{"/Volumes/PiG Roam" + macProgram, "darwin", "abc", "Applications folder"},
 		{filepath.Join(dir, "pig-roam-cli"), "linux", "abc", "not put there by the installer"},
-		{filepath.Join(dir, "pig-roam.exe"), "windows", "abc", "setup program"},
+		{filepath.Join(dir, "pig-roam.exe"), "windows", "abc", "unpacked by hand"},
+		{filepath.Join(set, "pig-roam.exe"), "windows", "abc", ""},
+		{filepath.Join(set, "pig-roam-cli.exe"), "windows", "abc", ""},
 		{filepath.Join(locked, "pig-roam"), "linux", "abc", "cannot be written to"},
 	} {
 		if c.wrong == "cannot be written to" && os.Getuid() == 0 {

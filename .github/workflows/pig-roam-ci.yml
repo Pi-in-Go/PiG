@@ -17,6 +17,11 @@ on:
   schedule:
     - cron: '17 7 * * *'
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version the Windows setup programs are built as
+        type: string
+        default: 0.0.2
 
 permissions:
   contents: read
@@ -41,6 +46,7 @@ jobs:
     outputs:
       mobile: ${{ steps.filter.outputs.mobile }}
       full: ${{ steps.filter.outputs.full }}
+      installer: ${{ steps.filter.outputs.installer }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,6 +65,7 @@ jobs:
           set -euo pipefail
           full=false
           mobile=false
+          installer=false
 
           if [[ "$EVENT_NAME" == "merge_group" || "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" ]]; then
             full=true
@@ -86,6 +93,13 @@ jobs:
             fi
           fi
 
+          # Without a list of changes, mobile is already true, and so is this.
+          if [[ "$full" == "true" || -z "${changed:-}" ]] ||
+            grep -qE '^(apps/pig-roam/(install|automation/release/|internal/update/)|\.github/workflows/pig-roam-ci\.yml)' <<<"$changed"; then
+            installer=true
+          fi
+
+          echo "installer=$installer" >> "$GITHUB_OUTPUT"
           echo "mobile=$mobile" >> "$GITHUB_OUTPUT"
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "Classified: mobile=$mobile full=$full"
@@ -350,6 +364,73 @@ jobs:
           name: pig-roam-${{ matrix.goos }}-${{ matrix.goarch }}
           path: apps/pig-roam/dist/
           retention-days: 7
+
+  windows-installer:
+    name: Windows installer
+    needs: changes
+    if: needs.changes.outputs.installer == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      GOWORK: 'off'
+      ROAM_VERSION: ${{ inputs.version || '0.0.2' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: .go-version
+          cache: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install the verified NSIS distribution
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP nsis.zip
+          Invoke-WebRequest https://github.com/egoist/mygo/releases/download/nsis-3.13/nsis-3.13.zip -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8') {
+            throw 'NSIS digest mismatch'
+          }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/nsis"
+
+      - name: Build an older setup program and this version's
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp=$(cygpath -u "$RUNNER_TEMP")
+          web="$temp/web"
+          for each in 0.0.1/amd64 "$ROAM_VERSION/amd64" "$ROAM_VERSION/arm64"; do
+            version=${each%/*} arch=${each#*/}
+            src="$temp/src-$version-$arch" out="$web/apps/pig-roam/v$version"
+            mkdir -p "$src" "$out"
+            git archive "$GITHUB_SHA:apps/pig-roam" | tar x -C "$src"
+            (cd "$src"
+              python automation/release/build.py build windows "$arch" "$version" "$GITHUB_SHA"
+              python automation/release/build.py installer windows "$arch" "$version" "$GITHUB_SHA"
+              python automation/release/candidate.py package "$version" "windows-$arch"
+              cat out/CHECKSUMS >> "$out/SHA256SUMS"
+              rm out/CHECKSUMS
+              mv out/* "$out/")
+          done
+          cp apps/pig-roam/install.ps1 "$web/"
+
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: ./apps/pig-roam/scripts/install/windows-test.ps1 -web "$env:RUNNER_TEMP/web" -old 0.0.1 -new $env:ROAM_VERSION
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pig-roam-windows-setup
+          path: ${{ runner.temp }}/web/apps/pig-roam/v${{ env.ROAM_VERSION }}/
+          retention-days: 7
+          if-no-files-found: error
 
   browser-e2e:
     name: Browser E2E, Branding & Portmap

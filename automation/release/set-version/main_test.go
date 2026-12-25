@@ -233,6 +233,26 @@ func TestSetVersionRefreshesSameVersionAndKeepsGoSumOrder(t *testing.T) {
 	}
 }
 
+// An app releases by itself. Requiring the release that is being prepared, which nobody can download yet, stops its builds.
+func TestSetVersionLeavesAnAppsRequirementsAlone(t *testing.T) {
+	root := fixture(t)
+	const mod = "module " + fixtureModule + "/apps/roam\n\ngo 1.26.0\n\nrequire (\n\t" + fixtureModule + " v0.2.1\n\t" + fixtureModule + "/sdk v0.2.1\n)\n"
+	const sum = fixtureModule + " v0.2.1 h1:published\n" + fixtureModule + "/sdk v0.2.1 h1:published\n"
+	put(t, root, "apps/roam/go.mod", mod)
+	put(t, root, "apps/roam/go.sum", sum)
+	add := exec.Command("git", "add", "--", "apps")
+	add.Dir = root
+	if out, err := add.CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v\n%s", err, out)
+	}
+	if err := run(root, options{version: "0.3.0", date: "2026-09-27", releaseModules: true}, io.Discard, func(string, io.Writer) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, root, "apps/roam/go.mod") + get(t, root, "apps/roam/go.sum"); got != mod+sum {
+		t.Fatalf("the app's module files changed:\n%s", got)
+	}
+}
+
 func TestSetVersionRejectsInvalidAndLowerWithoutWrites(t *testing.T) {
 	for _, version := range []string{"", "v0.3.0", "0.3", "0.03.0", "0.3.0-dev", "0.3.0+meta", "0.2.0", "-1.0.0", "0.3.0\n"} {
 		t.Run(fmt.Sprintf("%q", version), func(t *testing.T) {

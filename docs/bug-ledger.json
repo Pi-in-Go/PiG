@@ -2712,7 +2712,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Decouple `durable/toolsearch` from `wazero` via `internal/toolcatalog` (`#669`).",
       "origin": "release note",
       "commits": [
@@ -3857,11 +3857,11 @@
       "origin": "release note",
       "commits": [
         {
-          "hash": "09636a039b",
+          "hash": "105a93fed1",
           "date": "2026-11-11"
         },
         {
-          "hash": "105a93fed1",
+          "hash": "b1e177314f",
           "date": "2026-11-11"
         },
         {
@@ -4350,7 +4350,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Decouple `fsnotify` channel draining from the host loop lock in `chord/nextnode/plugins` to prevent Windows AB-BA deadlocks on unbuffered events.",
       "origin": "release note",
       "commits": [
@@ -5441,7 +5441,7 @@
       "userImpact": "Wrong output or ordering",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "A Node extension whose process missed a heartbeat, for example while the machine swapped under memory pressure, is now restarted with the other extensions of its process instead of staying disabled until `/reload`. A provider extension no longer leaves the session with `No API key found for \u003cprovider\u003e` after such a stall (D56).",
       "origin": "release note",
       "commits": [
@@ -6463,7 +6463,7 @@
       "userImpact": "Wrong output or ordering",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "`TaskScheduler` now queues distinct `OnWake` wake snapshots in `pendingWakes` while a `publishWake` recomputation is already in flight, so a transient parked deadline followed immediately by `Resume()` is still delivered to `OnWake` instead of being dropped (fixing the `TestExample41ToolPolls` race flake).",
       "origin": "release note",
       "commits": [
@@ -6940,7 +6940,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Handle missing `HOME` directory in session manager and `configroot` (`#671`).",
       "origin": "release note",
       "commits": [
@@ -8838,7 +8838,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Prevent parallel Lisp extension tool batches from hanging when one handler calls the host through another call's Context.",
       "origin": "release note",
       "commits": [
@@ -10989,7 +10989,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts.",
       "origin": "release note",
       "commits": [
@@ -12122,7 +12122,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -13021,10 +13021,6 @@
         {
           "hash": "a87afdafc9",
           "date": "2026-11-07"
-        },
-        {
-          "hash": "1dc0e091e8",
-          "date": "2026-11-08"
         }
       ],
       "tests": [
@@ -13887,7 +13883,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Allow nested `session_info_changed` event reentry during packed `setSessionName` calls so sibling listeners sharing the worker thread run their synchronous prefix before the setter returns without deadlocking.",
       "origin": "release note",
       "commits": [
@@ -16795,7 +16791,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Fix selector UI prompt event delivery (`#664`).",
       "origin": "release note",
       "commits": [
@@ -17030,10 +17026,6 @@
         {
           "hash": "e7e37b38ad",
           "date": "2026-11-06"
-        },
-        {
-          "hash": "1dc0e091e8",
-          "date": "2026-11-08"
         }
       ],
       "tests": [
@@ -20047,6 +20039,10 @@
       "origin": "release note",
       "commits": [
         {
+          "hash": "3467950fd9",
+          "date": "2026-11-09"
+        },
+        {
           "hash": "5043738f10",
           "date": "2026-11-09"
         },
@@ -20060,10 +20056,6 @@
         },
         {
           "hash": "4812c0127b",
-          "date": "2026-11-10"
-        },
-        {
-          "hash": "679ce1ccdb",
           "date": "2026-11-10"
         }
       ],
@@ -20399,6 +20391,28 @@
       ],
       "tests": [
         "ai/providers/bedrock/bedrock_proxy_scope_test.go::TestBedrockProxyIsTheBaseURLsAndOnlyTheRuntimeAndSTSUseIt"
+      ]
+    },
+    {
+      "id": "BF-5241bb2",
+      "title": "PiG Roam's setup program for Windows replaces a PiG Roam that is open",
+      "symptom": "PiG Roam's setup program for Windows replaces a PiG Roam that is open.",
+      "rootCause": "Windows does not write over the file of a program that runs, and the setup program did not move it aside first",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam's setup program for Windows replaces a PiG Roam that is open. It stopped at the file of the running program.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "5241bb2e88",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/update/update_test.go::TestOnlyWhatTheInstallerPutThereReplacesItself"
       ]
     },
     {
@@ -23005,7 +23019,7 @@
       "userImpact": "Credential or permission exposure",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Harden Anthropic OAuth validation (keeping numeric-string `expires_in` JS arithmetic coercion), provider retry handling, Google SDK stream parity test coverage, OpenAI Codex websocket handling, piglet secrets file handling (with symlink allowlist registration in `internal/testenv/symlink_callers_test.go`), and signature trust verification.",
       "origin": "release note",
       "commits": [
@@ -24985,6 +24999,28 @@
         "tui/settings_list_input_test.go::TestSettingsListWithoutSearchIgnoresOtherKeysAndKeepsSelection",
         "tui/settings_list_keys_test.go::TestSettingsListPageAndHomeEndKeysFollowSearchState",
         "tui/user_message_selector_oracle_test.go::TestUserMessageSelectorInputMatchesPi"
+      ]
+    },
+    {
+      "id": "BF-62368aa",
+      "title": "PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next…",
+      "symptom": "PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next message was typed into it, and no longer shows the error a third time under the chat.",
+      "rootCause": "the page treated a failed answer as a message the server had refused",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "0.9.6",
+      "releaseNote": "PiG Roam no longer puts a sent message back into the message box when its answer fails, where the next message was typed into it, and no longer shows the error a third time under the chat.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "62368aa465",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/testdata/webhost/host.test.mjs"
       ]
     },
     {
@@ -27989,7 +28025,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Port Pi v1.10.0 fixes: Qwen Token Plan thinking off and toggle-only budget cap (`#13023`), `tui/widthx` standalone Latin/Greek/Cyrillic grapheme fast path (`#12990`), TUI unchanged row reuse above screen (`#12991`), current model name in system prompt after model switch, served model ID comparison in cache-miss detection (`#13024`), and realpath/casing path deduplication (`#13027`).",
       "origin": "release note",
       "commits": [
@@ -28059,7 +28095,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Harden Windows exec kill-state tracking, jobgroup cleanup/assignment, and bash group handling across `coding/extension`, `internal/codingagent/tools`, `internal/jobgroup`, and `internal/packagemanager`.",
       "origin": "release note",
       "commits": [
@@ -29157,10 +29193,6 @@
         },
         {
           "hash": "6cab7f05fc",
-          "date": "2026-11-13"
-        },
-        {
-          "hash": "df8bf3ed04",
           "date": "2026-11-13"
         }
       ],
@@ -30962,10 +30994,6 @@
         },
         {
           "hash": "6da170c870",
-          "date": "2026-11-12"
-        },
-        {
-          "hash": "6ddd922ddd",
           "date": "2026-11-12"
         },
         {
@@ -37593,7 +37621,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Keep opaque custom entry bodies out of native session replay, token accounting, and default compaction. Explicit history reads and registered compaction hooks still receive the complete payloads.",
       "origin": "release note",
       "commits": [
@@ -39383,6 +39411,28 @@
         "coding/cli/model_fallback_diagnostic_upstream_test.go::TestPrintAndJSONReportTheModelFallbackOnStderr",
         "coding/cli/model_fallback_diagnostic_upstream_test.go::TestRPCStartAndForkReportTheModelFallbackOnStderr",
         "coding/cli/model_fallback_diagnostic_upstream_test.go::TestRPCSwitchSessionReportsTheModelFallbackOnStderr"
+      ]
+    },
+    {
+      "id": "BF-8f2f02c",
+      "title": "In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for…",
+      "symptom": "In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for good, for example when one extension streams from a model another extension provides.",
+      "rootCause": "a report that one loop turn was taken was dropped when it arrived while the process waited for another turn, so the wait for it never ended",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "0.9.6",
+      "releaseNote": "In print and JSON mode, two Node extensions working at the same time no longer sometimes stop answering for good, for example when one extension streams from a model another extension provides.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "8f2f02c3be",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/runtime_node_loop_turn_test.go::TestNodeTurnTakenDuringAnotherTurnsWaitIsNotLost"
       ]
     },
     {
@@ -42847,7 +42897,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Resume the terminal when a Node extension calls `tui.start()` while another extension uses the terminal handoff; the call no longer fails with \"terminal is busy\" and leaves the terminal suspended.",
       "origin": "release note",
       "commits": [
@@ -44155,6 +44205,29 @@
       ]
     },
     {
+      "id": "BF-9c0b4c4",
+      "title": "Extension processes no longer keep running after PiG is force-killed or crashes",
+      "symptom": "Extension processes no longer keep running after PiG is force-killed or crashes.",
+      "rootCause": "the Node runtime did not abort the run's signal on a lost connection and nothing ended its process; the Rust runner panicked writing to a closed stderr",
+      "rootCauseSource": "release note",
+      "userImpact": "Crash, hang or runaway process",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "0.9.6",
+      "releaseNote": "Extension processes no longer keep running after PiG is force-killed or crashes. Subagents and commands that a running Node tool started stop with it, as in Pi, and a Node or Rust extension that ignores the stop ends too.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "9c0b4c4a9f",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/runtimecell/rust_runner_test.go::TestRustPackedRunnerEndsWhenItsHostDiedAndAMemberFails",
+        "coding/extension/host/subprocess/node_host_lost_test.go::TestNodeProcessEndsWithAHostThatDied"
+      ]
+    },
+    {
       "id": "BF-9c1a0e9",
       "title": "An OpenAI Responses stream event or output item with a member of an unexpected type is read as Pi's…",
       "symptom": "An OpenAI Responses stream event or output item with a member of an unexpected type is read as Pi's JavaScript reads it instead of ending the turn with `openai-responses: invalid SSE JSON` or silently skipping the item: a delta appends its string form (`null` and a missing delta append `null` and `undefined`), a finished message or reasoning item joins its parts' string forms and ends the turn with `item.content?.map is not a function` (or `item.summary?...`) when they are not an array, a function call's id interpolates a non-string `call_id`, non-string function-call arguments end the turn with Pi's `partialJson.trim is not a function` or `startsWith` error, a usage that is not an object reads as zeros, a status that is not a string ends the turn with `Unhandled stop reason: \u003cits string form\u003e`, and a failed response's non-string error code and message are written in their string form.",
@@ -45158,7 +45231,7 @@
           "date": "2026-11-01"
         },
         {
-          "hash": "a77f9109b6",
+          "hash": "bbb5a57a3f",
           "date": "2026-11-01"
         },
         {
@@ -45374,7 +45447,7 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "2146a62c7e",
+          "hash": "8ece4ea7e5",
           "date": "2026-11-06"
         },
         {
@@ -45417,8 +45490,8 @@
           "date": "2026-11-06"
         },
         {
-          "hash": "1dc0e091e8",
-          "date": "2026-11-08"
+          "hash": "d54a4ece3c",
+          "date": "2026-11-06"
         },
         {
           "hash": "e6d2c34401",
@@ -45497,7 +45570,7 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -45550,7 +45623,7 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -45632,7 +45705,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -45669,7 +45742,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "8b2e009f72",
+          "hash": "95f0f0d040",
           "date": "2026-11-08"
         },
         {
@@ -45736,7 +45809,7 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "1dc0e091e8",
+          "hash": "046bae5681",
           "date": "2026-11-08"
         },
         {
@@ -45825,10 +45898,6 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "8b2e009f72",
-          "date": "2026-11-08"
-        },
-        {
           "hash": "981a62878f",
           "date": "2026-11-08"
         },
@@ -45868,6 +45937,10 @@
       "origin": "divergence",
       "commits": [
         {
+          "hash": "1488c993df",
+          "date": "2026-11-11"
+        },
+        {
           "hash": "5042dd06e8",
           "date": "2026-11-11"
         },
@@ -45878,10 +45951,6 @@
         {
           "hash": "e3373144bb",
           "date": "2026-11-11"
-        },
-        {
-          "hash": "2444dfd084",
-          "date": "2026-11-12"
         },
         {
           "hash": "2a91f78e42",
@@ -45949,6 +46018,10 @@
           "date": "2026-11-12"
         },
         {
+          "hash": "8c698d0e45",
+          "date": "2026-11-12"
+        },
+        {
           "hash": "a191c2884c",
           "date": "2026-11-12"
         },
@@ -45959,10 +46032,6 @@
         {
           "hash": "ce81455f7f",
           "date": "2026-11-12"
-        },
-        {
-          "hash": "cc8cf7931c",
-          "date": "2026-11-13"
         },
         {
           "hash": "de0ec395b2",
@@ -46047,8 +46116,8 @@
           "date": "2026-11-12"
         },
         {
-          "hash": "cc8cf7931c",
-          "date": "2026-11-13"
+          "hash": "e707cbe86b",
+          "date": "2026-11-12"
         },
         {
           "hash": "50c06c75eb",
@@ -46118,10 +46187,6 @@
         {
           "hash": "adc7e2e688",
           "date": "2026-11-13"
-        },
-        {
-          "hash": "b648318c81",
-          "date": "2026-11-13"
         }
       ],
       "tests": [
@@ -46149,11 +46214,11 @@
           "date": "2026-11-13"
         },
         {
-          "hash": "93283ae4c9",
+          "hash": "c3634bf629",
           "date": "2026-11-13"
         },
         {
-          "hash": "c3634bf629",
+          "hash": "e2eaee47a0",
           "date": "2026-11-13"
         }
       ],
@@ -46182,10 +46247,6 @@
         },
         {
           "hash": "6cab7f05fc",
-          "date": "2026-11-13"
-        },
-        {
-          "hash": "df8bf3ed04",
           "date": "2026-11-13"
         }
       ],
@@ -46223,10 +46284,6 @@
       "commits": [
         {
           "hash": "29b020152d",
-          "date": "2026-11-13"
-        },
-        {
-          "hash": "93283ae4c9",
           "date": "2026-11-13"
         },
         {
@@ -46404,10 +46461,6 @@
         {
           "hash": "c693784140",
           "date": "2026-11-14"
-        },
-        {
-          "hash": "eb027a1225",
-          "date": "2026-11-15"
         }
       ],
       "tests": [
@@ -48033,6 +48086,38 @@
       ]
     },
     {
+      "id": "BF-a58fe72",
+      "title": "Recognize cross-volume Windows `pi.exe` copies as self-aliases in `--pi-shim=pi`, eliminate ~117 KB of…",
+      "symptom": "Recognize cross-volume Windows `pi.exe` copies as self-aliases in `--pi-shim=pi`, eliminate ~117 KB of Windows startup allocations before `--version`, and pin Windows locale syscall buffers.",
+      "rootCause": "upstreamPiPath checked only os.SameFile for Windows cross-volume shim copies, CleanupWindowsStandaloneUpdateBackups ran noderealpath.Eval and os.ReadDir before --version, and GetLocaleInfoEx lacked buffer pinning",
+      "rootCauseSource": "release note",
+      "userImpact": "Extra allocation or slower run",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "0.9.6",
+      "releaseNote": "Recognize cross-volume Windows `pi.exe` copies as self-aliases in `--pi-shim=pi`, eliminate ~117 KB of Windows startup allocations before `--version`, and pin Windows locale syscall buffers.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a58fe72c28",
+          "date": "2026-12-22",
+          "pr": "689"
+        }
+      ],
+      "tests": [
+        "chord/next/surfaces/intl_platform_windows_test.go::TestReadWindowsLocaleNameIsBounded",
+        "coding/cli/pi_shim_test.go::TestPiShimRefusesProjectAndSelf",
+        "coding/cli/pi_shim_windows_test.go::TestPiShimWindowsAliasGuard",
+        "coding/cli/pi_shim_windows_test.go::TestPiShimWindowsCmd",
+        "coding/cli/pi_shim_windows_test.go::TestPiShimWindowsCopyAliasExcludedFromUpstreamPath",
+        "coding/cli/piglet_registry_scope_test.go::TestPigletPartialMCPAllowlistRemovesTheOtherToolsFromTheRegistry",
+        "coding/cli/piglet_registry_scope_test.go::TestPigletScopeComposesWithToolsFlag",
+        "coding/cli/startup_alloc_budget_test.go::TestStartupAllocationBudget",
+        "coding/extension/host/subprocess/node_worker_exit_test.go::TestNodeProviderSocketReleasesFirstGeneration",
+        "internal/codingagent/windows_self_update_windows_test.go::TestCleanupStandaloneUpdateBackupsAvoidsDirectoryReadBuffer"
+      ]
+    },
+    {
       "id": "BF-a690122",
       "title": "`PIG_PROFILE=heap` and the `heap_live_bytes` of `PIG_PROFILE=metrics` count only memory PiG retains",
       "symptom": "`PIG_PROFILE=heap` and the `heap_live_bytes` of `PIG_PROFILE=metrics` count only memory PiG retains.",
@@ -48218,7 +48303,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.",
       "origin": "release note",
       "commits": [
@@ -49602,7 +49687,6 @@
         "chord/next/surfaces/surfaces_connection_test.go::TestAsksCanRetryOneQuestionAtATimeClosesWhileItIsOpenAskNothingMoreTheNextCloseAsksAgain",
         "chord/next/surfaces/surfaces_connection_test.go::TestDoesNotWaitForCanRetryTheNextAttemptGoesAheadALateNoAfterItOpenedClosesItReportedWaiting",
         "chord/next/surfaces/surfaces_connection_test.go::TestOneWakeWithASlowCheckTheNextAttemptGoesAtOnceBesideTheOneCheck",
-        "chord/next/surfaces/surfaces_connection_test.go::TestReconnectsAfterAGrowingPauseAndReportsItsStates",
         "chord/next/surfaces/surfaces_connection_test.go::TestRetriesAtOnceADropSoonAfterAWakeTheSocketThatWasAwayOncePerWake",
         "chord/next/surfaces/surfaces_connection_test.go::TestStopReportsTheAttemptItEndedAsWaitingOnceAndNothingBetweenAttempts"
       ]
@@ -50012,7 +50096,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Hold `toolRegistryMu.RLock` across the `structuredSystemPrompt` and `buildsRunPromptWhole` check in `Session.systemPrompt`.",
       "origin": "release note",
       "commits": [
@@ -53690,7 +53774,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Fix Codex device login flow (`#666`).",
       "origin": "release note",
       "commits": [
@@ -54552,7 +54636,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Fix `coding/mcpext` entry data race, log rotation handling, and Windows path normalization in `internal/codingagent/paths.go`.",
       "origin": "release note",
       "commits": [
@@ -55681,7 +55765,7 @@
       "userImpact": "Wrong display",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Wire full `ui.custom` TUI handoff bridge for Node extensions so terminal writes, hardware cursor visibility, and custom overlay handoff forward through the host UI bridge (`#680`).",
       "origin": "release note",
       "commits": [
@@ -57469,7 +57553,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Prevent parallel extension tool batches from hanging when one handler calls the host through another call's Context.",
       "origin": "release note",
       "commits": [
@@ -57641,7 +57725,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.",
       "origin": "release note",
       "commits": [
@@ -59172,8 +59256,7 @@
         }
       ],
       "tests": [
-        "durable/core/driver/harness_blocked_core_test.go::TestBlockedTasks",
-        "durable/harness/harness_restart_failure_test.go::TestTheRestartLimitOnTheNormalPath"
+        "durable/core/driver/harness_blocked_core_test.go::TestBlockedTasks"
       ]
     },
     {
@@ -64619,7 +64702,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "An extension that stops reading no longer delays replies to the other extensions in its process (D20).",
       "origin": "release note",
       "commits": [
@@ -66411,10 +66494,6 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "532d7923e5",
-          "date": "2026-11-08"
-        },
-        {
           "hash": "55afdd2772",
           "date": "2026-11-08"
         },
@@ -68045,7 +68124,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "`pig update` now updates a standalone Windows installation in place: with an install receipt, the update resolves the standalone tier, downloads and verifies the new release (extracting the Windows `.zip` release archive as it does a `.tar.gz`), renames the running `pig.exe` aside as `pig.exe.old-\u003cpid\u003e`, installs the new image in its path, commits the receipt to the new release, and the next Windows start removes the renamed-aside image when nothing holds it; the update lock releases so the next update runs, and the release `update.json` now names the Windows archive so the manifest reaches `windows/amd64` (D39).",
       "origin": "release note",
       "commits": [
@@ -68056,6 +68135,11 @@
         {
           "hash": "35a729c248",
           "date": "2026-12-20"
+        },
+        {
+          "hash": "d80b79c909",
+          "date": "2026-12-21",
+          "pr": "611"
         }
       ],
       "tests": [
@@ -68534,7 +68618,7 @@
       "userImpact": "Wrong display",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.",
       "origin": "release note",
       "commits": [
@@ -70311,7 +70395,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).",
       "origin": "release note",
       "commits": [
@@ -71343,7 +71427,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "Windows",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there.",
       "origin": "release note",
       "commits": [
@@ -73014,10 +73098,6 @@
           "date": "2026-11-14"
         },
         {
-          "hash": "dcc8b30545",
-          "date": "2026-11-14"
-        },
-        {
           "hash": "fbe92b66a0",
           "date": "2026-11-14"
         },
@@ -73447,7 +73527,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.6",
       "releaseNote": "PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.",
       "origin": "release note",
       "commits": [

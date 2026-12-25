@@ -146,6 +146,10 @@ why = "Pi has no Piglets, so the text of `pig piglet tree` (D170) is PiG's own f
 [[input]]
 paths = ["durable/core/probe/testdata/*.events", "durable/core/contracttest/binding/testdata/*.events"]
 
+# go.mod is the data-only marker that keeps the scripts and their steps out of the root module zip.
+[[input]]
+paths = ["durable/core/probe/testdata/go.mod", "durable/core/contracttest/binding/testdata/go.mod", "chord/nextnode/tui/testdata/go.mod"]
+
 # session-replaced-2860.lisp is the Lisp SDK realization of the fixture program that session-replaced-2860.{mjs,py} and the -go and -rs
 # directories realize: a test program (the bodies of Pi's 2860-replaced-session-context.test.ts cases), not expected output. Those
 # other realizations are exempt by extension; .lisp is a source language too, and it is listed here because it is not in the skip list.

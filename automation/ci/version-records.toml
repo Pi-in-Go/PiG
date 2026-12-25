@@ -390,5 +390,11 @@ reason = "Historical 0.9.5 release notes, bug-ledger entries, and v1.9.1 pin-bum
 paths = [
   "docs/release/0.9.5-release-notes-draft.md",
   "docs/site/docs/bug-ledger.md",
-  "changelog.d/pi-v191-ec15592a11.md",
+]
+
+[[record]]
+version = "1.9.1"
+reason = "The draft release notes for 0.9.6 quote the changelog entries that name the Pi release each change was ported from. 0.9.6 took in Pi 1.9.1 before the pin moved to 1.10.0."
+paths = [
+  "docs/release/0.9.6-release-notes-draft.md",
 ]
