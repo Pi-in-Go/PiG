@@ -29,7 +29,12 @@ const (
 	cellPing      uint32 = 2 << 30
 	cellEOF       uint32 = 3 << 30
 	cellIDMask           = cellBroadcast - 1
+
+	maxCellBacklogFrames = 4096
+	maxCellBacklogBytes  = 16 << 20
 )
+
+var errCellBacklogOverflow = errors.New("packed cell member backlog overflow")
 
 type packedCell struct {
 	wire    net.Conn
@@ -41,17 +46,29 @@ type packedCell struct {
 	batch   net.Buffers
 }
 
+type backlogEnvelope struct {
+	env  envelope
+	size int
+}
+
 // RunWithSocket owns and closes this handle, not the shared socket. Only the cell reader and writer perform physical I/O.
 type packedMember struct {
 	net.Conn
-	mux       *packedCell
-	id, group uint32
-	owner     *conn
-	ext       *Extension // under packedCells.Mutex
-	stop      chan struct{}
-	delivery  sync.Mutex // serializes the sole reader with local shutdown
-	revision  uint64
-	err       error // published by owner.done
+	mux          *packedCell
+	id, group    uint32
+	owner        *conn
+	ext          *Extension // under packedCells.Mutex
+	stop         chan struct{}
+	stopOnce     sync.Once
+	discard      chan struct{}
+	discardOnce  sync.Once
+	backlogMu    sync.Mutex
+	backlog      []backlogEnvelope
+	backlogBytes int
+	ended        bool
+	backlogSig   chan struct{}
+	revision     uint64
+	err          error // published by owner.done
 }
 
 func dialHostSocket(path string) (net.Conn, error) {
@@ -81,9 +98,18 @@ func dialHostSocket(path string) (net.Conn, error) {
 	if !m.claim(uint32(id)) {
 		return nil, fmt.Errorf("packed cell route %d already admitted or retired: %w", id, net.ErrClosed)
 	}
-	s := &packedMember{Conn: m.wire, mux: m, id: uint32(id), group: uint32(group), stop: make(chan struct{})}
+	s := &packedMember{
+		Conn:       m.wire,
+		mux:        m,
+		id:         uint32(id),
+		group:      uint32(group),
+		stop:       make(chan struct{}),
+		discard:    make(chan struct{}),
+		backlogSig: make(chan struct{}, 1),
+	}
 	s.owner = makeConn(s)
 	m.members[s.id] = s
+	go s.pump()
 	return s, nil
 }
 
@@ -145,7 +171,7 @@ func (m *packedCell) serve(address string) {
 	m.members = nil
 	packedCells.Unlock()
 	for _, s := range members {
-		s.finish(err)
+		s.finish(err, true)
 	}
 }
 
@@ -185,7 +211,7 @@ func (m *packedCell) read() error {
 				continue
 			}
 			if kind == cellEOF {
-				member.detach(io.EOF)
+				member.detach(io.EOF, false)
 				continue
 			}
 		}
@@ -198,8 +224,8 @@ func (m *packedCell) read() error {
 				m.rejectGroup(id, err)
 			}
 		} else if err := member.receive(data, nil); err != nil {
-			// The frame boundary is intact: a bad envelope only ends its own logical stream.
-			if member.detach(err) {
+			// The frame boundary is intact: a bad envelope or backlog overflow only ends its own logical stream.
+			if member.detach(err, true) {
 				_ = member.write(nil)
 			}
 		}
@@ -217,15 +243,76 @@ func (m *packedCell) rejectGroup(group uint32, err error) {
 	}
 	packedCells.Unlock()
 	for _, s := range rejected {
-		if s.detach(err) {
+		if s.detach(err, true) {
 			_ = s.write(nil)
 		}
 	}
 }
 
+func (s *packedMember) enqueue(env envelope, size int) error {
+	s.backlogMu.Lock()
+	defer s.backlogMu.Unlock()
+	if s.ended {
+		return nil
+	}
+	if len(s.backlog) == 0 {
+		select {
+		case s.owner.incoming <- env:
+			return nil
+		default:
+		}
+	}
+	if len(s.backlog) >= maxCellBacklogFrames || s.backlogBytes+size > maxCellBacklogBytes {
+		return errCellBacklogOverflow
+	}
+	s.backlog = append(s.backlog, backlogEnvelope{env: env, size: size})
+	s.backlogBytes += size
+	select {
+	case s.backlogSig <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+func (s *packedMember) pump() {
+	defer s.owner.finishRead()
+	for {
+		s.backlogMu.Lock()
+		for len(s.backlog) == 0 && !s.ended {
+			s.backlogMu.Unlock()
+			select {
+			case <-s.backlogSig:
+			case <-s.discard:
+				return
+			}
+			s.backlogMu.Lock()
+		}
+		if len(s.backlog) == 0 && s.ended {
+			s.backlogMu.Unlock()
+			return
+		}
+		item := s.backlog[0]
+		s.backlogMu.Unlock()
+
+		select {
+		case s.owner.incoming <- item.env:
+			s.backlogMu.Lock()
+			if len(s.backlog) > 0 {
+				s.backlogBytes -= item.size
+				s.backlog[0] = backlogEnvelope{}
+				s.backlog = s.backlog[1:]
+				if len(s.backlog) == 0 {
+					s.backlog = nil
+				}
+			}
+			s.backlogMu.Unlock()
+		case <-s.discard:
+			return
+		}
+	}
+}
+
 func (s *packedMember) receive(data []byte, state *packedState) error {
-	s.delivery.Lock()
-	defer s.delivery.Unlock()
 	select {
 	case <-s.stop:
 		return nil
@@ -237,20 +324,34 @@ func (s *packedMember) receive(data []byte, state *packedState) error {
 	}
 	if state.revision > s.revision {
 		s.revision = state.revision
-		s.owner.enqueue(envelope{Type: msgNotify, Notify: &notifyMsg{Method: "state_update", cell: state}})
+		return s.owner.enqueueSized(envelope{Type: msgNotify, Notify: &notifyMsg{Method: "state_update", cell: state}}, len(state.page))
 	}
 	return nil
 }
 
-func (s *packedMember) finish(err error) {
-	close(s.stop) // unblock a handoff to an extension which has stopped draining its queue
-	s.delivery.Lock()
-	s.err = err
-	s.owner.finishRead()
-	s.delivery.Unlock()
+func (s *packedMember) finish(err error, discard bool) {
+	s.stopOnce.Do(func() { close(s.stop) })
+	s.backlogMu.Lock()
+	if !s.ended {
+		s.err = err
+		s.ended = true
+	}
+	if discard {
+		clear(s.backlog)
+		s.backlog = nil
+		s.backlogBytes = 0
+	}
+	s.backlogMu.Unlock()
+	if discard {
+		s.discardOnce.Do(func() { close(s.discard) })
+	}
+	select {
+	case s.backlogSig <- struct{}{}:
+	default:
+	}
 }
 
-func (s *packedMember) detach(err error) bool {
+func (s *packedMember) detach(err error, discard bool) bool {
 	packedCells.Lock()
 	live := s.mux.members[s.id] == s
 	if live {
@@ -258,13 +359,13 @@ func (s *packedMember) detach(err error) bool {
 	}
 	packedCells.Unlock()
 	if live {
-		s.finish(err)
+		s.finish(err, discard)
 	}
 	return live
 }
 
 func (s *packedMember) Close() error {
-	if s.detach(net.ErrClosed) {
+	if s.detach(net.ErrClosed, true) {
 		return s.write(nil)
 	}
 	return nil
@@ -357,7 +458,9 @@ func (m *packedCell) publish(group uint32, data []byte) error {
 			state.page = update.Pages[recipient.Page-1]
 		}
 		if err := s.receive(nil, state); err != nil {
-			return err
+			if s.detach(err, true) {
+				_ = s.write(nil)
+			}
 		}
 	}
 	return nil
