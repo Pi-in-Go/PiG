@@ -51163,6 +51163,17 @@
       "shapeHash": "sha256:8c0d953c0d423ee93a2067cec31cc65bb444fa72a013eccbc8ef428f62cfc116"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#logRetryAttempt",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "logRetryAttempt",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, attempt int, maxAttempts int, delay time.Duration, status int, err error)"
+      },
+      "shapeHash": "sha256:b9eb3b1eb3a6c4c37755d16778c85cf7fe351a7fd987b3fc3282f674572bfeee"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#logoSVG",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "logoSVG",
@@ -70202,6 +70213,17 @@
         "type": "func(ctx context.Context, options StreamOptions) context.Context"
       },
       "shapeHash": "sha256:1f909ff2fc4bc4d614fbae3ffa4c1794fe651839c24aa84c43ce91a553784e04"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#withProviderTraceMeta",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "withProviderTraceMeta",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, provider string, model string, timeoutMs *int) context.Context"
+      },
+      "shapeHash": "sha256:e923476a24d580fced75b65bb627422d5267d683c0ee52d6b4da0f71dc2083de"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#withRetryErrorResponse",
@@ -102223,6 +102245,17 @@
         "type": "func(flags Args, projectTrusted bool) bool"
       },
       "shapeHash": "sha256:75ead42ee9f00685bc5b63b44625b5e3b3bbb05031ba89635c376a73e932ec96"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#logTraceProcessStart",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "logTraceProcessStart",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(mode appMode, model *github.com/Pi-in-Go/PiG/ai.Model)"
+      },
+      "shapeHash": "sha256:bebaacb4ea72ca221d057528247aa9ef6bef266aec0c2d104d0a821bff1eadb0"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#loginCLIOptions",
