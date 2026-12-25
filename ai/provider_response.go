@@ -25,8 +25,12 @@ func headersToRecord(headers http.Header) map[string]string {
 }
 
 func observeProviderResponse(ctx context.Context, opts StreamOptions, response *http.Response, model *Model) error {
+	return observeProviderResponseAttempt(ctx, opts, response, model, false)
+}
+
+func observeProviderResponseAttempt(ctx context.Context, opts StreamOptions, response *http.Response, model *Model, willRetry bool) error {
 	if opts.OnResponse == nil {
 		return nil
 	}
-	return opts.OnResponse(ctx, ProviderResponse{Status: response.StatusCode, Headers: headersToRecord(response.Header)}, model)
+	return opts.OnResponse(ctx, ProviderResponse{Status: response.StatusCode, Headers: headersToRecord(response.Header), WillRetry: willRetry}, model)
 }

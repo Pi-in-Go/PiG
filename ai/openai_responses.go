@@ -1939,34 +1939,73 @@ func (p *openAIResponsesProvider) Stream(ctx context.Context, transcript Transcr
 	requestContext, abort := context.WithCancel(httpReq.Context())
 	builder.abort = abort
 	httpReq = httpReq.WithContext(requestContext)
+	if opts.AwaitResponse {
+		resp, releaseRequest, err := p.openStreamResponse(ctx, httpReq, opts) //nolint:bodyclose // closed by consumeStreamResponse
+		if err != nil {
+			abort()
+			return nil, err
+		}
+		//portlint:allow asyncorder AwaitResponse already settled response headers and OnResponse synchronously; the stream owns this goroutine to consume the response body as a continuation turn
+		go builder.runResponse(func() error {
+			return p.consumeStreamResponse(ctx, resp, releaseRequest, opts, builder, grammarProps, true)
+		})
+		return builder.stream, nil
+	}
 	//portlint:allow asyncorder Pi's stream() starts a detached async IIFE and returns the stream (openai-responses.ts:164, :272); the stream owns this goroutine, which sends the request and runs the body pipeline as a turn of the stream's continuation executor (responseTurn in streamResponse), the ordering point with the consumer; coding's TestRPC33ObservationMatrix holds every observation of an immediate, delayed or held consumer of this API to Pi's, TestAzureResponsesTickOrder the ticks of the Azure rows
 	go builder.runResponse(func() error { return p.streamResponse(ctx, httpReq, opts, builder, grammarProps) })
 	return builder.stream, nil
 }
 
-func (p *openAIResponsesProvider) streamResponse(ctx context.Context, httpReq *http.Request, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string) error {
-	var resp *http.Response
-	var err error
-	var releaseRequest context.CancelFunc
+func (p *openAIResponsesProvider) sendStreamRequest(ctx context.Context, httpReq *http.Request, opts StreamOptions) (*http.Response, context.CancelFunc, *Model, error) {
 	var responseModel *Model
-	if onResp := opts.OnResponse; onResp != nil {
+	if opts.OnResponse != nil {
 		responseModel = &Model{ID: p.cfg.Model, ProviderMeta: ProviderMetadata{ProviderID: p.cfg.ProviderID, API: p.api()}}
 	}
 	if p.cfg.Codex {
-		resp, releaseRequest, err = p.doCodexSSERequest(httpReq, opts)
-	} else {
-		if onResp := opts.OnResponse; onResp != nil {
-			httpReq = httpReq.WithContext(withRetryErrorResponse(httpReq.Context(), func(r *http.Response) error {
-				return onResp(ctx, ProviderResponse{Status: r.StatusCode, Headers: headersToRecord(r.Header)}, responseModel)
-			}))
-		}
-		resp, err = providerHTTPClient(p.client, opts.Fetch).Do(httpReq)
+		resp, releaseRequest, err := p.doCodexSSERequest(httpReq, opts)
+		return resp, releaseRequest, responseModel, err
 	}
+	if onResp := opts.OnResponse; onResp != nil {
+		httpReq = httpReq.WithContext(withRetryErrorResponse(httpReq.Context(), func(r *http.Response) error {
+			return onResp(ctx, ProviderResponse{Status: r.StatusCode, Headers: headersToRecord(r.Header), WillRetry: true}, responseModel)
+		}))
+	}
+	resp, err := providerHTTPClient(p.client, opts.Fetch).Do(httpReq)
 	if err != nil {
-		if p.cfg.Codex {
-			return err
+		return nil, nil, responseModel, openAIRequestError(ctx, err, "openai-responses: request")
+	}
+	return resp, nil, responseModel, nil
+}
+
+func (p *openAIResponsesProvider) openStreamResponse(ctx context.Context, httpReq *http.Request, opts StreamOptions) (*http.Response, context.CancelFunc, error) {
+	resp, releaseRequest, responseModel, err := p.sendStreamRequest(ctx, httpReq, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !p.cfg.Codex && responseModel != nil {
+		if obsErr := observeProviderResponse(ctx, opts, resp, responseModel); obsErr != nil {
+			_ = resp.Body.Close()
+			if releaseRequest != nil {
+				releaseRequest()
+			}
+			return nil, nil, obsErr
 		}
-		return openAIRequestError(ctx, err, "openai-responses: request")
+	}
+	return resp, releaseRequest, nil
+}
+
+func (p *openAIResponsesProvider) streamResponse(ctx context.Context, httpReq *http.Request, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string) error {
+	resp, releaseRequest, _, err := p.sendStreamRequest(ctx, httpReq, opts) //nolint:bodyclose // closed by consumeStreamResponse
+	if err != nil {
+		return err
+	}
+	return p.consumeStreamResponse(ctx, resp, releaseRequest, opts, builder, grammarProps, false)
+}
+
+func (p *openAIResponsesProvider) consumeStreamResponse(ctx context.Context, resp *http.Response, releaseRequest context.CancelFunc, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string, alreadyObserved bool) error {
+	var responseModel *Model
+	if !alreadyObserved && opts.OnResponse != nil {
+		responseModel = &Model{ID: p.cfg.Model, ProviderMeta: ProviderMetadata{ProviderID: p.cfg.ProviderID, API: p.api()}}
 	}
 	closeBody := sync.OnceFunc(func() {
 		_ = resp.Body.Close()
@@ -1980,7 +2019,7 @@ func (p *openAIResponsesProvider) streamResponse(ctx context.Context, httpReq *h
 	builder.managed = builder.managed || p.cfg.Codex
 	return builder.responseTurn(func() error {
 		if resp.StatusCode != http.StatusOK {
-			if !p.cfg.Codex {
+			if !p.cfg.Codex && responseModel != nil {
 				if obsErr := observeProviderResponse(ctx, opts, resp, responseModel); obsErr != nil {
 					return obsErr
 				}
@@ -2002,13 +2041,17 @@ func (p *openAIResponsesProvider) streamResponse(ctx context.Context, httpReq *h
 			return openAIHTTPError(resp.StatusCode, b, name+" API error")
 		}
 		if !p.cfg.Codex {
-			err := observeProviderResponse(ctx, opts, resp, &Model{ID: p.cfg.Model, ProviderMeta: ProviderMetadata{ProviderID: p.cfg.ProviderID, API: p.api()}})
-			if builder.turn != nil {
-				// upstream: packages/ai/src/api/azure-openai-responses.ts:128, openai-responses.ts:177: `await options?.onResponse?.(...)` awaits the hook's result (one reaction even when no hook exists) before pushing start.
+			if !alreadyObserved {
+				err := observeProviderResponse(ctx, opts, resp, &Model{ID: p.cfg.Model, ProviderMeta: ProviderMetadata{ProviderID: p.cfg.ProviderID, API: p.api()}})
+				if builder.turn != nil {
+					// upstream: packages/ai/src/api/azure-openai-responses.ts:128, openai-responses.ts:177: `await options?.onResponse?.(...)` awaits the hook's result (one reaction even when no hook exists) before pushing start.
+					suspendContinuation(builder.turn)
+				}
+				if err != nil {
+					return err
+				}
+			} else if builder.turn != nil {
 				suspendContinuation(builder.turn)
-			}
-			if err != nil {
-				return err
 			}
 		}
 		if p.cfg.Codex {

@@ -283,26 +283,27 @@ func RetryProviderRequest[T any](ctx context.Context, request func() (T, error),
 			return zero, errProviderRequestAborted
 		}
 		failure, ok := errors.AsType[ProviderRequestError](err)
-		if ok && failure.ProviderStatus() != nil && options.OnErrorResponse != nil {
-			headers := map[string]string{}
-			if rawHeaders := failure.ProviderHeaders(); rawHeaders != nil {
-				headers = headersToRecord(rawHeaders)
+		status, headers := 0, http.Header(nil)
+		willRetry := false
+		if ok {
+			headers = failure.ProviderHeaders()
+			if reported := failure.ProviderStatus(); reported != nil {
+				status = *reported
 			}
-			if cbErr := options.OnErrorResponse(ProviderResponse{Status: *failure.ProviderStatus(), Headers: headers}); cbErr != nil {
+			willRetry = retriesRemaining > 0 &&
+				isRetryableProviderResponse(status, headers) &&
+				(status == 0 || !slices.Contains(options.NoRetryStatuses, status))
+		}
+		if ok && failure.ProviderStatus() != nil && options.OnErrorResponse != nil {
+			headerRecord := map[string]string{}
+			if headers != nil {
+				headerRecord = headersToRecord(headers)
+			}
+			if cbErr := options.OnErrorResponse(ProviderResponse{Status: status, Headers: headerRecord, WillRetry: willRetry}); cbErr != nil {
 				return zero, cbErr
 			}
 		}
-		if retriesRemaining <= 0 || !ok {
-			return zero, err
-		}
-		status, headers := 0, failure.ProviderHeaders()
-		if reported := failure.ProviderStatus(); reported != nil {
-			status = *reported
-		}
-		if !isRetryableProviderResponse(status, headers) {
-			return zero, err
-		}
-		if status != 0 && slices.Contains(options.NoRetryStatuses, status) {
+		if !willRetry {
 			return zero, err
 		}
 		retryIndex := maxRetries - retriesRemaining
