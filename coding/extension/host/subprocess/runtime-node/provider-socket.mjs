@@ -264,20 +264,49 @@ export function shareDecodedFrames(accepts) {
   shareable = accepts;
 }
 
-// decodeEnvelope parses a frame. A request whose context_start names the last member of its args keeps that member's bytes undecoded until something reads it: a boundary event's context is the whole projected session, and most handlers never look at it. The member is then an ordinary value. The members a boundary request has after its args hold only numbers, so the last brace before the frame's two closing ones ends the args.
-function decodeEnvelope(bytes) {
-  const head = bytes.latin1Slice(0, 512);
+// decodeEnvelope parses a frame. A request whose context_start names the last member of its args keeps that member's bytes undecoded until something reads it: a boundary event's context is the whole projected session, and most handlers never look at it. The member is then an ordinary value.
+export function decodeEnvelope(bytes) {
+  const head = bytes.latin1Slice(0, Math.min(512, bytes.length));
   const span = /^\{"type":"request","context_start":(\d+),"id":"[^"\\]*","request":\{[^{}[\]]*"args":/.exec(head);
   if (span) {
     const start = span[0].length + Number(span[1]);
-    const end = bytes.lastIndexOf(0x7d, bytes.length - 3);
-    if (end > start && bytes[start] === 0x7b && bytes[end - 1] === 0x7d && bytes.latin1Slice(start - 11, start) === ',"context":') {
-      const envelope = parseJSON(bytes.utf8Slice(0, start) + "null" + bytes.utf8Slice(end));
-      defineLazy(envelope.request.args, "context", () => parseJSON(bytes.utf8Slice(start, end)));
-      return envelope;
+    if (start >= 11 && start < bytes.length && bytes[start] === 0x7b && bytes.latin1Slice(start - 11, start) === ',"context":') {
+      const end = findObjectEnd(bytes, start);
+      if (end > start && end < bytes.length && bytes[end] === 0x7d) {
+        const envelope = parseJSON(bytes.utf8Slice(0, start) + "null" + bytes.utf8Slice(end));
+        // Copy only the context slice so the lazy getter never retains the full multi-MB frame buffer.
+        defineLazy(envelope.request.args, "context", lazyJSON(Buffer.from(bytes.subarray(start, end))));
+        return envelope;
+      }
     }
   }
   return parseJSON(bytes.utf8Slice(0, bytes.length));
+}
+
+function findObjectEnd(bytes, start) {
+  if (bytes[start] !== 0x7b) return -1;
+  let depth = 0;
+  for (let i = start; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 0x22) {
+      i++;
+      while (i < bytes.length) {
+        const s = bytes[i];
+        if (s === 0x22) break;
+        if (s === 0x5c) i++;
+        i++;
+      }
+    } else if (b === 0x7b) {
+      depth++;
+    } else if (b === 0x7d && --depth === 0) {
+      return i + 1;
+    }
+  }
+  return -1;
+}
+
+function lazyJSON(slice) {
+  return () => parseJSON(slice.utf8Slice(0, slice.length));
 }
 
 // defineLazy makes name a member of object that read computes when it is first read. Reading or assigning it leaves an ordinary data member.

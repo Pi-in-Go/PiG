@@ -375,8 +375,8 @@ function advanceInput(reply, args, result) {
 // hostEffects counts the calls and notifications this process sent for its packed members. Any of them may have changed what the host's state says, whichever member made it: a listener or a timer of one runs while another's handler does.
 let hostEffects = 0;
 
-// loopTurns changes whenever the event loop turned or a frame of the host was read. Pi's handlers read the session live, and only that lets a user, the run or another process change it between two of them. A Node without the loop's count reports a turn each time.
-const loopTurns = () => (performance.nodeTiming.uvMetricsInfo?.loopCount ?? NaN) + framesDelivered();
+// loopTurns changes whenever the event loop turned or a frame of the host was read. Pi's handlers read the session live, and only that lets a user, the run or another process change it between two of them. A runtime without the loop's count reports a turn each time.
+const loopTurns = () => (performance.nodeTiming?.uvMetricsInfo?.loopCount ?? NaN) + framesDelivered();
 
 class SegmentMember {
   constructor(runtime, controller, index, event, nested) {

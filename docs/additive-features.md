@@ -442,7 +442,7 @@ Tests:
 
 PORT_MAP path: n/a (downstream-only host substrate; does not map to any
 upstream pi file).
-SCRUTINIZED:approved 2026-12-21 text-sha256:9391f21584d67659, re-approved by principle (owner decision 29) in the 2026-11-20 records review
+SCRUTINIZED:approved 2026-12-25 text-sha256:195905941048bb92, re-approved by principle (owner decision 29) in the 2026-11-20 records review
 
 ## D21 Reload placement report
 

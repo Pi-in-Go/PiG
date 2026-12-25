@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -86,5 +87,55 @@ export default pi => pi.on('turn_end', async e => { %s });`, log, name, body)
 				}
 			})
 		}
+	}
+}
+
+// TestDecodeEnvelopeTrailingBracesAndBufferRetention verifies that decodeEnvelope
+// locates the end of args.context even when trailing request fields contain
+// closing braces (in strings or nested objects) and does not retain the outer
+// multi-MB frame Buffer while context remains lazy.
+func TestDecodeEnvelopeTrailingBracesAndBufferRetention(t *testing.T) {
+	nodeCellRequireNode(t)
+	module := filepath.Join(findModuleRoot(t), "coding", "extension", "host", "subprocess", "runtime-node", "provider-socket.mjs")
+	script := `import assert from "node:assert/strict";
+import {pathToFileURL} from "node:url";
+const {decodeEnvelope} = await import(pathToFileURL(process.argv[1]));
+
+const makeFrame = (messageText, contextObj, trailingJSON) => {
+  const headArgs = JSON.stringify({type: "turn_end", message: {text: messageText}});
+  const contextStart = headArgs.length - 1 + ',"context":'.length;
+  const contextJSON = JSON.stringify(contextObj);
+  const full = '{"type":"request","context_start":' + contextStart + ',"id":"r1","request":{"method":"event","event":"turn_end","args":' + headArgs.slice(0, -1) + ',"context":' + contextJSON + '}' + trailingJSON + '}}';
+  return Buffer.from(full);
+};
+
+// 1. Trailing string and nested object containing '}' must not corrupt args or context.
+for (const trailing of [
+  ',"batch":"foo}bar\\"}}"',
+  ',"stream":{"base":1,"ops":[{"text":"}"}]},"segment":[[1,2]]',
+  ',"segment":[[1,2]],"note":"{nested} }"',
+]) {
+  const env = decodeEnvelope(makeFrame("ok", {entries: [{k: "a}b"}], canContinue: true}, trailing));
+  assert.equal(typeof Object.getOwnPropertyDescriptor(env.request.args, "context").get, "function");
+  assert.deepEqual(env.request.args.context, {entries: [{k: "a}b"}], canContinue: true});
+  assert.equal(env.request.args.message.text, "ok");
+}
+
+// 2. Multi-MB frame Buffer must be collectable while context stays unread.
+function decodeWithRef() {
+  const raw = makeFrame("x".repeat(4 * 1024 * 1024), {entries: [1, 2], canContinue: false}, ',"batch":"a}b"');
+  return {env: decodeEnvelope(raw), ref: new WeakRef(raw.buffer)};
+}
+const {env, ref} = decodeWithRef();
+for (let i = 0; i < 6 && ref.deref() !== undefined; i++) {
+  await new Promise(r => setTimeout(r, 10));
+  globalThis.gc?.();
+}
+assert.equal(ref.deref(), undefined, "decodeEnvelope retained the outer multi-MB frame Buffer");
+assert.deepEqual(env.request.args.context, {entries: [1, 2], canContinue: false});
+`
+	cmd := exec.CommandContext(t.Context(), "node", "--expose-gc", "--input-type=module", "-e", script, module)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("decodeEnvelope check failed: %v\n%s", err, output)
 	}
 }

@@ -1978,11 +1978,12 @@ func (r *Runner) EmitInput(ctx context.Context, text string, images []extension.
 			cursor.Prefix = nil
 		}
 		if err != nil {
-			if cursor.Unknown {
+			if cursor.Unknown && ctx.Err() != nil {
 				dispatchErr = err
 				break
 			}
 			r.recordHandlerError(ctx, path, "input", err)
+			r.skipOffered(ctx, cursor, "input", err)
 			continue
 		}
 		if handlerResult == nil {
