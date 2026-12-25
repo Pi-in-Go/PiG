@@ -14941,14 +14941,14 @@
     {
       "id": "BF-3e3f684",
       "title": "PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend`…",
-      "symptom": "PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops `/chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.",
-      "rootCause": "changeRun short-circuited on live !== mine, refreshPersonal ignored activeDurableId changes, watchChat checked line.runId without followed and leaked backoff timers, followRun kept rejected messages on failure, pluginlib connected /chord for non-owners, and watchDpr watched clamped DPR",
+      "symptom": "PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops internal `chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.",
+      "rootCause": "changeRun short-circuited on live !== mine, refreshPersonal ignored activeDurableId changes, watchChat checked line.runId without followed and leaked backoff timers, followRun kept rejected messages on failure, pluginlib opened internal chord WebSockets for non-owners, and watchDpr watched clamped DPR",
       "rootCauseSource": "release note",
       "userImpact": "Credential or permission exposure",
       "platform": "All platforms",
       "class": "own",
       "fixedIn": "Unreleased",
-      "releaseNote": "PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops `/chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.",
+      "releaseNote": "PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops internal `chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.",
       "origin": "release note",
       "commits": [
         {
@@ -35936,6 +35936,29 @@
       ],
       "tests": [
         "third_party/awssdk/internal/v4a/redact_signing_log_test.go::TestRedactSigningLogHidesTheCredentialHeaderValues"
+      ]
+    },
+    {
+      "id": "BF-8113378",
+      "title": "Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate…",
+      "symptom": "Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate `server/last-apply.json` after `Runtime.Close` returns.",
+      "rootCause": "Runtime.Close called applyRecs.Written before stopping future Record calls, letting an in-flight Apply spawn drainWrites after Close returned",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate `server/last-apply.json` after `Runtime.Close` returns.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "811337864f",
+          "date": "2026-12-25"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/base/apply_records_files_test.go::TestApplyRecords",
+        "apps/pig-roam/internal/runtime/plugin_host_test.go::TestApplyAndCloseAtOnce"
       ]
     },
     {

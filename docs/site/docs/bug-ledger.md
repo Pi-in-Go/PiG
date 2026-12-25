@@ -1355,6 +1355,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-80bb522-3](#bf-80bb522-3) | Amazon Bedrock Converse requests merge adjacent messages that have the same role | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-80c797d](#bf-80c797d) | Text that holds ill-formed UTF-8 is written with one U+FFFD for each ill-formed sequence, as Node decodes it… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8101d67](#bf-8101d67) | With the AWS client log mode for request signing on, the Bedrock signing debug log printed the signed… | PiG's own defect | All platforms | 0.7.0 |
+| [BF-8113378](#bf-8113378) | Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate… | PiG's own defect | All platforms | Unreleased |
 | [BF-8153bc7](#bf-8153bc7) | A tool round whose results request `Handoff` no longer ends the run on the tool-calling answer: the handoff's… | PiG's own defect | All platforms | 0.7.0 |
 | [BF-818ba64](#bf-818ba64) | fix(codingagent): mark the hangup grace as D102's | PiG's own defect | All platforms | Unreleased |
 | [BF-81e1a45](#bf-81e1a45) | Streaming a tool call's arguments allocates less per delta | PiG's own defect | All platforms | 0.7.0 |
@@ -10365,14 +10366,14 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 **PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend`…**
 
 - **Source:** PiG's own defect
-- **Symptom:** PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops `/chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.
-- **Root cause:** changeRun short-circuited on live !== mine, refreshPersonal ignored activeDurableId changes, watchChat checked line.runId without followed and leaked backoff timers, followRun kept rejected messages on failure, pluginlib connected /chord for non-owners, and watchDpr watched clamped DPR
+- **Symptom:** PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops internal `chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.
+- **Root cause:** changeRun short-circuited on live !== mine, refreshPersonal ignored activeDurableId changes, watchChat checked line.runId without followed and leaked backoff timers, followRun kept rejected messages on failure, pluginlib opened internal chord WebSockets for non-owners, and watchDpr watched clamped DPR
 - **User impact:** Credential or permission exposure
 - **Platform:** All platforms
 - **Fixed in:** Unreleased
 - **Fix commits:** `3e3f684475` (2026-12-25)
 - **Tests:** `apps/pig-roam/internal/runtime/web_host_test.go::TestWebHost`
-- **Release note:** PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops `/chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.
+- **Release note:** PiG Roam web UI no longer bleeds superseded SSE run updates into the active chat, overwrites chat `canSend` permissions across switches, wipes live stats on own-run EOF, leaves phantom bubbles on HTTP send refusals, loops internal `chord` WebSockets for non-owners, or drops HiDPI DPR changes below `1` or above `4`.
 
 ### BF-3e50072
 
@@ -21151,6 +21152,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `8101d67c40` (2026-11-04)
 - **Tests:** `third_party/awssdk/internal/v4a/redact_signing_log_test.go::TestRedactSigningLogHidesTheCredentialHeaderValues`
 - **Release note:** With the AWS client log mode for request signing on, the Bedrock signing debug log printed the signed `x-amz-security-token` header, the session token, in clear text. The log now shows `<redacted>` for the `x-amz-security-token` and `authorization` header lines.
+
+### BF-8113378
+
+**Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate `server/last-apply.json` after `Runtime.Close` returns.
+- **Root cause:** Runtime.Close called applyRecs.Written before stopping future Record calls, letting an in-flight Apply spawn drainWrites after Close returned
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `811337864f` (2026-12-25)
+- **Tests:** `apps/pig-roam/internal/base/apply_records_files_test.go::TestApplyRecords`, `apps/pig-roam/internal/runtime/plugin_host_test.go::TestApplyAndCloseAtOnce`
+- **Release note:** Closing PiG Roam now closes `ApplyRecords` so an in-flight `Apply` cannot asynchronously recreate `server/last-apply.json` after `Runtime.Close` returns.
 
 ### BF-8153bc7
 
