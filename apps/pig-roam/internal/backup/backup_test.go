@@ -532,3 +532,64 @@ func TestBackupUploadAndRestorePiEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected CatchUpBackoffMS curve")
 	}
 }
+
+// refusingRemote is a backup folder nothing can be written to.
+type refusingRemote struct{ *ChunkedRemote }
+
+func (refusingRemote) PutBatch(context.Context, string, chordsync.Seq, chordsync.Seq, string, chordsync.SyncBody, chordsync.PutBatchOptions) (chordsync.PutBatchResult, error) {
+	return chordsync.PutBatchResult{}, errors.New("disk full")
+}
+
+// Upstream's uploader names a failed upload and tries again (apps/p4/plugins/backup/uploader.ts:85, #failed).
+func TestAFailedScheduledUploadIsReportedAndTriedAgain(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := chordsqlitenode.OpenNodeSqliteDatabase(filepath.Join(dir, "store.sqlite"), chordsqlitenode.NodeSqliteDatabaseOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.OpenStore(store.SqliteBackend(db), ctx, store.StoreOptions{Outbox: new(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close(context.Background()) }()
+	notes, err := store.DefineTable("test.notes", store.TableOptions{
+		Version: 1,
+		Columns: []store.ColumnProp{store.Col("id", store.Str()), store.Col("body", store.Str())},
+		Key:     []string{"id"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seedTableRow(t, ctx, s, notes, map[string]any{"id": "n1", "body": "kept"}); err != nil {
+		t.Fatal(err)
+	}
+	retrying := make(chan string, 64)
+	up := NewBackupUploader(BackupUploaderOptions{
+		Store:        s,
+		Name:         "s1",
+		Device:       "device",
+		Remote:       refusingRemote{},
+		BookmarksDir: filepath.Join(dir, "bookmarks"),
+		UrgentMs:     1,
+		RetryMs:      1,
+		MaxRetryMs:   1,
+		Report: func(status BackupStatus) {
+			if status.State.Kind == string(StateRetrying) {
+				select {
+				case retrying <- status.State.Error:
+				default:
+				}
+			}
+		},
+	})
+	up.Committed(true)
+	for range 2 {
+		if got := <-retrying; !strings.Contains(got, "disk full") {
+			t.Errorf("the report names %q, want the disk's failure", got)
+		}
+	}
+	if err := up.Close(ctx); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Errorf("closing answers %v, want the last upload's failure", err)
+	}
+}

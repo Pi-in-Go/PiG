@@ -240,6 +240,7 @@ func NewBackupUploader(opts BackupUploaderOptions) *BackupUploader {
 		Flush:      func() error { return u.flushOnce(context.Background()) },
 		SetTimer:   setTimer,
 		Now:        nowFn,
+		OnError:    func(error) {}, // handleError has reported it, and the scheduler tries again
 		IntervalMs: opts.IntervalMs,
 		UrgentMs:   opts.UrgentMs,
 		RetryMs:    opts.RetryMs,
