@@ -63,6 +63,12 @@ This document records intentional architectural and security divergences between
     - The download is trusted as the installer's is: HTTPS and the release's `SHA256SUMS`. The signature of `update.json` is not read.
     - The owner approved the command and the notice on 2026-12-23.
 
+14. **Configured public base URL and loopback warning for invites (`internal/server/people_whomay_signin.go`, `internal/runtime/web_entry.go`)**
+    - Upstream relies on the optional hosted Radius relay plugin to supply a reachable public invite URL when the server binds to loopback. Because PiG Roam omits hosted Radius (section 6), invite links generated on a loopback desktop instance default to `127.0.0.1`.
+    - PiG Roam adds an explicit public base URL (`Config.PublicURL` / `PIG_ROAM_PUBLIC_URL`, plus a validated override field in the Invite sheet when the resolved link is loopback) and warns when an invite link points to localhost.
+    - Only `http://` and `https://` base URLs with a non-empty host and no userinfo, query, or fragment are accepted; spoofable `X-Forwarded-*` / `Forwarded` headers are never trusted; invite secrets remain strictly in the `#` fragment. Designed to align with upstream's `PublicAddresses` (`kind: "host"`) seam.
+    - The owner approved it on 2026-12-24.
+
 ## Look and layout
 
 The stock page looks and behaves as upstream's does. Compare the two running side by side, with the same window,
@@ -107,10 +113,12 @@ fixed, not decided.
 
 - `pig-roam setup`, and a question the desktop app asks when Node.js or `pig` is missing, have no counterpart upstream.
   They wait for the owner's approval as a divergence.
-- An invited person, member or guest, reads the projects they are present in and those projects' chats, and changes
-  nothing there. Upstream's roles let a participant send and stop, and an editor or admin make, configure and share
-  sessions; here only an owner can. A chat cannot be shared or made private by itself, a chat in no project is only the
-  owner's, and an open chat does not update by itself for a reader. `/chord` takes only the owner.
+- An invited person reads the projects they are present in and those projects' chats, and an open chat updates by itself.
+  A guest does no more, as upstream's viewer. A member also sends, stops and answers what the agent asks, as upstream's
+  participant. The sheets that make an invite say so under the role, which upstream's does not. Upstream's editor or admin also
+  makes, configures and shares sessions; here only an owner can. A chat cannot be shared or made private by itself, and
+  a chat in no project is only the owner's. What waits behind a run that somebody stops goes to the first page that
+  asks, which can be another person's. `/chord` takes only the owner.
 - The server parts of all plugins share one process, where upstream runs them in the server. When one ends the process,
   it is named and the others start again without it until the next apply. When no user plugin can be named, as after a
   kill or when memory runs out, all stay stopped until the next apply.

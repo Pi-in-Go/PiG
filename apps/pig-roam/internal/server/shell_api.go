@@ -17,6 +17,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 )
 
@@ -62,6 +63,9 @@ const (
 	// AudienceShared lets any verified signed-in person read (GET/HEAD): the handler must limit the answer to what is
 	// shared with them (readerOf). Every other method is the owner's.
 	AudienceShared
+	// AudienceChat lets any verified signed-in person in, for every method: the handler asks mayIn or mayInRun whether
+	// they may do this in the chat it is about.
+	AudienceChat
 )
 
 func (a RouteAudience) String() string {
@@ -74,6 +78,8 @@ func (a RouteAudience) String() string {
 		return "public"
 	case AudienceShared:
 		return "shared"
+	case AudienceChat:
+		return "chat"
 	default:
 		return "owner"
 	}
@@ -238,7 +244,7 @@ func (s *Server) callerCanSend(r *http.Request) (canSend bool, person string, st
 		if s.isOwnerPrincipal(principal) {
 			return true, string(principal.Person), 0, ""
 		}
-		return false, string(principal.Person), http.StatusForbidden, "read-only callers cannot send prompts"
+		return false, string(principal.Person), http.StatusForbidden, readOnlyMsg
 	}
 	if trustedCaller(r) {
 		return true, "", 0, ""
@@ -256,11 +262,15 @@ func (s *Server) handleSessionPermissions(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, status, msg)
 		return
 	}
+	isOwner := canSend
+	if chat := strings.TrimSpace(r.URL.Query().Get("conversationId")); !isOwner && chat != "" {
+		canSend = s.sharedAccess(r.Context(), r, chat) >= runtime.MaySend
+	}
 	resp := map[string]any{
 		"ok":       true,
 		"canSend":  canSend,
 		"readOnly": !canSend,
-		"isOwner":  canSend,
+		"isOwner":  isOwner,
 	}
 	if person != "" {
 		resp["person"] = person
@@ -397,6 +407,9 @@ func (s *Server) handleChatPending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runID := strings.TrimSpace(r.URL.Query().Get("runId"))
+	if !s.mayInRun(w, r, runID, runtime.MayRead) {
+		return
+	}
 	pending := s.runner.PendingRequests(runID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"pending": pending,
@@ -427,6 +440,9 @@ func (s *Server) handleChatRespond(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(req.ID) == "" {
 		writeJSONError(w, http.StatusBadRequest, "id is required")
+		return
+	}
+	if !s.mayInRun(w, r, strings.TrimSpace(req.RunID), runtime.MaySend) {
 		return
 	}
 	err := s.runner.Respond(strings.TrimSpace(req.RunID), strings.TrimSpace(req.ID), harness.InteractiveResponse{

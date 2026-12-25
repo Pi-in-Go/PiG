@@ -5,6 +5,7 @@ import { openCommandPage } from "./command-page.ts";
 import { basenameOf, createIcon, el } from "./dom.ts";
 import { folderPage } from "./folder-page.ts";
 import { modelWords, type StartModel } from "./start-composer.ts";
+import type { RailStore } from "./rail-data.ts";
 import { type CodingShellLike, MSG, type PlaceOption, type ProjectChoices, type RailDialog } from "./types.ts";
 
 export interface RailDialogOptions {
@@ -13,6 +14,8 @@ export interface RailDialogOptions {
   places?: readonly PlaceOption[];
   onClose: () => void;
   onCreate?: (workspace: string, kind: "session" | "project", name: string, folder?: string, project?: ProjectChoices) => Promise<unknown>;
+  /** What sharing a place shares, and its id at the server. */
+  share?: Pick<RailStore, "shares" | "shareId">;
   onMoveWorkspace?: (workspace: string, targetParent: string) => Promise<void>;
   onMoveThing?: (thing: string, fromWorkspace: string, targetWorkspace: string) => Promise<void>;
 }
@@ -352,6 +355,7 @@ export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
     case "share": {
       panel.setAttribute("aria-label", MSG.hereShare);
       panel.dataset.codingShareDialog = dialog.workspace;
+      const shared = opts.share ? opts.share.shares(dialog.workspace) : { place: dialog.workspace, name: dialog.name };
       const body = el("div", { className: "pgc-dialog-body" });
       const status = el("div", { className: "pgc-muted", text: MSG.noInvites });
       const inviteBtn = el("button", {
@@ -359,34 +363,48 @@ export function renderRailDialog(opts: RailDialogOptions): HTMLElement {
         attrs: { type: "button" },
         text: MSG.createInvite,
       });
+      const role = el("select", { className: "pgc-select", attrs: { "aria-label": MSG.inviteRole } });
+      role.append(el("option", { attrs: { value: "member" }, text: MSG.roleMember }), el("option", { attrs: { value: "guest" }, text: MSG.roleGuest }));
+      role.value = "member";
+      const asGuest = () => role.value === "guest";
+      const may = el("p", { className: "pgc-muted", text: MSG.memberMay });
+      role.addEventListener("change", () => { may.textContent = asGuest() ? MSG.guestMay : MSG.memberMay; });
       inviteBtn.addEventListener("click", async () => {
         if (inviteBtn.disabled) return;
         inviteBtn.disabled = true;
         errorLine.hidden = true;
         try {
           let url = "";
+          const workspace = shared && opts.share ? await opts.share.shareId(shared.place) : dialog.workspace;
           if (opts.shell?.createRemoteInvite) {
-            const res = await opts.shell.createRemoteInvite({ workspace: dialog.workspace, role: "member" });
+            const res = await opts.shell.createRemoteInvite({ workspace, role: asGuest() ? "guest" : "member" });
             url = String(res?.url || "");
           } else if (typeof opts.shell?.apiFetch === "function") {
             const res = await opts.shell.apiFetch<{ url?: string }>("/api/things/invites", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ workspace: dialog.workspace, role: "member", uses: "one" }),
+              body: JSON.stringify({ workspace, role: asGuest() ? "guest" : "member", uses: "one" }),
             });
             url = String(res?.url || "");
           } else {
             status.textContent = "Remote invites are unavailable in this shell.";
             return;
           }
-          status.textContent = url ? `Invite created: ${url}` : "Invite created.";
+          if (url && opts.shell?.inviteLink) status.replaceChildren(...opts.shell.inviteLink(url));
+          else status.textContent = url ? `Invite created: ${url}` : "Invite created.";
         } catch (err) {
           setError(err);
         } finally {
           inviteBtn.disabled = false;
         }
       });
-      body.append(el("p", { text: `Share access to “${dialog.name}”.` }), status);
+      if (!shared) {
+        body.append(el("p", { text: MSG.shareNoProject }));
+        panel.append(makeHead(MSG.hereShare), body);
+        break;
+      }
+      const within = Boolean(dialog.thing) || shared.place !== dialog.workspace;
+      body.append(el("p", { text: within ? MSG.shareWithin(shared.name) : MSG.shareProject(dialog.name) }), role, may, status);
       panel.append(makeHead(MSG.hereShare), errorLine, body, makeFooter(inviteBtn));
       break;
     }

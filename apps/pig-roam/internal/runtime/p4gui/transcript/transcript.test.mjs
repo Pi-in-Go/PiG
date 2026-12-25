@@ -597,6 +597,26 @@ describe("session-view & written-in", () => {
 		view.dispose();
 	});
 
+	test("the message field comes and goes with the reader's right to send", () => {
+		let state = { activeSessionId: "one", canSend: false, isOwner: false, messages: [], queued: [{ id: "q", text: "waits", prompt: "waits" }] };
+		let emit;
+		const view = createSessionView({
+			session: "one", conversation: "one",
+			shell: { getState: () => state, subscribe: (fn) => { emit = (patch) => fn(state = { ...state, ...patch }); return () => {}; }, takeQueued: async () => [], sendPrompt: async () => {}, setActiveModel() {} },
+		});
+		emit({ streaming: true, activeRunId: "r" });
+		const cancel = () => view.listEl.querySelector("[data-transcript-queued]").querySelector("[data-transcript-action=\"cancel\"]");
+		expect(view.composer.el.hidden).toBe(true);
+		expect(cancel().disabled).toBe(true);
+		emit({ canSend: true });
+		expect(view.composer.el.hidden).toBe(false);
+		expect(cancel().disabled).toBe(false);
+		expect(view.composer.el.querySelector("[data-composer-model-picker]").disabled).toBe(true); // the chat's owner picks it
+		emit({ canSend: false });
+		expect(view.composer.el.hidden).toBe(true);
+		view.dispose();
+	});
+
 	test("read marks wait at scrollback and never advance from the previous session's loading snapshot", async () => {
 		let state = { activeSessionId: "one", messages: [
 			{ id: "a", role: "assistant", content: "old", timestamp: "1760000000000" },

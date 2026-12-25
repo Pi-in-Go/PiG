@@ -77,7 +77,12 @@ func TestEveryAcceptedMessageRunsOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	c.until("end", func() bool { live := c.live(); return live.RunID == "" && len(live.Queued) == 0 })
+	// They run one after another, so how long all of them take is the computer's. That the next one comes is not.
+	over := func() bool { live := c.live(); return live.RunID == "" && len(live.Queued) == 0 }
+	for said := range 2 * n * writers {
+		c.until(fmt.Sprintf("message or answer %d", said+1), func() bool { return len(c.entries()) > said || over() })
+	}
+	c.until("end", over)
 	seen := map[string]int{}
 	for _, e := range c.entries() {
 		seen[e.Role+" "+e.Text]++

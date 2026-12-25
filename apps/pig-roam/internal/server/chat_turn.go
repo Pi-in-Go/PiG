@@ -54,6 +54,7 @@ type chatTurn struct {
 	interactive   bool
 	told          []string      // what this turn's agent must know besides its instructions
 	signIn        base.SignInId // whose sign-in runs it: revoked, its runs end
+	by            writer
 }
 
 // chatRun is one turn being run.
@@ -127,10 +128,6 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if canSend, _, status, msg := s.callerCanSend(r); !canSend {
-		writeJSONError(w, status, msg)
-		return
-	}
 	var req struct {
 		Harness               string           `json:"harness"`
 		Prompt                string           `json:"prompt"`
@@ -148,9 +145,17 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		writeDecodeError(w, err)
 		return
 	}
+	owner, ok := s.mayIn(w, r, strings.TrimSpace(req.DurableConversationID), runtime.MaySend)
+	if !ok {
+		return
+	}
 	if strings.TrimSpace(req.Prompt) == "" {
 		writeJSONError(w, http.StatusBadRequest, "prompt is required")
 		return
+	}
+	if !owner { // where and with what the agent runs is the chat's
+		req.CWD, req.SessionPath, req.Model, req.ThinkingLevel = "", "", "", ""
+		req.Harness = s.harnessOfChat(r.Context(), strings.TrimSpace(req.DurableConversationID))
 	}
 	turn := chatTurn{
 		conversation:  strings.TrimSpace(req.DurableConversationID),
@@ -159,13 +164,14 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		model:         strings.TrimSpace(req.Model),
 		thinkingLevel: strings.TrimSpace(req.ThinkingLevel),
 		interactive:   req.Interactive,
+		by:            s.writerOf(r),
 	}
 	turn.prompt, turn.images = s.composePrompt(req.Prompt, req.Quote, req.ContextSnippets, req.Attachments)
 	if p := s.principalOf(r); p != nil {
 		turn.signIn = p.SignIn
 	}
 	harnessID := strings.TrimSpace(req.Harness)
-	ok := false
+	ok = false
 	if harnessID != "" {
 		turn.harness, ok = s.resolveHarness(harnessID)
 	} else if all := s.discoverHarnesses(); len(all) > 0 {
@@ -198,6 +204,7 @@ func (s *Server) streamRun(w http.ResponseWriter, r *http.Request, run *chatRun)
 	ctx, cancel := context.WithCancel(r.Context())
 	ctx, cancel = s.whileSignedIn(r, ctx, cancel) // before the answer, which a sign-out may follow at once
 	defer cancel()
+	s.whileShared(ctx, cancel, r, run.turn.conversation)
 	reader := run.log.join() // before the answer, which another page of the run may leave at once
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -221,11 +228,10 @@ var errStopping = errors.New("server is stopping")
 
 // handleRunStream follows a run that is under way, from its start.
 func (s *Server) handleRunStream(w http.ResponseWriter, r *http.Request) {
-	if canSend, _, status, msg := s.callerCanSend(r); !canSend {
-		writeJSONError(w, status, msg)
+	id := strings.TrimSpace(r.URL.Query().Get("runId"))
+	if !s.mayInRun(w, r, id, runtime.MayRead) {
 		return
 	}
-	id := strings.TrimSpace(r.URL.Query().Get("runId"))
 	c := s.chats()
 	_, run := c.findRun(id)
 	c.mu.Unlock()
@@ -238,6 +244,9 @@ func (s *Server) handleRunStream(w http.ResponseWriter, r *http.Request) {
 
 // beginTurn saves the message in its conversation and starts its run, after another when it waited for that one.
 func (s *Server) beginTurn(ctx context.Context, turn chatTurn, after string) (*chatRun, error) {
+	if !s.mayStillSend(ctx, turn) {
+		return nil, errMayNotSend
+	}
 	// Counted before the prompt is saved, so a stopping server does not keep a prompt it never runs.
 	if !s.startRun() {
 		return nil, errStopping
@@ -254,7 +263,11 @@ func (s *Server) beginTurn(ctx context.Context, turn chatTurn, after string) (*c
 		defer cancel()
 		chat, err := s.cfg.Runtime.SetDurableConversationModel(saveCtx, turn.conversation, turn.model)
 		if err == nil {
-			said, err = s.cfg.Runtime.AppendDurableMessage(saveCtx, turn.conversation, "user", turn.prompt)
+			if turn.by.person != "" {
+				said, err = s.cfg.Runtime.AppendDurablePersonMessage(saveCtx, turn.conversation, turn.by.person, turn.by.name, turn.prompt)
+			} else {
+				said, err = s.cfg.Runtime.AppendDurableMessage(saveCtx, turn.conversation, "user", turn.prompt)
+			}
 		}
 		if turn.harness.ID == "pig" {
 			turn.model = cmp.Or(turn.model, chat.Model)
@@ -400,6 +413,9 @@ func (s *Server) handleChatStop(w http.ResponseWriter, r *http.Request) {
 		Take bool `json:"take"`
 	}
 	if !decodeOptional(w, r, 64*1024, &req) {
+		return
+	}
+	if !s.mayInRun(w, r, strings.TrimSpace(req.RunID), runtime.MaySend) {
 		return
 	}
 	stopped, taken := s.stopRun(strings.TrimSpace(req.RunID), req.Take)

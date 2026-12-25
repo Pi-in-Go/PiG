@@ -360,6 +360,28 @@ describe("@pig-roam/gui-coding DOM components", () => {
     assert.deepEqual(calls.deleted, ["conv-1"]);
   });
 
+  it("says what somebody may do before it invites them", async () => {
+    const asked = [];
+    const share = renderRailDialog({
+      dialog: { kind: "share", workspace: "ws", name: "Tiles" },
+      shell: { createRemoteInvite: async (what) => { asked.push(what.role); return { url: "/link" }; }, inviteLink: (url) => [Object.assign(document.createElement("i"), { textContent: `open ${url}` })] },
+      onClose: () => {},
+    });
+    const role = share.querySelector("select");
+    const invite = [...share.querySelectorAll("button")].find((b) => b.textContent === "Create invite link");
+    assert.ok(share.textContent.includes("work on this computer as you"));
+    invite.click();
+    await new Promise((done) => setImmediate(done));
+    assert.ok(share.textContent.includes("open /link"), "the link is shown as the page shows every invite");
+    role.value = "guest";
+    role.dispatchEvent(new Event("change"));
+    assert.ok(!share.textContent.includes("work on this computer as you"));
+    assert.ok(share.textContent.includes("A guest reads the chats here."));
+    invite.click();
+    await new Promise((done) => setImmediate(done));
+    assert.deepEqual(asked, ["member", "guest"]);
+  });
+
   it("filters and selects a place in PlacePicker", () => {
     let chosen = "pi";
     const picker = renderPlacePicker({

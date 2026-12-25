@@ -18,6 +18,18 @@ import (
 //
 // Every question is answered from the world as it is now. Nothing is kept between two of them, so what a person loses
 // is gone with their next request.
+//
+// Who is present as a member also sends to the agent of those chats and stops it, as upstream's Participant does (the ticks
+// `send` and `stop`). A guest only reads, as upstream's Viewer.
+
+// SharedAccess is what a person who is not an owner may do in a chat.
+type SharedAccess int
+
+const (
+	NotShared SharedAccess = iota
+	MayRead
+	MaySend // and stop, and answer what the agent asks
+)
 
 // ErrNotShared answers for a chat that is not shared with the caller and for one that does not exist alike.
 var ErrNotShared = errors.New("durable conversation not found")
@@ -75,7 +87,7 @@ func (r *Runtime) SharedConversations(ctx context.Context, caller things.Caller)
 		return nil, err
 	}
 	for _, conv := range all {
-		if folders[conv.projectFolder()] && !conv.Archived {
+		if folders[conv.projectFolder()] >= MayRead && !conv.Archived {
 			out = append(out, conv)
 		}
 	}
@@ -93,52 +105,84 @@ func (r *Runtime) SharedConversations(ctx context.Context, caller things.Caller)
 
 // SharedConversationEntries returns the transcript of a chat shared with caller, else ErrNotShared.
 func (r *Runtime) SharedConversationEntries(ctx context.Context, caller things.Caller, convID string, limit int) ([]DurableEntryView, error) {
-	_, folders, err := r.sharedPlaces(caller)
+	conv, _, err := r.SharedConversation(ctx, caller, convID)
 	if err != nil {
 		return nil, err
-	}
-	h, _, err := r.durableHandles()
-	if err != nil {
-		return nil, err
-	}
-	id, err := parseDurableConversationID(convID)
-	if err != nil {
-		return nil, ErrNotShared
-	}
-	conv, deleted, err := r.buildDurableConversationSummary(ctx, h, durable.ConversationRecord{Id: id})
-	if err != nil || deleted || conv.Archived || !folders[conv.projectFolder()] {
-		return nil, ErrNotShared
 	}
 	entries, err := r.DurableConversationEntries(ctx, conv.ID, limit)
 	for i := range entries {
 		// The chat a message came from may not be shared, and its name is often what was said in it.
-		if entries[i].Sender != nil {
+		if entries[i].Sender != nil && entries[i].Sender.Person == "" {
 			entries[i].Sender = &DurableSender{Name: "Another agent"}
 		}
 	}
 	return entries, err
 }
 
+// SharedConversation returns a chat shared with caller and what they may do there, else ErrNotShared.
+func (r *Runtime) SharedConversation(ctx context.Context, caller things.Caller, convID string) (DurableConversationSummary, SharedAccess, error) {
+	_, folders, err := r.sharedPlaces(caller)
+	if err != nil {
+		return DurableConversationSummary{}, NotShared, err
+	}
+	h, _, err := r.durableHandles()
+	if err != nil {
+		return DurableConversationSummary{}, NotShared, err
+	}
+	id, err := parseDurableConversationID(convID)
+	if err != nil {
+		return DurableConversationSummary{}, NotShared, ErrNotShared
+	}
+	conv, deleted, err := r.buildDurableConversationSummary(ctx, h, durable.ConversationRecord{Id: id})
+	if err != nil || deleted || conv.Archived || folders[conv.projectFolder()] == NotShared {
+		return DurableConversationSummary{}, NotShared, ErrNotShared
+	}
+	return conv, folders[conv.projectFolder()], nil
+}
+
+// MaySendSomewhere reports whether caller may send in any chat.
+func (r *Runtime) MaySendSomewhere(caller things.Caller) bool {
+	_, folders, err := r.sharedPlaces(caller)
+	if err != nil {
+		return false
+	}
+	for _, access := range folders {
+		if access == MaySend {
+			return true
+		}
+	}
+	return false
+}
+
 // projectFolder is the folder of the project a chat belongs to, which need not be the one it works in.
 func (c DurableConversationSummary) projectFolder() string { return cmp.Or(c.Project, c.CWD) }
 
-// sharedPlaces returns every live project with whether caller is present in it, and the folders whose chats caller
-// reads. Two projects may have one folder, and a chat does not say which of them it was started in: then its reader has
-// to be present in both.
-func (r *Runtime) sharedPlaces(caller things.Caller) ([]things.PlaceOfKind, map[string]bool, error) {
+// sharedPlaces returns every live project with whether caller is present in it, and what caller may do in the chats of
+// their folders. Two projects may have one folder, and a chat does not say which of them it was started in: then it is
+// the least of what they may do in both.
+func (r *Runtime) sharedPlaces(caller things.Caller) ([]things.PlaceOfKind, map[string]SharedAccess, error) {
 	w := r.ThingsWorld()
 	if w == nil {
 		return nil, nil, errors.New("things world not initialized")
 	}
 	places := w.PlacesOfKind(caller, WorkspaceKindProject)
-	folders := map[string]bool{}
+	folders := map[string]SharedAccess{}
 	for _, place := range places {
 		folder := codingProjectFrom(place.Workspace, place.Name, place.Parent, place.Summary).Folder
 		if folder == "" {
 			continue
 		}
-		others, seen := folders[folder]
-		folders[folder] = place.Present && (others || !seen)
+		access := NotShared
+		if place.Present {
+			access = MayRead
+		}
+		if place.Present && place.Member {
+			access = MaySend
+		}
+		if others, seen := folders[folder]; seen {
+			access = min(access, others)
+		}
+		folders[folder] = access
 	}
 	return places, folders, nil
 }

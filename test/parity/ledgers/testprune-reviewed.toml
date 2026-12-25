@@ -272,3 +272,10 @@ commit = "bea240ad4a"
 class = "CITE"
 cite = "apps/p4/plugins/sign-in/owner.ts:40"
 reason = "Pi answers a used-up owner link with the name of the person the browser is still signed in as, and with an empty object for anybody else. The status stays 403; the test now also checks the body for both."
+
+[[entry]]
+path = "apps/pig-roam/internal/server/shared_routes_test.go"
+commit = "84f877779c"
+class = "CITE"
+cite = "apps/p4/plugins/sessions/contract.ts:517"
+reason = "Pi gives everybody who may read a chat the agent's view, which holds the messages waiting in its inbox. The port hid them from invited people; TestWhoReadsAChatIsToldWhatWaitsInIt now expects a guest to be told, as the owner is."

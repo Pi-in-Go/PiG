@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/base"
@@ -118,66 +119,71 @@ func TestWorkerComponents(t *testing.T) {
 	})
 
 	t.Run("HoldingsManager waits for first-set settle, publishes per slot, and hands over on reload", func(t *testing.T) {
-		var pubs []*Holding
-		var mu sync.Mutex
-		refs := map[ThingID]*fakeThingRef{}
+		synctest.Test(t, func(t *testing.T) {
+			var pubs []*Holding
+			var mu sync.Mutex
+			refs := map[ThingID]*fakeThingRef{}
 
-		hm := NewHoldingsManagerWithTimeouts(
-			"s1",
-			func(_ context.Context, _ WorkspaceID, g GivenThing, _ *contracts.Contract) (ThingRef, error) {
-				ref := &fakeThingRef{
-					state:   newFakeWatchable(RefState{Kind: RefStateLoading}),
-					granted: map[string]bool{"read": true},
-					name:    string(g.Thing),
-				}
-				refs[g.Thing] = ref
-				return ref, nil
-			},
-			func(h *Holding) {
-				mu.Lock()
-				pubs = append(pubs, h)
-				mu.Unlock()
-			},
-			500*time.Millisecond,
-			50*time.Millisecond,
-		)
-		defer hm.Release()
+			hm := NewHoldingsManagerWithTimeouts(
+				"s1",
+				func(_ context.Context, _ WorkspaceID, g GivenThing, _ *contracts.Contract) (ThingRef, error) {
+					ref := &fakeThingRef{
+						state:   newFakeWatchable(RefState{Kind: RefStateLoading}),
+						granted: map[string]bool{"read": true},
+						name:    string(g.Thing),
+					}
+					refs[g.Thing] = ref
+					return ref, nil
+				},
+				func(h *Holding) {
+					mu.Lock()
+					pubs = append(pubs, h)
+					mu.Unlock()
+				},
+				500*time.Millisecond,
+				50*time.Millisecond,
+			)
+			defer hm.Release()
 
-		wants := func(g GivenThing) []HoldingWant {
-			return []HoldingWant{{Key: "1:fp", Slots: []string{g.Kind}}}
-		}
-		hm.Sync(ctx, []GivenThing{
-			{Thing: "t1", Kind: "k.one", Depth: 1},
-			{Thing: "t2", Kind: "k.one", Depth: 0},
-		}, wants)
+			wants := func(g GivenThing) []HoldingWant {
+				return []HoldingWant{{Key: "1:fp", Slots: []string{g.Kind}}}
+			}
+			hm.Sync(ctx, []GivenThing{
+				{Thing: "t1", Kind: "k.one", Depth: 1},
+				{Thing: "t2", Kind: "k.one", Depth: 0},
+			}, wants)
 
-		// Neither settled yet -> nothing published.
-		mu.Lock()
-		n0 := len(pubs)
-		mu.Unlock()
-		if n0 != 0 {
-			t.Fatalf("expected 0 publications while loading, got %d", n0)
-		}
+			// Neither settled yet -> nothing published.
+			mu.Lock()
+			n0 := len(pubs)
+			mu.Unlock()
+			if n0 != 0 {
+				t.Fatalf("expected 0 publications while loading, got %d", n0)
+			}
 
-		// Settle both live -> single publication with both things in order.
-		refs["t1"].state.Set(RefState{Kind: RefStateLive})
-		refs["t2"].state.Set(RefState{Kind: RefStateLive})
+			// Settle both live -> single publication with both things in order.
+			refs["t1"].state.Set(RefState{Kind: RefStateLive})
+			refs["t2"].state.Set(RefState{Kind: RefStateLive})
 
-		mu.Lock()
-		if len(pubs) != 1 || len(pubs[0].Things["k.one"]) != 2 {
-			t.Fatalf("expected 1 publication with 2 things, got %d pubs", len(pubs))
-		}
-		mu.Unlock()
+			mu.Lock()
+			if len(pubs) != 1 || len(pubs[0].Things["k.one"]) != 2 {
+				t.Fatalf("expected 1 publication with 2 things, got %d pubs", len(pubs))
+			}
+			mu.Unlock()
 
-		// HandOver delays release until timeout.
-		hm.HandOver()
-		if refs["t1"].isReleased() {
-			t.Fatal("expected HandOver to keep references briefly")
-		}
-		time.Sleep(80 * time.Millisecond)
-		if !refs["t1"].isReleased() || !refs["t2"].isReleased() {
-			t.Fatal("expected HandOver to release references after handover timeout")
-		}
+			// HandOver delays release until timeout.
+			hm.HandOver()
+			time.Sleep(50*time.Millisecond - 1)
+			synctest.Wait()
+			if refs["t1"].isReleased() || refs["t2"].isReleased() {
+				t.Fatal("expected HandOver to keep references until the handover timeout")
+			}
+			time.Sleep(1)
+			synctest.Wait()
+			if !refs["t1"].isReleased() || !refs["t2"].isReleased() {
+				t.Fatal("expected HandOver to release references after handover timeout")
+			}
+		})
 	})
 
 	t.Run("Reporter handles whole, changes, behind, sendWhole, and gone", func(t *testing.T) {

@@ -710,6 +710,20 @@ func parseGitWorktrees(porcelain string) []WorktreeInfo {
 
 // handleAttachments uploads a file attachment (POST /api/attachments) or lists receipts (GET /api/attachments).
 func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
+	// An owner lists them all. Whoever else may send somewhere adds files to what they send, and is not told where on
+	// this computer they are.
+	owner, _, status, msg := s.callerCanSend(r)
+	if !owner {
+		caller, _, known := s.callerForRequest(r)
+		if status == http.StatusUnauthorized || !known {
+			writeJSONError(w, http.StatusUnauthorized, signInFirstMsg)
+			return
+		}
+		if r.Method != http.MethodPost || !s.cfg.Runtime.MaySendSomewhere(caller) {
+			writeJSONError(w, http.StatusForbidden, msg)
+			return
+		}
+	}
 	ex := s.ensureSkinExtras()
 	switch r.Method {
 	case http.MethodGet:
@@ -815,6 +829,9 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		ex.mu.Unlock()
+		if !owner {
+			rec.Path = ""
+		}
 		writeJSON(w, http.StatusCreated, rec)
 	default:
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")

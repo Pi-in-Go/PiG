@@ -942,6 +942,26 @@ func (w *World) isPresentLocked(workspace string, caller Caller) bool {
 	}
 }
 
+// isMemberLocked reports whether caller is present in workspace as more than a guest.
+func (w *World) isMemberLocked(workspace string, caller Caller) bool {
+	if caller.Kind != "person" {
+		return w.isPresentLocked(workspace, caller)
+	}
+	acc := w.accessOfLocked(workspace)
+	if acc.Gone {
+		return false
+	}
+	entries := w.personEntriesLocked(caller.Person)
+	if entries.Owner {
+		return true
+	}
+	own := PartyKey(PersonParty(caller.Person))
+	if acc.Hidden[own] {
+		return false
+	}
+	return acc.Present[own] || slices.ContainsFunc(entries.Groups, func(g PersonGroupEntry) bool { return !g.Guests && acc.Present[g.PartyKey] })
+}
+
 // OnPath reports whether workspace is on a path from Pi to any workspace where caller is present
 // (inert ancestors: apps/p4/plugins/things/presence-paths.ts).
 func (w *World) OnPath(workspace string, caller Caller) bool {

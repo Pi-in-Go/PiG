@@ -55,7 +55,16 @@ export type TerminalViewHandle = {
   stop: () => void;
 };
 
-type Painted = { readonly frame: TerminalFrame; readonly bar: TerminalFrame["Scrollbar"] };
+type Painted = {
+  readonly frame: TerminalFrame;
+  readonly bar: TerminalFrame["Scrollbar"];
+  readonly dpr: number;
+};
+
+function currentDpr(): number {
+  const raw = Number((globalThis as { devicePixelRatio?: number }).devicePixelRatio);
+  return Number.isFinite(raw) && raw > 1 ? Math.min(4, raw) : 1;
+}
 
 function shownBar(frame: TerminalFrame): TerminalFrame["Scrollbar"] {
   const bar = frame.Scrollbar;
@@ -64,6 +73,12 @@ function shownBar(frame: TerminalFrame): TerminalFrame["Scrollbar"] {
 
 function sameCursor(a: TerminalFrame["Cursor"], b: TerminalFrame["Cursor"]): boolean {
   return a?.X === b?.X && a?.Y === b?.Y && a?.Style === b?.Style && a?.Color === b?.Color;
+}
+
+function isBatchableAscii(text: string): boolean {
+  if (text.length !== 1) return false;
+  const code = text.charCodeAt(0);
+  return code >= 0x21 && code <= 0x7e;
 }
 
 function drawCanvasRow(
@@ -77,8 +92,100 @@ function drawCanvasRow(
   const cursor = frame.Cursor;
   const top = Math.round(row.Y * cellH);
   const h = Math.round(cellH);
-  for (let x = 0; x < row.Cells.length; x++) {
-    const cell = row.Cells[x]!;
+  const textY = top + Math.round(h / 2);
+  const cells = row.Cells;
+  const len = cells.length;
+
+  let lastFont = "";
+  let lastFill = "";
+  const longestRun = new Map<string, number>();
+  const setFill = (color: string) => {
+    if (color !== lastFill) {
+      ctx.fillStyle = color;
+      lastFill = color;
+    }
+  };
+  const setFont = (font: string) => {
+    if (font !== lastFont) {
+      ctx.font = font;
+      lastFont = font;
+    }
+  };
+  /** How many letters a run may have before its last is half a pixel off its cell: the font's advance adds up. */
+  const runLimit = (font: string): number => {
+    const cached = longestRun.get(font);
+    if (cached !== undefined) return cached;
+    setFont(font);
+    const off = Math.abs(ctx.measureText("M").width - cellW);
+    const limit = off > 0 ? Math.max(1, Math.floor(0.5 / off)) : Infinity;
+    longestRun.set(font, limit);
+    return limit;
+  };
+
+  // Pass 1: batch contiguous non-default background fills.
+  let bgStart = -1;
+  let bgEnd = 0;
+  let bgColor = -1;
+  const flushBg = () => {
+    if (bgStart < 0) return;
+    setFill(rgbHex(bgColor));
+    ctx.fillRect(bgStart, top, bgEnd - bgStart, h);
+    bgStart = -1;
+  };
+  for (let x = 0; x < len; x++) {
+    const cell = cells[x]!;
+    if (!cell.Width) continue;
+    let fg = cell.Fg < 0 ? frame.Foreground : cell.Fg;
+    let bg = cell.Bg < 0 ? frame.Background : cell.Bg;
+    if (cell.Flags & CELL_INVERSE) {
+      const tmp = fg;
+      fg = bg;
+      bg = tmp;
+    }
+    const atCursor = cursor && cursor.Y === row.Y && cursor.X === x;
+    if (atCursor && cursor.Style === "block") {
+      bg = typeof cursor.Color === "number" ? cursor.Color : fg;
+    }
+    if (bg !== frame.Background) {
+      const left = Math.round(x * cellW);
+      const right = left + Math.round(cell.Width * cellW);
+      if (bgStart >= 0 && bgColor === bg && bgEnd === left) {
+        bgEnd = right;
+      } else {
+        flushBg();
+        bgStart = left;
+        bgEnd = right;
+        bgColor = bg;
+      }
+    } else {
+      flushBg();
+    }
+  }
+  flushBg();
+
+  // Pass 2: batch contiguous single-width text runs with identical style; draw wide/decorated cells accurately.
+  let runText = "";
+  let runLeft = 0;
+  let runNextX = -1;
+  let runFg = -1;
+  let runStyle = -1;
+  const flushRun = () => {
+    if (!runText) return;
+    const faint = Boolean(runStyle & CELL_FAINT);
+    const prefix =
+      (runStyle & CELL_ITALIC ? "italic " : "") +
+      (runStyle & CELL_BOLD ? "bold " : "");
+    setFont(prefix + baseFont);
+    setFill(rgbHex(runFg));
+    if (faint) ctx.globalAlpha = 0.6;
+    ctx.fillText(runText, runLeft, textY);
+    if (faint) ctx.globalAlpha = 1;
+    runText = "";
+    runNextX = -1;
+  };
+
+  for (let x = 0; x < len; x++) {
+    const cell = cells[x]!;
     if (!cell.Width) continue;
     const left = Math.round(x * cellW);
     const w = Math.round(cell.Width * cellW);
@@ -95,29 +202,56 @@ function drawCanvasRow(
       fg = bg;
       bg = typeof cursor.Color === "number" ? cursor.Color : tmp;
     }
-    if (bg !== frame.Background) {
-      ctx.fillStyle = rgbHex(bg);
-      ctx.fillRect(left, top, w, h);
-    }
+
     const text = cell.Text;
-    const inked = text && text !== " ";
-    if (!(cell.Flags & CELL_INVISIBLE) && (inked || cell.Flags & CELL_DECORATIONS)) {
-      ctx.fillStyle = rgbHex(fg);
-      ctx.globalAlpha = cell.Flags & CELL_FAINT ? 0.6 : 1;
-      if (inked) {
-        const prefix =
-          (cell.Flags & CELL_ITALIC ? "italic " : "") +
-          (cell.Flags & CELL_BOLD ? "bold " : "");
-        ctx.font = prefix + baseFont;
-        ctx.fillText(text, left, top + Math.round(h / 2), w);
+    const inked = Boolean(text && text !== " ");
+    const visible = !(cell.Flags & CELL_INVISIBLE);
+    const styleKey = cell.Flags & (CELL_BOLD | CELL_ITALIC | CELL_FAINT);
+
+    if (visible && inked) {
+      const stylePrefix =
+        (styleKey & CELL_ITALIC ? "italic " : "") +
+        (styleKey & CELL_BOLD ? "bold " : "");
+      const cellFont = stylePrefix + baseFont;
+      if (cell.Width === 1 && isBatchableAscii(text) && runLimit(cellFont) > 1) {
+        if (runText && runText.length < runLimit(cellFont) && runNextX === x && runFg === fg && runStyle === styleKey) {
+          runText += text;
+          runNextX = x + 1;
+        } else {
+          flushRun();
+          runText = text;
+          runLeft = left;
+          runNextX = x + 1;
+          runFg = fg;
+          runStyle = styleKey;
+        }
+      } else {
+        flushRun();
+        const faint = Boolean(styleKey & CELL_FAINT);
+        setFont(cellFont);
+        setFill(rgbHex(fg));
+        if (faint) ctx.globalAlpha = 0.6;
+        ctx.fillText(text, left, textY, w); // a glyph of another font may be wider than its cells
+        if (faint) ctx.globalAlpha = 1;
       }
+    } else {
+      flushRun();
+    }
+
+    if (visible && (cell.Flags & CELL_DECORATIONS)) {
+      flushRun();
+      const faint = Boolean(cell.Flags & CELL_FAINT);
+      setFill(rgbHex(fg));
+      if (faint) ctx.globalAlpha = 0.6;
       if (cell.Flags & CELL_UNDERLINE) ctx.fillRect(left, top + h - 2, w, 1);
       if (cell.Flags & CELL_STRIKE) ctx.fillRect(left, top + Math.floor(h / 2), w, 1);
       if (cell.Flags & CELL_OVERLINE) ctx.fillRect(left, top, w, 1);
-      ctx.globalAlpha = 1;
+      if (faint) ctx.globalAlpha = 1;
     }
+
     if (atCursor && cursor.Style !== "block") {
-      ctx.fillStyle = rgbHex(typeof cursor.Color === "number" ? cursor.Color : fg);
+      flushRun();
+      setFill(rgbHex(typeof cursor.Color === "number" ? cursor.Color : fg));
       if (cursor.Style === "bar") ctx.fillRect(left, top, 2, h);
       else if (cursor.Style === "underline") ctx.fillRect(left, top + h - 2, w, 2);
       else {
@@ -128,6 +262,7 @@ function drawCanvasRow(
       }
     }
   }
+  flushRun();
 }
 
 // Paints the rows of `dirty` and those the cursor left and reached; every row when anything they share changed.
@@ -143,15 +278,24 @@ function drawFrameToCanvas(
   const canvas = ctx.canvas;
   const cols = Math.max(1, frame.Cols || 80);
   const rows = Math.max(1, frame.Rows || 24);
+  const dpr = currentDpr();
   const targetW = Math.round(cols * cellW);
   const targetH = Math.round(rows * cellH);
+  const pixelW = Math.round(targetW * dpr);
+  const pixelH = Math.round(targetH * dpr);
   const bar = shownBar(frame);
   const before = painted?.bar;
-  const all = !painted || canvas.width !== targetW || canvas.height !== targetH ||
+  const all = !painted || painted.dpr !== dpr || canvas.width !== pixelW || canvas.height !== pixelH ||
     painted.frame.Background !== frame.Background || painted.frame.Foreground !== frame.Foreground ||
     before?.Offset !== bar?.Offset || before?.Length !== bar?.Length || before?.Total !== bar?.Total;
-  if (canvas.width !== targetW) canvas.width = targetW;
-  if (canvas.height !== targetH) canvas.height = targetH;
+  if (canvas.width !== pixelW) canvas.width = pixelW;
+  if (canvas.height !== pixelH) canvas.height = pixelH;
+  if (canvas.style) {
+    const cssW = `${targetW}px`;
+    const cssH = `${targetH}px`;
+    if (canvas.style.width !== cssW) canvas.style.width = cssW;
+    if (canvas.style.height !== cssH) canvas.style.height = cssH;
+  }
 
   const todo = new Set(all ? lines.keys() : dirty);
   const oldCursor = painted?.frame.Cursor;
@@ -159,8 +303,11 @@ function drawFrameToCanvas(
     if (oldCursor) todo.add(oldCursor.Y);
     if (frame.Cursor) todo.add(frame.Cursor.Y);
   }
-  if (!all && !todo.size) return { frame, bar };
+  if (!all && !todo.size) return { frame, bar, dpr };
 
+  if (typeof ctx.setTransform === "function") {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
   const background = rgbHex(frame.Background ?? 0x101c1a);
   ctx.textBaseline = "middle";
   if (all) {
@@ -192,7 +339,7 @@ function drawFrameToCanvas(
     ctx.fillStyle = rgbHex(frame.Foreground ?? 0xe8f4f0);
     ctx.fillRect(targetW - bw, bt, bw, bh);
   }
-  return { frame, bar };
+  return { frame, bar, dpr };
 }
 
 function renderDOMRow(rowEl: HTMLElement, row: TerminalFrameRow, cursor: TerminalFrame["Cursor"]): void {
@@ -533,6 +680,36 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
   };
   document.addEventListener?.("selectionchange", onSelection);
   removers.push(() => document.removeEventListener?.("selectionchange", onSelection));
+
+  // Repaint immediately when a window moves between 1x and HiDPI screens.
+  let dprMedia: MediaQueryList | null = null;
+  const onDprChange = () => {
+    watchDpr();
+    if (ctx2d && lastFrame && !held) {
+      painted = drawFrameToCanvas(ctx2d, lastFrame, lines, CELL_WIDTH, CELL_HEIGHT, painted, new Set());
+    }
+  };
+  const watchDpr = () => {
+    if (dprMedia) {
+      dprMedia.removeEventListener?.("change", onDprChange);
+      dprMedia = null;
+    }
+    const mm = (globalThis as { matchMedia?: (q: string) => MediaQueryList }).matchMedia;
+    if (typeof mm !== "function") return;
+    try {
+      dprMedia = mm(`(resolution: ${currentDpr()}dppx)`);
+      dprMedia.addEventListener?.("change", onDprChange);
+    } catch {
+      dprMedia = null;
+    }
+  };
+  if (ctx2d) {
+    watchDpr();
+    removers.push(() => {
+      dprMedia?.removeEventListener?.("change", onDprChange);
+      dprMedia = null;
+    });
+  }
 
   function paint(frame: TerminalFrame, changed: Iterable<number>, full: boolean): void {
     if (full) clearEl(rowsWrap);

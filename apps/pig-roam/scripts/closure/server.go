@@ -142,7 +142,7 @@ func readServer(dir string) (registry, error) {
 				handler = c.Args[0]
 			}
 			fn := selector(handler)
-			if !strings.HasPrefix(p, "/") || routes[p] != nil || h[fn] == nil || !slices.Contains([]string{"AudienceOwner", "AudienceSignedIn", "AudienceShared", "AudiencePublic"}, aud) {
+			if !strings.HasPrefix(p, "/") || routes[p] != nil || h[fn] == nil || !slices.Contains([]string{"AudienceOwner", "AudienceSignedIn", "AudienceShared", "AudienceChat", "AudiencePublic"}, aud) {
 				err = fmt.Errorf("%s: unresolved or duplicate route %q %s %s", fs.Position(x.Pos()), p, aud, fn)
 				return false
 			}

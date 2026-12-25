@@ -856,3 +856,78 @@ test("what waited behind a run this page stopped is this page's", async () => {
   assert.deepEqual([w.state().queued, w.state().returned], [[], 1]);
   assert.deepEqual([await w.shell.takeQueued(), w.state().returned, w.open("/api/chat/queue").length], [[item], 0, 0]);
 });
+
+test("an open chat shows what somebody else does there", async () => {
+  const lines = () => w.requests.filter((r) => r.path.endsWith("/7/live"));
+  const entries = [{ id: "1", role: "user", text: "mine" }];
+  let live = {};
+  const answers = { "/api/session/permissions": { isOwner: false, canSend: true }, "/api/preferences": {}, "/api/durable/conversations": { conversations: [{ id: "7", title: "Ours" }] },
+    "/api/durable/conversations/7/entries": () => ({ entries: [...entries], live, canSend: true }) };
+  const w = createWorld({ routes: answers });
+  const reads = () => w.requests.filter((r) => r.path.endsWith("/7/entries")).length;
+  w.shell.setState({ isOwner: false, canSend: false });
+  await w.shell.selectDurableConversation("7");
+  await settle(3);
+  assert.equal(lines().length, 1, "one request follows the chat");
+  assert.equal(w.state().canSend, true);
+  let push;
+  lines()[0].respond(new Response(new ReadableStream({ start(c) { push = (state) => c.enqueue(new TextEncoder().encode("event: chat\ndata: " + JSON.stringify(state) + "\n\n")); } })));
+  push({ queued: [], returned: 0, rev: 0 });
+  await settle(3);
+  assert.equal(reads(), 1, "nothing is new");
+
+  // Somebody else sends: their message shows, and their run is joined.
+  entries.push({ id: "2", role: "user", text: "theirs", sender: { person: "p", name: "Mia" } });
+  live = { runId: "r1", entryId: "2", queued: [], returned: 0, rev: 5 };
+  push(live);
+  await settle(5);
+  assert.equal(w.state().loadingSession, false, "the chat stays in view meanwhile");
+  assert.deepEqual(w.state().messages.filter((m) => m.role === "user").map((m) => [m.content, m.sender?.name]), [["mine", undefined], ["theirs", "Mia"]]);
+  const follow = w.open("/api/chat/stream?runId=r1");
+  assert.equal(follow.length, 1, "the run is followed");
+  push({ ...live, queued: [{ id: "q", text: "next" }], rev: 6 });
+  await settle(3);
+  assert.equal(reads(), 2, "a run that this page shows is not loaded again");
+  follow[0].respond(new Response('event: done\ndata: {"type":"done"}\n\n', { headers: { "X-Pig-Roam-Run-ID": "r1" } }));
+  await settle(5);
+  live = { lastRunId: "r1", queued: [], returned: 0, rev: 0 };
+  push(live);
+  await settle(5);
+  assert.equal(reads(), 2, "nor is it when it ends");
+
+  // One that ran between two looks at the chat is loaded.
+  entries.push({ id: "3", role: "user", text: "quick", sender: { person: "p", name: "Mia" } });
+  live = { ...live, lastRunId: "r2" };
+  push(live);
+  await settle(5);
+  assert.equal(w.state().messages.at(-1).content, "quick");
+
+  // A page out of sight does not listen, and one with no chat open may not send.
+  w.document.hidden = true;
+  w.shell.watchChat();
+  assert.equal(lines()[0].init.signal.aborted, true);
+  w.document.hidden = false;
+  w.shell.watchChat();
+  assert.equal(lines().length, 2);
+  w.shell.setState({ activeDurableId: null, activeSessionId: null });
+  assert.deepEqual([w.state().canSend, lines()[1].init.signal.aborted], [false, true]);
+});
+
+test("an invite's link says when only this computer opens it, and takes an address others reach", async () => {
+  const w = createWorld();
+  const parts = () => w.shell.inviteLink("/_p4/sign-in/invite/#id.secret");
+  const [, link, , warning, address] = parts();
+  assert.match(link.value, /^http:\/\/(localhost|127\.0\.0\.1)[^#]*\/_p4\/sign-in\/invite\/#id\.secret$/);
+  assert.equal(warning.hidden, false);
+  address.value = "http://studio.local:8799/";
+  address.oninput();
+  assert.equal(link.value, "http://studio.local:8799/_p4/sign-in/invite/#id.secret");
+  assert.equal(warning.hidden, true);
+  assert.equal(parts()[1].value, link.value, "the next invite remembers it");
+  for (const bad of ["javascript:alert(1)", "https://me:pw@host", "https://host/?a=1"]) {
+    address.value = bad;
+    address.oninput();
+    assert.match(link.value, /^http:\/\/(localhost|127\.0\.0\.1)/, bad);
+    assert.equal(warning.hidden, false);
+  }
+});

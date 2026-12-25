@@ -29,7 +29,7 @@ func TestLiveRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	audience := map[server.RouteAudience]string{server.AudienceOwner: "AudienceOwner", server.AudienceSignedIn: "AudienceSignedIn", server.AudienceShared: "AudienceShared", server.AudiencePublic: "AudiencePublic"}
+	audience := map[server.RouteAudience]string{server.AudienceOwner: "AudienceOwner", server.AudienceSignedIn: "AudienceSignedIn", server.AudienceShared: "AudienceShared", server.AudienceChat: "AudienceChat", server.AudiencePublic: "AudiencePublic"}
 	for _, route := range s.RegisteredRoutes() {
 		entry := found[route.Pattern]
 		if entry == nil || entry.audience != audience[route.Audience] {

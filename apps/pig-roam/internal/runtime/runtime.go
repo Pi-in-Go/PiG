@@ -464,7 +464,7 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 
 	ver := opts.Version
 	if ver == "" {
-		ver = "0.2.0"
+		ver = "0.3.0"
 	}
 
 	rt := &Runtime{

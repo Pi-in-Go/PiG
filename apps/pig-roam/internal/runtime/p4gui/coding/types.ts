@@ -336,6 +336,8 @@ export interface CodingShellLike {
   setModel?(modelId: string): void;
   setThinkingLevel?(level: string): Promise<void>;
   listRemoteInvites?(workspace?: string): Promise<any[]>;
+  /** A new invite's link as the page shows it, with what copies it. */
+  inviteLink?(url: string): HTMLElement[];
   createRemoteInvite?(opts?: { workspace?: string; role?: "member" | "guest"; uses?: "one" | "several" }): Promise<any>;
   cancelRemoteInvite?(id: string): Promise<void>;
 }
@@ -593,6 +595,14 @@ export const MSG = {
   moveTarget: "Move to",
   createInvite: "Create invite link",
   noInvites: "No active invites.",
+  shareProject: (name: string) => `Share access to “${name}”.`,
+  shareWithin: (place: string) => `This is shared with everything in “${place}”.`,
+  shareNoProject: "This chat is in no project. Only a project can be shared, with all of its chats.",
+  inviteRole: "Role",
+  roleMember: "Member",
+  roleGuest: "Guest",
+  memberMay: "A member reads the chats here and sends to their agents, which work on this computer as you.",
+  guestMay: "A guest reads the chats here.",
   you: "You",
 };
 

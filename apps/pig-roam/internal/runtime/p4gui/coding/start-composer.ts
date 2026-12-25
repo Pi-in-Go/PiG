@@ -3,6 +3,7 @@
 // FirstLogin banner (when no model is available), model selector, composer form,
 // and real @ completion popover wired to POST /api/mentions/complete.
 
+import { pastedImages } from "./pasted-images.ts";
 import { openCommandPage } from "./command-page.ts";
 import { basenameOf, createIcon, el } from "./dom.ts";
 import { folderPage } from "./folder-page.ts";
@@ -336,6 +337,13 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
   });
   const showReady = () => submitBtn.classList.toggle("pgc-start-ready", Boolean(textarea.value.trim()));
   textarea.addEventListener("input", showReady);
+  textarea.addEventListener("paste", (ev) => {
+    if (typeof opts.shell.uploadAttachment !== "function") return;
+    const images = pastedImages(ev);
+    if (!images.length) return;
+    files = [...files, ...images];
+    showFiles();
+  });
   form.append(textarea, mentionPopover, chips, fileInput, el("div", { className: "pgc-composer-footer", children: [attachBtn, submitBtn] }));
 
   // What the session starts with, under the box.

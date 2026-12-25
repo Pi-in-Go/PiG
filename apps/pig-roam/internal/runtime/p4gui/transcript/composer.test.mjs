@@ -430,3 +430,53 @@ test("what is written and not sent goes with the page when it loads again", asyn
 	after.restore("not a draft");
 	expect(after.take("a")).toBe(undefined);
 });
+
+test("pasting a clipboard image attaches it through onUpload", async () => {
+	const uploaded = [];
+	const composer = createSessionComposer({
+		onUpload: async (file) => {
+			uploaded.push(file);
+			return { id: "img-1", name: file.name, size: file.size, mime: file.type, path: `/tmp/${file.name}`, status: "ready" };
+		},
+	});
+	const png = new File([new Uint8Array([137, 80, 78, 71])], "", { type: "image/png" });
+	const pasteEv = new Event("paste", { cancelable: true });
+	Object.defineProperty(pasteEv, "clipboardData", {
+		value: {
+			items: [{ kind: "file", type: "image/png", getAsFile: () => png }],
+			files: [png],
+			getData: () => "",
+		},
+	});
+	composer.textarea.dispatchEvent(pasteEv);
+	await new Promise((r) => setTimeout(r, 10));
+	expect(pasteEv.defaultPrevented).toBe(true);
+	expect(uploaded.length).toBe(1);
+	expect(uploaded[0].type).toBe("image/png");
+	expect(uploaded[0].name).toMatch(/^pasted-image-\d+\.png$/);
+	expect(composer.getAttachments().length).toBe(1);
+	composer.dispose();
+});
+
+test("pasting plain text without images leaves native text paste untouched", async () => {
+	const uploaded = [];
+	const composer = createSessionComposer({
+		onUpload: async (file) => {
+			uploaded.push(file);
+			return { id: "img-2", name: file.name, size: file.size, mime: file.type, path: `/tmp/${file.name}`, status: "ready" };
+		},
+	});
+	const pasteEv = new Event("paste", { cancelable: true });
+	Object.defineProperty(pasteEv, "clipboardData", {
+		value: {
+			items: [{ kind: "string", type: "text/plain", getAsFile: () => null }],
+			files: [],
+			getData: (t) => (t === "text/plain" ? "hello clipboard" : ""),
+		},
+	});
+	composer.textarea.dispatchEvent(pasteEv);
+	await new Promise((r) => setTimeout(r, 10));
+	expect(pasteEv.defaultPrevented).toBe(false);
+	expect(uploaded.length).toBe(0);
+	composer.dispose();
+});
