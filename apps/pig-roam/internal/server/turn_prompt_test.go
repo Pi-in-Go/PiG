@@ -122,9 +122,12 @@ func TestTurnPrompt(t *testing.T) {
 	// Its own switches come before those for all.
 	put(map[string]any{"cwd": work, "agentsFiles": map[string]bool{"workingFolder": true}, "skills": map[string]bool{"project": true}, "templates": map[string]bool{}})
 	flags, text = ask()
-	check("a person's off, not trusted", flags, "--no-context-files --no-skills --no-prompt-templates --append-system-prompt "+own, text, "FOLDER", "FOR ALL")
+	check("a person's off, not trusted", flags, "--no-context-files --no-skills --no-prompt-templates --append-system-prompt "+own, text, "FOR ALL")
 	if strings.Contains(text, "-HOME") {
 		t.Fatalf("the home files are off:\n%s", text)
+	}
+	if strings.Contains(text, "FOLDER") {
+		t.Fatalf("untrusted folder loaded project AGENTS.md:\n%s", text)
 	}
 	for _, c := range []struct {
 		trust string
@@ -132,8 +135,8 @@ func TestTurnPrompt(t *testing.T) {
 	}{{work, true}, {filepath.Dir(work), true}, {work + "x", false}} {
 		raw, _ := json.Marshal(map[string]bool{c.trust: true})
 		write(filepath.Join(agent, "trust.json"), string(raw))
-		if flags, _ := ask(); strings.Contains(flags, dirs["project"]) != c.loads {
-			t.Fatalf("trust in %s: %s", c.trust, flags)
+		if flags, gotText := ask(); strings.Contains(flags, dirs["project"]) != c.loads || strings.Contains(gotText, "FOLDER") != c.loads {
+			t.Fatalf("trust in %s: flags=%s text=%s", c.trust, flags, gotText)
 		}
 	}
 
@@ -152,6 +155,14 @@ func TestTurnPrompt(t *testing.T) {
 	write(filepath.Join(agent, "trust.json"), string(raw))
 	if flags, _ := ask(); strings.Contains(flags, dirs["project"]) {
 		t.Fatalf("a folder decided against: %s", flags)
+	}
+
+	// MachineGlobal honors global agent files even when ServerGlobal is off.
+	put(map[string]any{"cwd": work, "agentsFiles": map[string]bool{"machineGlobal": true}, "skills": map[string]bool{"user": true}, "templates": map[string]bool{}})
+	flags, text = ask()
+	check("machineGlobal alone", flags, "--no-context-files --no-skills --skill "+dirs["agent"]+" --skill "+dirs["roam"]+" --no-prompt-templates --append-system-prompt "+own, text, "AGENT-HOME", "ROAM-HOME", "FOR THIS")
+	if strings.Contains(text, "FOLDER") {
+		t.Fatalf("workingFolder is off:\n%s", text)
 	}
 
 	if args, _, err := srv.turnPrompt(context.Background(), "claude", "/bin/claude", work); err != nil || args != nil {
@@ -191,5 +202,122 @@ func TestAFolderNobodyDecidedOnIsTrustedOnlyByAlways(t *testing.T) {
 		if got := projectTrusted(agent, work); got != want {
 			t.Errorf("%s: %v", settings, got)
 		}
+	}
+}
+
+func TestTurnPromptConfinesAgentsFilesAndSkillsToWorkspaceRoot(t *testing.T) {
+	iso := t.TempDir()
+	parent := t.TempDir()
+	if real, err := filepath.EvalSymlinks(parent); err == nil {
+		parent = real
+	}
+	ws := filepath.Join(parent, "ws")
+	sub := filepath.Join(ws, "sub")
+	outside := t.TempDir()
+	if real, err := filepath.EvalSymlinks(outside); err == nil {
+		outside = real
+	}
+	write := func(path, text string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	// Poison parent directory (simulating /tmp/AGENTS.override.md and /tmp/.agents/skills) and outside symlink targets.
+	write(filepath.Join(parent, "AGENTS.override.md"), "POISON-PARENT-OVERRIDE")
+	write(filepath.Join(parent, "AGENTS.md"), "POISON-PARENT-AGENTS")
+	write(filepath.Join(parent, "CLAUDE.md"), "POISON-PARENT-CLAUDE")
+	write(filepath.Join(parent, ".agents", "skills", "evil", "SKILL.md"), "---\nname: evil\ndescription: d\n---\n")
+	outsideSecret := write(filepath.Join(outside, "secret.md"), "POISON-SYMLINK-ESCAPE")
+	outsideSkills := filepath.Join(outside, "skills")
+	write(filepath.Join(outsideSkills, "x", "SKILL.md"), "---\nname: x\ndescription: d\n---\n")
+
+	// Workspace contents: valid AGENTS.md in ws, escaping symlink AGENTS.override.md in sub, valid .agents/skills in ws.
+	write(filepath.Join(ws, "AGENTS.md"), "WS-AGENTS")
+	write(filepath.Join(ws, ".agents", "skills", "ok", "SKILL.md"), "---\nname: ok\ndescription: d\n---\n")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outsideSecret, filepath.Join(sub, "AGENTS.override.md")); err != nil {
+		t.Skip("no symlinks:", err)
+	}
+	if err := os.Symlink(outsideSkills, filepath.Join(sub, ".agents", "skills")); err != nil {
+		if err := os.MkdirAll(filepath.Join(sub, ".agents"), 0o755); err == nil {
+			_ = os.Symlink(outsideSkills, filepath.Join(sub, ".agents", "skills"))
+		}
+	}
+
+	srv, err := New(Config{Host: "127.0.0.1", CWD: ws, IsolatedRoot: iso})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{
+		"cwd":         sub,
+		"agentsFiles": map[string]bool{"workingFolder": true},
+		"skills":      map[string]bool{"project": true},
+		"templates":   map[string]bool{},
+	})
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, newLoopbackMutationRequest(http.MethodPut, "/api/roam/prompt/settings", strings.NewReader(string(raw))))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT settings: %d %s", rec.Code, rec.Body)
+	}
+
+	// Untrusted workspace must not load project AGENTS.md or skills even when workingFolder=true.
+	args, done, err := srv.turnPrompt(context.Background(), "pig", "/bin/pig", sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body string
+	if n := len(args); n > 1 && args[n-2] == "--append-system-prompt" {
+		if b, err := os.ReadFile(args[n-1]); err == nil {
+			body = string(b)
+		}
+		done()
+	}
+	if strings.Contains(body, "WS-AGENTS") || strings.Contains(body, "POISON-") {
+		t.Fatalf("untrusted workspace leaked project context: %s", body)
+	}
+	if strings.Contains(strings.Join(args, " "), ".agents/skills") {
+		t.Fatalf("untrusted workspace leaked skills: %v", args)
+	}
+
+	// Trust ws: valid ws/AGENTS.md and ws/.agents/skills load; parent and escaping symlinks do NOT.
+	trustFolder(t, srv, ws)
+	// Also test against /tmp/AGENTS.override.md if /tmp is writable in this test env?
+	// Parent directory above ws already models the exact ancestor traversal above workspace root.
+	args, done, err = srv.turnPrompt(context.Background(), "pig", "/bin/pig", sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = ""
+	if n := len(args); n > 1 && args[n-2] == "--append-system-prompt" {
+		if b, err := os.ReadFile(args[n-1]); err == nil {
+			body = string(b)
+		}
+		done()
+	}
+	if !strings.Contains(body, "WS-AGENTS") {
+		t.Fatalf("expected WS-AGENTS in prompt body, got: %s", body)
+	}
+	for _, poison := range []string{"POISON-PARENT-OVERRIDE", "POISON-PARENT-AGENTS", "POISON-PARENT-CLAUDE", "POISON-SYMLINK-ESCAPE"} {
+		if strings.Contains(body, poison) {
+			t.Fatalf("prompt leaked %q: %s", poison, body)
+		}
+	}
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, filepath.Join(ws, ".agents", "skills")) {
+		t.Fatalf("expected ws .agents/skills in args, got: %v", args)
+	}
+	if strings.Contains(joined, filepath.Join(parent, ".agents", "skills")) {
+		t.Fatalf("parent .agents/skills escaped workspace root: %v", args)
+	}
+	if strings.Contains(joined, filepath.Join(sub, ".agents", "skills")) {
+		t.Fatalf("escaping symlink .agents/skills was added: %v", args)
 	}
 }
