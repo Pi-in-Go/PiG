@@ -1451,6 +1451,26 @@ func TestFlushScheduler(t *testing.T) {
 		scheduler.Notify(true)
 		fake.advance(10_000 * time.Millisecond)
 	})
+
+	t.Run("tolerates nil OnError on failed flush", func(t *testing.T) {
+		fake := &clock{}
+		var attempts int
+		scheduler := NewFlushScheduler(FlushSchedulerOptions{
+			Now: fake.Now, SetTimer: fake.SetTimer,
+			Flush: func() error {
+				attempts++
+				if attempts == 1 {
+					return errors.New("offline")
+				}
+				return nil
+			},
+		})
+		scheduler.Notify(true)
+		fake.advance(2000 * time.Millisecond)
+		if attempts != 2 {
+			t.Fatalf("attempts = %d, want 2", attempts)
+		}
+	})
 }
 
 var _ = delta.NewJsonObject

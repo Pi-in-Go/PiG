@@ -9,6 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +58,7 @@ type chatTurn struct {
 	told          []string      // what this turn's agent must know besides its instructions
 	signIn        base.SignInId // whose sign-in runs it: revoked, its runs end
 	by            writer
+	nonOwner      bool
 }
 
 // chatRun is one turn being run.
@@ -74,8 +78,16 @@ type chatRun struct {
 	ending bool
 }
 
+func safeAttachmentDisplayName(raw string) string {
+	name := filepath.Base(strings.TrimSpace(raw))
+	if name == "" || name == "." || name == ".." || name == "/" || name == `\` {
+		return "attachment"
+	}
+	return name
+}
+
 // composePrompt writes what a message brings with it into its text, which is what the agent gets and what is saved.
-func (s *Server) composePrompt(text string, quote *chatQuote, snippets []chatSnippet, files []chatAttachment) (prompt string, images []string) {
+func (s *Server) composePrompt(text string, quote *chatQuote, snippets []chatSnippet, files []chatAttachment, owner bool, personID string) (prompt string, images []string) {
 	var out strings.Builder
 	if quote != nil && strings.TrimSpace(quote.Text) != "" {
 		for line := range strings.SplitSeq(strings.TrimSpace(quote.Text), "\n") {
@@ -102,8 +114,16 @@ func (s *Server) composePrompt(text string, quote *chatQuote, snippets []chatSni
 		ex.mu.Lock()
 		added := false
 		for _, file := range files {
-			if rec, ok := ex.attachments[strings.TrimSpace(file.ID)]; ok && rec.Path != "" {
-				fmt.Fprintf(&out, "[Attachment: %s (%s)]\n", rec.Name, rec.Path)
+			id := strings.TrimSpace(file.ID)
+			if rec, ok := ex.attachments[id]; ok && rec.Path != "" {
+				if recOwner := ex.attachOwners[id]; !owner && recOwner != "" && recOwner != "person:"+personID {
+					continue
+				}
+				if owner {
+					fmt.Fprintf(&out, "[Attachment: %s (%s)]\n", rec.Name, rec.Path)
+				} else {
+					fmt.Fprintf(&out, "[Attachment: %s]\n", safeAttachmentDisplayName(rec.Name))
+				}
 				added = true
 				if strings.HasPrefix(strings.ToLower(rec.Mime), "image/") {
 					images = append(images, rec.Path)
@@ -165,8 +185,9 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		thinkingLevel: strings.TrimSpace(req.ThinkingLevel),
 		interactive:   req.Interactive,
 		by:            s.writerOf(r),
+		nonOwner:      !owner,
 	}
-	turn.prompt, turn.images = s.composePrompt(req.Prompt, req.Quote, req.ContextSnippets, req.Attachments)
+	turn.prompt, turn.images = s.composePrompt(req.Prompt, req.Quote, req.ContextSnippets, req.Attachments, owner, turn.by.person)
 	if p := s.principalOf(r); p != nil {
 		turn.signIn = p.SignIn
 	}
@@ -242,20 +263,55 @@ func (s *Server) handleRunStream(w http.ResponseWriter, r *http.Request) {
 	s.streamRun(w, r, run)
 }
 
+func validateSharedTurnCWD(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", errors.New("conversation working directory is missing")
+	}
+	if !filepath.IsAbs(trimmed) {
+		return "", errors.New("conversation working directory must be an absolute path")
+	}
+	if slices.Contains(strings.Split(filepath.ToSlash(trimmed), "/"), "..") || filepath.Clean(trimmed) != trimmed {
+		return "", errors.New("conversation working directory must be clean without traversal")
+	}
+	resolved, err := filepath.EvalSymlinks(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("conversation working directory unavailable: %w", err)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || !info.IsDir() {
+		return "", errors.New("conversation working directory does not exist")
+	}
+	return filepath.Clean(resolved), nil
+}
+
 // beginTurn saves the message in its conversation and starts its run, after another when it waited for that one.
 func (s *Server) beginTurn(ctx context.Context, turn chatTurn, after string) (*chatRun, error) {
 	if !s.mayStillSend(ctx, turn) {
 		return nil, errMayNotSend
-	}
-	// Counted before the prompt is saved, so a stopping server does not keep a prompt it never runs.
-	if !s.startRun() {
-		return nil, errStopping
 	}
 	if n, err := strconv.ParseUint(turn.conversation, 10, 64); err == nil {
 		turn.conversation = strconv.FormatUint(n, 10) // "02" is conversation 2, and must wait for its turn
 	}
 	if s.cfg.Runtime == nil {
 		turn.conversation = ""
+	}
+	if turn.nonOwner {
+		if s.cfg.Runtime == nil || turn.conversation == "" {
+			return nil, errors.New("conversation working directory is unavailable")
+		}
+		cwdCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		rawCWD := s.cfg.Runtime.DurableConversationCWD(cwdCtx, turn.conversation)
+		cancel()
+		validCWD, err := validateSharedTurnCWD(rawCWD)
+		if err != nil {
+			return nil, err
+		}
+		turn.cwd = validCWD
+	}
+	// Counted before the prompt is saved, so a stopping server does not keep a prompt it never runs.
+	if !s.startRun() {
+		return nil, errStopping
 	}
 	var said runtime.DurableEntryView
 	if turn.conversation != "" {
@@ -281,7 +337,7 @@ func (s *Server) beginTurn(ctx context.Context, turn chatTurn, after string) (*c
 	run := newChatRun(runCtx, cancel, s.runner.NextRunID(), turn, said.ID)
 	run.after = after
 	s.recordLog("info", "chat", fmt.Sprintf("start run %s harness=%s", run.id, turn.harness.ID))
-	s.registerRunCancel(run.id, turn.conversation, cancel)
+	s.registerRunCancelForPerson(run.id, turn.conversation, turn.by.person, cancel)
 	dropSignInLink := func() {}
 	if turn.signIn != "" {
 		if links := s.cfg.Runtime.SignInLinks(); links != nil {
@@ -291,16 +347,35 @@ func (s *Server) beginTurn(ctx context.Context, turn chatTurn, after string) (*c
 			}
 		}
 	}
-	if turn.cwd == "" && turn.conversation != "" {
-		cwdCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		turn.cwd = s.cfg.Runtime.DurableConversationCWD(cwdCtx, turn.conversation)
-		cancel()
+	if !turn.nonOwner {
+		if turn.cwd == "" && turn.conversation != "" {
+			cwdCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			turn.cwd = s.cfg.Runtime.DurableConversationCWD(cwdCtx, turn.conversation)
+			cancel()
+		}
+		run.turn.cwd = s.resolveRequestCWD(turn.cwd)
+	} else {
+		run.turn.cwd = turn.cwd
 	}
-	run.turn.cwd = s.resolveRequestCWD(turn.cwd)
+	label := run.turn.harness.ID
+	if label == "" {
+		label = filepath.Base(run.turn.harness.BinaryPath)
+	}
+	s.runner.RegisterPending(harness.RunInfo{
+		ID:             run.id,
+		ConversationID: run.turn.conversation,
+		Label:          label,
+		Kind:           "agent",
+		Harness:        run.turn.harness.ID,
+		CWD:            run.turn.cwd,
+		Status:         "running",
+		StartedAt:      time.Now().UTC().Format(time.RFC3339),
+	})
 	s.joinChat(run)
 	go func() {
 		defer s.bgRunsWg.Done()
 		defer s.unregisterRunCancel(run.id)
+		defer s.runner.DropPending(run.id)
 		defer dropSignInLink()
 		s.finishTurn(run, said)
 	}()

@@ -54,8 +54,9 @@ The standalone entry point: (pig:run-extension (new-extension)) in an executable
         (if previous (sb-posix:setenv "PIG_EXT_SOCKET" previous 1) (sb-posix:unsetenv "PIG_EXT_SOCKET"))))))
 
 (defun report-member-failure (member condition socket)
-  (format *error-output* "extension \"~A\" load failed: ~A~%" (car member) (condition-message condition))
-  (finish-output *error-output*)
+  (ignore-errors
+    (format *error-output* "extension \"~A\" load failed: ~A~%" (car member) (condition-message condition))
+    (finish-output *error-output*))
   (when (and socket (plusp (length socket)))
     (unless (helper-drop-conn socket) (ignore-errors (conn-close (connect-unix socket))))))
 
@@ -84,7 +85,9 @@ generations on the host's control lines, and exit once none is live (unless the 
                                  (latch-set built)
                                  (unless (serve ext (helper-take-conn socket))
                                    (setf failed t)
-                                   (format *error-output* "~A: extension handlers did not stop before the shutdown deadline~%" (car member)))))
+                                   (ignore-errors
+                                     (format *error-output* "~A: extension handlers did not stop before the shutdown deadline~%" (car member))
+                                     (finish-output *error-output*)))))
                            (serious-condition (c)
                              (setf failed t)
                              (report-member-failure member c socket)))
@@ -121,7 +124,7 @@ generations on the host's control lines, and exit once none is live (unless the 
       (sb-thread:with-mutex (lock)
         (loop while (or (plusp live) (and parked (not closed)))
               do (sb-thread:condition-wait queue lock)))
-      (finish-output *error-output*)
+      (ignore-errors (finish-output *error-output*))
       (sb-ext:exit :code (if failed 1 0) :abort t))))
 
 (defun load-standalone (file)
@@ -139,6 +142,7 @@ generations on the host's control lines, and exit once none is live (unless the 
              (unless file (format *error-output* "pig image: no extension file given~%") (sb-ext:exit :code 2 :abort t))
              (handler-case (progn (load-standalone file) (finish-output) (sb-ext:exit :code 0 :abort t))
                (serious-condition (c)
-                 (format *error-output* "~A: ~A~%" file (condition-message c))
-                 (finish-output *error-output*)
+                 (ignore-errors
+                   (format *error-output* "~A: ~A~%" file (condition-message c))
+                   (finish-output *error-output*))
                  (sb-ext:exit :code 1 :abort t)))))))

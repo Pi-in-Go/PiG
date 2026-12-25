@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -96,6 +97,13 @@ func readPhotonTable(t testing.TB, label string) map[string]photonRow {
 	return rows
 }
 
+var (
+	// lazyCorpusMu serializes multi-hundred-MiB lazy corpus cases across parallel tests so -race shadow memory stays bounded.
+	lazyCorpusMu sync.Mutex
+	// corpusWorkerSem caps total concurrent corpus workers across parallel TestDecode*MatchesPhoton tests to GOMAXPROCS.
+	corpusWorkerSem = make(chan struct{}, max(runtime.GOMAXPROCS(0), 1))
+)
+
 // comparePhotonCorpus is the body of the TestDecode<Format>MatchesPhoton tests: Decode against Photon's
 // `PhotonImage.new_from_byteslice(..).get_raw_pixels()` for every file of the corpus, the same dimensions and the same pixels (SHA-256)
 // where Photon decodes, an error where it throws. testdata/photon-<label>decode-corpus.tsv is what testdata/decodeformats_oracle.mjs printed
@@ -132,58 +140,86 @@ func comparePhotonCorpus(t *testing.T, label, extension string, corpus []formatC
 		}
 	}
 
-	workers := min(max(runtime.GOMAXPROCS(0), 1), max(len(corpus), 1))
+	checkCase := func(c formatCase) {
+		row, ok := rows[c.name]
+		if !ok {
+			report("%s: not in the table of Photon's results", c.name)
+			return
+		}
+		data := c.bytes()
+		if row.length != len(data) || row.inputHash != sha256Hex(data) {
+			report("%s: the generated input is not the one the table was made from (length %d, table %d)", c.name, len(data), row.length)
+			return
+		}
+
+		decodedImage, err := Decode(data)
+		if row.width == "error" {
+			failed.Add(1)
+			if err == nil {
+				report("%s: Photon throws, Decode gives a %v image", c.name, decodedImage.Bounds().Size())
+			}
+			return
+		}
+		decoded.Add(1)
+		if err != nil {
+			report("%s: Photon decodes %sx%s, Decode fails: %v", c.name, row.width, row.height, err)
+			return
+		}
+		nrgba, isNRGBA := decodedImage.(*image.NRGBA)
+		if !isNRGBA {
+			report("%s: Decode gives a %T, not an NRGBA", c.name, decodedImage)
+			return
+		}
+		size := nrgba.Rect.Size()
+		if got := fmt.Sprintf("%dx%d", size.X, size.Y); got != row.width+"x"+row.height {
+			report("%s: size %s, Photon %sx%s", c.name, got, row.width, row.height)
+			return
+		}
+		if got := sha256Hex(nrgba.Pix); got != row.pixels {
+			report("%s: %dx%d pixels differ from Photon's", c.name, size.X, size.Y)
+		}
+	}
+
+	var lazyIndices []int
+	var eagerIndices []int
+	for i := range corpus {
+		if corpus[i].build != nil {
+			lazyIndices = append(lazyIndices, i)
+		} else {
+			eagerIndices = append(eagerIndices, i)
+		}
+	}
+
+	workers := min(max(runtime.GOMAXPROCS(0), 1), max(len(eagerIndices), 1))
 	var next atomic.Int64
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Go(func() {
+			corpusWorkerSem <- struct{}{}
+			defer func() { <-corpusWorkerSem }()
 			for {
-				idx := int(next.Add(1) - 1)
-				if idx >= len(corpus) {
+				pos := int(next.Add(1) - 1)
+				if pos >= len(eagerIndices) {
 					return
 				}
+				idx := eagerIndices[pos]
 				c := corpus[idx]
-				row, ok := rows[c.name]
-				if !ok {
-					report("%s: not in the table of Photon's results", c.name)
-					continue
-				}
-				data := c.bytes()
-				if row.length != len(data) || row.inputHash != sha256Hex(data) {
-					report("%s: the generated input is not the one the table was made from (length %d, table %d)", c.name, len(data), row.length)
-					continue
-				}
-
-				decodedImage, err := Decode(data)
-				if row.width == "error" {
-					failed.Add(1)
-					if err == nil {
-						report("%s: Photon throws, Decode gives a %v image", c.name, decodedImage.Bounds().Size())
-					}
-					continue
-				}
-				decoded.Add(1)
-				if err != nil {
-					report("%s: Photon decodes %sx%s, Decode fails: %v", c.name, row.width, row.height, err)
-					continue
-				}
-				nrgba, isNRGBA := decodedImage.(*image.NRGBA)
-				if !isNRGBA {
-					report("%s: Decode gives a %T, not an NRGBA", c.name, decodedImage)
-					continue
-				}
-				size := nrgba.Rect.Size()
-				if got := fmt.Sprintf("%dx%d", size.X, size.Y); got != row.width+"x"+row.height {
-					report("%s: size %s, Photon %sx%s", c.name, got, row.width, row.height)
-					continue
-				}
-				if got := sha256Hex(nrgba.Pix); got != row.pixels {
-					report("%s: %dx%d pixels differ from Photon's", c.name, size.X, size.Y)
-				}
+				corpus[idx] = formatCase{}
+				checkCase(c)
 			}
 		})
 	}
 	wg.Wait()
+
+	for _, idx := range lazyIndices {
+		c := corpus[idx]
+		corpus[idx] = formatCase{}
+		lazyCorpusMu.Lock()
+		checkCase(c)
+		lazyCorpusMu.Unlock()
+		debug.FreeOSMemory()
+	}
+
 	t.Logf("%d files: %d decode in Photon, %d throw; %d differences", len(corpus), decoded.Load(), failed.Load(), bad.Load())
 	if bad.Load() > 0 {
 		t.Errorf("%d differences in %d files", bad.Load(), len(corpus))

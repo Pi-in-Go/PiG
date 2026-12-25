@@ -17,6 +17,8 @@ mod tests;
 const BROADCAST: u32 = 1 << 30;
 const EOF: u32 = 3 << 30;
 const ID_MASK: u32 = BROADCAST - 1;
+const MAX_MEMBER_BACKLOG_FRAMES: usize = 4096;
+const MAX_MEMBER_BACKLOG_BYTES: usize = 16 << 20;
 static CELLS: LazyLock<Mutex<HashMap<String, Arc<Cell>>>> = LazyLock::new(Default::default);
 
 type Frame = Envelope<Box<RawValue>>;
@@ -60,7 +62,8 @@ pub(crate) struct Member {
 
 #[derive(Default)]
 struct Inbox {
-    frames: VecDeque<Box<Frame>>,
+    frames: VecDeque<(Box<Frame>, usize)>,
+    bytes: usize,
     reading: bool,
     ready: bool,
     received: u64,
@@ -103,7 +106,6 @@ impl Member {
             Some(cell) => cell.clone(),
             None => {
                 let wire = UnixStream::connect(address)?;
-                #[cfg(unix)]
                 wire.set_write_timeout(Some(std::time::Duration::from_secs(5)))?;
                 let cell = Arc::new(Cell {
                     writer: Mutex::new(wire.try_clone()?),
@@ -170,21 +172,25 @@ impl Member {
         }
     }
 
-    fn deliver(&self, frame: Frame, revision: Option<u64>) {
+    fn deliver(&self, frame: Frame, size: usize, revision: Option<u64>) -> bool {
         let mut inbox = self.inbox.lock().unwrap();
-        while !inbox.closed && inbox.frames.len() >= 32 {
-            inbox = self.changed.wait(inbox).unwrap();
-        }
         if inbox.closed || revision.is_some_and(|r| r <= inbox.revision) {
-            return;
+            return true;
+        }
+        if inbox.frames.len() >= MAX_MEMBER_BACKLOG_FRAMES
+            || inbox.bytes.saturating_add(size) > MAX_MEMBER_BACKLOG_BYTES
+        {
+            return false;
         }
         if let Some(revision) = revision {
             inbox.revision = revision;
         }
         inbox.ready |= frame.msg_type == "ready";
         inbox.received += 1;
-        inbox.frames.push_back(Box::new(frame));
+        inbox.bytes += size;
+        inbox.frames.push_back((Box::new(frame), size));
         self.changed.notify_all();
+        true
     }
 
     pub(crate) fn receive(&self) -> io::Result<Frame> {
@@ -196,7 +202,8 @@ impl Member {
         while inbox.frames.is_empty() && !inbox.closed {
             inbox = self.changed.wait(inbox).unwrap();
         }
-        let frame = inbox.frames.pop_front().ok_or_else(closed)?;
+        let (frame, size) = inbox.frames.pop_front().ok_or_else(closed)?;
+        inbox.bytes = inbox.bytes.saturating_sub(size);
         inbox.reading = true;
         self.changed.notify_all();
         Ok(*frame)
@@ -211,7 +218,9 @@ impl Member {
     pub(crate) fn close(&self) {
         // A retained Context must not pin undelivered frames after the main loop stops.
         self.detach();
-        self.inbox.lock().unwrap().frames.clear();
+        let mut inbox = self.inbox.lock().unwrap();
+        inbox.frames.clear();
+        inbox.bytes = 0;
     }
 
     fn detach(&self) {
@@ -311,7 +320,11 @@ impl Cell {
                                 member.send(&crate::protocol::Connection::encode_frame(&pong, id)?);
                         }
                     }
-                    Ok(frame) => member.deliver(frame, None),
+                    Ok(frame) => {
+                        if !member.deliver(frame, bytes.len(), None) {
+                            member.close();
+                        }
+                    }
                     Err(_) => member.detach(),
                 }
             } else if self.publish(id, &bytes).is_err() {
@@ -372,6 +385,7 @@ impl Cell {
         // The log page belongs only to its named recipients. get_flag reads the host on the member's own route.
         let shared = update.state.map(Arc::new);
         let pages: Vec<_> = pages.into_iter().map(Arc::new).collect();
+        let per_member = data.len() / update.members.len().max(1);
         for recipient in update.members {
             let member = self
                 .routes
@@ -382,7 +396,7 @@ impl Cell {
                 .cloned();
             if let Some(member) = member.filter(|m| m.group == group) {
                 let page = recipient.page.checked_sub(1).map(|i| pages[i].clone());
-                member.deliver(
+                if !member.deliver(
                     Frame {
                         msg_type: "notify".into(),
                         cell_state: Some(State {
@@ -391,8 +405,11 @@ impl Cell {
                         }),
                         ..Default::default()
                     },
+                    per_member,
                     Some(update.state_revision),
-                );
+                ) {
+                    member.close();
+                }
             }
         }
         Ok(())

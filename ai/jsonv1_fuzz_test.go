@@ -50,6 +50,7 @@ func FuzzReadJSONObjectMembersMatchesV1(f *testing.F) {
 
 func FuzzOrderedSectionsMatchesV1(f *testing.F) {
 	fuzzSeeds(f)
+	f.Add([]byte(`{"":"\ud800"}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		jsonseed.SkipJSKeys(t, data)
 		var got, want OrderedSections

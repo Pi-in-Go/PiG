@@ -36,7 +36,21 @@ export function setTimerDefer(on) {
     if (deferring) return;
     const batch = waiting;
     waiting = [];
-    for (const run of batch) run();
+    let firstError;
+    let threw = false;
+    for (const run of batch) {
+      try {
+        run();
+      } catch (error) {
+        if (!threw) {
+          threw = true;
+          firstError = error;
+        } else {
+          rawSetImmediate(() => { throw error; });
+        }
+      }
+    }
+    if (threw) throw firstError;
   });
 }
 

@@ -317,8 +317,11 @@ def main():
         while state['live'] > 0 or (state['parked'] and not state['closed']):
             cond.wait()
     if errors:
-        print('\n'.join(errors), file=sys.stderr)
-        raise SystemExit(1)
+        try:
+            print('\n'.join(errors), file=sys.stderr, flush=True)
+        except OSError:
+            pass
+        os._exit(1)
 
 if __name__ == '__main__':
     main()

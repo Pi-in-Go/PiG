@@ -25,6 +25,7 @@ all="$*"
 while [ $# -gt 1 ]; do [ "$1" = --session ] && s=$2; shift; done
 p=$1
 printf '%s\n' "$all" > "$LOGDIR/$p.args"
+pwd > "$LOGDIR/$p.pwd"
 case $p in fail*) echo 'Model not found' >&2; exit 1;; esac
 [ -f "$s" ] || printf '%s\n' '{"type":"session","version":3,"cwd":"/w","id":"x"}' > "$s"
 cp "$s" "$LOGDIR/$p.jsonl"

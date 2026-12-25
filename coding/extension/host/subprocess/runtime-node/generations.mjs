@@ -156,8 +156,9 @@ export class Generations {
   }
 
   // The process ends when every generation has ended and the host has not parked it for a replacement Session, as it did before the process outlived a factory call.
+  // When a connection was lost before stdin ended, keep input open and un-destroyed so it can still observe EOF and trigger endWithLostHost().
   settle() {
-    if (this.live === 0 && this.loading === 0 && this.admitted >= this.expected && !this.parked) this.close();
+    if (this.live === 0 && this.loading === 0 && this.admitted >= this.expected && !this.parked && (!this.connectionLost || this.inputEnded)) this.close();
   }
 
   // A park line names a socket the host listens on. Connecting to it tells the host that the process holds itself open, so the host may then retire its last generation.

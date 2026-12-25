@@ -4,6 +4,7 @@
 # internal/server's tests each start a whole server and mostly wait, one after another. They run in three parts at the
 # same time, after the other packages; every test is in exactly one part.
 set -euo pipefail
+export GOWORK=off
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 parts=3
 

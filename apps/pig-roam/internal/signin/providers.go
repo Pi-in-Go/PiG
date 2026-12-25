@@ -409,16 +409,7 @@ func (a WorldInviteAdapter) IsMultiUseInvite(link string) bool {
 	if a.World == nil {
 		return false
 	}
-	inviteID, _, ok := strings.Cut(link, ".")
-	if !ok {
-		return false
-	}
-	row, err := a.World.DB().Get(`SELECT "several" FROM "p4.things.invites" WHERE "invite" = ?`, inviteID)
-	if err != nil || row == nil {
-		return false
-	}
-	sev, _ := row["several"].(int64)
-	return sev != 0
+	return a.World.IsMultiUseInvite(link)
 }
 
 // RequestPrincipalResolver extracts the authenticated person ID (if any) from

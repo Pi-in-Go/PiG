@@ -369,7 +369,7 @@ func TestUpdateManifestScriptNamesTheAndroidArchive(t *testing.T) {
 		return exec.Command(python, script, "--version", "0.4.1", "--base-url", "https://updates.example/v0.4.1", "--sha256sums", sums).CombinedOutput()
 	}
 
-	out, err := run(sumsFor("android-arm64", "linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64"))
+	out, err := run(sumsFor("android-arm64", "linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64", "windows-arm64"))
 	if err != nil {
 		t.Fatalf("generate manifest: %v\n%s", err, out)
 	}
@@ -387,12 +387,12 @@ func TestUpdateManifestScriptNamesTheAndroidArchive(t *testing.T) {
 	}
 
 	// A release without the android archive must not publish a manifest that leaves Termux installs with "no binary for android/arm64".
-	if out, err := run(sumsFor("linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64")); err == nil || !strings.Contains(string(out), "pig-0.4.1-android-arm64.tar.gz") {
+	if out, err := run(sumsFor("linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64", "windows-arm64")); err == nil || !strings.Contains(string(out), "pig-0.4.1-android-arm64.tar.gz") {
 		t.Fatalf("manifest without the android archive: err=%v\n%s", err, out)
 	}
 }
 
-// A Windows standalone install records kind=standalone, and pig update then looks up windows/amd64 (PlatformKey) in the manifest, so the release manifest must name the Windows .zip archive.
+// A Windows standalone install records kind=standalone, and pig update then looks up windows/amd64 or windows/arm64 (PlatformKey) in the manifest, so the release manifest must name both Windows .zip archives.
 func TestUpdateManifestScriptNamesTheWindowsArchive(t *testing.T) {
 	python, err := exec.LookPath("python3")
 	if err != nil {
@@ -419,7 +419,7 @@ func TestUpdateManifestScriptNamesTheWindowsArchive(t *testing.T) {
 		return exec.Command(python, script, "--version", "0.4.1", "--base-url", "https://updates.example/v0.4.1", "--sha256sums", sums).CombinedOutput()
 	}
 
-	out, err := run(sumsFor("android-arm64", "linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64"))
+	out, err := run(sumsFor("android-arm64", "linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64", "windows-arm64"))
 	if err != nil {
 		t.Fatalf("generate manifest: %v\n%s", err, out)
 	}
@@ -427,14 +427,43 @@ func TestUpdateManifestScriptNamesTheWindowsArchive(t *testing.T) {
 	if err := json.Unmarshal(out, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	want := UpdateBinary{URL: "https://updates.example/v0.4.1/pig-0.4.1-windows-amd64.zip", SHA256: digest("windows-amd64")}
-	if got := manifest.Binaries["windows/amd64"]; got != want {
-		t.Fatalf("windows/amd64 = %#v, want %#v", got, want)
+	for _, arch := range []string{"amd64", "arm64"} {
+		target := "windows-" + arch
+		key := "windows/" + arch
+		want := UpdateBinary{URL: "https://updates.example/v0.4.1/pig-0.4.1-" + target + ".zip", SHA256: digest(target)}
+		if got := manifest.Binaries[key]; got != want {
+			t.Fatalf("%s = %#v, want %#v", key, got, want)
+		}
 	}
 
-	// A release without the Windows archive must not publish a manifest that leaves Windows installs with "no binary for windows/amd64".
-	if out, err := run(sumsFor("android-arm64", "linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64")); err == nil || !strings.Contains(string(out), "pig-0.4.1-windows-amd64.zip") {
-		t.Fatalf("manifest without the Windows archive: err=%v\n%s", err, out)
+	// A release without either Windows archive must not publish a manifest that leaves Windows installs with "no binary for windows/<arch>".
+	if out, err := run(sumsFor("android-arm64", "linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-arm64")); err == nil || !strings.Contains(string(out), "pig-0.4.1-windows-amd64.zip") {
+		t.Fatalf("manifest without the windows-amd64 archive: err=%v\n%s", err, out)
+	}
+	if out, err := run(sumsFor("android-arm64", "linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64")); err == nil || !strings.Contains(string(out), "pig-0.4.1-windows-arm64.zip") {
+		t.Fatalf("manifest without the windows-arm64 archive: err=%v\n%s", err, out)
+	}
+
+	// Binary-directory mode (--dir) also includes windows/arm64 alongside windows/amd64.
+	binDir := t.TempDir()
+	for _, name := range []string{"pig-windows-amd64.exe", "pig-windows-arm64.exe"} {
+		if err := os.WriteFile(filepath.Join(binDir, name), []byte(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirOut, err := exec.Command(python, script, "--version", "0.4.1", "--base-url", "https://updates.example/v0.4.1", "--dir", binDir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("generate --dir manifest: %v\n%s", err, dirOut)
+	}
+	var dirManifest UpdateManifest
+	if err := json.Unmarshal(dirOut, &dirManifest); err != nil {
+		t.Fatal(err)
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		key := "windows/" + arch
+		if _, ok := dirManifest.Binaries[key]; !ok {
+			t.Fatalf("--dir manifest lacks %s: %#v", key, dirManifest.Binaries)
+		}
 	}
 }
 

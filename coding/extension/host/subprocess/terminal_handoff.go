@@ -51,6 +51,9 @@ func (h *terminalHandoff) handle(ctx context.Context, ui extension.UIContext, ow
 		return &CallResultPayload{Result: data}, nil
 	}
 	if request.Action == "write" {
+		if !h.isOwner(owner) {
+			return nil, errors.New("extension does not own the terminal")
+		}
 		writer, ok := ui.(interface{ WriteExtensionTerminal(string) })
 		if !ok {
 			return nil, errors.New("terminal write requires an interactive UI")

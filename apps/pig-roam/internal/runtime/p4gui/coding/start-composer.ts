@@ -10,7 +10,8 @@ import { folderPage } from "./folder-page.ts";
 import { renderPlacePicker } from "./place-picker.ts";
 import { dismissable } from "./popup.ts";
 import { renderChangeFolder, renderPillSentence, renderWithoutProject, slot } from "./start-where.ts";
-import { type CodingShellLike, MSG, type PlaceOption, type WorkspaceId } from "./types.ts";
+import { ATTACH_MAX, type CodingShellLike, MSG, type PlaceOption, type WorkspaceId } from "./types.ts";
+export { ATTACH_MAX };
 
 export interface StartUpdate {
   readonly place?: WorkspaceId;
@@ -295,6 +296,7 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
   let files: File[] = [];
   const uploaded = new Map<File, { id: string; name: string; path: string; mime: string }>();
   const chips = el("div", { className: "pgc-start-files", dataset: { codingStartFiles: "" } });
+  const attachLimitMB = Math.round(ATTACH_MAX / (1024 * 1024));
   const showFiles = () => {
     chips.hidden = files.length === 0;
     chips.replaceChildren(...files.map((file) => {
@@ -311,13 +313,30 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
       return el("span", { className: "pgc-start-file", children: [el("span", { text: file.name }), remove] });
     }));
   };
+  const addFiles = (incoming: readonly File[]) => {
+    const valid: File[] = [];
+    const tooLarge: string[] = [];
+    for (const file of incoming) {
+      if (typeof file.size === "number" && file.size > ATTACH_MAX) tooLarge.push(file.name);
+      else valid.push(file);
+    }
+    if (tooLarge.length > 0) {
+      errorBox.textContent = MSG.attachTooLarge(tooLarge, attachLimitMB);
+      errorBox.hidden = false;
+    } else if (valid.length > 0) {
+      errorBox.hidden = true;
+      errorBox.textContent = "";
+    }
+    if (!valid.length) return;
+    files = [...files, ...valid];
+    showFiles();
+  };
   showFiles();
   const fileInput = el("input", { attrs: { type: "file", multiple: true, tabindex: "-1", "aria-hidden": "true" } });
   fileInput.hidden = true;
   fileInput.addEventListener("change", () => {
-    files = [...files, ...Array.from(fileInput.files ?? [])];
+    addFiles(Array.from(fileInput.files ?? []));
     fileInput.value = "";
-    showFiles();
     textarea.focus?.();
   });
   const attachBtn = el("button", {
@@ -341,8 +360,7 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
     if (typeof opts.shell.uploadAttachment !== "function") return;
     const images = pastedImages(ev);
     if (!images.length) return;
-    files = [...files, ...images];
-    showFiles();
+    addFiles(images);
   });
   form.append(textarea, mentionPopover, chips, fileInput, el("div", { className: "pgc-composer-footer", children: [attachBtn, submitBtn] }));
 
@@ -594,7 +612,17 @@ export function renderStartComposer(opts: StartComposerOptions): HTMLElement {
     submitBtn.disabled = true;
 
     const place = selectedPlace;
-    const sent = files;
+    const sent = files.filter((file) => !(typeof file.size === "number" && file.size > ATTACH_MAX));
+    if (sent.length !== files.length) {
+      const skipped = files.filter((file) => typeof file.size === "number" && file.size > ATTACH_MAX).map((file) => file.name);
+      files = sent;
+      showFiles();
+      errorBox.textContent = MSG.attachTooLarge(skipped, attachLimitMB);
+      errorBox.hidden = false;
+      sending = false;
+      submitBtn.disabled = false;
+      return;
+    }
     let cwd = currentCwd();
     const where = cwd;
     const project = elsewhere ? projectFolder() : "";

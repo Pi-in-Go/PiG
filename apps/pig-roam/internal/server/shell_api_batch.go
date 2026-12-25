@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
 )
 
 const (
@@ -125,6 +127,7 @@ type shellBatchState struct {
 // runCancel ends a run, started or still waiting, of a saved conversation (or of none).
 type runCancel struct {
 	conversation string
+	person       string
 	cancel       context.CancelFunc
 }
 
@@ -139,9 +142,13 @@ func (s *Server) ensureBatchState() *shellBatchState {
 }
 
 func (s *Server) registerRunCancel(runID, conversation string, cancel context.CancelFunc) {
+	s.registerRunCancelForPerson(runID, conversation, "", cancel)
+}
+
+func (s *Server) registerRunCancelForPerson(runID, conversation, person string, cancel context.CancelFunc) {
 	b := s.ensureBatchState()
 	b.runCancelsMu.Lock()
-	b.runCancels[runID] = runCancel{conversation, cancel}
+	b.runCancels[runID] = runCancel{conversation: conversation, person: person, cancel: cancel}
 	b.runCancelsMu.Unlock()
 }
 
@@ -178,6 +185,33 @@ func (s *Server) cancelConversationRuns(conversation string) {
 	defer b.runCancelsMu.Unlock()
 	for _, run := range b.runCancels {
 		if run.conversation == conversation {
+			run.cancel()
+		}
+	}
+}
+
+// cancelRevokedRuns cancels active or waiting non-owner runs whose starter no longer has MaySend
+// on that run's conversation. When persons is non-empty, only runs started by those persons are checked.
+func (s *Server) cancelRevokedRuns(ctx context.Context, persons ...string) {
+	if s.cfg.Runtime == nil {
+		return
+	}
+	b := s.ensureBatchState()
+	b.runCancelsMu.Lock()
+	candidates := make([]runCancel, 0, len(b.runCancels))
+	for _, run := range b.runCancels {
+		if run.person == "" || run.conversation == "" {
+			continue
+		}
+		if len(persons) > 0 && !slices.Contains(persons, run.person) {
+			continue
+		}
+		candidates = append(candidates, run)
+	}
+	b.runCancelsMu.Unlock()
+	for _, run := range candidates {
+		_, access, err := s.cfg.Runtime.SharedConversation(ctx, things.PersonCaller(run.person), run.conversation)
+		if err != nil || access < runtime.MaySend {
 			run.cancel()
 		}
 	}
