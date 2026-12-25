@@ -84,6 +84,7 @@ func runDiagnose(w io.Writer, binaryPath string) {
 	_, _ = fmt.Fprintf(w, "crash log:         %s\n", codingagent.CrashLogPath(agentDirForModel()))
 	_, _ = fmt.Fprintf(w, "exit log:          %s\n", codingagent.ExitLogPath(agentDirForModel()))
 	_, _ = fmt.Fprintf(w, "debug log:         %s (written when PIG_DEBUG is set)\n", filepath.Join(os.TempDir(), "pig-debug.log"))
+	//perf:ok cold pig diagnose CLI report reads PIG_TRACE_LOG once
 	tracePath := strings.TrimSpace(os.Getenv(tracelog.EnvTraceLog))
 	if tracePath != "" {
 		_, _ = fmt.Fprintf(w, "trace log:         %s\n", tracePath)
@@ -98,14 +99,16 @@ func runDiagnose(w io.Writer, binaryPath string) {
 		if failed, err := tracelog.ReadRecentFailedHTTPRequests(tracePath, 5); err == nil && len(failed) > 0 {
 			_, _ = fmt.Fprintf(w, "\nrecent failed http requests (newest last)\n%s\n", hr)
 			for _, req := range failed {
-				extra := ""
+				var extra strings.Builder
 				if req.ErrCode != "" {
-					extra += " errCode=" + req.ErrCode
+					extra.WriteString(" errCode=")
+					extra.WriteString(req.ErrCode)
 				}
 				if req.ErrCause != "" {
-					extra += " err=" + req.ErrCause
+					extra.WriteString(" err=")
+					extra.WriteString(req.ErrCause)
 				}
-				_, _ = fmt.Fprintf(w, "  %s %s %s status=%d duration=%dms%s\n", req.TS, req.Method, req.URL, req.Status, req.DurationMs, extra)
+				_, _ = fmt.Fprintf(w, "  %s %s %s status=%d duration=%dms%s\n", req.TS, req.Method, req.URL, req.Status, req.DurationMs, extra.String())
 			}
 		}
 	}
