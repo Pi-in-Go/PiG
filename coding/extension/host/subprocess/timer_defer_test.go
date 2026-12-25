@@ -2,6 +2,8 @@ package subprocess
 
 import (
 	"net"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -131,5 +133,37 @@ func TestArmDoesNotWaitForARuntimeThatEnded(t *testing.T) {
 		end()
 	case <-time.After(10 * time.Second):
 		t.Fatal("Arm still waits for a closed connection")
+	}
+}
+
+func TestTimerDeferExceptionDoesNotDropSubsequentCallbacks(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skipf("node unavailable: %v", err)
+	}
+	script := `
+import assert from "node:assert/strict";
+import { installTimerOrigin, setTimerDefer } from "./runtime-node/timer-origin.mjs";
+
+installTimerOrigin();
+const ran = [];
+const uncaught = [];
+process.on("uncaughtException", (err) => {
+  uncaught.push(err.message);
+});
+
+setTimerDefer(true);
+setImmediate(() => { throw new Error("first boom"); });
+setImmediate(() => { ran.push("second"); });
+setImmediate(() => { throw new Error("third boom"); });
+setImmediate(() => { ran.push("fourth"); });
+setTimerDefer(false);
+
+await new Promise((resolve) => setTimeout(resolve, 50));
+assert.deepEqual(ran, ["second", "fourth"]);
+assert.deepEqual(uncaught, ["first boom", "third boom"]);
+`
+	out, err := exec.CommandContext(t.Context(), "node", "--input-type=module", "--eval", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("timer-origin test failed: %v\n%s", err, strings.TrimSpace(string(out)))
 	}
 }

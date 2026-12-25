@@ -131,6 +131,50 @@ func TestNodeTurnTakenDuringAnotherTurnsWaitIsNotLost(t *testing.T) {
 	}
 }
 
+// TestNodeTurnWaitOpenClearedOnRequestOrShutdown verifies #704: when two turns are open in
+// turnWait.open and a request or shutdown arrives during Turn 1's awaitTurnTaken,
+// turnWait.open is cleared so Turn 2 does not deadlock in Atomics.wait.
+func TestNodeTurnWaitOpenClearedOnRequestOrShutdown(t *testing.T) {
+	t.Parallel()
+	request := func(id string, handlerID int) Envelope {
+		return Envelope{Type: MsgRequest, ID: id, Request: &RequestPayload{Method: "event", Event: "session_start", HandlerID: handlerID, Args: json.RawMessage(`{"type":"session_start","reason":"startup"}`)}}
+	}
+	awaitTwoTurns := func(t *testing.T, peer net.Conn, handlerID int) {
+		t.Helper()
+		writeLoopTurnFrames(t, peer, request("one", handlerID), request("two", handlerID))
+		var turns int
+		for turns < 2 {
+			if env := readLivenessEnvelope(t, peer); env.Type == MsgNotify && env.Notify.Method == NotifyLoopTurned {
+				turns++
+			}
+		}
+	}
+
+	t.Run("request", func(t *testing.T) {
+		t.Parallel()
+		peer, log, handlers := startLoopTurnRuntime(t, loopTurnAwaitSource)
+		awaitTwoTurns(t, peer, handlers[0].HandlerID)
+		// Send a third request without acknowledging turns 1 or 2; turnWait.open must be
+		// cleared so Turn 2 does not block in Atomics.wait and request "three" can run.
+		writeLivenessEnvelope(t, peer, request("three", handlers[0].HandlerID))
+		for {
+			if env := readLivenessEnvelope(t, peer); env.Type == MsgNotify && env.Notify.Method == NotifyLoopTurned {
+				writeLivenessEnvelope(t, peer, Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: NotifyLoopTurnTaken, Args: env.Notify.Args}})
+				break
+			}
+		}
+		waitLoopTurnLog(t, log, "done\ndone\ndone\n")
+	})
+
+	t.Run("shutdown", func(t *testing.T) {
+		t.Parallel()
+		peer, log, handlers := startLoopTurnRuntime(t, loopTurnAwaitSource)
+		awaitTwoTurns(t, peer, handlers[0].HandlerID)
+		writeLivenessEnvelope(t, peer, Envelope{Type: MsgShutdown, Shutdown: &ShutdownPayload{Reason: "done"}})
+		waitLoopTurnLog(t, log, "done\ndone\n")
+	})
+}
+
 // writeLoopTurnFrames writes frames to the runtime in one write, so they arrive in one read.
 func writeLoopTurnFrames(t *testing.T, peer net.Conn, envs ...Envelope) {
 	t.Helper()
