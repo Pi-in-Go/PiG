@@ -73,6 +73,10 @@ func TestSetModelObjectAcrossSDKs(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
+			// As in Pi, a provider that brings its own auth counts as configured once the refresh its registration queued has run.
+			if refreshed := services.ModelRuntime().Refresh(t.Context(), ai.ModelsRefreshOptions{AllowNetwork: new(false)}); refreshed.Aborted || len(refreshed.Errors) != 0 {
+				t.Fatalf("refresh: aborted %v, %v", refreshed.Aborted, refreshed.Errors)
+			}
 			start := ai.GetBuiltinModel("anthropic", "claude-sonnet-4-6")
 			session, err := coding.NewSession(services, coding.SessionOptions{NoSession: true, SkipBuiltinTools: true, Model: start})
 			if err != nil {
