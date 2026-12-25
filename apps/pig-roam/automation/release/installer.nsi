@@ -18,29 +18,64 @@ Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
 
-; Windows keeps the file of a program that runs, but lets it be renamed: the new one takes its place, and the old one goes
-; when it no longer runs.
-!macro Replace name
-  GetTempFileName $0 "$INSTDIR"
-  Delete "$0"
-  Rename "$INSTDIR\${name}" "$0.old"
-  ClearErrors
-  File "stage\${name}"
-  ${If} ${Errors}
-    Delete "$INSTDIR\${name}"
-    Rename "$0.old" "$INSTDIR\${name}"
-    SetErrorLevel 3
-    Abort "Could not write ${name}"
+; Windows keeps the file of a program that runs, but lets it be renamed: back up both binaries before writing either
+; so a partial failure restores both files atomically, and delete the old ones only after both writes succeed.
+!macro BackupBinary name outVar
+  StrCpy ${outVar} ""
+  ${If} ${FileExists} "$INSTDIR\${name}"
+    GetTempFileName $0 "$INSTDIR"
+    Delete "$0"
+    ClearErrors
+    Rename "$INSTDIR\${name}" "$0.old"
+    ${If} ${Errors}
+      ${If} $1 != ""
+        Delete "$INSTDIR\pig-roam-cli.exe"
+        Rename "$1" "$INSTDIR\pig-roam-cli.exe"
+      ${EndIf}
+      SetErrorLevel 3
+      Abort "Could not back up ${name}"
+    ${EndIf}
+    StrCpy ${outVar} "$0.old"
   ${EndIf}
-  Delete "$0.old"
+!macroend
+
+!macro RestoreBinary name bakVar
+  Delete "$INSTDIR\${name}"
+  ${If} ${bakVar} != ""
+    Rename "${bakVar}" "$INSTDIR\${name}"
+  ${EndIf}
 !macroend
 
 Section "PiG Roam"
   SetOutPath "$INSTDIR"
   SetOverwrite try
   Delete "$INSTDIR\*.old"
-  !insertmacro Replace "pig-roam-cli.exe"
-  !insertmacro Replace "pig-roam.exe"
+  StrCpy $1 ""
+  StrCpy $2 ""
+  !insertmacro BackupBinary "pig-roam-cli.exe" $1
+  !insertmacro BackupBinary "pig-roam.exe" $2
+  ClearErrors
+  File "stage\pig-roam-cli.exe"
+  ${If} ${Errors}
+    !insertmacro RestoreBinary "pig-roam-cli.exe" $1
+    !insertmacro RestoreBinary "pig-roam.exe" $2
+    SetErrorLevel 3
+    Abort "Could not write pig-roam-cli.exe"
+  ${EndIf}
+  ClearErrors
+  File "stage\pig-roam.exe"
+  ${If} ${Errors}
+    !insertmacro RestoreBinary "pig-roam-cli.exe" $1
+    !insertmacro RestoreBinary "pig-roam.exe" $2
+    SetErrorLevel 3
+    Abort "Could not write pig-roam.exe"
+  ${EndIf}
+  ${If} $1 != ""
+    Delete "$1"
+  ${EndIf}
+  ${If} $2 != ""
+    Delete "$2"
+  ${EndIf}
   File "stage\LICENSE"
   File "stage\NOTICE"
   File "stage\THIRD_PARTY_NOTICES.md"
@@ -49,7 +84,7 @@ Section "PiG Roam"
   InitPluginsDir
   File "/oname=$PLUGINSDIR\path.ps1" "automation\release\path.ps1"
   SetOutPath "$INSTDIR"
-  ExecShellWait "" "powershell.exe" '-NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\path.ps1" add "$INSTDIR\bin"' SW_HIDE
+  ExecShellWait "" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\path.ps1" add "$INSTDIR\bin"' SW_HIDE
   SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=2000
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\PiG Roam.lnk" "$INSTDIR\pig-roam.exe"
@@ -71,7 +106,7 @@ FunctionEnd
 Section "Uninstall"
   InitPluginsDir
   File "/oname=$PLUGINSDIR\path.ps1" "automation\release\path.ps1"
-  ExecShellWait "" "powershell.exe" '-NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\path.ps1" remove "$INSTDIR\bin"' SW_HIDE
+  ExecShellWait "" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\path.ps1" remove "$INSTDIR\bin"' SW_HIDE
   SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=2000
   Delete "$SMPROGRAMS\PiG Roam.lnk"
   Delete "$INSTDIR\pig-roam.exe"

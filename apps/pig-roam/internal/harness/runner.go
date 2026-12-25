@@ -251,9 +251,15 @@ func normalizedHarnessID(req RunRequest) string {
 	return strings.ToLower(strings.TrimSpace(id))
 }
 
+type pendingRun struct {
+	info         RunInfo
+	backgrounded bool
+}
+
 // Runner manages active harness turns and supports cancellation, steering, backgrounding, and interactive replies by run ID.
 type Runner struct {
 	mu      sync.Mutex
+	pending map[string]*pendingRun
 	active  map[string]*activeRun
 	recent  []RunInfo
 	counter atomic.Uint64
@@ -264,8 +270,48 @@ const maxRecentRuns = 64
 // NewRunner creates a Runner for executing and cancelling harness turns.
 func NewRunner() *Runner {
 	return &Runner{
-		active: make(map[string]*activeRun),
+		pending: make(map[string]*pendingRun),
+		active:  make(map[string]*activeRun),
 	}
+}
+
+// RegisterPending records a run before its harness subprocess starts so early Background/ListRuns
+// calls see it deterministically instead of racing with Run startup.
+func (r *Runner) RegisterPending(info RunInfo) {
+	id := strings.TrimSpace(info.ID)
+	if id == "" {
+		return
+	}
+	if info.Kind == "" {
+		info.Kind = "agent"
+	}
+	if info.Status == "" {
+		info.Status = "running"
+	}
+	if info.StartedAt == "" {
+		info.StartedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	r.mu.Lock()
+	if r.pending == nil {
+		r.pending = make(map[string]*pendingRun)
+	}
+	if _, exists := r.active[id]; !exists {
+		if _, dup := r.pending[id]; !dup {
+			r.pending[id] = &pendingRun{info: info}
+		}
+	}
+	r.mu.Unlock()
+}
+
+// DropPending removes a pending run entry if it never reached active execution.
+func (r *Runner) DropPending(runID string) {
+	runID = strings.TrimSpace(runID)
+	if runID == "" {
+		return
+	}
+	r.mu.Lock()
+	delete(r.pending, runID)
+	r.mu.Unlock()
 }
 
 // NextRunID returns a unique run identifier.
@@ -296,54 +342,75 @@ func (r *Runner) Stop(runID string) int {
 	return n
 }
 
-// ActiveCount returns the number of currently running harness turns.
+// ActiveCount returns the number of currently running or pending harness turns.
 func (r *Runner) ActiveCount() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return len(r.active)
+	return len(r.active) + len(r.pending)
 }
 
-// Background marks an active run as backgrounded so the caller may detach its foreground stream
-// without terminating the underlying harness process.
+// Background marks an active or pending run as backgrounded so the caller may detach its
+// foreground stream without terminating the underlying harness process.
 func (r *Runner) Background(runID string) (RunInfo, error) {
 	runID = strings.TrimSpace(runID)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var target *activeRun
 	if runID != "" {
-		target = r.active[runID]
-	} else {
-		for _, ar := range r.active {
-			target = ar
-			break
+		if target := r.active[runID]; target != nil {
+			target.backgrounded.Store(true)
+			target.info.Backgrounded = true
+			return target.info, nil
 		}
-	}
-	if target == nil {
+		if pending := r.pending[runID]; pending != nil {
+			pending.backgrounded = true
+			pending.info.Backgrounded = true
+			return pending.info, nil
+		}
 		return RunInfo{}, fmt.Errorf("active run %q not found", runID)
 	}
-	target.backgrounded.Store(true)
-	target.info.Backgrounded = true
-	return target.info, nil
+	for _, ar := range r.active {
+		ar.backgrounded.Store(true)
+		ar.info.Backgrounded = true
+		return ar.info, nil
+	}
+	for _, p := range r.pending {
+		p.backgrounded = true
+		p.info.Backgrounded = true
+		return p.info, nil
+	}
+	return RunInfo{}, fmt.Errorf("active run %q not found", runID)
 }
 
 // IsBackgrounded reports whether the given run has been moved to the background.
 func (r *Runner) IsBackgrounded(runID string) bool {
+	runID = strings.TrimSpace(runID)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if ar, ok := r.active[strings.TrimSpace(runID)]; ok {
+	if ar, ok := r.active[runID]; ok {
 		return ar.backgrounded.Load()
+	}
+	if p, ok := r.pending[runID]; ok {
+		return p.backgrounded
 	}
 	return false
 }
 
-// ListRuns returns active runs followed by recently finished runs (newest-first).
+// ListRuns returns active and pending runs followed by recently finished runs (newest-first).
 func (r *Runner) ListRuns() []RunInfo {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]RunInfo, 0, len(r.active)+len(r.recent))
+	out := make([]RunInfo, 0, len(r.active)+len(r.pending)+len(r.recent))
 	for _, ar := range r.active {
 		info := ar.info
 		info.Backgrounded = ar.backgrounded.Load()
+		out = append(out, info)
+	}
+	for id, p := range r.pending {
+		if _, ok := r.active[id]; ok {
+			continue
+		}
+		info := p.info
+		info.Backgrounded = p.backgrounded
 		out = append(out, info)
 	}
 	for i := len(r.recent) - 1; i >= 0; i-- {
@@ -599,6 +666,13 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 	}
 
 	r.mu.Lock()
+	if p, ok := r.pending[runID]; ok {
+		if p.backgrounded {
+			ar.backgrounded.Store(true)
+			ar.info.Backgrounded = true
+		}
+		delete(r.pending, runID)
+	}
 	r.active[runID] = ar
 	r.mu.Unlock()
 	finalStatus := "done"

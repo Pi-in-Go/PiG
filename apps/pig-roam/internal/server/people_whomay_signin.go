@@ -277,6 +277,7 @@ func (s *Server) handleThingsWhoMay(w http.ResponseWriter, r *http.Request) {
 			writeThingsError(w, err)
 			return
 		}
+		s.cancelRevokedRuns(r.Context())
 		snap, err := s.cfg.Runtime.GetWhoMay(caller, ws, th, 50)
 		if err != nil {
 			writeThingsError(w, err)
@@ -350,6 +351,7 @@ func (s *Server) handleThingsPeople(w http.ResponseWriter, r *http.Request) {
 			}
 			err = world.TakeOut(caller, ws, req.Party)
 			if err == nil && len(affected) > 0 {
+				s.cancelRevokedRuns(r.Context(), affected...)
 				revCtx, revCancel := context.WithTimeout(r.Context(), 5*time.Second)
 				defer revCancel()
 				for _, pid := range affected {
@@ -363,6 +365,9 @@ func (s *Server) handleThingsPeople(w http.ResponseWriter, r *http.Request) {
 			}
 		case "putGuestsBack":
 			err = world.PutGuestsBack(caller, ws)
+			if err == nil {
+				s.cancelRevokedRuns(r.Context())
+			}
 		default:
 			writeJSONError(w, http.StatusBadRequest, "action must be putIn, takeOut, or putGuestsBack")
 			return
@@ -597,6 +602,7 @@ func (s *Server) handleThingsGroups(w http.ResponseWriter, r *http.Request) {
 				writeThingsError(w, err)
 				return
 			}
+			s.cancelRevokedRuns(r.Context(), pid)
 			if !world.PersonHasAnyPresence(pid) {
 				revCtx, revCancel := context.WithTimeout(r.Context(), 5*time.Second)
 				revErr := s.cfg.Runtime.RevokeAllSignInsOf(revCtx, pid)

@@ -6,7 +6,7 @@ import { beforeEach, describe, it } from "node:test";
 import { createMockShell, createTestDOM } from "../dom_test_helper.mjs";
 import { mountCodingApp } from "./coding-app.ts";
 import { createRailStore } from "./rail-data.ts";
-import { modelWords, renderStartComposer } from "./start-composer.ts";
+import { ATTACH_MAX, modelWords, renderStartComposer } from "./start-composer.ts";
 import { settle } from "./test_support.mjs";
 
 const MODELS = [{ id: "fake/one", name: "one", provider: "fake" }, { id: "fake/two", name: "two", provider: "fake" }];
@@ -204,5 +204,25 @@ describe("start screen", () => {
     assert.deepEqual(store.placesList().map((p) => p.workspace), ["pi", "/w/a", "/launch"]);
     assert.ok(!JSON.stringify(store.model.level("pi")).includes('"/launch"'));
     assert.ok(JSON.stringify(store.model.level("pi")).includes('"c1"'));
+  });
+
+  it("rejects files larger than ATTACH_MAX without uploading them", async () => {
+    const { node, calls, send } = start();
+    const input = node.querySelector('input[type="file"]');
+    Object.defineProperty(input, "files", {
+      value: [
+        { name: "huge.bin", size: ATTACH_MAX + 1, type: "application/octet-stream" },
+        { name: "ok.txt", size: 4, type: "text/plain" },
+      ],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event("change"));
+    const errEl = node.querySelector("[data-coding-start-error]");
+    assert.equal(errEl.hidden, false);
+    assert.ok(errEl.textContent.includes("huge.bin"));
+    assert.ok(!node.querySelector("[data-coding-start-files]").textContent.includes("huge.bin"));
+    assert.ok(node.querySelector("[data-coding-start-files]").textContent.includes("ok.txt"));
+    await send("check");
+    assert.deepEqual(calls.uploads, ["ok.txt"]);
   });
 });
