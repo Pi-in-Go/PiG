@@ -1749,7 +1749,7 @@ jobs:
     defaults:
       run:
         shell: bash
-    timeout-minutes: 45
+    timeout-minutes: 125
     env:
       PIG_REQUIRE_PI_ORACLE: "1"
     strategy:
@@ -1883,19 +1883,37 @@ jobs:
           key: cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('extensions/sdk-rs/Cargo.lock', 'extensions/sdk-rs/Cargo.toml', 'automation/ci/test-warm.sh') }}
           restore-keys: |
             cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-
+      - name: Restore the test-fixtures Rust target
+        if: matrix.target
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/test-fixtures/rust-target
+          key: test-fixtures-rust-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('test/extension-conformance/testdata/rust-sdk-fixture/Cargo.lock', 'test/extension-conformance/testdata/rust-sdk-fixture/Cargo.toml', 'extensions/sdk-rs/Cargo.lock', 'extensions/sdk-rs/Cargo.toml') }}
+          restore-keys: |
+            test-fixtures-rust-${{ runner.os }}-${{ env.RUST_VERSION }}-
       - name: Prepare test prerequisites
         if: steps.toolchains.outputs.need-oracle != 'false'
         run: make interface-deps parity-deps durable-interop-deps
       - name: Run affected Go package tests
         shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           # Run with -json so check-toolchain-skips.py fails closed if any test skips for a missing gated toolchain.
           set +e
-          go test -count=1 -timeout 25m -json ${{ matrix.packages }} > "$RUNNER_TEMP/impact-test.jsonl"
+          if [ -n "$TARGET" ]; then
+            # One go test process per shard of the full run.
+            mkdir "$RUNNER_TEMP/impact-json"
+            PIG_TEST_JSON_DIR="$RUNNER_TEMP/impact-json" make "$TARGET"
+          else
+            go test -count=1 -timeout 25m -json ${{ matrix.packages }} > "$RUNNER_TEMP/impact-test.jsonl"
+          fi
           rc=$?
           set -e
-          python3 -c '
+          # A target that wrote no events fails the row here. test-json-report.py already printed its results.
+          [ -z "$TARGET" ] || cat "$RUNNER_TEMP"/impact-json/*.json > "$RUNNER_TEMP/impact-test.jsonl"
+          [ -n "$TARGET" ] || python3 -c '
           import json, sys
           for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
               try:
