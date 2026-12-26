@@ -2,14 +2,17 @@
 
 name: Nightly binary pre-release
 
-# Publishes rolling nightly pre-release binaries from main under the non-semver
-# tag `nightly` (prerelease=true, never Latest) so users can test main without
-# building from source (#565). Because `nightly` is not a vX.Y.Z tag and creates
-# no nested SDK module tag, Go module consumers (`go install @latest`,
-# proxy.golang.org, sum.golang.org) and stable GitHub Releases are unaffected.
+# Publishes immutable per-build nightly pre-release binaries from main under
+# non-semver tags `nightly-YYYYMMDD-<short-sha>` (prerelease=true, never Latest)
+# so users can test main without building from source (#565). Because those tags
+# are not vX.Y.Z tags and create no nested SDK module tag, Go module consumers
+# (`go install @latest`, proxy.golang.org, sum.golang.org) and stable GitHub
+# Releases are unaffected. Each build uses a unique tag so GitHub's immutable
+# releases setting does not reject subsequent publishes.
 #
-# Scheduled daily after nightly.yml; skips when the `nightly` release already
-# targets main's current HEAD (workflow_dispatch always runs).
+# Scheduled daily after nightly.yml; skips when a `nightly-*` release already
+# targets main's current HEAD (workflow_dispatch always runs, appending the run
+# number if today's tag for HEAD already exists).
 on:
   schedule:
     - cron: '17 7 * * *'
@@ -48,6 +51,7 @@ jobs:
           GITHUB_REF_NAME_FULL: ${{ github.ref }}
           HEAD_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_REF_NAME_FULL" != "refs/heads/main" ]; then
@@ -59,10 +63,18 @@ jobs:
           build_id="nightly-${build_date}-${short_sha}"
           should_run=true
           if [ "$EVENT_NAME" = schedule ]; then
-            current_sha=$(gh api "repos/${REPO}/git/ref/tags/nightly" --jq '.object.sha' 2>/dev/null || true)
-            if [ -n "$current_sha" ] && [ "$current_sha" = "$HEAD_SHA" ] && gh release view nightly --repo "$REPO" >/dev/null 2>&1; then
-              echo "Nightly release already exists at ${HEAD_SHA}; skipping scheduled rebuild."
+            existing_tag=$(gh api "repos/${REPO}/git/matching-refs/tags/nightly-" \
+              --jq ".[] | select(.object.sha == \"${HEAD_SHA}\") | .ref" 2>/dev/null \
+              | sed 's|^refs/tags/||' | head -n1 || true)
+            if [ -n "$existing_tag" ] && gh release view "$existing_tag" --repo "$REPO" >/dev/null 2>&1; then
+              echo "Nightly release ${existing_tag} already exists at ${HEAD_SHA}; skipping scheduled rebuild."
               should_run=false
+            fi
+          fi
+          if [ "$should_run" = true ]; then
+            if gh release view "$build_id" --repo "$REPO" >/dev/null 2>&1 \
+              || gh api "repos/${REPO}/git/ref/tags/${build_id}" >/dev/null 2>&1; then
+              build_id="${build_id}-r${RUN_NUMBER}"
             fi
           fi
           {
@@ -235,7 +247,7 @@ jobs:
           fi
 
   publish:
-    name: Publish rolling nightly pre-release
+    name: Publish nightly pre-release
     needs: [plan, binary, smoke]
     if: needs.plan.outputs.should-run == 'true'
     permissions:
@@ -264,7 +276,7 @@ jobs:
           find artifacts -type f \( -name 'pig-nightly-*.tar.gz' -o -name 'pig-nightly-*.zip' -o -name 'pig-nightly-*.sigstore.json' \) -exec cp {} release/ \;
           python3 automation/release/combine-checksums.py release
           ls -la release
-      - name: Update rolling nightly GitHub pre-release
+      - name: Publish immutable nightly GitHub pre-release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -279,20 +291,15 @@ jobs:
           python3 - "$notes" <<'PY'
           import os, pathlib, sys
           pathlib.Path(sys.argv[1]).write_text(
-              f"Rolling nightly build from `main` commit `{os.environ['SHORT_SHA']}` ({os.environ['BUILD_DATE']}, `{os.environ['BUILD_ID']}`).\n\n"
+              f"Nightly pre-release build from `main` commit `{os.environ['SHORT_SHA']}` ({os.environ['BUILD_DATE']}, `{os.environ['BUILD_ID']}`).\n\n"
               "- Unreleased pre-release binaries for testing `main` without building from source.\n"
               f"- Does not create Go module tags or move `latest`; stable releases live on [Releases](https://github.com/{os.environ['REPO']}/releases/latest).\n"
               "- Verify archives against `SHA256SUMS` (and optional `*.sigstore.json` bundles via `gh attestation verify`).\n",
               encoding="utf-8",
           )
           PY
-          # Delete the previous rolling release + tag if present, then recreate cleanly on HEAD_SHA.
-          if gh release view nightly --repo "$REPO" >/dev/null 2>&1; then
-            gh release delete nightly --repo "$REPO" --yes --cleanup-tag
-          elif gh api "repos/${REPO}/git/ref/tags/nightly" >/dev/null 2>&1; then
-            gh api -X DELETE "repos/${REPO}/git/refs/tags/nightly"
-          fi
-          gh release create nightly release/* \
+          # Publish under the unique BUILD_ID tag so immutable releases stay intact.
+          gh release create "$BUILD_ID" release/* \
             --repo "$REPO" \
             --target "$HEAD_SHA" \
             --title "PiG Nightly (${BUILD_DATE} · ${SHORT_SHA})" \
