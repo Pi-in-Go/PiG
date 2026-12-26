@@ -398,7 +398,7 @@ func (f *FilterableList) HandleInput(data string) {
 	pageIndex, isPage := GetSelectPageIndex(kb, data, f.cursor, len(f.filtered), f.MaxVisible)
 	// up and down are checked before confirm and cancel, as in upstream SelectList, so a key bound to two actions keeps the earlier one.
 	switch {
-	case f.EnableSearch && (data == "\x7f" || data == "\b"): // Backspace: filter edit
+	case f.EnableSearch && (data == "\x7f" || data == "\b" || MatchesKeyID(data, Key.Backspace)): // Backspace: filter edit
 		if len(f.filter) > 0 {
 			f.filter = f.filter[:len(f.filter)-1]
 			f.applyFilter()

@@ -7809,7 +7809,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.resolveAnthropicNonOKFallback"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -7831,7 +7831,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.resolveAnthropicNonOKFallback"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -14464,7 +14464,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.resolveAnthropicNonOKFallback"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -15233,7 +15233,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -15515,7 +15515,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -55507,7 +55507,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.resolveAnthropicNonOKFallback"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -55529,7 +55529,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.resolveAnthropicNonOKFallback"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -62349,7 +62349,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.resolveAnthropicNonOKFallback"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -63118,7 +63118,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -63400,7 +63400,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -97091,7 +97091,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -97373,7 +97373,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:ai/abort_upstream_test.go#TestAbortMatrixUpstream",
@@ -104139,7 +104139,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.resolveAnthropicNonOKFallback"
       ],
       "evidence": [
         "test:ai/anthropic_strict_tool_fallback_upstream_test.go#TestAnthropicPreferredStrictToolFallbackUpstream",
@@ -104161,7 +104161,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.resolveAnthropicNonOKFallback"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -104267,7 +104267,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.resolveAnthropicNonOKFallback"
       ],
       "evidence": [
         "test:ai/diagnostics_upstream_test.go#TestCreateAndAppendAssistantMessageDiagnosticMatchUpstream",
@@ -156864,7 +156864,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -156887,7 +156887,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -160790,7 +160790,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -160813,7 +160813,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -165308,7 +165308,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -165331,7 +165331,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:codemode/remote_test.go#TestCloseWaitsForTheRemoteToReturn",
@@ -302407,7 +302407,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.streamResponse"
+        "call:ai/anthropic.go#anthropicProvider.acquireFinalResponse"
       ],
       "evidence": [
         "test:coding/mcp_session_upstream_test.go#TestAgentSessionMCPWithdrawsAndRestoresMCPToolsTheServerChanges",

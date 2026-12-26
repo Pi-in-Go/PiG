@@ -1940,6 +1940,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-b684b81](#bf-b684b81) | RPC and session JSON write an assistant message's members in the order Pi's providers assign them… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b6c65b3](#bf-b6c65b3) | `!` command and RPC `bash` output no longer keeps fragments of color codes, such as a stray `m`, when an… | A fix Pi shipped that PiG ported | All platforms | 0.5.0 |
 | [BF-b6d8ab0](#bf-b6d8ab0) | Fix changelog fragment and bug ledger naming the pre-squash commit of #307 (#317) | PiG's own defect | All platforms | Unreleased |
+| [BF-b7119a6](#bf-b7119a6) | `tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via… | PiG's own defect | All platforms | Unreleased |
 | [BF-b730205](#bf-b730205) | OpenRouter image models that only the Images API serves (for example `openai/gpt-image-2.5-flare`) now… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
 | [BF-b751326](#bf-b751326) | When an extension in a shared Go, Rust or Python process crashes, the error for each stopped extension now… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-b78cdae](#bf-b78cdae) | A YAML parse error on a block scalar used as an implicit key (`name: x` followed by `\|description: ...`)… | PiG's own defect | All platforms | 0.5.0 |
@@ -29304,6 +29305,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `b6d8ab0bfa` (2026-10-24, #317)
 - **Tests:** `ai/socket_read_monitor_linux_norace_test.go::TestSocketWriterHelper`, `ai/socket_read_monitor_linux_norace_test.go::TestStreamingTransportReadDoesNotWakeTheRuntimeMonitor`, `coding/extension/host/subprocess/conn_close_test.go::TestCloseAfterThePeerClosedSucceeds`, `coding/extension/host/subprocess/conn_close_test.go::TestCloseReturnsARealTransportCloseFailure`, `coding/extension/host/subprocess/conn_close_test.go::TestTransportAlreadyClosedClasses`, `tui/config_selector_oracle_test.go::TestConfigSelectorMatchesPi`, `tui/terminal_negotiation_stop_test.go::TestTerminalInputCarriesOnlyWhatIsSent`, `tui/terminal_split_reply_test.go::TestForwardTerminalConsumesAnOwedReplySplitAcrossSlowReads`
+
+### BF-b7119a6
+
+**`tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via…**
+
+- **Source:** PiG's own defect
+- **Symptom:** `tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via `MatchesKeyID(data, Key.Backspace)` alongside `\x7f` and `\b` (`#662`).
+- **Root cause:** FilterableList.HandleInput only checked raw "\x7f" and "\b" bytes for backspace, ignoring CSI-u sequences sent by Kitty-protocol terminals
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `b7119a6195` (2026-12-25, #692)
+- **Tests:** `tui/select_filterable_test.go::TestFilterableListKittyAndModifyOtherKeysBackspace`
+- **Release note:** `tui`: `FilterableList` now handles Kitty CSI-u and `modifyOtherKeys` backspace sequences via `MatchesKeyID(data, Key.Backspace)` alongside `\x7f` and `\b` (`#662`).
 
 ### BF-b730205
 

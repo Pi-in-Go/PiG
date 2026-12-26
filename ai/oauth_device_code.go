@@ -95,45 +95,62 @@ func abortableDeviceSleepMs(ctx context.Context, ms float64) error {
 // interval or expiry behaves as it does there. Mirrors upstream
 // pollOAuthDeviceCodeFlow.
 func PollOAuthDeviceCodeFlow[T any](ctx context.Context, opts DeviceCodePollOptions[T]) (T, error) {
-	var zero T
+	var out T
+	err := pollOAuthDeviceCodeFlow(ctx, opts.ExpiresInSeconds, opts.IntervalSeconds, opts.WaitBeforeFirstPoll, func() (DeviceCodePollStatus, string, *float64, error) {
+		result, err := opts.Poll()
+		if err != nil {
+			return 0, "", nil, err
+		}
+		if result.Status == DevicePollComplete {
+			out = result.Value
+		}
+		return result.Status, result.Message, result.IntervalSeconds, nil
+	})
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return out, nil
+}
 
+func pollOAuthDeviceCodeFlow(ctx context.Context, expiresInSeconds, intervalSecondsOpt *float64, waitBeforeFirstPoll bool, poll func() (DeviceCodePollStatus, string, *float64, error)) error {
 	deadline := math.Inf(1)
-	if opts.ExpiresInSeconds != nil {
-		deadline = deviceCodeNow() + float64(*opts.ExpiresInSeconds*1000)
+	if expiresInSeconds != nil {
+		deadline = deviceCodeNow() + float64(*expiresInSeconds*1000)
 	}
 
 	intervalSeconds := float64(deviceCodeDefaultPollIntervalSeconds)
-	if opts.IntervalSeconds != nil {
-		intervalSeconds = *opts.IntervalSeconds
+	if intervalSecondsOpt != nil {
+		intervalSeconds = *intervalSecondsOpt
 	}
 	intervalMS := math.Max(deviceCodeMinIntervalMS, math.Floor(intervalSeconds*1000))
 
 	slowDownResponses := 0
-	if opts.WaitBeforeFirstPoll {
+	if waitBeforeFirstPoll {
 		if remainingMS := deadline - deviceCodeNow(); remainingMS > 0 {
 			if err := deviceCodeSleep(ctx, math.Min(intervalMS, remainingMS)); err != nil {
-				return zero, err
+				return err
 			}
 		}
 	}
 
 	for deviceCodeNow() < deadline {
 		if ctx.Err() != nil {
-			return zero, errors.New(deviceCodeCancelMessage)
+			return errors.New(deviceCodeCancelMessage)
 		}
 
-		result, err := opts.Poll()
+		status, message, serverInterval, err := poll()
 		if err != nil {
-			return zero, err
+			return err
 		}
-		switch result.Status {
+		switch status {
 		case DevicePollComplete:
-			return result.Value, nil
+			return nil
 		case DevicePollFailed:
-			return zero, errors.New(result.Message)
+			return errors.New(message)
 		case DevicePollSlowDown:
 			slowDownResponses++
-			intervalMS = slowDownDeviceInterval(intervalMS, result.IntervalSeconds)
+			intervalMS = slowDownDeviceInterval(intervalMS, serverInterval)
 		case DevicePollPending:
 		}
 
@@ -142,14 +159,14 @@ func PollOAuthDeviceCodeFlow[T any](ctx context.Context, opts DeviceCodePollOpti
 			break
 		}
 		if err := deviceCodeSleep(ctx, math.Min(intervalMS, remainingMS)); err != nil {
-			return zero, err
+			return err
 		}
 	}
 
 	if slowDownResponses > 0 {
-		return zero, errors.New(deviceCodeSlowDownMessage)
+		return errors.New(deviceCodeSlowDownMessage)
 	}
-	return zero, errors.New(deviceCodeTimeoutMessage)
+	return errors.New(deviceCodeTimeoutMessage)
 }
 
 // slowDownDeviceInterval uses the server-provided interval when given (GitHub

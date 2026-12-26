@@ -31264,6 +31264,17 @@
       "shapeHash": "sha256:5ca8c3af3e65dff941dfe536cb2f41c60a7e1dd45edf0178c112b459f1010168"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicProvider.acquireFinalResponse",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "anthropicProvider.acquireFinalResponse",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, requestContext context.Context, request *anthropicStreamRequest, opts StreamOptions, model *Model, builder *assistantStreamBuilder) (*net/http.Response, *anthThreadRequest, error, error)"
+      },
+      "shapeHash": "sha256:1bd263aa4cbf7f3a42d8a19943f176375ffd8f65599336c912c61e816276bef7"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicProvider.applySampling",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "anthropicProvider.applySampling",
@@ -31295,6 +31306,17 @@
         "type": "func(retention CacheRetention) *anthCacheControl"
       },
       "shapeHash": "sha256:29fc10291916bd260336a4584bd293984a806310ff83c7ad3152f09794ddb248"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicProvider.consumeStreamResponse",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "anthropicProvider.consumeStreamResponse",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, request *anthropicStreamRequest, resp *net/http.Response, thread *anthThreadRequest, opts StreamOptions, model *Model, builder *assistantStreamBuilder, alreadyObserved bool) error"
+      },
+      "shapeHash": "sha256:679aa2898619e4a2e448f1ead68a6e2b2d6d68ba7424f4d31f13c5ed6d326b3a"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicProvider.createClient",
@@ -31350,6 +31372,17 @@
         "type": "func(cost ModelCost, responseModel string) ModelCost"
       },
       "shapeHash": "sha256:6af5f13621f14edd4819a00bd83f6366580786de38eae944bd62ef0626085ee3"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicProvider.openStreamResponse",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "anthropicProvider.openStreamResponse",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, requestContext context.Context, request *anthropicStreamRequest, opts StreamOptions, model *Model, builder *assistantStreamBuilder) (*net/http.Response, *anthThreadRequest, error, error)"
+      },
+      "shapeHash": "sha256:1bd263aa4cbf7f3a42d8a19943f176375ffd8f65599336c912c61e816276bef7"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicProvider.outgoing",
@@ -31427,6 +31460,17 @@
         "type": "func(model *Model, thread *anthThreadRequest, params anthropicParams, claudeCodeToolNames bool, output *AssistantMessage)"
       },
       "shapeHash": "sha256:21b404ad142d6e6a0460a358a093c8a161319a4150f1c9a5a0c7642f41c96473"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicProvider.resolveAnthropicNonOKFallback",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "anthropicProvider.resolveAnthropicNonOKFallback",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, request *anthropicStreamRequest, resp *net/http.Response, b []byte, opts StreamOptions, model *Model, builder *assistantStreamBuilder) (*anthropicOutgoing, error, error)"
+      },
+      "shapeHash": "sha256:058bb0c4d1d24272056b01e03d6248a2192f0aaaa80c41eff1e072b4d0cf9d60"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#anthropicProvider.resolveEndpoint",
@@ -56938,6 +56982,17 @@
       "shapeHash": "sha256:8bfb7516a2f7487434a753ce548a1f096203f03cc8b14caca938b6029d62edaf"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#observeProviderResponseAttempt",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "observeProviderResponseAttempt",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, opts StreamOptions, response *net/http.Response, model *Model, willRetry bool) error"
+      },
+      "shapeHash": "sha256:e2646c1bf255f2ec9451ae94b21c335b9ec7fa55d2147b4e38547acf9f0e2d3f"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#observedBodyReadiness",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "observedBodyReadiness",
@@ -57576,6 +57631,17 @@
       "shapeHash": "sha256:154f7b729a474707162479b257871ecf67e722b970d780c04113fb164d0b814c"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#openAIProvider.consumeResponse",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "openAIProvider.consumeResponse",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, resp *net/http.Response, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string, alreadyObserved bool) error"
+      },
+      "shapeHash": "sha256:199538f2233a64ac41592a665daaa1b262a5f97614ce2c710f073ef45d985899"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#openAIProvider.convertMessagesWithCompat",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "openAIProvider.convertMessagesWithCompat",
@@ -57664,6 +57730,17 @@
       "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#openAIProvider.openResponse",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "openAIProvider.openResponse",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, request *net/http.Request, opts StreamOptions) (*net/http.Response, error)"
+      },
+      "shapeHash": "sha256:130d01223a9123dd9aa1b8cbdba0ebde755c54bdccf82a239edd5568f93c8ec0"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#openAIProvider.parseSSE",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "openAIProvider.parseSSE",
@@ -57673,6 +57750,17 @@
         "type": "func(ctx context.Context, r io.Reader, builder *assistantStreamBuilder, grammarProps map[string]string)"
       },
       "shapeHash": "sha256:11f2f495d004aac4f7f3b89a1951ef2727bd9be901891468fe8a8c12c4be7e81"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#openAIProvider.prepareOnResponse",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "openAIProvider.prepareOnResponse",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, request *net/http.Request, opts StreamOptions) (*net/http.Request, *Model)"
+      },
+      "shapeHash": "sha256:099848f3f62a42cbc600d6ce3e91eb5c9217e6f3a24ba0bb2bd380503fe7eff2"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#openAIProvider.resolveRequestTools",
@@ -57939,6 +58027,17 @@
       "shapeHash": "sha256:4c2892d5ae0bd8f685c2f671752dbeb80f5ba118392577581d4d049b778936fd"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#openAIResponsesProvider.consumeStreamResponse",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "openAIResponsesProvider.consumeStreamResponse",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, resp *net/http.Response, releaseRequest context.CancelFunc, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string, alreadyObserved bool) error"
+      },
+      "shapeHash": "sha256:9117dae067113a682c9b292b012a8fc80833ca7e9dac4bd08ac19308f38e0c51"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#openAIResponsesProvider.convertMessages",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "openAIResponsesProvider.convertMessages",
@@ -58049,6 +58148,17 @@
       "shapeHash": "sha256:f632619397f10a7f0e472ad47d2824ec7e080d15ac9eb0994e24800757b3fb96"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#openAIResponsesProvider.openStreamResponse",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "openAIResponsesProvider.openStreamResponse",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, httpReq *net/http.Request, opts StreamOptions) (*net/http.Response, context.CancelFunc, error)"
+      },
+      "shapeHash": "sha256:aba8e44fc036746a65faf687aed685297aa54cc5c75018cad3adb2d697ffe1a5"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#openAIResponsesProvider.parseResponses",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "openAIResponsesProvider.parseResponses",
@@ -58113,6 +58223,17 @@
         "type": "func(opts StreamOptions) *Model"
       },
       "shapeHash": "sha256:f1f6ff0524d1da5c4800d117763135d7530e1d52ea1e15fe81513a0659fd4b04"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#openAIResponsesProvider.sendStreamRequest",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "openAIResponsesProvider.sendStreamRequest",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, httpReq *net/http.Request, opts StreamOptions) (*net/http.Response, context.CancelFunc, *Model, error)"
+      },
+      "shapeHash": "sha256:738c51a43a33f781065ecc3840d7472bfa09163db8b2471860bd14919ce867ae"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#openAIResponsesProvider.startCodexWebSocket",

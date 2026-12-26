@@ -62,29 +62,36 @@ type OAuthCallbackServer[T any] struct {
 	err      error
 }
 
-// StartOAuthCallbackServer listens for the provider's redirect. Cancelling ctx ends the wait with "Login cancelled".
-func StartOAuthCallbackServer[T any](ctx context.Context, options OAuthCallbackServerOptions[T]) (*OAuthCallbackServer[T], error) {
+func listenOAuthCallback(ctx context.Context, host, redirectHost, path string, port int) (net.Listener, string, error) {
 	if ctx.Err() != nil {
-		return nil, errors.New("Login cancelled")
+		return nil, "", errors.New("Login cancelled")
 	}
-	listener, err := net.Listen("tcp", net.JoinHostPort(options.Host, strconv.Itoa(options.Port)))
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	address, ok := listener.Addr().(*net.TCPAddr)
 	if !ok {
 		_ = listener.Close()
-		return nil, errors.New("OAuth callback server did not bind to TCP")
+		return nil, "", errors.New("OAuth callback server did not bind to TCP")
 	}
-	redirectHost := options.RedirectHost
 	if redirectHost == "" {
-		redirectHost = options.Host
+		redirectHost = host
 	}
 	if strings.Contains(redirectHost, ":") {
 		redirectHost = "[" + redirectHost + "]"
 	}
+	return listener, fmt.Sprintf("http://%s:%d%s", redirectHost, address.Port, path), nil
+}
+
+// StartOAuthCallbackServer listens for the provider's redirect. Cancelling ctx ends the wait with "Login cancelled".
+func StartOAuthCallbackServer[T any](ctx context.Context, options OAuthCallbackServerOptions[T]) (*OAuthCallbackServer[T], error) {
+	listener, redirectURI, err := listenOAuthCallback(ctx, options.Host, options.RedirectHost, options.Path, options.Port)
+	if err != nil {
+		return nil, err
+	}
 	s := &OAuthCallbackServer[T]{
-		RedirectURI: fmt.Sprintf("http://%s:%d%s", redirectHost, address.Port, options.Path),
+		RedirectURI: redirectURI,
 		options:     options,
 		ctx:         ctx,
 		served:      make(chan struct{}),

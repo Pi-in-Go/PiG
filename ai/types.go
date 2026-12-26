@@ -813,8 +813,9 @@ func ProviderHeadersFromStrings(values map[string]string) ProviderHeaders {
 
 // ProviderResponse is the status and headers observed before consuming a provider response.
 type ProviderResponse struct {
-	Status  int               `json:"status"`
-	Headers map[string]string `json:"headers"`
+	Status    int               `json:"status"`
+	Headers   map[string]string `json:"headers"`
+	WillRetry bool              `json:"willRetry,omitempty"`
 }
 
 // FetchFunction is a per-request HTTP transport. The request context owns cancellation; the caller owns and closes the returned streaming response body.
@@ -970,6 +971,9 @@ type StreamOptions struct {
 	OnPayload func(payload any, model *Model) (any, error)
 	// OnResponse is awaited before response consumption. The request context owns cancellation.
 	OnResponse func(context.Context, ProviderResponse, *Model) error
+	// AwaitResponse causes Stream to block until final HTTP response headers arrive and final OnResponse settles.
+	// When OnResponse returns an error or pre-stream HTTP setup fails, Stream closes any response body and returns (nil, err) synchronously.
+	AwaitResponse bool `json:"awaitResponse,omitempty"`
 	// OnProviderStreamEvent observes each parsed provider stream event before normalization. Event data is adapter-owned and read-only; an adapter without explicit support never calls it. Mirrors upstream StreamOptions.onProviderStreamEvent (packages/ai/src/types.ts:198).
 	OnProviderStreamEvent func(ctx context.Context, data any, model *Model) error
 	// ProviderStreamEventWanted reports, before an adapter parses a wire event for OnProviderStreamEvent, whether the observer would act on it now. When it reports false, the adapter skips parsing and calling OnProviderStreamEvent for that event; the caller promises that such a call would have returned nil and had no other effect. A wire event that would fail to parse is still parsed, so its error ends the request as before. Nil means the observer always acts.
