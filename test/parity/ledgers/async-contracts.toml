@@ -1,4 +1,4 @@
-version = "1.10.0"
+version = "1.12.0+8af3093b"
 
 [[files]]
 path = "packages/agent/src/agent-loop.ts"
