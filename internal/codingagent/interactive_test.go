@@ -2186,6 +2186,27 @@ func TestSwitchTuiModeConcurrentInvalidationRaceSafe(t *testing.T) {
 	<-done
 }
 
+func TestGetShowHardwareCursorRace(t *testing.T) {
+	m := newSwitchTuiProbe(t)
+	ui, stop, done := &ExtUIContext{m: m}, make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_ = ui.GetShowHardwareCursor()
+			}
+		}
+	}()
+	for i := range 10 {
+		m.switchTuiMode([]string{"fullscreen", "regular"}[i%2], false, true)
+	}
+	close(stop)
+	<-done
+}
+
 // TestSwitchTuiModeMountDoesNotReenterRendererLock is the fast-failing guard for
 // the rendererMu non-reentrancy invariant. It wires the extension header/footer/
 // runner slots with the PRODUCTION invalidate callback (m.repaintSpecialLines, which takes

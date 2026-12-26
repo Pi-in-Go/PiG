@@ -355,3 +355,33 @@ func pidOf(me *managedExt) int {
 	}
 	return 0
 }
+
+func TestNodeUnattributableDoesNotFaultOrBisect(t *testing.T) {
+	h := NewHost(t.TempDir())
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	done := make(chan struct{})
+	close(done)
+	org := &packedProcessState{waitDone: done}
+	org.waitOnce.Do(func() {})
+	run := func(k string, ns ...string) {
+		var ms []*managedExt
+		for _, n := range ns {
+			ms = append(ms, &managedExt{config: ExtConfig{Name: n}})
+		}
+		p := &packedProcessState{key: k, node: true, generation: 1, originalOwner: ctx, origin: org, members: ms}
+		h.mu.Lock()
+		if h.packedProcesses == nil {
+			h.packedProcesses, h.packedCellGeneration = map[string]*packedProcessState{}, map[string]int{}
+		}
+		h.packedProcesses[k], h.packedCellGeneration[k] = p, 1
+		h.mu.Unlock()
+		h.recoverNodeProcess(p, "hb", false)
+	}
+	run("l", "a")
+	run("m", "b", "c")
+	run("m", "b", "c")
+	if len(h.nodeFaults)+len(h.nodeGroups)+h.nodeCrashes["m"] != 0 {
+		t.Fatal(h.nodeFaults, h.nodeGroups, h.nodeCrashes)
+	}
+}

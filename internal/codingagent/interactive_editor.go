@@ -99,7 +99,12 @@ func (u *ExtUIContext) WriteExtensionTerminal(data string) {
 // GetShowHardwareCursor reports whether the host TUI currently shows the
 // hardware cursor (Pi's tui.getShowHardwareCursor).
 func (u *ExtUIContext) GetShowHardwareCursor() bool {
-	if u == nil || u.m == nil || u.m.tuiInst == nil {
+	if u == nil || u.m == nil {
+		return false
+	}
+	u.m.rendererMu.RLock()
+	defer u.m.rendererMu.RUnlock()
+	if u.m.tuiInst == nil {
 		return false
 	}
 	return u.m.tuiInst.GetShowHardwareCursor()

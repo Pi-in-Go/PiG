@@ -67,3 +67,49 @@ func TestOnWakeDeliversTransientParkedWakeQueuedWhilePublishInFlight(t *testing.
 	})
 	mustClose(t, opened.harness)
 }
+
+func TestOnWakeNoStaleParkedAfterAdvance(t *testing.T) {
+	c, task := &clockAt{}, sleeperTask(1_500)
+	c.set(1_000)
+	var mu sync.Mutex
+	var ws []Wake
+	o := tkOpenRoot(t, []durable.AnyTask{task}, tkOptions{now: c.now, onWake: func(w Wake) {
+		mu.Lock()
+		ws = append(ws, w)
+		mu.Unlock()
+	}})
+	s := o.harness.(*harnessImpl).tasks
+	rel := stallWake(t, s)
+	sleepsAtRest(t, o, s, task)
+	mu.Lock()
+	ws = nil
+	mu.Unlock()
+	c.set(1_500)
+	o.harness.Resume()
+	rel()
+	eventually(t, func() bool {
+		s.mu.Lock()
+		busy := s.wakeScheduled
+		s.mu.Unlock()
+		mu.Lock()
+		defer mu.Unlock()
+		return !busy && schedulerAtRest(s) && len(ws) > 0 && !ws[len(ws)-1].Active
+	})
+	mu.Lock()
+	parked, active := false, false
+	for _, w := range ws {
+		if !w.Active && w.At != nil {
+			if active {
+				t.Fatal(ws)
+			}
+			parked = true
+		} else if parked && w.Active {
+			active = true
+		}
+	}
+	if !parked || !active {
+		t.Fatal(ws)
+	}
+	mu.Unlock()
+	mustClose(t, o.harness)
+}
