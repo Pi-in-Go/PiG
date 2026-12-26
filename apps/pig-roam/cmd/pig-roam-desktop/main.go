@@ -14,9 +14,11 @@ import (
 	pigroamrt "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/server"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/setup"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"github.com/egoist/mygo"
 	"image/color"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -41,14 +43,32 @@ var dockIconPNG []byte
 const windowTitle = "PiG Roam"
 
 type desktopConfig struct {
-	Name            string
-	DataDir         string
-	ExplicitDataDir bool
-	HomeDir         string
-	IsolatedRoot    string
-	BinDirs         []string
-	CWD             string
-	DevTools        bool
+	Name                   string
+	DataDir                string
+	ExplicitDataDir        bool
+	HomeDir                string
+	IsolatedRoot           string
+	BinDirs                []string
+	CWD                    string
+	DevTools               bool
+	Host                   string
+	HostSet                bool
+	Port                   int
+	PortSet                bool
+	AllowRemote            bool
+	AllowRemoteSet         bool
+	AllowRemoteTerminal    bool
+	AllowRemoteTerminalSet bool
+	Lane                   string
+	LaneSet                bool
+}
+
+type desktopNetworkConfig struct {
+	Host                string
+	Port                int
+	AllowRemote         bool
+	AllowRemoteTerminal bool
+	Lane                transport.Lane
 }
 
 func shouldRequestSingleInstanceLock(cfg desktopConfig) bool {
@@ -64,11 +84,40 @@ func parseDesktopConfig(args []string) (desktopConfig, error) {
 	isolatedRootFlag := fs.String("isolated-root", "", "root every lookup under PATH (env: PIG_ROAM_ISOLATED_ROOT)")
 	cwd := fs.String("cwd", ".", "workspace directory")
 	devTools := fs.Bool("devtools", false, "enable browser DevTools in desktop WebView")
+	host := fs.String("host", "127.0.0.1", "HTTP listen host")
+	port := fs.Int("port", 0, "HTTP listen port (0 = ephemeral)")
+	allowRemote := fs.Bool("allow-remote", false, "allow binding and advertising on non-loopback network addresses")
+	allowRemoteTerminal := fs.Bool("allow-remote-terminal", false, "allow remote peers to open terminals")
+	lane := fs.String("lane", string(transport.LanePersonal), "deployment lane (personal, mainstai, game-ade, secure-micro)")
 	if err := fs.Parse(args); err != nil {
 		return desktopConfig{}, err
 	}
 	if fs.NArg() > 0 {
 		return desktopConfig{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+
+	var hostSet, portSet, allowRemoteSet, allowRemoteTerminalSet, laneSet bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "host":
+			hostSet = true
+		case "port":
+			portSet = true
+		case "allow-remote":
+			allowRemoteSet = true
+		case "allow-remote-terminal":
+			allowRemoteTerminalSet = true
+		case "lane":
+			laneSet = true
+		}
+	})
+	if portSet && (*port < 0 || *port > 65535) {
+		return desktopConfig{}, fmt.Errorf("invalid --port %d (expected 0-65535)", *port)
+	}
+	if laneSet {
+		if _, err := transport.ParseLane(*lane); err != nil {
+			return desktopConfig{}, err
+		}
 	}
 
 	explicitName := strings.TrimSpace(*pi)
@@ -122,15 +171,118 @@ func parseDesktopConfig(args []string) (desktopConfig, error) {
 	}
 
 	return desktopConfig{
-		Name:            effectiveName,
-		DataDir:         effectiveDataDir,
-		ExplicitDataDir: explicitDir,
-		HomeDir:         homeDirOverride,
-		IsolatedRoot:    isolatedRoot,
-		BinDirs:         binDirsOverride,
-		CWD:             *cwd,
-		DevTools:        *devTools,
+		Name:                   effectiveName,
+		DataDir:                effectiveDataDir,
+		ExplicitDataDir:        explicitDir,
+		HomeDir:                homeDirOverride,
+		IsolatedRoot:           isolatedRoot,
+		BinDirs:                binDirsOverride,
+		CWD:                    *cwd,
+		DevTools:               *devTools,
+		Host:                   strings.TrimSpace(*host),
+		HostSet:                hostSet,
+		Port:                   *port,
+		PortSet:                portSet,
+		AllowRemote:            *allowRemote,
+		AllowRemoteSet:         allowRemoteSet,
+		AllowRemoteTerminal:    *allowRemoteTerminal,
+		AllowRemoteTerminalSet: allowRemoteTerminalSet,
+		Lane:                   strings.TrimSpace(*lane),
+		LaneSet:                laneSet,
 	}, nil
+}
+
+// resolveDesktopNetworkConfig merges pi.json defaults with explicit CLI flags
+// and validates bind and lane invariants.
+func resolveDesktopNetworkConfig(cfg desktopConfig, piCfg *base.PiConfig) (desktopNetworkConfig, error) {
+	out := desktopNetworkConfig{
+		Host: "127.0.0.1",
+		Port: 0,
+		Lane: transport.LanePersonal,
+	}
+	if piCfg != nil {
+		if strings.TrimSpace(piCfg.Host) != "" {
+			out.Host = strings.TrimSpace(piCfg.Host)
+		}
+		if piCfg.Port != nil {
+			out.Port = *piCfg.Port
+		}
+		if piCfg.AllowRemote != nil {
+			out.AllowRemote = *piCfg.AllowRemote
+		}
+		if piCfg.AllowRemoteTerminal != nil {
+			out.AllowRemoteTerminal = *piCfg.AllowRemoteTerminal
+		}
+		if strings.TrimSpace(piCfg.Lane) != "" {
+			l, err := transport.ParseLane(piCfg.Lane)
+			if err != nil {
+				return desktopNetworkConfig{}, err
+			}
+			out.Lane = l
+		}
+	}
+
+	if cfg.HostSet {
+		h := strings.TrimSpace(cfg.Host)
+		if h == "" {
+			h = "127.0.0.1"
+		}
+		out.Host = h
+	}
+	if cfg.PortSet {
+		out.Port = cfg.Port
+	}
+	if cfg.AllowRemoteSet {
+		out.AllowRemote = cfg.AllowRemote
+	}
+	if cfg.AllowRemoteTerminalSet {
+		out.AllowRemoteTerminal = cfg.AllowRemoteTerminal
+	}
+	if cfg.LaneSet {
+		l, err := transport.ParseLane(cfg.Lane)
+		if err != nil {
+			return desktopNetworkConfig{}, err
+		}
+		out.Lane = l
+	}
+
+	if out.Port < 0 || out.Port > 65535 {
+		return desktopNetworkConfig{}, fmt.Errorf("invalid port %d (expected 0-65535)", out.Port)
+	}
+	if err := server.ValidateBind(out.Host, out.AllowRemote); err != nil {
+		return desktopNetworkConfig{}, err
+	}
+	return out, nil
+}
+
+// resolveDesktopURLs keeps the embedded WebView on 127.0.0.1:<port> while computing
+// the advertised origin passed to rt.SetURL(...) when remote access is enabled.
+func resolveDesktopURLs(listenURL, bindHost string, allowRemote bool, discoverLAN func() (net.IP, error)) (webviewURL, advertisedURL string) {
+	u, err := url.Parse(listenURL)
+	if err != nil || u.Port() == "" {
+		return listenURL, listenURL
+	}
+	scheme := u.Scheme
+	if scheme == "" {
+		scheme = "http"
+	}
+	port := u.Port()
+	webviewURL = fmt.Sprintf("%s://127.0.0.1:%s", scheme, port)
+	advertisedURL = webviewURL
+
+	if !allowRemote {
+		return webviewURL, advertisedURL
+	}
+	h := strings.TrimSpace(bindHost)
+	if h == "" || transport.IsLoopbackHost(h) {
+		return webviewURL, advertisedURL
+	}
+	advHost, err := transport.ResolveAdvertisedHost(h, discoverLAN)
+	if err != nil || advHost == "" {
+		return webviewURL, advertisedURL
+	}
+	advertisedURL = fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(advHost, port))
+	return webviewURL, advertisedURL
 }
 
 func main() {
@@ -167,14 +319,29 @@ func runDesktop(args []string) int {
 		return 1
 	}
 
+	piCfg, err := base.ReadConfig(rt.DataDir())
+	if err != nil {
+		_ = rt.Close(context.Background())
+		fmt.Fprintf(os.Stderr, "pig-roam: read pi.json failed: %v\n", err)
+		return 1
+	}
+	netCfg, err := resolveDesktopNetworkConfig(cfg, piCfg)
+	if err != nil {
+		_ = rt.Close(context.Background())
+		fmt.Fprintf(os.Stderr, "pig-roam: %v\n", err)
+		return 1
+	}
+
 	srv, err := server.New(server.Config{
-		Host:         "127.0.0.1",
-		Port:         0, // OS-assigned ephemeral loopback port
-		CWD:          cfg.CWD,
-		HomeDir:      cfg.HomeDir,
-		IsolatedRoot: cfg.IsolatedRoot,
-		BinDirs:      cfg.BinDirs,
-		Runtime:      rt,
+		Host:                netCfg.Host,
+		Port:                netCfg.Port,
+		AllowRemote:         netCfg.AllowRemote,
+		AllowRemoteTerminal: netCfg.AllowRemoteTerminal,
+		CWD:                 cfg.CWD,
+		HomeDir:             cfg.HomeDir,
+		IsolatedRoot:        cfg.IsolatedRoot,
+		BinDirs:             cfg.BinDirs,
+		Runtime:             rt,
 		OnStop: func() {
 			mygo.App.Quit()
 		},
@@ -186,13 +353,14 @@ func runDesktop(args []string) int {
 		return 1
 	}
 
-	ln, baseURL, err := srv.Listen()
+	ln, listenURL, err := srv.Listen()
 	if err != nil {
 		_ = rt.Close(context.Background())
 		fmt.Fprintf(os.Stderr, "pig-roam: listen failed: %v\n", err)
 		return 1
 	}
-	_ = rt.SetURL(baseURL)
+	baseURL, advertisedURL := resolveDesktopURLs(listenURL, netCfg.Host, netCfg.AllowRemote, transport.DiscoverPrimaryLANIPv4)
+	_ = rt.SetURL(advertisedURL)
 
 	go func() {
 		_ = srv.Serve(ln)

@@ -33,7 +33,12 @@ type PiEntry struct {
 
 // PiConfig is the persisted <dataDir>/pi.json file (apps/p4/src/files.ts:66).
 type PiConfig struct {
-	Port *int `json:"port,omitempty"`
+	Port                *int            `json:"port,omitempty"`
+	Host                string          `json:"host,omitempty"`
+	AllowRemote         *bool           `json:"allowRemote,omitempty"`
+	AllowRemoteTerminal *bool           `json:"allowRemoteTerminal,omitempty"`
+	Lane                string          `json:"lane,omitempty"`
+	Transport           json.RawMessage `json:"transport,omitempty"`
 }
 
 var piNameRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
@@ -140,11 +145,19 @@ func KeptPort(dataDir string) (port int, kept bool, err error) {
 	return 0, false, nil
 }
 
-// KeepPort persists port to <dataDir>/pi.json with 0600 permissions (apps/p4/src/files.ts:56).
+// KeepPort persists port to <dataDir>/pi.json with 0600 permissions while preserving
+// existing configuration fields such as host, allowRemote, lane, and transport (apps/p4/src/files.ts:56).
 func KeepPort(dataDir string, port int) error {
-	b, err := json.MarshalIndent(struct {
-		Port int `json:"port"`
-	}{Port: port}, "", "\t")
+	cfg, err := ReadConfig(dataDir)
+	if err != nil {
+		return err
+	}
+	if cfg == nil {
+		cfg = &PiConfig{}
+	}
+	p := port
+	cfg.Port = &p
+	b, err := json.MarshalIndent(cfg, "", "\t")
 	if err != nil {
 		return err
 	}
@@ -173,20 +186,59 @@ func ReadConfig(dataDir string) (*PiConfig, error) {
 		}
 		return nil, err
 	}
-	var m map[string]any
+	var m map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, err
 	}
-	rawPort, hasPort := m["port"]
-	if !hasPort {
-		return &PiConfig{}, nil
+	cfg := &PiConfig{}
+	if rawPort, hasPort := m["port"]; hasPort {
+		var val any
+		if err := json.Unmarshal(rawPort, &val); err != nil {
+			return nil, fmt.Errorf("%s: \"port\" must be a port number", path)
+		}
+		f, ok := val.(float64)
+		if !ok || f != float64(int(f)) || f <= 0 || f > 65535 {
+			return nil, fmt.Errorf("%s: \"port\" must be a port number", path)
+		}
+		p := int(f)
+		cfg.Port = &p
 	}
-	f, ok := rawPort.(float64)
-	if !ok || f != float64(int(f)) || f <= 0 || f > 65535 {
-		return nil, fmt.Errorf("%s: \"port\" must be a port number", path)
+	if rawHost, hasHost := m["host"]; hasHost && string(rawHost) != "null" {
+		var h string
+		if err := json.Unmarshal(rawHost, &h); err != nil {
+			return nil, fmt.Errorf("%s: \"host\" must be a string", path)
+		}
+		cfg.Host = strings.TrimSpace(h)
 	}
-	p := int(f)
-	return &PiConfig{Port: &p}, nil
+	if rawAR, hasAR := m["allowRemote"]; hasAR && string(rawAR) != "null" {
+		var b bool
+		if err := json.Unmarshal(rawAR, &b); err != nil {
+			return nil, fmt.Errorf("%s: \"allowRemote\" must be a boolean", path)
+		}
+		cfg.AllowRemote = &b
+	}
+	if rawART, hasART := m["allowRemoteTerminal"]; hasART && string(rawART) != "null" {
+		var b bool
+		if err := json.Unmarshal(rawART, &b); err != nil {
+			return nil, fmt.Errorf("%s: \"allowRemoteTerminal\" must be a boolean", path)
+		}
+		cfg.AllowRemoteTerminal = &b
+	}
+	if rawLane, hasLane := m["lane"]; hasLane && string(rawLane) != "null" {
+		var l string
+		if err := json.Unmarshal(rawLane, &l); err != nil {
+			return nil, fmt.Errorf("%s: \"lane\" must be a string", path)
+		}
+		cfg.Lane = strings.TrimSpace(l)
+	}
+	if rawTr, hasTr := m["transport"]; hasTr && string(rawTr) != "null" {
+		var obj map[string]any
+		if err := json.Unmarshal(rawTr, &obj); err != nil {
+			return nil, fmt.Errorf("%s: \"transport\" must be a JSON object", path)
+		}
+		cfg.Transport = append(json.RawMessage(nil), rawTr...)
+	}
+	return cfg, nil
 }
 
 func configFile(dataDir string) string {
