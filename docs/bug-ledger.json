@@ -68155,6 +68155,25 @@
       ]
     },
     {
+      "id": "BF-ed9ea20",
+      "title": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "symptom": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "rootCause": "Member::close detached the route and wrote the EOF frame before clearing inbox.frames, allowing a peer woken by EOF to read buffered frames under load.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "ed9ea2097f",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-eda66dd",
       "title": "A Go extension whose factory panics (where the TypeScript factory would throw, for example on a malformed…",
       "symptom": "A Go extension whose factory panics (where the TypeScript factory would throw, for example on a malformed environment variable) no longer takes down the other Go extensions that share its runtime cell.",
