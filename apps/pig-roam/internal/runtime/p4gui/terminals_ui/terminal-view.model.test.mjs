@@ -540,4 +540,109 @@ describe("terminal view renderer", () => {
       else globalThis.devicePixelRatio = prevDpr;
     }
   });
+
+  test("watchDpr subscribes matchMedia to unclamped raw devicePixelRatio below 1 and above 4", () => {
+    const prevDpr = globalThis.devicePixelRatio;
+    const prevMM = globalThis.matchMedia;
+    const queries = [];
+    const listeners = new Set();
+    globalThis.matchMedia = (q) => {
+      queries.push(q);
+      return {
+        addEventListener(_ev, fn) { listeners.add(fn); },
+        removeEventListener(_ev, fn) { listeners.delete(fn); },
+      };
+    };
+    try {
+      globalThis.devicePixelRatio = 0.75;
+      const page = openView();
+      const canvas = page.ctx.canvas;
+      canvas.style = {};
+      expect(queries.at(-1)).toBe("(resolution: 0.75dppx)");
+
+      const frame = {
+        Dirty: "full",
+        Cols: 10,
+        Rows: 2,
+        Foreground: 0xeeeeee,
+        Background: 0x101c1a,
+        Changed: [{ Y: 0, Wrapped: false, Cells: [{ Text: "z", Width: 1, Fg: -1, Bg: -1, Flags: 0 }] }],
+      };
+      page.view.drawFrame(frame);
+      expect(canvas.width).toBe(80); // backing store clamps <1 to 1
+
+      globalThis.devicePixelRatio = 5;
+      for (const fn of [...listeners]) fn();
+      expect(queries.at(-1)).toBe("(resolution: 5dppx)");
+      expect(canvas.width).toBe(320); // backing store clamps >4 to 4
+      expect(canvas.style.width).toBe("80px");
+      page.view.stop();
+      expect(listeners.size).toBe(0);
+    } finally {
+      if (prevDpr === undefined) delete globalThis.devicePixelRatio;
+      else globalThis.devicePixelRatio = prevDpr;
+      if (prevMM === undefined) delete globalThis.matchMedia;
+      else globalThis.matchMedia = prevMM;
+    }
+  });
+
+  test("caches longestRun across rows and frames and guards missing or non-finite measureText", () => {
+    const page = openView();
+    let measured = 0;
+    page.ctx.measureText = () => {
+      measured++;
+      return { width: 8 };
+    };
+    const row = (Y, ch) => ({
+      Y,
+      Wrapped: false,
+      Cells: Array.from({ length: 10 }, () => ({ Text: ch, Width: 1, Fg: -1, Bg: -1, Flags: 0 })),
+    });
+    page.view.drawFrame({
+      Dirty: "full",
+      Cols: 10,
+      Rows: 4,
+      Foreground: 0xeeeeee,
+      Background: 0x101c1a,
+      Changed: [row(0, "a"), row(1, "b"), row(2, "c"), row(3, "d")],
+    });
+    expect(measured).toBe(1);
+    page.view.drawFrame({
+      Dirty: "partial",
+      Cols: 10,
+      Rows: 4,
+      Foreground: 0xeeeeee,
+      Background: 0x101c1a,
+      Changed: [row(1, "x"), row(2, "y")],
+    });
+    expect(measured).toBe(1);
+
+    // Non-finite width and missing measureText must not throw and should still batch ASCII runs.
+    const drawn = [];
+    const origFill = page.ctx.fillText.bind(page.ctx);
+    page.ctx.fillText = (text, x, y, w) => { drawn.push(text); origFill(text, x, y, w); };
+    page.ctx.measureText = () => ({ width: Number.NaN });
+    page.view.drawFrame({
+      Dirty: "partial",
+      Cols: 10,
+      Rows: 4,
+      Foreground: 0xeeeeee,
+      Background: 0x101c1a,
+      Changed: [row(0, "n")],
+    });
+    expect(drawn).toEqual(["nnnnnnnnnn"]);
+
+    drawn.length = 0;
+    page.ctx.measureText = undefined;
+    page.view.drawFrame({
+      Dirty: "partial",
+      Cols: 10,
+      Rows: 4,
+      Foreground: 0xeeeeee,
+      Background: 0x101c1a,
+      Changed: [row(0, "m")],
+    });
+    expect(drawn).toEqual(["mmmmmmmmmm"]);
+    page.view.stop();
+  });
 });

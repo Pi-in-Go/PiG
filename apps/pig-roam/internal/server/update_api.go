@@ -57,7 +57,7 @@ func newUpdates(cfg Config) *updates {
 	}
 	update.Tidy()
 	u := &updates{newest: func(ctx context.Context) (string, error) { return update.Newest(ctx, Version) }}
-	here := sync.OnceValues(func() (update.Copy, error) { return update.This(Build) })
+	here := cachedCopy(func() (update.Copy, error) { return update.This(Build) })
 	u.able = func() error { _, err := here(); return err }
 	u.install = func(ctx context.Context, version string) error {
 		c, err := here()
@@ -67,6 +67,29 @@ func newUpdates(cfg Config) *updates {
 		return c.Install(ctx, version, io.Discard)
 	}
 	return u
+}
+
+// cachedCopy caches update.This(Build) once it succeeds, while retrying after transient errors such as ENOSPC.
+func cachedCopy(probe func() (update.Copy, error)) func() (update.Copy, error) {
+	var (
+		mu   sync.Mutex
+		ok   bool
+		copy update.Copy
+	)
+	return func() (update.Copy, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if ok {
+			return copy, nil
+		}
+		c, err := probe()
+		if err != nil {
+			return update.Copy{}, err
+		}
+		copy = c
+		ok = true
+		return copy, nil
+	}
 }
 
 // look asks for the newest release when the last answer is old.

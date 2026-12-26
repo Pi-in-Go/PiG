@@ -18,6 +18,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness/environments"
 	"github.com/Pi-in-Go/PiG/durable"
 	"github.com/Pi-in-Go/PiG/durable/env"
+	envnode "github.com/Pi-in-Go/PiG/durable/env/node"
 )
 
 // countingEnv wraps an ExecutionEnv with a distinct namespace ID, read counter, optional watch hook,
@@ -246,6 +247,38 @@ func TestProjectContextFiles(t *testing.T) {
 		cancel()
 		if _, err := ProjectContextFiles(cancelCtx, DefaultAgentsFilesSwitches(), fs, fs, ""); !errors.Is(err, context.Canceled) {
 			t.Fatalf("expected context.Canceled, got %v", err)
+		}
+	})
+
+	t.Run("stops at .git and rejects escaping symlinks even on raw NodeExecutionEnv", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("symlinks require privileges on Windows")
+		}
+		root := realTempDir(t)
+		parent := filepath.Join(root, "parent")
+		repo := filepath.Join(parent, "repo")
+		sub := filepath.Join(repo, "sub")
+		outside := filepath.Join(root, "outside")
+		writeFixtureFile(t, root, "parent/AGENTS.override.md", "POISON-ABOVE-GIT")
+		if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		repoAgents := writeFixtureFile(t, root, "parent/repo/AGENTS.md", "REPO-OK")
+		secret := writeFixtureFile(t, root, "outside/secret.md", "POISON-SYMLINK")
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(secret, filepath.Join(sub, "AGENTS.override.md")); err != nil {
+			t.Fatal(err)
+		}
+		_ = outside
+		rawEnv := envnode.NewNodeExecutionEnv(envnode.NodeExecutionEnvOptions{Cwd: sub})
+		files, err := ProjectContextFiles(ctx, AgentsFilesSwitches{WorkingFolder: true}, nil, rawEnv, "")
+		if err != nil {
+			t.Fatalf("ProjectContextFiles: %v", err)
+		}
+		if len(files) != 1 || !strings.Contains(files[0].Tagged, "REPO-OK") || !strings.Contains(files[0].Key, repoAgents) {
+			t.Fatalf("expected only %s, got %+v", repoAgents, files)
 		}
 	})
 }

@@ -8,9 +8,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/update"
 )
 
 // updating is a server of its version whose newest release and installer are the test's.
@@ -147,5 +150,31 @@ func TestABuildFromSourceAndATrialAskNoOne(t *testing.T) {
 	t.Setenv("PIG_OFFLINE", "1")
 	if newUpdates(Config{}) != nil {
 		t.Error("PIG_OFFLINE has no effect")
+	}
+}
+
+func TestCachedCopyRetriesAfterTransientErrorAndCachesSuccess(t *testing.T) {
+	var calls int
+	failNext := true
+	probe := cachedCopy(func() (update.Copy, error) {
+		calls++
+		if failNext {
+			return update.Copy{}, syscall.ENOSPC
+		}
+		return update.Copy{}, nil
+	})
+
+	if _, err := probe(); !errors.Is(err, syscall.ENOSPC) {
+		t.Fatalf("first probe err = %v, want ENOSPC", err)
+	}
+	failNext = false
+	if _, err := probe(); err != nil {
+		t.Fatalf("second probe err = %v, want nil after transient failure", err)
+	}
+	if _, err := probe(); err != nil {
+		t.Fatalf("third probe err = %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("probe called %d times, want 2 (retried after error, cached after success)", calls)
 	}
 }

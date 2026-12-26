@@ -29,7 +29,7 @@ let
   version = constant "PigVersion" ''"([^"]+)"'';
   upstreamPackageVersion = constant "UpstreamPackageVersion" ''"([^"]+)"'';
 
-  # The build reads Go sources, embedded files, and the workspace modules. Tests, parity fixtures, and
+  # The build reads Go sources, embedded files, and the workspace modules. Apps, tests, parity fixtures, and
   # documentation are left out, so editing them does not rebuild the package.
   src = lib.fileset.toSource {
     inherit root;
@@ -37,6 +37,7 @@ let
       lib.fileset.unions (
         map lib.fileset.maybeMissing [
           (root + "/.github")
+          (root + "/apps")
           (root + "/bench")
           (root + "/docs")
           (root + "/handoffs")

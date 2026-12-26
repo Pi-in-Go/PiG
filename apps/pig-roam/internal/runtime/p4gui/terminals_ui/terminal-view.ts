@@ -61,9 +61,14 @@ type Painted = {
   readonly dpr: number;
 };
 
-function currentDpr(): number {
+function rawDpr(): number {
   const raw = Number((globalThis as { devicePixelRatio?: number }).devicePixelRatio);
-  return Number.isFinite(raw) && raw > 1 ? Math.min(4, raw) : 1;
+  return Number.isFinite(raw) && raw > 0 ? raw : 1;
+}
+
+function currentDpr(): number {
+  const raw = rawDpr();
+  return raw > 1 ? Math.min(4, raw) : 1;
 }
 
 function shownBar(frame: TerminalFrame): TerminalFrame["Scrollbar"] {
@@ -81,6 +86,25 @@ function isBatchableAscii(text: string): boolean {
   return code >= 0x21 && code <= 0x7e;
 }
 
+type RunLimitCache = {
+  measure: unknown;
+  dpr: number;
+  cellW: number;
+  limits: Map<string, number>;
+};
+
+const runLimitCache = new WeakMap<CanvasRenderingContext2D, RunLimitCache>();
+
+function getRunLimits(ctx: CanvasRenderingContext2D, dpr: number, cellW: number): Map<string, number> {
+  const cached = runLimitCache.get(ctx);
+  if (cached && cached.measure === ctx.measureText && cached.dpr === dpr && cached.cellW === cellW) {
+    return cached.limits;
+  }
+  const limits = new Map<string, number>();
+  runLimitCache.set(ctx, { measure: ctx.measureText, dpr, cellW, limits });
+  return limits;
+}
+
 function drawCanvasRow(
   ctx: CanvasRenderingContext2D,
   frame: TerminalFrame,
@@ -88,6 +112,7 @@ function drawCanvasRow(
   cellW: number,
   cellH: number,
   baseFont: string,
+  longestRun: Map<string, number>,
 ): void {
   const cursor = frame.Cursor;
   const top = Math.round(row.Y * cellH);
@@ -98,7 +123,6 @@ function drawCanvasRow(
 
   let lastFont = "";
   let lastFill = "";
-  const longestRun = new Map<string, number>();
   const setFill = (color: string) => {
     if (color !== lastFill) {
       ctx.fillStyle = color;
@@ -115,8 +139,17 @@ function drawCanvasRow(
   const runLimit = (font: string): number => {
     const cached = longestRun.get(font);
     if (cached !== undefined) return cached;
+    if (typeof ctx.measureText !== "function") {
+      longestRun.set(font, Infinity);
+      return Infinity;
+    }
     setFont(font);
-    const off = Math.abs(ctx.measureText("M").width - cellW);
+    const w = ctx.measureText("M")?.width;
+    if (typeof w !== "number" || !Number.isFinite(w)) {
+      longestRun.set(font, Infinity);
+      return Infinity;
+    }
+    const off = Math.abs(w - cellW);
     const limit = off > 0 ? Math.max(1, Math.floor(0.5 / off)) : Infinity;
     longestRun.set(font, limit);
     return limit;
@@ -316,6 +349,7 @@ function drawFrameToCanvas(
   }
   const fontSize = Math.max(10, Math.round(cellH * 0.78));
   const baseFont = `${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+  const longestRun = getRunLimits(ctx, dpr, cellW);
   for (const y of todo) {
     if (y < 0 || y >= rows) continue;
     const top = Math.round(y * cellH);
@@ -328,7 +362,7 @@ function drawFrameToCanvas(
       ctx.fillStyle = background;
       ctx.fillRect(0, top, targetW, Math.round(cellH));
     }
-    if (row) drawCanvasRow(ctx, frame, row, cellW, cellH, baseFont);
+    if (row) drawCanvasRow(ctx, frame, row, cellW, cellH, baseFont, longestRun);
     ctx.restore();
   }
 
@@ -697,7 +731,7 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
     const mm = (globalThis as { matchMedia?: (q: string) => MediaQueryList }).matchMedia;
     if (typeof mm !== "function") return;
     try {
-      dprMedia = mm(`(resolution: ${currentDpr()}dppx)`);
+      dprMedia = mm(`(resolution: ${rawDpr()}dppx)`);
       dprMedia.addEventListener?.("change", onDprChange);
     } catch {
       dprMedia = null;
@@ -708,6 +742,7 @@ export function createTerminalView(props: TerminalViewProps): TerminalViewHandle
     removers.push(() => {
       dprMedia?.removeEventListener?.("change", onDprChange);
       dprMedia = null;
+      if (ctx2d) runLimitCache.delete(ctx2d);
     });
   }
 

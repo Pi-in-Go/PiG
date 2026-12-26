@@ -139,3 +139,51 @@ func TestSlowCodeStaysPlain(t *testing.T) {
 		t.Fatalf("code after the slow one: %v", got)
 	}
 }
+
+func TestCodeColorsNonOwnerPayloadCapAndIsolation(t *testing.T) {
+	sh := newSharing(t)
+	guestTok, _ := sh.invited(sh.rt.ThingsWorld().Pi(), "guest", "ColorGuest")
+
+	// 1. Non-owner payload > 128 KiB is rejected with 413, while owner > 128 KiB succeeds.
+	bigCode := strings.Repeat("x := 1\n", int(codeColorsSharedLimit/7)+200)
+	bigBody, err := json.Marshal(map[string]string{"code": bigCode, "file": "a.go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	guestCode, guestResp := sh.ask(http.MethodPost, "/api/code/colors", guestTok, string(bigBody))
+	if guestCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("guest oversized /api/code/colors = %d (%v), want 413", guestCode, guestResp)
+	}
+	ownerCode, ownerResp := call(t, sh.ts, http.MethodPost, "/api/code/colors", "", string(bigBody))
+	if ownerCode != http.StatusOK || ownerResp["runs"] == nil {
+		t.Fatalf("owner >128KiB /api/code/colors = %d (%v), want 200 with runs", ownerCode, ownerResp)
+	}
+
+	// 2. Saturating the 1-slot non-owner limiter does not starve owner highlighting.
+	sh.srv.codeColorsShared <- struct{}{}
+	defer func() { <-sh.srv.codeColorsShared }()
+
+	smallBody := `{"code":"return 1","file":"a.go"}`
+	reqCtx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(reqCtx, http.MethodPost, sh.ts.URL+"/api/code/colors", strings.NewReader(smallBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+guestTok)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil && !strings.Contains(err.Error(), "context deadline exceeded") {
+		t.Fatalf("guest request err = %v", err)
+	}
+	if resp != nil {
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		_ = resp.Body.Close()
+		if out["runs"] != nil {
+			t.Fatalf("expected guest to receive nil runs when shared slot busy, got %v", out)
+		}
+	}
+
+	ownerCode, ownerResp = call(t, sh.ts, http.MethodPost, "/api/code/colors", "", smallBody)
+	if ownerCode != http.StatusOK || ownerResp["runs"] == nil {
+		t.Fatalf("owner starved by guest slot: %d %v", ownerCode, ownerResp)
+	}
+}

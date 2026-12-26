@@ -21,6 +21,7 @@ type ApplyRecords struct {
 
 	mu      sync.Mutex
 	seq     int
+	closed  bool
 	pending *ApplyRecord
 	writing bool
 	writeCh chan struct{} // closed when current write loop becomes idle
@@ -57,9 +58,12 @@ func (r *ApplyRecords) Next() int {
 // the older write is skipped so disk never regresses.
 func (r *ApplyRecords) Record(rec ApplyRecord) {
 	copyRec := rec
-	r.Followed.Set(&copyRec)
 
 	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
 	r.pending = &copyRec
 	if !r.writing {
 		r.writing = true
@@ -67,12 +71,26 @@ func (r *ApplyRecords) Record(rec ApplyRecord) {
 		go r.drainWrites()
 	}
 	r.mu.Unlock()
+	r.Followed.Set(&copyRec)
 }
 
 // Written blocks until all records passed to Record so far have finished writing
 // (or failed and been reported).
 func (r *ApplyRecords) Written() {
 	r.mu.Lock()
+	ch := r.writeCh
+	writing := r.writing
+	r.mu.Unlock()
+	if writing && ch != nil {
+		<-ch
+	}
+}
+
+// Close stops future disk writes and waits for any in-flight write to finish.
+func (r *ApplyRecords) Close() {
+	r.mu.Lock()
+	r.closed = true
+	r.pending = nil
 	ch := r.writeCh
 	writing := r.writing
 	r.mu.Unlock()

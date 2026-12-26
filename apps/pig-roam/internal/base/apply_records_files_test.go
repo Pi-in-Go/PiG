@@ -130,6 +130,23 @@ func TestApplyRecords(t *testing.T) {
 			t.Fatalf("expected nil + 2 errors for corrupt JSON, got val=%v errs=%v", r2.Followed.Value(), reported)
 		}
 	})
+
+	t.Run("Close drains in-flight writes and ignores subsequent Record calls", func(t *testing.T) {
+		dir := t.TempDir()
+		recs, err := OpenApplyRecords(dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recs.Record(newRecord(recs.Next()))
+		recs.Close()
+		if err := os.RemoveAll(filepath.Join(dir, "server")); err != nil {
+			t.Fatal(err)
+		}
+		recs.Record(newRecord(recs.Next()))
+		if _, err := os.Stat(filepath.Join(dir, "server")); !os.IsNotExist(err) {
+			t.Fatalf("expected no writes after Close, got stat err = %v", err)
+		}
+	})
 }
 
 // Ports apps/p4/test/files.test.ts

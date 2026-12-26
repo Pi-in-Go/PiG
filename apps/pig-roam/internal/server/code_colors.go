@@ -20,6 +20,9 @@ import (
 // codeColorsLimit is the longest code colored, as long as a file Files shows; longer code stays plain.
 const codeColorsLimit = files.FilesTextMax
 
+// codeColorsSharedLimit caps non-owner highlighting requests so guests cannot tie up large parses.
+const codeColorsSharedLimit int64 = 128 << 10
+
 // codeColorsTime is how long a page waits for colors.
 const codeColorsTime = 5 * time.Second
 
@@ -80,7 +83,11 @@ func codeLanguage(p string) string {
 
 // codeRuns is code as runs of one color: the UTF-16 length of each, then its kind. Nil leaves the code plain.
 func codeRuns(code, language string) []int {
-	if code == "" || language == "" || int64(len(code)) > codeColorsLimit || strings.ContainsAny(code, string(codeRunStart)+string(codeRunEnd)) {
+	return codeRunsLimited(code, language, codeColorsLimit)
+}
+
+func codeRunsLimited(code, language string, maxBytes int64) []int {
+	if code == "" || language == "" || int64(len(code)) > maxBytes || strings.ContainsAny(code, string(codeRunStart)+string(codeRunEnd)) {
 		return nil
 	}
 	if !tui.SupportsLanguage(language) {
@@ -136,35 +143,56 @@ func (s *Server) handleCodeColors(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	owner := true
+	if principal := s.principalOf(r); principal != nil {
+		owner = s.isOwnerPrincipal(principal)
+	} else if s.cfg.Runtime != nil && !trustedCaller(r) {
+		owner = false
+	}
+	// JSON writes a character of code in up to six bytes for owner payloads; non-owners get a strict 128 KiB cap.
+	maxBodyBytes := 6*codeColorsLimit + 4096
+	maxCodeBytes := codeColorsLimit
+	slots := s.codeColors
+	if !owner {
+		maxBodyBytes = codeColorsSharedLimit
+		maxCodeBytes = codeColorsSharedLimit
+		slots = s.codeColorsShared
+	}
 	var req struct {
 		Code     string `json:"code"`
 		Language string `json:"language"`
 		File     string `json:"file"`
 	}
-	// JSON writes a character of code in up to six bytes.
-	if !decodeOptional(w, r, 6*codeColorsLimit+4096, &req) {
+	if !decodeOptional(w, r, maxBodyBytes, &req) {
 		return
 	}
 	language := strings.ToLower(strings.TrimSpace(req.Language))
 	if language == "" {
 		language = codeLanguage(req.File)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"runs": s.codeRunsWithin(r.Context(), codeColorsTime, func() []int { return codeRuns(req.Code, language) })})
+	writeJSON(w, http.StatusOK, map[string]any{"runs": s.codeRunsWithinSlots(r.Context(), slots, codeColorsTime, func() []int { return codeRunsLimited(req.Code, language, maxCodeBytes) })})
 }
 
 // codeRunsWithin gives nil, which leaves the code plain, when the colors take too long: some code takes a grammar minutes,
 // and it cannot be stopped. Such code keeps its place until it is done, so there is never more of it than there are places.
 func (s *Server) codeRunsWithin(ctx context.Context, limit time.Duration, color func() []int) []int {
+	return s.codeRunsWithinSlots(ctx, s.codeColors, limit, color)
+}
+
+func (s *Server) codeRunsWithinSlots(ctx context.Context, slots chan struct{}, limit time.Duration, color func() []int) []int {
+	if slots == nil {
+		slots = s.codeColors
+	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	select {
-	case s.codeColors <- struct{}{}:
+	case slots <- struct{}{}:
 	case <-ctx.Done():
 		return nil
 	}
 	done := make(chan []int, 1)
 	go func() {
-		defer func() { <-s.codeColors }()
+		defer func() { <-slots }()
 		done <- color()
 	}()
 	select {
