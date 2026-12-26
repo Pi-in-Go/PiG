@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/Pi-in-Go/PiG/apps/pig-roam v0.0.0
-	github.com/egoist/mygo v1.0.0-beta.13
+	github.com/egoist/mygo v1.0.0-beta.17
 )
 
 require (
