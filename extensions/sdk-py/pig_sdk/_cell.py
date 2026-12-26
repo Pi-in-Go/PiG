@@ -92,6 +92,11 @@ class Member:
         with self.condition:
             self.condition.notify_all()
 
+    def start_serving(self) -> None:
+        with self.condition:
+            self.serving = True
+            self.condition.notify_all()
+
     def heartbeat(self) -> None:
         # The physical reader answered the ping, so an idle consumer has no
         # frame to return with, and only it writes what finalizers queued.
