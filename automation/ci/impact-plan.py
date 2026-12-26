@@ -18,8 +18,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-HEAVY_SHARDED_PKGS = ("coding/cli", "test/extension-conformance")
-
 FULL_TRIGGER_FILES = {
     "go.mod",
     "go.sum",
@@ -68,17 +66,15 @@ SUBSYSTEM_RULES = {
     "run_toolchains": ("extensions/sdk/", "extensions/sdk-py/", "extensions/sdk-rs/", "extensions/sdk-lisp/", "extensions/sdk-ts/"),
 }
 
+# Too slow for one go test process: each gets its full-run rows of ci-tiers.txt.
+SHARDED_ROWS = {
+    "github.com/Pi-in-Go/PiG/coding/cli": "test-cli-",
+    "github.com/Pi-in-Go/PiG/test/extension-conformance": "test-conformance-",
+}
+
 
 def matches_any(path: str, patterns: tuple[re.Pattern[str], ...]) -> bool:
     return any(p.search(path) for p in patterns)
-
-
-def pkg_rel_path(pkg: str) -> str:
-    """Return pkg relative to the module root without './' or trailing '/'."""
-    rel = pkg.strip().rstrip("/").removeprefix("./")
-    if rel == "github.com/Pi-in-Go/PiG":
-        return "."
-    return rel.removeprefix("github.com/Pi-in-Go/PiG/")
 
 
 def git_changed_files(root: Path, base: str, head: str) -> list[str]:
@@ -106,6 +102,18 @@ def shard_packages(pkgs: list[str], max_per_shard: int = 30) -> list[list[str]]:
     if len(ordered) <= max_per_shard:
         return [ordered]
     return [ordered[i : i + max_per_shard] for i in range(0, len(ordered), max_per_shard)]
+
+
+def sharded_rows(pkgs: list[str]) -> list[dict]:
+    tiers = Path(__file__).with_name("ci-tiers.txt").read_text(encoding="utf-8")
+    rows = []
+    for pkg in pkgs:
+        if prefix := SHARDED_ROWS.get(pkg):
+            names = re.findall(rf"^\s*linux\s*\|\s*({prefix}\d+)\s*\|", tiers, re.M)
+            if not names:
+                raise ValueError(f"ci-tiers.txt has no linux row {prefix}N")
+            rows += [{"shard": f"impact-{n}", "packages": pkg, "target": f"ci-{n}"} for n in names]
+    return rows
 
 
 def compute_plan(
@@ -140,12 +148,6 @@ def compute_plan(
             if f in FULL_TRIGGER_FILES or any(f.startswith(p) for p in FULL_TRIGGER_PREFIXES):
                 full_reason = f"global file={f}"
                 break
-        if not full_reason:
-            for pkg in sorted(set(affected_packages)):
-                rel = pkg_rel_path(pkg)
-                if rel in HEAVY_SHARDED_PKGS:
-                    full_reason = f"heavy package=./{rel}"
-                    break
 
     if full_reason:
         return {
@@ -153,6 +155,7 @@ def compute_plan(
             "full_reason": full_reason,
             "linux_pkgs": [],
             "linux_shards": [],
+            "sharded_rows": [],
             "windows_pkgs": [],
             "macos_pkgs": [],
             "portmap_changed": True,
@@ -166,7 +169,9 @@ def compute_plan(
             "run_toolchains": True,
         }
     linux_pkgs = sorted(set(affected_packages))
-    linux_shards = shard_packages(linux_pkgs, max_per_shard=max_per_shard)
+    rows = sharded_rows(linux_pkgs)
+    plain_pkgs = [p for p in linux_pkgs if p not in {r["packages"] for r in rows}]
+    linux_shards = shard_packages(plain_pkgs, max_per_shard=max_per_shard)
 
     win_triggered = any(
         not MACOS_ONLY_RE.search(f) and matches_any(f, WINDOWS_PATTERNS)
@@ -177,8 +182,8 @@ def compute_plan(
         for f in changed_files
     )
 
-    windows_pkgs = linux_pkgs if win_triggered else []
-    macos_pkgs = linux_pkgs if mac_triggered else []
+    windows_pkgs = plain_pkgs if win_triggered else []
+    macos_pkgs = plain_pkgs if mac_triggered else []
 
     portmap_file_edited = any(
         f == "docs/parity/PORT_MAP.md" or f.startswith("test/parity/ledgers/portmap-")
@@ -205,6 +210,7 @@ def compute_plan(
         "full_reason": "",
         "linux_pkgs": linux_pkgs,
         "linux_shards": linux_shards,
+        "sharded_rows": rows,
         "windows_pkgs": windows_pkgs,
         "macos_pkgs": macos_pkgs,
         "portmap_changed": portmap_changed,
@@ -217,7 +223,7 @@ def format_github_output(plan: dict, portmap_packages_file: str = "") -> str:
     linux_matrix = [
         {"shard": f"impact-{i+1}", "packages": " ".join(shard)}
         for i, shard in enumerate(plan["linux_shards"])
-    ]
+    ] + plan["sharded_rows"]
     windows_matrix = (
         [{"shard": "impact-win", "packages": " ".join(plan["windows_pkgs"])}]
         if plan["windows_pkgs"]

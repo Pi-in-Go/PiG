@@ -99,7 +99,7 @@ func startLoopTurnRuntime(t *testing.T, source string) (peer net.Conn, log strin
 const loopTurnAwaitSource = `import { appendFileSync } from "node:fs";
 export default function (pi) {
   pi.on("session_start", async () => {
-    await new Promise((resolve) => setTimeout(resolve, 1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     appendFileSync(%s, "done\n");
   });
 }
@@ -141,6 +141,7 @@ func TestNodeTurnWaitOpenClearedOnRequestOrShutdown(t *testing.T) {
 	}
 	awaitTwoTurns := func(t *testing.T, peer net.Conn, handlerID int) {
 		t.Helper()
+		_ = peer.SetReadDeadline(time.Now().Add(20 * time.Second))
 		writeLoopTurnFrames(t, peer, request("one", handlerID), request("two", handlerID))
 		var turns int
 		for turns < 2 {
@@ -154,13 +155,12 @@ func TestNodeTurnWaitOpenClearedOnRequestOrShutdown(t *testing.T) {
 		t.Parallel()
 		peer, log, handlers := startLoopTurnRuntime(t, loopTurnAwaitSource)
 		awaitTwoTurns(t, peer, handlers[0].HandlerID)
-		// Send a third request without acknowledging turns 1 or 2; turnWait.open must be
-		// cleared so Turn 2 does not block in Atomics.wait and request "three" can run.
+		// "three" runs only if turnWait.open is cleared. It sends no turn if its timer is due first.
 		writeLivenessEnvelope(t, peer, request("three", handlers[0].HandlerID))
-		for {
-			if env := readLivenessEnvelope(t, peer); env.Type == MsgNotify && env.Notify.Method == NotifyLoopTurned {
+		for env := (Envelope{}); env.Type != MsgResponse || env.ID != "three"; {
+			env = readLivenessEnvelope(t, peer)
+			if env.Type == MsgNotify && env.Notify.Method == NotifyLoopTurned {
 				writeLivenessEnvelope(t, peer, Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: NotifyLoopTurnTaken, Args: env.Notify.Args}})
-				break
 			}
 		}
 		waitLoopTurnLog(t, log, "done\ndone\ndone\n")
