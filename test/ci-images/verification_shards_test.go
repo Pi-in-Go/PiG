@@ -60,6 +60,14 @@ func verificationJobs(t *testing.T) map[string]verificationJob {
 	return workflow.Jobs
 }
 
+// linux-impact's sharded rows run the full run's targets, so they need its kill limit, and the skip scan reads their events.
+func TestLinuxImpactShardedRows(t *testing.T) {
+	job := verificationJobs(t)["linux-impact"]
+	if run := job.Steps[len(job.Steps)-1].Run; job.Timeout != linuxKillLimitMinutes || !strings.Contains(run, "PIG_TEST_JSON_DIR=") || !strings.Contains(run, "impact-json/*.json >") {
+		t.Errorf("%d minutes\n%s", job.Timeout, run)
+	}
+}
+
 // gateLeaves expands a make target into the leaf gates it runs. The independent denominator is make check, not a snapshot
 // count of jobs: every ci-* target expands through its prerequisites, and the targets CI runs in halves expand to their halves.
 func gateLeaves(t *testing.T) func(string) []string {
