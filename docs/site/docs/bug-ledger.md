@@ -2342,6 +2342,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-de85b0e](#bf-de85b0e) | An HTTP MCP client opens its server-to-client stream before it sends the next request after… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-de91c76](#bf-de91c76) | When an MCP server drops tools or is disabled, its tools are hidden in the order the server listed them | PiG's own defect | All platforms | 0.5.0 |
 | [BF-de91c76-2](#bf-de91c76-2) | The error of an MCP stdio server that fails to start ends with the last 2000 UTF-16 code units of its… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-de9f86c](#bf-de9f86c) | Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer… | PiG's own defect | All platforms | Unreleased |
 | [BF-deadeb8](#bf-deadeb8) | A prompt in a long session no longer costs time in proportion to the session's history: the current branch… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-deadeb8-2](#bf-deadeb8-2) | Extension session reads (`getEntry`, `getLabel`, `getChildren`, `getBranch`, `buildSessionContext` and the… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-debe30e](#bf-debe30e) | A `keybindings.json` key named like a property every JavaScript object inherits (`constructor`, `toString`… | PiG's own defect | All platforms | 0.5.0 |
@@ -34866,6 +34867,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Commit that wrote the release note (the fix commit is not identified):** `de91c76c2f` (2026-10-05)
 - **Tests:** None recorded.
 - **Release note:** The error of an MCP stdio server that fails to start ends with the last 2000 UTF-16 code units of its standard error, as in Pi.
+
+### BF-de9f86c
+
+**Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.
+- **Root cause:** Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `de9f86cc60` (2026-12-26)
+- **Tests:** `extensions/sdk-py/tests/test_packed_cell.py`
+- **Release note:** Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.
 
 ### BF-deadeb8
 
