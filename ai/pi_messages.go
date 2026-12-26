@@ -82,6 +82,7 @@ func (e *PiMessagesResponseError) DiagnosticCode() any {
 // Stream returns immediately; request and transport failures terminate the
 // stream with an error event, as upstream's stream() does.
 func (p *piMessagesProvider) Stream(ctx context.Context, transcript TranscriptContext, opts StreamOptions) (*AssistantMessageEventStream, error) {
+	ctx = withProviderTraceMeta(ctx, p.cfg.ProviderID, p.cfg.Model, opts.TimeoutMs)
 	if err := validateProviderRequest(ctx, transcript); err != nil {
 		return nil, fmt.Errorf("pi-messages: invalid transcript: %w", err)
 	}

@@ -50,6 +50,7 @@ mode.
 | `PIG_RENDER_DEBUG` | Write render diagnostics |
 | `PI_TUI_DEBUG_REDRAW` | Log why the screen was fully repainted. Needs the exact value `1` |
 | `PIG_STARTUP_TRACE` | Time each startup step |
+| `PIG_TRACE_LOG` | Write a correlated JSONL trace log of process lifecycle, HTTP request timings, and retry attempts to the named file path. Child `pig`, subagent, and extension processes inherit `PIG_TRACE_ID` and `PIG_TRACE_PARENT_ID` into the same log. Unset, it adds zero overhead |
 | `PIG_PROFILE` | Write Go runtime profiles when PiG exits. Takes a comma-separated list of `cpu`, `heap`, `allocs`, `block`, `mutex`, `goroutine`, `trace`, `metrics` and `flight`. `metrics` writes `pig-<pid>-metrics.json`: allocation and GC counts for the whole run, live heap, peak RSS, and the goroutines, open files and child processes left at exit. `flight` keeps the last 10 seconds of the execution trace in memory and writes it as `<agent dir>/crash-output/<pid>.flight.trace` (mode 0600) when the session ends without a user request, beside the crash output file; it writes nothing at a normal exit. Heap-profile sampling is off unless the process asks for it (D627): a heap profile that another tool takes from a default run is empty, while `heap` and `allocs` here, or `GODEBUG=memprofilerate=N`, keep it on from the start of the process. |
 | `PIG_PROFILE_DIR` | Directory for `PIG_PROFILE` output. Default: the working directory |
 

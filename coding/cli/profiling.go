@@ -4,8 +4,10 @@ package cli
 
 import (
 	"os"
+	"syscall"
 
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/tracelog"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -27,12 +29,18 @@ var stopGCPolicy = func() {}
 // exitProcess releases startup extension ownership and writes profiles before
 // exiting. os.Exit skips deferred calls, so main uses this on every exit path.
 func exitProcess(code int) {
+	tracelog.LogProcessExit(code)
 	releaseForExit()
 	os.Exit(code)
 }
 
 // exitProcessBySignal does the cleanup of exitProcess, then ends the process by sig as its default action does (dieBySignal), so a parent sees death by that signal.
 func exitProcessBySignal(sig os.Signal) {
+	code := 1
+	if sysSig, ok := sig.(syscall.Signal); ok {
+		code = 128 + int(sysSig)
+	}
+	tracelog.LogProcessExit(code)
 	releaseForExit()
 	dieBySignal(sig)
 }

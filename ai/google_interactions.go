@@ -167,6 +167,7 @@ func StreamSimpleGoogleInteractions(ctx context.Context, model *Model, transcrip
 }
 
 func (p *googleInteractionsProvider) Stream(ctx context.Context, transcript TranscriptContext, opts StreamOptions) (*AssistantMessageEventStream, error) {
+	ctx = withProviderTraceMeta(ctx, p.cfg.ProviderID, p.cfg.Model, opts.TimeoutMs)
 	model := p.cfg.ModelMetadata
 	if model == nil {
 		model = &Model{

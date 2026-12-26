@@ -197,6 +197,7 @@ shared  ./internal/testbudget
 shared  ./internal/testscaling
 shared  ./internal/tlsdistrust
 shared  ./internal/toolchain
+shared  ./internal/tracelog
 shared  ./internal/typebox
 shared  ./internal/viewendpoint
 shared  ./internal/wordsegmenter
