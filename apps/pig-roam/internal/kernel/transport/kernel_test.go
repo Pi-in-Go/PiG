@@ -153,7 +153,7 @@ func TestPairingSingleUseRevocationAndHostsMax(t *testing.T) {
 	st, _, err = Step(st, Input{
 		Kind:     InputMintPairingToken,
 		TokenID:  "tok-1",
-		RawToken: "raw-secret-256bit",
+		RawToken: "aaa-bbb-ccc",
 		MaxRole:  "editor",
 		TTLMs:    60_000,
 	}, env)
@@ -165,7 +165,7 @@ func TestPairingSingleUseRevocationAndHostsMax(t *testing.T) {
 	st, effs, err := Step(st, Input{
 		Kind:        InputRedeemPairingToken,
 		TokenID:     "tok-1",
-		RawToken:    "raw-secret-256bit",
+		RawToken:    "aaa-bbb-ccc",
 		PeerSubject: "ed25519:peerA",
 		Provider:    BackendIroh,
 	}, Env{NowMs: 20_000})
@@ -175,7 +175,7 @@ func TestPairingSingleUseRevocationAndHostsMax(t *testing.T) {
 	_, _, err = Step(st, Input{
 		Kind:        InputRedeemPairingToken,
 		TokenID:     "tok-1",
-		RawToken:    "raw-secret-256bit",
+		RawToken:    "aaa-bbb-ccc",
 		PeerSubject: "ed25519:peerB",
 		Provider:    BackendIroh,
 	}, Env{NowMs: 21_000})
