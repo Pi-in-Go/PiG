@@ -6340,11 +6340,55 @@ export class Runtime {
           if (request.streamError) throw request.streamError;
           const selected = this.eventHandler(request.event, request.handler_id);
           // pig divergence (D657): each handler gets its own decoded payload, so a write to it reaches no other handler (the message objects of a message event are shared per process, D541). Pi hands every handler of an emit the one event object.
-          const event = request.args ?? {};
+          let event = request.args ?? {};
           // pig additive (D19): isolated handlers and the final member after a segment break receive the same read-only contract.
           const readOnly = request.event === "message_update" && this.messagesReadOnly;
           if (readOnly) freezeMessageUpdate(event);
           if (Array.isArray(request.message_seqs)) shareEventMessages(request.event, event, request.message_seqs);
+          if (request.event === "session_before_compact" && typeof event._pigBranchEntriesToken === "string") {
+            const token = event._pigBranchEntriesToken;
+            const owner = this.requestContext.getStore();
+            let hasLoaded = false;
+            let loaded;
+            const loadBranchEntries = () => {
+              if (hasLoaded) return loaded;
+              const parent = owner && !owner.settled ? owner.id : this.activeRequest()?.id ?? "";
+              const entries = [];
+              let cursor = 0;
+              while (true) {
+                const page = this.conn.callSync("compaction.branchPage", { token, cursor }, parent);
+                if (Array.isArray(page?.entries)) {
+                  for (const entry of page.entries) entries.push(entry);
+                }
+                if (!page?.hasMore) break;
+                const next = Number(page.nextCursor);
+                if (!Number.isInteger(next) || next <= cursor) {
+                  throw new Error(`compaction.branchPage did not advance cursor (${cursor} -> ${page.nextCursor})`);
+                }
+                cursor = next;
+              }
+              loaded = entries;
+              hasLoaded = true;
+              return loaded;
+            };
+            const rebuilt = {};
+            for (const key of Object.keys(event)) {
+              if (key === "_pigBranchEntriesToken") {
+                Object.defineProperty(rebuilt, "branchEntries", {
+                  enumerable: true,
+                  configurable: true,
+                  get: loadBranchEntries,
+                  set(value) {
+                    loaded = value;
+                    hasLoaded = true;
+                  },
+                });
+              } else {
+                rebuilt[key] = event[key];
+              }
+            }
+            event = rebuilt;
+          }
           // Upstream preparation.fileOps holds Set<string> values; the wire
           // carries arrays (FileOperations.MarshalJSON).
           const fileOps = request.event === "session_before_compact" ? event.preparation?.fileOps : undefined;

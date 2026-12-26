@@ -69,8 +69,13 @@ func compactionTrimIndex(branch []parsedEntry) int {
 	if lastCompactionIdx < 0 {
 		return 0
 	}
-	var ce CompactionEntry
-	if err := json.Unmarshal(branch[lastCompactionIdx].entry.Raw(), &ce); err != nil || ce.FirstKeptEntryID == "" {
+	ce, ok := branch[lastCompactionIdx].entry.(CompactionEntry)
+	if !ok {
+		if err := json.Unmarshal(branch[lastCompactionIdx].entry.Raw(), &ce); err != nil {
+			return lastCompactionIdx
+		}
+	}
+	if ce.FirstKeptEntryID == "" {
 		return lastCompactionIdx
 	}
 	for i := 0; i < lastCompactionIdx; i++ {
@@ -283,15 +288,21 @@ func (m *InteractiveMode) renderSessionEntryListWithLive(entries []SessionEntry,
 			// The latest summarization usage also sets the context column;
 			// token and cost totals come from the session accounting.
 			if m.statusLine != nil {
-				var ce CompactionEntry
-				if json.Unmarshal(e.Raw(), &ce) == nil && ce.Usage != nil {
+				ce, ok := e.(CompactionEntry)
+				if !ok {
+					ok = json.Unmarshal(e.Raw(), &ce) == nil
+				}
+				if ok && ce.Usage != nil {
 					m.statusLine.SetTurnContextUsage(ce.Usage)
 				}
 			}
 		case "branch_summary":
 			if m.statusLine != nil {
-				var bs BranchSummaryEntry
-				if json.Unmarshal(e.Raw(), &bs) == nil && bs.Usage != nil {
+				bs, ok := e.(BranchSummaryEntry)
+				if !ok {
+					ok = json.Unmarshal(e.Raw(), &bs) == nil
+				}
+				if ok && bs.Usage != nil {
 					m.statusLine.SetTurnContextUsage(bs.Usage)
 				}
 			}
@@ -518,8 +529,11 @@ func (m *InteractiveMode) renderSessionEntryListWithLive(entries []SessionEntry,
 				}
 			}
 		case "compaction":
-			var ce CompactionEntry
-			if err := json.Unmarshal(pe.entry.Raw(), &ce); err == nil {
+			ce, ok := pe.entry.(CompactionEntry)
+			if !ok {
+				ok = json.Unmarshal(pe.entry.Raw(), &ce) == nil
+			}
+			if ok {
 				meta := entryMeta(ce.SessionEntryBase)
 				if liveID != "" && ce.ID == liveID {
 					meta = messageMeta{}
@@ -527,18 +541,27 @@ func (m *InteractiveMode) renderSessionEntryListWithLive(entries []SessionEntry,
 				m.addCompactionSummary(ce.Summary, ce.TokensBefore, ce.Usage, meta)
 			}
 		case "branch_summary":
-			var be BranchSummaryEntry
-			if err := json.Unmarshal(pe.entry.Raw(), &be); err == nil && be.Summary != "" {
+			be, ok := pe.entry.(BranchSummaryEntry)
+			if !ok {
+				ok = json.Unmarshal(pe.entry.Raw(), &be) == nil
+			}
+			if ok && be.Summary != "" {
 				m.addBranchSummary(be.Summary, be.Usage, entryMeta(be.SessionEntryBase))
 			}
 		case "custom_message":
-			var cm CustomMessageEntry
-			if err := json.Unmarshal(pe.entry.Raw(), &cm); err == nil && cm.Display {
+			cm, ok := pe.entry.(CustomMessageEntry)
+			if !ok {
+				ok = json.Unmarshal(pe.entry.Raw(), &cm) == nil
+			}
+			if ok && cm.Display {
 				m.appendCustomMessage(cm, entryMeta(cm.SessionEntryBase))
 			}
 		case "custom":
-			var ce CustomEntry
-			if err := json.Unmarshal(pe.entry.Raw(), &ce); err == nil {
+			ce, ok := pe.entry.(CustomEntry)
+			if !ok {
+				ok = json.Unmarshal(pe.entry.Raw(), &ce) == nil
+			}
+			if ok {
 				m.addCustomEntryToChat(ce)
 			}
 		case "usage":

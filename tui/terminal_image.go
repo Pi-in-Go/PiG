@@ -547,7 +547,11 @@ func EncodeKitty(base64Data string, columns, rows, imageID int, moveCursor ...bo
 		return "\x1b_G" + strings.Join(params, ",") + ";" + base64Data + "\x1b\\"
 	}
 	ascii := length == len(base64Data)
-	var chunks []string
+	paramStr := strings.Join(params, ",")
+	numChunks := (length + chunkSize - 1) / chunkSize
+	var out strings.Builder
+	// Pre-size once for the full payload plus per-chunk Kitty APC headers/trailers.
+	out.Grow(len(base64Data) + len(paramStr) + numChunks*14 + 16)
 	for off := 0; off < length; off += chunkSize {
 		end := min(off+chunkSize, length)
 		var chunk string
@@ -558,14 +562,18 @@ func EncodeKitty(base64Data string, columns, rows, imageID int, moveCursor ...bo
 		}
 		switch {
 		case off == 0:
-			chunks = append(chunks, "\x1b_G"+strings.Join(params, ",")+",m=1;"+chunk+"\x1b\\")
+			out.WriteString("\x1b_G")
+			out.WriteString(paramStr)
+			out.WriteString(",m=1;")
 		case end == length:
-			chunks = append(chunks, "\x1b_Gm=0;"+chunk+"\x1b\\")
+			out.WriteString("\x1b_Gm=0;")
 		default:
-			chunks = append(chunks, "\x1b_Gm=1;"+chunk+"\x1b\\")
+			out.WriteString("\x1b_Gm=1;")
 		}
+		out.WriteString(chunk)
+		out.WriteString("\x1b\\")
 	}
-	return strings.Join(chunks, "")
+	return out.String()
 }
 
 func DeleteKittyImage(imageID int) string {

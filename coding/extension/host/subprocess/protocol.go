@@ -228,6 +228,26 @@ type OwnThinkingRunsPayload struct {
 // CallRegisterDeclaration carries a RegisterPayload holding only commands, shortcuts, flags, message renderers and entry renderers registered after the initial registration. The host applies each to the live extension, replacing an earlier one with the same key, and replies with an empty result.
 const CallRegisterDeclaration = "registerDeclaration"
 
+// CallCompactionBranchPage (ext→host) pages branchEntries for an active
+// session_before_compact dispatch identified by token so large branches never
+// exceed MaxFrameSize and handlers that ignore branchEntries transfer zero pages.
+// pig additive (D112)
+const CallCompactionBranchPage = "compaction.branchPage"
+
+// CompactionBranchPageArgs is the CallCompactionBranchPage argument.
+type CompactionBranchPageArgs struct {
+	Token    string `json:"token"`
+	Cursor   int    `json:"cursor"`
+	MaxBytes int    `json:"maxBytes,omitempty"`
+}
+
+// CompactionBranchPageResult is the CallCompactionBranchPage reply.
+type CompactionBranchPageResult struct {
+	Entries    []json.RawMessage `json:"entries"`
+	NextCursor int               `json:"nextCursor"`
+	HasMore    bool              `json:"hasMore"`
+}
+
 // ToolDecl declares a tool the extension provides.
 type ToolDecl struct {
 	Name                string                     `json:"name"`

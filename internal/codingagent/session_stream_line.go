@@ -58,7 +58,11 @@ func forEachStreamLine(
 				start := off
 				prepared, lineLen, consumed, eof, streamErr := streamOversizedCustomLine(long, reader)
 				off += consumed
-				long = nil
+				if cap(long) > streamLineLimit {
+					long = nil
+				} else {
+					long = long[:0]
+				}
 				wsScanned, firstNonWS = 0, 0
 				if streamErr != nil {
 					if errors.Is(streamErr, errStreamFallback) {
@@ -101,7 +105,7 @@ func forEachStreamLine(
 			}
 		}
 		wsScanned, firstNonWS = 0, 0
-		if cap(long) > maxRetainedLineBuffer {
+		if cap(long) > streamLineLimit {
 			long = nil
 		} else {
 			long = long[:0]

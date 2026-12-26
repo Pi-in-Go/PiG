@@ -749,3 +749,76 @@ that signals is reported in the extension's log and does not stop the others. Re
               (reply-field ctx "renderSystemPrompt" "prompt" (obj "options" (system-prompt-options sp)))
               (system-prompt-key sp) key))
       (system-prompt-prompt sp))))
+
+;;; session_before_compact lazy branchEntries paging -----------------------------
+
+(defstruct (compaction-branch (:constructor make-compaction-branch (ctx token)))
+  ctx token (loaded nil) (entries (vector)) (lock (sb-thread:make-mutex :name "pig compaction branch")))
+
+(defun compaction-branch-get (branch)
+  (sb-thread:with-mutex ((compaction-branch-lock branch))
+    (unless (compaction-branch-loaded branch)
+      (let ((ctx (compaction-branch-ctx branch))
+            (token (compaction-branch-token branch))
+            (cursor 0)
+            (chunks nil))
+        (loop
+          (let ((result (call-result ctx "compaction.branchPage" (obj "token" token "cursor" cursor))))
+            (unless (hash-table-p result)
+              (error "host reply to compaction.branchPage has invalid result"))
+            (let ((page (jget result "entries")))
+              (when (vectorp page)
+                (push page chunks)))
+            (unless (eq (jget result "hasMore") t)
+              (return))
+            (let ((next (jget result "nextCursor")))
+              (unless (and (integerp next) (> next cursor))
+                (error "compaction.branchPage did not advance cursor (~A -> ~A)" cursor next))
+              (setf cursor next))))
+        (let* ((ordered (nreverse chunks))
+               (total (loop for c in ordered sum (length c)))
+               (out (make-array total))
+               (pos 0))
+          (dolist (c ordered)
+            (replace out c :start1 pos)
+            (incf pos (length c)))
+          (setf (compaction-branch-entries branch) out
+                (compaction-branch-loaded branch) t))))
+    (compaction-branch-entries branch)))
+
+(defstruct (session-before-compact-event
+             (:constructor %make-session-before-compact-event (payload branch)))
+  "Pi's session_before_compact event with lazy, on-demand branchEntries paging."
+  payload branch)
+
+(defun make-session-before-compact-event-from-data (data)
+  (let ((payload (obj))
+        (raw-branch (and (hash-table-p data) (gethash "branchEntries" data))))
+    (when (hash-table-p data)
+      (maphash (lambda (k v)
+                 (unless (or (equal k "branchEntries") (equal k "_pigBranchEntriesToken"))
+                   (setf (gethash k payload) v)))
+               data))
+    (%make-session-before-compact-event payload raw-branch)))
+
+(defun session-before-compact-payload (event)
+  "The eager event fields (type, preparation, customInstructions, reason, willRetry), without branchEntries."
+  (session-before-compact-event-payload event))
+
+(defun session-before-compact-preparation (event)
+  "Pi's event.preparation."
+  (jget (session-before-compact-event-payload event) "preparation"))
+
+(defun session-before-compact-branch-entries (event)
+  "Pi's event.branchEntries, fetched in bounded pages on first read and cached."
+  (let ((val (force-lazy (session-before-compact-event-branch event))))
+    (if (vectorp val) val (vector))))
+
+(defun session-before-compact-snapshot (event)
+  "The full event as Pi's event object, including branchEntries."
+  (let ((out (obj))
+        (entries (session-before-compact-branch-entries event)))
+    (maphash (lambda (k v) (setf (gethash k out) v))
+             (session-before-compact-event-payload event))
+    (setf (gethash "branchEntries" out) entries)
+    out))

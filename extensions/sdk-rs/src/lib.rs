@@ -84,6 +84,7 @@ mod session_mirror_append_tests;
 mod theme_helper_tests;
 pub use event_bus::{EventBus, EventBusHandler, Subscription};
 mod before_agent_start;
+mod session_before_compact;
 mod events;
 mod extension_api;
 mod footer_data;
@@ -281,6 +282,7 @@ pub use editor_component::{
 pub use js_string::JsString;
 
 pub use before_agent_start::BeforeAgentStartEvent;
+pub use session_before_compact::SessionBeforeCompactEvent;
 pub use context::{
     CommandInfo, CompactCompleteHandler, CompactErrorHandler, CompactOptions, Context,
     CustomMessage, DialogBlockedKind, DialogOptions, DialogPromptOptions, ExecOptions, ExecResult,

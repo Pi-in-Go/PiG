@@ -266,10 +266,10 @@ const (
 )
 
 // evictable reports whether an entry of this type is kept out of memory when the active context does not hold it: messages, custom messages,
-// custom entries, and branch summaries carry unbounded payloads.
+// custom entries, branch summaries, and compactions carry unbounded payloads.
 func (slot *entrySlot) evictable() bool {
 	typ := slot.typ()
-	return typ == typeMessage || typ == typeCustomMessage || typ == typeCustom || typ == typeBranchSummary
+	return typ == typeMessage || typ == typeCustomMessage || typ == typeCustom || typ == typeBranchSummary || typ == typeCompaction
 }
 
 // isMessageLike reports whether slot is a message or custom_message entry (omitted from contextPathIn before the latest compaction unless it is
@@ -281,10 +281,10 @@ func (slot *entrySlot) isMessageLike() bool {
 
 // eagerlyRetainedInTail reports whether retainLocked decodes slot into memory during Open/SetLeafID when it lies in the tail of the context path.
 // Custom entries and branch summaries are read on demand from their record when a caller requests them, so opening a session never retains
-// unbounded custom payloads or branch summaries on the heap.
+// unbounded custom payloads or branch summaries on the heap. The active compaction stays resident so context projection does not re-read it.
 func (slot *entrySlot) eagerlyRetainedInTail() bool {
 	typ := slot.typ()
-	return typ == typeMessage || typ == typeCustomMessage
+	return typ == typeMessage || typ == typeCustomMessage || typ == typeCompaction
 }
 
 // pendingSlot is the slot of an entry about to join a Session, with the id and the decoded entry the slot does not hold itself: the Session keeps the id in
@@ -294,6 +294,9 @@ type pendingSlot struct {
 	id string
 	// customType is the customType of a custom or custom_message entry, "" otherwise.
 	customType string
+	// firstKept is the firstKeptEntryId of a compaction entry when hasFirstKept is true.
+	firstKept    string
+	hasFirstKept bool
 	// entry is the decoded entry, nil when the entry is not resident.
 	entry SessionEntry
 }
@@ -313,6 +316,9 @@ func newSlot(entry SessionEntry) pendingSlot {
 		slot.customType = typed.CustomType
 	case CustomMessageEntry:
 		slot.customType = typed.CustomType
+	case CompactionEntry:
+		slot.firstKept = typed.FirstKeptEntryID
+		slot.hasFirstKept = true
 	}
 	return slot
 }
@@ -366,14 +372,18 @@ func (s *Session) appendSlotLocked(pending pendingSlot, parent *string, raw []by
 		s.virtualStateSlots[int32(idx)] = struct{}{}
 	}
 	if slot.typ() == typeCompaction {
-		var compaction struct {
-			FirstKeptEntryID string `json:"firstKeptEntryId"`
+		firstKept := pending.firstKept
+		if !pending.hasFirstKept {
+			var compaction struct {
+				FirstKeptEntryID string `json:"firstKeptEntryId"`
+			}
+			_ = json.Unmarshal(raw, &compaction)
+			firstKept = compaction.FirstKeptEntryID
 		}
-		_ = json.Unmarshal(raw, &compaction)
 		if s.firstKept == nil {
 			s.firstKept = map[int]string{}
 		}
-		s.firstKept[idx] = compaction.FirstKeptEntryID
+		s.firstKept[idx] = firstKept
 	}
 	if slot.typ() == typeLabel {
 		var label LabelEntry
@@ -830,6 +840,10 @@ func (s *Session) contextPathIn(path []int32) []int32 {
 	out := make([]int32, 0, len(path)-start+len(newest)+16)
 	for i, idx := range path[:start] {
 		slot := &s.slots[idx]
+		if slot.typ() == typeCompaction {
+			// Earlier compactions are superseded by the latest compaction in path[start:].
+			continue
+		}
 		if !slot.isMessageLike() || (slot.role() == "assistant" && newest[slot.api()] == i) {
 			out = append(out, idx)
 		}
@@ -887,10 +901,16 @@ const retainTailEntries = 256
 // retainLocked keeps resident exactly the entries the active context needs and every entry that is not a message, reading the needed ones
 // that are not resident from the backing file. Entries without a line in the file always stay resident. The caller holds s.mu for writing.
 func (s *Session) retainLocked() {
-	// Only the tail of the context path stays resident; older messages keep their lazy slots and are read from the file when first used (the transcript, a prompt, /tree), which yields the same decoded entries.
-	keep := make(map[int32]struct{}, retainTailEntries)
+	// Only the tail of the context path and the latest compaction stay resident; older messages and superseded compactions keep their lazy slots and are read from the file when first used (the transcript, a prompt, /tree), which yields the same decoded entries.
+	keep := make(map[int32]struct{}, retainTailEntries+1)
 	for _, idx := range s.ctxPath[max(0, len(s.ctxPath)-retainTailEntries):] {
 		keep[idx] = struct{}{}
+	}
+	for _, idx := range slices.Backward(s.ctxPath) {
+		if s.slots[idx].typ() == typeCompaction {
+			keep[idx] = struct{}{}
+			break
+		}
 	}
 	var load []int32
 	var pack []packedRecord

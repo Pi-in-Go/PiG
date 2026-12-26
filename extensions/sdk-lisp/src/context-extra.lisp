@@ -599,6 +599,12 @@ returning \"all\" or a sequence of words. DEFAULT-ACTIVE is t or :false. A runni
   "Register an awaited pre-runtime project_trust handler, (lambda (ctx event)); returns its unsubscribe function."
   (on ext "project_trust" handler))
 
+(defun on-session-before-compact (ext handler)
+  "Register a session_before_compact handler, (lambda (ctx event)), with lazy on-demand branchEntries paging."
+  (on ext "session_before_compact"
+      (lambda (ctx data)
+        (funcall handler ctx (make-session-before-compact-event-from-data data)))))
+
 ;;; ---------------------------------------------------------------- user_bash operations
 
 (defstruct (bash-operations (:constructor make-bash-operations (exec)))

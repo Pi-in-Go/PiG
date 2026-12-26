@@ -22,6 +22,7 @@ var bundledFiles = []string{
 	"child_session_members.go",
 	"clihook/clihook.go",
 	"command_options.go",
+	"compaction_branch.go",
 	"compaction_cutpoint.go",
 	"compaction_estimate.go",
 	"compaction_usage.go",
@@ -235,4 +236,4 @@ var bundledFiles = []string{
 }
 
 // stagedHash is the staging hash of the files, as pigsdk names a staged SDK by it: the first 16 hex digits.
-const stagedHash = "8afd6ff0e98e7132"
+const stagedHash = "cbd55de1e3508946"

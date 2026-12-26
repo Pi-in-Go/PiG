@@ -3076,15 +3076,38 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 		return nil, nil
 	}
 	isSessionBefore := isSessionBeforeEvent(event)
+	compactionBranch := eventwire.CompactionBranchFromContext(ctx)
+	var compactEvent *extension.SessionBeforeCompactEvent
+	if compactionBranch != nil {
+		if ev, ok := event.(extension.SessionBeforeCompactEvent); ok && ev.BranchEntries == nil {
+			compactEvent = &ev
+		}
+	}
+	var compactEntries []extension.SessionEntry
+	var compactHydrated bool
 	var result any
 
-	for _, snapshot := range snapshotEventHandlers(r.extensions, eventType) {
+	for _, snapshot := range snapshotJSONEventHandlers(r.extensions, eventType) {
 		ext, handlers := snapshot.ext, snapshot.handlers
 		if len(handlers) == 0 {
 			continue
 		}
-		for _, handler := range handlers {
-			handlerResult, err := callHandler(handler, event, dispatchCtx)
+		for i, handler := range handlers {
+			dispatchEvent := event
+			if compactEvent != nil && !snapshot.jsonOnly[i] {
+				if !compactHydrated {
+					entries, branchErr := compactionBranch.FullEntries()
+					if branchErr != nil {
+						return nil, branchErr
+					}
+					compactEntries = entries
+					compactHydrated = true
+				}
+				ev := *compactEvent
+				ev.BranchEntries = slices.Clone(compactEntries)
+				dispatchEvent = ev
+			}
+			handlerResult, err := callHandler(handler, dispatchEvent, dispatchCtx)
 			if err != nil {
 				r.recordHandlerError(ctx, ext.Path, eventType, err)
 				invocation.Acknowledge(dispatchCtx)

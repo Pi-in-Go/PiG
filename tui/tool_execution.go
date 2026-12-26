@@ -329,6 +329,15 @@ func (c *ToolExecutionComponent) Invalidate() {
 	c.invalidatable.Invalidate()
 }
 
+// invalidateBody marks the tool card dirty without discarding its cached
+// terminal image encodings, which depend only on image bytes, width, theme,
+// and terminal capability rather than the card's expand/collapse state.
+func (c *ToolExecutionComponent) invalidateBody() {
+	c.mouseDirty.Store(true)
+	c.definitionDirty.Store(true)
+	c.invalidatable.Invalidate()
+}
+
 // SetRunning marks the component as in-flight with the given pre-formatted
 // args preview. Idempotent.
 func (c *ToolExecutionComponent) SetRunning(argsPreview string) {
@@ -591,7 +600,7 @@ func (c *ToolExecutionComponent) Aborted() bool { return c.aborted }
 func (c *ToolExecutionComponent) SetExpanded(expanded bool) {
 	c.Collapsed = !expanded
 	c.userToggled = true
-	c.Invalidate()
+	c.invalidateBody()
 }
 
 // Toggle flips the collapsed state and records that the user touched it
@@ -599,21 +608,21 @@ func (c *ToolExecutionComponent) SetExpanded(expanded bool) {
 func (c *ToolExecutionComponent) Toggle() {
 	c.Collapsed = !c.Collapsed
 	c.userToggled = true
-	c.Invalidate()
+	c.invalidateBody()
 }
 
 // Expand forces the body open.
 func (c *ToolExecutionComponent) Expand() {
 	c.Collapsed = false
 	c.userToggled = true
-	c.Invalidate()
+	c.invalidateBody()
 }
 
 // Collapse forces the body closed.
 func (c *ToolExecutionComponent) Collapse() {
 	c.Collapsed = true
 	c.userToggled = true
-	c.Invalidate()
+	c.invalidateBody()
 }
 
 // SetShowImages toggles image rendering. Mirrors upstream setShowImages.

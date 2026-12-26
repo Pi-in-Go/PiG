@@ -391,6 +391,7 @@ class ProjectTrustResult(TypedDict):
 
 
 ProjectTrustHandler: TypeAlias = Callable[["Context", dict[str, Any]], ProjectTrustResult]
+SessionBeforeCompactHandler: TypeAlias = Callable[["Context", "SessionBeforeCompactEvent"], Any]
 ShortcutHandler: TypeAlias = Callable[["Context"], None]
 RendererHandler: TypeAlias = Callable[["Context", dict[str, Any], dict[str, Any], int], list[str]]
 # An event handler of a message view renderer's view: (ctx, message, options, event); see Extension.message_view_event.
@@ -2985,6 +2986,133 @@ class _BeforeAgentStartEvent(dict):
         if key == "systemPrompt" and super().__contains__(key):
             return self._system_prompt.get()
         return super().__getitem__(key)
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        return self[key] if super().__contains__(key) else default
+
+    def items(self) -> Any:  # json.dumps reads a dict subclass through items()
+        return [(key, self[key]) for key in self.keys()]
+
+    def values(self) -> Any:
+        return [self[key] for key in self.keys()]
+
+
+class _CompactionBranchEntries:
+    """Fetches session_before_compact's branchEntries in bounded pages on first read."""
+
+    def __init__(
+        self,
+        ctx: "Context | None",
+        token: str | None,
+        inline_entries: list[Any] | None = None,
+    ) -> None:
+        self._ctx = ctx
+        self._token = token
+        self._lock = threading.Lock()
+        self._loaded = token is None
+        self._entries: list[Any] = list(inline_entries) if inline_entries is not None else []
+
+    def get(self) -> list[Any]:
+        with self._lock:
+            if self._loaded:
+                return self._entries
+            assert self._ctx is not None and self._token is not None
+            entries: list[Any] = []
+            cursor = 0
+            while True:
+                reply = self._ctx._call("compaction.branchPage", {"token": self._token, "cursor": cursor})
+                result = reply.get("result")
+                if not isinstance(result, dict):
+                    raise HostCallError("host reply to compaction.branchPage has invalid result", "invalid_reply")
+                page = result.get("entries")
+                if isinstance(page, list):
+                    entries.extend(page)
+                if not result.get("hasMore"):
+                    break
+                next_cursor = result.get("nextCursor")
+                if not isinstance(next_cursor, int) or isinstance(next_cursor, bool) or next_cursor <= cursor:
+                    raise HostCallError(
+                        f"compaction.branchPage did not advance cursor ({cursor} -> {next_cursor!r})",
+                        "invalid_reply",
+                    )
+                cursor = next_cursor
+            self._entries = entries
+            self._loaded = True
+            return self._entries
+
+
+class SessionBeforeCompactEvent:
+    """Pi's ``session_before_compact`` event with lazy, paged ``branchEntries``.
+
+    Handlers registered with :meth:`Extension.on_session_before_compact` that only
+    inspect :attr:`payload` or :attr:`preparation` transfer zero ``branchEntries``
+    pages; calling :meth:`branch_entries` or :meth:`snapshot` pages them from the
+    host in bounded frames and caches the result.
+    """
+
+    def __init__(self, payload: dict[str, Any], branch: _CompactionBranchEntries) -> None:
+        self._payload = {
+            k: v for k, v in payload.items() if k not in ("_pigBranchEntriesToken", "branchEntries")
+        }
+        self._branch = branch
+
+    @property
+    def payload(self) -> dict[str, Any]:
+        """The eager event fields (type, preparation, customInstructions, reason, willRetry), without branchEntries."""
+        return self._payload
+
+    @property
+    def preparation(self) -> dict[str, Any] | None:
+        """Pi's ``event.preparation``."""
+        prep = self._payload.get("preparation")
+        return prep if isinstance(prep, dict) else None
+
+    def branch_entries(self) -> list[Any]:
+        """Pi's ``event.branchEntries``, fetched in bounded pages on first read and cached."""
+        return self._branch.get()
+
+    def snapshot(self) -> dict[str, Any]:
+        """The full event as Pi's event object, including ``branchEntries``."""
+        entries = self.branch_entries()
+        out: dict[str, Any] = {}
+        inserted = False
+        for key, value in self._payload.items():
+            out[key] = value
+            if key == "preparation":
+                out["branchEntries"] = list(entries)
+                inserted = True
+        if not inserted:
+            out["branchEntries"] = list(entries)
+        return out
+
+
+class _SessionBeforeCompactEvent(dict):
+    """A session_before_compact event whose ``"branchEntries"`` pages from the host on demand."""
+
+    def __init__(self, data: dict[str, Any], branch: _CompactionBranchEntries) -> None:
+        rebuilt: dict[str, Any] = {}
+        for key, value in data.items():
+            if key == "_pigBranchEntriesToken":
+                rebuilt["branchEntries"] = None
+            else:
+                rebuilt[key] = value
+        super().__init__(rebuilt)
+        self._branch = branch
+        self._overridden = False
+
+    def _to_lazy_event(self) -> SessionBeforeCompactEvent:
+        raw = {k: v for k, v in dict.items(self) if k != "branchEntries"}
+        return SessionBeforeCompactEvent(raw, self._branch)
+
+    def __getitem__(self, key: Any) -> Any:
+        if key == "branchEntries" and not self._overridden and super().__contains__(key):
+            return self._branch.get()
+        return super().__getitem__(key)
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        if key == "branchEntries":
+            self._overridden = True
+        super().__setitem__(key, value)
 
     def get(self, key: Any, default: Any = None) -> Any:
         return self[key] if super().__contains__(key) else default
@@ -5954,6 +6082,22 @@ class Extension:
         """Register an awaited pre-runtime project_trust handler and return its unsubscribe function."""
         return self.on_event("project_trust", handler)
 
+    def on_session_before_compact(self, handler: SessionBeforeCompactHandler) -> Callable[[], None]:
+        """Register a ``session_before_compact`` handler with lazy, on-demand ``branchEntries`` paging."""
+        def _wrapped(ctx: "Context", data: dict[str, Any]) -> Any:
+            if isinstance(data, _SessionBeforeCompactEvent):
+                event = data._to_lazy_event()
+            else:
+                inline = data.get("branchEntries") if isinstance(data, dict) else None
+                entries = inline if isinstance(inline, list) else []
+                event = SessionBeforeCompactEvent(
+                    data if isinstance(data, dict) else {},
+                    _CompactionBranchEntries(None, None, entries),
+                )
+            return handler(ctx, event)
+
+        return self.on_event(EVENT_SESSION_BEFORE_COMPACT, _wrapped)
+
     @property
     def events(self) -> EventBus:
         """Upstream's ``pi.events``, shared with every other realm of the session."""
@@ -6984,6 +7128,8 @@ class Extension:
                         error,
                     )
                     return
+                if req.get("event") == "session_before_compact" and isinstance(data, dict) and isinstance(data.get("_pigBranchEntriesToken"), str):
+                    data = _SessionBeforeCompactEvent(data, _CompactionBranchEntries(ctx, data["_pigBranchEntriesToken"]))
                 # message_update, turn_start and agent_start (message_start and agent_end replied above): a member a handler assigns, reassigns or deletes is what the later handlers of the dispatch see (runner.ts emit), so the reply carries the members it left different, also from a handler that raised.
                 if req.get("event") in _MEMBER_EVENTS:
                     result, error = _segment.invoke(ctx, handler, data, notification=True)

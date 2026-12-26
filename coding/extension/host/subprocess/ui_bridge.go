@@ -15,6 +15,7 @@ import (
 	"weak"
 
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
+	"github.com/Pi-in-Go/PiG/internal/eventwire"
 	"github.com/Pi-in-Go/PiG/internal/orderedjson"
 	"github.com/Pi-in-Go/PiG/internal/sessionentry"
 	"github.com/Pi-in-Go/PiG/internal/streamattachhook"
@@ -104,6 +105,12 @@ type UIBridge struct {
 	// (upstream options.signal) ends the provider request.
 	modelStreamMu sync.Mutex
 	modelStreams  map[modelStreamKey]context.CancelFunc
+
+	// compactionBranches maps active session_before_compact tokens to their
+	// host-side branch snapshots so extensions page event.branchEntries on demand.
+	compactionBranchMu  sync.Mutex
+	compactionBranchSeq uint64
+	compactionBranches  map[string]eventwire.CompactionBranch
 
 	// uiCtx is the per-mode UI surface. Initially [extension.NoopUIContext],
 	// upgraded to the real TUI after startup via [SetUIContext].
@@ -1809,6 +1816,8 @@ func (b *UIBridge) handleCall(ctx context.Context, extName string, owner *Conn, 
 		return b.handleGetSystemPrompt(actions)
 	case "renderSystemPrompt":
 		return renderSystemPromptCall(call.Args)
+	case CallCompactionBranchPage:
+		return b.handleCompactionBranchPage(call.Args)
 	case "getSystemPromptOptions":
 		return b.handleGetSystemPromptOptions(actions)
 	case "getScopedModels":

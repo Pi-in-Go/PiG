@@ -195,6 +195,7 @@ pub type EventHandler =
 struct EventRegistryState {
     handlers: Vec<HandlerDef>,
     fns: HashMap<u32, Arc<EventHandler>>,
+    lazy_compaction_branch: std::collections::HashSet<u32>,
     next_id: u32,
     conn: Option<Arc<Connection>>,
 }
@@ -261,9 +262,41 @@ impl EventSubscriber {
         )
     }
 
+    /// Register a `session_before_compact` handler that receives a [`crate::SessionBeforeCompactEvent`]
+    /// whose `branch_entries()` pages entries from the host only on demand.
+    pub fn on_session_before_compact(
+        &self,
+        handler: impl Fn(&Context, &crate::SessionBeforeCompactEvent) -> Result<Option<Value>, String>
+        + Send
+        + Sync
+        + 'static,
+    ) -> EventSubscription {
+        self.register_inner(
+            crate::EVENT_SESSION_BEFORE_COMPACT.to_string(),
+            true,
+            move |ctx, data| {
+                let state = ctx.compaction_branch.clone().ok_or_else(|| {
+                    "session_before_compact handler ran without its branch state".to_string()
+                })?;
+                let event =
+                    crate::SessionBeforeCompactEvent::new(ctx, std::mem::take(data), state);
+                handler(ctx, &event)
+            },
+        )
+    }
+
     fn register(
         &self,
         event: String,
+        handler: impl Fn(&Context, &mut Value) -> Result<Option<Value>, String> + Send + Sync + 'static,
+    ) -> EventSubscription {
+        self.register_inner(event, false, handler)
+    }
+
+    fn register_inner(
+        &self,
+        event: String,
+        lazy_compaction_branch: bool,
         handler: impl Fn(&Context, &mut Value) -> Result<Option<Value>, String> + Send + Sync + 'static,
     ) -> EventSubscription {
         let (handler_id, conn) = {
@@ -278,6 +311,9 @@ impl EventSubscriber {
                 handler_id,
             });
             state.fns.insert(handler_id, Arc::new(Box::new(handler)));
+            if lazy_compaction_branch {
+                state.lazy_compaction_branch.insert(handler_id);
+            }
             (handler_id, state.conn.clone())
         };
         if let Some(conn) = conn {
@@ -324,13 +360,16 @@ impl EventSubscriber {
             .clone()
     }
 
-    fn handler(&self, handler_id: u32) -> Option<Arc<EventHandler>> {
-        self.state
+    fn handler(&self, handler_id: u32) -> Option<(Arc<EventHandler>, bool)> {
+        let state = self
+            .state
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state
             .fns
             .get(&handler_id)
             .cloned()
+            .map(|h| (h, state.lazy_compaction_branch.contains(&handler_id)))
     }
 
     fn connect(&self, conn: &Arc<Connection>) {
@@ -359,6 +398,7 @@ impl EventSubscription {
                     .handlers
                     .retain(|declaration| declaration.handler_id != self.handler_id);
                 state.fns.remove(&self.handler_id);
+                state.lazy_compaction_branch.remove(&self.handler_id);
             }
             state.conn.clone()
         };
@@ -792,6 +832,7 @@ impl Context {
             surfaces: Arc::new(Mutex::new(HashMap::new())),
             replacement: false,
             system_prompt: None,
+            compaction_branch: None,
         }
     }
 
@@ -839,6 +880,7 @@ impl Context {
             surfaces: self.surfaces.clone(),
             replacement: self.replacement,
             system_prompt: None,
+            compaction_branch: None,
         }
     }
 }
@@ -1741,6 +1783,17 @@ impl Extension {
         self.events.on_before_agent_start(handler)
     }
 
+    /// Register a `session_before_compact` handler with lazy, on-demand `branchEntries` paging.
+    pub fn on_session_before_compact(
+        &mut self,
+        handler: impl Fn(&Context, &crate::SessionBeforeCompactEvent) -> Result<Option<Value>, String>
+        + Send
+        + Sync
+        + 'static,
+    ) -> EventSubscription {
+        self.events.on_session_before_compact(handler)
+    }
+
     /// A clonable handle on this extension's event registrations, usable after `run` has consumed the extension: a handler
     /// may subscribe or unsubscribe at any time, as Go's `Extension.OnEvent` can.
     pub fn event_subscriber(&self) -> EventSubscriber {
@@ -2051,6 +2104,7 @@ impl Extension {
             surfaces: Arc::new(Mutex::new(HashMap::new())),
             replacement: false,
             system_prompt: None,
+            compaction_branch: None,
         };
         let ext = Arc::new(self);
         for index in 0..ext.view_abilities_fns.len() {
@@ -3612,7 +3666,7 @@ impl Extension {
                 });
                 // The emission's shared options: a before_agent_start handler edits them through its event, and the reply carries them.
                 let mut prompt_state: Option<Arc<crate::context::SystemPromptState>> = None;
-                let result = if let Some(handler) = self.events.handler(handler_id) {
+                let result = if let Some((handler, lazy_branch)) = self.events.handler(handler_id) {
                     let mut ctx = base_ctx.clone_for_request(cancel.clone(), None, id.to_string());
                     if req.event.as_deref() == Some("before_agent_start") {
                         prompt_state =
@@ -3622,7 +3676,55 @@ impl Extension {
                     if let Some(request_start) = request_start {
                         request_start.begin();
                     }
-                    call_event_handler(&handler, &ctx, &mut data)
+                    if req.event.as_deref() == Some("session_before_compact") {
+                        if lazy_branch {
+                            let state = if let Some(token) = data
+                                .get("_pigBranchEntriesToken")
+                                .and_then(Value::as_str)
+                                .map(str::to_string)
+                            {
+                                crate::context::CompactionBranchState::from_token(token)
+                            } else {
+                                let inline = data
+                                    .get("branchEntries")
+                                    .and_then(Value::as_array)
+                                    .cloned()
+                                    .unwrap_or_default();
+                                crate::context::CompactionBranchState::from_inline(inline)
+                            };
+                            ctx.compaction_branch = Some(Arc::new(state));
+                            call_event_handler(&handler, &ctx, &mut data)
+                        } else if let Some(token) = data
+                            .get("_pigBranchEntriesToken")
+                            .and_then(Value::as_str)
+                            .map(str::to_string)
+                        {
+                            match ctx.load_compaction_branch_entries(&token) {
+                                Ok(entries) => {
+                                    if let Some(obj) = data.as_object() {
+                                        let mut rebuilt = serde_json::Map::with_capacity(obj.len());
+                                        for (k, v) in obj {
+                                            if k == "_pigBranchEntriesToken" {
+                                                rebuilt.insert(
+                                                    "branchEntries".to_string(),
+                                                    Value::Array(entries.clone()),
+                                                );
+                                            } else {
+                                                rebuilt.insert(k.clone(), v.clone());
+                                            }
+                                        }
+                                        data = Value::Object(rebuilt);
+                                    }
+                                    call_event_handler(&handler, &ctx, &mut data)
+                                }
+                                Err(err) => Err(err.to_string()),
+                            }
+                        } else {
+                            call_event_handler(&handler, &ctx, &mut data)
+                        }
+                    } else {
+                        call_event_handler(&handler, &ctx, &mut data)
+                    }
                 } else {
                     Err(format!(
                         "unknown event handler {} for {}",
