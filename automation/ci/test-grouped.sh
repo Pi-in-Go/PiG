@@ -80,7 +80,8 @@ source "$ROOT/automation/ci/race-timeout.sh"
 # shellcheck source=automation/ci/plain-timeout.sh
 source "$ROOT/automation/ci/plain-timeout.sh"
 # changed mode streams go test -json into test-json-report.py and keeps each group's raw events under JSON_DIR.
-JSON_DIR=
+# PIG_TEST_JSON_DIR (ci.yml, linux-impact) asks any mode for that.
+JSON_DIR=${PIG_TEST_JSON_DIR:-}
 JSON_LABEL=
 TAG_FLAG=()
 
