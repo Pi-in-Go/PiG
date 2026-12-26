@@ -1,0 +1,24 @@
+{
+  "entryScript": "app.js",
+  "entryStyle": "app.css",
+  "indexHtml": "index.html",
+  "hostNamespaces": [
+    "@earendil-works/pi-roam/v1",
+    "@earendil-works/p4/v1",
+    "@pig-roam/app/v1"
+  ],
+  "files": {
+    "app.js": {
+      "sha256": "dab781c9911522b48bd79bd9348a92e941b37c39c483183542daab5310967d3c",
+      "bytes": 230785
+    },
+    "app.css": {
+      "sha256": "79746c3598bb288f3064b62f2c4669689dc76f556cbfc2989961697ee87925a9",
+      "bytes": 4342
+    },
+    "index.html": {
+      "sha256": "9062bef35697c8eca6417cf6be3627286abcf34434a86f6dcbb12879297be7f3",
+      "bytes": 349
+    }
+  }
+}
