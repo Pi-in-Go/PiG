@@ -662,7 +662,11 @@ type batchLine struct {
 // rather than grown by doubling, which allocates about three times the bytes a batch holds for every batch not reused.
 func (b *lineBatch) add(line []byte, off int64, batchBytes int) {
 	if cap(b.buf)-len(b.buf) < len(line) {
-		b.buf = slices.Grow(b.buf, max(batchBytes, len(b.buf))+len(line)-len(b.buf))
+		if len(b.buf) == 0 && len(line) >= batchBytes {
+			b.buf = make([]byte, 0, len(line))
+		} else {
+			b.buf = slices.Grow(b.buf, max(batchBytes, len(b.buf))+len(line)-len(b.buf))
+		}
 	}
 	start := len(b.buf)
 	b.buf = append(b.buf, line...)
@@ -760,7 +764,7 @@ func prepareIndexLineAfter(line []byte, previous string) preparedLine {
 	if err == nil && isLazyIndexedType(probe.Type) {
 		if timestamp, ok := rawJSONString(probe.Timestamp); ok {
 			base := sessionentry.WithJSValues(line, SessionEntryBase{Type: probe.Type, ID: probe.ID, ParentID: probe.ParentID, Timestamp: timestamp})
-			return prepareMessageLine(base, probe.CustomType, probe.sessionAccountingEntry, true, line)
+			return prepareMessageLine(base, probe.CustomType, probe.FirstKeptEntryID, true, probe.sessionAccountingEntry, true, line)
 		}
 	}
 	// A record the probe read as another entry type decodes once, as that type: its type is not lazily indexed, and not the header's.
@@ -773,7 +777,7 @@ func prepareIndexLineAfter(line []byte, previous string) preparedLine {
 		if base.Type == typeCustom || base.Type == typeCustomMessage {
 			ct = rawCustomType(line)
 		}
-		return prepareMessageLine(sessionentry.WithJSValues(line, base), ct, account, decoded, line)
+		return prepareMessageLine(sessionentry.WithJSValues(line, base), ct, "", false, account, decoded, line)
 	}
 	var entry SessionEntry
 	if other {
@@ -792,15 +796,19 @@ func prepareIndexLineAfter(line []byte, previous string) preparedLine {
 
 // isLazyIndexedType reports whether streamSessionFile indexes lines of typ by file offset and metadata without decoding and retaining their body.
 func isLazyIndexedType(typ string) bool {
-	return typ == typeMessage || typ == typeCustomMessage || typ == typeCustom || typ == typeBranchSummary
+	return typ == typeMessage || typ == typeCustomMessage || typ == typeCustom || typ == typeBranchSummary || typ == typeCompaction
 }
 
-// prepareMessageLine prepares a lazily indexed entry line (message, custom_message, custom, or branch_summary), which the index keeps without its body. account is its accounting decode,
+// prepareMessageLine prepares a lazily indexed entry line (message, custom_message, custom, branch_summary, or compaction), which the index keeps without its body. account is its accounting decode,
 // when decoded. The /tree search text is read when /tree first needs it (indexSearchTexts, after the selector's first paint), not here.
-func prepareMessageLine(base SessionEntryBase, customType string, account sessionAccountingEntry, decoded bool, line []byte) preparedLine {
+func prepareMessageLine(base SessionEntryBase, customType, firstKept string, hasFirstKept bool, account sessionAccountingEntry, decoded bool, line []byte) preparedLine {
 	p := preparedLine{state: lineMessage, base: base, slot: baseSlot(base), account: account, counted: decoded, hash: recordHash(line)}
 	if base.Type == typeCustom || base.Type == typeCustomMessage {
 		p.slot.customType = customType
+	}
+	if base.Type == typeCompaction && hasFirstKept {
+		p.slot.firstKept = firstKept
+		p.slot.hasFirstKept = true
 	}
 	if base.Type == "message" {
 		if decoded {

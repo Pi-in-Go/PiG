@@ -8,8 +8,28 @@ import (
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/compaction"
+	"github.com/Pi-in-Go/PiG/internal/eventwire"
 	"github.com/Pi-in-Go/PiG/internal/orderedjson"
 )
+
+type sessionCompactionBranch struct {
+	session  *Session
+	snapshot *icodingagent.CompactionBranchSnapshot
+}
+
+func (b sessionCompactionBranch) FullEntries() ([]extension.SessionEntry, error) {
+	entries, err := b.snapshot.FullEntries(b.session.inner.Load())
+	if err != nil {
+		return nil, err
+	}
+	branchEntries := make([]extension.SessionEntry, len(entries))
+	copy(branchEntries, entries)
+	return branchEntries, nil
+}
+
+func (b sessionCompactionBranch) RawPage(cursor, maxBytes int) ([]json.RawMessage, int, bool, error) {
+	return b.snapshot.RawPage(b.session.inner.Load(), cursor, maxBytes)
+}
 
 type sessionCompactionData struct {
 	Summary          string
@@ -34,17 +54,17 @@ func (s *Session) extensionCompaction(
 	if runner == nil || !runner.HasHandlers(icodingagent.EventSessionBeforeCompact) {
 		return nil, false, nil
 	}
-	entries, err := hookBranch.FullEntries(s.inner.Load())
-	if err != nil {
+	if err := hookBranch.Validate(s.inner.Load()); err != nil {
 		return nil, false, err
 	}
-	branchEntries := make([]extension.SessionEntry, len(entries))
-	copy(branchEntries, entries)
 	// runner.ts emit awaits every handler with event.signal aborted and keeps their results; the abort reaches a handler as that signal, not as the end of its dispatch.
-	result, err := runner.Emit(context.WithoutCancel(ctx), extension.SessionBeforeCompactEvent{
+	emitCtx := eventwire.WithCompactionBranch(context.WithoutCancel(ctx), sessionCompactionBranch{
+		session:  s,
+		snapshot: hookBranch,
+	})
+	result, err := runner.Emit(emitCtx, extension.SessionBeforeCompactEvent{
 		Type:               icodingagent.EventSessionBeforeCompact,
 		Preparation:        *preparation,
-		BranchEntries:      branchEntries,
 		CustomInstructions: customInstructions,
 		Reason:             reason,
 		WillRetry:          willRetry,

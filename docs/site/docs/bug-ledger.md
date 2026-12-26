@@ -650,6 +650,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-4477d23](#bf-4477d23) | A server killed in the middle of importing or deleting the data of one address (an app built with the kit… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-44803aa](#bf-44803aa) | Draining a model collection while it refreshes no longer starts provider work after the drain began, and a… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-448b245](#bf-448b245) | The working status (OSC 7501) no longer disappears in Rex and iTerm2 during runs in regular TUI mode | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
+| [BF-448b3a9](#bf-448b3a9) | Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration… | PiG's own defect | All platforms | Unreleased |
 | [BF-448d2a9](#bf-448d2a9) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-448ff71](#bf-448ff71) | A panic in an extension error listener is now named on stderr instead of vanishing, and extension SDK… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-448ff71-2](#bf-448ff71-2) | MCP notifications no longer swallow every panic from the notify callback; only the "MCP failed to load"… | PiG's own defect | All platforms | 0.5.0 |
@@ -11397,6 +11398,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `448b2450aa` (2026-10-30, #11519)
 - **Tests:** `tui/assistant_mouse_upstream_test.go::TestAssistantThinkingClicksThroughTerminal`, `tui/tui_osc133_main_screen_test.go::TestMainScreenDropsOSC133PromptMarkers`
 - **Release note:** The working status (OSC 7501) no longer disappears in Rex and iTerm2 during runs in regular TUI mode. Rendered messages wrote OSC 133 prompt markers to the terminal, which those terminals read as a new shell prompt; the regular-mode renderer now drops them as fullscreen mode already did. Carried forward from Pi 19ce8059 (earendil-works/pi#11519), past the 1.4.0+b3a29f11 pin.
+
+### BF-448b3a9
+
+**Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration across all SDKs so compaction on large sessions no longer exceeds the 128 MiB IPC frame limit.
+- **Root cause:** session_before_compact previously serialized all branch entries into a single IPC request frame
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `448b3a949b` (2026-12-26)
+- **Tests:** `coding/extension/host/subprocess/compaction_branch_test.go::TestSessionBeforeCompactLargeBranchDispatchesUnderMaxFrameSize`, `extensions/sdk/compaction_branch_test.go::TestOnSessionBeforeCompactLazyTransfersZeroPagesWhenUntouched`
+- **Release note:** Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration across all SDKs so compaction on large sessions no longer exceeds the 128 MiB IPC frame limit.
 
 ### BF-448d2a9
 

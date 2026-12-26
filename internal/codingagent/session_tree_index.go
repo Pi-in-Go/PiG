@@ -299,23 +299,31 @@ func (s *Session) lazyTree() ([]*SessionTreeNode, *lazyTree) {
 	for len(stack) > 0 {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		slices.SortStableFunc(n.Children, func(a, b *SessionTreeNode) int {
-			return cmpDates(s.slots[lt.nodes[a].slot].ts, s.slots[lt.nodes[b].slot].ts)
-		})
+		if len(n.Children) > 1 {
+			slices.SortStableFunc(n.Children, func(a, b *SessionTreeNode) int {
+				return cmpDates(s.slots[lt.nodes[a].slot].ts, s.slots[lt.nodes[b].slot].ts)
+			})
+		}
 		stack = append(stack, n.Children...)
 	}
-	var walk func([]*SessionTreeNode)
-	walk = func(level []*SessionTreeNode) {
-		for _, n := range level {
-			if facts := lt.nodes[n].facts; facts != nil {
-				for _, id := range facts.callIDs {
-					lt.callSlots[id] = lt.nodes[n].slot
-				}
+	// Pre-order iterative walk so deep linear trees do not grow a multi-megabyte goroutine stack.
+	stack = stack[:0]
+	for i := len(roots) - 1; i >= 0; i-- {
+		stack = append(stack, roots[i])
+	}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		ln := lt.nodes[n]
+		if facts := ln.facts; facts != nil {
+			for _, id := range facts.callIDs {
+				lt.callSlots[id] = ln.slot
 			}
-			walk(n.Children)
+		}
+		for i := len(n.Children) - 1; i >= 0; i-- {
+			stack = append(stack, n.Children[i])
 		}
 	}
-	walk(roots)
 	return roots, lt
 }
 

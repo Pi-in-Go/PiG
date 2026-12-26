@@ -17018,6 +17018,29 @@
       ]
     },
     {
+      "id": "BF-448b3a9",
+      "title": "Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration…",
+      "symptom": "Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration across all SDKs so compaction on large sessions no longer exceeds the 128 MiB IPC frame limit.",
+      "rootCause": "session_before_compact previously serialized all branch entries into a single IPC request frame",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration across all SDKs so compaction on large sessions no longer exceeds the 128 MiB IPC frame limit.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "448b3a949b",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/compaction_branch_test.go::TestSessionBeforeCompactLargeBranchDispatchesUnderMaxFrameSize",
+        "extensions/sdk/compaction_branch_test.go::TestOnSessionBeforeCompactLazyTransfersZeroPagesWhenUntouched"
+      ]
+    },
+    {
       "id": "BF-448d2a9",
       "title": "Fix in shipped code",
       "symptom": "Fix in shipped code",

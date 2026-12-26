@@ -173,6 +173,7 @@ type TreeList struct {
 	childCount      []int32
 	lastChild       []int32
 	geometry        []rowGeometry // the gutters and prefix last built for each row ordinal, reused while the row's geometry does not change
+	activeReordered bool          // true when activeFirst moved a sibling out of source order in the current allRows
 
 	// showLabelTimestamps toggles inline `hh:mm` (or longer) display
 	// of LabelEntry timestamps next to label-prefixed rows. Toggled
@@ -434,29 +435,71 @@ func newTreeSelect(title string, root TreeNode, initialFilterMode string, flatte
 
 // SetInitialCursor orders and marks the active root-to-leaf path, then selects initialSelectedID or the current leaf. A hidden target resolves to its nearest visible ancestor. Call it after construction and before rendering.
 func (t *TreeList) SetInitialCursor(currentLeafID, initialSelectedID string) {
-	parents := make(map[string]string, len(t.allRows))
-	for _, row := range t.allRows {
-		parents[row.id] = row.parentID
-	}
-	if len(t.allRows) == 0 && t.root != nil {
-		var walk func(parent string, nodes []TreeNode)
-		walk = func(parent string, nodes []TreeNode) {
-			for _, node := range nodes {
-				id := node.NodeID()
-				parents[id] = parent
-				walk(id, node.NodeChildren())
+	t.activePathIds = make(map[string]bool)
+	if len(t.allRows) > 0 && t.indexed && len(t.idOrd) == len(t.allRows) {
+		if ord, ok := t.idOrd[currentLeafID]; ok {
+			for cur := ord; cur >= 0; cur = t.parentOrd[cur] {
+				id := t.allRows[cur].id
+				if t.activePathIds[id] {
+					break
+				}
+				t.activePathIds[id] = true
 			}
 		}
-		walk("", t.root.NodeChildren())
+	} else {
+		parents := make(map[string]string, len(t.allRows))
+		for _, row := range t.allRows {
+			parents[row.id] = row.parentID
+		}
+		if len(t.allRows) == 0 && t.root != nil {
+			type parentFrame struct {
+				parent string
+				node   TreeNode
+			}
+			kids := t.root.NodeChildren()
+			stack := make([]parentFrame, 0, len(kids))
+			for i := len(kids) - 1; i >= 0; i-- {
+				stack = append(stack, parentFrame{node: kids[i]})
+			}
+			for len(stack) > 0 {
+				f := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				id := f.node.NodeID()
+				parents[id] = f.parent
+				nk := f.node.NodeChildren()
+				for i := len(nk) - 1; i >= 0; i-- {
+					stack = append(stack, parentFrame{parent: id, node: nk[i]})
+				}
+			}
+		}
+		for id := currentLeafID; id != ""; id = parents[id] {
+			if t.activePathIds[id] {
+				break
+			}
+			t.activePathIds[id] = true
+		}
 	}
-	t.activePathIds = make(map[string]bool)
-	for id := currentLeafID; id != ""; id = parents[id] {
-		t.activePathIds[id] = true
+	needsFlatten := t.root != nil && (len(t.allRows) == 0 || !t.indexed || len(t.idOrd) != len(t.allRows) || t.activeReordered)
+	if !needsFlatten && t.root != nil {
+		// In DFS pre-order, a parent's first child is always at parentOrd+1 (or 0 for the first root).
+		// activeFirst only changes sibling order when an active node has siblings and is not already first.
+		for id := range t.activePathIds {
+			if ord, ok := t.idOrd[id]; ok {
+				if t.allRows[ord].parentMultipleChildren && int(ord) != int(t.parentOrd[ord])+1 {
+					needsFlatten = true
+					break
+				}
+			}
+		}
 	}
-	if t.root != nil {
+	if needsFlatten {
 		t.allRows = t.allRows[:0]
 		t.indexed = false
-		roots := t.activeFirst(t.root.NodeChildren())
+		t.activeReordered = false
+		roots, moved := t.activeFirstChanged(t.root.NodeChildren())
+		if moved {
+			t.activeReordered = true
+		}
 		multiple := len(roots) > 1
 		indent := 0
 		if multiple {
@@ -483,20 +526,20 @@ func (t *TreeList) SetInitialCursor(currentLeafID, initialSelectedID string) {
 	t.fixScroll()
 }
 
-// activeFirst preserves sibling order except for moving the active branch first.
-func (t *TreeList) activeFirst(nodes []TreeNode) []TreeNode {
+// activeFirstChanged preserves sibling order except for moving the active branch first, and reports whether a sibling moved out of its source index.
+func (t *TreeList) activeFirstChanged(nodes []TreeNode) ([]TreeNode, bool) {
 	if len(nodes) < 2 {
-		return nodes
+		return nodes, false
 	}
 	for i, node := range nodes {
 		if t.activePathIds[node.NodeID()] && i > 0 {
 			ordered := slices.Clone(nodes)
 			copy(ordered[1:i+1], nodes[:i])
 			ordered[0] = node
-			return ordered
+			return ordered, true
 		}
 	}
-	return nodes
+	return nodes, false
 }
 
 // nearestVisibleIndex returns the index in the visible rows of entryID, or of
@@ -583,65 +626,109 @@ func (t *TreeList) invalidateNodeCaches(id string) {
 //   - Prefix render:      :631-666 (char grid at displayIndent*3)
 //   - displayIndent:      :629 (multipleRoots ? max(0, indent-1) : indent)
 func (t *TreeList) flatten(n TreeNode, parentID string, parentMultipleChildren bool, indent int, showConnector, isLast, justBranched, isVirtualRootChild, multipleRoots bool, gutters []gutterInfo, depth int) {
-	displayIndent := indent
-	if multipleRoots {
-		displayIndent = max(indent-1, 0)
+	type flattenFrame struct {
+		node                   TreeNode
+		parentID               string
+		parentMultipleChildren bool
+		indent                 int
+		showConnector          bool
+		isLast                 bool
+		justBranched           bool
+		isVirtualRootChild     bool
+		gutters                []gutterInfo
+		depth                  int
 	}
-
-	kids := t.activeFirst(n.NodeChildren())
-	labelTs := ""
-	if lt, ok := n.(TreeNodeWithLabelTimestamp); ok {
-		labelTs = lt.NodeLabelTimestamp()
-	}
-	rowGutters := append([]gutterInfo(nil), gutters...) // defensive copy
-	t.allRows = append(t.allRows, treeRow{
-		id:                     n.NodeID(),
-		prefix:                 buildTreePrefix(displayIndent, showConnector && !isVirtualRootChild, isLast, gutters),
+	// Iterative pre-order walk avoids growing a multi-megabyte goroutine stack on deep linear sessions.
+	stack := []flattenFrame{{
 		node:                   n,
-		depth:                  depth,
 		parentID:               parentID,
-		nChildren:              len(kids),
 		parentMultipleChildren: parentMultipleChildren,
-		labelTimestamp:         labelTs,
-		displayIndent:          displayIndent,
-		showConnector:          showConnector && !isVirtualRootChild,
+		indent:                 indent,
+		showConnector:          showConnector,
 		isLast:                 isLast,
-		gutters:                rowGutters,
+		justBranched:           justBranched,
 		isVirtualRootChild:     isVirtualRootChild,
-	})
+		gutters:                gutters,
+		depth:                  depth,
+	}}
+	for len(stack) > 0 {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
 
-	if len(kids) == 0 {
-		return
-	}
-	multipleChildren := len(kids) > 1
+		displayIndent := f.indent
+		if multipleRoots {
+			displayIndent = max(f.indent-1, 0)
+		}
 
-	// Child indent (mirrors upstream :226-241).
-	var childIndent int
-	switch {
-	case multipleChildren:
-		childIndent = indent + 1 // branch point: +1
-	case justBranched && indent > 0:
-		childIndent = indent + 1 // first generation after a branch: +1 visual grouping
-	default:
-		childIndent = indent // single-child chain: stay flat
-	}
+		kids, moved := t.activeFirstChanged(f.node.NodeChildren())
+		if moved {
+			t.activeReordered = true
+		}
+		labelTs := ""
+		if lt, ok := f.node.(TreeNodeWithLabelTimestamp); ok {
+			labelTs = lt.NodeLabelTimestamp()
+		}
+		nodeID := f.node.NodeID()
+		connectorDisplayed := f.showConnector && !f.isVirtualRootChild
+		t.allRows = append(t.allRows, treeRow{
+			id:                     nodeID,
+			node:                   f.node,
+			depth:                  f.depth,
+			parentID:               f.parentID,
+			nChildren:              len(kids),
+			parentMultipleChildren: f.parentMultipleChildren,
+			labelTimestamp:         labelTs,
+			displayIndent:          displayIndent,
+			showConnector:          connectorDisplayed,
+			isLast:                 f.isLast,
+			gutters:                f.gutters,
+			isVirtualRootChild:     f.isVirtualRootChild,
+		})
 
-	// Build child gutters (mirrors upstream :243-253). Only add a
-	// gutter entry when this node's connector was actually drawn
-	// (suppressed for virtual-root children and for flat rows).
-	connectorDisplayed := showConnector && !isVirtualRootChild
-	childGutters := gutters
-	if connectorDisplayed {
-		connectorPosition := max(displayIndent-1, 0)
-		next := make([]gutterInfo, 0, len(gutters)+1)
-		next = append(next, gutters...)
-		next = append(next, gutterInfo{position: connectorPosition, show: !isLast})
-		childGutters = next
-	}
+		if len(kids) == 0 {
+			continue
+		}
+		multipleChildren := len(kids) > 1
 
-	for i, c := range kids {
-		childIsLast := i == len(kids)-1
-		t.flatten(c, n.NodeID(), multipleChildren, childIndent, multipleChildren, childIsLast, multipleChildren, false, multipleRoots, childGutters, depth+1)
+		// Child indent (mirrors upstream :226-241).
+		var childIndent int
+		switch {
+		case multipleChildren:
+			childIndent = f.indent + 1 // branch point: +1
+		case f.justBranched && f.indent > 0:
+			childIndent = f.indent + 1 // first generation after a branch: +1 visual grouping
+		default:
+			childIndent = f.indent // single-child chain: stay flat
+		}
+
+		// Build child gutters (mirrors upstream :243-253). Only add a
+		// gutter entry when this node's connector was actually drawn
+		// (suppressed for virtual-root children and for flat rows).
+		// Always allocate a fresh slice on append so shared parent gutters stay immutable.
+		childGutters := f.gutters
+		if connectorDisplayed {
+			connectorPosition := max(displayIndent-1, 0)
+			next := make([]gutterInfo, len(f.gutters)+1)
+			copy(next, f.gutters)
+			next[len(f.gutters)] = gutterInfo{position: connectorPosition, show: !f.isLast}
+			childGutters = next
+		}
+
+		for i := len(kids) - 1; i >= 0; i-- {
+			childIsLast := i == len(kids)-1
+			stack = append(stack, flattenFrame{
+				node:                   kids[i],
+				parentID:               nodeID,
+				parentMultipleChildren: multipleChildren,
+				indent:                 childIndent,
+				showConnector:          multipleChildren,
+				isLast:                 childIsLast,
+				justBranched:           multipleChildren,
+				isVirtualRootChild:     false,
+				gutters:                childGutters,
+				depth:                  f.depth + 1,
+			})
+		}
 	}
 }
 
