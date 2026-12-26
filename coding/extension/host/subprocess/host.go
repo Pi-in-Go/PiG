@@ -6106,8 +6106,32 @@ func (c extensionConsole) Write(p []byte) (int, error) {
 	if c.log != nil {
 		_, _ = c.log.Write(p)
 	}
-	_, _ = c.terminal.Write(p)
+	consoles.copying <- struct{}{}
+	defer func() { <-consoles.copying }()
+	if !consoles.closed.Load() {
+		_, _ = c.terminal.Write(p)
+	}
 	return len(p), nil
+}
+
+// consoles admits one copy to the terminal at a time.
+var consoles = struct {
+	copying chan struct{}
+	closed  atomic.Bool
+}{copying: make(chan struct{}, 1)}
+
+// CloseExtensionConsoles stops, for good, copying to the terminal what extension processes print. An exit that restores the terminal while they still run
+// calls it first, since Pi's extensions run nothing after its exit handler (D19). Their logs go on. It returns once a copy in progress is done, or after
+// processWaitDelay: a terminal that takes nothing must not hold the exit here.
+func CloseExtensionConsoles() {
+	consoles.closed.Store(true)
+	bound := time.NewTimer(processWaitDelay)
+	defer bound.Stop()
+	select {
+	case consoles.copying <- struct{}{}:
+		<-consoles.copying
+	case <-bound.C:
+	}
 }
 
 // buildExtCommand constructs the exec.Cmd for launching an extension process.

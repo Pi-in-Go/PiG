@@ -422,9 +422,7 @@ func (h *remoteEditor) EditorShortcut(data string) {
 // it writes between frames on the owner loop; once the TUI stopped (Pi emits
 // session_shutdown after stopping it) it writes straight to the terminal.
 func (h *remoteEditor) TerminalWrite(data string) {
-	if !h.m.remoteEditorEvents.post(h.m, func() { h.m.writeTerminal(data) }) {
-		h.m.writeDirectOutsideStop(data)
-	}
+	h.m.writeForExtension(data)
 }
 
 // SetShowHardwareCursor is the component's tui.setShowHardwareCursor.
@@ -440,6 +438,17 @@ func (h *remoteEditor) SetShowHardwareCursor(enabled bool) {
 // ended with its component installed.
 func (h *remoteEditor) EditorClosed() {
 	h.onLoop(func() { h.m.setRemoteEditor(nil) })
+}
+
+// writeForExtension is the write of an extension that does not hold the terminal. One posted while another's takeover begins runs after the TUI stopped and is dropped.
+func (m *InteractiveMode) writeForExtension(data string) {
+	if !m.remoteEditorEvents.post(m, func() {
+		if !m.extensionTerminal.held.Load() {
+			m.writeTerminal(data)
+		}
+	}) {
+		m.writeDirectOutsideStop(data)
+	}
 }
 
 // writeTerminal writes raw output to the terminal between frames.

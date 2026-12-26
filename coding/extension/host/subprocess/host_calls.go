@@ -427,7 +427,8 @@ func (h *Host) runCallWithContext(me *managedExt, conn *Conn, callID string, cal
 	// A reload invalidates the runner of the generations it replaces before the extensions load again, so their captured pi and ctx throw Pi's stale message from then on (agent-session.ts:3825-3826 oldRunner.invalidate(), runner.ts:729-741). A generation runs on past that point: every handler that was in flight goes on until the commit, and its command until it returns from `await ctx.reload()` (retireGeneration). So each call it makes from that point (Host.supersedes) is answered with that error: a dropped call would block the handler that waits for it, and the stop that waits for that handler, forever. A call that was running at that point keeps its result: Pi checks staleness where a member is used, not where a pending promise settles.
 	if me.replaced.Load() || h.supersedes(me) {
 		// The runtime releases its bus listeners when the invalidate notification arrives, and Pi's unsubscribe never throws (releasesBusListeners): a refusal would end the process with the handlers the generation still runs.
-		if !releasesBusListeners(call.Method) {
+		// Nor is a give-back of the terminal (givesBackTerminal) refused: the generation's cleanup would throw, and one that still holds the terminal would keep it.
+		if !releasesBusListeners(call.Method) && !givesBackTerminal(call) {
 			refuseReferences()
 			if callID != "" {
 				_ = conn.Send(&Envelope{Type: MsgCallResult, ID: callID, CallResult: &CallResultPayload{Error: &ErrorInfo{Message: (&inproc.StaleError{}).Error()}}})
@@ -468,7 +469,7 @@ func (h *Host) runCallWithContext(me *managedExt, conn *Conn, callID string, cal
 		callCtx = extension.WithCallerSettlement(callCtx, func(fn func()) { afterCaller = append(afterCaller, fn) })
 	}
 	// pig additive (D232): refusing a runtime's bus release (releasesBusListeners) would end a process other Hosts share.
-	if message := h.staleMessage.Load(); message != nil && (h.cells == nil || !releasesBusListeners(call.Method)) {
+	if message := h.staleMessage.Load(); message != nil && (h.cells == nil || !releasesBusListeners(call.Method)) && !givesBackTerminal(call) {
 		if callID != "" {
 			_ = conn.Send(&Envelope{Type: MsgCallResult, ID: callID, CallResult: &CallResultPayload{Error: &ErrorInfo{Message: *message}}})
 		}
@@ -659,8 +660,9 @@ func (h *Host) runCallWithContext(me *managedExt, conn *Conn, callID string, cal
 }
 
 // settlesCaller reports whether the handler of method leaves work for the settlement of the code that awaits it. Pi's reload is one chain of awaits that ends in the continuation of the command that awaited it (agent-session.ts:3815-3861, rpc-mode.ts:345-347), and RPC mode reads no input inside that chain.
+// pig additive (D19): a tui.start() over ui.terminal leaves the keys PiG kept during the handoff for after its reply (terminal_handoff.go).
 func settlesCaller(method string) bool {
-	return method == "reload"
+	return method == "reload" || method == "ui.terminal"
 }
 
 // publishesStateBeforeResult reports whether the host sends the caller its state before the result of method. Pi's Session writes are
@@ -703,7 +705,12 @@ func (h *Host) replyToCall(me *managedExt, conn *Conn, callID string, call *Call
 	if result == nil {
 		return
 	}
-	sendErr := conn.Send(&Envelope{Type: MsgCallResult, ID: callID, CallResult: result})
+	send := conn.Send
+	if call.Method == "ui.terminal" {
+		// Send only queues, and what follows a ui.terminal reply (settlesCaller) must not begin before the reply is written.
+		send = func(env *Envelope) error { return conn.sendAndWait(context.WithoutCancel(callCtx), env) }
+	}
+	sendErr := send(&Envelope{Type: MsgCallResult, ID: callID, CallResult: result})
 	if tooLarge, ok := errors.AsType[*FrameTooLargeError](sendErr); ok {
 		// No compliant extension can read a frame above MaxFrameSize; return a
 		// small error result instead of writing an undeliverable frame that
