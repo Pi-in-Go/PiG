@@ -1,0 +1,2 @@
+### Fixed
+- CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-<short-sha>`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases. <!-- fix: cfb02dbce19f78700ac79bf18df540e09bdb9665 --> <!-- cause: deleting and recreating a rolling nightly tag violates GitHub Immutable Releases once that tag has been published --> <!-- tests: TestNightlyReleaseWorkflowSafety -->

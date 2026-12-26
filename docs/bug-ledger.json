@@ -58114,6 +58114,28 @@
       ]
     },
     {
+      "id": "BF-cfb02db",
+      "title": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique…",
+      "symptom": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "rootCause": "deleting and recreating a rolling nightly tag violates GitHub Immutable Releases once that tag has been published",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong output or ordering",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "CI: `.github/workflows/nightly-release.yml` now publishes each nightly binary pre-release under its unique `BUILD_ID` tag (`nightly-YYYYMMDD-\u003cshort-sha\u003e`) instead of deleting and recreating a mutable `nightly` tag, fixing HTTP 422 failures under GitHub Immutable Releases.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cfb02dbce1",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "test/ci-images/nightly_release_test.go::TestNightlyReleaseWorkflowSafety"
+      ]
+    },
+    {
       "id": "BF-cfe05f8",
       "title": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as…",
       "symptom": "A `message_end` handler that returns a system message with missing or null content now keeps that content, as Pi does, instead of getting an empty string.",
