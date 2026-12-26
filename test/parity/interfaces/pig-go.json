@@ -288983,6 +288983,17 @@
       "shapeHash": "sha256:859eb12f14eea4f7eadbd01c84167f7e4cd87e13f2fe3399aa3cdbaf8d80e44d"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.writeForExtension",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "InteractiveMode.writeForExtension",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(data string)"
+      },
+      "shapeHash": "sha256:859eb12f14eea4f7eadbd01c84167f7e4cd87e13f2fe3399aa3cdbaf8d80e44d"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#InteractiveMode.writeOutsideStop",
       "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
       "name": "InteractiveMode.writeOutsideStop",
@@ -419683,17 +419694,6 @@
         "type": "untyped int"
       },
       "shapeHash": "sha256:e464e6de3ad35418f6e6dfe34abdf0de696ea4b2b49704e3c41e4184b74f805f"
-    },
-    {
-      "id": "go:github.com/Pi-in-Go/PiG/tui#minDuration",
-      "package": "github.com/Pi-in-Go/PiG/tui",
-      "name": "minDuration",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(a time.Duration, b time.Duration) time.Duration"
-      },
-      "shapeHash": "sha256:02c0d0255493c99683086da1a7047d10dc6931ec4192d5343bf20815fc750c4b"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#minRenderInterval",
