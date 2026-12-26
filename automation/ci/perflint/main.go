@@ -32,7 +32,7 @@ import (
 
 func main() {
 	root := flag.String("root", ".", "repository root")
-	baselinePath := flag.String("baseline", "", "baseline file (default <root>/automation/ci/perflint/baseline.toml)")
+	baselinePath := flag.String("baseline", "", "baseline file (default <root>/automation/ci/perflint/baseline/baseline.toml)")
 	report := flag.Bool("report", false, "print every finding with file:line; do not compare with the baseline")
 	printBaseline := flag.Bool("print", false, "print every finding as a baseline entry")
 	flag.Parse()
@@ -46,7 +46,7 @@ func main() {
 		os.Exit(2)
 	}
 	if *baselinePath == "" {
-		*baselinePath = filepath.Join(abs, "automation", "ci", "perflint", "baseline.toml")
+		*baselinePath = filepath.Join(abs, "automation", "ci", "perflint", "baseline", "baseline.toml")
 	}
 	os.Exit(run(abs, *baselinePath, patterns, *report, *printBaseline))
 }
