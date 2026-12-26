@@ -58,9 +58,8 @@ class ImpactToolchainsTests(unittest.TestCase):
             MOD.compute_requirements(repo, ["./automation/ci/divsplit"], mod_path, pkgs),
             {"rust": False, "sbcl": False, "oracle": False, "native": False},
         )
-        conf = MOD.compute_requirements(repo, ["./test/extension-conformance"], mod_path, pkgs)
-        self.assertTrue(conf["rust"])
-        self.assertTrue(conf["sbcl"])
+        for pkg in ("./coding/cli", "./test/extension-conformance"):
+            self.assertEqual(MOD.compute_requirements(repo, [pkg], mod_path, pkgs), MOD.all_true())
         nat = MOD.compute_requirements(repo, ["./internal/nativeplatform"], mod_path, pkgs)
         self.assertTrue(nat["native"])
         tui = MOD.compute_requirements(repo, ["./tui"], mod_path, pkgs)
