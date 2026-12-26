@@ -3,6 +3,7 @@ use crate::{Extension, report_load_failure};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -14,11 +15,13 @@ struct Host {
 
 impl Host {
     fn parked() -> Self {
+        static NEXT_SOCKET: AtomicU64 = AtomicU64::new(0);
+        let seq = NEXT_SOCKET.fetch_add(1, Ordering::Relaxed);
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = std::env::temp_dir().join(format!("pig-cell-{unique}.sock"));
+        let path = std::env::temp_dir().join(format!("pig-cell-{unique:x}-{seq}.sock"));
         let listener = UnixListener::bind(&path).unwrap();
         let path = path.to_str().unwrap().to_owned();
         report_load_failure(&format!("pig-cell:1:1:{path}")).unwrap();

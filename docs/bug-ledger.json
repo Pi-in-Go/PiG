@@ -64324,6 +64324,28 @@
       "tests": []
     },
     {
+      "id": "BF-de9f86c",
+      "title": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer…",
+      "symptom": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "rootCause": "Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Python SDK packed cells: idle members now wake waiters when entering the serve loop and flush finalizer frames queued during load before reading, preventing missed early heartbeats and dropped startup finalizers.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "de9f86cc60",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "extensions/sdk-py/tests/test_packed_cell.py"
+      ]
+    },
+    {
       "id": "BF-deadeb8",
       "title": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch…",
       "symptom": "A prompt in a long session no longer costs time in proportion to the session's history: the current branch and its context are cached instead of rebuilt from the whole path several times per prompt (630 ms to 50 ms per prompt at 50,000 entries).",
@@ -68131,6 +68153,25 @@
         "durable/tools/read_structured_output_test.go::TestReadReturnsAnImageBlockAsStructuredOutput",
         "durable/tools/read_structured_output_test.go::TestReadReturnsTheShownTextAsStructuredOutput"
       ]
+    },
+    {
+      "id": "BF-ed9ea20",
+      "title": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "symptom": "fix(sdk-rs): clear packed-cell inbox before sending EOF on close",
+      "rootCause": "Member::close detached the route and wrote the EOF frame before clearing inbox.frames, allowing a peer woken by EOF to read buffered frames under load.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "ed9ea2097f",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-eda66dd",

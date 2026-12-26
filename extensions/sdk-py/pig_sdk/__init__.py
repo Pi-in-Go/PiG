@@ -6065,7 +6065,8 @@ class Extension:
             self._session_mirror.apply_update(initial_session)
         self._run_loaded()
         if isinstance(self._sock, _cell.Member):
-            self._sock.serving = True
+            self._sock.start_serving()
+        self._flush_finalizer_frames()
         while True:
             try:
                 env = self._read()
