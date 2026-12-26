@@ -1939,20 +1939,31 @@ func (p *openAIResponsesProvider) Stream(ctx context.Context, transcript Transcr
 	requestContext, abort := context.WithCancel(httpReq.Context())
 	builder.abort = abort
 	httpReq = httpReq.WithContext(requestContext)
+	var preResp *http.Response
+	var releaseRequest context.CancelFunc
 	if opts.AwaitResponse {
-		resp, releaseRequest, err := p.openStreamResponse(ctx, httpReq, opts) //nolint:bodyclose // closed by consumeStreamResponse
+		var responseModel *Model
+		var err error
+		preResp, releaseRequest, responseModel, err = p.sendStreamRequest(ctx, httpReq, opts) //nolint:bodyclose // closed by streamResponse
 		if err != nil {
 			abort()
 			return nil, err
 		}
-		//portlint:allow asyncorder AwaitResponse already settled response headers and OnResponse synchronously; the stream owns this goroutine to consume the response body as a continuation turn
-		go builder.runResponse(func() error {
-			return p.consumeStreamResponse(ctx, resp, releaseRequest, opts, builder, grammarProps, true)
-		})
-		return builder.stream, nil
+		if !p.cfg.Codex && responseModel != nil {
+			if obsErr := observeProviderResponse(ctx, opts, preResp, responseModel); obsErr != nil {
+				_ = preResp.Body.Close()
+				if releaseRequest != nil {
+					releaseRequest()
+				}
+				abort()
+				return nil, obsErr
+			}
+		}
 	}
 	//portlint:allow asyncorder Pi's stream() starts a detached async IIFE and returns the stream (openai-responses.ts:164, :272); the stream owns this goroutine, which sends the request and runs the body pipeline as a turn of the stream's continuation executor (responseTurn in streamResponse), the ordering point with the consumer; coding's TestRPC33ObservationMatrix holds every observation of an immediate, delayed or held consumer of this API to Pi's, TestAzureResponsesTickOrder the ticks of the Azure rows
-	go builder.runResponse(func() error { return p.streamResponse(ctx, httpReq, opts, builder, grammarProps) })
+	go builder.runResponse(func() error {
+		return p.streamResponse(ctx, httpReq, preResp, releaseRequest, opts, builder, grammarProps)
+	})
 	return builder.stream, nil
 }
 
@@ -1965,11 +1976,7 @@ func (p *openAIResponsesProvider) sendStreamRequest(ctx context.Context, httpReq
 		resp, releaseRequest, err := p.doCodexSSERequest(httpReq, opts)
 		return resp, releaseRequest, responseModel, err
 	}
-	if onResp := opts.OnResponse; onResp != nil {
-		httpReq = httpReq.WithContext(withRetryErrorResponse(httpReq.Context(), func(r *http.Response) error {
-			return onResp(ctx, ProviderResponse{Status: r.StatusCode, Headers: headersToRecord(r.Header), WillRetry: true}, responseModel)
-		}))
-	}
+	httpReq = withRetryOnResponse(ctx, httpReq, opts, responseModel)
 	resp, err := providerHTTPClient(p.client, opts.Fetch).Do(httpReq)
 	if err != nil {
 		return nil, nil, responseModel, openAIRequestError(ctx, err, "openai-responses: request")
@@ -1977,35 +1984,15 @@ func (p *openAIResponsesProvider) sendStreamRequest(ctx context.Context, httpReq
 	return resp, nil, responseModel, nil
 }
 
-func (p *openAIResponsesProvider) openStreamResponse(ctx context.Context, httpReq *http.Request, opts StreamOptions) (*http.Response, context.CancelFunc, error) {
-	resp, releaseRequest, responseModel, err := p.sendStreamRequest(ctx, httpReq, opts)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !p.cfg.Codex && responseModel != nil {
-		if obsErr := observeProviderResponse(ctx, opts, resp, responseModel); obsErr != nil {
-			_ = resp.Body.Close()
-			if releaseRequest != nil {
-				releaseRequest()
-			}
-			return nil, nil, obsErr
-		}
-	}
-	return resp, releaseRequest, nil
-}
-
-func (p *openAIResponsesProvider) streamResponse(ctx context.Context, httpReq *http.Request, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string) error {
-	resp, releaseRequest, _, err := p.sendStreamRequest(ctx, httpReq, opts) //nolint:bodyclose // closed by consumeStreamResponse
-	if err != nil {
-		return err
-	}
-	return p.consumeStreamResponse(ctx, resp, releaseRequest, opts, builder, grammarProps, false)
-}
-
-func (p *openAIResponsesProvider) consumeStreamResponse(ctx context.Context, resp *http.Response, releaseRequest context.CancelFunc, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string, alreadyObserved bool) error {
+func (p *openAIResponsesProvider) streamResponse(ctx context.Context, httpReq *http.Request, resp *http.Response, releaseRequest context.CancelFunc, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string) error {
+	alreadyObserved := resp != nil
 	var responseModel *Model
-	if !alreadyObserved && opts.OnResponse != nil {
-		responseModel = &Model{ID: p.cfg.Model, ProviderMeta: ProviderMetadata{ProviderID: p.cfg.ProviderID, API: p.api()}}
+	if !alreadyObserved {
+		var err error
+		resp, releaseRequest, responseModel, err = p.sendStreamRequest(ctx, httpReq, opts)
+		if err != nil {
+			return err
+		}
 	}
 	closeBody := sync.OnceFunc(func() {
 		_ = resp.Body.Close()

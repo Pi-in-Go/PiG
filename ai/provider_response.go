@@ -34,3 +34,12 @@ func observeProviderResponseAttempt(ctx context.Context, opts StreamOptions, res
 	}
 	return opts.OnResponse(ctx, ProviderResponse{Status: response.StatusCode, Headers: headersToRecord(response.Header), WillRetry: willRetry}, model)
 }
+
+func withRetryOnResponse(ctx context.Context, req *http.Request, opts StreamOptions, model *Model) *http.Request {
+	if onResp := opts.OnResponse; onResp != nil {
+		return req.WithContext(withRetryErrorResponse(req.Context(), func(r *http.Response) error {
+			return onResp(ctx, ProviderResponse{Status: r.StatusCode, Headers: headersToRecord(r.Header), WillRetry: true}, model)
+		}))
+	}
+	return req
+}

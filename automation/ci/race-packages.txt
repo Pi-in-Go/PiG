@@ -149,7 +149,7 @@ shared  ./durable/storage/jsonl
 shared  ./durable/storage/sqlite
 shared  ./durable/tools
 shared  ./examples/chord-todo
-shared  ./examples/extensions/plan-mode
+shared  ./examples/extensions
 shared  ./internal/atomicfile
 shared  ./internal/bodyreadhook/readbarrier
 shared  ./internal/boundarywire

@@ -1936,62 +1936,52 @@ func (p *openAIProvider) Stream(ctx context.Context, transcript TranscriptContex
 	requestContext, abort := context.WithCancel(httpReq.Context())
 	builder.abort = abort
 	httpReq = httpReq.WithContext(requestContext)
+	var preResp *http.Response
 	if opts.AwaitResponse {
-		resp, err := p.openResponse(ctx, httpReq, opts) //nolint:bodyclose // closed by consumeResponse
+		var responseModel *Model
+		var err error
+		preResp, responseModel, err = p.sendStreamRequest(ctx, httpReq, opts) //nolint:bodyclose // closed by streamResponse
 		if err != nil {
 			abort()
 			return nil, err
 		}
-		//portlint:allow asyncorder AwaitResponse already settled response headers and OnResponse synchronously; the stream owns this goroutine to consume the response body as a continuation turn
-		go builder.runResponse(func() error { return p.consumeResponse(ctx, resp, opts, builder, grammarProps, true) })
-		return builder.stream, nil
+		if responseModel != nil {
+			if obsErr := observeProviderResponse(ctx, opts, preResp, responseModel); obsErr != nil {
+				_ = preResp.Body.Close()
+				abort()
+				return nil, obsErr
+			}
+		}
 	}
 	//portlint:allow asyncorder Pi's stream() starts a detached async IIFE and returns the stream (openai-completions.ts:320, :717); the stream owns this goroutine, which sends the request and runs the body pipeline as a turn of the stream's continuation executor (responseTurn in streamResponse), the ordering point with the consumer; coding's TestRPC33ObservationMatrix holds every observation of an immediate, delayed or held consumer of this API to Pi's
-	go builder.runResponse(func() error { return p.streamResponse(ctx, httpReq, opts, builder, grammarProps) })
+	go builder.runResponse(func() error { return p.streamResponse(ctx, httpReq, preResp, opts, builder, grammarProps) })
 	return builder.stream, nil
 }
 
-func (p *openAIProvider) prepareOnResponse(ctx context.Context, request *http.Request, opts StreamOptions) (*http.Request, *Model) {
-	if onResp := opts.OnResponse; onResp != nil {
-		responseModel := &Model{ID: p.cfg.Model, ProviderMeta: ProviderMetadata{ProviderID: p.cfg.ProviderID, API: APIOpenAICompletions}}
-		request = request.WithContext(withRetryErrorResponse(request.Context(), func(r *http.Response) error {
-			return onResp(ctx, ProviderResponse{Status: r.StatusCode, Headers: headersToRecord(r.Header), WillRetry: true}, responseModel)
-		}))
-		return request, responseModel
+func (p *openAIProvider) sendStreamRequest(ctx context.Context, request *http.Request, opts StreamOptions) (*http.Response, *Model, error) {
+	var responseModel *Model
+	if opts.OnResponse != nil {
+		responseModel = &Model{ID: p.cfg.Model, ProviderMeta: ProviderMetadata{ProviderID: p.cfg.ProviderID, API: APIOpenAICompletions}}
+		request = withRetryOnResponse(ctx, request, opts, responseModel)
 	}
-	return request, nil
-}
-
-func (p *openAIProvider) openResponse(ctx context.Context, request *http.Request, opts StreamOptions) (*http.Response, error) {
-	request, responseModel := p.prepareOnResponse(ctx, request, opts)
 	resp, err := providerHTTPClient(p.client, opts.Fetch).Do(request)
 	if err != nil {
-		return nil, openAIRequestError(ctx, err, "openai: request")
+		return nil, responseModel, openAIRequestError(ctx, err, "openai: request")
 	}
-	if responseModel != nil {
-		if obsErr := observeProviderResponse(ctx, opts, resp, responseModel); obsErr != nil {
-			_ = resp.Body.Close()
-			return nil, obsErr
+	return resp, responseModel, nil
+}
+
+func (p *openAIProvider) streamResponse(ctx context.Context, request *http.Request, resp *http.Response, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string) error {
+	alreadyObserved := resp != nil
+	var responseModel *Model
+	if !alreadyObserved {
+		var err error
+		resp, responseModel, err = p.sendStreamRequest(ctx, request, opts)
+		if err != nil {
+			return err
 		}
 	}
-	return resp, nil
-}
-
-func (p *openAIProvider) streamResponse(ctx context.Context, request *http.Request, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string) error {
-	request, _ = p.prepareOnResponse(ctx, request, opts)
-	resp, err := providerHTTPClient(p.client, opts.Fetch).Do(request) //nolint:bodyclose // closed by consumeResponse
-	if err != nil {
-		return openAIRequestError(ctx, err, "openai: request")
-	}
-	return p.consumeResponse(ctx, resp, opts, builder, grammarProps, false)
-}
-
-func (p *openAIProvider) consumeResponse(ctx context.Context, resp *http.Response, opts StreamOptions, builder *assistantStreamBuilder, grammarProps map[string]string, alreadyObserved bool) error {
 	defer func() { _ = resp.Body.Close() }()
-	var responseModel *Model
-	if !alreadyObserved && opts.OnResponse != nil {
-		responseModel = &Model{ID: p.cfg.Model, ProviderMeta: ProviderMetadata{ProviderID: p.cfg.ProviderID, API: APIOpenAICompletions}}
-	}
 	_, builder.managed = resp.Body.(*observedResponseBody)
 	return builder.responseTurn(func() error {
 		if resp.StatusCode != http.StatusOK {

@@ -264,7 +264,20 @@ var errProviderRequestAborted = errors.New("Request aborted")
 // ProviderRequestError, the backoff sleep is interruptible by ctx, and a provider-requested delay above MaxRetryDelayMs
 // fails at once. A failure that is not a ProviderRequestError, or whose status is in NoRetryStatuses, is returned as is.
 func RetryProviderRequest[T any](ctx context.Context, request func() (T, error), options ProviderRetryOptions) (T, error) {
-	var zero T
+	var result T
+	err := retryProviderRequest(ctx, func() error {
+		var err error
+		result, err = request()
+		return err
+	}, options)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return result, nil
+}
+
+func retryProviderRequest(ctx context.Context, request func() error, options ProviderRetryOptions) error {
 	maxRetries := 0
 	if options.MaxRetries != nil {
 		maxRetries = *options.MaxRetries
@@ -275,12 +288,12 @@ func RetryProviderRequest[T any](ctx context.Context, request func() (T, error),
 	}
 	retriesRemaining := maxRetries
 	for {
-		value, err := request()
+		err := request()
 		if err == nil {
-			return value, nil
+			return nil
 		}
 		if ctx.Err() != nil {
-			return zero, errProviderRequestAborted
+			return errProviderRequestAborted
 		}
 		failure, ok := errors.AsType[ProviderRequestError](err)
 		status, headers := 0, http.Header(nil)
@@ -300,20 +313,20 @@ func RetryProviderRequest[T any](ctx context.Context, request func() (T, error),
 				headerRecord = headersToRecord(headers)
 			}
 			if cbErr := options.OnErrorResponse(ProviderResponse{Status: status, Headers: headerRecord, WillRetry: willRetry}); cbErr != nil {
-				return zero, cbErr
+				return cbErr
 			}
 		}
 		if !willRetry {
-			return zero, err
+			return err
 		}
 		retryIndex := maxRetries - retriesRemaining
 		retriesRemaining--
 		delay, delayErr := providerRetryDelay(headers, retryIndex, maxRetryDelayMs, failure.Error())
 		if delayErr != nil {
-			return zero, delayErr
+			return delayErr
 		}
 		if abortableSleep(ctx, delay) != nil {
-			return zero, errProviderRequestAborted
+			return errProviderRequestAborted
 		}
 	}
 }
