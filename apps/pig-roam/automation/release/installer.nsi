@@ -26,7 +26,7 @@ UninstPage instfiles
     GetTempFileName $0 "$INSTDIR"
     Delete "$0"
     ClearErrors
-    Rename "$INSTDIR\${name}" "$0.old"
+    Rename "$INSTDIR\${name}" "$0.${name}.old"
     ${If} ${Errors}
       ${If} $1 != ""
         Delete "$INSTDIR\pig-roam-cli.exe"
@@ -35,7 +35,7 @@ UninstPage instfiles
       SetErrorLevel 3
       Abort "Could not back up ${name}"
     ${EndIf}
-    StrCpy ${outVar} "$0.old"
+    StrCpy ${outVar} "$0.${name}.old"
   ${EndIf}
 !macroend
 
