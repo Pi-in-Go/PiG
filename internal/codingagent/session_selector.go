@@ -800,7 +800,12 @@ func filterAndSortSessionsWith(sessions []SessionInfo, query string, sortMode se
 		}
 		return out
 	}
-	slices.SortStableFunc(matches, func(a, b scored) int {
+	// Pointers are sorted, as in the session listing.
+	ranked := make([]*scored, len(matches))
+	for i := range matches {
+		ranked[i] = &matches[i]
+	}
+	slices.SortStableFunc(ranked, func(a, b *scored) int {
 		if a.Score < b.Score {
 			return -1
 		}
@@ -809,8 +814,8 @@ func filterAndSortSessionsWith(sessions []SessionInfo, query string, sortMode se
 		}
 		return cmp.Compare(b.Session.Modified.UnixMilli(), a.Session.Modified.UnixMilli())
 	})
-	out := make([]SessionInfo, len(matches))
-	for i, m := range matches {
+	out := make([]SessionInfo, len(ranked))
+	for i, m := range ranked {
 		out[i] = m.Session
 	}
 	return out

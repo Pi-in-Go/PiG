@@ -14,6 +14,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/internal/toolcatalog"
 )
 
@@ -259,7 +260,7 @@ func CodemodeSection(catalog DiscoveryCatalog, budget int, inline map[string]boo
 		return "", false
 	}
 	namespaces := slices.Clone(catalog.Namespaces)
-	slices.SortStableFunc(namespaces, func(a, b DiscoveryNamespace) int { //perf:ok small namespace list sorted once per prompt section
+	sortx.Stable(namespaces, func(a, b DiscoveryNamespace) int { // small namespace list sorted once per prompt section
 		return localecompare.Compare(a.Name, b.Name)
 	})
 	var ungrouped []sectionEntry
@@ -403,7 +404,7 @@ func selectDiscoveryDeclarations(groups [][]sectionEntry, budget int) map[string
 			continue
 		}
 		q := slices.Clone(entries)
-		slices.SortStableFunc(q, func(a, b sectionEntry) int { //perf:ok small per-namespace tool list sorted once per prompt section
+		sortx.Stable(q, func(a, b sectionEntry) int { // small per-namespace tool list sorted once per prompt section
 			return a.cost - b.cost
 		})
 		queues = append(queues, q)

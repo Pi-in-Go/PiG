@@ -486,19 +486,20 @@ func (p *CombinedProvider) fdFileSuggestionsCtx(ctx context.Context, rawQuery st
 		fdSearchEntry
 		score int
 	}
-	scoredEntries := make([]scoredEntry, 0, len(entries))
+	// Pointers are sorted: their sort is linked already, one over scoredEntry values is another 9 KB of the binary.
+	ranked := make([]*scoredEntry, 0, len(entries))
 	for _, entry := range entries {
 		score := 1
 		if fdQuery != "" {
 			score = scoreEntry(entry.path, fdQuery, entry.isDirectory)
 		}
 		if score > 0 {
-			scoredEntries = append(scoredEntries, scoredEntry{fdSearchEntry: entry, score: score})
+			ranked = append(ranked, &scoredEntry{fdSearchEntry: entry, score: score})
 		}
 	}
 
 	pathCollator := localecompare.NewCollator()
-	slices.SortFunc(scoredEntries, func(a, b scoredEntry) int {
+	slices.SortFunc(ranked, func(a, b *scoredEntry) int {
 		if a.score != b.score {
 			return b.score - a.score
 		}
@@ -510,12 +511,12 @@ func (p *CombinedProvider) fdFileSuggestionsCtx(ctx context.Context, rawQuery st
 		}
 		return pathCollator.CompareString(a.path, b.path)
 	})
-	if len(scoredEntries) > 20 {
-		scoredEntries = scoredEntries[:20]
+	if len(ranked) > 20 {
+		ranked = ranked[:20]
 	}
 
-	items := make([]AutocompleteItem, 0, len(scoredEntries))
-	for _, entry := range scoredEntries {
+	items := make([]AutocompleteItem, 0, len(ranked))
+	for _, entry := range ranked {
 		pathWithoutSlash := entry.path
 		if entry.isDirectory {
 			pathWithoutSlash = strings.TrimSuffix(pathWithoutSlash, "/")

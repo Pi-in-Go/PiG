@@ -2204,14 +2204,6 @@ count = 1
 class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
 
 [[hit]]
-file = "coding/mcpext/manager.go"
-func = "Extension.serversMenu"
-pattern = "sort-instance"
-detail = "slices.SortStableFunc"
-count = 1
-class = "hot-kept:string or pointer element: the shape is already linked by the SDK copies, so package slices adds no code"
-
-[[hit]]
 file = "coding/mcpext/runtime.go"
 func = "Connection.open"
 pattern = "timer-per-call"
