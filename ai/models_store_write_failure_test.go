@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // A models-store write that fails once it has begun (a full disk, a size limit, a kill) must leave the store as it was: the catalog every provider cached is in that one file. The in-place write truncated
@@ -37,10 +39,11 @@ func TestModelsStoreWriteThatFailsKeepsTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1")
-	cmd.Env = []string{"MODELS_STORE_TEST_ROLE=limited-write", "MODELS_STORE_TEST_PATH=" + path, "HOME=" + dir, "PATH=" + os.Getenv("PATH")}
+	cmd.Env = append(testenv.ChildHomeEnv(t, dir), "MODELS_STORE_TEST_ROLE=limited-write", "MODELS_STORE_TEST_PATH="+path, "PATH="+os.Getenv("PATH"))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("child: %v\n%s", err, out)
 	}
+	testenv.RequireNoGoTelemetryActivity(t, dir)
 	after, err := os.ReadFile(path)
 	if err != nil || !bytes.Equal(after, before) {
 		t.Fatalf("the store after the failed write = %q (%v); want it as it was: %q", after, err, before)
