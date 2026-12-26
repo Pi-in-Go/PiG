@@ -4,7 +4,7 @@
 # Base images are pinned by digest of the tag written beside it (the multi-platform index), so a rebuilt tag cannot change
 # the evaluator. Dependabot's docker ecosystem refreshes each digest; the Go release in the tag is .go-version
 # (make compliance rejects any other), so a Go release moves with that pin, not with a digest refresh.
-FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS builder
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS builder
 WORKDIR /src
 # Build against the repository mount; only the staged binaries persist.
 RUN --mount=type=bind,source=.,target=/src,rw \
@@ -14,7 +14,7 @@ RUN --mount=type=bind,source=.,target=/src,rw \
     && CGO_ENABLED=0 go build -o /opt/pig-evals/pig-eval-extension ./cmd/pig-eval-extension \
     && CGO_ENABLED=0 go build -o /opt/pig-evals/pig-evals ./cmd/pig-evals
 
-FROM debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3 AS evaluator
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS evaluator
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tmux coreutils \
     && rm -rf /var/lib/apt/lists/*
