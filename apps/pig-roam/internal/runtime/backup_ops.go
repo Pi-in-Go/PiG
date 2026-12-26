@@ -221,12 +221,70 @@ func (r *Runtime) ImportBackup(ctx context.Context, data []byte) (BackupImportRe
 		}
 	}
 
+	r.mu.Lock()
+	chordApp := r.chordApp
+	chordActive := r.chordActive
+	dataDir := r.dataDir
+	r.mu.Unlock()
+
+	if len(bundle.ChordArchives) > 0 && (!chordActive || chordApp == nil) {
+		return BackupImportResult{}, errors.New("chord plugin runtime is not active: cannot import chord archives")
+	}
+
 	importedKeys := []string{}
+
+	providersPath := ""
+	var prevProviders []byte
+	var hadPrevProviders bool
+	providersModified := false
+	committed := false
+	if bundle.Providers != nil && strings.TrimSpace(dataDir) != "" {
+		providersPath = filepath.Join(dataDir, providersConfigFileName)
+		rawPrev, readErr := os.ReadFile(providersPath)
+		if readErr == nil {
+			prevProviders = rawPrev
+			hadPrevProviders = true
+		} else if !errors.Is(readErr, os.ErrNotExist) {
+			return BackupImportResult{}, fmt.Errorf("snapshot providers config: %w", readErr)
+		}
+	}
+	defer func() {
+		if committed || !providersModified || providersPath == "" {
+			return
+		}
+		if !hadPrevProviders {
+			_ = os.Remove(providersPath)
+			return
+		}
+		tmp, tmpErr := os.CreateTemp(filepath.Dir(providersPath), ".providers-restore-*.tmp")
+		if tmpErr != nil {
+			return
+		}
+		tmpPath := tmp.Name()
+		if _, err := tmp.Write(prevProviders); err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmpPath)
+			return
+		}
+		if err := tmp.Chmod(0o600); err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmpPath)
+			return
+		}
+		if err := tmp.Close(); err != nil {
+			_ = os.Remove(tmpPath)
+			return
+		}
+		if err := os.Rename(tmpPath, providersPath); err != nil {
+			_ = os.Remove(tmpPath)
+		}
+	}()
 
 	if bundle.Providers != nil {
 		if _, err := r.UpdateProvidersConfig(*bundle.Providers); err != nil {
 			return BackupImportResult{}, fmt.Errorf("import providers config: %w", err)
 		}
+		providersModified = true
 		importedKeys = append(importedKeys, "providers")
 	}
 
@@ -242,12 +300,7 @@ func (r *Runtime) ImportBackup(ctx context.Context, data []byte) (BackupImportRe
 		}
 	}
 
-	r.mu.Lock()
-	chordApp := r.chordApp
-	chordActive := r.chordActive
-	r.mu.Unlock()
-
-	if chordActive && chordApp != nil && len(bundle.ChordArchives) > 0 {
+	if len(bundle.ChordArchives) > 0 {
 		tmpDir, err := os.MkdirTemp("", "pig-roam-backup-import-*")
 		if err != nil {
 			return BackupImportResult{}, fmt.Errorf("create import temp dir: %w", err)
@@ -269,6 +322,7 @@ func (r *Runtime) ImportBackup(ctx context.Context, data []byte) (BackupImportRe
 		}
 	}
 
+	committed = true
 	res.OK, res.ImportedKeys = true, importedKeys
 	return res, nil
 }

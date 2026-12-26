@@ -198,7 +198,11 @@ func RunWorkerProcess(args []string) int {
 		},
 		WorkerKinds: []*contracts.HostKind{SessionHostKind},
 		OnError: func(err any) {
-			fmt.Fprintf(os.Stderr, "pig-roam worker error: %v\n", err)
+			if appErr, ok := err.(chordapp.AppError); ok {
+				fmt.Fprintf(os.Stderr, "pig-roam worker error: %s\n", chordErrorText(appErr))
+				return
+			}
+			fmt.Fprintf(os.Stderr, "pig-roam worker error: %s\n", chordErrorText(chordapp.AppError{Kind: chordapp.AppErrorHost, Error: err}))
 		},
 	})
 	return 0

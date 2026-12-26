@@ -17,6 +17,8 @@ updates:
       - /piglets/porter/extensions/pig-porter
       - /piglets/standard
       - /examples/extensions/go-factory
+      - /apps/pig-roam
+      - /apps/pig-roam/cmd/pig-roam-desktop
     schedule:
       interval: monthly
     cooldown:

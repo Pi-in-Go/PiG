@@ -150,8 +150,23 @@ add_to_menu() {
   if [ "$update" = 1 ] && [ ! -f "$data/applications/pig-roam.desktop" ]; then return 0; fi
   mkdir -p "$data/applications" "$data/icons/hicolor/512x512/apps"
   cp "$icon" "$data/icons/hicolor/512x512/apps/pig-roam.png"
-  awk -v program="$bin_dir/pig-roam" '
-    /^Exec=/ { rest = $0; sub(/^Exec=("[^"]*"|[^ ]*)/, "", rest); print "Exec=\"" program "\"" rest; next }
+  PIG_ROAM_DESKTOP_EXEC="$bin_dir/pig-roam" awk '
+    function desktop_quote(s,    i, c, out) {
+      out = "\""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\" || c == "\"" || c == "$" || c == "`") out = out "\\" c
+        else if (c == "%") out = out "%%"
+        else out = out c
+      }
+      return out "\""
+    }
+    /^Exec=/ {
+      rest = $0
+      sub(/^Exec=("([^"\\]|\\.)*"|[^ ]*)/, "", rest)
+      print "Exec=" desktop_quote(ENVIRON["PIG_ROAM_DESKTOP_EXEC"]) rest
+      next
+    }
     /^TryExec=/ { next }
     { print }
   ' "$entry" >"$data/applications/pig-roam.desktop"
@@ -205,14 +220,122 @@ detect_platform() {
   echo "${os}-${arch}"
 }
 
-# newest_version LIST prints the newest PiG Roam release, and a pre-release only when there is no other. The repository also
-# holds PiG's own releases, whose tags do not begin with apps/pig-roam/. GitHub lists the newest first and hides drafts.
+# newest_version LIST prints the newest PiG Roam release by semver, ignoring drafts and nested/body text,
+# and returning a pre-release only when no stable release is present.
 newest_version() {
-  tr ',' '\n' <"$1" | sed -n 's|.*"tag_name"[[:space:]]*:[[:space:]]*"apps/pig-roam/v\([^"]*\)".*|\1|p' | awk '
-    !/-/ && !stable { stable = $0 }
-    !any { any = $0 }
-    END { if (stable) print stable; else if (any) print any }
-  '
+  awk '
+    function cmp_semver(a, b,    pa, pb, ca, cb, pre_a, pre_b, ia, ib, na, nb, k, n, anum, bnum, d) {
+      sub(/\+.*$/, "", a)
+      sub(/\+.*$/, "", b)
+      ia = index(a, "-")
+      if (ia > 0) { pre_a = substr(a, ia + 1); a = substr(a, 1, ia - 1) } else { pre_a = "" }
+      ib = index(b, "-")
+      if (ib > 0) { pre_b = substr(b, ib + 1); b = substr(b, 1, ib - 1) } else { pre_b = "" }
+      split(a, ca, ".")
+      split(b, cb, ".")
+      for (k = 1; k <= 3; k++) {
+        d = (0 + ca[k]) - (0 + cb[k])
+        if (d != 0) return (d > 0) ? 1 : -1
+      }
+      if (pre_a == "" && pre_b == "") return 0
+      if (pre_a == "") return 1
+      if (pre_b == "") return -1
+      na = split(pre_a, pa, ".")
+      nb = split(pre_b, pb, ".")
+      n = (na < nb) ? na : nb
+      for (k = 1; k <= n; k++) {
+        anum = (pa[k] ~ /^[0-9]+$/)
+        bnum = (pb[k] ~ /^[0-9]+$/)
+        if (anum && bnum) {
+          d = (0 + pa[k]) - (0 + pb[k])
+          if (d != 0) return (d > 0) ? 1 : -1
+        } else if (anum != bnum) {
+          return anum ? -1 : 1
+        } else if (pa[k] != pb[k]) {
+          return (pa[k] > pb[k]) ? 1 : -1
+        }
+      }
+      if (na != nb) return (na > nb) ? 1 : -1
+      return 0
+    }
+    function valid_semver(v) {
+      return v ~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/
+    }
+    { text = text $0 "\n" }
+    END {
+      n = length(text)
+      brace = 0; bracket = 0; tag = ""; draft = 0; last_key = ""; expect_val = 0
+      best_stable = ""; best_any = ""
+      for (i = 1; i <= n; i++) {
+        c = substr(text, i, 1)
+        if (c == "\"") {
+          s = ""
+          i++
+          while (i <= n) {
+            ch = substr(text, i, 1)
+            if (ch == "\\") {
+              i++
+              if (i <= n) {
+                esc = substr(text, i, 1)
+                if (esc == "\"" || esc == "\\" || esc == "/") s = s esc
+                else s = s "\\" esc
+              }
+            } else if (ch == "\"") {
+              break
+            } else {
+              s = s ch
+            }
+            i++
+          }
+          if (brace == 1 && bracket == 1) {
+            j = i + 1
+            while (j <= n && substr(text, j, 1) ~ /[ \t\r\n]/) j++
+            if (j <= n && substr(text, j, 1) == ":") {
+              last_key = s; expect_val = 1
+            } else if (expect_val) {
+              if (last_key == "tag_name" && substr(s, 1, 15) == "apps/pig-roam/v") {
+                tag = substr(s, 16)
+              }
+              last_key = ""; expect_val = 0
+            }
+          }
+        } else if (c == "{") {
+          brace++
+          if (brace == 1 && bracket == 1) {
+            tag = ""; draft = 0; last_key = ""; expect_val = 0
+          } else if (brace == 2 && bracket == 1) {
+            last_key = ""; expect_val = 0
+          }
+        } else if (c == "}") {
+          if (brace == 1 && bracket == 1) {
+            if (!draft && tag != "" && valid_semver(tag)) {
+              if (index(tag, "-") == 0) {
+                if (best_stable == "" || cmp_semver(tag, best_stable) > 0) best_stable = tag
+              }
+              if (best_any == "" || cmp_semver(tag, best_any) > 0) best_any = tag
+            }
+            tag = ""; draft = 0; last_key = ""; expect_val = 0
+          }
+          brace--
+        } else if (c == "[") {
+          bracket++
+          if (brace == 1 && bracket == 2) { last_key = ""; expect_val = 0 }
+        } else if (c == "]") {
+          bracket--
+        } else if (c == ",") {
+          if (brace == 1 && bracket == 1) { last_key = ""; expect_val = 0 }
+        } else if (brace == 1 && bracket == 1 && expect_val && c ~ /[A-Za-z0-9-]/) {
+          if (substr(text, i, 4) == "true") {
+            if (last_key == "draft") draft = 1
+            i += 3
+          }
+          last_key = ""; expect_val = 0
+        }
+      }
+      if (best_stable != "") print best_stable
+      else if (best_any != "") print best_any
+    }
+  ' "$1"
 }
 
 valid_version() {
