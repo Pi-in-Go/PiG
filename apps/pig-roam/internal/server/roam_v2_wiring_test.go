@@ -1,0 +1,548 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/webui"
+)
+
+type stubTransportBackend struct {
+	kind   transport.BackendKind
+	status transport.Status
+}
+
+func (b *stubTransportBackend) Kind() transport.BackendKind { return b.kind }
+func (b *stubTransportBackend) Start(context.Context, transport.BackendConfig, *transport.LoopbackBridge) error {
+	return nil
+}
+func (b *stubTransportBackend) Stop(context.Context) error { return nil }
+func (b *stubTransportBackend) Status() transport.Status   { return b.status }
+func (b *stubTransportBackend) Pair(context.Context, transport.PairOptions) (transport.PairArtifact, error) {
+	return transport.PairArtifact{}, nil
+}
+func (b *stubTransportBackend) Revoke(context.Context, string) error { return nil }
+
+const (
+	v2ForbiddenInlineStyle  = "style" + "="
+	v2ForbiddenUnsafeInline = "'unsafe-" + "inline'"
+)
+
+var v2CSPNonceRe = regexp.MustCompile(`'nonce-([A-Za-z0-9_-]+)'`)
+
+func TestRoamV2WebUIServesWithStrictCSPAndNoInlineStyles(t *testing.T) {
+	srv, err := New(Config{
+		Host: "127.0.0.1",
+		CWD:  t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	h := srv.Handler()
+
+	seenNonces := make(map[string]struct{}, 4)
+	for i := range 4 {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/_v2/", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("request %d: GET /_v2/ status = %d, want 200 (body=%s)", i, rec.Code, rec.Body.String())
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
+			t.Fatalf("request %d: Content-Type = %q, want text/html; charset=utf-8", i, ct)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+			t.Fatalf("request %d: Cache-Control = %q, want no-store", i, cc)
+		}
+		if xfo := rec.Header().Get("X-Frame-Options"); xfo != "DENY" {
+			t.Fatalf("request %d: X-Frame-Options = %q, want DENY", i, xfo)
+		}
+		if xcto := rec.Header().Get("X-Content-Type-Options"); xcto != "nosniff" {
+			t.Fatalf("request %d: X-Content-Type-Options = %q, want nosniff", i, xcto)
+		}
+
+		csp := rec.Header().Get("Content-Security-Policy")
+		if err := webui.ValidateCSP(csp); err != nil {
+			t.Fatalf("request %d: ValidateCSP(%q): %v", i, csp, err)
+		}
+		m := v2CSPNonceRe.FindStringSubmatch(csp)
+		if len(m) != 2 {
+			t.Fatalf("request %d: could not extract nonce from CSP %q", i, csp)
+		}
+		nonce := m[1]
+		if _, dup := seenNonces[nonce]; dup {
+			t.Fatalf("request %d: duplicate CSP nonce %q", i, nonce)
+		}
+		seenNonces[nonce] = struct{}{}
+
+		body := rec.Body.String()
+		if strings.Contains(body, "{{CSP_NONCE}}") {
+			t.Fatalf("request %d: unreplaced CSP nonce placeholder in HTML", i)
+		}
+		if !strings.Contains(body, `nonce="`+nonce+`"`) {
+			t.Fatalf("request %d: HTML missing script nonce %q", i, nonce)
+		}
+		if strings.Contains(body, v2ForbiddenInlineStyle) {
+			t.Fatalf("request %d: HTML contains forbidden inline style attribute", i)
+		}
+	}
+
+	// Verify embedded JS and CSS bundles are served under /_v2/.
+	for _, tc := range []struct {
+		path string
+		ct   string
+	}{
+		{"/_v2/app.js", "application/javascript; charset=utf-8"},
+		{"/_v2/app.css", "text/css; charset=utf-8"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799"+tc.path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
+		}
+		if got := rec.Header().Get("Content-Type"); got != tc.ct {
+			t.Fatalf("GET %s Content-Type = %q, want %q", tc.path, got, tc.ct)
+		}
+		if rec.Header().Get("ETag") == "" {
+			t.Fatalf("GET %s missing ETag header", tc.path)
+		}
+		if strings.Contains(rec.Body.String(), v2ForbiddenInlineStyle) {
+			t.Fatalf("GET %s contains forbidden inline style attribute", tc.path)
+		}
+	}
+}
+
+func TestNoInlineStyleInRoamV2WebUI(t *testing.T) {
+	srv, err := New(Config{
+		Host: "127.0.0.1",
+		CWD:  t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	h := srv.Handler()
+
+	for _, p := range []string{"/_v2/", "/_v2/app.js", "/_v2/app.css"} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799"+p, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", p, rec.Code)
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, v2ForbiddenInlineStyle) {
+			t.Fatalf("GET %s contains forbidden inline style attribute", p)
+		}
+		if strings.Contains(strings.ToLower(rec.Header().Get("Content-Security-Policy")), v2ForbiddenUnsafeInline) {
+			t.Fatalf("GET %s CSP contains forbidden unsafe-inline directive", p)
+		}
+	}
+}
+
+func TestRoamV2TransportStatusAndPairing(t *testing.T) {
+	lanStub := &stubTransportBackend{
+		kind: transport.BackendLAN,
+		status: transport.Status{
+			Kind:      transport.StatusOnline,
+			PublicURL: "https://roam.lan.internal:8799",
+			RelayKind: transport.PublicAddressKindHost,
+		},
+	}
+	relayStub := &stubTransportBackend{
+		kind: transport.BackendIroh,
+		status: transport.Status{
+			Kind:      transport.StatusOnline,
+			PublicURL: "https://relay-node.tailnet.ts.net",
+			RelayKind: transport.PublicAddressKindRelay,
+		},
+	}
+
+	srv, err := New(Config{
+		Host:              "127.0.0.1",
+		CWD:               t.TempDir(),
+		Transport:         lanStub,
+		TransportBackends: []transport.Backend{relayStub},
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	h := srv.Handler()
+
+	// 1. GET /api/v2/transport/status returns active lane, policy, and ranked ["relay", "host"] addresses.
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/api/v2/transport/status", nil)
+	req.RemoteAddr = "" // trusted in-process caller
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v2/transport/status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+	}
+
+	var statusResp v2TransportStatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &statusResp); err != nil {
+		t.Fatalf("decode status response: %v", err)
+	}
+	if statusResp.Lane != transport.LanePersonal {
+		t.Fatalf("lane = %q, want %q", statusResp.Lane, transport.LanePersonal)
+	}
+	if statusResp.LanePolicy.Locked {
+		t.Fatalf("personal lane policy should not be locked")
+	}
+	if len(statusResp.Rank) != 2 || statusResp.Rank[0] != "relay" || statusResp.Rank[1] != "host" {
+		t.Fatalf("rank = %v, want [relay host]", statusResp.Rank)
+	}
+	if len(statusResp.PublicAddresses) != 2 {
+		t.Fatalf("publicAddresses len = %d, want 2 (%+v)", len(statusResp.PublicAddresses), statusResp.PublicAddresses)
+	}
+	if statusResp.PublicAddresses[0].Kind != "relay" || statusResp.PublicAddresses[1].Kind != "host" {
+		t.Fatalf("publicAddresses not ranked [relay, host]: %+v", statusResp.PublicAddresses)
+	}
+	if statusResp.PublicBase.Base != "https://relay-node.tailnet.ts.net" {
+		t.Fatalf("publicBase.Base = %q, want relay origin", statusResp.PublicBase.Base)
+	}
+	if statusResp.PublicBase.Host != "https://roam.lan.internal:8799" {
+		t.Fatalf("publicBase.Host = %q, want host origin", statusResp.PublicBase.Host)
+	}
+
+	// 2. POST /api/v2/transport/pair mints a single-use pairing token via transport.PairingManager.
+	pairReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8799/api/v2/transport/pair", strings.NewReader(`{"role":"editor","ttlSeconds":120}`))
+	pairReq.RemoteAddr = ""
+	pairReq.Header.Set("Content-Type", "application/json")
+	pairRec := httptest.NewRecorder()
+	h.ServeHTTP(pairRec, pairReq)
+	if pairRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/v2/transport/pair = %d, want 200 (body=%s)", pairRec.Code, pairRec.Body.String())
+	}
+
+	var pairResp v2PairResponse
+	if err := json.Unmarshal(pairRec.Body.Bytes(), &pairResp); err != nil {
+		t.Fatalf("decode pair response: %v", err)
+	}
+	if pairResp.Ticket == "" || pairResp.Token == "" {
+		t.Fatalf("expected non-empty ticket and token, got %+v", pairResp)
+	}
+	if pairResp.Role != "editor" {
+		t.Fatalf("role = %q, want editor", pairResp.Role)
+	}
+	if pairResp.URL != "https://relay-node.tailnet.ts.net" {
+		t.Fatalf("pair url = %q, want highest-ranked relay origin", pairResp.URL)
+	}
+
+	// Single-use redemption succeeds once and rejects replay.
+	peer, err := srv.PairingManager().Redeem(pairResp.Token, "peer-ed25519-1")
+	if err != nil {
+		t.Fatalf("Redeem first attempt: %v", err)
+	}
+	if peer.RoleHint != "editor" || peer.EndpointID != "peer-ed25519-1" {
+		t.Fatalf("unexpected authorized peer: %+v", peer)
+	}
+	if _, err := srv.PairingManager().Redeem(pairResp.Token, "peer-ed25519-2"); err == nil {
+		t.Fatalf("expected replay of single-use pairing token to fail")
+	}
+
+	// TTL > 5 minutes is refused by internal/kernel/transport.
+	badTTLReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8799/api/v2/transport/pair", strings.NewReader(`{"role":"viewer","ttlSeconds":600}`))
+	badTTLReq.RemoteAddr = ""
+	badTTLReq.Header.Set("Content-Type", "application/json")
+	badTTLRec := httptest.NewRecorder()
+	h.ServeHTTP(badTTLRec, badTTLReq)
+	if badTTLRec.Code != http.StatusBadRequest {
+		t.Fatalf("POST /api/v2/transport/pair with 600s TTL = %d, want 400", badTTLRec.Code)
+	}
+
+	// Spoofed X-PiG-Transport-* header without valid RemoteMark fails closed with 403.
+	spoofReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/_v2/", nil)
+	spoofReq.Header.Set(transport.HeaderProvider, "iroh")
+	spoofReq.Header.Set(transport.HeaderSubject, "forged-owner")
+	spoofRec := httptest.NewRecorder()
+	h.ServeHTTP(spoofRec, spoofReq)
+	if spoofRec.Code != http.StatusForbidden {
+		t.Fatalf("spoofed transport header status = %d, want 403", spoofRec.Code)
+	}
+
+	// Concurrent -race safety check across status, pair, and /_v2/.
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/_v2/", nil)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusOK {
+				t.Errorf("concurrent GET /_v2/ = %d", w.Code)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/api/v2/transport/status", nil)
+			r.RemoteAddr = ""
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusOK {
+				t.Errorf("concurrent GET /api/v2/transport/status = %d", w.Code)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8799/api/v2/transport/pair", strings.NewReader(`{"role":"viewer","ttlSeconds":60}`))
+			r.RemoteAddr = ""
+			r.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusOK {
+				t.Errorf("concurrent POST /api/v2/transport/pair = %d", w.Code)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestRoamV2SecureMicroRejectsDisallowedRelayAndPortal(t *testing.T) {
+	disallowed := []struct {
+		name string
+		spec TransportBackendSpec
+	}{
+		{
+			name: "portal backend hard-blocked",
+			spec: TransportBackendSpec{
+				Kind: transport.BackendPortal,
+				Config: transport.BackendConfig{
+					AuthEnabled: true,
+					HasOwner:    true,
+					GatewayURL:  "https://portal.mainstai.example",
+				},
+			},
+		},
+		{
+			name: "iroh public default relay hard-blocked",
+			spec: TransportBackendSpec{
+				Kind: transport.BackendIroh,
+				Config: transport.BackendConfig{
+					AuthEnabled: true,
+					HasOwner:    true,
+					RelayMode:   transport.RelayModeDefault,
+					Discovery:   transport.DiscoveryNone,
+				},
+			},
+		},
+		{
+			name: "iroh public pkarr discovery hard-blocked",
+			spec: TransportBackendSpec{
+				Kind: transport.BackendIroh,
+				Config: transport.BackendConfig{
+					AuthEnabled: true,
+					HasOwner:    true,
+					RelayMode:   transport.RelayModeCustom,
+					RelayURLs:   []string{"https://relay.sovereign.internal"},
+					Discovery:   transport.DiscoveryPkarr,
+				},
+			},
+		},
+		{
+			name: "plaintext trusted_lan hard-blocked",
+			spec: TransportBackendSpec{
+				Kind: transport.BackendLAN,
+				Config: transport.BackendConfig{
+					AuthEnabled: true,
+					HasOwner:    true,
+					BindHost:    "10.0.0.5",
+					TrustedLAN:  true,
+					TLSRequired: false,
+				},
+			},
+		},
+		{
+			name: "tsnet without Headscale control_url hard-blocked",
+			spec: TransportBackendSpec{
+				Kind: transport.BackendTSNet,
+				Config: transport.BackendConfig{
+					AuthEnabled: true,
+					HasOwner:    true,
+					ControlURL:  "",
+				},
+			},
+		},
+	}
+
+	for _, tc := range disallowed {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := New(Config{
+				Host:           "127.0.0.1",
+				CWD:            t.TempDir(),
+				Lane:           transport.LaneSecureMicro,
+				TransportSpecs: []TransportBackendSpec{tc.spec},
+			})
+			if err == nil {
+				t.Fatalf("expected server.New in secure-micro lane to reject %s", tc.name)
+			}
+		})
+	}
+
+	// Compliant self-hosted custom relay config is accepted in secure-micro lane.
+	srv, err := New(Config{
+		Host: "127.0.0.1",
+		CWD:  t.TempDir(),
+		Lane: transport.LaneSecureMicro,
+		TransportSpecs: []TransportBackendSpec{
+			{
+				Kind: transport.BackendIroh,
+				Config: transport.BackendConfig{
+					AuthEnabled: true,
+					HasOwner:    true,
+					RelayMode:   transport.RelayModeCustom,
+					RelayURLs:   []string{"https://relay.sovereign.internal"},
+					Discovery:   transport.DiscoveryNone,
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("compliant secure-micro config rejected: %v", err)
+	}
+
+	// Wired status endpoint reports locked secure-micro policy.
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8799/api/v2/transport/status", nil)
+	req.RemoteAddr = ""
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v2/transport/status = %d, want 200", rec.Code)
+	}
+	var st v2TransportStatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	if st.Lane != transport.LaneSecureMicro || !st.LanePolicy.Locked || st.LanePolicy.AllowPortal || st.LanePolicy.AllowPublicRelays {
+		t.Fatalf("unexpected secure-micro policy: %+v", st.LanePolicy)
+	}
+
+	// Wired pair endpoint rejects portal backend in secure-micro lane with 403.
+	pairReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8799/api/v2/transport/pair", strings.NewReader(`{"role":"viewer","backend":"portal"}`))
+	pairReq.RemoteAddr = ""
+	pairReq.Header.Set("Content-Type", "application/json")
+	pairRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(pairRec, pairReq)
+	if pairRec.Code != http.StatusForbidden {
+		t.Fatalf("POST /api/v2/transport/pair with portal in secure-micro = %d, want 403 (body=%s)", pairRec.Code, pairRec.Body.String())
+	}
+
+	// Dynamic ValidateTransportBackend also rejects public relay in secure-micro.
+	if err := srv.ValidateTransportBackend(transport.BackendIroh, transport.BackendConfig{
+		AuthEnabled: true,
+		HasOwner:    true,
+		RelayMode:   transport.RelayModeDefault,
+	}); err == nil {
+		t.Fatalf("expected ValidateTransportBackend to reject default public relay in secure-micro")
+	}
+}
+
+func TestOwnerLinkNonLoopbackResolvesLANOrigin(t *testing.T) {
+	t.Setenv("PIG_ROAM_PUBLIC_URL", "")
+	fakeTailscaleIP := func() (net.IP, error) {
+		return net.ParseIP("100.64.22.9"), nil
+	}
+
+	t.Run("wildcard 0.0.0.0 resolves owner-link and invite URL to advertised LAN/Tailscale origin", func(t *testing.T) {
+		srv, err := New(Config{
+			Host:          "0.0.0.0",
+			Port:          0,
+			AllowRemote:   true,
+			CWD:           t.TempDir(),
+			DiscoverLANIP: fakeTailscaleIP,
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		ln, origin, err := srv.Listen()
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
+		}
+		defer ln.Close()
+
+		if strings.Contains(origin, "127.0.0.1") {
+			t.Fatalf("Listen origin = %q, must not resolve to 127.0.0.1 for 0.0.0.0 bind", origin)
+		}
+		if !strings.HasPrefix(origin, "http://100.64.22.9:") {
+			t.Fatalf("Listen origin = %q, want http://100.64.22.9:<port>", origin)
+		}
+
+		// Owner-link minted from Listen() origin carries the advertised Tailscale origin.
+		ol := signin.NewOwnerLink(nil)
+		ownerLink, err := ol.Renew(origin)
+		if err != nil {
+			t.Fatalf("OwnerLink.Renew: %v", err)
+		}
+		if !strings.HasPrefix(ownerLink, origin+"/") {
+			t.Fatalf("ownerLink = %q, want prefix %q", ownerLink, origin+"/")
+		}
+
+		// Invite URL resolves to the same advertised origin with isLoopback=false.
+		req := httptest.NewRequest(http.MethodPost, origin+"/api/things/invites", nil)
+		inviteURL, isLoopback := srv.resolveInviteURL(req, "/_p4/sign-in/invite/#secret.tok")
+		if isLoopback {
+			t.Fatalf("expected isLoopback=false for non-loopback origin, got true (%q)", inviteURL)
+		}
+		if inviteURL != origin+"/_p4/sign-in/invite/#secret.tok" {
+			t.Fatalf("inviteURL = %q, want %q", inviteURL, origin+"/_p4/sign-in/invite/#secret.tok")
+		}
+	})
+
+	t.Run("explicit non-loopback Host resolves directly without discovery", func(t *testing.T) {
+		srv, err := New(Config{
+			Host:        "192.168.10.25",
+			Port:        8799,
+			AllowRemote: true,
+			CWD:         t.TempDir(),
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		origin := srv.ExternalOrigin(8799)
+		if origin != "http://192.168.10.25:8799" {
+			t.Fatalf("ExternalOrigin = %q, want http://192.168.10.25:8799", origin)
+		}
+		req := httptest.NewRequest(http.MethodPost, "http://192.168.10.25:8799/api/things/invites", nil)
+		inviteURL, isLoopback := srv.resolveInviteURL(req, "/_p4/sign-in/invite/#tok")
+		if isLoopback || inviteURL != "http://192.168.10.25:8799/_p4/sign-in/invite/#tok" {
+			t.Fatalf("resolveInviteURL = (%q, %v), want (http://192.168.10.25:8799/_p4/sign-in/invite/#tok, false)", inviteURL, isLoopback)
+		}
+	})
+
+	t.Run("loopback default remains unchanged for local-only runs", func(t *testing.T) {
+		srv, err := New(Config{
+			Host:          "127.0.0.1",
+			Port:          0,
+			AllowRemote:   false,
+			CWD:           t.TempDir(),
+			DiscoverLANIP: fakeTailscaleIP,
+		})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		ln, origin, err := srv.Listen()
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
+		}
+		defer ln.Close()
+
+		if !strings.HasPrefix(origin, "http://127.0.0.1:") {
+			t.Fatalf("local-only Listen origin = %q, want http://127.0.0.1:<port>", origin)
+		}
+		req := httptest.NewRequest(http.MethodPost, origin+"/api/things/invites", nil)
+		inviteURL, isLoopback := srv.resolveInviteURL(req, "/_p4/sign-in/invite/#tok")
+		if !isLoopback || inviteURL != "/_p4/sign-in/invite/#tok" {
+			t.Fatalf("local-only resolveInviteURL = (%q, %v), want relative path + loopback=true", inviteURL, isLoopback)
+		}
+	})
+}

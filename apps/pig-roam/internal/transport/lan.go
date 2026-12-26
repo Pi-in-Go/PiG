@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -124,6 +125,27 @@ func ResolveAdvertisedHost(bindHost string, discover func() (net.IP, error)) (st
 		return "", errors.New("no non-loopback IPv4 address found")
 	}
 	return ip.String(), nil
+}
+
+// ResolveLANOrigin resolves a reachable non-loopback origin ("scheme://host[:port]")
+// for a wildcard ("", "0.0.0.0", "::") or explicit non-loopback bindHost.
+// Loopback bind hosts return an error so callers can preserve local-only defaults.
+func ResolveLANOrigin(bindHost string, port int, scheme string, discover func() (net.IP, error)) (string, error) {
+	host, err := ResolveAdvertisedHost(bindHost, discover)
+	if err != nil {
+		return "", err
+	}
+	sc := strings.ToLower(strings.TrimSpace(scheme))
+	if sc == "" {
+		sc = "http"
+	}
+	hostPort := host
+	if port > 0 {
+		hostPort = net.JoinHostPort(host, strconv.Itoa(port))
+	} else if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
+		hostPort = "[" + host + "]"
+	}
+	return sc + "://" + hostPort, nil
 }
 
 // LANBackend exposes PiG Roam on the local network or Tailscale CGNAT interface.
