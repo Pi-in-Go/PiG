@@ -32,7 +32,7 @@ from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Callable, Literal, NotRequired, Protocol, TypeAlias, TypedDict
-from . import _cell, _segment
+from . import _cell, _event_hook, _segment
 from . import editor_component as _editor_component
 from ._diagnostic import diagnose
 from .editor_component import EditorBase as EditorBase, EditorComponent as EditorComponent, EditorFactory as EditorFactory, EditorStatus as EditorStatus
@@ -2386,6 +2386,8 @@ class _RequestParent:
     socket: Any
     state: str = "active"
     finished: bool = False
+    # The request's signal aborted while the request went on. Guarded by _state_lock.
+    aborted: bool = False
     # Guarded by _write_lock: a tail becomes visible before its first host effect.
     segment: str = ""
     # pig divergence (D617): the Python SDK has one static Context type, so the method exists on every context; the host answers a command-only call from a context that did not send this mark with not_a_command_context.
@@ -2961,7 +2963,7 @@ class _SystemPrompt:
     def __init__(self, ctx: "Context", options: dict[str, Any], prompt: Any) -> None:
         self._ctx = ctx
         self._options = options
-        self._key = _json_text(options)
+        self._received = self._key = _json_text(options)
         self._prompt = prompt if isinstance(prompt, str) else ""
         self._lock = threading.Lock()
 
@@ -2972,6 +2974,13 @@ class _SystemPrompt:
                 self._prompt = self._ctx._reply_field("renderSystemPrompt", "prompt", {"options": self._options})
                 self._key = key
             return self._prompt
+
+    def reply(self, result: Any) -> dict[str, Any]:
+        """The handler's reply. The options hold the context files and skills, so they travel back only when the handler left them different."""
+        options = self._options
+        if _json_text(options) == self._received:
+            return {"_pigPromptResult": result}
+        return {"_pigPromptSections": options["sections"], "_pigPromptSelectedTools": options.get("selectedTools"), "_pigPromptOptions": options, "_pigPromptResult": result}
 
 
 class _BeforeAgentStartEvent(dict):
@@ -6099,10 +6108,20 @@ class Extension:
         with self._state_lock:
             active = self._active.get(req_id)
             parent = self._request_parents.get(req_id)
-            if active is None or (signal_only and parent is None):
+            if active is None:
                 return
-            self._active[req_id] = (active[0], reason)
             cancelled_calls = []
+            signal = active[0]
+            if signal_only and parent is None:
+                # The lead of a segment returned: the abort is that of the member that runs now and of every later one.
+                if not isinstance(signal, _segment.Flight):
+                    return
+                signal.abort_reason = reason
+                signal = signal.abort
+            else:
+                self._active[req_id] = (signal, reason)
+                if signal_only:
+                    parent.aborted = True
             # A signal-only cancel aborts just the handler's signal, not its calls or the rest of a segment.
             if not signal_only:
                 stream = self._provider_active.get(req_id)
@@ -6111,7 +6130,7 @@ class Extension:
                 if parent is not None:
                     parent.state = "cancelled"
                 cancelled_calls = self._cancel_parent_calls_locked(req_id)
-        active[0].set()
+        signal.set()
         for event in cancelled_calls:
             event.set()
 
@@ -6615,6 +6634,7 @@ class Extension:
             reason = "context canceled"
             with self._state_lock:
                 self._active[req_id] = (cancel, reason)
+                parent.aborted = True
             cancel.set()
         return ctx
 
@@ -6834,46 +6854,8 @@ class Extension:
                 if handler is None:
                     raise RuntimeError(f"unknown event handler {handler_id} for {req.get('event', '')}")
                 data = req.get("args") or {}
-                # pig additive (D19): preserve boundary mutations alongside handler errors. A turn_end handler also edits the turn's messages in place (Pi hands every handler the turn's message objects): the reply carries the ones it left different, beside the boundary members.
-                if req.get("event") in ("agent_before_settle", "turn_end"):
-                    event_messages = _event_edit_messages(req["event"], data)
-                    before = _snapshot_event_messages(event_messages)
-                    result = None
-                    error = None
-                    try:
-                        if ctx._request_start is not None:
-                            ctx._request_start.begin()
-                        result = handler(ctx, data)
-                    except Exception as exc:  # noqa: BLE001 - Preserve mutations and report the handler error.
-                        error = {"message": str(exc)}
-                    # The entries the handler left in data["entries"], assigned or edited in place, as the Go, Rust and Lisp SDKs carry them (v0.3.0, v0.7.0); the Node runtime follows Pi, which does not (runner.ts emitBoundary).
-                    reply = {"_pigBoundaryEntries": data.get("entries", []), "_pigBoundaryResult": result}
-                    try:
-                        edits = _event_message_edits(event_messages, before)
-                        if edits:
-                            reply["_pigEventEdits"] = edits
-                    except Exception as exc:  # noqa: BLE001 - A message that cannot be written is the handler's error.
-                        error = error or {"message": str(exc)}
-                    self._respond(req_id, reply, error)
-                    return
-                # Pi's handler edits event.input in place and the runner reads it back (runner.ts emitToolCall). The host cannot share the dict, so the reply carries the input the handler left when it differs from the one it received, member order included, even if the handler failed. The tool runs with the object the event carried (agent-loop.ts prepareToolCall), so assigning a new dict to data["input"] changes nothing the tool receives.
-                if req.get("event") == "tool_call":
-                    tool_input = data.get("input")
-                    before = _json_text(tool_input)
-                    result = None
-                    error = None
-                    try:
-                        if ctx._request_start is not None:
-                            ctx._request_start.begin()
-                        result = handler(ctx, data)
-                    except Exception as exc:  # noqa: BLE001 - Preserve input edits before reporting the handler error.
-                        error = {"message": str(exc)}
-                    reply: dict[str, Any] = {"_pigToolCallResult": result}
-                    if _json_text(tool_input) != before:
-                        reply["_pigToolCallInput"] = tool_input
-                    # A new dict assigned to data["input"] is the input the next handlers read (runner.ts emitToolCall hands them the one event); the tool keeps the dict it carried.
-                    if data.get("input") is not tool_input:
-                        reply["_pigToolCallEventInput"] = data.get("input")
+                if req.get("event") in _event_hook.EVENTS:
+                    reply, error, _ = _event_hook.run(ctx, handler, req["event"], data)
                     self._respond(req_id, reply, error)
                     return
                 # Pi hands every message_end handler the one message and stores that object (runner.ts emitMessageEnd, agent-session.ts appendMessage), so a handler's in-place edit of event.message is the message the next handlers, turn_end, agent_end, the entry and the next request hold, even when it fails afterwards. The host cannot share the dict, so the reply carries the message the handler left when its JSON text differs from the one it received (member order included). Assigning a new dict to data["message"] changes nothing, as assigning event.message changes nothing in Pi.
@@ -6957,32 +6939,6 @@ class Extension:
                     except Exception as exc:  # noqa: BLE001 - Preserve header edits before reporting the handler error.
                         error = {"message": str(exc)}
                     self._respond(req_id, provider_headers if provider_headers is not None else {}, error)
-                    return
-                if req.get("event") == "before_agent_start":
-                    options = data["systemPromptOptions"]
-                    # Pi's normalized options always carry every collection; the host omits an empty one.
-                    options.setdefault("selectedTools", [])
-                    options.setdefault("hiddenTools", [])
-                    options.setdefault("toolSnippets", {})
-                    options.setdefault("toolGuidelines", {})
-                    options.setdefault("promptGuidelines", [])
-                    options.setdefault("contextFiles", [])
-                    options.setdefault("skills", [])
-                    ctx._system_prompt = _SystemPrompt(ctx, options, data.get("systemPrompt"))
-                    data = _BeforeAgentStartEvent(data, ctx._system_prompt)
-                    result = None
-                    error = None
-                    try:
-                        if ctx._request_start is not None:
-                            ctx._request_start.begin()
-                        result = handler(ctx, data)
-                    except Exception as exc:  # noqa: BLE001 - Preserve section mutations before reporting the handler error.
-                        error = {"message": str(exc)}
-                    self._respond(
-                        req_id,
-                        {"_pigPromptSections": options["sections"], "_pigPromptSelectedTools": options.get("selectedTools"), "_pigPromptOptions": options, "_pigPromptResult": result},
-                        error,
-                    )
                     return
                 # message_update, turn_start and agent_start (message_start and agent_end replied above): a member a handler assigns, reassigns or deletes is what the later handlers of the dispatch see (runner.ts emit), so the reply carries the members it left different, also from a handler that raised.
                 if req.get("event") in _MEMBER_EVENTS:
@@ -7640,13 +7596,15 @@ class Extension:
         elif parent.segment == "lead":
             parent.segment = "effect"
 
-    def _finish_parent_locked(self, req_id: str, flight: ProviderSignal | None = None) -> None:
+    def _finish_parent_locked(self, req_id: str, flight: "_segment.Flight | None" = None) -> None:
         with self._state_lock:
             parent = self._request_parents.pop(req_id, None)
-            if flight is None:
-                self._active.pop(req_id, None)
-            else:
-                # Retire the lead Context now, but keep routing ordinary cancellation to the current tail.
+            active = self._active.pop(req_id, None)
+            if flight is not None:
+                # Retire the lead Context now, but keep routing cancellation to the current tail.
+                if parent.aborted:
+                    flight.abort_reason = active[1]
+                    flight.abort.set()
                 self._active[req_id] = (flight, None)
                 if parent.state == "cancelled" or self._shutdown.is_set():
                     flight.set()
@@ -7664,6 +7622,14 @@ class Extension:
             self._finish_parent_locked(req_id)
             self._send_locked({"type": "request_state", "request_state": {"request_id": req_id, "state": "completed"}})
             self._send_locked({"type": "response", "id": req_id, "response": {"result": result, "error": error}})
+        self._flush_finalizer_frames()
+
+    def _respond_frame(self, req_id: str, frame: bytes) -> None:
+        """Answer a request with a response that is already encoded."""
+        with self._write_lock:
+            self._finish_parent_locked(req_id)
+            self._send_locked({"type": "request_state", "request_state": {"request_id": req_id, "state": "completed"}})
+            self._write_locked("response", frame)
         self._flush_finalizer_frames()
 
     def _request_state(self, req_id: str, state: str, reason: str | None = None, parent: _RequestParent | None = None) -> None:
@@ -7702,9 +7668,11 @@ class Extension:
     def _send_locked(self, env: dict[str, Any]) -> None:
         if self._sock is None:
             raise RuntimeError("extension socket is not connected")
-        data = _encode_frame(env)
+        self._write_locked(env.get("type", ""), _encode_frame(env))
+
+    def _write_locked(self, kind: str, data: bytes) -> None:
         if isinstance(self._sock, _cell.Member):
-            self._sock.send(data, reply=env["type"] in ("request_state", "response"))
+            self._sock.send(data, reply=kind in ("request_state", "response"), effect=kind in ("call", "notify", "widget_push"))
         else:
             # A header and a body sent apart cost the host two reads.
             self._sock.sendall(struct.pack(">I", len(data)) + data)

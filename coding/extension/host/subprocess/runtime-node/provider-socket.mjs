@@ -264,13 +264,68 @@ export function shareDecodedFrames(accepts) {
   shareable = accepts;
 }
 
+// decodeEnvelope parses a frame. A request whose context_start names the last member of its args keeps that member's bytes undecoded until something reads it: a boundary event's context is the whole projected session, and most handlers never look at it. The member is then an ordinary value.
+export function decodeEnvelope(bytes) {
+  const head = bytes.latin1Slice(0, Math.min(512, bytes.length));
+  const span = /^\{"type":"request","context_start":(\d+),"id":"[^"\\]*","request":\{[^{}[\]]*"args":/.exec(head);
+  if (span) {
+    const start = span[0].length + Number(span[1]);
+    if (start >= 11 && start < bytes.length && bytes[start] === 0x7b && bytes.latin1Slice(start - 11, start) === ',"context":') {
+      const end = findObjectEnd(bytes, start);
+      if (end > start && end < bytes.length && bytes[end] === 0x7d) {
+        const envelope = parseJSON(bytes.utf8Slice(0, start) + "null" + bytes.utf8Slice(end));
+        // Copy only the context slice so the lazy getter never retains the full multi-MB frame buffer.
+        defineLazy(envelope.request.args, "context", lazyJSON(Buffer.from(bytes.subarray(start, end))));
+        return envelope;
+      }
+    }
+  }
+  return parseJSON(bytes.utf8Slice(0, bytes.length));
+}
+
+function findObjectEnd(bytes, start) {
+  if (bytes[start] !== 0x7b) return -1;
+  let depth = 0;
+  for (let i = start; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 0x22) {
+      i++;
+      while (i < bytes.length) {
+        const s = bytes[i];
+        if (s === 0x22) break;
+        if (s === 0x5c) i++;
+        i++;
+      }
+    } else if (b === 0x7b) {
+      depth++;
+    } else if (b === 0x7d && --depth === 0) {
+      return i + 1;
+    }
+  }
+  return -1;
+}
+
+function lazyJSON(slice) {
+  return () => parseJSON(slice.utf8Slice(0, slice.length));
+}
+
+// defineLazy makes name a member of object that read computes when it is first read. Reading or assigning it leaves an ordinary data member.
+export function defineLazy(object, name, read) {
+  const settle = value => Object.defineProperty(object, name, { value, enumerable: true, configurable: true, writable: true });
+  Object.defineProperty(object, name, {
+    enumerable: true, configurable: true,
+    get() { const value = read(); settle(value); return value; },
+    set: settle,
+  });
+}
+
 function decodeFrame(worker, { frame, id }) {
   for (const decoded of decodedFrames) {
     if (decoded.worker !== worker || decoded.id !== id) continue;
     const envelope = decoded.envelope ?? decoded.held.deref();
     if (envelope !== undefined) return envelope;
   }
-  const envelope = parseJSON(Buffer.from(frame).toString("utf8"));
+  const envelope = decodeEnvelope(Buffer.from(frame));
   if (!shareable(envelope)) return envelope;
   for (const decoded of decodedFrames) {
     if (decoded.envelope === undefined) continue;
@@ -283,6 +338,10 @@ function decodeFrame(worker, { frame, id }) {
 }
 
 let primary;
+
+// framesDelivered counts the frames of the host this process has read. Several can arrive in one turn of the event loop.
+let delivered = 0;
+export const framesDelivered = () => delivered;
 
 class SocketTransport {
   constructor(path, cell) {
@@ -331,7 +390,7 @@ class SocketTransport {
     if (!broadcast && (!socket || socket.closing)) return;
     let envelope, failure;
     try {
-      envelope = parseJSON(message.frame ? Buffer.from(message.frame, 4).toString("utf8") : message.json);
+      envelope = message.frame ? decodeEnvelope(Buffer.from(message.frame, 4)) : parseJSON(message.json);
       if (envelope === null) throw new Error("null cell envelope");
       if (broadcast && envelope.type === "notify" && envelope.notify?.method === "state_update") {
         const { state_revision, members } = envelope.notify.args;
@@ -363,6 +422,7 @@ class SocketTransport {
 
   deliver(message) {
     if (message.kind === "envelope") {
+      delivered++;
       // Return read credit in batches. The worker pauses at MAX_FRAME_SIZE,
       // so a partial batch can never leave a paused socket without a wakeup.
       this.consumed += message.bytes;

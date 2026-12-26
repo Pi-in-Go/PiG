@@ -313,8 +313,16 @@
 (defun messages-encoding (messages)
   (handler-case (to-json messages) (error () nil)))
 
-(defun run-event-handler (ext ctx req)
-  "The reply (values result error-message) of the event request REQ."
+(defun normalize-prompt-options (options)
+  "Pi's normalized options always carry every collection; the host omits an empty one."
+  (flet ((default (key value) (unless (nth-value 1 (gethash key options)) (setf (gethash key options) value))))
+    (default "selectedTools" (vector)) (default "hiddenTools" (vector))
+    (default "toolSnippets" (obj)) (default "toolGuidelines" (obj))
+    (default "promptGuidelines" (vector)) (default "contextFiles" (vector)) (default "skills" (vector)))
+  options)
+
+(defun run-event-handler (ext ctx req &optional folded)
+  "The reply (values result error-message quiet) of the event request REQ. QUIET, for the events whose reply carries what the handler left of them, is true when the handler returned nothing, left the event as it received it and did not fail. FOLDED reports that an earlier handler of the segment edited the event."
   (declare (ignorable ext))
   (let* ((handler-id (let ((h (jget req "handler_id"))) (if (integerp h) h 0)))
          (handler (gethash handler-id (extension-event-handlers ext)))
@@ -326,6 +334,7 @@
         ((member event '("agent_before_settle" "turn_end") :test #'equal)
          (let* ((messages (event-edit-messages event data))
                 (before (snapshot-event-messages messages))
+                (entries-before (to-json (or (jget data "entries") (vector))))
                 result error-message)
            (handler-case
                (progn (ticket-begin (request-ticket (ctx-request ctx)))
@@ -337,7 +346,9 @@
                  (let ((edits (event-message-edits messages before)))
                    (when edits (setf (gethash "_pigEventEdits" reply) (coerce edits 'vector))))
                (serious-condition (c) (unless error-message (setf error-message (condition-message c)))))
-             (values reply error-message))))
+             (values reply error-message
+                     (and (not error-message) (member result '(nil :null)) (not (nth-value 1 (gethash "_pigEventEdits" reply)))
+                          (equal (to-json (jget reply "_pigBoundaryEntries")) entries-before))))))
         ((equal event "tool_call")
          (let* ((input (jget data "input")) (before (to-json input)) result error-message)
            (handler-case
@@ -348,16 +359,15 @@
              (unless (equal (to-json input) before) (setf (gethash "_pigToolCallInput" reply) input))
              ;; a new object assigned to the event's input is what the next handlers read (runner.ts emitToolCall hands them the one event); the tool keeps the object it carried
              (unless (eq (jget data "input") input) (setf (gethash "_pigToolCallEventInput" reply) (jget data "input")))
-             (values reply error-message))))
+             (values reply error-message (and (not error-message) (member result '(nil :null)) (= (hash-table-count reply) 1))))))
         ((equal event "before_agent_start")
          (let ((options (jget data "systemPromptOptions")) result error-message)
            (unless (hash-table-p options) (error "before_agent_start carries no systemPromptOptions"))
-           (flet ((default (key value) (unless (nth-value 1 (gethash key options)) (setf (gethash key options) value))))
-             (default "selectedTools" (vector)) (default "hiddenTools" (vector))
-             (default "toolSnippets" (obj)) (default "toolGuidelines" (obj))
-             (default "promptGuidelines" (vector)) (default "contextFiles" (vector)) (default "skills" (vector)))
+           (normalize-prompt-options options)
            (let ((sp (make-system-prompt ctx options (let ((p (jget data "systemPrompt"))) (if (stringp p) p "")))))
-             (setf (system-prompt-key sp) (to-json options))
+             (let ((received (to-json options))) 
+               ;; the host rendered the event's prompt for the options before an earlier handler's edit
+               (setf (system-prompt-key sp) (unless folded received) (system-prompt-received sp) received))
              (setf (ctx-system-prompt ctx) sp)
              ;; Pi's event.systemPrompt is a getter over the shared options: reading it through jget renders them now
              (when (nth-value 1 (gethash "systemPrompt" data))
@@ -366,11 +376,16 @@
                (progn (ticket-begin (request-ticket (ctx-request ctx)))
                       (setf result (funcall handler ctx data)))
              (serious-condition (c) (setf error-message (condition-message c))))
-           (values (obj "_pigPromptSections" (jget options "sections")
-                        "_pigPromptSelectedTools" (jget options "selectedTools")
-                        "_pigPromptOptions" options
-                        "_pigPromptResult" result)
-                   error-message)))
+           ;; the options hold the context files and skills, so they travel back only when the handler left them different
+           (let ((unedited (equal (to-json options) (system-prompt-received (ctx-system-prompt ctx)))))
+             (values (if unedited
+                         (obj "_pigPromptResult" result)
+                         (obj "_pigPromptSections" (jget options "sections")
+                              "_pigPromptSelectedTools" (jget options "selectedTools")
+                              "_pigPromptOptions" options
+                              "_pigPromptResult" result))
+                     error-message
+                     (and unedited (not error-message) (member result '(nil :null)))))))
         ;; Pi hands every before_provider_request handler the one payload and sends what the runner returns: a handler that edits it in place and returns nothing changes the request (runner.ts emitBeforeProviderRequest returns currentPayload), even when it fails afterwards. The host cannot share the table, so a handler that returned no result sends the payload it left when its JSON text differs from the one it received.
         ((equal event "before_provider_request")
          (let* ((payload (jget data "payload"))
@@ -479,6 +494,9 @@
 (defvar *child-tool-handler* nil
   "(lambda (ext session-id name)) -> the handler of a custom tool of a child session (child-session.lisp), or NIL.")
 
+(defun segment-request-p (ext req)
+  (and (equal (jget req "method") "event") (conn-cell (extension-conn ext)) (plusp (length (jget req "segment")))))
+
 (defun handle-request (ext env ctx)
   (let* ((id (jget env "id" "")) (req (or (jget env "request") (obj)))
          (method (jget req "method")) (request (ctx-request ctx)))
@@ -509,7 +527,7 @@
              (funcall handler ctx)
              (respond ext id nil nil)))
           ((equal method "event")
-           (if (and (conn-cell (extension-conn ext)) (plusp (length (jget req "segment"))))
+           (if (segment-request-p ext req)
                (handle-segment ext ctx req)
                (multiple-value-bind (result error-message) (run-event-handler ext ctx req)
                  (respond ext id result error-message))))
@@ -538,10 +556,11 @@
          ;; session_before_compact / session_before_tree dispatched after the event's signal aborted: the handler starts with its signal aborted, as a cancel frame queued ahead of it would leave it (runner.ts emit awaits the handler with event.signal aborted), but the request is not cancelled: its host calls run, as Pi's ctx.ui.notify never fails on abort
          (aborted (eq (jget req "signal_aborted") t)))
     (setf (request-command request) (and (member (jget req "method") '("command" "with_session") :test #'equal) t))
+    (when (segment-request-p ext req) (setf (request-abort request) (make-abort-signal)))
     (sb-thread:with-mutex ((extension-state-lock ext))
       (when aborted (setf (request-reason request) "context canceled"))
       (setf (gethash id (extension-active ext)) request))
-    (when aborted (signal-abort (request-signal request) "context canceled"))
+    (when aborted (signal-abort (or (request-abort request) (request-signal request)) "context canceled"))
     (let ((ctx (make-ctx ext request env)))
       (let ((batch (jget req "batch")))
         ;; only the calls of one parallel batch take part in the dialog and continuation orders
@@ -575,7 +594,7 @@
                      (remhash call-id (extension-pending ext))
                      (push slot cancelled)))
                  (extension-pending ext))))
-    (when request (signal-abort (request-signal request) reason))
+    (when request (signal-abort (or (and signal-only (request-abort request)) (request-signal request)) reason))
     (when on-end (funcall on-end))
     (dolist (slot cancelled) (finish-slot slot nil :cancelled t))))
 

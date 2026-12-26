@@ -272,3 +272,14 @@ func (c *Cache) StoreJoined(head, projected, tail, out []byte) {
 	c.joined = joinedEvent{head: head, projected: projected, tail: tail, out: out}
 	c.mu.Unlock()
 }
+
+// JoinedHead returns the head args was joined from, when args is the very encoding StoreJoined kept last.
+func (c *Cache) JoinedHead(args []byte) ([]byte, bool) {
+	if c == nil || len(args) == 0 {
+		return nil, false
+	}
+	c.mu.Lock()
+	joined := c.joined
+	c.mu.Unlock()
+	return joined.head, len(args) == len(joined.out) && &args[0] == &joined.out[0]
+}

@@ -1,0 +1,58 @@
+use pig_sdk::Extension;
+use serde_json::{Value, json};
+use std::io::Write;
+
+const NAME: &str = %q;
+const LOG: &str = %q;
+
+fn act(action: &Value) -> String {
+    let mut log = std::fs::OpenOptions::new().append(true).open(LOG).unwrap();
+    log.write_all(NAME.as_bytes()).unwrap();
+    let action = action.as_str().unwrap_or_default();
+    action
+        .split(' ')
+        .find_map(|part| part.strip_prefix(NAME)?.strip_prefix(':'))
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn finish(act: &str, result: Value) -> Result<Option<Value>, String> {
+    match act {
+        "throw" => Err(format!("{NAME} failed")),
+        "result" => Ok(Some(result)),
+        "entries" => Ok(Some(json!({"entries":[]}))),
+        _ => Ok(None),
+    }
+}
+
+pub fn new_extension() -> Extension {
+    let mut ext = Extension::new(NAME);
+    ext.on_before_agent_start(|_, event| {
+        let act = act(&event.payload()["prompt"]);
+        if act == "edit" || act == "throw" {
+            event.edit_system_prompt_options(|options| {
+                let text = options["appendSystemPrompt"].as_str().unwrap_or_default().to_string();
+                options["appendSystemPrompt"] = json!(text + NAME);
+            });
+        }
+        finish(&act, json!({"message":{"customType":"m","content":NAME,"display":false}}))
+    });
+    ext.on_event_result("tool_call", |_, data| {
+        let act = act(&data["input"]["do"]);
+        if act == "edit" || act == "throw" {
+            let text = data["input"]["value"].as_str().unwrap().to_string();
+            data["input"]["value"] = json!(text + NAME);
+        }
+        finish(&act, json!({"block":true,"reason":NAME}))
+    });
+    ext.on_event_result("turn_end", |_, data| {
+        let act = act(&data["messageEntryId"]);
+        if act == "edit" || act == "throw" {
+            let entries = data["entries"].as_array_mut().unwrap();
+            let seen = entries.len();
+            entries.push(json!({"type":"custom","customType":NAME,"data":{"seen":seen}}));
+        }
+        finish(&act, json!({"continue":true}))
+    });
+    ext
+}

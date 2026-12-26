@@ -4,13 +4,15 @@ import socket
 import struct
 import tempfile
 import threading
+import time
 
 import pytest
 
 import pig_sdk
-from pig_sdk import host_helpers
+from pig_sdk import _segment, host_helpers
 
 pytestmark = pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="needs AF_UNIX sockets")
+_HANDLER_LIMIT = getattr(_segment, "HANDLER_LIMIT", 0)
 BROADCAST, PING, EOF = 1 << 30, 2 << 30, 3 << 30
 
 
@@ -78,6 +80,12 @@ class Host:
         response = self.read(1, "response")
         assert response["id"] == "r"
         return response["response"]
+
+
+@pytest.fixture(autouse=True)
+def _no_handler_limit(monkeypatch):
+    """A loaded machine must not end the segments of a test that is not about time."""
+    monkeypatch.setattr(_segment, "HANDLER_LIMIT", float("inf"), raising=False)
 
 
 @pytest.fixture
@@ -302,3 +310,179 @@ def test_a_heartbeat_writes_the_frames_finalizers_queued_on_an_idle_member(host)
     host.send(PING | 1, type="ping", ping={"nonce": "idle"})
     assert host.read(1, "pong")["pong"] == {"nonce": "idle"}
     assert host.read(1, "notify")["notify"] == release
+
+
+def test_signal_only_cancel_reaches_the_running_and_every_later_member(host):
+    """Pi awaits every tool_call handler through the run's abort (agent-loop.ts prepareToolCall), which fires the handler's signal, fails no host call and skips no handler."""
+    seen, contexts, running = [], [], threading.Event()
+    a, b = pig_sdk.Extension("a"), pig_sdk.Extension("b")
+    a.on_event("tool_call", lambda ctx, data: contexts.append(ctx))
+
+    def observe(ctx):
+        seen.append((ctx.is_cancelled(), ctx.cancellation_reason()))
+
+    def call(ctx, data):
+        contexts.append(ctx)
+        data["input"]["text"] = ctx.call_host("read")
+        observe(ctx)
+
+    def wait(ctx, data):
+        running.set()
+        assert ctx._cancelled.wait(3)
+        observe(ctx)
+
+    b.on_event("tool_call", wait)
+    b.on_event("tool_call", lambda ctx, data: observe(ctx))
+    b.on_event("tool_call", call)
+    host.admit(1, a)
+    host.admit(2, b)
+    abort = {"request_id": "r", "reason": "run aborted", "signal_only": True}
+
+    host.event([[2, 1], [2, 2]], "tool_call", args={"input": {"text": ""}})
+    assert running.wait(3)
+    host.send(1, type="cancel", cancel=abort)
+    assert host.reply() == {"result": {"taken": 3}, "error": None}
+    assert seen == [(True, "run aborted")] * 2
+    assert not contexts[0].is_cancelled() and contexts[0].cancellation_reason() is None
+
+    host.event([[2, 3], [2, 2]], "tool_call", args={"input": {"text": ""}})
+    host.state(2, "s1:r:1", "started", "segment")
+    host.state(2, "s1:r:1", "blocked", "host_call")
+    pending = host.read(2, "call")["id"]
+    host.send(1, type="cancel", cancel=abort)
+    assert contexts[-1]._cancelled.wait(3)
+    host.send(2, type="call_result", id=pending, call_result={"result": "answered"})
+    host.state(2, "s1:r:1", "progress")
+    host.state(2, "s1:r:1", "completed", "segment")
+    assert host.reply() == {"result": {"taken": 2, "result": {"_pigToolCallResult": None, "_pigToolCallInput": {"text": "answered"}}}, "error": None}
+    assert seen == [(True, "run aborted")] * 3
+
+
+def test_a_boundary_segment_ends_at_a_continue(host):
+    """Pi accumulates the entries and the continue of every turn_end handler, also past one that fails (runner.ts emitBoundary). The runner does that, so a returned continue ends the segment."""
+    a, b = pig_sdk.Extension("a"), pig_sdk.Extension("b")
+    ran = []
+    a.on_event("turn_end", lambda ctx, data: {"continue": True})
+    b.on_event("turn_end", lambda ctx, data: ran.append("b"))
+    host.admit(1, a)
+    host.admit(2, b)
+    host.event([[2, 1], [1, 1]], "turn_end", args={"message": {}, "toolResults": [], "entries": [], "continue": False})
+    assert host.reply()["result"] == {"taken": 1, "result": {"_pigBoundaryEntries": [], "_pigBoundaryResult": {"continue": True}}}
+    assert ran == []
+
+
+def test_a_folded_prompt_is_rendered_for_the_edited_options(host):
+    a, b = pig_sdk.Extension("a"), pig_sdk.Extension("b")
+    a.on_event("before_agent_start", lambda ctx, data: data["systemPromptOptions"].update(appendSystemPrompt="edited"))
+    b.on_event("before_agent_start", lambda ctx, data: {"systemPrompt": data["systemPrompt"]})
+    host.admit(1, a)
+    host.admit(2, b)
+    host.event([[2, 1], [1, 1]], "before_agent_start", args={"prompt": "hi", "systemPrompt": "stale", "systemPromptOptions": {"sections": {}}})
+    host.state(2, "s1:r:1", "started", "segment")
+    host.state(2, "s1:r:1", "blocked", "host_call")
+    call = host.read(2, "call")
+    assert call["call"]["method"] == "renderSystemPrompt" and call["call"]["args"]["options"]["appendSystemPrompt"] == "edited"
+    host.send(2, type="call_result", id=call["id"], call_result={"result": {"prompt": "fresh"}})
+    host.state(2, "s1:r:1", "progress")
+    host.state(2, "s1:r:1", "completed", "segment")
+    result = host.reply()["result"]
+    assert result["taken"] == 2 and result["result"]["_pigPromptOptions"]["appendSystemPrompt"] == "edited"
+    assert result["result"]["_pigPromptResult"] == {"systemPrompt": "fresh"}
+
+
+# One event of each kind of segment, with the payload of a request for it.
+SEGMENTS = {"input": {"type": "input", "text": "start"}, "message_update": {"message": {}}, "tool_call": {"input": {"text": ""}}}
+
+
+@pytest.mark.parametrize("frame", ["call", "notify", "widget"])
+@pytest.mark.parametrize("event", SEGMENTS)
+def test_a_frame_of_any_member_ends_the_segment(host, event, frame):
+    """The host refreshes a member's state before each ordinary request, so a frame of any member of the cell that can change it ends the segment, whichever handler was running. A frame sent before the segment began does not."""
+    a, b = pig_sdk.Extension("a"), pig_sdk.Extension("b")
+    send = {
+        "call": lambda: a._write_call("setThinkingLevel", None, "", None, None, None),
+        "notify": lambda: a._notify("probe"),
+        "widget": lambda: a._send({"type": "widget_push", "widget_push": {"key": "probe", "lines": []}}),
+    }[frame]
+
+    def handler(ctx, data):
+        thread = threading.Thread(target=send)
+        thread.start()
+        thread.join(3)
+
+    a.on_event(event, lambda ctx, data: None)
+    b.on_event(event, handler)
+    b.on_event(event, lambda ctx, data: None)
+    host.admit(1, a)
+    host.admit(2, b)
+    host.event([[2, 1], [2, 2]], event, args=SEGMENTS[event])
+    host.read(1, "widget_push" if frame == "widget" else frame)
+    assert host.reply() == {"result": {"taken": 2}, "error": None}
+    host.event([[2, 2], [1, 1]], event, args=SEGMENTS[event])
+    assert host.reply() == {"result": {"taken": 3}, "error": None}
+
+
+@pytest.mark.parametrize("event", SEGMENTS)
+def test_a_long_handler_ends_the_segment(host, event, monkeypatch):
+    monkeypatch.setattr(_segment, "HANDLER_LIMIT", _HANDLER_LIMIT)
+    a, b = pig_sdk.Extension("a"), pig_sdk.Extension("b")
+    a.on_event(event, lambda ctx, data: time.sleep(0.04))
+    b.on_event(event, lambda ctx, data: None)
+    host.admit(1, a)
+    host.admit(2, b)
+    host.event([[2, 1]], event, args=SEGMENTS[event])
+    assert host.reply() == {"result": {"taken": 1}, "error": None}
+
+
+def _reply_handler(event, text):
+    if event == "input":
+        return lambda ctx, data: {"action": "transform", "text": text}
+    return lambda ctx, data: data["input"].update(text=text)
+
+
+@pytest.mark.parametrize("event", ["input", "tool_call"])
+def test_a_large_reply_leaves_alone(host, event):
+    a, b = pig_sdk.Extension("a"), pig_sdk.Extension("b")
+    a.on_event(event, _reply_handler(event, "x" * ((1 << 20) + 1)))
+    a.on_event(event, _reply_handler(event, "x" * (1 << 19)))
+    b.on_event(event, lambda ctx, data: None)
+    host.admit(1, a)
+    host.admit(2, b)
+    for lead in (1, 2):
+        host.event([[2, 1]], event, args=SEGMENTS[event], handler_id=lead)
+        reply = host.reply()
+        assert reply["result"]["taken"] == lead and reply["result"]["result"]
+
+
+@pytest.mark.parametrize("room", [0, 80])
+@pytest.mark.parametrize("event", ["input", "tool_call", "turn_start", "raise"])
+def test_a_reply_above_the_frame_limit_fails_its_handler(host, event, room, monkeypatch):
+    """As an ordinary request reports it, and beside what the handlers before it left. With room, the handler's own reply can be framed and the segment's cannot."""
+    limit = 4096
+    kind = "tool_call" if event == "raise" else event
+    a, b = pig_sdk.Extension("a"), pig_sdk.Extension("b")
+    a.on_event(kind, (lambda ctx, data: None) if kind == "turn_start" else _reply_handler(kind, "kept"))
+
+    def long(ctx, data):
+        if event == "raise":
+            raise RuntimeError("x" * (limit - room))
+        if event == "turn_start":
+            data["added"] = "x" * (limit - room)
+            return None
+        return _reply_handler(event, "x" * (limit - room))(ctx, data)
+
+    b.on_event(kind, long)
+    host.admit(1, a)
+    host.admit(2, b)
+    monkeypatch.setattr(pig_sdk, "MAX_FRAME_SIZE", limit)
+    host.event([[2, 1]], kind, args=SEGMENTS.get(kind, {"turnIndex": 1}))
+    if event == "raise" or not room:
+        host.state(2, "s1:r:1", "started", "segment")
+        host.state(2, "s1:r:1", "completed", "segment")
+    response = host.reply()
+    assert response["error"]["message"].startswith("frame too large: ")
+    assert response["result"] == {
+        "input": {"taken": 2, "prefix": {"action": "transform", "text": "kept"}},
+        "tool_call": {"taken": 2, "result": {"_pigToolCallResult": None, "_pigToolCallInput": {"text": "kept"}}},
+        "turn_start": {"taken": 2},
+    }[kind]

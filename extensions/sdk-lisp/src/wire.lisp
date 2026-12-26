@@ -127,7 +127,7 @@
        (sb-alien:extern-alien "closesocket" (function sb-alien:int sb-alien:unsigned-long))
        (conn-impl conn)))))
 
-(declaim (ftype function connect-cell cell-detach cell-write cell-take))
+(declaim (ftype function connect-cell cell-detach cell-write cell-take count-effect))
 
 (defun connect-unix (path)
   (if (and (>= (length path) 9) (string= "pig-cell:" path :end2 9))
@@ -144,13 +144,15 @@
   (let ((n 0))
     (dotimes (i 4 n) (setf n (logior (ash n 8) (aref octets (+ start i)))))))
 
+(defvar *frame-limit* +max-frame-size+ "The most octets of a frame this extension sends. Tests lower it.")
+
 (defun frame-octets (envelope &optional route)
   "Reserve the header in the JSON writer, including the route for a cell."
   (let* ((header (if route 8 4))
-         (*encode-limit* (+ +max-frame-size+ header))
+         (*encode-limit* (+ *frame-limit* header))
          (octets (encode-json envelope :reserve header)))
     (when (> (length octets) *encode-limit*)
-      (error 'host-call-error :message (format nil "frame too large: ~D bytes exceeds ~D" (- (length octets) header) +max-frame-size+)))
+      (error 'host-call-error :message (format nil "frame too large: ~D bytes exceeds ~D" (- (length octets) header) *frame-limit*)))
     (put-u32 octets 0 (- (length octets) 4))
     (when route (put-u32 octets 4 route))
     octets))
@@ -161,12 +163,15 @@
 (defun send-frame (conn envelope)
   "Write ENVELOPE as one frame. Frames of different threads never interleave."
   (let ((octets (frame-octets envelope (conn-route conn))))
+    (when (conn-cell conn) (count-effect conn envelope))
     (sb-thread:with-mutex ((conn-write-lock conn))
       (write-frame-locked conn octets))))
 
 (defun send-frame-locked (conn envelope)
   "SEND-FRAME for a caller that already holds the connection's write lock."
-  (write-frame-locked conn (frame-octets envelope (conn-route conn))))
+  (let ((octets (frame-octets envelope (conn-route conn))))
+    (when (conn-cell conn) (count-effect conn envelope))
+    (write-frame-locked conn octets)))
 
 (defun decode-envelope (body)
   ;; A value nested past the bound is Pi's RangeError, not the end of the connection.

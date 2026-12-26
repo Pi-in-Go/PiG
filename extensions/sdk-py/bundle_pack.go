@@ -16,6 +16,7 @@ var bundledFiles = []string{
 	"pig_sdk/_cell.py",
 	"pig_sdk/_color.py",
 	"pig_sdk/_diagnostic.py",
+	"pig_sdk/_event_hook.py",
 	"pig_sdk/_graph.py",
 	"pig_sdk/_segment.py",
 	"pig_sdk/_tui_state.py",
@@ -80,4 +81,4 @@ var bundledFiles = []string{
 }
 
 // stagedHash is the staging hash of the files, as pigsdk names a staged SDK by it: the first 16 hex digits.
-const stagedHash = "4a279742f4627f18"
+const stagedHash = "2451f044f233df7c"

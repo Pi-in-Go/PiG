@@ -64,6 +64,8 @@
 (defstruct (request (:constructor make-request (id signal)))
   id
   signal
+  ;; For the flight of a segment, the signal alone, which a signal-only cancel sets: it aborts the signals of the handlers that run from then on and leaves the flight running. SIGNAL ends the flight.
+  (abort nil)
   (state :active)               ; :active, :completed, :cancelled
   (finished nil)
   (reason nil)

@@ -165,6 +165,43 @@ fn before_agent_start_reads_the_prompt_its_current_options_render() {
     host.finish();
 }
 
+/// Pi hands every handler one options object. The reply names the options only when the handler left them different, also when the prompt of the edit was rendered already.
+#[test]
+fn before_agent_start_reply_carries_only_edited_options() {
+    for edited in [false, true] {
+        let mut ext = Extension::new("rs-prompt-reply");
+        ext.on_before_agent_start(move |ctx, event| {
+            if edited {
+                event.edit_system_prompt_options(|options| {
+                    options["appendSystemPrompt"] = json!("EDITED")
+                });
+            }
+            ctx.get_system_prompt().map_err(|e| e.to_string())?;
+            Ok(Some(json!({"systemPrompt":"MINE"})))
+        });
+        let mut host = Host::start(ext, json!({}));
+        event(
+            &mut host,
+            json!({"prompt":"hi","systemPrompt":"RECEIVED","systemPromptOptions":{"customPrompt":"BASE","sections":{}}}),
+        );
+        if edited {
+            let call = host.expect_call("renderSystemPrompt");
+            host.reply(&call, json!({"prompt":"RENDERED"}));
+        }
+        let reply = response(&mut host);
+        let result = reply["response"]["result"].as_object().unwrap();
+        for member in [
+            "_pigPromptOptions",
+            "_pigPromptSections",
+            "_pigPromptSelectedTools",
+        ] {
+            assert_eq!(result.contains_key(member), edited, "{member}: {reply}");
+        }
+        assert_eq!(result["_pigPromptResult"]["systemPrompt"], "MINE");
+        host.finish();
+    }
+}
+
 /// The read Go, Python and Node make after an edit: only the context's getter, with no event read in between.
 #[test]
 fn ctx_get_system_prompt_sees_the_handlers_own_edit() {

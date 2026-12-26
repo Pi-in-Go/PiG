@@ -15,6 +15,8 @@
   wire
   ;; A timeout shuts the socket down, never interrupts a thread inside an SBCL stream operation. UNSCHEDULE-TIMER joins a racing trigger before the next write or close.
   (timeout (sb-ext:make-timer (lambda () (conn-shutdown wire)) :thread t))
+  ;; The calls and notifications of every member, which can change what the host tells the extensions.
+  (effects 0 :type sb-ext:word)
   (members (make-hash-table)) (through 0) (ahead (make-hash-table)))
 
 (defstruct (inbox (:constructor make-inbox ()))
@@ -23,6 +25,11 @@
   (head 0) (count 0) (bytes 0) (revision 0) owner ready (busy t) (tails 0) drained)
 
 (defstruct (cell-update (:constructor make-cell-update (state page))) state page)
+
+(defun count-effect (conn envelope)
+  "Count a frame before it is written, so that whoever saw the host answer it sees the count too."
+  (when (member (jget envelope "type") '("call" "notify" "widget_push") :test #'equal)
+    (sb-ext:atomic-incf (cell-effects (conn-cell conn)))))
 
 (defun claim-route (cell id)
   "Admissions are consecutive but factories can dial out of order. Keep only gaps, including routes that closed before dial. The caller holds *CELLS-LOCK*."

@@ -38,6 +38,9 @@ type cellSocket struct {
 }
 
 type cellStream struct {
+	process *packedProcessState
+	// leading reports that a request of this stream is running the handlers of several members.
+	leading atomic.Bool
 	id      uint32
 	mux     *cellSocket
 	group   *cellGroup
@@ -158,10 +161,24 @@ func (m *cellSocket) reserve(h *Host, me *managedExt, group *cellGroup) (*cellSt
 	s := &cellStream{id: m.next, mux: m, group: group, owner: newConnWithOptions(me.config.Name, nil, h.liveness), observe: h.inboundObserver,
 		inbox: make(chan *Envelope, 32), stop: make(chan struct{}), room: make(chan struct{}, 1)}
 	s.owner.cell = s
-	s.owner.onDispatch = func() { me.packedProcess.lastOwner.Store(&me.config.Name) }
+	s.process = me.packedProcess
+	s.owner.onDispatch = func() { s.process.lastOwner.Store(&me.config.Name) }
 	h.observeXref(s.owner)
 	setLazy(&m.members, s.id, s)
 	return s, nil
+}
+
+// lead marks the time in which one request runs the handlers of several members. A process that dies then may have died in any of them, so until a member reports that it is waiting, no owner is known for recovery to blame.
+func (s *cellStream) lead(shared bool) {
+	if s.leading.Store(shared); shared {
+		s.unattributed()
+	}
+}
+
+func (s *cellStream) unattributed() {
+	if s.process != nil {
+		s.process.lastOwner.Store(nil)
+	}
 }
 
 func (s *cellStream) address() string {
@@ -237,8 +254,14 @@ func (m *cellSocket) read() error {
 		}
 		// A segment's owner changes in physical order, not in the order
 		// the Go scheduler happens to drain each member's inbox.
-		if env.Type == MsgRequestState && env.RequestState != nil && env.RequestState.State == "started" {
-			s.owner.onDispatch()
+		if state := env.RequestState; env.Type == MsgRequestState && state != nil {
+			switch {
+			case state.State == "started" && (state.Reason == "segment" || !s.leading.Load()):
+				s.owner.onDispatch()
+			case state.State == "completed" && state.Reason == "segment":
+				// The next member may be running already.
+				s.unattributed()
+			}
 		}
 		if s.observe != nil {
 			s.observe(s.owner.name, env)

@@ -17,7 +17,7 @@ The priority layout is the one V8's decoder reads (`DecodeCompilationPrioritySec
 
 ## The cold set
 
-`../coldset.txt` lists name-section names, one per line. The command refuses a list in which fewer than 95% of the names match a function, so a rename cannot drop functions out of the hints unseen. To regenerate the list after a rename or a large change to the turn path:
+`../tinygo/coldset.txt` lists name-section names, one per line. Only the TinyGo build reads it, so it lives in that module, which the root module zip leaves out. The command refuses a list in which fewer than 95% of the names match a function, so a rename cannot drop functions out of the hints unseen. To regenerate the list after a rename or a large change to the turn path:
 
 1. Build the core with the stale list allowed: `COLDHINTS_ARGS=-allow-stale durable/core/budget/build-wasm.sh tinygo durable/core/cmd/corewasm out.wasm`.
 2. Run `node --trace-wasm-compilation-times` over the durable bench (`durable/interop/bench.mjs sample`, 50-turn fixture) and over `host/cf/test/coldhints-child.ts` with `DURABLE_COMPILE_HINTS=1`, and keep every `Compiled function ...#<index> using Liftoff` of the core module that is not already compiled with the module.

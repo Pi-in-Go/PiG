@@ -8,7 +8,7 @@ import { mountedOverlayHandle, overlayFocusTarget } from "./overlay-handle.mjs";
 import { disposeIndependentSessions } from "./independent-session-owner.mjs";
 import { dispatchNativeProvider, nativeDeclaration } from "./native-provider.mjs";
 import { dispatchProviderObjectSync, dispatchProviderObjectCallback, refreshModelsContext, remoteProvider } from "./provider-object.mjs";
-import { frameBytes, isWaiting, ProviderSocket, setProviderSocketsRef, shareDecodedFrames } from "./provider-socket.mjs";
+import { frameBytes, isWaiting, ProviderSocket, setProviderSocketsRef, shareDecodedFrames, defineLazy, framesDelivered } from "./provider-socket.mjs";
 import { diagnose } from "./diagnostic.mjs";
 import { constants as bufferConstants } from "node:buffer";
 import { MessageChannel } from "node:worker_threads";
@@ -372,6 +372,12 @@ function advanceInput(reply, args, result) {
 }
 
 // A handler may leave work scheduled in its async-local scope. Never reuse that scope for the next handler. The lead alone owns the segment until a member actually needs a host-visible lifetime.
+// hostEffects counts the calls and notifications this process sent for its packed members. Any of them may have changed what the host's state says, whichever member made it: a listener or a timer of one runs while another's handler does.
+let hostEffects = 0;
+
+// loopTurns changes whenever the event loop turned or a frame of the host was read. Pi's handlers read the session live, and only that lets a user, the run or another process change it between two of them. A runtime without the loop's count reports a turn each time.
+const loopTurns = () => (performance.nodeTiming?.uvMetricsInfo?.loopCount ?? NaN) + framesDelivered();
+
 class SegmentMember {
   constructor(runtime, controller, index, event, nested) {
     this.connection = runtime.conn;
@@ -493,15 +499,21 @@ function eventOnlyArrow(handler) {
   return true;
 }
 
+// The events whose reply carries what the handler left of the event (openHook) and whose handlers run in a segment. The segment goes on past a handler that left nothing for the host to read, and past an edit foldHook hands on to the next one. Any other outcome ends it, and the host decodes the reply as it decodes the reply of an ordinary request.
+const SEGMENT_HOOKS = new Set(["before_agent_start", "tool_call", "turn_end"]);
+
 // Assimilate thenables in the handler's scope (including a user-defined then getter), not the lead's. The loop itself awaits the return exactly once, even when it is synchronous.
 function callSegmentHandler(member, handlerID, payload, streamError) {
   if (streamError) throw streamError;
   const runtime = member.connection.owner;
   const selected = runtime.eventHandler(member.event, handlerID);
   const handler = selected.handler;
-  const ctx = !runtime.baseContextExposed && eventOnlyHandlers.has(handler) ? undefined : runtime.createRequestContext(member.controller);
+  const hooked = SEGMENT_HOOKS.has(member.event);
+  const ctx = !hooked && !runtime.baseContextExposed && eventOnlyHandlers.has(handler) ? undefined : runtime.createRequestContext(member.controller);
+  if (hooked) member.hook = runtime.openHook(member.event, payload, ctx, member.folded);
   const value = Reflect.apply(handler, selected, [payload, ctx]);
   if (!mayAwait(value)) return value;
+  member.turns = loopTurns();
   member.promote();
   return Promise.resolve(value);
 }
@@ -517,6 +529,7 @@ function invokeSegmentHandler(member, handlerID, payload, streamError, before) {
     if (connection.handedOff || connection.queue.length) runtime.applyUnreadPrefix(connection);
   } else before?.();
   if (runtime.loadedPromise && !runtime.loadedHandlersDone && !member.nested) {
+    member.turns = loopTurns();
     member.promote();
     return runtime.loadedPromise.then(() => callSegmentHandler(member, handlerID, payload, streamError));
   }
@@ -560,6 +573,61 @@ function observeSegmentResult(value, payload, membersBefore) {
   if (typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
   return JSON.parse(JSON.stringify({ result: value })).result;
+}
+
+// observeHook is the reply of a hook's handler as the host decodes it, or undefined for a handler that left nothing for the host to read.
+function observeHook(hook, result, failure) {
+  if (failure === undefined && result == null && !hook.edited()) return undefined;
+  const encoded = JSON.stringify(hook.reply(result));
+  const reply = JSON.parse(encoded);
+  if (encoded.length >= FOLDED_REPLY_MAX) largeReplies.add(reply);
+  return reply;
+}
+
+// A reply of this many characters or more ends its segment, so an edit too large for a frame fails its own handler and none that ran after it.
+const FOLDED_REPLY_MAX = 1024 * 1024;
+const largeReplies = new WeakSet();
+
+const strings = value => Array.isArray(value) && value.every(item => typeof item === "string");
+const mapOf = check => value => value !== null && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(check);
+const isString = value => typeof value === "string";
+// The options an edit of which the host stores as it stands, with the value it stores. An edit of any other option, or to another kind of value, goes to the host before the next handler runs: the host checks it and names the handler that made it.
+const FOLDED_OPTIONS = { customPrompt: isString, forceSystemPrompt: isString, appendSystemPrompt: isString, selectedTools: strings, toolSnippets: mapOf(isString), toolGuidelines: mapOf(strings), promptGuidelines: strings };
+
+// hookPayload is one handler's own copy of a hook event. A boundary's context is copied when the handler reads it.
+function hookPayload(args) {
+  const context = Object.getOwnPropertyDescriptor(args, "context");
+  if (context === undefined) return cloneStreamValue(args);
+  const copy = {};
+  for (const name of Object.keys(args)) {
+    if (name === "context") defineLazy(copy, name, () => cloneStreamValue(args.context));
+    else copy[name] = cloneStreamValue(args[name]);
+  }
+  return copy;
+}
+
+// foldHook carries what a hook's handler left of the event to the next handler of the segment, as Pi's one event object does (runner.ts emitToolCall, emitBeforeAgentStart, emitBoundary), and reports whether it could. The reply then stands for every handler so far, as if one had made all the edits, and the host decodes it once. A returned value other than a boundary's continue ends the segment: the runner reads each handler's own.
+function foldHook(event, args, reply) {
+  if (largeReplies.has(reply)) return false;
+  // A result JSON has no value for (a symbol, a toJSON of undefined) reaches the host as none: the event is as it was.
+  if (Object.keys(reply).length === 0) return true;
+  if (event === "tool_call") {
+    if (reply._pigToolCallResult != null || "_pigToolCallEventInput" in reply) return false;
+    if ("_pigToolCallInput" in reply) args.input = reply._pigToolCallInput;
+    return true;
+  }
+  // The host projects a new context from a boundary's entries, and the runner accumulates each handler's own result.
+  if (event === "turn_end") return false;
+  if (reply._pigPromptResult != null) return false;
+  const received = args.systemPromptOptions;
+  const options = reply._pigPromptOptions;
+  if (options === null || typeof options !== "object") return false;
+  for (const name of new Set([...Object.keys(received), ...Object.keys(options)])) {
+    if (JSON.stringify(received[name]) === JSON.stringify(options[name])) continue;
+    if (!Object.hasOwn(FOLDED_OPTIONS, name) || !FOLDED_OPTIONS[name](options[name])) return false;
+  }
+  args.systemPromptOptions = options;
+  return true;
 }
 
 // messageNumbers is the number the host gave each message object this process holds: an object that crosses to another process (pi.events, xref) names its message by it, and the receiving process resolves the number to its own object (resolveMessage), so the message is === the receiver's own payload message, as in Pi's one realm.
@@ -1740,7 +1808,7 @@ function armTurnWindow(owner, span = undefined) {
 function segmentWindow(member, span) {
   const runtime = member.connection.owner;
   const turn = runtime.runSignal === undefined && PROMPT_END_MODES.has(runtime.ready?.mode);
-  if (!turn && !(member.event === "input" && runtime.contextValues.mode === "rpc")) return;
+  if (!turn && !((member.event === "input" || member.event === "before_agent_start") && runtime.contextValues.mode === "rpc")) return;
   if (turn) member.turnWindow = true;
   else member.reportsWait = true;
   if (span && span.turn === turn) {
@@ -2042,10 +2110,10 @@ export class Connection {
   send(...envs) {
     if (envs[0]?.type === "register") this.socket.registered = true;
     if (this.socket.cellID !== undefined && (envs[0].type === "notify" || envs[0].type === "call")) {
+      hostEffects++;
       const member = this.owner?.requestContext.getStore();
       if (member instanceof SegmentMember && !member.settled) {
         member.promote();
-        member.effect = true;
       }
     }
     return this.socket.write(frameBytes(this.socket, envs));
@@ -4019,6 +4087,71 @@ export class Runtime {
     return this.ctx;
   }
 
+  // openHook prepares event for one handler of an event whose reply carries what the handler left of it, and returns how to answer: failure makes a thrown value the reply's error, edited reports whether the handler left the event different, and reply is the answer for the handler's result, also beside an error. Every other event has none.
+  // folded reports that an earlier handler of the segment edited the event: its prompt was rendered for the options before that edit.
+  openHook(name, event, ctx, folded = false) {
+    const failure = err => err instanceof Error ? err : new Error(String(err));
+    // pig additive (D19): preserve boundary mutations alongside handler errors. A turn_end handler also edits the turn's messages in place (Pi hands every handler the turn's message objects, agent-session.ts _dispatchTurnEndBoundary): the reply carries the ones it left different, beside the boundary members.
+    if (name === "agent_before_settle" || name === "turn_end") {
+      const entries = event.entries;
+      const received = JSON.stringify(entries);
+      const messages = eventEditMessages(name, event);
+      const before = snapshotEventMessages(messages);
+      let edits;
+      return {
+        failure,
+        edited: () => (edits = eventMessageEdits(messages, before)) !== undefined || JSON.stringify(entries) !== received,
+        reply: result => {
+          edits ??= eventMessageEdits(messages, before);
+          return { _pigBoundaryEntries: entries, _pigBoundaryResult: result, ...(edits ? { _pigEventEdits: edits } : {}) };
+        },
+      };
+    }
+    // Pi hands every tool_call handler the one event object, and a handler edits event.input in place (runner.ts emitToolCall). The host cannot share the object, so the reply carries the input the handler left, when it differs from the one it received, even if the handler failed. The tool runs with the object the event carried (agent-loop.ts prepareToolCall passes the same args to beforeToolCall and execute), so a handler that assigns a new object to event.input changes nothing the tool receives; the next handlers read the assigned object, which the reply carries apart from the edit.
+    if (name === "tool_call") {
+      const input = event.input;
+      const received = JSON.stringify(input);
+      const mutated = () => JSON.stringify(input) !== received;
+      const assigned = () => event.input !== input;
+      return {
+        // upstream: agent-session.ts _beforeToolCall rethrows an Error and wraps any other thrown value.
+        failure: err => err instanceof Error ? err : new Error(`Extension failed, blocking execution: ${String(err)}`),
+        edited: () => mutated() || assigned(),
+        reply: result => ({ ...(mutated() ? { _pigToolCallInput: input } : {}), ...(assigned() ? { _pigToolCallEventInput: event.input } : {}), _pigToolCallResult: result }),
+      };
+    }
+    if (name !== "before_agent_start") return undefined;
+    const options = event.systemPromptOptions;
+    // Pi's normalized options always carry every collection; the host omits an empty one. A handler's own null stays.
+    for (const [member, empty] of [["selectedTools", () => []], ["hiddenTools", () => []], ["toolSnippets", () => ({})], ["toolGuidelines", () => ({})], ["promptGuidelines", () => []], ["contextFiles", () => []], ["skills", () => []]]) {
+      if (options[member] === undefined) options[member] = empty();
+    }
+    // runner.ts:1426-1450 renderCurrentSystemPrompt: event.systemPrompt and ctx.getSystemPrompt() render the shared options when read, so the handler's own edit shows at once. The host rendered the event's prompt for the options it sent; options that differ from those it renders again.
+    const owner = this.requestContext.getStore();
+    const received = JSON.stringify(options);
+    let rendered = { key: folded ? undefined : received, prompt: event.systemPrompt };
+    const renderCurrentSystemPrompt = () => {
+      const key = JSON.stringify(options);
+      if (key !== rendered.key) {
+        const parent = owner && !owner.settled ? owner.id : this.activeRequest()?.id ?? "";
+        rendered = { key, prompt: this.conn.callSync("renderSystemPrompt", { options }, parent)?.prompt ?? "" };
+      }
+      return rendered.prompt;
+    };
+    Object.defineProperty(event, "systemPrompt", { enumerable: true, configurable: true, get: renderCurrentSystemPrompt });
+    ctx.getSystemPrompt = () => {
+      this.extensionRuntime.assertActive();
+      return renderCurrentSystemPrompt();
+    };
+    // The options hold the context files and skills, so they travel back only when the handler left them different.
+    const edited = () => JSON.stringify(options) !== received;
+    return {
+      failure,
+      edited,
+      reply: result => ({ ...(edited() ? { _pigPromptSections: options.sections, _pigPromptSelectedTools: options.selectedTools, _pigPromptOptions: options } : {}), _pigPromptResult: result }),
+    };
+  }
+
   // The first stream transports the event once. Its replica has already applied this frame in arrival order. Run each callback as a request of its own runtime, including its async-local context, call IDs, wait windows and cancellation. A host effect or an event edit returns control to Go before the next callback can read the changed state.
   async runEventSegment(env, nested, before) {
     const { event, args, segment, streamError } = env.request;
@@ -4029,9 +4162,14 @@ export class Runtime {
     controller.lead = this.conn;
     this.activeRequests.set(env.id, controller);
     const reply = { taken: 0 };
+    const effects = hostEffects;
     const input = event === "input";
-    let failure, span;
+    const hooked = SEGMENT_HOOKS.has(event);
+    let failure, span, prior;
+    if (env.request.signal_aborted) abortSignalOnly(controller, "context canceled");
     const cancelMember = () => {
+      // Pi awaits every tool_call handler through the run's abort, which fires the handler's signal and cancels none of its host calls.
+      if (!cancelsHostCalls(controller)) return;
       const member = controller.segmentMember;
       if (member) member.connection.cancelParent(member.id);
     };
@@ -4039,7 +4177,7 @@ export class Runtime {
     try {
       let frozen, membersBefore, keys, snapshot;
       for (let i = 0; i <= segment.length; i++) {
-        if (controller.signal.aborted) break;
+        if (cancelsHostCalls(controller)) break;
         const step = i === 0 ? undefined : segment[i - 1];
         const runtime = step ? cellRuntimes.get(step[0]) : this;
         if (step && (!runtime?.readyStateApplied || runtime.group !== this.group || runtime.conn.closed || runtime.conn.socket.cellGroup !== socket.cellGroup)) break;
@@ -4047,8 +4185,14 @@ export class Runtime {
         const member = new SegmentMember(runtime, controller, i, event, nested);
         // pig additive (D19): readers share one detached snapshot per dispatch. Build the ordinary copy plan only if a writable member is actually reached.
         const readOnly = event === "message_update" && runtime.messagesReadOnly;
+        member.folded = reply.result !== undefined;
+        prior = reply.result;
         let payload;
         if (input) payload = segmentInput(args);
+        else if (hooked) {
+          payload = hookPayload(args);
+          if (Array.isArray(env.request.message_seqs)) shareEventMessages(event, payload, env.request.message_seqs);
+        }
         else if (readOnly) payload = frozen ??= freezeMessageUpdate(args);
         else {
           if (!snapshot) {
@@ -4069,12 +4213,14 @@ export class Runtime {
             // the next member. Only actual waits promote the member.
             result = await runtime.requestContext.run(member, invokeSegmentHandler, member, handlerID, payload, streamError, before);
           } catch (error) {
-            failure = error instanceof Error ? error : new Error(String(error));
+            failure = member.hook ? member.hook.failure(error) : error instanceof Error ? error : new Error(String(error));
           }
           // Getters and toJSON are extension code, too. Keep edits made before a throw and attribute observation failures to this handler.
           try {
             if (readOnly) {
               if (result != null) runtime.requestContext.run(member, observeReadOnlyResult, result);
+            } else if (hooked) {
+              result = member.hook && runtime.requestContext.run(member, observeHook, member.hook, result, failure);
             } else if (input ? result != null && (member.pending?.size || !plainInputResult(result))
                              : result != null || !unchangedSegmentMembers(payload, membersBefore, keys)) {
               result = runtime.requestContext.run(member, observeSegmentResult, result, payload, membersBefore);
@@ -4100,13 +4246,26 @@ export class Runtime {
             reply.prefix = reply.result;
             reply.result = undefined;
           } else if (!advanceInput(reply, args, result)) break;
+        } else if (hooked) {
+          if (result !== undefined) {
+            reply.result = { ...reply.result, ...result };
+            if (failure || !foldHook(event, args, result)) break;
+          }
         } else if (!readOnly && result?._pigEventEdits) {
           reply.result = result;
           break;
         }
-        if (failure || member.effect) break;
+        // The next handler reads the state the host has after this one's wait, or after a call any member made meanwhile, so it needs a request of its own.
+        if (failure || hostEffects !== effects || (member.turns !== undefined && loopTurns() !== member.turns)) break;
       }
-      this.conn.respond(env.id, reply, failure, controller.orderedMember?.index === 0);
+      const ordered = controller.orderedMember?.index === 0;
+      try {
+        this.conn.respond(env.id, reply, failure, ordered);
+      } catch (error) {
+        // A reply no frame can hold is the failure of the handler that made it so, as an ordinary request reports it. The handlers before it and their edits stand.
+        if (this.conn.closed || reply.taken === 0) throw error;
+        this.conn.respond(env.id, { taken: reply.taken, ...(input ? { prefix: prior } : { result: prior }) }, failure ?? error, ordered);
+      }
     } catch (error) {
       if (!this.conn.closed) this.conn.respond(env.id, null, error, controller.orderedMember?.index === 0);
     } finally {
@@ -4254,6 +4413,9 @@ export class Runtime {
             if (controller) controller.signalOnly = false;
             controller?.abort(env.cancel?.reason || "cancelled");
             this.conn.cancelParent(requestId);
+            // The abort event does not fire again for a controller a signal-only cancel aborted.
+            const member = controller?.segmentMember;
+            if (member) member.connection.cancelParent(member.id);
           }
           refreshQuitDrain(drainFor(this.group));
           continue;
@@ -6356,11 +6518,9 @@ export class Runtime {
           if (fileOps) {
             for (const key of ["read", "written", "edited"]) fileOps[key] = new Set(fileOps[key] ?? []);
           }
-          // pig additive (D19): preserve boundary mutations alongside handler errors. A turn_end handler also edits the turn's messages in place (Pi hands every handler the turn's message objects, agent-session.ts _dispatchTurnEndBoundary): the reply carries the ones it left different, beside the boundary members.
-          if (request.event === "agent_before_settle" || request.event === "turn_end") {
-            const entries = event.entries;
-            const messages = eventEditMessages(request.event, event);
-            const before = snapshotEventMessages(messages);
+          const hook = this.openHook(request.event, event, ctx);
+          if (hook) {
+            if (request.event === "before_agent_start") this.armHandlerWaitWindow(id);
             let result;
             let error;
             try {
@@ -6368,61 +6528,9 @@ export class Runtime {
               if (request.event === "agent_before_settle") this.armSettleTailWindow(id, ctx);
               result = await pending;
             } catch (err) {
-              error = err instanceof Error ? err : new Error(String(err));
+              error = hook.failure(err);
             }
-            const edits = eventMessageEdits(messages, before);
-            await this.respond(id, { _pigBoundaryEntries: entries, _pigBoundaryResult: result, ...(edits ? { _pigEventEdits: edits } : {}) }, error);
-            return;
-          }
-          // Pi hands every tool_call handler the one event object, and a handler edits event.input in place (runner.ts emitToolCall). The host cannot share the object, so the reply carries the input the handler left, when it differs from the one it received, even if the handler failed. The tool runs with the object the event carried (agent-loop.ts prepareToolCall passes the same args to beforeToolCall and execute), so a handler that assigns a new object to event.input changes nothing the tool receives; the next handlers read the assigned object, which the reply carries apart from the edit.
-          if (request.event === "tool_call") {
-            const input = event.input;
-            const before = JSON.stringify(input);
-            let result;
-            let error;
-            try {
-              result = await selected.handler(event, ctx);
-            } catch (err) {
-              // upstream: agent-session.ts _beforeToolCall rethrows an Error and wraps any other thrown value.
-              error = err instanceof Error ? err : new Error(`Extension failed, blocking execution: ${String(err)}`);
-            }
-            const edited = JSON.stringify(input) !== before;
-            // A handler that assigns a new object to event.input leaves it in the one event the next handlers receive (runner.ts emitToolCall), and the tool still runs with the object it carried.
-            const assigned = event.input !== input;
-            await this.respond(id, { ...(edited ? { _pigToolCallInput: input } : {}), ...(assigned ? { _pigToolCallEventInput: event.input } : {}), _pigToolCallResult: result }, error);
-            return;
-          }
-          if (request.event === "before_agent_start") {
-            const options = event.systemPromptOptions;
-            // Pi's normalized options always carry every collection; the host omits an empty one. A handler's own null stays.
-            for (const [name, empty] of [["selectedTools", () => []], ["hiddenTools", () => []], ["toolSnippets", () => ({})], ["toolGuidelines", () => ({})], ["promptGuidelines", () => []], ["contextFiles", () => []], ["skills", () => []]]) {
-              if (options[name] === undefined) options[name] = empty();
-            }
-            // runner.ts:1426-1450 renderCurrentSystemPrompt: event.systemPrompt and ctx.getSystemPrompt() render the shared options when read, so the handler's own edit shows at once. The host rendered the event's prompt for the options it sent; options that differ from those it renders again.
-            const owner = this.requestContext.getStore();
-            let rendered = { key: JSON.stringify(options), prompt: event.systemPrompt };
-            const renderCurrentSystemPrompt = () => {
-              const key = JSON.stringify(options);
-              if (key !== rendered.key) {
-                const parent = owner && !owner.settled ? owner.id : this.activeRequest()?.id ?? "";
-                rendered = { key, prompt: this.conn.callSync("renderSystemPrompt", { options }, parent)?.prompt ?? "" };
-              }
-              return rendered.prompt;
-            };
-            Object.defineProperty(event, "systemPrompt", { enumerable: true, configurable: true, get: renderCurrentSystemPrompt });
-            ctx.getSystemPrompt = () => {
-              this.extensionRuntime.assertActive();
-              return renderCurrentSystemPrompt();
-            };
-            this.armHandlerWaitWindow(id);
-            let result;
-            let error;
-            try {
-              result = await selected.handler(event, ctx);
-            } catch (err) {
-              error = err instanceof Error ? err : new Error(String(err));
-            }
-            await this.respond(id, { _pigPromptSections: options.sections, _pigPromptSelectedTools: options.selectedTools, _pigPromptOptions: options, _pigPromptResult: result }, error);
+            await this.respond(id, hook.reply(result), error);
             return;
           }
           // Pi hands every message_end handler the one message and stores that object (runner.ts emitMessageEnd, agent-session.ts appendMessage), so a handler's in-place edit of event.message is the message the next handlers, turn_end, agent_end and the entry hold. The host cannot share the object, so the reply carries the message the handler left, when it differs from the one it received, even if the handler failed (the host writes it into the message, as it does a tool_call's edited input).

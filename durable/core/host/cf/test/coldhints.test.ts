@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright Hewlett Packard Enterprise Development LP
 // SPDX-License-Identifier: MIT
 
-// The core carries compilation hints for the functions its first turn runs (budget/coldhints, budget/coldset.txt), and a Node host
+// The core carries compilation hints for the functions its first turn runs (budget/coldhints, budget/tinygo/coldset.txt), and a Node host
 // that enables them compiles those functions with the module, not one at a time on first call. The tests build the core, run a
 // child Node process that compiles it as a host does and, for the second run, opens a session and runs one eight-lookup turn,
 // and compare the functions V8 reports compiling with Liftoff (--trace-wasm-compilation-times) in the two runs. V8 prints the
@@ -79,9 +79,9 @@ function liftoffed(wasm: string, hints: boolean, turn: boolean): Set<number> {
   return core[0]?.indexes ?? new Set<number>()
 }
 
-/** The number of names in budget/coldset.txt: the most functions the hints can mark. */
+/** The number of names in budget/tinygo/coldset.txt: the most functions the hints can mark. */
 function coldsetNames(): number {
-  return readFileSync(join(root, "..", "..", "budget", "coldset.txt"), "utf8").split("\n").filter(l => l !== "" && !l.startsWith("#")).length
+  return readFileSync(join(root, "..", "..", "budget", "tinygo", "coldset.txt"), "utf8").split("\n").filter(l => l !== "" && !l.startsWith("#")).length
 }
 
 test("the TinyGo core carries both hint sections", tinygoOnly, () => {
@@ -106,5 +106,5 @@ test("with hints, the module compile covers the functions of the first turn: at 
   const marked = coldsetNames()
   assert.ok(withModule.size <= marked, `${withModule.size} functions compiled with the module, more than the ${marked} that coldset.txt marks`)
   const late = [...afterTurn].filter(i => !withModule.has(i))
-  assert.ok(late.length <= Math.ceil(0.05 * withModule.size), `${late.length} functions compiled after the module (${late.slice(0, 8).join(", ")}), over 5% of ${withModule.size}: regenerate budget/coldset.txt`)
+  assert.ok(late.length <= Math.ceil(0.05 * withModule.size), `${late.length} functions compiled after the module (${late.slice(0, 8).join(", ")}), over 5% of ${withModule.size}: regenerate budget/tinygo/coldset.txt`)
 })

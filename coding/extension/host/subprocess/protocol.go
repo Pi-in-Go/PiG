@@ -102,6 +102,9 @@ type Envelope struct {
 	// ackCounted records that readLoop counted this MsgCall frame in its request's ackHold before sealing.
 	ackCounted bool
 
+	// ContextStart, on a turn_end or agent_before_settle request, is the byte offset within Request.Args of the context object, the event's last member: the projected session, which grows with the session and which few handlers read. It precedes the request on the wire, so a runtime can leave those bytes undecoded until a handler reads the member. Only a Node runtime receives it. It sits here because it fills this struct's padding, so a request that has none costs nothing.
+	ContextStart int32 `json:"context_start,omitempty"`
+
 	// afterAck, when non-nil, is the embedder's command-reply gate captured for a post-acknowledgment MsgCall frame (Host.SetPostAckGate).
 	afterAck <-chan struct{}
 	// afterAckCancel, when non-nil, closes if a later call on the same request needs an answer (is not a post-ack fire-and-forget call), releasing any held post-ack calls on that lane so the handler cannot deadlock waiting for the host.
@@ -799,12 +802,16 @@ type BoundaryEventResultPayload struct {
 	Continue *bool            `json:"continue,omitempty"`
 }
 
-// BeforeAgentStartResponsePayload carries per-run mutations even when a handler fails. SelectedTools retains the untyped value until the handler chain ends: non-string entries cannot name registered tools, and null rejects prompt admission. Options is the handler's whole options object; the host applies every field except sections and selectedTools from it. Result carries the handler's ordinary message/systemPrompt result.
+// BeforeAgentStartResponsePayload carries per-run mutations even when a handler fails. SelectedTools retains the untyped value until the handler chain ends: non-string entries cannot name registered tools, and null rejects prompt admission. Options is the handler's whole options object; the host applies every field except sections and selectedTools from it. A handler that left the options as it received them sends Result alone. Result carries the handler's ordinary message/systemPrompt result.
 type BeforeAgentStartResponsePayload struct {
 	Sections      ai.OrderedSections `json:"_pigPromptSections"`
 	SelectedTools json.RawMessage    `json:"_pigPromptSelectedTools"`
 	Options       json.RawMessage    `json:"_pigPromptOptions"`
 	Result        json.RawMessage    `json:"_pigPromptResult"`
+}
+
+func (p *BeforeAgentStartResponsePayload) unchanged() bool {
+	return p.Options == nil && p.SelectedTools == nil && p.Sections == nil
 }
 
 // ToolCallResponsePayload is the result of a tool_call handler. Input is the event's input when the handler left it different from the one it received; an omitted Input means the handler made no edit. Result is the handler's ordinary block result. Any other member is an error: a reply in another shape would otherwise decode as no result and lose a block.

@@ -1,0 +1,35 @@
+import pig_sdk
+
+NAME, LOG = %q, %q
+
+
+def new_extension() -> pig_sdk.Extension:
+    ext = pig_sdk.Extension(NAME)
+
+    def on(event, action, edit, result):
+        def handler(ctx, data):
+            with open(LOG, "a") as log:
+                log.write(NAME)
+            act = next((part[2:] for part in (action(data) or "").split() if part.startswith(NAME + ":")), "")
+            if act in ("edit", "throw"):
+                edit(data)
+            if act == "throw":
+                raise ValueError(NAME + " failed")
+            return {"result": result, "entries": {"entries": []}}.get(act)
+
+        ext.on_event(event, handler)
+
+    def edit_options(data):
+        options = data["systemPromptOptions"]
+        options["appendSystemPrompt"] = (options.get("appendSystemPrompt") or "") + NAME
+
+    def edit_input(data):
+        data["input"]["value"] += NAME
+
+    def edit_entries(data):
+        data["entries"].append({"type": "custom", "customType": NAME, "data": {"seen": len(data["entries"])}})
+
+    on("before_agent_start", lambda d: d["prompt"], edit_options, {"message": {"customType": "m", "content": NAME, "display": False}})
+    on("tool_call", lambda d: d["input"]["do"], edit_input, {"block": True, "reason": NAME})
+    on("turn_end", lambda d: d.get("messageEntryId"), edit_entries, {"continue": True})
+    return ext

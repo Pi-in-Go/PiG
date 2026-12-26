@@ -13,6 +13,8 @@ use crate::tool_render::{
     ToolRenderResultHandler, ToolRenderResultOptions, ToolRenderResultViewHandler, ToolRenderShell,
     ToolRendererSet, ToolRenderers,
 };
+#[path = "event_hook.rs"]
+mod event_hook;
 #[path = "segment.rs"]
 pub(crate) mod segment;
 use serde_json::Value;
@@ -639,6 +641,13 @@ impl RequestCancel {
         }
         if let Some(stream) = self.provider_stream.lock().unwrap().as_ref() {
             stream.end(Value::Null);
+        }
+    }
+
+    // Hands an abort of the signal alone on to `next`, the segment member that runs after this one: Pi awaits every tool_call handler through the run's abort.
+    fn hand_signal_to(&self, next: &RequestCancel) {
+        if self.flag.load(Ordering::Relaxed) && !self.request_ended() {
+            next.cancel(self.reason.lock().unwrap().clone().unwrap_or_default());
         }
     }
 
@@ -3544,33 +3553,26 @@ impl Extension {
                 let handler_id = req.handler_id;
                 // The handler owns its payload (`&mut Value`); the request's copy is moved to it, as nothing reads it after this.
                 let mut data = req.args.take().unwrap_or(Value::Object(Default::default()));
-                if req.event.as_deref() == Some("before_agent_start") {
-                    // Pi's normalized options always carry every collection; the host omits an empty one.
-                    if let Some(options) = data
-                        .get_mut("systemPromptOptions")
-                        .and_then(Value::as_object_mut)
-                    {
-                        for name in [
-                            "selectedTools",
-                            "hiddenTools",
-                            "promptGuidelines",
-                            "contextFiles",
-                            "skills",
-                        ] {
-                            options
-                                .entry(name)
-                                .or_insert_with(|| Value::Array(Vec::new()));
+                let event = req.event.as_deref().unwrap_or_default();
+                if event_hook::handles(event) {
+                    let ctx = base_ctx.clone_for_request(cancel.clone(), None, id.to_string());
+                    let handler = self.events.handler(handler_id);
+                    let handler = handler
+                        .as_deref()
+                        .ok_or_else(|| format!("unknown event handler {handler_id} for {event}"));
+                    let outcome = event_hook::run(&ctx, handler, event, &mut data, false, || {
+                        if let Some(request_start) = request_start {
+                            request_start.begin();
                         }
-                        for name in ["toolSnippets", "toolGuidelines"] {
-                            options
-                                .entry(name)
-                                .or_insert_with(|| Value::Object(Default::default()));
-                        }
-                    }
+                    });
+                    let error = outcome.error.map(|message| ErrorInfo {
+                        code: None,
+                        message,
+                        shell_exit: None,
+                    });
+                    let _ = conn.respond(id, Some(outcome.reply), error);
+                    return;
                 }
-                // Pi's handler edits event.input in place and the runner reads it back (runner.ts emitToolCall). The host cannot share the value, so the reply carries the input the handler left when it differs from the one it received.
-                let tool_call_input_before =
-                    (req.event.as_deref() == Some("tool_call")).then(|| data.get("input").cloned());
                 // A reply for a list the handler left as it was omits the list: the host already holds it.
                 let context_messages_before = matches!(
                     req.event.as_deref(),
@@ -3610,15 +3612,8 @@ impl Extension {
                         )
                     })
                 });
-                // The emission's shared options: a before_agent_start handler edits them through its event, and the reply carries them.
-                let mut prompt_state: Option<Arc<crate::context::SystemPromptState>> = None;
                 let result = if let Some(handler) = self.events.handler(handler_id) {
-                    let mut ctx = base_ctx.clone_for_request(cancel.clone(), None, id.to_string());
-                    if req.event.as_deref() == Some("before_agent_start") {
-                        prompt_state =
-                            Some(Arc::new(crate::context::SystemPromptState::new(&data)));
-                        ctx.system_prompt = prompt_state.clone();
-                    }
+                    let ctx = base_ctx.clone_for_request(cancel.clone(), None, id.to_string());
                     if let Some(request_start) = request_start {
                         request_start.begin();
                     }
@@ -3704,23 +3699,6 @@ impl Extension {
                             .unwrap_or_else(|| Value::Object(Default::default())),
                     );
                 }
-                if let Some(options) = prompt_state.as_ref().map(|state| state.options()) {
-                    value = Some(serde_json::json!({
-                        "_pigPromptSections": options.get("sections"),
-                        "_pigPromptSelectedTools": options.get("selectedTools"),
-                        "_pigPromptOptions": options,
-                        "_pigPromptResult": value,
-                    }));
-                }
-                if let Some(before) = tool_call_input_before {
-                    let after = data.get("input").cloned();
-                    let mut reply = serde_json::json!({ "_pigToolCallResult": value });
-                    // serde_json compares maps without their member order, and moving a member is an edit in Pi (the tool runs with the object in its new order), so compare the JSON text.
-                    if serde_json::to_string(&after).ok() != serde_json::to_string(&before).ok() {
-                        reply["_pigToolCallInput"] = after.unwrap_or(Value::Null);
-                    }
-                    value = Some(reply);
-                }
                 // pig divergence (D541): a handler owns its event as a value, so replacing event.message or event.messages is the same change as editing inside it, and the reply carries it as an edit where Pi keeps the original.
                 // Pi hands every message_end handler the one message and stores that object (runner.ts emitMessageEnd, agent-session.ts appendMessage), so a handler's in-place edit of event.message is the message the next handlers, the entry and the next request hold, even when it failed. The reply carries the messages the handler left when the JSON text differs from the one it received (member order is an edit), and the handler's result.
                 if matches!(
@@ -3766,23 +3744,6 @@ impl Extension {
                     let mut reply = serde_json::json!({ "_pigToolResultResult": value });
                     if !changed.is_empty() {
                         reply["_pigToolResultEdits"] = serde_json::json!({ "members": members, "changed": changed, "shared": shared });
-                    }
-                    value = Some(reply);
-                }
-                // pig additive (D19): preserve boundary mutations alongside handler errors. A turn_end handler also edits the turn's messages in place (Pi hands every handler the turn's message objects): the reply carries the ones it left different, beside the boundary members.
-                if matches!(
-                    req.event.as_deref(),
-                    Some("agent_before_settle" | "turn_end")
-                ) {
-                    let mut reply = serde_json::json!({
-                        "_pigBoundaryEntries": data.get("entries"),
-                        "_pigBoundaryResult": value,
-                    });
-                    if let Some(before) = &event_messages_before {
-                        let edits = event_message_edits(req.event.as_deref(), &data, before);
-                        if !edits.is_empty() {
-                            reply["_pigEventEdits"] = Value::Array(edits);
-                        }
                     }
                     value = Some(reply);
                 }

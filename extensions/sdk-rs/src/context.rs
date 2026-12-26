@@ -2281,6 +2281,8 @@ pub(crate) struct SystemPromptState {
 
 struct PromptCell {
     options: serde_json::Value,
+    /// The options as JSON text when the handler received them.
+    received: String,
     /// The options as JSON text when `prompt` was rendered for them, and that prompt.
     rendered: (String, String),
 }
@@ -2296,16 +2298,30 @@ impl SystemPromptState {
             .and_then(serde_json::Value::as_str)
             .unwrap_or_default()
             .to_string();
+        let received = options.to_string();
         Self {
             cell: Mutex::new(PromptCell {
-                rendered: (options.to_string(), prompt),
+                rendered: (received.clone(), prompt),
+                received,
                 options,
             }),
         }
     }
 
+    /// Forgets the prompt the host rendered, which was for the options before an earlier handler of the segment edited them.
+    pub(crate) fn forget_rendered(&self) {
+        self.lock().rendered.0.clear();
+    }
+
     pub(crate) fn options(&self) -> serde_json::Value {
         self.lock().options.clone()
+    }
+
+    /// The options, when the handler left them different from those it received.
+    pub(crate) fn edited_options(&self) -> Option<serde_json::Value> {
+        let cell = self.lock();
+        let left = cell.options.to_string();
+        (left != cell.received).then(|| cell.options.clone())
     }
 
     pub(crate) fn set_options(&self, options: serde_json::Value) {

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
@@ -39,6 +40,8 @@ var errCellBacklogOverflow = errors.New("packed cell member backlog overflow")
 type packedCell struct {
 	wire    net.Conn
 	members map[uint32]*packedMember // under packedCells.Mutex; the host never reuses an admission ID
+	// effects counts the frames of any member that can change what the host tells the extensions (conn.countEffect).
+	effects atomic.Int64
 	through uint32
 	ahead   map[uint32]bool
 	writeMu sync.Mutex
@@ -138,6 +141,24 @@ func (c *conn) cellID() uint32 {
 		return s.id
 	}
 	return 0
+}
+
+// cellEffects is the count that a segment compares after each handler. It is read once per handler of a streamed event, so it takes no lock.
+func (c *conn) cellEffects() int64 {
+	if s, ok := c.nc.(*packedMember); ok {
+		return s.mux.effects.Load()
+	}
+	return 0
+}
+
+// countEffect counts a frame before it is written, so that whoever saw the host answer it sees the count too.
+func (c *conn) countEffect(kind string) {
+	switch kind {
+	case msgCall, msgNotify, msgWidgetPush:
+		if s, ok := c.nc.(*packedMember); ok {
+			s.mux.effects.Add(1)
+		}
+	}
 }
 
 func (c *conn) bindCellMember(ext *Extension) {

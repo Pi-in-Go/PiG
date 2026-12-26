@@ -660,6 +660,7 @@ func (c *conn) send(env envelope) error {
 	if err != nil {
 		return err
 	}
+	c.countEffect(env.Type)
 	return c.writeFrame(data)
 }
 
@@ -668,6 +669,7 @@ func (c *conn) sendLocked(env envelope) error {
 	if err != nil {
 		return err
 	}
+	c.countEffect(env.Type)
 	return c.writeFrameLocked(data)
 }
 
@@ -677,9 +679,13 @@ func marshalEnvelope(env envelope) ([]byte, error) {
 		return nil, err
 	}
 	if len(data) > MaxFrameSize {
-		return nil, fmt.Errorf("%w: %d bytes exceeds %d", errFrameTooLarge, len(data), MaxFrameSize)
+		return nil, frameTooLarge(len(data), MaxFrameSize)
 	}
 	return data, nil
+}
+
+func frameTooLarge(size, limit int) error {
+	return fmt.Errorf("%w: %d bytes exceeds %d", errFrameTooLarge, size, limit)
 }
 
 // errFrameTooLarge is the failure of a frame past MaxFrameSize.
@@ -826,7 +832,7 @@ func (c *conn) waitCall(call pendingCall) (*callResultMsg, error) {
 
 func (c *conn) cancelParentCalls(parentRequestID string) {
 	c.pendingMu.Lock()
-	if parent := c.requestParents[parentRequestID]; parent != nil {
+	if parent := c.requestParents[parentRequestID]; parent != nil && !parent.finished {
 		parent.cancelled = true
 	}
 	var cancelled []chan *callResultMsg
@@ -882,9 +888,14 @@ func (c *conn) respond(id string, result any, respErr error) error {
 	// The response is encoded before the write lock is taken: a result of hundreds of MiB takes seconds to encode, and the same lock carries the
 	// heartbeat's pong, which the host answers by closing a connection that stays silent.
 	response, encodeErr := encodeResponse(id, result, respErr)
+	return c.writeResponse(id, response, encodeErr)
+}
+
+// writeResponse retires the request and sends its encoded response.
+func (c *conn) writeResponse(id string, response []byte, encodeErr error) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
-	c.finishParentLocked(id)
+	c.finishParentLocked(id, true)
 	if err := c.sendLocked(envelope{Type: msgRequestState, RequestState: &requestStateMsg{RequestID: id, State: "completed"}}); err != nil {
 		return err
 	}
@@ -894,16 +905,20 @@ func (c *conn) respond(id string, result any, respErr error) error {
 	return c.writeFrameLocked(response)
 }
 
-// finishParentLocked moves retained contexts and outstanding calls to runtime ownership before publishing completion. The caller holds writeMu.
-func (c *conn) finishParentLocked(id string) {
+// finishParentLocked moves retained contexts and outstanding calls to runtime ownership before publishing completion. answered is false for the lead of a segment whose request goes on: its parent stays registered, so the read loop still finds the signal that a signal-only cancel fires (routeCancel). The caller holds writeMu.
+func (c *conn) finishParentLocked(id string, answered bool) {
 	c.pendingMu.Lock()
-	if parent := c.requestParents[id]; parent != nil {
+	defer c.pendingMu.Unlock()
+	parent := c.requestParents[id]
+	if parent != nil && answered {
+		delete(c.requestParents, id)
+	}
+	if parent != nil && !parent.finished {
 		parent.finished = true
 		if parent.segment != 0 && parent.request.Err() != nil {
 			parent.cancelled = true
 		}
 		parent.completed = !parent.cancelled
-		delete(c.requestParents, id)
 		if parent.completed {
 			// A call the handler left pending is no longer scoped to the finished request, so a later cancel frame for it does not reach it.
 			for callID, owner := range c.pendingParents {
@@ -913,7 +928,6 @@ func (c *conn) finishParentLocked(id string) {
 			}
 		}
 	}
-	c.pendingMu.Unlock()
 }
 
 // orderedReply is a result whose objects the host sent, written with the member order it sent them in (json.ObjectOrder).
@@ -922,9 +936,24 @@ type orderedReply struct {
 	order json.KeyOrder
 }
 
+func encodeResult(result any) ([]byte, error) {
+	if reply, ok := result.(orderedReply); ok {
+		return json.MarshalJSOrdered(reply.value, reply.order)
+	}
+	return json.MarshalJS(result)
+}
+
 // encodeResponse is the response frame of a request. A result that cannot be encoded, or that cannot be framed (past MaxFrameSize), is answered with that
 // failure, as the Node and Python SDKs answer it, rather than leaving the host waiting for a response until the call is aborted.
 func encodeResponse(id string, result any, respErr error) ([]byte, error) {
+	frame, err := marshalEnvelope(responseEnvelope(id, result, respErr))
+	if errors.Is(err, errFrameTooLarge) {
+		return marshalEnvelope(envelope{Type: msgResponse, ID: id, Response: &responseMsg{Error: &errorInfo{Message: err.Error()}}})
+	}
+	return frame, err
+}
+
+func responseEnvelope(id string, result any, respErr error) envelope {
 	resp := &responseMsg{}
 	if respErr != nil {
 		resp.Error = &errorInfo{Message: respErr.Error()}
@@ -944,24 +973,14 @@ func encodeResponse(id string, result any, respErr error) ([]byte, error) {
 		}
 	}
 	if result != nil {
-		var data []byte
-		var err error
-		if reply, ok := result.(orderedReply); ok {
-			data, err = json.MarshalJSOrdered(reply.value, reply.order)
-		} else {
-			data, err = json.MarshalJS(result)
-		}
+		data, err := encodeResult(result)
 		if err != nil {
 			resp.Error = &errorInfo{Message: err.Error()}
 		} else {
 			resp.Result = data
 		}
 	}
-	frame, err := marshalEnvelope(envelope{Type: msgResponse, ID: id, Response: resp})
-	if errors.Is(err, errFrameTooLarge) {
-		return marshalEnvelope(envelope{Type: msgResponse, ID: id, Response: &responseMsg{Error: &errorInfo{Message: err.Error()}}})
-	}
-	return frame, err
+	return envelope{Type: msgResponse, ID: id, Response: resp}
 }
 
 func (c *conn) requestState(id, state, reason string) error {

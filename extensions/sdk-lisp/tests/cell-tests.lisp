@@ -9,15 +9,19 @@
   #-win32
   (let* ((path (format nil "/tmp/pig-lisp-cell-~D-~D.sock" (sb-posix:getpid) (random 1000000)))
          (listener (make-instance 'sb-bsd-sockets:local-socket :type :stream))
-         (host (make-cell-host :listener listener :path path)))
+         (host (make-cell-host :listener listener :path path))
+         (clock pig::*segment-clock*))
     (unwind-protect
          (progn
+           ;; A loaded machine must not end the segments of a test that is not about time.
+           (setf pig::*segment-clock* (constantly 0))
            (sb-bsd-sockets:socket-bind listener path)
            (sb-bsd-sockets:socket-listen listener 4)
            (funcall test host))
       (when (cell-host-wire host) (pig::conn-close (cell-host-wire host)))
       (dolist (thread (cell-host-threads host))
         (check (sb-thread:join-thread thread :default nil :timeout 2)))
+      (setf pig::*segment-clock* clock)
       (sb-bsd-sockets:socket-close listener)
       (delete-file path))))
 
@@ -182,3 +186,182 @@
          (check-equal "failed" (pig:jref answer "error" "message"))
          (check-equal "edited" (pig:jref answer "result" "result" "_pigEventEdits" 0 "value")))
        (check-equal '("ab" "a") seen)))))
+
+;; Pi awaits every tool_call handler through the run's abort (agent-loop.ts prepareToolCall), which fires the handler's signal, fails no host call and skips no handler.
+(deftest cell-signal-only-cancel-reaches-the-running-and-every-later-member
+  (call-with-cell
+   (lambda (host)
+     (let ((a (pig:make-extension "a")) (b (pig:make-extension "b")) (entered (sb-thread:make-semaphore)) retained running seen)
+       (flet ((observe (ctx) (push (list (and (pig:ctx-cancelled-p ctx) t) (pig:ctx-cancellation-reason ctx)) seen)))
+         (pig:on a "tool_call" (lambda (ctx data) (declare (ignore data)) (setf retained ctx) nil))
+         (pig:on b "tool_call" (lambda (ctx data) (declare (ignore data))
+                                 (sb-thread:signal-semaphore entered)
+                                 (pig:ctx-wait-cancelled ctx 2)
+                                 (observe ctx)
+                                 nil))
+         (pig:on b "tool_call" (lambda (ctx data) (declare (ignore data)) (observe ctx) nil))
+         (pig:on b "tool_call" (lambda (ctx data)
+                                 (setf running ctx)
+                                 (setf (gethash "text" (pig:jget data "input")) (pig:ctx-call-host ctx "probe"))
+                                 (observe ctx)
+                                 nil)))
+       (cell-start host 1 1 a) (cell-start host 2 1 b)
+       (cell-request host "wait" "tool_call" #(#(2 1) #(2 2)) "args" (pig:obj "input" (pig:obj "text" "")))
+       (check (sb-thread:wait-on-semaphore entered :timeout 2))
+       (cell-send host 1 "type" "cancel" "cancel" (pig:obj "request_id" "wait" "reason" "run aborted" "signal_only" t))
+       (let ((answer (cell-answer host "wait")))
+         (check-equal 3 (pig:jref answer "result" "taken"))
+         (check (null (pig:jref answer "result" "result"))))
+       (check-equal '((t "run aborted") (t "run aborted")) seen)
+       (check (not (pig:ctx-cancelled-p retained)))
+       (cell-request host "call" "tool_call" #(#(2 3) #(2 2)) "args" (pig:obj "input" (pig:obj "text" "")))
+       (cell-state host 2 "started" "segment" "s1:call:1")
+       (cell-state host 2 "blocked" "host_call" "s1:call:1")
+       (let ((call (cell-read host 2 "call")))
+         (cell-send host 1 "type" "cancel" "cancel" (pig:obj "request_id" "call" "reason" "run aborted" "signal_only" t))
+         (check (pig:ctx-wait-cancelled running 2))
+         (cell-send host 2 "type" "call_result" "id" (pig:jget call "id") "call_result" (pig:obj "result" "answered")))
+       (cell-state host 2 "progress" nil "s1:call:1")
+       (cell-state host 2 "completed" "segment" "s1:call:1")
+       (let ((answer (cell-answer host "call")))
+         (check-equal 2 (pig:jref answer "result" "taken"))
+         (check-equal :null (pig:jget answer "error"))
+         (check-equal "answered" (pig:jref answer "result" "result" "_pigToolCallInput" "text")))
+       (check-equal '(t "run aborted") (car seen))))))
+
+;; Pi accumulates the entries and the continue of every turn_end handler, also past one that fails (runner.ts emitBoundary). The runner does that, so a returned continue ends the segment.
+(deftest cell-boundary-segment-ends-at-a-continue
+  (call-with-cell
+   (lambda (host)
+     (let ((a (pig:make-extension "a")) (b (pig:make-extension "b")) (ran nil))
+       (pig:on a "turn_end" (lambda (ctx data) (declare (ignore ctx data)) (pig:obj "continue" t)))
+       (pig:on b "turn_end" (lambda (ctx data) (declare (ignore ctx data)) (setf ran t) nil))
+       (cell-start host 1 1 a) (cell-start host 2 1 b)
+       (cell-request host "r" "turn_end" #(#(2 1) #(1 1)) "args"
+                     (pig:obj "message" (pig:obj) "toolResults" #() "entries" #() "continue" :false))
+       (let ((answer (cell-answer host "r")))
+         (check-equal 1 (pig:jref answer "result" "taken"))
+         (check-equal t (pig:jref answer "result" "result" "_pigBoundaryResult" "continue"))
+         (check-equal nil ran))))))
+
+(deftest cell-folded-prompt-is-rendered-for-the-edited-options
+  (call-with-cell
+   (lambda (host)
+     (let ((a (pig:make-extension "a")) (b (pig:make-extension "b")))
+       (pig:on a "before_agent_start" (lambda (ctx data) (declare (ignore ctx))
+                                        (setf (gethash "appendSystemPrompt" (pig:jget data "systemPromptOptions")) "edited")
+                                        nil))
+       (pig:on b "before_agent_start" (lambda (ctx data) (declare (ignore ctx)) (pig:obj "systemPrompt" (pig:jget data "systemPrompt"))))
+       (cell-start host 1 1 a) (cell-start host 2 1 b)
+       (cell-request host "r" "before_agent_start" #(#(2 1) #(1 1)) "args"
+                     (pig:obj "prompt" "hi" "systemPrompt" "stale" "systemPromptOptions" (pig:obj "sections" (pig:obj))))
+       (cell-state host 2 "started" "segment" "s1:r:1")
+       (cell-state host 2 "blocked" "host_call" "s1:r:1")
+       (let ((call (cell-read host 2 "call")))
+         (check-equal "renderSystemPrompt" (pig:jref call "call" "method"))
+         (check-equal "edited" (pig:jref call "call" "args" "options" "appendSystemPrompt"))
+         (cell-send host 2 "type" "call_result" "id" (pig:jget call "id") "call_result" (pig:obj "result" (pig:obj "prompt" "fresh"))))
+       (cell-state host 2 "progress" nil "s1:r:1")
+       (cell-state host 2 "completed" "segment" "s1:r:1")
+       (let ((answer (cell-answer host "r")))
+         (check-equal 2 (pig:jref answer "result" "taken"))
+         (check-equal "edited" (pig:jref answer "result" "result" "_pigPromptOptions" "appendSystemPrompt"))
+         (check-equal "fresh" (pig:jref answer "result" "result" "_pigPromptResult" "systemPrompt")))))))
+
+(defun segment-events ()
+  "One event of each kind of segment, with the payload of a request for it."
+  (list (list "input" (pig:obj "type" "input" "text" "start"))
+        (list "message_update" (pig:obj "message" (pig:obj)))
+        (list "tool_call" (pig:obj "input" (pig:obj "text" "")))))
+
+(defun quiet-handler (ctx data) (declare (ignore ctx data)) nil)
+
+;; The host refreshes a member's state before each ordinary request, so a frame of any member of the cell that can change it ends the segment, whichever handler was running. A frame sent before the segment began does not.
+(deftest cell-frame-of-any-member-ends-the-segment
+  (loop for (event args) in (segment-events)
+        do (dolist (frame '("call" "notify" "widget_push"))
+             (call-with-cell
+              (lambda (host)
+                (let ((a (pig:make-extension "a")) (b (pig:make-extension "b")) sender)
+                  (pig:on a event #'quiet-handler)
+                  (pig:on b event (lambda (ctx data) (declare (ignore ctx data))
+                                    (setf sender (sb-thread:make-thread
+                                                  (lambda ()
+                                                    (cond ((equal frame "call") (pig::host-call a "setThinkingLevel"))
+                                                          ((equal frame "notify") (pig::notify-host a "probe"))
+                                                          (t (pig::send-frame (pig::extension-conn a) (pig:obj "type" "widget_push")))))))
+                                    ;; The host call waits for its answer, which arrives after the segment's.
+                                    (if (equal frame "call")
+                                        (loop until (plusp (hash-table-count (pig::extension-pending a))) do (sleep 0.001)
+                                              finally (sb-thread:with-mutex ((pig::conn-write-lock (pig::extension-conn a)))))
+                                        (sb-thread:join-thread sender))
+                                    nil))
+                  (pig:on b event #'quiet-handler)
+                  (cell-start host 1 1 a) (cell-start host 2 1 b)
+                  (cell-request host "r" event #(#(2 1) #(2 2)) "args" args)
+                  (let* ((sent (cell-read host 1 frame)) (answer (cell-answer host "r")))
+                    (check-equal 2 (pig:jref answer "result" "taken"))
+                    (when (equal frame "call")
+                      (cell-send host 1 "type" "call_result" "id" (pig:jget sent "id") "call_result" (pig:obj "result" nil))
+                      (sb-thread:join-thread sender)))
+                  (cell-request host "s" event #(#(2 2) #(1 1)) "args" args)
+                  (check-equal 3 (pig:jref (cell-answer host "s") "result" "taken"))))))))
+
+(deftest cell-long-handler-ends-the-segment
+  (loop for (event args) in (segment-events)
+        do (call-with-cell
+            (lambda (host)
+              (let ((a (pig:make-extension "a")) (b (pig:make-extension "b")))
+                (pig:on a event (lambda (ctx data) (declare (ignore ctx data)) (sleep 0.04) nil))
+                (pig:on b event #'quiet-handler)
+                (cell-start host 1 1 a) (cell-start host 2 1 b)
+                (setf pig::*segment-clock* #'get-internal-real-time)
+                (cell-request host "r" event #(#(2 1)) "args" args)
+                (check-equal 1 (pig:jref (cell-answer host "r") "result" "taken")))))))
+
+(defun reply-handler (event size)
+  "A handler that leaves a text of SIZE in its reply."
+  (let ((text (make-string size :initial-element #\x)))
+    (if (equal event "input")
+        (lambda (ctx data) (declare (ignore ctx data)) (pig:obj "action" "transform" "text" text))
+        (lambda (ctx data) (declare (ignore ctx)) (setf (gethash "text" (pig:jget data "input")) text) nil))))
+
+(deftest cell-large-reply-leaves-alone
+  (loop for (event args) in (segment-events)
+        unless (equal event "message_update")
+          do (call-with-cell
+              (lambda (host)
+                (let ((a (pig:make-extension "a")) (b (pig:make-extension "b")))
+                  (pig:on a event (reply-handler event (ash 1 19)))
+                  (pig:on b event (reply-handler event (1+ (ash 1 20))))
+                  (pig:on b event #'quiet-handler)
+                  (cell-start host 1 1 a) (cell-start host 2 1 b)
+                  (cell-request host "r" event #(#(2 1) #(2 2)) "args" args)
+                  (let ((answer (cell-answer host "r")))
+                    (check-equal 2 (pig:jref answer "result" "taken"))
+                    (check (pig:jref answer "result" "result"))))))))
+
+;; As an ordinary request reports it, and beside what the handlers before it left.
+(deftest cell-reply-above-the-frame-limit-fails-its-handler
+  (loop for (event kind . path) in '(("input" :reply "prefix" "text") ("tool_call" :reply "result" "_pigToolCallInput" "text")
+                                     ("tool_call" :error "result" "_pigToolCallInput" "text") ("turn_start" :edit "result"))
+        do (call-with-cell
+            (lambda (host)
+              (let ((a (pig:make-extension "a")) (b (pig:make-extension "b")) (limit pig::*frame-limit*) (kind kind))
+                (pig:on a event (if (eq kind :edit) #'quiet-handler (reply-handler event 4)))
+                (pig:on b event (ecase kind
+                                  (:reply (reply-handler event 4096))
+                                  (:error (lambda (ctx data) (declare (ignore ctx data)) (error (make-string 4096 :initial-element #\x))))
+                                  (:edit (lambda (ctx data) (declare (ignore ctx))
+                                           (setf (gethash "added" data) (make-string 4096 :initial-element #\x)) nil))))
+                (cell-start host 1 1 a) (cell-start host 2 1 b)
+                (unwind-protect
+                     (progn
+                       (setf pig::*frame-limit* 4096)
+                       (cell-request host "r" event #(#(2 1)) "args" (pig:obj "input" (pig:obj "text" "")))
+                       (cell-state host 2 "started" "segment" "s1:r:1") (cell-state host 2 "completed" "segment" "s1:r:1")
+                       (let* ((answer (cell-answer host "r")) (message (pig:jref answer "error" "message")))
+                         (check-equal 2 (pig:jref answer "result" "taken"))
+                         (check (and (stringp message) (eql 0 (search "frame too large: " message))))
+                         (check-equal (if (eq kind :edit) nil "xxxx") (apply #'pig:jref answer "result" path))))
+                  (setf pig::*frame-limit* limit)))))))

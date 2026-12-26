@@ -79,7 +79,7 @@ case "$toolchain" in
     # them with the module instead of on their first call. The sections are inert elsewhere. The command fails when the list no
     # longer matches the module, so a renamed function cannot drop out of the hints unseen.
     # Only the production core: the probe and the test cores have other functions.
-    case "$pkg" in */cmd/corewasm) (cd "$here/coldhints" && go run . ${COLDHINTS_ARGS:-} "$target/core.wasm" "$here/coldset.txt") || exit 1 ;; esac
+    case "$pkg" in */cmd/corewasm) (cd "$here/coldhints" && go run . ${COLDHINTS_ARGS:-} "$target/core.wasm" "$here/tinygo/coldset.txt") || exit 1 ;; esac
     # The module is complete before it appears at $out, so two builds of one path (a test suite whose files each build the
     # probe on demand) never see or patch each other's half-written file (a rename within one directory is atomic).
     mv -f "$target/core.wasm" "$out.$$" && mv -f "$out.$$" "$out" ;;
