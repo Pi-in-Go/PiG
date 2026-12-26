@@ -3,7 +3,9 @@
 import importlib.util
 import json
 from pathlib import Path
+import re
 import unittest
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location("impact_plan", Path(__file__).with_name("impact-plan.py"))
 impact_plan = importlib.util.module_from_spec(SPEC)
@@ -82,6 +84,28 @@ class ImpactPlanTest(unittest.TestCase):
             affected_packages=pkgs,
         )
         self.assertEqual([len(s) for s in plan["linux_shards"]], [30, 30, 5])
+
+    def test_sharded_rows_run_every_shard_once(self):
+        ci = Path(__file__).parent
+        source = (ci.parent / "make/ci.mk").read_text() + (ci / "test-grouped.sh").read_text()
+        mod = "github.com/Pi-in-Go/PiG/"
+        pkgs = [mod + p for p in ("coding/cli", "test/extension-conformance", "test/extension-conformance/sdkscenarios")]
+        plan = impact_plan.compute_plan(event="pull_request", branch="x", changed_files=["cmd/pig/main.go"], affected_packages=pkgs)
+        self.assertFalse(plan["full"])
+        self.assertEqual(plan["windows_pkgs"] + plan["macos_pkgs"], pkgs[2:] * 2)
+        plain, *rows = json.loads(re.search("linux-impact=(.*)", impact_plan.format_github_output(plan))[1])
+        self.assertEqual(plain["packages"], pkgs[2])
+        ran = {}
+        for row in rows:
+            name = row["target"].removeprefix("ci-")
+            first, last = re.search(rf"^{name}:.*\n\t.* (\d+) (\d+)$", source, re.M).groups()
+            ran.setdefault(row["packages"], []).extend(range(int(first), int(last) + 1))
+        for pkg, count in zip(pkgs, ("CLI_SHARDS=", "  ./test/extension-conformance:")):
+            total = int(re.search(f"^{count}(\\d+)", source, re.M)[1])
+            self.assertEqual(ran.pop(pkg), list(range(1, total + 1)))
+        # Without its rows a package would go back to one process.
+        with mock.patch.object(Path, "read_text", return_value=""):
+            self.assertRaises(ValueError, impact_plan.sharded_rows, pkgs)
 
     def test_full_fallback_triggers(self):
         for kwargs in [
@@ -274,35 +298,6 @@ class ImpactPlanTest(unittest.TestCase):
             affected_packages=[],
         )
         self.assertTrue(code_edit["run_conformance"])
-
-    def test_heavy_sharded_packages_escalate_only_non_draft_prs(self):
-        for pkg, want in [
-            ("github.com/Pi-in-Go/PiG/coding/cli", "heavy package=./coding/cli"),
-            ("./coding/cli", "heavy package=./coding/cli"),
-            ("coding/cli", "heavy package=./coding/cli"),
-            ("github.com/Pi-in-Go/PiG/test/extension-conformance", "heavy package=./test/extension-conformance"),
-            ("./test/extension-conformance", "heavy package=./test/extension-conformance"),
-            ("test/extension-conformance", "heavy package=./test/extension-conformance"),
-        ]:
-            plan = impact_plan.compute_plan(
-                event="pull_request", branch="feat/heavy", changed_files=["ai/models.go"],
-                affected_packages=["github.com/Pi-in-Go/PiG/ai", pkg],
-            )
-            self.assertTrue(plan["full"], pkg)
-            self.assertEqual(plan["full_reason"], want)
-            draft = impact_plan.compute_plan(
-                event="pull_request", branch="feat/heavy", changed_files=["ai/models.go"],
-                affected_packages=["github.com/Pi-in-Go/PiG/ai", pkg], draft=True,
-            )
-            self.assertFalse(draft["full"], pkg)
-            self.assertEqual(draft["full_reason"], "")
-
-        sub = impact_plan.compute_plan(
-            event="pull_request", branch="feat/sub", changed_files=["test/extension-conformance/sdkscenarios/h.go"],
-            affected_packages=["github.com/Pi-in-Go/PiG/test/extension-conformance/sdkscenarios"],
-        )
-        self.assertFalse(sub["full"])
-        self.assertEqual(sub["full_reason"], "")
 
 
 if __name__ == "__main__":
