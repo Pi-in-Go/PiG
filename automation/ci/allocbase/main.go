@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// Command allocbase ratchets the allocations per operation of the repository's Go benchmarks. It runs the benchmarks of the hot packages once per sub-benchmark (-benchtime=5x, GOMAXPROCS=1, -benchmem), reads allocs/op, and compares each with automation/ci/allocbase/baseline.toml:
+// Command allocbase ratchets the allocations per operation of the repository's Go benchmarks. It runs the benchmarks of the hot packages once per sub-benchmark (-benchtime=5x, GOMAXPROCS=1, -benchmem), reads allocs/op, and compares each with automation/ci/allocbase/baseline/baseline.toml:
 //   - a benchmark above its baseline by more than the tolerance fails;
 //   - a benchmark below its baseline by more than the tolerance fails too, so a fix lowers its entry in the same change;
 //   - a benchmark with no entry, and an entry with no benchmark, fail.
@@ -134,7 +134,7 @@ func run(root string, pkgs []string, benchtime string) ([]entry, error) {
 
 func main() {
 	root := flag.String("root", ".", "repository root")
-	baselinePath := flag.String("baseline", "", "baseline file (default <root>/automation/ci/allocbase/baseline.toml)")
+	baselinePath := flag.String("baseline", "", "baseline file (default <root>/automation/ci/allocbase/baseline/baseline.toml)")
 	update := flag.Bool("update", false, "rewrite the baseline from this run")
 	only := flag.String("packages", "", "comma-separated packages to run instead of the default set")
 	benchtime := flag.String("benchtime", "5x", "go test -benchtime")
@@ -147,7 +147,7 @@ func main() {
 		os.Exit(2)
 	}
 	if *baselinePath == "" {
-		*baselinePath = filepath.Join(abs, "automation", "ci", "allocbase", "baseline.toml")
+		*baselinePath = filepath.Join(abs, "automation", "ci", "allocbase", "baseline", "baseline.toml")
 	}
 	baseline, err := loadBaseline(*baselinePath)
 	if err != nil {

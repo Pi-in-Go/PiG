@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -76,9 +77,12 @@ func TestWatcherBaseNamesChangedFilesERNDL1315(t *testing.T) {
 	eventually(t, 5*time.Second, "b.ts and c.ts named in base", func() bool {
 		return slices.Equal(f.marks().Base, []string{bReal, cReal})
 	})
-	if err := os.Remove(cPath); err != nil {
-		t.Fatal(err)
-	}
+	// On Windows the watcher's concurrent read of c.ts can briefly hold a handle,
+	// returning ERROR_SHARING_VIOLATION until the read closes.
+	eventually(t, 5*time.Second, "remove c.ts", func() bool {
+		err := os.Remove(cPath)
+		return err == nil || errors.Is(err, os.ErrNotExist)
+	})
 	eventually(t, 5*time.Second, "c.ts removed from base", func() bool {
 		return slices.Equal(f.marks().Base, []string{bReal})
 	})

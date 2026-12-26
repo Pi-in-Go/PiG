@@ -205,7 +205,7 @@ func loadRatchets(root string, committed string) []Ratchet {
 		{"Divergence guard", "automation/ci/divguard/baseline.toml", "make divergence-guard", "hits"},
 		{"Port lint", "automation/ci/portlint/baseline.toml", "make port-lint", "findings"},
 		{"Any trap", "automation/ci/anytrap/baseline.toml", "make any-trap", "findings"},
-		{"Allocation baseline", "automation/ci/allocbase/baseline.toml", "make alloc-baseline", "benchmarks"},
+		{"Allocation baseline", "automation/ci/allocbase/baseline/baseline.toml", "make alloc-baseline", "benchmarks"},
 	} {
 		add(Ratchet{Name: r.name, Source: r.rel, Count: countTomlEntries(filepath.Join(root, r.rel)), Unit: r.unit, Command: r.cmd})
 	}

@@ -13332,6 +13332,25 @@
       ]
     },
     {
+      "id": "BF-3565e3b",
+      "title": "fix(sdk-py): wake packed-cell members on start_serving and flush early finalizer frames",
+      "symptom": "fix(sdk-py): wake packed-cell members on start_serving and flush early finalizer frames",
+      "rootCause": "Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load. Regression-Test: test_a_heartbeat_writes_the_frames_finalizers_queued_on_an_idle_member Regression-Test: test_finalizer_frames_queued_before_serving_flush_on_startup",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "3565e3bfd2",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-35b06f4",
       "title": "fix(tools): the grep event scanner reads an escaped member name as the name it spells; the fuzz target skips…",
       "symptom": "fix(tools): the grep event scanner reads an escaped member name as the name it spells; the fuzz target skips names that differ only by case",

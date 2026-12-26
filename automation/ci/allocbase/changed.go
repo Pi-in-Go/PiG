@@ -20,7 +20,7 @@ import (
 // toolSource and baselineSource are the repository paths the selection reads at the merge base, to see which rows changed and which packages the tool's list gained.
 const (
 	toolSource     = "automation/ci/allocbase/main.go"
-	baselineSource = "automation/ci/allocbase/baseline.toml"
+	baselineSource = "automation/ci/allocbase/baseline/baseline.toml"
 )
 
 // selected is a hot package a change makes the run measure, with the reasons in the order the selection found them.

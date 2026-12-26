@@ -512,6 +512,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-34f7594-4](#bf-34f7594-4) | Repeated codemode timeouts or aborts can no longer pile up running VMs: at most two codemode VMs are alive… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-351b869](#bf-351b869) | A Codex WebSocket session whose requests name no transport (a caller of the `ai` package with… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-3548f29](#bf-3548f29) | fix(tui): bash block strips ANSI with Pi's utils/ansi.ts rule | PiG's own defect | All platforms | Unreleased |
+| [BF-3565e3b](#bf-3565e3b) | fix(sdk-py): wake packed-cell members on start_serving and flush early finalizer frames | PiG's own defect | All platforms | Unreleased |
 | [BF-35b06f4](#bf-35b06f4) | fix(tools): the grep event scanner reads an escaped member name as the name it spells; the fuzz target skips… | PiG's own defect | All platforms | Unreleased |
 | [BF-35be5ca](#bf-35be5ca) | A key bound to two editor actions now performs the action Pi performs | PiG's own defect | All platforms | 0.8.0 |
 | [BF-35e46b1](#bf-35e46b1) | Codemode output and returned values keep a nested Error's name and message, with its own enumerable fields… | A Pi defect that PiG fixed first | All platforms | 0.5.0 |
@@ -9498,6 +9499,19 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `3548f29c38` (2026-10-10)
 - **Tests:** `internal/codingagent/bash_execution_oracle_test.go::TestBashExecutionComponentMatchesPi`
+
+### BF-3565e3b
+
+**fix(sdk-py): wake packed-cell members on start_serving and flush early finalizer frames**
+
+- **Source:** PiG's own defect
+- **Symptom:** fix(sdk-py): wake packed-cell members on start_serving and flush early finalizer frames
+- **Root cause:** Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load. Regression-Test: test_a_heartbeat_writes_the_frames_finalizers_queued_on_an_idle_member Regression-Test: test_finalizer_frames_queued_before_serving_flush_on_startup
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `3565e3bfd2` (2026-12-26)
+- **Tests:** None recorded.
 
 ### BF-35b06f4
 
