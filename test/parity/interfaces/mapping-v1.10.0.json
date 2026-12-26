@@ -2452,7 +2452,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -6673,7 +6673,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -9279,7 +9279,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -10314,7 +10314,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -14255,7 +14255,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -17648,7 +17648,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -18247,7 +18247,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -21154,7 +21154,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -27216,7 +27216,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -28786,7 +28786,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -29670,7 +29670,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -31501,7 +31501,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -32642,7 +32642,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -34374,7 +34374,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -35105,7 +35105,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -38028,7 +38028,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -38757,7 +38757,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -39576,7 +39576,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -40445,7 +40445,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -42354,7 +42354,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -44156,7 +44156,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -45729,7 +45729,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -46564,7 +46564,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -47974,7 +47974,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -49445,7 +49445,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -51378,7 +51378,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -54151,7 +54151,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -57001,7 +57001,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -58080,7 +58080,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -62140,7 +62140,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -66263,7 +66263,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -66906,7 +66906,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -69994,7 +69994,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -76136,7 +76136,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -77750,7 +77750,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -78678,7 +78678,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -80553,7 +80553,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -81694,7 +81694,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -83710,7 +83710,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",
@@ -84837,7 +84837,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:ai/anthropic.go#anthropicProvider.send"
+        "call:ai/anthropic.go#anthropicProvider.Stream"
       ],
       "evidence": [
         "test:ai/mistral_http_transport_upstream_test.go#TestMistralHTTPTransportUpstream",

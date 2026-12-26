@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	_ "github.com/Pi-in-Go/PiG/internal/tlsdistrust"
 )
 
 type requestMetaKey struct{}
