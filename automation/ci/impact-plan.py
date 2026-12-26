@@ -18,6 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+HEAVY_SHARDED_PKGS = ("coding/cli", "test/extension-conformance")
+
 FULL_TRIGGER_FILES = {
     "go.mod",
     "go.sum",
@@ -69,6 +71,14 @@ SUBSYSTEM_RULES = {
 
 def matches_any(path: str, patterns: tuple[re.Pattern[str], ...]) -> bool:
     return any(p.search(path) for p in patterns)
+
+
+def pkg_rel_path(pkg: str) -> str:
+    """Return pkg relative to the module root without './' or trailing '/'."""
+    rel = pkg.strip().rstrip("/").removeprefix("./")
+    if rel == "github.com/Pi-in-Go/PiG":
+        return "."
+    return rel.removeprefix("github.com/Pi-in-Go/PiG/")
 
 
 def git_changed_files(root: Path, base: str, head: str) -> list[str]:
@@ -130,6 +140,12 @@ def compute_plan(
             if f in FULL_TRIGGER_FILES or any(f.startswith(p) for p in FULL_TRIGGER_PREFIXES):
                 full_reason = f"global file={f}"
                 break
+        if not full_reason:
+            for pkg in sorted(set(affected_packages)):
+                rel = pkg_rel_path(pkg)
+                if rel in HEAVY_SHARDED_PKGS:
+                    full_reason = f"heavy package=./{rel}"
+                    break
 
     if full_reason:
         return {
