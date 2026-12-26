@@ -1,6 +1,7 @@
 package subprocess
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"io"
@@ -35,34 +36,59 @@ func readRetiringPeerFrame(t *testing.T, peer net.Conn, what string) Envelope {
 // A peer that shares its process with a live generation is retired, not closed: the host waits for it to close, and until it does the peer's calls still need their results. A Node runtime blocks its event loop in a synchronous host call (xref.hello, made while it handles its first `ready`) and reads no shutdown frame until the result arrives, so a connection that refused the result left the peer waiting for the host and the host waiting for the peer to close: `pig --list-models` with a project_trust handler never exited (parity project-trust 08, 6 of 60 runs at GOMAXPROCS=1).
 func TestRetiringConnSendsTheResultOfACallTheShutdownFrameDidNotBeat(t *testing.T) {
 	t.Parallel()
-	hostEnd, peerEnd := net.Pipe()
-	defer func() { _ = peerEnd.Close() }()
-	conn := NewConn("retiring", hostEnd)
-	conn.Start(t.Context())
-	retired := make(chan error, 1)
-	go func() { retired <- conn.Retire("quit") }()
-	// The shutdown frame is queued after the connection is marked closing, so the peer has read it once the host no longer accepts new sends.
-	if frame := readRetiringPeerFrame(t, peerEnd, "the host sent no shutdown frame"); frame.Type != MsgShutdown {
-		t.Fatalf("first frame = %+v, want shutdown", frame)
+	// Send queues the frame. sendAndWait, which answers ui.terminal, writes it on the caller when nothing is queued ahead of it, and each has its own state check.
+	for name, send := range map[string]func(*Conn, *Envelope) error{
+		"queued":   (*Conn).Send,
+		"answered": func(c *Conn, env *Envelope) error { return c.sendAndWait(context.Background(), env) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			hostEnd, peerEnd := net.Pipe()
+			defer func() { _ = peerEnd.Close() }()
+			conn := NewConn("retiring", hostEnd)
+			conn.Start(t.Context())
+			retired := make(chan error, 1)
+			go func() { retired <- conn.Retire("quit") }()
+			// The shutdown frame is queued after the connection is marked closing, so the peer has read it once the host no longer accepts new sends.
+			if frame := readRetiringPeerFrame(t, peerEnd, "the host sent no shutdown frame"); frame.Type != MsgShutdown {
+				t.Fatalf("first frame = %+v, want shutdown", frame)
+			}
+			awaitNothingQueued(t, conn)
+			sent := make(chan struct{})
+			go func() {
+				defer close(sent)
+				if err := send(conn, &Envelope{Type: MsgCallResult, ID: "call-1", CallResult: &CallResultPayload{Result: json.RawMessage("null")}}); err != nil {
+					t.Errorf("a retiring connection refused the result of the peer's call: %v", err)
+					_ = peerEnd.Close()
+				}
+			}()
+			if frame := readRetiringPeerFrame(t, peerEnd, "the peer received no result for its call"); frame.Type != MsgCallResult || frame.ID != "call-1" {
+				t.Fatalf("frame = %+v, want the result of call-1", frame)
+			}
+			<-sent
+			// Only the answer is allowed: a request or notification to a peer that was told to shut down stays refused.
+			if err := send(conn, &Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: "late"}}); err == nil {
+				t.Fatal("a retiring connection accepted a notification after the shutdown frame")
+			}
+			_ = peerEnd.Close()
+			select {
+			case <-retired:
+			case <-t.Context().Done():
+				t.Fatal("Retire did not return after the peer closed")
+			}
+			if err := send(conn, &Envelope{Type: MsgCallResult, ID: "call-2", CallResult: &CallResultPayload{Result: json.RawMessage("null")}}); err == nil {
+				t.Fatal("a closed connection accepted a call result")
+			}
+		})
 	}
-	if err := conn.Send(&Envelope{Type: MsgCallResult, ID: "call-1", CallResult: &CallResultPayload{Result: json.RawMessage("null")}}); err != nil {
-		t.Fatalf("a retiring connection refused the result of the peer's call: %v", err)
-	}
-	if frame := readRetiringPeerFrame(t, peerEnd, "the peer received no result for its call"); frame.Type != MsgCallResult || frame.ID != "call-1" {
-		t.Fatalf("frame = %+v, want the result of call-1", frame)
-	}
-	// Only the answer is allowed: a request or notification to a peer that was told to shut down stays refused.
-	if err := conn.Send(&Envelope{Type: MsgNotify, Notify: &NotifyPayload{Method: "late"}}); err == nil {
-		t.Fatal("a retiring connection accepted a notification after the shutdown frame")
-	}
-	_ = peerEnd.Close()
-	select {
-	case <-retired:
-	case <-t.Context().Done():
-		t.Fatal("Retire did not return after the peer closed")
-	}
-	if err := conn.Send(&Envelope{Type: MsgCallResult, ID: "call-2", CallResult: &CallResultPayload{Result: json.RawMessage("null")}}); err == nil {
-		t.Fatal("a closed connection accepted a call result")
+}
+
+// awaitNothingQueued waits for the writer to account for the frame the peer has read: until then a send takes the queue instead of the caller's own write.
+func awaitNothingQueued(t *testing.T, conn *Conn) {
+	t.Helper()
+	for deadline := time.Now().Add(testbudget.Wait(t)); conn.queued.Load() != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the writer did not finish the shutdown frame")
+		}
 	}
 }
 

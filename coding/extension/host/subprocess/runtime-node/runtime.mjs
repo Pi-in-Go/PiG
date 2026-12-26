@@ -5124,7 +5124,10 @@ export class Runtime {
     const valueP = new Promise((resolve) => { resolveValue = resolve; });
     let hostCallStarted = false;
     const closeHost = (args) => {
-      if (hostCallStarted) this.notify("ui.custom.close", { key, ...args });
+      if (!hostCallStarted) return;
+      // The host takes no write of the component once it is closed.
+      termBridge.endProgress();
+      this.notify("ui.custom.close", { key, ...args });
     };
     const done = (value) => {
       if (doneCalled) return;
@@ -5184,13 +5187,7 @@ export class Runtime {
       inputUnsubs.add(unsub);
       return unsub;
     };
-    tuiShim.terminal = {
-      get columns() { return tuiShim.width; },
-      get rows() { return tuiShim.height; },
-      stop: termBridge.terminal.stop,
-      start: termBridge.terminal.start,
-      write: termBridge.terminal.write,
-    };
+    tuiShim.terminal = termBridge.terminal;
 
     let component;
     overlay.dispose = () => {
@@ -5838,6 +5835,18 @@ export class Runtime {
         overlay.applyFocus(Boolean(args?.focused));
         // Pi draws the whole TUI after a focus change, so a component that shows another's focus draws it too.
         this.requestOverlayFrames();
+        return;
+      }
+      // What the host read from the terminal this process started (terminal-handoff.mjs).
+      case "ui.terminal.input":
+      case "ui.terminal.resize": {
+        let args = notify.args;
+        try {
+          if (typeof args === "string") args = JSON.parse(args);
+        } catch {
+          return;
+        }
+        this.terminalOwner?.[notify.method === "ui.terminal.input" ? "input" : "resize"](args);
         return;
       }
       case "ui.custom.input": {

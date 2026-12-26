@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -19,7 +20,7 @@ func (m *InteractiveMode) openExternalEditorBuffer(ctx context.Context, command,
 		return
 	}
 	m.externalEditorActive = true
-	m.stopForChild()
+	m.stopForChild(tui.StopOptions{ExitTerminal: true})
 	ownerCtx := m.runCtx
 	if ownerCtx == nil {
 		ownerCtx = ctx
@@ -48,39 +49,96 @@ func (m *InteractiveMode) openExternalEditorBuffer(ctx context.Context, command,
 
 // SuspendExtensionTerminal gives a custom component the same terminal handoff as
 // an external editor. The caller returns it on tui.start, overlay teardown, or
-// connection loss.
-func (u *ExtUIContext) SuspendExtensionTerminal(ctx context.Context) (func() error, error) {
+// connection loss. preserveScreen is tui.stop()'s option of that name. The returned
+// tui.start() reads what untaken reports, typed for the owner and never taken, before
+// anything still on the terminal, and reports the terminal's size. It asks untaken once
+// nothing more goes to the owner. Keys PiG kept during the handoff are handled once the
+// call of reply has been answered, ahead of anything read later.
+func (u *ExtUIContext) SuspendExtensionTerminal(ctx context.Context, preserveScreen bool) (func(reply context.Context, untaken func() []string) (columns, rows int, err error), error) {
 	if u == nil || u.m == nil {
 		return nil, errors.New("terminal unavailable for extension handoff")
 	}
 	m := u.m
 	err := m.runOnMainAndWait(ctx, func() error {
+		// What extensions wrote before this call goes out before the TUI stops. An event may open a modal, so it runs ahead of the lock and the checks.
+		m.remoteEditorEvents.drain()
+		unlock, ok := m.extensionTerminal.lockStart()
+		if !ok {
+			return errors.New("terminal unavailable for extension handoff: PiG is exiting")
+		}
+		defer unlock()
+		// pig additive (D91): a frontend session draws the screen and speaks its own protocol on the input, so there is no terminal to give.
+		if m.surface != nil {
+			return errors.New("terminal unavailable for extension handoff: a frontend draws the screen")
+		}
 		if m.externalEditorActive || m.rawRestore == nil {
 			return errors.New("terminal unavailable for extension handoff")
 		}
 		m.externalEditorActive = true
-		m.suspended.Store(true)
-		m.stopForChild()
+		// Not m.suspended: with the owner's terminal stopped the tty is cooked, and its Ctrl+C ends the process as in Pi, which ignores SIGINT only during Ctrl+Z.
+		m.stopForChild(tui.StopOptions{PreserveScreen: preserveScreen, ExitTerminal: true})
+		m.extensionTerminal.held.Store(true)
+		// A crash while the owner draws skips the take-back.
+		tui.SetExitRestoreResets(func(keyboardReset func() string) string {
+			if !m.extensionTerminal.pushedAlt.Load() {
+				keyboardReset = nil
+			}
+			return m.extensionTerminal.modes.takeBack(keyboardReset)
+		})
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return func() error {
+	return func(reply context.Context, untaken func() []string) (columns, rows int, err error) {
 		// The call that stopped the TUI may already have been cancelled.
 		runCtx := m.runCtx
 		if runCtx == nil {
 			runCtx = context.WithoutCancel(ctx)
 		}
-		return m.runOnMainAndWait(runCtx, func() error {
-			m.suspended.Store(false)
+		var kept []func()
+		err = m.runOnMainAndWait(runCtx, func() error {
+			// The exit's stop took the terminal back; nothing starts it again.
+			if m.tuiTornDown {
+				return nil
+			}
+			unlock, ok := m.extensionTerminal.lockStart()
+			if !ok {
+				return nil
+			}
+			defer unlock()
+			keys := m.extensionTerminal.keys
+			m.extensionTerminal.keys = nil
+			if key := m.externalEditorInput; key != nil {
+				keys, m.externalEditorInput = append(keys, key), nil
+			}
+			if len(keys) > 0 {
+				// The reader hands the loop nothing newer until they have been handled (replayKeptKeys).
+				m.extensionTerminal.replaying.Add(1)
+			}
+			m.reclaimExtensionTerminal(untaken)
 			m.externalEditorActive = false
 			if err := m.restartAfterChild(); err != nil {
 				return err
 			}
 			m.resumeAfterChild()
+			terminal := m.tuiInst.Terminal()
+			columns, rows = terminal.Columns(), terminal.Rows()
+			kept = keys
 			return nil
 		})
+		if err == nil && len(kept) > 0 {
+			// Not before the answer: tui.start() blocks the extension's process, which a key may need (session_shutdown of a /reload), and a key may open
+			// a modal that lasts as long as the user likes.
+			extension.AfterCallerSettles(reply, func() {
+				_ = m.postToMain(runCtx, func() { m.replayKeptKeys(kept) })
+			})
+		}
+		// A quit took the terminal back: however the owner loop refused, there is nothing left to give.
+		if err != nil && !m.extensionTerminal.held.Load() && m.tuiStopped.Load() {
+			err = nil
+		}
+		return columns, rows, err
 	}, nil
 }
 
@@ -91,9 +149,7 @@ func (u *ExtUIContext) WriteExtensionTerminal(data string) {
 	if u == nil || u.m == nil {
 		return
 	}
-	if !u.m.remoteEditorEvents.post(u.m, func() { u.m.writeTerminal(data) }) {
-		u.m.writeDirectOutsideStop(data)
-	}
+	u.m.writeForExtension(data)
 }
 
 // GetShowHardwareCursor reports whether the host TUI currently shows the
@@ -119,14 +175,14 @@ func (u *ExtUIContext) SetShowHardwareCursor(enabled bool) {
 }
 
 // stopForChild transfers both the input reader and the screen on the owner loop.
-func (m *InteractiveMode) stopForChild() {
+func (m *InteractiveMode) stopForChild(options tui.StopOptions) {
 	endStop := m.holdTerminalStop()
 	if m.surface != nil {
 		// pig additive (D91): the frontend session keeps its frames while
 		// the editor owns the terminal and learns of the handoff.
 		m.surface.Suspend()
 	} else {
-		m.tuiInst.StopWithOptions(tui.StopOptions{ExitTerminal: true})
+		m.tuiInst.StopWithOptions(options)
 	}
 	if m.inputReader != nil {
 		m.inputReader.pause()

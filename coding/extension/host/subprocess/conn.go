@@ -138,6 +138,10 @@ type Conn struct {
 	toolUpdates *callLanes
 	// onDispatch records the owner before a request can run in a shared process.
 	onDispatch func()
+	// terminalRetired is set once the connection's generation is retired: it keeps no terminal takeover, one still starting or one asked for later.
+	terminalRetired atomic.Bool
+	// terminalHolder is the bridge whose terminalHandoff holds this connection's takeover, while one does.
+	terminalHolder atomic.Pointer[UIBridge]
 	// beforeCancel runs before the cancel frame of a cancelled request is queued. The Host uses it to send the run signal's abort first, so a handler the run's abort cancels finds ctx.signal aborted when it sees its own cancellation: upstream aborts one signal for both.
 	beforeCancel func()
 	// inbound observes each decoded frame on the read loop, in wire order, before routing. Cross-process reference accounting uses it so a later release on this connection can never overtake an earlier transmission.
@@ -534,10 +538,10 @@ func (c *Conn) enqueue(ctx context.Context, frame outboundFrame) error {
 	}
 }
 
-// writeInline writes frame on the caller when the writer has nothing queued ahead of it, which saves the hand-off to the writer goroutine and back. written is false when the frame must take the queue instead: frames are queued ahead of it, or no writer owns the connection yet. A write failure fails the connection as the writer's does; the writer then finds the socket closed and abandons what is queued.
+// writeInline writes frame on the caller when the writer has nothing queued ahead of it, which saves the hand-off to the writer goroutine and back. written is false when the frame must take the queue instead: frames are queued ahead of it, or no writer owns the connection yet. answer is checkSendState's. A write failure fails the connection as the writer's does; the writer then finds the socket closed and abandons what is queued.
 //
 //perf:hot
-func (c *Conn) writeInline(frame *encodedFrame) (written bool, err error) {
+func (c *Conn) writeInline(frame *encodedFrame, answer bool) (written bool, err error) {
 	if !c.writerStarted.Load() {
 		return false, nil
 	}
@@ -549,7 +553,7 @@ func (c *Conn) writeInline(frame *encodedFrame) (written bool, err error) {
 		c.writeMu.Unlock()
 		return false, nil
 	}
-	if err := c.checkSendState(false); err != nil {
+	if err := c.checkSendState(answer); err != nil {
 		c.writeMu.Unlock()
 		frame.release()
 		return true, err
@@ -591,7 +595,7 @@ func (c *Conn) sendAndWait(ctx context.Context, env *Envelope) error {
 	if err != nil {
 		return err
 	}
-	if written, err := c.writeInline(frame); written {
+	if written, err := c.writeInline(frame, env.Type == MsgCallResult); written {
 		return err
 	}
 	result := c.writeResult()

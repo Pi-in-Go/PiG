@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -20,6 +21,11 @@ func (m *InteractiveMode) onTerminalResize() {
 		// visibility changes), and a forced repaint there would replay the
 		// entire transcript and snap the view to the top.
 		m.tuiInst.RequestRender()
+		// pig additive (D19): the owner of a handed-off terminal hears of the new size; the stopped renderer does not.
+		if resize := m.extensionTerminal.resize; resize != nil {
+			terminal := m.tuiInst.Terminal()
+			resize(terminal.Columns(), terminal.Rows())
+		}
 	})
 }
 
@@ -465,6 +471,8 @@ func (m *InteractiveMode) stopInteractiveTui() {
 	// pig additive (D91): the frontend closes its surface before input
 	// pauses, so the drain below discards its in-flight replies.
 	m.closeFrontend()
+	// pig additive (D19): a quit while an extension holds the terminal takes it back first.
+	m.reclaimExtensionTerminal(nil)
 	if m.inputReader != nil {
 		m.inputReader.pause()
 	}
@@ -599,13 +607,18 @@ func (m *InteractiveMode) ExitIfQuitting(status int) {
 // exitAtSignal hands the terminal back and ends the process, and its extension processes, with status. It claims the signal exit before it touches the extension
 // processes (claimSignalExit): their end makes the host start the exit of a drained quit (exitAtDrainedQuit, status 0), which BeforeExit parks behind the claim, so
 // the status is the signal's as in Pi, whose process a signal kills at once after stop() (row 183: the two exits raced to os.Exit and the 0 won about 1 run in 100).
-// The termination of the processes waits for them at most processWaitDelay (D56, TerminateProcesses), the one bound this exit has; Pi has none, its extensions die
-// with its process.
+// The termination of the processes waits for them at most processWaitDelay (D56, TerminateProcesses). Before the first restore the exit waits for a start or a
+// write of a terminal handoff (terminalLostExitTimeout) and then for a copy of extension output (CloseExtensionConsoles). Pi has none of these bounds, its
+// extensions die with its process.
 func (m *InteractiveMode) exitAtSignal(status int) {
 	claimSignalExit()
+	// pig additive (D19): an extension's process runs on while this exit ends it, and its end gives the terminal back. The owner loop must not start it then: the restore below is the last word.
+	m.extensionTerminal.end()
+	m.extensionTerminal.waitEnded(terminalLostExitTimeout)
+	held := m.extensionTerminal.held.Load()
+	subprocess.CloseExtensionConsoles()
 	// The exit handler of Pi's process.exit (9df819de, #11170): a shutdown that timed out left the alternate screen and its modes on.
-	tui.RestoreTerminalOnExit()
-	tui.RestoreTerminalFromSignal()
+	restoreExitedTerminal(held)
 	beforeSignalExit()
 	// pig additive (D19): Pi's extensions end with its process. Here they are processes of their own, and this exit runs no dispose that would end them: a quit by keys that waits for an author (finishInteractiveShutdown) holds its dispose when the ctrl+c arrives, so the runtime of that author would stay behind. Ending the processes fails that author's pending request with an error of the host's own, which Pi's process, dead at the signal, never produces, and the owner loop still serves the waiting quit: so the Session stops persisting and the quit's resume hint is withheld first, or that error would be written into the session file as the turn's message and the quit would go on to its hint beside this exit.
 	m.interruptExiting.Store(true)
@@ -615,8 +628,21 @@ func (m *InteractiveMode) exitAtSignal(status int) {
 	if m.opts.TerminateExtensionProcesses != nil {
 		m.opts.TerminateExtensionProcesses()
 	}
+	// pig additive (D19): a start of the terminal or a copy of output that outlived its wait above may have landed meanwhile: restore once more, the last thing before the process ends.
+	//NOTE: one still blocked past its wait lands after this too, if the terminal takes output again before the process ends. A write in the kernel cannot be cancelled, and waiting for it without a bound can hang the exit.
+	restoreExitedTerminal(held)
 	EndSessionMarker()
 	os.Exit(status)
+}
+
+// restoreExitedTerminal restores the terminal of a process that ends without stopping its TUI. held: an extension held the terminal. What its process printed
+// itself was not followed, so mode 47 leaves an alternate screen entered that way and shows the cursor; on the main screen it moves nothing.
+func restoreExitedTerminal(held bool) {
+	tui.RestoreTerminalOnExit()
+	tui.RestoreTerminalFromSignal()
+	if held {
+		tui.WriteToTerminal(os.Stdout, "\x1b[?47l\x1b[?25h")
+	}
 }
 
 // interruptShutdown records the SIGINT and gives extensions their shutdown event, for at most a second. It reports false when a suspended session ignores the signal.

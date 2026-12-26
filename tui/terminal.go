@@ -605,6 +605,10 @@ func (t *ProcessTerminal) disableKeyboardProtocolLocked(wait bool) {
 	}
 }
 
+// DisableKeyboardProtocol pops the extended-key protocols this process asked for, the first step of [ProcessTerminal.DrainInput], for a caller that must choose
+// the screen the pop is written on: the terminal keeps a Kitty stack for each.
+func (t *ProcessTerminal) DisableKeyboardProtocol() { t.disableKeyboardProtocol() }
+
 // Start enters raw mode and owns input and resize delivery. Each onInput callback receives one framed, normalized event after keyboard negotiation filtering. Callbacks run synchronously in input order.
 //
 // Use [ProcessTerminal.StartWithReadError] to distinguish terminal closure from user input. Caller-owned loops use EnterRawMode, ReadInputStream and TerminalInput instead.
@@ -765,6 +769,12 @@ func (t *ProcessTerminal) WriteStopModes() {
 // stable end, because releasing the keys pressed during the drain produces more
 // input. Idempotent, so a caller that already disabled loses nothing.
 func (t *ProcessTerminal) DrainInput(maxWait, idleWait time.Duration) error {
+	//portlint:allow ctxbackground Pi's drainInput takes no signal; this is the Terminal interface's method
+	return t.DrainInputContext(context.Background(), maxWait, idleWait)
+}
+
+// DrainInputContext is [ProcessTerminal.DrainInput] that also ends, with ctx's error, within drainPoll of ctx ending.
+func (t *ProcessTerminal) DrainInputContext(ctx context.Context, maxWait, idleWait time.Duration) error {
 	t.disableKeyboardProtocol()
 	if t.stdin == nil {
 		return nil
@@ -777,16 +787,22 @@ func (t *ProcessTerminal) DrainInput(maxWait, idleWait time.Duration) error {
 	}
 
 	fd := t.stdin.Fd()
+	//portlint:allow clock a wall-clock deadline of poll() on the tty, which no injected clock drives
 	end := time.Now().Add(maxWait)
+	//portlint:allow clock a wall-clock deadline of poll() on the tty, which no injected clock drives
 	lastData := time.Now()
 	buf := make([]byte, 256)
 
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		//portlint:allow clock a wall-clock deadline of poll() on the tty, which no injected clock drives
 		now := time.Now()
 		if !now.Before(end) || now.Sub(lastData) >= idleWait {
 			return nil
 		}
-		wait := minDuration(idleWait-now.Sub(lastData), end.Sub(now))
+		wait := min(idleWait-now.Sub(lastData), end.Sub(now), drainPoll)
 		if wait <= 0 {
 			return nil
 		}
@@ -799,7 +815,7 @@ func (t *ProcessTerminal) DrainInput(maxWait, idleWait time.Duration) error {
 			return err
 		}
 		if n == 0 {
-			return nil
+			continue
 		}
 		if _, err := t.stdin.Read(buf); err != nil {
 			if isEINTR(err) {
@@ -807,16 +823,14 @@ func (t *ProcessTerminal) DrainInput(maxWait, idleWait time.Duration) error {
 			}
 			return err
 		}
+		//portlint:allow clock a wall-clock deadline of poll() on the tty, which no injected clock drives
 		lastData = time.Now()
 	}
 }
 
-func minDuration(a, b time.Duration) time.Duration {
-	if a < b {
-		return a
-	}
-	return b
-}
+// drainPoll is the longest one wait of a drain, so a cancelled drain ends; its value is drainInput's default idle time.
+// upstream: packages/tui/src/terminal.ts:drainInput
+const drainPoll = 50 * time.Millisecond
 
 // Write emits data to the terminal output.
 func (t *ProcessTerminal) Write(data string) {

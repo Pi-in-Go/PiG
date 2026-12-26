@@ -10,6 +10,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/mcp/oauth"
 )
 
@@ -121,7 +122,7 @@ func (e *Extension) serversMenu() McpMenu {
 		servers[i] = serverSnapshot{entry: s.entry, conn: s.connection.Load()}
 	}
 	e.mu.Unlock()
-	slices.SortStableFunc(servers, func(a, b serverSnapshot) int {
+	sortx.Stable(servers, func(a, b serverSnapshot) int {
 		if rank := attentionRank(a.entry, a.conn) - attentionRank(b.entry, b.conn); rank != 0 {
 			return rank
 		}

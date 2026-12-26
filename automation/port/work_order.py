@@ -61,17 +61,17 @@ FORBIDDEN_PATHS = [
     "test/parity/families.toml",
     "test/parity/known-gaps.toml",
     "automation/ci/portlint/baseline.toml",
-    "automation/ci/perflint/baseline.toml",
+    "automation/ci/perflint/baseline/baseline.toml",
     "automation/ci/divguard/baseline.toml",
-    "automation/ci/allocbase/baseline.toml",
+    "automation/ci/allocbase/baseline/baseline.toml",
     "automation/ci/anytrap/baseline.toml",
 ]
 
 BASELINE_FILES = [
     ("portlint", "automation/ci/portlint/baseline.toml"),
-    ("perflint", "automation/ci/perflint/baseline.toml"),
+    ("perflint", "automation/ci/perflint/baseline/baseline.toml"),
     ("divguard", "automation/ci/divguard/baseline.toml"),
-    ("allocbase", "automation/ci/allocbase/baseline.toml"),
+    ("allocbase", "automation/ci/allocbase/baseline/baseline.toml"),
     ("anytrap", "automation/ci/anytrap/baseline.toml"),
 ]
 

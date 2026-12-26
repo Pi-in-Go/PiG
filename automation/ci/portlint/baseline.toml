@@ -532,30 +532,6 @@ snippet = "time.Now().Format(time.RFC3339Nano), len(prevLines), len(newLines), f
 
 [[hit]]
 check = "clock"
-file = "tui/terminal.go"
-func = "ProcessTerminal.DrainInput"
-snippet = "end := time.Now().Add(maxWait)"
-
-[[hit]]
-check = "clock"
-file = "tui/terminal.go"
-func = "ProcessTerminal.DrainInput"
-snippet = "lastData := time.Now()"
-
-[[hit]]
-check = "clock"
-file = "tui/terminal.go"
-func = "ProcessTerminal.DrainInput"
-snippet = "now := time.Now()"
-
-[[hit]]
-check = "clock"
-file = "tui/terminal.go"
-func = "ProcessTerminal.DrainInput"
-snippet = "lastData = time.Now()"
-
-[[hit]]
-check = "clock"
 file = "tui/terminal_input.go"
 func = "TerminalInput.Flush"
 snippet = "if deadline.IsZero() || time.Now().Before(deadline) {"
@@ -722,12 +698,6 @@ check = "doubleclose"
 file = "internal/codingagent/git_watcher.go"
 func = "gitBranchWatcher.run"
 snippet = "close(w.started)"
-
-[[hit]]
-check = "doubleclose"
-file = "internal/codingagent/interactive.go"
-func = "InteractiveMode.setModalInputChannelLocked"
-snippet = "close(m.modalChangedCh)"
 
 [[hit]]
 check = "doubleclose"

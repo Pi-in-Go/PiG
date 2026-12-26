@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/tui"
 )
@@ -183,12 +184,14 @@ func (m *InteractiveMode) uncaughtCrash(value any, stack []byte, stderr io.Write
 // the crash, and exits 1. It runs on the panicking goroutine because the owner loop may be the thing that is stuck.
 // pig additive (D102): Go would otherwise end the process with a stderr dump and no crash record.
 func (m *InteractiveMode) uncaughtOffLoop(value any, stack []byte) {
+	// pig additive (D19): as in exitAtSignal, the end of an extension's process below must not start the terminal again.
+	m.extensionTerminal.end()
 	if m.opts.TerminateExtensionProcesses != nil {
 		m.opts.TerminateExtensionProcesses()
 	}
 	// Pi's uncaughtCrash calls ui.stop() before it reports; the exit handler restores the alternate screen and every mode first (9df819de, #11170).
-	tui.RestoreTerminalOnExit()
-	tui.RestoreTerminalFromSignal()
+	subprocess.CloseExtensionConsoles()
+	restoreExitedTerminal(m.extensionTerminal.held.Load())
 	m.uncaughtCrash(value, stack, os.Stderr)
 	// This exit records a crash (crashes.json), not an exit.log line, so it does not claim the record. It still waits
 	// behind an emergency exit and for a line in flight (exit_ending.go).

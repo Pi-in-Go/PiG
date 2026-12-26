@@ -681,6 +681,8 @@ type InteractiveMode struct {
 	inputReader          *interactiveTerminalReader
 	externalEditorActive bool
 	externalEditorInput  func()
+	// extensionTerminal is the terminal an extension holds after it stopped the TUI (extension_terminal.go).
+	extensionTerminal extensionTerminalState
 
 	// File-based prompt templates loaded from
 	// <agentDir>/prompts/ (user) and <cwd>/.pig/prompts/ (project).
@@ -1059,14 +1061,25 @@ func (m *InteractiveMode) setModalInputChannel(ch chan []byte) {
 	m.modalInputDepth = 0
 }
 
+// wakeInputRoute makes a chunk parked on the current route look for its destination again.
+func (m *InteractiveMode) wakeInputRoute() {
+	m.modalInputMu.Lock()
+	defer m.modalInputMu.Unlock()
+	m.routeChangedLocked()
+}
+
+func (m *InteractiveMode) routeChangedLocked() {
+	if m.modalChangedCh != nil {
+		close(m.modalChangedCh) //portlint:allow doubleclose callers hold modalInputMu and the channel is replaced at once
+	}
+	m.modalChangedCh = make(chan struct{})
+}
+
 func (m *InteractiveMode) setModalInputChannelLocked(ch chan []byte) {
 	// Every route change wakes the input pump if it is parked holding a chunk
 	// for a busy main loop (see routeInputChunk): an arming modal must be able
 	// to reclaim that chunk rather than let it deadlock on readCh.
-	if m.modalChangedCh != nil {
-		close(m.modalChangedCh)
-	}
-	m.modalChangedCh = make(chan struct{})
+	m.routeChangedLocked()
 	if ch == nil {
 		// Tear-down: wake any reader blocked sending to the outgoing modal
 		// channel so it re-routes the parsed sequence to the next focus target.
@@ -1164,14 +1177,48 @@ func (m *InteractiveMode) routeInputSequence(ctx context.Context, chunk []byte, 
 	}
 	for {
 		modalCh, modalDone, changed := m.modalRouteWatch()
+		// pig additive (D19): while an extension holds the terminal it alone reads input: no modal, listener or editor of the host sees it, as Pi's stopped TUI calls none. What an owner never took is routed before chunk.
+		claim := m.extensionTerminal.claim(chunk)
+		if claim.taken {
+			if claim.full != nil {
+				select {
+				case <-claim.full:
+				case <-changed:
+				case <-ctx.Done():
+					return nil
+				}
+			}
+			if claim.earlier {
+				continue
+			}
+			return nil
+		}
+		if claim.next == nil {
+			return nil
+		}
+		if claim.stopped {
+			select {
+			case <-changed:
+				continue
+			case <-ctx.Done():
+				return nil
+			}
+		}
 		if modalCh != nil {
 			select {
-			case modalCh <- chunk:
+			case modalCh <- claim.next:
+				if claim.earlier {
+					continue
+				}
 				return nil
 			case <-modalDone:
 				// Focus changed while this parsed sequence was waiting. Re-read
 				// the route and deliver it to the newly focused component, as
 				// upstream's single input handler does.
+				m.extensionTerminal.unclaim(claim)
+				continue
+			case <-changed:
+				m.extensionTerminal.unclaim(claim)
 				continue
 			case <-ctx.Done():
 				return nil
@@ -1184,13 +1231,27 @@ func (m *InteractiveMode) routeInputSequence(ctx context.Context, chunk []byte, 
 				ticket = &inputTicket{done: settled}
 			}
 		}
+		follows := more
+		if claim.earlier {
+			follows = claim.followed
+		}
 		select {
-		case readCh <- inputChunk{data: chunk, ticket: ticket, more: more}:
-			return ticket
+		case readCh <- inputChunk{data: claim.next, ticket: ticket, more: follows}:
+			if !claim.earlier {
+				return ticket
+			}
+			// As for any sequence, the next one waits for this one's listeners.
+			select {
+			case <-ticket.done:
+				ticket = nil
+			case <-ctx.Done():
+				return nil
+			}
 		case <-changed:
 			// A modal armed (or the route otherwise changed) while the busy
 			// main loop could not receive on readCh. Re-evaluate and deliver
 			// to the modal instead of deadlocking.
+			m.extensionTerminal.unclaim(claim)
 			continue
 		case <-ctx.Done():
 			return nil
@@ -1640,6 +1701,8 @@ func NewInteractiveMode(runtimeHost InteractiveRuntime, options InteractiveModeO
 	// pig divergence (D624): terminal.screenWriter is applied here, once, before a renderer exists and so before the alternate screen is entered; a settings change or a reload acts at the next start. The merged settings carry the global file's value, because a project file cannot set the key.
 	tui.SetScreenWriter(opts.Settings.GetTerminalScreenWriter() == TerminalScreenWriterWriter)
 	ensurePngTranscoder(nil)
+	// This mode has a terminal an extension can take over; a program without one does not link the handoff.
+	subprocess.EnableTerminalHandoff()
 	// Pi's constructor uses options.tuiMode ?? settingsManager.getTuiMode().
 	if opts.TuiMode == "" {
 		opts.TuiMode = string((&SettingsManager{merged: opts.Settings}).GetTuiMode())

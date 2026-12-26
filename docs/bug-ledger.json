@@ -1980,6 +1980,51 @@
       ]
     },
     {
+      "id": "BF-08d6cf4",
+      "title": "Let a Node extension's `ctx.ui.custom` take the terminal over after `tui.stop()`: `tui.terminal` is Pi's…",
+      "symptom": "Let a Node extension's `ctx.ui.custom` take the terminal over after `tui.stop()`: `tui.terminal` is Pi's whole `Terminal`, and `terminal.start` delivers keys, mouse, pastes and resizes to the caller's handlers, so a `TuiAltScreen` such as the agents screen of `pi-extensible-workflows` runs instead of ending the extension process with `this.terminal.showCursor is not a function`.",
+      "rootCause": "tui.terminal had only columns, rows, start, stop and write, its start was tui.start and dropped the callbacks, and no resize reached a handed-off terminal",
+      "rootCauseSource": "release note",
+      "userImpact": "Lost or altered data",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Let a Node extension's `ctx.ui.custom` take the terminal over after `tui.stop()`: `tui.terminal` is Pi's whole `Terminal`, and `terminal.start` delivers keys, mouse, pastes and resizes to the caller's handlers, so a `TuiAltScreen` such as the agents screen of `pi-extensible-workflows` runs instead of ending the extension process with `this.terminal.showCursor is not a function`. Keys already sent to it are not lost when it stops its terminal: the next `terminal.start` or PiG's editor reads them. Ctrl+C while the extension keeps its terminal stopped ends PiG, as it ends Pi, and leaves the shell a cooked terminal on the main screen. PiG takes the terminal back and resets its modes when the extension goes away. A frontend session now refuses `tui.stop()`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "08d6cf482a",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/extension_console_test.go::TestCloseExtensionConsolesDoesNotWaitForAStuckTerminal",
+        "coding/extension/host/subprocess/retire_answers_calls_test.go::TestRetiringConnSendsTheResultOfACallTheShutdownFrameDidNotBeat",
+        "coding/extension/host/subprocess/terminal_handoff_race_test.go::TestTerminalStopIsRefusedWhileAnotherSuspends",
+        "coding/extension/host/subprocess/terminal_handoff_race_test.go::TestTerminalStopWaitsWhileNobodyOwnsTheTerminal",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestNodeAltScreenTakesOverTheHandedOffTerminal",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestNodeTerminalLateDrainKeepsTheNewerKeyState",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestNodeTerminalProgressIsClearedBeforeItsComponentCloses",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestNodeTerminalProgressSurvivesAClosedConnection",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestTerminalDrainDoesNotHoldUpItsTakeover",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestTerminalDrainRegisteredAfterACallLookedEndsAtOnce",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestTerminalFramesDoNotWaitForAStalledOwner",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestTerminalGiveBackOfAStaleGeneration",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestTerminalHandoffServesItsOwnerOnly",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestTerminalInputDuringAGiveBackIsKept",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestTerminalStartAnswersBeforeWhatFollowsIt",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestTerminalStopCancelledDuringASuspendIsGivenBack",
+        "coding/extension/host/subprocess/terminal_handoff_test.go::TestTerminalTypeAheadGoesToTheNextReader",
+        "internal/codingagent/extension_terminal_pty_test.go::TestExtensionTerminalHandoffOnPTY",
+        "internal/codingagent/extension_terminal_test.go::TestExtensionTerminalClaimedTypeAheadIsNeitherLostNorRepeated",
+        "internal/codingagent/extension_terminal_test.go::TestExtensionTerminalExitDoesNotWaitForAStuckWrite",
+        "internal/codingagent/extension_terminal_test.go::TestExtensionTerminalTypeAheadIsSharedSafely",
+        "test/extension-conformance/terminal_takeover_test.go::TestNodeTerminalTakeoverInWithSession",
+        "test/extension-conformance/terminal_takeover_test.go::TestNodeTerminalTakeoverIsolatedAndPacked",
+        "test/extension-conformance/terminal_takeover_test.go::TestNodeTerminalTypeAhead"
+      ]
+    },
+    {
       "id": "BF-08edd46",
       "title": "A terminal that went away while an extension's remote editor, an extension title, a clipboard copy (OSC 52)…",
       "symptom": "A terminal that went away while an extension's remote editor, an extension title, a clipboard copy (OSC 52), the external-editor notice or the startup model-scope notice wrote to it now ends the session with exit 129 like Pi, instead of the write error being discarded and the session carrying on (#397).",
@@ -13285,6 +13330,25 @@
       "tests": [
         "internal/codingagent/bash_execution_oracle_test.go::TestBashExecutionComponentMatchesPi"
       ]
+    },
+    {
+      "id": "BF-3565e3b",
+      "title": "fix(sdk-py): wake packed-cell members on start_serving and flush early finalizer frames",
+      "symptom": "fix(sdk-py): wake packed-cell members on start_serving and flush early finalizer frames",
+      "rootCause": "Extension.run set self._sock.serving = True without holding the member condition lock or notifying waiters, and entered _read() without flushing finalizer frames queued during load. Regression-Test: test_a_heartbeat_writes_the_frames_finalizers_queued_on_an_idle_member Regression-Test: test_finalizer_frames_queued_before_serving_flush_on_startup",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "3565e3bfd2",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": []
     },
     {
       "id": "BF-35b06f4",

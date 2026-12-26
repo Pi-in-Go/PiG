@@ -217,17 +217,19 @@ func sortEntriesLikeLocaleCompare(entries []string) {
 		name, lower string
 		key         []byte
 	}
-	sorted := make([]sortEntry, len(entries))
+	// Pointers are sorted: their sort is linked already, one over sortEntry values is another copy of package slices' sort.
+	values, sorted := make([]sortEntry, len(entries)), make([]*sortEntry, len(entries))
 	replacement, lowerBytes := false, 0
 	for i, entry := range entries {
 		lower := jsstring.ToLower(entry)
-		sorted[i] = sortEntry{name: entry, lower: lower}
+		values[i] = sortEntry{name: entry, lower: lower}
+		sorted[i] = &values[i]
 		replacement = replacement || strings.Contains(lower, "\uFFFD")
 		lowerBytes += len(lower)
 	}
 	if replacement {
 		collator := localecompare.NewCollator()
-		slices.SortStableFunc(sorted, func(a, b sortEntry) int { return collator.CompareString(a.lower, b.lower) })
+		slices.SortStableFunc(sorted, func(a, b *sortEntry) int { return collator.CompareString(a.lower, b.lower) })
 	} else {
 		collator := localecompare.NewCollator()
 		keys := make([]byte, 0, 8*lowerBytes) // a key takes about 5 bytes per ASCII byte of name; growing it by doubling costs 4 MB of copies at 10,000 names
@@ -241,7 +243,7 @@ func sortEntriesLikeLocaleCompare(entries []string) {
 			sorted[i].key = keys[start:ends[i]:ends[i]]
 			start = ends[i]
 		}
-		slices.SortStableFunc(sorted, func(a, b sortEntry) int { return bytes.Compare(a.key, b.key) })
+		slices.SortStableFunc(sorted, func(a, b *sortEntry) int { return bytes.Compare(a.key, b.key) })
 	}
 	for i := range sorted {
 		entries[i] = sorted[i].name

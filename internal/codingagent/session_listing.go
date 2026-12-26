@@ -161,13 +161,18 @@ func summarizeSessionFilesWithOptions(files []string, options SessionListOptions
 	defer func() { cancel(); <-joined }()
 	byIndex := make([]*SessionInfo, len(files))
 	ordered := func() []SessionInfo {
-		infos := make([]SessionInfo, 0, len(files))
+		sorted := make([]*SessionInfo, 0, len(files))
 		for _, info := range byIndex {
 			if info != nil {
-				infos = append(infos, *info)
+				sorted = append(sorted, info)
 			}
 		}
-		slices.SortStableFunc(infos, compareSessionModifiedDesc)
+		// Pointers are sorted: their sort is linked already, one over SessionInfo values is 13 KB of the binary.
+		slices.SortStableFunc(sorted, func(a, b *SessionInfo) int { return compareSessionModifiedDesc(*a, *b) })
+		infos := make([]SessionInfo, len(sorted))
+		for i, info := range sorted {
+			infos[i] = *info
+		}
 		return infos
 	}
 	loaded := 0
