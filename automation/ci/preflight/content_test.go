@@ -238,6 +238,7 @@ func TestVersions(t *testing.T) {
 		"x{{ versions.go }}y":             `x1\.27\.3y`,
 		"{{versions.go|minor}}":           `1\.27`,
 		"{{ versions.pi.version | url }}": `1\.5\.0%2Babc`,
+		"{{ versions.pi.version | tag }}": `1\.5\.0\.abc`,
 	} {
 		if got, err := expandVersions(in, v); err != nil || got != want {
 			t.Errorf("%s: %q %v, want %q", in, got, err, want)

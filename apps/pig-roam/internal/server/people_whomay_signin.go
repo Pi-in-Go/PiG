@@ -17,6 +17,7 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"github.com/Pi-in-Go/PiG/chord/next/data"
 )
 
@@ -789,7 +790,9 @@ func parsePublicBaseURL(raw string) (base string, loopback bool, ok bool) {
 
 // resolveInviteURL turns a relative invite path into a reachable URL when a
 // validated public base URL is configured (Config.PublicURL or
-// PIG_ROAM_PUBLIC_URL). Spoofable forwarded headers are intentionally ignored.
+// PIG_ROAM_PUBLIC_URL), when an online transport backend advertises a public
+// origin, or when the server is bound to a wildcard (0.0.0.0 / ::) or
+// non-loopback host. Spoofable forwarded headers are intentionally ignored.
 func (s *Server) resolveInviteURL(r *http.Request, relative string) (string, bool) {
 	configured := ""
 	if s != nil {
@@ -800,6 +803,31 @@ func (s *Server) resolveInviteURL(r *http.Request, relative string) (string, boo
 	}
 	if base, loopback, ok := parsePublicBaseURL(configured); ok {
 		return base + relative, loopback
+	}
+	if s != nil {
+		port := s.currentListenPort()
+		if port <= 0 && r != nil {
+			if _, pStr, err := net.SplitHostPort(strings.TrimSpace(r.Host)); err == nil {
+				if p, perr := strconv.Atoi(pStr); perr == nil && p > 0 {
+					port = p
+				}
+			}
+		}
+		if pub := s.collectPublicAddresses(port); len(pub) > 0 {
+			if resolved := transport.ResolvePublicAddresses(pub); resolved.Base != "" {
+				if base, loopback, ok := parsePublicBaseURL(resolved.Base); ok {
+					return base + relative, loopback
+				}
+			}
+		}
+		host := strings.TrimSpace(s.cfg.Host)
+		if host != "" && !isLoopbackHost(host) {
+			if origin, err := transport.ResolveLANOrigin(host, port, "http", s.cfg.DiscoverLANIP); err == nil {
+				if base, loopback, ok := parsePublicBaseURL(origin); ok {
+					return base + relative, loopback
+				}
+			}
+		}
 	}
 	return relative, isLoopbackHostname(r.Host)
 }
