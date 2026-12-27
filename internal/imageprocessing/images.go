@@ -125,7 +125,7 @@ func (r ResizedImage) Bytes() []byte {
 // ResizeImageForLLM applies the upstream CLI image policy and returns the
 // processed bytes plus the resulting MIME type.
 func ResizeImageForLLM(in []byte) ([]byte, string, error) {
-	result, data, err := fitImage(in, mimeForFormat(detectFormat(in)), nil)
+	result, data, err := fitImageWithTransparencyPolicy(in, mimeForFormat(detectFormat(in)), nil, shouldPreserveTransparentPixels(in))
 	if err != nil {
 		return nil, "", err
 	}
@@ -152,7 +152,7 @@ func ProcessImage(in []byte, inputMIME string, autoResize bool, options *ai.Mode
 	if !autoResize {
 		return normalized, mime, conversionHint, nil
 	}
-	result, data, err := fitImage(normalized, mime, options)
+	result, data, err := fitImageWithTransparencyPolicy(normalized, mime, options, shouldPreserveTransparentPixels(in))
 	if err != nil {
 		return nil, "", "", errors.New("[Image omitted: could not be resized below the inline image size limit.]")
 	}
@@ -316,7 +316,7 @@ func DetectSupportedImageMimeTypeFromFile(filePath string) (string, error) {
 // (image-resize.ts:85) does. It reports an error where upstream returns null. An image already within every limit
 // returns the input bytes under the declared mimeType, or image/png when none is declared (image-resize-core.ts:80).
 func ResizeImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions) (ResizedImage, error) {
-	result, data, err := fitImage(in, mimeType, options)
+	result, data, err := fitImageWithTransparencyPolicy(in, mimeType, options, shouldPreserveTransparentPixels(in))
 	if err != nil {
 		return ResizedImage{}, err
 	}
@@ -327,6 +327,10 @@ func ResizeImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions
 // fitImage is ResizeImage without the base64 encoding: it returns the image bytes beside a ResizedImage whose Data is
 // empty, so the byte-level callers do not encode and decode the whole image once more.
 func fitImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions) (ResizedImage, []byte, error) {
+	return fitImageWithTransparencyPolicy(in, mimeType, options, shouldPreserveTransparentPixels(in))
+}
+
+func fitImageWithTransparencyPolicy(in []byte, mimeType string, options *ai.ModelImageResizeOptions, preserveTransparentPixels bool) (ResizedImage, []byte, error) {
 	limits := ai.ModelImageResizeOptions{MaxWidth: MaxLongestSide, MaxHeight: MaxLongestSide, MaxBytes: MaxEncodedBytes, JPEGQuality: JPEGQuality}
 	if options != nil {
 		if options.MaxWidth != 0 {
@@ -356,6 +360,7 @@ func fitImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions) (
 		mimeType = "image/png"
 	}
 	inputBase64Size := encodedSizeBase64(in)
+	hasHiddenTransparentColors := preserveTransparentPixels && imageHasHiddenTransparentColors(src)
 
 	if originalWidth <= limits.MaxWidth && originalHeight <= limits.MaxHeight && inputBase64Size < limits.MaxBytes {
 		return ResizedImage{
@@ -382,7 +387,7 @@ func fitImage(in []byte, mimeType string, options *ai.ModelImageResizeOptions) (
 
 	for {
 		resized := resizeImage(src, currentWidth, currentHeight)
-		candidate, fits, err := firstFittingCandidate(resized, qualitySteps, limits.MaxBytes)
+		candidate, fits, err := firstFittingCandidateWithPolicy(resized, qualitySteps, limits.MaxBytes, hasHiddenTransparentColors)
 		if err != nil {
 			return ResizedImage{}, nil, err
 		}
@@ -617,6 +622,54 @@ func remapPixels(img image.Image, dstW, dstH int, src func(x, y int) (int, int))
 	return dst
 }
 
+// shouldPreserveTransparentPixels limits the JPEG guard to source formats that
+// can carry alpha. Unsupported formats are normalized to PNG before fitImage;
+// using the normalized bytes here would incorrectly change the format policy for
+// every decoded format that happens to contain transparent pixels.
+func shouldPreserveTransparentPixels(in []byte) bool {
+	switch DetectSupportedImageMimeType(in) {
+	case "image/png", "image/webp", "image/gif":
+		return true
+	default:
+		return false
+	}
+}
+
+// imageHasHiddenTransparentColors reports whether any fully transparent pixel
+// carries non-zero RGB values that JPEG would expose after dropping alpha.
+// Normal transparent pixels with zero RGB remain on Pi's existing JPEG path.
+func imageHasHiddenTransparentColors(img image.Image) bool {
+	bounds := img.Bounds()
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			if pixelHasHiddenTransparentColor(img, x, y) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func pixelHasHiddenTransparentColor(img image.Image, x, y int) bool {
+	switch m := img.(type) {
+	case *image.RGBA:
+		i := m.PixOffset(x, y)
+		return m.Pix[i+3] == 0 && (m.Pix[i] != 0 || m.Pix[i+1] != 0 || m.Pix[i+2] != 0)
+	case *image.NRGBA:
+		i := m.PixOffset(x, y)
+		return m.Pix[i+3] == 0 && (m.Pix[i] != 0 || m.Pix[i+1] != 0 || m.Pix[i+2] != 0)
+	case *image.RGBA64:
+		i := m.PixOffset(x, y)
+		return m.Pix[i+6] == 0 && m.Pix[i+7] == 0 && (m.Pix[i] != 0 || m.Pix[i+1] != 0 || m.Pix[i+2] != 0 || m.Pix[i+3] != 0 || m.Pix[i+4] != 0 || m.Pix[i+5] != 0)
+	case *image.NRGBA64:
+		i := m.PixOffset(x, y)
+		return m.Pix[i+6] == 0 && m.Pix[i+7] == 0 && (m.Pix[i] != 0 || m.Pix[i+1] != 0 || m.Pix[i+2] != 0 || m.Pix[i+3] != 0 || m.Pix[i+4] != 0 || m.Pix[i+5] != 0)
+	default:
+		r, g, b, a := img.At(x, y).RGBA()
+		return a == 0 && (r != 0 || g != 0 || b != 0)
+	}
+}
+
 // toNRGBA returns img as an origin-anchored NRGBA image, reusing it when it is
 // already one.
 func toNRGBA(img image.Image) *image.NRGBA {
@@ -649,13 +702,18 @@ var pngSignature = []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
 // cost time (a JPEG encode of a large image is the most expensive step of a resize). A failed JPEG encode is skipped; a failed PNG
 // encode is an error.
 func firstFittingCandidate(img image.Image, jpegQualities []int, maxBytes int) (encodedCandidate, bool, error) {
+	return firstFittingCandidateWithPolicy(img, jpegQualities, maxBytes, false)
+}
+
+func firstFittingCandidateWithPolicy(img image.Image, jpegQualities []int, maxBytes int, preservePNG bool) (encodedCandidate, bool, error) {
 	pngBytes, err := encodePNG(img)
 	if err != nil {
 		return encodedCandidate{}, false, fmt.Errorf("image: encode png: %w", err)
 	}
 	pngCandidate := encodedCandidate{Data: pngBytes, EncodedSize: encodedSizeBase64(pngBytes), MIME: "image/png"}
 	preferred := []encodedCandidate{pngCandidate}
-	if len(jpegQualities) > 0 {
+	// pig divergence (D663): JPEG cannot represent transparency; keep a protected source as PNG.
+	if !preservePNG && len(jpegQualities) > 0 {
 		if jpegBytes, err := encodeJPEG(img, jpegQualities[0]); err == nil {
 			jpegCandidate := encodedCandidate{Data: jpegBytes, EncodedSize: encodedSizeBase64(jpegBytes), MIME: "image/jpeg"}
 			if jpegCandidate.EncodedSize < pngCandidate.EncodedSize {
@@ -669,6 +727,9 @@ func firstFittingCandidate(img image.Image, jpegQualities []int, maxBytes int) (
 		if candidate.EncodedSize < maxBytes {
 			return candidate, true, nil
 		}
+	}
+	if preservePNG {
+		return encodedCandidate{}, false, nil
 	}
 	for _, quality := range jpegQualities[min(1, len(jpegQualities)):] {
 		jpegBytes, err := encodeJPEG(img, quality)

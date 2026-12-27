@@ -182,6 +182,72 @@ func photoLikeJPEG(t *testing.T, width, height int) []byte {
 	return out.Bytes()
 }
 
+// transparentPhotoLikePNG creates a noisy RGBA PNG whose PNG encoding is
+// larger than JPEG, with hidden RGB values under a fully transparent region.
+func transparentPhotoLikePNG(t *testing.T, width, height int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	seed := 1
+	for y := range height {
+		for x := range width {
+			seed = (seed*1103515245 + 12345) & 0x7fffffff
+			noise := seed % 6
+			i := img.PixOffset(x, y)
+			img.Pix[i] = uint8(int(float64(x)/float64(width)*200) + noise)
+			img.Pix[i+1] = uint8(int(float64(y)/float64(height)*200) + noise)
+			img.Pix[i+2] = uint8(int(128+math.Sin(float64(x)/30)*60) + noise)
+			if y < height/3 {
+				img.Pix[i+3] = 0
+			} else {
+				img.Pix[i+3] = 255
+			}
+		}
+	}
+	var out bytes.Buffer
+	if err := png.Encode(&out, img); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+// Issue #655: a transparent image must stay PNG when a JPEG would be smaller,
+// because JPEG exposes RGB values stored under transparent pixels.
+func TestResizeImageKeepsTransparencyWhenJPEGIsSmaller(t *testing.T) {
+	t.Parallel()
+	input := transparentPhotoLikePNG(t, 1200, 800)
+	source, _, err := image.Decode(bytes.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resized := resizeImage(source, 1000, 667)
+	pngBytes, err := encodePNG(resized)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jpegBytes, err := encodeJPEG(resized, JPEGQuality)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jpegBytes) >= len(pngBytes) {
+		t.Fatalf("fixture: JPEG %d must be smaller than PNG %d", len(jpegBytes), len(pngBytes))
+	}
+
+	result, err := resizeDetected(input, &ai.ModelImageResizeOptions{MaxWidth: 1000, MaxHeight: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.WasResized || result.MimeType != "image/png" || result.Width != 1000 {
+		t.Fatalf("result = %s resized=%v width=%d, want a resized image/png of width 1000", result.MimeType, result.WasResized, result.Width)
+	}
+	decoded, _, err := image.Decode(bytes.NewReader(result.Bytes()))
+	if err != nil {
+		t.Fatalf("decode %s: %v", result.MimeType, err)
+	}
+	if !imageHasAlpha(decoded) || !imageHasHiddenTransparentColors(decoded) {
+		t.Fatal("transparent input lost its alpha channel or transparent pixels")
+	}
+}
+
 // Ports packages/coding-agent/test/image-processing.test.ts:196-206 (Pi e7a0df27, #11551): PNG was returned whenever it fit, even when JPEG was much smaller.
 func TestResizeImagePicksJPEGOverLargerPNGForPhotos(t *testing.T) {
 	t.Parallel()
