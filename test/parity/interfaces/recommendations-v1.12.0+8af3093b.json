@@ -11145,21 +11145,23 @@
     {
       "id": "pkg:ai/.#ApiOptionsMap",
       "upstreamShapeHash": "sha256:84b3a537028c53364acc419ee14992398ed51a7a4beb70a80665b987d4a70824",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#ApiOptionsMap"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -13553,22 +13555,26 @@
     {
       "id": "pkg:ai/.#AuthRedirectAccepts",
       "upstreamShapeHash": "sha256:aaefc37f35e97b9f896cb22bd803b2e5e4c955013ee147129e715938be9aa176",
-      "recommendedDisposition": "partial",
+      "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
+        "4 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
-        "pending",
+        "partial",
         "deferred",
         "designed-out",
         "divergence"
       ],
       "pigCandidates": [
-        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAccepts"
+        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAccepts",
+        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAny.authRedirectAccepts",
+        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectExact.authRedirectAccepts",
+        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectLoopback.authRedirectAccepts"
       ],
       "missingClosure": [
+        "candidate-disambiguation",
         "shape-translation-review",
         "production-reachability",
         "required-layers",
@@ -22661,21 +22667,23 @@
     {
       "id": "pkg:ai/.#GoogleInteractionsOptions",
       "upstreamShapeHash": "sha256:bc7d853fed09d34c571e55d581c18e988b74ffacb0a264caee7d846d9c68a14a",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#GoogleInteractionsOptions"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -51142,22 +51150,24 @@
     {
       "id": "pkg:ai/.#mergeHeaders",
       "upstreamShapeHash": "sha256:d94994e7d1fd9d5c59087fac9af6f86bc623cff5b88968419277391cb2444ffb",
-      "recommendedDisposition": "partial",
+      "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
+        "2 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
-        "pending",
+        "partial",
         "deferred",
         "designed-out",
         "divergence"
       ],
       "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#MergeHeaders",
         "go:github.com/Pi-in-Go/PiG/internal/codingagent#mergeHeaders"
       ],
       "missingClosure": [
+        "candidate-disambiguation",
         "shape-translation-review",
         "production-reachability",
         "required-layers",
@@ -59318,21 +59328,23 @@
     {
       "id": "pkg:ai/api/google-interactions#GoogleInteractionsOptions",
       "upstreamShapeHash": "sha256:3d4c709e78cc4bd29628bb7a8fbcf80d1b00612d24e5e4b8e4b08cfe3bbeeaac",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#GoogleInteractionsOptions"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -61061,22 +61073,24 @@
     {
       "id": "pkg:ai/api/google-shared#requiresToolCallId",
       "upstreamShapeHash": "sha256:f0c058a7232aad040019b71d394b17503a2a9bf8a5a01a5e9fc5a298454b7e55",
-      "recommendedDisposition": "partial",
+      "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
+        "2 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
-        "pending",
+        "partial",
         "deferred",
         "designed-out",
         "divergence"
       ],
       "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#RequiresToolCallID",
         "go:github.com/Pi-in-Go/PiG/ai#requiresToolCallId"
       ],
       "missingClosure": [
+        "candidate-disambiguation",
         "shape-translation-review",
         "production-reachability",
         "required-layers",
@@ -69931,21 +69945,23 @@
     {
       "id": "pkg:ai/api/openrouter-images-shared#failImageResult",
       "upstreamShapeHash": "sha256:9374ee3155d1e1fe429ff9ccc0c7a85eabdbad8449cb7d215c50f5a3051b03d9",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#FailImageResult"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -69986,21 +70002,23 @@
     {
       "id": "pkg:ai/api/openrouter-images-shared#finiteNonNegative",
       "upstreamShapeHash": "sha256:544cf7bf49c0030809a9e180d105850dc16dde210dac81e8565f525476334251",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#FiniteNonNegative"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -70041,21 +70059,23 @@
     {
       "id": "pkg:ai/api/openrouter-images-shared#parseDataUrl",
       "upstreamShapeHash": "sha256:546cb385872081f0ad021cffb99269e2aa456423bd9579ac41a7b7e16646e1c3",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#ParseDataURL"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -70096,21 +70116,23 @@
     {
       "id": "pkg:ai/api/openrouter-images-shared#parseOpenRouterError",
       "upstreamShapeHash": "sha256:ef838d464361c42c86af6086d97bc613f07473929c701c38da9bce5c8b60e0b9",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#ParseOpenRouterError"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -76538,21 +76560,23 @@
     {
       "id": "pkg:ai/compat#ApiOptionsMap",
       "upstreamShapeHash": "sha256:84b3a537028c53364acc419ee14992398ed51a7a4beb70a80665b987d4a70824",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#ApiOptionsMap"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -79229,22 +79253,26 @@
     {
       "id": "pkg:ai/compat#AuthRedirectAccepts",
       "upstreamShapeHash": "sha256:aaefc37f35e97b9f896cb22bd803b2e5e4c955013ee147129e715938be9aa176",
-      "recommendedDisposition": "partial",
+      "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
+        "4 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
-        "pending",
+        "partial",
         "deferred",
         "designed-out",
         "divergence"
       ],
       "pigCandidates": [
-        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAccepts"
+        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAccepts",
+        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectAny.authRedirectAccepts",
+        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectExact.authRedirectAccepts",
+        "go:github.com/Pi-in-Go/PiG/ai#AuthRedirectLoopback.authRedirectAccepts"
       ],
       "missingClosure": [
+        "candidate-disambiguation",
         "shape-translation-review",
         "production-reachability",
         "required-layers",
@@ -82281,21 +82309,23 @@
     {
       "id": "pkg:ai/compat#ClassifierApiFunction",
       "upstreamShapeHash": "sha256:534fc15df40e2e27074d0792260c406c0d0c917641ae3786213b51ea3bf263d8",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#ClassifierAPIFunction"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -88565,21 +88595,23 @@
     {
       "id": "pkg:ai/compat#GoogleInteractionsOptions",
       "upstreamShapeHash": "sha256:bc7d853fed09d34c571e55d581c18e988b74ffacb0a264caee7d846d9c68a14a",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#GoogleInteractionsOptions"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -118646,22 +118678,24 @@
     {
       "id": "pkg:ai/compat#mergeHeaders",
       "upstreamShapeHash": "sha256:d94994e7d1fd9d5c59087fac9af6f86bc623cff5b88968419277391cb2444ffb",
-      "recommendedDisposition": "partial",
+      "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
+        "2 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
-        "pending",
+        "partial",
         "deferred",
         "designed-out",
         "divergence"
       ],
       "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#MergeHeaders",
         "go:github.com/Pi-in-Go/PiG/internal/codingagent#mergeHeaders"
       ],
       "missingClosure": [
+        "candidate-disambiguation",
         "shape-translation-review",
         "production-reachability",
         "required-layers",
@@ -127604,22 +127638,24 @@
     {
       "id": "pkg:ai/models#mergeHeaders",
       "upstreamShapeHash": "sha256:d94994e7d1fd9d5c59087fac9af6f86bc623cff5b88968419277391cb2444ffb",
-      "recommendedDisposition": "partial",
+      "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
+        "2 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
-        "pending",
+        "partial",
         "deferred",
         "designed-out",
         "divergence"
       ],
       "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#MergeHeaders",
         "go:github.com/Pi-in-Go/PiG/internal/codingagent#mergeHeaders"
       ],
       "missingClosure": [
+        "candidate-disambiguation",
         "shape-translation-review",
         "production-reachability",
         "required-layers",
@@ -133717,22 +133753,24 @@
     {
       "id": "pkg:ai/providers/compat-schema#ProviderCompat",
       "upstreamShapeHash": "sha256:e46a79b9eec54d4ff72be70587e111d326a1ab99ad7a9f49fb8a61230f3ea427",
-      "recommendedDisposition": "partial",
+      "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
+        "2 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
-        "pending",
+        "partial",
         "deferred",
         "designed-out",
         "divergence"
       ],
       "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#ProviderCompat",
         "go:github.com/Pi-in-Go/PiG/internal/codingagent#providerCompat"
       ],
       "missingClosure": [
+        "candidate-disambiguation",
         "shape-translation-review",
         "production-reachability",
         "required-layers",
@@ -140811,21 +140849,23 @@
     {
       "id": "pkg:ai/providers/openrouter-user-models#PersonalizeContext",
       "upstreamShapeHash": "sha256:a1c093ebed81137da9baee5ac87475b5bd6036db1e391b21a762beea39af5a41",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#PersonalizeContext"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
@@ -142048,21 +142088,23 @@
     {
       "id": "pkg:ai/providers/radius-config#RadiusOAuthCredential",
       "upstreamShapeHash": "sha256:1a764a6f177afde2198b049f4d017674e4cd520b7ec4dd243c8011e6719dee9c",
-      "recommendedDisposition": "pending",
+      "recommendedDisposition": "partial",
       "confidence": "low",
       "basis": [
-        "No normalized-name candidate exists in the scanned Pig production packages."
+        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
       ],
       "alternatives": [
         "ported",
-        "partial",
+        "pending",
         "deferred",
         "designed-out",
         "divergence"
       ],
-      "pigCandidates": [],
+      "pigCandidates": [
+        "go:github.com/Pi-in-Go/PiG/ai#RadiusOAuthCredential"
+      ],
       "missingClosure": [
-        "pig-go-shape",
+        "shape-translation-review",
         "production-reachability",
         "required-layers",
         "behavioral-evidence"
