@@ -342,6 +342,34 @@ func (tx *Tx) LatestEntryID(conversationID ID) (ID, error) {
 	return id, nil
 }
 
+// Tail returns the newest entry ID visible from a conversation, this transaction's own appends included, 0 for none
+// (transaction.ts tail). Not a caller table read, so it works after the commit's first table write.
+func (tx *Tx) Tail(conversationID ID) (ID, error) {
+	if err := tx.assertOpen(); err != nil {
+		return 0, err
+	}
+	for i := len(tx.writes) - 1; i >= 0; i-- {
+		w := tx.writes[i]
+		if w.Kind == WriteEntry {
+			if cid, ok := w.Record.Get("conversationId"); ok && cid == float64(conversationID) {
+				tx.charge(hopcost.KnownTail)
+				if id, ok := w.Record.Get("id"); ok {
+					if f, ok := id.(float64); ok {
+						return ID(f), nil
+					}
+				}
+				return 0, nil
+			}
+		}
+	}
+	id, ticks, err := tx.s.LatestEntryID(conversationID)
+	if err != nil {
+		return 0, err
+	}
+	tx.charge(ticks)
+	return id, nil
+}
+
 // ScanTasks scans committed tasks.
 func (tx *Tx) ScanTasks(q TaskQuery, limit int, after ID) (Page, error) {
 	if err := tx.read("scanTasks"); err != nil {
