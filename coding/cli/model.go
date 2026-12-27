@@ -16,6 +16,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -154,7 +155,7 @@ func modelListLines(entries []codingagent.ModelEntry, search string) []string {
 		return []string{`No models matching "` + search + `"`}
 	}
 	entries = slices.Clone(entries)
-	slices.SortFunc(entries, func(a, b codingagent.ModelEntry) int {
+	sortx.Func(entries, func(a, b codingagent.ModelEntry) int {
 		if c := localecompare.Compare(a.ProviderID, b.ProviderID); c != 0 {
 			return c
 		}

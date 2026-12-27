@@ -4223,18 +4223,6 @@ snippet = "if err != nil || json.Unmarshal(encoded, &record) != nil || record ==
 
 [[hit]]
 check = "jsonclone"
-file = "coding/extension/host/inproc/runner.go"
-func = "typedDetails"
-snippet = "if json.Unmarshal(raw, out) != nil {"
-
-[[hit]]
-check = "jsonclone"
-file = "coding/extension/host/inproc/runner.go"
-func = "typedDetails"
-snippet = "if json.Unmarshal(raw, &want) != nil || json.Unmarshal(back, &got) != nil || !reflect.DeepEqual(want, got) {"
-
-[[hit]]
-check = "jsonclone"
 file = "coding/extension/host/subprocess/native_provider_oauth.go"
 func = "nativeOAuthProxy.RefreshTokenContext"
 snippet = "if err := json.Unmarshal(raw, &fields); err != nil {"

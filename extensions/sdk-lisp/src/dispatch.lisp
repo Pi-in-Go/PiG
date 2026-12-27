@@ -371,6 +371,19 @@
                         "_pigPromptOptions" options
                         "_pigPromptResult" result)
                    error-message)))
+        ((equal event "session_before_compact")
+         (let ((token (jget data "_pigBranchEntriesToken")))
+           (when (stringp token)
+             (remhash "_pigBranchEntriesToken" data)
+             (let ((branch (make-compaction-branch ctx token)))
+               (setf (gethash "branchEntries" data)
+                     (make-lazy-value (lambda () (compaction-branch-get branch)))))))
+         (let (result error-message)
+           (handler-case
+               (progn (ticket-begin (request-ticket (ctx-request ctx)))
+                      (setf result (funcall handler ctx data)))
+             (serious-condition (c) (setf error-message (condition-message c))))
+           (values result error-message)))
         ;; Pi hands every before_provider_request handler the one payload and sends what the runner returns: a handler that edits it in place and returns nothing changes the request (runner.ts emitBeforeProviderRequest returns currentPayload), even when it fails afterwards. The host cannot share the table, so a handler that returned no result sends the payload it left when its JSON text differs from the one it received.
         ((equal event "before_provider_request")
          (let* ((payload (jget data "payload"))

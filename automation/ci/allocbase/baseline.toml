@@ -4941,7 +4941,7 @@ allocs = 443
 [[benchmark]]
 package = "./tui"
 benchmark = "BenchmarkTreeSelectorUpstreamPath/construct/10000"
-allocs = 709
+allocs = 634
 
 [[benchmark]]
 package = "./tui"

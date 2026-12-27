@@ -42,6 +42,8 @@
    #:register-tool #:ctx-register-tool #:tool-loadout #:tool-loadout-declared #:tool-loadout-callable #:tool-loadout-registered #:tool-loadout-exposures
    #:tool-loadout-namespaces #:tool-loadout-prompt-guidelines
    #:tool-loadout-get-exposure #:tool-loadout-get-namespace #:tool-loadout-get-prompt-guidelines #:on-project-trust
+   #:on-session-before-compact #:session-before-compact-event #:session-before-compact-payload
+   #:session-before-compact-preparation #:session-before-compact-branch-entries #:session-before-compact-snapshot
    #:bash-operations #:make-bash-operations #:bash-operations-exec #:bash-exec-options #:make-bash-exec-options
    #:bash-exec-options-on-data #:bash-exec-options-signal #:bash-exec-options-timeout #:bash-exec-options-env
    #:ctx-footer-data #:footer-get-git-branch #:footer-get-extension-statuses

@@ -996,14 +996,6 @@ count = 1
 class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
 
 [[hit]]
-file = "coding/cli/model.go"
-func = "modelListLines"
-pattern = "sort-instance"
-detail = "slices.SortFunc"
-count = 1
-class = "hot-kept:model catalog of hundreds of entries that a listing waits for"
-
-[[hit]]
 file = "coding/cli/package_command_trust.go"
 func = "createPackageCommandSettings"
 pattern = "loop-format"
@@ -1321,14 +1313,6 @@ func = "isUserBashEventResult"
 pattern = "json-roundtrip"
 detail = "marshal+unmarshal"
 count = 1
-class = "cold: once per user bash event"
-
-[[hit]]
-file = "coding/extension/host/inproc/runner.go"
-func = "typedDetails"
-pattern = "json-roundtrip"
-detail = "marshal+unmarshal"
-count = 3
 class = "cold: once per user bash event"
 
 [[hit]]
@@ -2194,14 +2178,6 @@ pattern = "loop-format"
 detail = "fmt.Sprintf"
 count = 1
 class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
-
-[[hit]]
-file = "coding/mcpext/manager.go"
-func = "Extension.serversMenu"
-pattern = "sort-instance"
-detail = "slices.SortStableFunc"
-count = 1
-class = "hot-kept:string or pointer element: the shape is already linked by the SDK copies, so package slices adds no code"
 
 [[hit]]
 file = "coding/mcpext/runtime.go"
@@ -3868,14 +3844,6 @@ count = 1
 class = "hot-kept: unfixed at integrate-042 tip, fix pending on a port lane; shrink-only"
 
 [[hit]]
-file = "internal/codingagent/model_registry.go"
-func = "sortModelEntries"
-pattern = "sort-instance"
-detail = "slices.SortFunc"
-count = 1
-class = "hot-kept:model catalog of hundreds of entries that a listing waits for"
-
-[[hit]]
 file = "internal/codingagent/model_resolver.go"
 func = "ResolveCliModel"
 pattern = "sort-instance"
@@ -5109,7 +5077,7 @@ class = "hot-kept:file suggestions sort thousands of entries on each keystroke"
 
 [[hit]]
 file = "tui/fuzzy.go"
-func = "FuzzyFilter"
+func = "fuzzyFilterRanks"
 pattern = "sort-instance"
 detail = "slices.SortStableFunc"
 count = 1
@@ -5122,14 +5090,6 @@ pattern = "sort-instance"
 detail = "slices.SortFunc"
 count = 1
 class = "hot-kept:string or pointer element: the shape is already linked by the SDK copies, so package slices adds no code"
-
-[[hit]]
-file = "tui/model_select.go"
-func = "sortModelItems"
-pattern = "sort-instance"
-detail = "slices.SortStableFunc"
-count = 1
-class = "hot-kept:model picker of up to thousands of items"
 
 [[hit]]
 file = "tui/theme.go"

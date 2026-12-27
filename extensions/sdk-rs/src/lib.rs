@@ -88,6 +88,7 @@ mod before_agent_start;
 mod events;
 mod extension_api;
 mod footer_data;
+mod session_before_compact;
 pub use extension_api::{
     AgentTool, AgentToolCall, AgentToolCallOutcome, AgentToolResult, ExecuteToolOptions,
     ExecuteToolUpdate, ModelRoute, ModelRouteFn, ModelRouteRequest, PendingNamespace,
@@ -296,6 +297,7 @@ pub use context::{
     message_role, message_text,
 };
 pub use events::*;
+pub use session_before_compact::SessionBeforeCompactEvent;
 mod child_session;
 mod child_session_members;
 pub use child_session::{

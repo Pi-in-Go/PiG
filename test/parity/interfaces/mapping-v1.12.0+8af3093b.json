@@ -172384,7 +172384,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/runtime_before_invalidate_upstream_test.go#TestBeforeSessionInvalidateRunsBetweenShutdownAndRebind",
@@ -182871,7 +182871,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.Factory"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.Factory"
       ],
       "evidence": [
         "test:coding/session_fork_active_upstream_test.go#TestNewAgentSessionRuntimeRequiresItsInputsAndOwnsItsAbortSignal"
@@ -182892,7 +182892,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.Factory"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.Factory"
       ],
       "evidence": [
         "test:coding/session_fork_active_upstream_test.go#TestNewAgentSessionRuntimeRequiresItsInputsAndOwnsItsAbortSignal"
@@ -182913,7 +182913,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/session_fork_active_upstream_test.go#TestAgentSessionRuntimeKeepsTheSessionStartEventUpstream",
@@ -182935,7 +182935,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/session_runtime_diagnostics_test.go#TestRuntimeKeepsDiagnosticsAndModelFallbackOfTheCurrentConstruction",
@@ -182957,7 +182957,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/session_owned_loader_close_unix_test.go#TestSessionCloseShutsDownOwnedResourceLoader",
@@ -182979,7 +182979,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/session_runtime_diagnostics_test.go#TestRuntimeKeepsDiagnosticsAndModelFallbackOfTheCurrentConstruction",
@@ -183000,7 +183000,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/session_fork_active_upstream_test.go#TestAgentSessionRuntimeKeepsTheSessionStartEventUpstream",
@@ -183022,7 +183022,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/session_fork_active_upstream_test.go#TestAgentSessionRuntimeKeepsTheSessionStartEventUpstream",
@@ -188080,7 +188080,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/resource_loader_reload_oracle_test.go#TestDefaultResourceLoaderReloadMatchesPi",
@@ -222742,7 +222742,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/sdk_skills_upstream_test.go#TestResourceLoadersReportEmptyCollections",
@@ -222933,7 +222933,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/cli/child_session_owned_loader_close_unix_test.go#TestChildSessionNoResourcesCloseEndsChildExtensionHost",
@@ -222955,7 +222955,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/cli/cli_session_factory.go#cliSessionFactory.create"
+        "call:coding/cli/cli_session_factory.go#cliSessionFactoryCore.create"
       ],
       "evidence": [
         "test:coding/cli/child_session_owned_loader_close_unix_test.go#TestChildSessionNoResourcesCloseEndsChildExtensionHost",
@@ -225975,7 +225975,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/session_compaction_extensions.go#Session.extensionCompaction"
+        "call:coding/extension/host/inproc/runner.go#withCompactionBranchEntries"
       ],
       "evidence": [
         "test:coding/session_compaction_extensions_upstream_test.go#TestCompactionExtensionsUpstream",
@@ -226018,7 +226018,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/session_compaction_extensions.go#Session.extensionCompaction"
+        "call:coding/extension/host/subprocess/compaction_branch.go#UIBridge.prepareCompactionBranch"
       ],
       "evidence": [
         "test:coding/compaction_model_overrides_upstream_test.go#TestCompactionModelOverridesPreparationUpstream",
@@ -320669,7 +320669,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:tui/fuzzy.go#FuzzyFilter"
+        "call:tui/fuzzy.go#FuzzyMatchScore"
       ],
       "evidence": [
         "test:tui/fuzzy_oracle_test.go#TestFuzzyMatchesPiOnSeededProbes",
@@ -320712,7 +320712,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:tui/fuzzy.go#FuzzyFilter"
+        "call:tui/fuzzy.go#FuzzyText.Match"
       ],
       "evidence": [
         "test:tui/fuzzy_oracle_test.go#TestFuzzyMatchesPiOnSeededProbes",
@@ -320734,7 +320734,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:tui/fuzzy.go#FuzzyFilter"
+        "call:tui/fuzzy.go#FuzzyText.Match"
       ],
       "evidence": [
         "test:tui/fuzzy_oracle_test.go#TestFuzzyMatchesPiOnSeededProbes",

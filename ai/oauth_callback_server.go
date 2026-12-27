@@ -45,33 +45,49 @@ type OAuthCallbackServerOptions[T any] struct {
 // default; Go's has none, and a silent local client must not hold a login server open.
 const oauthCallbackHeaderTimeout = 10 * time.Second
 
+type oauthCallbackServerCoreOptions struct {
+	providerName         string
+	host                 string
+	port                 int
+	path                 string
+	redirectHost         string
+	state                *string
+	complete             func(ctx context.Context, code string) (any, error)
+	completeWithRedirect func(ctx context.Context, code, redirectURI string) (any, error)
+	timeout              time.Duration
+}
+
+type oauthCallbackServerCore struct {
+	redirectURI string
+	options     oauthCallbackServerCoreOptions
+	ctx         context.Context
+	server      *http.Server
+	served      chan struct{}
+	cancelStop  context.CancelFunc
+	done        chan struct{}
+	stopCtx     func() bool
+	timer       *time.Timer
+	mu          sync.Mutex
+	claimed     bool
+	settled     bool
+	value       any
+	hasValue    bool
+	err         error
+}
+
 // OAuthCallbackServer waits for one browser redirect.
 type OAuthCallbackServer[T any] struct {
 	// RedirectURI is the URI the provider redirects the browser to.
 	RedirectURI string
 
-	options    OAuthCallbackServerOptions[T]
-	ctx        context.Context
-	server     *http.Server
-	served     chan struct{}
-	cancelStop context.CancelFunc
-	done       chan struct{}
-	stopCtx    func() bool
-	timer      *time.Timer
-	mu         sync.Mutex
-	claimed    bool
-	settled    bool
-	value      T
-	hasValue   bool
-	err        error
+	core *oauthCallbackServerCore
 }
 
-// StartOAuthCallbackServer listens for the provider's redirect. Cancelling ctx ends the wait with "Login cancelled".
-func StartOAuthCallbackServer[T any](ctx context.Context, options OAuthCallbackServerOptions[T]) (*OAuthCallbackServer[T], error) {
+func startOAuthCallbackServerCore(ctx context.Context, options oauthCallbackServerCoreOptions) (*oauthCallbackServerCore, error) {
 	if ctx.Err() != nil {
 		return nil, errors.New("Login cancelled")
 	}
-	listener, err := net.Listen("tcp", net.JoinHostPort(options.Host, strconv.Itoa(options.Port)))
+	listener, err := net.Listen("tcp", net.JoinHostPort(options.host, strconv.Itoa(options.port)))
 	if err != nil {
 		return nil, err
 	}
@@ -80,15 +96,15 @@ func StartOAuthCallbackServer[T any](ctx context.Context, options OAuthCallbackS
 		_ = listener.Close()
 		return nil, errors.New("OAuth callback server did not bind to TCP")
 	}
-	redirectHost := options.RedirectHost
+	redirectHost := options.redirectHost
 	if redirectHost == "" {
-		redirectHost = options.Host
+		redirectHost = options.host
 	}
 	if strings.Contains(redirectHost, ":") {
 		redirectHost = "[" + redirectHost + "]"
 	}
-	s := &OAuthCallbackServer[T]{
-		RedirectURI: fmt.Sprintf("http://%s:%d%s", redirectHost, address.Port, options.Path),
+	s := &oauthCallbackServerCore{
+		redirectURI: fmt.Sprintf("http://%s:%d%s", redirectHost, address.Port, options.path),
 		options:     options,
 		ctx:         ctx,
 		served:      make(chan struct{}),
@@ -102,15 +118,44 @@ func StartOAuthCallbackServer[T any](ctx context.Context, options OAuthCallbackS
 	// finish reads both under the lock, so a watcher that fires at once waits for the assignments.
 	s.mu.Lock()
 	s.stopCtx = context.AfterFunc(ctx, func() { s.finish(nil, false, errors.New("Login cancelled")) })
-	if options.Timeout > 0 {
-		s.timer = time.AfterFunc(options.Timeout, func() { s.finish(nil, false, fmt.Errorf("%s sign-in timed out", options.ProviderName)) })
+	if options.timeout > 0 {
+		s.timer = time.AfterFunc(options.timeout, func() { s.finish(nil, false, fmt.Errorf("%s sign-in timed out", options.providerName)) })
 	}
 	s.mu.Unlock()
 	return s, nil
 }
 
+// StartOAuthCallbackServer listens for the provider's redirect. Cancelling ctx ends the wait with "Login cancelled".
+func StartOAuthCallbackServer[T any](ctx context.Context, options OAuthCallbackServerOptions[T]) (*OAuthCallbackServer[T], error) {
+	var complete func(context.Context, string) (any, error)
+	if options.Complete != nil {
+		fn := options.Complete
+		complete = func(ctx context.Context, code string) (any, error) { return fn(ctx, code) }
+	}
+	var completeWithRedirect func(context.Context, string, string) (any, error)
+	if options.CompleteWithRedirect != nil {
+		fn := options.CompleteWithRedirect
+		completeWithRedirect = func(ctx context.Context, code, redirectURI string) (any, error) { return fn(ctx, code, redirectURI) }
+	}
+	core, err := startOAuthCallbackServerCore(ctx, oauthCallbackServerCoreOptions{
+		providerName:         options.ProviderName,
+		host:                 options.Host,
+		port:                 options.Port,
+		path:                 options.Path,
+		redirectHost:         options.RedirectHost,
+		state:                options.State,
+		complete:             complete,
+		completeWithRedirect: completeWithRedirect,
+		timeout:              options.Timeout,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &OAuthCallbackServer[T]{RedirectURI: core.redirectURI, core: core}, nil
+}
+
 // finish settles the wait once. A nil value with hasValue false is the cancelled outcome.
-func (s *OAuthCallbackServer[T]) finish(value *T, hasValue bool, err error) {
+func (s *oauthCallbackServerCore) finish(value any, hasValue bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.settled {
@@ -124,13 +169,13 @@ func (s *OAuthCallbackServer[T]) finish(value *T, hasValue bool, err error) {
 		s.stopCtx()
 	}
 	if hasValue {
-		s.value, s.hasValue = *value, true
+		s.value, s.hasValue = value, true
 	}
 	s.err = err
 	close(s.done)
 }
 
-func (s *OAuthCallbackServer[T]) sendPage(w http.ResponseWriter, status int, html string) {
+func (s *oauthCallbackServerCore) sendPage(w http.ResponseWriter, status int, html string) {
 	writeOAuthPage(w, status, html)
 }
 
@@ -162,15 +207,15 @@ func requestPathAndQuery(r *http.Request, base string) (string, url.Values) {
 	return resolved.Pathname, nodeurl.SearchParams(resolved.Query)
 }
 
-func (s *OAuthCallbackServer[T]) handle(w http.ResponseWriter, r *http.Request) {
+func (s *oauthCallbackServerCore) handle(w http.ResponseWriter, r *http.Request) {
 	// callback-server.ts parses request.url with new URL(url, "http://localhost"): the pathname stays percent-encoded,
 	// dot segments (including "%2e") and backslashes resolve, and a leading "//" names an authority.
 	pathname, query := requestPathAndQuery(r, "http://localhost")
-	if r.Method != http.MethodGet || pathname != s.options.Path {
+	if r.Method != http.MethodGet || pathname != s.options.path {
 		s.sendPage(w, http.StatusNotFound, OAuthErrorHTML("Callback route not found.", ""))
 		return
 	}
-	if s.options.State != nil && query.Get("state") != *s.options.State {
+	if s.options.state != nil && query.Get("state") != *s.options.state {
 		s.sendPage(w, http.StatusBadRequest, OAuthErrorHTML("State mismatch.", ""))
 		return
 	}
@@ -181,7 +226,7 @@ func (s *OAuthCallbackServer[T]) handle(w http.ResponseWriter, r *http.Request) 
 		s.sendPage(w, http.StatusConflict, OAuthErrorHTML("This sign-in has already been handled.", ""))
 		return
 	}
-	providerName := s.options.ProviderName
+	providerName := s.options.providerName
 	if failure := query.Get("error"); failure != "" {
 		description := failure
 		if values, present := query["error_description"]; present {
@@ -204,12 +249,12 @@ func (s *OAuthCallbackServer[T]) handle(w http.ResponseWriter, r *http.Request) 
 	}
 	s.claimed = true
 	s.mu.Unlock()
-	var value T
+	var value any
 	var err error
-	if s.options.CompleteWithRedirect != nil {
-		value, err = s.options.CompleteWithRedirect(s.ctx, code, s.RedirectURI)
+	if s.options.completeWithRedirect != nil {
+		value, err = s.options.completeWithRedirect(s.ctx, code, s.redirectURI)
 	} else {
-		value, err = s.options.Complete(s.ctx, code)
+		value, err = s.options.complete(s.ctx, code)
 	}
 	if err != nil {
 		s.sendPage(w, http.StatusBadGateway, OAuthErrorHTML(providerName+" sign-in failed.", err.Error()))
@@ -217,20 +262,17 @@ func (s *OAuthCallbackServer[T]) handle(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.sendPage(w, http.StatusOK, OAuthSuccessHTML("Signed in to "+providerName+". You may now close this page."))
-	s.finish(&value, true, nil)
+	s.finish(value, true, nil)
 }
 
-// Wait returns the result of Complete, or ok=false after Cancel. It fails when the provider redirects with an error,
-// Complete fails, the context ends or the timeout elapses.
-func (s *OAuthCallbackServer[T]) Wait() (value T, ok bool, err error) {
+func (s *oauthCallbackServerCore) wait() (any, bool, error) {
 	<-s.done
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.value, s.hasValue, s.err
 }
 
-// Cancel stops waiting for the browser unless a callback is already being completed.
-func (s *OAuthCallbackServer[T]) Cancel() {
+func (s *oauthCallbackServerCore) cancel() {
 	s.mu.Lock()
 	claimed := s.claimed
 	s.mu.Unlock()
@@ -239,10 +281,7 @@ func (s *OAuthCallbackServer[T]) Cancel() {
 	}
 }
 
-// Close fails a pending wait, stops the listener and drops every connection (callback-server.ts:145-148). Node's
-// server.close() also closes idle connections, so a browser's spare connection cannot keep the server alive past its
-// login; http.Server.Close additionally ends a connection whose Complete is still running.
-func (s *OAuthCallbackServer[T]) Close() {
+func (s *oauthCallbackServerCore) close() {
 	if s.cancelStop != nil {
 		s.cancelStop()
 		s.finish(nil, false, errors.New("OAuth redirect closed"))
@@ -290,48 +329,48 @@ func CatchOAuthRedirectInApp[T any](
 		cancelStop()
 		return nil, nil
 	}
-	s := &OAuthCallbackServer[T]{
-		RedirectURI: redirect.URI,
+	core := &oauthCallbackServerCore{
+		redirectURI: redirect.URI,
 		ctx:         ctx,
 		cancelStop:  cancelStop,
 		done:        make(chan struct{}),
 	}
-	s.mu.Lock()
-	s.stopCtx = context.AfterFunc(stopCtx, func() {
+	core.mu.Lock()
+	core.stopCtx = context.AfterFunc(stopCtx, func() {
 		if ctx.Err() != nil {
-			s.finish(nil, false, errors.New("Login cancelled"))
+			core.finish(nil, false, errors.New("Login cancelled"))
 		} else {
-			s.finish(nil, false, errors.New("OAuth redirect closed"))
+			core.finish(nil, false, errors.New("OAuth redirect closed"))
 		}
 	})
-	s.mu.Unlock()
+	core.mu.Unlock()
 	go func() {
 		defer cancelStop()
 		address, err := redirect.Wait(stopCtx)
 		if err != nil {
-			s.finish(nil, false, err)
+			core.finish(nil, false, err)
 			return
 		}
-		s.mu.Lock()
-		if s.settled {
-			s.mu.Unlock()
+		core.mu.Lock()
+		if core.settled {
+			core.mu.Unlock()
 			return
 		}
-		s.claimed = true
-		s.mu.Unlock()
+		core.claimed = true
+		core.mu.Unlock()
 		code, err := AuthorizationCodeFromRedirect(address, options.ProviderName, options.State)
 		if err != nil {
-			s.finish(nil, false, err)
+			core.finish(nil, false, err)
 			return
 		}
 		value, err := options.Complete(ctx, code, redirect.URI)
 		if err != nil {
-			s.finish(nil, false, err)
+			core.finish(nil, false, err)
 			return
 		}
-		s.finish(&value, true, nil)
+		core.finish(value, true, nil)
 	}()
-	return s, nil
+	return &OAuthCallbackServer[T]{RedirectURI: redirect.URI, core: core}, nil
 }
 
 // AuthorizationCodeFromRedirect extracts the authorization code from the address the browser was sent back to,
@@ -360,6 +399,24 @@ func AuthorizationCodeFromRedirect(address, providerName string, state *string) 
 	return code, nil
 }
 
+// Wait returns the result of Complete, or ok=false after Cancel. It fails when the provider redirects with an error,
+// Complete fails, the context ends or the timeout elapses.
+func (s *OAuthCallbackServer[T]) Wait() (value T, ok bool, err error) {
+	raw, ok, err := s.core.wait()
+	if ok && raw != nil {
+		value = raw.(T)
+	}
+	return value, ok, err
+}
+
+// Cancel stops waiting for the browser unless a callback is already being completed.
+func (s *OAuthCallbackServer[T]) Cancel() { s.core.cancel() }
+
+// Close fails a pending wait, stops the listener and drops every connection (callback-server.ts:145-148). Node's
+// server.close() also closes idle connections, so a browser's spare connection cannot keep the server alive past its
+// login; http.Server.Close additionally ends a connection whose Complete is still running.
+func (s *OAuthCallbackServer[T]) Close() { s.core.close() }
+
 // OAuthCallbackOrManualInput is the outcome of WaitForCallbackOrManualInput: the callback result or the pasted input.
 type OAuthCallbackOrManualInput[T any] struct {
 	// Callback is true when the browser callback completed the sign-in.
@@ -368,13 +425,9 @@ type OAuthCallbackOrManualInput[T any] struct {
 	Input    string
 }
 
-// WaitForCallbackOrManualInput waits for the browser callback, or for the user to paste the code or redirect URL when
-// the browser cannot reach the loopback server (for example over SSH). Without a callback server only the manual prompt
-// is used. The manual prompt's context ends, and the prompt is joined, before it returns.
-func WaitForCallbackOrManualInput[T any](ctx context.Context, interaction AuthInteraction, callback *OAuthCallbackServer[T], prompt AuthManualCodePrompt) (OAuthCallbackOrManualInput[T], error) {
-	var result OAuthCallbackOrManualInput[T]
+func waitForCallbackOrManualInputCore(ctx context.Context, interaction AuthInteraction, callback *oauthCallbackServerCore, prompt AuthManualCodePrompt) (isCallback bool, value any, input string, err error) {
 	if interaction.Prompt == nil {
-		return result, errors.New("manual code input is unavailable")
+		return false, nil, "", errors.New("manual code input is unavailable")
 	}
 	// The callback server owns cancellation of the parent context: it ends the wait with "Login cancelled". The manual
 	// prompt ends when this wait does, as upstream aborts its own controller in finally. Without a callback server the
@@ -390,12 +443,12 @@ func WaitForCallbackOrManualInput[T any](ctx context.Context, interaction AuthIn
 	manualDone := make(chan struct{})
 	go func() {
 		defer close(manualDone)
-		input, err := interaction.Prompt(manualCtx, prompt)
+		in, promptErr := interaction.Prompt(manualCtx, prompt)
 		mu.Lock()
-		manualInput, manualErr = input, err
+		manualInput, manualErr = in, promptErr
 		mu.Unlock()
 		if callback != nil {
-			callback.Cancel()
+			callback.cancel()
 		}
 	}()
 	defer func() {
@@ -408,24 +461,46 @@ func WaitForCallbackOrManualInput[T any](ctx context.Context, interaction AuthIn
 		return manualErr
 	}
 	if callback != nil {
-		value, ok, err := callback.Wait()
-		if err != nil {
-			return result, err
+		val, ok, waitErr := callback.wait()
+		if waitErr != nil {
+			return false, nil, "", waitErr
 		}
 		if err := manualFailure(); err != nil {
-			return result, err
+			return false, nil, "", err
 		}
 		if ok {
-			return OAuthCallbackOrManualInput[T]{Callback: true, Value: value}, nil
+			return true, val, "", nil
 		}
 	}
 	<-manualDone
 	if err := manualFailure(); err != nil {
-		return result, err
+		return false, nil, "", err
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	return OAuthCallbackOrManualInput[T]{Input: manualInput}, nil
+	return false, nil, manualInput, nil
+}
+
+// WaitForCallbackOrManualInput waits for the browser callback, or for the user to paste the code or redirect URL when
+// the browser cannot reach the loopback server (for example over SSH). Without a callback server only the manual prompt
+// is used. The manual prompt's context ends, and the prompt is joined, before it returns.
+func WaitForCallbackOrManualInput[T any](ctx context.Context, interaction AuthInteraction, callback *OAuthCallbackServer[T], prompt AuthManualCodePrompt) (OAuthCallbackOrManualInput[T], error) {
+	var core *oauthCallbackServerCore
+	if callback != nil {
+		core = callback.core
+	}
+	isCallback, raw, input, err := waitForCallbackOrManualInputCore(ctx, interaction, core, prompt)
+	if err != nil {
+		return OAuthCallbackOrManualInput[T]{}, err
+	}
+	if isCallback {
+		var value T
+		if raw != nil {
+			value = raw.(T)
+		}
+		return OAuthCallbackOrManualInput[T]{Callback: true, Value: value}, nil
+	}
+	return OAuthCallbackOrManualInput[T]{Input: input}, nil
 }
 
 // oauthCallbackHost is where the browser sign-in flows listen: PI_OAUTH_CALLBACK_HOST, or the IPv4 loopback address.

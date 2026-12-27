@@ -27,6 +27,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/orderedjson"
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/internal/text"
 )
 
@@ -1490,7 +1491,7 @@ func (r *ModelRegistry) GetAll() []ModelEntry {
 }
 
 func sortModelEntries(entries []ModelEntry) {
-	slices.SortFunc(entries, func(a, b ModelEntry) int {
+	sortx.Func(entries, func(a, b ModelEntry) int {
 		if a.ProviderID != b.ProviderID {
 			return strings.Compare(a.ProviderID, b.ProviderID)
 		}
