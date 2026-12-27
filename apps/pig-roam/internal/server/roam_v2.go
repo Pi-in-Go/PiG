@@ -330,6 +330,11 @@ func lanePolicyToJSON(p transport.LanePolicy) v2LanePolicyJSON {
 }
 
 func (s *Server) handleV2WebUI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
 	if s.v2WebUI == nil {
 		http.NotFound(w, r)
 		return
