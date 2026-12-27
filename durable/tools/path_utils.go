@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/durable/env"
@@ -94,9 +95,7 @@ func spellings(path string) []string {
 	var raw []string
 	if strings.HasPrefix(path, "file://") {
 		if urls, ok := urlForms(path); ok {
-			raw = make([]string, 0, 1+len(urls))
-			raw = append(raw, path)
-			raw = append(raw, urls...)
+			raw = slices.Concat([]string{path}, urls)
 		}
 	}
 	if raw == nil {
@@ -189,10 +188,7 @@ func isURIComponentUnescaped(c byte) bool {
 func forms(path string) []string {
 	v1 := variants(path)
 	v2 := variants(unicodeSpaces.ReplaceAllString(path, " "))
-	out := make([]string, 0, len(v1)+len(v2))
-	out = append(out, v1...)
-	out = append(out, v2...)
-	return out
+	return slices.Concat(v1, v2)
 }
 
 // variants returns path and the spellings macOS gives names a model types otherwise: a narrow no-break space before

@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
@@ -100,10 +101,7 @@ func readCandidates(filePath, cwd string) ([]PathCandidate, error) {
 // a file URL as given, then its forms.
 func spellings(filePath string) []string {
 	if strings.HasPrefix(filePath, "file://") {
-		f := urlForms(filePath)
-		out := make([]string, 0, 1+len(f))
-		out = append(out, filePath)
-		return append(out, f...)
+		return slices.Concat([]string{filePath}, urlForms(filePath))
 	}
 	return forms(filePath)
 }
@@ -184,10 +182,7 @@ func encodeURIComponentPreserveColon(s string) string {
 func forms(p string) []string {
 	v1 := variants(p)
 	v2 := variants(normalizeUnicodeSpaces(p))
-	out := make([]string, 0, len(v1)+len(v2))
-	out = append(out, v1...)
-	out = append(out, v2...)
-	return out
+	return slices.Concat(v1, v2)
 }
 
 // variants returns filePath and the spellings macOS gives names a model types otherwise:
