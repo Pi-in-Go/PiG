@@ -37909,6 +37909,28 @@
       ]
     },
     {
+      "id": "BF-89f4926",
+      "title": "Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise)…",
+      "symptom": "Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise) and allowlist the historical test token fixture in `.gitleaks.toml`.",
+      "rootCause": "handleV2WebUI omitted a method guard required by closure route checks and an earlier commit contained a synthetic test token literal",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise) and allowlist the historical test token fixture in `.gitleaks.toml`.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "89f492689f",
+          "date": "2026-12-26"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/scripts/closure/closure_test.go::TestUIRouteClosure"
+      ]
+    },
+    {
       "id": "BF-8a18a6b",
       "title": "A Node extension no longer keeps reading an entry the host refused",
       "symptom": "A Node extension no longer keeps reading an entry the host refused.",

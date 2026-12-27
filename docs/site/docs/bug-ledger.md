@@ -1429,6 +1429,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-8934633](#bf-8934633) | `pig config` loads the remaps in `keybindings.json`, as `/settings` and the `--resume` picker already did | PiG's own defect | All platforms | 0.8.0 |
 | [BF-893ff97](#bf-893ff97) | A `read` call whose `offset` or `limit` arrives as a string shows the right line range (`:25-37`, not… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-89d167f](#bf-89d167f) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
+| [BF-89f4926](#bf-89f4926) | Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise)… | PiG's own defect | All platforms | Unreleased |
 | [BF-8a18a6b](#bf-8a18a6b) | A Node extension no longer keeps reading an entry the host refused | PiG's own defect | All platforms | 0.5.2 |
 | [BF-8a25539](#bf-8a25539) | `llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8a4185d](#bf-8a4185d) | `enabledModels`/`--models` warnings such as `No models match pattern "github-copilot/nope"` are reported with… | PiG's own defect | All platforms | 0.8.0 |
@@ -22181,6 +22182,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `89d167fe18` (2026-10-09)
 - **Tests:** `coding/cli/readonly_config_root_test.go::TestReadOnlyConfigRootError`
+
+### BF-89f4926
+
+**Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise)…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise) and allowlist the historical test token fixture in `.gitleaks.toml`.
+- **Root cause:** handleV2WebUI omitted a method guard required by closure route checks and an earlier commit contained a synthetic test token literal
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `89f492689f` (2026-12-26)
+- **Tests:** `apps/pig-roam/scripts/closure/closure_test.go::TestUIRouteClosure`
+- **Release note:** Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise) and allowlist the historical test token fixture in `.gitleaks.toml`.
 
 ### BF-8a18a6b
 
