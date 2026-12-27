@@ -264,6 +264,48 @@ func TestFilesPrivacyAndConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("readConfig and KeepPort preserve host, remote, lane, and transport fields", func(t *testing.T) {
+		dir, err := OpenDataDir(filepath.Join(home, "cfg-preserve"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		initial := `{
+			"host": "0.0.0.0",
+			"allowRemote": true,
+			"allowRemoteTerminal": false,
+			"lane": "game-ade",
+			"transport": {"active": ["iroh", "lan"]}
+		}`
+		if err := os.WriteFile(filepath.Join(dir, "pi.json"), []byte(initial), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := KeepPort(dir, 9123); err != nil {
+			t.Fatalf("KeepPort: %v", err)
+		}
+		cfg, err := ReadConfig(dir)
+		if err != nil || cfg == nil {
+			t.Fatalf("ReadConfig: (%+v, %v)", cfg, err)
+		}
+		if cfg.Port == nil || *cfg.Port != 9123 {
+			t.Fatalf("Port = %v, want 9123", cfg.Port)
+		}
+		if cfg.Host != "0.0.0.0" {
+			t.Fatalf("Host = %q, want 0.0.0.0", cfg.Host)
+		}
+		if cfg.AllowRemote == nil || !*cfg.AllowRemote {
+			t.Fatalf("AllowRemote = %v, want true", cfg.AllowRemote)
+		}
+		if cfg.AllowRemoteTerminal == nil || *cfg.AllowRemoteTerminal {
+			t.Fatalf("AllowRemoteTerminal = %v, want false", cfg.AllowRemoteTerminal)
+		}
+		if cfg.Lane != "game-ade" {
+			t.Fatalf("Lane = %q, want game-ade", cfg.Lane)
+		}
+		if !strings.Contains(string(cfg.Transport), `"iroh"`) {
+			t.Fatalf("Transport = %s, want iroh preserved", string(cfg.Transport))
+		}
+	})
+
 	t.Run("dataDir privacy, home/root/parent/sticky checks", func(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			t.Skip("POSIX permissions")
