@@ -33,7 +33,6 @@ func TestExpandPath_TildeExpansion(t *testing.T) {
 }
 
 func TestExpandPath_AtPrefix(t *testing.T) {
-	home, _ := os.UserHomeDir()
 	cases := []struct {
 		name string
 		in   string
